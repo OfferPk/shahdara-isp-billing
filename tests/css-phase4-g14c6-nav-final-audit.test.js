@@ -23,7 +23,7 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 3262) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 3291) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 24); // topbar-icons desktop labels
@@ -67,13 +67,13 @@ test('G14c6: font, leading and border lanes fully token-ridden', () => {
 
 test('G14c6: remaining px literals pinned by category', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 146) // G14i6: 52 control-size rides // G14i4-i5: 24 census rides // G14i2: 22 tracking/geom/space rides // G14i1: 6 grid tracks ride --grid-min-* // G14h9: remaining 20 covered modal widths ride --modal-w-* // G14h7: 22 modal widths ride --modal-w-* // G14h5: final 10 exact px ride space tokens // G14g9: 24 exact px ride space tokens // G14g6: 24 exact px ride space tokens; // G14g5: 19 var-free spacing decls ride space tokens // G14g3: 17 var-free spacing decls ride space tokens // G14g0: five var-free spacing decls ride space tokens // G14f6: 24 exact px ride tokens // G14f1
+  assert.equal(px.length, 117) // G14i6: 52 control-size rides // G14i4-i5: 24 census rides // G14i2: 22 tracking/geom/space rides // G14i1: 6 grid tracks ride --grid-min-* // G14h9: remaining 20 covered modal widths ride --modal-w-* // G14h7: 22 modal widths ride --modal-w-* // G14h5: final 10 exact px ride space tokens // G14g9: 24 exact px ride space tokens // G14g6: 24 exact px ride space tokens; // G14g5: 19 var-free spacing decls ride space tokens // G14g3: 17 var-free spacing decls ride space tokens // G14g0: five var-free spacing decls ride space tokens // G14f6: 24 exact px ride tokens // G14f1
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
     width: 16, height: 7, 'border-radius': 1, // G14i6 control sizes ride --control-* (min-height retired)
     // G14h9: 5 min() modal widths ride tokens
-    'backdrop-filter': 5, 'box-shadow': 58, // G14h5 outline offsets ride --space-0-5 (incl. negative calc), category retired // G14g9 outline offsets ride --space-0-5 // G14g6 outline offsets ride --space-0-5; G14f1
+    'backdrop-filter': 5, 'box-shadow': 29, // G14h5 outline offsets ride --space-0-5 (incl. negative calc), category retired // G14g9 outline offsets ride --space-0-5 // G14g6 outline offsets ride --space-0-5; G14f1
     gap: 8, padding: 4, // G14i5 tracking retired // G14i2: 9 tracking rides // G14g5 space close // G14g3 space rides // G14g0
     'margin-inline-start': 2, right: 1, 'min-width': 4, // G14i6 // G14g9 // G14g6
     'max-width': 14, // G14i4 transform retired // G14h9: 15 modal max-widths ride tokens // G14h7: 13 modal max-widths + 9 min() widths ride tokens // G14g0: inset rides --space-4-5
@@ -88,7 +88,7 @@ test('G14c6: remaining px literals pinned by category', () => {
   assert.deepEqual(
     [...new Set(values('border-radius').filter((v) => !v.includes('var(')))].sort(),
     ['50%', '9999px']); // G14i5 // G14d6: every exact radius step token-ridden
-  assert.equal(values('box-shadow').filter((v) => !v.includes('var(')).length, 58); // G14f1
+  assert.equal(values('box-shadow').filter((v) => !v.includes('var(')).length, 29); // G14f1
 });
 
 test('G14c6: media scale, weights, rgba and physical census', () => {
@@ -106,7 +106,7 @@ test('G14c6: media scale, weights, rgba and physical census', () => {
   // G14e0+G14e3+G14e5+G14e7 re-pin: all 92 black/white
   // rgba ride color-mix; the lane is closed.
   assert.equal(count(/\brgba\(/g), 0); // G14f3 re-pin: final coloured ride exact hues, lane closed // G14f1 re-pin: next 24 coloured ride exact hues
-  assert.equal(count(/color-mix\(/g), 174); // G14f3 re-pin // G14f1 re-pin
+  assert.equal(count(/color-mix\(/g), 145); // G14f3 re-pin // G14f1 re-pin
   // Physical insets are symmetric pairs, centred transforms
   // and deliberate anchors; amount alignment stays right.
   assert.equal(values('left').length + values('right').length, 14);

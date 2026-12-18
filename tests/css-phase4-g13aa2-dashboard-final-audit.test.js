@@ -63,7 +63,7 @@ test('G13aa2: viewport, tracking, weight and rgb tails pinned', () => {
   // Modal viewport-width twins of the max-width caps.
   assert.equal(count(/-?\d+vw\b/g), 24);
   const tracking = values('letter-spacing');
-  assert.equal(tracking.length, 17);
+  assert.equal(tracking.length, 18); // slot4 Urdu RTL reset adds letter-spacing: normal
   assert.equal(tracking.filter((v) => v.endsWith('em')).length, 13);
   // Numeric weights: no weight token scale exists to ride.
   const weights = values('font-weight');

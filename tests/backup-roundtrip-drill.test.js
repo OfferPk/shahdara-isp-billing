@@ -1,5 +1,5 @@
 /**
- * M15 — Full Backup Round-Trip Drill: All 64 Sections (test-only).
+ * M15 — Full Backup Round-Trip Drill: All 77 Sections (test-only).
  *
  * M5's completeness pin proves every section a backup can emit is
  * registered (38 DELTA_MERGE_FAMILIES record families) or a documented
@@ -10,7 +10,7 @@
  * count pin covers every section a backup can emit). This
  * drill proves the whole journey loses nothing:
  *
- *   kitchen-sink state + all 64 settings sections
+ *   kitchen-sink state + all 77 settings sections
  *     -> createJsonBackup (core.js, the app's real export)
  *     -> JSON text (serialize -> parse, exactly as a file transfer)
  *     -> previewJsonBackupMerge into a FRESH state (core.js — the
@@ -20,13 +20,13 @@
  *        *Stored flag is false, which is exactly the option shape used
  *        here: no current sections supplied, plus a real branch-guard
  *        record so the lineage classification runs as the app runs it)
- *     -> every one of the 64 sections deep-equals the section the
+ *     -> every one of the 77 sections deep-equals the section the
  *        backup file actually carries, and the restored ledger state
  *        deep-equals the original state (modulo the restore-side
  *        default fills the SISP-200 certification documents).
  *
  * Sections are enumerated FROM the backup document itself, with the
- * count pinned at 64: a future section added to createJsonBackup
+ * count pinned at 77: a future section added to createJsonBackup
  * without drill coverage fails this file loudly. Each fixture carries
  * a distinctive marker value, and every emitted section is asserted
  * non-empty, so a section silently restoring empty/default is caught.
@@ -65,7 +65,14 @@ const SINGLE_OBJECT_SECTIONS = [
   'creditEntries', 'creditApplications',
   // Backup Tier-1 slice 4 registers: same documented exclusion.
   'loanTracker', 'connectionCreditTransfers', 'offlineSyncQueue',
-  'easypaisaInboxSettings'
+  'easypaisaInboxSettings',
+  // Backup Tier-1 slice 5 registers: same documented exclusion.
+  'refundRecords', 'repaymentPlans', 'callbackQueue', 'recoveryQueue',
+  // Backup Tier-1 slice 6 registers: same documented exclusion.
+  'waadaPromises', 'collectionPromises', 'promiseTracker',
+  'depositRegister', 'depositNotes', 'receiptBooks',
+  // Backup Tier-1 slice 7 satellite registers: same documented exclusion.
+  'depositSlips', 'depositTopUps', 'promiseDeliveryChecks'
 ];
 
 // ---------------------------------------------------------------------------
@@ -168,6 +175,19 @@ function kitchenSink() {
     connectionCreditTransfers: [{ id: 'CCT-M15-1', customer: 'cust-x', fromConnection: 'conn-a', toConnection: 'conn-b', amountCents: 50000, date: '2026-10-06', operator: 'Test Owner', note: '' }],
     offlineSyncQueue: [{ id: 'sync_m15_1', type: 'record_payment', action: 'record_payment', summary: 'Queued drill payment', timestamp: '2026-10-08T09:00:00.000Z', payload: { amount: 1500 }, status: 'pending', retryCount: 0, nextRetryAt: null, lastError: null, retryHistory: [] }],
     easypaisaInboxSettings: { sheetUrl: 'https://example.invalid/sheet', ownerNumber: '03000000001', autoMatchPhone: false },
+    refundRecords: [{ id: 'RF-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', sourceKind: 'overpayment', sourceId: 'pay-m15-1', sourceAmountCents: 100000, amountCents: 40000, reason: 'Test refund', method: 'cash', approvalId: '', refundDate: '2026-10-09' }],
+    repaymentPlans: [{ id: 'RP-M15-1', customerId: 'cust-x', arrearsBalance: 3000, agreedAt: '2026-10-05', instalments: [{ sequence: 1, dueDate: '2026-11-05', amount: 1500, paidAmount: 0 }, { sequence: 2, dueDate: '2026-12-05', amount: 1500, paidAmount: 0 }], status: 'open', closeReason: '' }],
+    callbackQueue: [{ id: 'CB-M15-1', customer: 'M15 Drill Customer', requestedDate: '2026-10-16', requestedTime: '10:30', reason: 'Test callback', status: 'pending' }],
+    recoveryQueue: [{ id: 'cust-x|ONU-M15-9', customerId: 'cust-x', customerName: 'M15 Drill Customer', mohalla: '', serial: 'ONU-M15-9', deviceType: 'onu', dateEnded: '2026-10-01', status: 'pending', collectedDate: null, collector: null, reason: null, visitId: null, exitReason: null }],
+    waadaPromises: [{ id: 'prom-m15-1', customerId: 'cust-x', customerNumber: 7, customerName: 'M15 Drill Customer', phone: '', area: '', promisedDate: '2026-10-20', promisedAmount: 3000, note: 'M15 drill waada', status: 'pending', createdAt: '2026-10-15T09:00:00.000Z', updatedAt: '2026-10-15T09:00:00.000Z', fulfilledAt: null, fulfilledPaymentId: null }],
+    collectionPromises: [{ id: 'CP-M15-1', customer: 'M15 Drill Customer', amountPromised: 3000, promisedDate: '2026-10-20', paidDate: '', amountPaid: null, collector: 'Test Collector' }],
+    promiseTracker: [{ id: 'PT-M15-1', customerId: 'cust-x', promise: 'Visit on Friday', dueDate: '2026-10-17', status: 'open', completionDate: '' }],
+    depositRegister: [{ id: 'DEP-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', connectionId: '', deviceType: 'onu', serial: 'ONU-M15-1', amountCents: 500000, dateTaken: '2026-10-01', status: 'held', linkedId: '', reason: '', mohalla: '', mohallaKey: null }],
+    depositNotes: [{ id: 'DN-M15-1', depositId: 'DEP-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', kind: 'interest', period: '2026-10', basis: 'M15 drill interest', amountCents: 5000, noteDate: '2026-10-10', supersededBy: '', supersededDate: '' }],
+    receiptBooks: [{ id: 'RB-M15-1', bookId: 'BOOK-M15-1', issuedTo: 'Test Collector', dateIssued: '2026-10-02', dateReturned: '', conditionOnReturn: '' }],
+    depositSlips: [{ id: 'DS-M15-1', date: '2026-10-11', month: '2026-10', amountCents: 150000, slipNumber: 'SLIP-M15-1', collector: 'Test Collector', coveredDates: ['2026-10-09', '2026-10-10'], bank: 'Test Bank', reuseExplanation: '' }],
+    depositTopUps: [{ id: 'TU-M15-1', depositRef: 'DEP-M15-1', customer: 'M15 Drill Customer', amountAddedCents: 100000, date: '2026-10-03', reason: 'Package change', source: 'cash' }],
+    promiseDeliveryChecks: [{ id: 'PDC-M15-1', promiseRef: 'PT-M15-1', customer: 'M15 Drill Customer', promiseDate: '2026-10-17', promised: 'Visit on Friday', delivered: 'Visited on Friday', deliveredDate: '2026-10-17', outcome: 'met', note: 'M15 drill check', followups: [] }],
     digitalPaymentsSettings: { ownerRaastId: 'TEST-RAAST-1' },
     receiptFooter: { footerText: 'Test footer' },
     partnerSettings: { includeInstallationCapexInSplit: true },
@@ -218,28 +238,30 @@ const sectionIsNonEmpty = (value) => (Array.isArray(value)
   ? value.length > 0
   : (value && typeof value === 'object' ? Object.keys(value).length > 0 : Boolean(value)));
 
-test('M15: the kitchen-sink backup emits exactly the 64 sections, enumerated from the document itself', () => {
+test('M15: the kitchen-sink backup emits exactly the 77 sections, enumerated from the document itself', () => {
   const { backupText } = kitchenSink();
   const document = JSON.parse(backupText);
   const emitted = Object.keys(document.settings ?? {}).sort();
-  assert.equal(emitted.length, 64, 'the backup carries exactly 64 settings sections');
+  assert.equal(emitted.length, 77, 'the backup carries exactly 77 settings sections');
   assert.deepEqual(emitted, [
     'advanceAllocations', 'arrearsWriteoffs', 'badDebts', 'bankCredits', 'billingGroups',
-    'branchGuard', 'cashReconciliations', 'charityReserve', 'collectorSettlements',
+    'branchGuard', 'callbackQueue', 'cashReconciliations', 'charityReserve',
+    'collectionPromises', 'collectorSettlements',
     'commissionRules', 'complaints', 'connectionCreditTransfers', 'converterSides', 'creditApplications',
-    'creditEntries', 'creditTransfers', 'dailyCashHandovers', 'deadPorts',
+    'creditEntries', 'creditTransfers', 'dailyCashHandovers', 'deadPorts', 'depositNotes', 'depositRegister', 'depositSlips', 'depositTopUps',
     'digitalPayments', 'easypaisaInbox', 'easypaisaInboxSettings', 'emergencyRunbook', 'expenseBudgets',
     'feederCables', 'fiberDrums', 'fieldBagMovements', 'fieldExpenses',
     'fieldTools', 'homeBudget', 'installRequests', 'inventory',
     'linemanPayouts', 'loanTracker', 'loans', 'monthlyClosingNotes', 'offlinePaymentQueue', 'offlineSyncQueue',
     'overheads', 'partPaymentAllocations', 'partnerLedger', 'partnerSettings',
-    'partnerSettlements', 'paymentClaims', 'pendingWorks', 'pettyCash', 'polesRegistry',
-    'receiptFooter', 'referralCredits', 'roznamchaDays', 'saadPayments',
+    'partnerSettlements', 'paymentClaims', 'pendingWorks', 'pettyCash', 'polesRegistry', 'promiseDeliveryChecks', 'promiseTracker',
+    'receiptBooks', 'receiptFooter', 'recoveryQueue', 'referralCredits', 'refundRecords', 'repaymentPlans',
+    'roznamchaDays', 'saadPayments',
     'saadVisits', 'shopSettlements', 'spliceClosures', 'splitReceipts',
     'splitterBoxGps', 'splitterPolish', 'stormInspections', 'supplierKhata',
     'suspensePayments', 'tickets', 'upsNodes', 'upstreamProviders',
-    'voidPayments', 'waTemplates'
-  ], 'the emission surface is the known 64 (38 families + 7 single-object + 19 Tier-1 safe-merge sections)');
+    'voidPayments', 'waTemplates', 'waadaPromises'
+  ], 'the emission surface is the known 77 (38 families + 7 single-object + 32 Tier-1 safe-merge sections)');
   // Every emitted section is either a registered record family or one
   // of the six documented single-object sections — no third category.
   const registered = DELTA_MERGE_FAMILIES.map((family) => family.key);
@@ -254,7 +276,7 @@ test('M15: the kitchen-sink backup emits exactly the 64 sections, enumerated fro
   }
 });
 
-test('M15: full round-trip — all 64 sections restore deep-identical onto a fresh device', () => {
+test('M15: full round-trip — all 77 sections restore deep-identical onto a fresh device', () => {
   const { backupText, guardAfter } = kitchenSink();
   const document = JSON.parse(backupText);
   const emitted = document.settings ?? {};
@@ -268,7 +290,7 @@ test('M15: full round-trip — all 64 sections restore deep-identical onto a fre
   assert.equal(preview.branchGuard.blocked, false);
 
   const keys = Object.keys(emitted).sort();
-  assert.equal(keys.length, 64, 'the drill asserts all 64 sections individually');
+  assert.equal(keys.length, 77, 'the drill asserts all 77 sections individually');
   for (const key of keys) {
     const restored = restoredSection(preview, key);
     assert.ok(restored !== null && restored !== undefined,
@@ -308,6 +330,15 @@ test('M15: full round-trip — all 64 sections restore deep-identical onto a fre
   assert.equal(preview.partnerSettings.includeInstallationCapexInSplit, true);
   assert.equal(preview.upstreamProviders.providers[0].id, 'prov-m15');
   assert.equal(preview.upstreamProviders.providers[0].bills[0].id, 'pb-m15-1');
+  assert.equal(preview.waadaPromises[0].id, 'prom-m15-1');
+  assert.equal(preview.collectionPromises[0].id, 'CP-M15-1');
+  assert.equal(preview.promiseTracker[0].id, 'PT-M15-1');
+  assert.equal(preview.depositRegister[0].serial, 'ONU-M15-1');
+  assert.equal(preview.depositNotes[0].id, 'DN-M15-1');
+  assert.equal(preview.receiptBooks[0].bookId, 'BOOK-M15-1');
+  assert.equal(preview.depositSlips[0].slipNumber, 'SLIP-M15-1');
+  assert.equal(preview.depositTopUps[0].id, 'TU-M15-1');
+  assert.equal(preview.promiseDeliveryChecks[0].outcome, 'met');
   assert.equal(preview.branchGuard.stamp.lineageId, emitted.branchGuard.lineageId);
 });
 
@@ -340,7 +371,7 @@ test('M15: the restored device re-exports an identical backup (the journey is st
   const secondText = createJsonBackup(preview.state, REF, options);
   const second = JSON.parse(secondText);
   assert.deepEqual(Object.keys(second.settings ?? {}).sort(), Object.keys(first.settings ?? {}).sort(),
-    'the re-export carries the same 64 sections');
+    'the re-export carries the same 77 sections');
   assert.deepEqual(second.settings, first.settings,
     'every section is byte-stable across export -> restore -> export');
   assert.deepEqual(

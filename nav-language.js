@@ -15048,7 +15048,71 @@ export const VISIBLE_TEXT_UR = {
   'Due date for second visit': 'دوسرے دورے کی مقررہ تاریخ',
   'Open second visits': 'کھلے دوسرے دورے',
   'Overdue second visits': 'زائد المیعاد دوسرے دورے',
-  'Record a visit outcome': 'دورے کا نتیجہ درج کریں'
+  'Record a visit outcome': 'دورے کا نتیجہ درج کریں',
+  // CSS Phase 4 G22q10 (content-words slice 223): the wider
+  // census continues with visit outcome and escalation timer
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Rule id': 'قاعدہ شناخت',
+  'Still open': 'اب بھی کھلا',
+  'Missed': 'چھوٹ گیا',
+  'Closed': 'بند',
+  'Escalation timer for ageing open tickets': 'پرانے کھلے ٹکٹوں کے لیے بڑھوتری ٹائمر',
+  'Start a timer': 'ایک ٹائمر شروع کریں',
+  'Opened date': 'کھلنے کی تاریخ',
+  'Watch after (days)': 'نگرانی بعد (دن)',
+  'Escalated after (days)': 'بڑھوتری بعد (دن)',
+  'Start timer': 'ٹائمر شروع کریں',
+  // CSS Phase 4 G22q11 (content-words slice 224): the wider
+  // census continues with ageing ticket timer stage and segment symptom
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Ageing open tickets': 'پرانے کھلے ٹکٹ',
+  'Record a stage, close, or remove': 'مرحلہ درج کریں، بند کریں، یا حذف کریں',
+  'Timer id': 'ٹائمر شناخت',
+  'Escalated': 'بڑھایا گیا',
+  'Stage changed date': 'مرحلہ تبدیلی تاریخ',
+  'Record stage': 'مرحلہ درج کریں',
+  'Close timer id': 'ٹائمر شناخت بند کریں',
+  'Remove timer id': 'ٹائمر شناخت حذف کریں',
+  'Poor': 'خراب',
+  'Observed symptom': 'مشاہدہ شدہ علامت',
+  // CSS Phase 4 G22q12 (content-words slice 225): the wider
+  // census continues with equipment cycle and job-type checklist template
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Show segment': 'سیگمنٹ دکھائیں',
+  'Record a cycle': 'ایک سائیکل درج کریں',
+  'Last check': 'آخری جانچ',
+  'Cycle (days)': 'سائیکل (دن)',
+  'Record cycle': 'سائیکل درج کریں',
+  'Due-soon window (days)': 'جلد واجب مدت (دن)',
+  'Record check for id': 'شناخت کے لیے جانچ درج کریں',
+  'Checklist templates': 'چیک لسٹ سانچے',
+  'Check items, one per line': 'جانچ اشیا، ہر سطر میں ایک',
+  'Remove custom template job type': 'حسبِ ضرورت سانچہ ملازمت قسم حذف کریں',
+  // CSS Phase 4 G22q13 (content-words slice 226): the wider
+  // census continues with visit checklist recording and ticking
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Remove template': 'سانچہ حذف کریں',
+  'Record a visit checklist': 'دورہ چیک لسٹ درج کریں',
+  'Visit': 'دورہ',
+  'Tick items': 'اشیا پر نشان لگائیں',
+  'Item id': 'شے شناخت',
+  'Ticked by': 'نشان لگانے والا',
+  'Tick date': 'نشان تاریخ',
+  'Tick item': 'شے پر نشان لگائیں',
+  'Untick item': 'شے سے نشان ہٹائیں',
+  'Visit checklists': 'دورہ چیک لسٹیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

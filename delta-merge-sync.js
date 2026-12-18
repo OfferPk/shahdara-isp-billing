@@ -56,14 +56,18 @@
  *     `partnerSettings`, `charityReserve`, `receiptFooter` and
  *     `emergencyRunbook` — one settings object each, not record
  *     families; the shipped safe-merge rule governs them.
- *   - the nineteen Backup Tier-1 registers (advanceAllocations,
+ *   - the thirty-two Backup Tier-1 registers (advanceAllocations,
  *     partPaymentAllocations, splitReceipts, bankCredits,
  *     collectorSettlements, cashReconciliations,
  *     dailyCashHandovers, pettyCash, fieldExpenses,
  *     arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue,
  *     paymentClaims, creditEntries, creditApplications,
  *     loanTracker, connectionCreditTransfers, offlineSyncQueue,
- *     easypaisaInboxSettings) — they
+ *     easypaisaInboxSettings, refundRecords, repaymentPlans,
+ *     callbackQueue, recoveryQueue, waadaPromises,
+ *     collectionPromises, promiseTracker, depositRegister,
+ *     depositNotes, receiptBooks, depositSlips,
+ *     depositTopUps, promiseDeliveryChecks) — they
  *     travel in the backup and restore
  *     through the shipped safe-merge rule; delta registration is a
  *     named follow-up because family labels live in nav-language.js
@@ -105,7 +109,7 @@
  * aborts the apply) → persist.
  */
 import { BACKUP_FORMAT } from './core.js';
-import { verifyBackupChecksum, canonicalize } from './backup-health.js';
+import { verifyBackupChecksum, canonicalize, stripBackupBom, classifyBackupFormatVersion } from './backup-health.js';
 import { sanitizeShopSettlements } from './shop-settlement.js';
 import { sanitizeComplaints } from './complaint-register.js';
 import { sanitizeRoznamchaDays } from './roznamcha.js';
@@ -284,7 +288,7 @@ export function verifyDeltaMergeBackup(backupText) {
     return { ok: false, status: 'invalid', error: 'Backup is too large or is not readable JSON. No local data has changed.' };
   }
   let document;
-  try { document = JSON.parse(backupText); }
+  try { document = JSON.parse(stripBackupBom(backupText)); }
   catch { return { ok: false, status: 'invalid', error: 'Backup is not valid JSON. No local data has changed.' }; }
   if (!document || typeof document !== 'object' || Array.isArray(document)) {
     return { ok: false, status: 'invalid', error: 'Backup is not valid JSON. No local data has changed.' };
@@ -292,8 +296,15 @@ export function verifyDeltaMergeBackup(backupText) {
   if (document.format !== BACKUP_FORMAT) {
     return { ok: false, status: 'invalid', error: 'This is not a supported Shahdara ISP Billing JSON backup. No local data has changed.' };
   }
-  if (Number(document.formatVersion) > 1) {
+  // Same formatVersion verdict as the standard restore preview: a
+  // missing field is legacy, a present-but-malformed one is invalid,
+  // and a newer number needs a newer app.
+  const formatVersionVerdict = classifyBackupFormatVersion(document);
+  if (formatVersionVerdict === 'newer') {
     return { ok: false, status: 'invalid', error: 'Backup format version is newer than supported by this app. No local data has changed.' };
+  }
+  if (formatVersionVerdict === 'invalid') {
+    return { ok: false, status: 'invalid', error: 'Backup format version is invalid. No local data has changed.' };
   }
   const checksum = verifyBackupChecksum(backupText);
   if (checksum.status === 'mismatch') {

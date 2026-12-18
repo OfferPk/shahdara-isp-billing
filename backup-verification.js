@@ -47,7 +47,7 @@
 // for a specific validation reason. The encryption and backup
 // format are untouched.
 
-import { verifyBackupChecksum } from './backup-health.js';
+import { verifyBackupChecksum, stripBackupBom } from './backup-health.js';
 
 // Mirrors core.js BACKUP_FORMAT ('shahdara-isp-billing-backup').
 // This module does not import core.js: core is the whole ledger
@@ -118,7 +118,7 @@ export function summarizeBackup(backupText) {
     return { ok: false, reason: 'Backup is too large to verify (over 25 MB).', checksumStatus: 'invalid' };
   }
   let document;
-  try { document = JSON.parse(backupText); }
+  try { document = JSON.parse(stripBackupBom(backupText)); }
   catch {
     return { ok: false, reason: 'Backup is not valid JSON.', checksumStatus: 'invalid' };
   }
@@ -180,7 +180,7 @@ export function verifyBackup(backupText, currentState) {
     };
   }
   let backupDocument;
-  try { backupDocument = JSON.parse(backupText); } catch { backupDocument = null; }
+  try { backupDocument = JSON.parse(stripBackupBom(backupText)); } catch { backupDocument = null; }
   const backupCustomers = asCustomers(backupDocument?.state);
   const currentCustomers = asCustomers(currentState);
   const currentIds = new Set(currentCustomers.map(customer => customer?.id));

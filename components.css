@@ -403,7 +403,7 @@ input[readonly], textarea[readonly] {
   letter-spacing: 1.1px;
   text-transform: uppercase;
   color: var(--ds-label);
-  text-align: left;
+  text-align: start;
   padding: var(--space-2-5) var(--space-3);
   border-bottom: var(--border-width) solid var(--ds-divider);
 }
@@ -448,7 +448,7 @@ input[readonly], textarea[readonly] {
 .shop-passbook-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .shop-settlement-cards { grid-template-columns: 1fr; }
-  .shop-settlement-card p strong { text-align: left; }
+  .shop-settlement-card p strong { text-align: start; }
 }
 /* SISP-124: unsettled-cash aging badge + card highlight. Theme tokens only.
    G22e: badge migrated onto .ds-status--baqaya / --overdue (top of
@@ -492,7 +492,7 @@ input[readonly], textarea[readonly] {
 .billing-cycle-totals p strong { font-size: var(--text-md); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .billing-cycle-table { min-width: 0; width: 100%; }
 .billing-cycle-table th, .billing-cycle-table td { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
-.billing-cycle-skipped { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-4); padding-left: var(--space-5); overflow-wrap: anywhere; }
+.billing-cycle-skipped { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-4); padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
 .billing-cycle-confirm-note { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .billing-cycle-warning { color: var(--ink); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-size: 13px; overflow-wrap: break-word; }
 .billing-cycle-success { color: var(--ink); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-size: 13px; overflow-wrap: break-word; }
@@ -514,10 +514,10 @@ input[readonly], textarea[readonly] {
 .month-end-wizard-rows p.month-end-wizard-sub { justify-content: flex-end; font-size: 12px; margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .month-end-wizard-note { color: var(--muted); font-size: 12px; margin: var(--space-1) 0 var(--space-3); overflow-wrap: break-word; }
 @media (max-width: 480px) {
-  .month-end-wizard-rows p strong { text-align: left; }
+  .month-end-wizard-rows p strong { text-align: start; }
 }
 @media (max-width: 480px) {
-  .billing-cycle-totals p strong { text-align: left; }
+  .billing-cycle-totals p strong { text-align: start; }
 }
 /* SISP-15: centralized monthly complaint register + resolution timeline. Theme tokens only. */
 .complaint-register-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
@@ -580,7 +580,7 @@ input[readonly], textarea[readonly] {
 @media (max-width: 480px) {
   .complaint-register-filters { grid-template-columns: 1fr; }
   .complaint-register-list { grid-template-columns: 1fr; }
-  .complaint-register-card p strong { text-align: left; }
+  .complaint-register-card p strong { text-align: start; }
 }
 
 /* SISP-16: downtime hours analytics. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
@@ -663,7 +663,7 @@ input[readonly], textarea[readonly] {
 @media (max-width: 480px) {
   .upstream-sla-totals { grid-template-columns: 1fr; }
   .upstream-sla-list { grid-template-columns: 1fr; }
-  .upstream-sla-card p strong { text-align: left; }
+  .upstream-sla-card p strong { text-align: start; }
 }
 /* SISP-24: splitter port map — grid cells use theme tokens only, so the
    dialog (billing-modal → var(--modal-surface)) and the grid both render
@@ -1644,7 +1644,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .monthly-report-stat-card span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .monthly-report-table-wrap { margin: var(--space-2) 0 var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 .monthly-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.monthly-report-table th, .monthly-report-table td { border: var(--border-width) solid var(--line); padding: var(--space-2) var(--space-2-5); text-align: left; color: var(--ink); overflow-wrap: anywhere; }
+.monthly-report-table th, .monthly-report-table td { border: var(--border-width) solid var(--line); padding: var(--space-2) var(--space-2-5); text-align: start; color: var(--ink); overflow-wrap: anywhere; }
 .monthly-report-table th { background: var(--surface); color: var(--muted); font-size: 12px; }
 .monthly-report-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .monthly-report-share-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; overflow-wrap: anywhere; }
@@ -2029,7 +2029,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-custody-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-custody-section h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .profile-custody-section p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
-.profile-custody-checklist ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
+.profile-custody-checklist ul { margin: var(--space-2) 0; padding-inline-start: var(--space-5); }
 .profile-custody-checklist li { margin: 6px 0; overflow-wrap: anywhere; }
 .custody-recovered { color: var(--green); font-weight: 700; overflow-wrap: anywhere; }
 .custody-pending { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
@@ -2049,7 +2049,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .hardware-recovery-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .hardware-recovery-entry { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .hardware-recovery-head { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
-.hardware-recovery-entry ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
+.hardware-recovery-entry ul { margin: var(--space-2) 0; padding-inline-start: var(--space-5); }
 .hardware-recovery-entry li { margin: 6px 0; overflow-wrap: anywhere; }
 .hardware-recovery-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
@@ -2162,10 +2162,10 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    payment will restore / reopen). Token-only, same muted pair as the
    wallet-ledger note lists; no new hex. The list is created only when
    there is something to show, so a plain payment's dialog is unchanged. */
-.void-payment-effects { margin: var(--space-2-5) 0 0; padding-left: var(--space-5); display: grid; gap: 5px; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.void-payment-effects { margin: var(--space-2-5) 0 0; padding-inline-start: var(--space-5); display: grid; gap: 5px; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .void-payment-effects li { overflow-wrap: break-word; }
 .wallet-ledger-dup { border-color: var(--color-overdue); }
-.wallet-ledger-dup ul { margin: 6px 0; padding-left: 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.wallet-ledger-dup ul { margin: 6px 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .wallet-ledger-note, .wallet-ledger-empty, .wallet-ledger-summary-line { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 
 /* SISP-22: partner drawings, capital outlay & monthly settlement ledger. Theme tokens only. */
@@ -3509,7 +3509,7 @@ button:not([hidden]).qc-shop-chip {
   font-size: var(--text-sm);
 }
 .mmx-table thead th { color: var(--muted); font-weight: 700; border-bottom: var(--border-width-2) solid var(--line); }
-.mmx-table th[scope="row"] { text-align: left; font-weight: 700; }
+.mmx-table th[scope="row"] { text-align: start; font-weight: 700; }
 .mmx-cards { display: none; }
 .mmx-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; }
 .mmx-card-item {

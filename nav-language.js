@@ -15160,7 +15160,23 @@ export const VISIBLE_TEXT_UR = {
   'Open actions': 'کھلی کارروائیاں',
   'Rounds': 'چکر',
   'Battery backup runtime log': 'بیٹری بیک اپ چلنے کے وقت کا ریکارڈ',
-  'Export runtimes CSV': 'چلنے کے اوقات CSV برآمد کریں'
+  'Export runtimes CSV': 'چلنے کے اوقات CSV برآمد کریں',
+  // CSS Phase 4 G22q17 (content-words slice 230): the wider
+  // census continues with runtime test recording and field tool kit issue
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Record a runtime test': 'چلنے کے وقت کا ٹیسٹ درج کریں',
+  'Unit / site': 'یونٹ / مقام',
+  'Test date': 'ٹیسٹ تاریخ',
+  'Measured runtime (minutes)': 'ناپا گیا چلنے کا وقت (منٹ)',
+  'Record test': 'ٹیسٹ کا اندراج کریں',
+  'Unit page': 'یونٹ صفحہ',
+  'Field tool kit issue log': 'فیلڈ اوزار کٹ اجراء ریکارڈ',
+  'Export kit log CSV': 'کٹ ریکارڈ CSV برآمد کریں',
+  'Issue a tool': 'اوزار جاری کریں',
+  'Tool': 'اوزار'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

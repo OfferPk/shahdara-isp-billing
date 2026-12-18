@@ -53,7 +53,7 @@ test('G13j3: spacing census drops by the converted paddings', () => {
   }
   // Was 218 spacing px / 89 convertible before this slice;
   // G13k1 then converted the margin/offset family (27 sites).
-  assert.equal(total, 49); // G14i4: pull-bar margin rides --btn-min-h-lg // G14g5: final 31 spacing components ride half steps // G14g3: 24 spacing components ride half steps // G14g0: 24 spacing components ride half steps
+  assert.equal(total, 41); // G14i9: 8 off-scale gaps ride --nav-gap-3/5/7 // G14i4: pull-bar margin rides --btn-min-h-lg // G14g5: final 31 spacing components ride half steps // G14g3: 24 spacing components ride half steps // G14g0: 24 spacing components ride half steps
   assert.equal(convertible, 0);
 });
 

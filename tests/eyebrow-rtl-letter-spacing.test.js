@@ -24,6 +24,6 @@ test('eyebrow RTL: English tracking source still present, fences hold', () => {
   const decls = [...nav.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 108); // G14i8: 9 modal-width rides // G14i6 control ride
+  assert.equal(px.length, 90 /* G14i9: 18 gap/size rides */); // G14i8: 9 modal-width rides // G14i6 control ride
   assert.equal(px.filter(([p]) => p === 'letter-spacing').length, 0);
 });

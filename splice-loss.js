@@ -31,17 +31,44 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function keyOf(value) {
+  return text(value).toLowerCase();
+}
+
+function isGone(raw) {
+  return raw.deleted === true || raw.archived === true || raw.isDeleted === true
+    || ['deleted', 'archived', 'cancelled', 'canceled'].includes(keyOf(raw.status));
 }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function cleanDate(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (!match || Number(match[1]) < 1) return '';
+  return folded;
+}
+
 export function validSpliceLossDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = cleanDate(value);
+  if (!folded) return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -63,9 +90,10 @@ function escapeHtml(value) {
 
 function cleanNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (isGone(raw)) return null;
   const id = text(raw.id);
   const jointRef = text(raw.jointRef);
-  const date = text(raw.date);
+  const date = cleanDate(raw.date);
   const loss = text(raw.loss);
   if (!id || !jointRef || !validSpliceLossDate(date) || !loss) return null;
   return {
@@ -85,8 +113,8 @@ export function normalizeSpliceLossList(list) {
   for (const raw of list) {
     const note = cleanNote(raw);
     if (!note) continue;
-    if (seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (seen.has(keyOf(note.id))) continue;
+    seen.add(keyOf(note.id));
     out.push(note);
   }
   return out;
@@ -96,7 +124,7 @@ export function recordSpliceLoss(list, raw) {
   const base = normalizeSpliceLossList(list);
   const note = cleanNote(raw);
   if (!note) return null;
-  if (base.some((item) => item.id === note.id)) return null;
+  if (base.some((item) => keyOf(item.id) === keyOf(note.id))) return null;
   return [...base, note];
 }
 
@@ -104,13 +132,13 @@ export function removeSpliceLoss(list, id) {
   const base = normalizeSpliceLossList(list);
   const wanted = text(id);
   if (!wanted) return base;
-  return base.filter((item) => item.id !== wanted);
+  return base.filter((item) => keyOf(item.id) !== keyOf(wanted));
 }
 
 export function findSpliceLoss(list, id) {
   const wanted = text(id);
   if (!wanted) return null;
-  return normalizeSpliceLossList(list).find((item) => item.id === wanted) ?? null;
+  return normalizeSpliceLossList(list).find((item) => keyOf(item.id) === keyOf(wanted)) ?? null;
 }
 
 function byJointThenDate(a, b) {
@@ -130,7 +158,7 @@ export function spliceLossSorted(list) {
 export function spliceLossForJoint(list, jointRef) {
   const wanted = text(jointRef);
   if (!wanted) return [];
-  return spliceLossSorted(list).filter((item) => item.jointRef === wanted);
+  return spliceLossSorted(list).filter((item) => keyOf(item.jointRef) === keyOf(wanted));
 }
 
 export function spliceLossLatest(list, jointRef) {
@@ -140,8 +168,11 @@ export function spliceLossLatest(list, jointRef) {
 
 export function spliceLossJoints(list) {
   const joints = [];
+  const seen = new Set();
   for (const note of normalizeSpliceLossList(list)) {
-    if (!joints.includes(note.jointRef)) joints.push(note.jointRef);
+    if (seen.has(keyOf(note.jointRef))) continue;
+    seen.add(keyOf(note.jointRef));
+    joints.push(note.jointRef);
   }
   return joints.sort();
 }
@@ -181,8 +212,9 @@ export function spliceLossHtml(note) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 export function spliceLossCsv(list) {

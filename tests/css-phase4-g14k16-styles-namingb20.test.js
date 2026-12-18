@@ -32,7 +32,7 @@ const HUES = [['#eff4f1', '--color-willow-mist'],
 
 test('G14k16-1: census — sixteen sites leave, distinct falls by eight', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 548, 'hex occurrences');
+  assert.equal(hexes.length, 546, 'hex occurrences'); // QC card row: amount+validation hex to tokens
   assert.equal(new Set(hexes).size, 350, 'distinct hex');
   for (const [h] of HUES) {
     assert.equal((lower.match(new RegExp(h + '(?![0-9a-f])', 'g')) || []).length,
@@ -49,7 +49,7 @@ test('G14k16-2: every site rides its name', () => {
   for (const [, name] of HUES) {
     assert.equal(styles.split('var(' + name + ')').length - 1, 2, name);
   }
-  assert.equal((styles.match(/var\(--/g) || []).length, 7081,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7086, // QC card row: +5 token reads
     'token reads');
 });
 

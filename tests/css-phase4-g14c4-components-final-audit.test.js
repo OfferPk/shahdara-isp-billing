@@ -27,7 +27,8 @@ test('G14c4-1: outline widths close — ten rings ride the exact token', () => {
   // qr frame plus the ten rings.
   assert.equal(count(/var\(--border-width-3\)/g), 11);
   // Forced-colors Highlight rings stay literal by design.
-  assert.equal(count(/outline\s*:\s*2px solid Highlight;/g), 2);
+  // Slot5 re-pin: selected-state tail grouped ring (2026-12-18).
+  assert.equal(count(/outline\s*:\s*2px solid Highlight;/g), 3);
   assert.equal(count(/outline\s*:\s*none !important;/g), 1);
 });
 

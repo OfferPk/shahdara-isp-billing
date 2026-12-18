@@ -4280,9 +4280,15 @@ button.expense-roznamcha-badge {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+    mask-image: linear-gradient(to right, black 96%, transparent);
+    -webkit-mask-image: linear-gradient(to right, black 96%, transparent);
     overscroll-behavior-x: contain;
   }
   .roster-pill-row::-webkit-scrollbar { display: none; }
+  [dir="rtl"] .roster-pill-row {
+    mask-image: linear-gradient(to left, black 96%, transparent);
+    -webkit-mask-image: linear-gradient(to left, black 96%, transparent);
+  }
   /* Customers Directory Polish: each group takes the full bar width
    * at phone widths, so the revenue grid stacks above the count row. */
   .roster-pill-grid,
@@ -4838,6 +4844,12 @@ button:not([hidden]).help-info-btn {
      past the 36px mic + 6px gap, which still lands its inner edge
      54px from the input's end edge — 56px covers both states. */
   #quickCollectModal .qc-search-input { padding-inline-end: 56px; }
+  /* Search placeholder clipped at 360px (babar priority 2026-12-18):
+     with the voice mic shown the text box is ~178px wide, so the
+     27-char placeholder at the input's 16px clipped its tail. The
+     placeholder alone drops to 14px (same cure as the dashboard
+     search); the input font stays 16px, so no iOS focus zoom. */
+  #quickCollectModal .qc-search-input::placeholder { font-size: 14px; }
   /* Quick Collect polish (2026-11-17, D11): the Step 2 header is one
      line now — the bar never wraps, the identity truncates with an
      ellipsis (full name in the title attr), and the due box never
@@ -5159,7 +5171,8 @@ button:not([hidden]).help-info-btn {
 #areaAnalyticsModule [role="tabpanel"] { margin-top: 14px; }
 .area-analytics-controls { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: center; justify-content: space-between; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .area-analytics-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
-.area-analytics-tabs { display: flex; gap: var(--space-2); margin-top: var(--space-3); overflow-x: auto; overscroll-behavior-x: contain; overflow-wrap: anywhere; }
+.area-analytics-tabs { display: flex; gap: var(--space-2); margin-top: var(--space-3); overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, black 96%, transparent); -webkit-mask-image: linear-gradient(to right, black 96%, transparent); overscroll-behavior-x: contain; overflow-wrap: anywhere; }
+.area-analytics-tabs::-webkit-scrollbar { display: none; }
 .area-analytics-tab { flex: 1 0 auto; justify-content: center; white-space: nowrap; }
 .area-analytics-chip .ds-action-icon svg,
 .area-analytics-tab .ds-action-icon svg,
@@ -5517,6 +5530,21 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .ds-status--baqaya, .ds-status--overdue,
   .ds-chip--pending, .ds-chip--overdue { border-style: dashed; }
   .ds-chip[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; }
+  /* Selected-state tail: the ten colour-only selected rules in
+     this sheet (segmented tab, field-mode toggle/zone/customer/
+     waada, QC remwaada/shop chips, expense-source chip, ticket
+     preset, shift weekday pill) lose their green fill when the
+     OS forces its palette, so the chosen one read exactly like
+     the rest. Same Highlight ring the pressed chip/roster pill
+     already carry; normal light/dark themes untouched. */
+  .ds-segmented__button[aria-selected="true"],
+  .field-mode-toggle-btn.is-active, .field-mode-zone-chip.is-active,
+  .field-mode-customer-btn.is-selected, .field-mode-waada-chip.is-active,
+  .qc-remwaada-chip.is-active, .qc-shop-chip.is-active,
+  .expense-source-chip.is-active, .ticket-preset-btn.ticket-preset-active,
+  .shift-weekday-pill.is-on {
+    outline: 2px solid Highlight; outline-offset: 1px;
+  }
 }
 @media (prefers-contrast: more) {
   .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge,
@@ -5554,5 +5582,39 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .smart-alert-warning .smart-alert-heading span { background: var(--amber-bg); color: var(--ds-warning); }
 .smart-alert-card p strong { font-variant-numeric: tabular-nums; }
 .smart-alert-card .secondary-button { min-height: 44px; width: 100%; text-align: center; }
+
+/* Urdu tracking reset: the nine label rules above carry English
+   letter-spacing; translated Urdu labels inherit it and WebKit
+   breaks Arabic letter joins (the .eyebrow case). Same layer,
+   later, dir/lang-ur prefix outranks every base selector, so
+   English tracking stays. Pins stay tracked: .owner-pin-input
+   (PIN), .qr-khata-isp (Latin proper noun), .register-reference
+   (Latin/digit code). No new hex/token. */
+[dir="rtl"] :is(.ds-kpi__label, .ds-stat-box__label,
+  .ds-table-card th, .daily-method-matrix-table thead th,
+  .mohalla-card-name, .morning-pill-label, .uptime-stat > span,
+  .fleet-uptime-lowest-heading, .speed-entry-head),
+.lang-ur :is(.ds-kpi__label, .ds-stat-box__label,
+  .ds-table-card th, .daily-method-matrix-table thead th,
+  .mohalla-card-name, .morning-pill-label, .uptime-stat > span,
+  .fleet-uptime-lowest-heading, .speed-entry-head) {
+  letter-spacing: normal;
+}
+
+/* Scroll-fade RTL mirror: the field-mode zone/shift strips carry
+   the 96% right-edge fade but no RTL mirror, so in Urdu the fade
+   sits on the start edge and the overflowing end (left) reads as
+   the row end; the area-analytics tabs had no fade at all. Same
+   layer, later, dir prefix outranks the base rules; mask alpha
+   is theme-invariant, black keyword keeps the file hex-free.
+   The roster count row mirror rides inside its 620px block so
+   the wrapped desktop row never fades. Table wraps keep their
+   visible scrollbar and stay unfaded. */
+[dir="rtl"] #fieldModeZoneFilters,
+[dir="rtl"] #fieldModeShiftFilters,
+[dir="rtl"] .area-analytics-tabs {
+  mask-image: linear-gradient(to left, black 96%, transparent);
+  -webkit-mask-image: linear-gradient(to left, black 96%, transparent);
+}
 
 }

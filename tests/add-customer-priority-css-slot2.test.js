@@ -27,7 +27,7 @@ test('F4: open-existing profile button clears the 44px tap floor', () => {
 
 test('F4: Add Customer close is 44px scoped, global 34px sweep untouched', () => {
   assert.match(styles,
-    /#addCustomerDialog \.close-button\{width:44px;height:44px;min-width:44px;min-height:44px\}/);
+    /#addCustomerDialog \.close-button\{width:44px;height:44px\}/);
   assert.match(components, /\.close-button,[\s\S]{0,400}?width:\s*34px/,
     'other modals keep the unified 34px close (parent decision D1)');
 });

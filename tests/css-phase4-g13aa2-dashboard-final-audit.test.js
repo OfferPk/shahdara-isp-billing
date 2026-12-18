@@ -21,7 +21,7 @@ test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
   // G14e6 re-pin: three font rides add three var reads.
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
   // G14g1 re-pin: twenty-four px rides add thirty-two var reads (calc sums).
-  assert.equal(count(/var\(--/g), 2498); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2507); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/overflow-wrap: anywhere/g), 357);
   assert.equal(count(/overflow-wrap: break-word/g), 106);
   assert.equal(count(/overflow-wrap: normal/g), 3);
@@ -67,7 +67,7 @@ test('G13aa2: viewport, tracking, weight and rgb tails pinned', () => {
   assert.equal(tracking.filter((v) => v.endsWith('em')).length, 13);
   // Numeric weights: no weight token scale exists to ride.
   const weights = values('font-weight');
-  assert.equal(weights.length, 75);
+  assert.equal(weights.length, 76); // slot4 selected-state bold step
   assert.deepEqual([...new Set(weights)].sort(), ['400', '600', '700', '800']);
   // Three rgb sites: two dark summary tints, one print ink.
   assert.equal(count(/\brgb\(/g), 3);
@@ -82,9 +82,9 @@ test('G13aa2: media scale, dark, print and motion census', () => {
   assert.deepEqual(widths, ['1150', '380', '620', '620', '620', '620',
     '640', '640', '700', '800', '800']);
   assert.equal(count(/@media \(hover: hover\)/g), 32);
-  assert.equal(count(/forced-colors/g), 3);
+  assert.equal(count(/forced-colors/g), 4); // slot4 selected-state Highlight outline
   assert.equal(count(/prefers-contrast/g), 3);
   assert.equal(count(/@media print/g), 1);
-  assert.equal(count(/\[data-theme="dark"\]/g), 197);
+  assert.equal(count(/\[data-theme="dark"\]/g), 198); // slot4 selected-state dark twin
   assert.equal(count(/@keyframes/g), 4);
 });

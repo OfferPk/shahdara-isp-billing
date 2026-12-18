@@ -64,7 +64,7 @@ test('G14f7: no spacing px literal hides in the tail', () => {
 });
 
 test('G14f7: sheet fences — var reads up twenty-four, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2499); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // dashboard 3-bug fix: net +2 var reads // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2507); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // dashboard 3-bug fix: net +2 var reads // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

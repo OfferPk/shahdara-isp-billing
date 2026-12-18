@@ -1885,7 +1885,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 24px 60px color-mix(in srgb, rgb(14 30 24) 28%, transparent);
+  box-shadow: var(--nav-shadow-24-60-ink28);
   max-width: 520px;
   width: min(520px, calc(100vw - 32px));
   overflow: hidden;
@@ -5213,7 +5213,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-20);
   background: var(--surface);
-  box-shadow: 0 24px 60px color-mix(in srgb, rgb(14 30 24) 28%, transparent);
+  box-shadow: var(--nav-shadow-24-60-ink28);
   max-width: var(--modal-w-900);
   width: min(var(--modal-w-900), calc(100vw - var(--space-8)));
   max-height: 90vh;
@@ -5755,7 +5755,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: block;
   margin: 0 auto;
   border-radius: var(--radius-xs);
-  box-shadow: 0 4px 12px color-mix(in srgb, black 40%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black40);
 }
 
 [data-theme="dark"] .fusion-splice-modal,
@@ -5784,7 +5784,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: block;
   margin: 0 auto;
   border-radius: var(--radius-xs);
-  box-shadow: 0 4px 12px color-mix(in srgb, black 40%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black40);
 }
 
 [data-theme="dark"] .wifi-survey-modal,
@@ -6064,7 +6064,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   border: var(--border-width) solid var(--line);
   background: var(--surface);
-  box-shadow: 0 20px 40px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-20-40-black15);
   padding: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -6304,7 +6304,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   border: var(--border-width) solid var(--line);
   background: var(--surface);
-  box-shadow: 0 20px 40px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-20-40-black15);
   padding: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -6430,7 +6430,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-680);
   width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -6450,7 +6450,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -6708,7 +6708,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-680);
   width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -6728,7 +6728,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -6747,7 +6747,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-680);
   width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -6767,7 +6767,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -6785,7 +6785,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-680);
   width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -6805,7 +6805,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -6823,7 +6823,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-680);
   width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -6843,7 +6843,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -6861,7 +6861,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-720);
   width: min(var(--modal-w-720), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -6881,7 +6881,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -6900,7 +6900,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-760);
   width: min(var(--modal-w-760), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -6920,7 +6920,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -7009,7 +7009,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-760);
   width: min(var(--modal-w-760), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -7029,7 +7029,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -7110,7 +7110,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--nav-shadow-25-50-black25);
   max-width: var(--modal-w-760);
   width: min(var(--modal-w-760), calc(100vw - var(--space-6)));
   max-height: 92vh;
@@ -7130,7 +7130,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -7217,7 +7217,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -7249,7 +7249,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -7284,7 +7284,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -7332,7 +7332,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
@@ -7380,7 +7380,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  box-shadow: var(--nav-shadow-4-12-black15);
   background: var(--color-neutral-900);
   display: flex;
   justify-content: center;

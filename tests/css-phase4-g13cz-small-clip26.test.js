@@ -47,10 +47,11 @@ test('G13cz: inbox top actions and overdue lines wrap anywhere', () => {
   assert.ok(wraps(sr, '.overdue-item-actions'));
 });
 
-test('G13cz: customer action group and compact controls wrap anywhere', () => {
+test('G13cz: customer action group wraps anywhere', () => {
   const ui = strip(read('ui-feedback.css'));
   assert.ok(wraps(ui, '.cust-action-group'));
-  assert.ok(wraps(ui, '.cust-compact .customer-card-controls'));
+  // The dead compact-controls rule (old card shape) is removed.
+  assert.ok(!ui.includes('.cust-compact .customer-card-controls'));
 });
 
 test('G13cz: wrap census across the small lane', () => {

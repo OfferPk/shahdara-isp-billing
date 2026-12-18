@@ -47,8 +47,8 @@ test('G13w3: wrap census across the small lane is unchanged', () => {
   const sum = (needle) => SMALL.reduce((n, f) => n + count(f, needle), 0);
   assert.equal(sum('overflow-wrap: anywhere'), 427);
   assert.equal(sum('overflow-wrap: break-word'), 130);
-  assert.equal(sum('text-overflow: ellipsis'), 15); // customers stack summary label
-  assert.equal(sum('white-space: nowrap'), 40); // customers stack summary label
+  assert.equal(sum('text-overflow: ellipsis'), 14); // customers stack summary label
+  assert.equal(sum('white-space: nowrap'), 39); // customers stack summary label
   assert.equal(sum('!important'), 36); // QC contrast title flag
   for (const f of SMALL)
     assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
@@ -95,8 +95,7 @@ test('G13w3: remaining unwrapped single-class rules, by sheet', () => {
      '.sr-loading-bar', '.table-filter-clear', '.table-filter-input',
      '.table-filter-select']);
   assert.deepEqual(unwrapped('ui-feedback.css'),
-    ['.btn-spinner', '.customer-card-open-hint', '.customer-health-badge',
-     '.topbar', '.tsx', '.tsx-close', '.tsx-progress']);
+    ['.btn-spinner', '.topbar', '.tsx', '.tsx-close', '.tsx-progress']);
 });
 
 test('G13w3: no prose candidate hides in the remaining rules', () => {
@@ -104,7 +103,7 @@ test('G13w3: no prose candidate hides in the remaining rules', () => {
   // hidden rule, separator, grid cell, or a media-only container
   // override; none is a text line a long word could clip.
   const all = SMALL.flatMap(unwrapped);
-  assert.equal(all.length, 46);
+  assert.equal(all.length, 44);
   for (const prose of ['-title', '-label', '-note', '-text',
     '-meta', '-summary', '-desc', '-message', '-content', '-body'])
     assert.ok(!all.some((s) => s.endsWith(prose)), prose);

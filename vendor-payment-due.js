@@ -45,6 +45,32 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits read as the same number the owner typed.
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 1776 ? code - 1776 : code - 1632);
+  });
+}
+
+// Display words: bidi/control marks stripped, whitespace collapsed,
+// so one vendor spelled with double spaces stays one vendor.
+function displayText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// An identity never carries whitespace, control or bidi marks, and
+// is never so long it truncates into another note's id.
+function validIdentity(value, max) {
+  return value.length >= 1 && value.length <= max
+    && !/[\s\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(value);
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -52,9 +78,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validVendorPaymentDueDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1000) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -64,8 +91,13 @@ export function validVendorPaymentDueDate(value) {
 
 /** Whole rupees only: a number that is an integer, or a string of digits, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    if (!/^\d+$/.test(folded)) return null;
+    const num = Number(folded);
+    return Number.isSafeInteger(num) ? num : null;
+  }
   return null;
 }
 
@@ -92,12 +124,19 @@ export function foldVendorPaymentDueStatus(value) {
 export function normalizeVendorPaymentDue(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const vendor = text(raw.vendor);
+  const vendor = displayText(raw.vendor);
   const amount = wholeRupees(raw.amount);
   const dueDate = text(raw.dueDate);
-  const scheduleRef = text(raw.scheduleRef);
-  if (!id) return null;
-  if (!vendor) return null;
+  const scheduleRef = displayText(raw.scheduleRef);
+  if (!validIdentity(id, 100)) return null;
+  if (!vendor || vendor.length > 200) return null;
+  if (scheduleRef.length > 200) return null;
+  // A deleted/cancelled note never resurrects as due, and a
+  // present non-word status is corrupt, not a plain spelling.
+  if (raw.status !== undefined && raw.status !== null && raw.status !== '') {
+    if (typeof raw.status !== 'string') return null;
+    if (['deleted', 'cancelled', 'canceled', 'void', 'removed'].includes(text(raw.status).toLowerCase())) return null;
+  }
   if (amount === null || amount < 1) return null;
   if (!validVendorPaymentDueDate(dueDate)) return null;
   return {
@@ -116,9 +155,11 @@ export function normalizeVendorPaymentDueList(list) {
   const seen = new Set();
   const out = [];
   for (const raw of list) {
-    const note = normalizeVendorPaymentDue(raw);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    let note = null;
+    try { note = normalizeVendorPaymentDue(raw); } catch { note = null; }
+    const key = note ? note.id.toLowerCase() : '';
+    if (!note || seen.has(key)) continue;
+    seen.add(key);
     out.push(note);
   }
   return out;
@@ -126,9 +167,9 @@ export function normalizeVendorPaymentDueList(list) {
 
 export function findVendorPaymentDue(list, id) {
   const clean = normalizeVendorPaymentDueList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return null;
-  return clean.find((note) => note.id === wanted) ?? null;
+  return clean.find((note) => note.id.toLowerCase() === wanted) ?? null;
 }
 
 /**
@@ -139,15 +180,15 @@ export function recordVendorPaymentDue(list, raw) {
   const clean = normalizeVendorPaymentDueList(list);
   const note = normalizeVendorPaymentDue(raw);
   if (!note) return clean;
-  if (clean.some((item) => item.id === note.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === note.id.toLowerCase())) return clean;
   return [...clean, note];
 }
 
 export function removeVendorPaymentDue(list, id) {
   const clean = normalizeVendorPaymentDueList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return clean;
-  return clean.filter((note) => note.id !== wanted);
+  return clean.filter((note) => note.id.toLowerCase() !== wanted);
 }
 
 /**
@@ -159,10 +200,10 @@ export function removeVendorPaymentDue(list, id) {
  */
 export function markVendorPaymentDueSeen(list, id) {
   const clean = normalizeVendorPaymentDueList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return clean;
   return clean.map((note) => (
-    note.id === wanted && note.status === 'due' ? { ...note, status: 'seen' } : note
+    note.id.toLowerCase() === wanted && note.status === 'due' ? { ...note, status: 'seen' } : note
   ));
 }
 
@@ -173,10 +214,10 @@ export function markVendorPaymentDueSeen(list, id) {
  */
 export function markVendorPaymentDueSettled(list, id) {
   const clean = normalizeVendorPaymentDueList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return clean;
   return clean.map((note) => (
-    note.id === wanted ? { ...note, status: 'settled' } : note
+    note.id.toLowerCase() === wanted ? { ...note, status: 'settled' } : note
   ));
 }
 
@@ -198,7 +239,7 @@ export function vendorPaymentDueNext(list) {
 
 /** Due notes for one vendor, in due-date order; the vendor match is case-insensitive. */
 export function vendorPaymentDuesForVendor(list, vendor) {
-  const wanted = text(vendor).toLowerCase();
+  const wanted = displayText(vendor).toLowerCase();
   if (!wanted) return [];
   return vendorPaymentDuesSorted(list).filter(
     (note) => note.vendor.toLowerCase() === wanted,
@@ -286,7 +327,10 @@ export function vendorPaymentDuesForVendorHtml(list, vendor) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const str = String(value);
+  // A cell starting = + - @ | % is a spreadsheet formula, not words.
+  const safe = /^[=+\-@|%]/.test(str.trimStart()) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function vendorPaymentDueCsv(list) {

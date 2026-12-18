@@ -16,11 +16,11 @@ const css = strip(read('dashboard.css'));
 const tokens = strip(read('tokens.css'));
 const shadows = [...css.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
   .map((m) => m[1].trim());
-const literal = shadows.filter((v) => !v.startsWith('var('));
+const literal = shadows.filter((v) => !v.startsWith('var(') && !v.startsWith('inset 0 0 0 var(--border-width-3)')); // slot4 inset focus rings are token-coloured, not elevation literals
 
 test('G13o4-1: shadow census — 31 total, 31 token, 0 literal', () => {
   // G13t0/G13t5: all nineteen literals ride exact-value tokens.
-  assert.equal(shadows.length, 31);
+  assert.equal(shadows.length, 33); // slot4 focus ring: two inset rings
   assert.equal(shadows.filter((v) => v === 'var(--elevation-1)').length, 9);
   assert.equal(shadows.filter((v) => v === 'var(--shadow)').length, 1);
   assert.equal(shadows.filter((v) => v === 'var(--elevation-0)').length, 2);

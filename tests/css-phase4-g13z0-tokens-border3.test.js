@@ -49,7 +49,7 @@ test('G13z0-4: dashboard and components consumers ride it', () => {
   // G14i3 re-pin: nav focus outlines ride it eleven
   // times plus one inline-start accent bar.
   assert.equal((strip(read('dashboard.css'))
-    .match(/var\(--border-width-3\)/g) || []).length, 7);
+    .match(/var\(--border-width-3\)/g) || []).length, 9); // slot4 focus ring: two inset rings ride it
   assert.equal((strip(read('nav.css'))
     .match(/var\(--border-width-3\)/g) || []).length, 12);
   assert.ok(!strip(read('styles.css')).includes('var(--border-width-3)'), 'styles.css');

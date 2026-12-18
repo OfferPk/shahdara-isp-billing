@@ -28,7 +28,7 @@ test('G14g1: twenty-four exact sites ride their tokens', () => {
   assert.equal(count(/translateY\(calc\(-1 \* var\(--space-0-5\)\)\)/g), 2);
   assert.equal(count(/translateY\(var\(--space-2-5\)\)/g), 1);
   assert.equal(count(/outline-offset: calc\(-1 \* var\(--space-0-5\)\)/g), 1);
-  assert.equal(count(/contain-intrinsic-size: auto calc\(var\(--space-6\) \+ var\(--space-0-5\)\)/g), 4);
+  assert.equal(count(/contain-intrinsic-size: auto calc\(var\(--space-6\) \+ var\(--space-0-5\)\)/g), 0); // slot4 intrinsic rows: four 26px reserves now 38px
   assert.equal(count(/calc\(var\(--space-8\) \+ var\(--space-1\)\)/g), 2); // fuel month input rides btn-min-h now
   assert.equal(count(/min-height: calc\(var\(--btn-min-h-lg\) \+ var\(--space-1\)\)/g), 1);
   // The ridden literals are gone.
@@ -75,7 +75,7 @@ test('G14g1: top, transform and outline-offset lanes closed', () => {
 });
 
 test('G14g1: sheet fences — var reads up thirty-two, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2492); // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2494); // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

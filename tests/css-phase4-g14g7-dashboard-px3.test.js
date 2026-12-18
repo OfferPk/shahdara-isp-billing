@@ -36,7 +36,7 @@ test('G14g7: twenty-four exact sites ride their scale sums', () => {
   assert.equal(count(/(?<![-\w])height: calc\(var\(--btn-min-h-lg\) \+ var\(--space-2\)\)/g), 1);
   assert.equal(count(/min-height: calc\(var\(--btn-min-h-lg\) \+ var\(--space-2\)\)/g), 1);
   assert.equal(count(/contain-intrinsic-size: auto calc\(var\(--btn-min-h\) - var\(--space-0-25\)\)/g), 1);
-  assert.equal(count(/contain-intrinsic-size: auto calc\(var\(--space-8\) - var\(--space-0-25\)\)/g), 1);
+  assert.equal(count(/contain-intrinsic-size: auto calc\(var\(--space-8\) - var\(--space-0-25\)\)/g), 0); // slot4 intrinsic rows: upsell 31px reserve now 38px
   assert.equal(count(/(?<![-\w])height: calc\(var\(--btn-min-h-lg\) \+ var\(--space-1\)\)/g), 1);
   assert.equal(count(/(?<![-\w])width: calc\(var\(--btn-min-h-lg\) \+ var\(--space-8\) \+ var\(--space-2-5\)\)/g), 1);
   assert.equal(count(/min-width: calc\(var\(--btn-min-h-lg\) \+ var\(--space-8\) \+ var\(--space-2-5\)\)/g), 1);
@@ -98,7 +98,7 @@ test('G14g7: tail is modal widths, tracks and fractions only', () => {
 });
 
 test('G14g7: sheet fences — var reads up fifty-four, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2492); // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2494); // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

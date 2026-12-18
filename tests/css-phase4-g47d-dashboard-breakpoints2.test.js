@@ -48,6 +48,6 @@ test('G47d: long-list rows skip offscreen rendering with intrinsic size', () => 
   for (const sel of rows) {
     const block = css.match(new RegExp('\\' + sel + ' \\{[^}]*\\}'))[0];
     assert.ok(block.includes('content-visibility: auto;'), sel);
-    assert.match(block, /contain-intrinsic-size: auto (?:\d+px|var\(--space-6\)|calc\(var\(--space-6\) \+ var\(--space-0-5\)\)|calc\(var\(--btn-min-h\) - var\(--space-0-25\)\)|calc\(var\(--space-8\) - var\(--space-0-25\)\));/, sel); // G14g7: 43/31px rows ride exact sums
+    assert.match(block, /contain-intrinsic-size: auto (?:\d+px|var\(--space-6\)|calc\(var\(--space-6\) \+ var\(--space-0-5\)\)|calc\(var\(--btn-min-h\) - var\(--space-0-25\)\)|calc\(var\(--space-8\) - var\(--space-0-25\)\)|calc\(var\(--space-8\) \+ var\(--space-1-5\)\));/, sel); // slot4 intrinsic rows: 38px reserve rides the scale sum
   }
 });

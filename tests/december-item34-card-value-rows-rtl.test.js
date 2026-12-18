@@ -53,13 +53,11 @@ for (const [name, selectors] of GROUPS) {
 }
 
 test('item34: deliberate physical remainders stay pinned, not silently swept', () => {
-  // Ticket/shop/group/suspense carry clip-series right-align pins
-  // (item33 remainder); roznamcha note is a numeric input and the
-  // roster pill total is pinned right inside its fixed track
-  // (status-summary-pills-alignment). Later ride, with pin updates.
-  for (const sel of ['.ticket-card p strong', '.shop-scorecard-card p strong',
-    '.group-billing-card p strong', '.suspense-card p strong',
-    '.roznamcha-note-input', '.roster-pill-grid .roster-pill-total']) {
+  // Item36 converted the clip-pinned ticket/shop/group/suspense rows;
+  // roznamcha note is a numeric input and the roster pill total is
+  // pinned right inside its fixed track (status-summary alignment).
+  for (const sel of ['.roznamcha-note-input',
+    '.roster-pill-grid .roster-pill-total']) {
     assert.ok(bodies(sel).some((b) => /text-align:\s*right;/.test(b)), `${sel} untouched`);
   }
 });

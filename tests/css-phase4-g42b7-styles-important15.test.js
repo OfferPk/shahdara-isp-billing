@@ -73,7 +73,7 @@ test('G42b7: splice print border and shadow demote (G42d7)', () => {
 
 test('G42b7: lifetime estimate flags stay load-bearing both themes', () => {
   assert.match(css, /\[data-theme="dark"\] \.customer-lifetime-value \.customer-lifetime-grid>\.customer-lifetime-estimate\{background:var\(--surface-soft\);border-color:var\(--line\)\}/); // G42d2: strengthened ancestry demotes the dark pair
-  assert.match(css, /\.customer-lifetime-grid>\.customer-lifetime-estimate\{grid-column:1\/-1;background:#f2faf5;border-color:#cfe5d8\}/); // G42d0: strengthened selector demotes, dark twin above stays flagged
+  assert.match(css, /\.customer-lifetime-grid>\.customer-lifetime-estimate\{grid-column:1\/-1;background:#f2faf5;border-color:var\(--color-celadon-line\)\}/); // G42d0: strengthened selector demotes, dark twin above stays flagged; G14k16 celadon line named
 });
 
 test('G42b7: print rules sit after the base modal border rule', () => {

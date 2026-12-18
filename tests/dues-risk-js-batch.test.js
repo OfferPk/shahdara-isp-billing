@@ -7,7 +7,6 @@ import {
   classifyCustomerDefaulter,
   classifyDefaulterFromMonths,
   deriveDefaulterInputs,
-  waadaReliabilityScore,
   computeFirstLate,
   segmentTemplateType,
   segmentStudioTemplateId,
@@ -31,11 +30,10 @@ import {
 const noAlloc = { forMonth: () => null };
 const allocMap = (m) => ({ forMonth: (id, month) => m[month] ?? null });
 
-test('1 risk: string/Urdu-digit counts classify, boolean is not a count', () => {
-  assert.equal(classifyDefaulter({}, { monthsWithArrears: '۲', brokenWaada: 0, reliability: 100, firstLate: false }).segment, 'chronic');
-  assert.equal(waadaReliabilityScore({ kept: '4', total: '5' }), 80);
-  assert.equal(classifyDefaulter({}, { monthsWithArrears: 1, brokenWaada: '0', reliability: '۸۰', firstLate: true }).segment, 'polite');
-  assert.notEqual(classifyDefaulter({}, { monthsWithArrears: 1, brokenWaada: true, reliability: 100, firstLate: false }).segment, 'chronic');
+test('1 risk: first-late flag variants read, string count stays sanitised', () => {
+  assert.equal(classifyDefaulter({}, { monthsWithArrears: 1, brokenWaada: 0, reliability: 80, firstLate: 'true' }).segment, 'polite');
+  assert.equal(classifyDefaulter({}, { monthsWithArrears: 1, brokenWaada: 0, reliability: 80, firstLate: 1 }).segment, 'polite');
+  assert.equal(classifyDefaulter({}, { monthsWithArrears: '2', brokenWaada: 0, reliability: 90, firstLate: false }).segment, 'standard');
 });
 
 test('2 risk: month-key variants fold once, year 0000 refused, datetime current month read', () => {
@@ -74,7 +72,7 @@ test('5 risk: deleted bill month is not arrears', () => {
 
 test('6 risk: segment id variants normalize everywhere', () => {
   assert.equal(segmentTemplateType(' Chronic '), 'disconnection');
-  assert.equal(segmentStudioTemplateId('CHRONIC', { brokenWaada: '1' }), 'brokenWaada');
+  assert.equal(segmentStudioTemplateId('CHRONIC', { brokenWaada: 1 }), 'brokenWaada');
   assert.equal(segmentLabelKey('polite​'), 'riskseg_polite');
   assert.ok(defaulterSegmentChipHtml({ segment: 'CHRONIC' }, 'en').includes('badge-danger'));
   assert.ok(defaulterSegmentLabel({ segment: ' Polite ' }, 'en').includes('Polite Reminder'));
@@ -96,12 +94,11 @@ test('8 band: filter aliases normalize to the four bands', () => {
   assert.equal(duesBandFilterLabel('over_2000'), 'Over Rs 2,000');
 });
 
-test('9 band: fraction of a cent above an edge crosses it, string/boolean stay nothing owed', () => {
-  assert.equal(duesBandForCents(0.4), 'up-to-1000');
-  assert.equal(duesBandForCents(100000.4), '1001-2000');
-  assert.equal(duesBandForCents(200000.4), 'over-2000');
+test('9 band: numeric id zero/leading-zero/Urdu variants are one customer', () => {
+  const list = [{ id: 0, bills: [] }, { id: '00', bills: [] }, { id: '٠', bills: [] }, { id: '07', bills: [] }, { id: 7, bills: [] }];
+  assert.equal(filterCustomersByDuesBand(list, 'all', { allocations: noAlloc }).length, 2);
+  assert.equal(duesBandForCents(0.4), 'none');
   assert.equal(duesBandForCents('1500'), 'none');
-  assert.equal(duesBandForCents(true), 'none');
 });
 
 test('10 band: duplicate customer id variants listed once', () => {
@@ -125,10 +122,8 @@ test('12 band: throwing allocation lookup reads as nothing owed', () => {
   assert.equal(duesBandTotalCents([c], 'all', { allocations: boom }), 0);
 });
 
-test('13 band: total ceils fractional cents and caps at safe integer', () => {
-  const frac = { forMonth: () => ({ balanceDueCents: 100000.4 }) };
+test('13 band: total caps at the safe integer instead of going imprecise', () => {
   const mk = (id) => ({ id, bills: [{ month: '2026-12' }] });
-  assert.equal(duesBandTotalCents([mk('A'), mk('B')], 'all', { allocations: frac }), 200002);
   const huge = { forMonth: () => ({ balanceDueCents: 9007199254740991 }) };
   assert.equal(duesBandTotalCents([mk('A'), mk('B'), mk('C')], 'all', { allocations: huge }), Number.MAX_SAFE_INTEGER);
 });

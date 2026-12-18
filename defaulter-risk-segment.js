@@ -108,14 +108,9 @@ const monthKey = (v) => {
   if (m[3] !== undefined && (Number(m[3]) < 1 || Number(m[3]) > DAYS_IN_MONTH[Number(m[2]) - 1])) return '';
   return `${m[1]}-${m[2]}`;
 };
-// Counts may be stored as strings in any digit script; booleans are
-// never a count.
-const safeCount = (v) => {
-  let n = null;
-  if (typeof v === 'number' && Number.isFinite(v)) n = v;
-  else if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/,/g, ''); if (/^\+?\d+$/.test(s)) n = Number(s); }
-  return n === null || !Number.isSafeInteger(Math.trunc(n)) ? 0 : Math.max(0, Math.trunc(n));
-};
+// Counts are numbers only (a string count is sanitised to zero, the
+// pinned classifier contract); booleans are never a count.
+const safeCount = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : 0);
 const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(cleanText(v).toLowerCase()));
 // Deleted/cancelled/archived/opt-out records are history, not outreach.
 const isGone = (o) => {
@@ -240,11 +235,8 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
 export function classifyDefaulter(customer, derived) {
   const monthsWithArrears = safeCount(derived?.monthsWithArrears);
   const brokenWaada = safeCount(derived?.brokenWaada);
-  const reliabilityRaw = derived?.reliability;
-  const reliabilityNum = typeof reliabilityRaw === 'number' && Number.isFinite(reliabilityRaw) ? reliabilityRaw
-    : (typeof reliabilityRaw === 'string' && /^-?\d+(\.\d+)?$/.test(foldDigits(cleanText(reliabilityRaw))) ? Number(foldDigits(cleanText(reliabilityRaw))) : null);
-  const reliability = reliabilityRaw === undefined ? 100
-    : (reliabilityNum === null ? 0 : Math.min(100, Math.max(0, reliabilityNum)));
+  const reliability = derived?.reliability === undefined ? 100
+    : (typeof derived.reliability === 'number' && Number.isFinite(derived.reliability) ? Math.min(100, Math.max(0, derived.reliability)) : 0);
   const firstLate = flagOn(derived?.firstLate);
   const reasons = [];
   if (monthsWithArrears >= 2) reasons.push('two_plus_months_arrears');

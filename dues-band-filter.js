@@ -65,9 +65,9 @@ const isGone = (o) => {
 };
 // The cents figure is a number (Plan 469 pin: a string figure is
 // unusable and reads as nothing owed); booleans are never money. A
-// fraction of a cent still sits above its band edge.
+// sub-cent fraction rounds to the nearest cent, as pinned.
 const centsValue = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const wholeCents = (v) => { const c = centsValue(v); return c === null || c <= 0 ? 0 : Math.ceil(c - 1e-6); };
+const wholeCents = (v) => { const c = centsValue(v); return c === null || c <= 0 ? 0 : Math.round(c); };
 // A throwing allocation lookup reads as nothing owed, never a crash.
 const safeDuesCents = (customer, allocations) => {
   try { return wholeCents(customerStatusDuesCents(customer, allocations)); }

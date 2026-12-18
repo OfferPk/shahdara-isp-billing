@@ -47,15 +47,40 @@ export function validSplitReceiptDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth ? value : null;
 }
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').trim();
 }
+
+function foldDigits(text) {
+  return text.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+/** Strict rupees to cents: plain decimal only, at most two places. */
+function strictRupeesCents(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    const cents = Math.round(value * 100);
+    if (!Number.isSafeInteger(cents) || Math.abs(value * 100 - cents) > 1e-6) return null;
+    return cents;
+  }
+  if (typeof value === 'string') {
+    const text = foldDigits(value.trim());
+    if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+    const cents = Math.round(Number(text) * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  return null;
+}
+
 
 /**
  * One part amount to integer cents, without ever guessing the unit:
@@ -67,13 +92,10 @@ function cleanText(value) {
 export function splitPartAmountCents(part) {
   if (!part || typeof part !== 'object') return null;
   let cents = null;
-  if (Number.isInteger(part.amountCents)) {
-    cents = part.amountCents;
-  } else if (typeof part.amount === 'number' && Number.isFinite(part.amount)) {
-    cents = Math.round(part.amount * 100);
-  } else if (typeof part.amount === 'string' && part.amount.trim() !== '') {
-    const parsed = Number(part.amount.trim());
-    if (Number.isFinite(parsed)) cents = Math.round(parsed * 100);
+  if ('amountCents' in part && part.amountCents !== undefined && part.amountCents !== null) {
+    cents = Number.isSafeInteger(part.amountCents) ? part.amountCents : null;
+  } else if ('amount' in part) {
+    cents = strictRupeesCents(part.amount);
   }
   if (cents === null || cents <= 0) return null;
   return cents;
@@ -85,7 +107,7 @@ export function splitPartAmountCents(part) {
 // anything else keeps its own lower-cased label as its group.
 const CASH_ALIASES = new Set(['cash']);
 const BANK_ALIASES = new Set(['bank transfer', 'banktransfer', 'bank_transfer', 'raast']);
-const WALLET_ALIASES = new Set(['jazzcash', 'easypaisa', 'nayapay', 'mobile wallet', 'mobilewallet', 'mobile_wallet', 'wallet']);
+const WALLET_ALIASES = new Set(['jazzcash', 'jazz cash', 'easypaisa', 'easy paisa', 'nayapay', 'naya pay', 'mobile wallet', 'mobilewallet', 'mobile_wallet', 'wallet']);
 
 export function splitMethodGroup(method) {
   const raw = cleanText(method);
@@ -148,11 +170,7 @@ export function normalizeSplitReceipt(record) {
     if (!Number.isInteger(record.totalCents) || record.totalCents !== totalCents) return null;
   }
   if (record.total !== undefined && record.total !== null && record.total !== '') {
-    const supplied = typeof record.total === 'number' && Number.isFinite(record.total)
-      ? Math.round(record.total * 100)
-      : (typeof record.total === 'string' && record.total.trim() !== '' && Number.isFinite(Number(record.total.trim()))
-        ? Math.round(Number(record.total.trim()) * 100)
-        : null);
+    const supplied = strictRupeesCents(record.total);
     if (supplied === null || supplied !== totalCents) return null;
   }
   const out = {
@@ -182,9 +200,10 @@ export function normalizeSplitReceiptList(list) {
   for (const item of list) {
     const record = normalizeSplitReceipt(item);
     if (!record) continue;
-    if (seenIds.has(record.id) || seenNumbers.has(record.receiptNumber)) continue;
+    const numberKey = record.receiptNumber.toLowerCase();
+    if (seenIds.has(record.id) || seenNumbers.has(numberKey)) continue;
     seenIds.add(record.id);
-    seenNumbers.add(record.receiptNumber);
+    seenNumbers.add(numberKey);
     out.push(record);
   }
   return out;
@@ -195,14 +214,14 @@ export function upsertSplitReceipt(list, record) {
   const normalized = normalizeSplitReceipt(record);
   const base = normalizeSplitReceiptList(list);
   if (!normalized) return base;
-  if (base.some((item) => item.id === normalized.id || item.receiptNumber === normalized.receiptNumber)) return base;
+  if (base.some((item) => item.id === normalized.id || item.receiptNumber.toLowerCase() === normalized.receiptNumber.toLowerCase())) return base;
   return [...base, normalized];
 }
 
 export function findSplitReceipt(list, receiptNumber) {
-  const wanted = cleanText(receiptNumber);
+  const wanted = cleanText(receiptNumber).toLowerCase();
   if (!wanted) return null;
-  return normalizeSplitReceiptList(list).find((item) => item.receiptNumber === wanted) || null;
+  return normalizeSplitReceiptList(list).find((item) => item.receiptNumber.toLowerCase() === wanted) || null;
 }
 
 /** One customer's split receipts, newest date first, then receipt number A–Z. */
@@ -278,7 +297,8 @@ export function splitReceiptListHtml(list, receiptNumber) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

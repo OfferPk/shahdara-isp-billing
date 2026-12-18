@@ -29,9 +29,34 @@
 //     later plan's credit question, not this rule's decision.
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').trim();
 }
+
+function foldDigits(text) {
+  return text.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+/** Strict rupees to cents: plain decimal only, at most two places. */
+function strictRupeesCents(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    const cents = Math.round(value * 100);
+    if (!Number.isSafeInteger(cents) || Math.abs(value * 100 - cents) > 1e-6) return null;
+    return cents;
+  }
+  if (typeof value === 'string') {
+    const text = foldDigits(value.trim());
+    if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+    const cents = Math.round(Number(text) * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  return null;
+}
+
 
 function isPositiveIntegerCents(value) {
   return Number.isInteger(value) && value > 0;
@@ -45,7 +70,7 @@ function isNonNegativeIntegerCents(value) {
 export function validPartPaymentDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split('-').map(Number);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
@@ -53,7 +78,7 @@ export function validPartPaymentDate(value) {
 /** Billing month key: YYYY-MM. */
 export function validPartPaymentMonth(value) {
   if (typeof value !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return false;
-  return true;
+  return Number(value.slice(0, 4)) >= 1;
 }
 
 /**
@@ -63,26 +88,26 @@ export function validPartPaymentMonth(value) {
  */
 export function partPaymentAmountCents(value) {
   if (!value || typeof value !== 'object') return null;
-  if (Number.isInteger(value.amountCents)) return value.amountCents;
-  if (typeof value.amount === 'number' && Number.isFinite(value.amount)) {
-    return Math.round(value.amount * 100);
+  if ('amountCents' in value && value.amountCents !== undefined && value.amountCents !== null) {
+    return Number.isSafeInteger(value.amountCents) ? value.amountCents : null;
   }
-  if (typeof value.amount === 'string' && value.amount.trim() !== '') {
-    const parsed = Number(value.amount.trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
-  }
+  if ('amount' in value) return strictRupeesCents(value.amount);
   return null;
 }
 
 function outstandingFrom(value, amountCents) {
-  if (Number.isInteger(value.outstandingCents)) {
+  if ('outstandingCents' in value && value.outstandingCents !== undefined && value.outstandingCents !== null) {
+    if (!Number.isSafeInteger(value.outstandingCents)) return null;
     return Math.min(amountCents, Math.max(0, value.outstandingCents));
   }
-  if (typeof value.paidCents === 'number' && Number.isFinite(value.paidCents)) {
-    return Math.min(amountCents, Math.max(0, amountCents - Math.round(value.paidCents)));
+  if ('paidCents' in value && value.paidCents !== undefined && value.paidCents !== null) {
+    if (!Number.isSafeInteger(value.paidCents)) return null;
+    return Math.min(amountCents, Math.max(0, amountCents - value.paidCents));
   }
-  if (typeof value.paidAmount === 'number' && Number.isFinite(value.paidAmount)) {
-    return Math.min(amountCents, Math.max(0, amountCents - Math.round(value.paidAmount * 100)));
+  if ('paidAmount' in value && value.paidAmount !== undefined && value.paidAmount !== null) {
+    const paidCents = strictRupeesCents(value.paidAmount);
+    if (paidCents === null) return null;
+    return Math.min(amountCents, Math.max(0, amountCents - paidCents));
   }
   return amountCents;
 }
@@ -100,7 +125,9 @@ export function normalizeAllocationBill(value) {
   if (!id || !validPartPaymentMonth(month)) return null;
   const amountCents = partPaymentAmountCents(value);
   if (amountCents === null || !isPositiveIntegerCents(amountCents)) return null;
-  return { id, kind: 'bill', month, amountCents, outstandingCents: outstandingFrom(value, amountCents) };
+  const outstandingCents = outstandingFrom(value, amountCents);
+  if (outstandingCents === null) return null;
+  return { id, kind: 'bill', month, amountCents, outstandingCents };
 }
 
 /**
@@ -116,25 +143,35 @@ export function normalizeAllocationInstalment(value) {
   const amountCents = partPaymentAmountCents(value);
   if (amountCents === null || !isPositiveIntegerCents(amountCents)) return null;
   const dueDate = validPartPaymentDate(cleanText(value.dueDate)) ? cleanText(value.dueDate) : null;
-  return { id, kind: 'instalment', dueDate, amountCents, outstandingCents: outstandingFrom(value, amountCents) };
+  const outstandingCents = outstandingFrom(value, amountCents);
+  if (outstandingCents === null) return null;
+  return { id, kind: 'instalment', dueDate, amountCents, outstandingCents };
 }
 
 export function normalizeAllocationBillList(values) {
   if (!Array.isArray(values)) return [];
+  const seen = new Set();
   const out = [];
   values.forEach((entry) => {
     const clean = normalizeAllocationBill(entry);
-    if (clean) out.push(clean);
+    if (clean && !seen.has(clean.id)) {
+      seen.add(clean.id);
+      out.push(clean);
+    }
   });
   return out;
 }
 
 export function normalizeAllocationInstalmentList(values) {
   if (!Array.isArray(values)) return [];
+  const seen = new Set();
   const out = [];
   values.forEach((entry) => {
     const clean = normalizeAllocationInstalment(entry);
-    if (clean) out.push(clean);
+    if (clean && !seen.has(clean.id)) {
+      seen.add(clean.id);
+      out.push(clean);
+    }
   });
   return out;
 }
@@ -165,10 +202,14 @@ export function normalizePartPayment(value) {
 
 export function normalizePartPaymentList(values) {
   if (!Array.isArray(values)) return [];
+  const seen = new Set();
   const out = [];
   values.forEach((entry) => {
     const clean = normalizePartPayment(entry);
-    if (clean) out.push(clean);
+    if (clean && !seen.has(clean.id)) {
+      seen.add(clean.id);
+      out.push(clean);
+    }
   });
   return out;
 }
@@ -200,7 +241,9 @@ function compareDueDate(a, b) {
  */
 export function defaultAllocationOrder(bills, instalments, currentBillId = '') {
   const cleanBills = normalizeAllocationBillList(bills);
-  const cleanInstalments = normalizeAllocationInstalmentList(instalments);
+  const billIds = new Set(cleanBills.map((bill) => bill.id));
+  const cleanInstalments = normalizeAllocationInstalmentList(instalments)
+    .filter((entry) => !billIds.has(entry.id));
   const current = cleanText(currentBillId);
   const outstandingBills = cleanBills.filter((bill) => bill.outstandingCents > 0);
   const currentBill = current ? outstandingBills.find((bill) => bill.id === current) : null;
@@ -243,7 +286,9 @@ export function allocatePartPayment(payment, bills, instalments, options = {}) {
   const cleanPayment = normalizePartPayment(payment);
   if (!cleanPayment) return null;
   const cleanBills = normalizeAllocationBillList(bills);
-  const cleanInstalments = normalizeAllocationInstalmentList(instalments);
+  const billIds = new Set(cleanBills.map((bill) => bill.id));
+  const cleanInstalments = normalizeAllocationInstalmentList(instalments)
+    .filter((entry) => !billIds.has(entry.id));
   const byId = new Map();
   cleanBills.forEach((bill) => byId.set(bill.id, bill));
   cleanInstalments.forEach((entry) => byId.set(entry.id, entry));
@@ -339,6 +384,7 @@ export function normalizePartPaymentAllocation(value) {
   if (order.length > 0 && !orderReason) return null;
   if (!Array.isArray(value.lines)) return null;
   const lines = [];
+  const seenTargets = new Set();
   let allocatedSum = 0;
   for (const entry of value.lines) {
     if (!entry || typeof entry !== 'object') return null;
@@ -347,9 +393,12 @@ export function normalizePartPaymentAllocation(value) {
     const allocatedCents = entry.allocatedCents;
     const remainingCents = entry.remainingCents;
     const amountCents = entry.amountCents;
-    if (!targetId || !isNonNegativeIntegerCents(allocatedCents) || !isNonNegativeIntegerCents(remainingCents)) return null;
+    if (!targetId || seenTargets.has(targetId)) return null;
+    seenTargets.add(targetId);
+    if (!isNonNegativeIntegerCents(allocatedCents) || !isNonNegativeIntegerCents(remainingCents)) return null;
     if (!Number.isInteger(amountCents) || amountCents <= 0) return null;
     if (allocatedCents > amountCents || remainingCents > amountCents) return null;
+    if (allocatedCents + remainingCents > amountCents) return null;
     allocatedSum += allocatedCents;
     lines.push({
       targetId,
@@ -367,10 +416,14 @@ export function normalizePartPaymentAllocation(value) {
 
 export function normalizePartPaymentAllocationList(values) {
   if (!Array.isArray(values)) return [];
+  const seen = new Set();
   const out = [];
   values.forEach((entry) => {
     const clean = normalizePartPaymentAllocation(entry);
-    if (clean) out.push(clean);
+    if (clean && !seen.has(clean.id)) {
+      seen.add(clean.id);
+      out.push(clean);
+    }
   });
   return out;
 }
@@ -401,6 +454,7 @@ export function partPaymentsForCustomer(list, customer) {
 }
 
 export function formatPartPaymentCents(cents) {
+  if (!Number.isSafeInteger(cents)) return '—';
   const rupees = cents / 100;
   const text = Number.isInteger(rupees)
     ? rupees.toLocaleString('en-US')
@@ -439,7 +493,8 @@ export function partPaymentHtml(allocations) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

@@ -47,7 +47,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const OUTCOMES = ['met', 'partly met', 'missed'];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
 
 function isLeapYear(year) {
@@ -69,7 +69,7 @@ export function validPromiseDeliveryCheckDate(value) {
 
 function cleanOutcome(raw) {
   if (typeof raw !== 'string') return undefined;
-  const value = raw.trim().toLowerCase();
+  const value = raw.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
   if (OUTCOMES.includes(value)) return value;
   return undefined;
 }
@@ -97,9 +97,20 @@ function normalizeEntry(raw) {
   if (!validPromiseDeliveryCheckDate(deliveredDate)) return null;
   const outcome = cleanOutcome(raw.outcome);
   if (outcome === undefined) return null;
-  const followups = Array.isArray(raw.followups)
+  // A delivery cannot predate the promise it is checked against.
+  if (deliveredDate < promiseDate) return null;
+  const seenFollowups = new Set();
+  const followups = (Array.isArray(raw.followups)
     ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+    : []).filter((followup) => {
+    // Follow-ups annotate the delivery, so none may predate it,
+    // and a double-tapped identical note is stored only once.
+    if (followup.date < deliveredDate) return false;
+    const key = `${followup.date}|${followup.note.toLowerCase()}`;
+    if (seenFollowups.has(key)) return false;
+    seenFollowups.add(key);
+    return true;
+  });
   return { id, promiseRef, customer, promiseDate, promised, delivered, deliveredDate, outcome, note, followups };
 }
 
@@ -111,10 +122,11 @@ export function normalizePromiseDeliveryCheckList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
+    const idKey = entry.id.toLowerCase();
+    if (seenIds.has(idKey)) continue;
     const key = entry.promiseRef.toLowerCase();
     if (seenPromises.has(key)) continue;
-    seenIds.add(entry.id);
+    seenIds.add(idKey);
     seenPromises.add(key);
     out.push(entry);
   }
@@ -125,7 +137,7 @@ export function recordPromiseDeliveryCheck(list, raw) {
   const clean = normalizePromiseDeliveryCheckList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   if (clean.some((item) => item.promiseRef.toLowerCase() === entry.promiseRef.toLowerCase())) return clean;
   return [...clean, entry];
 }
@@ -134,14 +146,14 @@ export function removePromiseDeliveryCheck(list, id) {
   const clean = normalizePromiseDeliveryCheckList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => item.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 export function findPromiseDeliveryCheck(list, id) {
   const clean = normalizePromiseDeliveryCheckList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => item.id.toLowerCase() === wanted.toLowerCase()) || null;
 }
 
 export function addPromiseDeliveryCheckNote(list, id, date, note) {
@@ -151,7 +163,10 @@ export function addPromiseDeliveryCheckNote(list, id, date, note) {
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (item.id.toLowerCase() !== wanted.toLowerCase()) return item;
+    if (followup.date < item.deliveredDate) return item;
+    if (item.followups.some((f) => f.date === followup.date
+      && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -243,7 +258,9 @@ export function promiseDeliveryCheckAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const cell = String(value ?? '');
+  const safe = /^[=+\-@]/.test(cell.trimStart()) ? `'${cell}` : cell;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function promiseDeliveryCheckCsv(list) {

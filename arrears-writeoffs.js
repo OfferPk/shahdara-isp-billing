@@ -53,9 +53,31 @@
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function stripBidi(value) {
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// Plain-decimal only: Urdu/Arabic digits and grouped commas read;
+// boolean, hex, exponent, array and absurd figures never become money.
+function plainNumber(value, { negative = false } = {}) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const plain = /^-?\d+(\.\d+)?$/.test(text);
+  if (!grouped && !plain) return null;
+  const n = Number(text.replace(/,/g, ''));
+  return Number.isFinite(n) && Math.abs(n) <= 1e12 && (negative || n >= 0) ? n : null;
+}
+
+
 export function validWriteOffDate(value) {
   if (typeof value !== 'string') return false;
-  const match = DATE_RE.exec(value);
+  const match = DATE_RE.exec(foldDigits(value.normalize('NFKC')).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -66,8 +88,13 @@ export function validWriteOffDate(value) {
 }
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return stripBidi(value.normalize('NFKC')).trim();
+}
+function cleanDate(value) {
+  const text = foldDigits(cleanText(value));
+  return validWriteOffDate(text) ? text : '';
 }
 
 /**
@@ -77,14 +104,10 @@ function cleanText(value) {
  */
 export function writeOffAmountCents(record, centsKey, plainKey) {
   if (!record || typeof record !== 'object') return null;
-  if (Number.isInteger(record[centsKey])) return record[centsKey];
-  const plain = record[plainKey];
-  if (typeof plain === 'number' && Number.isFinite(plain)) return Math.round(plain * 100);
-  if (typeof plain === 'string' && plain.trim() !== '') {
-    const parsed = Number(plain.trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
-  }
-  return null;
+  const centsValue = plainNumber(record[centsKey], { negative: true });
+  if (centsValue !== null && Number.isInteger(centsValue)) return centsValue;
+  const plain = plainNumber(record[plainKey], { negative: true });
+  return plain === null ? null : Math.round(plain * 100);
 }
 
 function normalizeWriteOffBill(line) {
@@ -104,8 +127,8 @@ export function normalizeWriteOff(record) {
   const approver = cleanText(record.approver);
   const approvalId = cleanText(record.approvalId);
   if (!id || !customerId || !reason || !approver || !approvalId) return null;
-  const writeOffDate = cleanText(record.writeOffDate);
-  if (!validWriteOffDate(writeOffDate)) return null;
+  const writeOffDate = cleanDate(record.writeOffDate);
+  if (!writeOffDate) return null;
   if (!Array.isArray(record.bills) || record.bills.length === 0) return null;
   const bills = [];
   const seen = new Set();
@@ -132,9 +155,18 @@ export function normalizeWriteOff(record) {
 export function normalizeWriteOffList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const takenBills = new Set();
   for (const item of list) {
     const normalized = normalizeWriteOff(item);
-    if (normalized) out.push(normalized);
+    if (!normalized || seenIds.has(normalized.id)) continue;
+    // A stored list re-read must obey the same one-bill-once fence
+    // as upsert: a later record naming a taken bill would double
+    // count its amount in every total.
+    if (normalized.bills.some((b) => takenBills.has(b.billId))) continue;
+    seenIds.add(normalized.id);
+    for (const b of normalized.bills) takenBills.add(b.billId);
+    out.push(normalized);
   }
   return out;
 }
@@ -218,9 +250,12 @@ function normalizeDueBill(bill) {
 export function reconcileDues(bills, writeOffs) {
   const dueBills = [];
   if (Array.isArray(bills)) {
+    const seenBillIds = new Set();
     for (const bill of bills) {
       const normalized = normalizeDueBill(bill);
-      if (normalized) dueBills.push(normalized);
+      if (!normalized || seenBillIds.has(normalized.id)) continue;
+      seenBillIds.add(normalized.id);
+      dueBills.push(normalized);
     }
   }
   const records = normalizeWriteOffList(writeOffs);
@@ -281,9 +316,10 @@ export function liveCollectionList(bills, writeOffs) {
 }
 
 function formatRs(cents) {
-  const sign = cents < 0 ? '-' : '';
-  const abs = Math.abs(cents);
-  return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
+  const value = plainNumber(cents, { negative: true });
+  if (value === null) return 'Rs. —';
+  const sign = value < 0 ? '-' : '';
+  return `${sign}Rs. ${(Math.abs(value) / 100).toFixed(2)}`;
 }
 
 export function writeOffSummaryText(list) {
@@ -295,7 +331,7 @@ export function writeOffSummaryText(list) {
 }
 
 export function reconcileDuesText(reconciled) {
-  if (!reconciled) return 'Dues not reconciled: no bills supplied.';
+  if (!reconciled || typeof reconciled !== 'object') return 'Dues not reconciled: no bills supplied.';
   const base = `Bills ${formatRs(reconciled.totalCents)} = live ${formatRs(reconciled.liveCents)} + written off ${formatRs(reconciled.writtenOffCents)}.`;
   if (reconciled.reconciles) return `${base} Reconciles exactly.`;
   const parts = [];
@@ -309,7 +345,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function writeOffHtml(record) {
@@ -321,8 +358,9 @@ export function writeOffHtml(record) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function writeOffCsv(list) {

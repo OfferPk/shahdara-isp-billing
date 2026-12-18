@@ -64,7 +64,7 @@ test('G15a-2: reset values are the light root values, no new hex', () => {
     assert.ok(rootBlock.toLowerCase().includes(hex), `${hex} already a light root value`);
   }
   const all = new Set([...tokens.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((x) => x[0].toLowerCase()));
-  assert.ok(all.size <= 209, `tokens distinct hex ${all.size} within the 209 fence`); // G14k11: Naming-B pine/rose/mint/cream/archive hues named in :root, fence 204 -> 209
+  assert.ok(all.size <= 214, `tokens distinct hex ${all.size} within the 214 fence`); // G14k12: Naming-B mint/forest/fern/moss/peach hues named in :root, fence 209 -> 214
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(darkBlock), 'dark-contrast block carries no hex literal');
 });
 

@@ -7335,4 +7335,28 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   [data-theme="dark"] .primary-action-customer:hover { border-color: var(--color-info-strong); }
   [data-theme="dark"] .primary-action-closing:hover { border-color: var(--ds-strip-purple); }
 }
+
+/* Slot4 Urdu tracking tail: the nav eyebrow reset covered only
+   .eyebrow; the seventeen tracked labels here kept English
+   letter-spacing in Urdu mode, and WebKit tracking breaks
+   cursive letter joins. RTL resets them; English untouched. */
+[dir="rtl"] .closing-badge,
+[dir="rtl"] .dashboard-charts-header h3,
+[dir="rtl"] .dashboard-modal-table th,
+[dir="rtl"] .briefing-brand-name,
+[dir="rtl"] .briefing-slip-title,
+[dir="rtl"] .briefing-sec-title,
+[dir="rtl"] .sim-kpi-label,
+[dir="rtl"] .ltv-kpi-label,
+[dir="rtl"] .modal-section-title,
+[dir="rtl"] .role-badge,
+[dir="rtl"] .srv6-stat-label,
+[dir="rtl"] .home-kpi-label,
+[dir="rtl"] .home-primary-title,
+[dir="rtl"] .dashboard-secondary-title,
+[dir="rtl"] .worklists-card-kpi-label,
+[dir="rtl"] .staff-perf-kpi-label,
+[dir="rtl"] #workListModal .worklist-modal-header .eyebrow {
+  letter-spacing: normal;
+}
 }

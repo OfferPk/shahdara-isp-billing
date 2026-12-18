@@ -31,9 +31,15 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+function asciiDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
 export function validCoverDate(value) {
   if (typeof value !== 'string') return false;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!m) return false;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -45,7 +51,26 @@ export function validCoverDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return asciiDigits(value)
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+
+function idKey(value) {
+  return cleanId(value).toLowerCase();
+}
+
+function isArchivedCover(raw) {
+  if (raw.archived === true || cleanText(raw.archived).toLowerCase() === 'true') return true;
+  const status = cleanText(raw.status ?? raw.state).toLowerCase();
+  return status === 'archived' || status === 'cancelled' || status === 'canceled';
 }
 
 // Pure civil-date arithmetic (no clock, no timezone): day numbers count
@@ -80,8 +105,9 @@ function dateFromDayNumber(n) {
 }
 
 export function normalizeCoverPeriod(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isArchivedCover(raw)) return null;
+  const id = cleanId(raw.id);
   const coverPerson = cleanText(raw.coverPerson);
   const fromDate = cleanText(raw.fromDate);
   const toDate = cleanText(raw.toDate);
@@ -103,31 +129,31 @@ export function normalizeCoverList(list) {
   const out = [];
   for (const raw of list) {
     const period = normalizeCoverPeriod(raw);
-    if (!period || seen.has(period.id)) continue;
-    seen.add(period.id);
+    if (!period || seen.has(idKey(period.id))) continue;
+    seen.add(idKey(period.id));
     out.push(period);
   }
   return out;
 }
 
 export function findCoverPeriod(list, id) {
-  const clean = cleanText(id);
+  const clean = idKey(id);
   if (!clean) return null;
-  return normalizeCoverList(list).find((period) => period.id === clean) ?? null;
+  return normalizeCoverList(list).find((period) => idKey(period.id) === clean) ?? null;
 }
 
 export function recordCoverPeriod(list, period) {
   const clean = normalizeCoverList(list);
   const next = normalizeCoverPeriod(period);
   if (!next) return clean;
-  if (clean.some((period) => period.id === next.id)) return clean;
+  if (clean.some((period) => idKey(period.id) === idKey(next.id))) return clean;
   return [...clean, next];
 }
 
 export function removeCoverPeriod(list, id) {
-  const clean = cleanText(id);
+  const clean = idKey(id);
   if (!clean) return normalizeCoverList(list);
-  return normalizeCoverList(list).filter((period) => period.id !== clean);
+  return normalizeCoverList(list).filter((period) => idKey(period.id) !== clean);
 }
 
 export function coverPeriodsSorted(list) {
@@ -200,7 +226,7 @@ export function coverGaps(list, rangeStart, rangeEnd) {
 export function coverSummaryText(list) {
   const clean = normalizeCoverList(list);
   if (!clean.length) return 'No cover periods recorded.';
-  const people = new Set(clean.map((period) => period.coverPerson.toLowerCase())).size;
+  const people = new Set(clean.map((period) => cleanText(period.coverPerson).toLowerCase())).size;
   const overlaps = coverOverlaps(list).length;
   const personWord = people === 1 ? 'person' : 'people';
   const overlapWord = overlaps === 1 ? 'overlap' : 'overlaps';
@@ -229,7 +255,8 @@ function escapeHtml(value) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export function coverPeriodHtml(period) {
@@ -250,8 +277,9 @@ export function coverOverlapText(pair) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function coverCsv(list) {

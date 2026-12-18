@@ -200,7 +200,7 @@ test('20 share tasaveer mein edit naam/label, peeli due, kaali today, laal raqam
   assert.ok(layout.commands.some((c) => c.type === 'roundRect' && c.fill === '#fde047'));
   assert.ok(all.some((c) => c.text === 'Today Date: 18/12/2026' && c.fill === '#000000'));
   assert.ok(all.some((c) => c.text === 'PKR 3,200' && c.fill === '#dc2626'));
-  assert.ok(all.some((c) => /13 دن گزر گئے/.test(c.text)));
+  assert.ok(layout.commands.some((c) => /13 دن گزر گئے/.test(c.text || '')));
   assert.ok(all.some((c) => c.text.includes('5277081')));
   assert.ok(all.some((c) => c.text.includes(m.billingNumber)));
   assert.ok(all.some((c) => c.text === 'ایزی پیسہ یا جیز کیش میں رقم بھیجی جا سکتی ہے'));

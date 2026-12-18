@@ -65,7 +65,7 @@ test('G22e legacy colour rules deleted, borders kept locally', () => {
     '.month-end-wizard-status { border: var(--border-width) solid var(--line); }',
     '.month-end-wizard-status--pass { border-color: var(--ds-success-border); }',
     '.month-end-wizard-status--warn { border-color: var(--ds-warning-border); }',
-    '.register-advance-badge { margin-left: 6px; vertical-align: middle; }',
+    '.register-advance-badge { margin-inline-start: 6px; vertical-align: middle; }',
   ]) assert.ok(bare.includes(kept), `local rule missing: ${kept}`);
   // Borderless sla-vip appears only in the two grouped selectors,
   // plus the G31d forced-colors/prefers-contrast edges (+2 each).

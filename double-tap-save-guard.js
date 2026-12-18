@@ -39,16 +39,51 @@
  * supply nothing time-based and this module never reads the clock.
  */
 
+function guardFold(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
 function guardCents(value) {
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
-  const num = Number(value);
-  if (!Number.isFinite(num)) return null;
-  return Math.round(num * 100);
+  let num = null;
+  if (typeof value === 'number') num = value;
+  else if (typeof value === 'string') {
+    const text = guardFold(value).trim().replace(/,/g, '');
+    if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return null;
+    num = Number(text);
+  } else return null;
+  if (!Number.isFinite(num) || Math.abs(num) > 1e12) return null;
+  const cents = Math.round(num * 100);
+  return Math.abs(num * 100 - cents) > 1e-6 ? null : cents;
 }
 
 function guardPart(value) {
-  if (value === null || value === undefined) return '';
-  return String(value);
+  if (value === null || value === undefined || typeof value === 'object' || typeof value === 'boolean') return '';
+  return encodeURIComponent(guardFold(value).normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim());
+}
+
+function guardMethodPart(value) {
+  return encodeURIComponent(decodeURIComponent(guardPart(value)).toLowerCase().replace(/[\s_-]+/g, ''));
+}
+
+function guardMonthPart(value) {
+  const text = decodeURIComponent(guardPart(value));
+  const m = text.match(/^(\d{4})[-/](\d{1,2})$/);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}` : encodeURIComponent(text);
+}
+
+function guardDatePart(value) {
+  const text = decodeURIComponent(guardPart(value));
+  const m = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : encodeURIComponent(text);
 }
 
 /**
@@ -64,9 +99,9 @@ export function doubleTapSaveGuardKey(input) {
   return [
     guardPart(source.customerId),
     amountPart,
-    guardPart(source.method),
-    guardPart(source.month),
-    guardPart(source.date)
+    guardMethodPart(source.method),
+    guardMonthPart(source.month),
+    guardDatePart(source.date)
   ].join('|');
 }
 
@@ -81,23 +116,29 @@ export function createDoubleTapSaveGuard() {
  * already is — the caller ignores the second tap.
  */
 export function doubleTapSaveGuardTryStart(guard, key) {
-  if (!guard || typeof guard !== 'object') return false;
-  if (guard.saving) return false;
-  guard.saving = true;
-  guard.key = typeof key === 'string' ? key : String(key ?? '');
-  return true;
+  if (!guard || typeof guard !== 'object' || Array.isArray(guard)) return false;
+  if (guard.saving === true) return false;
+  try {
+    guard.saving = true;
+    guard.key = typeof key === 'string' ? key : String(key ?? '');
+  } catch {
+    return false;
+  }
+  return guard.saving === true;
 }
 
 /** Clear the guard: the save has settled, the next save may start. */
 export function doubleTapSaveGuardFinish(guard) {
-  if (!guard || typeof guard !== 'object') return;
-  guard.saving = false;
-  guard.key = null;
+  if (!guard || typeof guard !== 'object' || Array.isArray(guard)) return;
+  try {
+    guard.saving = false;
+    guard.key = null;
+  } catch { /* a frozen guard simply stays as it is */ }
 }
 
 /** True while a save started through this guard is still in flight. */
 export function doubleTapSaveGuardIsSaving(guard) {
-  return Boolean(guard && typeof guard === 'object' && guard.saving);
+  return Boolean(guard && typeof guard === 'object' && !Array.isArray(guard) && guard.saving === true);
 }
 
 /**
@@ -107,5 +148,8 @@ export function doubleTapSaveGuardIsSaving(guard) {
  */
 export function doubleTapSaveGuardSetDisabled(button, disabled) {
   if (!button || typeof button !== 'object') return;
-  button.disabled = Boolean(disabled);
+  try { button.disabled = Boolean(disabled); } catch { /* host button refused; never throw into a save */ }
+  try {
+    if (typeof button.setAttribute === 'function') button.setAttribute('aria-disabled', String(Boolean(disabled)));
+  } catch { /* aria is a courtesy, not a save blocker */ }
 }

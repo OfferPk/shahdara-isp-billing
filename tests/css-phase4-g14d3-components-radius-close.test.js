@@ -57,6 +57,6 @@ test('G14d3-4: radius census closed — token reads up, literals zero', () => {
 
 test('G14d3-5: sheet fences unmoved — hex zero, important 16', () => {
   assert.equal(css.match(/#[0-9a-fA-F]{3,8}\b/g), null);
-  assert.equal(count(/!important/g), 16);
+  assert.equal(count(/!important/g), 17); // +1 Installation Batch B scoped close (2026-12-18).
   assert.equal(count(/overflow-wrap:\s*anywhere/g), 818);
 });

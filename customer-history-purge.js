@@ -123,13 +123,32 @@ function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// One identity read for every owner key: a numeric id, a padded
+// spelling, or Urdu/Arabic/fullwidth digits name the same customer
+// the rest of the app reads, so their history must purge too —
+// strict string equality left those rows behind as orphans.
+// Case is preserved: 'C1' and 'c1' may be different customers.
+const HISTORY_INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+function historyIdText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(HISTORY_INVISIBLE_RE, '').trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
+}
+function sameHistoryId(value, customerId) {
+  const id = historyIdText(value);
+  return id !== '' && id === customerId;
+}
+
 function rowBelongsToCustomer(row, entry, customerId) {
   if (!isObject(row)) return false;
   switch (entry.match) {
-    case 'customerId': return row.customerId === customerId;
-    case 'customer': return row.customer === customerId;
-    case 'either': return row.customerA === customerId || row.customerB === customerId;
-    case 'nestedCustomer': return isObject(row.customer) && row.customer.id === customerId;
+    case 'customerId': return sameHistoryId(row.customerId, customerId);
+    case 'customer': return sameHistoryId(row.customer, customerId);
+    case 'either': return sameHistoryId(row.customerA, customerId) || sameHistoryId(row.customerB, customerId);
+    case 'nestedCustomer': return isObject(row.customer) && sameHistoryId(row.customer.id, customerId);
     default: return false;
   }
 }
@@ -150,20 +169,32 @@ function purgeArrayStore(value, belongs) {
 
 function purgeRouteMapStore(value, containerField, customerId) {
   if (!isObject(value) || !isObject(value[containerField])) return null;
-  if (!(customerId in value[containerField])) return { kept: value, removed: null };
+  // Every key spelling of this customer leaves, not only the exact
+  // key: a padded/Urdu-digit note key is still their note.
+  const keys = Object.keys(value[containerField])
+    .filter((key) => sameHistoryId(key, customerId));
+  if (keys.length === 0) return { kept: value, removed: null };
   const keptContainer = { ...value[containerField] };
-  const removedValue = keptContainer[customerId];
-  delete keptContainer[customerId];
-  return { kept: { ...value, [containerField]: keptContainer }, removed: { [customerId]: removedValue } };
+  const removed = {};
+  for (const key of keys) { removed[key] = keptContainer[key]; delete keptContainer[key]; }
+  return { kept: { ...value, [containerField]: keptContainer }, removed };
 }
 
 function purgeRouteProgressStore(value, customerId) {
   if (!isObject(value) || !Array.isArray(value.collectedIds)) return null;
-  const index = value.collectedIds.indexOf(customerId);
-  if (index < 0) return { kept: value, removed: null };
-  const keptIds = [...value.collectedIds];
-  keptIds.splice(index, 1);
-  return { kept: { ...value, collectedIds: keptIds }, removed: { index, customerId } };
+  // Every occurrence leaves: a duplicated collected id must not
+  // keep the deleted customer on today's route after the purge.
+  const entries = [];
+  const keptIds = [];
+  value.collectedIds.forEach((id, index) => {
+    if (sameHistoryId(id, customerId)) entries.push({ index, value: id });
+    else keptIds.push(id);
+  });
+  if (entries.length === 0) return { kept: value, removed: null };
+  return {
+    kept: { ...value, collectedIds: keptIds },
+    removed: { index: entries[0].index, customerId, entries },
+  };
 }
 
 /**
@@ -175,12 +206,16 @@ function purgeRouteProgressStore(value, customerId) {
  * `stores` holds the kept values, `removed` holds exactly what was
  * taken out, keyed by store — the 5-second Undo restores from it.
  */
-export function purgeCustomerHistoryStores(stores, { customerId, complaintRefs = [] } = {}) {
+export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, complaintRefs = [] } = {}) {
   const source = isObject(stores) ? stores : {};
   const removed = {};
   const next = { ...source };
-  if (typeof customerId !== 'string' || customerId === '') return { stores: next, removed };
-  const complaintRefSet = new Set(Array.isArray(complaintRefs) ? complaintRefs.filter(ref => typeof ref === 'string') : []);
+  const customerId = historyIdText(rawCustomerId);
+  if (customerId === '') return { stores: next, removed };
+  // An empty ref names no complaint; it must never purge rows whose
+  // ref is blank. Numeric/padded/Urdu-digit refs read as their id.
+  const complaintRefSet = new Set((Array.isArray(complaintRefs) ? complaintRefs : [])
+    .map(historyIdText).filter((ref) => ref !== ''));
   const disputeCaseIds = new Set();
 
   // Pass 1 — everything keyed directly to the customer. The dispute
@@ -201,7 +236,8 @@ export function purgeCustomerHistoryStores(stores, { customerId, complaintRefs =
     removed[entry.key] = result.removed;
     if (entry.key === DISPUTE_CASES_KEY) {
       for (const { row } of result.removed) {
-        if (isObject(row) && typeof row.id === 'string') disputeCaseIds.add(row.id);
+        const caseId = isObject(row) ? historyIdText(row.id) : '';
+        if (caseId !== '') disputeCaseIds.add(caseId);
       }
     }
   }
@@ -214,7 +250,7 @@ export function purgeCustomerHistoryStores(stores, { customerId, complaintRefs =
     const field = entry.match;
     const ids = (field === 'complaintRef' || field === 'ticketId') ? complaintRefSet : disputeCaseIds;
     if (ids.size === 0) continue;
-    const result = purgeArrayStore(source[entry.key], row => isObject(row) && typeof row[field] === 'string' && ids.has(row[field]));
+    const result = purgeArrayStore(source[entry.key], row => isObject(row) && ids.has(historyIdText(row[field])));
     if (result === null || result.removed.length === 0) continue;
     next[entry.key] = result.kept;
     removed[entry.key] = result.removed;
@@ -240,12 +276,30 @@ export function restoreCustomerHistoryStores(stores, removed) {
       const field = entry.match === 'routeNotes' ? 'notes' : 'outcomes';
       if (!isObject(taken)) continue;
       const base = isObject(value) && isObject(value[field]) ? { ...value } : { [field]: {} };
-      base[field] = { ...base[field], ...taken };
+      // Undo never clobbers a newer entry written after the purge
+      // under the same key; it only fills keys still missing.
+      const merged = { ...base[field] };
+      for (const key of Object.keys(taken)) {
+        if (!(key in merged)) merged[key] = taken[key];
+      }
+      base[field] = merged;
       next[entry.key] = base;
     } else if (entry.match === 'routeProgress') {
-      if (!isObject(taken) || typeof taken.customerId !== 'string' || !Number.isInteger(taken.index)) continue;
+      if (!isObject(taken)) continue;
+      const entries = Array.isArray(taken.entries) && taken.entries.length > 0
+        ? taken.entries
+        : (Number.isInteger(taken.index) && historyIdText(taken.customerId) !== ''
+          ? [{ index: taken.index, value: taken.customerId }] : []);
+      if (entries.length === 0) continue;
       const ids = isObject(value) && Array.isArray(value.collectedIds) ? [...value.collectedIds] : [];
-      if (!ids.includes(taken.customerId)) ids.splice(Math.min(taken.index, ids.length), 0, taken.customerId);
+      // A negative recorded index clamps to the front, never splices
+      // in from the end; an entry already back in place (Undo tapped
+      // twice) is not inserted again.
+      for (const entryRow of [...entries].sort((a, b) => a.index - b.index)) {
+        if (!isObject(entryRow) || !Number.isInteger(entryRow.index)) continue;
+        const at = Math.max(0, Math.min(entryRow.index, ids.length));
+        if (ids[at] !== entryRow.value) ids.splice(at, 0, entryRow.value);
+      }
       next[entry.key] = isObject(value) ? { ...value, collectedIds: ids } : { collectedIds: ids };
     } else {
       if (!Array.isArray(taken)) continue;
@@ -253,7 +307,12 @@ export function restoreCustomerHistoryStores(stores, removed) {
       const ordered = [...taken].sort((a, b) => a.index - b.index);
       for (const { index, row } of ordered) {
         if (!isObject(row) || !Number.isInteger(index)) continue;
-        kept.splice(Math.min(index, kept.length), 0, row);
+        const at = Math.max(0, Math.min(index, kept.length));
+        // Undo tapped twice must not duplicate the row: if the exact
+        // row already sits at its recorded position, it is restored.
+        let already = false;
+        try { already = JSON.stringify(kept[at]) === JSON.stringify(row); } catch { already = false; }
+        if (!already) kept.splice(at, 0, row);
       }
       next[entry.key] = kept;
     }

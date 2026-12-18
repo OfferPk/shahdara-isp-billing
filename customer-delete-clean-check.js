@@ -35,6 +35,10 @@ export function customerDeleteFigureCents(value) {
 /** Format a rupee amount the way the app shows money (min-0 decimals). A figure that is not a finite number reads as unknown, never as invented money. */
 export function formatCustomerDeleteAmount(rupees) {
   if (typeof rupees !== 'number' || !Number.isFinite(rupees)) return 'PKR —';
+  // Negative zero is zero money, never 'PKR -0'; a figure past the
+  // safe-integer range cannot be named exactly, so it is unknown.
+  if (rupees === 0) return 'PKR 0';
+  if (Math.abs(rupees) > Number.MAX_SAFE_INTEGER) return 'PKR —';
   return `PKR ${rupees.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
@@ -115,9 +119,28 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
   for (const bill of rawBills) {
     if (deleteCheckListUnreadable(bill.payments)) unreadable = true;
   }
-  const paymentCount = deleteCheckRecords(
-    bills.flatMap((bill) => (Array.isArray(bill.payments) ? bill.payments : [])),
-  ).length;
+  // Payments are read from every bill copy, keyed per bill: a
+  // duplicate bill copy carrying an extra payment must not hide
+  // that payment, and the same payment id on two different bills
+  // is two pieces of money history, not one.
+  const paymentCount = (() => {
+    const seen = new Set();
+    let count = 0;
+    rawBills.forEach((bill, billIndex) => {
+      const billKey = deleteCheckIdText(bill.id).toLowerCase() || `#${billIndex}`;
+      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+        if (!isDeleteCheckRecord(payment)) continue;
+        const paymentKey = deleteCheckIdText(payment.id).toLowerCase();
+        if (paymentKey) {
+          const key = `${billKey}|${paymentKey}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        count += 1;
+      }
+    });
+    return count;
+  })();
   const baqayaEntryCount = deleteCheckRecords(customer.manualBaqaya).length;
   const reasons = [];
   if (unreadable) reasons.push('record-unreadable');
@@ -148,7 +171,7 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
 }
 
 function deleteCheckCountText(count, singular, plural) {
-  return `${count} ${count === 1 ? singular : plural}`;
+  return `${count.toLocaleString('en-PK')} ${count === 1 ? singular : plural}`;
 }
 
 function deleteCheckJoinList(parts) {
@@ -172,8 +195,11 @@ export function customerDeleteRefusalText(check) {
   const reasons = Array.isArray(check.reasons)
     ? check.reasons.filter((reason) => typeof reason === 'string') : [];
   const saneCount = (value) => (typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(0, Math.floor(value)) : 0);
-  const saneCents = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+    ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value))) : 0);
+  // Cents read through the same figure gate as the check itself:
+  // fractional cents round to whole cents and an unsafe figure is
+  // unknown, never a rounded guess named as money due.
+  const saneCents = (value) => customerDeleteFigureCents(value);
   const billCount = saneCount(check.billCount);
   const paymentCount = saneCount(check.paymentCount);
   const baqayaEntryCount = saneCount(check.baqayaEntryCount);

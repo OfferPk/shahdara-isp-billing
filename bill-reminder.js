@@ -290,7 +290,7 @@ export function computeBillReminderLayout(model) {
   // Hero due amount box.
   push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 220, r: 28, fill: model.stage === 3 ? '#fef2f2' : '#f7f5ff', stroke: model.theme.accent });
   push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: W / 2, y: y + 72, font: `700 38px ${FONT_URDU}`, fill: MUTED, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
-  push({ type: 'text', text: formatPKR(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: model.stage === 3 ? '#dc2626' : INK, align: 'center', maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: formatPKR(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: '#dc2626', align: 'center', maxWidth: W - pad * 2 - 48 });
   y += 252;
   // Conditional strips — only when populated.
   if (model.waada) {
@@ -428,6 +428,22 @@ export async function generateBillReminderPNG(model, { documentRef = globalThis.
  * NO url property (spec). Download fallback when share is unavailable.
  * Returns 'shared' | 'downloaded' | 'cancelled'.
  */
+function downloadBillReminderPng(blob, filename, documentRef, urlRef) {
+  let href = '';
+  try {
+    href = urlRef.createObjectURL(blob);
+    const a = documentRef.createElement('a');
+    a.href = href; a.download = filename;
+    (documentRef.body || documentRef.documentElement).appendChild(a);
+    a.click(); a.remove?.();
+  } catch {
+    if (href) { try { urlRef.revokeObjectURL(href); } catch { /* already gone */ } }
+    return false;
+  }
+  setTimeout(() => { try { urlRef.revokeObjectURL(href); } catch { /* already gone */ } }, 4000);
+  return true;
+}
+
 export async function shareOrDownloadBillReminder({ blob, filename } = {}, { navigatorRef = globalThis.navigator, documentRef = globalThis.document, urlRef = globalThis.URL } = {}) {
   if (!blob) return 'error';
   filename = String(filename || 'Bill-Reminder.png').replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+/, '').slice(0, 120) || 'Bill-Reminder.png';
@@ -442,22 +458,17 @@ export async function shareOrDownloadBillReminder({ blob, filename } = {}, { nav
       return 'shared';
     } catch (err) {
       if (err?.name === 'AbortError') return 'cancelled';
-      // fall through to download
+      // Share sheet ne tasaveer qabool nahi ki (masalan browser
+      // ijazat/activation) — download fallback, lekin caller ko
+      // saaf wajah batani hai, khamoshi se text kabhi nahi bhejna.
+      return downloadBillReminderPng(blob, filename, documentRef, urlRef)
+        ? 'downloaded-share-failed' : 'error';
     }
   }
-  let href = '';
-  try {
-    href = urlRef.createObjectURL(blob);
-    const a = documentRef.createElement('a');
-    a.href = href; a.download = filename;
-    (documentRef.body || documentRef.documentElement).appendChild(a);
-    a.click(); a.remove?.();
-  } catch {
-    if (href) { try { urlRef.revokeObjectURL(href); } catch { /* already gone */ } }
-    return 'error';
-  }
-  setTimeout(() => { try { urlRef.revokeObjectURL(href); } catch { /* already gone */ } }, 4000);
-  return 'downloaded';
+  // Is phone/browser mein file share dastiyab nahi — tasaveer
+  // download hogi taake WhatsApp chat mein attach ho sakay.
+  return downloadBillReminderPng(blob, filename, documentRef, urlRef)
+    ? 'downloaded' : 'error';
 }
 
 const MODAL_CSS = `
@@ -476,6 +487,7 @@ const MODAL_CSS = `
 .bill-reminder-stage[data-stage="2"][aria-pressed="true"]{background:#c2410c;border-color:#c2410c}
 .bill-reminder-stage[data-stage="3"][aria-pressed="true"]{background:#dc2626;border-color:#dc2626}
 .bill-reminder-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+.bill-reminder-field input[data-br-amount]{color:#dc2626;font-weight:800}
 .bill-reminder-field input{padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
 .bill-reminder-chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bill-reminder-chip{padding:8px 12px;border-radius:999px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:700;cursor:pointer;min-height:38px}
@@ -492,7 +504,9 @@ dialog.bill-reminder-overlay::backdrop{background:rgba(10,10,20,.55)}
 .bill-reminder-phone-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bill-reminder-phone-row input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
 .bill-reminder-phone-save{padding:11px 16px;border:0;border-radius:12px;background:#0e7a5f;color:#fff;font-weight:800;cursor:pointer;min-height:44px}
-.bill-reminder-wa{padding:11px 16px;border-radius:12px;border:1px solid #0e7a5f;background:transparent;color:#0e7a5f;font-weight:800;cursor:pointer;min-height:44px}
+.bill-reminder-wa{padding:11px 16px;border-radius:12px;border:1px solid #0e7a5f;background:transparent;color:#0e7a5f;font-weight:800;cursor:pointer;min-height:50px;font-size:15px}
+.bill-reminder-wa-image{flex:1;padding:13px 16px;border:0;border-radius:14px;background:#0e7a5f;color:#fff;font-weight:800;cursor:pointer;min-height:54px;font-size:16px}
+.bill-reminder-wa-hint{font-size:13px;font-weight:600;line-height:1.5}
 .bill-reminder-phone-error{color:#b91c1c;font-size:13px;font-weight:600}
 .bill-reminder-phone-ok{font-size:13px;font-weight:700}
 .bill-reminder-edit-row{display:flex;gap:8px;align-items:center;min-width:0}
@@ -531,7 +545,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     // the count and reported a generation error after a good share.
     if (current?.sending) return;
     if (overlay?.open && typeof overlay.close === 'function') { try { overlay.close(); } catch { /* already closed */ } }
-    overlay?.remove(); overlay = null; current = null;
+    overlay?.remove(); overlay = null; current = null; cachedPng = null;
   };
 
   const currentModel = () => buildBillReminderModel(current.customer, {
@@ -541,6 +555,12 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
   });
 
   let previewSeq = 0;
+  // Preview canvas se tayyar PNG cache: Share dabane par foran
+  // navigator.share bulaya ja sakta hai, warna fonts/canvas ka
+  // intezaar browser ki tap-ijazat khatam kar deta hai aur share
+  // fail ho kar sirf download/text reh jata hai (babar shikayat
+  // 2026-12-18: reminder lafzon mein gaya, tasaveer nahi gayi).
+  let cachedPng = null;
   const drawPreview = async () => {
     const canvas = overlay?.querySelector('.bill-reminder-preview');
     if (!canvas || !current) return;
@@ -550,10 +570,19 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     // A newer input/stage (or a reopen) supersedes this draw; the
     // stale model must never paint over the fresh preview.
     if (seq !== previewSeq || overlay !== forOverlay || !current) return;
-    const layout = computeBillReminderLayout(currentModel());
+    const model = currentModel();
+    const layout = computeBillReminderLayout(model);
     canvas.width = layout.width; canvas.height = layout.height;
     const ctx = canvas.getContext?.('2d');
-    if (ctx) renderBillReminder(ctx, layout);
+    if (ctx) {
+      renderBillReminder(ctx, layout);
+      cachedPng = null;
+      canvas.toBlob?.((blob) => {
+        if (blob && seq === previewSeq && overlay === forOverlay) {
+          cachedPng = { blob, filename: model.filename, width: layout.width, height: layout.height };
+        }
+      }, BILL_REMINDER_MIME);
+    }
   };
 
   const commitSend = (snap = current) => {
@@ -578,7 +607,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       return `<div class="bill-reminder-phone" data-br-phone-section>
           <span class="bill-reminder-phone-ok">WhatsApp: ${escapeReminderHtml(phone.formattedPhone)}</span>
           <div class="bill-reminder-phone-row">
-            <button type="button" class="bill-reminder-wa" data-br-whatsapp>💬 Open WhatsApp chat</button>
+            <button type="button" class="bill-reminder-wa-image" data-br-whatsapp-image>📷 WhatsApp par tasaveer bhejein / تصویر بھیجیں</button>
+          </div>
+          <span class="bill-reminder-wa-hint">Upar wala button HD tasaveer banata hai — share sheet mein WhatsApp aur customer chunein. Tasaveer waisi hi jayegi jaisi upar nazar aa rahi hai.</span>
+          <div class="bill-reminder-phone-row">
+            <button type="button" class="bill-reminder-wa" data-br-whatsapp-text>💬 Sirf text bhejein (doosra option)</button>
           </div>
         </div>`;
     }
@@ -670,7 +703,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
           </label>
         </div>
         <div class="bill-reminder-actions">
-          <button type="button" class="bill-reminder-share" data-br-share>📤 Share</button>
+          <button type="button" class="bill-reminder-share" data-br-share>📤 Tasaveer Share karein</button>
           <button type="button" class="bill-reminder-done" data-br-done>✓ Done</button>
           <button type="button" class="bill-reminder-cancel" data-br-close>Close</button>
         </div>
@@ -727,7 +760,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         catch { onToast?.('Copy not available on this device.'); }
         return;
       }
-      if (event.target.closest('[data-br-whatsapp]')) {
+      if (event.target.closest('[data-br-whatsapp-text]')) {
         const url = billReminderWhatsAppUrl(current.customer, current.amount);
         if (url) window.open(url, '_blank', 'noopener,noreferrer');
         else onToast?.('Customer ka WhatsApp number save karein pehle.');
@@ -762,7 +795,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         close();
         return;
       }
-      if (event.target.closest('[data-br-share]')) {
+      if (event.target.closest('[data-br-share],[data-br-whatsapp-image]')) {
         if (!billReminderPhoneState(current.customer).hasPhone) {
           onToast?.('Pehle customer ka WhatsApp number save karein.');
           overlay.querySelector('[data-br-phone-input]')?.focus();
@@ -770,7 +803,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
           return;
         }
         if (current?.sending) return;
-        const btn = event.target.closest('[data-br-share]');
+        const btn = event.target.closest('[data-br-share],[data-br-whatsapp-image]');
         // Snapshot what is actually shared: edits during the share
         // sheet must not change the logged amount/stage/waada, and
         // Done/Close during the share must not double-count.
@@ -779,7 +812,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         btn.disabled = true;
         overlay.querySelectorAll('[data-br-done],[data-br-close]').forEach((b) => { b.disabled = true; });
         try {
-          const png = await generateBillReminderPNG(buildBillReminderModel(snap.customer, {
+          const png = cachedPng ?? await generateBillReminderPNG(buildBillReminderModel(snap.customer, {
             month: snap.month, stage: snap.stage, amount: snap.amount, waada: snap.waada, note: snap.note,
             displayName: snap.displayName, reminderLabel: snap.reminderLabel
           }));
@@ -787,7 +820,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
           if (result === 'cancelled') { onToast?.('Share cancelled — reminder not counted.'); return; }
           if (result === 'error') { onToast?.('Could not generate the reminder image.'); return; }
           commitSend(snap);
-          onToast?.(result === 'shared' ? 'Bill reminder shared.' : 'Bill reminder image downloaded.');
+          onToast?.(result === 'shared'
+            ? 'Bill reminder tasaveer share ho gayi.'
+            : result === 'downloaded-share-failed'
+              ? 'Share sheet ne tasaveer qabool nahi ki, is liye tasaveer download ho gayi hai — WhatsApp chat mein attach kar dein. Text khud nahi bheja gaya.'
+              : 'Is phone/browser mein tasaveer share dastiyab nahi, tasaveer download ho gayi hai — WhatsApp chat mein attach kar dein. Text khud nahi bheja gaya.');
         } catch {
           onToast?.('Could not generate the reminder image.');
         } finally {

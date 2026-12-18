@@ -141,3 +141,68 @@ test('tasheeh: ghalat line ghayab, do alag hisay sahi Urdu mein', async () => {
   assert.ok(all.some((t) => t.includes(m.billingNumber) && m.billingNumber.length >= 10));
   for (const c of texts(computeBillReminderLayout(m))) assert.ok(!c.maxWidth || c.maxWidth <= 1080 - 128);
 });
+
+test('16 wajb-ul-ada raqam har stage par laal, share layout mein bhi', () => {
+  for (const stage of [1, 2, 3]) {
+    const m = buildBillReminderModel(cust(), { month: '2026-12', stage, amount: 3200, today: '2026-12-18' });
+    const amt = texts(computeBillReminderLayout(m)).find((c) => c.text === 'PKR 3,200');
+    assert.ok(amt, `stage ${stage} amount command`);
+    assert.equal(amt.fill, '#dc2626');
+  }
+  const src = readFileSync(new URL('../bill-reminder.js', import.meta.url), 'utf8');
+  assert.match(src, /input\[data-br-amount\]\{color:#dc2626;font-weight:800\}/);
+});
+
+test('17 WhatsApp pehla option tasaveer hai, text sirf doosra option', () => {
+  const src = readFileSync(new URL('../bill-reminder.js', import.meta.url), 'utf8');
+  assert.match(src, /data-br-whatsapp-image>📷 WhatsApp par tasaveer bhejein/);
+  assert.match(src, /data-br-whatsapp-text>💬 Sirf text bhejein \(doosra option\)/);
+  assert.ok(src.indexOf('data-br-whatsapp-image') < src.indexOf('data-br-whatsapp-text'));
+  assert.ok(!src.includes('Open WhatsApp chat'));
+  // Tasaveer wala button wohi HD share raasta chalata hai jo Share hai.
+  assert.match(src, /closest\('\[data-br-share\],\[data-br-whatsapp-image\]'\)/);
+  // wa.me text link sirf text walay button se khulta hai.
+  assert.match(src, /closest\('\[data-br-whatsapp-text\]'\)/);
+});
+
+test('18 preview PNG cache share ko tap-ijazat ke andar rakhta hai', () => {
+  const src = readFileSync(new URL('../bill-reminder.js', import.meta.url), 'utf8');
+  assert.match(src, /let cachedPng = null;/);
+  assert.match(src, /canvas\.toBlob\?\.\(\(blob\) => \{/);
+  assert.match(src, /const png = cachedPng \?\? await generateBillReminderPNG/);
+});
+
+test('19 share fail ho to wajah ke saath download, khamoshi se text nahi', async () => {
+  const { shareOrDownloadBillReminder } = await import('../bill-reminder.js');
+  const seen = {};
+  const doc = { createElement: () => ({ click() { seen.clicked = true; }, remove() {} }), body: { appendChild() {} } };
+  const urlRef = { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} };
+  const failNav = { canShare: () => true, share: async () => { throw new Error('not allowed'); } };
+  assert.equal(await shareOrDownloadBillReminder(
+    { blob: new Blob(['x'], { type: 'image/png' }), filename: 'r.png' },
+    { navigatorRef: failNav, documentRef: doc, urlRef }), 'downloaded-share-failed');
+  assert.equal(seen.clicked, true);
+  const src = readFileSync(new URL('../bill-reminder.js', import.meta.url), 'utf8');
+  assert.match(src, /Share sheet ne tasaveer qabool nahi ki/);
+  assert.match(src, /tasaveer share dastiyab nahi/);
+  assert.match(src, /Text khud nahi bheja gaya/);
+});
+
+test('20 share tasaveer mein edit naam/label, peeli due, kaali today, laal raqam, dono number', () => {
+  const m = buildBillReminderModel(cust(), {
+    month: '2026-12', stage: 2, amount: 3200, today: '2026-12-18',
+    displayName: 'Edited Test Name', reminderLabel: '2nd Reminder'
+  });
+  const layout = computeBillReminderLayout(m);
+  const all = texts(layout);
+  assert.ok(all.some((c) => c.text === 'Edited Test Name'));
+  assert.ok(layout.commands.some((c) => c.type === 'pill' && /2nd Reminder/.test(c.text)));
+  assert.ok(layout.commands.some((c) => c.type === 'roundRect' && c.fill === '#fde047'));
+  assert.ok(all.some((c) => c.text === 'Today Date: 18/12/2026' && c.fill === '#000000'));
+  assert.ok(all.some((c) => c.text === 'PKR 3,200' && c.fill === '#dc2626'));
+  assert.ok(all.some((c) => /13 دن گزر گئے/.test(c.text)));
+  assert.ok(all.some((c) => c.text.includes('5277081')));
+  assert.ok(all.some((c) => c.text.includes(m.billingNumber)));
+  assert.ok(all.some((c) => c.text === 'ایزی پیسہ یا جیز کیش میں رقم بھیجی جا سکتی ہے'));
+  assert.equal(layout.width, 1080);
+});

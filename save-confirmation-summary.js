@@ -259,7 +259,8 @@ export function saveConfirmationSummaryLines(summary) {
   // normalized already (positive finite amounts), so the sum needs
   // no further guarding here.
   if (legs.length > 0) {
-    const splitTotal = amount + legs.reduce((sum, leg) => sum + leg.amount, 0);
+    summary = { amount, legs };
+    const splitTotal = summary.amount + summary.legs.reduce((sum, leg) => sum + leg.amount, 0);
     lines.push({ label: 'Split total', value: amountDigits(splitTotal) });
   }
   lines.push({ label: 'Settles', value: billLabel });

@@ -30,21 +30,46 @@
  * bundle count is unchanged (perf budget #219).
  */
 
-const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Canonical 'YYYY-MM-DD' or null: Urdu/Arabic/fullwidth digits fold to
+ * ASCII, stray whitespace and zero-width/bidi marks are stripped, and
+ * the day must really exist on the calendar (2026-02-30 never does).
+ * Component math, not Date parsing, so years 0000-0099 stay themselves.
+ */
+function canonicalPaymentDateKey(value) {
+  if (typeof value !== 'string') return null;
+  const s = value.normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .trim();
+  const m = DATE_KEY_RE.exec(s);
+  if (!m) return null;
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1) return null;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth ? s : null;
+}
 
 /** Strict 'YYYY-MM-DD' that is also a real calendar date. */
 export function isValidPaymentDateKey(value) {
-  if (typeof value !== 'string' || !DATE_KEY_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return canonicalPaymentDateKey(value) !== null;
+}
+
+function utcDate(year, month, day) {
+  // setUTCFullYear, never Date.UTC: Date.UTC maps years 0-99 to 1900-1999.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(0, 0, 0, 0);
+  return date;
 }
 
 function dateKeyFromUtc(date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function utcMidnight(dateKey) {
-  return new Date(`${dateKey}T00:00:00Z`);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${String(date.getUTCFullYear()).padStart(4, '0')}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
 /**
@@ -54,34 +79,44 @@ function utcMidnight(dateKey) {
  * - prevMonthEnd: the last calendar day of the previous month, computed
  *   as "day 0 of the current month" (2026-03-01 -> 2026-02-28;
  *   2024-03-01 -> 2024-02-29).
- * Returns null when todayStr is not a valid date key.
+ * Returns null when todayStr is not a valid date key. The today field
+ * is the canonical key, whatever script the caller typed it in.
  */
 export function paymentDateChipTargets(todayStr) {
-  if (!isValidPaymentDateKey(todayStr)) return null;
-  const today = utcMidnight(todayStr);
-  const yesterday = new Date(today);
+  const todayKey = canonicalPaymentDateKey(todayStr);
+  if (!todayKey) return null;
+  const [year, month, day] = todayKey.split('-').map(Number);
+  const yesterday = utcDate(year, month, day);
   yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  const prevMonthEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 0));
   return {
-    today: todayStr,
+    today: todayKey,
     yesterday: dateKeyFromUtc(yesterday),
-    prevMonthEnd: dateKeyFromUtc(prevMonthEnd)
+    prevMonthEnd: dateKeyFromUtc(utcDate(year, month, 0))
   };
+}
+
+function foldChipName(chip) {
+  return typeof chip === 'string'
+    ? chip.normalize('NFKC').replace(/[^a-zA-Z]/g, '').toLowerCase()
+    : '';
 }
 
 /**
  * Resolve a chip tap to the payment date it selects.
- * chip: 'today' | 'yesterday' | 'prev-month-end' | 'custom'.
- * 'custom' returns the operator's own typed date (validated) — the chip
- * itself never invents a date. Anything unknown/invalid returns null.
+ * chip: 'today' | 'yesterday' | 'prev-month-end' | 'custom' (case,
+ * separator and fullwidth variants fold to the same chip).
+ * 'custom' returns the operator's own typed date, canonicalized —
+ * the chip itself never invents a date. Anything unknown/invalid
+ * returns null.
  */
 export function computePaymentDateChip(chip, todayStr, customDate = null) {
   const targets = paymentDateChipTargets(todayStr);
   if (!targets) return null;
-  if (chip === 'today') return targets.today;
-  if (chip === 'yesterday') return targets.yesterday;
-  if (chip === 'prev-month-end') return targets.prevMonthEnd;
-  if (chip === 'custom') return isValidPaymentDateKey(customDate) ? customDate : null;
+  const name = foldChipName(chip);
+  if (name === 'today') return targets.today;
+  if (name === 'yesterday') return targets.yesterday;
+  if (name === 'prevmonthend') return targets.prevMonthEnd;
+  if (name === 'custom') return canonicalPaymentDateKey(customDate);
   return null;
 }
 
@@ -96,23 +131,26 @@ export function computePaymentDateChip(chip, todayStr, customDate = null) {
  * tapping it would set.
  */
 export function paymentDateChipForDate(dateStr, todayStr) {
-  if (!isValidPaymentDateKey(dateStr)) return null;
+  const dateKey = canonicalPaymentDateKey(dateStr);
+  if (!dateKey) return null;
   const targets = paymentDateChipTargets(todayStr);
   if (!targets) return null;
-  if (dateStr === targets.today) return 'today';
-  if (dateStr === targets.yesterday) return 'yesterday';
-  if (dateStr === targets.prevMonthEnd) return 'prev-month-end';
+  if (dateKey === targets.today) return 'today';
+  if (dateKey === targets.yesterday) return 'yesterday';
+  if (dateKey === targets.prevMonthEnd) return 'prev-month-end';
   return 'custom';
 }
 
 /**
  * The month-attribution guard, mirrored for UI pre-checks: a payment date
  * after the PKT entry day is refused (core validatePayment enforces the
- * same rule at record time). String comparison is exact for valid
+ * same rule at record time). String comparison is exact for canonical
  * 'YYYY-MM-DD' keys. Invalid inputs are not "future" — the recorder's own
  * date validation reports those.
  */
 export function isFuturePaymentDate(dateStr, todayStr) {
-  if (!isValidPaymentDateKey(dateStr) || !isValidPaymentDateKey(todayStr)) return false;
-  return dateStr > todayStr;
+  const dateKey = canonicalPaymentDateKey(dateStr);
+  const todayKey = canonicalPaymentDateKey(todayStr);
+  if (!dateKey || !todayKey) return false;
+  return dateKey > todayKey;
 }

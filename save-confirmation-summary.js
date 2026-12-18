@@ -53,12 +53,43 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+const STRIP_RE = /[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+function readField(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+
+// Free text only: a damaged object/array/boolean is no text at all,
+// never "[object Object]"; newline/bidi forge marks are stripped.
 function cappedText(value, cap) {
-  return String(value ?? '').trim().slice(0, cap);
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value).replace(STRIP_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, cap).trim();
+}
+
+// Strict amount: a plain or grouped decimal (Urdu digits folded),
+// never boolean/hex/exponent/array/object coercion, never unsafe.
+function strictAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.normalize('NFKC').replace(STRIP_RE, '')
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+  if (!/^[+-]?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text.replace(/,/g, ''));
+  return Number.isFinite(amount) && Math.abs(amount) <= Number.MAX_SAFE_INTEGER ? amount : null;
 }
 
 function amountDigits(amount) {
-  return `PKR ${Number(amount).toLocaleString('en-PK')}`;
+  const value = strictAmount(amount);
+  const safe = value === null ? 0 : value;
+  return `PKR ${safe.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+function canonicalMonth(month) {
+  if (typeof month !== 'string') return '';
+  const text = month.normalize('NFKC').replace(STRIP_RE, '')
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .trim();
+  return STRICT_MONTH.test(text) ? text : '';
 }
 
 /**
@@ -66,21 +97,22 @@ function amountDigits(amount) {
  * Anything that is not a strict YYYY-MM month has no label at all.
  */
 export function saveConfirmationMonthLabel(month) {
-  if (typeof month !== 'string' || !STRICT_MONTH.test(month)) return '';
-  const year = Number(month.slice(0, 4));
-  const index = Number(month.slice(5, 7)) - 1;
+  const canonical = canonicalMonth(month);
+  if (canonical === '') return '';
+  const year = Number(canonical.slice(0, 4));
+  const index = Number(canonical.slice(5, 7)) - 1;
   return `${SAVE_CONFIRMATION_MONTH_NAMES[index]} ${year}`;
 }
 
 function normalizeLeg(leg) {
-  if (!leg || typeof leg !== 'object') return null;
-  const amount = Number(leg.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  const method = cappedText(leg.method, 60);
+  if (!leg || typeof leg !== 'object' || Array.isArray(leg)) return null;
+  const amount = strictAmount(readField(leg, 'amount'));
+  if (amount === null || amount <= 0) return null;
+  const method = cappedText(readField(leg, 'method'), 60);
   if (method === '') return null;
   return {
     amount,
-    amountWords: cappedText(leg.amountWords, 400),
+    amountWords: cappedText(readField(leg, 'amountWords'), 400),
     method,
   };
 }
@@ -90,7 +122,9 @@ function normalizeLeg(leg) {
 // not one of the two words). Kept local so this module stays pure
 // and import-free, like the rest of its normalization.
 function foldOverpaymentChoice(value) {
-  const choice = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const choice = typeof value === 'string'
+    ? value.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').trim().toLowerCase()
+    : '';
   return choice === 'advance' || choice === 'credit' ? choice : '';
 }
 
@@ -104,30 +138,30 @@ function foldOverpaymentChoice(value) {
  */
 export function normalizeSaveConfirmationSummary(input) {
   if (!input || typeof input !== 'object') return null;
-  const customerName = cappedText(input.customerName, 100);
+  const customerName = cappedText(readField(input, 'customerName'), 100);
   if (customerName === '') return null;
-  const amount = Number(input.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  const method = cappedText(input.method, 60);
+  const amount = strictAmount(readField(input, 'amount'));
+  if (amount === null || amount <= 0) return null;
+  const method = cappedText(readField(input, 'method'), 60);
   if (method === '') return null;
-  const advance = input.advance === true;
+  const advance = readField(input, 'advance') === true;
   let billLabel = '';
   let advanceTargetMonth = '';
   if (advance) {
-    advanceTargetMonth = typeof input.advanceTargetMonth === 'string'
-      ? input.advanceTargetMonth
-      : '';
+    advanceTargetMonth = canonicalMonth(readField(input, 'advanceTargetMonth'));
     const label = saveConfirmationMonthLabel(advanceTargetMonth);
     if (label === '') return null;
     billLabel = `Advance credit for ${label}`;
   } else {
-    const label = saveConfirmationMonthLabel(input.billMonth);
+    const label = saveConfirmationMonthLabel(readField(input, 'billMonth'));
     if (label === '') return null;
     billLabel = `${label} bill`;
   }
   const legs = [];
-  if (Array.isArray(input.legs)) {
-    for (const leg of input.legs) {
+  const rawLegs = readField(input, 'legs');
+  if (rawLegs !== undefined && !Array.isArray(rawLegs)) return null;
+  if (Array.isArray(rawLegs)) {
+    for (const leg of rawLegs) {
       const normalized = normalizeLeg(leg);
       if (!normalized) return null;
       legs.push(normalized);
@@ -138,20 +172,19 @@ export function normalizeSaveConfirmationSummary(input) {
   // exceed the dues stores nothing — the choice is offered, never
   // invented — so a zero extra forces the choice to ''. A non-number
   // extra counts as no extra.
-  let overpaymentExtraCents = Number(input.overpaymentExtraCents);
-  if (!Number.isFinite(overpaymentExtraCents)) overpaymentExtraCents = 0;
-  overpaymentExtraCents = Math.max(0, Math.round(overpaymentExtraCents));
+  const rawExtra = strictAmount(readField(input, 'overpaymentExtraCents'));
+  const overpaymentExtraCents = rawExtra === null ? 0 : Math.max(0, Math.round(rawExtra));
   const overpaymentChoice = overpaymentExtraCents > 0
-    ? foldOverpaymentChoice(input.overpaymentChoice)
+    ? foldOverpaymentChoice(readField(input, 'overpaymentChoice'))
     : '';
   return {
-    customerId: String(input.customerId ?? ''),
+    customerId: cappedText(readField(input, 'customerId'), 100),
     customerName,
-    mohalla: cappedText(input.mohalla, 60) || 'Unassigned',
+    mohalla: cappedText(readField(input, 'mohalla'), 60) || 'Unassigned',
     amount,
-    amountWords: cappedText(input.amountWords, 400),
+    amountWords: cappedText(readField(input, 'amountWords'), 400),
     method,
-    billMonth: advance ? '' : String(input.billMonth),
+    billMonth: advance ? '' : canonicalMonth(readField(input, 'billMonth')),
     billLabel,
     advance,
     advanceTargetMonth,
@@ -172,14 +205,20 @@ export function normalizeSaveConfirmationSummary(input) {
  * split against the dues without adding in their head.
  */
 export function saveConfirmationSummaryLines(summary) {
-  if (!summary || typeof summary !== 'object') return [];
+  if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return [];
+  const customerName = cappedText(readField(summary, 'customerName'), 100);
+  const amount = strictAmount(readField(summary, 'amount'));
+  const method = cappedText(readField(summary, 'method'), 60);
+  const billLabel = cappedText(readField(summary, 'billLabel'), 120);
+  if (customerName === '' || amount === null || amount <= 0 || method === '' || billLabel === '') return [];
+  const amountWords = cappedText(readField(summary, 'amountWords'), 400);
   const lines = [
-    { label: 'Customer', value: summary.customerName },
-    { label: 'Mohalla', value: summary.mohalla },
-    { label: 'Amount', value: amountDigits(summary.amount) },
+    { label: 'Customer', value: customerName },
+    { label: 'Mohalla', value: cappedText(readField(summary, 'mohalla'), 60) || 'Unassigned' },
+    { label: 'Amount', value: amountDigits(amount) },
   ];
-  if (summary.amountWords) {
-    lines.push({ label: 'Amount in words', value: summary.amountWords });
+  if (amountWords) {
+    lines.push({ label: 'Amount in words', value: amountWords });
   }
   // Plan 630: the excess over the dues — shown only when the payment
   // exceeds the payable total — with the disposition picked for it,
@@ -187,20 +226,26 @@ export function saveConfirmationSummaryLines(summary) {
   // before it becomes credit. The choice reads as the history line
   // does ("as advance" / "held as credit"); no radio picked yet
   // reads "(not chosen)" — the choice is optional, never invented.
-  if (Number(summary.overpaymentExtraCents) > 0) {
-    const choice = summary.overpaymentChoice === 'advance'
+  const rawExtra = strictAmount(readField(summary, 'overpaymentExtraCents'));
+  if (rawExtra !== null && rawExtra > 0) {
+    const picked = foldOverpaymentChoice(readField(summary, 'overpaymentChoice'));
+    const choice = picked === 'advance'
       ? ' as advance'
-      : summary.overpaymentChoice === 'credit'
+      : picked === 'credit'
         ? ' held as credit'
         : ' (not chosen)';
     lines.push({
       label: 'Extra over dues',
-      value: `${amountDigits(summary.overpaymentExtraCents / 100)}${choice}`,
+      value: `${amountDigits(rawExtra / 100)}${choice}`,
     });
   }
-  lines.push({ label: 'Method', value: summary.method });
-  for (let i = 0; i < (summary.legs || []).length; i += 1) {
-    const leg = summary.legs[i];
+  lines.push({ label: 'Method', value: method });
+  const rawLegs = readField(summary, 'legs');
+  const legs = Array.isArray(rawLegs)
+    ? rawLegs.map((leg) => normalizeLeg(leg)).filter((leg) => leg !== null)
+    : [];
+  for (let i = 0; i < legs.length; i += 1) {
+    const leg = legs[i];
     const legNo = i + 2;
     lines.push({ label: `Leg ${legNo} amount`, value: amountDigits(leg.amount) });
     if (leg.amountWords) {
@@ -213,11 +258,11 @@ export function saveConfirmationSummaryLines(summary) {
   // a single payment keeps exactly the lines it had. The legs are
   // normalized already (positive finite amounts), so the sum needs
   // no further guarding here.
-  if ((summary.legs || []).length > 0) {
-    const splitTotal = summary.amount + summary.legs.reduce((sum, leg) => sum + leg.amount, 0);
+  if (legs.length > 0) {
+    const splitTotal = amount + legs.reduce((sum, leg) => sum + leg.amount, 0);
     lines.push({ label: 'Split total', value: amountDigits(splitTotal) });
   }
-  lines.push({ label: 'Settles', value: summary.billLabel });
+  lines.push({ label: 'Settles', value: billLabel });
   return lines;
 }
 
@@ -245,5 +290,5 @@ export function saveConfirmationSummaryHtml(summary) {
  */
 export function saveConfirmationSummaryKey(summary) {
   if (!summary || typeof summary !== 'object') return '';
-  return JSON.stringify(summary);
+  try { return JSON.stringify(summary) || ''; } catch { return ''; }
 }

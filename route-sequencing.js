@@ -78,17 +78,49 @@ const CANONICAL_MOHALLAS = Object.freeze([
   'END POINT',
 ]);
 
+// Urdu/Arabic-Indic digits fold to ASCII so a due, promise date or
+// unpaid month typed on an Urdu keyboard reads the same as ASCII.
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
+  });
+}
+
+// A due is money owed: only a finite non-negative number, or a plain
+// decimal string (Urdu digits and thousands commas allowed), counts.
+// Booleans, arrays, hex strings and negatives are not dues and read
+// as 0, so they can never inflate or drag down a mohalla total.
 function num(value) {
-  const n = Number(value);
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const text = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^\d+(\.\d+)?$/.test(text)) return 0;
+  const n = Number(text);
   return Number.isFinite(n) ? n : 0;
 }
 
 function str(value) {
-  return value == null ? '' : String(value);
+  return typeof value === 'string' ? value : '';
+}
+
+function asStop(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
 function normaliseText(value) {
-  return str(value).normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return str(value)
+    .normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+// The mohalla field wins over area, but a blank or non-string mohalla
+// must not hide a usable area: fall through to area, then unassigned.
+function mohallaRaw(stop) {
+  const s = asStop(stop);
+  return normaliseText(s.mohalla) || normaliseText(s.area);
 }
 
 function stripMohallaPrefix(text) {
@@ -109,7 +141,7 @@ function comparisonKey(value) {
  * 'unassigned' key, never null, so no stop is dropped.
  */
 export function routeMohallaKey(stop = {}) {
-  const raw = str(stop.mohalla || stop.area || '').trim();
+  const raw = mohallaRaw(stop);
   if (!raw) return 'unassigned';
   const stripped = stripMohallaPrefix(raw);
   const key = comparisonKey(stripped);
@@ -122,7 +154,7 @@ export function routeMohallaKey(stop = {}) {
 
 /** Readable label for a mohalla group: the owner's standard spelling where known. */
 export function routeMohallaLabel(stop = {}) {
-  const raw = str(stop.mohalla || stop.area || '').trim();
+  const raw = mohallaRaw(stop);
   if (!raw) return 'Unassigned';
   const key = routeMohallaKey(stop);
   const canonical = CANONICAL_MOHALLAS.find(
@@ -138,11 +170,37 @@ export function routeMohallaLabel(stop = {}) {
 
 /** The route builder's collected definition, shared here so the two agree. */
 export function isRouteStopCollected(stop = {}) {
-  return stop.isCollected === true || stop.outcome === 'paid' || stop.outcome === 'partial';
+  const s = asStop(stop);
+  const outcome = normaliseText(s.outcome).toLowerCase();
+  return s.isCollected === true || outcome === 'paid' || outcome === 'partial';
 }
 
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+// A real calendar date only: 2026-02-31 is not a promise date, and an
+// Urdu-digit date folds to the same ASCII date. Returns '' if invalid.
 function validDateStr(value) {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(value).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return '';
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (year < 1900 || month < 1 || month > 12 || day < 1) return '';
+  let limit = DAYS_IN_MONTH[month - 1];
+  if (month === 2 && (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) limit = 29;
+  return day <= limit ? text : '';
+}
+
+// A real unpaid month (YYYY-MM, month 01-12); anything else is undated.
+function validMonthStr(value) {
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(value).trim();
+  const m = /^(\d{4})-(\d{2})$/.exec(text);
+  if (!m) return '';
+  const month = Number(m[2]);
+  return Number(m[1]) >= 1900 && month >= 1 && month <= 12 ? text : '';
 }
 
 /**
@@ -153,12 +211,14 @@ function validDateStr(value) {
  * date is not broken; it is simply not a promise.
  */
 export function isWaadaBroken(stop = {}, todayStr = '') {
-  if (isRouteStopCollected(stop)) return false;
-  if (stop.waadaBroken === true) return true;
-  if (str(stop.promiseStatus).toLowerCase() === 'broken') return true;
-  const promiseDate = str(stop.promiseDate || stop.waadaDate || '').trim();
-  if (!validDateStr(promiseDate) || !validDateStr(todayStr)) return false;
-  return promiseDate < todayStr;
+  const s = asStop(stop);
+  if (isRouteStopCollected(s)) return false;
+  if (s.waadaBroken === true) return true;
+  if (normaliseText(s.promiseStatus).toLowerCase() === 'broken') return true;
+  const promiseDate = validDateStr(s.promiseDate) || validDateStr(s.waadaDate);
+  const today = validDateStr(todayStr);
+  if (!promiseDate || !today) return false;
+  return promiseDate < today;
 }
 
 /**
@@ -180,12 +240,11 @@ export function isWaadaBroken(stop = {}, todayStr = '') {
  */
 export function sequenceRouteStops(stops = [], options = {}) {
   const list = Array.isArray(stops) ? stops : [];
-  const todayStr = validDateStr(options.todayStr)
-    ? options.todayStr
-    : new Date().toISOString().slice(0, 10);
+  const opts = asStop(options);
+  const todayStr = validDateStr(opts.todayStr) || new Date().toISOString().slice(0, 10);
 
   const copies = list.map((stop, index) => {
-    const copy = { ...(stop || {}) };
+    const copy = { ...asStop(stop) };
     copy.originalIndex = index;
     copy.mohallaKey = routeMohallaKey(copy);
     copy.mohallaLabel = routeMohallaLabel(copy);
@@ -222,7 +281,10 @@ export function sequenceRouteStops(stops = [], options = {}) {
     // ties break by the caller's mohalla order when given (the app
     // passes the numbered order), otherwise by label — the module
     // stays import-free, so the order is supplied, never copied here.
-    if (typeof options.compareAreas === 'function') return options.compareAreas(a.label, b.label);
+    if (typeof opts.compareAreas === 'function') {
+      const compared = opts.compareAreas(a.label, b.label);
+      if (typeof compared === 'number' && Number.isFinite(compared) && compared !== 0) return compared;
+    }
     return a.label.localeCompare(b.label);
   });
   const groupRank = new Map(groups.map((group, index) => [group.key, index]));
@@ -236,14 +298,14 @@ export function sequenceRouteStops(stops = [], options = {}) {
     if (collectedA !== collectedB) return collectedA ? 1 : -1;
     if (a.waadaBroken !== b.waadaBroken) return a.waadaBroken ? -1 : 1;
     if (num(b.totalDue) !== num(a.totalDue)) return num(b.totalDue) - num(a.totalDue);
-    const monthA = str(a.earliestUnpaidMonth || '');
-    const monthB = str(b.earliestUnpaidMonth || '');
+    const monthA = validMonthStr(a.earliestUnpaidMonth);
+    const monthB = validMonthStr(b.earliestUnpaidMonth);
     if (monthA !== monthB) {
       if (!monthA) return 1;
       if (!monthB) return -1;
       return monthA < monthB ? -1 : 1;
     }
-    const nameCmp = str(a.name || '').localeCompare(str(b.name || ''));
+    const nameCmp = normaliseText(a.name).localeCompare(normaliseText(b.name));
     if (nameCmp !== 0) return nameCmp;
     return a.originalIndex - b.originalIndex;
   });
@@ -272,9 +334,17 @@ export function sequenceRouteStops(stops = [], options = {}) {
  */
 export function restoreRouteOrder(sequencedStops = []) {
   const list = Array.isArray(sequencedStops) ? sequencedStops : [];
+  // Only a real non-negative integer index restores a position; a
+  // boolean/string/negative index sorts after indexed stops, keeping
+  // its relative order (Array sort is stable), never jumping first.
+  const indexOf = (entry) => {
+    const value = entry && typeof entry === 'object' ? entry.originalIndex : undefined;
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : Infinity;
+  };
   return [...list].sort((a, b) => {
-    const aIdx = Number.isFinite(num(a?.originalIndex)) ? num(a.originalIndex) : 0;
-    const bIdx = Number.isFinite(num(b?.originalIndex)) ? num(b.originalIndex) : 0;
-    return aIdx - bIdx;
+    const aIdx = indexOf(a);
+    const bIdx = indexOf(b);
+    if (aIdx === bIdx) return 0;
+    return aIdx < bIdx ? -1 : 1;
   });
 }

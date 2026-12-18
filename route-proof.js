@@ -48,22 +48,47 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** Strict real calendar date (YYYY-MM-DD); impossible dates refused. */
+// Urdu/Arabic-Indic digits fold to ASCII so a date or stop label typed
+// on an Urdu keyboard reads the same as ASCII.
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
+  });
+}
+
 export function validRouteProofDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const text = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 1900 || month < 1 || month > 12) return null;
   let maxDay = DAYS_IN_MONTH[month - 1];
   if (month === 2 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) maxDay = 29;
   if (day < 1 || day > maxDay) return null;
-  return value;
+  return text;
 }
 
+// Control/bidi marks strip and whitespace collapses, so one route or
+// stop cannot hide behind a double space or a direction mark.
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value
+        .normalize('NFKC')
+        .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+        .replace(/\s+/gu, ' ')
+        .trim()
+    : '';
+}
+
+// One identity for a route/stop: folded case, whitespace, NFKC form
+// and Urdu digits, so "Stop  1", fullwidth and Urdu-digit spellings
+// of the same stop match the planned label.
+function identityKey(value) {
+  return foldDigits(cleanText(value)).toLowerCase();
 }
 
 function compareText(a, b) {
@@ -82,7 +107,7 @@ function dedupeStops(stops) {
   const seen = new Set();
   const out = [];
   for (const stop of stops) {
-    const key = stop.toLowerCase();
+    const key = identityKey(stop);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(stop);
@@ -117,7 +142,7 @@ export function normalizeSkippedStop(value) {
  * counts do not account for every planned stop exactly once.
  */
 export function normalizeRouteProof(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanText(raw.id);
   const route = cleanText(raw.route);
   const date = validRouteProofDate(raw.date);
@@ -125,9 +150,13 @@ export function normalizeRouteProof(raw) {
   if (!id || !route || !date) return null;
   const planned = dedupeStops(splitStopLines(raw.planned));
   if (planned.length === 0) return null;
-  const plannedKeys = new Set(planned.map((stop) => stop.toLowerCase()));
+  const plannedByKey = new Map(planned.map((stop) => [identityKey(stop), stop]));
+  const plannedKeys = new Set(plannedByKey.keys());
   const visitedRaw = splitStopLines(raw.visited);
-  const visited = dedupeStops(visitedRaw);
+  // A stop listed twice is an accounting error, not a duplicate to
+  // silently drop: every planned stop is accounted for exactly once.
+  if (dedupeStops(visitedRaw).length !== visitedRaw.length) return null;
+  const visited = visitedRaw.map((stop) => plannedByKey.get(identityKey(stop)) || stop);
   const skippedRaw = Array.isArray(raw.skipped) ? raw.skipped : splitStopLines(raw.skipped);
   const skipped = [];
   for (const entry of skippedRaw) {
@@ -137,15 +166,16 @@ export function normalizeRouteProof(raw) {
   }
   const visitedKeys = new Set();
   for (const stop of visited) {
-    const key = stop.toLowerCase();
+    const key = identityKey(stop);
     if (!plannedKeys.has(key) || visitedKeys.has(key)) return null;
     visitedKeys.add(key);
   }
   const skippedKeys = new Set();
   for (const pair of skipped) {
-    const key = pair.stop.toLowerCase();
+    const key = identityKey(pair.stop);
     if (!plannedKeys.has(key) || skippedKeys.has(key) || visitedKeys.has(key)) return null;
     skippedKeys.add(key);
+    pair.stop = plannedByKey.get(key);
   }
   // Partition invariant: every planned stop visited or skipped, never neither.
   for (const key of plannedKeys) {
@@ -158,11 +188,17 @@ export function normalizeRouteProof(raw) {
 export function normalizeRouteProofList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenRouteDays = new Set();
   const out = [];
   for (const raw of list) {
     const proof = normalizeRouteProof(raw);
     if (!proof || seen.has(proof.id)) continue;
+    // One proof per route day holds in a stored list too, not only on
+    // upsert: a second proof for the same route+date never loads.
+    const routeDay = `${identityKey(proof.route)}|${proof.date}`;
+    if (seenRouteDays.has(routeDay)) continue;
     seen.add(proof.id);
+    seenRouteDays.add(routeDay);
     out.push(proof);
   }
   return out;
@@ -190,7 +226,7 @@ export function upsertRouteProof(list, raw) {
     return JSON.stringify(sameId) === JSON.stringify(proof) ? base : base;
   }
   const sameDay = base.find(
-    (item) => item.route.toLowerCase() === proof.route.toLowerCase() && item.date === proof.date,
+    (item) => identityKey(item.route) === identityKey(proof.route) && item.date === proof.date,
   );
   if (sameDay) return base;
   return [...base, proof];
@@ -205,12 +241,12 @@ export function removeRouteProof(list, id) {
 
 /** One route day's proof, or null when none was recorded. */
 export function routeProofForDay(list, route, date) {
-  const routeKey = cleanText(route).toLowerCase();
+  const routeKey = identityKey(route);
   const day = validRouteProofDate(date);
   if (!routeKey || !day) return null;
   return (
     normalizeRouteProofList(list).find(
-      (proof) => proof.route.toLowerCase() === routeKey && proof.date === day,
+      (proof) => identityKey(proof.route) === routeKey && proof.date === day,
     ) ?? null
   );
 }
@@ -300,12 +336,16 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value);
+  // A leading = + - @ (or tab/CR before one) is a spreadsheet formula,
+  // never a route name: neutralise it, and quote CR like LF.
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of proofs (one row per proof; stops joined by "; "). */

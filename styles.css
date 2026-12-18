@@ -13149,7 +13149,6 @@ dialog .modal-heading[hidden] { display: none; }
      the icon-button 36px floor. */
   height: 38px;
   padding: var(--space-2) var(--space-2-5);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
 }
 /* Tier label ("2+ mos arrears") base colour does not flip, so on the
    dark priority tints it sat at 2.33-2.78:1. Dark-only override keeps

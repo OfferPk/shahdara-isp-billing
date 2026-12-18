@@ -36,6 +36,17 @@ import { normalizeCreditEntryList, normalizeCreditApplicationList } from './cred
 import { inboxContentHash, normalizeEasypaisaPhone } from './easypaisa-parser.js';
 import { normalizeLoanList } from './loan-tracker.js';
 import { normalizeConnectionCreditTransferList } from './connection-credit-transfer.js';
+import { normalizeRefundList } from './refund-records.js';
+import { normalizeRepaymentPlans } from './repayment-plan.js';
+import { normalizeCallbackQueueList } from './callback-queue.js';
+import { normalizeRecoveryList } from './recovery-queue.js';
+import { normalizePromiseList } from './promise-tracker.js';
+import { normalizeDepositList } from './deposit-register.js';
+import { normalizeDepositNoteList } from './deposit-notes.js';
+import { normalizeReceiptBookList } from './receipt-book.js';
+import { normalizeDepositSlipList } from './deposit-slips.js';
+import { normalizeDepositTopUpList } from './deposit-topup.js';
+import { normalizePromiseDeliveryCheckList } from './promise-delivery-check.js';
 import { sanitizeDeadPorts } from './splitter-port-swap.js';
 import { sanitizeFeederCables } from './dark-fiber-finder.js';
 import { sanitizeFieldBagMovements } from './field-bag-stock.js';
@@ -60,7 +71,7 @@ import { isBillingPaused, validatePauseFields, pauseSkippedMonthsOnResume, sanit
 import { sanitizeSeasonalFields, seasonalPriceFor, validateSeasonalFields } from './seasonal-downgrade.js';
 import { sanitizeDoNotSuspendUntil, sanitizeDoNotSuspendReason } from './suspension-shield.js';
 import { sanitizePreferredVisitWindow } from './visit-time-window.js';
-import { computeBackupChecksum, verifyBackupChecksum } from './backup-health.js';
+import { computeBackupChecksum, verifyBackupChecksum, stripBackupBom, classifyBackupFormatVersion } from './backup-health.js';
 import { sanitizePartnerLedgerEntries, sanitizePartnerSettlements, sanitizePartnerSettings } from './partner-settlement.js';
 import { sanitizeCharityReserveSettings } from './charity-reserve.js';
 import { sanitizeOverheads } from './fixed-overheads.js';
@@ -5513,6 +5524,153 @@ function sanitizeEasypaisaInboxSettings(value) {
   };
 }
 
+// Backup Tier-1 slice 5: the refund and repayment-plan list
+// normalizers keep duplicate ids (their upserts replace by id, so a
+// stored list should never hold two), but a hand-edited or merged
+// backup could — and a duplicated refund would double-count money
+// handed back, a duplicated plan would double-count arrears under
+// agreement. These wrappers keep the first copy of each id.
+// Id-less repayment plans are kept whole: upsert appends them, so
+// they are real records with no cross-device identity to dedupe on.
+function sanitizeRefundRecords(list) {
+  const seen = new Set();
+  return normalizeRefundList(list).filter((row) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
+}
+function sanitizeRepaymentPlans(list) {
+  const seen = new Set();
+  return normalizeRepaymentPlans(list).filter((row) => {
+    if (!row.id) return true;
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
+}
+
+// Backup Tier-1 slice 6: the deposit-note list normalizer keeps
+// duplicate ids (its upsert refuses a second record under one id,
+// so a stored list should never hold two), but a hand-edited or
+// merged backup could — and a duplicated note would double-count
+// the deposit balance it adjusts. This wrapper keeps the first
+// copy of each id, same rule as the slice-5 refund wrapper.
+function sanitizeDepositNotes(list) {
+  const seen = new Set();
+  return normalizeDepositNoteList(list).filter((row) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
+}
+
+// Backup Tier-1 slice 6: collection promises (localStorage key
+// shahdara_collection_promises_v2) are sanitized by
+// collection-promise.js, but that module imports formatPKR from
+// core.js, so core cannot import its normalizer back (the
+// easypaisa-settings precedent). This sanitizer mirrors
+// normalizeCollectionPromiseList exactly: id, customer, a strict
+// promised date and a positive promised amount are required, a
+// paid date without a strict date reads as unpaid, unknown fields
+// are dropped, and duplicate ids keep the first copy.
+function sanitizeCollectionPromises(list) {
+  if (!Array.isArray(list)) return [];
+  const text = (value) => String(value ?? '').trim();
+  const strictDate = (value) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return false;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (month < 1 || month > 12) return false;
+    const days = [31, (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 29 : 28,
+      31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return day >= 1 && day <= days[month - 1];
+  };
+  const amount = (value, allowZero) => {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && (allowZero ? parsed >= 0 : parsed > 0) ? parsed : null;
+  };
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = text(raw.id);
+    const customer = text(raw.customer);
+    const promisedDate = text(raw.promisedDate);
+    const amountPromised = amount(raw.amountPromised, false);
+    if (!id || !customer || !strictDate(promisedDate) || amountPromised === null) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const paidDateRaw = text(raw.paidDate);
+    const paidDate = paidDateRaw && strictDate(paidDateRaw) ? paidDateRaw : '';
+    out.push({
+      id,
+      customer,
+      amountPromised,
+      promisedDate,
+      paidDate,
+      amountPaid: paidDate ? amount(raw.amountPaid, true) : null,
+      collector: text(raw.collector)
+    });
+  }
+  return out;
+}
+
+// Backup Tier-1 slice 6: Waada promise-to-pay records
+// (localStorage key shahdara_collection_promises_v1) have no
+// shipped normalizer — reminder-queue.js and the nav writers
+// store the record shape directly and upsert by id. This
+// sanitizer mirrors that writer shape: id, customerId and a
+// promised date are required (the writers refuse a record
+// without them), the amount floors at zero as the writers stamp
+// it, status is one of pending/fulfilled/cancelled, the
+// cancel/reschedule stamps the writers add are kept, unknown
+// fields are dropped, and duplicate ids keep the first copy.
+// The live Waada on the customer record (promiseDate and
+// friends) already travels in the ledger state; this register
+// is the separate promise history and never rewrites it.
+function sanitizeWaadaPromises(list) {
+  if (!Array.isArray(list)) return [];
+  const text = (value) => String(value ?? '').trim();
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const id = text(raw.id);
+    const customerId = text(raw.customerId);
+    const promisedDate = text(raw.promisedDate);
+    if (!id || !customerId || !promisedDate || seen.has(id)) continue;
+    seen.add(id);
+    const promisedAmount = Number(raw.promisedAmount ?? raw.amount ?? 0);
+    const status = ['pending', 'fulfilled', 'cancelled'].includes(text(raw.status))
+      ? text(raw.status) : 'pending';
+    const record = {
+      id,
+      customerId,
+      customerNumber: raw.customerNumber != null && Number.isFinite(Number(raw.customerNumber))
+        ? Number(raw.customerNumber) : null,
+      customerName: text(raw.customerName || raw.name) || 'Customer',
+      phone: text(raw.phone),
+      area: text(raw.area || raw.mohalla),
+      promisedDate,
+      promisedAmount: Number.isFinite(promisedAmount) ? Math.max(0, promisedAmount) : 0,
+      note: text(raw.note),
+      status,
+      createdAt: text(raw.createdAt),
+      updatedAt: text(raw.updatedAt),
+      fulfilledAt: text(raw.fulfilledAt) || null,
+      fulfilledPaymentId: text(raw.fulfilledPaymentId) || null
+    };
+    if (text(raw.cancelledReason)) record.cancelledReason = text(raw.cancelledReason);
+    if (text(raw.previousPromisedDate)) record.previousPromisedDate = text(raw.previousPromisedDate);
+    out.push(record);
+  }
+  return out;
+}
+
 export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
   const safeState = deepCopy(state);
   const document = { format:BACKUP_FORMAT, formatVersion:1, exportedAt:localDateTimeValue(exportedAt), state:safeState };
@@ -5816,6 +5974,110 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
       document.settings = { ...(document.settings || {}), easypaisaInboxSettings: cleaned };
     }
   }
+  // Backup Tier-1 slice 5: cash refunds handed back to customers live outside the ledger
+  // state (localStorage key shahdara_refund_records_v1), so they travel in an
+  // optional `settings.refundRecords` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.refundRecords) && options.refundRecords.length) {
+    const cleaned = sanitizeRefundRecords(options.refundRecords);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), refundRecords: cleaned };
+  }
+  // Backup Tier-1 slice 5: arrears repayment plans with dated instalments live outside the ledger
+  // state (localStorage key shahdara_repayment_plans_v1), so they travel in an
+  // optional `settings.repaymentPlans` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.repaymentPlans) && options.repaymentPlans.length) {
+    const cleaned = sanitizeRepaymentPlans(options.repaymentPlans);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), repaymentPlans: cleaned };
+  }
+  // Backup Tier-1 slice 5: customer-requested callbacks still to make live outside the ledger
+  // state (localStorage key shahdara_callback_queue_v1), so they travel in an
+  // optional `settings.callbackQueue` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.callbackQueue) && options.callbackQueue.length) {
+    const cleaned = normalizeCallbackQueueList(options.callbackQueue);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), callbackQueue: cleaned };
+  }
+  // Backup Tier-1 slice 5: ISP equipment still to recover from departed customers live outside the ledger
+  // state (localStorage key shahdara_recovery_queue_v1), so they travel in an
+  // optional `settings.recoveryQueue` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.recoveryQueue) && options.recoveryQueue.length) {
+    const cleaned = normalizeRecoveryList(options.recoveryQueue);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), recoveryQueue: cleaned };
+  }
+  // Backup Tier-1 slice 6: Waada promise-to-pay history live outside the ledger
+  // state (localStorage key shahdara_collection_promises_v1), so they travel in an
+  // optional `settings.waadaPromises` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.waadaPromises) && options.waadaPromises.length) {
+    const cleaned = sanitizeWaadaPromises(options.waadaPromises);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), waadaPromises: cleaned };
+  }
+  // Backup Tier-1 slice 6: collection promise-versus-actual records live outside the ledger
+  // state (localStorage key shahdara_collection_promises_v2), so they travel in an
+  // optional `settings.collectionPromises` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.collectionPromises) && options.collectionPromises.length) {
+    const cleaned = sanitizeCollectionPromises(options.collectionPromises);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), collectionPromises: cleaned };
+  }
+  // Backup Tier-1 slice 6: operator service-promise commitments live outside the ledger
+  // state (localStorage key shahdara_promise_tracker_v1), so they travel in an
+  // optional `settings.promiseTracker` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.promiseTracker) && options.promiseTracker.length) {
+    const cleaned = normalizePromiseList(options.promiseTracker);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), promiseTracker: cleaned };
+  }
+  // Backup Tier-1 slice 6: per-device equipment deposit records live outside the ledger
+  // state (localStorage key shahdara_deposit_register_v1), so they travel in an
+  // optional `settings.depositRegister` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.depositRegister) && options.depositRegister.length) {
+    const cleaned = normalizeDepositList(options.depositRegister);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), depositRegister: cleaned };
+  }
+  // Backup Tier-1 slice 6: security-deposit interest and adjustment notes live outside the ledger
+  // state (localStorage key shahdara_deposit_notes_v1), so they travel in an
+  // optional `settings.depositNotes` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.depositNotes) && options.depositNotes.length) {
+    const cleaned = sanitizeDepositNotes(options.depositNotes);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), depositNotes: cleaned };
+  }
+  // Backup Tier-1 slice 6: physical receipt-book custody records live outside the ledger
+  // state (localStorage key shahdara_receipt_books_v1), so they travel in an
+  // optional `settings.receiptBooks` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.receiptBooks) && options.receiptBooks.length) {
+    const cleaned = normalizeReceiptBookList(options.receiptBooks);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), receiptBooks: cleaned };
+  }
+  // Backup Tier-1 slice 7: bank deposit slip records live outside the ledger
+  // state (localStorage key shahdara_deposit_slips_v1), so they travel in an
+  // optional `settings.depositSlips` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.depositSlips) && options.depositSlips.length) {
+    const cleaned = normalizeDepositSlipList(options.depositSlips);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), depositSlips: cleaned };
+  }
+  // Backup Tier-1 slice 7: security-deposit top-up records live outside the ledger
+  // state (localStorage key shahdara_deposit_topups_v1), so they travel in an
+  // optional `settings.depositTopUps` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.depositTopUps) && options.depositTopUps.length) {
+    const cleaned = normalizeDepositTopUpList(options.depositTopUps);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), depositTopUps: cleaned };
+  }
+  // Backup Tier-1 slice 7: service-promise delivery check records live outside the ledger
+  // state (localStorage key shahdara_promise_delivery_checks_v1), so they travel in an
+  // optional `settings.promiseDeliveryChecks` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.promiseDeliveryChecks) && options.promiseDeliveryChecks.length) {
+    const cleaned = normalizePromiseDeliveryCheckList(options.promiseDeliveryChecks);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), promiseDeliveryChecks: cleaned };
+  }
   // SISP-152: dead splitter-port lockouts live outside the ledger state
   // (localStorage key sisp_dead_ports_v1), so they travel in an optional
   // `settings.deadPorts` section. Written only when at least one port is
@@ -6074,13 +6336,18 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
 export function previewJsonBackupMerge(existingState, backupText, options = {}) {
   if (typeof backupText !== 'string' || backupText.length > MAX_BACKUP_CHARACTERS) throw new Error('Backup is too large or is not readable JSON. No local data has changed.');
   let document;
-  try { document = JSON.parse(backupText); }
+  try { document = JSON.parse(stripBackupBom(backupText)); }
   catch { throw new Error('Backup is not valid JSON. No local data has changed.'); }
   if (!document || typeof document !== 'object') throw new Error('Backup is not valid JSON. No local data has changed.');
   if (document.format !== BACKUP_FORMAT) throw new Error('This is not a supported Shahdara ISP Billing JSON backup. No local data has changed.');
-  const formatVer = Number(document.formatVersion);
-  if (formatVer > 1) throw new Error('Backup format version is newer than supported by this app. No local data has changed.');
-  if (!formatVer || formatVer < 1) document.formatVersion = 1;
+  // A missing formatVersion is a legacy backup (treated as version 1);
+  // a present-but-malformed one (0, negative, junk) is corruption no
+  // app version wrote and must not silently coerce to version 1. The
+  // delta-merge gate classifies with the same helper.
+  const formatVersionVerdict = classifyBackupFormatVersion(document);
+  if (formatVersionVerdict === 'newer') throw new Error('Backup format version is newer than supported by this app. No local data has changed.');
+  if (formatVersionVerdict === 'invalid') throw new Error('Backup format version is invalid. No local data has changed.');
+  if (formatVersionVerdict === 'legacy') document.formatVersion = 1;
   // SISP-10: checksum verification runs AFTER deep validation, not before
   // it. A mismatch means the file was corrupted or edited in transit, so
   // the preview is apply-blocked (canApply false) and the UI warns — but
@@ -7267,6 +7534,327 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
       }
     }
   }
+  // Backup Tier-1 slice 5 refundRecords: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-5 backup leaves records untouched.
+  let refundRecords = null;
+  const rawIncomingRefundRecords = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.refundRecords
+    : undefined;
+  if (Array.isArray(rawIncomingRefundRecords) && rawIncomingRefundRecords.length) {
+    const incomingRefundRecords = sanitizeRefundRecords(rawIncomingRefundRecords);
+    const currentRefundRecords = (options && typeof options === 'object' && Array.isArray(options.currentRefundRecords))
+      ? sanitizeRefundRecords(options.currentRefundRecords)
+      : [];
+    if (incomingRefundRecords.length && sameJson(incomingRefundRecords, currentRefundRecords)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingRefundRecords.length && (!options?.currentRefundRecordsStored || currentRefundRecords.length === 0)) {
+      refundRecords = incomingRefundRecords;
+      counts.refundRecordsRestored = 1;
+      counts.changes++;
+    } else if (incomingRefundRecords.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Refund record records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 5 repaymentPlans: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-5 backup leaves records untouched.
+  let repaymentPlans = null;
+  const rawIncomingRepaymentPlans = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.repaymentPlans
+    : undefined;
+  if (Array.isArray(rawIncomingRepaymentPlans) && rawIncomingRepaymentPlans.length) {
+    const incomingRepaymentPlans = sanitizeRepaymentPlans(rawIncomingRepaymentPlans);
+    const currentRepaymentPlans = (options && typeof options === 'object' && Array.isArray(options.currentRepaymentPlans))
+      ? sanitizeRepaymentPlans(options.currentRepaymentPlans)
+      : [];
+    if (incomingRepaymentPlans.length && sameJson(incomingRepaymentPlans, currentRepaymentPlans)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingRepaymentPlans.length && (!options?.currentRepaymentPlansStored || currentRepaymentPlans.length === 0)) {
+      repaymentPlans = incomingRepaymentPlans;
+      counts.repaymentPlansRestored = 1;
+      counts.changes++;
+    } else if (incomingRepaymentPlans.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Arrears repayment plan records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 5 callbackQueue: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-5 backup leaves records untouched.
+  let callbackQueue = null;
+  const rawIncomingCallbackQueue = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.callbackQueue
+    : undefined;
+  if (Array.isArray(rawIncomingCallbackQueue) && rawIncomingCallbackQueue.length) {
+    const incomingCallbackQueue = normalizeCallbackQueueList(rawIncomingCallbackQueue);
+    const currentCallbackQueue = (options && typeof options === 'object' && Array.isArray(options.currentCallbackQueue))
+      ? normalizeCallbackQueueList(options.currentCallbackQueue)
+      : [];
+    if (incomingCallbackQueue.length && sameJson(incomingCallbackQueue, currentCallbackQueue)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingCallbackQueue.length && (!options?.currentCallbackQueueStored || currentCallbackQueue.length === 0)) {
+      callbackQueue = incomingCallbackQueue;
+      counts.callbackQueueRestored = 1;
+      counts.changes++;
+    } else if (incomingCallbackQueue.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Callback queue records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 5 recoveryQueue: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-5 backup leaves records untouched.
+  let recoveryQueue = null;
+  const rawIncomingRecoveryQueue = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.recoveryQueue
+    : undefined;
+  if (Array.isArray(rawIncomingRecoveryQueue) && rawIncomingRecoveryQueue.length) {
+    const incomingRecoveryQueue = normalizeRecoveryList(rawIncomingRecoveryQueue);
+    const currentRecoveryQueue = (options && typeof options === 'object' && Array.isArray(options.currentRecoveryQueue))
+      ? normalizeRecoveryList(options.currentRecoveryQueue)
+      : [];
+    if (incomingRecoveryQueue.length && sameJson(incomingRecoveryQueue, currentRecoveryQueue)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingRecoveryQueue.length && (!options?.currentRecoveryQueueStored || currentRecoveryQueue.length === 0)) {
+      recoveryQueue = incomingRecoveryQueue;
+      counts.recoveryQueueRestored = 1;
+      counts.changes++;
+    } else if (incomingRecoveryQueue.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Equipment recovery queue records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 6 waadaPromises: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-6 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let waadaPromises = null;
+  const rawIncomingWaadaPromises = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.waadaPromises
+    : undefined;
+  if (Array.isArray(rawIncomingWaadaPromises) && rawIncomingWaadaPromises.length) {
+    const incomingWaadaPromises = sanitizeWaadaPromises(rawIncomingWaadaPromises);
+    const currentWaadaPromises = (options && typeof options === 'object' && Array.isArray(options.currentWaadaPromises))
+      ? sanitizeWaadaPromises(options.currentWaadaPromises)
+      : [];
+    if (incomingWaadaPromises.length && sameJson(incomingWaadaPromises, currentWaadaPromises)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingWaadaPromises.length && (!options?.currentWaadaPromisesStored || currentWaadaPromises.length === 0)) {
+      waadaPromises = incomingWaadaPromises;
+      counts.waadaPromisesRestored = 1;
+      counts.changes++;
+    } else if (incomingWaadaPromises.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Waada promise records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 6 collectionPromises: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-6 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let collectionPromises = null;
+  const rawIncomingCollectionPromises = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.collectionPromises
+    : undefined;
+  if (Array.isArray(rawIncomingCollectionPromises) && rawIncomingCollectionPromises.length) {
+    const incomingCollectionPromises = sanitizeCollectionPromises(rawIncomingCollectionPromises);
+    const currentCollectionPromises = (options && typeof options === 'object' && Array.isArray(options.currentCollectionPromises))
+      ? sanitizeCollectionPromises(options.currentCollectionPromises)
+      : [];
+    if (incomingCollectionPromises.length && sameJson(incomingCollectionPromises, currentCollectionPromises)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingCollectionPromises.length && (!options?.currentCollectionPromisesStored || currentCollectionPromises.length === 0)) {
+      collectionPromises = incomingCollectionPromises;
+      counts.collectionPromisesRestored = 1;
+      counts.changes++;
+    } else if (incomingCollectionPromises.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Collection promise records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 6 promiseTracker: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-6 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let promiseTracker = null;
+  const rawIncomingPromiseTracker = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.promiseTracker
+    : undefined;
+  if (Array.isArray(rawIncomingPromiseTracker) && rawIncomingPromiseTracker.length) {
+    const incomingPromiseTracker = normalizePromiseList(rawIncomingPromiseTracker);
+    const currentPromiseTracker = (options && typeof options === 'object' && Array.isArray(options.currentPromiseTracker))
+      ? normalizePromiseList(options.currentPromiseTracker)
+      : [];
+    if (incomingPromiseTracker.length && sameJson(incomingPromiseTracker, currentPromiseTracker)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingPromiseTracker.length && (!options?.currentPromiseTrackerStored || currentPromiseTracker.length === 0)) {
+      promiseTracker = incomingPromiseTracker;
+      counts.promiseTrackerRestored = 1;
+      counts.changes++;
+    } else if (incomingPromiseTracker.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Promise tracker records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 6 depositRegister: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-6 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let depositRegister = null;
+  const rawIncomingDepositRegister = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.depositRegister
+    : undefined;
+  if (Array.isArray(rawIncomingDepositRegister) && rawIncomingDepositRegister.length) {
+    const incomingDepositRegister = normalizeDepositList(rawIncomingDepositRegister);
+    const currentDepositRegister = (options && typeof options === 'object' && Array.isArray(options.currentDepositRegister))
+      ? normalizeDepositList(options.currentDepositRegister)
+      : [];
+    if (incomingDepositRegister.length && sameJson(incomingDepositRegister, currentDepositRegister)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingDepositRegister.length && (!options?.currentDepositRegisterStored || currentDepositRegister.length === 0)) {
+      depositRegister = incomingDepositRegister;
+      counts.depositRegisterRestored = 1;
+      counts.changes++;
+    } else if (incomingDepositRegister.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Deposit register records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 6 depositNotes: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-6 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let depositNotes = null;
+  const rawIncomingDepositNotes = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.depositNotes
+    : undefined;
+  if (Array.isArray(rawIncomingDepositNotes) && rawIncomingDepositNotes.length) {
+    const incomingDepositNotes = sanitizeDepositNotes(rawIncomingDepositNotes);
+    const currentDepositNotes = (options && typeof options === 'object' && Array.isArray(options.currentDepositNotes))
+      ? sanitizeDepositNotes(options.currentDepositNotes)
+      : [];
+    if (incomingDepositNotes.length && sameJson(incomingDepositNotes, currentDepositNotes)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingDepositNotes.length && (!options?.currentDepositNotesStored || currentDepositNotes.length === 0)) {
+      depositNotes = incomingDepositNotes;
+      counts.depositNotesRestored = 1;
+      counts.changes++;
+    } else if (incomingDepositNotes.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Deposit note records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 6 receiptBooks: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-6 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let receiptBooks = null;
+  const rawIncomingReceiptBooks = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.receiptBooks
+    : undefined;
+  if (Array.isArray(rawIncomingReceiptBooks) && rawIncomingReceiptBooks.length) {
+    const incomingReceiptBooks = normalizeReceiptBookList(rawIncomingReceiptBooks);
+    const currentReceiptBooks = (options && typeof options === 'object' && Array.isArray(options.currentReceiptBooks))
+      ? normalizeReceiptBookList(options.currentReceiptBooks)
+      : [];
+    if (incomingReceiptBooks.length && sameJson(incomingReceiptBooks, currentReceiptBooks)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingReceiptBooks.length && (!options?.currentReceiptBooksStored || currentReceiptBooks.length === 0)) {
+      receiptBooks = incomingReceiptBooks;
+      counts.receiptBooksRestored = 1;
+      counts.changes++;
+    } else if (incomingReceiptBooks.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Receipt book records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 7 depositSlips: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-7 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let depositSlips = null;
+  const rawIncomingDepositSlips = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.depositSlips
+    : undefined;
+  if (Array.isArray(rawIncomingDepositSlips) && rawIncomingDepositSlips.length) {
+    const incomingDepositSlips = normalizeDepositSlipList(rawIncomingDepositSlips);
+    const currentDepositSlips = (options && typeof options === 'object' && Array.isArray(options.currentDepositSlips))
+      ? normalizeDepositSlipList(options.currentDepositSlips)
+      : [];
+    if (incomingDepositSlips.length && sameJson(incomingDepositSlips, currentDepositSlips)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingDepositSlips.length && (!options?.currentDepositSlipsStored || currentDepositSlips.length === 0)) {
+      depositSlips = incomingDepositSlips;
+      counts.depositSlipsRestored = 1;
+      counts.changes++;
+    } else if (incomingDepositSlips.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Bank deposit slip records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 7 depositTopUps: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-7 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let depositTopUps = null;
+  const rawIncomingDepositTopUps = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.depositTopUps
+    : undefined;
+  if (Array.isArray(rawIncomingDepositTopUps) && rawIncomingDepositTopUps.length) {
+    const incomingDepositTopUps = normalizeDepositTopUpList(rawIncomingDepositTopUps);
+    const currentDepositTopUps = (options && typeof options === 'object' && Array.isArray(options.currentDepositTopUps))
+      ? normalizeDepositTopUpList(options.currentDepositTopUps)
+      : [];
+    if (incomingDepositTopUps.length && sameJson(incomingDepositTopUps, currentDepositTopUps)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingDepositTopUps.length && (!options?.currentDepositTopUpsStored || currentDepositTopUps.length === 0)) {
+      depositTopUps = incomingDepositTopUps;
+      counts.depositTopUpsRestored = 1;
+      counts.changes++;
+    } else if (incomingDepositTopUps.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Deposit top-up records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 7 promiseDeliveryChecks: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-7 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let promiseDeliveryChecks = null;
+  const rawIncomingPromiseDeliveryChecks = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.promiseDeliveryChecks
+    : undefined;
+  if (Array.isArray(rawIncomingPromiseDeliveryChecks) && rawIncomingPromiseDeliveryChecks.length) {
+    const incomingPromiseDeliveryChecks = normalizePromiseDeliveryCheckList(rawIncomingPromiseDeliveryChecks);
+    const currentPromiseDeliveryChecks = (options && typeof options === 'object' && Array.isArray(options.currentPromiseDeliveryChecks))
+      ? normalizePromiseDeliveryCheckList(options.currentPromiseDeliveryChecks)
+      : [];
+    if (incomingPromiseDeliveryChecks.length && sameJson(incomingPromiseDeliveryChecks, currentPromiseDeliveryChecks)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingPromiseDeliveryChecks.length && (!options?.currentPromiseDeliveryChecksStored || currentPromiseDeliveryChecks.length === 0)) {
+      promiseDeliveryChecks = incomingPromiseDeliveryChecks;
+      counts.promiseDeliveryChecksRestored = 1;
+      counts.changes++;
+    } else if (incomingPromiseDeliveryChecks.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Promise delivery check records differ from this device' });
+    }
+  }
   // SISP-152 dead ports: optional lockout section (see createJsonBackup).
   // Safe-merge rule, same as suspense payments: adopt the backup's
   // lockouts only when this device has none stored yet; when both sides
@@ -7890,5 +8478,5 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
   }
   const state = counts.changes ? current : existingState;
-  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

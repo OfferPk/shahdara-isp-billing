@@ -9,6 +9,7 @@
  * 5. Non-destructive merge-only CSV customer import engine.
  * 6. Downloadable starter CSV template for ISP owners migrating from spreadsheets.
  */
+import { stripBackupBom } from './backup-health.js';
 
 export const STORAGE_KEYS_CATALOG = Object.freeze([
   { key: 'shahdara-isp-billing-v1', label: 'Primary Ledger & Customer Store', critical: true, category: 'billing' },
@@ -55,7 +56,10 @@ export function inspectBackupFileHeader(backupText) {
   }
   let parsed;
   try {
-    parsed = JSON.parse(backupText);
+    // One leading UTF-8 BOM (editor re-save) is an encoding marker,
+    // not content: strip it exactly like the restore preview does,
+    // or this pre-flight would reject a backup the preview accepts.
+    parsed = JSON.parse(stripBackupBom(backupText));
   } catch (err) {
     return { valid: false, error: `Invalid JSON syntax: ${err.message}`, version: null, format: null };
   }

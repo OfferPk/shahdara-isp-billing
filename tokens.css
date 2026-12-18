@@ -502,6 +502,51 @@
   --color-dim-ink: #657970;
   --color-mist-line: #edf2ef;
 
+  /* G14k11: Naming-B three-site hues, the next
+     most frequent styles.css hues with no exact
+     token (pine ink, rose mist, mint line, cream
+     mist and archive ink, three sites each, file
+     order), named at their exact rendered values
+     and ridden by styles.css in this same slice;
+     defined once, never redefined for dark or
+     print, so no rendered colour changes in
+     either theme. No near token is aliased. */
+  --color-pine-ink: #365c4e;
+  --color-rose-mist: #fff2f0;
+  --color-mint-line: #e7efeb;
+  --color-cream-mist: #fffaf0;
+  --color-archive-ink: #536a61;
+
+  /* G14k12: Naming-B three-site hues, the next
+     most frequent styles.css hues with no exact
+     token (mint mist, forest ink, fern ink, moss
+     ink and peach mist, three sites each, file
+     order), named at their exact rendered values
+     and ridden by styles.css in this same slice;
+     defined once, never redefined for dark or
+     print, so no rendered colour changes in
+     either theme. No near token is aliased. */
+  --color-mint-mist: #f4faf6;
+  --color-forest-ink: #203b31;
+  --color-fern-ink: #526b61;
+  --color-moss-ink: #5b7067;
+  --color-peach-mist: #fff0e8;
+
+  /* G14k13: Naming-B three-site hues, the next
+     most frequent styles.css hues with no exact
+     token (sky line, juniper ink, spruce ink,
+     cedar ink and frost mist, three sites each,
+     file order), named at their exact rendered
+     values and ridden by styles.css in this same
+     slice; defined once, never redefined for
+     dark or print, so no rendered colour changes
+     in either theme. No near token is aliased. */
+  --color-sky-line: #bae6fd;
+  --color-juniper-ink: #254a3b;
+  --color-spruce-ink: #34584a;
+  --color-cedar-ink: #1d382d;
+  --color-frost-mist: #f5faf7;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);
@@ -537,6 +582,17 @@
   --dash-shadow-1-3-black6: 0 1px 3px color-mix(in srgb, black 6%, transparent);
   --dash-shadow-4-16-tint6: 0 4px 16px color-mix(in srgb, var(--dash-shadow) 6%, transparent);
   --dash-shadow-4-16-black25: 0 4px 16px color-mix(in srgb, black 25%, transparent);
+  /* G14i7: the nav shadow repeats at their exact
+     geometry, hue and alpha (twenty-nine declarations
+     on five values, G14i6 census); theme-frozen
+     color-mix values, defined once, never redefined
+     for dark or print, so the nav consumer slice
+     rides them at identical values. */
+  --nav-shadow-4-12-black15: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  --nav-shadow-25-50-black25: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  --nav-shadow-24-60-ink28: 0 24px 60px color-mix(in srgb, rgb(14 30 24) 28%, transparent);
+  --nav-shadow-4-12-black40: 0 4px 12px color-mix(in srgb, black 40%, transparent);
+  --nav-shadow-20-40-black15: 0 20px 40px color-mix(in srgb, black 15%, transparent);
 
   /* Motion — Phase 3 P3-1: durations + easing live here (one place) so
      press/hover/spinner rules tokenize onto them. --motion-med (150ms)

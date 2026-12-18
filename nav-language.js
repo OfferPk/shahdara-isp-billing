@@ -4582,6 +4582,9 @@ export const TRANSLATIONS = {
     // Quick Collect polish (2026-11-17, D3): the settled-card CTA —
     // it opens the form with the Advance tag + target month ticked.
     qc3_collect_advance: '➕ Advance',
+    qc3_bill_reminder: 'Bill Reminder',
+    qc3_due_tag: 'DUE',
+    qc3_settled_tag: 'SETTLED',
     qc3_monthly_package: 'Monthly package',
     qc3_outstanding: 'Outstanding',
     qc3_no_phone: 'No phone number recorded',
@@ -10316,6 +10319,9 @@ export const TRANSLATIONS = {
     qc3_collect: 'وصول کریں',
     // Quick Collect polish (2026-11-17, D3): the settled-card CTA.
     qc3_collect_advance: '➕ پیشگی',
+    qc3_bill_reminder: 'بل یاد دہانی',
+    qc3_due_tag: 'بقایا',
+    qc3_settled_tag: 'ادا شدہ',
     qc3_monthly_package: 'ماہانہ پیکیج',
     qc3_outstanding: 'بقایا',
     qc3_no_phone: 'فون نمبر درج نہیں ہے',

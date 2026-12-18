@@ -23,13 +23,40 @@
 // Pure helpers, no imports, synthetic data only in tests.
 
 /** The three rounding modes accepted by roundToNearest50. */
-export const ROUNDING_MODES = ['nearest', 'down', 'exact'];
+export const ROUNDING_MODES = Object.freeze(['nearest', 'down', 'exact']);
 
 /** Note step every rounded credit lands on. */
 export const ROUNDING_STEP_PKR = 50;
 
+function canonicalRoundingMode(mode) {
+  if (typeof mode !== 'string') return null;
+  const clean = mode.replace(/[\u200B-\u200F\uFEFF]/g, '').trim().toLowerCase();
+  return ROUNDING_MODES.includes(clean) ? clean : null;
+}
+
 export function isRoundingMode(mode) {
-  return ROUNDING_MODES.includes(mode);
+  return canonicalRoundingMode(mode) !== null;
+}
+
+// A tag amount is a plain decimal figure: Urdu/Arabic digits and grouped
+// thousands are read, bool/hex/exponent/array/blank coercions are not.
+function parseTagAmount(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) return null;
+    return value + 0;
+  }
+  if (typeof value !== 'string') return null;
+  let clean = value.replace(/[\u200B-\u200F\uFEFF]/g, '').trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/\u066B/g, '.').replace(/\u066C/g, ',');
+  if (clean.includes(',')) {
+    if (!/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(clean)) return null;
+    clean = clean.replace(/,/g, '');
+  }
+  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
+  const parsed = Number(clean);
+  return Number.isFinite(parsed) && parsed <= Number.MAX_SAFE_INTEGER ? parsed : null;
 }
 
 /**
@@ -57,17 +84,22 @@ export function roundToNearest50(amountPKR, mode = 'nearest') {
   if (typeof amountPKR !== 'number' || !Number.isFinite(amountPKR)) {
     throw new TypeError('Rounding amount must be a finite number.');
   }
-  if (amountPKR < 0) {
-    throw new RangeError('Rounding amount cannot be negative.');
+  if (amountPKR < 0 || amountPKR > Number.MAX_SAFE_INTEGER) {
+    throw new RangeError('Rounding amount cannot be negative or unsafe.');
   }
-  if (!isRoundingMode(mode)) {
-    throw new Error(`Unknown rounding mode: ${mode}.`);
+  const canonicalMode = canonicalRoundingMode(mode);
+  if (canonicalMode === null) {
+    const label = typeof mode === 'string'
+      ? mode.replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').slice(0, 32)
+      : 'invalid';
+    throw new Error(`Unknown rounding mode: ${label}.`);
   }
-  if (mode === 'exact') return amountPKR;
-  if (mode === 'down') return Math.floor(amountPKR / ROUNDING_STEP_PKR) * ROUNDING_STEP_PKR;
+  const amount = amountPKR + 0;
+  if (canonicalMode === 'exact') return amount;
+  if (canonicalMode === 'down') return Math.floor(amount / ROUNDING_STEP_PKR) * ROUNDING_STEP_PKR;
   // 'nearest': Math.round sends exact halves toward +Infinity, which for
   // these non-negative amounts is exactly "midpoints round up".
-  return Math.round(amountPKR / ROUNDING_STEP_PKR) * ROUNDING_STEP_PKR;
+  return Math.round(amount / ROUNDING_STEP_PKR) * ROUNDING_STEP_PKR;
 }
 
 /**
@@ -78,12 +110,16 @@ export function roundToNearest50(amountPKR, mode = 'nearest') {
  * stamped, so it carries exactly { rawAmount, roundedAmount, mode }.
  */
 export function roundingTagFor(rawAmount, roundedAmount, mode) {
-  if (!isRoundingMode(mode)) return null;
-  const raw = Number(rawAmount);
-  const rounded = Number(roundedAmount);
-  if (!Number.isFinite(raw) || !Number.isFinite(rounded)) return null;
+  const canonicalMode = canonicalRoundingMode(mode);
+  if (canonicalMode === null) return null;
+  const raw = parseTagAmount(rawAmount);
+  const rounded = parseTagAmount(roundedAmount);
+  if (raw === null || rounded === null) return null;
   if (raw === rounded) return null;
-  return { rawAmount: raw, roundedAmount: rounded, mode };
+  // The tag must describe the rounding the mode actually performs: an
+  // 'exact' change, a non-note figure, or the wrong direction is a forge.
+  if (rounded !== roundToNearest50(raw, canonicalMode)) return null;
+  return { rawAmount: raw, roundedAmount: rounded, mode: canonicalMode };
 }
 
 /**
@@ -93,7 +129,7 @@ export function roundingTagFor(rawAmount, roundedAmount, mode) {
  * malformed or for a "rounding" that changed nothing.
  */
 export function sanitizeRoundingTag(value) {
-  if (!value || typeof value !== 'object') return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return roundingTagFor(value.rawAmount, value.roundedAmount, value.mode);
 }
 
@@ -104,8 +140,11 @@ export function sanitizeRoundingTag(value) {
  * rounding is null; with rounding actually applied, amount is the
  * rounded figure and rounding is its audit tag.
  */
-export function roundedAmountFor(amountPKR, { enabled = false, mode = 'nearest' } = {}) {
-  if (enabled !== true) return { amount: amountPKR, rounding: null };
+export function roundedAmountFor(amountPKR, options = {}) {
+  if (!options || typeof options !== 'object' || Array.isArray(options) || options.enabled !== true) {
+    return { amount: amountPKR, rounding: null };
+  }
+  const mode = options.mode === undefined ? 'nearest' : options.mode;
   const rounded = roundToNearest50(amountPKR, mode);
   return { amount: rounded, rounding: roundingTagFor(amountPKR, rounded, mode) };
 }

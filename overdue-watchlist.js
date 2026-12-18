@@ -36,11 +36,32 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
-}
 function foldDigits(s) {
-  return String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
+  return String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
+}
+function text(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return foldDigits(String(value));
+  return foldDigits(text(value));
+}
+const PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'نامعلوم']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase()); }
+function isGone(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = (v) => v === true || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()));
+  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted)) return true;
+  const status = text(value.status || value.state).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive'].includes(status);
+}
+function datePart(value) {
+  const s = foldDigits(text(value));
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(s);
+  if (!m) return '';
+  if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
+  return validWatchlistDate(m[1]) ? m[1] : '';
 }
 function searchKey(value) {
   return foldDigits(text(value)).toLowerCase().replace(/\s+/g, ' ');
@@ -57,7 +78,7 @@ export function validWatchlistDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -65,8 +86,10 @@ export function validWatchlistDate(value) {
 
 function amountToCents(value) {
   let n = null;
-  if (typeof value === 'number' && Number.isFinite(value)) n = value;
-  else if (typeof value === 'string' && /^\d+(\.\d{1,2})?$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim());
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return null;
+    n = value;
+  } else if (typeof value === 'string' && /^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim().replace(/,/g, ''));
   if (n === null) return null;
   const cents = Math.round(n * 100);
   return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
@@ -75,7 +98,7 @@ function amountToCents(value) {
 function centsField(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) n = value;
-  else if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim());
+  else if (typeof value === 'string' && /^(\d+|\d{1,3}(,\d{3})+)$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim().replace(/,/g, ''));
   if (n === null || !Number.isInteger(n) || n <= 0 || !Number.isSafeInteger(n)) return null;
   return n;
 }
@@ -89,11 +112,11 @@ function centsField(value) {
 // hundredfold. A removedDate, when present, must itself be a strict
 // date, or the whole entry is unusable.
 function normalizeOverdueWatchlistEntry(value) {
-  if (!value || typeof value !== 'object') return null;
-  const id = text(value.id);
+  if (!value || typeof value !== 'object' || isGone(value)) return null;
+  const id = idText(value.id);
   const customer = text(value.customer);
-  const reviewDate = foldDigits(text(value.reviewDate));
-  if (!id || !customer || !validWatchlistDate(reviewDate)) return null;
+  const reviewDate = datePart(value.reviewDate);
+  if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer) || !reviewDate) return null;
   let amountOverdueCents = null;
   if (value.amountOverdueCents != null && value.amountOverdueCents !== '') {
     amountOverdueCents = centsField(value.amountOverdueCents);
@@ -103,16 +126,16 @@ function normalizeOverdueWatchlistEntry(value) {
   if (amountOverdueCents === null) return null;
   let removedDate = null;
   if (value.removedDate != null && value.removedDate !== '') {
-    removedDate = foldDigits(text(value.removedDate));
-    if (!validWatchlistDate(removedDate)) return null;
+    removedDate = datePart(value.removedDate);
+    if (!removedDate) return null;
   }
   const entry = {
     id,
     customer,
     amountOverdueCents,
-    reason: text(value.reason) || 'No reason noted.',
+    reason: isPlaceholder(value.reason) ? 'No reason noted.' : text(value.reason),
     reviewDate,
-    owner: text(value.owner) || 'No owner noted.',
+    owner: isPlaceholder(value.owner) ? 'No owner noted.' : text(value.owner),
   };
   if (removedDate) entry.removedDate = removedDate;
   return entry;
@@ -125,13 +148,13 @@ export function normalizeOverdueWatchlistList(value) {
   const out = [];
   for (const raw of value) {
     const entry = normalizeOverdueWatchlistEntry(raw);
-    if (!entry || seen.has(entry.id)) continue;
+    if (!entry || seen.has(searchKey(entry.id))) continue;
     if (!entry.removedDate) {
       const customerKey = searchKey(entry.customer);
       if (seenActiveCustomers.has(customerKey)) continue;
       seenActiveCustomers.add(customerKey);
     }
-    seen.add(entry.id);
+    seen.add(searchKey(entry.id));
     out.push(entry);
   }
   return out;
@@ -168,9 +191,9 @@ export function watchlistHistory(list) {
 }
 
 export function findOverdueWatchlistEntry(list, id) {
-  const wanted = text(id);
+  const wanted = searchKey(idText(id));
   if (!wanted) return null;
-  return normalizeOverdueWatchlistList(list).find((entry) => entry.id === wanted) || null;
+  return normalizeOverdueWatchlistList(list).find((entry) => searchKey(entry.id) === wanted) || null;
 }
 
 // Record a new watch entry. Returns the new list, or null when the
@@ -180,7 +203,7 @@ export function recordOverdueWatchlistEntry(list, entry) {
   const clean = normalizeOverdueWatchlistList(list);
   const next = normalizeOverdueWatchlistEntry(entry);
   if (!next || next.removedDate) return null;
-  if (clean.some((row) => row.id === next.id)) return null;
+  if (clean.some((row) => searchKey(row.id) === searchKey(next.id))) return null;
   if (clean.some((row) => !row.removedDate && searchKey(row.customer) === searchKey(next.customer))) return null;
   return [...clean, next];
 }
@@ -191,12 +214,12 @@ export function recordOverdueWatchlistEntry(list, entry) {
 // The input list is never mutated.
 export function removeOverdueWatchlistEntry(list, id, removedDate) {
   const clean = normalizeOverdueWatchlistList(list);
-  const wanted = text(id);
-  const date = text(removedDate);
-  if (!wanted || !validWatchlistDate(date)) return clean;
-  const target = clean.find((row) => row.id === wanted && !row.removedDate);
+  const wanted = searchKey(idText(id));
+  const date = datePart(removedDate);
+  if (!wanted || !date) return clean;
+  const target = clean.find((row) => searchKey(row.id) === wanted && !row.removedDate);
   if (!target) return clean;
-  return clean.map((row) => (row.id === wanted ? { ...row, removedDate: date } : row));
+  return clean.map((row) => (searchKey(row.id) === wanted ? { ...row, removedDate: date } : row));
 }
 
 // Active entries whose review date has passed as of the caller-given
@@ -204,8 +227,8 @@ export function removeOverdueWatchlistEntry(list, id, removedDate) {
 // strictly before the as-of date is flagged. String comparison is
 // safe here because both dates are strict YYYY-MM-DD.
 export function watchlistOverdueReviews(list, asOf) {
-  const date = text(asOf);
-  if (!validWatchlistDate(date)) return [];
+  const date = datePart(asOf);
+  if (!date) return [];
   return watchlistActive(list).filter((entry) => entry.reviewDate < date);
 }
 
@@ -232,7 +255,7 @@ function rupees(cents) {
 export function overdueWatchlistEntryText(entry, asOf) {
   const clean = normalizeOverdueWatchlistEntry(entry);
   if (!clean) return '';
-  const overdue = asOf && validWatchlistDate(text(asOf)) && !clean.removedDate && clean.reviewDate < text(asOf);
+  const overdue = asOf && datePart(asOf) && !clean.removedDate && clean.reviewDate < datePart(asOf);
   let line = `${clean.customer} — ${rupees(clean.amountOverdueCents)} overdue — review ${clean.reviewDate} — ${clean.reason} — owner ${clean.owner}.`;
   if (overdue) line += ' REVIEW OVERDUE.';
   if (clean.removedDate) line += ` Removed ${clean.removedDate}.`;
@@ -270,7 +293,7 @@ export function overdueWatchlistAllHtml(list, asOf) {
 function csvCell(value) {
   let s = String(value);
   if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function overdueWatchlistCsv(list) {

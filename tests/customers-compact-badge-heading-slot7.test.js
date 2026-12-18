@@ -103,6 +103,9 @@ test('customers batch: disclosure summary tap, focus, ellipsis and heading fit',
   assert.ok(css.includes('.cust-bulk-tools-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px;'));
   assert.ok(css.includes('.cust-bulk-tools.cust-stack-disclosure { flex: none; margin: 0 var(--space-2-5) var(--space-2); min-width: 0; }'));
   assert.ok(css.includes('.cust-stack-disclosure > :is(.new-customers-panel, .customer-filter-panel) { margin: 0; }'));
+  // Screen-router jump button lands inside the disclosure; hidden
+  // there so it cannot duplicate the summary entry.
+  assert.ok(css.includes('.cust-stack-disclosure > .sr-filter-jump { display: none; }'));
   assert.ok(css.includes('.cust-stack-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }'));
   // Keyboard focus ring comes from the global focus-visible baseline.
   assert.ok(!css.includes('.cust-stack-summary:focus-visible'));

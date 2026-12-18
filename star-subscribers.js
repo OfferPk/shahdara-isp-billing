@@ -46,21 +46,54 @@ import { t } from './nav-language.js';
 export const STAR_TIMELY_PAYER_REQUIRED_MONTHS = 3;
 export const STAR_TIMELY_PAYER_DEADLINE_DAY = 10;
 
-const validMonth = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value ?? ''));
-const cents = (value) => {
-  const amount = Number(value);
-  return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
+const foldDigits = (value) => String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,
+  (ch) => String(ch.charCodeAt(0) % 16));
+const canonicalMonth = (value) => {
+  const month = foldDigits(value).trim();
+  return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) ? month : null;
 };
+const validMonth = (value) => canonicalMonth(value) !== null;
+// Plain decimal money only: Urdu/fullwidth digits + grouping fold in;
+// bool/array/hex/exponent/sub-paisa/unsafe amounts settle nothing.
+function plainAmount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.round(value * 100) / 100 === value ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+const cents = (value) => {
+  const amount = plainAmount(value);
+  if (amount === null || amount < 0) return 0;
+  const result = Math.round(amount * 100);
+  return Number.isSafeInteger(result) ? result : 0;
+};
+// Allocation cents must be a whole, safe, non-negative plain integer.
+function plainCents(value) {
+  const amount = plainAmount(value);
+  return amount !== null && Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
+}
 const datePart = (value) => {
   if (typeof value !== 'string') return null;
-  const date = value.trim().slice(0, 10);
-  return isValidWaadaDate(date) ? date : null;
+  const text = foldDigits(value).trim();
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+  if (!match || match[1].startsWith('0000-')) return null;
+  return isValidWaadaDate(match[1]) ? match[1] : null;
 };
+const flagOn = (value) => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', '1'].includes(foldDigits(value).trim().toLowerCase()));
+const inactiveCustomer = (customer) => flagOn(customer?.deleted)
+  || flagOn(customer?.archived)
+  || ['deleted', 'merged', 'archived'].includes(String(customer?.status ?? '').trim().toLowerCase());
+const idKey = (value) => foldDigits(value).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+  .trim().toLowerCase();
 
 function referenceDateString(referenceDate = new Date()) {
-  if (typeof referenceDate === 'string' && isValidWaadaDate(referenceDate.trim())) {
-    return referenceDate.trim();
-  }
+  const folded = typeof referenceDate === 'string' ? datePart(referenceDate) : null;
+  if (folded) return folded;
   return getWaadaTodayString(referenceDate instanceof Date ? referenceDate : new Date());
 }
 
@@ -70,21 +103,42 @@ function monthIndex(month) {
 }
 
 function monthAtIndex(index) {
-  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+  return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
 function resolveCustomer(state, customerInput) {
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
-  if (typeof customerInput === 'string') {
-    return customers.find((customer) => customer?.id === customerInput) ?? null;
+  const customers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((customer) => customer && typeof customer === 'object' && !Array.isArray(customer));
+  const byId = (id) => {
+    const key = idKey(id);
+    return key ? customers.find((customer) => idKey(customer.id) === key) ?? null : null;
+  };
+  if (typeof customerInput === 'string' || typeof customerInput === 'number') {
+    return byId(customerInput);
   }
-  if (!customerInput || typeof customerInput !== 'object') return null;
+  if (!customerInput || typeof customerInput !== 'object' || Array.isArray(customerInput)) return null;
+  const number = plainAmount(customerInput.customerNumber);
   return customers.find((customer) => customer === customerInput)
-    ?? (customerInput.id ? customers.find((customer) => customer?.id === customerInput.id) : null)
-    ?? (Number.isSafeInteger(customerInput.customerNumber)
-      ? customers.find((customer) => customer?.customerNumber === customerInput.customerNumber)
+    ?? byId(customerInput.id)
+    ?? (number !== null && Number.isSafeInteger(number)
+      ? customers.find((customer) => plainAmount(customer?.customerNumber) === number)
       : null)
     ?? customerInput;
+}
+// One bill per canonical month: a deleted/cancelled duplicate never
+// shadows the live bill, and a valid duplicate never double-counts.
+function billsByCanonicalMonth(customer) {
+  const map = new Map();
+  for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
+    const month = canonicalMonth(bill?.month);
+    if (!month || !bill || typeof bill !== 'object') continue;
+    const dead = flagOn(bill.deleted) || flagOn(bill.cancelled) || flagOn(bill.voided)
+      || ['deleted', 'cancelled', 'voided'].includes(String(bill.status ?? '').trim().toLowerCase());
+    if (!map.has(month) || (map.get(month).dead && !dead)) {
+      map.set(month, { bill: { ...bill, month }, dead });
+    }
+  }
+  return new Map([...map.entries()].map(([month, entry]) => [month, entry.bill]));
 }
 
 function waiverStampContributions(bill, remainingCents) {
@@ -112,9 +166,10 @@ function waiverStampContributions(bill, remainingCents) {
  * provenance is incomplete, in which case timely is honestly false.
  */
 export function starBillSettlement(customer, bill, allocations) {
-  if (!customer || !bill || !validMonth(bill.month)) {
+  const month = canonicalMonth(bill?.month);
+  if (!customer || !bill || !month) {
     return {
-      month: validMonth(bill?.month) ? bill.month : null,
+      month,
       billPresent: Boolean(bill),
       priced: false,
       status: 'not-set',
@@ -123,19 +178,24 @@ export function starBillSettlement(customer, bill, allocations) {
     };
   }
 
-  const summary = allocations?.forMonth?.(customer.id, bill.month) ?? null;
+  const summary = allocations?.forMonth?.(customer.id, month) ?? null;
   const status = derivedBillStatus(customer, bill, allocations);
-  const priced = Boolean(summary && summary.billAmountCents !== null && summary.billAmountCents !== undefined);
+  const billAmountCents = plainCents(summary?.billAmountCents);
+  const priced = billAmountCents !== null;
   if (!priced || status !== 'paid') {
-    return { month: bill.month, billPresent: true, priced, status, completionDate: null, timely: false };
+    return { month, billPresent: true, priced, status, completionDate: null, timely: false };
   }
 
   const contributions = [];
   let allocatedCents = 0;
 
+  const seenSources = new Set();
   for (const source of Array.isArray(summary.creditSources) ? summary.creditSources : []) {
-    const amountCents = Math.max(0, Number(source?.amountCents) || 0);
-    if (amountCents <= 0) continue;
+    const amountCents = plainCents(source?.amountCents);
+    if (!amountCents) continue;
+    const sourceKey = idKey(source?.paymentId ?? source?.id ?? source?.receiptId);
+    if (sourceKey && seenSources.has(sourceKey)) continue;
+    if (sourceKey) seenSources.add(sourceKey);
     allocatedCents += amountCents;
     contributions.push({ amountCents, date: datePart(source.paymentDate), kind: 'carry-forward-credit' });
   }
@@ -143,47 +203,70 @@ export function starBillSettlement(customer, bill, allocations) {
   const payments = [...(Array.isArray(bill.payments) ? bill.payments : [])]
     .filter((payment) => payment?.voided !== true)
     .sort((a, b) => String(a?.date ?? '').localeCompare(String(b?.date ?? '')) || String(a?.id ?? '').localeCompare(String(b?.id ?? '')));
+  const seenPayments = new Set();
   for (const payment of payments) {
+    const paymentKey = idKey(payment?.id);
+    if (paymentKey && seenPayments.has(paymentKey)) continue;
+    if (paymentKey) seenPayments.add(paymentKey);
     const ledger = allocations?.byPaymentId?.get?.(payment.id);
     if (!ledger || ledger.customerId !== customer.id) continue;
     for (const allocation of Array.isArray(ledger.allocations) ? ledger.allocations : []) {
-      if (allocation?.month !== bill.month) continue;
+      if (canonicalMonth(allocation?.month) !== month) continue;
       if (allocation.kind !== 'same-month' && allocation.kind !== 'discount') continue;
-      const amountCents = Math.max(0, Number(allocation.amountCents) || 0);
-      if (amountCents <= 0) continue;
+      const amountCents = plainCents(allocation.amountCents);
+      if (!amountCents) continue;
       allocatedCents += amountCents;
       contributions.push({ amountCents, date: datePart(payment.date), kind: allocation.kind });
     }
   }
 
-  const unaccountedCents = Math.max(0, Number(summary.billAmountCents) - allocatedCents);
+  const unaccountedCents = Math.max(0, billAmountCents - allocatedCents);
   if (unaccountedCents > 0) contributions.push(...waiverStampContributions(bill, unaccountedCents));
 
   const accountedCents = contributions.reduce((sum, item) => sum + item.amountCents, 0);
-  const completionDate = accountedCents >= Number(summary.billAmountCents)
+  const completionDate = accountedCents >= billAmountCents
     && contributions.length > 0
     && contributions.every((item) => item.date)
     ? contributions.map((item) => item.date).sort().at(-1)
     : null;
 
   return {
-    month: bill.month,
+    month,
     billPresent: true,
     priced: true,
     status,
     completionDate,
-    timely: Boolean(completionDate && completionDate <= `${bill.month}-${String(STAR_TIMELY_PAYER_DEADLINE_DAY).padStart(2, '0')}`)
+    timely: Boolean(completionDate && completionDate <= `${month}-${String(STAR_TIMELY_PAYER_DEADLINE_DAY).padStart(2, '0')}`)
   };
+}
+
+// Core allocation keys bills by ASCII month, so a stored Urdu-digit
+// month/date must fold before the engine sees it (clone, never mutate).
+function normalizedCustomer(customer) {
+  if (!customer || typeof customer !== 'object') return customer;
+  return {
+    ...customer,
+    bills: (Array.isArray(customer.bills) ? customer.bills : []).map((bill) => (
+      bill && typeof bill === 'object'
+        ? { ...bill, month: canonicalMonth(bill.month) ?? bill.month,
+            payments: (Array.isArray(bill.payments) ? bill.payments : []).map((payment) => (
+              payment && typeof payment === 'object'
+                ? { ...payment, date: datePart(payment.date) ?? payment.date }
+                : payment)) }
+        : bill))
+  };
+}
+function normalizedState(state) {
+  return { ...state, customers: (Array.isArray(state?.customers) ? state.customers : []).map(normalizedCustomer) };
 }
 
 function brokenWaadaCount(customer, allocations, todayStr) {
   let totalOutstandingCents = 0;
-  for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
-    if (!validMonth(bill?.month)) continue;
-    const summary = allocations?.forMonth?.(customer.id, bill.month);
-    if (summary?.billAmountCents !== null && summary?.billAmountCents !== undefined
-      && Number.isFinite(Number(summary?.balanceDueCents))) {
-      totalOutstandingCents += Math.max(0, Number(summary.balanceDueCents));
+  for (const month of billsByCanonicalMonth(customer).keys()) {
+    const summary = allocations?.forMonth?.(customer.id, month);
+    const balance = plainCents(summary?.balanceDueCents);
+    if (plainCents(summary?.billAmountCents) !== null && balance !== null) {
+      totalOutstandingCents += balance;
     }
   }
   // SISP-98 swap (SISP-120 reconciliation): the broken count is
@@ -205,7 +288,7 @@ export function countBrokenWaadas(state, customerInput, referenceDate = new Date
   const customer = resolveCustomer(sourceState, customerInput);
   if (!customer) return 0;
   const todayStr = referenceDateString(referenceDate);
-  return brokenWaadaCount(customer, calculatePaymentAllocations(sourceState), todayStr);
+  return brokenWaadaCount(normalizedCustomer(customer), calculatePaymentAllocations(normalizedState(sourceState)), todayStr);
 }
 
 /**
@@ -234,11 +317,8 @@ export function evaluateStarTimelyPayer(state, customerInput, referenceDate = ne
   };
   if (!customer) return empty;
 
-  const allocations = calculatePaymentAllocations(sourceState);
-  const billsByMonth = new Map();
-  for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-    if (validMonth(bill?.month) && !billsByMonth.has(bill.month)) billsByMonth.set(bill.month, bill);
-  }
+  const allocations = calculatePaymentAllocations(normalizedState(sourceState));
+  const billsByMonth = billsByCanonicalMonth(customer);
 
   const currentIndex = monthIndex(currentMonth);
   const requiredMonths = [currentIndex - 3, currentIndex - 2, currentIndex - 1].map(monthAtIndex);
@@ -253,17 +333,17 @@ export function evaluateStarTimelyPayer(state, customerInput, referenceDate = ne
   let completedOutstandingCents = 0;
   for (const [month, bill] of billsByMonth.entries()) {
     if (month >= currentMonth) continue;
-    const summary = allocations?.forMonth?.(customer.id, bill.month);
-    if (summary?.billAmountCents !== null && summary?.billAmountCents !== undefined
-      && Number.isFinite(Number(summary?.balanceDueCents))) {
-      completedOutstandingCents += Math.max(0, Number(summary.balanceDueCents));
+    const summary = allocations?.forMonth?.(customer.id, month);
+    const balance = plainCents(summary?.balanceDueCents);
+    if (plainCents(summary?.billAmountCents) !== null && balance !== null) {
+      completedOutstandingCents += balance;
     }
   }
 
-  const brokenWaadas = brokenWaadaCount(customer, allocations, todayStr);
+  const brokenWaadas = brokenWaadaCount(normalizedCustomer(customer), allocations, todayStr);
   let reason = 'starred';
-  if (customer.archived === true) reason = 'archived';
-  else if (customer.isFreeConnection === true) reason = 'free-connection';
+  if (inactiveCustomer(customer)) reason = 'archived';
+  else if (flagOn(customer.isFreeConnection) || flagOn(customer.free)) reason = 'free-connection';
   else if (completedOutstandingCents > 0) reason = 'completed-arrears';
   else if (months.some((item) => !item.billPresent || !item.priced)) reason = 'missing-billed-month';
   else if (months.some((item) => item.status !== 'paid')) reason = 'unpaid-completed-month';

@@ -32,7 +32,43 @@ import { monthsForHistory } from './core.js';
 import { dsIcon } from './ds-icons.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-const pkr = n => `PKR ${Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
+const foldDigits = value => String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,
+  ch => String(ch.charCodeAt(0) % 16));
+// One visible line only: newline/bidi/ZWSP forge collapses, lone
+// surrogates drop, placeholders read as missing.
+const cleanText = value => {
+  const text = String(value ?? '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '')
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
+    .replace(/\s+/g, ' ').trim();
+  return /^(unknown|unnamed|no name|n\/a|null|undefined|نامعلوم)$/i.test(text) ? '' : text;
+};
+const cleanId = value => cleanText(value).replace(/\s+/g, '');
+const cleanNumber = value => {
+  const text = foldDigits(value).trim().replace(/,/g, '');
+  return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) && Number(text) > 0 ? text : '';
+};
+const cleanMonth = value => {
+  const month = foldDigits(value).trim();
+  return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
+};
+// Plain decimal money only: Urdu/grouped folds in; bool/hex/exponent/
+// Infinity/negative/sub-paisa waived figures display as PKR 0.
+const cleanAmount = value => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 && Math.round(value * 100) / 100 === value ? value : 0;
+  }
+  if (typeof value !== 'string') return 0;
+  const text = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return 0;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : 0;
+};
+const pkr = n => `PKR ${cleanAmount(n).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
+const rowOf = row => (row && typeof row === 'object' && !Array.isArray(row) ? row : {});
+const nameOf = row => cleanText(row.name) || 'Customer';
+const numOf = row => { const n = cleanNumber(row.customerNumber); return n ? `#${n}` : ''; };
+const metaOf = row => [cleanText(row.area), cleanText(row.phone)].filter(Boolean).join(' · ');
 
 function buildDialogs(doc) {
   const wrap = doc.createElement('div');
@@ -90,45 +126,54 @@ function buildDialogs(doc) {
 }
 
 /** One picker row: checkbox + identity + target month + waived figure. */
-export function tagRowHtml(row) {
+export function tagRowHtml(input) {
+  const row = rowOf(input);
   const badge = row.isNewThisMonth
     ? '<span class="nct-badge nct-badge-new">New this month</span>'
     : '';
-  const note = row.canTag
+  const reason = cleanText(row.cannotTagReason);
+  const note = row.canTag || !reason
     ? ''
-    : `<span class="nct-row-note">${esc(row.cannotTagReason)}</span>`;
+    : `<span class="nct-row-note">${esc(reason)}</span>`;
+  const month = cleanText(row.monthLabel) || cleanMonth(row.targetMonth);
   return `<label class="nct-row${row.canTag ? '' : ' is-untaggable'}" role="listitem">
-        <input type="checkbox" class="nct-select" data-nct-select="${esc(row.customerId)}"${row.selected ? ' checked' : ''}${row.canTag ? '' : ' disabled'}>
+        <input type="checkbox" class="nct-select" data-nct-select="${esc(cleanId(row.customerId))}"${row.selected ? ' checked' : ''}${row.canTag ? '' : ' disabled'}>
         <span class="nct-row-info">
-          <span class="nct-row-name"><span class="nct-row-num">#${esc(row.customerNumber)}</span> ${esc(row.name)}</span>
-          <span class="nct-row-meta">${esc(row.area)}${row.phone ? ' · ' + esc(row.phone) : ''}</span>
+          <span class="nct-row-name">${numOf(row) ? `<span class="nct-row-num">${esc(numOf(row))}</span> ` : ''}${esc(nameOf(row))}</span>
+          <span class="nct-row-meta">${esc(metaOf(row))}</span>
           <span class="nct-row-badges">${badge}${note}</span>
         </span>
-        <span class="nct-row-amount"><span class="nct-row-month">${esc(row.monthLabel ?? row.targetMonth)}</span><strong>${row.canTag ? `${esc(pkr(row.waivedAmount))} → PKR 0` : esc(pkr(0))}</strong></span>
+        <span class="nct-row-amount"><span class="nct-row-month">${esc(month)}</span><strong>${row.canTag ? `${esc(pkr(row.waivedAmount))} → PKR 0` : esc(pkr(0))}</strong></span>
       </label>`;
 }
 
 /** One review line: name + month + waived figure + Remove. */
-export function tagReviewItemHtml(detail) {
+export function tagReviewItemHtml(input) {
+  const detail = rowOf(input);
+  const month = cleanText(detail.monthLabel) || cleanMonth(detail.month);
+  const meta = [numOf(detail), month, `waived ${pkr(detail.waivedAmount)}`].filter(Boolean).join(' · ');
   return `
-      <li class="nct-review-item" data-entry-id="${esc(detail.customerId)}">
-        <div class="nct-review-main"><strong class="nct-review-name">${esc(detail.name)}</strong>
-          <span class="nct-review-meta">#${esc(detail.customerNumber)} · ${esc(detail.monthLabel ?? detail.month)} · waived ${esc(pkr(detail.waivedAmount))}</span></div>
-        <button type="button" class="nct-remove-btn" data-nct-remove="${esc(detail.customerId)}" aria-label="Remove ${esc(detail.name)} from this batch">Remove</button>
+      <li class="nct-review-item" data-entry-id="${esc(cleanId(detail.customerId))}">
+        <div class="nct-review-main"><strong class="nct-review-name">${esc(nameOf(detail))}</strong>
+          <span class="nct-review-meta">${esc(meta)}</span></div>
+        <button type="button" class="nct-remove-btn" data-nct-remove="${esc(cleanId(detail.customerId))}" aria-label="Remove ${esc(nameOf(detail))} from this batch">Remove</button>
       </li>`;
 }
 
 /** One Tagged-view row: name + month + waived figure + Remove tag. */
-export function taggedRowHtml(row) {
-  return `<div class="nct-row" role="listitem" data-nct-tagged-row="${esc(row.customerId)}">
+export function taggedRowHtml(input) {
+  const row = rowOf(input);
+  const month = cleanMonth(row.month);
+  const monthText = cleanText(row.monthLabel) || month;
+  return `<div class="nct-row" role="listitem" data-nct-tagged-row="${esc(cleanId(row.customerId))}">
         <div class="nct-row-info">
-          <span class="nct-row-name"><span class="nct-row-num">#${esc(row.customerNumber)}</span> ${esc(row.name)}</span>
-          <span class="nct-row-meta">${esc(row.area)}${row.phone ? ' · ' + esc(row.phone) : ''}</span>
-          <span class="nct-row-badges"><span class="nct-badge">🔖 First month free — ${esc(row.monthLabel ?? row.month)}</span></span>
+          <span class="nct-row-name">${numOf(row) ? `<span class="nct-row-num">${esc(numOf(row))}</span> ` : ''}${esc(nameOf(row))}</span>
+          <span class="nct-row-meta">${esc(metaOf(row))}</span>
+          <span class="nct-row-badges"><span class="nct-badge">🔖 First month free${monthText ? ` — ${esc(monthText)}` : ''}</span></span>
         </div>
         <div class="nct-row-entry">
           <strong class="nct-row-amount">${esc(pkr(row.waivedAmount))} waived</strong>
-          <button type="button" class="secondary-button nct-untag-btn" data-nct-untag="${esc(row.customerId)}" data-nct-untag-month="${esc(row.month)}" aria-label="Remove tag for ${esc(row.name)}">Remove tag</button>
+          <button type="button" class="secondary-button nct-untag-btn" data-nct-untag="${esc(cleanId(row.customerId))}" data-nct-untag-month="${esc(month)}" aria-label="Remove tag for ${esc(nameOf(row))}">Remove tag</button>
         </div>
       </div>`;
 }
@@ -179,7 +224,7 @@ export function setupNewCustomerTagSheet({ win = window, doc = document, getCont
 
   function renderReview() {
     const details = [...selectedDetails.values()];
-    const total = details.reduce((sum, d) => sum + Number(d.waivedAmount || 0), 0);
+    const total = details.reduce((sum, d) => sum + cleanAmount(d.waivedAmount), 0);
     $('nctTagTotal').textContent = pkr(total);
     $('nctTagCount').textContent = `${details.length} customer${details.length === 1 ? '' : 's'}`;
     reviewList.innerHTML = details.length
@@ -216,7 +261,18 @@ export function setupNewCustomerTagSheet({ win = window, doc = document, getCont
     if (tagged) renderTagged();
   }
 
-  const renderAll = () => { renderPicker(); renderReview(); renderTagged(); };
+  // A selection whose customer left the unpaid population (paid or
+  // tagged elsewhere) must not linger in the review total.
+  function pruneStaleSelection() {
+    const st = state();
+    if (!st || !selected.size) return;
+    const live = new Set(tagPickerRows(st, '').filter(r => r.canTag).map(r => r.customerId));
+    for (const id of [...selected]) {
+      if (!live.has(id)) { selected.delete(id); selectedDetails.delete(id); }
+    }
+  }
+  const renderAll = () => { pruneStaleSelection(); renderPicker(); renderReview(); renderTagged(); };
+  let busy = false;
 
   function confirmRemove(label) {
     if (typeof win.appConfirm === 'function') {
@@ -266,15 +322,16 @@ export function setupNewCustomerTagSheet({ win = window, doc = document, getCont
   viewTaggedBtn.addEventListener('click', () => setView('tagged'));
   taggedList.addEventListener('click', async e => {
     const btn = e.target.closest('[data-nct-untag]');
-    if (!btn) return;
+    if (!btn || busy) return;
+    busy = true;
     const id = btn.getAttribute('data-nct-untag');
     const month = btn.getAttribute('data-nct-untag-month');
     const controller = getController();
     const st = state();
-    if (!controller?.commitState || !st) { say('Tagging is not ready yet — reload the app.', 'error'); return; }
+    if (!controller?.commitState || !st) { busy = false; say('Tagging is not ready yet — reload the app.', 'error'); return; }
     const row = taggedCustomersForMonth(st, month).find(r => r.customerId === id);
     const label = row ? `${row.name} · ${row.monthLabel ?? row.month}` : id;
-    if (!(await confirmRemove(label))) return;
+    if (!(await confirmRemove(label))) { busy = false; return; }
     try {
       const next = untagTaggedMonth(st, id, month, { reason: 'Tag removed by owner' }, new Date());
       controller.commitState(next);
@@ -283,18 +340,22 @@ export function setupNewCustomerTagSheet({ win = window, doc = document, getCont
       controller.refresh?.();
     } catch (err) {
       say(err.message, 'error');
+    } finally {
+      busy = false;
     }
   });
 
   applyBtn.addEventListener('click', () => {
+    if (busy) return;
+    busy = true;
     const controller = getController();
     const st = state();
-    if (!controller?.commitState || !st) { say('Tagging is not ready yet — reload the app.', 'error'); return; }
-    if (!selected.size) return;
+    if (!controller?.commitState || !st) { busy = false; say('Tagging is not ready yet — reload the app.', 'error'); return; }
+    if (!selected.size) { busy = false; return; }
     try {
       const { nextState, applied } = applyTagBatch(st, [...selected], { reason: FIRST_MONTH_WAIVER_REASON_DEFAULT }, new Date());
       controller.commitState(nextState);
-      const total = applied.reduce((sum, a) => sum + Number(a.waivedAmount || 0), 0);
+      const total = applied.reduce((sum, a) => sum + cleanAmount(a.waivedAmount), 0);
       const months = [...new Set(applied.map(a => monthLabel(a.month) ?? a.month))].join(', ');
       const done = `✓ ${applied.length} customer${applied.length === 1 ? '' : 's'} tagged — ${months} bill PKR 0 (${pkr(total)} waived)`;
       selected.clear();
@@ -308,6 +369,8 @@ export function setupNewCustomerTagSheet({ win = window, doc = document, getCont
     } catch (err) {
       say(err.message, 'error');
       if (typeof toast === 'function') toast(err.message);
+    } finally {
+      busy = false;
     }
   });
 

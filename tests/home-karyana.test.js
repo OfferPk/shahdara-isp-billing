@@ -22,7 +22,13 @@ import {
   previousMonth,
   summarizeHomeMonth,
   summarizeKaryanaMonth,
+  karyanaRateList,
+  karyanaNeedsFix,
+  karyanaQuickRateEntry,
+  karyanaSearchFold,
+  searchKaryanaRateList,
 } from '../home-karyana.js';
+import { readFileSync } from 'node:fs';
 
 // Karyana/mehngai tracker over the personal Home Budget ledger. Pattern-fake
 // data only; the business ledger is never involved.
@@ -36,7 +42,7 @@ function karyana(overrides = {}) {
 }
 
 test('default items carry English + Urdu name, unit and group', () => {
-  assert.equal(KARYANA_DEFAULT_ITEMS.length, 21);
+  assert.equal(KARYANA_DEFAULT_ITEMS.length, 33);
   for (const item of KARYANA_DEFAULT_ITEMS) {
     assert.ok(item.name && item.urdu && item.unit && item.group, JSON.stringify(item));
   }
@@ -196,12 +202,12 @@ test('copy last month draft prefills qty and weighted rate, saves nothing', () =
 
 test('custom item joins the choices after its first purchase', () => {
   const before = karyanaItemChoices([]);
-  assert.equal(before.length, 21);
+  assert.equal(before.length, 33);
   const after = karyanaItemChoices([
     karyana({ itemName: 'Chai patti special', unit: 'packet', itemGroup: 'food' }),
     karyana({ id: 'HB-2', itemName: 'Dahi' }),
   ]);
-  assert.equal(after.length, 22);
+  assert.equal(after.length, 34);
   const custom = after.find(i => i.name === 'Chai patti special');
   assert.equal(custom.custom, true);
   assert.equal(custom.unit, 'packet');
@@ -267,4 +273,83 @@ test('tafseel: kai purchase ek mahinay, dukaan muqabla, 2 saal history, market s
   assert.equal(summarizeHomeBudget([settings, karyana()]).count, 1);
   assert.equal(KARYANA_MARKET_REFERENCE.available, false);
   assert.deepEqual(KARYANA_MARKET_REFERENCE.prices, []);
+});
+
+
+// --- Dukaan-rate shakal (babar 2026-12-18 22:11 PKT) ---
+
+test('rate list: last rate, date, shop and mehngai vs previous purchase', () => {
+  const entries = [
+    karyana({ id: 'a', date: '2026-11-05', qty: 2, amount: 600, shopName: 'Fake Shop A' }),
+    karyana({ id: 'b', date: '2026-12-10', qty: 1, amount: 330, shopName: 'Fake Shop B' }),
+  ];
+  const dahi = karyanaRateList(entries).find(r => r.name === 'Dahi');
+  assert.equal(dahi.rate, 330);
+  assert.equal(dahi.lastDate, '2026-12-10');
+  assert.equal(dahi.lastShop, 'Fake Shop B');
+  assert.equal(dahi.percent, 10);
+  assert.equal(dahi.needsFix, '');
+  // Bought items sort before never-bought items.
+  assert.equal(karyanaRateList(entries)[0].name, 'Dahi');
+});
+
+test('search works in Roman and Urdu as spoken: ilaichi = الائچی', () => {
+  const rows = karyanaRateList([]);
+  for (const q of ['ilaichi', 'elaichi', 'ILAAICHI', 'الائچی', 'الائچي']) {
+    assert.deepEqual(searchKaryanaRateList(rows, q).map(r => r.name), ['Ilaichi'], q);
+  }
+  assert.equal(karyanaSearchFold('آٹا'), karyanaSearchFold('آٹا'));
+  assert.deepEqual(searchKaryanaRateList(rows, 'aata').map(r => r.name), ['Aata']);
+  assert.deepEqual(searchKaryanaRateList(rows, 'آٹا').map(r => r.name), ['Aata']);
+  assert.equal(searchKaryanaRateList(rows, '').length, rows.length);
+});
+
+test('needs-fix: no-rate and duplicate items, empty when all fixed', () => {
+  const dup = [
+    karyana({ id: 'a', itemName: 'Dahi', unit: 'kg' }),
+    karyana({ id: 'b', itemName: 'Dahi', unit: 'packet', qty: 1, amount: 100 }),
+  ];
+  const fix = karyanaNeedsFix(dup);
+  assert.ok(fix.some(r => r.name === 'Dahi' && r.needsFix === 'duplicate'));
+  assert.ok(fix.some(r => r.name === 'Ilaichi' && r.needsFix === 'no-rate'));
+  // Every default bought once with a rate -> nothing to fix, section hides.
+  const all = KARYANA_DEFAULT_ITEMS.map((item, i) => karyana({
+    id: `x${i}`, itemName: item.name, unit: item.unit, qty: 1, amount: 100,
+  }));
+  assert.deepEqual(karyanaNeedsFix(all), []);
+});
+
+test('quick rate entry: one unit today, group and last shop kept, undoable shape', () => {
+  const row = karyanaRateList([
+    karyana({ id: 'a', date: '2026-12-01', qty: 2, amount: 600, shopName: 'Fake Shop' }),
+  ]).find(r => r.name === 'Dahi');
+  const entry = karyanaQuickRateEntry(row, 350, '2026-12-18');
+  assert.equal(entry.qty, 1);
+  assert.equal(entry.amount, 350);
+  assert.equal(entry.unitRate, 350);
+  assert.equal(entry.date, '2026-12-18');
+  assert.equal(entry.shopName, 'Fake Shop');
+  assert.equal(entry.category, 'Karyana');
+  assert.equal(karyanaQuickRateEntry(row, 0, '2026-12-18'), null);
+  assert.equal(karyanaQuickRateEntry(row, 'abc', '2026-12-18'), null);
+  // Quick entry joins history/mehngai like any purchase; old data untouched.
+  const withQuick = [...[karyana({ id: 'a', date: '2026-12-01', qty: 2, amount: 600 })],
+    { ...entry, id: 'q' }];
+  assert.equal(karyanaRateList(withQuick).find(r => r.name === 'Dahi').rate, 350);
+});
+
+test('side menu: Home Budget sits above Payments Inbox', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const home = html.indexOf('data-nav-target="homeBudget"');
+  const inbox = html.indexOf('data-nav-target="easypaisa"');
+  assert.ok(home > 0 && inbox > 0 && home < inbox);
+  assert.equal(html.split('data-nav-target="homeBudget"').length - 1, 1);
+});
+
+test('rate list UI: search, two-tap rate, undo, fix section wired', () => {
+  const ui = readFileSync(new URL('../home-karyana-ui.js', import.meta.url), 'utf8');
+  for (const needle of ['hkRateSearch', 'data-hk-quick', 'data-hk-quick-save', 'hkUndo',
+    'karyanaRateList', 'searchKaryanaRateList', 'karyanaQuickRateEntry', 'needsFix']) {
+    assert.ok(ui.includes(needle), needle);
+  }
 });

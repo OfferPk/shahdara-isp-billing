@@ -242,7 +242,17 @@
      for dark, so the dashboard consumer slice rides them
      at identical values. No breakpoint token is borrowed
      across meaning for a modal width. */
+  /* G14i8: the nav modal tail widths at their exact
+     rendered values (nine declarations on five widths,
+     G14i7 census); defined once, never redefined for
+     dark. No breakpoint, banner or diagram width is
+     borrowed across meaning for a modal width. */
+  --modal-w-520: 520px;
   --modal-w-540: 540px;
+  --modal-w-560: 560px;
+  --modal-w-580: 580px;
+  --modal-w-600: 600px;
+  --modal-w-620: 620px;
   --modal-w-680: 680px;
   --modal-w-720: 720px;
   --modal-w-760: 760px;

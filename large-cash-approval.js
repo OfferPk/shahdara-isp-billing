@@ -47,8 +47,8 @@ function finiteCents(value) {
   }
   if (typeof value !== 'string') return null;
   const text = foldDigits(value.trim());
-  if (!/^-?\d+$/.test(text)) return null;
-  const cents = Number(text);
+  if (!/^-?(\d{1,3}(,\d{3})+|\d+)$/.test(text)) return null;
+  const cents = Number(text.replace(/,/g, ''));
   return Number.isSafeInteger(cents) ? cents : null;
 }
 
@@ -77,9 +77,12 @@ export function requiresLargeCashApproval(isCash, amountCents, thresholdCents) {
 }
 
 function cleanApproverName(raw) {
-  const value = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' ? raw.by : '');
+  let value = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw.by : '');
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LARGE_CASH_APPROVER_MAX_LENGTH);
+  const cleaned = value.replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Cap by code point so a cut never leaves a lone surrogate behind.
+  return [...cleaned].slice(0, LARGE_CASH_APPROVER_MAX_LENGTH).join('');
 }
 
 /**

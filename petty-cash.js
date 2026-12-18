@@ -52,14 +52,35 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   const s = String(value ?? '');
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // Spreadsheet formula cells (=, +, -, @, tab/CR led) are defused
+  // with a leading apostrophe; CR quotes like LF.
+  const safe = /^[=+@\t\r]/.test(s) || /^-[^\d.]/.test(s) ? `'${s}` : s;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII, so a
+// figure or date typed on an Urdu keyboard works.
+function asciiDigits(value) {
+  return String(value)
+    .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/٬/g, ',');
+}
+
+function normalizeDate(value) {
+  if (typeof value !== 'string') return null;
+  const folded = asciiDigits(value).trim();
+  if (!DATE_PATTERN.test(folded)) return null;
+  const [y, m, d] = folded.split('-').map(Number);
+  if (y < 1) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const real = dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  return real ? folded : null;
 }
 
 function isRealDate(value) {
-  if (typeof value !== 'string' || !DATE_PATTERN.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  return normalizeDate(value) !== null;
 }
 
 export function isValidPettyDate(value) {
@@ -67,13 +88,41 @@ export function isValidPettyDate(value) {
 }
 
 export function isValidPettyMonth(value) {
-  return typeof value === 'string' && MONTH_PATTERN.test(value);
+  return typeof value === 'string' && MONTH_PATTERN.test(asciiDigits(value).trim());
+}
+
+// Plain decimal rupees to exact cents, or null. Hex, binary,
+// exponent, boolean, array, and malformed comma grouping are never
+// a different number; western (5,000) and lakh (1,00,000) grouping
+// both read as typed, Urdu digits included. Overflow past
+// safe-integer cents is refused instead of rounding into a wrong
+// figure, and a sub-cent amount that rounds to zero cents is
+// refused rather than stored as a zero advance/spend.
+function decimalCents(value, allowZero = false) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    value = String(value);
+  }
+  if (typeof value !== 'string') return null;
+  const folded = asciiDigits(value).trim();
+  const sign = folded.startsWith('-') ? -1 : 1;
+  const body = sign < 0 || folded.startsWith('+') ? folded.slice(1) : folded;
+  const grouped = String.raw`(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)`;
+  if (!new RegExp(`^(?:${grouped}(?:\\.\\d*)?|\\.\\d+)$`).test(body)) return null;
+  const plain = body.replace(/,/g, '');
+  const dot = plain.indexOf('.');
+  const whole = dot === -1 ? plain : plain.slice(0, dot) || '0';
+  const fraction = dot === -1 ? '' : plain.slice(dot + 1);
+  if (whole.length > 14) return null;
+  let cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
+  if (fraction.length > 2 && fraction[2] >= '5') cents += 1;
+  cents *= sign;
+  if (!Number.isSafeInteger(cents)) return null;
+  return allowZero ? (cents >= 0 ? cents : null) : (cents > 0 ? cents : null);
 }
 
 function toCents(amount) {
-  const n = typeof amount === 'string' && amount.trim() !== '' ? Number(amount) : amount;
-  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return null;
-  return Math.round(n * 100);
+  return decimalCents(amount);
 }
 
 function fromCents(cents) {
@@ -87,11 +136,12 @@ function formatPkr(cents) {
 // One advance, sanitized — null when unusable. A missing note stays
 // null; a missing close stays open. Nothing is ever guessed.
 export function normalizeAdvance(row) {
-  if (!row || typeof row !== 'object') return null;
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
   const id = text(row.id);
   const holder = text(row.holder);
   if (!id || !holder) return null;
-  if (!isRealDate(row.dateGiven)) return null;
+  const dateGiven = normalizeDate(row.dateGiven);
+  if (!dateGiven) return null;
   const amountCents = toCents(row.amountGiven ?? row.amount);
   if (amountCents === null) return null;
   const status = row.status === 'closed' ? 'closed' : 'open';
@@ -99,7 +149,7 @@ export function normalizeAdvance(row) {
     id,
     holder,
     amountGiven: fromCents(amountCents),
-    dateGiven: row.dateGiven,
+    dateGiven,
     note: text(row.note) || null,
     status,
     returnedAmount: null,
@@ -107,10 +157,16 @@ export function normalizeAdvance(row) {
     closedDate: null,
   };
   if (status === 'closed') {
-    out.returnedAmount = typeof row.returnedAmount === 'number' && Number.isFinite(row.returnedAmount) && row.returnedAmount >= 0
-      ? row.returnedAmount : null;
+    // A returned figure reads through the same decimal parser as
+    // every other amount (string/Urdu/comma forms included), in
+    // exact cents; more returned than was given cannot be true,
+    // so it drops to null instead of inflating the record.
+    const returnedCents = decimalCents(row.returnedAmount, true);
+    out.returnedAmount = returnedCents !== null && returnedCents <= amountCents
+      ? fromCents(returnedCents) : null;
     out.closeReason = text(row.closeReason) || null;
-    out.closedDate = isRealDate(row.closedDate) ? row.closedDate : null;
+    const closedDate = normalizeDate(row.closedDate);
+    out.closedDate = closedDate && closedDate >= dateGiven ? closedDate : null;
   }
   return out;
 }
@@ -118,18 +174,19 @@ export function normalizeAdvance(row) {
 // One spend, sanitized — null when unusable. The caller checks the
 // advance exists and is open; this function only checks the row.
 export function normalizeSpend(row) {
-  if (!row || typeof row !== 'object') return null;
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
   const id = text(row.id);
   const advanceId = text(row.advanceId);
   const purpose = text(row.purpose);
   if (!id || !advanceId || !purpose) return null;
-  if (!isRealDate(row.date)) return null;
+  const date = normalizeDate(row.date);
+  if (!date) return null;
   const amountCents = toCents(row.amount);
   if (amountCents === null) return null;
   return {
     id,
     advanceId,
-    date: row.date,
+    date,
     purpose,
     mohalla: text(row.mohalla) || null,
     amount: fromCents(amountCents),
@@ -161,6 +218,10 @@ export function upsertAdvance(advances, row) {
   const list = normalizeAdvances(advances);
   const adv = normalizeAdvance(row);
   if (!adv) return list;
+  // A closed advance is settled history: an upsert never
+  // resurrects it to open or rewrites its close figures.
+  const existing = list.find((a) => a.id === adv.id);
+  if (existing && existing.status === 'closed') return list;
   const next = list.filter((a) => a.id !== adv.id);
   next.push(adv);
   return next;
@@ -175,8 +236,12 @@ export function recordSpend(advances, spends, row) {
   if (!spend) return { advances: advList, spends: spendList, accepted: false };
   const target = advList.find((a) => a.id === spend.advanceId);
   if (!target || target.status !== 'open') return { advances: advList, spends: spendList, accepted: false };
-  const next = spendList.filter((s) => s.id !== spend.id);
-  next.push(spend);
+  // A spend cannot predate the advance it is spent from, and a
+  // spend id already recorded is never silently moved to another
+  // advance or overwritten — the duplicate is refused outright.
+  if (spend.date < target.dateGiven) return { advances: advList, spends: spendList, accepted: false };
+  if (spendList.some((s) => s.id === spend.id)) return { advances: advList, spends: spendList, accepted: false };
+  const next = [...spendList, spend];
   return { advances: advList, spends: next, accepted: true };
 }
 
@@ -209,6 +274,9 @@ export function buildAdvanceSummaries(advances, spends) {
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === 'open' ? -1 : 1;
       if (a.dateGiven !== b.dateGiven) return a.dateGiven < b.dateGiven ? 1 : -1;
+      const ah = a.holder.toLowerCase();
+      const bh = b.holder.toLowerCase();
+      if (ah !== bh) return ah < bh ? -1 : 1;
       if (a.holder !== b.holder) return a.holder < b.holder ? -1 : 1;
       return a.id < b.id ? -1 : 1;
     });
@@ -222,18 +290,21 @@ export function buildAdvanceSummaries(advances, spends) {
 export function closeAdvance(advances, spends, advanceId, options = {}) {
   const advList = normalizeAdvances(advances);
   const spendList = normalizeSpends(spends);
-  const target = advList.find((a) => a.id === advanceId);
+  const opts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+  const wantedId = text(advanceId);
+  const target = advList.find((a) => a.id === wantedId);
   if (!target) return { advances: advList, closed: false, reason: 'Advance not found.' };
   if (target.status === 'closed') return { advances: advList, closed: false, reason: 'Advance is already closed.' };
   const summary = summarizeAdvance(target, spendList);
   const remainingCents = Math.round(summary.remaining * 100);
-  const reason = text(options.reason);
+  const reason = text(opts.reason);
   let returnedCents = null;
-  if (options.returnedAmount !== undefined && options.returnedAmount !== null && options.returnedAmount !== '') {
-    const n = Number(options.returnedAmount);
-    if (!Number.isFinite(n) || n < 0) return { advances: advList, closed: false, reason: 'Returned amount must be zero or more.' };
-    returnedCents = Math.round(n * 100);
-    if (returnedCents > remainingCents) {
+  if (opts.returnedAmount !== undefined && opts.returnedAmount !== null && opts.returnedAmount !== '') {
+    returnedCents = decimalCents(opts.returnedAmount, true);
+    if (returnedCents === null) return { advances: advList, closed: false, reason: 'Returned amount must be zero or more.' };
+    // An overspent advance has a negative remaining balance;
+    // returning zero with a recorded reason still accounts for it.
+    if (returnedCents > Math.max(remainingCents, 0)) {
       return { advances: advList, closed: false, reason: 'Returned amount cannot exceed the remaining balance.' };
     }
   }
@@ -247,8 +318,9 @@ export function closeAdvance(advances, spends, advanceId, options = {}) {
       reason: 'This advance still has an unaccounted balance: return the remaining cash or record a reason for the shortfall.',
     };
   }
-  const closedDate = isRealDate(options.closedDate) ? options.closedDate : null;
-  const next = advList.map((a) => (a.id === advanceId
+  const rawClosedDate = normalizeDate(opts.closedDate);
+  const closedDate = rawClosedDate && rawClosedDate >= target.dateGiven ? rawClosedDate : null;
+  const next = advList.map((a) => (a.id === wantedId
     ? {
       ...a,
       status: 'closed',
@@ -260,7 +332,38 @@ export function closeAdvance(advances, spends, advanceId, options = {}) {
   return { advances: next, closed: true, reason: null };
 }
 
-export function pettyCashSummaryText(summaries) {
+// Summaries normally come from buildAdvanceSummaries, but a
+// damaged or hand-built row must never crash the panel/export:
+// rows without usable money figures are dropped, missing spend
+// lists read as empty.
+function cleanSummaries(summaries) {
+  if (!Array.isArray(summaries)) return [];
+  const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+  return summaries
+    .filter((s) => s && typeof s === 'object' && !Array.isArray(s)
+      && finite(s.amountGiven) && finite(s.spent) && finite(s.remaining))
+    .map((s) => ({
+      ...s,
+      id: text(s.id),
+      holder: text(s.holder),
+      dateGiven: normalizeDate(s.dateGiven) || '',
+      status: s.status === 'closed' ? 'closed' : 'open',
+      note: text(s.note) || null,
+      returnedAmount: finite(s.returnedAmount) ? s.returnedAmount : null,
+      closeReason: text(s.closeReason) || null,
+      closedDate: normalizeDate(s.closedDate),
+      spends: Array.isArray(s.spends)
+        ? s.spends.filter((sp) => sp && typeof sp === 'object' && finite(sp.amount))
+          .map((sp) => ({ ...sp, date: normalizeDate(sp.date) || '', purpose: text(sp.purpose), mohalla: text(sp.mohalla) || null }))
+        : [],
+      spendCount: Number.isSafeInteger(s.spendCount) && s.spendCount >= 0
+        ? s.spendCount : (Array.isArray(s.spends) ? s.spends.length : 0),
+      overspent: s.remaining < 0,
+    }));
+}
+
+export function pettyCashSummaryText(rawSummaries) {
+  const summaries = cleanSummaries(rawSummaries);
   const open = summaries.filter((s) => s.status === 'open');
   const closed = summaries.filter((s) => s.status === 'closed');
   const openGiven = open.reduce((sum, s) => sum + Math.round(s.amountGiven * 100), 0);
@@ -271,7 +374,8 @@ export function pettyCashSummaryText(summaries) {
     + `A spend can only be recorded against an open advance; closing needs the remaining cash returned or a recorded reason.`;
 }
 
-export function pettyCashHtml(summaries) {
+export function pettyCashHtml(rawSummaries) {
+  const summaries = cleanSummaries(rawSummaries);
   if (summaries.length === 0) return '<p>No advances recorded yet.</p>';
   const rows = summaries.map((s) => {
     const spendLines = s.spends.map((sp) => `<li>${escapeHtml(sp.date)} — ${escapeHtml(sp.purpose)} — ${formatPkr(Math.round(sp.amount * 100))}${sp.mohalla ? ` (${escapeHtml(sp.mohalla)})` : ' (mohalla not recorded)'}</li>`).join('');
@@ -289,7 +393,8 @@ export function pettyCashHtml(summaries) {
     + `<tbody>${rows}</tbody></table>`;
 }
 
-export function pettyCashCsv(summaries) {
+export function pettyCashCsv(rawSummaries) {
+  const summaries = cleanSummaries(rawSummaries);
   const lines = ['advance_id,holder,date_given,amount_given,spent,remaining,status,returned_amount,close_reason,spend_count'];
   for (const s of summaries) {
     lines.push([

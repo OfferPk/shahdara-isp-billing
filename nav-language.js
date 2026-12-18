@@ -15144,7 +15144,23 @@ export const VISIBLE_TEXT_UR = {
   'Record a round': 'چکر درج کریں',
   'Inspector': 'معائنہ کار',
   'Items, one per line (name | pole/cabinet | good/watch/poor | note)': 'اشیا، ہر سطر میں ایک (نام | کھمبا/کابینہ | اچھا/نگرانی/خراب | نوٹ)',
-  'Record round': 'چکر کا اندراج کریں'
+  'Record round': 'چکر کا اندراج کریں',
+  // CSS Phase 4 G22q16 (content-words slice 229): the wider
+  // census continues with round item fixing and battery runtime log
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Remove round id': 'چکر شناخت حذف کریں',
+  'Record an item as fixed': 'شے کو درست شدہ درج کریں',
+  'Round id': 'چکر شناخت',
+  'Item name': 'شے کا نام',
+  'Fixed date': 'درست ہونے کی تاریخ',
+  'Mark fixed': 'درست شدہ نشان زد کریں',
+  'Open actions': 'کھلی کارروائیاں',
+  'Rounds': 'چکر',
+  'Battery backup runtime log': 'بیٹری بیک اپ چلنے کے وقت کا ریکارڈ',
+  'Export runtimes CSV': 'چلنے کے اوقات CSV برآمد کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

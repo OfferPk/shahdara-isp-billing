@@ -40,8 +40,17 @@
 // and no timezone can move a date.
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'string') return value.normalize('NFKC').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+// Urdu (۰-۹) and Arabic (٠-٩) digits read as typed on a phone.
+function asciiDigits(value) {
+  return value.replace(/[۰-۹٠-٩]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
 }
 
 function escapeHtml(value) {
@@ -49,17 +58,24 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // A stored method or explanation must never run as a formula.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function formatMoney(cents) {
   const sign = cents < 0 ? '-' : '';
-  return `${sign}PKR ${Math.abs(cents / 100).toLocaleString('en-US')}`;
+  const rupees = Math.abs(cents / 100).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${sign}PKR ${rupees}`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -68,13 +84,20 @@ function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
+/** Strict calendar date as YYYY-MM-DD text, or null. */
+function normalizedDate(value) {
+  if (typeof value !== 'string') return null;
+  const text = asciiDigits(value.trim());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const [year, month, day] = text.split('-').map(Number);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
+  return day <= limit ? text : null;
+}
+
 /** Strict calendar date: YYYY-MM-DD that really exists. */
 export function validBankReconExceptionDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  if (month < 1 || month > 12 || day < 1) return false;
-  const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day <= limit;
+  return normalizedDate(value) !== null;
 }
 
 /** Civil date to a day count (Howard Hinnant's algorithm, pure arithmetic). */
@@ -90,15 +113,53 @@ function daysFromCivil(value) {
 }
 
 /** Amount to cents: an amountCents field passes through as-is, a plain amount converts rupees exactly once. */
+// Strict decimal rupees text (Urdu/Arabic digits and grouped
+// thousands read as typed) to exact integer cents. Hex,
+// exponent, boolean, array, object, and bad grouping never
+// become money, and paisa converts from the decimal text
+// itself so 1.005 is 101 cents, never a float guess.
+function decimalCents(value) {
+  let s;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    s = String(value);
+  } else if (typeof value === 'string') {
+    s = asciiDigits(value.trim());
+  } else {
+    return null;
+  }
+  const m = /^(-?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) return null;
+  const whole = BigInt(m[2].replace(/,/g, ''));
+  const frac = m[3] ?? '';
+  let cents = whole * 100n + BigInt((frac + '00').slice(0, 2));
+  if (frac.length > 2 && frac[2] >= '5') cents += 1n;
+  if (cents > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(m[1] === '-' ? -cents : cents);
+}
+
+// A *Cents figure is a whole number of cents, as a number or
+// strict integer text; a fractional or unsafe figure is
+// damaged, never truncated into money.
+function integerCents(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const s = asciiDigits(value.trim());
+  if (!/^-?(\d{1,3}(?:,\d{3})+|\d+)$/.test(s)) return null;
+  const cents = BigInt(s.replace(/,/g, ''));
+  if (cents > BigInt(Number.MAX_SAFE_INTEGER) || cents < -BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(cents);
+}
+
 function toCents(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.amountCents !== undefined && raw.amountCents !== null && raw.amountCents !== '') {
-    const cents = Number(raw.amountCents);
-    return Number.isFinite(cents) ? Math.trunc(cents) : null;
+    return integerCents(raw.amountCents);
   }
   if (raw.amount !== undefined && raw.amount !== null && raw.amount !== '') {
-    const num = Number(raw.amount);
-    return Number.isFinite(num) ? Math.round(num * 100) : null;
+    return decimalCents(raw.amount);
   }
   return null;
 }
@@ -106,29 +167,31 @@ function toCents(raw) {
 /** A period difference supplied as integer cents, or null when unusable. */
 function toPeriodCents(value) {
   if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'object' && value !== null && 'amountCents' in value) {
-    const cents = Number(value.amountCents);
-    return Number.isFinite(cents) ? Math.trunc(cents) : null;
+  if (typeof value === 'object' && !Array.isArray(value) && 'amountCents' in value) {
+    return integerCents(value.amountCents);
   }
-  const num = Number(value);
-  return Number.isFinite(num) ? Math.trunc(num) : null;
+  return integerCents(value);
 }
 
 /** Normalize one exception, or null when it cannot be used. */
 export function normalizeBankReconException(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanText(raw.id);
-  const date = cleanText(raw.date);
+  const date = normalizedDate(raw.date);
   const method = cleanText(raw.method);
-  if (!id || !validBankReconExceptionDate(date) || !method) return null;
+  if (!id || !date || !method) return null;
   const amountCents = toCents(raw);
   if (amountCents === null || amountCents === 0) return null;
-  const status = raw.status === 'explained' ? 'explained' : 'open';
+  const status = raw.status === undefined || raw.status === null || raw.status === ''
+    ? 'open'
+    : cleanText(raw.status).toLowerCase();
+  if (status !== 'open' && status !== 'explained') return null;
   const explanation = cleanText(raw.explanation);
-  const explainedDate = cleanText(raw.explainedDate);
-  // An explained exception without an explanation or a real date is
-  // not an explained exception at all: it stays open, unexplained.
-  if (status === 'explained' && (!explanation || !validBankReconExceptionDate(explainedDate))) {
+  const explainedDate = normalizedDate(raw.explainedDate) ?? '';
+  // An explained exception without an explanation, a real date,
+  // or a date on/after the exception itself is not explained at
+  // all: it stays open, unexplained.
+  if (status === 'explained' && (!explanation || !explainedDate || explainedDate < date)) {
     return {
       id,
       date,
@@ -161,8 +224,8 @@ export function normalizeBankReconExceptionList(rawList) {
   const out = [];
   for (const raw of rawList) {
     const row = normalizeBankReconException(raw);
-    if (!row || seen.has(row.id)) continue;
-    seen.add(row.id);
+    if (!row || seen.has(row.id.toLowerCase())) continue;
+    seen.add(row.id.toLowerCase());
     out.push(row);
   }
   return out;
@@ -173,21 +236,23 @@ export function recordBankReconException(list, raw) {
   const base = normalizeBankReconExceptionList(list);
   const row = normalizeBankReconException(raw);
   if (!row) return null;
-  if (base.some((item) => item.id === row.id)) return null;
+  if (base.some((item) => item.id.toLowerCase() === row.id.toLowerCase())) return null;
   return [...base, row];
 }
 
 /** Remove one exception by id. Always returns a new list. */
 export function removeBankReconException(list, id) {
   const base = normalizeBankReconExceptionList(list);
-  const wanted = cleanText(id);
-  return base.filter((item) => item.id !== wanted);
+  const wanted = cleanText(id).toLowerCase();
+  return base.filter((item) => item.id.toLowerCase() !== wanted);
 }
 
 /** Find one exception by id, or null. */
 export function findBankReconException(list, id) {
-  const wanted = cleanText(id);
-  return normalizeBankReconExceptionList(list).find((item) => item.id === wanted) ?? null;
+  const wanted = cleanText(id).toLowerCase();
+  if (!wanted) return null;
+  return normalizeBankReconExceptionList(list)
+    .find((item) => item.id.toLowerCase() === wanted) ?? null;
 }
 
 /** All exceptions sorted by date, then id. */
@@ -209,16 +274,19 @@ export function exceptionsExplained(list) {
 /** Age of one exception in whole days against a caller-supplied as-of date, or null. */
 export function exceptionAgeDays(exception, asOfDate) {
   const row = normalizeBankReconException(exception);
-  const asOf = cleanText(asOfDate);
-  if (!row || !validBankReconExceptionDate(asOf)) return null;
+  const asOf = normalizedDate(asOfDate);
+  if (!row || !asOf) return null;
   return daysFromCivil(asOf) - daysFromCivil(row.date);
 }
 
 /** Exceptions in a period, inclusive at both ends; a bad range yields nothing. */
 export function exceptionsForPeriod(list, period) {
-  const from = cleanText(period?.from);
-  const to = cleanText(period?.to);
-  if ((from && !validBankReconExceptionDate(from)) || (to && !validBankReconExceptionDate(to))) return [];
+  if (!period || typeof period !== 'object' || Array.isArray(period)) return [];
+  const fromRaw = period.from;
+  const toRaw = period.to;
+  const from = fromRaw === undefined || fromRaw === null || fromRaw === '' ? '' : normalizedDate(fromRaw);
+  const to = toRaw === undefined || toRaw === null || toRaw === '' ? '' : normalizedDate(toRaw);
+  if (from === null || to === null) return [];
   if (from && to && from > to) return [];
   return exceptionsSorted(list).filter((item) =>
     (!from || item.date >= from) && (!to || item.date <= to));
@@ -275,12 +343,12 @@ export function reconcileToPeriodDifference(list, periodDifferenceCents) {
 export function explainBankReconException(list, id, explanation, explainedDate) {
   const base = normalizeBankReconExceptionList(list);
   const text = cleanText(explanation);
-  const date = cleanText(explainedDate);
-  if (!text || !validBankReconExceptionDate(date)) return base;
-  const wanted = cleanText(id);
+  const date = normalizedDate(explainedDate);
+  if (!text || !date) return base;
+  const wanted = cleanText(id).toLowerCase();
   let changed = false;
   const next = base.map((item) => {
-    if (item.id !== wanted || item.status !== 'open') return item;
+    if (item.id.toLowerCase() !== wanted || item.status !== 'open' || date < item.date) return item;
     changed = true;
     return { ...item, status: 'explained', explanation: text, explainedDate: date };
   });

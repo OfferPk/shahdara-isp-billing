@@ -76,7 +76,32 @@ const MOHALLA_ALIASES = {
 
 function text(value) {
   if (value === null || value === undefined) return '';
-  return String(value).trim();
+  // Strip bidi overrides / zero-width marks so a forged id or name
+  // cannot look identical to a real one while comparing unequal.
+  return String(value).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+}
+
+function urduDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+// Only a plain decimal figure counts: blank space is not zero,
+// and hex / exponent / array coercion is never a money figure.
+// Urdu/Arabic digits typed on a phone keypad are accepted.
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const raw = urduDigits(value).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(raw)) return null;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : null;
+}
+
+function isBlank(value) {
+  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
 }
 
 function escapeHtml(value) {
@@ -84,19 +109,24 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const raw = text(value);
-  if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
+  let raw = text(value);
+  // A leading = + - @ would run as a spreadsheet formula on open.
+  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
+  if (/[",\n\r]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validJobDate(value) {
-  const raw = text(value);
+  const raw = urduDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
+  // Strict YYYY-MM-DD only: trailing junk or a time part is refused,
+  // never silently sliced into a date the sheet did not state.
+  const datePart = raw;
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
@@ -111,10 +141,15 @@ export function validJobDate(value) {
 export function jobMohallaKey(value) {
   const raw = text(value);
   if (!raw) return null;
-  const stripped = raw.replace(/^mohalla\s+/i, '').trim();
+  const stripped = raw.replace(/^mohalla\s+/i, '').trim().replace(/\s+/g, ' ');
   if (!stripped) return null;
-  const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
-  const aliased = MOHALLA_ALIASES[folded.replace(/\s+/g, '')] ?? MOHALLA_ALIASES[folded];
+  const folded = stripped.toLowerCase();
+  // Own-property lookup only: '__proto__' / 'constructor' as a
+  // mohalla name must keep its own key, never resolve to an object.
+  const squashed = folded.replace(/\s+/g, '');
+  const aliased = Object.prototype.hasOwnProperty.call(MOHALLA_ALIASES, squashed)
+    ? MOHALLA_ALIASES[squashed]
+    : (Object.prototype.hasOwnProperty.call(MOHALLA_ALIASES, folded) ? MOHALLA_ALIASES[folded] : null);
   if (aliased) return aliased;
   return stripped.toUpperCase();
 }
@@ -129,24 +164,23 @@ function jobMohallaLabel(value) {
 // boolean, negative, and non-finite values are unusable — never
 // zero-filled, because a missing figure is not a free figure.
 function centsOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'boolean') return null;
-  const num = Number(value);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return Math.round(num);
+  if (isBlank(value)) return null;
+  const num = plainNumber(value);
+  if (num === null || num < 0) return null;
+  const rounded = Math.round(num);
+  return Number.isSafeInteger(rounded) ? rounded : null;
 }
 
 function qtyOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'boolean') return null;
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return null;
+  if (isBlank(value)) return null;
+  const num = plainNumber(value);
+  if (num === null || num <= 0) return null;
   return num;
 }
 
 function normalizeMaterial(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const item = text(raw.item);
+  const item = text(raw.item).toLowerCase();
   if (!JOB_MATERIAL_ITEMS.includes(item)) return null;
   const qty = qtyOrNull(raw.qty);
   if (qty === null) return null;
@@ -154,12 +188,14 @@ function normalizeMaterial(raw) {
   if (unitCostCents === null) return null;
   // Line total in integer cents, rounded to the nearest cent so
   // a fractional quantity (metres of drop cable) never drifts.
+  const lineCents = Math.round(qty * unitCostCents);
+  if (!Number.isSafeInteger(lineCents)) return null;
   return {
     item,
-    label: item === 'other' ? text(raw.label) : JOB_MATERIAL_LABELS[item],
+    label: item === 'other' ? (text(raw.label) || JOB_MATERIAL_LABELS.other) : JOB_MATERIAL_LABELS[item],
     qty,
     unitCostCents,
-    lineCents: Math.round(qty * unitCostCents),
+    lineCents,
   };
 }
 
@@ -168,29 +204,22 @@ export function normalizeJob(raw) {
   const id = text(raw.id);
   const customerId = text(raw.customerId);
   const date = validJobDate(raw.date);
-  const status = text(raw.status);
+  const status = text(raw.status).toLowerCase();
   if (!id || !customerId || !date) return null;
   if (!JOB_STATUSES.includes(status)) return null;
   const materials = Array.isArray(raw.materials) ? raw.materials.map(normalizeMaterial) : [];
   if (materials.includes(null)) return null;
-  const labourMinutes = raw.labourMinutes === null || raw.labourMinutes === undefined || raw.labourMinutes === ''
+  const labourRaw = isBlank(raw.labourMinutes) ? null : plainNumber(raw.labourMinutes);
+  const labourMinutes = labourRaw === null || labourRaw < 0 || !Number.isSafeInteger(Math.round(labourRaw))
     ? null
-    : (typeof raw.labourMinutes === 'boolean' || !Number.isFinite(Number(raw.labourMinutes)) || Number(raw.labourMinutes) < 0
-      ? null
-      : Math.round(Number(raw.labourMinutes)));
-  if (raw.labourMinutes !== null && raw.labourMinutes !== undefined && raw.labourMinutes !== '' && labourMinutes === null) return null;
-  const labourCostCents = raw.labourCostCents === null || raw.labourCostCents === undefined || raw.labourCostCents === ''
-    ? null
-    : centsOrNull(raw.labourCostCents);
-  if (raw.labourCostCents !== null && raw.labourCostCents !== undefined && raw.labourCostCents !== '' && labourCostCents === null) return null;
-  const transportCostCents = raw.transportCostCents === null || raw.transportCostCents === undefined || raw.transportCostCents === ''
-    ? null
-    : centsOrNull(raw.transportCostCents);
-  if (raw.transportCostCents !== null && raw.transportCostCents !== undefined && raw.transportCostCents !== '' && transportCostCents === null) return null;
-  const feeCents = raw.feeCents === null || raw.feeCents === undefined || raw.feeCents === ''
-    ? null
-    : centsOrNull(raw.feeCents);
-  if (raw.feeCents !== null && raw.feeCents !== undefined && raw.feeCents !== '' && feeCents === null) return null;
+    : Math.round(labourRaw);
+  if (!isBlank(raw.labourMinutes) && labourMinutes === null) return null;
+  const labourCostCents = isBlank(raw.labourCostCents) ? null : centsOrNull(raw.labourCostCents);
+  if (!isBlank(raw.labourCostCents) && labourCostCents === null) return null;
+  const transportCostCents = isBlank(raw.transportCostCents) ? null : centsOrNull(raw.transportCostCents);
+  if (!isBlank(raw.transportCostCents) && transportCostCents === null) return null;
+  const feeCents = isBlank(raw.feeCents) ? null : centsOrNull(raw.feeCents);
+  if (!isBlank(raw.feeCents) && feeCents === null) return null;
   return {
     id,
     customerId,
@@ -284,7 +313,7 @@ function byDateThenId(a, b) {
 
 export function jobsFiltered(list, filters = {}) {
   const entries = normalizeJobList(list);
-  const status = text(filters.status);
+  const status = text(filters.status).toLowerCase();
   const mohalla = text(filters.mohalla);
   // The mohalla filter placeholder invites the word "Unassigned":
   // accept it (any case, underscores optional, a leading "Mohalla"
@@ -376,7 +405,7 @@ export function buildJobSummary(list) {
 }
 
 export function formatJobCents(cents) {
-  if (cents === null || cents === undefined) return 'Not recorded';
+  if (typeof cents !== 'number' || !Number.isFinite(cents)) return 'Not recorded';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   // Owner 5-part fix: whole rupees without decimals, with thousands

@@ -53,8 +53,6 @@ export function isCollectionPlace(value) {
 const COLLECTION_PLACE_ALIASES = {
   shop: COLLECTION_PLACE_SHOP,
   'shop counter': COLLECTION_PLACE_SHOP,
-  counter: COLLECTION_PLACE_SHOP,
-  dukaan: COLLECTION_PLACE_SHOP,
   '\u062F\u06A9\u0627\u0646': COLLECTION_PLACE_SHOP,
   field: COLLECTION_PLACE_FIELD,
   'field visit': COLLECTION_PLACE_FIELD,

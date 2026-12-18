@@ -25,10 +25,10 @@ const BARE_AMOUNT_RE = /(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{2,7}(?:\.\d+)
 
 const HEADER_KEYS = {
   name: /^(customer\s*)?(name|naam|customer|نام|کسٹمر)$/,
-  package: /^(package|pkg|speed|plan|internet|connection|mbps|پیکیج|اسپیڈ|پیکج)$/,
+  package: /^(package|pkg|(connection\s*)?speed|plan|internet|connection|mbps|package\s*\(?mbps\)?|پیکیج|اسپیڈ|پیکج)$/,
   fee: /^(monthly\s*)?(fee|amount|price|rs|pkr|bill|rate|charges?|monthly|فیس|رقم|بل)(\s*\(?(rs|pkr)\)?)?$/,
-  phone: /^(phone|mobile|cell|contact|number|whatsapp|phone\s*(no|number)|mobile\s*(no|number)|فون|موبائل|نمبر|واٹس\s*ایپ)$/,
-  area: /^(area|mohalla|address|location|zone|block|street|علاقہ|محلہ|پتہ)$/
+  phone: /^((customer\s*)?(phone|mobile|cell|contact|number|whatsapp)(\s*(no|number))?|فون|موبائل|نمبر|واٹس\s*ایپ)$/,
+  area: /^((area|mohalla|address|location|zone|block|street)(\s+(area|mohalla|address))?|علاقہ|محلہ|پتہ)$/
 };
 
 /** Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth digits -> ASCII, so a list
@@ -59,7 +59,10 @@ const toAmount = s => {
   const n = /^\d+,\d{1,2}$/.test(raw) ? Number(raw.replace(',', '.')) : Number(raw.replace(/,/g, ''));
   // Fees are whole rupees (the preview fee box steps by 1): round, never
   // silently truncate paisa, and refuse absurd amounts instead of billing them.
-  return Number.isFinite(n) && n > 0 && n <= MAX_IMPORT_FEE ? Math.round(n) : null;
+  const rounded = Math.round(n);
+  // Sub-rupee (0.4 -> 0) and cap-overflow (999999.6 -> 1000000) fees are
+  // invalid, never a silent zero / over-cap fee.
+  return Number.isFinite(n) && rounded >= 1 && rounded <= MAX_IMPORT_FEE ? rounded : null;
 };
 
 /** Parse an explicit fee cell: { fee, invalid } — a typed-but-wrong fee
@@ -69,11 +72,15 @@ export function parseFeeCell(cell) {
   const raw = normalizeDigits(cell).trim();
   if (!raw) return { fee: null, invalid: false };
   if (/^[=+\-]/.test(raw)) return { fee: null, invalid: true };
-  const cleaned = raw.replace(/(rs\.?|pkr|₨|\/-|rupees?)/gi, '').trim();
+  // Spaced grouping ("3 000") is the same fee the free-line parser accepts.
+  const cleaned = raw.replace(/(rs\.?|pkr|₨|\/-|rupees?)/gi, '').trim().replace(/^(\d{1,3}(?: \d{3})+)(\.\d+)?$/, (m, g, d) => g.replace(/ /g, '') + (d ?? ''));
   const fee = toAmount(cleaned);
   return { fee, invalid: fee == null };
 }
 const tidy = s => String(s ?? '').replace(/^[\s,;:|\-–—.]+|[\s,;:|\-–—]+$/g, '').replace(/\s+/g, ' ').trim();
+// Area cells a spreadsheet would run as a formula on re-export lose the
+// leading formula characters (the bulk-wizard defuse rule, now in core too).
+const defuseArea = s => tidy(s).replace(/^[=+\-@]+/, '').trim();
 
 /** Split one delimited line, honouring "quoted, cells". */
 export function splitDelimited(line, delim) {
@@ -152,7 +159,21 @@ export function parseFreeLine(line) {
   // An explicitly negative amount is a typed error, not a positive fee
   // with the sign ignored.
   const feeInvalid = /(?:^|[\s,;|])-\s*(?:rs\.?|pkr)?\s*\d/i.test(rest)
+    // A marked zero fee ("Rs 0", "0/-") is typed-but-wrong, not absent:
+    // the package price must not silently replace it.
+    || /(?:\brs\.?|\bpkr|₨)\s*:?\s*0+(?:\.0+)?(?![\d.])/i.test(rest)
+    || /(?<![\w.])0+(?:\.0+)?\s*(?:\/-|rs\b\.?|pkr\b|rupees?\b)/i.test(rest)
     || [...rest.matchAll(/(?<![\w.])(\d[\d,]{6,})(?![\w])/g)].some(m => Number(m[1].replace(/,/g, '')) > MAX_IMPORT_FEE);
+  // A phone-shaped token that is not a valid mobile (one digit short /
+  // long) is a phone error, not a fee error, and stays out of the area.
+  let phoneInvalid = false;
+  if (!phoneM) {
+    const badPhone = rest.match(/(?<![\d+])(?:\+?92[\s-]?|0092[\s-]?|0)3\d[\d\s-]{6,}\d(?![\d])/);
+    if (badPhone && badPhone[0].replace(/\D/g, '').length >= 10) {
+      phoneInvalid = true;
+      rest = rest.replace(badPhone[0], ' , ');
+    }
+  }
   for (const re of MARKED_AMOUNT_RE) { const m = take(re); if (m) { fee = toAmount(m[1]); break; } }
   if (fee == null) {
     const spaced = rest.match(/(?<![\w.])(\d{1,3}(?: \d{3})+)(?![\w])/);
@@ -171,13 +192,14 @@ export function parseFreeLine(line) {
   const parts = rest.split(/[,\t;|]+/).map(tidy).filter(Boolean);
   return {
     name: parts[0] ?? '',
-    area: parts.slice(1).filter(part => part !== '/').join(', '),
+    area: defuseArea(parts.slice(1).filter(part => part !== '/').join(', ')),
     phone: phoneM ? normPhone(phoneM[0]) : '',
     speed: speedM && Number(speedM[1]) > 0 ? Number(speedM[1]) : null,
     dataGb: dataM && Number(dataM[1]) > 0 ? Number(dataM[1]) * (dataM[2].toLowerCase() === 'tb' ? 1000 : 1) : null,
     unlimited,
     fee: feeInvalid ? null : fee,
-    feeInvalid
+    feeInvalid,
+    phoneInvalid
   };
 }
 
@@ -217,13 +239,15 @@ export function parseCustomerList(text) {
       const feeCell = cell('fee');
       const feeParsed = parseFeeCell(feeCell);
       p = {
-        name: tidy(cell('name')), area: tidy(cell('area')), phone: normPhone(cell('phone')) || '',
+        name: tidy(cell('name')), area: defuseArea(cell('area')), phone: normPhone(cell('phone')) || '',
         speed: s && Number(s[1]) > 0 ? Number(s[1]) : null,
         dataGb: d && Number(d[1]) > 0 ? Number(d[1]) * (/tb/i.test(d[0]) ? 1000 : 1) : null,
         unlimited: UNLIMITED_RE.test(pkg),
         fee: feeParsed.fee, feeInvalid: feeParsed.invalid, rawPackage: normalizeDigits(pkg)
       };
-      if (!p.name && !p.fee && !pkg) return;
+      // A phone/area-only row is shown as a fixable error row, never
+      // silently dropped from the preview count.
+      if (!p.name && !p.fee && !pkg && !p.phone && !p.area) return;
     } else {
       p = parseFreeLine(line);
     }
@@ -236,7 +260,7 @@ export function parseCustomerList(text) {
       // A typed-but-wrong fee stays empty (status flags it); the package
       // price never silently replaces it.
       fee: p.feeInvalid ? null : pkg.fee, feeFromPackage: p.feeInvalid ? false : pkg.feeFromPackage,
-      feeInvalid: Boolean(p.feeInvalid),
+      feeInvalid: Boolean(p.feeInvalid), phoneInvalid: Boolean(p.phoneInvalid),
       include: null
     });
   });
@@ -277,6 +301,7 @@ export function computeStatuses(rows, customers = []) {
     if (!nameCheck.valid) { status = 'error'; detail = nameCheck.message; }
     else if (looksLikeFormula(row.name)) { status = 'error'; detail = 'Name looks like a spreadsheet formula — remove the first character.'; }
     else if (row.feeInvalid) { status = 'error'; detail = 'Fee looks wrong — fix it or clear it.'; }
+    else if (row.phoneInvalid) { status = 'error'; detail = 'Phone number looks wrong.'; }
     else if (row.phone && !validatePakistanPhone(row.phone).valid && !validatePakistanPhone(row.phone).tip) { status = 'error'; detail = 'Phone number looks wrong.'; }
     else {
       const match = existing.find(e => (e.n === n && (!p || !e.p || e.p === p)) || (p && e.p === p));
@@ -316,7 +341,7 @@ export function importCustomers(state, statusRows, { referenceDate = new Date(),
     if (!row.included) continue;
     try {
       if (looksLikeFormula(row.name)) throw new Error('Name looks like a spreadsheet formula.');
-      if (row.fee != null && !(Number(row.fee) > 0 && Number(row.fee) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
+      if (row.fee != null && !(Math.round(Number(row.fee)) >= 1 && Math.round(Number(row.fee)) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
       next = addCustomer(next, row.name, referenceDate, { phone: normPhone(row.phone) || '', mohalla: row.area || '', allowDuplicateName: true });
       const id = next.customers.at(-1).id;
       addedIds.push(id);

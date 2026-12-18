@@ -30,13 +30,26 @@ export const LARGE_CASH_DEFAULT_THRESHOLD_CENTS = 1000000;
 /** The approver's initials or name are capped at 100 characters. */
 export const LARGE_CASH_APPROVER_MAX_LENGTH = 100;
 
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 function finiteCents(value) {
-  // Number(null), Number('') and Number(false) are all 0 — none of
-  // those is an amount or threshold figure, so they count as "not a
-  // number" here instead of zero.
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
-  const cents = Number(value);
-  return Number.isFinite(cents) ? Math.round(cents) : null;
+  // Integer cents only: a boolean, array, hex/exponent figure,
+  // fractional cent or unsafe overflow is not a cents figure, and
+  // no rounding guess is made. Urdu/Arabic-Indic digit strings read
+  // as the figure typed.
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.trim());
+  if (!/^-?\d+$/.test(text)) return null;
+  const cents = Number(text);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 /**
@@ -64,8 +77,9 @@ export function requiresLargeCashApproval(isCash, amountCents, thresholdCents) {
 }
 
 function cleanApproverName(raw) {
-  const text = typeof raw === 'string' ? raw : raw?.by ?? '';
-  return String(text).replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, LARGE_CASH_APPROVER_MAX_LENGTH);
+  const value = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' ? raw.by : '');
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LARGE_CASH_APPROVER_MAX_LENGTH);
 }
 
 /**

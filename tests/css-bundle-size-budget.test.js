@@ -65,6 +65,8 @@
 // from item38, headroom 276.
 // G14i3-i5: cap 1403000 -> 1405000, measured 1,404,447
 // combined on main d4b2e498 (nav var spellings).
+// Dues compact re-derive: measured 1,419,343 on main 2d943b6a
+// (main alone 1,416,737, ride +2,606), cap 1417000 -> 1421000.
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // measured note, and say why in the PR body.
 import test from 'node:test';

@@ -581,6 +581,25 @@
   --color-evergreen-ink: #182e2a;
   --color-jade-leaf: #2a9b70;
 
+  /* G14k16: Naming-B two-site band hues, the next
+     eight in file order with no exact token (willow
+     mist, laurel ink, ashfern ink, celadon line,
+     amberwood ink, stonefern ink, meadow mist and
+     acacia line, two sites each), named at their
+     exact rendered values and ridden by styles.css
+     in this same slice; defined once, never
+     redefined for dark or print, so no rendered
+     colour changes in either theme. No near token
+     is aliased. */
+  --color-willow-mist: #eff4f1;
+  --color-laurel-ink: #284b3f;
+  --color-ashfern-ink: #7a8c84;
+  --color-celadon-line: #cfe5d8;
+  --color-amberwood-ink: #725720;
+  --color-stonefern-ink: #63766e;
+  --color-meadow-mist: #f3f8f5;
+  --color-acacia-line: #e7eeea;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

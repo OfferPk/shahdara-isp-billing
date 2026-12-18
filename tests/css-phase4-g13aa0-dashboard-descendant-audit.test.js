@@ -113,7 +113,7 @@ test('G13aa0-2: every uncovered plain descendant is categorised, none is a text 
 
 test('G13aa0-3: dark/state uncovered descendants paint only, never text layout', () => {
   const seen = uncovered(true);
-  assert.equal(seen.size, 138); // +1: dark SRv6 stat value scoped :not(.optimal):not(.degraded):not(.critical), paint-only color
+  assert.equal(seen.size, 139); // slot4 selected-state dark preset twin // +1: dark SRv6 stat value scoped :not(.optimal):not(.degraded):not(.critical), paint-only color
   const paintOnly = new Set([
     'background', 'border-color', 'color', 'stroke', 'fill',
     'border-bottom-color', 'stroke-width', 'outline', 'transform',

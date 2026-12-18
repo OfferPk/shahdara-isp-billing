@@ -81,33 +81,201 @@ const MONTH_RE = /^\d{4}-\d{2}$/;
 export const ZONE_SHEET_UNASSIGNED_KEY = 'unassigned';
 export const ZONE_SHEET_UNASSIGNED_LABEL = 'Unassigned';
 
+// Invisible format / bidi-control characters: never meaningful in a
+// zone name, a month, a date or an amount, and a classic way to make
+// two visually identical strings compare unequal (or to smuggle a
+// filter past a placeholder check).
+const INVISIBLE_RE = /[\u0000-\u0008\u000E-\u001F\u007F\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g;
+const ZONE_PLACEHOLDERS = new Set(['', 'all', 'null', '-', '—', '–', 'unknown']);
+
+function stripInvisible(value) {
+  return value.replace(INVISIBLE_RE, '');
+}
+
+/** Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth (０-９) digits fold to
+ *  ASCII; fullwidth/minus hyphens fold to '-'. Nothing else is touched,
+ *  so junk stays junk for the strict parsers below. */
+function normalizeDigits(value) {
+  return value
+    .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, d => String(d.charCodeAt(0) - 0xFF10))
+    .replace(/[\uFF0D\uFE63\u2212]/g, '-');
+}
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Display text for a possibly-hostile field: strings pass, finite
+ *  numbers stringify, everything else (bool/object/array/null) falls back. */
+function safeText(value, fallback = '') {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'bigint') return String(value);
+  return fallback;
+}
+
+/** Paise-exact rounding (2dp, half-up for the magnitudes money uses). */
+function round2(value) {
+  if (!Number.isFinite(value)) return 0;
+  if (Math.abs(value) > 9e13) return value;
+  return Math.round((value + (value >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
+}
+
+/**
+ * Strict money parse, or null when the value is not money at all.
+ * Numbers must be finite and >= 0. Strings must be a plain or grouped
+ * decimal (Western 1,500,000 or lakh 15,00,000 grouping; Urdu /
+ * Arabic-Indic / fullwidth digits and separators fold first).
+ * Booleans, hex, exponents, 'NaN'/'Infinity', currency words, signed
+ * negatives and any other string junk are refused, never coerced.
+ */
+function parseMoneyValue(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? round2(value) : null;
+  }
+  if (typeof value !== 'string') return null;
+  const cleaned = normalizeDigits(stripInvisible(value).trim())
+    .replace(/\u066C/g, ',')
+    .replace(/\u066B/g, '.')
+    .replace(/\uFF0C/g, ',')
+    .replace(/\uFF0E/g, '.');
+  const grouped = /^\+?(?:(?:\d{1,3}(?:,\d{3})+)|(?:\d{1,2}(?:,\d{2})*,\d{3})|\d+)(?:\.\d+)?$/;
+  if (!grouped.test(cleaned) && !/^\+?\.\d+$/.test(cleaned)) return null;
+  const parsed = Number(cleaned.replace(/,/g, ''));
+  return Number.isFinite(parsed) && parsed >= 0 ? round2(parsed) : null;
+}
+
+function moneyOrZero(value) {
+  return parseMoneyValue(value) ?? 0;
+}
+
+/**
+ * Strict sheet-month parse: string only, trimmed, Urdu/fullwidth
+ * digits folded, exactly YYYY-MM with month 01-12 and year >= 1.
+ * Returns the normalized 'YYYY-MM' or null (caller falls back).
+ */
+function normalizeMonthValue(value) {
+  if (typeof value !== 'string') return null;
+  const cleaned = normalizeDigits(stripInvisible(value).trim());
+  if (!MONTH_RE.test(cleaned)) return null;
+  const year = Number(cleaned.slice(0, 4));
+  const month = Number(cleaned.slice(5, 7));
+  if (year < 1 || month < 1 || month > 12) return null;
+  return cleaned;
+}
+
+/**
+ * Strict real-date parse for cancellationDate. String only (booleans,
+ * arrays, numbers and objects are refused outright, so a toString
+ * trick cannot cancel a subscriber). Accepts 'YYYY-MM-DD' and a
+ * datetime whose date part is taken ('YYYY-MM-DD[T ]HH:MM[:SS[.fff]]
+ * [Z|±HH:MM]'), with Urdu/fullwidth digits folded. Impossible dates
+ * (2026-02-30, month 13), year 0000 and trailing junk are refused.
+ * Returns normalized 'YYYY-MM-DD' or null; null means NOT cancelled,
+ * so a garbage cancellationDate never drops a defaulter off the sheet.
+ */
+function parseStrictDateYmd(value) {
+  if (typeof value !== 'string') return null;
+  const cleaned = normalizeDigits(stripInvisible(value).trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:(?:[Tt]|\s+)(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s*(?:[Zz]|([+-])(\d{2}):?(\d{2})))?)?$/.exec(cleaned);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > daysInMonth) return null;
+  if (match[4] !== undefined) {
+    if (Number(match[4]) > 23 || Number(match[5]) > 59) return null;
+    if (match[6] !== undefined && Number(match[6]) > 59) return null;
+    if (match[8] !== undefined && (Number(match[8]) > 14 || Number(match[9]) > 59)) return null;
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+/** Canonical identity for customer/engine ids: numeric 1 and ' 1 '
+ *  are the same customer; bool/object/array/blank ids have none. */
+function canonicalId(id) {
+  if (typeof id === 'string') {
+    const trimmed = id.trim();
+    return trimmed ? trimmed : null;
+  }
+  if (typeof id === 'number' && Number.isFinite(id)) return String(id);
+  if (typeof id === 'bigint') return String(id);
+  return null;
+}
+
+/** Zone text cleanup: string-only, fullwidth folded (NFKC), invisible
+ *  / bidi characters stripped, whitespace collapsed. Null otherwise. */
+function cleanZoneText(value) {
+  if (typeof value !== 'string') return null;
+  return stripInvisible(value.normalize('NFKC')).replace(/\s+/g, ' ').trim();
+}
+
+function isZonePlaceholder(cleaned) {
+  return cleaned === null || ZONE_PLACEHOLDERS.has(cleaned.toLowerCase());
+}
+
+function canonicalZone(cleaned) {
+  try {
+    const canon = canonicalMohalla(cleaned);
+    if (canon && typeof canon.key === 'string' && canon.key) {
+      return {
+        key: canon.key,
+        label: typeof canon.label === 'string' && canon.label ? canon.label : cleaned
+      };
+    }
+  } catch {
+    // A hostile zone string must never break the sheet; fall through.
+  }
+  return null;
+}
+
 /** Canonical zone identity for a raw mohalla/area value. */
 function zoneIdentity(rawValue) {
-  const canon = canonicalMohalla(rawValue || '');
-  if (canon) return { key: canon.key, label: canon.label };
+  const cleaned = cleanZoneText(rawValue);
+  if (!isZonePlaceholder(cleaned)) {
+    const canon = canonicalZone(cleaned);
+    if (canon) return canon;
+  }
   return { key: ZONE_SHEET_UNASSIGNED_KEY, label: ZONE_SHEET_UNASSIGNED_LABEL };
 }
 
-/** Normalizes the caller's zone argument ('all', a label, or a key). */
+/** First usable zone text on a customer: a placeholder mohalla
+ *  ('unknown', '-', ...) does not shadow a real area, and vice versa. */
+function customerZoneText(customer) {
+  for (const raw of [customer.mohalla, customer.area]) {
+    const cleaned = cleanZoneText(raw);
+    if (!isZonePlaceholder(cleaned)) return cleaned;
+  }
+  return '';
+}
+
+/** Normalizes the caller's zone argument ('all', a label, or a key).
+ *  String-only: numbers, booleans, arrays and objects mean 'all',
+ *  as do the placeholders null / '-' / '—' / 'unknown'. */
 function normalizeZoneFilter(zone) {
-  const raw = String(zone ?? 'all').trim();
-  if (!raw || raw.toLowerCase() === 'all') return 'all';
-  const canon = canonicalMohalla(raw);
-  return canon ? canon.key : raw;
+  const cleaned = cleanZoneText(zone);
+  if (isZonePlaceholder(cleaned)) return 'all';
+  const canon = canonicalZone(cleaned);
+  return canon ? canon.key : cleaned;
 }
 
 /** Street order inside a zone: pole number (numeric-aware), then name —
  *  the SISP-32 cheat-sheet order, so the sheet follows the route. */
 function compareSheetRows(a, b) {
-  const poleA = a.poleNumber || '';
-  const poleB = b.poleNumber || '';
+  const poleA = safeText(a.poleNumber);
+  const poleB = safeText(b.poleNumber);
   if (poleA && !poleB) return -1;
   if (!poleA && poleB) return 1;
   if (poleA && poleB) {
     const byPole = poleA.localeCompare(poleB, undefined, { numeric: true, sensitivity: 'accent' });
     if (byPole !== 0) return byPole;
   }
-  return a.name.localeCompare(b.name, undefined, { sensitivity: 'accent' });
+  return safeText(a.name).localeCompare(safeText(b.name), undefined, { sensitivity: 'accent' });
 }
 
 function emptyTotals() {
@@ -116,9 +284,9 @@ function emptyTotals() {
 
 function addToTotals(totals, row) {
   totals.count += 1;
-  totals.arrears += row.arrears;
-  totals.currentMonthDue += row.currentMonthDue;
-  totals.totalDue += row.totalDue;
+  totals.arrears = round2(totals.arrears + moneyOrZero(row.arrears));
+  totals.currentMonthDue = round2(totals.currentMonthDue + moneyOrZero(row.currentMonthDue));
+  totals.totalDue = round2(totals.totalDue + moneyOrZero(row.totalDue));
 }
 
 /**
@@ -136,80 +304,170 @@ function addToTotals(totals, row) {
  * @returns {Object} Sheet model: zones[] with rows + totals, grand
  *   totals, and the exclusion counts for transparency.
  */
-export function buildZoneDefaulterSheet(state, {
-  zone = 'all',
-  month = null,
-  referenceDate = new Date(),
-  includeWaadaSnoozed = false
-} = {}) {
+export function buildZoneDefaulterSheet(state, options = {}) {
+  const opts = isRecord(options) ? options : {};
+  const {
+    zone = 'all',
+    month = null,
+    referenceDate = new Date(),
+    includeWaadaSnoozed = false
+  } = opts;
+  // Only the boolean true opts snoozed customers in: 'true', 1 and
+  // other truthy junk keep the spec default (excluded).
+  const includeWaada = includeWaadaSnoozed === true;
   const ref = referenceDate instanceof Date && !isNaN(referenceDate.getTime())
     ? referenceDate
     : new Date();
-  const sheetMonth = MONTH_RE.test(String(month || '')) ? String(month) : pktMonth(ref);
-  const refYmd = formatDateYmd(ref);
+  let refYmd = null;
+  try {
+    refYmd = parseStrictDateYmd(safeText(formatDateYmd(ref)));
+  } catch {
+    refYmd = null;
+  }
+  if (!refYmd) refYmd = ref.toISOString().slice(0, 10);
+  let pkt = null;
+  try {
+    pkt = normalizeMonthValue(pktMonth(ref));
+  } catch {
+    pkt = null;
+  }
+  const sheetMonth = normalizeMonthValue(month) || pkt || refYmd.slice(0, 7);
   const zoneFilter = normalizeZoneFilter(zone);
 
   // Never-throw convention (collection-forecaster.js): a malformed
-  // customers field is normalized before the engine sees the state.
+  // customers field is normalized before the engine sees the state,
+  // and null / non-object entries never reach it either.
+  const safeCustomers = Array.isArray(state?.customers)
+    ? state.customers.filter(isRecord)
+    : [];
   const safeState = {
-    ...(state && typeof state === 'object' ? state : {}),
-    customers: Array.isArray(state?.customers) ? state.customers : []
+    ...(isRecord(state) ? state : {}),
+    customers: safeCustomers
   };
-  const data = calculateTopDefaulters(safeState, {
-    referenceDate: ref,
-    limit: 0,
-    minOutstanding: 1
-  });
-  const customersById = new Map(safeState.customers.map(c => [c.id, c]));
+  let data = null;
+  try {
+    data = calculateTopDefaulters(safeState, {
+      referenceDate: ref,
+      limit: 0,
+      minOutstanding: 1
+    });
+  } catch {
+    data = null;
+  }
+  const accounts = Array.isArray(data?.accounts) ? data.accounts : [];
+
+  // Canonical ids (numeric 1 === '1' === ' 1 '); duplicate customers
+  // are first-wins so a later copy cannot move or cancel the row.
+  const customersById = new Map();
+  for (const customer of safeCustomers) {
+    const key = canonicalId(customer.id);
+    if (key !== null && !customersById.has(key)) customersById.set(key, customer);
+  }
 
   let excludedWaadaCount = 0;
   let excludedCancelledCount = 0;
   const groups = new Map();
+  const seenAccountIds = new Set();
 
-  for (const row of data.accounts) {
-    const customer = customersById.get(row.id);
+  for (const row of accounts) {
+    if (!isRecord(row)) continue;
+    // Duplicate engine accounts dedupe by canonical id, first wins,
+    // before any counting so exclusions are never double-counted.
+    const accountKey = canonicalId(row.id);
+    if (accountKey === null || seenAccountIds.has(accountKey)) continue;
+    seenAccountIds.add(accountKey);
+    const customer = customersById.get(accountKey);
     if (!customer) continue;
 
+    // Zone first: exclusion counts describe the sheet being built,
+    // so another zone's cancelled / snoozed customers never inflate them.
+    const identity = zoneIdentity(customerZoneText(customer));
+    if (zoneFilter !== 'all' && identity.key !== zoneFilter) continue;
+
     // Definition 2: a cancelled subscription is no longer active.
-    if (customer.cancellationDate && String(customer.cancellationDate) <= refYmd) {
+    // Only a strict real date on/before the reference date cancels;
+    // garbage (bool, array, impossible date, year 0000) is kept.
+    const cancellationYmd = parseStrictDateYmd(customer.cancellationDate);
+    if (cancellationYmd && cancellationYmd <= refYmd) {
       excludedCancelledCount += 1;
       continue;
     }
     // Definition 3: future-Waada (snoozed) customers rest by default.
-    if (!includeWaadaSnoozed && row.waadaTier === WAADA_TIERS.PROMISED) {
+    if (!includeWaada && row.waadaTier === WAADA_TIERS.PROMISED) {
       excludedWaadaCount += 1;
       continue;
     }
 
-    const identity = zoneIdentity(customer.mohalla || customer.area || '');
-    if (zoneFilter !== 'all' && identity.key !== zoneFilter) continue;
-
     let arrears = 0;
     let currentMonthDue = 0;
-    for (const unpaid of row.unpaidMonths) {
-      if (unpaid.month < sheetMonth) arrears += unpaid.balanceDue;
-      else currentMonthDue += unpaid.balanceDue;
+    const unpaidMonthLabels = [];
+    const unpaidEntries = Array.isArray(row.unpaidMonths) ? row.unpaidMonths : [];
+    for (const unpaid of unpaidEntries) {
+      if (!isRecord(unpaid)) continue;
+      const amount = moneyOrZero(unpaid.balanceDue);
+      const entryMonth = normalizeMonthValue(unpaid.month);
+      if (entryMonth) unpaidMonthLabels.push(entryMonth);
+      // A valid month before the sheet month is arrears. An invalid
+      // month counts as current (the pre-existing lexicographic
+      // behaviour), so its money is never dropped from the totals;
+      // only its label is omitted from the strict month list.
+      if (entryMonth && entryMonth < sheetMonth) arrears = round2(arrears + amount);
+      else currentMonthDue = round2(currentMonthDue + amount);
     }
+    // Engine total when it is real money; otherwise the row's own
+    // split, so the paper still adds up.
+    const totalDue = parseMoneyValue(row.totalOutstanding) ?? round2(arrears + currentMonthDue);
 
-    const pole = normalizePoleFields(customer);
+    let poleNumber = '';
+    try {
+      const pole = normalizePoleFields(customer);
+      poleNumber = safeText(isRecord(pole) ? pole.poleNumber : '');
+    } catch {
+      poleNumber = '';
+    }
+    const name = safeText(row.name) || safeText(customer.name);
+    let bilingualName = name;
+    try {
+      bilingualName = safeText(bilingualCustomerName(customer), name) || name;
+    } catch {
+      bilingualName = name;
+    }
+    let poleLandmark = '';
+    try {
+      poleLandmark = safeText(poleLandmarkDisplay(customer));
+    } catch {
+      poleLandmark = '';
+    }
+    let escalationLabel = '';
+    try {
+      escalationLabel = safeText(escalationBadgeLabel(row.escalationStage));
+    } catch {
+      escalationLabel = '';
+    }
+    const customerNumber = [row.customerNumber, customer.customerNumber]
+      .find(v => (typeof v === 'string' && v.trim()) || (typeof v === 'number' && Number.isFinite(v)))
+      ?? null;
     const sheetRow = {
       id: row.id,
-      customerNumber: row.customerNumber,
-      name: row.name,
-      bilingualName: bilingualCustomerName(customer),
-      phone: row.phone || '',
-      poleNumber: pole.poleNumber,
-      poleLandmark: poleLandmarkDisplay(customer),
-      packageName: row.package,
+      customerNumber,
+      name,
+      bilingualName,
+      phone: safeText(row.phone) || safeText(customer.phone),
+      poleNumber,
+      poleLandmark,
+      packageName: safeText(row.package) || safeText(customer.packageName) || safeText(customer.package),
       arrears,
       currentMonthDue,
-      totalDue: row.totalOutstanding,
-      unpaidMonths: row.unpaidMonths.map(m => m.month),
-      oldestOverdueDays: row.oldestOverdueDays,
+      totalDue,
+      unpaidMonths: unpaidMonthLabels,
+      oldestOverdueDays: typeof row.oldestOverdueDays === 'number'
+        && Number.isFinite(row.oldestOverdueDays) && row.oldestOverdueDays > 0
+        ? Math.trunc(row.oldestOverdueDays)
+        : 0,
       escalationStage: row.escalationStage,
-      escalationLabel: escalationBadgeLabel(row.escalationStage),
+      escalationLabel,
       waadaTier: row.waadaTier,
-      promiseDate: row.promiseDate,
+      promiseDate: safeText(row.promiseDate),
       vacationHold: row.vacationHold,
       serviceStatus: row.serviceStatus
     };
@@ -227,22 +485,22 @@ export function buildZoneDefaulterSheet(state, {
     .sort((a, b) => {
       if (a.key === ZONE_SHEET_UNASSIGNED_KEY) return 1;
       if (b.key === ZONE_SHEET_UNASSIGNED_KEY) return -1;
-      return a.label.localeCompare(b.label, undefined, { sensitivity: 'accent' });
+      return safeText(a.label).localeCompare(safeText(b.label), undefined, { sensitivity: 'accent' });
     });
 
   const totals = emptyTotals();
   for (const group of zones) {
     totals.count += group.totals.count;
-    totals.arrears += group.totals.arrears;
-    totals.currentMonthDue += group.totals.currentMonthDue;
-    totals.totalDue += group.totals.totalDue;
+    totals.arrears = round2(totals.arrears + group.totals.arrears);
+    totals.currentMonthDue = round2(totals.currentMonthDue + group.totals.currentMonthDue);
+    totals.totalDue = round2(totals.totalDue + group.totals.totalDue);
   }
 
   return {
     month: sheetMonth,
     referenceDateYmd: refYmd,
     zoneFilter,
-    includeWaadaSnoozed: Boolean(includeWaadaSnoozed),
+    includeWaadaSnoozed: includeWaada,
     zones,
     totals,
     excludedWaadaCount,
@@ -254,14 +512,12 @@ export function buildZoneDefaulterSheet(state, {
  * Zone picker options: every zone that currently has sheet rows under
  * the same exclusion rules, with counts — used by the dialog's select.
  */
-export function listZoneSheetZones(state, {
-  referenceDate = new Date(),
-  includeWaadaSnoozed = false
-} = {}) {
+export function listZoneSheetZones(state, options = {}) {
+  const { referenceDate = new Date(), includeWaadaSnoozed = false } = isRecord(options) ? options : {};
   const sheet = buildZoneDefaulterSheet(state, {
     zone: 'all',
     referenceDate,
-    includeWaadaSnoozed
+    includeWaadaSnoozed: includeWaadaSnoozed === true
   });
   return sheet.zones.map(group => ({
     key: group.key,
@@ -271,16 +527,72 @@ export function listZoneSheetZones(state, {
   }));
 }
 
+/**
+ * Print guards. A hand-built or corrupted sheet must never inject
+ * markup or print NaN/Infinity/undefined: counts and amounts accept
+ * only real finite numbers (strings — hex included — booleans, NaN
+ * and Infinity all become 0, shown as '—' exactly where a genuine
+ * zero already prints '—'), and every interpolated value is escaped.
+ */
+function safeCount(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? Math.trunc(value)
+    : 0;
+}
+
+function safePrintAmount(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? round2(value) : 0;
+}
+
+function formatPrintAmount(value) {
+  return escapeHtml(safePrintAmount(value).toLocaleString('en-US'));
+}
+
+function formatPrintAmountOrDash(value) {
+  const amount = safePrintAmount(value);
+  return amount === 0 ? '—' : escapeHtml(amount.toLocaleString('en-US'));
+}
+
+function formatPrintCount(value) {
+  return escapeHtml(String(safeCount(value)));
+}
+
+/** '#42' text for a row; a missing/hostile number prints '#—',
+ *  never '#undefined'. Caller escapes. */
+function customerNumberText(row) {
+  const value = isRecord(row) ? row.customerNumber : null;
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '—';
+}
+
+function printTotals(totals) {
+  return isRecord(totals) ? totals : emptyTotals();
+}
+
+function printZones(sheet) {
+  if (!Array.isArray(sheet?.zones)) return [];
+  return sheet.zones.filter(isRecord).map(group => ({
+    label: safeText(group.label),
+    rows: Array.isArray(group.rows) ? group.rows.filter(isRecord) : [],
+    totals: printTotals(group.totals)
+  }));
+}
+
 function statusCellText(row, lang) {
+  const safeRow = isRecord(row) ? row : {};
   const parts = [];
-  if (row.escalationLabel) parts.push(row.escalationLabel);
-  if (row.oldestOverdueDays > 0) {
-    parts.push(t('zsheet_days_overdue', lang, { days: row.oldestOverdueDays }));
+  const escalationLabel = safeText(safeRow.escalationLabel);
+  if (escalationLabel) parts.push(escalationLabel);
+  const days = safeCount(safeRow.oldestOverdueDays);
+  if (days > 0) {
+    parts.push(t('zsheet_days_overdue', lang, { days }));
   }
-  if (row.waadaTier === WAADA_TIERS.PROMISED && row.promiseDate) {
-    parts.push(t('zsheet_waada_on', lang, { date: row.promiseDate }));
+  const promiseDate = safeText(safeRow.promiseDate);
+  if (safeRow.waadaTier === WAADA_TIERS.PROMISED && promiseDate) {
+    parts.push(t('zsheet_waada_on', lang, { date: promiseDate }));
   }
-  if (row.vacationHold === 'active') parts.push(t('zsheet_on_hold', lang));
+  if (safeRow.vacationHold === 'active') parts.push(t('zsheet_on_hold', lang));
   return parts.join(' · ');
 }
 
@@ -297,12 +609,16 @@ function statusCellText(row, lang) {
  * @param {string} [params.lang] - 'en' or 'ur' (defaults to app language)
  * @returns {string} HTML document string
  */
-export function generateZoneSheetPrintHtml({ sheet, format = 'a4', lang = null } = {}) {
-  const zones = Array.isArray(sheet?.zones) ? sheet.zones : [];
-  const totals = sheet?.totals || emptyTotals();
-  const month = sheet?.month || '';
-  const dateStr = sheet?.referenceDateYmd || '';
-  const zoneScope = sheet?.zoneFilter && sheet.zoneFilter !== 'all'
+export function generateZoneSheetPrintHtml(params = {}) {
+  const { sheet, format = 'a4', lang = null } = isRecord(params) ? params : {};
+  const safeSheet = isRecord(sheet) ? sheet : {};
+  const zones = printZones(safeSheet);
+  const totals = printTotals(safeSheet.totals);
+  const month = safeText(safeSheet.month);
+  // Escaped before t() interpolates it, so a hostile date string
+  // cannot ride the translation template into the document.
+  const dateStr = escapeHtml(safeText(safeSheet.referenceDateYmd));
+  const zoneScope = typeof safeSheet.zoneFilter === 'string' && safeSheet.zoneFilter && safeSheet.zoneFilter !== 'all'
     ? (zones[0]?.label || '')
     : t('zsheet_all_zones', lang);
 
@@ -310,20 +626,20 @@ export function generateZoneSheetPrintHtml({ sheet, format = 'a4', lang = null }
     const zoneBlocks = zones.map(group => {
       const items = group.rows.map(row => `
       <div style="border-bottom:1px dashed #444; padding:4px 0; font-size:11px;">
-        <div style="font-weight:bold;">☐ #${row.customerNumber} ${escapeHtml(row.bilingualName)}</div>
-        <div style="font-size:10px;">${escapeHtml(row.phone || '—')} · ${escapeHtml(row.poleLandmark)}</div>
-        <div style="font-size:10px;">${t('zsheet_col_arrears', lang)} ${row.arrears.toLocaleString()} · ${t('zsheet_col_this_month', lang)} ${row.currentMonthDue.toLocaleString()}</div>
+        <div style="font-weight:bold;">☐ #${escapeHtml(customerNumberText(row))} ${escapeHtml(safeText(row.bilingualName) || safeText(row.name))}</div>
+        <div style="font-size:10px;">${escapeHtml(safeText(row.phone) || '—')} · ${escapeHtml(safeText(row.poleLandmark))}</div>
+        <div style="font-size:10px;">${t('zsheet_col_arrears', lang)} ${formatPrintAmount(row.arrears)} · ${t('zsheet_col_this_month', lang)} ${formatPrintAmount(row.currentMonthDue)}</div>
         <div style="display:flex; justify-content:space-between; font-weight:bold;">
-          <span>${t('zsheet_col_total', lang)}</span><span>PKR ${row.totalDue.toLocaleString()}</span>
+          <span>${t('zsheet_col_total', lang)}</span><span>PKR ${formatPrintAmount(row.totalDue)}</span>
         </div>
         ${statusCellText(row, lang) ? `<div style="font-size:9px; color:#333;">${escapeHtml(statusCellText(row, lang))}</div>` : ''}
         <div style="font-size:10px; margin-top:2px;">${t('zsheet_col_cash', lang)}: ____________ ${t('zsheet_col_sign', lang)}: ________</div>
       </div>`).join('');
       return `
       <div style="border-top:2px solid #000; margin-top:6px; padding-top:4px;">
-        <div style="font-weight:bold; font-size:12px;">${escapeHtml(group.label)} (${group.totals.count})</div>
+        <div style="font-weight:bold; font-size:12px;">${escapeHtml(group.label)} (${formatPrintCount(group.totals.count)})</div>
         ${items}
-        <div class="kpi"><span>${t('zsheet_zone_total', lang)}:</span><span>PKR ${group.totals.totalDue.toLocaleString()}</span></div>
+        <div class="kpi"><span>${t('zsheet_zone_total', lang)}:</span><span>PKR ${formatPrintAmount(group.totals.totalDue)}</span></div>
       </div>`;
     }).join('');
 
@@ -347,8 +663,8 @@ export function generateZoneSheetPrintHtml({ sheet, format = 'a4', lang = null }
           <div>${escapeHtml(zoneScope)} · ${escapeHtml(month)}</div>
           <div>${t('zsheet_generated_on', lang, { date: dateStr })}</div>
         </div>
-        <div class="kpi"><span>${t('zsheet_col_customer', lang)}:</span><span>${totals.count}</span></div>
-        <div class="kpi"><span>${t('zsheet_grand_total', lang)}:</span><span>PKR ${totals.totalDue.toLocaleString()}</span></div>
+        <div class="kpi"><span>${t('zsheet_col_customer', lang)}:</span><span>${formatPrintCount(totals.count)}</span></div>
+        <div class="kpi"><span>${t('zsheet_grand_total', lang)}:</span><span>PKR ${formatPrintAmount(totals.totalDue)}</span></div>
         ${zoneBlocks || `<div style="text-align:center; padding:8px;">${t('zsheet_empty', lang)}</div>`}
         <div style="text-align:center; margin-top:8px; font-size:9px; border-top:1px solid #000; padding-top:4px;">
           *** FIELD COLLECTION SHEET · ${escapeHtml(month)} ***
@@ -365,19 +681,19 @@ export function generateZoneSheetPrintHtml({ sheet, format = 'a4', lang = null }
       <tr>
         <td class="cb"><span class="box"></span></td>
         <td class="num">${index + 1}</td>
-        <td class="cust"><strong>#${row.customerNumber} ${escapeHtml(row.bilingualName)}</strong><br><small>${escapeHtml(row.packageName)}</small></td>
-        <td>${escapeHtml(row.phone || '—')}</td>
-        <td>${escapeHtml(row.poleLandmark)}</td>
-        <td class="amt">${row.arrears ? row.arrears.toLocaleString() : '—'}</td>
-        <td class="amt">${row.currentMonthDue ? row.currentMonthDue.toLocaleString() : '—'}</td>
-        <td class="amt total">PKR ${row.totalDue.toLocaleString()}</td>
+        <td class="cust"><strong>#${escapeHtml(customerNumberText(row))} ${escapeHtml(safeText(row.bilingualName) || safeText(row.name))}</strong><br><small>${escapeHtml(safeText(row.packageName))}</small></td>
+        <td>${escapeHtml(safeText(row.phone) || '—')}</td>
+        <td>${escapeHtml(safeText(row.poleLandmark))}</td>
+        <td class="amt">${formatPrintAmountOrDash(row.arrears)}</td>
+        <td class="amt">${formatPrintAmountOrDash(row.currentMonthDue)}</td>
+        <td class="amt total">PKR ${formatPrintAmount(row.totalDue)}</td>
         <td class="status">${escapeHtml(statusCellText(row, lang))}</td>
         <td class="blank"></td>
         <td class="blank"></td>
       </tr>`).join('');
     return `
     <section class="zone">
-      <h2>${escapeHtml(group.label)} <span class="zone-meta">· ${group.totals.count} ${t('zsheet_col_customer', lang)} · ${t('zsheet_zone_total', lang)}: PKR ${group.totals.totalDue.toLocaleString()}</span></h2>
+      <h2>${escapeHtml(group.label)} <span class="zone-meta">· ${formatPrintCount(group.totals.count)} ${t('zsheet_col_customer', lang)} · ${t('zsheet_zone_total', lang)}: PKR ${formatPrintAmount(group.totals.totalDue)}</span></h2>
       <table>
         <thead>
           <tr>
@@ -398,9 +714,9 @@ export function generateZoneSheetPrintHtml({ sheet, format = 'a4', lang = null }
           ${rows}
           <tr class="subtotal">
             <td colspan="5">${t('zsheet_zone_total', lang)} — ${escapeHtml(group.label)}</td>
-            <td class="amt">${group.totals.arrears.toLocaleString()}</td>
-            <td class="amt">${group.totals.currentMonthDue.toLocaleString()}</td>
-            <td class="amt total">PKR ${group.totals.totalDue.toLocaleString()}</td>
+            <td class="amt">${formatPrintAmount(group.totals.arrears)}</td>
+            <td class="amt">${formatPrintAmount(group.totals.currentMonthDue)}</td>
+            <td class="amt total">PKR ${formatPrintAmount(group.totals.totalDue)}</td>
             <td colspan="3"></td>
           </tr>
         </tbody>
@@ -451,13 +767,13 @@ export function generateZoneSheetPrintHtml({ sheet, format = 'a4', lang = null }
         </div>
         <div class="meta">
           <div>${t('zsheet_generated_on', lang, { date: dateStr })}</div>
-          <div>${totals.count} ${t('zsheet_col_customer', lang)}</div>
+          <div>${formatPrintCount(totals.count)} ${t('zsheet_col_customer', lang)}</div>
         </div>
       </div>
       ${zoneSections || `<div class="empty">${t('zsheet_empty', lang)}</div>`}
       <div class="grand">
         <span>${t('zsheet_grand_total', lang)}</span>
-        <span>${t('zsheet_col_arrears', lang)} PKR ${totals.arrears.toLocaleString()} · ${t('zsheet_col_this_month', lang)} PKR ${totals.currentMonthDue.toLocaleString()} · ${t('zsheet_col_total', lang)} PKR ${totals.totalDue.toLocaleString()}</span>
+        <span>${t('zsheet_col_arrears', lang)} PKR ${formatPrintAmount(totals.arrears)} · ${t('zsheet_col_this_month', lang)} PKR ${formatPrintAmount(totals.currentMonthDue)} · ${t('zsheet_col_total', lang)} PKR ${formatPrintAmount(totals.totalDue)}</span>
       </div>
       <div class="signatures">
         <div>${t('zsheet_sign_lineman', lang)}: _______________________</div>
@@ -479,7 +795,8 @@ export function generateZoneSheetPrintHtml({ sheet, format = 'a4', lang = null }
  * @param {Function} [options.onToast]
  * @returns {Object|null} Controller { open, close, refresh, getSheet }
  */
-export function setupZoneSheetDialog(getState, { onToast = null } = {}) {
+export function setupZoneSheetDialog(getState, options = {}) {
+  const { onToast = null } = isRecord(options) ? options : {};
   if (typeof document === 'undefined') return null;
   const dialog = document.getElementById('zoneSheetDialog');
   if (!dialog) return null;
@@ -498,7 +815,7 @@ export function setupZoneSheetDialog(getState, { onToast = null } = {}) {
   let currentSheet = null;
 
   const render = () => {
-    const includeWaadaSnoozed = Boolean(waadaToggle?.checked);
+    const includeWaadaSnoozed = waadaToggle?.checked === true;
     // Repopulate the picker from the zones that currently have rows so
     // it can never offer an empty zone; keep the operator's selection.
     if (zoneSelect) {

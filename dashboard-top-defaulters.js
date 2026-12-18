@@ -73,6 +73,7 @@ import { areaFilterKey, customerAreaKey } from './area-operations.js';
 import { canonicalMohalla } from './phase3.js';
 import { totalOutstandingFigures } from './manual-baqaya.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
+import { packageReminderButtonMarkup } from './package-reminder.js';
 
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -1217,6 +1218,7 @@ export function setupTopDefaultersModal(state, {
                 </button>
                 ${blockMenu}
               </div>
+              <div class="package-reminder-row">${packageReminderButtonMarkup(acc, 'defaulter-reminder-btn package-reminder-btn')}</div>
               <div class="defaulter-card-actions-secondary">
                 <button type="button" class="btn-xs secondary-button defaulter-waada-btn" data-cust-id="${escapeHtml(acc.id)}" title="${escapeHtml(t('due_waada_title'))}">
                   🤝 ${escapeHtml(t('recovery_waada'))}

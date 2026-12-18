@@ -7398,4 +7398,33 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   mask-image: linear-gradient(to left, black 96%, transparent);
   -webkit-mask-image: linear-gradient(to left, black 96%, transparent);
 }
+
+/* Slot4 focus-ring tail: the global focus outline is 3px at a
+   2px offset (styles.css, flagged), so it needs 5px of room
+   outside the border box — but the three dashboard tab/pill
+   scroll rows give it 4px (charts tabs, worklist tabs) or
+   nothing at all (recent-payment filters), and an overflow-x
+   auto row clips descendant rendering at its padding box.
+   Measured in Chrome: a focused method pill kept only the two
+   side arcs of its outline in the gaps, top and bottom were
+   clipped away entirely, and the first charts tab lost its
+   inline-start edge. Padding the rows out to 5px would shift
+   every card below them, and a negative outline-offset would
+   need a flag against the global rule, so the rows' buttons
+   carry an inset ring instead: it paints inside the border,
+   follows the pill radius, and cannot be clipped by the row.
+   The ring rides --green on inactive pills (7.99:1 light,
+   6.41:1 dark) and --surface on the green active pill (same
+   pair reversed), so both themes clear the non-text bar.
+   The global outline still draws whatever the row lets
+   through; this ring is the part that always survives. */
+.dashboard-charts-tab-button:focus-visible,
+.recent-payment-pill:focus-visible,
+.worklist-tab-btn:focus-visible {
+  box-shadow: inset 0 0 0 var(--border-width-3) var(--green);
+}
+.dashboard-charts-tab-button.is-active:focus-visible,
+.recent-payment-pill.is-active:focus-visible {
+  box-shadow: inset 0 0 0 var(--border-width-3) var(--surface);
+}
 }

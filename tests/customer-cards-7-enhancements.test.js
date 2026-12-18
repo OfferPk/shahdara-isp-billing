@@ -77,7 +77,7 @@ test('cards-7e item 1: Delete geometry is 34x34, never shrinks, pushed to the ro
   assert.match(rule, /height:\s*34px/, '34px tall');
   assert.match(rule, /padding:\s*0/, 'no label padding');
   assert.match(rule, /flex-shrink:\s*0/, 'never shrinks under row pressure (without it the icon button shrinks to 31px at 320px)');
-  assert.match(rule, /margin-left:\s*auto/, 'pushed to the row end');
+  assert.match(rule, /margin-inline-start:\s*auto/, 'pushed to the row end');
   assert.ok(components.includes('button:not([hidden]).customer-card-delete-btn { min-height: 34px !important; }'), 'the 34px defeater beats the 44px floor');
 });
 

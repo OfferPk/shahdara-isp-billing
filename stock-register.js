@@ -115,8 +115,11 @@ export function validStockDate(value) {
 }
 
 function validStockCount(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  if (!Number.isInteger(value) || value < 0) return null;
+  // Safe integers only: a count near 1e308 is corrupt data, and
+  // accepting it let a movement report applied while the moved
+  // count overflowed to Infinity and silently stayed unchanged.
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return null;
+  if (value < 0) return null;
   return value;
 }
 
@@ -187,7 +190,10 @@ export function normalizeStockRowList(rows) {
 }
 
 export function findStockRow(rows, item, location) {
-  const key = stockRowKey(item, location);
+  const cleanItem = normalizeStockItemType(item);
+  const cleanLocation = normalizeStockLocation(location);
+  if (!cleanItem || !cleanLocation) return null;
+  const key = stockRowKey(cleanItem, cleanLocation);
   return normalizeStockRowList(rows).find((r) => stockRowKey(r.item, r.location) === key) || null;
 }
 
@@ -203,7 +209,10 @@ export function upsertStockRow(rows, row) {
 }
 
 export function removeStockRow(rows, item, location) {
-  const key = stockRowKey(item, location);
+  const cleanItem = normalizeStockItemType(item);
+  const cleanLocation = normalizeStockLocation(location);
+  if (!cleanItem || !cleanLocation) return normalizeStockRowList(rows);
+  const key = stockRowKey(cleanItem, cleanLocation);
   return normalizeStockRowList(rows).filter((r) => stockRowKey(r.item, r.location) !== key);
 }
 
@@ -247,6 +256,9 @@ export function normalizeStockMovement(movement) {
     ? null
     : validStockDate(movement.date);
   if (date === null && movement.date !== undefined && movement.date !== null && movement.date !== '') return null;
+  // An issue movement must name where the item went, in history too:
+  // an unnamed issue row is not a movement this register keeps.
+  if (movement.kind === 'issue' && !cleanText(movement.target)) return null;
   return {
     id: cleanText(movement.id) || null,
     date,
@@ -285,6 +297,9 @@ function sortMovements(movements) {
 // Shared movement applier: validates the shape once, then lets the
 // caller move the counts. Any refusal leaves both lists unchanged.
 function applyStockMovement(rows, movements, input, move) {
+  if (!input || typeof input !== 'object') {
+    return { rows: normalizeStockRowList(rows), movements: normalizeStockMovementList(movements), applied: false };
+  }
   const cleanItem = normalizeStockItemType(input.item);
   const cleanLocation = normalizeStockLocation(input.location);
   const qty = validPositiveCount(input.qty);
@@ -296,6 +311,13 @@ function applyStockMovement(rows, movements, input, move) {
     : validStockDate(input.date);
   if (date === null && input.date !== undefined && input.date !== null && input.date !== '') {
     return { rows: normalizeStockRowList(rows), movements: normalizeStockMovementList(movements), applied: false };
+  }
+  // Replay guard: a movement id already in history must never move
+  // counts a second time (double tap / re-save double-use).
+  const cleanMovementsEarly = normalizeStockMovementList(movements);
+  const wantedId = cleanText(input.id);
+  if (wantedId && cleanMovementsEarly.some((m) => m.id === wantedId)) {
+    return { rows: normalizeStockRowList(rows), movements: cleanMovementsEarly, applied: false };
   }
   const cleanRows = normalizeStockRowList(rows);
   const existing = cleanRows.find(
@@ -313,9 +335,11 @@ function applyStockMovement(rows, movements, input, move) {
   if (!moved) {
     return { rows: cleanRows, movements: normalizeStockMovementList(movements), applied: false };
   }
-  const cleanMovements = normalizeStockMovementList(movements);
+  const cleanMovements = cleanMovementsEarly;
+  let movementId = wantedId || `stock-${Date.now()}-${cleanMovements.length + 1}`;
+  while (cleanMovements.some((m) => m.id === movementId)) movementId = `${movementId}-x`;
   cleanMovements.push({
-    id: cleanText(input.id) || `stock-${Date.now()}-${cleanMovements.length + 1}`,
+    id: movementId,
     date,
     kind: input.kind,
     item: cleanItem,
@@ -339,7 +363,7 @@ export function receiveStock(rows, movements, input) {
 // rises, and the movement names where it went. An unnamed issue,
 // or an issue larger than what is on hand, is refused outright.
 export function issueStock(rows, movements, input) {
-  if (!cleanText(input.target)) {
+  if (!input || typeof input !== 'object' || !cleanText(input.target)) {
     return { rows: normalizeStockRowList(rows), movements: normalizeStockMovementList(movements), applied: false };
   }
   return applyStockMovement(rows, movements, { ...input, kind: 'issue' }, (row, qty) => {

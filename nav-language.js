@@ -15192,7 +15192,23 @@ export const VISIBLE_TEXT_UR = {
   'good': 'اچھا',
   'watch': 'نگرانی',
   'poor': 'خراب',
-  'Router': 'راؤٹر'
+  'Router': 'راؤٹر',
+  // CSS Phase 4 G22q19 (content-words slice 232): the wider
+  // census continues with drop cable condition and fault root-cause code
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Adapter': 'اڈاپٹر',
+  'Drop cable condition record': 'ڈراپ کیبل حالت ریکارڈ',
+  'Record a drop cable observation': 'ڈراپ کیبل مشاہدہ درج کریں',
+  'Route note': 'راستہ نوٹ',
+  'Record observation': 'مشاہدہ درج کریں',
+  'Customer history': 'گاہک تاریخچہ',
+  'Poor-condition watch list': 'خراب حالت نگرانی فہرست',
+  'Fault root-cause code catalogue': 'خرابی بنیادی وجہ کوڈ فہرست',
+  'Record a root-cause code': 'بنیادی وجہ کوڈ درج کریں',
+  'Meaning': 'مطلب'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

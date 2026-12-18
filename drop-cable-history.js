@@ -32,13 +32,22 @@
 //   - Inputs are never mutated, and the module never reads
 //     storage, the clock, the network, or the page.
 
+
+const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export const DROP_CABLE_HISTORY_STORE = 'shahdara_drop_cable_histories_v1';
 export const DROP_CABLE_HISTORY_FILENAME = 'drop-cable-histories.csv';
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
 }
 
 function isLeapYear(year) {
@@ -47,7 +56,7 @@ function isLeapYear(year) {
 
 export function validDropCableHistoryDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -63,7 +72,9 @@ function cleanLength(value) {
     return value;
   }
   if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
+    const plain = asciiDigits(value.trim()).replace(/\u066b/g, '.').replace(/\u066c/g, '');
+    if (!/^\d+(\.\d+)?$/.test(plain)) return null;
+    const parsed = Number(plain);
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
   return null;
@@ -74,19 +85,21 @@ function cleanFollowUps(value) {
   const out = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
+    const date = asciiDigits(text(item.date));
     const note = text(item.note);
     if (!validDropCableHistoryDate(date) || !note) continue;
+    if (out.some((u) => u.date === date && u.note === note)) continue;
     out.push({ date, note });
   }
-  return out;
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
+  if (entry.archived === true || entry.deleted === true) return null;
   const id = text(entry.id);
   const customer = text(entry.customer);
-  const date = text(entry.date);
+  const date = asciiDigits(text(entry.date));
   const reason = text(entry.reason);
   const replacedBy = text(entry.replacedBy);
   if (!id || !customer || !reason || !replacedBy) return null;
@@ -141,10 +154,12 @@ export function addDropCableHistoryFollowUp(list, id, followUp) {
   const base = normalizeDropCableHistoryList(list);
   const target = text(id);
   if (!followUp || typeof followUp !== 'object') return list;
-  const date = text(followUp.date);
+  const date = asciiDigits(text(followUp.date));
   const note = text(followUp.note);
   if (!validDropCableHistoryDate(date) || !note) return list;
-  if (!base.some((item) => item.id === target)) return list;
+  const found = base.find((item) => item.id === target);
+  if (!found) return list;
+  if (found.followUps.some((u) => u.date === date && u.note === note)) return base;
   return base.map((item) =>
     item.id === target
       ? { ...item, followUps: [...item.followUps, { date, note }] }
@@ -251,7 +266,9 @@ export function dropCableHistoryHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let textValue = String(value).replace(BIDI_RE, '');
+  if (/^[=+\-@\t]/.test(textValue)) textValue = `'${textValue}`;
+  return `"${textValue.replace(/"/g, '""')}"`;
 }
 
 export function dropCableHistoryCsv(list) {

@@ -60,9 +60,14 @@ export const CUSTOMER_STATUS_FILTERS = Object.freeze([
 
 /** Unknown, blank, or missing values fall back to the full list. */
 export function normalizeCustomerStatusFilter(value) {
-  const id = String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
-  return CUSTOMER_STATUS_FILTERS.includes(id) ? id : 'all';
+  const id = String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase()
+    .replace(/[\s_]+/g, '-');
+  const alias = { 'paidup': 'paid-up', 'over-due': 'overdue' }[id] ?? id;
+  return CUSTOMER_STATUS_FILTERS.includes(alias) ? alias : 'all';
 }
+
+const asciiDigits = (value) => String(value ?? '')
+  .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 
 /** The label the sheet shows for one state. */
 export function customerStatusFilterLabel(filter) {
@@ -86,10 +91,13 @@ export function customerStatusDuesCents(customer, allocations) {
   if (!customer || typeof customer !== 'object') return 0;
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
   let total = 0;
+  const seenMonths = new Set();
   for (const bill of bills) {
+    if (!bill || seenMonths.has(bill.month)) continue;
+    seenMonths.add(bill.month);
     const summary = allocations?.forMonth?.(customer.id, bill.month);
     const balance = summary?.balanceDueCents;
-    if (typeof balance === 'number' && balance > 0) total += balance;
+    if (Number.isFinite(balance) && balance > 0) total += balance;
   }
   return total;
 }
@@ -105,7 +113,7 @@ export function customerHasOverdueBill(customer, allocations, referenceDate) {
   for (const bill of bills) {
     const summary = allocations?.forMonth?.(customer.id, bill.month);
     const balance = summary?.balanceDueCents;
-    if (typeof balance !== 'number' || balance <= 0) continue;
+    if (!Number.isFinite(balance) || balance <= 0) continue;
     if (calculateDaysOverdue(parseBillDueDate(bill), referenceDate) > 0) return true;
   }
   return false;
@@ -119,8 +127,14 @@ export function customerHasOverdueBill(customer, allocations, referenceDate) {
  */
 export function customerIsSuspended(customer, suspendedCustomerIds) {
   if (!customer || typeof customer !== 'object') return false;
-  if (Array.isArray(suspendedCustomerIds)) return suspendedCustomerIds.includes(customer.id);
-  if (suspendedCustomerIds instanceof Set) return suspendedCustomerIds.has(customer.id);
+  if (customer.id === null || customer.id === undefined || customer.id === '') return false;
+  const wanted = String(customer.id);
+  if (Array.isArray(suspendedCustomerIds)) {
+    return suspendedCustomerIds.some((id) => id !== null && id !== undefined && String(id) === wanted);
+  }
+  if (suspendedCustomerIds instanceof Set) {
+    return [...suspendedCustomerIds].some((id) => id !== null && id !== undefined && String(id) === wanted);
+  }
   return false;
 }
 
@@ -133,9 +147,18 @@ export function customerIsNew(customer, currentMonth) {
   if (!customer || typeof customer !== 'object') return false;
   const month = String(currentMonth ?? '').trim();
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return false;
-  const addedOn = String(customer.addedOn ?? '').trim();
-  if (addedOn.length < 7) return false;
-  return addedOn.slice(0, 7) === month;
+  const addedOn = asciiDigits(customer.addedOn).trim();
+  const match = /^(\d{4})-(\d{2})(?:-(\d{1,2}))?(?:[T ].*)?$/.exec(addedOn);
+  if (!match) return false;
+  if (match[3] !== undefined) {
+    const year = Number(match[1]);
+    const monthNumber = Number(match[2]);
+    const day = Number(match[3]);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][monthNumber - 1];
+    if (monthNumber < 1 || monthNumber > 12 || day < 1 || day > daysInMonth) return false;
+  }
+  return `${match[1]}-${match[2]}` === month;
 }
 
 /**
@@ -164,6 +187,6 @@ export function customerStatusFilterMatches(customer, filter, context = {}) {
 export function filterCustomersByStatus(customers, filter, context = {}) {
   const list = Array.isArray(customers) ? customers : [];
   const wanted = normalizeCustomerStatusFilter(filter);
-  if (wanted === 'all') return list.slice();
+  if (wanted === 'all') return list.filter((c) => c && typeof c === 'object');
   return list.filter((customer) => customerStatusFilterMatches(customer, wanted, context));
 }

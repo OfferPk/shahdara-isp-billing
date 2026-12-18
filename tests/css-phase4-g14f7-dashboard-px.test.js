@@ -24,7 +24,7 @@ test('G14f7: twenty-four exact sites ride their tokens', () => {
   assert.equal(count(/translateX\(var\(--space-0-5\)\)/g), 2);
   assert.equal(count(/text-underline-offset: var\(--space-0-5\)/g), 1);
   assert.equal(count(/contain-intrinsic-size: auto var\(--space-6\)/g), 0); // slot4 intrinsic rows: last two 24px reserves now 38px calc sums
-  assert.equal(count(/outline-offset: var\(--space-0-25\)/g), 2); // G14g1: second offset rides too
+  assert.equal(count(/outline-offset: var\(--space-0-25\)/g), 3); // slot4 selected-state offset // G14g1: second offset rides too
   // The ridden literals are gone; G14g1 rides the last 1px offset too.
   assert.equal(count(/min-height: 44px/g), 0);
   assert.equal(count(/outline-offset: 2px/g), 0);

@@ -80,6 +80,9 @@ export function quickCollectReversalUndoSecondsLeft(savedAtMs, nowMs) {
 
 /** The button label for the seconds left: plain words, never a guess. */
 export function quickCollectReversalUndoButtonText(secondsLeft) {
+  if (typeof secondsLeft === 'boolean' || secondsLeft === null || secondsLeft === undefined || secondsLeft === '') {
+    return '↩ Undo by reversal — original stays visible';
+  }
   const left = Number(secondsLeft);
   if (Number.isFinite(left) && left >= 1 && left <= 60) return `↩ Undo by reversal — original stays visible (${Math.floor(left)}s)`;
   return '↩ Undo by reversal — original stays visible';

@@ -120,8 +120,8 @@ export function isEndOfDayCashMethod(method) {
 }
 
 function methodLabel(method) {
-  if (method === null || method === undefined) return END_OF_DAY_SUMMARY_UNRECORDED_METHOD;
-  const label = String(method).trim();
+  if (typeof method !== 'string') return END_OF_DAY_SUMMARY_UNRECORDED_METHOD;
+  const label = method.trim().replace(/\s+/g, ' ');
   return label === '' ? END_OF_DAY_SUMMARY_UNRECORDED_METHOD : label;
 }
 
@@ -150,14 +150,17 @@ export function quickCollectEndOfDaySummary(rows, todayKey) {
     if (!isStrictEndOfDaySummaryDate(row.date) || row.date !== date) continue;
     if (row.voided === true) continue;
     count += 1;
-    const amount = Number(row.amount);
+    const amount = typeof row.amount === 'number' ? row.amount
+      : typeof row.amount === 'string' && /^-?\d+(\.\d{1,2})?$/.test(row.amount.trim()) ? Number(row.amount.trim())
+      : NaN;
     const usable = Number.isFinite(amount);
     if (usable) total += amount;
     const label = methodLabel(row.method);
-    const part = byMethod.get(label) || { method: label, count: 0, total: 0 };
+    const key = label.toLowerCase();
+    const part = byMethod.get(key) || { method: label, count: 0, total: 0 };
     part.count += 1;
     if (usable) part.total += amount;
-    byMethod.set(label, part);
+    byMethod.set(key, part);
     if (isEndOfDayCashMethod(row.method)) {
       cashCount += 1;
       if (usable) cashTotal += amount;
@@ -179,7 +182,7 @@ export function quickCollectEndOfDaySummary(rows, todayKey) {
 export function quickCollectEndOfDaySummaryText(summary) {
   const count = Number(summary?.count);
   const total = Number(summary?.total);
-  if (!Number.isFinite(count) || count <= 0) return 'End of day — today: no payments yet';
+  if (!Number.isInteger(count) || count <= 0) return 'End of day — today: no payments yet';
   const word = count === 1 ? 'payment' : 'payments';
   return `End of day — today: ${count} ${word} · ${formatEndOfDaySummaryAmount(Number.isFinite(total) ? total : 0)}`;
 }
@@ -206,7 +209,7 @@ export function quickCollectEndOfDaySummaryHtml(summary) {
   if (!Number.isFinite(count) || count <= 0 || !Array.isArray(s.methods) || s.methods.length === 0) {
     return `<div class="eds-summary-panel" role="region" aria-label="End-of-day summary">${line}${close}</div>`;
   }
-  const rows = s.methods.map((part) => {
+  const rows = s.methods.filter((part) => part && typeof part === 'object').map((part) => {
     const partCount = Number(part.count);
     const word = partCount === 1 ? 'payment' : 'payments';
     return `<li><span class="eds-method-name">${escapeHtml(part.method)}</span> — ${Number.isFinite(partCount) ? partCount : 0} ${word} · ${escapeHtml(formatEndOfDaySummaryAmount(Number(part.total)))}</li>`;

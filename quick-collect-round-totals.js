@@ -83,7 +83,11 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
     const recordedMs = roundStampMs(row.recordedAt);
     if (recordedMs === null || recordedMs < startedAtMs) continue;
     count += 1;
-    const amount = Number(row.amount);
+    // A boolean/hex/exponent amount is not a recorded figure: the
+    // row still counts, but it never moves the total (true !== PKR 1).
+    const amount = typeof row.amount === 'number' ? row.amount
+      : typeof row.amount === 'string' && /^-?\d+(\.\d{1,2})?$/.test(row.amount.trim()) ? Number(row.amount.trim())
+      : NaN;
     if (Number.isFinite(amount)) total += amount;
   }
   return { count, total, startedAtMs };
@@ -100,6 +104,6 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
 export function quickCollectRoundTotalsText(totals) {
   const count = Number(totals?.count);
   const total = Number(totals?.total);
-  if (!Number.isFinite(count) || count <= 0) return 'Round: 0';
+  if (!Number.isInteger(count) || count <= 0) return 'Round: 0';
   return `Round: ${count} · ${formatRoundTotalsAmount(Number.isFinite(total) ? total : 0)}`;
 }

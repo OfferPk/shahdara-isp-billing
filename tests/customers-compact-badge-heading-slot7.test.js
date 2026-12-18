@@ -70,7 +70,7 @@ test('customers batch: compact rows tighten meta, pills, outstanding and actions
   for (const rule of [
     '.cust-compact :is(.customer-card-meta-line, .customer-card-row) { margin-top: var(--space-1); }',
     '.cust-compact .customer-card-meta-line { row-gap: var(--space-1); }',
-    '.cust-compact :is(.customer-card-meta-chip, .customer-card-health-pill, .customer-card-tenure-pill) { padding: var(--space-0-5) var(--space-1-5); }',
+    '.cust-compact .customer-card-meta-chip, .cust-compact .customer-card-health-pill, .cust-compact .customer-card-tenure-pill { padding: var(--space-0-5) var(--space-1-5); }',
     '.cust-compact .customer-card-rows { padding: var(--space-1) var(--space-2-5) var(--space-2); }',
     '.cust-compact .customer-card-pill-row { margin-top: 0; }',
     '.cust-compact .customer-card-row { padding: var(--space-1) var(--space-2-5); }',

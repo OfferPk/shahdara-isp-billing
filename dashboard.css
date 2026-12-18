@@ -7501,5 +7501,35 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .chart-card-ltv .chart-header-actions-row,
 .chart-card-projection .chart-header-actions-row {
   flex-wrap: wrap;
+}/* Slot4 hisaab-metric value fit tail: the nine metric tiles
+   (Hisaab month, Hisaab lifetime, Total Installation) render
+   bare figures from JS (setBareMoney strips the PKR prefix),
+   and the design rule above sizes them at var(--text-sm) so a
+   six-figure sum fits the ~80px phone card on one line. That
+   rule is (0,2,0) in this sheet, but components.css loads
+   after dashboard.css in the same layer and its generic
+   .ds-stat .home-kpi-val rule is also (0,2,0), so the phone
+   value actually computes to 17px. Measured in Chrome on the
+   real dashboard markup with pattern-fake lifetime figures,
+   both themes: 4,140,000 needs 86px in a 79px content box at
+   360px (digits touch the card edge) and in a 65px box at
+   320px, where the last digit slides under the next tile and
+   is unreadable; the Total Installation written count wraps
+   to two lines. The scoped (0,3,0) phone rule restores the
+   designed 14px, tightens tile inline padding at 380px and
+   below so the figure fits at 320px too, and lets a future
+   eight-figure sum wrap with every digit visible instead of
+   spilling. Wider screens keep the generic size, which fits
+   there. Token-only, no flag. */
+@media (max-width: 620px) {
+  .hisaab-metric-grid .hisaab-metric .home-kpi-val {
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 380px) {
+  .hisaab-metric-grid .hisaab-metric {
+    padding-inline: var(--space-1);
+  }
 }
 }

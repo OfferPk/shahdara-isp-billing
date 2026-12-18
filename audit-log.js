@@ -216,9 +216,6 @@ export function normalizeAuditEntry(raw) {
 function foldKey(value) {
   return cleanText(value).toLowerCase().replace(/\s+/g, ' ');
 }
-function idKey(row) {
-  return row.id ? foldKey(row.id).replace(/\s/g, '') : '';
-}
 function contentKey(row) {
   const instant = Date.parse(row.timestamp);
   return JSON.stringify([Number.isNaN(instant) ? row.timestamp : instant, row.action,
@@ -238,22 +235,21 @@ function naturalCompare(a, b) {
   return 0;
 }
 
-// A stored log is deduplicated (same id, or same exact content under
-// a different id, counted once — first wins, history is never
-// rewritten) and read back in chronological order, same-instant
-// rows in natural id order.
+// A stored log is deduplicated by exact content (a retried write
+// counted once — first wins). Id alone never dedupes: the field-visit
+// writer's id is audit-<millis>-<customer>, so a same-millisecond
+// re-mark legitimately shares an id with different detail, and both
+// marks must survive. Rows read back in chronological order,
+// same-instant rows in natural id order.
 export function normalizeAuditLog(list) {
   if (!Array.isArray(list)) return [];
-  const seenIds = new Set();
   const seenContent = new Set();
   const rows = [];
   for (const raw of list) {
     const row = normalizeAuditEntry(raw);
     if (!row) continue;
-    const ik = idKey(row);
     const ck = contentKey(row);
-    if ((ik && seenIds.has(ik)) || seenContent.has(ck)) continue;
-    if (ik) seenIds.add(ik);
+    if (seenContent.has(ck)) continue;
     seenContent.add(ck);
     rows.push(row);
   }
@@ -272,9 +268,9 @@ export function normalizeAuditLog(list) {
 // Append one entry. A rejected entry leaves the list unchanged (the
 // same array is returned); a valid entry returns the normalised,
 // deduplicated log with the entry in chronological place, so raw or
-// duplicate stored rows are never carried forward. A duplicate id or
-// exact duplicate content adds nothing: append-only means the first
-// record of an action stands.
+// duplicate stored rows are never carried forward. An exact
+// duplicate adds nothing; a same-id entry with different content is
+// a separate action and is kept.
 export function appendAuditEntry(list, entry) {
   const base = Array.isArray(list) ? list : [];
   const normalised = normalizeAuditEntry(entry);

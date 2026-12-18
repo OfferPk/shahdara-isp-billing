@@ -56,11 +56,17 @@ test('4 timestamp offset and lowercase t/z accepted, bad offset refused', () => 
   assert.equal(validAuditTimestamp('2026-11-03 10:15'), false);
 });
 
-test('5 duplicate id case/spacing/ZWSP deduped, first wins', () => {
-  const list = normalizeAuditLog([e(), e({ id: ' AUDIT-\u200b1 ', detail: 'Other.' })]);
-  assert.equal(list.length, 1); assert.equal(list[0].detail, 'Fake detail.');
-  assert.equal(appendAuditEntry([e()], e({ id: 'audit-1' })).length, 1);
-  assert.equal(auditSummary([e(), e({ id: 'Audit-1' })]).total, 1);
+test('5 exact retry same id counted once, same-id re-mark kept', () => {
+  const list = normalizeAuditLog([e(), e({ id: ' AUDIT-\u200b1 ' })]);
+  assert.equal(list.length, 1);
+  assert.equal(appendAuditEntry([e()], e()).length, 1);
+  assert.equal(auditSummary([e(), e()]).total, 1);
+  // Field-visit writer id is audit-<millis>-<customer>: a same-ms
+  // re-mark shares the id but is a second action, never erased.
+  const remark = e({ action: 'field_visit', detail: 'Refused.' });
+  const first = e({ action: 'field_visit', detail: 'Not home.' });
+  assert.equal(normalizeAuditLog([first, remark]).length, 2);
+  assert.equal(appendAuditEntry([first], remark).length, 2);
 });
 
 test('6 exact duplicate content different id counted once', () => {
@@ -185,11 +191,9 @@ test('19 internal spacing/tabs/ZWSP in id and text collapsed', () => {
   assert.equal(row.detail, 'Fake detail.'); assert.equal(row.by, 'Fake Worker');
 });
 
-test('20 same id different content cannot rewrite history', () => {
-  const next = appendAuditEntry([e()], e({ action: 'customer_unarchived', detail: 'Rewritten.' }));
-  assert.equal(next.length, 1);
-  assert.equal(next[0].action, 'customer_archived');
-  assert.equal(next[0].detail, 'Fake detail.');
-  const log = normalizeAuditLog([e(), e({ action: 'payment_recorded', detail: 'Rewritten.' })]);
-  assert.equal(log.length, 1); assert.equal(log[0].action, 'customer_archived');
+test('20 append out-of-order entry lands chronological, not last', () => {
+  const later = e({ id: 'audit-9', timestamp: '2026-11-05T09:00:00Z', detail: 'Later.' });
+  const earlier = e({ id: 'audit-8', timestamp: '2026-11-01T09:00:00Z', detail: 'Earlier.' });
+  assert.deepEqual(appendAuditEntry([later], earlier).map((r) => r.id), ['audit-8', 'audit-9']);
+  assert.deepEqual(filterAuditEntries([later, earlier], {}).map((r) => r.detail), ['Earlier.', 'Later.']);
 });

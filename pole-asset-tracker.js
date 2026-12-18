@@ -73,8 +73,44 @@ export const POLE_TYPES = Object.freeze(['wapda', 'isp_iron', 'wall_bracket']);
 
 const ID_RE = /^POLE-(\d+)$/;
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+}
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return foldDigits(raw).replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(value) {
+  return /^(unknown|n\/?a|none|null|-|--|\?+)$/i.test(value);
+}
+function foldKey(value) { return cleanText(value).toLowerCase(); }
+function canonPoleId(value) {
+  const m = /^pole-(\d+)$/i.exec(cleanText(value));
+  if (!m) return '';
+  const n = Number(m[1]);
+  if (!Number.isSafeInteger(n) || n < 1 || n > 999999) return '';
+  return `POLE-${n}`;
+}
+function canonType(value) {
+  const v = cleanText(value).toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '');
+  if (v === 'isp_iron' || v === 'iron' || v === 'isp') return 'isp_iron';
+  if (v === 'wall_bracket' || v === 'wall' || v === 'bracket') return 'wall_bracket';
+  return 'wapda';
+}
+function canonCreatedAt(value) {
+  const t = cleanText(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (!m || Number(m[1]) < 1) return '';
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const leap = (Number(m[1]) % 4 === 0 && Number(m[1]) % 100 !== 0) || Number(m[1]) % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (month < 1 || month > 12 || day < 1 || day > days[month - 1]) return '';
+  return t.slice(0, 10);
 }
 
 function escapeHtml(str) {
@@ -93,8 +129,8 @@ function cleanIdList(value) {
   const out = [];
   for (const entry of value) {
     const id = cleanText(typeof entry === 'string' || typeof entry === 'number' ? String(entry) : '');
-    if (id && !seen.has(id)) {
-      seen.add(id);
+    if (id && !isPlaceholder(id) && !seen.has(foldKey(id))) {
+      seen.add(foldKey(id));
       out.push(id);
     }
   }
@@ -118,25 +154,35 @@ export function poleZoneStored(rawZone) {
 export function sanitizePolesRegistry(value) {
   if (!Array.isArray(value)) return [];
   const seenIds = new Set();
+  const seenDrops = new Set();
+  const seenBoxes = new Set();
   const out = [];
   for (const raw of value) {
-    if (!raw || typeof raw !== 'object') continue;
-    const poleId = cleanText(raw.poleId);
+    if (!raw || typeof raw !== 'object' || raw.deleted === true || raw.archived === true) continue;
+    const poleId = canonPoleId(raw.poleId);
     const label = cleanText(raw.label);
-    if (!ID_RE.test(poleId) || !label || seenIds.has(poleId)) continue;
+    if (!poleId || !label || isPlaceholder(label) || seenIds.has(poleId)) continue;
     seenIds.add(poleId);
     const inventoryItemId = cleanText(raw.inventoryItemId);
     out.push({
       poleId,
       label,
       zone: poleZoneStored(raw.zone),
-      type: POLE_TYPES.includes(raw.type) ? raw.type : 'wapda',
+      type: canonType(raw.type),
       landmark: cleanText(raw.landmark),
       notes: cleanText(raw.notes),
       inventoryItemId: inventoryItemById(inventoryItemId) ? inventoryItemId : '',
-      dropCustomerIds: cleanIdList(raw.dropCustomerIds),
-      splitterBoxIds: cleanIdList(raw.splitterBoxIds),
-      createdAt: cleanText(raw.createdAt)
+      dropCustomerIds: cleanIdList(raw.dropCustomerIds).filter(id => {
+        if (seenDrops.has(foldKey(id))) return false;
+        seenDrops.add(foldKey(id));
+        return true;
+      }),
+      splitterBoxIds: cleanIdList(raw.splitterBoxIds).filter(id => {
+        if (seenBoxes.has(foldKey(id))) return false;
+        seenBoxes.add(foldKey(id));
+        return true;
+      }),
+      createdAt: canonCreatedAt(raw.createdAt)
     });
   }
   return out;
@@ -182,35 +228,35 @@ export function nextPoleId(poles) {
  */
 export function addPole(poles, input = {}, todayStr = '') {
   const label = cleanText(input.label);
-  if (!label) throw new Error('Pole label is required');
+  if (!label || isPlaceholder(label)) throw new Error('Pole label is required');
   const current = sanitizePolesRegistry(poles);
   const inventoryItemId = cleanText(input.inventoryItemId);
   const record = {
     poleId: nextPoleId(current),
     label,
     zone: poleZoneStored(input.zone),
-    type: POLE_TYPES.includes(input.type) ? input.type : 'wapda',
+    type: canonType(input.type),
     landmark: cleanText(input.landmark),
     notes: cleanText(input.notes),
     inventoryItemId: inventoryItemById(inventoryItemId) ? inventoryItemId : '',
     dropCustomerIds: [],
     splitterBoxIds: [],
-    createdAt: cleanText(todayStr)
+    createdAt: canonCreatedAt(todayStr)
   };
   return [...current, record];
 }
 
 /** Remove a pole record (its attachments are released, nothing else is touched). */
 export function removePole(poles, poleId) {
-  return sanitizePolesRegistry(poles).filter((pole) => pole.poleId !== poleId);
+  return sanitizePolesRegistry(poles).filter((pole) => pole.poleId !== canonPoleId(poleId));
 }
 
 function moveAttachment(poles, poleId, listKey, refId) {
-  const target = cleanText(poleId);
+  const target = canonPoleId(poleId);
   const ref = cleanText(typeof refId === 'string' || typeof refId === 'number' ? String(refId) : '');
   if (!ref) return sanitizePolesRegistry(poles);
   return sanitizePolesRegistry(poles).map((pole) => {
-    const without = pole[listKey].filter((id) => id !== ref);
+    const without = pole[listKey].filter((id) => foldKey(id) !== foldKey(ref));
     return pole.poleId === target
       ? { ...pole, [listKey]: [...without, ref] }
       : { ...pole, [listKey]: without };
@@ -219,8 +265,8 @@ function moveAttachment(poles, poleId, listKey, refId) {
 
 function dropAttachment(poles, poleId, listKey, refId) {
   const ref = cleanText(typeof refId === 'string' || typeof refId === 'number' ? String(refId) : '');
-  return sanitizePolesRegistry(poles).map((pole) => (pole.poleId === poleId
-    ? { ...pole, [listKey]: pole[listKey].filter((id) => id !== ref) }
+  return sanitizePolesRegistry(poles).map((pole) => (pole.poleId === canonPoleId(poleId)
+    ? { ...pole, [listKey]: pole[listKey].filter((id) => foldKey(id) !== foldKey(ref)) }
     : pole));
 }
 
@@ -257,21 +303,26 @@ export function poleInventoryItem(pole) {
  */
 export function resolvePoleAttachments(pole, customers) {
   const list = Array.isArray(customers) ? customers : [];
-  const byId = new Map(list.map((c) => [String(c && c.id), c]));
-  const boxesById = new Map(buildSplitterBoxes(list).map((box) => [box.boxId, box]));
+  const byId = new Map();
+  for (const c of list) {
+    if (!c || typeof c !== 'object' || c.id === undefined || c.id === null) continue;
+    const key = foldKey(c.id);
+    if (!byId.has(key)) byId.set(key, c);
+  }
+  const boxesById = new Map(buildSplitterBoxes(list).map((box) => [foldKey(box.boxId), box]));
   const drops = (pole?.dropCustomerIds ?? []).map((customerId) => {
-    const customer = byId.get(String(customerId));
-    if (!customer) return { customerId: String(customerId), name: '', customerNumber: null, status: 'missing', poleText: '' };
+    const customer = byId.get(foldKey(customerId));
+    if (!customer || customer.deleted === true) return { customerId: String(customerId), name: '', customerNumber: null, status: 'missing', poleText: '' };
     return {
       customerId: String(customerId),
       name: cleanText(customer.name),
       customerNumber: customer.customerNumber ?? null,
-      status: customer.archived ? 'archived' : 'active',
+      status: customer.archived === true || customer.archived === 'true' ? 'archived' : 'active',
       poleText: normalizePoleFields(customer).poleNumber
     };
   });
   const boxes = (pole?.splitterBoxIds ?? []).map((boxId) => {
-    const box = boxesById.get(boxId);
+    const box = boxesById.get(foldKey(boxId));
     if (!box) return { boxId, status: 'missing', portCount: null, occupiedCount: null };
     return { boxId, status: 'present', portCount: box.portCount, occupiedCount: box.occupiedCount };
   });
@@ -296,13 +347,14 @@ export function buildPoleCards(poles, customers) {
 export function groupPoleCardsByZone(cards) {
   const groups = new Map();
   for (const card of Array.isArray(cards) ? cards : []) {
-    const zone = card.zone || '';
-    if (!groups.has(zone)) groups.set(zone, []);
-    groups.get(zone).push(card);
+    if (!card || typeof card !== 'object') continue;
+    const zone = cleanText(card.zone);
+    const key = foldKey(zone);
+    if (!groups.has(key)) groups.set(key, { zone, cards: [] });
+    groups.get(key).cards.push(card);
   }
-  return [...groups.entries()]
-    .sort((a, b) => (a[0] === '' ? 1 : b[0] === '' ? -1 : a[0].localeCompare(b[0])))
-    .map(([zone, groupCards]) => ({ zone, cards: groupCards }));
+  return [...groups.values()]
+    .sort((a, b) => (a.zone === '' ? 1 : b.zone === '' ? -1 : a.zone.localeCompare(b.zone)));
 }
 
 /** Dashboard headline: poles registered, live drops + boxes attached. */

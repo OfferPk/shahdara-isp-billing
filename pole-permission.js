@@ -39,8 +39,24 @@ export const POLE_PERMISSION_FILENAME = 'pole-permissions.csv';
 
 const PERMISSION_STATUSES = ['granted', 'pending', 'refused', 'not recorded'];
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+}
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return foldDigits(raw).replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(value) {
+  return /^(unknown|n\/?a|none|null|-|--|\?+)$/i.test(value);
+}
+function foldKey(value) { return text(value).toLowerCase(); }
+function canonDate(value) {
+  const t = text(value);
+  return validPolePermissionDate(t) ? t : '';
 }
 
 function isLeapYear(year) {
@@ -48,13 +64,13 @@ function isLeapYear(year) {
 }
 
 export function validPolePermissionDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (typeof value !== 'string' && typeof value !== 'number') return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -63,35 +79,40 @@ export function validPolePermissionDate(value) {
 // A permission status is one of the known words; anything else
 // means no permission has been recorded for that pole yet.
 function cleanPermission(value) {
-  const status = text(value).toLowerCase();
+  const status = text(value).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
   if (PERMISSION_STATUSES.includes(status)) return status;
   return 'not recorded';
 }
 
-function cleanUpdates(value) {
+function cleanUpdates(value, entryDate = '') {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const item of value) {
-    if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
+    if (!item || typeof item !== 'object' || item.deleted === true) continue;
+    const date = canonDate(item.date);
     const permission = cleanPermission(item.permission);
-    if (!validPolePermissionDate(date)) continue;
-    out.push({ date, permission, note: text(item.note) });
+    const note = isPlaceholder(text(item.note)) ? '' : text(item.note);
+    if (!date || (entryDate && date < entryDate)) continue;
+    const key = `${date}|${permission}|${foldKey(note)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ date, permission, note });
   }
-  return out;
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function normalizeEntry(entry) {
-  if (!entry || typeof entry !== 'object') return null;
+  if (!entry || typeof entry !== 'object' || entry.deleted === true || entry.archived === true) return null;
   const id = text(entry.id);
   const pole = text(entry.pole);
   const segment = text(entry.segment);
   const owner = text(entry.owner);
   const permission = cleanPermission(entry.permission);
-  const date = text(entry.date);
+  const date = canonDate(entry.date);
   const note = text(entry.note);
   if (!id || !pole || !segment || !owner || !date || !note) return null;
-  if (!validPolePermissionDate(date)) return null;
+  if ([id, pole, segment, owner, note].some(isPlaceholder)) return null;
   return {
     id,
     pole,
@@ -100,7 +121,7 @@ function normalizeEntry(entry) {
     permission,
     date,
     note,
-    updates: cleanUpdates(entry.updates),
+    updates: cleanUpdates(entry.updates, date),
   };
 }
 
@@ -112,10 +133,10 @@ export function normalizePolePermissionList(list) {
   for (const entry of list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
-    if (seenIds.has(clean.id)) continue;
-    const poleKey = clean.pole.toLowerCase();
+    if (seenIds.has(foldKey(clean.id))) continue;
+    const poleKey = foldKey(clean.pole);
     if (seenPoles.has(poleKey)) continue;
-    seenIds.add(clean.id);
+    seenIds.add(foldKey(clean.id));
     seenPoles.add(poleKey);
     out.push(clean);
   }
@@ -129,9 +150,9 @@ export function recordPolePermission(list, entry) {
   const clean = normalizeEntry(entry);
   if (!clean) return null;
   const base = normalizePolePermissionList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => foldKey(item.id) === foldKey(clean.id))) return base;
   if (
-    base.some((item) => item.pole.toLowerCase() === clean.pole.toLowerCase())
+    base.some((item) => foldKey(item.pole) === foldKey(clean.pole))
   ) {
     return base;
   }
@@ -140,12 +161,12 @@ export function recordPolePermission(list, entry) {
 
 export function removePolePermission(list, id) {
   const base = normalizePolePermissionList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => foldKey(item.id) !== foldKey(id));
 }
 
 export function findPolePermission(list, id) {
   const base = normalizePolePermissionList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => foldKey(item.id) === foldKey(id)) || null;
 }
 
 // A permission change is a dated update, never a silent overwrite:
@@ -153,21 +174,23 @@ export function findPolePermission(list, id) {
 // permission, date, and note move forward with it.
 export function updatePolePermission(list, id, update) {
   const base = normalizePolePermissionList(list);
+  const untouched = list;
   const target = text(id);
-  if (!update || typeof update !== 'object') return list;
-  const date = text(update.date);
+  if (!update || typeof update !== 'object') return untouched;
+  const date = canonDate(update.date);
   const permission = cleanPermission(update.permission);
-  const note = text(update.note);
-  if (!validPolePermissionDate(date)) return list;
-  if (!base.some((item) => item.id === target)) return list;
+  const note = isPlaceholder(text(update.note)) ? '' : text(update.note);
+  if (!date) return untouched;
+  const existing = base.find((item) => foldKey(item.id) === foldKey(target));
+  if (!existing || date < existing.date) return untouched;
   return base.map((item) =>
-    item.id === target
+    foldKey(item.id) === foldKey(target)
       ? {
           ...item,
           permission,
           date,
           note: note || item.note,
-          updates: [...item.updates, { date, permission, note }],
+          updates: cleanUpdates([...item.updates, { date, permission, note }], item.date),
         }
       : item,
   );
@@ -252,7 +275,9 @@ export function polePermissionHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value).replace(/[\r\n]+/g, ' ');
+  if (/^[=+\-@\t]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function polePermissionCsv(list) {

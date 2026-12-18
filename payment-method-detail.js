@@ -21,8 +21,29 @@
 export const PAYMENT_METHOD_DETAIL_REFERENCE_MAX_LENGTH = 64;
 export const PAYMENT_METHOD_DETAIL_SENDER_TITLE_MAX_LENGTH = 100;
 
+const CONTROL_RE = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
 function cleanPaymentMethodDetailText(value) {
-  return typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string'
+    ? value.replace(CONTROL_RE, '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+}
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  });
+}
+function safeLabel(labels, key, fallback) {
+  try {
+    const v = labels && typeof labels === 'object' ? labels[key] : null;
+    const t = cleanPaymentMethodDetailText(v);
+    return t !== '' ? t : fallback;
+  } catch { return fallback; }
+}
+function fillLabel(template, token, value) {
+  return template.split(token).join(value);
 }
 
 /**
@@ -31,22 +52,34 @@ function cleanPaymentMethodDetailText(value) {
  * payment without either reads as '' — never invented.
  */
 export function paymentMethodReferenceOf(payment) {
-  if (!payment || typeof payment !== 'object') return '';
-  return cleanPaymentMethodDetailText(payment.transactionId ?? payment.reference)
-    .slice(0, PAYMENT_METHOD_DETAIL_REFERENCE_MAX_LENGTH);
+  try {
+    if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return '';
+    // A string/number transaction id wins as given (even empty);
+    // only a damaged non-string value falls back to the older field.
+    const raw = payment.transactionId;
+    const chosen = (typeof raw === 'string' || typeof raw === 'number') ? raw : payment.reference;
+    return cleanPaymentMethodDetailText(chosen)
+      .slice(0, PAYMENT_METHOD_DETAIL_REFERENCE_MAX_LENGTH);
+  } catch { return ''; }
 }
 
 /** The sender title, trimmed and capped, or '' when absent. */
 export function paymentMethodSenderTitleOf(payment) {
-  if (!payment || typeof payment !== 'object') return '';
-  return cleanPaymentMethodDetailText(payment.senderTitle)
-    .slice(0, PAYMENT_METHOD_DETAIL_SENDER_TITLE_MAX_LENGTH);
+  try {
+    if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return '';
+    return cleanPaymentMethodDetailText(payment.senderTitle)
+      .slice(0, PAYMENT_METHOD_DETAIL_SENDER_TITLE_MAX_LENGTH);
+  } catch { return ''; }
 }
 
 /** The sender digits: digits only, only the last 4 survive. */
 export function paymentMethodSenderDigitsOf(payment) {
-  if (!payment || typeof payment !== 'object') return '';
-  return String(payment.senderDigits ?? '').replace(/\D/g, '').slice(-4);
+  try {
+    if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return '';
+    const raw = payment.senderDigits;
+    if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+    return foldDigits(raw).replace(/\D/g, '').slice(-4);
+  } catch { return ''; }
 }
 
 /**
@@ -68,7 +101,7 @@ export function paymentMethodSenderLabelOf(payment) {
  * Accepts a payment record or a detail-shaped object.
  */
 export function normalizePaymentMethodDetail(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const reference = paymentMethodReferenceOf(raw);
   const senderTitle = paymentMethodSenderTitleOf(raw);
   const senderDigits = paymentMethodSenderDigitsOf(raw);
@@ -106,14 +139,12 @@ const PAYMENT_METHOD_DETAIL_DEFAULT_LABELS = {
 export function paymentMethodDetailLineText(detail, labels = {}) {
   const normalized = normalizePaymentMethodDetail(detail);
   if (!normalized) return '';
-  const referenceLabel = typeof labels.reference === 'string' && labels.reference
-    ? labels.reference : PAYMENT_METHOD_DETAIL_DEFAULT_LABELS.reference;
-  const senderRowLabel = typeof labels.senderRow === 'string' && labels.senderRow
-    ? labels.senderRow : PAYMENT_METHOD_DETAIL_DEFAULT_LABELS.senderRow;
+  const referenceLabel = safeLabel(labels, 'reference', PAYMENT_METHOD_DETAIL_DEFAULT_LABELS.reference);
+  const senderRowLabel = safeLabel(labels, 'senderRow', PAYMENT_METHOD_DETAIL_DEFAULT_LABELS.senderRow);
   const parts = [];
-  if (normalized.reference) parts.push(referenceLabel.replace('{reference}', normalized.reference));
+  if (normalized.reference) parts.push(fillLabel(referenceLabel, '{reference}', normalized.reference));
   const senderLabel = paymentMethodSenderLabelOf(normalized);
-  if (senderLabel) parts.push(senderRowLabel.replace('{label}', senderLabel));
+  if (senderLabel) parts.push(fillLabel(senderRowLabel, '{label}', senderLabel));
   return parts.join(' · ');
 }
 
@@ -141,7 +172,6 @@ export function paymentMethodDetailMarkup(payment, labels = {}) {
 export function paymentMethodReferenceMarkup(payment, labels = {}) {
   const reference = paymentMethodReferenceOf(payment);
   if (!reference) return '';
-  const referenceLabel = typeof labels.reference === 'string' && labels.reference
-    ? labels.reference : PAYMENT_METHOD_DETAIL_DEFAULT_LABELS.reference;
-  return ` · ${escapePaymentMethodDetailHtml(referenceLabel.replace('{reference}', reference))}`;
+  const referenceLabel = safeLabel(labels, 'reference', PAYMENT_METHOD_DETAIL_DEFAULT_LABELS.reference);
+  return ` · ${escapePaymentMethodDetailHtml(fillLabel(referenceLabel, '{reference}', reference))}`;
 }

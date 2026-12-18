@@ -15112,7 +15112,23 @@ export const VISIBLE_TEXT_UR = {
   'Tick date': 'نشان تاریخ',
   'Tick item': 'شے پر نشان لگائیں',
   'Untick item': 'شے سے نشان ہٹائیں',
-  'Visit checklists': 'دورہ چیک لسٹیں'
+  'Visit checklists': 'دورہ چیک لسٹیں',
+  // CSS Phase 4 G22q14 (content-words slice 227): the wider
+  // census continues with incomplete checklist filter and splice repair record
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Filter by job type': 'ملازمت قسم کے لحاظ سے فلٹر کریں',
+  'Incomplete checklists — flagged, not hidden': 'نامکمل چیک لسٹیں — نشان زد، چھپی نہیں',
+  'Splice/joint repair record': 'سپلائس/جوائنٹ مرمت ریکارڈ',
+  'Record a repair': 'مرمت درج کریں',
+  'Joint location': 'جوائنٹ مقام',
+  'Repair type': 'مرمت قسم',
+  're-splice': 'دوبارہ سپلائس',
+  're-terminate': 'دوبارہ ٹرمینیٹ',
+  'closure-replaced': 'کلوزر تبدیل',
+  'other': 'دیگر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -50,20 +50,28 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function isRemoved(raw) {
+  return Boolean(raw && (raw.deleted || raw.archived || raw.isDeleted || raw.deletedAt || raw.archivedAt));
+}
 export function validSegmentFaultDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? asciiDigits(value.trim()) : null;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
 
 function compareText(a, b) {
@@ -76,14 +84,14 @@ function escapeHtml(value) {
 
 /** Normalise one entry, or null when it is half-formed. */
 export function normalizeSegmentFault(record) {
-  if (!record || typeof record !== 'object') return null;
+  if (!record || typeof record !== 'object' || isRemoved(record)) return null;
   const id = cleanText(record.id);
   const segment = cleanText(record.segment);
   const segmentId = cleanText(record.segmentId);
   const date = validSegmentFaultDate(record.date);
   const affectedCustomers = record.affectedCustomers;
   if (!id || !segment || !segmentId || !date) return null;
-  if (typeof affectedCustomers !== 'number' || !Number.isInteger(affectedCustomers) || affectedCustomers < 0) return null;
+  if (typeof affectedCustomers !== 'number' || !Number.isSafeInteger(affectedCustomers) || affectedCustomers < 0 || affectedCustomers > 1000000) return null;
   return {
     id,
     segment,
@@ -100,7 +108,7 @@ export function normalizeSegmentFaultList(list) {
   const out = [];
   for (const record of list) {
     const item = normalizeSegmentFault(record);
-    if (item && !out.some((row) => row.id === item.id)) out.push(item);
+    if (item && !out.some((row) => row.id.toLowerCase() === item.id.toLowerCase())) out.push(item);
   }
   return out;
 }
@@ -108,7 +116,7 @@ export function normalizeSegmentFaultList(list) {
 /** Find one entry by id, or null. */
 export function findSegmentFault(list, id) {
   const base = normalizeSegmentFaultList(list);
-  return base.find((item) => item.id === cleanText(id)) ?? null;
+  return base.find((item) => item.id.toLowerCase() === cleanText(id).toLowerCase()) ?? null;
 }
 
 /**
@@ -120,7 +128,7 @@ export function upsertSegmentFault(list, record) {
   const base = normalizeSegmentFaultList(list);
   const item = normalizeSegmentFault(record);
   if (!item) return base;
-  const at = base.findIndex((row) => row.id === item.id);
+  const at = base.findIndex((row) => row.id.toLowerCase() === item.id.toLowerCase());
   if (at === -1) return [...base, item];
   const existing = base[at];
   const same = existing.segment === item.segment
@@ -136,7 +144,7 @@ export function upsertSegmentFault(list, record) {
 export function removeSegmentFault(list, id) {
   const base = normalizeSegmentFaultList(list);
   const key = cleanText(id);
-  return base.filter((item) => item.id !== key);
+  return base.filter((item) => item.id.toLowerCase() !== key.toLowerCase());
 }
 
 function matchesSegment(item, segmentId) {
@@ -191,8 +199,9 @@ export function segmentFaultHtml(list, segmentId) {
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of entries. */

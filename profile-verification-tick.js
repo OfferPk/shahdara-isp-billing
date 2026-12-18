@@ -28,11 +28,58 @@ export const PROFILE_VERIFICATION_TICK_FIELDS = ['name', 'number', 'mohalla', 'p
 const PROFILE_VERIFICATION_TICK_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanProfileVerificationTickText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  // Bidi overrides, zero-width marks and control characters never
+  // belong in a tick label; the Urdu ZWNJ joiner is kept.
+  return value
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function foldProfileVerificationTickDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
+/** An id as stored text: a finite numeric id is the same customer as
+ * its string form; invisible marks never split one id into two. */
+function cleanProfileVerificationTickId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldProfileVerificationTickDigits(value.normalize('NFKC'))
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .trim();
 }
 
 function cleanProfileVerificationTickKey(value) {
-  return cleanProfileVerificationTickText(value).toLowerCase();
+  return cleanProfileVerificationTickId(value).toLowerCase();
+}
+
+/** A stored date with hand-typed Urdu/fullwidth digits folds to the
+ * plain ISO day; anything else strict-invalid reads as no date. */
+function cleanProfileVerificationTickDate(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldProfileVerificationTickDigits(value.normalize('NFKC'))
+    .replace(/[\u200B\uFEFF]/g, '').trim();
+  return isStrictProfileVerificationTickDate(folded) ? folded : '';
+}
+
+/** The shared formatter is caller code: a throw, a blank or a
+ * non-string result falls back to the plain ISO date. */
+function formatProfileVerificationTickDate(formatDate, date) {
+  if (typeof formatDate !== 'function') return date;
+  try {
+    const shown = cleanProfileVerificationTickText(formatDate(date));
+    return shown || date;
+  } catch {
+    return date;
+  }
 }
 
 function isProfileVerificationTickLeapYear(year) {
@@ -47,7 +94,7 @@ export function isStrictProfileVerificationTickDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = PROFILE_VERIFICATION_TICK_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isProfileVerificationTickLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -60,20 +107,23 @@ function escapeProfileVerificationTickHtml(value) {
 /** Clean a fields-checked list to the known fields, in fixed order, deduped. */
 export function cleanProfileVerificationTickFields(value) {
   if (!Array.isArray(value)) return [];
-  const wanted = new Set(value.map(item => cleanProfileVerificationTickText(item)));
+  const wanted = new Set(value.map(item => cleanProfileVerificationTickKey(item)));
   return PROFILE_VERIFICATION_TICK_FIELDS.filter(field => wanted.has(field));
 }
 
 export function normalizeProfileVerificationTick(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanProfileVerificationTickText(raw.id);
-  const customerId = cleanProfileVerificationTickText(raw.customerId);
-  const verifiedBy = cleanProfileVerificationTickText(raw.verifiedBy).slice(0, PROFILE_VERIFICATION_TICK_BY_MAX_LENGTH);
-  const verifiedDate = cleanProfileVerificationTickText(raw.verifiedDate);
+  const id = cleanProfileVerificationTickId(raw.id);
+  const customerId = cleanProfileVerificationTickId(raw.customerId);
+  // Cap by whole characters so the limit never splits a surrogate
+  // pair; an invisible-only verifier cleans to blank and is refused.
+  const verifiedBy = [...cleanProfileVerificationTickText(raw.verifiedBy)]
+    .slice(0, PROFILE_VERIFICATION_TICK_BY_MAX_LENGTH).join('');
+  const verifiedDate = cleanProfileVerificationTickDate(raw.verifiedDate);
   const fieldsChecked = cleanProfileVerificationTickFields(raw.fieldsChecked);
   if (!id || !customerId) return null;
   if (!verifiedBy) return null;
-  if (!isStrictProfileVerificationTickDate(verifiedDate)) return null;
+  if (!verifiedDate) return null;
   if (fieldsChecked.length === 0) return null;
   return { id, customerId, verifiedBy, verifiedDate, fieldsChecked };
 }
@@ -109,6 +159,12 @@ export function recordProfileVerificationTick(list, tick) {
   const fresh = normalizeProfileVerificationTick(tick);
   if (!fresh) return normalized;
   const customerKey = cleanProfileVerificationTickKey(fresh.customerId);
+  const idKey = cleanProfileVerificationTickKey(fresh.id);
+  // One tick id belongs to one profile: a fresh tick reusing another
+  // customer's id would be dropped as a duplicate on the next read,
+  // so the list stays unchanged instead of silently losing a tick.
+  if (normalized.some(existing => cleanProfileVerificationTickKey(existing.id) === idKey
+    && cleanProfileVerificationTickKey(existing.customerId) !== customerKey)) return normalized;
   let replaced = false;
   const out = normalized.map(existing => {
     if (cleanProfileVerificationTickKey(existing.customerId) !== customerKey) return existing;
@@ -150,7 +206,8 @@ function profileVerificationTickFieldLabel(field, labels) {
 }
 
 export function profileVerificationTickSectionHtml(customer, list, labels = {}, formatDate) {
-  if (!customer || typeof customer !== 'object') return '';
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return '';
+  if (!labels || typeof labels !== 'object' || Array.isArray(labels)) labels = {};
   const tick = profileVerificationTickForCustomer(list, customer.id);
   // Plan 514: a null or empty heading means the caller renders the
   // one group heading itself — the tick then carries no <h4> of its
@@ -168,7 +225,7 @@ export function profileVerificationTickSectionHtml(customer, list, labels = {}, 
   const fieldNames = PROFILE_VERIFICATION_TICK_FIELDS.map(field => profileVerificationTickFieldLabel(field, labels));
   // Plan 514: the display line uses the shared date formatter; the
   // date input below keeps the raw ISO value it needs.
-  const displayDate = tick ? (typeof formatDate === 'function' ? formatDate(tick.verifiedDate) : tick.verifiedDate) : '';
+  const displayDate = tick ? formatProfileVerificationTickDate(formatDate, tick.verifiedDate) : '';
   const currentHtml = tick
     ? `<p class="pvt-current"><strong>✓ ${escapeProfileVerificationTickHtml(tick.verifiedBy)}</strong><span class="pvt-meta"> — ${escapeProfileVerificationTickHtml(displayDate)} · ${tick.fieldsChecked.map(field => escapeProfileVerificationTickHtml(profileVerificationTickFieldLabel(field, labels))).join(', ')}</span></p>`
     : `<p class="pvt-none">${escapeProfileVerificationTickHtml(noneText)}</p>`;

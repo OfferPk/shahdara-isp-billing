@@ -63,24 +63,45 @@ export const DEFAULT_TX_POWER_DBM = 5;
 
 const round1 = (value) => Math.round(value * 10) / 10;
 
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, '');
+}
+function stripControls(value) {
+  return String(value).replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : null;
+}
+
 function finiteOrNull(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
+  return plainNumber(value);
 }
 
 /** Counts (splices / couplers): non-finite or negative clamps to 0; fractions floor. */
 function cleanCount(value) {
   const n = finiteOrNull(value);
   if (n === null || n < 0) return 0;
-  return Math.floor(n);
+  return Math.min(10000, Math.floor(n));
 }
 
 /** Distances / margins (km / dB): non-finite or negative clamps to 0. */
-function cleanNonNegative(value) {
+function cleanNonNegative(value, cap = 1000) {
   const n = finiteOrNull(value);
   if (n === null || n < 0) return 0;
-  return n;
+  return Math.min(cap, n);
 }
 
 function escapeHtml(str) {
@@ -108,7 +129,7 @@ function escapeHtml(str) {
  * Results round to 1 decimal — the house dBm style of recorded readings.
  */
 export function computeOpticalBudget(inputs = {}) {
-  const ratio = typeof inputs?.ratio === 'string' ? inputs.ratio.trim() : '';
+  const ratio = typeof inputs?.ratio === 'string' ? foldDigits(inputs.ratio).replace(/[\uFF1A\s]/g, (ch) => ch === '\uFF1A' ? ':' : '').trim() : '';
   if (!Object.prototype.hasOwnProperty.call(SPLITTER_LOSS_DB, ratio)) {
     return {
       valid: false,
@@ -125,12 +146,12 @@ export function computeOpticalBudget(inputs = {}) {
     };
   }
   const txInput = finiteOrNull(inputs?.txPowerDbm);
-  const txPowerDbm = txInput === null ? DEFAULT_TX_POWER_DBM : txInput;
+  const txPowerDbm = txInput === null ? DEFAULT_TX_POWER_DBM : Math.max(-60, Math.min(30, txInput));
   const splitterLossDb = SPLITTER_LOSS_DB[ratio];
   const spliceLossDb = cleanCount(inputs?.spliceCount) * SPLICE_LOSS_DB;
   const couplerLossDb = cleanCount(inputs?.couplerCount) * CONNECTOR_LOSS_DB;
   const fiberLossDb = cleanNonNegative(inputs?.distanceKm) * FIBER_LOSS_DB_PER_KM;
-  const safetyMarginDb = cleanNonNegative(inputs?.safetyMarginDb);
+  const safetyMarginDb = cleanNonNegative(inputs?.safetyMarginDb, 100);
   const totalLossRaw = splitterLossDb + spliceLossDb + couplerLossDb + fiberLossDb + safetyMarginDb;
   return {
     valid: true,
@@ -196,8 +217,9 @@ export function listRecordedOpticalPorts(customers) {
 
 /** One recorded port by customer id (null when the id is not on any box). */
 export function recordedPortForCustomer(customers, customerId) {
-  if (!customerId) return null;
-  return listRecordedOpticalPorts(customers).find((entry) => entry.customerId === customerId) ?? null;
+  const key = typeof customerId === 'string' || typeof customerId === 'number' ? String(customerId).trim() : '';
+  if (!key) return null;
+  return listRecordedOpticalPorts(customers).find((entry) => String(entry.customerId ?? '').trim() === key) ?? null;
 }
 
 const formatDb = (value) => `${round1(Number(value)).toFixed(1)} dB`;
@@ -210,7 +232,8 @@ const formatDbm = (value) => `${round1(Number(value)).toFixed(1)} dBm`;
  * Connector Loss" via obcalc_excess_flag.
  */
 export function buildOpticalBudgetResultHtml(budget, evaluation = null, measuredRxDbm = null) {
-  if (!budget || budget.valid !== true) {
+  const budgetNums = budget ? [budget.expectedRxDbm, budget.splitterLossDb, budget.spliceLossDb, budget.couplerLossDb, budget.fiberLossDb, budget.safetyMarginDb, budget.totalLossDb] : [];
+  if (!budget || budget.valid !== true || budgetNums.some((n) => finiteOrNull(n) === null)) {
     return `<p class="optical-budget-empty">${escapeHtml(t('obcalc_no_budget'))}</p>`;
   }
   const rows = [
@@ -223,7 +246,7 @@ export function buildOpticalBudgetResultHtml(budget, evaluation = null, measured
   if (budget.safetyMarginDb > 0) rows.push([t('obcalc_margin_loss_label'), `−${formatDb(budget.safetyMarginDb)}`]);
   rows.push([t('obcalc_total_loss_label'), formatDb(budget.totalLossDb)]);
   let verdict = '';
-  if (evaluation && evaluation.comparable) {
+  if (evaluation && evaluation.comparable && finiteOrNull(evaluation.excessLossDb) !== null && finiteOrNull(measuredRxDbm) !== null) {
     rows.push([t('obcalc_measured_rx_label'), formatDbm(measuredRxDbm)]);
     rows.push([t('obcalc_excess_label'), formatDb(evaluation.excessLossDb)]);
     verdict = evaluation.flagged

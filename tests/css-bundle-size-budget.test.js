@@ -78,8 +78,10 @@
 // parallel merges; ride +142), cap 1424000 -> 1425000,
 // headroom 854. Gzip 239,453 under 240000 unmoved.
 // Installation Batch B: measured 1,425,475 on main b8f56bae
-// (main alone 1,424,799, ride +676; gzip 239,977 under 240000),
-// cap 1425000 -> 1426000, headroom 525.
+// (main alone 1,424,799, ride +676; gzip 239,977). Synced on main
+// 848d5fb9 after the karyana merge: combined measured 1,425,934
+// (main alone 1,425,258), gzip 240,081 crosses the 240000 gzip cap,
+// so caps consciously 1426000 -> 1427000 and gzip 240000 -> 241000.
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // measured note, and say why in the PR body.
 import test from 'node:test';

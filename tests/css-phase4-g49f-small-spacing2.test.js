@@ -32,7 +32,7 @@ test('G49f: no exact-scale spacing or offset literal remains in the small lane',
 test('G49f: search icons and sticky bars ride tokens', () => {
   for (const f of ['bulk-collect.css', 'new-customer-tag.css']) {
     const css = strip(read(f));
-    assert.ok(css.includes('left: var(--space-3);'), f);
+    assert.ok(css.includes('inset-inline-start: var(--space-3);'), f); // slot6 RTL: search icons ride inline-start (bulk item31 + new-customer-tag)
     assert.ok(css.includes('bottom: calc(-1 * var(--space-4));'), f);
   }
 });

@@ -673,7 +673,8 @@ export function setupCustomerSection(doc = document, win = window) {
   }
   let density = 'compact';
   try { density = win.localStorage.getItem(DENSITY_KEY) || 'compact'; } catch {}
-  const apply = () => {
+  const apply = (reRead = false) => {
+    if (reRead) { try { density = win.localStorage.getItem(DENSITY_KEY) || density; } catch {} }
     const compact = density !== 'detailed';
     list.classList.toggle('cust-compact', compact);
     doc.getElementById('archivedCustomerList')?.classList.toggle('cust-compact', compact);
@@ -681,18 +682,24 @@ export function setupCustomerSection(doc = document, win = window) {
     toggle.setAttribute('aria-pressed', String(!compact));
     toggle.title = compact ? t('cust_density_detailed_title') : t('cust_density_compact_title');
   };
-  toggle.addEventListener('click', () => {
-    density = density === 'detailed' ? 'compact' : 'detailed';
-    try { win.localStorage.setItem(DENSITY_KEY, density); } catch {}
-    apply();
-  });
+  // Re-entry must not stack click handlers (two handlers flip the
+  // density twice and the toggle looks dead); bind once and derive
+  // the next density from the live class, not a stale closure.
+  if (!toggle.dataset?.densityBound) {
+    if (toggle.dataset) toggle.dataset.densityBound = '1';
+    toggle.addEventListener('click', () => {
+      density = list.classList.contains('cust-compact') ? 'detailed' : 'compact';
+      try { win.localStorage.setItem(DENSITY_KEY, density); } catch {}
+      apply();
+    });
+  }
   // Urdu auto-translation phase 1: the toggle is created once, so re-apply
   // its label when the language changes (guarded: setup runs once per window,
   // but direct re-entry must not stack listeners).
   try {
     if (toggle.dataset && !toggle.dataset.i18nBound && typeof win.addEventListener === 'function') {
       toggle.dataset.i18nBound = '1';
-      win.addEventListener('shahdara:language-change', apply);
+      win.addEventListener('shahdara:language-change', () => apply(true));
     }
   } catch {}
   // "Service status: Not set" on every card says nothing; hide that chip (the profile still shows/edits it).
@@ -734,9 +741,17 @@ export function setupCustomerSection(doc = document, win = window) {
   };
   const refreshRoster = () => { markUnset(); syncRosterEmptyStates(); };
   if (typeof win.MutationObserver === 'function') {
-    new win.MutationObserver(refreshRoster).observe(list, { childList: true, subtree: true });
+    // One observer per list: re-entry stacking observers re-runs the
+    // same refresh several times per render for no benefit.
+    if (!list.dataset?.rosterObserved) {
+      if (list.dataset) list.dataset.rosterObserved = '1';
+      new win.MutationObserver(refreshRoster).observe(list, { childList: true, subtree: true });
+    }
     const archivedEl = doc.getElementById('archivedCustomerList');
-    if (archivedEl) new win.MutationObserver(refreshRoster).observe(archivedEl, { childList: true, subtree: true });
+    if (archivedEl && !archivedEl.dataset?.rosterObserved) {
+      if (archivedEl.dataset) archivedEl.dataset.rosterObserved = '1';
+      new win.MutationObserver(refreshRoster).observe(archivedEl, { childList: true, subtree: true });
+    }
   }
   refreshRoster();
   apply();

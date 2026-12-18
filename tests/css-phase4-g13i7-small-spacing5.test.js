@@ -34,19 +34,19 @@ test('G13i7: half-step tokens carry the converted values', () => {
 
 test('G13i7: ui-feedback uses the half-step tokens', () => {
   const ui = strip(read('ui-feedback.css'));
-  assert.equal(ui.split('var(--space-0-5)').length - 1, 6); // customers chip/pill padding
-  assert.equal(ui.split('var(--space-1-5)').length - 1, 14); // customers compact select + chip/pill padding
+  assert.equal(ui.split('var(--space-0-5)').length - 1, 5); // customers chip/pill padding
+  assert.equal(ui.split('var(--space-1-5)').length - 1, 15); // customers compact select + chip/pill padding
 });
 
 test('G13i7: no convertible spacing literal left in ui-feedback', () => {
   const vals = spacingPx('ui-feedback.css');
   assert.ok(vals.every((v) => !TOK.has(v)), vals.join(','));
-  assert.equal(vals.length, 23); // slot6 RTL: toolbar 17px pair is one padding-inline decl
+  assert.equal(vals.length, 21); // slot6 RTL: toolbar 17px pair is one padding-inline decl
 });
 
 test('G13i7: small-lane spacing census exhausted', () => {
   const all = SMALL.flatMap(spacingPx);
-  assert.equal(all.length, 80); // G13i7 spacing 5: 99 - 17 converted; slot6 RTL: payments-list 5px + ui-feedback toolbar 17px pairs now count once
+  assert.equal(all.length, 78); // G13i7 spacing 5: 99 - 17 converted; slot6 RTL: payments-list 5px + ui-feedback toolbar 17px pairs now count once
   assert.equal(all.filter((v) => TOK.has(v)).length, 0);
 });
 

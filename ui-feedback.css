@@ -308,7 +308,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
   #customerPane .pane-heading { padding: var(--space-3) var(--space-2-5) var(--space-2); }
   #customerPane .pane-heading .eyebrow { display: none; }
 }
-.cust-density-toggle:not([hidden]) { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: var(--border-width) solid var(--line-strong); background: var(--white); color: var(--ds-brand); font-weight: 700; font-size: var(--text-tab); cursor: pointer; overflow-wrap: anywhere; }
+.cust-density-toggle:not([hidden]) { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: var(--border-width) solid var(--line-strong); background: var(--white); color: var(--ds-brand); font-weight: 700; font-size: var(--text-tab); cursor: pointer; overflow-wrap: anywhere; }
 /* Polish #26 D6: the search help lives behind one affordance instead of
    a permanent 9px wall; both sentences verbatim, at the 11px floor when
    open. Customers search toolbar (user, 2026-11-21): the affordance is
@@ -316,8 +316,9 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    works" row — the summary is icon-only, and the body drops down as a
    card over the search box (the filter-help tooltip pattern). */
 .customer-list-search .search-help { display: inline-flex; position: relative; overflow-wrap: anywhere; }
-.search-help > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0; cursor: pointer; list-style: none;  overflow-wrap: anywhere; }
+.search-help > summary { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0; cursor: pointer; list-style: none;  overflow-wrap: anywhere; }
 .search-help > summary::-webkit-details-marker { display: none; }
+.search-help > summary::after { content: ""; position: absolute; inset: -6px; }
 .search-help:not([open]) .search-help-body { display: none; }
 .search-help .search-help-body { position: absolute; top: calc(100% + var(--space-1-5)); inset-inline-start: 0; z-index: var(--z-9); width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--small-shadow-search) 8%, transparent); }
 .search-help .customer-list-search-help { font-size: var(--text-xs); overflow-wrap: break-word; overflow-wrap: anywhere; }
@@ -335,19 +336,11 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
   .cust-compact .customer-item:hover { transform: none; }
 }
 .cust-compact .customer-select.customer-profile-card-open { padding: var(--space-1-5) var(--space-2-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-0-5); }
-.cust-compact .customer-card-heading { gap: var(--space-1) var(--space-2-5); flex-wrap: nowrap; overflow-wrap: anywhere; }
-.cust-compact .customer-card-heading .avatar { width: 34px; height: 34px; border-radius: var(--radius-sm); }
-.cust-compact .customer-card-heading .customer-copy { flex: 1 1 calc(100% - 44px); flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-1-5); row-gap: 0; }
+.cust-compact .customer-card-heading { gap: var(--space-1) var(--space-1-5); flex-wrap: nowrap; overflow-wrap: anywhere; }
 /* The heading stays on one line in compact mode: id pill, name
    (flex ellipsis, 95px floor in styles.css) and billing badge share
    the row. Wrapping pushed the badge onto a second line and made
    compact cards taller than detailed ones (audit 2026-12-18). */
-.cust-compact .customer-manual-state { margin-inline-start: 44px; }
-.cust-compact .customer-card-heading .customer-number-line { order: 2; font-size: var(--text-xs); overflow-wrap: anywhere; }
-.cust-compact .customer-card-heading .customer-name { order: 1; font-size: var(--text-card-name); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.cust-compact .customer-card-package { margin: 0; margin-inline-start: 44px; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none; }
-.cust-compact .customer-card-controls { padding-block: var(--space-0-5) var(--space-2); padding-inline: 54px var(--space-2-5); border: 0; margin: 0; background: transparent; display: flex; overflow-wrap: anywhere; }
 .cust-compact .customer-billing-badge[data-short] { font-size: 0; white-space: nowrap; }
 .cust-compact .customer-billing-badge[data-short]::after { content: attr(data-short); font-size: var(--text-xs); }
 /* Compact card rows (Customers audit 2026-12-18): the old compact
@@ -364,6 +357,25 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-compact .customer-card-row { padding: var(--space-1) var(--space-2-5); }
 .cust-compact .customer-card-row-value { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; column-gap: var(--space-2); }
 .cust-compact .customer-card-actions { padding-top: var(--space-1); }
+/* Compact heading pills share the row with the name: tighter inline
+   padding on the id and billing pills gives the name back width at
+   phone size without dropping any label (audit 2026-12-18, name
+   ellipsised beside a wide badge). */
+.cust-compact .customer-card-heading :is(.customer-id-pill, .customer-billing-badge) { padding-inline: var(--space-1-5); }
+/* Health pill must never shrink into ellipsis on the spread row;
+   the tenure pill is the shrinking middle by design, and its
+   stripped chrome stays stripped in compact density too. The
+   tighter column gap and Additional padding keep the whole row
+   on one line at phone width. */
+.cust-compact .customer-card-health-pill { flex: 0 0 auto; overflow-wrap: anywhere; }
+.cust-compact .customer-card-pill-row--spread .customer-card-tenure-pill { padding-inline: 0; overflow-wrap: anywhere; }
+.cust-compact .customer-card-pill-row { column-gap: var(--space-1); }
+.cust-compact .additional-pending-btn { padding-inline: var(--space-2); }
+/* Dark health pills: high and low/critical kept their light
+   backgrounds on dark cards; mid/risk/base already flip via
+   tokens, so only these two bands get dark pairs (token only). */
+[data-theme="dark"] .customer-card-health-pill.health-score-high { background: var(--ds-success-bg); color: var(--ds-success); border-color: var(--dk-line); }
+[data-theme="dark"] .customer-card-health-pill.health-score-low, [data-theme="dark"] .customer-card-health-pill.customer-card-health-pill.health-critical { background: var(--color-danger-bg); color: var(--color-danger); border-color: var(--dk-line); }
 .customer-manual-state.is-unset { display: none; }
 
 .backdated-payment-link { justify-self: start; font-size: var(--text-tab); color: var(--color-brand-600); text-decoration: none; overflow-wrap: break-word; overflow-wrap: anywhere; }

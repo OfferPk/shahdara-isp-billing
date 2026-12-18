@@ -15048,7 +15048,23 @@ export const VISIBLE_TEXT_UR = {
   'Due date for second visit': 'دوسرے دورے کی مقررہ تاریخ',
   'Open second visits': 'کھلے دوسرے دورے',
   'Overdue second visits': 'زائد المیعاد دوسرے دورے',
-  'Record a visit outcome': 'دورے کا نتیجہ درج کریں'
+  'Record a visit outcome': 'دورے کا نتیجہ درج کریں',
+  // CSS Phase 4 G22q10 (content-words slice 223): the wider
+  // census continues with visit outcome and escalation timer
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Rule id': 'قاعدہ شناخت',
+  'Still open': 'اب بھی کھلا',
+  'Missed': 'چھوٹ گیا',
+  'Closed': 'بند',
+  'Escalation timer for ageing open tickets': 'پرانے کھلے ٹکٹوں کے لیے بڑھوتری ٹائمر',
+  'Start a timer': 'ایک ٹائمر شروع کریں',
+  'Opened date': 'کھلنے کی تاریخ',
+  'Watch after (days)': 'نگرانی بعد (دن)',
+  'Escalated after (days)': 'بڑھوتری بعد (دن)',
+  'Start timer': 'ٹائمر شروع کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

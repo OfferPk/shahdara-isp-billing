@@ -80,7 +80,43 @@ const TOOL_ID_RE = /^TOOL-(\d+)$/;
 const HISTORY_ACTIONS = Object.freeze(['added', 'assigned', 'returned', 'usage', 'condition']);
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\ufeff]/g, '').replace(/[\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  });
+}
+function isPlaceholder(text) {
+  return /^[-\u2014\u2013]+$/.test(text) || /^(n\/?a|none|null|nil)\.?$/i.test(text);
+}
+function isDeletedFlag(raw) {
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && /^(yes|true|1|deleted|archived)$/i.test(v.trim()));
+  return flag(raw.deleted) || flag(raw.archived) || flag(raw.status);
+}
+
+function cleanName(value) { const t = cleanText(value); return isPlaceholder(t) ? '' : t; }
+function canonicalToolId(value) {
+  const m = /^TOOL[-\s]?0*(\d{1,6})$/i.exec(foldDigits(cleanText(value)));
+  return m && Number(m[1]) > 0 ? `TOOL-${Number(m[1])}` : '';
+}
+function canonicalKey(value) {
+  return cleanText(value).toLowerCase().replace(/[_\s]+/g, '-').replace(/\.+$/, '');
+}
+function canonicalCondition(value) {
+  const key = canonicalKey(value);
+  return TOOL_CONDITIONS.some((e) => e.value === key) ? key : '';
+}
+function validStamp(value) {
+  if (typeof value !== 'string') return '';
+  const v = value.trim();
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : '';
 }
 
 function escapeHtml(str) {
@@ -94,23 +130,39 @@ function escapeHtml(str) {
 }
 
 function isValidDateKey(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  if (typeof value !== 'string') return false;
+  const v = foldDigits(value.trim());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v.startsWith('0000-')) return false;
+  const parsed = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === v;
 }
 
-/** Non-negative whole counter; non-finite / negative input counts as 0. */
+/** Non-negative whole counter; Urdu/grouped digits in, bool/hex/non-finite count as 0. */
 function cleanCounter(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (typeof value === 'boolean' || Array.isArray(value)) return 0;
+  let n;
+  if (typeof value === 'string') {
+    const v = foldDigits(value).replace(/[,\s]/g, '');
+    if (!/^\d+(\.\d+)?$/.test(v)) return 0;
+    n = Number(v);
+  } else n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 1000000000) : 0;
+}
+function cleanDelta(value) {
+  if (typeof value === 'boolean' || Array.isArray(value)) return NaN;
+  if (typeof value === 'string') {
+    const v = foldDigits(value).replace(/[,\s]/g, '');
+    return /^\d+$/.test(v) ? Number(v) : NaN;
+  }
+  return Number(value);
 }
 
 export function toolTypeOf(value) {
-  return TOOL_TYPES.find((entry) => entry.value === value) || null;
+  return TOOL_TYPES.find((entry) => entry.value === canonicalKey(value)) || null;
 }
 
 export function isValidToolCondition(value) {
-  return TOOL_CONDITIONS.some((entry) => entry.value === value);
+  return canonicalCondition(value) !== '';
 }
 
 function sanitizeHistory(value) {
@@ -118,13 +170,14 @@ function sanitizeHistory(value) {
   const out = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    if (!HISTORY_ACTIONS.includes(entry.action)) continue;
+    const action = cleanText(entry.action).toLowerCase();
+    if (!HISTORY_ACTIONS.includes(action)) continue;
     out.push({
-      action: entry.action,
-      lineman: cleanText(entry.lineman).slice(0, 100),
-      date: isValidDateKey(entry.date) ? entry.date : '',
+      action,
+      lineman: cleanName(entry.lineman).slice(0, 100),
+      date: isValidDateKey(entry.date) ? foldDigits(String(entry.date).trim()) : '',
       detail: cleanText(entry.detail).slice(0, 200),
-      at: typeof entry.at === 'string' ? entry.at : ''
+      at: validStamp(entry.at)
     });
   }
   return out;
@@ -134,8 +187,8 @@ function sanitizeHistory(value) {
 export function nextToolId(tools) {
   let max = 100;
   for (const tool of Array.isArray(tools) ? tools : []) {
-    const match = TOOL_ID_RE.exec(String(tool?.toolId || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    const id = canonicalToolId(tool?.toolId);
+    if (id) max = Math.max(max, Number(id.slice(5)));
   }
   return `TOOL-${max + 1}`;
 }
@@ -148,18 +201,20 @@ export function sanitizeFieldTools(value) {
     if (!tool || typeof tool !== 'object') continue;
     const type = toolTypeOf(tool.type);
     if (!type) continue;
+    const toolId = canonicalToolId(tool.toolId);
+    if (toolId && out.some((row) => row.toolId === toolId)) continue;
     out.push({
-      toolId: TOOL_ID_RE.test(String(tool.toolId || '')) ? String(tool.toolId) : '',
+      toolId,
       type: type.value,
-      name: cleanText(tool.name).slice(0, 100) || type.label,
-      serial: cleanText(tool.serial).slice(0, 64),
-      assignedToLineman: cleanText(tool.assignedToLineman).slice(0, 100),
-      condition: isValidToolCondition(tool.condition) ? tool.condition : 'good',
+      name: cleanName(tool.name).slice(0, 100) || type.label,
+      serial: cleanName(tool.serial).slice(0, 64),
+      assignedToLineman: cleanName(tool.assignedToLineman).slice(0, 100),
+      condition: canonicalCondition(tool.condition) || 'good',
       spliceCount: cleanCounter(tool.spliceCount),
       bladeCleavesCount: cleanCounter(tool.bladeCleavesCount),
       history: sanitizeHistory(tool.history),
-      createdAt: typeof tool.createdAt === 'string' ? tool.createdAt : '',
-      updatedAt: typeof tool.updatedAt === 'string' ? tool.updatedAt : ''
+      createdAt: validStamp(tool.createdAt),
+      updatedAt: validStamp(tool.updatedAt)
     });
   }
   // Fill in ids for rows that arrived without one, in stored order.
@@ -182,13 +237,14 @@ export function buildToolFields(input) {
   if (!type) {
     throw new Error(`Tool type is required — choose one of: ${TOOL_TYPES.map((entry) => entry.label).join(', ')}.`);
   }
-  const condition = cleanText(input?.condition);
-  if (condition && !isValidToolCondition(condition)) throw new Error('Pick a valid condition for this tool.');
+  const rawCondition = cleanText(input?.condition);
+  const condition = canonicalCondition(rawCondition);
+  if (rawCondition && !condition) throw new Error('Pick a valid condition for this tool.');
   return {
     type: type.value,
-    name: cleanText(input?.name).slice(0, 100) || type.label,
-    serial: cleanText(input?.serial).slice(0, 64),
-    assignedToLineman: cleanText(input?.assignedToLineman).slice(0, 100),
+    name: cleanName(input?.name).slice(0, 100) || type.label,
+    serial: cleanName(input?.serial).slice(0, 64),
+    assignedToLineman: cleanName(input?.assignedToLineman).slice(0, 100),
     condition: condition || 'good',
     spliceCount: type.counter === 'spliceCount' ? cleanCounter(input?.spliceCount) : 0,
     bladeCleavesCount: type.counter === 'bladeCleavesCount' ? cleanCounter(input?.bladeCleavesCount) : 0
@@ -198,15 +254,15 @@ export function buildToolFields(input) {
 function historyEntry(action, { lineman = '', date = '', detail = '' } = {}) {
   return {
     action,
-    lineman: cleanText(lineman).slice(0, 100),
-    date: isValidDateKey(date) ? date : '',
+    lineman: cleanName(lineman).slice(0, 100),
+    date: isValidDateKey(date) ? foldDigits(String(date).trim()) : '',
     detail: cleanText(detail).slice(0, 200),
     at: new Date().toISOString()
   };
 }
 
 function findTool(clean, toolId) {
-  const tool = clean.find((entry) => String(entry.toolId) === String(toolId));
+  const want = canonicalToolId(toolId); const tool = clean.find((entry) => entry.toolId === want);
   if (!tool) throw new Error('Tool not found in the register.');
   return tool;
 }
@@ -242,7 +298,7 @@ export function addFieldTool(tools, input, { date } = {}) {
 export function assignFieldTool(tools, toolId, { lineman, date } = {}) {
   const clean = sanitizeFieldTools(tools);
   const tool = findTool(clean, toolId);
-  const holder = cleanText(lineman).slice(0, 100);
+  const holder = cleanName(lineman).slice(0, 100);
   if (!holder) throw new Error('Lineman name is required to assign a tool.');
   if (tool.assignedToLineman) {
     throw new Error(`${tool.name} is already with ${tool.assignedToLineman} — return it to the store before assigning it again.`);
@@ -261,8 +317,9 @@ export function returnFieldTool(tools, toolId, { date, condition } = {}) {
   const clean = sanitizeFieldTools(tools);
   const tool = findTool(clean, toolId);
   if (!tool.assignedToLineman) throw new Error(`${tool.name} is already in the store.`);
-  const nextCondition = cleanText(condition);
-  if (nextCondition && !isValidToolCondition(nextCondition)) throw new Error('Pick a valid condition for this tool.');
+  const rawCondition = cleanText(condition);
+  const nextCondition = canonicalCondition(rawCondition);
+  if (rawCondition && !nextCondition) throw new Error('Pick a valid condition for this tool.');
   const history = [...tool.history, historyEntry('returned', { lineman: tool.assignedToLineman, date })];
   if (nextCondition && nextCondition !== tool.condition) {
     history.push(historyEntry('condition', { lineman: tool.assignedToLineman, date, detail: `Condition: ${tool.condition} → ${nextCondition}` }));
@@ -289,8 +346,8 @@ export function logToolUsage(tools, toolId, { splices = 0, cleaves = 0, date } =
   const clean = sanitizeFieldTools(tools);
   const tool = findTool(clean, toolId);
   const type = toolTypeOf(tool.type);
-  const spliceDelta = Number(splices);
-  const cleaveDelta = Number(cleaves);
+  const spliceDelta = cleanDelta(splices);
+  const cleaveDelta = cleanDelta(cleaves);
   if (type.counter === 'spliceCount') {
     if (cleaveDelta) throw new Error('Cleaves belong to a cleaver — log them on the cleaver record.');
     if (!Number.isInteger(spliceDelta) || spliceDelta <= 0) throw new Error('Enter the number of new splices (a whole number above zero).');

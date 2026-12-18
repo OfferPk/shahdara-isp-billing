@@ -54,12 +54,12 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 1 || month < 1 || month > 12) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   if (day < 1 || day > limit) return null;
@@ -67,7 +67,31 @@ function strictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\ufeff]/g, '').replace(/[\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  });
+}
+function isPlaceholder(text) {
+  return /^[-\u2014\u2013]+$/.test(text) || /^(n\/?a|none|null|nil)\.?$/i.test(text);
+}
+function isDeletedFlag(raw) {
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && /^(yes|true|1|deleted|archived)$/i.test(v.trim()));
+  return flag(raw.deleted) || flag(raw.archived) || flag(raw.status);
+}
+
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  const t = cleanText(value);
+  return isPlaceholder(t) ? '' : t;
 }
 
 function compareText(a, b) {
@@ -76,10 +100,10 @@ function compareText(a, b) {
 
 /** Normalize one safety note, or null when half-formed. */
 export function normalizeSafetyNote(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const location = cleanText(record.location);
-  const hazard = cleanText(record.hazard);
+  if (!record || typeof record !== 'object' || isDeletedFlag(record)) return null;
+  const id = cleanId(record.id);
+  const location = isPlaceholder(cleanText(record.location)) ? '' : cleanText(record.location);
+  const hazard = isPlaceholder(cleanText(record.hazard)) ? '' : cleanText(record.hazard);
   const dateNoted = strictDate(record.dateNoted);
   if (!id || !location || !hazard || !dateNoted) return null;
   const precaution = cleanText(record.precaution);
@@ -90,9 +114,10 @@ export function normalizeSafetyNote(record) {
 export function normalizeSafetyNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const record of list) {
     const clean = normalizeSafetyNote(record);
-    if (clean) out.push(clean);
+    if (clean && !seen.has(clean.id.toLowerCase())) { seen.add(clean.id.toLowerCase()); out.push(clean); }
   }
   return out;
 }
@@ -100,8 +125,8 @@ export function normalizeSafetyNoteList(list) {
 /** Find one safety note by id, or null. */
 export function findSafetyNote(list, id) {
   const clean = normalizeSafetyNoteList(list);
-  const want = cleanText(id);
-  return clean.find((item) => item.id === want) || null;
+  const want = cleanId(id).toLowerCase();
+  return clean.find((item) => item.id.toLowerCase() === want) || null;
 }
 
 /**
@@ -113,7 +138,7 @@ export function upsertSafetyNote(list, record) {
   const clean = normalizeSafetyNoteList(list);
   const next = normalizeSafetyNote(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id === next.id);
+  const existing = clean.find((item) => item.id.toLowerCase() === next.id.toLowerCase());
   if (existing) {
     const same = existing.location === next.location
       && existing.hazard === next.hazard
@@ -127,8 +152,8 @@ export function upsertSafetyNote(list, record) {
 /** Remove a safety note by id; unknown ids leave the list unchanged. */
 export function removeSafetyNote(list, id) {
   const clean = normalizeSafetyNoteList(list);
-  const want = cleanText(id);
-  return clean.filter((item) => item.id !== want);
+  const want = cleanId(id).toLowerCase();
+  return clean.filter((item) => item.id.toLowerCase() !== want);
 }
 
 /**
@@ -164,7 +189,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function safetyNoteRowHtml(item) {
@@ -200,8 +226,9 @@ export function safetyNoteAllHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of safety notes. */

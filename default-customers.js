@@ -58,11 +58,61 @@ const entry = (name, mohalla, free = false, nameUrdu = '') =>
  *  documents the entry shape a future private roster would use. */
 export const DEFAULT_CUSTOMER_ROSTER = Object.freeze([]);
 
+
+/** Fold Urdu/Arabic/fullwidth digits to ASCII so a hand-typed variant
+ *  (e.g. a house number in Urdu digits) matches the roster spelling. */
+const foldDigits = (value) => String(value ?? '')
+  .replace(/[\u06F0-\u06F9]/gu, (d) => String(d.codePointAt(0) - 0x06F0))
+  .replace(/[\u0660-\u0669]/gu, (d) => String(d.codePointAt(0) - 0x0660))
+  .replace(/[\uFF10-\uFF19]/gu, (d) => String(d.codePointAt(0) - 0xFF10));
+
+/** Invisible/bidi/tatweel characters never change identity: a name
+ *  pasted with a zero-width space is the same name. */
+const stripInvisible = (value) => String(value ?? '')
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD\u0640]/gu, '');
+
+/** Display-clean a roster field: invisible/control characters out,
+ *  whitespace collapsed, real spelling and case preserved. */
+const cleanField = (value) => stripInvisible(value)
+  .replace(/[\u0000-\u001F\u007F]/gu, ' ').replace(/\s+/gu, ' ').trim();
+
+const PLACEHOLDER_NAMES = new Set(['unknown', 'n/a', 'na', '-', 'customer', 'name',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+/** A roster entry is usable only with a real name: blank,
+ *  invisible-only and placeholder-name rows are never planned. */
+const usableEntry = (item) => {
+  if (!item || typeof item !== 'object') return null;
+  const name = cleanField(item.name);
+  // Blank mohalla is legitimate (private-roster imports may omit it);
+  // only a blank/placeholder NAME makes an entry unusable.
+  const mohalla = cleanField(item.mohalla);
+  if (!name) return null;
+  if (PLACEHOLDER_NAMES.has(normalizeRosterName(name))) return null;
+  return { ...item, name, mohalla };
+};
+
+const truthyFlag = (value) => value === true || value === 1
+  || ['true', 'yes', '1', 'archived', 'deleted'].includes(
+    foldDigits(stripInvisible(value)).trim().toLowerCase());
+
+/** Deleted/merged/cancelled/opted-out records are not ACTIVE and must
+ *  not satisfy a roster group; archived:'false' is still active. */
+const isInactiveCustomer = (customer) => {
+  if (truthyFlag(customer.archived) || truthyFlag(customer.deleted)
+    || truthyFlag(customer.merged) || truthyFlag(customer.optedOut)) return true;
+  if (customer.mergedInto) return true;
+  const status = foldDigits(stripInvisible(customer.status)).trim().toLowerCase();
+  return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'opted-out', 'optedout'].includes(status);
+};
+
 /** Name comparison for roster matching: Unicode-normalized, whitespace
  *  collapsed, case-insensitive — so a hand-typed name in the app
  *  satisfies the same name on a roster regardless of case/spacing. */
 export function normalizeRosterName(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase();
+  return foldDigits(stripInvisible(value)).normalize('NFKC')
+    .replace(/\u064A/gu, '\u06CC').replace(/\u0643/gu, '\u06A9')
+    .replace(/\s+/gu, ' ').trim().toLowerCase();
 }
 
 /** Group identity for reconciliation: canonical mohalla + normalized
@@ -82,27 +132,36 @@ export function rosterGroupKey(name, mohalla) {
  */
 export function planDefaultCustomerAdditions(customers, roster = DEFAULT_CUSTOMER_ROSTER) {
   const list = Array.isArray(customers) ? customers : [];
+  const entries = (Array.isArray(roster) ? roster : []).map(usableEntry).filter(Boolean);
   const rosterTotals = new Map();
-  for (const item of roster) {
+  for (const item of entries) {
     const key = rosterGroupKey(item.name, item.mohalla);
     rosterTotals.set(key, (rosterTotals.get(key) ?? 0) + 1);
   }
   const existingCounts = new Map();
+  const seenIds = new Set();
   for (const customer of list) {
-    if (!customer || customer.archived === true) continue;
+    if (!customer || typeof customer !== 'object' || isInactiveCustomer(customer)) continue;
+    // A duplicated record row (same id, numeric or string form) is one
+    // customer: it must not satisfy a two-entry roster group alone.
+    if (customer.id !== null && customer.id !== undefined && String(customer.id).trim() !== '') {
+      const idKey = foldDigits(stripInvisible(customer.id)).trim().toLowerCase();
+      if (seenIds.has(idKey)) continue;
+      seenIds.add(idKey);
+    }
     const key = rosterGroupKey(customer.name, customer.mohalla);
     if (!rosterTotals.has(key)) continue;
     existingCounts.set(key, (existingCounts.get(key) ?? 0) + 1);
   }
   const planned = new Map();
   const additions = [];
-  for (const item of roster) {
+  for (const item of entries) {
     const key = rosterGroupKey(item.name, item.mohalla);
     const shortfall = Math.max(0, (rosterTotals.get(key) ?? 0) - (existingCounts.get(key) ?? 0));
     const alreadyPlanned = planned.get(key) ?? 0;
     if (alreadyPlanned < shortfall) {
       planned.set(key, alreadyPlanned + 1);
-      additions.push({ name: item.name, mohalla: item.mohalla, free: item.free === true });
+      additions.push({ name: item.name, mohalla: item.mohalla, free: truthyFlag(item.free) });
     }
   }
   return additions;
@@ -119,20 +178,31 @@ export function planDefaultCustomerAdditions(customers, roster = DEFAULT_CUSTOME
 export function applyDefaultCustomerRoster(state, referenceDate = new Date(), roster = DEFAULT_CUSTOMER_ROSTER) {
   if (!state || typeof state !== 'object' || !Array.isArray(state.customers)) return state;
   const marker = state.settings?.defaultCustomersImport;
-  if (marker && Number(marker.rosterVersion) >= DEFAULT_ROSTER_VERSION) return state;
-  const additions = planDefaultCustomerAdditions(state.customers, roster);
+  const markerVersion = Number(foldDigits(marker?.rosterVersion).trim());
+  if (marker && Number.isFinite(markerVersion) && markerVersion >= DEFAULT_ROSTER_VERSION) return state;
+  const safeRoster = Array.isArray(roster) ? roster : [];
+  const parsedDate = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const safeDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+  const additions = planDefaultCustomerAdditions(state.customers, safeRoster);
   // Mohalla Seed: the planner's output shape stays { name, mohalla,
   // free } (pinned by tests) — the reviewed Urdu name rides along by
   // looking the roster entry back up per group, never by changing
   // the planner. A roster entry without nameUrdu lands with ''.
   const rosterUrdu = new Map();
-  for (const item of roster) {
+  for (const raw of safeRoster) {
+    const item = usableEntry(raw);
+    if (!item) continue;
     const key = rosterGroupKey(item.name, item.mohalla);
-    if (!rosterUrdu.has(key)) rosterUrdu.set(key, typeof item.nameUrdu === 'string' ? item.nameUrdu : '');
+    // First VALID Urdu spelling wins: a blank/invisible/placeholder
+    // value must not block a real one later in the same group.
+    const urdu = cleanField(item.nameUrdu);
+    if (urdu && !PLACEHOLDER_NAMES.has(normalizeRosterName(urdu)) && !rosterUrdu.has(key)) {
+      rosterUrdu.set(key, urdu);
+    }
   }
   let next = state;
   for (const addition of additions) {
-    next = addCustomer(next, addition.name, referenceDate, {
+    next = addCustomer(next, addition.name, safeDate, {
       mohalla: addition.mohalla,
       nameUrdu: rosterUrdu.get(rosterGroupKey(addition.name, addition.mohalla)) ?? '',
       // Roster names legitimately repeat (same name, another mohalla —
@@ -142,13 +212,13 @@ export function applyDefaultCustomerRoster(state, referenceDate = new Date(), ro
       isFreeConnection: addition.free === true
     });
   }
-  const doneAt = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
-    ? referenceDate.toISOString()
-    : new Date().toISOString();
+  const doneAt = safeDate.toISOString();
+  const baseSettings = next.settings && typeof next.settings === 'object' && !Array.isArray(next.settings)
+    ? next.settings : {};
   return {
     ...next,
     settings: {
-      ...(next.settings ?? {}),
+      ...baseSettings,
       defaultCustomersImport: { doneAt, rosterVersion: DEFAULT_ROSTER_VERSION, addedCount: additions.length }
     }
   };

@@ -27,7 +27,7 @@ const lit = (v) => (css.match(new RegExp(
 
 test('G13z9-1: census — literal 12 to 0, token sites 240 to 252, lane closed', () => {
   assert.equal(lit('1px'), 0);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 258) // +2 bug-log badge borders (2026-12-18); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 payroll Remove / partner text-button add two (2026-12-18). + item29 overheads input border (2026-12-18).
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 259) // +1 upstream delete border (2026-12-18) // +2 bug-log badge borders (2026-12-18); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 payroll Remove / partner text-button add two (2026-12-18). + item29 overheads input border (2026-12-18).
   assert.equal(lit('3px'), 0);
   assert.equal((css.match(/var\(--border-width-3\)/g) || []).length, 11); // G14c4 re-pin: ten focus outlines rode it too
 });
@@ -69,5 +69,5 @@ test('G13z9-4: accent token census unmoved', () => {
 test('G13z9-5: hex zero, important and clip census unmoved', () => {
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 16);
-  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 818);
+  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 819) // +1 badge overflow-wrap (2026-12-18);
 });

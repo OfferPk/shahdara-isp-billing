@@ -29,7 +29,7 @@ test('G13z2-1: census — literal 60 to 36, token sites 192 to 216', () => {
   // G13z9 rode the final 12 literal sites onto the token,
   // closing the lane: 0 literal / 252 token sites.
   assert.equal(lit('1px'), 0);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 258) // +2 bug-log badge borders (2026-12-18); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 adds two (2026-12-18). + item29 overheads input border (2026-12-18).
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 259) // +1 upstream delete border (2026-12-18) // +2 bug-log badge borders (2026-12-18); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 adds two (2026-12-18). + item29 overheads input border (2026-12-18).
   assert.equal(lit('3px'), 0);
   assert.equal((css.match(/var\(--border-width-3\)/g) || []).length, 11); // G14c4 re-pin: ten focus outlines rode it too
 });
@@ -86,5 +86,5 @@ test('G13z2-4: qr frame rides the 3px token, accents unmoved', () => {
 test('G13z2-5: hex zero, important and clip census unmoved', () => {
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 16);
-  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 818);
+  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 819) // +1 badge overflow-wrap (2026-12-18);
 });

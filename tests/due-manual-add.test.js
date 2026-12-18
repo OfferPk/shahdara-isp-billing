@@ -134,6 +134,6 @@ test('section markup + host wiring + i18n keys exist EN+UR', () => {
   }
   // Parity: fourteen new keys on both sides (split arithmetic — the
   // bare total digits stay out of this file, plan591 sweep rule).
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5400 + 138);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5400 + 138);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5400 + 156);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5400 + 156);
 });

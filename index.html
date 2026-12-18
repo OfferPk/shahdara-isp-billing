@@ -6372,7 +6372,7 @@
           <div class="pull-refresh-spinner"></div>
           <span class="pull-refresh-text" data-i18n="cust_pull_refresh">Pull to refresh</span>
         </div>
-        <section id="newCustomersPanel" class="new-customers-panel" aria-label="New customers by month" data-i18n-aria-label="cust_newcust_panel_aria"></section>
+        <details class="cust-bulk-tools cust-stack-disclosure"><summary class="cust-bulk-tools-summary cust-stack-summary"><span data-i18n="cust_new_customers_by_month">New customers by month</span></summary><section id="newCustomersPanel" class="new-customers-panel" aria-label="New customers by month" data-i18n-aria-label="cust_newcust_panel_aria"></section></details>
         <div class="pane-heading">
           <div><p class="eyebrow" data-i18n="cust_local_ledger">LOCAL LEDGER</p><h2><span data-i18n="cust_heading_customers">Customers</span> <span id="customerCount" class="count-badge">0</span></h2></div>
           <div class="pane-heading-actions">
@@ -6395,9 +6395,9 @@
             </details>
           </div>
         </div>
-        <section class="customer-filter-panel" aria-label="Customer filters" data-i18n-aria-label="cust_filters_aria">
+        <details class="cust-bulk-tools cust-stack-disclosure"><summary class="cust-bulk-tools-summary cust-stack-summary"><span data-i18n="cust_filters_sort_heading">FILTERS &amp; SORT</span></summary><section class="customer-filter-panel" aria-label="Customer filters" data-i18n-aria-label="cust_filters_aria">
           <div class="customer-filter-head">
-            <p class="eyebrow" data-i18n="cust_filters_sort_heading">FILTERS &amp; SORT</p>
+            
             <details class="help-tip filter-help"><summary class="help-icon" aria-label="Service and billing status guidance" aria-controls="filterGuidance" data-i18n-aria-label="cust_filter_help_aria">i</summary><span id="filterGuidance" class="help-tip-content" role="tooltip" data-i18n="cust_filter_help">Service status is set by the operator and is not monitored. Billing status is derived from the saved bill amount, actual receipts, and carried credit.</span></details>
           </div>
           <label class="customer-filter-month" for="customerFilterMonth"><span data-i18n="cust_billing_month">Billing month</span> <select id="customerFilterMonth"></select></label>
@@ -6437,7 +6437,7 @@
               <button id="exportCustomerRosterCsvBtn" class="secondary-button export-roster-btn" type="button" title="Export customer roster to CSV" data-i18n-title="cust_export_roster_title"><span class="ds-action-icon" data-ds-icon="Download"></span><span data-i18n="cust_export_roster">Export CSV</span></button>
             </div>
           </div>
-        </section>
+        </section></details>
         <div class="customer-list-search">
           <div id="globalSearchChip" class="global-search-chip" hidden><span id="globalSearchChipQuery" class="global-search-chip-query"></span><button id="clearGlobalSearchChip" class="global-search-chip-remove" type="button" aria-label="Clear global search" data-i18n-aria-label="cust_search_clear_global">×</button></div>
           <div class="customer-list-search-head">

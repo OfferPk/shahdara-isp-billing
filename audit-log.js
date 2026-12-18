@@ -80,8 +80,61 @@ export const AUDIT_ACTIONS = Object.freeze([
 
 const ACTION_LABELS = new Map(AUDIT_ACTIONS.map((a) => [a.value, a.label]));
 
+// Urdu/Arabic-Indic digits fold to ASCII everywhere a date, time,
+// phone, id or amount-like reference can arrive typed on an Urdu
+// keyboard, so the same entry never splits into two spellings.
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+// Strip forge characters (ZWSP, bidi controls, BOM, Arabic letter
+// mark) and collapse whitespace including newlines, so one stored
+// entry can never render or export as two rows. ZWNJ/ZWJ stay:
+// Urdu spelling needs them.
+function cleanText(value) {
+  return foldDigits(value)
+    .replace(/[\u200b\u200e\u200f\ufeff\u061c\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// One text field: strings and finite numbers (0 is a real id) are
+// kept; null/undefined mean "not supplied" (''); booleans, objects
+// and arrays are garbage and refuse the entry (null sentinel),
+// never silently dropped into a half-formed log row.
+function cleanField(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') return Number.isFinite(value) ? cleanText(String(value)) : null;
+  if (typeof value !== 'string') return null;
+  return cleanText(value);
+}
+
+const PLACEHOLDERS = new Set(['null', 'undefined', 'n/a', 'na', 'none', '-', '—', 'not recorded']);
+function cleanOptional(value) {
+  const cleaned = cleanField(value);
+  if (cleaned === null) return null;
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
+function canonicalActionKey(value) {
+  return cleanText(value).toLowerCase().replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+}
+const ACTION_ALIASES = new Map();
+for (const a of AUDIT_ACTIONS) {
+  ACTION_ALIASES.set(canonicalActionKey(a.value), a.value);
+  ACTION_ALIASES.set(canonicalActionKey(a.label), a.value);
+}
+function canonicalAction(value) {
+  if (typeof value !== 'string') return null;
+  return ACTION_ALIASES.get(canonicalActionKey(value)) ?? null;
+}
+
 export function auditActionLabel(action) {
-  return ACTION_LABELS.get(action) ?? null;
+  const canonical = canonicalAction(action);
+  return canonical ? ACTION_LABELS.get(canonical) : null;
 }
 
 function isLeapYear(year) {
@@ -90,90 +143,171 @@ function isLeapYear(year) {
 
 export function validAuditDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanText(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth;
 }
 
-const TIMESTAMP_PATTERN = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:Z)?$/;
+const TIMESTAMP_PATTERN = /^(\d{4}-\d{2}-\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?([Zz]|[+-]\d{2}:?\d{2})?$/;
 
 export function validAuditTimestamp(value) {
   if (typeof value !== 'string') return false;
-  const match = TIMESTAMP_PATTERN.exec(value);
+  const match = TIMESTAMP_PATTERN.exec(cleanText(value));
   if (!match) return false;
   if (!validAuditDate(match[1])) return false;
   const hour = Number(match[2]);
   const minute = Number(match[3]);
   const second = match[4] === undefined ? 0 : Number(match[4]);
-  return hour <= 23 && minute <= 59 && second <= 59;
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  const zone = match[5];
+  if (zone && zone.toLowerCase() !== 'z') {
+    const digits = zone.slice(1).replace(':', '');
+    const offHour = Number(digits.slice(0, 2));
+    const offMinute = Number(digits.slice(2, 4));
+    if (offHour > 14 || offMinute > 59 || (offHour === 14 && offMinute > 0)) return false;
+  }
+  return true;
 }
 
-function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+function normalizeTimestamp(value) {
+  const cleaned = cleanText(value);
+  return cleaned.slice(0, 10) + 'T' + cleaned.slice(11).replace(/z$/, 'Z');
 }
 
 // Normalise one raw entry. Returns a fresh entry object, or null when
 // the entry cannot honestly be logged (unknown action, blank record
-// reference, invalid timestamp). Inputs are never mutated.
+// reference, invalid timestamp, garbage field types). Archived /
+// opt-out / deleted flags on the customer never erase the trail:
+// a customer_archived entry is exactly what this log exists for.
+// Inputs are never mutated.
 export function normalizeAuditEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const action = cleanText(raw.action);
-  if (!ACTION_LABELS.has(action)) return null;
-  const recordRef = cleanText(raw.recordRef);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const action = canonicalAction(raw.action);
+  if (!action) return null;
+  const recordRef = cleanField(raw.recordRef);
   if (!recordRef) return null;
-  const timestamp = cleanText(raw.timestamp);
-  if (!validAuditTimestamp(timestamp)) return null;
-  const date = timestamp.slice(0, 10);
-  const time = timestamp.slice(11, 16);
+  if (!validAuditTimestamp(raw.timestamp)) return null;
+  const timestamp = normalizeTimestamp(raw.timestamp);
+  const id = cleanField(raw.id);
+  const customerId = cleanField(raw.customerId);
+  const customerName = cleanOptional(raw.customerName);
+  const detail = cleanOptional(raw.detail);
+  const by = cleanOptional(raw.by);
+  if (id === null || customerId === null || customerName === null || detail === null || by === null) return null;
   return {
-    id: cleanText(raw.id),
+    id,
     timestamp,
-    date,
-    time,
+    date: timestamp.slice(0, 10),
+    time: timestamp.slice(11, 16),
     action,
     recordRef,
-    customerId: cleanText(raw.customerId),
-    customerName: cleanText(raw.customerName),
-    detail: cleanText(raw.detail),
-    by: cleanText(raw.by),
+    customerId,
+    customerName,
+    detail,
+    by,
   };
 }
 
+function foldKey(value) {
+  return cleanText(value).toLowerCase().replace(/\s+/g, ' ');
+}
+function contentKey(row) {
+  const instant = Date.parse(row.timestamp);
+  return JSON.stringify([Number.isNaN(instant) ? row.timestamp : instant, row.action,
+    foldKey(row.recordRef), foldKey(row.customerId), foldKey(row.customerName),
+    foldKey(row.detail), foldKey(row.by)]);
+}
+function naturalCompare(a, b) {
+  const ax = String(a).split(/(\d+)/); const bx = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i += 1) {
+    if (ax[i] === undefined) return -1;
+    if (bx[i] === undefined) return 1;
+    if (/^\d+$/.test(ax[i]) && /^\d+$/.test(bx[i])) {
+      const diff = Number(ax[i]) - Number(bx[i]);
+      if (diff) return diff;
+    } else if (ax[i] !== bx[i]) return ax[i] < bx[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+// A stored log is deduplicated by exact content (a retried write
+// counted once — first wins). Id alone never dedupes: the field-visit
+// writer's id is audit-<millis>-<customer>, so a same-millisecond
+// re-mark legitimately shares an id with different detail, and both
+// marks must survive. Rows read back in chronological order,
+// same-instant rows in natural id order.
 export function normalizeAuditLog(list) {
   if (!Array.isArray(list)) return [];
-  return list.map((row) => normalizeAuditEntry(row)).filter(Boolean);
+  const seenContent = new Set();
+  const rows = [];
+  for (const raw of list) {
+    const row = normalizeAuditEntry(raw);
+    if (!row) continue;
+    const ck = contentKey(row);
+    if (seenContent.has(ck)) continue;
+    seenContent.add(ck);
+    rows.push(row);
+  }
+  return rows
+    .map((row, index) => ({ row, index, instant: Date.parse(row.timestamp) }))
+    .sort((a, b) => {
+      const ai = Number.isNaN(a.instant) ? 0 : a.instant;
+      const bi = Number.isNaN(b.instant) ? 0 : b.instant;
+      if (ai !== bi) return ai - bi;
+      const byId = naturalCompare(foldKey(a.row.id), foldKey(b.row.id));
+      return byId || a.index - b.index;
+    })
+    .map(({ row }) => row);
 }
 
 // Append one entry. A rejected entry leaves the list unchanged (the
-// same array is returned); a valid entry returns a new array with the
-// entry appended, so the log stays in the order actions happened.
+// same array is returned); a valid entry returns the normalised,
+// deduplicated log with the entry in chronological place, so raw or
+// duplicate stored rows are never carried forward. An exact
+// duplicate adds nothing; a same-id entry with different content is
+// a separate action and is kept.
 export function appendAuditEntry(list, entry) {
   const base = Array.isArray(list) ? list : [];
   const normalised = normalizeAuditEntry(entry);
   if (!normalised) return base;
-  return [...base, normalised];
+  return normalizeAuditLog([...base, normalised]);
 }
 
-// Filter by action type and/or date. An empty action means all
-// actions; an invalid date filter is ignored rather than matching
-// nothing, so a mistyped filter never hides the whole log. A date
-// range is inclusive at both ends. Returns a new array.
-export function filterAuditEntries(list, { action = '', date = '', fromDate = '', toDate = '' } = {}) {
+function cleanFilterDate(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const cleaned = cleanText(String(value));
+  if (validAuditDate(cleaned)) return cleaned;
+  if (validAuditTimestamp(cleaned)) return cleaned.slice(0, 10);
+  return '';
+}
+
+// Filter by action, date / inclusive range, customer, or record. An
+// empty filter means all; an invalid date filter is ignored rather
+// than matching nothing, so a mistyped filter never hides the whole
+// log; a reversed range is read in the order the owner meant. An
+// unknown action matches nothing. Returns a new array.
+export function filterAuditEntries(list, { action = '', date = '', fromDate = '', toDate = '', customerId = '', recordRef = '' } = {}) {
   const rows = normalizeAuditLog(list);
-  const wantedAction = cleanText(action);
-  const wantedDate = validAuditDate(cleanText(date)) ? cleanText(date) : '';
-  const from = validAuditDate(cleanText(fromDate)) ? cleanText(fromDate) : '';
-  const to = validAuditDate(cleanText(toDate)) ? cleanText(toDate) : '';
+  const wantedAction = cleanText(typeof action === 'string' ? action : '') ? canonicalAction(action) : '';
+  const wantedDate = cleanFilterDate(date);
+  let from = cleanFilterDate(fromDate);
+  let to = cleanFilterDate(toDate);
+  if (from && to && from > to) [from, to] = [to, from];
+  const wantedCustomer = cleanField(customerId);
+  const wantedRecord = cleanField(recordRef);
   return rows.filter((row) => {
+    if (wantedAction === null) return false;
     if (wantedAction && row.action !== wantedAction) return false;
     if (wantedDate && row.date !== wantedDate) return false;
     if (from && row.date < from) return false;
     if (to && row.date > to) return false;
+    if (wantedCustomer && foldKey(row.customerId) !== foldKey(wantedCustomer)) return false;
+    if (wantedRecord && foldKey(row.recordRef) !== foldKey(wantedRecord)) return false;
     return true;
   });
 }
@@ -186,11 +320,25 @@ export function auditSummary(list) {
   return { total: rows.length, byAction };
 }
 
+function cleanCount(value) {
+  const n = typeof value === 'string' ? Number(cleanText(value)) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
 export function auditSummaryText(summary) {
-  if (!summary || summary.total === 0) return 'No operator actions logged yet.';
-  const parts = AUDIT_ACTIONS.filter((a) => summary.byAction[a.value] > 0)
-    .map((a) => `${a.label}: ${summary.byAction[a.value]}`);
-  return `${summary.total} action${summary.total === 1 ? '' : 's'} logged — ${parts.join(' · ')}`;
+  if (!summary || typeof summary !== 'object') return 'No operator actions logged yet.';
+  const byAction = summary.byAction && typeof summary.byAction === 'object' ? summary.byAction : null;
+  const parts = byAction
+    ? AUDIT_ACTIONS.filter((a) => cleanCount(byAction[a.value]) > 0)
+      .map((a) => `${a.label}: ${cleanCount(byAction[a.value])}`)
+    : [];
+  const counted = byAction
+    ? AUDIT_ACTIONS.reduce((sum, a) => sum + cleanCount(byAction[a.value]), 0)
+    : 0;
+  const total = counted > 0 ? counted : cleanCount(summary.total);
+  if (total === 0) return 'No operator actions logged yet.';
+  const head = `${total} action${total === 1 ? '' : 's'} logged`;
+  return parts.length ? `${head} — ${parts.join(' · ')}` : head;
 }
 
 function escapeAuditHtml(value) {
@@ -202,15 +350,23 @@ function escapeAuditHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
+function recordCell(row) {
+  const identity = [row.customerName, row.customerId ? `(${row.customerId})` : '']
+    .filter(Boolean).join(' ');
+  return identity ? `${row.recordRef} · ${identity}` : row.recordRef;
+}
+
 export function auditHtml(entries) {
   const rows = normalizeAuditLog(entries);
   if (rows.length === 0) return '<p class="empty-state">No operator actions match these filters.</p>';
-  return `<table class="audit-log-table"><thead><tr><th>Date</th><th>Time</th><th>Action</th><th>Record</th><th>Detail</th><th>By</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${escapeAuditHtml(row.date)}</td><td>${escapeAuditHtml(row.time)}</td><td>${escapeAuditHtml(auditActionLabel(row.action))}</td><td>${escapeAuditHtml(row.recordRef)}${row.customerName ? ` · ${escapeAuditHtml(row.customerName)}` : ''}</td><td>${escapeAuditHtml(row.detail || '—')}</td><td>${escapeAuditHtml(row.by || 'Not recorded')}</td></tr>`).join('')}</tbody></table>`;
+  return `<table class="audit-log-table"><thead><tr><th>Date</th><th>Time</th><th>Action</th><th>Record</th><th>Detail</th><th>By</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${escapeAuditHtml(row.date)}</td><td>${escapeAuditHtml(row.time)}</td><td>${escapeAuditHtml(auditActionLabel(row.action))}</td><td>${escapeAuditHtml(recordCell(row))}</td><td>${escapeAuditHtml(row.detail || '—')}</td><td>${escapeAuditHtml(row.by || 'Not recorded')}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = String(value ?? '');
+  const formula = /^[=+\-@\t\r]/.test(text);
+  if (formula) text = `'${text}`;
+  return formula || /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function auditCsv(entries) {
@@ -220,13 +376,14 @@ export function auditCsv(entries) {
     row.date,
     row.time,
     auditActionLabel(row.action),
-    row.recordRef,
+    recordCell(row),
     row.detail,
     row.by,
   ].map(csvCell).join(','));
   return [header, ...lines].join('\n');
 }
 
-export function auditFilename() {
-  return 'operator-audit-log.csv';
+export function auditFilename(date = '') {
+  const day = cleanFilterDate(date);
+  return day ? `operator-audit-log-${day}.csv` : 'operator-audit-log.csv';
 }

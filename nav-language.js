@@ -15224,7 +15224,23 @@ export const VISIBLE_TEXT_UR = {
   'Code': 'کوڈ',
   'Link ticket': 'ٹکٹ جوڑیں',
   'Remove code': 'کوڈ حذف کریں',
-  'Faults by root-cause code': 'بنیادی وجہ کوڈ کے مطابق خرابیاں'
+  'Faults by root-cause code': 'بنیادی وجہ کوڈ کے مطابق خرابیاں',
+  // CSS Phase 4 G22q21 (content-words slice 234): the wider
+  // census continues with temporary workaround recording and removal
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Temporary workaround record': 'عارضی حل ریکارڈ',
+  'Record a temporary workaround': 'عارضی حل درج کریں',
+  'Ticket / segment': 'ٹکٹ / سیگمنٹ',
+  'Date fitted': 'لگانے کی تاریخ',
+  'Planned removal': 'منصوبہ بند ہٹانا',
+  'Record workaround': 'حل کا اندراج کریں',
+  'Record a removal': 'ہٹانا درج کریں',
+  'Workaround id': 'عارضی حل شناخت',
+  'Removal date': 'ہٹانے کی تاریخ',
+  'Record removal': 'ہٹانے کا اندراج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

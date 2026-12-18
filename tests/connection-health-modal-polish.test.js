@@ -67,8 +67,8 @@ test('connection-health polish: live dot sits beside the Network value and follo
   const navCss = read('nav.css');
   const dot = navCss.match(/\.health-live-dot \{[^}]*\}/s);
   assert.ok(dot, 'live dot rule exists');
-  assert.match(dot[0], /width: 7px;/, 'dot is 7px');
-  assert.match(dot[0], /height: 7px;/, 'dot is 7px tall');
+  assert.match(dot[0], /width: var\(--nav-dot-7\);/, 'dot is 7px'); // G14i9: 7px rides --nav-dot-7
+  assert.match(dot[0], /height: var\(--nav-dot-7\);/, 'dot is 7px tall'); // G14i9
   // G23b (4d-4): pulse only on warning — base dot is still, the
   // offline rule carries the pulse-warn animation.
   assert.doesNotMatch(dot[0], /animation:/, 'dot still while online');

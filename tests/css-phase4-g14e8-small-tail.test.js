@@ -88,9 +88,9 @@ test('G14e8: payments-inbox mono stacks are not the token, stay', () => {
 
 test('G14e8: sheet fences unmoved by the audit', () => {
   assert.equal(count(css, /#[0-9a-fA-F]{3,8}\b/g), 0);
-  assert.equal(count(css, /!important/g), 35);
+  assert.equal(count(css, /!important/g), 36); // QC contrast title flag
   assert.equal(count(css, /overflow-wrap: anywhere/g), 427);
   // G14f2: two more mono rides over the audit total.
   // QC dark/date-chip overrides in bulk-collect add eight var reads.
-  assert.equal(count(css, /var\(--/g), 1832);
+  assert.equal(count(css, /var\(--/g), 1841); // QC contrast finish adds nine var reads
 });

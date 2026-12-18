@@ -49,7 +49,7 @@ test('G13w3: wrap census across the small lane is unchanged', () => {
   assert.equal(sum('overflow-wrap: break-word'), 130);
   assert.equal(sum('text-overflow: ellipsis'), 14);
   assert.equal(sum('white-space: nowrap'), 39);
-  assert.equal(sum('!important'), 35);
+  assert.equal(sum('!important'), 36); // QC contrast title flag
   for (const f of SMALL)
     assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

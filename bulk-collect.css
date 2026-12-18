@@ -457,4 +457,56 @@
   color: var(--color-neutral-0);
 }
 
+/* Quick Collect contrast finish (slot 1, computed-colour census in
+   Chrome, pattern-fake picker/form/success, both themes): the dark
+   brand fill flips bright, so fixed white text on it read 2.52:1 on
+   the Collect button and the selected filter pill; the tinted
+   High/All/Paid pills kept their pale tint text on that same fill
+   at 1.48:1, and their count badges stayed white on a translucent
+   white badge. Dark ink on the bright fill is the pairing the
+   primary-button rule already uses (6.41:1). In light, the success
+   green text family read 3.58-3.77:1 (hero amount, change pill,
+   phone actions, recent collected amount) and the Review button
+   white on its bright green read 3.30:1; the flipping ds-success
+   token and the fixed emerald-dark token restore 4.5:1 or better
+   without touching the dark values, which already passed. The
+   WhatsApp footer gradient started at the bright brand green
+   (white text about 2:1 at that end); the emerald-dark to
+   green-dark gradient keeps the green read with white text
+   passing at both ends, and the dark override in the later
+   dark-contrast sheet still governs dark. Token-only, no new hex. */
+[data-theme="dark"] #quickCollectModal .qc3-collect {
+  color: var(--dk-bg);
+}
+[data-theme="dark"] #quickCollectModal .quick-collect-filter-chip[class*="qc-filter-"].is-active {
+  color: var(--dk-bg);
+}
+[data-theme="dark"] #quickCollectModal .quick-collect-filter-chip.is-active .qc-count-badge {
+  color: var(--dk-bg);
+}
+#quickCollectModal .secondary-button.qc-confirm-btn {
+  background: var(--color-emerald-dark);
+}
+#quickCollectModal .qc-hero-amount,
+#quickCollectModal .rqp-collected-amount {
+  color: var(--ds-success);
+}
+#quickCollectModal.qc-success-open .qc-change-pill,
+#quickCollectModal.qc-success-open .qc-phone-actions :is(.secondary-button, .text-button) {
+  color: var(--ds-success);
+}
+#quickCollectModal.qc-success-open .qc-wa-btn {
+  background: linear-gradient(90deg, var(--color-emerald-dark), var(--green-dark));
+}
+/* The 360px screenshot pass showed the picker title ellipsised
+   ("Quick Collect (2-Tap Fl...") by 9px beside the info and close
+   buttons; the small text token fits the whole title on one line
+   at phone widths, larger screens keep the 16px title. */
+@media (max-width: 480px) {
+  #quickCollectModal:not(.qc-success-open) #quickCollectTitle,
+  #quickCollectModal.qc-success-open #quickCollectTitle {
+    font-size: var(--text-sm) !important;
+  }
+}
+
 }

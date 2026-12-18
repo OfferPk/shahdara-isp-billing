@@ -54,7 +54,7 @@ test('G13j8-3: 16px shorthand site uses the exact md token', () => {
   // net-adds) sat at var(--text-sm) 14px, beating the global 16px
   // input floor on specificity, so iPhone Safari auto-zoomed on focus.
   assert.match(ruleBody('.sim-number-input'), /font-size:\s*var\(--text-md\);/);
-  assert.equal((bare.match(/var\(--text-sm\)/g) || []).length, 7);
+  assert.equal((bare.match(/var\(--text-sm\)/g) || []).length, 8); // slot4 hisaab-metric phone size
   assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 21); // fuel month + staff-perf + sim number 16px floors
 });
 

@@ -85,6 +85,18 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// Only a real number or a plain decimal string is an amount/quantity:
+// true must not pass the fee check as PKR 1, ' ' must not pass it as a
+// recorded PKR 0, and a boolean stock qty must not deduct 1 m.
+function decimalOrNull(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : null;
+}
+
 function moneyText(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '0';
@@ -139,10 +151,11 @@ function fiberLineQty(lines) {
   let total = 0;
   for (const line of Array.isArray(lines) ? lines : []) {
     if (!line || line.itemId !== FIBER_ITEM_ID) continue;
-    const qty = Number(line.qty);
-    if (Number.isFinite(qty) && qty > 0) total += qty;
+    const qty = decimalOrNull(line.qty);
+    if (qty !== null && qty > 0) total += qty;
   }
-  return Math.round(total * 10) / 10;
+  const rounded = Math.round(total * 10) / 10;
+  return Number.isFinite(rounded) ? rounded : 0;
 }
 
 /**
@@ -157,16 +170,23 @@ function fiberMovementQty(movements, request, customerName) {
   let total = 0;
   for (const movement of Array.isArray(movements) ? movements : []) {
     if (!movement || movement.itemId !== FIBER_ITEM_ID || movement.kind !== 'out') continue;
-    const qty = Number(movement.qty);
-    if (!Number.isFinite(qty) || qty <= 0) continue;
+    const qty = decimalOrNull(movement.qty);
+    if (qty === null || qty <= 0) continue;
     const note = typeof movement.note === 'string' ? movement.note : '';
     if (request && typeof request.id === 'string' && request.id) {
-      if (note.includes(`Installation ${request.id}`)) total += qty;
+      // The id must end where the note's id ends: 'Installation IR-1'
+      // is a prefix of 'Installation IR-10', and IR-10's deduction
+      // must never pass IR-1's gate.
+      const marker = `Installation ${request.id}`;
+      const at = note.indexOf(marker);
+      const after = at === -1 ? '' : note.charAt(at + marker.length);
+      if (at !== -1 && !/[A-Za-z0-9_-]/.test(after)) total += qty;
     } else if (customerName && note.startsWith('Installation ') && movement.customerName === customerName) {
       total += qty;
     }
   }
-  return Math.round(total * 10) / 10;
+  const rounded = Math.round(total * 10) / 10;
+  return Number.isFinite(rounded) ? rounded : 0;
 }
 
 function checkDropCable(customer, sources) {
@@ -203,9 +223,13 @@ function checkDropCable(customer, sources) {
     return result('dropCable', 'fail', t('instgate_drop_fail_skipped', null, { qty: metersText(skippedQty) }));
   }
   // 5. Meters typed somewhere but no deduction anywhere: NOT a pass.
+  const typedOf = (value) => {
+    const n = decimalOrNull(value);
+    return n !== null && n > 0 ? n : 0;
+  };
   const typedMeters = Math.max(
-    Number.isFinite(Number(customer.fiberMeters)) && Number(customer.fiberMeters) > 0 ? Number(customer.fiberMeters) : 0,
-    completion && Number.isFinite(Number(completion.fiberMeters)) && Number(completion.fiberMeters) > 0 ? Number(completion.fiberMeters) : 0
+    typedOf(customer.fiberMeters),
+    completion ? typedOf(completion.fiberMeters) : 0
   );
   if (typedMeters > 0) {
     return result('dropCable', 'fail', t('instgate_drop_fail_meters_only', null, { qty: metersText(typedMeters) }));
@@ -214,10 +238,8 @@ function checkDropCable(customer, sources) {
 }
 
 function recordedFee(customer) {
-  const fee = customer.connectionFee;
-  if (fee === null || fee === undefined || fee === '') return null;
-  const n = Number(fee);
-  return Number.isFinite(n) && n >= 0 ? n : null;
+  const n = decimalOrNull(customer.connectionFee);
+  return n !== null && n >= 0 ? n : null;
 }
 
 function checkFeeKist(customer, sources) {
@@ -229,12 +251,9 @@ function checkFeeKist(customer, sources) {
   if (plans.length > 0) {
     return result('feeKist', 'pass', t('instgate_kist_pass', null, { item: plans[0].itemTitle, amount: moneyText(plans[0].totalAmount) }));
   }
-  const pending = sources.pendingConnectionFee;
-  if (pending !== null && pending !== undefined && pending !== '') {
-    const n = Number(pending);
-    if (Number.isFinite(n) && n >= 0) {
-      return result('feeKist', 'pass', t('instgate_fee_pass_pending', null, { amount: moneyText(n) }));
-    }
+  const pending = decimalOrNull(sources.pendingConnectionFee);
+  if (pending !== null && pending >= 0) {
+    return result('feeKist', 'pass', t('instgate_fee_pass_pending', null, { amount: moneyText(pending) }));
   }
   return result('feeKist', 'fail', t('instgate_fee_fail'));
 }
@@ -276,10 +295,16 @@ export function buildInstallationGate(customer, sources = {}) {
  */
 export function buildGateReviewRecord(gate, at) {
   if (!gate || !Array.isArray(gate.checks)) return null;
-  const failedChecks = gate.checks.filter((check) => check.status === 'fail').map((check) => check.key);
-  const warnedChecks = gate.checks.filter((check) => check.status === 'warn').map((check) => check.key);
+  const keysOf = (status) => [...new Set(gate.checks
+    .filter((check) => check && check.status === status
+      && typeof check.key === 'string' && check.key)
+    .map((check) => check.key))];
+  const failedChecks = keysOf('fail');
+  const warnedChecks = keysOf('warn');
   if (failedChecks.length === 0 && warnedChecks.length === 0) return null;
-  return { at: typeof at === 'string' && at ? at : new Date().toISOString(), failedChecks, warnedChecks };
+  const atValid = typeof at === 'string' && at
+    && !Number.isNaN(Date.parse(at)) ? at : new Date().toISOString();
+  return { at: atValid, failedChecks, warnedChecks };
 }
 
 const STATUS_BADGE_CLASS = { pass: 'badge-healthy', warn: 'badge-warning', fail: 'badge-danger' };
@@ -287,7 +312,9 @@ const STATUS_ICON = { pass: '✅', warn: '⚠️', fail: '❌' };
 
 /** The 5 check rows as HTML (dialog body). Pure string builder. */
 export function renderInstallGateRows(gate) {
-  const checks = gate && Array.isArray(gate.checks) ? gate.checks : [];
+  const checks = (gate && Array.isArray(gate.checks) ? gate.checks : [])
+    .filter((check) => check && typeof check === 'object'
+      && ['pass', 'warn', 'fail'].includes(check.status));
   return checks.map((check) => `
     <div class="install-gate-row install-gate-row-${escapeHtml(check.status)}">
       <div class="install-gate-row-main">
@@ -311,6 +338,7 @@ export function setupInstallGateDialog({ onToast } = {}) {
   if (!dialog) return null;
   const $ = (id) => dialog.querySelector(`#${id}`);
   let settleReview = null;
+  let pendingReview = null;
   let currentGate = null;
 
   function render(gate, { customerLabel = '', readOnly = false } = {}) {
@@ -349,6 +377,7 @@ export function setupInstallGateDialog({ onToast } = {}) {
   function settle(result) {
     const resolve = settleReview;
     settleReview = null;
+    pendingReview = null;
     if (dialog.open) dialog.close();
     if (resolve) resolve(result);
   }
@@ -368,27 +397,37 @@ export function setupInstallGateDialog({ onToast } = {}) {
     if (settleReview) {
       const resolve = settleReview;
       settleReview = null;
+      pendingReview = null;
       resolve({ proceed: false, gateReview: null });
     }
   });
 
   return {
     review(gate, options = {}) {
-      return new Promise((resolve) => {
+      // A second review while one is already on screen (a double tap
+      // on Mark installed) joins the same review instead of orphaning
+      // the first caller's promise and throwing on showModal.
+      if (pendingReview) return pendingReview;
+      pendingReview = new Promise((resolve) => {
         settleReview = resolve;
         render(gate, { ...options, readOnly: false });
-        if (typeof dialog.showModal === 'function') dialog.showModal();
-        else {
+        if (typeof dialog.showModal === 'function') {
+          if (!dialog.open) dialog.showModal();
+        } else {
           settleReview = null;
+          pendingReview = null;
           if (typeof onToast === 'function') onToast('Installation gate is not available in this view.');
           resolve({ proceed: false, gateReview: null });
         }
       });
+      return pendingReview;
     },
     show(gate, options = {}) {
+      if (pendingReview) return;
       render(gate, { ...options, readOnly: true });
-      if (typeof dialog.showModal === 'function') dialog.showModal();
-      else if (typeof onToast === 'function') onToast('Installation gate is not available in this view.');
+      if (typeof dialog.showModal === 'function') {
+        if (!dialog.open) dialog.showModal();
+      } else if (typeof onToast === 'function') onToast('Installation gate is not available in this view.');
     }
   };
 }

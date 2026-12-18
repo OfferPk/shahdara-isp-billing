@@ -56,23 +56,57 @@ export const PRE_DUE_DRAFT_VARIANTS = Object.freeze({
   URDU: 'urdu',
 });
 
+function foldDigits(s) {
+  return String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
+}
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return foldDigits(String(value));
+  return foldDigits(cleanText(value));
+}
+const PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'نامعلوم']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(cleanText(value).toLowerCase()); }
+function isGone(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = (v) => v === true || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()));
+  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted)) return true;
+  const status = cleanText(value.status || value.state).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive', 'paid'].includes(status);
+}
+function datePart(value) {
+  const s = foldDigits(cleanText(value));
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(s);
+  if (!m) return '';
+  if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
+  return isValidPreDueDate(m[1]) ? m[1] : '';
+}
+
 export function isValidPreDueDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
+  if (typeof value !== 'string') return false;
+  value = foldDigits(value).trim();
+  if (!DATE_RE.test(value)) return false;
   const [y, m, d] = value.split('-').map(Number);
+  if (y < 1) return false;
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
 export function normalizePreDueWindowDays(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return DEFAULT_PRE_DUE_WINDOW_DAYS;
+  let n = null;
+  if (typeof value === 'number' && Number.isFinite(value)) n = value;
+  else if (typeof value === 'string' && /^\d+(\.\d+)?$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim());
+  if (n === null) return DEFAULT_PRE_DUE_WINDOW_DAYS;
   const days = Math.floor(n);
-  return days > 0 ? days : DEFAULT_PRE_DUE_WINDOW_DAYS;
+  return days > 0 ? Math.min(days, 366) : DEFAULT_PRE_DUE_WINDOW_DAYS;
 }
 
 function parseDate(value) {
-  if (!isValidPreDueDate(value)) return null;
-  const [y, m, d] = value.split('-').map(Number);
+  const part = datePart(value);
+  if (!part) return null;
+  const [y, m, d] = part.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d));
 }
 
@@ -85,7 +119,11 @@ function formatDateKey(date) {
 
 export function addPreDueDays(dateStr, days) {
   const date = parseDate(dateStr);
-  if (!date) return null;
+  let n = null;
+  if (typeof days === 'number' && Number.isInteger(days)) n = days;
+  else if (typeof days === 'string' && /^-?\d+$/.test(foldDigits(days).trim())) n = Number(foldDigits(days).trim());
+  if (!date || n === null) return null;
+  days = n;
   date.setUTCDate(date.getUTCDate() + days);
   return formatDateKey(date);
 }
@@ -98,8 +136,8 @@ export function preDueDaysBetween(fromStr, toStr) {
 }
 
 export function formatPreDueAmount(value) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return '';
+  const amount = money(value);
+  if (amount === null) return '';
   const formatter = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2,
@@ -108,18 +146,23 @@ export function formatPreDueAmount(value) {
 }
 
 export function formatPreDueDate(value) {
-  if (!isValidPreDueDate(value)) return '';
-  const [y, m, d] = value.split('-').map(Number);
+  const part = datePart(value);
+  if (!part) return '';
+  const [y, m, d] = part.split('-').map(Number);
   return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function money(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  let n = null;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return null;
+    n = value;
+  } else if (typeof value === 'string' && /^-?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim().replace(/,/g, ''));
+  return n === null || !Number.isSafeInteger(Math.round(n * 100)) ? null : n;
 }
 
 function escapeHtml(value) {
@@ -129,14 +172,16 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
   const window = normalizePreDueWindowDays(windowDays);
-  const valid = isValidPreDueDate(today);
-  const windowEnd = valid ? addPreDueDays(today, window) : null;
+  const todayPart = datePart(today);
+  const valid = Boolean(todayPart);
+  const windowEnd = valid ? addPreDueDays(todayPart, window) : null;
   const counts = {
     totalBills: 0,
     includedBills: 0,
@@ -148,19 +193,25 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
     excludedInvalid: 0,
   };
   if (!valid) {
-    return { valid: false, today: text(today), windowDays: window, windowEnd: null, rows: [], counts, totalAmount: 0 };
+    return { valid: false, today: foldDigits(text(today)), windowDays: window, windowEnd: null, rows: [], counts, totalAmount: 0 };
   }
   const byCustomer = new Map();
+  const seenBills = new Set();
   for (const bill of Array.isArray(bills) ? bills : []) {
     counts.totalBills += 1;
-    const customerId = text(bill?.customerId);
-    if (!customerId) { counts.excludedInvalid += 1; continue; }
+    const customerId = idText(bill?.customerId);
+    if (!customerId || isPlaceholder(customerId) || isGone(bill)) { counts.excludedInvalid += 1; continue; }
     const balanceDue = money(bill?.balanceDue);
+    if (balanceDue === null) { counts.excludedInvalid += 1; continue; }
     if (!(balanceDue > 0)) { counts.excludedZeroBalance += 1; continue; }
-    const dueDate = text(bill?.dueDate);
-    if (!dueDate) { counts.excludedUndated += 1; continue; }
-    if (!isValidPreDueDate(dueDate)) { counts.excludedUnparseable += 1; continue; }
-    const daysLeft = preDueDaysBetween(today, dueDate);
+    const dueRaw = text(bill?.dueDate);
+    if (!dueRaw || isPlaceholder(dueRaw)) { counts.excludedUndated += 1; continue; }
+    const dueDate = datePart(dueRaw);
+    if (!dueDate) { counts.excludedUnparseable += 1; continue; }
+    const billKey = [customerId.toLowerCase(), idText(bill?.id || bill?.billId), text(bill?.billMonth), dueDate, balanceDue].join('|');
+    if (seenBills.has(billKey)) { counts.excludedInvalid += 1; continue; }
+    seenBills.add(billKey);
+    const daysLeft = preDueDaysBetween(todayPart, dueDate);
     if (daysLeft < 0) { counts.excludedOverdue += 1; continue; }
     if (daysLeft > window) { counts.excludedOutsideWindow += 1; continue; }
     counts.includedBills += 1;
@@ -168,8 +219,8 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
     if (!row) {
       row = {
         customerId,
-        customerName: text(bill?.customerName) || '—',
-        mohalla: text(bill?.mohalla),
+        customerName: isPlaceholder(bill?.customerName) ? '—' : text(bill?.customerName),
+        mohalla: isPlaceholder(bill?.mohalla) ? '' : text(bill?.mohalla),
         amount: 0,
         dueDate,
         daysLeft,
@@ -182,8 +233,8 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
     row.billCount += 1;
     row.bills.push({ billMonth: text(bill?.billMonth), dueDate, amount: balanceDue });
     if (dueDate < row.dueDate) { row.dueDate = dueDate; row.daysLeft = daysLeft; }
-    if (!row.mohalla && text(bill?.mohalla)) row.mohalla = text(bill?.mohalla);
-    if (row.customerName === '—' && text(bill?.customerName)) row.customerName = text(bill?.customerName);
+    if (!row.mohalla && !isPlaceholder(bill?.mohalla)) row.mohalla = text(bill?.mohalla);
+    if (row.customerName === '—' && !isPlaceholder(bill?.customerName)) row.customerName = text(bill?.customerName);
   }
   const rows = [...byCustomer.values()].sort((a, b) => {
     if (a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1;
@@ -194,7 +245,7 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
   });
   return {
     valid: true,
-    today,
+    today: todayPart,
     windowDays: window,
     windowEnd,
     rows,
@@ -204,10 +255,10 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
 }
 
 export function buildPreDueReminderDraft(row, variant = PRE_DUE_DRAFT_VARIANTS.ROMAN) {
-  const name = text(row?.customerName) || '—';
+  const name = isPlaceholder(row?.customerName) ? '—' : text(row?.customerName);
   const amount = formatPreDueAmount(row?.amount);
   const due = formatPreDueDate(row?.dueDate);
-  if (variant === PRE_DUE_DRAFT_VARIANTS.URDU) {
+  if (text(variant).toLowerCase() === PRE_DUE_DRAFT_VARIANTS.URDU) {
     return {
       variant: PRE_DUE_DRAFT_VARIANTS.URDU,
       text: `السلام علیکم ${name}، یاد دہانی: آپ کا بل ${amount} ${due} تک ادا کرنا ہے۔ برائے مہربانی وقت پر ادا فرما دیں۔ شکریہ — شاہدرہ فائبر نیٹ۔`,
@@ -223,27 +274,43 @@ export function buildPreDueReminderDraft(row, variant = PRE_DUE_DRAFT_VARIANTS.R
 // apart from payment and promise records by construction — appending
 // here touches no payment, no Waada, and no bill. Returns a NEW array;
 // a log entry without a customer or a send time is not recorded.
+function validSentAt(value) {
+  const s = foldDigits(text(value));
+  return Boolean(datePart(s)) && (/^\d{4}-\d{2}-\d{2}$/.test(s) || /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) ? s : '';
+}
 export function logReminderSent(log, { customerId, sentAt, channel } = {}) {
   const list = Array.isArray(log) ? [...log] : [];
-  const id = text(customerId);
-  const time = text(sentAt);
-  if (!id || !time) return list;
-  list.push({ customerId: id, sentAt: time, channel: text(channel) || 'whatsapp' });
+  const id = idText(customerId);
+  const time = validSentAt(sentAt);
+  if (!id || isPlaceholder(id) || !time) return list;
+  const chan = isPlaceholder(channel) ? 'whatsapp' : text(channel);
+  if (list.some((e) => idText(e?.customerId).toLowerCase() === id.toLowerCase() && validSentAt(e?.sentAt) === time && text(e?.channel).toLowerCase() === chan.toLowerCase())) return list;
+  list.push({ customerId: id, sentAt: time, channel: chan });
   return list;
 }
 
 export function reminderSentAt(log, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId).toLowerCase();
   if (!id || !Array.isArray(log)) return null;
   let found = null;
   for (const entry of log) {
-    if (text(entry?.customerId) === id && text(entry?.sentAt)) found = entry.sentAt;
+    const time = validSentAt(entry?.sentAt);
+    if (idText(entry?.customerId).toLowerCase() === id && time && (!found || time > found)) found = time;
   }
   return found;
 }
+function latestChannel(log, customerId) {
+  const id = idText(customerId).toLowerCase();
+  let best = null;
+  for (const entry of Array.isArray(log) ? log : []) {
+    const time = validSentAt(entry?.sentAt);
+    if (idText(entry?.customerId).toLowerCase() === id && time && (!best || time > best.time)) best = { time, channel: isPlaceholder(entry?.channel) ? '' : text(entry?.channel) };
+  }
+  return best ? best.channel : '';
+}
 
 export function preDueReminderSummaryText(queue) {
-  if (!queue?.valid) return 'Pre-due reminder queue unavailable — the queue needs a valid today date.';
+  if (!queue?.valid || !Array.isArray(queue.rows)) return 'Pre-due reminder queue unavailable — the queue needs a valid today date.';
   if (queue.rows.length === 0) {
     return `No bills fall due in the next ${queue.windowDays} day${queue.windowDays === 1 ? '' : 's'} (by ${formatPreDueDate(queue.windowEnd)}).`;
   }
@@ -251,8 +318,8 @@ export function preDueReminderSummaryText(queue) {
 }
 
 export function preDueReminderFilename(queue) {
-  const day = isValidPreDueDate(queue?.today) ? queue.today : 'unknown-date';
-  return `pre-due-reminders-${day}-${queue?.windowDays ?? DEFAULT_PRE_DUE_WINDOW_DAYS}d.csv`;
+  const day = datePart(queue?.today) || 'unknown-date';
+  return `pre-due-reminders-${day}-${normalizePreDueWindowDays(queue?.windowDays)}d.csv`;
 }
 
 function formatSentAt(sentAt) {
@@ -263,7 +330,7 @@ function formatSentAt(sentAt) {
 }
 
 export function preDueReminderHtml(queue, sentLog = []) {
-  if (!queue?.valid) return '<p class="empty-state">Pre-due reminder queue unavailable — the queue needs a valid today date.</p>';
+  if (!queue?.valid || !Array.isArray(queue.rows)) return '<p class="empty-state">Pre-due reminder queue unavailable — the queue needs a valid today date.</p>';
   if (queue.rows.length === 0) return '<p class="empty-state">No bills fall due in this window.</p>';
   const rows = queue.rows.map((row) => {
     const sentAt = reminderSentAt(sentLog, row.customerId);
@@ -276,9 +343,9 @@ export function preDueReminderHtml(queue, sentLog = []) {
 
 export function preDueReminderCsv(queue, sentLog = []) {
   const lines = ['Customer, Mohalla, Amount due (PKR), Due date, Days left, Bills, Sent at, Channel'];
-  for (const row of queue?.rows ?? []) {
+  for (const row of Array.isArray(queue?.rows) ? queue.rows : []) {
     const sentAt = reminderSentAt(sentLog, row.customerId);
-    const channel = Array.isArray(sentLog) ? (sentLog.filter((e) => text(e?.customerId) === row.customerId).pop()?.channel ?? '') : '';
+    const channel = latestChannel(sentLog, row.customerId);
     lines.push([
       csvCell(row.customerName), csvCell(row.mohalla), row.amount,
       csvCell(row.dueDate), row.daysLeft, row.billCount,

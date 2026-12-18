@@ -127,8 +127,8 @@ test('19 large-cash grouped cents text reads for amount and threshold', () => {
   assert.equal(normalizeLargeCashThresholdCents('۱,۰۰۰'), 1000);
   assert.equal(requiresLargeCashApproval(true, '15,00,000', 1000000), false);
 });
-test('20 large-cash approver: numeric reads, cap never leaves lone surrogate', () => {
-  assert.deepEqual(largeCashApprovalOf({ largeCashApproval: { by: 123 } }), { by: '123' });
+test('20 large-cash approver: non-string refused, cap never leaves lone surrogate', () => {
+  assert.equal(largeCashApprovalOf({ largeCashApproval: { by: 123 } }), null);
   const by = normalizeLargeCashApproval({ by: `${'x'.repeat(99)}\u{1F600}y` }, {}).by;
   assert.equal([...by].length, 100);
   assert.equal(/[\uD800-\uDBFF]$/.test(by), false);

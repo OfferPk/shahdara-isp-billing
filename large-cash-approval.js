@@ -77,8 +77,7 @@ export function requiresLargeCashApproval(isCash, amountCents, thresholdCents) {
 }
 
 function cleanApproverName(raw) {
-  let value = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw.by : '');
-  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  const value = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw.by : '');
   if (typeof value !== 'string') return '';
   const cleaned = value.replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
   // Cap by code point so a cut never leaves a lone surrogate behind.

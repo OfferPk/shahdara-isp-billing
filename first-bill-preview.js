@@ -48,15 +48,27 @@
 //     decides where that list lives (the app keeps it in its own
 //     localStorage store, apart from billing records).
 
+const DIGIT_FOLD = { '۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9',
+  '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
+const foldDigits = (value) => String(value).replace(/[۰-۹٠-٩]/g, (ch) => DIGIT_FOLD[ch] ?? ch);
+// Bidi overrides / zero-width marks pasted from a chat app must never
+// reach a printed preview or split a name invisibly.
+const stripControls = (value) => String(value)
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '');
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return typeof value === 'string'
+    ? stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim() : '';
 }
+const idText = (value) => foldDigits(text(value));
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 function validDate(value) {
-  const str = text(value);
+  const str = foldDigits(text(value)).replace(/\//g, '-');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+  if (Number(str.slice(0, 4)) < 2000) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -64,9 +76,28 @@ function validDate(value) {
 
 function moneyOrNull(value) {
   if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
+  if (typeof value === 'boolean' || Array.isArray(value) || typeof value === 'object') return null;
+  let number;
+  if (typeof value === 'number') {
+    number = value;
+  } else if (typeof value === 'string') {
+    // Operator-typed money: Urdu digits, thousand commas/spaces and an
+    // Rs/PKR prefix are the same figure; hex/exponent forms are not.
+    const cleaned = foldDigits(stripControls(value)).trim()
+      .replace(/^(?:rs\.?|pkr)\s*/i, '')
+      .replace(/[,\s\u00A0]/g, '');
+    if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
+    number = Number(cleaned);
+  } else return null;
   if (!Number.isFinite(number) || number < 0) return null;
   return Math.round(number * 100) / 100;
+}
+
+function truthyFlag(value) {
+  if (value === true) return true;
+  if (typeof value === 'number') return value === 1;
+  return typeof value === 'string'
+    && /^(?:true|yes|1|ہاں|جی ہاں)$/i.test(stripControls(value).trim());
 }
 
 function roundMoney(value) {
@@ -87,8 +118,10 @@ function escapeHtml(value) {
 // The first-period mode the caller asked for, resolved to a real mode.
 // Anything unknown falls back to 'auto', never to a silent 'full'.
 export function normalizeFirstPeriodMode(value) {
-  const mode = text(value).toLowerCase();
-  return mode === 'full' || mode === 'prorata' ? mode : 'auto';
+  const mode = text(value).toLowerCase().replace(/[\s_-]+/g, '');
+  if (mode === 'full' || mode === 'fullmonth') return 'full';
+  if (mode === 'prorata') return 'prorata';
+  return 'auto';
 }
 
 // Plan 601 — labels object: the app passes t('prv_fb_*') values; every
@@ -134,7 +167,13 @@ const fill = (template, params = {}) =>
   );
 
 function resolveLabels(labels) {
-  return { ...DEFAULT_LABELS, ...(labels ?? {}) };
+  const out = { ...DEFAULT_LABELS };
+  if (labels && typeof labels === 'object') {
+    for (const [key, value] of Object.entries(labels)) {
+      if (typeof value === 'string' && value.trim() !== '') out[key] = value;
+    }
+  }
+  return out;
 }
 
 function reasonLabel(reason, labels) {
@@ -145,13 +184,15 @@ function reasonLabel(reason, labels) {
 
 export function buildFirstBillPreview(input = {}, labels) {
   const L = resolveLabels(labels);
-  const source = input ?? {};
-  const customerName = text(source.customerName ?? source.name);
-  const monthlyAmount = moneyOrNull(source.monthlyAmount ?? source.monthlySellingAmount);
-  const recordedFee = moneyOrNull(source.connectionFee ?? source.installationFee);
-  const recordedDeposit = moneyOrNull(source.securityDeposit ?? source.deposit);
-  const isFreeConnection = source.isFreeConnection === true;
-  const startDate = validDate(source.startDate ?? source.connectionDate);
+  const source = (input && typeof input === 'object') ? input : {};
+  const pick = (...values) => values.find(
+    (v) => v !== null && v !== undefined && !(typeof v === 'string' && stripControls(v).trim() === ''));
+  const customerName = text(pick(source.customerName, source.name));
+  const monthlyAmount = moneyOrNull(pick(source.monthlyAmount, source.monthlySellingAmount));
+  const recordedFee = moneyOrNull(pick(source.connectionFee, source.installationFee));
+  const recordedDeposit = moneyOrNull(pick(source.securityDeposit, source.deposit));
+  const isFreeConnection = truthyFlag(source.isFreeConnection);
+  const startDate = validDate(pick(source.startDate, source.connectionDate));
   const requestedMode = normalizeFirstPeriodMode(source.firstPeriodMode);
 
   const reasons = [];
@@ -261,28 +302,36 @@ export function buildFirstBillPreview(input = {}, labels) {
 // overriding it changes only the pro-rata figure. Labels ride in
 // options.labels (Plan 601) and reach buildFirstBillPreview.
 export function previewFromCustomer(customer = {}, options = {}) {
-  const source = customer ?? {};
-  const opts = options ?? {};
+  const source = (customer && typeof customer === 'object') ? customer : {};
+  const opts = (options && typeof options === 'object') ? options : {};
+  const blank = (v) => typeof v === 'string' && stripControls(v).trim() === '';
   return buildFirstBillPreview({
     customerName: source.name ?? source.customerName,
-    monthlyAmount: source.monthlySellingAmount,
-    connectionFee: source.connectionFee,
-    securityDeposit: source.securityDeposit,
+    monthlyAmount: blank(source.monthlySellingAmount) ? source.monthlyAmount : (source.monthlySellingAmount ?? source.monthlyAmount),
+    connectionFee: source.connectionFee ?? source.installationFee,
+    securityDeposit: source.securityDeposit ?? source.deposit,
     isFreeConnection: source.isFreeConnection,
-    startDate: opts.startDate ?? source.connectionDate,
+    startDate: (typeof opts.startDate === 'string' && opts.startDate.trim() === '')
+      ? (source.connectionDate ?? source.startDate)
+      : (opts.startDate ?? source.connectionDate ?? source.startDate),
     firstPeriodMode: opts.firstPeriodMode,
   }, opts.labels);
 }
 
 export function firstBillPreviewSummaryText(preview, labels) {
   const L = resolveLabels(labels);
-  if (!preview) return L.noPreview;
-  if (preview.status !== 'ready') {
+  if (!preview || typeof preview !== 'object') return L.noPreview;
+  const figuresReady = [preview.installationFee, preview.firstPeriodCharge,
+    preview.deposit, preview.totalDue].every(
+    (v) => typeof v === 'number' && Number.isFinite(v));
+  if (preview.status !== 'ready' || !figuresReady) {
+    const reasons = Array.isArray(preview.reasons) ? preview.reasons : [];
     return fill(L.summaryIncomplete, {
-      reasons: preview.reasons.map((reason) => reasonLabel(reason, L)).join(', ') || L.missingFigures,
+      reasons: reasons.map((reason) => reasonLabel(reason, L)).join(', ') || L.missingFigures,
     });
   }
-  const name = preview.customerName ? `${preview.customerName}: ` : '';
+  const cleanName = text(preview.customerName);
+  const name = cleanName ? `${cleanName}: ` : '';
   // Plan 601 fix found while keying: buildFirstBillPreview never put
   // firstPeriodNote on the returned preview (only on the first-period
   // line), so the base rendered "(undefined)" here and a bare fill
@@ -303,19 +352,22 @@ export function firstBillPreviewSummaryText(preview, labels) {
 
 export function firstBillPreviewHtml(preview, formatAmount, labels) {
   const L = resolveLabels(labels);
-  if (!preview) return `<p class="empty-state">${escapeHtml(L.noPreview)}</p>`;
+  if (!preview || typeof preview !== 'object') return `<p class="empty-state">${escapeHtml(L.noPreview)}</p>`;
+  const safeLines = Array.isArray(preview.lines) ? preview.lines.filter((l) => l && typeof l === 'object') : [];
+  const safeAssumptions = Array.isArray(preview.assumptions) ? preview.assumptions : [];
+  const safeReasons = Array.isArray(preview.reasons) ? preview.reasons : [];
   const fmt = typeof formatAmount === 'function'
     ? formatAmount
     : (amount) => (amount === null || amount === undefined ? '—' : `PKR ${amount}`);
   const money = (amount) => (amount === null || amount === undefined ? '—' : escapeHtml(fmt(amount)));
-  const rows = preview.lines.map((line) => `<tr><td>${escapeHtml(line.label)}</td>`
+  const rows = safeLines.map((line) => `<tr><td>${escapeHtml(line.label)}</td>`
     + `<td>${money(line.amount)}</td>`
     + `<td>${line.note ? escapeHtml(line.note) : ''}</td></tr>`).join('');
-  const assumptions = preview.assumptions.length
-    ? `<p class="first-bill-preview-assumptions">${escapeHtml(fill(L.assumptions, { list: preview.assumptions.join(' · ') }))}</p>`
+  const assumptions = safeAssumptions.length
+    ? `<p class="first-bill-preview-assumptions">${escapeHtml(fill(L.assumptions, { list: safeAssumptions.join(' · ') }))}</p>`
     : '';
   const incomplete = preview.status !== 'ready'
-    ? `<p class="first-bill-preview-incomplete" role="alert">${escapeHtml(fill(L.incomplete, { reasons: preview.reasons.map((reason) => reasonLabel(reason, L)).join(', ') }))}</p>`
+    ? `<p class="first-bill-preview-incomplete" role="alert">${escapeHtml(fill(L.incomplete, { reasons: safeReasons.map((reason) => reasonLabel(reason, L)).join(', ') }))}</p>`
     : '';
   return `<div class="first-bill-preview"><table><thead><tr><th>${escapeHtml(L.tableItem)}</th><th>${escapeHtml(L.tableAmount)}</th><th>${escapeHtml(L.tableNote)}</th></tr></thead>`
     + `<tbody>${rows}</tbody>`
@@ -326,9 +378,9 @@ export function firstBillPreviewHtml(preview, formatAmount, labels) {
 // --- Preview-shown tracking (caller-owned list, no storage here) ---
 
 export function findFirstBillPreviewShown(list, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id || !Array.isArray(list)) return null;
-  return list.find((entry) => entry && text(entry.customerId) === id) ?? null;
+  return list.find((entry) => entry && idText(entry.customerId) === id) ?? null;
 }
 
 // Marking a preview shown records only that fact (customer + date).
@@ -336,10 +388,10 @@ export function findFirstBillPreviewShown(list, customerId) {
 // flag must never be invented for nobody, or for no date.
 export function recordFirstBillPreviewShown(list, customerId, shownAt) {
   const base = Array.isArray(list) ? [...list] : [];
-  const id = text(customerId);
+  const id = idText(customerId);
   const date = validDate(shownAt);
   if (!id || date === null) return base;
-  const existingIndex = base.findIndex((entry) => entry && text(entry.customerId) === id);
+  const existingIndex = base.findIndex((entry) => entry && idText(entry.customerId) === id);
   const entry = { customerId: id, shownAt: date };
   if (existingIndex >= 0) base[existingIndex] = entry;
   else base.push(entry);
@@ -348,6 +400,7 @@ export function recordFirstBillPreviewShown(list, customerId, shownAt) {
 
 export function firstBillPreviewShownText(entry, labels) {
   const L = resolveLabels(labels);
-  if (!entry) return L.notShown;
-  return fill(L.shownOn, { date: entry.shownAt });
+  const date = entry && typeof entry === 'object' ? validDate(entry.shownAt) : null;
+  if (date === null) return L.notShown;
+  return fill(L.shownOn, { date });
 }

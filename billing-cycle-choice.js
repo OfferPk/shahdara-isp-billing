@@ -29,17 +29,38 @@ export const DEFAULT_BILL_DUE_DAY = 5;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const text = (value) => (typeof value === 'string' ? value.trim() : '');
+const DIGIT_FOLD = { '۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9',
+  '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
+const foldDigits = (value) => String(value).replace(/[۰-۹٠-٩]/g, (ch) => DIGIT_FOLD[ch] ?? ch);
+const stripControls = (value) => String(value)
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '');
+const text = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return typeof value === 'string'
+    ? stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim() : '';
+};
+const idText = (value) => foldDigits(text(value));
+const idKey = (value) => idText(value).toLowerCase();
+// Urdu-digit / slash dates and months normalise to ASCII; years before
+// 2000 are a typing slip, never a real billing choice.
+const normalizeDate = (value) => {
+  const str = foldDigits(text(value)).replace(/\//g, '-');
+  if (!DATE_RE.test(str) || Number(str.slice(0, 4)) < 2000) return null;
+  const parsed = new Date(`${str}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === str ? str : null;
+};
+const normalizeMonth = (value) => {
+  const str = foldDigits(text(value)).replace(/\//g, '-');
+  return MONTH_RE.test(str) && Number(str.slice(0, 4)) >= 2000 ? str : null;
+};
 
 /** True only for a real calendar date (2026-02-30 is rejected, never guessed). */
 export function isValidBillingCycleDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return normalizeDate(value) !== null;
 }
 
 export function isValidBillingCycleMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+  return normalizeMonth(value) !== null;
 }
 
 /**
@@ -52,8 +73,13 @@ export function normalizeBillingDueDay(value) {
     return value >= 1 && value <= 31 ? value : null;
   }
   if (typeof value === 'string' && value.trim() !== '') {
-    const num = Number(value.trim());
-    if (Number.isInteger(num) && num >= 1 && num <= 31) return num;
+    // Urdu digits and an ordinal suffix ("15th") are the same due day;
+    // hex ("0xf") and fractions are not a day anyone chose.
+    const cleaned = foldDigits(stripControls(value)).trim().toLowerCase()
+      .replace(/(?:st|nd|rd|th)$/, '');
+    if (!/^\d+$/.test(cleaned)) return null;
+    const num = Number(cleaned);
+    if (num >= 1 && num <= 31) return num;
   }
   return null;
 }
@@ -66,14 +92,14 @@ export function normalizeBillingDueDay(value) {
  * than a guessed date; a note is trimmed, never invented.
  */
 export function normalizeBillingCycleChoice(value) {
-  if (!value || typeof value !== 'object') return null;
-  const customerId = text(value.customerId);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const customerId = idText(value.customerId);
   const dueDay = normalizeBillingDueDay(value.dueDay);
   if (!customerId || dueDay === null) return null;
   return {
     customerId,
     dueDay,
-    changedAt: isValidBillingCycleDate(value.changedAt) ? value.changedAt : null,
+    changedAt: normalizeDate(value.changedAt),
     note: text(value.note),
   };
 }
@@ -88,15 +114,17 @@ export function normalizeBillingCycleChoices(list) {
   const byCustomer = new Map();
   for (const entry of list) {
     const choice = normalizeBillingCycleChoice(entry);
-    if (choice) byCustomer.set(choice.customerId, choice);
+    // One record per customer even when the id was re-typed in another
+    // case or with Urdu digits — last record still wins.
+    if (choice) byCustomer.set(idKey(choice.customerId), choice);
   }
   return [...byCustomer.values()].sort((a, b) => (a.customerId < b.customerId ? -1 : a.customerId > b.customerId ? 1 : 0));
 }
 
 export function findBillingCycleChoice(choices, customerId) {
-  const id = text(customerId);
+  const id = idKey(customerId);
   if (!id) return null;
-  return normalizeBillingCycleChoices(choices).find((choice) => choice.customerId === id) ?? null;
+  return normalizeBillingCycleChoices(choices).find((choice) => idKey(choice.customerId) === id) ?? null;
 }
 
 /** Upsert: one record per customer, last write wins, inputs never mutated. */
@@ -104,21 +132,22 @@ export function upsertBillingCycleChoice(choices, choice) {
   const next = normalizeBillingCycleChoices(choices);
   const clean = normalizeBillingCycleChoice(choice);
   if (!clean) return next;
-  return normalizeBillingCycleChoices([...next.filter((entry) => entry.customerId !== clean.customerId), clean]);
+  return normalizeBillingCycleChoices([...next.filter((entry) => idKey(entry.customerId) !== idKey(clean.customerId)), clean]);
 }
 
 /** Remove a customer's record; an unknown id leaves the list unchanged. */
 export function removeBillingCycleChoice(choices, customerId) {
-  const id = text(customerId);
+  const id = idKey(customerId);
   const next = normalizeBillingCycleChoices(choices);
   if (!id) return next;
-  return next.filter((entry) => entry.customerId !== id);
+  return next.filter((entry) => idKey(entry.customerId) !== id);
 }
 
 /** Days in a bill month (leap-aware); null for an invalid month. */
 export function daysInBillingMonth(month) {
-  if (!isValidBillingCycleMonth(month)) return null;
-  const [year, monthNumber] = month.split('-').map(Number);
+  const cleanMonth = normalizeMonth(month);
+  if (cleanMonth === null) return null;
+  const [year, monthNumber] = cleanMonth.split('-').map(Number);
   return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
 }
 
@@ -131,11 +160,12 @@ const padDay = (day) => String(day).padStart(2, '0');
  * 5th default. An invalid month yields null, never a guessed date.
  */
 export function dueDateForBillMonth(choice, month) {
-  const days = daysInBillingMonth(month);
+  const cleanMonth = normalizeMonth(month);
+  const days = daysInBillingMonth(cleanMonth);
   if (days === null) return null;
   const clean = normalizeBillingCycleChoice(choice);
   const day = clean ? Math.min(clean.dueDay, days) : DEFAULT_BILL_DUE_DAY;
-  return `${month}-${padDay(day)}`;
+  return `${cleanMonth}-${padDay(day)}`;
 }
 
 /**
@@ -148,15 +178,19 @@ export function dueDateForBillMonth(choice, month) {
  * Existing bills are therefore never repriced by this helper; only a
  * bill being raised (or explicitly re-resolved) moves to the new date.
  */
-export function dueDateForBill({ choice = null, month = '', existingDueDate = null } = {}) {
-  if (!isValidBillingCycleMonth(month)) return isValidBillingCycleDate(existingDueDate) ? existingDueDate : null;
+export function dueDateForBill(input = {}) {
+  const { choice = null, month = '', existingDueDate = null } =
+    (input && typeof input === 'object') ? input : {};
+  const cleanMonth = normalizeMonth(month);
+  const existing = normalizeDate(existingDueDate);
+  if (cleanMonth === null) return existing;
   const clean = normalizeBillingCycleChoice(choice);
-  if (!clean) return isValidBillingCycleDate(existingDueDate) ? existingDueDate : dueDateForBillMonth(null, month);
+  if (!clean) return existing ?? dueDateForBillMonth(null, cleanMonth);
   const changeMonth = clean.changedAt ? clean.changedAt.slice(0, 7) : null;
-  if (changeMonth && month < changeMonth) {
-    return isValidBillingCycleDate(existingDueDate) ? existingDueDate : dueDateForBillMonth(null, month);
+  if (changeMonth && cleanMonth < changeMonth) {
+    return existing ?? dueDateForBillMonth(null, cleanMonth);
   }
-  return dueDateForBillMonth(clean, month);
+  return dueDateForBillMonth(clean, cleanMonth);
 }
 
 const ordinalSuffix = (day) => {
@@ -188,7 +222,13 @@ const fill = (template, params = {}) =>
   );
 
 function resolveLabels(labels) {
-  return { ...DEFAULT_LABELS, ...(labels ?? {}) };
+  const out = { ...DEFAULT_LABELS };
+  if (labels && typeof labels === 'object') {
+    for (const [key, value] of Object.entries(labels)) {
+      if (typeof value === 'string' && value.trim() !== '') out[key] = value;
+    }
+  }
+  return out;
 }
 
 /** Plain-words summary for the profile: current cycle and change date. */

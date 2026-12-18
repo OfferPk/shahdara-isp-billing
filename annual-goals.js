@@ -34,16 +34,47 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+/** Urdu/Arabic-Indic digits read as ASCII, so a year or date typed either way is the same. */
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+/** One-line plain text: bidi controls dropped, newlines/spacing collapsed, so text cannot forge lines. */
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** An id as text: a numeric id (0 is real) is kept, a boolean is refused. */
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+
+function goalKey(value) {
+  return cleanText(value).toLowerCase();
+}
+
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value).replace(/\r/g, ' ');
+  // A leading formula marker is neutralised so a spreadsheet never runs it.
+  if (/^[=+\-@|%]/.test(cell.trimStart())) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -53,7 +84,7 @@ function isLeapYear(year) {
 }
 
 function normalizeDate(value) {
-  const date = text(value);
+  const date = foldDigits(text(value));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const year = Number(date.slice(0, 4));
   const month = Number(date.slice(5, 7));
@@ -71,43 +102,64 @@ function normalizeYear(value) {
   if (typeof value === 'number' && Number.isInteger(value)) {
     return value >= 1900 && value <= 2100 ? value : null;
   }
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!/^\d{4}$/.test(raw)) return null;
   const year = Number(raw);
   return year >= 1900 && year <= 2100 ? year : null;
 }
 
-const STATUSES = ['not-started', 'in-progress', 'done'];
+const STATUSES = ['not-started', 'in-progress', 'done', 'archived'];
 
 function normalizeStatus(value) {
-  const status = text(value).toLowerCase();
+  // Spacing/underscore variants fold ("in progress" is in-progress,
+  // never resurrected as not-started); an archived/cancelled goal
+  // stays archived history instead of coming back as not-started.
+  const status = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  if (status === 'cancelled' || status === 'canceled') return 'archived';
   return STATUSES.includes(status) ? status : 'not-started';
 }
 
+function foldStatusInput(value) {
+  const status = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  if (status === 'cancelled' || status === 'canceled') return 'archived';
+  return STATUSES.includes(status) ? status : null;
+}
+
 function normalizeNote(entry) {
-  if (!entry || typeof entry !== 'object') return null;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   const date = normalizeDate(entry.date);
-  const note = text(entry.note);
-  if (!date || !note) return null;
+  const note = cleanText(entry.note);
+  if (!date || !note || /^[.\-\u2013\u2014_ ]+$/.test(note)) return null;
   return { date, note };
 }
 
 function normalizeAnnualGoal(entry) {
-  if (!entry || typeof entry !== 'object') return null;
-  const id = text(entry.id);
-  const goal = text(entry.goal);
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const id = idText(entry.id);
+  const goal = cleanText(entry.goal);
   const year = normalizeYear(entry.year);
   if (!id || !goal || year === null) return null;
-  const notes = Array.isArray(entry.progressNotes)
+  const seenNotes = new Set();
+  const notes = (Array.isArray(entry.progressNotes)
     ? entry.progressNotes.map(normalizeNote).filter(Boolean)
-    : [];
+    : [])
+    .filter((note) => {
+      // A double-submitted progress note (same date, same words) counts once.
+      const key = `${note.date}|${goalKey(note.note)}`;
+      if (seenNotes.has(key)) return false;
+      seenNotes.add(key);
+      return true;
+    })
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return {
     id,
     year,
     goal,
-    target: text(entry.target),
+    // A numeric target is kept as entered; a boolean is not a target.
+    target: typeof entry.target === 'number' && Number.isFinite(entry.target)
+      ? String(entry.target) : cleanText(entry.target),
     status: normalizeStatus(entry.status),
-    reviewNote: text(entry.reviewNote),
+    reviewNote: cleanText(entry.reviewNote),
     progressNotes: notes,
   };
 }
@@ -118,8 +170,12 @@ function normalizeAnnualGoalList(list) {
   const out = [];
   for (const entry of list) {
     const goal = normalizeAnnualGoal(entry);
-    if (!goal || seen.has(goal.id)) continue;
-    seen.add(goal.id);
+    if (!goal || seen.has(goal.id.toLowerCase())) continue;
+    // The same live goal in the same year (case/spacing folded) is one
+    // goal; an archived one is history and never blocks a live retry.
+    if (goal.status !== 'archived' && out.some((item) => item.status !== 'archived'
+      && item.year === goal.year && goalKey(item.goal) === goalKey(goal.goal))) continue;
+    seen.add(goal.id.toLowerCase());
     out.push(goal);
   }
   return out;
@@ -127,28 +183,35 @@ function normalizeAnnualGoalList(list) {
 
 function findAnnualGoal(list, id) {
   const goals = normalizeAnnualGoalList(list);
-  return goals.find((goal) => goal.id === text(id)) || null;
+  const wanted = idText(id);
+  if (!wanted) return null;
+  return goals.find((goal) => goal.id.toLowerCase() === wanted.toLowerCase()) || null;
 }
 
 function recordAnnualGoal(list, entry) {
   const goals = normalizeAnnualGoalList(list);
   const goal = normalizeAnnualGoal(entry);
   if (!goal) return goals;
-  if (goals.some((item) => item.id === goal.id)) return goals;
+  if (goals.some((item) => item.id.toLowerCase() === goal.id.toLowerCase())) return goals;
+  if (goal.status !== 'archived' && goals.some((item) => item.status !== 'archived'
+    && item.year === goal.year && goalKey(item.goal) === goalKey(goal.goal))) return goals;
   return [...goals, goal];
 }
 
 function removeAnnualGoal(list, id) {
-  return normalizeAnnualGoalList(list).filter((goal) => goal.id !== text(id));
+  const wanted = idText(id);
+  if (!wanted) return normalizeAnnualGoalList(list);
+  return normalizeAnnualGoalList(list).filter((goal) => goal.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 // Setting a status changes only the status marker. An unknown
 // status leaves the list unchanged, never hidden behind a fallback.
 function setAnnualGoalStatus(list, id, status) {
-  const wanted = text(status).toLowerCase();
-  if (!STATUSES.includes(wanted)) return normalizeAnnualGoalList(list);
+  const wanted = foldStatusInput(status);
+  if (wanted === null) return normalizeAnnualGoalList(list);
+  const wantedId = idText(id);
   return normalizeAnnualGoalList(list).map((goal) =>
-    goal.id === text(id) ? { ...goal, status: wanted } : goal,
+    goal.id.toLowerCase() === wantedId.toLowerCase() ? { ...goal, status: wanted } : goal,
   );
 }
 
@@ -157,11 +220,17 @@ function setAnnualGoalStatus(list, id, status) {
 function addAnnualGoalNote(list, id, date, note) {
   const dated = normalizeNote({ date, note });
   if (!dated) return normalizeAnnualGoalList(list);
-  return normalizeAnnualGoalList(list).map((goal) =>
-    goal.id === text(id)
-      ? { ...goal, progressNotes: [...goal.progressNotes, dated] }
-      : goal,
-  );
+  const wantedId = idText(id);
+  return normalizeAnnualGoalList(list).map((goal) => {
+    if (goal.id.toLowerCase() !== wantedId.toLowerCase()) return goal;
+    // Re-adding the same dated note changes nothing, and notes stay date-ordered.
+    const notes = [...goal.progressNotes, dated]
+      .filter((note, index, all) => all.findIndex(
+        (other) => other.date === note.date && goalKey(other.note) === goalKey(note.note),
+      ) === index)
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    return { ...goal, progressNotes: notes };
+  });
 }
 
 // Listed by year, newest year first, then goal A-Z, then id A-Z,
@@ -170,7 +239,7 @@ function annualGoalsSorted(list) {
   return normalizeAnnualGoalList(list).sort((a, b) =>
     b.year - a.year
     || a.goal.toLowerCase().localeCompare(b.goal.toLowerCase())
-    || a.id.localeCompare(b.id),
+    || a.id.toLowerCase().localeCompare(b.id.toLowerCase()),
   );
 }
 
@@ -181,18 +250,23 @@ function annualGoalsForYear(list, year) {
 }
 
 function annualGoalsByStatus(list, status) {
-  const wanted = text(status).toLowerCase();
-  if (!STATUSES.includes(wanted)) return [];
+  const wanted = foldStatusInput(status);
+  if (wanted === null) return [];
   return annualGoalsSorted(list).filter((goal) => goal.status === wanted);
 }
 
 function annualGoalSummaryText(list) {
-  const goals = normalizeAnnualGoalList(list);
-  if (!goals.length) return 'No annual goals recorded.';
+  const all = normalizeAnnualGoalList(list);
+  if (!all.length) return 'No annual goals recorded.';
+  // Archived goals are history: named separately, never counted as not started.
+  const goals = all.filter((goal) => goal.status !== 'archived');
+  const archived = all.length - goals.length;
+  const archivedWord = archived ? `, ${archived} archived` : '';
+  if (!goals.length) return `${archived} archived annual goal${archived === 1 ? '' : 's'}.`;
   const years = new Set(goals.map((goal) => goal.year)).size;
   const done = goals.filter((goal) => goal.status === 'done').length;
   const inProgress = goals.filter((goal) => goal.status === 'in-progress').length;
-  return `${goals.length} annual goal${goals.length === 1 ? '' : 's'} across ${years} year${years === 1 ? '' : 's'}: ${done} done, ${inProgress} in progress, ${goals.length - done - inProgress} not started.`;
+  return `${goals.length} annual goal${goals.length === 1 ? '' : 's'} across ${years} year${years === 1 ? '' : 's'}: ${done} done, ${inProgress} in progress, ${goals.length - done - inProgress} not started${archivedWord}.`;
 }
 
 function annualGoalText(goal) {

@@ -48,7 +48,7 @@ test('G14d3-3: the four consumer rules carry the token spelling', () => {
 });
 
 test('G14d3-4: radius census closed — token reads up, literals zero', () => {
-  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 182); // Slot5 re-pin item30 editor+placeholder radius-sm (2026-12-18); prior item29 overheads input radius (2026-12-18); prior: due-list chip pill radius (2026-12-17) + item26 two radii (2026-12-18).
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 183) // +1 upstream delete radius (2026-12-18); // Slot5 re-pin item30 editor+placeholder radius-sm (2026-12-18); prior item29 overheads input radius (2026-12-18); prior: due-list chip pill radius (2026-12-17) + item26 two radii (2026-12-18).
   assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
   // Shapes stay: circles and square resets.
   assert.equal(count(/border-radius:\s*50%;/g), 8);
@@ -57,6 +57,6 @@ test('G14d3-4: radius census closed — token reads up, literals zero', () => {
 
 test('G14d3-5: sheet fences unmoved — hex zero, important 16', () => {
   assert.equal(css.match(/#[0-9a-fA-F]{3,8}\b/g), null);
-  assert.equal(count(/!important/g), 16);
+  assert.equal(count(/!important/g), 17); // +1 Installation Batch B scoped close (2026-12-18).
   assert.equal(count(/overflow-wrap:\s*anywhere/g), 818);
 });

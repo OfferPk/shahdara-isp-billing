@@ -80,6 +80,6 @@ test('G13w1-5: tail pinned, hex zero, important and clip census unmoved', () => 
   assert.equal(accentLit('1px'), 0);
   assert.equal(accentLit('3px'), 0);
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
-  assert.equal((css.match(/!important/g) || []).length, 16);
+  assert.equal((css.match(/!important/g) || []).length, 17); // +1 Installation Batch B scoped close (2026-12-18).
   assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 818);
 });

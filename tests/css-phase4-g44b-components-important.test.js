@@ -17,7 +17,7 @@ const rule = (sel) => {
 };
 
 test('G44b: flagged declarations drop from thirty-five to sixteen', () => {
-  assert.equal((code.match(/!important/g) || []).length, 16);
+  assert.equal((code.match(/!important/g) || []).length, 17); // +1 Installation Batch B scoped close min-height vs the 34px floor defeater (2026-12-18).
 });
 
 test('G44b: heavier selectors carry shop-aging and health alert', () => {

@@ -30,7 +30,7 @@ test('G14c7: fences hold — no hex, one rgba, flagged thirty-five', () => {
   // G14e8 re-pin: customer-import mono ride adds one var read.
   // G14f2 re-pin: payments-inbox mono rides add two.
   // QC dark/date-chip overrides in bulk-collect add eight var reads.
-  assert.equal(count(css, /var\(--/g), 1841); // QC contrast finish adds nine var reads
+  assert.equal(count(css, /var\(--/g), 1862); // QC contrast nine + customers compact rows and stack disclosures twenty-one
   // The single rgba is the bulk-collect focus-ring fallback,
   // exact-value, disclosed in that sheet; no other sheet has one.
   assert.ok(perSheet['bulk-collect.css']
@@ -54,8 +54,8 @@ test('G14c7: per-sheet important and clip census exact', () => {
   }
   assert.equal(count(css, /overflow-wrap: anywhere/g), 427);
   assert.equal(count(css, /overflow-wrap: break-word/g), 130);
-  assert.equal(count(css, /white-space: nowrap/g), 39);
-  assert.equal(count(css, /text-overflow: ellipsis/g), 14);
+  assert.equal(count(css, /white-space: nowrap/g), 40); // customers stack summary label
+  assert.equal(count(css, /text-overflow: ellipsis/g), 15); // customers stack summary label
 });
 
 test('G14c7: scale lanes fully token-ridden', () => {
@@ -69,13 +69,13 @@ test('G14c7: scale lanes fully token-ridden', () => {
   assert.equal(font.length, 213); // QC contrast title size
   assert.deepEqual(font.filter((v) => !v.includes('var(')), ['0']);
   const radius = values('border-radius');
-  assert.equal(radius.length, 128);
-  assert.equal(radius.filter((v) => v.includes('var(')).length, 122);
+  assert.equal(radius.length, 129); // customers stack summary
+  assert.equal(radius.filter((v) => v.includes('var(')).length, 123);
   // The six literal radii are fifty-percent circles.
   assert.deepEqual([...new Set(radius.filter((v) => !v.includes('var(')))], ['50%']);
   const border = values('border');
-  assert.equal(border.length, 113);
-  assert.equal(border.filter((v) => v.includes('var(')).length, 97);
+  assert.equal(border.length, 114); // customers stack summary
+  assert.equal(border.filter((v) => v.includes('var(')).length, 98);
   assert.deepEqual([...new Set(border.filter((v) => !v.includes('var(')))],
     ['0', '0 !important']);
 });

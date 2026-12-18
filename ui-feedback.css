@@ -284,6 +284,30 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-bulk-tools-summary::after { content: '▾'; margin-inline-start: auto; font-size: var(--text-sm); transition: transform var(--motion-slow) ease; }
 .cust-bulk-tools[open] .cust-bulk-tools-summary::after { transform: rotate(180deg); }
 .cust-bulk-tools .cust-action-row { padding-top: var(--space-2); }
+/* Customers stack disclosures (audit 2026-12-18): the new-customers
+   panel and the filters panel stood open above the list and pushed
+   the first card about 1933px down at phone width. Both now sit
+   behind the same closed-by-default summary row as bulk tools (the
+   summary reuses that class, so tap target, chevron and marker rules
+   are shared); search and the roster pills stay always visible.
+   The wrapper is outside the panel mount, so re-renders keep the
+   open or closed state. flex none matters: the bulk-tools class
+   carries a full-row flex basis for the heading row, which would
+   stretch the wrapper in the pane column. */
+.cust-bulk-tools.cust-stack-disclosure { flex: none; margin: 0 var(--space-2-5) var(--space-2); min-width: 0; }
+.cust-stack-disclosure > :is(.new-customers-panel, .customer-filter-panel) { margin: 0; }
+/* Screen-router inserts its Filters jump button before the panel;
+   inside the closed disclosure it would sit hidden and duplicate
+   the summary entry, so the summary alone carries that job. */
+.cust-stack-disclosure > .sr-filter-jump { display: none; }
+.cust-bulk-tools-summary.cust-stack-summary { padding: 0 var(--space-3); background: var(--surface-muted); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); }
+.cust-stack-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Summary keyboard focus uses the global focus-visible baseline ring. */
+.cust-stack-disclosure[open] .new-customers-head :is(.eyebrow, h3) { display: none; }
+@media (max-width: 900px) {
+  #customerPane .pane-heading { padding: var(--space-3) var(--space-2-5) var(--space-2); }
+  #customerPane .pane-heading .eyebrow { display: none; }
+}
 .cust-density-toggle:not([hidden]) { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: var(--border-width) solid var(--line-strong); background: var(--white); color: var(--ds-brand); font-weight: 700; font-size: var(--text-tab); cursor: pointer; overflow-wrap: anywhere; }
 /* Polish #26 D6: the search help lives behind one affordance instead of
    a permanent 9px wall; both sentences verbatim, at the 11px floor when
@@ -326,6 +350,20 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-compact .customer-card-controls { padding-block: var(--space-0-5) var(--space-2); padding-inline: 54px var(--space-2-5); border: 0; margin: 0; background: transparent; display: flex; overflow-wrap: anywhere; }
 .cust-compact .customer-billing-badge[data-short] { font-size: 0; white-space: nowrap; }
 .cust-compact .customer-billing-badge[data-short]::after { content: attr(data-short); font-size: var(--text-xs); }
+/* Compact card rows (Customers audit 2026-12-18): the old compact
+   rules named classes the current card no longer renders, so meta
+   chips, the pill row, the outstanding bar and actions kept detailed
+   spacing and compact cards ran taller than detailed ones. Only the
+   compact class is tightened; detailed density is unchanged and no
+   label or amount is dropped, only row spacing is reduced. */
+.cust-compact :is(.customer-card-meta-line, .customer-card-row) { margin-top: var(--space-1); }
+.cust-compact .customer-card-meta-line { row-gap: var(--space-1); }
+.cust-compact .customer-card-meta-chip, .cust-compact .customer-card-health-pill, .cust-compact .customer-card-tenure-pill { padding: var(--space-0-5) var(--space-1-5); }
+.cust-compact .customer-card-rows { padding: var(--space-1) var(--space-2-5) var(--space-2); }
+.cust-compact .customer-card-pill-row { margin-top: 0; }
+.cust-compact .customer-card-row { padding: var(--space-1) var(--space-2-5); }
+.cust-compact .customer-card-row-value { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; column-gap: var(--space-2); }
+.cust-compact .customer-card-actions { padding-top: var(--space-1); }
 .customer-manual-state.is-unset { display: none; }
 
 .backdated-payment-link { justify-self: start; font-size: var(--text-tab); color: var(--color-brand-600); text-decoration: none; overflow-wrap: break-word; overflow-wrap: anywhere; }

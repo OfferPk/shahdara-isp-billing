@@ -77,7 +77,16 @@
 // (main alone 1,424,004, already over the 1424000 cap after
 // parallel merges; ride +142), cap 1424000 -> 1425000,
 // headroom 854. Gzip 239,453 under 240000 unmoved.
+// Installation Batch B: ride +676 measured on main b8f56bae
+// (1,424,799 -> 1,425,475). Synced on main 83cf169d: combined
+// measured 1,427,381 (main alone 1,426,705), gzip 240,295 — both
+// inside the 1428000/241000 caps the customers batch set, so this
+// batch moves no cap.
 // Raising a cap is a conscious decision: update build.mjs, this file's
+// Customers compact+stack batch synced on main b8f56bae:
+// main measured about 1,424,799, batch about +1,537,
+// combined about 1,426,336; cap 1425000 -> 1428000,
+// gzip cap 240000 -> 241000, conscious bump 2026-12-18.
 // measured note, and say why in the PR body.
 import test from 'node:test';
 import assert from 'node:assert/strict';

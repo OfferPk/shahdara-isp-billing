@@ -292,6 +292,7 @@ import { INVENTORY_ITEM_IDS, INVENTORY_KEY, addMovement, computeStock, loadInven
 import { CONVERTER_SIDES_KEY, buildConverterReplacementSuggestion, converterSideLabel, converterSuggestionText, loadConverterSides, saveConverterSides, setupWdmConverterMatcher } from './wdm-converter-matcher.js';
 import { HOME_BUDGET_CATEGORIES, addHomeBudgetExpense, deleteHomeBudgetExpense, filterHomeBudget, homeBudgetCategories, homeBudgetMonths, loadHomeBudgetExpenses, pakistanDateNow, saveHomeBudgetExpenses, shortMonthName, sortHomeBudgetEntries, summarizeHomeBudget, titleCaseText, updateHomeBudgetExpense } from './home-budget.js?v=1.11.0';
 import { setupHomeBudgetPickers, syncHomeBudgetPickerTriggers } from './home-budget-picker.js';
+import { renderHomeKaryana } from './home-karyana-ui.js';
 import { FIBER_ZONES, buildOutageQueue, buildUpstreamChainCheck, normalizeFeederFields, setupOutageImpactModal, summarizeFeederNetwork, traceDownstreamImpact } from './outage-impact.js';
 import { buildDaisyChainTree, setupDaisyChainTreeModal } from './daisy-chain-tree-view.js';
 import { SAAD_PAYMENTS_KEY, SAAD_VISITS_KEY, buildMonthlySaadSummary, formatHours, visitHours, loadSaadPayments, loadSaadVisits, saveSaadPayments, saveSaadVisits, setupSaadVisitsModal, syncSaadPaymentLedgers, visitTypeLabel, visitWhereLabel } from './saad-visits.js';
@@ -46377,6 +46378,9 @@ function renderHomeBudget() {
   // Home Budget 5 enhancements (D5): the picker trigger labels mirror the
   // hidden selects' values after every render.
   syncHomeBudgetPickerTriggers();
+  // Karyana/mehngai tracker card (home-karyana-ui.js): same personal ledger,
+  // helpers injected so the card never touches business records.
+  renderHomeKaryana({ load: loadHomeBudgetExpenses, save: saveHomeBudgetExpenses, addExpense: addHomeBudgetExpense, deleteExpense: deleteHomeBudgetExpense, updateExpense: updateHomeBudgetExpense, formatAmount, escapeHtml, toast, appConfirm, monthName, today: pakistanDateNow, currentMonth: () => pakistanMonthNow(), rerender: renderHomeBudget });
   const dateInput = $('#homeBudgetDate');
   const idInput = $('#homeBudgetId');
   if (dateInput && !dateInput.value && !(idInput?.value)) dateInput.value = pakistanDateNow();

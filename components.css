@@ -1951,6 +1951,23 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .install-tracker-list { grid-template-columns: 1fr; }
   .install-tracker-card p strong { text-align: start; }
 }
+/* Installation tracker/gate one-hand batch: 44px close targets in
+   both modals (the shared 34px close and its floor defeater stay
+   untouched for every other modal), the month row full width with
+   its label on its own line, both tracker submits sticky at the
+   modal foot so Save stays in thumb reach after the long forms,
+   cancel-edit and gate actions full-row, and the summary/list
+   grids pinned at phone width. Tokens only, no new colour. */
+#installTrackerModal .modal-close, #installGateModal .modal-close { width: 44px; min-width: 44px; min-height: 44px !important; }
+#installTrackerModal .modal-body > label { display: block; margin: 0 0 var(--space-1); font-size: 13px; font-weight: 600; }
+#installTrackerMonth { width: 100%; }
+#installTrackerModal .install-tracker-form .daily-slip-btn { position: sticky; bottom: 0; width: 100%; min-height: 48px; background: var(--modal-surface); }
+#installRequestCancelEditBtn { width: 100%; margin-top: var(--space-2); }
+.install-gate-actions button { flex: 1; min-width: 0; }
+@media (max-width: 480px) {
+  .install-tracker-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .install-tracker-list { grid-template-columns: minmax(0, 1fr); }
+}
 /* SISP-13: MikroTik RouterOS script boxes — theme tokens only. */
 .mikrotik-script-box {
   width: 100%;
@@ -2137,6 +2154,11 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    Customers card, profile view heading, Top Defaulters rows).
    G22d: migrated onto .ds-status--baqaya (top of file); border stays. */
 .suspension-shield-badge { border: var(--border-width) solid var(--ds-warning-border); }
+/* Long shield/vacation badge text (reason + date) is wider than a
+   360px defaulter card (~290px inside); nowrap clipped the date at
+   the modal edge with no scroll. Wrap inside the pill instead;
+   short badges stay one line. */
+.suspension-shield-badge, .vacation-hold-badge { white-space: normal; max-width: 100%; }
 /* SISP-120: Star Timely Payer profile badge. G22d: .ds-status--baqaya. */
 .star-timely-payer-badge { border: var(--border-width) solid var(--ds-warning-border); }
 .mac-oui-hint { display: block; margin-top: 6px; overflow-wrap: break-word; }
@@ -5029,6 +5051,19 @@ button:not([hidden]).help-info-btn {
 .overheads-template-row label { display: grid; gap: var(--space-1); font-size: 13px; font-weight: 600; color: var(--ink); }
 .overheads-template-row input { width: 100%; min-height: 44px; padding: 9px var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font-size: 16px; }
 [data-theme="dark"] .expense-source-chip.is-active, [data-theme="dark"] .defaulter-collect-btn { color: var(--dk-bg); }
+/* Upstream bills actions: the bare actions cell missed the
+   expense-actions soft-red Delete style, so Delete rendered as a
+   browser-default grey button and Edit stayed a white box in dark.
+   Same token pair as the ledger rows, scoped to the panel. */
+#upstreamPanel .delete-incident { background: var(--ds-footer-bad); color: var(--ds-danger-strong); border: var(--border-width) solid var(--ds-danger-border); border-radius: var(--radius-xs); padding: 0 var(--space-3); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+[data-theme="dark"] #upstreamPanel .edit-payment { background: var(--surface-soft); color: var(--ink); border-color: var(--line); }
+/* Unallocated pill + synced hint: slate-400 on slate-100 was
+   2.34:1 in light (hint 2.56:1 on the card, 3.39:1 in dark).
+   Slate-600 pill text is 6.92:1 light; the styles.css dark pill
+   override still wins in dark. Hint rides --muted both themes. */
+.expense-area-unallocated { color: var(--color-slate-600); }
+.expense-roznamcha-hint { color: var(--muted); }
+[data-theme="dark"] .expense-roznamcha-hint { color: var(--muted); }
 @media (max-width: 640px) {
   #expensesView #upstreamPanel .table-scroll tbody tr { grid-template-areas: "amount status" "date method" "month notes" "actions actions"; }
   #expensesView #upstreamPanel .table-scroll tbody td:nth-child(1) { grid-area: date; font-size: 12px; font-weight: 400; color: var(--muted); text-align: start; }

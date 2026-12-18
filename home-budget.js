@@ -47,6 +47,45 @@ const MONTH_RE = /^\d{4}-\d{2}$/;
 const ID_RE = /^HB-(\d+)$/;
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** Karyana (grocery) purchases are ordinary home entries with category
+ *  'Karyana' plus optional item fields (itemName/qty/unit/unitRate/
+ *  itemGroup); monthly income is an entry with kind 'income'. Both are
+ *  additive: old entries without them sanitize byte-identically, and the
+ *  business ledger never sees either. */
+export const KARYANA_CATEGORY = 'Karyana';
+export const HOME_INCOME_CATEGORY = 'Monthly income';
+export const KARYANA_UNITS = ['kg', 'litre', 'packet', 'dozen', 'piece'];
+export const KARYANA_GROUPS = ['food', 'safai', 'deegar'];
+
+function cleanQty(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0 || number > 100000) return null;
+  return Math.round(number * 1000) / 1000;
+}
+
+/** Validated optional karyana/income fields from a raw entry or form fields.
+ *  Anything invalid is dropped field-by-field, never the whole entry. */
+function optionalEntryFields(source) {
+  const out = {};
+  if (!source || typeof source !== 'object') return out;
+  if (source.kind === 'income' || source.kind === 'karyana-settings') out.kind = source.kind;
+  const shopName = cleanText(source.shopName);
+  if (shopName) out.shopName = shopName.slice(0, 80);
+  const city = cleanText(source.city);
+  if (city) out.city = city.slice(0, 60);
+  const itemName = cleanText(source.itemName);
+  if (itemName) out.itemName = itemName.slice(0, 80);
+  const qty = cleanQty(source.qty);
+  if (qty !== null) out.qty = qty;
+  const unit = cleanText(source.unit).toLowerCase();
+  if (KARYANA_UNITS.includes(unit)) out.unit = unit;
+  const rateCents = toCents(source.unitRate);
+  if (rateCents !== null) out.unitRate = fromCents(rateCents);
+  const group = cleanText(source.itemGroup).toLowerCase();
+  if (KARYANA_GROUPS.includes(group)) out.itemGroup = group;
+  return out;
+}
+
 /** Short month label for a "YYYY-MM" month: '2026-12' -> 'Dec 2026'. Home
  *  Budget 5 enhancements (D2): the right KPI's subtext when the filter is
  *  'all'. Invalid input passes through unchanged (never throws). */
@@ -158,7 +197,8 @@ export function sanitizeHomeBudget(value) {
       date: String(entry.date),
       category: category.slice(0, 100),
       amount: fromCents(cents),
-      notes: cleanText(entry.notes).slice(0, 1000)
+      notes: cleanText(entry.notes).slice(0, 1000),
+      ...optionalEntryFields(entry)
     });
   }
   return out;
@@ -199,7 +239,7 @@ function validateEntryFields(fields) {
   if (category.length > 100) throw new Error('Category must be 100 characters or fewer.');
   const notes = cleanText(fields?.notes);
   if (notes.length > 1000) throw new Error('Notes must be 1000 characters or fewer.');
-  return { date, amount: fromCents(cents), category, notes };
+  return { date, amount: fromCents(cents), category, notes, ...optionalEntryFields(fields) };
 }
 
 /**
@@ -224,7 +264,9 @@ export function updateHomeBudgetExpense(entries, id, fields) {
   if (index === -1) throw new Error('Home expense entry not found.');
   const valid = validateEntryFields(fields);
   const next = [...list];
-  next[index] = { id, ...valid };
+  // Karyana/income optional fields survive an ordinary edit that does not
+  // mention them; an edit that supplies them replaces them.
+  next[index] = { id, ...optionalEntryFields(list[index]), ...valid };
   return next;
 }
 
@@ -246,7 +288,12 @@ export function summarizeHomeBudget(entries) {
   const byMonth = new Map();
   const byCategory = new Map();
   let allTimeCents = 0;
+  let expenseCount = 0;
   for (const entry of list) {
+    // Income is money in, not spending: it never enters expense totals,
+    // month rows, or category rows (the karyana card does its own maths).
+    if (entry && (entry.kind === 'income' || entry.kind === 'karyana-settings')) continue;
+    expenseCount += 1;
     const cents = toCents(entry.amount);
     if (cents === null) continue;
     allTimeCents += cents;
@@ -269,7 +316,7 @@ export function summarizeHomeBudget(entries) {
   const categories = [...byCategory.values()]
     .sort((a, b) => b.totalCents - a.totalCents || a.category.localeCompare(b.category))
     .map(row => ({ category: row.category, total: fromCents(row.totalCents), count: row.count }));
-  return { count: list.length, allTimeTotal: fromCents(allTimeCents), months, categories };
+  return { count: expenseCount, allTimeTotal: fromCents(allTimeCents), months, categories };
 }
 
 /** Newest first; stable by id so equal dates keep a predictable order. */

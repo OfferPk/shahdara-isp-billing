@@ -78,7 +78,7 @@ export function excessCashExtraCents(duesCents, amountCents) {
  */
 export function excessCashNoteOf(payment) {
   const raw = payment?.excessCashNote;
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const purpose = foldExcessCashPurpose(raw.purpose);
   if (!EXCESS_CASH_PURPOSES.includes(purpose)) return null;
   const extraCents = finiteCents(raw.extraCents);
@@ -119,7 +119,7 @@ const EXCESS_CASH_NOTE_LABELS_DEFAULT = {
 
 function excessCashNoteLabels(labels) {
   const safe = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
-  const pick = (key) => (typeof safe[key] === 'string' && safe[key] ? safe[key] : EXCESS_CASH_NOTE_LABELS_DEFAULT[key]);
+  const pick = (key) => (typeof safe[key] === 'string' && safe[key].trim() ? safe[key].trim() : EXCESS_CASH_NOTE_LABELS_DEFAULT[key]);
   return { extra: pick('extra'), advance: pick('advance'), credit: pick('credit'), change: pick('change') };
 }
 

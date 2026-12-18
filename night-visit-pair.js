@@ -40,7 +40,22 @@ export const NIGHT_VISIT_PAIR_STORE = 'shahdara_night_visit_pairs_v1';
 export const NIGHT_VISIT_PAIR_FILENAME = 'night-visit-pairs.csv';
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) =>
+    String(ch.charCodeAt(0) % 16));
+}
+function foldKey(value) { return text(value).toLowerCase(); }
+function cleanDate(value) {
+  const date = foldDigits(text(value));
+  return validNightVisitPairDate(date) ? date : '';
+}
+function cleanTime(value) {
+  const time = foldDigits(text(value));
+  return validNightVisitPairReturnTime(time) ? time : '';
 }
 
 function isLeapYear(year) {
@@ -49,7 +64,7 @@ function isLeapYear(year) {
 
 export function validNightVisitPairDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -62,18 +77,22 @@ export function validNightVisitPairDate(value) {
 
 export function validNightVisitPairReturnTime(value) {
   if (typeof value !== 'string') return false;
-  const match = /^([01]\d|2[0-3]):[0-5]\d$/.exec(value.trim());
+  const match = /^([01]\d|2[0-3]):[0-5]\d$/.exec(foldDigits(value.trim()));
   return match !== null;
 }
 
 function cleanAnnotations(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
+    const date = cleanDate(item.date);
     const note = text(item.note);
-    if (!validNightVisitPairDate(date) || !note) continue;
+    if (!date || !note) continue;
+    const key = `${date}|${foldKey(note)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push({ date, note });
   }
   return out;
@@ -83,19 +102,15 @@ function normalizePair(entry) {
   if (!entry || typeof entry !== 'object') return null;
   const id = text(entry.id);
   const visitRef = text(entry.visitRef);
-  const date = text(entry.date);
+  const date = cleanDate(entry.date);
   const staffA = text(entry.staffA);
   const staffB = text(entry.staffB);
   const area = text(entry.area);
-  if (!id || !visitRef || !validNightVisitPairDate(date)) return null;
+  if (!id || !visitRef || !date) return null;
   if (!staffA || !staffB) return null;
-  if (staffA.toLowerCase() === staffB.toLowerCase()) return null;
+  if (foldKey(staffA) === foldKey(staffB)) return null;
   if (!area) return null;
-  const rawReturn = text(entry.returnTime);
-  const returnTime =
-    rawReturn !== '' && validNightVisitPairReturnTime(rawReturn)
-      ? rawReturn
-      : '';
+  const returnTime = cleanTime(entry.returnTime);
   return {
     id,
     visitRef,
@@ -111,12 +126,14 @@ function normalizePair(entry) {
 export function normalizeNightVisitPairList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenRefs = new Set();
   const out = [];
   for (const entry of list) {
     const clean = normalizePair(entry);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (seen.has(foldKey(clean.id)) || seenRefs.has(foldKey(clean.visitRef))) continue;
+    seen.add(foldKey(clean.id));
+    seenRefs.add(foldKey(clean.visitRef));
     out.push(clean);
   }
   return out;
@@ -126,30 +143,33 @@ export function recordNightVisitPair(list, entry) {
   const clean = normalizePair(entry);
   if (!clean) return null;
   const base = normalizeNightVisitPairList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => foldKey(item.id) === foldKey(clean.id)
+    || foldKey(item.visitRef) === foldKey(clean.visitRef))) return base;
   return [...base, clean];
 }
 
 export function removeNightVisitPair(list, id) {
   const base = normalizeNightVisitPairList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => foldKey(item.id) !== foldKey(id));
 }
 
 export function findNightVisitPair(list, id) {
   const base = normalizeNightVisitPairList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => foldKey(item.id) === foldKey(id)) || null;
 }
 
 export function addNightVisitPairAnnotation(list, id, annotation) {
   const base = normalizeNightVisitPairList(list);
-  const target = text(id);
+  const target = foldKey(id);
   if (!annotation || typeof annotation !== 'object') return list;
-  const date = text(annotation.date);
+  const date = cleanDate(annotation.date);
   const note = text(annotation.note);
-  if (!validNightVisitPairDate(date) || !note) return list;
-  if (!base.some((item) => item.id === target)) return list;
+  if (!date || !note) return list;
+  const existing = base.find((item) => foldKey(item.id) === target);
+  if (!existing) return list;
+  if (existing.annotations.some((a) => a.date === date && foldKey(a.note) === foldKey(note))) return list;
   return base.map((item) =>
-    item.id === target
+    foldKey(item.id) === target
       ? { ...item, annotations: [...item.annotations, { date, note }] }
       : item,
   );
@@ -160,16 +180,16 @@ export function addNightVisitPairAnnotation(list, id, annotation) {
 // annotation so the record shows when the return was noted.
 export function recordNightVisitReturn(list, id, returnTime, date) {
   const base = normalizeNightVisitPairList(list);
-  const target = text(id);
-  const when = text(returnTime);
-  const on = text(date);
-  if (!validNightVisitPairReturnTime(when) || !validNightVisitPairDate(on)) {
+  const target = foldKey(id);
+  const when = cleanTime(returnTime);
+  const on = cleanDate(date);
+  if (!when || !on) {
     return list;
   }
-  const item = base.find((row) => row.id === target);
+  const item = base.find((row) => foldKey(row.id) === target);
   if (!item || item.returnTime !== '') return list;
   return base.map((row) =>
-    row.id === target
+    foldKey(row.id) === target
       ? {
           ...row,
           returnTime: when,
@@ -195,8 +215,8 @@ export function nightVisitPairSorted(list) {
 }
 
 export function nightVisitPairsInPeriod(list, from, to) {
-  const fromDate = validNightVisitPairDate(text(from)) ? text(from) : '';
-  const toDate = validNightVisitPairDate(text(to)) ? text(to) : '';
+  const fromDate = cleanDate(from);
+  const toDate = cleanDate(to);
   return nightVisitPairSorted(list).filter((item) => {
     if (fromDate !== '' && item.date < fromDate) return false;
     if (toDate !== '' && item.date > toDate) return false;
@@ -205,10 +225,10 @@ export function nightVisitPairsInPeriod(list, from, to) {
 }
 
 export function nightVisitPairsForArea(list, area) {
-  const wanted = text(area).toLowerCase();
+  const wanted = foldKey(area);
   if (!wanted) return [];
   return nightVisitPairSorted(list).filter(
-    (item) => item.area.toLowerCase() === wanted,
+    (item) => foldKey(item.area) === wanted,
   );
 }
 
@@ -216,7 +236,7 @@ export function nightVisitPairAreas(list) {
   const base = normalizeNightVisitPairList(list);
   const seen = new Map();
   for (const item of base) {
-    const key = item.area.toLowerCase();
+    const key = foldKey(item.area);
     if (!seen.has(key)) seen.set(key, item.area);
   }
   return [...seen.values()].sort((a, b) =>
@@ -226,9 +246,12 @@ export function nightVisitPairAreas(list) {
 
 function normalizeVisitRow(row) {
   if (!row || typeof row !== 'object') return null;
+  if (row.deleted === true || row.archived === true || row.cancelled === true
+    || row.canceled === true || row.voided === true) return null;
+  if (['deleted', 'archived', 'cancelled', 'canceled', 'voided'].includes(foldKey(row.status))) return null;
   const visitRef = text(row.visitRef);
-  const date = text(row.date);
-  if (!visitRef || !validNightVisitPairDate(date)) return null;
+  const date = cleanDate(row.date);
+  if (!visitRef || !date) return null;
   return { visitRef, date };
 }
 
@@ -238,11 +261,11 @@ function normalizeVisitRow(row) {
 // never reads any visit record itself.
 export function unpairedNightVisits(visits, pairs, from, to) {
   if (!Array.isArray(visits)) return [];
-  const fromDate = validNightVisitPairDate(text(from)) ? text(from) : '';
-  const toDate = validNightVisitPairDate(text(to)) ? text(to) : '';
+  const fromDate = cleanDate(from);
+  const toDate = cleanDate(to);
   const pairedRefs = new Set(
     normalizeNightVisitPairList(pairs).map((item) =>
-      item.visitRef.toLowerCase(),
+      `${foldKey(item.visitRef)}|${item.date}`,
     ),
   );
   const seen = new Set();
@@ -252,8 +275,8 @@ export function unpairedNightVisits(visits, pairs, from, to) {
     if (!clean) continue;
     if (fromDate !== '' && clean.date < fromDate) continue;
     if (toDate !== '' && clean.date > toDate) continue;
-    if (pairedRefs.has(clean.visitRef.toLowerCase())) continue;
-    const key = clean.visitRef.toLowerCase();
+    const key = `${foldKey(clean.visitRef)}|${clean.date}`;
+    if (pairedRefs.has(key)) continue;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
@@ -318,7 +341,9 @@ export function nightVisitPairHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function nightVisitPairCsv(list) {

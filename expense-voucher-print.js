@@ -64,9 +64,62 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// Urdu/Arabic-Indic digits typed on a phone keypad read as the figure
+// the operator typed, everywhere a month/date/amount is parsed.
+function normalizeDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+/** A real YYYY-MM (month 01-12, year not 0000) or null. */
+function validMonth(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = normalizeDigits(value).trim();
+  if (!MONTH_RE.test(text)) return null;
+  return Number(text.slice(0, 4)) >= 1 ? text : null;
+}
+/** A real calendar YYYY-MM-DD or null (2026-02-30 is not a date). */
+function validYmd(value) {
+  if (typeof value !== 'string') return null;
+  const text = normalizeDigits(value).trim();
+  if (!DATE_RE.test(text)) return null;
+  const [year, month, day] = text.split('-').map(Number);
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1
+    && probe.getUTCDate() === day ? text : null;
+}
+/**
+ * Strict amount -> integer cents, or null. Plain decimals and properly
+ * comma-grouped figures (Urdu digits included) count; hex, exponent,
+ * boolean, array and object figures are not amounts. Paisa fractions
+ * convert exactly from the decimal text (1.005 -> 101c), and overflow
+ * beyond safe-integer cents is refused, never rounded into a total.
+ */
+function amountCents(value) {
+  let text;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    text = String(value);
+  } else if (typeof value === 'string') {
+    text = normalizeDigits(value).trim();
+    if (/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, '');
+  } else return null;
+  const match = /^([+-]?)(\d*)(?:\.(\d+))?$/.exec(text);
+  if (!match || (!match[2] && !match[3])) return null;
+  const whole = match[2] ? Number(match[2]) : 0;
+  const frac = match[3] || '';
+  let cents = whole * 100 + Number((frac + '00').slice(0, 2));
+  if (frac.length > 2 && Number(frac[2]) >= 5) cents += 1;
+  if (!Number.isSafeInteger(cents)) return null;
+  return match[1] === '-' ? -cents : cents;
+}
 function centsOf(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  return amountCents(value) ?? 0;
+}
+/** Print-safe amount: a strict figure, else 0. */
+function safePrintAmount(value) {
+  const cents = amountCents(value);
+  return cents === null ? 0 : cents / 100;
 }
 
 function rupeesOf(cents) {
@@ -75,8 +128,10 @@ function rupeesOf(cents) {
 
 /** The voucher code for the row at `index` (0-based) in `month`. */
 export function voucherCodeFor(month, index) {
-  const yyyymm = String(month || '').replace('-', '');
-  return `${VOUCHER_CODE_PREFIX}-${yyyymm}-${String(index + 1).padStart(2, '0')}`;
+  const valid = validMonth(month);
+  const yyyymm = valid ? valid.replace('-', '') : '000000';
+  const safeIndex = Number.isSafeInteger(index) && index >= 0 ? index : 0;
+  return `${VOUCHER_CODE_PREFIX}-${yyyymm}-${String(safeIndex + 1).padStart(2, '0')}`;
 }
 
 /**
@@ -116,7 +171,7 @@ export function buildExpenseVoucherBook(state, partnerEntries, {
   const ref = referenceDate instanceof Date && !isNaN(referenceDate.getTime())
     ? referenceDate
     : new Date();
-  const bookMonth = MONTH_RE.test(String(month || '')) ? String(month) : pktMonth(ref);
+  const bookMonth = validMonth(month) ?? pktMonth(ref);
 
   const rows = [];
 
@@ -125,32 +180,64 @@ export function buildExpenseVoucherBook(state, partnerEntries, {
   // Saad payout mirrors (SISP-56) — a Saad payout is its expense row,
   // counted exactly once.
   const expenses = Array.isArray(state?.expenses) ? state.expenses : [];
+  const seenExpenseIds = new Set();
   expenses.forEach((expense, index) => {
     if (!expense || typeof expense !== 'object') return;
-    if (typeof expense.date !== 'string' || !DATE_RE.test(expense.date)) return;
-    if (expense.date.slice(0, 7) !== bookMonth) return;
-    const amountCents = centsOf(expense.amount);
-    if (amountCents <= 0) return;
+    const date = validYmd(expense.date);
+    if (!date || date.slice(0, 7) !== bookMonth) return;
+    const rowCents = amountCents(expense.amount);
+    if (rowCents === null || rowCents <= 0) return;
+    // The same expense record supplied twice is ONE voucher; rows
+    // without an explicit id still count each time they appear.
+    const explicitId = (typeof expense.id === 'string' && expense.id.trim())
+      ? expense.id.trim()
+      : (typeof expense.id === 'number' && Number.isFinite(expense.id) ? String(expense.id) : '');
+    if (explicitId) {
+      const idKey = explicitId.toLowerCase();
+      if (seenExpenseIds.has(idKey)) return;
+      seenExpenseIds.add(idKey);
+    }
     const noteParts = [];
     if (typeof expense.notes === 'string' && expense.notes.trim()) noteParts.push(expense.notes.trim());
     const area = typeof expense.area === 'string' ? expense.area.trim()
       : (typeof expense.mohalla === 'string' ? expense.mohalla.trim() : '');
     rows.push({
       kind: 'expense',
-      sourceId: typeof expense.id === 'string' && expense.id ? expense.id : `expense-row-${index}`,
-      date: expense.date,
+      sourceId: explicitId || `expense-row-${index}`,
+      date,
       category: typeof expense.category === 'string' && expense.category.trim() ? expense.category.trim() : '',
       partner: '',
       note: noteParts.join(' · '),
       area,
-      amountCents
+      amountCents: rowCents
     });
   });
 
   // Partner drawings: SISP-22 ledger entries of type 'drawing' only.
-  for (const entry of sanitizePartnerLedgerEntries(partnerEntries)) {
+  // Amount/date are strict-checked BEFORE the sanitizer coerces them,
+  // so a boolean/hex figure never becomes money and an Urdu-digit
+  // figure/date reads as typed.
+  const rawEntries = (Array.isArray(partnerEntries) ? partnerEntries : [])
+    .filter((entry) => entry && typeof entry === 'object')
+    .map((entry) => {
+      const cents = amountCents(entry.amount);
+      const date = validYmd(entry.date);
+      return cents !== null && cents > 0 && date
+        ? { ...entry, amount: cents / 100, date }
+        : null;
+    })
+    .filter(Boolean);
+  const seenDrawingIds = new Set();
+  for (const entry of sanitizePartnerLedgerEntries(rawEntries)) {
     if (entry.type !== 'drawing') continue;
     if (entry.month !== bookMonth) continue;
+    const drawingCents = amountCents(entry.amount);
+    if (drawingCents === null || drawingCents <= 0) continue;
+    const idKey = String(entry.id ?? '').trim().toLowerCase();
+    if (idKey) {
+      if (seenDrawingIds.has(idKey)) continue;
+      seenDrawingIds.add(idKey);
+    }
     rows.push({
       kind: 'drawing',
       sourceId: entry.id,
@@ -159,7 +246,7 @@ export function buildExpenseVoucherBook(state, partnerEntries, {
       partner: entry.partner,
       note: typeof entry.note === 'string' ? entry.note.trim() : '',
       area: '',
-      amountCents: centsOf(entry.amount)
+      amountCents: drawingCents
     });
   }
 
@@ -213,9 +300,10 @@ function rowNotes(row) {
  * @returns {string} HTML document string
  */
 export function generateExpenseVoucherPrintHtml({ book, lang = null, generatedDate = '' } = {}) {
-  const rows = Array.isArray(book?.rows) ? book.rows : [];
-  const month = book?.month || '';
-  const monthLabel = book?.monthLabel || month;
+  const rows = (Array.isArray(book?.rows) ? book.rows : [])
+    .filter((row) => row && typeof row === 'object');
+  const month = typeof book?.month === 'string' ? book.month : '';
+  const monthLabel = typeof book?.monthLabel === 'string' && book.monthLabel ? book.monthLabel : month;
 
   const bodyRows = rows.map(row => `
       <tr>
@@ -224,7 +312,7 @@ export function generateExpenseVoucherPrintHtml({ book, lang = null, generatedDa
         <td>${escapeHtml(row.kind === 'drawing' ? t('evouch_type_drawing', lang) : t('evouch_type_expense', lang))}</td>
         <td>${escapeHtml(rowDescription(row, lang))}</td>
         <td>${escapeHtml(rowNotes(row) || '—')}</td>
-        <td class="amt">${formatPKR(row.amount)}</td>
+        <td class="amt">${formatPKR(safePrintAmount(row.amount))}</td>
       </tr>`).join('');
 
   return `
@@ -282,15 +370,15 @@ export function generateExpenseVoucherPrintHtml({ book, lang = null, generatedDa
           ${bodyRows}
           <tr class="subtotal">
             <td colspan="5">${escapeHtml(t('evouch_expenses_subtotal', lang))}</td>
-            <td class="amt">${formatPKR(book.expensesSubtotal || 0)}</td>
+            <td class="amt">${formatPKR(safePrintAmount(book.expensesSubtotal))}</td>
           </tr>
           <tr class="subtotal">
             <td colspan="5">${escapeHtml(t('evouch_drawings_subtotal', lang))}</td>
-            <td class="amt">${formatPKR(book.drawingsSubtotal || 0)}</td>
+            <td class="amt">${formatPKR(safePrintAmount(book.drawingsSubtotal))}</td>
           </tr>
           <tr class="grand">
             <td colspan="5">${escapeHtml(t('evouch_grand_total', lang))}</td>
-            <td class="amt">${formatPKR(book.grandTotal || 0)}</td>
+            <td class="amt">${formatPKR(safePrintAmount(book.grandTotal))}</td>
           </tr>
         </tbody>
       </table>` : `<div class="empty">${escapeHtml(t('evouch_empty', lang))}</div>`}
@@ -321,6 +409,9 @@ export function setupExpenseVoucherDialog(getState, { getPartnerEntries = null, 
   if (typeof document === 'undefined') return null;
   const dialog = document.getElementById('expenseVoucherDialog');
   if (!dialog) return null;
+  // Wiring twice would print twice on one tap.
+  if (dialog.dataset?.expenseVoucherWired) return null;
+  if (dialog.dataset) dialog.dataset.expenseVoucherWired = '1';
 
   const readState = () => (typeof getState === 'function' ? getState() : getState);
   const readEntries = () => {
@@ -380,8 +471,8 @@ export function setupExpenseVoucherDialog(getState, { getPartnerEntries = null, 
 
   if (openBtn) {
     openBtn.addEventListener('click', () => {
-      if (dialog.showModal) dialog.showModal();
-      else dialog.hidden = false;
+      if (dialog.showModal && !dialog.open) dialog.showModal();
+      else if (!dialog.showModal) dialog.hidden = false;
       render();
     });
   }
@@ -392,11 +483,12 @@ export function setupExpenseVoucherDialog(getState, { getPartnerEntries = null, 
 
   return {
     open: (month) => {
-      if (dialog.showModal) dialog.showModal();
-      else dialog.hidden = false;
+      if (dialog.showModal && !dialog.open) dialog.showModal();
+      else if (!dialog.showModal) dialog.hidden = false;
       render();
-      if (month && monthSelect) {
-        monthSelect.value = month;
+      const valid = validMonth(month);
+      if (valid && monthSelect) {
+        monthSelect.value = valid;
         render();
       }
     },

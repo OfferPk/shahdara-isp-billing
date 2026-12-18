@@ -30,14 +30,11 @@ test('G49f: no exact-scale spacing or offset literal remains in the small lane',
 });
 
 test('G49f: search icons and sticky bars ride tokens', () => {
-  // Item31: bulk-collect search icon is logical inset-inline-start now
-  // (Urdu RTL mirror), same token value; new-customer-tag still physical.
-  const bulk = strip(read('bulk-collect.css'));
-  assert.ok(bulk.includes('inset-inline-start: var(--space-3);'), 'bulk-collect.css');
-  assert.ok(bulk.includes('bottom: calc(-1 * var(--space-4));'), 'bulk-collect.css');
-  const nct = strip(read('new-customer-tag.css'));
-  assert.ok(nct.includes('left: var(--space-3);'), 'new-customer-tag.css');
-  assert.ok(nct.includes('bottom: calc(-1 * var(--space-4));'), 'new-customer-tag.css');
+  for (const f of ['bulk-collect.css', 'new-customer-tag.css']) {
+    const css = strip(read(f));
+    assert.ok(css.includes('inset-inline-start: var(--space-3);'), f); // slot6 RTL: search icons ride inline-start (bulk item31 + new-customer-tag)
+    assert.ok(css.includes('bottom: calc(-1 * var(--space-4));'), f);
+  }
 });
 
 test('G49f: profile sticky save offsets ride tokens', () => {

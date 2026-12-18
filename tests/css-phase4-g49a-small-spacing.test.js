@@ -55,7 +55,7 @@ test('G49a: field-view and ui-feedback sites ride tokens', () => {
 });
 
 test('G49a: off-scale values stay literal', () => {
-  assert.ok(strip(read('new-customer-tag.css')).includes('padding: 0 14px 0 42px;')); // G13h6: 6px gaps now ride --space-1-5; 14px has no exact token and stays literal
+  assert.ok(strip(read('new-customer-tag.css')).includes('padding-inline: 42px 14px;')); // slot6 RTL: 42px icon room rides inline-start like bulk-collect; 14/42 off-scale, stay literal
   assert.ok(strip(read('payments-inbox.css')).includes('border-radius: var(--radius-16);')); // G13l0: named token, same 16px value
   assert.ok(strip(read('field-view.css')).includes('padding: var(--space-3) 14px;'));
 });

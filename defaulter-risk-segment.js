@@ -94,9 +94,14 @@ const SEGMENT_BADGE_CLASS = Object.freeze({
  * Reliability percentage for the segmentation rule (see header):
  * no recorded resolutions → 100 (no evidence of unreliability).
  */
+const safeCount = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : 0);
+const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const amountCents = (v) => { let n = null; if (typeof v === 'number' && Number.isFinite(v)) n = v; else if (typeof v === 'string') { const s = foldDigits(v).trim(); if (/^\d+(\.\d{1,2})?$/.test(s)) n = Number(s); } if (n === null) return null; const c = Math.round(n * 100); return c > 0 && Number.isSafeInteger(c) ? c : null; };
+const balanceCents = (v) => { if (typeof v !== 'number' || !Number.isFinite(v)) return null; const c = Math.round(v); return c > 0 && Number.isSafeInteger(c) ? c : null; };
 export function waadaReliabilityScore(outcomes) {
-  const kept = Number(outcomes?.kept ?? 0);
-  const total = Number(outcomes?.total ?? 0);
+  const total = safeCount(outcomes?.total);
+  const kept = Math.min(total, safeCount(outcomes?.kept));
   if (!(total > 0)) return 100;
   return Math.round((kept / total) * 100);
 }
@@ -106,10 +111,11 @@ export function waadaReliabilityScore(outcomes) {
  * the current cycle month, and no broken waada ever. Pure.
  */
 export function computeFirstLate(unpaidMonths, currentMonth, brokenWaada) {
-  if (Number(brokenWaada ?? 0) > 0) return false;
-  const months = Array.isArray(unpaidMonths) ? unpaidMonths : [];
-  if (months.length === 0 || typeof currentMonth !== 'string') return false;
-  return months.every(month => typeof month === 'string' && month >= currentMonth);
+  if (safeCount(brokenWaada) > 0) return false;
+  const months = Array.isArray(unpaidMonths) ? unpaidMonths.map((m) => (typeof m === 'string' ? foldDigits(m).trim() : '')) : [];
+  const current = typeof currentMonth === 'string' ? foldDigits(currentMonth).trim() : '';
+  if (months.length === 0 || !MONTH_RE.test(current)) return false;
+  return months.every(month => MONTH_RE.test(month) && month >= current);
 }
 
 /**
@@ -136,17 +142,19 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
   const allocs = allocations || calculatePaymentAllocations(state || { customers: [] });
   let duesCents = 0;
   const unpaidMonths = [];
+  const seenMonths = new Set();
   for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-    if (!bill || typeof bill.month !== 'string') continue;
+    if (!bill || typeof bill !== 'object') continue;
+    const monthKey = typeof bill.month === 'string' ? foldDigits(bill.month).trim() : '';
+    if (!MONTH_RE.test(monthKey) || seenMonths.has(monthKey)) continue;
+    seenMonths.add(monthKey);
     const summary = allocs && typeof allocs.forMonth === 'function'
-      ? allocs.forMonth(customer.id, bill.month)
+      ? allocs.forMonth(customer.id, monthKey)
       : null;
-    const balanceDueCents = summary?.balanceDueCents !== null && summary?.balanceDueCents !== undefined
-      ? summary.balanceDueCents
-      : Math.round(Number(bill.dueAmount || bill.amount || 0) * 100);
-    if (balanceDueCents > 0) {
-      duesCents += balanceDueCents;
-      unpaidMonths.push(bill.month);
+    const cents = summary ? balanceCents(summary.balanceDueCents) : (amountCents(bill.dueAmount) ?? amountCents(bill.amount));
+    if (cents) {
+      duesCents += cents;
+      unpaidMonths.push(monthKey);
     }
   }
   unpaidMonths.sort();
@@ -157,9 +165,9 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
     outstanding,
     monthsWithArrears: unpaidMonths.length,
     unpaidMonths,
-    keptWaada: outcomes.kept,
-    brokenWaada: outcomes.broken,
-    waadaTotal: outcomes.total,
+    keptWaada: safeCount(outcomes?.kept),
+    brokenWaada: safeCount(outcomes?.broken),
+    waadaTotal: safeCount(outcomes?.total),
     reliability: waadaReliabilityScore(outcomes),
     firstLate: computeFirstLate(unpaidMonths, currentMonth, outcomes.broken)
   };
@@ -174,9 +182,10 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
  * maps to i18n labels.
  */
 export function classifyDefaulter(customer, derived) {
-  const monthsWithArrears = Number(derived?.monthsWithArrears ?? 0);
-  const brokenWaada = Number(derived?.brokenWaada ?? 0);
-  const reliability = Number(derived?.reliability ?? 100);
+  const monthsWithArrears = safeCount(derived?.monthsWithArrears);
+  const brokenWaada = safeCount(derived?.brokenWaada);
+  const reliability = derived?.reliability === undefined ? 100
+    : (typeof derived.reliability === 'number' && Number.isFinite(derived.reliability) ? Math.min(100, Math.max(0, derived.reliability)) : 0);
   const firstLate = derived?.firstLate === true;
   const reasons = [];
   if (monthsWithArrears >= 2) reasons.push('two_plus_months_arrears');
@@ -218,15 +227,18 @@ export function classifyCustomerDefaulter(customer, state, todayStr = getWaadaTo
  * without re-running the allocation engine.
  */
 export function classifyDefaulterFromMonths(customer, { outstanding = 0, unpaidMonths = [], todayStr = getWaadaTodayString() } = {}) {
-  const outcomes = computeWaadaScore(customer, outstanding, todayStr);
-  const months = (Array.isArray(unpaidMonths) ? [...unpaidMonths] : []).sort();
+  const safeOutstanding = typeof outstanding === 'number' && Number.isFinite(outstanding) ? Math.max(0, outstanding) : 0;
+  const outcomes = computeWaadaScore(customer, safeOutstanding, todayStr);
+  const months = [...new Set((Array.isArray(unpaidMonths) ? unpaidMonths : [])
+    .map((m) => (typeof m === 'string' ? foldDigits(m).trim() : ''))
+    .filter((m) => MONTH_RE.test(m)))].sort();
   const derived = {
-    outstanding,
+    outstanding: safeOutstanding,
     monthsWithArrears: months.length,
     unpaidMonths: months,
-    keptWaada: outcomes.kept,
-    brokenWaada: outcomes.broken,
-    waadaTotal: outcomes.total,
+    keptWaada: safeCount(outcomes?.kept),
+    brokenWaada: safeCount(outcomes?.broken),
+    waadaTotal: safeCount(outcomes?.total),
     reliability: waadaReliabilityScore(outcomes),
     firstLate: computeFirstLate(months, typeof todayStr === 'string' ? todayStr.slice(0, 7) : '', outcomes.broken)
   };
@@ -249,7 +261,7 @@ export function segmentTemplateType(segment) {
  */
 export function segmentStudioTemplateId(segment, derived) {
   if (segment === DEFAULTER_SEGMENTS.POLITE) return 'politeReminder';
-  if (segment === DEFAULTER_SEGMENTS.CHRONIC && Number(derived?.brokenWaada ?? 0) >= 1) {
+  if (segment === DEFAULTER_SEGMENTS.CHRONIC && safeCount(derived?.brokenWaada) >= 1) {
     return 'brokenWaada';
   }
   return 'billGenerated';
@@ -269,7 +281,7 @@ export function segmentLabelKey(segment) {
  */
 export function defaulterSegmentChipHtml(result, lang = null) {
   const segment = result?.segment;
-  if (!segment || !SEGMENT_BADGE_CLASS[segment]) return '';
+  if (!segment || !Object.prototype.hasOwnProperty.call(SEGMENT_BADGE_CLASS, segment)) return '';
   const label = t(segmentLabelKey(segment), lang);
   return `<span class="safety-badge ${SEGMENT_BADGE_CLASS[segment]}">${SEGMENT_EMOJI[segment]} ${label}</span>`;
 }
@@ -277,6 +289,6 @@ export function defaulterSegmentChipHtml(result, lang = null) {
 /** Plain-text segment label (emoji + i18n label), for text surfaces. */
 export function defaulterSegmentLabel(result, lang = null) {
   const segment = result?.segment;
-  if (!segment || !SEGMENT_BADGE_CLASS[segment]) return '';
+  if (!segment || !Object.prototype.hasOwnProperty.call(SEGMENT_BADGE_CLASS, segment)) return '';
   return `${SEGMENT_EMOJI[segment]} ${t(segmentLabelKey(segment), lang)}`;
 }

@@ -54,7 +54,7 @@ const BAND_2000_MAX_CENTS = 200000;
 
 /** Unknown, blank, or missing values fall back to the full list. */
 export function normalizeDuesBandFilter(value) {
-  const id = String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+  const id = (typeof value === 'string' ? value : '').normalize('NFKC').trim().toLocaleLowerCase();
   return DUES_BAND_FILTERS.includes(id) ? id : 'all';
 }
 
@@ -77,7 +77,7 @@ export function duesBandFilterLabel(filter) {
  * 1001-2000.
  */
 export function duesBandForCents(duesCents) {
-  const cents = typeof duesCents === 'number' && Number.isFinite(duesCents) ? duesCents : 0;
+  const cents = typeof duesCents === 'number' && Number.isFinite(duesCents) ? Math.round(duesCents) : 0;
   if (cents <= 0) return 'none';
   if (cents <= UP_TO_1000_MAX_CENTS) return 'up-to-1000';
   if (cents <= BAND_2000_MAX_CENTS) return '1001-2000';
@@ -99,7 +99,16 @@ export function duesBandFilterMatches(customer, filter, context = {}) {
 
 /** The customers in the chosen band, in list order; a non-list is empty. */
 export function filterCustomersByDuesBand(customers, filter, context = {}) {
-  const list = Array.isArray(customers) ? customers : [];
+  const raw = Array.isArray(customers) ? customers : [];
+  const seen = new Set();
+  const list = raw.filter((customer) => {
+    if (!customer || typeof customer !== 'object') return false;
+    const key = (typeof customer.id === 'string' || (typeof customer.id === 'number' && Number.isFinite(customer.id))) ? String(customer.id) : '';
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const wanted = normalizeDuesBandFilter(filter);
   if (wanted === 'all') return list.slice();
   return list.filter((customer) => duesBandFilterMatches(customer, wanted, context));
@@ -115,7 +124,8 @@ export function duesBandTotalCents(customers, filter, context = {}) {
   const listed = filterCustomersByDuesBand(customers, filter, context);
   let total = 0;
   for (const customer of listed) {
-    total += customerStatusDuesCents(customer, context?.allocations ?? null);
+    const cents = customerStatusDuesCents(customer, context?.allocations ?? null);
+    total += typeof cents === 'number' && Number.isFinite(cents) ? Math.max(0, Math.round(cents)) : 0;
   }
   return total;
 }

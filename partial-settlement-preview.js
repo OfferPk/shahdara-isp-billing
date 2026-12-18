@@ -57,18 +57,51 @@ function formatAmountDefault(cents) {
   return `PKR ${rupees.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
+
+function asciiDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = asciiDigits(value).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+function cleanText(value, cap) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, cap).trim();
+}
+
 function validMonth(value) {
-  return typeof value === 'string' && STRICT_MONTH.test(value) ? value : '';
+  if (typeof value !== 'string') return '';
+  const month = asciiDigits(value).trim();
+  return STRICT_MONTH.test(month) ? month : '';
 }
 
 function positiveCents(value) {
-  const cents = Math.round(Number(value));
-  return Number.isFinite(cents) && cents > 0 ? cents : 0;
+  const amount = strictNumber(value);
+  if (amount === null) return 0;
+  const cents = Math.round(amount);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : 0;
+}
+function safeFormat(formatAmount, cents) {
+  if (typeof formatAmount === 'function' && formatAmount !== formatAmountDefault) {
+    try {
+      const text = formatAmount(cents);
+      if (typeof text === 'string' && cleanText(text, 80)) return cleanText(text, 80);
+    } catch { /* fall through to the default figure */ }
+  }
+  return formatAmountDefault(cents);
 }
 
 /** A strict YYYY-MM month as "November 2026", or '' when unusable. */
 export function settlementPreviewMonthLabel(month) {
-  const match = STRICT_MONTH.exec(String(month || ''));
+  const match = STRICT_MONTH.exec(validMonth(month));
   if (!match) return '';
   return `${MONTH_NAMES[Number(match[2]) - 1]} ${match[1]}`;
 }
@@ -146,16 +179,18 @@ export function settlementPreview(input) {
   if (amountCents <= 0) return empty;
   const targetMonth = validMonth(input.targetMonth);
   if (!targetMonth) return empty;
-  const advanceTargetMonth = validMonth(input.advanceTargetMonth);
+  let advanceTargetMonth = validMonth(input.advanceTargetMonth);
+  if (advanceTargetMonth && advanceTargetMonth < targetMonth) advanceTargetMonth = '';
 
   // Plan 626: keep only usable planned charges — a charge with no
   // label or no positive amount is left out, never guessed.
   const plannedCharges = [];
   for (const charge of Array.isArray(input.charges) ? input.charges : []) {
     const amount = positiveCents(charge?.amountCents);
-    const label = typeof charge?.label === 'string' ? charge.label : '';
+    const label = cleanText(charge?.label, 80);
     if (!label || amount <= 0) continue;
-    const balance = positiveCents(charge?.balanceCents) || amount;
+    const balance = Math.max(positiveCents(charge?.balanceCents) || amount, amount);
+    if (plannedCharges.some((c) => c.label === label && c.amountCents === amount && c.balanceCents === balance)) continue;
     plannedCharges.push({ label, amountCents: amount, balanceCents: balance });
   }
 
@@ -166,7 +201,8 @@ export function settlementPreview(input) {
     const month = validMonth(bill?.month);
     const balance = positiveCents(bill?.balanceDueCents);
     if (!month || balance <= 0) continue;
-    byMonth.set(month, (byMonth.get(month) ?? 0) + balance);
+    const merged = (byMonth.get(month) ?? 0) + balance;
+    if (Number.isSafeInteger(merged)) byMonth.set(month, merged);
   }
   const open = [...byMonth.entries()]
     .map(([month, balanceDueCents]) => ({ month, balanceDueCents }))
@@ -243,11 +279,15 @@ export function settlementPreview(input) {
  */
 export function settlementPreviewLineText(line, formatAmount = formatAmountDefault) {
   if (!line || typeof line !== 'object') return '';
+  if (Array.isArray(line)) return '';
   const label = settlementPreviewMonthLabel(line.month);
   if (!label) return '';
-  const applied = formatAmount(line.appliedCents);
-  if (line.status === 'settled') return `${label}: ${applied} settled in full`;
-  return `${label}: ${applied} of ${formatAmount(line.balanceDueCents)} — ${formatAmount(line.remainingCents)} remains`;
+  const appliedCents = positiveCents(line.appliedCents);
+  const balanceCents = positiveCents(line.balanceDueCents);
+  if (appliedCents <= 0 || balanceCents <= 0) return '';
+  const applied = safeFormat(formatAmount, appliedCents);
+  if (appliedCents >= balanceCents) return `${label}: ${applied} settled in full`;
+  return `${label}: ${applied} of ${safeFormat(formatAmount, balanceCents)} — ${safeFormat(formatAmount, balanceCents - appliedCents)} remains`;
 }
 
 /**
@@ -262,11 +302,15 @@ export function settlementPreviewLineText(line, formatAmount = formatAmountDefau
  */
 function settlementPreviewChargeLineText(chargeLine, formatAmount = formatAmountDefault) {
   if (!chargeLine || typeof chargeLine !== 'object') return '';
-  const label = typeof chargeLine.label === 'string' ? chargeLine.label : '';
+  if (Array.isArray(chargeLine)) return '';
+  const label = cleanText(chargeLine.label, 80);
   if (!label) return '';
-  const applied = formatAmount(chargeLine.appliedCents);
-  if (chargeLine.status === 'settled') return `${label}: ${applied} settled in full`;
-  return `${label}: ${applied} of ${formatAmount(chargeLine.balanceCents)} — ${formatAmount(chargeLine.remainingCents)} remains`;
+  const appliedCents = positiveCents(chargeLine.appliedCents);
+  const balanceCents = positiveCents(chargeLine.balanceCents);
+  if (appliedCents <= 0 || balanceCents <= 0) return '';
+  const applied = safeFormat(formatAmount, appliedCents);
+  if (appliedCents >= balanceCents) return `${label}: ${applied} settled in full`;
+  return `${label}: ${applied} of ${safeFormat(formatAmount, balanceCents)} — ${safeFormat(formatAmount, balanceCents - appliedCents)} remains`;
 }
 
 /**
@@ -284,9 +328,9 @@ export function settlementPreviewLeftoverText(leftoverCents, advanceTargetMonth 
   const leftover = positiveCents(leftoverCents);
   if (leftover <= 0) return '';
   const target = settlementPreviewMonthLabel(advanceTargetMonth);
-  if (target) return `${formatAmount(leftover)} left over — reserved for ${target}`;
-  if (chargesSettled) return `${formatAmount(leftover)} left over after all open bills and charges`;
-  return `${formatAmount(leftover)} left over after all open bills`;
+  if (target) return `${safeFormat(formatAmount, leftover)} left over — reserved for ${target}`;
+  if (chargesSettled === true) return `${safeFormat(formatAmount, leftover)} left over after all open bills and charges`;
+  return `${safeFormat(formatAmount, leftover)} left over after all open bills`;
 }
 
 /**
@@ -299,12 +343,17 @@ export function settlementPreviewMarkup(preview, advanceTargetMonth = '', format
   const chargeLines = Array.isArray(preview?.chargeLines) ? preview.chargeLines : [];
   if (!preview || !Array.isArray(preview.lines) || (preview.lines.length === 0 && chargeLines.length === 0)) return '';
   const items = preview.lines
-    .map((line) => `<li>${escapeHtml(settlementPreviewLineText(line, formatAmount))}</li>`)
+    .map((line) => settlementPreviewLineText(line, formatAmount))
+    .filter(Boolean)
+    .map((text) => `<li>${escapeHtml(text)}</li>`)
     .join('');
   const chargeItems = chargeLines
-    .map((line) => `<li>${escapeHtml(settlementPreviewChargeLineText(line, formatAmount))}</li>`)
+    .map((line) => settlementPreviewChargeLineText(line, formatAmount))
+    .filter(Boolean)
+    .map((text) => `<li>${escapeHtml(text)}</li>`)
     .join('');
   const leftover = settlementPreviewLeftoverText(preview.leftoverCents, advanceTargetMonth, formatAmount, chargeLines.length > 0);
   const leftoverItem = leftover ? `<li>${escapeHtml(leftover)}</li>` : '';
+  if (!items && !chargeItems && !leftoverItem) return '';
   return `<ul class="psp-lines">${items}${chargeItems}${leftoverItem}</ul>`;
 }

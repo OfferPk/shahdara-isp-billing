@@ -41,15 +41,45 @@ function formatAmountDefault(cents) {
 // missing value, an empty value, and a boolean are not numbers at
 // all — they never read as zero dues or a zero amount, so they can
 // never invent a warning out of thin air.
+
+function asciiDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = asciiDigits(value).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+function cleanText(value, cap) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, cap).trim();
+}
+
 function finiteCents(value) {
-  if (value === null || value === undefined || typeof value === 'boolean' || value === '') return null;
-  const cents = Math.round(Number(value));
-  return Number.isFinite(cents) ? cents : null;
+  const amount = strictNumber(value);
+  if (amount === null) return null;
+  const cents = Math.round(amount);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+function safeFormat(formatAmount, cents) {
+  if (typeof formatAmount === 'function' && formatAmount !== formatAmountDefault) {
+    try {
+      const text = formatAmount(cents);
+      if (typeof text === 'string' && cleanText(text, 80)) return cleanText(text, 80);
+    } catch { /* fall through to the default figure */ }
+  }
+  return formatAmountDefault(cents);
 }
 
 function labelOr(labels, key, fallback) {
-  const value = labels?.[key];
-  return typeof value === 'string' && value ? value : fallback;
+  const source = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
+  return cleanText(source[key], 60) || fallback;
 }
 
 /**
@@ -89,7 +119,7 @@ export function underpaymentWarning(duesCents, amountCents) {
  * to warn about.
  */
 export function underpaymentWarningLineText(warning, labels = {}, formatAmount = formatAmountDefault) {
-  if (!warning || typeof warning !== 'object') return '';
+  if (!warning || typeof warning !== 'object' || Array.isArray(warning)) return '';
   const amount = finiteCents(warning.amountCents);
   const dues = finiteCents(warning.duesCents);
   if (amount === null || dues === null) return '';
@@ -99,7 +129,7 @@ export function underpaymentWarningLineText(warning, labels = {}, formatAmount =
   const of = labelOr(labels, 'of', 'of');
   const duesWord = labelOr(labels, 'dues', 'dues');
   const stillDue = labelOr(labels, 'stillDue', 'still due');
-  return `${paid} ${formatAmount(amount)} ${of} ${formatAmount(dues)} ${duesWord} — ${formatAmount(remaining)} ${stillDue}`;
+  return `${paid} ${safeFormat(formatAmount, amount)} ${of} ${safeFormat(formatAmount, dues)} ${duesWord} — ${safeFormat(formatAmount, remaining)} ${stillDue}`;
 }
 
 /**

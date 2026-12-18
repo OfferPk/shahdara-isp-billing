@@ -45,19 +45,53 @@
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+
+function asciiDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = asciiDigits(value).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+function cleanText(value, cap) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, cap).trim();
+}
+
 function moneyOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const amount = Number(value);
-  return Number.isFinite(amount) ? Math.round(amount * 100) / 100 : null;
+  const amount = strictNumber(value);
+  if (amount === null) return null;
+  const cents = Math.round(amount * 100);
+  return Number.isSafeInteger(cents) ? cents / 100 : null;
+}
+function validLocalMinute(value) {
+  if (typeof value !== 'string') return '';
+  const text = asciiDigits(value).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})?$/.exec(text);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  const hour = Number(m[4]); const minute = Number(m[5]); const second = Number(m[6] || 0);
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return '';
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day >= 1 && day <= days ? text : '';
 }
 
 // The planning boundary speaks integer cents already (the allocation
 // engine's summary fields), so this only validates and rounds — it
 // never rescales.
 function centsOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const amount = Number(value);
-  return Number.isFinite(amount) ? Math.round(amount) : null;
+  const amount = strictNumber(value);
+  if (amount === null) return null;
+  const cents = Math.round(amount);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 /**
@@ -81,14 +115,16 @@ export function formatLocalMinute(date = new Date()) {
  * restoration.
  */
 export function sanitizeWaivedLateFeeStamp(value) {
-  if (!value || typeof value !== 'object') return null;
-  const month = typeof value.month === 'string' ? value.month : '';
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const month = typeof value.month === 'string' ? asciiDigits(value.month).trim() : '';
   if (!MONTH_RE.test(month)) return null;
   const lateFee = moneyOrNull(value.lateFee);
   if (lateFee === null || lateFee <= 0) return null;
-  const lateFeeAppliedAt = typeof value.lateFeeAppliedAt === 'string' && value.lateFeeAppliedAt
-    ? value.lateFeeAppliedAt
-    : null;
+  let lateFeeAppliedAt = null;
+  if (value.lateFeeAppliedAt !== null && value.lateFeeAppliedAt !== undefined && value.lateFeeAppliedAt !== '') {
+    lateFeeAppliedAt = validLocalMinute(value.lateFeeAppliedAt);
+    if (!lateFeeAppliedAt) return null;
+  }
   const lateFeeReason = typeof value.lateFeeReason === 'string'
     ? value.lateFeeReason.replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, 100)
     : '';
@@ -104,12 +140,13 @@ export function sanitizeWaivedLateFeeStamp(value) {
  * void), exactly like a legacy record.
  */
 export function lateFeeWaiverOf(payment) {
-  if (!payment || typeof payment !== 'object') return null;
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return null;
   if (payment.lateFeeWaived !== true) return null;
   const waivedAmount = moneyOrNull(payment.waivedAmount);
   if (waivedAmount === null || waivedAmount <= 0) return null;
   const stamp = sanitizeWaivedLateFeeStamp(payment.waivedLateFee);
   if (!stamp) return null;
+  if (Math.round(waivedAmount * 100) !== Math.round(stamp.lateFee * 100)) return null;
   return { waivedAmount, stamp };
 }
 
@@ -141,16 +178,20 @@ export function waivedLateFeeStampFor(bill) {
  * the amount the audit trail and receipt report.
  */
 export function planLateFeeWaiver({ bill = null, balanceDueCents = null, lateFeeCents = null, paymentAmountCents = null } = {}) {
-  if (!bill || typeof bill !== 'object') return { eligible: false, reason: 'no-bill' };
+  if (!bill || typeof bill !== 'object' || Array.isArray(bill) || !MONTH_RE.test(typeof bill.month === 'string' ? asciiDigits(bill.month).trim() : '')) return { eligible: false, reason: 'no-bill' };
   const feeCents = centsOrNull(lateFeeCents);
   if (feeCents === null || feeCents <= 0) return { eligible: false, reason: 'no-late-fee' };
+  if (bill.lateFee !== null && bill.lateFee !== undefined && bill.lateFee !== '') {
+    const billFee = moneyOrNull(bill.lateFee);
+    if (billFee === null || Math.round(billFee * 100) !== feeCents) return { eligible: false, reason: 'no-late-fee' };
+  }
   const balanceCents = centsOrNull(balanceDueCents);
   if (balanceCents === null || balanceCents <= 0) return { eligible: false, reason: 'nothing-due' };
   const outstandingFeeCents = Math.min(feeCents, balanceCents);
   if (outstandingFeeCents <= 0) return { eligible: false, reason: 'nothing-due' };
   const principalDueCents = balanceCents - outstandingFeeCents;
   const paidCents = centsOrNull(paymentAmountCents);
-  if (paidCents === null || paidCents < principalDueCents) {
+  if (paidCents === null || paidCents <= 0 || paidCents < principalDueCents) {
     return { eligible: false, reason: 'partial-principal', principalDueCents, outstandingFeeCents, waivedAmountCents: feeCents, balanceDueCents: balanceCents };
   }
   return { eligible: true, reason: 'full-principal', principalDueCents, outstandingFeeCents, waivedAmountCents: feeCents, balanceDueCents: balanceCents };
@@ -189,18 +230,20 @@ export function lateFeeWaiverRefusal(plan) {
 export function restoreWaivedLateFee(state, customerId, payment, { changedAt = null, note = 'Late fee restored (payment undone)' } = {}) {
   const waiver = lateFeeWaiverOf(payment);
   if (!waiver || !state || !Array.isArray(state.customers)) return { state, restored: false };
-  const customer = state.customers.find((c) => c && c.id === customerId);
-  const bill = customer?.bills?.find((b) => b && b.month === waiver.stamp.month);
+  const customerIndex = state.customers.findIndex((c) => c && typeof c === 'object' && !Array.isArray(c) && c.id === customerId && Array.isArray(c.bills));
+  const customer = customerIndex >= 0 ? state.customers[customerIndex] : null;
+  const billIndex = customer ? customer.bills.findIndex((b) => b && typeof b === 'object' && !Array.isArray(b) && b.month === waiver.stamp.month) : -1;
+  const bill = billIndex >= 0 ? customer.bills[billIndex] : null;
   if (!customer || !bill) return { state, restored: false };
   if (Number(bill.lateFee || 0) > 0) return { state, restored: false };
   const stamp = waiver.stamp;
-  const amountHistory = [...(bill.amountHistory ?? [])];
+  const amountHistory = Array.isArray(bill.amountHistory) ? [...bill.amountHistory] : [];
   amountHistory.push({
-    changedAt: typeof changedAt === 'string' && changedAt ? changedAt : formatLocalMinute(),
+    changedAt: validLocalMinute(changedAt) || formatLocalMinute(),
     type: 'late_fee_restored',
     previousLateFee: bill.lateFee ?? 0,
     lateFee: stamp.lateFee,
-    note: typeof note === 'string' && note.trim() ? note.trim() : 'Late fee restored (payment undone)'
+    note: cleanText(note, 200) || 'Late fee restored (payment undone)'
   });
   const restoredBill = {
     ...bill,
@@ -212,9 +255,9 @@ export function restoreWaivedLateFee(state, customerId, payment, { changedAt = n
   return {
     state: {
       ...state,
-      customers: state.customers.map((c) => c.id !== customerId ? c : {
+      customers: state.customers.map((c, ci) => ci !== customerIndex ? c : {
         ...c,
-        bills: c.bills.map((b) => b.month !== stamp.month ? b : restoredBill)
+        bills: c.bills.map((b, bi) => bi !== billIndex ? b : restoredBill)
       })
     },
     restored: true

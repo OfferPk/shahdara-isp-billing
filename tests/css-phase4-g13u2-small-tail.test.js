@@ -22,7 +22,7 @@ const count = (rel, re) => (strip(rel).match(re) || []).length;
 test('G13u2: small important census 43 -> 35, per sheet', () => {
   const per = Object.fromEntries(SMALL.map((f) => [f, count(f, /!important/g)]));
   assert.deepEqual(per, {
-    'bulk-collect.css': 4, 'customer-import.css': 0, 'field-view.css': 0,
+    'bulk-collect.css': 5, 'customer-import.css': 0, 'field-view.css': 0, // QC contrast title flag in bulk
     'new-customer-tag.css': 0, 'payments-inbox.css': 1, 'payments-list.css': 2,
     'profile-ui.css': 0, 'screen-router.css': 16, 'ui-feedback.css': 12,
   });

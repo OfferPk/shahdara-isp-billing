@@ -3190,6 +3190,8 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
    actions stick to the bottom (backup-modal pattern) so Save stays
    visible while the sheet scrolls. */
 #addCustomerDialog .optional-label{white-space:normal}
+/* Priority F4: is dialog ka close 44px tap floor par; global 34px sweep baqi modals par waisa hi. */
+#addCustomerDialog .close-button{width:44px;height:44px}
 .new-customer-fields>*{min-width:0}
 .new-customer-fields .field-label{margin-top:3px}
 .new-customer-fields .modal-actions{margin-top:var(--space-3);position:sticky;bottom:0;background:var(--surface);padding-top:9px}
@@ -3202,7 +3204,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .duplicate-customer-match-copy>strong{display:block;font-size:14px;line-height:1.45}
 .duplicate-match-reasons{display:grid;gap:var(--space-1);margin:7px 0;padding-inline-start:19px;color:#685b43;font-size:12px;line-height:1.45}
 .duplicate-saved-details{display:grid;gap:3px;color:var(--muted);font-size:12px;line-height:1.45}
-.duplicate-customer-match>.secondary-button{justify-self:start;min-height:42px}
+.duplicate-customer-match>.secondary-button{justify-self:start;min-height:44px}
 .duplicate-customer-actions{flex-wrap:wrap;justify-content:stretch}
 .duplicate-customer-actions button{flex:1 1 170px;min-height:44px}
 @media(max-width:480px){#addCustomerDialog:has(#addCustomerForm){width:calc(100% - 20px);padding:var(--space-4)}.duplicate-customer-review{padding:var(--space-3)}.duplicate-customer-actions button{flex-basis:100%}}
@@ -3677,6 +3679,14 @@ button.theme-toggle:not(:disabled):active {
 [data-theme="dark"] .duplicate-customer-match {
   background: var(--dk-bg);
   border-color: var(--ds-line);
+}
+
+/* Priority F3: dark mein guidance/reasons ka halka bhura rang 2.4-2.5:1 tha —
+   faisla parhne wali jagah hai. Ab dark review ka apna rang inherit hota hai
+   (11.6:1 review par, 11.2:1 match card par), naya hex/token-read nahi. */
+[data-theme="dark"] .duplicate-customer-guidance,
+[data-theme="dark"] .duplicate-match-reasons {
+  color: inherit;
 }
 
 [data-theme="dark"] .summary-profit {
@@ -4450,10 +4460,15 @@ html, body {
   background: transparent;
   border: 1px solid #d49e35;
   color: #7d5203;
-  padding: 3px var(--space-2);
+  padding: 3px var(--space-3);
   font-size: 11px;
   border-radius: 4px;
   cursor: pointer;
+  /* Priority F9: 360px par lafz "Disca rd" wrap kata tha — button sikudta
+     nahi, lafz ek line par, unchai 44px tap floor. */
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 44px;
 }@media (hover: hover) {
 
 
@@ -15881,7 +15896,10 @@ dialog.help-guide-modal.billing-modal {
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--input-bg, var(--color-neutral-0));
   color: var(--text-color, var(--roster-slate-800));
-  font-size: 0.85rem;
+  /* 16px floor at every width: the phone override used to carry this
+     alone, leaving tablet and desktop selects at 13.6px where iPad
+     Safari still auto-zooms on focus. One rule, one floor. */
+  font-size: var(--text-md);
 }
 
 .defaulter-months-tags {
@@ -16321,6 +16339,16 @@ dialog.help-guide-modal.billing-modal {
   border-radius: var(--radius-pill);
 }
 
+/* Long shield and vacation badges carry a reason plus a date, wider
+   than a phone card; the base badge rule keeps them on one line and
+   the date is clipped at the card edge. Inside the card they wrap
+   within the pill instead; short badges stay on one line. */
+.defaulter-card-badges .wada-badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
 .defaulter-card-lastpay {
   color: var(--text-muted, var(--color-slate-500));
 }
@@ -16534,8 +16562,17 @@ dialog.help-guide-modal.billing-modal {
     min-width: 0;
   }
 
-  #topDefaultersModal .defaulter-filter-grid .defaulter-select-box:first-child {
-    grid-column: auto;
+  /* Filter rows at phone width: area and risk labels are longer than
+     a half column at the 16px floor and truncated in the old 2x2, so
+     area keeps its full-width span, risk takes a full row too, and
+     dense flow pulls waada up beside limit. Three rows, no clipped
+     default or selected area/risk label. */
+  #topDefaultersModal .defaulter-filter-grid {
+    grid-auto-flow: dense;
+  }
+
+  #topDefaultersModal .defaulter-filter-grid .defaulter-select-box:nth-child(3) {
+    grid-column: 1 / -1;
   }
 
   #topDefaultersModal .defaulter-search-input,
@@ -16545,7 +16582,6 @@ dialog.help-guide-modal.billing-modal {
   #topDefaultersModal .defaulter-waada-select {
     min-height: var(--btn-min-h);
     padding-inline: var(--space-2);
-    font-size: var(--text-md);
   }
 
   #topDefaultersModal .due-manual-add > summary.secondary-button {

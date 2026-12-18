@@ -5038,7 +5038,7 @@ button:not([hidden]).help-info-btn {
    expense-actions soft-red Delete style, so Delete rendered as a
    browser-default grey button and Edit stayed a white box in dark.
    Same token pair as the ledger rows, scoped to the panel. */
-#upstreamPanel .delete-incident { background: var(--ds-footer-bad); color: var(--ds-danger-strong); border: var(--border-width) solid var(--color-danger-border-soft); border-radius: var(--radius-xs); padding: 0 var(--space-3); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+#upstreamPanel .delete-incident { background: var(--ds-footer-bad); color: var(--ds-danger-strong); border: var(--border-width) solid var(--ds-danger-border); border-radius: var(--radius-xs); padding: 0 var(--space-3); font-size: 12.5px; font-weight: 600; cursor: pointer; }
 [data-theme="dark"] #upstreamPanel .edit-payment { background: var(--surface-soft); color: var(--ink); border-color: var(--line); }
 /* Unallocated pill + synced hint: slate-400 on slate-100 was
    2.34:1 in light (hint 2.56:1 on the card, 3.39:1 in dark).

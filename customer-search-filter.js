@@ -37,11 +37,40 @@ export function normalizeCustomerSearchField(field) {
 
 /** Digits only — spaces, dashes, parentheses and "+" are all stripped so a
  *  stored "0341-527 7081" and a typed "0341 5277" compare cleanly. */
+const asciiDigits = (value) => String(value ?? '')
+  .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+
 export function normalizePhoneDigits(value) {
-  return String(value ?? '').replace(/\D/g, '');
+  return asciiDigits(value).replace(/\D/g, '');
 }
 
+// A Pakistan mobile typed in international form (+92 / 0092 / 92) and
+// the same number stored in local form (03...) are one number; map
+// both sides to the local form before the partial compare.
+const localPhoneForm = (digits) => {
+  if (digits.startsWith('0092') && digits.length > 4) return `0${digits.slice(4)}`;
+  if (digits.startsWith('92') && digits.length >= 5 && digits[2] === '3') return `0${digits.slice(2)}`;
+  return digits;
+};
+const phoneDigitsMatch = (stored, query) => {
+  const storedDigits = normalizePhoneDigits(stored);
+  if (!storedDigits) return false;
+  return storedDigits.includes(query)
+    || localPhoneForm(storedDigits).includes(localPhoneForm(query));
+};
+
 const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+
+// Multiword name match that tolerates word order and repeated
+// spaces: every typed word must appear inside some stored word.
+const nameWordsMatch = (value, needle) => {
+  const stored = normalizedText(value).replace(/\s+/g, ' ');
+  const query = needle.replace(/\s+/g, ' ');
+  if (!stored || !query) return false;
+  if (stored.includes(query)) return true;
+  const storedWords = stored.split(' ');
+  return query.split(' ').every((word) => storedWords.some((storedWord) => storedWord.includes(word)));
+};
 
 /**
  * Does one customer match the query under the chosen field only?
@@ -58,14 +87,17 @@ export function customerMatchesSearchField(customer, field, query) {
       // SISP-143: the landlord/guarantor phone matches here too, under
       // the same digit-normalized partial rule as the customer's own.
       return [customer.phone, customer.customerPhone, customer.landlordPhone]
-        .some((value) => normalizePhoneDigits(value).includes(digits));
+        .some((value) => phoneDigitsMatch(value, digits));
     }
     case 'userid': {
       // "#102", "102" and "102" all mean customer number 102 — an exact
       // numeric match, so #3 never drags in #13 or #30. Anything else is
       // matched against the record id (e.g. the full displayed id).
-      const noHash = rawQuery.replace(/^#\s*/, '').trim();
-      if (/^\d+$/.test(noHash)) return Number(customer.customerNumber) === Number(noHash);
+      const noHash = asciiDigits(rawQuery).replace(/^#+\s*/, '').trim();
+      if (/^\d+$/.test(noHash)) {
+        const stored = asciiDigits(customer.customerNumber).trim();
+        return /^\d+$/.test(stored) && Number(stored) === Number(noHash);
+      }
       const needle = normalizedText(rawQuery);
       return normalizedText(customer.id).includes(needle)
         || normalizedText(customer.customerNumber) === normalizedText(noHash);
@@ -93,7 +125,7 @@ export function customerMatchesSearchField(customer, field, query) {
       // SISP-143: a Name search also matches the landlord/guarantor
       // name recorded on the tenant's record.
       if ([customer.name, customer.nameUrdu, customer.landlordOrGuarantorName]
-        .some((value) => normalizedText(value).includes(needle))) return true;
+        .some((value) => nameWordsMatch(value, needle))) return true;
       // SISP-165: the father's/reference name and the search aliases are
       // part of Name search, and Roman-Urdu spelling variants match
       // phonetically ("Fesal" finds "Faisal", "M. Aslam" finds
@@ -107,7 +139,7 @@ export function customerMatchesSearchField(customer, field, query) {
 /** Field-scoped filter over a customer list; blank query = list unchanged. */
 export function filterCustomersBySearchField(customers, field, query) {
   const list = Array.isArray(customers) ? customers : [];
-  if (!String(query ?? '').trim()) return list.slice();
+  if (!String(query ?? '').trim()) return list.filter((c) => c && typeof c === 'object');
   return list.filter((customer) => customerMatchesSearchField(customer, field, query));
 }
 
@@ -128,11 +160,14 @@ const CANONICAL_ORDER = new Map(DEFAULT_MOHALLAS.map((name, index) => [canonical
  *
  * @returns {Array<{key: string, label: string, stored: string, count: number, canonical: boolean}>}
  */
+const isArchivedRecord = (customer) => customer.archived === true || customer.archived === 1
+  || (typeof customer.archived === 'string' && ['true', '1', 'yes'].includes(customer.archived.trim().toLowerCase()));
+
 export function buildMohallaUserCounts(customers) {
   const list = Array.isArray(customers) ? customers : [];
   const groups = new Map();
   for (const customer of list) {
-    if (!customer || customer.archived) continue;
+    if (!customer || typeof customer !== 'object' || isArchivedRecord(customer)) continue;
     const canon = canonicalMohalla(customer.mohalla || customer.area || '');
     if (!canon) continue;
     const existing = groups.get(canon.key);
@@ -145,7 +180,7 @@ export function buildMohallaUserCounts(customers) {
     const aOrder = recoveryMohallaRank(a.key)?.number ?? Number.POSITIVE_INFINITY;
     const bOrder = recoveryMohallaRank(b.key)?.number ?? Number.POSITIVE_INFINITY;
     if (aOrder !== bOrder) return aOrder - bOrder;
-    return b.count - a.count || a.label.localeCompare(b.label);
+    return b.count - a.count || a.label.localeCompare(b.label) || a.key.localeCompare(b.key);
   });
 }
 
@@ -189,7 +224,7 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
   const month = String(currentMonth ?? '');
   const list = Array.isArray(customers) ? customers : [];
   for (const customer of list) {
-    if (!customer || customer.archived) continue;
+    if (!customer || typeof customer !== 'object' || isArchivedRecord(customer)) continue;
     const canon = canonicalMohalla(customer.mohalla || customer.area || '');
     if (!canon) continue;
     const bucket = buckets.get(canon.key);
@@ -199,11 +234,14 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
       continue;
     }
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    const seenMonths = new Set();
     for (const bill of bills) {
+      if (!bill || seenMonths.has(bill.month)) continue;
+      seenMonths.add(bill.month);
       const summary = allocations?.forMonth?.(customer.id, bill.month);
       const balance = summary?.balanceDueCents;
-      if (typeof balance === 'number' && balance > 0) bucket.unpaidCents += balance;
-      if (month && bill.month === month && summary && summary.billAmountCents !== null && summary.billAmountCents !== undefined) {
+      if (Number.isFinite(balance) && balance > 0) bucket.unpaidCents += balance;
+      if (month && bill.month === month && summary && Number.isFinite(summary.billAmountCents)) {
         bucket.billedCount += 1;
         if (balance === 0) bucket.paidCount += 1;
       }

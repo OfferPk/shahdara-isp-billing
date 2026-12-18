@@ -38,8 +38,12 @@
 // Plan 451: one leading "#" (with optional spaces after it) is the
 // way the app itself writes a connection ID, so "#102" and "102"
 // mean the same lookup.
+const asciiDigits = (value) => String(value ?? '')
+  .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+
 export function normalizeCustomerIdQuery(query) {
-  return String(query ?? '').normalize('NFKC').trim().replace(/^#\s*/, '').trim().toLocaleLowerCase();
+  return asciiDigits(String(query ?? '').normalize('NFKC'))
+    .trim().replace(/^#+\s*/, '').trim().toLocaleLowerCase();
 }
 
 /** A query that is only digits, after the "#" is stripped, is a
@@ -60,8 +64,8 @@ export function customerIdLookupMatches(customer, query) {
   const needle = normalizeCustomerIdQuery(query);
   if (!needle || !customer || typeof customer !== 'object') return false;
   if (/^\d+$/.test(needle)) {
-    const stored = customer.customerNumber;
-    if (stored === null || stored === undefined || String(stored).trim() === '') return false;
+    const stored = asciiDigits(customer.customerNumber).trim();
+    if (!/^\d+$/.test(stored)) return false;
     return Number(stored) === Number(needle);
   }
   const storedId = String(customer.id ?? '').normalize('NFKC').trim().toLocaleLowerCase();
@@ -95,7 +99,7 @@ export function customerIdLookupIsIdQuery(query) {
   // too, so it is not caught by this guard.
   const compact = needle.replace(/[\s()+-]/g, '');
   if (/^\d+$/.test(compact) && compact.length >= 10) return false;
-  return needle.length >= 4 && needle.includes('-') && /\d/.test(needle) && /^[0-9a-z-]+$/.test(needle);
+  return needle.length >= 4 && /[-_]/.test(needle) && /\d/.test(needle) && /^[0-9a-z_-]+$/.test(needle);
 }
 
 /** The plain message for an unknown ID: the ID as typed, with the

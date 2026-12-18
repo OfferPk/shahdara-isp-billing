@@ -73,8 +73,13 @@ export function customerCompletenessFieldLabel(field) {
 }
 
 /** A field counts as present only when it holds a real value, never blank. */
+const PLACEHOLDER_VALUES = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'none', 'nil', 'not set', 'unknown']);
+
 export function customerCompletenessFieldPresent(value) {
-  if (typeof value === 'string') return value.trim() !== '';
+  if (typeof value === 'string') {
+    const clean = value.trim().toLowerCase();
+    return clean !== '' && !PLACEHOLDER_VALUES.has(clean);
+  }
   if (typeof value === 'number') return Number.isFinite(value);
   return value === true;
 }
@@ -89,11 +94,20 @@ export function customerCompletenessFieldPresent(value) {
  */
 export function scoreCustomerCompleteness(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-  const id = text(record.id);
+  const id = typeof record.id === 'number' && Number.isFinite(record.id)
+    ? String(record.id) : text(record.id);
   if (!id) return null;
-  const missingFields = EXPECTED_FIELDS.filter(
-    (field) => !customerCompletenessFieldPresent(record[field]),
-  );
+  // The same fallbacks the rest of the app reads: a phone kept in the
+  // legacy customerPhone alias and a mohalla kept only in area both
+  // count as recorded, not missing.
+  const fieldCandidates = {
+    phone: [record.phone, record.customerPhone],
+    mohalla: [record.mohalla, record.area],
+  };
+  const missingFields = EXPECTED_FIELDS.filter((field) => {
+    const candidates = fieldCandidates[field] ?? [record[field]];
+    return !candidates.some((value) => customerCompletenessFieldPresent(value));
+  });
   const present = EXPECTED_FIELDS.length - missingFields.length;
   return {
     id,
@@ -140,14 +154,17 @@ export function customerCompletenessIncomplete(scores) {
  * An empty list reads zero everywhere, never a
  * guessed average.
  */
+const finiteCount = (value) => (Number.isFinite(value) ? value : 0);
+const missingOf = (scored) => (Array.isArray(scored?.missingFields) ? scored.missingFields : []);
+
 export function customerCompletenessSummary(scores) {
-  const clean = Array.isArray(scores) ? scores.filter((scored) => scored) : [];
-  const totalPresent = clean.reduce((sum, scored) => sum + scored.present, 0);
-  const totalExpected = clean.reduce((sum, scored) => sum + scored.expected, 0);
+  const clean = Array.isArray(scores) ? scores.filter((scored) => scored && typeof scored === 'object') : [];
+  const totalPresent = clean.reduce((sum, scored) => sum + finiteCount(scored.present), 0);
+  const totalExpected = clean.reduce((sum, scored) => sum + finiteCount(scored.expected), 0);
   const missingFieldCounts = {};
   for (const field of EXPECTED_FIELDS) {
     missingFieldCounts[field] = clean.filter((scored) =>
-      scored.missingFields.includes(field),
+      missingOf(scored).includes(field),
     ).length;
   }
   return {
@@ -168,7 +185,7 @@ export function customerCompletenessScoreText(scored) {
   if (scored.complete) {
     return `${scored.id}${name}: ${scored.score}% complete — ${scored.present} of ${scored.expected} fields present.`;
   }
-  const missing = scored.missingFields
+  const missing = missingOf(scored)
     .map((field) => customerCompletenessFieldLabel(field))
     .join(', ');
   return `${scored.id}${name}: ${scored.score}% complete — ${scored.present} of ${scored.expected} fields present; missing ${missing}.`;
@@ -216,13 +233,16 @@ export function customerCompletenessAllHtml(scores) {
 }
 
 function csvCell(value) {
-  const clean = String(value ?? '');
-  return /[",\n]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
+  let clean = String(value ?? '');
+  // A cell starting with =, +, - or @ runs as a formula when the CSV
+  // is opened in a spreadsheet; the leading apostrophe keeps it text.
+  if (/^[=+\-@\t\r]/.test(clean.trimStart())) clean = `'${clean}`;
+  return /[",\n\r]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 
 /** The scored list as CSV text, one row per customer record. */
 export function customerCompletenessCsv(scores) {
-  const clean = Array.isArray(scores) ? scores.filter((scored) => scored) : [];
+  const clean = Array.isArray(scores) ? scores.filter((scored) => scored && typeof scored === 'object') : [];
   const header = 'customer id,customer name,fields present,fields expected,score percent,complete,missing fields';
   const rows = clean.map((scored) =>
     [
@@ -232,7 +252,7 @@ export function customerCompletenessCsv(scores) {
       scored.expected,
       scored.score,
       scored.complete ? 'yes' : 'no',
-      scored.missingFields.map((field) => customerCompletenessFieldLabel(field)).join('; '),
+      missingOf(scored).map((field) => customerCompletenessFieldLabel(field)).join('; '),
     ]
       .map(csvCell)
       .join(','),

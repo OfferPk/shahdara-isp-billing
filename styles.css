@@ -9539,6 +9539,10 @@ html, body {
   max-width: 620px;
   width: 100%;
   max-height: 92vh;
+  /* dvh tracks the visible viewport when the phone URL bar shows, so
+     the Confirm/Collect footer never sits below the screen edge
+     (the success step already caps at 90dvh the same way). */
+  max-height: 92dvh;
   overflow-y: auto;
   /* QC Modal Overhaul 2: the card is the single scroller — when the
      browser scrolls a focused field into view, keep 64px of clearance
@@ -9575,7 +9579,8 @@ html, body {
    both showed the defect (a wide empty box beside a tiny label).
    This scoped exemption restores checkboxes to their natural size
    inside this modal only; the global rules are NOT changed. */
-#quickCollectModal input[type="checkbox"] {
+#quickCollectModal input[type="checkbox"],
+#quickCollectModal input[type="radio"] {
   width: auto;
   height: auto;
   min-height: auto;
@@ -10451,7 +10456,9 @@ html, body {
 .qc-amount-input {
   font-size: 1.3rem;
   font-weight: 700;
-  color: #15803d;
+  /* Token, not the literal: light value is the same green, dark flips
+     to the pale accent so the typed amount stays readable. */
+  color: var(--ds-success);
 }
 
 /* QC Modal Overhaul 2 — the one muted subtitle under the amount
@@ -11214,7 +11221,8 @@ button:not([hidden]).qc-date-chip {
 
 .qc-phone-error {
   display: block;
-  color: #dc2626;
+  /* Token flips in dark; light value is the same red. */
+  color: var(--ds-danger-strong);
   font-size: var(--text-xs);
   font-weight: 600;
   margin-bottom: 6px;
@@ -12462,7 +12470,7 @@ button:not([hidden]).eds-panel-dismiss {
    6px 10px; item 24 corrects the inline-end to 28px so the 14px chevron
    (inset-inline-end 8px) never sits on the text — the verbatim 6px 10px
    would have clobbered the base 26px clearance. */
-#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px; height: 30px; padding: 6px var(--space-7) 6px var(--space-2-5); border-radius: var(--radius-xs); }
+#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px; height: 30px; padding-block: 6px; padding-inline: var(--space-2-5) var(--space-7); border-radius: var(--radius-xs); }
 /* Backdrop + shadow + enter animation (I7). */
 #quickCollectModal::backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 #quickCollectModal.qc-success-open .quick-collect-card { box-shadow: 0 20px 45px rgba(0, 0, 0, 0.22); animation: qc-modal-enter 0.22s ease-out; }
@@ -13124,6 +13132,30 @@ dialog .modal-heading[hidden] { display: none; }
   display: grid;
   grid-template-columns: auto auto 1fr;
   gap: var(--space-2);
+}
+/* Dues cards carry a FOURTH button (Bill Reminder, inserted between
+   Map and Collect): in the 3-column grid it squeezed into the 1fr
+   column with its label clipped and Collect wrapped alone onto a
+   second row beside ~180px of empty space. Deliberate two rows
+   instead: Call | Map | Bill Reminder (1fr, full label) on row one,
+   Collect full-width on row two — same card height as the broken
+   layout, and the primary action is the easiest one-thumb target.
+   Settled cards have no Bill Reminder and keep the one-row layout. */
+#quickCollectModal .qc3-card-actions:has(> [data-bill-reminder]) > .qc3-collect {
+  grid-column: 1 / -1;
+}
+#quickCollectModal .qc3-card-actions > [data-bill-reminder] {
+  /* height (not min-height) so no new !important is needed against
+     the icon-button 36px floor. */
+  height: 38px;
+  padding: var(--space-2) var(--space-2-5);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+/* Tier label ("2+ mos arrears") base colour does not flip, so on the
+   dark priority tints it sat at 2.33-2.78:1. Dark-only override keeps
+   the light contrast untouched. */
+[data-theme="dark"] #quickCollectModal .qc2-tier-label {
+  color: var(--ds-danger-strong);
 }
 #quickCollectModal .qc3-action-btn--call,
 #quickCollectModal .qc3-action-btn--location {

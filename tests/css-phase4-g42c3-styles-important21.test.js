@@ -59,7 +59,7 @@ test('G42c3: integrity backgrounds stay flagged (probe-caught)', () => {
 
 test('G42c3: QC header-actions flex and area-select radius demote', () => {
   assert.match(css, /#quickCollectModal \.modal-heading \.qc-header-actions \{\s*flex: none;/);
-  assert.match(css, /#quickCollectModal\.qc-success-open \.qc-receipt-card \.qc-area-select \{ min-height: 30px; height: 30px; padding: 6px var\(--space-7\) 6px var\(--space-2-5\); border-radius: var\(--radius-xs\); \}/);
+  assert.match(css, /#quickCollectModal\.qc-success-open \.qc-receipt-card \.qc-area-select \{ min-height: 30px; height: 30px; padding-block: 6px; padding-inline: var\(--space-2-5\) var\(--space-7\); border-radius: var\(--radius-xs\); \}/);
 });
 
 test('G42c3: redundant reduced-motion animation kills demote, backdrop stays', () => {

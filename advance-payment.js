@@ -33,9 +33,33 @@
 //
 // Tests use synthetic data only; no customer, bill or payment data is
 // ever fabricated here.
-import { addPayment, calculatePaymentAllocations, monthsForHistory, ADVANCE_PAYMENT_KIND, isAdvancePayment, advancePaymentTargetMonth, prepayTermsOf } from './core.js';
+import { addPayment, calculatePaymentAllocations, monthsForHistory, ADVANCE_PAYMENT_KIND, isAdvancePayment, advancePaymentTargetMonth, prepayTermsOf, findDuplicatePaymentReference } from './core.js';
 
 export { ADVANCE_PAYMENT_KIND, isAdvancePayment, advancePaymentTargetMonth };
+
+// Fix 15 (shared with advance-prepay.js): plain-decimal money only at
+// the advance entry points. Urdu/Arabic-Indic digits fold to ASCII;
+// hex ('0x10' -> 16), exponent, bool (true -> PKR 1) and array forms
+// are refused here instead of being coerced by Number() inside core,
+// and >2 decimal places is refused, never rounded into existence.
+// Returns rupees as a number, or null when the value is not money.
+export function parseAdvanceMoney(value, { allowZero = false } = {}) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0 || (!allowZero && value === 0)) return null;
+    const cents = Math.round(value * 100);
+    if (!Number.isSafeInteger(cents)) return null;
+    if (Math.abs(value * 100 - cents) > 1e-6) return null;
+    return cents / 100;
+  }
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const cents = Math.round(Number(folded) * 100);
+  if (!Number.isSafeInteger(cents) || (!allowZero && cents < 1)) return null;
+  return cents / 100;
+}
 
 function shiftMonthKey(month, delta) {
   const [year, number] = String(month).split('-').map(Number);
@@ -64,7 +88,14 @@ export function defaultAdvanceTargetMonth(referenceDate = new Date()) {
  */
 export function advanceTargetMonthOptions(referenceDate = new Date(), spanMonths = 6) {
   const current = monthsForHistory(referenceDate)[0];
-  const span = Number.isFinite(Number(spanMonths)) ? Math.max(1, Math.min(12, Math.trunc(Number(spanMonths)))) : 6;
+  // Fix 13: span is a plain count — Urdu digits count, but bool/hex/
+  // array coercion (true -> 1 option, '0x3' -> 3) falls back to 6.
+  const spanText = typeof spanMonths === 'string'
+    ? spanMonths.trim().replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0)).replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    : spanMonths;
+  const spanNumber = typeof spanText === 'number' || (typeof spanText === 'string' && /^\d+$/.test(spanText))
+    ? Number(spanText) : NaN;
+  const span = Number.isFinite(spanNumber) ? Math.max(1, Math.min(12, Math.trunc(spanNumber))) : 6;
   return Array.from({ length: span }, (_, i) => shiftMonthKey(current, i));
 }
 
@@ -76,10 +107,18 @@ export function advanceTargetMonthOptions(referenceDate = new Date(), spanMonths
  */
 export function advanceBalanceCents(state, customerId, allocations = null) {
   if (!state || !Array.isArray(state.customers)) return 0;
-  const allocs = allocations ?? calculatePaymentAllocations(state);
+  // Fix 12: a malformed caller-supplied allocation map is recomputed
+  // from state, and damaged rows (null, negative, NaN, string/bool
+  // cents) never throw or corrupt the balance figure.
+  const allocs = allocations && allocations.byPaymentId instanceof Map
+    ? allocations : calculatePaymentAllocations(state);
   let total = 0;
   for (const row of allocs.byPaymentId.values()) {
-    if (row.customerId === customerId) total += row.unappliedCreditCents ?? 0;
+    if (!row || row.customerId !== customerId) continue;
+    if (Number.isSafeInteger(row.unappliedCreditCents) && row.unappliedCreditCents > 0) {
+      total += row.unappliedCreditCents;
+      if (!Number.isSafeInteger(total)) return Number.MAX_SAFE_INTEGER;
+    }
   }
   return total;
 }
@@ -156,7 +195,9 @@ export function advanceCreditForReceipt(customer, bill, payment) {
     bills: [...bills.filter(row => String(row?.month ?? '') < String(bill.month ?? '')), scopedBill]
   };
   const scopedAllocations = calculatePaymentAllocations({ customers: [scopedCustomer] });
-  const remainingCents = advanceBalanceCents({ customers: [scopedCustomer] }, customer.id, scopedAllocations);
+  // Fix 12 (cont.): receipt credit figures are never negative, whatever a
+  // damaged ledger row claims.
+  const remainingCents = Math.max(0, advanceBalanceCents({ customers: [scopedCustomer] }, customer.id, scopedAllocations));
   const ledger = scopedAllocations.byPaymentId.get(payment.id);
   const generatedCents = Math.max(0, Number(ledger?.excessCents) || 0);
   const appliedCents = creditAppliedCents > 0 ? creditAppliedCents : generatedCents;
@@ -181,12 +222,15 @@ export function advanceCreditForReceipt(customer, bill, payment) {
  * payment form and the Quick Collect sheet so both enforce one rule.
  */
 export function normalPaymentBlockReason(state, customerId, month) {
-  const customer = state?.customers?.find(c => c.id === customerId);
-  if (!customer) return null;
-  const bill = (customer.bills ?? []).find(b => b.month === month);
+  // Fix 14: damaged state shapes read as "no block", never a throw on
+  // the Quick Collect / profile payment paths.
+  if (!state || !Array.isArray(state.customers)) return null;
+  const customer = state.customers.find(c => c && c.id === customerId);
+  if (!customer || !Array.isArray(customer.bills)) return null;
+  const bill = customer.bills.find(b => b && b.month === month);
   if (!bill) return null;
   const summary = calculatePaymentAllocations(state).forMonth(customerId, month);
-  if (summary && typeof summary.balanceDueCents === 'number' && summary.balanceDueCents <= 0) return 'fully-paid';
+  if (summary && Number.isFinite(summary.balanceDueCents) && summary.balanceDueCents <= 0) return 'fully-paid';
   return null;
 }
 
@@ -210,13 +254,39 @@ export function normalPaymentBlockReason(state, customerId, month) {
  * @returns {{ nextState: Object, payment: Object, month: string }}
  */
 export function recordAdvancePayment(state, customerId, fields = {}, referenceDate = new Date()) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
+    throw new Error('Enter the advance payment details.');
+  }
+  const amount = parseAdvanceMoney(fields.amount);
+  if (amount === null) throw new Error('Amount must be greater than zero.');
+  const cleanFields = { ...fields, amount };
+  if (fields.discount !== undefined && fields.discount !== null && fields.discount !== '') {
+    const discount = parseAdvanceMoney(fields.discount, { allowZero: true });
+    if (discount === null) throw new Error('Discount must be a plain amount.');
+    cleanFields.discount = discount;
+  }
+  // Fix 16: double submit with the same transaction reference is one
+  // transfer, not two advances. A voided original does not block
+  // re-recording (undo consistency — core's finder skips voided), and
+  // an explicit override reason is the operator's confirmed repeat.
+  const reference = fields.transactionId ?? fields.reference;
+  const override = typeof fields.referenceOverrideReason === 'string' && fields.referenceOverrideReason.trim() !== '';
+  if (reference && !override && findDuplicatePaymentReference(state, reference)) {
+    throw new Error('This transaction reference is already recorded. Check for a duplicate advance.');
+  }
   const month = monthsForHistory(referenceDate)[0];
-  const before = state?.customers?.find(c => c.id === customerId);
-  const beforeIds = new Set((before?.bills?.find(b => b.month === month)?.payments ?? []).map(p => p.id));
-  const nextState = addPayment(state, customerId, month, { ...fields, kind: ADVANCE_PAYMENT_KIND }, referenceDate);
+  const before = Array.isArray(state?.customers) ? state.customers.find(c => c && c.id === customerId) : null;
+  const beforeBill = Array.isArray(before?.bills) ? before.bills.find(b => b && b.month === month) : null;
+  const beforeCount = Array.isArray(beforeBill?.payments) ? beforeBill.payments.length : 0;
+  const nextState = addPayment(state, customerId, month, { ...cleanFields, kind: ADVANCE_PAYMENT_KIND }, referenceDate);
   const customer = nextState.customers.find(c => c.id === customerId);
   const bill = customer?.bills?.find(b => b.month === month);
-  const payment = (bill?.payments ?? []).find(p => !beforeIds.has(p.id)) ?? null;
+  const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+  // Fix 16 (cont.): addPayment appends — the recorded payment is the new last
+  // row. Identifying it by "id not seen before" threw AFTER recording
+  // when an existing row already carried the same id, leaving money
+  // recorded with no receipt/undo handle returned.
+  const payment = payments.length > beforeCount ? payments[payments.length - 1] : null;
   if (!payment) throw new Error('Advance payment was not recorded.');
   return { nextState, payment, month };
 }

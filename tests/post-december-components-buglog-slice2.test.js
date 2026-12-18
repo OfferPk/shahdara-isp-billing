@@ -9,7 +9,7 @@ const css = readFileSync(new URL('../components.css', import.meta.url), 'utf8');
 const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('buglog2: long shield/vacation badges wrap inside the pill', () => {
-  assert.ok(bare.includes('.suspension-shield-badge, .vacation-hold-badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }'));
+  assert.ok(bare.includes('.suspension-shield-badge, .vacation-hold-badge { white-space: normal; max-width: 100%; }'));
 });
 
 test('buglog2: upstream Delete carries the soft-red token pair', () => {

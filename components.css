@@ -2141,7 +2141,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    360px defaulter card (~290px inside); nowrap clipped the date at
    the modal edge with no scroll. Wrap inside the pill instead;
    short badges stay one line. */
-.suspension-shield-badge, .vacation-hold-badge { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.suspension-shield-badge, .vacation-hold-badge { white-space: normal; max-width: 100%; }
 /* SISP-120: Star Timely Payer profile badge. G22d: .ds-status--baqaya. */
 .star-timely-payer-badge { border: var(--border-width) solid var(--ds-warning-border); }
 .mac-oui-hint { display: block; margin-top: 6px; overflow-wrap: break-word; }

@@ -36,6 +36,10 @@ import { normalizeCreditEntryList, normalizeCreditApplicationList } from './cred
 import { inboxContentHash, normalizeEasypaisaPhone } from './easypaisa-parser.js';
 import { normalizeLoanList } from './loan-tracker.js';
 import { normalizeConnectionCreditTransferList } from './connection-credit-transfer.js';
+import { normalizeRefundList } from './refund-records.js';
+import { normalizeRepaymentPlans } from './repayment-plan.js';
+import { normalizeCallbackQueueList } from './callback-queue.js';
+import { normalizeRecoveryList } from './recovery-queue.js';
 import { sanitizeDeadPorts } from './splitter-port-swap.js';
 import { sanitizeFeederCables } from './dark-fiber-finder.js';
 import { sanitizeFieldBagMovements } from './field-bag-stock.js';
@@ -5513,6 +5517,32 @@ function sanitizeEasypaisaInboxSettings(value) {
   };
 }
 
+// Backup Tier-1 slice 5: the refund and repayment-plan list
+// normalizers keep duplicate ids (their upserts replace by id, so a
+// stored list should never hold two), but a hand-edited or merged
+// backup could — and a duplicated refund would double-count money
+// handed back, a duplicated plan would double-count arrears under
+// agreement. These wrappers keep the first copy of each id.
+// Id-less repayment plans are kept whole: upsert appends them, so
+// they are real records with no cross-device identity to dedupe on.
+function sanitizeRefundRecords(list) {
+  const seen = new Set();
+  return normalizeRefundList(list).filter((row) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
+}
+function sanitizeRepaymentPlans(list) {
+  const seen = new Set();
+  return normalizeRepaymentPlans(list).filter((row) => {
+    if (!row.id) return true;
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
+}
+
 export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
   const safeState = deepCopy(state);
   const document = { format:BACKUP_FORMAT, formatVersion:1, exportedAt:localDateTimeValue(exportedAt), state:safeState };
@@ -5815,6 +5845,38 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
     if (cleaned && !sameJson(cleaned, EASYPAISA_INBOX_SETTINGS_DEFAULTS)) {
       document.settings = { ...(document.settings || {}), easypaisaInboxSettings: cleaned };
     }
+  }
+  // Backup Tier-1 slice 5: cash refunds handed back to customers live outside the ledger
+  // state (localStorage key shahdara_refund_records_v1), so they travel in an
+  // optional `settings.refundRecords` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.refundRecords) && options.refundRecords.length) {
+    const cleaned = sanitizeRefundRecords(options.refundRecords);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), refundRecords: cleaned };
+  }
+  // Backup Tier-1 slice 5: arrears repayment plans with dated instalments live outside the ledger
+  // state (localStorage key shahdara_repayment_plans_v1), so they travel in an
+  // optional `settings.repaymentPlans` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.repaymentPlans) && options.repaymentPlans.length) {
+    const cleaned = sanitizeRepaymentPlans(options.repaymentPlans);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), repaymentPlans: cleaned };
+  }
+  // Backup Tier-1 slice 5: customer-requested callbacks still to make live outside the ledger
+  // state (localStorage key shahdara_callback_queue_v1), so they travel in an
+  // optional `settings.callbackQueue` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.callbackQueue) && options.callbackQueue.length) {
+    const cleaned = normalizeCallbackQueueList(options.callbackQueue);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), callbackQueue: cleaned };
+  }
+  // Backup Tier-1 slice 5: ISP equipment still to recover from departed customers live outside the ledger
+  // state (localStorage key shahdara_recovery_queue_v1), so they travel in an
+  // optional `settings.recoveryQueue` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.recoveryQueue) && options.recoveryQueue.length) {
+    const cleaned = normalizeRecoveryList(options.recoveryQueue);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), recoveryQueue: cleaned };
   }
   // SISP-152: dead splitter-port lockouts live outside the ledger state
   // (localStorage key sisp_dead_ports_v1), so they travel in an optional
@@ -7267,6 +7329,102 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
       }
     }
   }
+  // Backup Tier-1 slice 5 refundRecords: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-5 backup leaves records untouched.
+  let refundRecords = null;
+  const rawIncomingRefundRecords = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.refundRecords
+    : undefined;
+  if (Array.isArray(rawIncomingRefundRecords) && rawIncomingRefundRecords.length) {
+    const incomingRefundRecords = sanitizeRefundRecords(rawIncomingRefundRecords);
+    const currentRefundRecords = (options && typeof options === 'object' && Array.isArray(options.currentRefundRecords))
+      ? sanitizeRefundRecords(options.currentRefundRecords)
+      : [];
+    if (incomingRefundRecords.length && sameJson(incomingRefundRecords, currentRefundRecords)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingRefundRecords.length && (!options?.currentRefundRecordsStored || currentRefundRecords.length === 0)) {
+      refundRecords = incomingRefundRecords;
+      counts.refundRecordsRestored = 1;
+      counts.changes++;
+    } else if (incomingRefundRecords.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Refund record records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 5 repaymentPlans: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-5 backup leaves records untouched.
+  let repaymentPlans = null;
+  const rawIncomingRepaymentPlans = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.repaymentPlans
+    : undefined;
+  if (Array.isArray(rawIncomingRepaymentPlans) && rawIncomingRepaymentPlans.length) {
+    const incomingRepaymentPlans = sanitizeRepaymentPlans(rawIncomingRepaymentPlans);
+    const currentRepaymentPlans = (options && typeof options === 'object' && Array.isArray(options.currentRepaymentPlans))
+      ? sanitizeRepaymentPlans(options.currentRepaymentPlans)
+      : [];
+    if (incomingRepaymentPlans.length && sameJson(incomingRepaymentPlans, currentRepaymentPlans)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingRepaymentPlans.length && (!options?.currentRepaymentPlansStored || currentRepaymentPlans.length === 0)) {
+      repaymentPlans = incomingRepaymentPlans;
+      counts.repaymentPlansRestored = 1;
+      counts.changes++;
+    } else if (incomingRepaymentPlans.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Arrears repayment plan records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 5 callbackQueue: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-5 backup leaves records untouched.
+  let callbackQueue = null;
+  const rawIncomingCallbackQueue = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.callbackQueue
+    : undefined;
+  if (Array.isArray(rawIncomingCallbackQueue) && rawIncomingCallbackQueue.length) {
+    const incomingCallbackQueue = normalizeCallbackQueueList(rawIncomingCallbackQueue);
+    const currentCallbackQueue = (options && typeof options === 'object' && Array.isArray(options.currentCallbackQueue))
+      ? normalizeCallbackQueueList(options.currentCallbackQueue)
+      : [];
+    if (incomingCallbackQueue.length && sameJson(incomingCallbackQueue, currentCallbackQueue)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingCallbackQueue.length && (!options?.currentCallbackQueueStored || currentCallbackQueue.length === 0)) {
+      callbackQueue = incomingCallbackQueue;
+      counts.callbackQueueRestored = 1;
+      counts.changes++;
+    } else if (incomingCallbackQueue.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Callback queue records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 5 recoveryQueue: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-5 backup leaves records untouched.
+  let recoveryQueue = null;
+  const rawIncomingRecoveryQueue = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.recoveryQueue
+    : undefined;
+  if (Array.isArray(rawIncomingRecoveryQueue) && rawIncomingRecoveryQueue.length) {
+    const incomingRecoveryQueue = normalizeRecoveryList(rawIncomingRecoveryQueue);
+    const currentRecoveryQueue = (options && typeof options === 'object' && Array.isArray(options.currentRecoveryQueue))
+      ? normalizeRecoveryList(options.currentRecoveryQueue)
+      : [];
+    if (incomingRecoveryQueue.length && sameJson(incomingRecoveryQueue, currentRecoveryQueue)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingRecoveryQueue.length && (!options?.currentRecoveryQueueStored || currentRecoveryQueue.length === 0)) {
+      recoveryQueue = incomingRecoveryQueue;
+      counts.recoveryQueueRestored = 1;
+      counts.changes++;
+    } else if (incomingRecoveryQueue.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Equipment recovery queue records differ from this device' });
+    }
+  }
   // SISP-152 dead ports: optional lockout section (see createJsonBackup).
   // Safe-merge rule, same as suspense payments: adopt the backup's
   // lockouts only when this device has none stored yet; when both sides
@@ -7890,5 +8048,5 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
   }
   const state = counts.changes ? current : existingState;
-  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

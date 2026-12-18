@@ -80,9 +80,57 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export const LETTERHEAD_MAX_RANGE_MONTHS = 36;
 
+// Urdu/Arabic-Indic digits and invisible joiners arrive from phone
+// keyboards and imports; normalize before any guard reads a value.
+function normalizeDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u200B\uFEFF]/g, '');
+}
+
+/** Canonical 'YYYY-MM' or '' — Urdu digits/spacing ok, year 0000 not. */
+function normalizeMonth(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = normalizeDigits(value).trim().replace(/\//g, '-');
+  const match = /^(\d{4})-(\d{1,2})$/.exec(text);
+  if (!match) return '';
+  const month = `${match[1]}-${match[2].padStart(2, '0')}`;
+  if (!MONTH_RE.test(month) || match[1] === '0000') return '';
+  return month;
+}
+
+/**
+ * Canonical 'YYYY-MM-DD' or '' — Urdu digits, non-padded and slash
+ * dates ok; impossible days (Feb 30) and bad times are refused.
+ */
+function normalizeDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = normalizeDigits(value).trim();
+  const match = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(text);
+  if (!match) return '';
+  const [, y, mo, d, hh, mm, ss] = match;
+  if (y === '0000') return '';
+  if (hh !== undefined && (Number(hh) > 23 || Number(mm) > 59 || Number(ss || 0) > 59)) return '';
+  const date = new Date(Date.UTC(2000, Number(mo) - 1, Number(d)));
+  date.setUTCFullYear(Number(y));
+  if (date.getUTCFullYear() !== Number(y) || date.getUTCMonth() !== Number(mo) - 1
+      || date.getUTCDate() !== Number(d)) return '';
+  return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+}
+
+/** Identity key for duplicate rows; '' means no usable identity. */
+function idKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return normalizeDigits(value).trim().toLowerCase();
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
+    // Bidi overrides/isolates can visually forge printed totals.
+    .replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -90,9 +138,27 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * Plain-decimal money to cents. Urdu digits, thousands commas and an
+ * Rs/PKR prefix are accepted (phone/import shapes); bool, hex, exp,
+ * array and formula strings are refused as 0, never coerced.
+ */
 function centsOf(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? Math.round(value * 100) : 0;
+  }
+  if (typeof value !== 'string') return 0;
+  const text = normalizeDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/,/g, '');
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return 0;
+  return Math.round(Number(text) * 100);
+}
+
+/** Clean non-negative integer count for print (garbage prints as 0). */
+function countOf(value) {
+  const cents = centsOf(value);
+  return cents > 0 ? Math.round(cents / 100) : 0;
 }
 
 function rupeesOf(cents) {
@@ -101,10 +167,20 @@ function rupeesOf(cents) {
 
 /** 'YYYY-MM' shifted by `delta` months (pure string/UTC math). */
 export function shiftLetterheadMonth(month, delta) {
-  if (!MONTH_RE.test(String(month || ''))) return '';
-  const [year, mon] = String(month).split('-').map(Number);
-  const d = new Date(Date.UTC(year, mon - 1 + Number(delta || 0), 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  const base = normalizeMonth(month);
+  if (!base) return '';
+  let step = 0;
+  if (delta !== null && delta !== undefined && delta !== '') {
+    if (typeof delta === 'number' && Number.isInteger(delta)) step = delta;
+    else if (typeof delta === 'string' && /^-?\d+$/.test(normalizeDigits(delta).trim())) {
+      step = Number(normalizeDigits(delta).trim());
+    } else return '';
+  }
+  const [year, mon] = base.split('-').map(Number);
+  const index = year * 12 + (mon - 1) + step;
+  const outYear = Math.floor(index / 12);
+  if (outYear < 1 || outYear > 9999) return '';
+  return `${String(outYear).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
 /**
@@ -113,15 +189,17 @@ export function shiftLetterheadMonth(month, delta) {
  * LETTERHEAD_MAX_RANGE_MONTHS.
  */
 export function letterheadMonthsInRange(fromMonth, toMonth) {
-  if (!MONTH_RE.test(String(fromMonth || '')) || !MONTH_RE.test(String(toMonth || ''))) {
+  const from = normalizeMonth(fromMonth);
+  const to = normalizeMonth(toMonth);
+  if (!from || !to) {
     throw new Error('Pick a valid From and To month (YYYY-MM).');
   }
-  if (String(fromMonth) > String(toMonth)) {
+  if (from > to) {
     throw new Error('The From month must be on or before the To month.');
   }
   const months = [];
-  let cursor = String(fromMonth);
-  while (cursor <= String(toMonth)) {
+  let cursor = from;
+  while (cursor && cursor <= to) {
     months.push(cursor);
     if (months.length > LETTERHEAD_MAX_RANGE_MONTHS) {
       throw new Error(`The letterhead statement covers at most ${LETTERHEAD_MAX_RANGE_MONTHS} months — narrow the range.`);
@@ -157,7 +235,24 @@ export function buildLetterheadStatement(state, {
   const ref = referenceDate instanceof Date && !isNaN(referenceDate.getTime())
     ? referenceDate
     : new Date();
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  // Duplicate customer rows (same id, any case/spacing, numeric or
+  // string) are one subscriber: they must not double the subscriber
+  // count, the voided audit, or — via the engine — the income.
+  // Null/non-object rows are skipped, never a crash. Id-less rows
+  // have no identity to dedupe on and stay separate.
+  const seenCustomerIds = new Set();
+  const customers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((customer) => {
+      if (!customer || typeof customer !== 'object') return false;
+      const key = idKey(customer.id);
+      if (!key) return true;
+      if (seenCustomerIds.has(key)) return false;
+      seenCustomerIds.add(key);
+      return true;
+    });
+  const engineState = state && typeof state === 'object'
+    ? { ...state, customers }
+    : { customers };
 
   // Voided totals per month (SISP-34): recorded payments flagged
   // voided, grouped by their recorded payment date — the same month
@@ -166,13 +261,22 @@ export function buildLetterheadStatement(state, {
   // they are reported on each row as `voidedExcluded` for audit and
   // are NEVER subtracted from the statement figures.
   const voidedByMonth = new Map();
+  const seenVoidedIds = new Set();
   for (const customer of customers) {
     for (const bill of (Array.isArray(customer?.bills) ? customer.bills : [])) {
       for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
-        if (!isVoidedPayment(payment)) continue;
-        const month = typeof payment.date === 'string' ? payment.date.slice(0, 7) : '';
-        if (!MONTH_RE.test(month)) continue;
-        voidedByMonth.set(month, (voidedByMonth.get(month) || 0) + centsOf(payment.amount));
+        if (!payment || typeof payment !== 'object' || !isVoidedPayment(payment)) continue;
+        const payKey = idKey(payment.id);
+        if (payKey) {
+          if (seenVoidedIds.has(payKey)) continue;
+          seenVoidedIds.add(payKey);
+        }
+        const date = normalizeDate(payment.date);
+        if (!date) continue;
+        const cents = centsOf(payment.amount);
+        if (cents <= 0) continue;
+        const month = date.slice(0, 7);
+        voidedByMonth.set(month, (voidedByMonth.get(month) || 0) + cents);
       }
     }
   }
@@ -187,9 +291,13 @@ export function buildLetterheadStatement(state, {
     if (!join) { undatedCustomers += 1; continue; }
     let archiveMonth = null;
     let archivedNoDate = false;
-    if (customer?.archived === true) {
-      const raw = typeof customer.archivedAt === 'string' ? customer.archivedAt.slice(0, 7) : '';
-      if (MONTH_RE.test(raw)) archiveMonth = raw;
+    const archivedFlag = customer?.archived;
+    const isArchived = archivedFlag === true || archivedFlag === 1
+      || (typeof archivedFlag === 'string'
+        && ['true', 'yes', '1'].includes(normalizeDigits(archivedFlag).trim().toLowerCase()));
+    if (isArchived) {
+      const date = normalizeDate(customer.archivedAt);
+      if (date) archiveMonth = date.slice(0, 7);
       else { archivedNoDate = true; archivedUndated += 1; }
     }
     placements.push({ join, archiveMonth, archivedNoDate });
@@ -202,7 +310,7 @@ export function buildLetterheadStatement(state, {
   }, 0);
 
   const rows = months.map((month) => {
-    const pnl = calculatePnlAnalytics(state, {
+    const pnl = calculatePnlAnalytics(engineState, {
       selectedMonth: month,
       windowMonths: 6,
       referenceDate: ref
@@ -240,8 +348,8 @@ export function buildLetterheadStatement(state, {
   };
 
   return {
-    fromMonth: String(fromMonth),
-    toMonth: String(toMonth),
+    fromMonth: months[0],
+    toMonth: months[months.length - 1],
     months,
     rows,
     totals,
@@ -265,13 +373,60 @@ export function buildLetterheadStatement(state, {
  * @returns {string} HTML document string
  */
 export function generateLetterheadPrintHtml({ statement, lang = null, generatedDate = '' } = {}) {
-  const rows = Array.isArray(statement?.rows) ? statement.rows : [];
-  const totals = statement?.totals || { grossCollections: 0, operatingExpenses: 0, netProfit: 0, activeSubscribersEnd: 0 };
-  const partners = Array.isArray(statement?.partners) && statement.partners.length
-    ? statement.partners
-    : [...PARTNERS];
-  const fromLabel = rows.length ? rows[0].monthLabel : (statement?.fromMonth || '');
-  const toLabel = rows.length ? rows[rows.length - 1].monthLabel : (statement?.toMonth || '');
+  // Printed rows are the source of truth: duplicate months print
+  // once, rows sort by month, every figure is sanitized, and the
+  // grand total is recomputed from the printed rows — a stale or
+  // forged totals object can never reach paper.
+  const seenMonths = new Set();
+  const rows = (Array.isArray(statement?.rows) ? statement.rows : [])
+    .filter((row) => row && typeof row === 'object')
+    .map((row) => {
+      const month = normalizeMonth(row.month) || normalizeDigits(row.month).trim();
+      return {
+        month,
+        monthLabel: typeof row.monthLabel === 'string' && row.monthLabel.trim()
+          ? row.monthLabel.replace(/[\r\n]+/g, ' ')
+          : month,
+        activeSubscribers: countOf(row.activeSubscribers),
+        grossCollections: rupeesOf(centsOf(row.grossCollections)),
+        operatingExpenses: rupeesOf(centsOf(row.operatingExpenses)),
+        netProfit: rupeesOf(centsOf(row.netProfit))
+      };
+    })
+    .filter((row) => {
+      if (!row.month || seenMonths.has(row.month)) return false;
+      seenMonths.add(row.month);
+      return true;
+    })
+    .sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
+  const sumRows = (pick) => rupeesOf(rows.reduce((sum, row) => sum + centsOf(pick(row)), 0));
+  const totals = {
+    grossCollections: sumRows((row) => row.grossCollections),
+    operatingExpenses: sumRows((row) => row.operatingExpenses),
+    netProfit: sumRows((row) => row.netProfit),
+    activeSubscribersEnd: rows.length ? rows[rows.length - 1].activeSubscribers : 0
+  };
+  const seenPartners = new Set();
+  const cleanPartners = (list) => (Array.isArray(list) ? list : [])
+    .map((name) => (typeof name === 'string'
+      ? normalizeDigits(name).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+      : ''))
+    .filter((name) => {
+      const key = name.toLowerCase();
+      if (!name || seenPartners.has(key)) return false;
+      seenPartners.add(key);
+      return true;
+    });
+  let partners = cleanPartners(statement?.partners);
+  if (!partners.length) partners = cleanPartners([...PARTNERS]);
+  const fromMonth = rows.length ? rows[0].month : (normalizeMonth(statement?.fromMonth) || '');
+  const toMonth = rows.length ? rows[rows.length - 1].month : (normalizeMonth(statement?.toMonth) || '');
+  const fromLabel = rows.length ? rows[0].monthLabel : fromMonth;
+  const toLabel = rows.length ? rows[rows.length - 1].monthLabel : toMonth;
+  // The generated stamp must be one real date; anything else (a
+  // newline forgery, Feb 30) prints as a dash, never as text.
+  const stamp = normalizeDate(generatedDate);
+  const isUrdu = lang === 'ur';
 
   const bodyRows = rows.map((row) => `
       <tr>
@@ -289,10 +444,10 @@ export function generateLetterheadPrintHtml({ statement, lang = null, generatedD
 
   return `
     <!DOCTYPE html>
-    <html>
+    <html lang="${isUrdu ? 'ur' : 'en'}" dir="${isUrdu ? 'rtl' : 'ltr'}">
     <head>
       <meta charset="utf-8">
-      <title>Letterhead Statement — ${escapeHtml(statement?.fromMonth || '')} to ${escapeHtml(statement?.toMonth || '')}</title>
+      <title>Letterhead Statement — ${escapeHtml(fromMonth)} to ${escapeHtml(toMonth)}</title>
       <style>
         @page { size: A4; margin: 12mm; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; color: #111; font-size: 12px; line-height: 1.4; }
@@ -320,10 +475,10 @@ export function generateLetterheadPrintHtml({ statement, lang = null, generatedD
         <div>
           <div class="brand">SHAHDARA FIBER NET</div>
           <div class="title">${escapeHtml(t('lh_sheet_title', lang))}</div>
-          <div class="range">${escapeHtml(fromLabel)} – ${escapeHtml(toLabel)} · ${escapeHtml(statement?.fromMonth || '')} – ${escapeHtml(statement?.toMonth || '')}</div>
+          <div class="range">${escapeHtml(fromLabel)} – ${escapeHtml(toLabel)} · ${escapeHtml(fromMonth)} – ${escapeHtml(toMonth)}</div>
         </div>
         <div class="meta">
-          <div>${escapeHtml(t('lh_generated_on', lang, { date: generatedDate || '—' }))}</div>
+          <div>${escapeHtml(t('lh_generated_on', lang, { date: stamp || '—' }))}</div>
           <div>${rows.length} ${escapeHtml(t('lh_col_month', lang))}</div>
         </div>
       </div>
@@ -417,7 +572,12 @@ export function setupLetterheadDialog(getState, { onToast = null } = {}) {
     return currentStatement;
   };
 
+  let lastPrintAt = 0;
   const print = () => {
+    // Double-tap guard: one print window per tap burst.
+    const now = Date.now();
+    if (now - lastPrintAt < 1000) return;
+    lastPrintAt = now;
     if (!currentStatement) render();
     if (!currentStatement) return;
     const generatedDate = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -433,28 +593,37 @@ export function setupLetterheadDialog(getState, { onToast = null } = {}) {
     }
   };
 
+  // showModal throws when the dialog is already open; open/close
+  // must be idempotent under double taps and repeat calls.
+  const openDialog = () => {
+    if (dialog.open) return;
+    if (dialog.showModal) dialog.showModal();
+    else dialog.hidden = false;
+  };
+  const closeDialog = () => {
+    if (dialog.open && dialog.close) dialog.close();
+    dialog.hidden = true;
+  };
   if (openBtn) {
     openBtn.addEventListener('click', () => {
-      if (dialog.showModal) dialog.showModal();
-      else dialog.hidden = false;
+      openDialog();
       render();
     });
   }
-  if (closeBtn) closeBtn.addEventListener('click', () => { dialog.close?.() || (dialog.hidden = true); });
-  if (closeSecondaryBtn) closeSecondaryBtn.addEventListener('click', () => { dialog.close?.() || (dialog.hidden = true); });
+  if (closeBtn) closeBtn.addEventListener('click', closeDialog);
+  if (closeSecondaryBtn) closeSecondaryBtn.addEventListener('click', closeDialog);
   if (fromInput) fromInput.addEventListener('change', render);
   if (toInput) toInput.addEventListener('change', render);
   if (printBtn) printBtn.addEventListener('click', print);
 
   return {
     open: (fromMonth, toMonth) => {
-      if (dialog.showModal) dialog.showModal();
-      else dialog.hidden = false;
+      openDialog();
       if (fromMonth && fromInput) fromInput.value = fromMonth;
       if (toMonth && toInput) toInput.value = toMonth;
       render();
     },
-    close: () => { dialog.close?.() || (dialog.hidden = true); },
+    close: closeDialog,
     refresh: render,
     getStatement: () => currentStatement
   };

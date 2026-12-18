@@ -794,4 +794,19 @@
 }
 [data-theme="dark"] #dashboardPonCapacityValue { background: var(--surface-soft); }
 
+/* Slot4 QC dark labels (css bug log 2026-12-18): the customer
+   number and the override-reason summary kept a hard-coded blue
+   on dark surfaces at 3.45:1 and 3.12:1; the info token flips
+   light in dark, so both read above 12:1. */
+[data-theme="dark"] :is(.qc-tag-num, .qc-override-summary) { color: var(--color-info-strong); }
+/* The step badge and the Cash/Other method badges kept a light
+   slate background while their slate text flipped light in dark,
+   at 1.36:1; the slate surface token flips dark instead. */
+[data-theme="dark"] :is(.qc-step-badge, .qc-method-badge--cash, .qc-method-badge--other) { background: var(--color-slate-100); }
+/* The High/All/Paid filter pills lost their selected state in
+   dark: later tint rules at equal specificity overrode the active
+   fill, and its white text read at 2.52:1 on the bright green.
+   Re-asserted here, loaded last, with the dark text pairing the
+   primary-button rule already uses, at 6.41:1. */
+[data-theme="dark"] #quickCollectModal .quick-collect-filter-chip.is-active { background: var(--ds-brand); border-color: var(--ds-brand); color: var(--dk-bg); }
 }

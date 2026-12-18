@@ -16,6 +16,8 @@
 // (measured 1,380,320 against the old cap); gzip unmoved.
 // Measured at pin time (2026-12-16): 1,321,804 minified bytes,
 // 229,158 gzip-9 bytes, 16 sheets, 1,936,193 source bytes.
+// Slot4 QC dark: merged measured 1,411,229 on main 4f3180d0,
+// cap 1412000 -> 1414000 (headroom was 771).
 // G14i6: measured 1,405,243 on main 22f7bac0, rebased
 // combined 1,409,160 on main 5d535c46 under its 1410000 cap
 // (nav control var spellings; no cap bump needed).

@@ -41,7 +41,10 @@ export const ONU_REPLACEMENT_STORE = 'shahdara_onu_replacements_v1';
 export const ONU_REPLACEMENT_FILENAME = 'onu-replacements.csv';
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return value.trim();
+  // Numeric ids / serials from imported data are real values.
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
 
 function isLeapYear(year) {
@@ -69,6 +72,7 @@ function cleanFollowUps(value) {
     const date = text(item.date);
     const note = text(item.note);
     if (!validOnuReplacementDate(date) || !note) continue;
+    if (out.some((f) => f.date === date && f.note === note)) continue;
     out.push({ date, note });
   }
   return out;
@@ -86,6 +90,8 @@ function normalizeEntry(entry) {
   if (!id || !customer || !oldUnit || !newUnit || !reason || !replacedBy) {
     return null;
   }
+  // A unit cannot replace itself: same serial out and in is not a swap.
+  if (oldUnit.toLowerCase() === newUnit.toLowerCase()) return null;
   if (!validOnuReplacementDate(date)) return null;
   return {
     id,
@@ -102,12 +108,20 @@ function normalizeEntry(entry) {
 export function normalizeOnuReplacementList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  // Serials currently installed as a replacement unit. The same
+  // new unit cannot be assigned to two customers at once; it
+  // becomes free again only when a later entry takes it out as
+  // the old unit (repaired-unit reuse stays possible).
+  const installed = new Set();
   const out = [];
   for (const entry of list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
     if (seen.has(clean.id)) continue;
+    if (installed.has(clean.newUnit.toLowerCase())) continue;
     seen.add(clean.id);
+    installed.delete(clean.oldUnit.toLowerCase());
+    installed.add(clean.newUnit.toLowerCase());
     out.push(clean);
   }
   return out;
@@ -118,7 +132,10 @@ export function recordOnuReplacement(list, entry) {
   if (!clean) return null;
   const base = normalizeOnuReplacementList(list);
   if (base.some((item) => item.id === clean.id)) return base;
-  return [...base, clean];
+  // Refused (list unchanged) when the new serial is already
+  // installed at another customer — one unit, one home.
+  const next = normalizeOnuReplacementList([...base, clean]);
+  return next.length === base.length ? base : next;
 }
 
 export function removeOnuReplacement(list, id) {
@@ -137,16 +154,18 @@ export function findOnuReplacement(list, id) {
 export function addOnuReplacementFollowUp(list, id, followUp) {
   const base = normalizeOnuReplacementList(list);
   const target = text(id);
-  if (!followUp || typeof followUp !== 'object') return list;
+  // Failure returns the normalized list, never the raw input: a
+  // caller saving the result must not persist junk (or null).
+  if (!followUp || typeof followUp !== 'object') return base;
   const date = text(followUp.date);
   const note = text(followUp.note);
-  if (!validOnuReplacementDate(date) || !note) return list;
-  if (!base.some((item) => item.id === target)) return list;
-  return base.map((item) =>
-    item.id === target
-      ? { ...item, followUps: [...item.followUps, { date, note }] }
-      : item,
-  );
+  if (!validOnuReplacementDate(date) || !note) return base;
+  if (!base.some((item) => item.id === target)) return base;
+  return base.map((item) => {
+    if (item.id !== target) return item;
+    if (item.followUps.some((f) => f.date === date && f.note === note)) return item;
+    return { ...item, followUps: [...item.followUps, { date, note }] };
+  });
 }
 
 export function onuReplacementSorted(list) {
@@ -256,7 +275,9 @@ export function onuReplacementHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const raw = String(value);
+  const safe = typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function onuReplacementCsv(list) {

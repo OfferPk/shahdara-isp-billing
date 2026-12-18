@@ -70,7 +70,22 @@ function clone(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function clipText(value, max) {
+  return Array.from(value).slice(0, max).join('');
+}
+
+function isGone(entry) {
+  const status = cleanText(entry.status).toLowerCase();
+  return entry.archived === true || entry.deleted === true || entry.isDeleted === true
+    || cleanText(entry.archivedAt) !== '' || cleanText(entry.deletedAt) !== ''
+    || status === 'archived' || status === 'deleted';
 }
 
 function escapeHtml(str) {
@@ -85,9 +100,25 @@ function escapeHtml(str) {
 
 /** Accepts a Date, epoch ms or ISO string; returns epoch ms or NaN. */
 function toMs(value) {
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string') return new Date(value).getTime();
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) && Math.abs(ms) <= 8640000000000000 ? ms : NaN;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 8640000000000000 ? value : NaN;
+  }
+  if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(folded);
+    if (!match) return NaN;
+    const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    if (year < 1 || month < 1 || month > 12 || day < 1 || day > days) return NaN;
+    if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] || 0) > 59)) return NaN;
+    const ms = new Date(folded).getTime();
+    return Number.isFinite(ms) && Math.abs(ms) <= 8640000000000000 ? ms : NaN;
+  }
   return NaN;
 }
 
@@ -97,12 +128,19 @@ function nowMs(now) {
 }
 
 function validHours(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 && n <= MAX_RATED_BATTERY_HOURS ? Math.round(n * 100) / 100 : null;
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(foldDigits(value.trim()))) {
+    n = Number(foldDigits(value.trim()));
+  } else return null;
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_RATED_BATTERY_HOURS) return null;
+  const rounded = Math.round(n * 100) / 100;
+  return rounded > 0 ? rounded : null;
 }
 
 function validKind(value) {
-  return UPS_NODE_KINDS.includes(value) ? value : 'Other';
+  const key = cleanText(value).toLowerCase();
+  return UPS_NODE_KINDS.find((kind) => kind.toLowerCase() === key) || 'Other';
 }
 
 /**
@@ -116,7 +154,7 @@ export function cleanFedZones(input) {
   const seen = new Set();
   const out = [];
   for (const item of raw) {
-    const zone = cleanText(item).slice(0, 60);
+    const zone = clipText(cleanText(item), 60);
     if (!zone) continue;
     const key = zone.toLowerCase();
     if (seen.has(key)) continue;
@@ -131,10 +169,11 @@ function sanitizeOutage(value) {
   if (!value || typeof value !== 'object') return null;
   const startedMs = toMs(value.startedAt);
   if (!Number.isFinite(startedMs)) return null;
+  const complaintId = clipText(cleanText(value.complaintId), 32);
   return {
     startedAt: new Date(startedMs).toISOString(),
-    batteryDepletedLogged: value.batteryDepletedLogged === true,
-    complaintId: cleanText(value.complaintId).slice(0, 32)
+    batteryDepletedLogged: value.batteryDepletedLogged === true || complaintId !== '',
+    complaintId
   };
 }
 
@@ -142,16 +181,13 @@ function sanitizeHistoryEntry(value) {
   if (!value || typeof value !== 'object') return null;
   const startedMs = toMs(value.startedAt);
   const restoredMs = toMs(value.restoredAt);
-  if (!Number.isFinite(startedMs) || !Number.isFinite(restoredMs)) return null;
-  const duration = Number(value.durationMinutes);
+  if (!Number.isFinite(startedMs) || !Number.isFinite(restoredMs) || restoredMs < startedMs) return null;
   return {
     startedAt: new Date(startedMs).toISOString(),
     restoredAt: new Date(restoredMs).toISOString(),
-    durationMinutes: Number.isFinite(duration) && duration >= 0
-      ? Math.round(duration)
-      : Math.max(0, Math.round((restoredMs - startedMs) / 60000)),
+    durationMinutes: Math.round((restoredMs - startedMs) / 60000),
     batteryDepleted: value.batteryDepleted === true,
-    complaintId: cleanText(value.complaintId).slice(0, 32)
+    complaintId: clipText(cleanText(value.complaintId), 32)
   };
 }
 
@@ -163,15 +199,24 @@ export function sanitizeUpsNodes(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
   for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
-    const nodeId = cleanText(entry.nodeId);
-    const name = cleanText(entry.name).slice(0, 80);
+    if (!entry || typeof entry !== 'object' || isGone(entry)) continue;
+    const nodeId = foldDigits(cleanText(entry.nodeId));
+    const name = clipText(cleanText(entry.name), 80);
     const ratedBatteryHours = validHours(entry.ratedBatteryHours);
     if (!nodeId || !name || ratedBatteryHours === null) continue;
+    if (out.some((node) => node.nodeId.toLowerCase() === nodeId.toLowerCase())) continue;
+    const seenHistory = new Set();
     const history = (Array.isArray(entry.history) ? entry.history : [])
       .map(sanitizeHistoryEntry)
-      .filter(Boolean)
+      .filter((item) => {
+        if (!item) return false;
+        const key = JSON.stringify(item);
+        if (seenHistory.has(key)) return false;
+        seenHistory.add(key);
+        return true;
+      })
       .slice(-MAX_OUTAGE_HISTORY);
+    const createdMs = toMs(entry.createdAt);
     out.push({
       nodeId,
       name,
@@ -180,7 +225,7 @@ export function sanitizeUpsNodes(value) {
       fedZones: cleanFedZones(entry.fedZones),
       outage: sanitizeOutage(entry.outage),
       history,
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
+      createdAt: Number.isFinite(createdMs) ? new Date(createdMs).toISOString() : ''
     });
   }
   return out;
@@ -213,16 +258,16 @@ export function saveUpsNodes(nodes, storage) {
 
 /** Next node id: one above the highest UPS-N already stored (starts at 101). */
 export function nextUpsNodeId(nodes) {
-  let max = 100;
+  let max = 100n;
   for (const node of (Array.isArray(nodes) ? nodes : [])) {
-    const match = ID_RE.exec(String(node?.nodeId || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    const match = ID_RE.exec(foldDigits(cleanText(node?.nodeId)));
+    if (match && BigInt(match[1]) > max) max = BigInt(match[1]);
   }
-  return `UPS-${max + 1}`;
+  return `UPS-${max + 1n}`;
 }
 
 function validateNodeFields(input) {
-  const name = cleanText(input?.name).slice(0, 80);
+  const name = clipText(cleanText(input?.name), 80);
   if (!name) throw new Error('Give the power node a name first.');
   const ratedBatteryHours = validHours(input?.ratedBatteryHours);
   if (ratedBatteryHours === null) {
@@ -261,7 +306,7 @@ export function addUpsNode(nodes, input, now = new Date()) {
  */
 export function updateUpsNode(nodes, nodeId, patch) {
   const list = sanitizeUpsNodes(nodes);
-  const index = list.findIndex((node) => node.nodeId === String(nodeId));
+  const index = list.findIndex((node) => node.nodeId.toLowerCase() === foldDigits(cleanText(nodeId)).toLowerCase());
   if (index === -1) throw new Error('Power node not found.');
   const fields = validateNodeFields({ ...list[index], ...(patch || {}) });
   const next = [...list];
@@ -276,7 +321,7 @@ export function updateUpsNode(nodes, nodeId, patch) {
  */
 export function deleteUpsNode(nodes, nodeId) {
   const list = sanitizeUpsNodes(nodes);
-  const node = list.find((entry) => entry.nodeId === String(nodeId));
+  const node = list.find((entry) => entry.nodeId.toLowerCase() === foldDigits(cleanText(nodeId)).toLowerCase());
   if (!node) throw new Error('Power node not found.');
   if (node.outage) throw new Error('WAPDA is still off for this node — tap "WAPDA Restored" before deleting it.');
   return list.filter((entry) => entry.nodeId !== node.nodeId);
@@ -285,7 +330,7 @@ export function deleteUpsNode(nodes, nodeId) {
 /** Starts an outage timer on a node. Returns a NEW list. */
 export function startOutage(nodes, nodeId, now = new Date()) {
   const list = sanitizeUpsNodes(nodes);
-  const index = list.findIndex((node) => node.nodeId === String(nodeId));
+  const index = list.findIndex((node) => node.nodeId.toLowerCase() === foldDigits(cleanText(nodeId)).toLowerCase());
   if (index === -1) throw new Error('Power node not found.');
   if (list[index].outage) throw new Error('A WAPDA outage is already running for this node.');
   const next = [...list];
@@ -305,7 +350,9 @@ export function startOutage(nodes, nodeId, now = new Date()) {
  * dashboard, the modal and the restore toast, so every surface agrees.
  */
 export function formatBatteryDuration(totalMinutes) {
-  const minutes = Math.max(0, Math.round(Number(totalMinutes) || 0));
+  const raw = typeof totalMinutes === 'number' || typeof totalMinutes === 'string'
+    ? Number(foldDigits(String(totalMinutes).trim())) : NaN;
+  const minutes = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return hours > 0 ? `${hours}h ${rest}m` : `${rest}m`;
@@ -326,9 +373,9 @@ export function formatClockTime(value) {
 
 /** Rated-hours label without trailing zeros: 4 -> '4', 4.5 -> '4.5'. */
 export function formatRatedHours(hours) {
-  const n = Number(hours);
-  if (!Number.isFinite(n)) return '';
-  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+  const n = validHours(hours);
+  if (n === null) return '';
+  return Number.isInteger(n) ? String(n) : String(n);
 }
 
 /**
@@ -337,7 +384,7 @@ export function formatRatedHours(hours) {
  * time reaches the rated backup.
  */
 export function batteryStatus(node, now = new Date()) {
-  if (!node || typeof node !== 'object' || !node.outage) return null;
+  if (!node || typeof node !== 'object' || isGone(node) || !node.outage) return null;
   const startedMs = toMs(node.outage.startedAt);
   const rated = validHours(node.ratedBatteryHours);
   if (!Number.isFinite(startedMs) || rated === null) return null;
@@ -346,7 +393,7 @@ export function batteryStatus(node, now = new Date()) {
   const ratedMs = rated * 3600000;
   const remainingMs = Math.max(0, ratedMs - elapsedMs);
   return {
-    nodeId: node.nodeId,
+    nodeId: foldDigits(cleanText(node.nodeId)),
     startedAt: node.outage.startedAt,
     startedMs,
     elapsedMinutes: Math.floor(elapsedMs / 60000),
@@ -355,7 +402,7 @@ export function batteryStatus(node, now = new Date()) {
     depleted: elapsedMs >= ratedMs,
     percentUsed: Math.min(100, Math.round((elapsedMs / ratedMs) * 100)),
     batteryDepletedLogged: node.outage.batteryDepletedLogged === true,
-    complaintId: node.outage.complaintId || ''
+    complaintId: clipText(cleanText(node.outage.complaintId), 32)
   };
 }
 
@@ -376,12 +423,12 @@ export function activeOutages(nodes, now = new Date()) {
  */
 export function endOutage(nodes, nodeId, now = new Date()) {
   const list = sanitizeUpsNodes(nodes);
-  const index = list.findIndex((node) => node.nodeId === String(nodeId));
+  const index = list.findIndex((node) => node.nodeId.toLowerCase() === foldDigits(cleanText(nodeId)).toLowerCase());
   if (index === -1) throw new Error('Power node not found.');
   const node = list[index];
   if (!node.outage) throw new Error('No WAPDA outage is running for this node.');
-  const endedMs = nowMs(now);
   const startedMs = toMs(node.outage.startedAt);
+  const endedMs = Math.max(startedMs, nowMs(now));
   const ratedMs = (validHours(node.ratedBatteryHours) || 0) * 3600000;
   const record = {
     startedAt: node.outage.startedAt,

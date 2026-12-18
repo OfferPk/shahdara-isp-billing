@@ -40,7 +40,16 @@
 //     linking the same ticket twice adds nothing.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+function isGone(entry) {
+  return entry.archived === true || entry.deleted === true || entry.isDeleted === true
+    || text(entry.archivedAt) !== '' || text(entry.deletedAt) !== '';
+}
+
+function sameId(a, b) {
+  return text(a).toLowerCase() === text(b).toLowerCase();
 }
 
 function escapeHtml(value) {
@@ -50,8 +59,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[\",\n]/.test(str) ? `"${str.replace(/\"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 export const OUTAGE_STATUSES = ['open', 'in_progress', 'resolved'];
@@ -77,16 +87,17 @@ export const OUTAGE_STATUS_LABELS = {
 // mutated. Ticket ids are deduplicated, blanks dropped, link order
 // kept.
 export function normalizeOutage(entry) {
-  if (!entry || typeof entry !== 'object') return null;
+  if (!entry || typeof entry !== 'object' || isGone(entry)) return null;
   const area = text(entry.area);
   if (!area) return null;
-  const status = OUTAGE_STATUSES.includes(text(entry.status)) ? text(entry.status) : 'open';
+  const rawStatus = text(entry.status).toLowerCase();
+  const status = OUTAGE_STATUSES.includes(rawStatus) ? rawStatus : 'open';
   const seen = new Set();
   const ticketIds = [];
   for (const id of Array.isArray(entry.ticketIds) ? entry.ticketIds : []) {
     const clean = text(id);
-    if (clean && !seen.has(clean)) {
-      seen.add(clean);
+    if (clean && !seen.has(clean.toLowerCase())) {
+      seen.add(clean.toLowerCase());
       ticketIds.push(clean);
     }
   }
@@ -108,7 +119,7 @@ export function normalizeOutageList(list) {
   const out = [];
   for (const entry of list) {
     const outage = normalizeOutage(entry);
-    if (outage) out.push(outage);
+    if (outage && !(outage.id && out.some((row) => sameId(row.id, outage.id)))) out.push(outage);
   }
   return out;
 }
@@ -134,7 +145,7 @@ export function outageForTicket(list, ticketId) {
   const wanted = text(ticketId);
   if (!wanted) return null;
   for (const outage of openOutageList(list)) {
-    if (outage.ticketIds.includes(wanted)) return outage;
+    if (outage.ticketIds.some((id) => sameId(id, wanted))) return outage;
   }
   return null;
 }
@@ -149,14 +160,14 @@ export function linkTicketToOutage(list, outageId, ticketId) {
   const wantedOutage = text(outageId);
   const wantedTicket = text(ticketId);
   if (!wantedOutage || !wantedTicket) return clean;
-  const target = clean.find((outage) => outage.id === wantedOutage);
+  const target = clean.find((outage) => sameId(outage.id, wantedOutage));
   if (!target) return clean;
   if (!OUTAGE_OPEN_STATUSES.includes(target.status)) return clean;
   const holder = outageForTicket(clean, wantedTicket);
-  if (holder && holder.id !== wantedOutage) return clean;
-  if (target.ticketIds.includes(wantedTicket)) return clean;
+  if (holder && !sameId(holder.id, wantedOutage)) return clean;
+  if (target.ticketIds.some((id) => sameId(id, wantedTicket))) return clean;
   return clean.map((outage) => (
-    outage.id === wantedOutage
+    outage === target
       ? { ...outage, ticketIds: [...outage.ticketIds, wantedTicket] }
       : outage
   ));
@@ -172,9 +183,9 @@ export function unlinkTicketFromOutage(list, outageId, ticketId) {
   if (!wantedOutage || !wantedTicket) return clean;
   let changed = false;
   const out = clean.map((outage) => {
-    if (outage.id !== wantedOutage || !outage.ticketIds.includes(wantedTicket)) return outage;
+    if (!sameId(outage.id, wantedOutage) || !outage.ticketIds.some((id) => sameId(id, wantedTicket))) return outage;
     changed = true;
-    return { ...outage, ticketIds: outage.ticketIds.filter((id) => id !== wantedTicket) };
+    return { ...outage, ticketIds: outage.ticketIds.filter((id) => !sameId(id, wantedTicket)) };
   });
   return changed ? out : clean;
 }
@@ -184,13 +195,15 @@ export function unlinkTicketFromOutage(list, outageId, ticketId) {
 // field moves — resolving a parent never touches any ticket.
 export function updateOutageStatus(list, id, status) {
   const clean = normalizeOutageList(list);
-  if (!OUTAGE_STATUSES.includes(text(status))) return clean;
+  const wantedStatus = text(status).toLowerCase();
+  if (!OUTAGE_STATUSES.includes(wantedStatus)) return clean;
   const wanted = text(id);
+  if (!wanted) return clean;
   let changed = false;
   const out = clean.map((outage) => {
-    if (outage.id !== wanted) return outage;
+    if (!sameId(outage.id, wanted)) return outage;
     changed = true;
-    return { ...outage, status: text(status) };
+    return { ...outage, status: wantedStatus };
   });
   return changed ? out : clean;
 }
@@ -205,23 +218,25 @@ export function updateOutageStatus(list, id, status) {
 export function resolveOutage(list, outageId, ticketList, options = {}) {
   const clean = normalizeOutageList(list);
   const wanted = text(outageId);
-  const outage = clean.find((entry) => entry.id === wanted);
+  const outage = wanted ? clean.find((entry) => sameId(entry.id, wanted)) : null;
   if (!outage || outage.status === 'resolved') {
     return { outages: clean, linkedTickets: [], pendingTickets: [] };
   }
-  const openStatuses = Array.isArray(options.openTicketStatuses) && options.openTicketStatuses.length
+  const openStatuses = (Array.isArray(options.openTicketStatuses) && options.openTicketStatuses.length
     ? options.openTicketStatuses
-    : OUTAGE_OPEN_TICKET_STATUSES;
+    : OUTAGE_OPEN_TICKET_STATUSES).map((s) => text(s).toLowerCase());
   const ticketsById = new Map();
   for (const ticket of Array.isArray(ticketList) ? ticketList : []) {
-    if (ticket && typeof ticket === 'object' && text(ticket.id)) ticketsById.set(text(ticket.id), ticket);
+    if (ticket && typeof ticket === 'object' && text(ticket.id) && !ticketsById.has(text(ticket.id).toLowerCase())) {
+      ticketsById.set(text(ticket.id).toLowerCase(), ticket);
+    }
   }
   const linkedTickets = outage.ticketIds
-    .map((id) => ticketsById.get(id))
+    .map((id) => ticketsById.get(id.toLowerCase()))
     .filter(Boolean);
-  const pendingTickets = linkedTickets.filter((ticket) => openStatuses.includes(text(ticket.status)));
+  const pendingTickets = linkedTickets.filter((ticket) => openStatuses.includes(text(ticket.status).toLowerCase()));
   return {
-    outages: clean.map((entry) => (entry.id === wanted ? { ...entry, status: 'resolved' } : entry)),
+    outages: clean.map((entry) => (entry === outage ? { ...entry, status: 'resolved' } : entry)),
     linkedTickets,
     pendingTickets,
   };
@@ -236,20 +251,22 @@ export function ticketsForOutage(outage, ticketList) {
   if (!clean) return [];
   const ticketsById = new Map();
   for (const ticket of Array.isArray(ticketList) ? ticketList : []) {
-    if (ticket && typeof ticket === 'object' && text(ticket.id)) ticketsById.set(text(ticket.id), ticket);
+    if (ticket && typeof ticket === 'object' && text(ticket.id) && !ticketsById.has(text(ticket.id).toLowerCase())) {
+      ticketsById.set(text(ticket.id).toLowerCase(), ticket);
+    }
   }
-  return clean.ticketIds.map((id) => ticketsById.get(id)).filter(Boolean);
+  return clean.ticketIds.map((id) => ticketsById.get(id.toLowerCase())).filter(Boolean);
 }
 
 // The linked tickets of one outage that are still waiting for work,
 // so the operator can resolve them one by one after the parent is
 // resolved. The caller may override the open-ticket statuses.
 export function pendingResolutionTickets(outage, ticketList, options = {}) {
-  const openStatuses = Array.isArray(options.openTicketStatuses) && options.openTicketStatuses.length
+  const openStatuses = (Array.isArray(options.openTicketStatuses) && options.openTicketStatuses.length
     ? options.openTicketStatuses
-    : OUTAGE_OPEN_TICKET_STATUSES;
+    : OUTAGE_OPEN_TICKET_STATUSES).map((s) => text(s).toLowerCase());
   return ticketsForOutage(outage, ticketList)
-    .filter((ticket) => openStatuses.includes(text(ticket.status)));
+    .filter((ticket) => openStatuses.includes(text(ticket.status).toLowerCase()));
 }
 
 // One status draft for the linked customers of an outage. The draft
@@ -272,7 +289,7 @@ export function buildOutageStatusDraft(outage, options = {}) {
     `Shahdara Fiber Net ki taraf se update: ${areaLine} mein fault ki wajah se service mutasir hai.`,
     `Fault shuru hua: ${clean.startTime || 'Not recorded'}.`,
   ];
-  if (clean.causeNote) lines.push(`Wajah: ${clean.causeNote}.`);
+  if (clean.causeNote) lines.push(`Wajah: ${clean.causeNote.replace(/\.+$/, '')}.`);
   lines.push(`Fault ki halat: ${statusLabel}.`);
   if (clean.status === 'resolved') {
     lines.push('Fault theek ho gaya hai. Agar aap ki service abhi bhi band hai to please humein batayein, aap ka ticket alag se dekha jayega.');
@@ -298,7 +315,10 @@ export function outageSummary(list) {
 
 export function outageSummaryText(summary) {
   if (!summary || typeof summary !== 'object') return 'No outages';
-  return `${summary.open ?? 0} open of ${summary.total ?? 0} outages, ${summary.linkedTickets ?? 0} tickets linked`;
+  const count = (value) => (Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0);
+  const total = count(summary.total);
+  const open = Math.min(total, count(summary.open));
+  return `${open} open of ${total} outages, ${count(summary.linkedTickets)} tickets linked`;
 }
 
 function outageRowLabel(outage) {

@@ -1,4 +1,4 @@
-import { verifyBackupChecksum } from './backup-health.js';
+import { verifyBackupChecksum, stripBackupBom } from './backup-health.js';
 
 export const BACKUP_FREQUENCIES = Object.freeze({ daily:24 * 60 * 60 * 1000, weekly:7 * 24 * 60 * 60 * 1000 });
 export const DEFAULT_BACKUP_FREQUENCY = 'weekly';
@@ -468,7 +468,7 @@ export function isEncryptedBackupPayload(payload) {
   let parsed = payload;
   if (typeof payload === 'string') {
     try {
-      parsed = JSON.parse(payload);
+      parsed = JSON.parse(stripBackupBom(payload));
     } catch {
       return false;
     }
@@ -547,7 +547,7 @@ export async function decryptBackupJson(encryptedDataOrText, passphrase, {
   let envelope = encryptedDataOrText;
   if (typeof encryptedDataOrText === 'string') {
     try {
-      envelope = JSON.parse(encryptedDataOrText);
+      envelope = JSON.parse(stripBackupBom(encryptedDataOrText));
     } catch (err) {
       throw new Error(`Invalid encrypted backup file: ${err.message}`);
     }

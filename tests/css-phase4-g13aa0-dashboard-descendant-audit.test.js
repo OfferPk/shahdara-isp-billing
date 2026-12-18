@@ -71,6 +71,7 @@ function bucket(s) {
     return 'dot-progress-geometry';
   }
   if (s === '#workListModal .worklist-modal-header h2') return 'heading-size-override';
+  if (s.startsWith('[dir="rtl"]')) return 'urdu-tracking-reset';
   return 'layout-flex';
 }
 
@@ -92,7 +93,7 @@ test('G13aa0-1: exact dashboard clip census at descendant close', () => {
 
 test('G13aa0-2: every uncovered plain descendant is categorised, none is a text target', () => {
   const seen = uncovered(false);
-  assert.equal(seen.size, 56);
+  assert.equal(seen.size, 61); // slot4: five RTL tracking-reset descendants, paint-only letter-spacing
   const counts = {};
   for (const s of seen.keys()) counts[bucket(s)] = (counts[bucket(s)] || 0) + 1;
   assert.deepEqual(counts, {
@@ -106,6 +107,7 @@ test('G13aa0-2: every uncovered plain descendant is categorised, none is a text 
     'layout-flex': 8,
     'pseudo-content': 2,
     'dot-progress-geometry': 2,
+    'urdu-tracking-reset': 5,
   });
 });
 

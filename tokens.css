@@ -527,6 +527,21 @@
   --color-cream-mist: #fffaf0;
   --color-archive-ink: #536a61;
 
+  /* G14k12: Naming-B three-site hues, the next
+     most frequent styles.css hues with no exact
+     token (mint mist, forest ink, fern ink, moss
+     ink and peach mist, three sites each, file
+     order), named at their exact rendered values
+     and ridden by styles.css in this same slice;
+     defined once, never redefined for dark or
+     print, so no rendered colour changes in
+     either theme. No near token is aliased. */
+  --color-mint-mist: #f4faf6;
+  --color-forest-ink: #203b31;
+  --color-fern-ink: #526b61;
+  --color-moss-ink: #5b7067;
+  --color-peach-mist: #fff0e8;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

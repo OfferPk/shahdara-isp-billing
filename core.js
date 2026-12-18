@@ -64,7 +64,7 @@ import { isBillingPaused, validatePauseFields, pauseSkippedMonthsOnResume, sanit
 import { sanitizeSeasonalFields, seasonalPriceFor, validateSeasonalFields } from './seasonal-downgrade.js';
 import { sanitizeDoNotSuspendUntil, sanitizeDoNotSuspendReason } from './suspension-shield.js';
 import { sanitizePreferredVisitWindow } from './visit-time-window.js';
-import { computeBackupChecksum, verifyBackupChecksum } from './backup-health.js';
+import { computeBackupChecksum, verifyBackupChecksum, stripBackupBom, classifyBackupFormatVersion } from './backup-health.js';
 import { sanitizePartnerLedgerEntries, sanitizePartnerSettlements, sanitizePartnerSettings } from './partner-settlement.js';
 import { sanitizeCharityReserveSettings } from './charity-reserve.js';
 import { sanitizeOverheads } from './fixed-overheads.js';
@@ -6136,13 +6136,18 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
 export function previewJsonBackupMerge(existingState, backupText, options = {}) {
   if (typeof backupText !== 'string' || backupText.length > MAX_BACKUP_CHARACTERS) throw new Error('Backup is too large or is not readable JSON. No local data has changed.');
   let document;
-  try { document = JSON.parse(backupText); }
+  try { document = JSON.parse(stripBackupBom(backupText)); }
   catch { throw new Error('Backup is not valid JSON. No local data has changed.'); }
   if (!document || typeof document !== 'object') throw new Error('Backup is not valid JSON. No local data has changed.');
   if (document.format !== BACKUP_FORMAT) throw new Error('This is not a supported Shahdara ISP Billing JSON backup. No local data has changed.');
-  const formatVer = Number(document.formatVersion);
-  if (formatVer > 1) throw new Error('Backup format version is newer than supported by this app. No local data has changed.');
-  if (!formatVer || formatVer < 1) document.formatVersion = 1;
+  // A missing formatVersion is a legacy backup (treated as version 1);
+  // a present-but-malformed one (0, negative, junk) is corruption no
+  // app version wrote and must not silently coerce to version 1. The
+  // delta-merge gate classifies with the same helper.
+  const formatVersionVerdict = classifyBackupFormatVersion(document);
+  if (formatVersionVerdict === 'newer') throw new Error('Backup format version is newer than supported by this app. No local data has changed.');
+  if (formatVersionVerdict === 'invalid') throw new Error('Backup format version is invalid. No local data has changed.');
+  if (formatVersionVerdict === 'legacy') document.formatVersion = 1;
   // SISP-10: checksum verification runs AFTER deep validation, not before
   // it. A mismatch means the file was corrupted or edited in transit, so
   // the preview is apply-blocked (canApply false) and the UI warns — but

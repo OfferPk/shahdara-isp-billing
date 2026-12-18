@@ -78,20 +78,53 @@ export function computeBackupChecksum(documentObject) {
   return `crc32:${crc32Hex(canonicalize(rest))}`;
 }
 
+// A backup re-saved by an editor (or pasted as a sync code) can carry
+// one leading UTF-8 BOM. The BOM is an encoding marker, not content —
+// the checksum covers the canonical parsed document — so strip exactly
+// one before parsing instead of calling a valid backup "not valid JSON".
+export function stripBackupBom(text) {
+  return typeof text === 'string' && text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+}
+
+// The formatVersion verdict shared by the standard restore preview
+// (core.js) and the delta-merge gate, so both paths judge the same
+// file the same way. The app has only ever written formatVersion 1;
+// a backup old enough to predate the field simply lacks it ('legacy',
+// treated as version 1). A present value that is neither 1 nor a
+// newer number is malformed — no app version wrote it — and must not
+// silently coerce to version 1.
+export function classifyBackupFormatVersion(documentObject) {
+  if (!documentObject || typeof documentObject !== 'object'
+    || !Object.hasOwn(documentObject, 'formatVersion')) return 'legacy';
+  const value = documentObject.formatVersion;
+  if (value === 1 || value === '1') return 'supported';
+  if ((typeof value === 'number' || typeof value === 'string') && Number(value) > 1) return 'newer';
+  return 'invalid';
+}
+
 // Verify a backup text. Never throws for malformed input — callers that
 // already parsed the JSON only see 'verified' | 'unverified' | 'mismatch'.
 // 'unverified' = legacy backup without a checksum field: still importable,
-// but the UI must warn that integrity could not be confirmed.
+// but the UI must warn that integrity could not be confirmed. A checksum
+// field that is PRESENT but malformed (empty, null, a number, an object)
+// is not legacy — no app version wrote that shape — so it is corruption
+// or tamper evidence and reports 'mismatch', which apply-blocks the
+// restore exactly like a wrong checksum value.
 export function verifyBackupChecksum(backupText) {
   let documentObject;
-  try { documentObject = JSON.parse(backupText); }
+  try { documentObject = JSON.parse(stripBackupBom(backupText)); }
   catch { return { status: 'invalid', expected: null, actual: null }; }
   if (!documentObject || typeof documentObject !== 'object' || Array.isArray(documentObject)) {
     return { status: 'invalid', expected: null, actual: null };
   }
+  if (!Object.hasOwn(documentObject, 'checksum')) {
+    return { status: 'unverified', expected: null, actual: null };
+  }
   const expected = documentObject.checksum;
-  if (typeof expected !== 'string' || !expected) return { status: 'unverified', expected: null, actual: null };
   const actual = computeBackupChecksum(documentObject);
+  if (typeof expected !== 'string' || !/^crc32:[0-9a-f]{8}$/.test(expected)) {
+    return { status: 'mismatch', expected: typeof expected === 'string' ? expected : null, actual };
+  }
   return expected === actual
     ? { status: 'verified', expected, actual }
     : { status: 'mismatch', expected, actual };
@@ -212,6 +245,18 @@ export function assessBackupHealth({ lastExportAt, paymentsSinceExport, now = ne
     return {
       status: 'critical', emoji: '🔴', label: 'Backup: Never',
       title: 'No off-device backup recorded. Tap to download a JSON backup now.',
+      pulse: true
+    };
+  }
+  // A last-export stamp far in the future (device clock moved back, or
+  // a health record restored onto a corrected clock) must not silence
+  // the reminder until that date arrives: past a day of future skew
+  // the record cannot be trusted as "just exported", so it reads
+  // Critical. Small skew keeps the clamped-age behaviour below.
+  if (exported.getTime() - current.getTime() > BACKUP_HEALTH_SAFE_MS) {
+    return {
+      status: 'critical', emoji: '🔴', label: 'Backup: Critical',
+      title: 'Last backup time is in the future, so it cannot be trusted. Tap to download a JSON backup now.',
       pulse: true
     };
   }

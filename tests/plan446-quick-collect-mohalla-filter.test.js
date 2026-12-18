@@ -12,6 +12,8 @@ import {
   filterQuickCollectByMohalla,
   quickCollectMohallaFilterSummaryText,
   quickCollectMohallaFilterOptionsHtml,
+  quickCollectMohallaPendingCounts,
+  quickCollectMohallaFilterCountOptionsHtml,
 } from '../quick-collect-mohalla-filter.js';
 import { DEFAULT_MOHALLAS } from '../phase3.js';
 import { saveBillMonth, addPayment } from '../core.js';
@@ -452,4 +454,25 @@ test('styles: the filter rules are layout-only — no new hex colour', () => {
       assert.ok(baselineHexes.has(hex.toLowerCase()), `new hex colour ${hex} in rule ${rule.slice(0, 60)}`);
     }
   }
+});
+
+test('edges: duplicate customer id once, dues figure guard, options deduped', () => {
+  const dup = [
+    { id: 'C1', name: 'Ali One', mohalla: 'BANII', totalDues: '1,500' },
+    { id: 'C1', name: 'Ali One', mohalla: 'BANII', totalDues: 9999 },
+    { id: 'C2', name: 'Bilal Two', mohalla: 'BANII', totalDues: true },
+  ];
+  assert.equal(filterQuickCollectByMohalla(dup, 'BANII').length, 2);
+  const counts = quickCollectMohallaPendingCounts(dup, MOHALLAS, '');
+  assert.equal(counts.totalCount, 2);
+  assert.equal(counts.totalPendingPkr, 1500);
+  const opts = quickCollectMohallaFilterOptionsHtml(['Bani', 'BANII', 'Mohalla Bani'], 'bani');
+  assert.equal((opts.match(/<option/g) || []).length, 2);
+  assert.equal((opts.match(/ selected/g) || []).length, 1);
+  const countOpts = quickCollectMohallaFilterCountOptionsHtml(
+    { rows: [{ mohalla: 'Bani', count: 2.9 }, { mohalla: 'BANII', count: 5 }], totalCount: 3.7, totalPendingPkr: 0 }, 'bani');
+  assert.match(countOpts, /All \(3\)/);
+  assert.equal((countOpts.match(/<option/g) || []).length, 2);
+  assert.match(countOpts, /\(2\)/);
+  assert.ok(!quickCollectMohallaFilterSummaryText([], 'Bani', true).includes('PKR'));
 });

@@ -15064,7 +15064,23 @@ export const VISIBLE_TEXT_UR = {
   'Opened date': 'کھلنے کی تاریخ',
   'Watch after (days)': 'نگرانی بعد (دن)',
   'Escalated after (days)': 'بڑھوتری بعد (دن)',
-  'Start timer': 'ٹائمر شروع کریں'
+  'Start timer': 'ٹائمر شروع کریں',
+  // CSS Phase 4 G22q11 (content-words slice 224): the wider
+  // census continues with ageing ticket timer stage and segment symptom
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Ageing open tickets': 'پرانے کھلے ٹکٹ',
+  'Record a stage, close, or remove': 'مرحلہ درج کریں، بند کریں، یا حذف کریں',
+  'Timer id': 'ٹائمر شناخت',
+  'Escalated': 'بڑھایا گیا',
+  'Stage changed date': 'مرحلہ تبدیلی تاریخ',
+  'Record stage': 'مرحلہ درج کریں',
+  'Close timer id': 'ٹائمر شناخت بند کریں',
+  'Remove timer id': 'ٹائمر شناخت حذف کریں',
+  'Poor': 'خراب',
+  'Observed symptom': 'مشاہدہ شدہ علامت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

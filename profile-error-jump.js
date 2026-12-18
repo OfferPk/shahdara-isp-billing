@@ -10,13 +10,19 @@
 // - anything else (empty, unknown, or a genuinely form-level error)
 //   jumps to the top of the profile form, and the banner says so
 //   plainly instead of faking a field link.
-import { PROFILE_FIELD_SAVE_MAP } from './profile-field-save.js';
+import {
+  canonicalProfileFieldId, isPlainProfileControl, stripProfileForge,
+} from './profile-field-save.js';
 
 export function resolveProfileErrorTarget(fieldId) {
-  if (fieldId === 'contributors') return { kind: 'contributors' };
-  if (typeof fieldId === 'string' && Object.prototype.hasOwnProperty.call(PROFILE_FIELD_SAVE_MAP, fieldId)) {
-    return { kind: 'field', id: fieldId };
+  if (typeof fieldId === 'string'
+    && stripProfileForge(fieldId).trim().toLowerCase() === 'contributors') {
+    return { kind: 'contributors' };
   }
+  // Whitespace/case/forge variants of a real control id still jump to
+  // that exact control; anything else stays form-level.
+  const id = canonicalProfileFieldId(fieldId);
+  if (id) return { kind: 'field', id };
   return { kind: 'form' };
 }
 
@@ -27,7 +33,11 @@ export function resolveProfileErrorTarget(fieldId) {
 // `input` is a plain descriptor, never a DOM node: { id, inContributors }.
 export function profileErrorBannerClearsOnInput(errorField, input) {
   const target = resolveProfileErrorTarget(errorField);
-  if (target.kind === 'field') return input?.id === target.id;
-  if (target.kind === 'contributors') return input?.inContributors === true;
+  if (target.kind === 'field') {
+    return isPlainProfileControl(input) && canonicalProfileFieldId(input.id) === target.id;
+  }
+  if (target.kind === 'contributors') {
+    return isPlainProfileControl(input) && input.inContributors === true;
+  }
   return false;
 }

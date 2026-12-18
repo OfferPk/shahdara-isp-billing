@@ -24,14 +24,31 @@
 // the total is 68 and a profile with every applicable field filled
 // shows full marks. The missing-fields checklist is built from this
 // same counted list (see app.js), so the two can never disagree.
-import { PROFILE_FIELD_SAVE_MAP } from './profile-field-save.js';
+import {
+  PROFILE_FIELD_SAVE_MAP, canonicalProfileFieldId, foldProfileDigits,
+  isPlainProfileControl, isProfileCheckbox, stripProfileForge,
+} from './profile-field-save.js';
 
 export const PROFILE_COMPLETION_EXCLUDED_KEYS = Object.freeze(['prefersSms', 'paused']);
 
+const PROFILE_PLACEHOLDERS = new Set([
+  '', 'not set', 'not-set', 'not_set', 'notset', '-', '\u2013', '\u2014',
+  'null', 'undefined', 'n/a',
+]);
+
 export function isProfileFieldFilled(value) {
   if (typeof value === 'string') {
-    const trimmed = value.trim();
-    return trimmed !== '' && trimmed.toLowerCase() !== 'not set';
+    // Invisible/bidi-only text, and placeholder spellings however they
+    // are spaced or wrapped in forge characters, are unfilled. ZWNJ /
+    // ZWJ count as invisible only for this emptiness check; real Urdu
+    // text around them still counts.
+    const cleaned = stripProfileForge(value)
+      .replace(/[\u200c\u200d]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase()
+      .replace(/\.+$/, '');
+    return !PROFILE_PLACEHOLDERS.has(cleaned);
   }
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value === 'boolean') return value === true;
@@ -58,10 +75,17 @@ export function countProfileCompletion(record) {
 // counter can never drift apart. Controls outside the map are ignored.
 export function countProfileCompletionFromControls(controls) {
   const record = {};
-  for (const control of controls ?? []) {
-    const key = PROFILE_FIELD_SAVE_MAP[control?.id];
-    if (!key) continue;
-    record[key] = control.type === 'checkbox' ? control.checked === true : control.value;
+  const list = controls && typeof controls !== 'string'
+    && typeof controls[Symbol.iterator] === 'function' ? controls : [];
+  for (const control of list) {
+    if (!isPlainProfileControl(control)) continue;
+    const id = canonicalProfileFieldId(control.id);
+    if (!id) continue;
+    const key = PROFILE_FIELD_SAVE_MAP[id];
+    const value = isProfileCheckbox(control) ? control.checked === true : control.value;
+    // A filled duplicate control is never erased by a blank duplicate.
+    if (key in record && isProfileFieldFilled(record[key]) && !isProfileFieldFilled(value)) continue;
+    record[key] = value;
   }
   return countProfileCompletion(record);
 }
@@ -71,9 +95,20 @@ export function countProfileCompletionFromControls(controls) {
 // emerald fill (no tone bands). The old green/yellow/red bands made a
 // valid sparse profile look broken, so the tone return is dropped;
 // the percent/clamp math is unchanged. Bad inputs read as 0%, never NaN.
+function profileCompletionCount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : 0;
+  if (typeof value !== 'string') return 0;
+  // Plain/grouped decimal in ASCII, Urdu or Arabic-Indic digits only;
+  // hex, exponent and other garbage read as 0, never a figure.
+  const folded = foldProfileDigits(value).trim();
+  if (!/^(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d*)(\.\d+)?$/.test(folded)) return 0;
+  const parsed = Number(folded.replace(/,/g, ''));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
 export function profileCompletionBar(filled, total) {
-  const safeTotal = Number.isFinite(total) && total > 0 ? total : 0;
-  const safeFilled = Number.isFinite(filled) && filled > 0 ? Math.min(filled, safeTotal) : 0;
+  const safeTotal = profileCompletionCount(total);
+  const safeFilled = Math.min(profileCompletionCount(filled), safeTotal);
   const percent = safeTotal === 0 ? 0 : Math.round((safeFilled / safeTotal) * 100);
   return { percent };
 }

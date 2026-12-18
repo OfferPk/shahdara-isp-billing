@@ -307,7 +307,7 @@ input[readonly], textarea[readonly] {
   overflow-wrap: anywhere;
 }
 .ds-segmented__button {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 44px;
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-9);
@@ -1039,7 +1039,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   overflow-wrap: anywhere;
 }
 .field-mode-action-row > * {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
 }
 /* Field Mode 6 fixes: the search (and the panel amount inputs, the same
@@ -3354,7 +3354,7 @@ button:not([hidden]).qc-shop-chip {
   .collection-forecast-header { flex-direction: column; gap: var(--space-1); }
   .collection-forecast-pct { white-space: normal; }
   .chart-card-header-flex { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
-  .chart-card-header-flex > div:first-child { min-width: 0; flex: 1; }
+  .chart-card-header-flex > div:first-child { min-width: 0; flex: 1 1 0; }
   .chart-card-header-flex > :last-child { flex-shrink: 0; }
 }
 /* Collect Tab polish: the two PKR 0 cards (Due in the next seven

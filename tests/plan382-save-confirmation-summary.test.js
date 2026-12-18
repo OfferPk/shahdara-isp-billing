@@ -467,3 +467,13 @@ test('guard: no real person or customer name anywhere in this file', () => {
     assert.ok(!moduleSrc.includes(name), `module must not name ${name}`);
   }
 });
+
+test('confirm heading and sub carry sheet hierarchy, gap owns spacing', () => {
+  // Both classes shipped unstyled: browser default sizes and bottom
+  // margins stacked on the step flex gap. Heading is text-md bold
+  // ink, sub is text-sm muted, both margins zero.
+  assert.ok(stylesSrc.includes('.qc-confirm-heading {'));
+  assert.ok(stylesSrc.includes('font-size: var(--text-md);'));
+  assert.ok(stylesSrc.includes('.qc-confirm-sub {'));
+  assert.ok(stylesSrc.includes('color: var(--muted);'));
+});

@@ -28,6 +28,7 @@ const moduleSrc = fs.readFileSync(path.join(ROOT, '../suspended-warning.js'), 'u
 const navSrc = fs.readFileSync(path.join(ROOT, '../nav-quick-collect.js'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(ROOT, '../index.html'), 'utf8');
 const stylesSrc = fs.readFileSync(path.join(ROOT, '../styles.css'), 'utf8');
+const tokensSrc = fs.readFileSync(path.join(ROOT, '../tokens.css'), 'utf8');
 const testSrc = fs.readFileSync(path.join(ROOT, 'plan388-suspended-warning.test.js'), 'utf8');
 
 const NOV_6 = new Date(2026, 10, 6, 12);
@@ -261,9 +262,17 @@ test('Plan 388: the warning style reuses hex colours already in the file and int
   const baselineHexes = new Set((baseline.match(/#[0-9a-fA-F]{3,8}/g) || []).map((h) => h.toLowerCase()));
   for (const rule of rules) {
     const hexes = rule.match(/#[0-9a-fA-F]{3,8}/g) || [];
-    assert.ok(hexes.length >= 1, 'the warning rule must carry its colours from the file');
+    // G14k11 Naming-B: the rose-mist background now rides its exact
+    // token, so a colour may arrive as a named token instead of a
+    // literal; the rendered colour is unchanged either way.
+    const colourVars = rule.match(/var\(--color-[a-z0-9-]+\)/g) || [];
+    assert.ok(hexes.length + colourVars.length >= 1, 'the warning rule must carry its colours from the file');
     for (const hex of hexes) {
       assert.ok(baselineHexes.has(hex.toLowerCase()), `new hex colour ${hex} in rule ${rule.slice(0, 60)}`);
+    }
+    for (const colourVar of colourVars) {
+      const name = colourVar.slice(4, -1);
+      assert.ok(tokensSrc.includes(name + ':'), `undefined colour token ${name} in rule ${rule.slice(0, 60)}`);
     }
   }
 });

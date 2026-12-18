@@ -39,7 +39,7 @@ test('G42t: dark danger and success hex are gone from the whole sheet', () => {
 test('G42t: every migrated site rides the two tokens', () => {
   // Sixteen danger mentions: nine migrated sites plus the
   // seven that already rode the token.
-  assert.equal(raw.split('var(--ds-danger-strong)').length - 1, 18 /* G14g2 hex7: delete-confirm border+background ride */);
+  assert.equal(raw.split('var(--ds-danger-strong)').length - 1, 20 /* QC card row: validation error + tier label ride */ /* G14g2 hex7: delete-confirm border+background ride */);
   assert.equal(raw.split('var(--color-success-bg)').length - 1, 9);
 });
 

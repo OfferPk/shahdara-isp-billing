@@ -19,9 +19,9 @@ const outlines = [...css.matchAll(
   /(?<![-\w])outline\s*:\s*([^;{}]+);/g)].map((m) => m[1].trim());
 
 test('G13z4-1: outline census — 11 total, 10 token, 0 literal, 1 none', () => {
-  assert.equal(outlines.length, 11);
+  assert.equal(outlines.length, 12); // slot4 selected-state Highlight outline
   assert.equal(outlines.filter((v) => v === 'var(--border-width-3) solid var(--green)').length, 7);
-  assert.equal(outlines.filter((v) => v === 'var(--border-width-2) solid Highlight').length, 3);
+  assert.equal(outlines.filter((v) => v === 'var(--border-width-2) solid Highlight').length, 4);
   assert.equal(outlines.filter((v) => v === 'none').length, 1);
   assert.equal(outlines.filter((v) => /^[0-9.]+px\b/.test(v)).length, 0);
 });

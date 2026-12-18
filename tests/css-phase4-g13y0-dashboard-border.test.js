@@ -28,8 +28,8 @@ test('G13y0-1: border census — 95 total, 95 token, 0 literal', () => {
 });
 
 test('G13y0-2: outline census — 11 total, 10 token, 0 literal, 1 none', () => { // G13z4 re-pin: focus rings ride --border-width-3
-  assert.equal(outlines.length, 11);
-  assert.equal(outlines.filter((v) => v === 'var(--border-width-2) solid Highlight').length, 3);
+  assert.equal(outlines.length, 12); // slot4 selected-state Highlight outline
+  assert.equal(outlines.filter((v) => v === 'var(--border-width-2) solid Highlight').length, 4);
   assert.equal(outlines.filter((v) => v === 'var(--border-width-3) solid var(--green)').length, 7); // G13z4: exact 3px token ride
   assert.equal(outlines.filter((v) => v === '3px solid var(--green)').length, 0);
   assert.equal(outlines.filter((v) => v === 'none').length, 1);
@@ -42,7 +42,7 @@ test('G13y0-3: --border-width-2 defined once at exactly 2px', () => {
 });
 
 test('G13y0-4: Highlight and focus sites ride their tokens', () => { // G13z4 re-pin
-  assert.equal((css.match(/outline: var\(--border-width-2\) solid Highlight;/g) || []).length, 3);
+  assert.equal((css.match(/outline: var\(--border-width-2\) solid Highlight;/g) || []).length, 4);
   assert.equal((css.match(/outline: 2px solid Highlight;/g) || []).length, 0);
   assert.equal((css.match(/outline: var\(--border-width-3\) solid var\(--green\);/g) || []).length, 7); // G13z4
   assert.equal((css.match(/outline: 3px solid var\(--green\);/g) || []).length, 0);

@@ -307,7 +307,7 @@ input[readonly], textarea[readonly] {
   overflow-wrap: anywhere;
 }
 .ds-segmented__button {
-  flex: 1 1 0;
+  flex: 1;
   min-height: 44px;
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-9);
@@ -1039,7 +1039,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   overflow-wrap: anywhere;
 }
 .field-mode-action-row > * {
-  flex: 1 1 0;
+  flex: 1;
   min-width: 0;
 }
 /* Field Mode 6 fixes: the search (and the panel amount inputs, the same
@@ -1950,6 +1950,23 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 @media (max-width: 700px) {
   .install-tracker-list { grid-template-columns: 1fr; }
   .install-tracker-card p strong { text-align: start; }
+}
+/* Installation tracker/gate one-hand batch: 44px close targets in
+   both modals (the shared 34px close and its floor defeater stay
+   untouched for every other modal), the month row full width with
+   its label on its own line, both tracker submits sticky at the
+   modal foot so Save stays in thumb reach after the long forms,
+   cancel-edit and gate actions full-row, and the summary/list
+   grids pinned at phone width. Tokens only, no new colour. */
+#installTrackerModal .modal-close, #installGateModal .modal-close { width: 44px; min-width: 44px; min-height: 44px !important; }
+#installTrackerModal .modal-body > label { display: block; margin: 0 0 var(--space-1); font-size: 13px; font-weight: 600; }
+#installTrackerMonth { width: 100%; }
+#installTrackerModal .install-tracker-form .daily-slip-btn { position: sticky; bottom: 0; width: 100%; min-height: 48px; background: var(--modal-surface); }
+#installRequestCancelEditBtn { width: 100%; margin-top: var(--space-2); }
+.install-gate-actions button { flex: 1; min-width: 0; }
+@media (max-width: 480px) {
+  .install-tracker-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .install-tracker-list { grid-template-columns: minmax(0, 1fr); }
 }
 /* SISP-13: MikroTik RouterOS script boxes — theme tokens only. */
 .mikrotik-script-box {
@@ -3337,7 +3354,7 @@ button:not([hidden]).qc-shop-chip {
   .collection-forecast-header { flex-direction: column; gap: var(--space-1); }
   .collection-forecast-pct { white-space: normal; }
   .chart-card-header-flex { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
-  .chart-card-header-flex > div:first-child { min-width: 0; flex: 1 1 0; }
+  .chart-card-header-flex > div:first-child { min-width: 0; flex: 1; }
   .chart-card-header-flex > :last-child { flex-shrink: 0; }
 }
 /* Collect Tab polish: the two PKR 0 cards (Due in the next seven

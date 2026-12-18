@@ -77,6 +77,9 @@
 // (main alone 1,424,004, already over the 1424000 cap after
 // parallel merges; ride +142), cap 1424000 -> 1425000,
 // headroom 854. Gzip 239,453 under 240000 unmoved.
+// Installation Batch B: measured 1,425,463 on main b8f56bae
+// (main alone 1,424,799, ride +664; gzip 239,971 under 240000),
+// cap 1425000 -> 1426000, headroom 537.
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // measured note, and say why in the PR body.
 import test from 'node:test';

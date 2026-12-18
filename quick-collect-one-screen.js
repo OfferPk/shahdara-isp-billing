@@ -65,12 +65,14 @@ function customerDisplayNumber(customer) {
 export function quickCollectOneScreenCustomerOptions(customers) {
   const list = Array.isArray(customers) ? customers : [];
   const options = [];
+  const seenIds = new Set();
   for (const customer of list) {
     if (!customer || typeof customer !== 'object') continue;
     if (customer.archived) continue;
     const id = String(customer.id ?? '').trim();
     const name = customerDisplayName(customer);
-    if (!id || !name) continue;
+    if (!id || !name || seenIds.has(id)) continue;
+    seenIds.add(id);
     const number = customerDisplayNumber(customer);
     options.push({ value: id, label: number ? `${name} (#${number})` : name });
   }
@@ -83,9 +85,11 @@ export function quickCollectOneScreenCustomerOptions(customers) {
 export function quickCollectOneScreenMethodOptions(methods) {
   const list = Array.isArray(methods) ? methods : [];
   const options = [];
+  const seenMethods = new Set();
   for (const method of list) {
     const value = String(method ?? '').trim();
-    if (!value) continue;
+    if (!value || seenMethods.has(value)) continue;
+    seenMethods.add(value);
     options.push({ value, label: value });
   }
   return options;
@@ -96,11 +100,17 @@ export function quickCollectOneScreenMethodOptions(methods) {
 // not finite or not greater than zero is not an amount either.
 export function quickCollectOneScreenAmountCents(amountText) {
   if (amountText === null || amountText === undefined || typeof amountText === 'boolean') return null;
-  const text = String(amountText).trim();
-  if (text === '') return null;
+  // Plain decimal only (Urdu/Arabic digits read as typed): exponent
+  // or hex text is never a typed amount, and a sub-cent figure must
+  // never round down to a saveable PKR 0 draft.
+  const text = String(amountText).trim()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const amount = Number(text);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  return Math.round(amount * 100);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999) return null;
+  const cents = Math.round(amount * 100);
+  return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
 }
 
 // PKR amounts on the one screen use the app's min-0 decimals: whole
@@ -246,12 +256,14 @@ export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees 
   const threshold = Number(highDuesMinRupees);
   const highAt = Number.isFinite(threshold) && threshold > 0 ? threshold : 2000;
   const choices = [];
+  const seenChoiceIds = new Set();
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue;
     if (entry.archived) continue;
     const id = String(entry.id ?? '').trim();
     const name = customerDisplayName(entry);
-    if (!id || !name) continue;
+    if (!id || !name || seenChoiceIds.has(id)) continue;
+    seenChoiceIds.add(id);
     const number = customerDisplayNumber(entry);
     const totalDues = comboboxDues(entry);
     const dueTone = totalDues === null ? 'unknown' : totalDues <= 0 ? 'paid' : totalDues >= highAt ? 'high' : 'medium';
@@ -285,12 +297,14 @@ export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees 
 // three the search box promises. An empty query matches everything.
 export function quickCollectOneScreenComboboxFilter(choices, query = '') {
   const list = Array.isArray(choices) ? choices : [];
-  const normalized = String(query ?? '').normalize('NFKC').trim().toLowerCase();
+  const normalized = String(query ?? '').normalize('NFKC').trim().toLowerCase()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
   if (!normalized) return [...list];
   return list.filter((choice) => {
     if (!choice || typeof choice !== 'object') return false;
     const number = String(choice.number ?? '');
-    return choice.name.toLowerCase().includes(normalized)
+    return String(choice.name ?? '').toLowerCase().includes(normalized)
       || number.includes(normalized)
       || `#${number}`.includes(normalized)
       || String(choice.mohalla ?? '').toLowerCase().includes(normalized);

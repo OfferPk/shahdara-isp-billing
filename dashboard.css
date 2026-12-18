@@ -482,7 +482,7 @@
 }
 
 [data-theme="dark"] .dashboard-charts-header h3 {
-  color: var(--surface-soft);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .dashboard-chart-card {
@@ -491,7 +491,7 @@
 }
 
 [data-theme="dark"] .chart-title {
-  color: var(--surface-soft);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .chart-svg text {
@@ -950,7 +950,7 @@
 }
 
 [data-theme="dark"] .dashboard-modal-header h3 {
-  color: var(--surface-soft);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .dashboard-modal-table-wrap {
@@ -964,7 +964,7 @@
 
 [data-theme="dark"] .dashboard-modal-table td {
   border-color: var(--dk-line);
-  color: var(--surface-soft);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .summary-velocity {
@@ -1302,7 +1302,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 [data-theme="dark"] .briefing-slip {
   background: var(--dk-surface);
   border-color: var(--dk-line);
-  color: var(--surface-soft);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .briefing-brand-name {
@@ -1311,7 +1311,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 [data-theme="dark"] .briefing-slip-title,
 [data-theme="dark"] .briefing-signature {
-  color: var(--surface-soft);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .briefing-divider {

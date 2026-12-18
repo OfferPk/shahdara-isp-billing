@@ -44,7 +44,7 @@ test('G13aa1: print guards and briefing ink keep flags, dark twins stay', () => 
   assert.match(print, /\.briefing-slip \{[^}]*border: var\(--border-width\) solid rgb\(24 46 42\) !important;[^}]*background: var\(--surface\) !important;[^}]*color: black !important;/);
   // Dark twins the ink flags beat in dark print.
   assert.match(css, /\[data-theme="dark"\] \.briefing-slip-wrapper \{[^}]*background: var\(--dk-bg\);/);
-  assert.match(css, /\[data-theme="dark"\] \.briefing-slip \{[^}]*background: var\(--dk-surface\);[^}]*color: var\(--surface-soft\);/);
+  assert.match(css, /\[data-theme="dark"\] \.briefing-slip \{[^}]*background: var\(--dk-surface\);[^}]*color: var\(--dk-ink\);/);
   assert.match(html, /class="dashboard-modal-card briefing-modal-card"/);
 });
 

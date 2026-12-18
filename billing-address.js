@@ -37,7 +37,40 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/[\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // A value made only of zero-width joiners is empty, not an address.
+  return /[\u200B-\u200D]/.test(cleaned) && !cleaned.replace(/[\u200B-\u200D\s]/g, '')
+    ? '' : cleaned;
+}
+
+// Fold for matching only (display text is kept as entered): case,
+// Urdu/Arabic letter variants, vowel marks, tatweel, Urdu/Arabic
+// digits and punctuation all compare equal, so the same customer or
+// address typed two ways is one record, not two.
+function foldKey(value) {
+  return text(value)
+    .toLowerCase()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\u064A/g, '\u06CC')
+    .replace(/\u0643/g, '\u06A9')
+    .replace(/[\u0629\u0647]/g, '\u06C1')
+    .replace(/\u0649/g, '\u06CC')
+    .replace(/[\u0622\u0623\u0625]/g, '\u0627')
+    .replace(/[\u064B-\u0652\u0670\u0640\u200B-\u200D]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function idKey(value) {
+  return text(value).toLowerCase();
 }
 
 function isLeapYear(year) {
@@ -46,12 +79,15 @@ function isLeapYear(year) {
 
 export function validBillingAddressDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const ascii = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ascii);
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -62,12 +98,16 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  const cell = String(value);
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value ?? '');
+  // Spreadsheet formula guard: a cell starting = + - @ (after any
+  // leading blanks) must stay text when the CSV is opened.
+  if (/^[ \t]*[=+\-@]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function normalizeBillingAddress(raw) {
@@ -75,7 +115,9 @@ export function normalizeBillingAddress(raw) {
   const id = text(raw.id);
   const customer = text(raw.customer);
   const billingAddress = text(raw.billingAddress);
-  const dateEffective = text(raw.dateEffective);
+  const dateEffective = text(raw.dateEffective)
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
   if (!id || !customer || !billingAddress) return null;
   if (!validBillingAddressDate(dateEffective)) return null;
   return {
@@ -95,10 +137,10 @@ export function normalizeBillingAddressList(list) {
   for (const raw of list) {
     const record = normalizeBillingAddress(raw);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
-    if (seenCustomers.has(record.customer.toLowerCase())) continue;
-    seenIds.add(record.id);
-    seenCustomers.add(record.customer.toLowerCase());
+    if (seenIds.has(idKey(record.id))) continue;
+    if (seenCustomers.has(foldKey(record.customer))) continue;
+    seenIds.add(idKey(record.id));
+    seenCustomers.add(foldKey(record.customer));
     out.push(record);
   }
   return out;
@@ -108,8 +150,8 @@ export function recordBillingAddress(list, raw) {
   const clean = normalizeBillingAddressList(list);
   const record = normalizeBillingAddress(raw);
   if (!record) return null;
-  if (clean.some((item) => item.id === record.id)) return null;
-  if (clean.some((item) => item.customer.toLowerCase() === record.customer.toLowerCase())) return null;
+  if (clean.some((item) => idKey(item.id) === idKey(record.id))) return null;
+  if (clean.some((item) => foldKey(item.customer) === foldKey(record.customer))) return null;
   return [...clean, record];
 }
 
@@ -117,31 +159,34 @@ export function removeBillingAddress(list, id) {
   const clean = normalizeBillingAddressList(list);
   const key = text(id);
   if (!key) return clean;
-  return clean.filter((item) => item.id !== key);
+  return clean.filter((item) => idKey(item.id) !== idKey(key));
 }
 
 export function findBillingAddress(list, customer) {
   const clean = normalizeBillingAddressList(list);
-  const key = text(customer).toLowerCase();
+  const key = foldKey(customer);
   if (!key) return null;
-  return clean.find((item) => item.customer.toLowerCase() === key) || null;
+  return clean.find((item) => foldKey(item.customer) === key) || null;
 }
 
 export function billingAddressesSorted(list) {
   const clean = normalizeBillingAddressList(list);
   return [...clean].sort((a, b) => {
-    const byCustomer = a.customer.toLowerCase().localeCompare(b.customer.toLowerCase());
+    const byCustomer = foldKey(a.customer).localeCompare(foldKey(b.customer), undefined, { numeric: true });
     if (byCustomer !== 0) return byCustomer;
     if (a.dateEffective !== b.dateEffective) return a.dateEffective < b.dateEffective ? -1 : 1;
-    return a.id.localeCompare(b.id);
+    return a.id.localeCompare(b.id, undefined, { numeric: true });
   });
 }
 
 export function billingAddressesForCustomer(list, customer) {
   const clean = normalizeBillingAddressList(list);
-  const needle = text(customer).toLowerCase();
-  if (!needle) return clean;
-  return clean.filter((item) => item.customer.toLowerCase().includes(needle));
+  const tokens = foldKey(customer).split(' ').filter(Boolean);
+  if (!tokens.length) return clean;
+  return clean.filter((item) => {
+    const hay = foldKey(item.customer);
+    return tokens.every((token) => hay.includes(token));
+  });
 }
 
 // The address a bill should be delivered to: the billing address
@@ -158,8 +203,8 @@ export function deliveryAddressFor(list, customer, serviceAddress) {
 // (trimmed, case-insensitive); a missing service address counts as
 // differing, never as matching.
 export function billingAddressDiffers(billingAddress, serviceAddress) {
-  const billing = text(billingAddress).toLowerCase();
-  const service = text(serviceAddress).toLowerCase();
+  const billing = foldKey(billingAddress);
+  const service = foldKey(serviceAddress);
   if (!billing) return false;
   if (!service) return true;
   return billing !== service;
@@ -170,17 +215,20 @@ export function billingAddressDiffers(billingAddress, serviceAddress) {
 // the service address, and no billing address is invented.
 export function billingAddressSideBySideText(serviceAddress, record) {
   const service = text(serviceAddress) || 'No service address noted.';
-  if (!record) return `Service address: ${service}. Billing address: none set — bills go to the service address.`;
-  const differs = billingAddressDiffers(record.billingAddress, serviceAddress)
+  const clean = normalizeBillingAddress(record);
+  if (!clean) return `Service address: ${service}. Billing address: none set — bills go to the service address.`;
+  const differs = billingAddressDiffers(clean.billingAddress, serviceAddress)
     ? 'Differs from the service address.'
     : 'Same as the service address.';
-  const note = record.note ? ` Note: ${record.note}` : '';
-  return `Service address: ${service}. Billing address (from ${record.dateEffective}): ${record.billingAddress}. ${differs}${note}`;
+  const note = clean.note ? ` Note: ${clean.note}` : '';
+  return `Service address: ${service}. Billing address (from ${clean.dateEffective}): ${clean.billingAddress}. ${differs}${note}`;
 }
 
 export function billingAddressText(record) {
-  const note = record.note ? ` Note: ${record.note}` : '';
-  return `${record.customer} — bills to ${record.billingAddress} (from ${record.dateEffective}).${note}`;
+  const clean = normalizeBillingAddress(record);
+  if (!clean) return '';
+  const note = clean.note ? ` Note: ${clean.note}` : '';
+  return `${clean.customer} — bills to ${clean.billingAddress} (from ${clean.dateEffective}).${note}`;
 }
 
 export function billingAddressSummaryText(list) {

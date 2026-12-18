@@ -96,11 +96,11 @@ test('8 band: filter aliases normalize to the four bands', () => {
   assert.equal(duesBandFilterLabel('over_2000'), 'Over Rs 2,000');
 });
 
-test('9 band: string/Urdu/grouped cents read, fraction above edge crosses it', () => {
-  assert.equal(duesBandForCents('150000'), '1001-2000');
-  assert.equal(duesBandForCents('١٠٠٠٠٠'), 'up-to-1000');
-  assert.equal(duesBandForCents('200,001'), 'over-2000');
+test('9 band: fraction of a cent above an edge crosses it, string/boolean stay nothing owed', () => {
+  assert.equal(duesBandForCents(0.4), 'up-to-1000');
   assert.equal(duesBandForCents(100000.4), '1001-2000');
+  assert.equal(duesBandForCents(200000.4), 'over-2000');
+  assert.equal(duesBandForCents('1500'), 'none');
   assert.equal(duesBandForCents(true), 'none');
 });
 

@@ -63,13 +63,10 @@ const isGone = (o) => {
   const status = cleanText(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-');
   return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout'].includes(status);
 };
-// Cents may be stored as a grouped/Urdu-digit string; booleans are
-// never money. A fraction of a cent still sits above its band edge.
-const centsValue = (v) => {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/,/g, ''); if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s); }
-  return null;
-};
+// The cents figure is a number (Plan 469 pin: a string figure is
+// unusable and reads as nothing owed); booleans are never money. A
+// fraction of a cent still sits above its band edge.
+const centsValue = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const wholeCents = (v) => { const c = centsValue(v); return c === null || c <= 0 ? 0 : Math.ceil(c - 1e-6); };
 // A throwing allocation lookup reads as nothing owed, never a crash.
 const safeDuesCents = (customer, allocations) => {

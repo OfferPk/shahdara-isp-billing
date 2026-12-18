@@ -73,6 +73,12 @@
 // cap 1421000 -> 1422000 (headroom was 412).
 // Dues compact synced main e40ee76c: merged 1,421,285,
 // cap 1422000 unmoved.
+// Customers list batch synced on main aec0f3e3 (base
+// 1,422,703 measured on 728d8ab8, plus intervening QC
+// contrast and Add Customer merges): compact card rows
+// plus stack disclosures add about 1,497 minified
+// bytes, so cap 1424000 -> 1426000 and gzip cap
+// 240000 -> 241000 consciously.
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // measured note, and say why in the PR body.
 import test from 'node:test';

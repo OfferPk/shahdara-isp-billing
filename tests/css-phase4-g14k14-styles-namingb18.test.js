@@ -23,14 +23,14 @@ const lower = styles.toLowerCase();
 
 test('G14k14-1: census — three-site band continues, distinct falls by five', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 546 /* QC card row: amount+validation hex to tokens */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */, 'hex occurrences');
+  assert.equal(hexes.length, 545 /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
   assert.equal(new Set(hexes).size, 350 /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */, 'distinct hex');
   assert.equal(lower.split('#155b49').length - 1, 0, 'myrtle ink literals left');
   assert.equal(lower.split('#e6ede9').length - 1, 0, 'lichen mist literals left');
   assert.equal(lower.split('#477561').length - 1, 0, 'eucalyptus ink literals left');
   assert.equal(lower.split('#e2ece7').length - 1, 0, 'seafoam mist literals left');
   assert.equal(lower.split('#2d3748').length - 1, 0, 'graphite ink literals left');
-  assert.equal(lower.split('#128c7e').length - 1, 5,
+  assert.equal(lower.split('#128c7e').length - 1, 4 /* Dues prelock deep gradient retired one */,
     'user-specified WhatsApp green declarations untouched');
 });
 
@@ -40,7 +40,7 @@ test('G14k14-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-eucalyptus-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-seafoam-mist)').length - 1, 3);
   assert.equal(styles.split('var(--color-graphite-ink)').length - 1, 3);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7086 /* QC card row: +5 token reads */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7121 /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

@@ -44,19 +44,49 @@ const MOHALLA_ALIASES = Object.freeze({
 });
 
 /** Canonical mohalla key for a raw name, or null for a blank name. */
+// Bidi/control/zero-width marks never name a mohalla or a collector:
+// they only spoof the printed label, so they are stripped on read.
+const stripBidiControls = text => text.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '');
+
 export function canonicalCollectorMohalla(value) {
-  if (value === null || value === undefined) return null;
-  let key = String(value).normalize('NFKC').trim().toLocaleUpperCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string') return null;
+  let key = stripBidiControls(value.normalize('NFKC')).trim().toLocaleUpperCase().replace(/\s+/g, ' ');
   if (!key) return null;
-  if (key.startsWith('MOHALLA ')) key = key.slice('MOHALLA '.length).trim();
-  if (!key) return null;
+  // The generic word alone names nothing, and a repeated prefix is
+  // still just the prefix ("Mohalla Mohalla Bani" is BANII).
+  while (key === 'MOHALLA' || key.startsWith('MOHALLA ')) {
+    key = key.slice('MOHALLA'.length).trim();
+    if (!key) return null;
+  }
   const folded = MOHALLA_ALIASES[key.toLocaleLowerCase()];
   return folded ?? key;
 }
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  // Only written text cleans: a boolean/object/array is never a name
+  // ("true", "[object Object]", "Saad,Bilal"), and inner whitespace
+  // collapses so "Saad  Ali" and "Saad Ali" are one collector.
+  if (typeof value !== 'string') return '';
+  return stripBidiControls(value.normalize('NFKC')).trim().replace(/\s+/g, ' ');
+}
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+// A caller-supplied area order must never crash or scramble the
+// owner view: a throwing/NaN comparator falls back to A–Z.
+function sortMohallas(rows, compareAreas, keyOf) {
+  const byName = (a, b) => keyOf(a).localeCompare(keyOf(b));
+  if (typeof compareAreas !== 'function') return rows.sort(byName);
+  try {
+    return rows.sort((a, b) => {
+      const result = compareAreas(keyOf(a), keyOf(b));
+      return typeof result === 'number' && Number.isFinite(result) && result !== 0
+        ? result : byName(a, b);
+    });
+  } catch {
+    return rows.sort(byName);
+  }
 }
 
 /**
@@ -67,20 +97,26 @@ function cleanText(value) {
  */
 export function normalizeAssignment(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
+  const id = cleanId(record.id);
   const mohalla = canonicalCollectorMohalla(record.mohalla);
   const collector = cleanText(record.collector);
   if (!id || !mohalla || !collector) return null;
   return { id, mohalla, collector };
 }
 
-/** Normalise a list, dropping every half-formed record. */
+/** Normalise a list, dropping every half-formed record. A stored
+ * list that somehow carries a mohalla (or an id) twice keeps only
+ * the last row — one mohalla, one collector, as upsert guarantees. */
 export function normalizeAssignmentList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   for (const record of list) {
     const row = normalizeAssignment(record);
-    if (row) out.push(row);
+    if (!row) continue;
+    const kept = out.filter((entry) => entry.mohalla !== row.mohalla && entry.id !== row.id);
+    kept.push(row);
+    out.length = 0;
+    out.push(...kept);
   }
   return out;
 }
@@ -109,7 +145,9 @@ export function upsertAssignment(list, record) {
   const rows = normalizeAssignmentList(list);
   const row = normalizeAssignment(record);
   if (!row) return rows;
-  const next = rows.filter((entry) => entry.mohalla !== row.mohalla);
+  // Replacing by mohalla also retires the same id elsewhere, so an
+  // id can never point at two mohallas after a save.
+  const next = rows.filter((entry) => entry.mohalla !== row.mohalla && entry.id !== row.id);
   next.push(row);
   return next;
 }
@@ -121,8 +159,14 @@ export function upsertAssignment(list, record) {
 export function removeAssignment(list, mohallaOrId) {
   const rows = normalizeAssignmentList(list);
   const key = canonicalCollectorMohalla(mohallaOrId);
-  const id = cleanText(mohallaOrId);
-  return rows.filter((entry) => entry.mohalla !== key && entry.id !== id);
+  const id = cleanId(mohallaOrId);
+  // One argument removes one assignment: when the text is both one
+  // row's id and another row's mohalla, the exact id wins and the
+  // mohalla's row stays.
+  if (id && rows.some((entry) => entry.id === id)) {
+    return rows.filter((entry) => entry.id !== id);
+  }
+  return rows.filter((entry) => entry.mohalla !== key);
 }
 
 /** Every mohalla assigned to one collector, in the caller's mohalla order when given (the app passes the numbered order), otherwise A–Z. */
@@ -132,8 +176,7 @@ export function assignedMohallasForCollector(list, collector, compareAreas = nul
   const rows = normalizeAssignmentList(list).filter(
     (row) => row.collector.toLocaleLowerCase() === name,
   );
-  if (typeof compareAreas === 'function') return rows.map((row) => row.mohalla).sort(compareAreas);
-  return rows.map((row) => row.mohalla).sort((a, b) => a.localeCompare(b));
+  return sortMohallas(rows.map((row) => row.mohalla), compareAreas, (name) => name);
 }
 
 /** Every collector named in the list, sorted A–Z, each named once. */
@@ -165,14 +208,19 @@ export function unassignedMohallas(allMohallas, list, compareAreas = null) {
     seen.add(key);
     out.push(key);
   }
-  if (typeof compareAreas === 'function') return out.sort(compareAreas);
-  return out.sort((a, b) => a.localeCompare(b));
+  return sortMohallas(out, compareAreas, (name) => name);
 }
 
 /** The mohalla an entry belongs to, from any of its usual fields. */
 export function itemMohalla(item) {
   if (!item || typeof item !== 'object') return '';
-  return item.mohalla ?? item.area ?? item.customerMohalla ?? '';
+  // The first written name wins: a blank or non-text mohalla falls
+  // back to the area fields instead of hiding the entry from its
+  // collector.
+  for (const value of [item.mohalla, item.area, item.customerMohalla]) {
+    if (typeof value === 'string' && stripBidiControls(value).trim()) return value;
+  }
+  return '';
 }
 
 /**
@@ -182,6 +230,9 @@ export function itemMohalla(item) {
  */
 export function filterForCollector(items, collector, assignments) {
   const rows = Array.isArray(items) ? items : [];
+  // A blank written name is the owner view; a non-text collector
+  // (true, an object) is corrupt input and sees nothing, never all.
+  if (collector !== null && collector !== undefined && typeof collector !== 'string') return [];
   const name = cleanText(collector);
   if (!name) return [...rows];
   const allowed = new Set(assignedMohallasForCollector(assignments, name));
@@ -206,8 +257,7 @@ export function filterDispatchForCollector(queue, collector, assignments) {
 /** The owner view: every assignment, in the caller's mohalla order when given (the app passes the numbered order), otherwise A–Z. */
 export function assignmentsForOwner(list, compareAreas = null) {
   const rows = normalizeAssignmentList(list);
-  if (typeof compareAreas === 'function') return rows.sort((a, b) => compareAreas(a.mohalla, b.mohalla));
-  return rows.sort((a, b) => a.mohalla.localeCompare(b.mohalla));
+  return sortMohallas(rows, compareAreas, (row) => row.mohalla);
 }
 
 /**
@@ -243,7 +293,8 @@ function escapeCell(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /** Assignment table HTML; an empty list says so plainly. */
@@ -255,8 +306,11 @@ export function assignmentHtml(list, compareAreas = null) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // Spreadsheet formula defuse: a cell starting = + - @ (or after a
+  // tab/CR) is text, never a formula, when the export is opened.
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** Assignment list as CSV rows, header first. */

@@ -19,7 +19,6 @@
 
 import {
   normalizeEasypaisaPhone,
-  parseEasypaisaAmount,
   parsePakistanDateTime,
   splitLabelValueLine,
   splitReceiptSections,
@@ -50,8 +49,75 @@ const NEEDS_REVIEW = (rawText, reason) => ({
   fee: 0,
   total: null,
   direction: 'Unknown',
-  rawText: rawText || ''
+  rawText: typeof rawText === 'string' ? rawText : ''
 });
+
+// Urdu (\u06F0-\u06F9) and Arabic-Indic (\u0660-\u0669) digits fold to
+// ASCII for parsing, with the Urdu thousands/decimal separators, so a
+// receipt read in Urdu digits parses like the same receipt in English
+// digits. The caller's rawText is kept untouched on the result.
+function foldReceiptDigits(text) {
+  return String(text)
+    .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/\u066C/g, ',')
+    .replace(/\u066B/g, '.');
+}
+
+// A receipt amount is a plain figure: western (1,000,000) or lakh
+// (10,00,000) grouping, at most two decimals, nothing trailing.
+// Malformed grouping (3,,000), sub-cent figures (3,000.999), hex and
+// trailing junk (3000abc) are not amounts and read as null.
+function parseStrictReceiptAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldReceiptDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\/-$/, '')
+    .trim();
+  const match = /^(\d[\d,]*)(?:\.(\d{1,2}))?$/.exec(cleaned);
+  if (!match) return null;
+  const groups = match[1].split(',');
+  if (groups.length > 1) {
+    const western = groups[0].length <= 3 && groups.slice(1).every(g => g.length === 3);
+    const lakh = groups[0].length <= 2 && groups[groups.length - 1].length === 3
+      && groups.slice(1, -1).every(g => g.length === 2);
+    if (!western && !lakh) return null;
+  }
+  const num = Number(groups.join('') + (match[2] ? `.${match[2]}` : ''));
+  return Number.isFinite(num) ? num : null;
+}
+
+// A TID longer than any printed one is refused, never truncated into a
+// different transaction's id; trailing hyphen punctuation is dropped.
+function cleanReceiptTid(value) {
+  const tid = normalizeReceiptTid(value).replace(/-+$/, '');
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{5,31}$/.test(tid)) return '';
+  return tid;
+}
+
+const RECEIPT_MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec',
+  'january','february','march','april','june','july','august','september','october','november','december'];
+
+// A parsed date must exist on the calendar with a real clock time:
+// 31-02-2026, 13-Xyz-2026 and 25:99 are not receipt dates.
+function isRealReceiptDateTime(parsed) {
+  if (!parsed || !parsed.date) return false;
+  const [year, month, day] = parsed.date.split('-').map(Number);
+  if (!(year >= 1990 && year <= 2100) || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return false;
+  if (parsed.time) {
+    const [hh, mm, ss] = parsed.time.split(':').map(Number);
+    if (hh > 23 || mm > 59 || (ss || 0) > 59) return false;
+  }
+  return true;
+}
+
+function validReceiptDateTime(parsed) {
+  return isRealReceiptDateTime(parsed) ? parsed : { date: '', time: '', datetimeIso: '' };
+}
 
 /**
  * Finds a date anywhere in free text (not anchored): DD-MMM-YYYY,
@@ -60,24 +126,26 @@ const NEEDS_REVIEW = (rawText, reason) => ({
  */
 export function findDateInText(text) {
   if (!text || typeof text !== 'string') return { date: '', time: '', datetimeIso: '' };
+  const folded = foldReceiptDigits(text);
   const patterns = [
-    /\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/,
-    /\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/,
-    /\d{1,2}[-/]\d{1,2}[-/]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/
+    /\d{1,2}[-/ ]([A-Za-z]{3,9})[-/ ]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g,
+    /\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g,
+    /\d{1,2}[-/]\d{1,2}[-/]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g
   ];
   for (const pattern of patterns) {
-    const match = text.match(pattern);
-    if (match) {
+    for (const match of folded.matchAll(pattern)) {
+      // A word that is not a month ("43 from 0301" beside a phone) is
+      // not a date, and neither is a day that does not exist.
+      if (match[1] && !RECEIPT_MONTHS.includes(match[1].toLowerCase())) continue;
       const parsed = parsePakistanDateTime(match[0]);
-      if (parsed.date) return parsed;
+      if (isRealReceiptDateTime(parsed)) return parsed;
     }
   }
   return { date: '', time: '', datetimeIso: '' };
 }
 
-const TID_PATTERN = /(?:trx\s*id|transaction\s*id|txn\s*id|tid)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,31})/i;
-const PHONE_PATTERN = /(?:\+?92|0)?3\d{9}/;
-const AMOUNT_PATTERN = /(?:rs\.?|pkr)\s*([\d,]+(?:\.\d{1,2})?)/i;
+const TID_PATTERN = /(?:trx\s*id|transaction\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,63})/i;
+const AMOUNT_PATTERN = /(?:rs\.?|pkr)\s*(-?[\d,]+(?:\.\d+)?)/gi;
 
 function cleanName(value) {
   return String(value ?? '')
@@ -115,26 +183,28 @@ const AppReceiptTemplate = {
     if (!text || typeof text !== 'string') return false;
     const lower = text.toLowerCase();
     const hasSection = lower.includes('received by') || lower.includes('sent by');
-    const hasTid = /(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*[A-Za-z0-9][A-Za-z0-9\-]{5,31}/i.test(text);
+    const hasTid = /(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*[A-Za-z0-9][A-Za-z0-9\-]{5,63}/i.test(text);
     return hasSection && hasTid && lower.includes('jazzcash');
   },
   extract(rawText, options = {}) {
     const sections = splitReceiptSections(rawText);
-    const tidMatch = rawText.match(/(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,31})/i);
-    const txnId = tidMatch ? normalizeReceiptTid(tidMatch[1]) : '';
+    const tidMatch = rawText.match(TID_PATTERN);
+    const txnId = tidMatch ? cleanReceiptTid(tidMatch[1]) : '';
     if (!txnId) return null;
 
     const amount = sectionAmount(sections.charges, 'amount')
       ?? sectionAmount(rawText, 'total amount')
       ?? sectionAmount(rawText, 'amount');
-    if (amount === null || !Number.isFinite(amount)) return null;
+    if (amount === null || !Number.isFinite(amount) || amount <= 0) return null;
     const fee = sectionAmount(sections.charges, 'fee') ?? 0;
+    if (!Number.isFinite(fee) || fee < 0) return null;
     let total = sectionAmount(sections.charges, 'total amount')
       ?? sectionAmount(rawText, 'total amount');
+    if (total !== null && (!Number.isFinite(total) || total < 0)) return null;
     if (total === null) total = amount + fee;
     const totalMismatch = Math.abs(total - (amount + fee)) > 0.01;
 
-    const parsedDt = findReceiptDate(rawText);
+    const parsedDt = validReceiptDateTime(findReceiptDate(rawText));
     let senderName = sectionName(sections.sent);
     let senderNumber = sectionPhone(sections.sent);
     let receiverName = sectionName(sections.received);
@@ -246,14 +316,16 @@ const KeyValueTemplate = {
       }
       if (key) {
         const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
-        if (val) kv[normalizedKey] = val;
+        // First printed value wins: a later repeated label never
+        // overwrites the amount or TID already read.
+        if (val && !(normalizedKey in kv)) kv[normalizedKey] = val;
       }
     }
 
-    const txnId = normalizeReceiptTid(kv['transactionid'] || kv['trxid'] || kv['txnid'] || kv['tid'] || '');
+    const txnId = cleanReceiptTid(kv['transactionid'] || kv['trxid'] || kv['txnid'] || kv['tid'] || '');
     if (!txnId) return null;
-    const amount = parseEasypaisaAmount(kv['transferamount'] || kv['amount']);
-    if (amount === null) return null;
+    const amount = parseStrictReceiptAmount(kv['transferamount'] || kv['amount']);
+    if (amount === null || amount <= 0) return null;
 
     // 'From' / 'To' carry a phone OR a name — route by shape, so a
     // name-valued line ("To: Test Receiver") is kept as the name
@@ -266,10 +338,15 @@ const KeyValueTemplate = {
       kv['receivernumber'] || kv['recipientnumber'] || kv['receiveraccount'] || (looksLikePhone(toValue) ? toValue : ''));
     const senderName = cleanName(kv['sendername'] || kv['sender'] || (!looksLikePhone(fromValue) ? fromValue : ''));
     const receiverName = cleanName(kv['receivername'] || kv['recipientname'] || kv['receiver'] || (!looksLikePhone(toValue) ? toValue : ''));
-    const parsedDt = parsePakistanDateTime(kv['datetime'] || kv['dateandtime'] || kv['date'] || kv['time'] || '');
-    const fee = parseEasypaisaAmount(kv['fee'] || kv['charges']) ?? 0;
-    let total = parseEasypaisaAmount(kv['total'] || kv['totalamount']);
+    const parsedDt = validReceiptDateTime(parsePakistanDateTime(kv['datetime'] || kv['dateandtime'] || kv['date'] || kv['time'] || ''));
+    const feeRaw = kv['fee'] || kv['charges'];
+    const fee = feeRaw ? parseStrictReceiptAmount(feeRaw) : 0;
+    if (fee === null || fee < 0) return null;
+    const totalRaw = kv['total'] || kv['totalamount'];
+    let total = totalRaw ? parseStrictReceiptAmount(totalRaw) : null;
+    if (totalRaw && (total === null || total < 0)) return null;
     if (total === null) total = amount + fee;
+    const totalMismatch = Math.abs(total - (amount + fee)) > 0.01;
 
     return {
       status: 'Parsed',
@@ -287,6 +364,7 @@ const KeyValueTemplate = {
       amount,
       fee,
       total,
+      totalMismatch,
       direction: resolveDirection(senderNumber, receiverNumber, rawText, options.ownerNumber),
       rawText
     };
@@ -309,19 +387,44 @@ const SmsTemplate = {
   },
   extract(rawText, options = {}) {
     const tidMatch = rawText.match(TID_PATTERN);
-    const txnId = tidMatch ? tidMatch[1] : '';
+    const txnId = tidMatch ? cleanReceiptTid(tidMatch[1]) : '';
     if (!txnId) return null;
-    const amountMatch = rawText.match(AMOUNT_PATTERN);
-    const amount = amountMatch ? parseEasypaisaAmount(amountMatch[1]) : null;
-    if (amount === null) return null;
+    // The first Rs figure that is not a balance line is the transfer
+    // amount; a malformed or non-positive figure refuses the receipt
+    // instead of silently reading a different number.
+    let amount = null;
+    for (const amountMatch of rawText.matchAll(AMOUNT_PATTERN)) {
+      const before = rawText.slice(Math.max(0, amountMatch.index - 32), amountMatch.index);
+      if (/balance/i.test(before.split(/[.\n]/).pop())) continue;
+      amount = parseStrictReceiptAmount(amountMatch[1]);
+      break;
+    }
+    if (amount === null || amount <= 0) return null;
 
-    const phones = [...rawText.matchAll(/(\+?92|0)?3\d{9}/g)].map(m => normalizeEasypaisaPhone(m[0]));
-    // "received from <phone>" puts the sender first; "sent to <phone>"
-    // puts the receiver first. The other number, when present, is the
-    // opposite side.
+    // Whole phone numbers only: a 12-digit run is not truncated into
+    // a phone, and digits inside the TID never pose as the other side.
+    const tidStart = tidMatch.index;
+    const tidEnd = tidStart + tidMatch[0].length;
+    const phoneAt = (pattern) => {
+      const m = rawText.match(pattern);
+      return m ? normalizeEasypaisaPhone(m[1]) : '';
+    };
+    const PHONE = '((?:\\+92|92|0)?3\\d{9})(?![0-9])';
+    const phones = [...rawText.matchAll(new RegExp(`(?<![0-9A-Za-z])${PHONE}`, 'g'))]
+      .filter(m => m.index + m[0].length <= tidStart || m.index >= tidEnd)
+      .map(m => normalizeEasypaisaPhone(m[1]))
+      .filter((phone, index, all) => phone && all.indexOf(phone) === index);
+    // "received from <phone>" / "sent to <phone>" anchor their side;
+    // an explicit "from <phone>" / "to <phone>" anchors the other.
     const isReceived = /received\s+from/i.test(rawText);
-    const senderNumber = isReceived ? (phones[0] || '') : '';
-    const receiverNumber = isReceived ? (phones[1] || '') : (phones[0] || '');
+    let senderNumber = phoneAt(new RegExp(`received\\s+from\\s+${PHONE}`, 'i'))
+      || phoneAt(new RegExp(`\\bfrom\\s+${PHONE}`, 'i'));
+    let receiverNumber = phoneAt(new RegExp(`(?:sent|paid|transfer(?:red)?)\\s+to\\s+${PHONE}`, 'i'))
+      || phoneAt(new RegExp(`\\bto\\s+${PHONE}`, 'i'));
+    if (!senderNumber && isReceived) senderNumber = phones[0] || '';
+    if (!receiverNumber && !isReceived) receiverNumber = phones[0] || '';
+    if (!receiverNumber) receiverNumber = phones.find(phone => phone !== senderNumber) || '';
+    if (!senderNumber && !isReceived) senderNumber = phones.find(phone => phone !== receiverNumber) || '';
 
     let senderName = '';
     const fromName = rawText.match(/received\s+from\s+([A-Za-z][A-Za-z .'-]{1,60}?)(?:\s*(?:\+?92|0)?3\d{9}|\.|$)/i);
@@ -368,11 +471,16 @@ export function parseJazzCashText(rawText, options = {}) {
   if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
     return NEEDS_REVIEW(rawText, 'Empty or invalid JazzCash text');
   }
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const folded = foldReceiptDigits(rawText);
   for (const template of TEMPLATES) {
-    if (template.matches(rawText)) {
+    if (template.matches(folded)) {
       try {
-        const result = template.extract(rawText, options);
-        if (result && result.txnId && result.amount !== null) return result;
+        const result = template.extract(folded, safeOptions);
+        if (result && result.txnId && result.amount !== null) {
+          result.rawText = rawText;
+          return result;
+        }
       } catch {
         // Continue to the next template if extraction throws.
       }
@@ -387,11 +495,23 @@ export function parseJazzCashText(rawText, options = {}) {
  */
 export function parseJazzCashTexts(input, options = {}) {
   if (!input) return [];
-  if (Array.isArray(input)) return input.map(item => parseJazzCashText(item, options));
-  if (typeof input === 'string') {
+  let results;
+  if (Array.isArray(input)) {
+    results = input.map(item => parseJazzCashText(item, options));
+  } else if (typeof input === 'string') {
     const chunks = input.split(/(?=JazzCash:)/i).map(c => c.trim()).filter(Boolean);
-    if (chunks.length > 1) return chunks.map(chunk => parseJazzCashText(chunk, options));
-    return [parseJazzCashText(input, options)];
+    results = chunks.length > 1
+      ? chunks.map(chunk => parseJazzCashText(chunk, options))
+      : [parseJazzCashText(input, options)];
+  } else {
+    return [];
   }
-  return [];
+  // The same TID twice is one transaction, never two records.
+  const seenTids = new Set();
+  return results.filter(result => {
+    if (!result.parsed || !result.txnId) return true;
+    if (seenTids.has(result.txnId)) return false;
+    seenTids.add(result.txnId);
+    return true;
+  });
 }

@@ -99,9 +99,11 @@ test('fix6: summary and incomplete filter clamp malformed scored rows', () => {
     { present: 99, expected: 5, complete: 'yes', missingFields: ['phone'] },
     { present: -3, expected: 5, complete: true, missingFields: [] },
   ]);
-  assert.equal(summary.totalPresent, 5);
+  // Present reconciles with the named missing field: 99 clamps to
+  // the 4 fields that can be present while Phone is missing.
+  assert.equal(summary.totalPresent, 4);
   assert.equal(summary.totalExpected, 10);
-  assert.equal(summary.averageScore, 50);
+  assert.equal(summary.averageScore, 40);
   assert.equal(summary.completeRecords, 0);
   assert.equal(summary.incompleteRecords, 2);
   assert.deepEqual(

@@ -52,9 +52,41 @@ export const DUES_BAND_FILTERS = Object.freeze([
 const UP_TO_1000_MAX_CENTS = 100000;
 const BAND_2000_MAX_CENTS = 200000;
 
+const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
+const cleanText = (v) => (typeof v === 'string' ? v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
+const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(cleanText(v).toLowerCase()));
+// Deleted/cancelled/archived/opt-out customers are never listed or
+// totalled in a band, whichever surface asks.
+const isGone = (o) => {
+  if (!o || typeof o !== 'object') return false;
+  if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.optOut) || flagOn(o.optedOut) || flagOn(o.isDeleted)) return true;
+  const status = cleanText(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout'].includes(status);
+};
+// The cents figure is a number (Plan 469 pin: a string figure is
+// unusable and reads as nothing owed); booleans are never money. A
+// sub-cent fraction rounds to the nearest cent, as pinned.
+const centsValue = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const wholeCents = (v) => { const c = centsValue(v); return c === null || c <= 0 ? 0 : Math.round(c); };
+// A throwing allocation lookup reads as nothing owed, never a crash.
+const safeDuesCents = (customer, allocations) => {
+  try { return wholeCents(customerStatusDuesCents(customer, allocations)); }
+  catch { return 0; }
+};
+// The same customer stored twice under a case/zero-width/Urdu-digit
+// id variant is one customer, listed and totalled once.
+const idKey = (customer) => {
+  const raw = customer?.id;
+  const s = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : cleanText(raw);
+  const folded = foldDigits(s).toLowerCase();
+  return /^\d+$/.test(folded) ? folded.replace(/^0+(?=\d)/, '') : folded;
+};
+
 /** Unknown, blank, or missing values fall back to the full list. */
 export function normalizeDuesBandFilter(value) {
-  const id = (typeof value === 'string' ? value : '').normalize('NFKC').trim().toLocaleLowerCase();
+  const id = foldDigits(cleanText(typeof value === 'string' ? value.normalize('NFKC') : ''))
+    .toLocaleLowerCase().replace(/[\u2013\u2014]/g, '-').replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+  if (id === 'upto-1000') return 'up-to-1000';
   return DUES_BAND_FILTERS.includes(id) ? id : 'all';
 }
 
@@ -77,7 +109,7 @@ export function duesBandFilterLabel(filter) {
  * 1001-2000.
  */
 export function duesBandForCents(duesCents) {
-  const cents = typeof duesCents === 'number' && Number.isFinite(duesCents) ? Math.round(duesCents) : 0;
+  const cents = wholeCents(duesCents);
   if (cents <= 0) return 'none';
   if (cents <= UP_TO_1000_MAX_CENTS) return 'up-to-1000';
   if (cents <= BAND_2000_MAX_CENTS) return '1001-2000';
@@ -90,10 +122,10 @@ export function duesBandForCents(duesCents) {
  * clock or storage. An unknown filter is the full list.
  */
 export function duesBandFilterMatches(customer, filter, context = {}) {
+  if (!customer || typeof customer !== 'object' || isGone(customer)) return false;
   const wanted = normalizeDuesBandFilter(filter);
   if (wanted === 'all') return true;
-  if (!customer || typeof customer !== 'object') return false;
-  const duesCents = customerStatusDuesCents(customer, context?.allocations ?? null);
+  const duesCents = safeDuesCents(customer, context?.allocations ?? null);
   return duesBandForCents(duesCents) === wanted;
 }
 
@@ -102,8 +134,8 @@ export function filterCustomersByDuesBand(customers, filter, context = {}) {
   const raw = Array.isArray(customers) ? customers : [];
   const seen = new Set();
   const list = raw.filter((customer) => {
-    if (!customer || typeof customer !== 'object') return false;
-    const key = (typeof customer.id === 'string' || (typeof customer.id === 'number' && Number.isFinite(customer.id))) ? String(customer.id) : '';
+    if (!customer || typeof customer !== 'object' || isGone(customer)) return false;
+    const key = idKey(customer);
     if (!key) return true;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -124,8 +156,8 @@ export function duesBandTotalCents(customers, filter, context = {}) {
   const listed = filterCustomersByDuesBand(customers, filter, context);
   let total = 0;
   for (const customer of listed) {
-    const cents = customerStatusDuesCents(customer, context?.allocations ?? null);
-    total += typeof cents === 'number' && Number.isFinite(cents) ? Math.max(0, Math.round(cents)) : 0;
+    total += safeDuesCents(customer, context?.allocations ?? null);
+    if (total > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
   }
   return total;
 }

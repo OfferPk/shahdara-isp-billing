@@ -94,11 +94,50 @@ const SEGMENT_BADGE_CLASS = Object.freeze({
  * Reliability percentage for the segmentation rule (see header):
  * no recorded resolutions → 100 (no evidence of unreliability).
  */
-const safeCount = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : 0);
-const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
+const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
+const cleanText = (v) => (typeof v === 'string' ? v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-const amountCents = (v) => { let n = null; if (typeof v === 'number' && Number.isFinite(v)) n = v; else if (typeof v === 'string') { const s = foldDigits(v).trim(); if (/^\d+(\.\d{1,2})?$/.test(s)) n = Number(s); } if (n === null) return null; const c = Math.round(n * 100); return c > 0 && Number.isSafeInteger(c) ? c : null; };
-const balanceCents = (v) => { if (typeof v !== 'number' || !Number.isFinite(v)) return null; const c = Math.round(v); return c > 0 && Number.isSafeInteger(c) ? c : null; };
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// A month key as stored may carry Urdu/fullwidth digits, zero-width
+// marks, or a full date ('2026-12-01'); all fold to 'YYYY-MM'. Year
+// 0000 and impossible days are refused, never guessed.
+const monthKey = (v) => {
+  const s = foldDigits(cleanText(v));
+  const m = /^(\d{4})-(0[1-9]|1[0-2])(?:-(\d{2}))?$/.exec(s);
+  if (!m || Number(m[1]) < 1) return '';
+  if (m[3] !== undefined && (Number(m[3]) < 1 || Number(m[3]) > DAYS_IN_MONTH[Number(m[2]) - 1])) return '';
+  return `${m[1]}-${m[2]}`;
+};
+// Counts are numbers only (a string count is sanitised to zero, the
+// pinned classifier contract); booleans are never a count.
+const safeCount = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : 0);
+const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(cleanText(v).toLowerCase()));
+// Deleted/cancelled/archived/opt-out records are history, not outreach.
+const isGone = (o) => {
+  if (!o || typeof o !== 'object') return false;
+  if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.optOut) || flagOn(o.optedOut) || flagOn(o.isDeleted)) return true;
+  const status = cleanText(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout'].includes(status);
+};
+const amountRupees = (v) => {
+  let n = null;
+  if (typeof v === 'number' && Number.isFinite(v)) n = v;
+  else if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/,/g, ''); if (/^\d+(\.\d{1,2})?$/.test(s)) n = Number(s); }
+  return n;
+};
+// A fractional cent (10.999) is refused, never rounded up into a due;
+// grouped and fullwidth/Urdu-digit amounts are read as written.
+const amountCents = (v) => { const n = amountRupees(v); if (n === null) return null; const raw = n * 100; const c = Math.round(raw); if (Math.abs(raw - c) > 1e-6) return null; return c > 0 && Number.isSafeInteger(c) ? c : null; };
+const balanceCents = (v) => { let n = null; if (typeof v === 'number' && Number.isFinite(v)) n = v; else if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/,/g, ''); if (/^-?\d+$/.test(s)) n = Number(s); } if (n === null) return null; const c = Math.round(n); return c > 0 && Number.isSafeInteger(c) ? c : null; };
+// Segment ids may arrive cased/spaced/zero-width from stored state.
+const normalizeSegment = (v) => { const s = cleanText(v).toLowerCase(); return Object.prototype.hasOwnProperty.call(SEGMENT_BADGE_CLASS, s) ? s : ''; };
+// Today may be Urdu-digit or a datetime; fold to its calendar date so
+// the waada score and first-late month read the same day.
+const normalizeToday = (v) => {
+  const s = foldDigits(cleanText(v));
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ].*)?$/.exec(s);
+  return m && monthKey(m[1]) ? m[1] : (typeof v === 'string' ? v.trim() : v);
+};
 export function waadaReliabilityScore(outcomes) {
   const total = safeCount(outcomes?.total);
   const kept = Math.min(total, safeCount(outcomes?.kept));
@@ -112,10 +151,10 @@ export function waadaReliabilityScore(outcomes) {
  */
 export function computeFirstLate(unpaidMonths, currentMonth, brokenWaada) {
   if (safeCount(brokenWaada) > 0) return false;
-  const months = Array.isArray(unpaidMonths) ? unpaidMonths.map((m) => (typeof m === 'string' ? foldDigits(m).trim() : '')) : [];
-  const current = typeof currentMonth === 'string' ? foldDigits(currentMonth).trim() : '';
-  if (months.length === 0 || !MONTH_RE.test(current)) return false;
-  return months.every(month => MONTH_RE.test(month) && month >= current);
+  const months = [...new Set((Array.isArray(unpaidMonths) ? unpaidMonths : []).map(monthKey).filter(Boolean))];
+  const current = monthKey(currentMonth);
+  if (months.length === 0 || !current) return false;
+  return months.every(month => month >= current);
 }
 
 /**
@@ -142,28 +181,37 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
   const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
     .filter((c) => c && typeof c === 'object')
     .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
-  const allocs = allocations || calculatePaymentAllocations({ ...(state || {}), customers: safeCustomers });
+  let allocs = allocations;
+  if (!allocs) {
+    try { allocs = calculatePaymentAllocations({ ...(state || {}), customers: safeCustomers }); }
+    catch { allocs = null; }
+  }
   let duesCents = 0;
   const unpaidMonths = [];
   const seenMonths = new Set();
   for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-    if (!bill || typeof bill !== 'object') continue;
-    const monthKey = typeof bill.month === 'string' ? foldDigits(bill.month).trim() : '';
-    if (!MONTH_RE.test(monthKey) || seenMonths.has(monthKey)) continue;
-    seenMonths.add(monthKey);
-    const summary = allocs && typeof allocs.forMonth === 'function'
-      ? allocs.forMonth(customer.id, monthKey)
-      : null;
+    if (!bill || typeof bill !== 'object' || isGone(bill)) continue;
+    const key = monthKey(bill.month);
+    if (!key || seenMonths.has(key)) continue;
+    seenMonths.add(key);
+    let summary = null;
+    try {
+      summary = allocs && typeof allocs.forMonth === 'function'
+        ? allocs.forMonth(customer.id, key)
+        : null;
+    } catch { summary = null; }
     const cents = balanceCents(summary?.balanceDueCents) ?? (typeof summary?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amount)));
     if (cents) {
       duesCents += cents;
-      unpaidMonths.push(monthKey);
+      unpaidMonths.push(key);
     }
   }
   unpaidMonths.sort();
   const outstanding = Math.round(duesCents / 100);
-  const outcomes = computeWaadaScore(customer, outstanding, todayStr);
-  const currentMonth = typeof todayStr === 'string' ? todayStr.slice(0, 7) : '';
+  const today = normalizeToday(todayStr);
+  let outcomes = { kept: 0, broken: 0, total: 0 };
+  try { outcomes = computeWaadaScore(customer, outstanding, today) || outcomes; } catch { /* keep zeros */ }
+  const currentMonth = typeof today === 'string' ? today.slice(0, 7) : '';
   return {
     outstanding,
     monthsWithArrears: unpaidMonths.length,
@@ -189,7 +237,7 @@ export function classifyDefaulter(customer, derived) {
   const brokenWaada = safeCount(derived?.brokenWaada);
   const reliability = derived?.reliability === undefined ? 100
     : (typeof derived.reliability === 'number' && Number.isFinite(derived.reliability) ? Math.min(100, Math.max(0, derived.reliability)) : 0);
-  const firstLate = derived?.firstLate === true;
+  const firstLate = flagOn(derived?.firstLate);
   const reasons = [];
   if (monthsWithArrears >= 2) reasons.push('two_plus_months_arrears');
   if (brokenWaada >= 1) reasons.push('broken_waada');
@@ -215,8 +263,8 @@ export function classifyDefaulter(customer, derived) {
  */
 export function classifyCustomerDefaulter(customer, state, todayStr = getWaadaTodayString(), allocations = null) {
   if (!customer || typeof customer !== 'object') return null;
-  if (customer.archived) return null;
-  if (customer.isFreeConnection === true) return null;
+  if (isGone(customer)) return null;
+  if (flagOn(customer.isFreeConnection)) return null;
   const derived = deriveDefaulterInputs(customer, state, todayStr, allocations);
   if (!(derived.outstanding > 0)) return null;
   const { segment, reasons } = classifyDefaulter(customer, derived);
@@ -230,11 +278,14 @@ export function classifyCustomerDefaulter(customer, state, todayStr = getWaadaTo
  * without re-running the allocation engine.
  */
 export function classifyDefaulterFromMonths(customer, { outstanding = 0, unpaidMonths = [], todayStr = getWaadaTodayString() } = {}) {
-  const safeOutstanding = typeof outstanding === 'number' && Number.isFinite(outstanding) ? Math.max(0, outstanding) : 0;
-  const outcomes = computeWaadaScore(customer, safeOutstanding, todayStr);
+  const parsedOutstanding = amountRupees(outstanding);
+  const safeOutstanding = parsedOutstanding === null ? 0 : Math.max(0, parsedOutstanding);
+  const today = normalizeToday(todayStr);
+  let outcomes = { kept: 0, broken: 0, total: 0 };
+  try { outcomes = computeWaadaScore(customer, safeOutstanding, today) || outcomes; } catch { /* keep zeros */ }
   const months = [...new Set((Array.isArray(unpaidMonths) ? unpaidMonths : [])
-    .map((m) => (typeof m === 'string' ? foldDigits(m).trim() : ''))
-    .filter((m) => MONTH_RE.test(m)))].sort();
+    .map(monthKey)
+    .filter(Boolean))].sort();
   const derived = {
     outstanding: safeOutstanding,
     monthsWithArrears: months.length,
@@ -243,7 +294,7 @@ export function classifyDefaulterFromMonths(customer, { outstanding = 0, unpaidM
     brokenWaada: safeCount(outcomes?.broken),
     waadaTotal: safeCount(outcomes?.total),
     reliability: waadaReliabilityScore(outcomes),
-    firstLate: computeFirstLate(months, typeof todayStr === 'string' ? todayStr.slice(0, 7) : '', outcomes.broken)
+    firstLate: computeFirstLate(months, typeof today === 'string' ? today.slice(0, 7) : '', outcomes.broken)
   };
   const { segment, reasons } = classifyDefaulter(customer, derived);
   return { segment, reasons, derived };
@@ -251,8 +302,9 @@ export function classifyDefaulterFromMonths(customer, { outstanding = 0, unpaidM
 
 /** Reminder-queue template type (form-validation.js) per segment. */
 export function segmentTemplateType(segment) {
-  if (segment === DEFAULTER_SEGMENTS.POLITE) return 'due';
-  if (segment === DEFAULTER_SEGMENTS.CHRONIC) return 'disconnection';
+  const s = normalizeSegment(segment);
+  if (s === DEFAULTER_SEGMENTS.POLITE) return 'due';
+  if (s === DEFAULTER_SEGMENTS.CHRONIC) return 'disconnection';
   return 'overdue';
 }
 
@@ -263,8 +315,9 @@ export function segmentTemplateType(segment) {
  * header). Selection is by ID, so owner-customized studio texts apply.
  */
 export function segmentStudioTemplateId(segment, derived) {
-  if (segment === DEFAULTER_SEGMENTS.POLITE) return 'politeReminder';
-  if (segment === DEFAULTER_SEGMENTS.CHRONIC && safeCount(derived?.brokenWaada) >= 1) {
+  const s = normalizeSegment(segment);
+  if (s === DEFAULTER_SEGMENTS.POLITE) return 'politeReminder';
+  if (s === DEFAULTER_SEGMENTS.CHRONIC && safeCount(derived?.brokenWaada) >= 1) {
     return 'brokenWaada';
   }
   return 'billGenerated';
@@ -272,8 +325,9 @@ export function segmentStudioTemplateId(segment, derived) {
 
 /** i18n label key per segment (nav-language.js, prefix riskseg_). */
 export function segmentLabelKey(segment) {
-  if (segment === DEFAULTER_SEGMENTS.POLITE) return 'riskseg_polite';
-  if (segment === DEFAULTER_SEGMENTS.CHRONIC) return 'riskseg_chronic';
+  const s = normalizeSegment(segment);
+  if (s === DEFAULTER_SEGMENTS.POLITE) return 'riskseg_polite';
+  if (s === DEFAULTER_SEGMENTS.CHRONIC) return 'riskseg_chronic';
   return 'riskseg_standard';
 }
 
@@ -283,15 +337,15 @@ export function segmentLabelKey(segment) {
  * new CSS. `result` is a classifyCustomerDefaulter result.
  */
 export function defaulterSegmentChipHtml(result, lang = null) {
-  const segment = result?.segment;
-  if (!segment || !Object.prototype.hasOwnProperty.call(SEGMENT_BADGE_CLASS, segment)) return '';
+  const segment = normalizeSegment(result?.segment);
+  if (!segment) return '';
   const label = t(segmentLabelKey(segment), lang);
   return `<span class="safety-badge ${SEGMENT_BADGE_CLASS[segment]}">${SEGMENT_EMOJI[segment]} ${label}</span>`;
 }
 
 /** Plain-text segment label (emoji + i18n label), for text surfaces. */
 export function defaulterSegmentLabel(result, lang = null) {
-  const segment = result?.segment;
-  if (!segment || !Object.prototype.hasOwnProperty.call(SEGMENT_BADGE_CLASS, segment)) return '';
+  const segment = normalizeSegment(result?.segment);
+  if (!segment) return '';
   return `${SEGMENT_EMOJI[segment]} ${t(segmentLabelKey(segment), lang)}`;
 }

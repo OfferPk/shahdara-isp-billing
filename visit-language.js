@@ -41,7 +41,18 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) =>
+    String(ch.charCodeAt(0) % 16));
+}
+function foldKey(value) { return text(value).toLowerCase(); }
+function cleanDate(value) {
+  const date = foldDigits(text(value));
+  return validVisitLanguageDate(date) ? date : '';
 }
 
 function isLeapYear(year) {
@@ -50,7 +61,7 @@ function isLeapYear(year) {
 
 export function validVisitLanguageDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -64,10 +75,10 @@ export function normalizeVisitLanguage(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const customer = text(raw.customer);
-  const visitDate = text(raw.visitDate);
+  const visitDate = cleanDate(raw.visitDate);
   const language = text(raw.language);
   if (!id || !customer || !language) return null;
-  if (!validVisitLanguageDate(visitDate)) return null;
+  if (!visitDate) return null;
   return {
     id,
     customer,
@@ -80,11 +91,15 @@ export function normalizeVisitLanguage(raw) {
 export function normalizeVisitLanguageList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenRows = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeVisitLanguage(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(foldKey(entry.id))) continue;
+    const rowKey = [foldKey(entry.customer), entry.visitDate, foldKey(entry.language), foldKey(entry.note)].join('|');
+    if (seenRows.has(rowKey)) continue;
+    seen.add(foldKey(entry.id));
+    seenRows.add(rowKey);
     out.push(entry);
   }
   return out;
@@ -92,39 +107,39 @@ export function normalizeVisitLanguageList(list) {
 
 export function findVisitLanguage(list, id) {
   const clean = normalizeVisitLanguageList(list);
-  const wanted = text(id);
+  const wanted = foldKey(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => foldKey(entry.id) === wanted) ?? null;
 }
 
 export function recordVisitLanguage(list, raw) {
   const clean = normalizeVisitLanguageList(list);
   const entry = normalizeVisitLanguage(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => foldKey(item.id) === foldKey(entry.id) || (foldKey(item.customer) === foldKey(entry.customer) && item.visitDate === entry.visitDate && foldKey(item.language) === foldKey(entry.language) && foldKey(item.note) === foldKey(entry.note)))) return clean;
   return [...clean, entry];
 }
 
 export function removeVisitLanguage(list, id) {
   const clean = normalizeVisitLanguageList(list);
-  const wanted = text(id);
+  const wanted = foldKey(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => foldKey(entry.id) !== wanted);
 }
 
 export function visitLanguageSorted(list) {
   return normalizeVisitLanguageList(list).slice().sort((a, b) => {
     if (a.visitDate !== b.visitDate) return a.visitDate < b.visitDate ? -1 : 1;
-    if (a.customer !== b.customer) return a.customer < b.customer ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    if (foldKey(a.customer) !== foldKey(b.customer)) return foldKey(a.customer) < foldKey(b.customer) ? -1 : 1;
+    return foldKey(a.id) < foldKey(b.id) ? -1 : foldKey(a.id) > foldKey(b.id) ? 1 : 0;
   });
 }
 
 export function visitLanguagesForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  const wanted = foldKey(customer);
   if (!wanted) return [];
   return visitLanguageSorted(list)
-    .filter((entry) => entry.customer.toLowerCase() === wanted)
+    .filter((entry) => foldKey(entry.customer) === wanted)
     .reverse();
 }
 
@@ -136,7 +151,7 @@ export function latestVisitLanguage(list, customer) {
 export function visitLanguageCustomers(list) {
   const seen = new Map();
   for (const entry of normalizeVisitLanguageList(list)) {
-    const key = entry.customer.toLowerCase();
+    const key = foldKey(entry.customer);
     if (!seen.has(key)) seen.set(key, entry.customer);
   }
   return [...seen.values()];
@@ -145,7 +160,7 @@ export function visitLanguageCustomers(list) {
 export function visitLanguagesObserved(list) {
   const seen = new Map();
   for (const entry of normalizeVisitLanguageList(list)) {
-    const key = entry.language.toLowerCase();
+    const key = foldKey(entry.language);
     if (!seen.has(key)) seen.set(key, entry.language);
   }
   return [...seen.values()];
@@ -188,7 +203,9 @@ export function visitLanguageAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function visitLanguageCsv(list) {

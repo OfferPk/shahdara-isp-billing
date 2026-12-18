@@ -49,21 +49,66 @@ const MONTH_NAMES = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
+
+const CONTROL_RE = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  });
+}
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(CONTROL_RE, '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+// Strict money: a real number, or a plain/grouped/Urdu-digit decimal
+// string. Booleans, arrays, objects, hex and exponent forms are not
+// money and never invent a figure.
+function strictMoney(value) {
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const t = foldDigits(value).replace(CONTROL_RE, '').replace(/[,٬]/g, '').trim();
+    if (!/^-?\d+(\.\d{1,2})?$/.test(t)) return null;
+    n = Number(t);
+  } else return null;
+  if (!Number.isFinite(n) || Math.abs(n) > 90071992547409) return null;
+  return n;
+}
+function canonicalDateKey(value) {
+  if (typeof value !== 'string') return '';
+  const t = foldDigits(value).replace(CONTROL_RE, '').trim();
+  if (!DATE_RE.test(t)) return '';
+  const [y, m, d] = t.split('-').map(Number);
+  const date = new Date(Date.UTC(2000, m - 1, d));
+  date.setUTCFullYear(y);
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? t : '';
+}
+function canonicalVariant(value) {
+  const t = typeof value === 'string'
+    ? value.normalize('NFKC').replace(CONTROL_RE, '').trim().toLowerCase() : '';
+  return t === CONFIRMATION_DRAFT_VARIANTS.URDU
+    ? CONFIRMATION_DRAFT_VARIANTS.URDU : CONFIRMATION_DRAFT_VARIANTS.ROMAN;
+}
+
 export const CONFIRMATION_DRAFT_VARIANTS = Object.freeze({
   ROMAN: 'roman',
   URDU: 'urdu',
 });
 
 export function isValidConfirmationDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  return canonicalDateKey(value) !== '';
 }
 
 export function formatConfirmationAmount(value) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return '';
+  const amount = strictMoney(value);
+  if (amount === null) return '';
   const formatter = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2,
@@ -72,18 +117,19 @@ export function formatConfirmationAmount(value) {
 }
 
 export function formatConfirmationDate(value) {
-  if (!isValidConfirmationDate(value)) return '';
-  const [y, m, d] = value.split('-').map(Number);
+  const key = canonicalDateKey(value);
+  if (!key) return '';
+  const [y, m, d] = key.split('-').map(Number);
   return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function money(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  const n = strictMoney(value);
+  return n === null ? 0 : Math.round(n);
 }
 
 function escapeHtml(value) {
@@ -93,20 +139,25 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  let str = typeof value === 'string' ? cleanText(value)
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  // A leading = + - @ would run as a spreadsheet formula; quote it off.
+  if (/^[=+\-@]/.test(str)) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // Mirrors payment-void-audit.js isVoidedPayment (voided === true)
 // without importing the app graph, so this module stays import-free.
 export function isVoidedConfirmationPayment(payment) {
-  return Boolean(payment) && typeof payment === 'object' && payment.voided === true;
+  try {
+    return Boolean(payment) && typeof payment === 'object' && payment.voided === true;
+  } catch { return false; }
 }
 
 function remainingBalanceLine(balance, variant) {
   if (balance === null || balance === undefined) return null;
-  const n = Number(balance);
-  if (!Number.isFinite(n)) return null;
+  const n = strictMoney(balance);
+  if (n === null) return null;
   if (n > 0) {
     return variant === CONFIRMATION_DRAFT_VARIANTS.URDU
       ? `بقایا ${formatConfirmationAmount(n)} باقی ہے۔`
@@ -127,17 +178,18 @@ function remainingBalanceLine(balance, variant) {
 // the payment itself or in options; options win when both exist.
 // The original payment object is never touched.
 export function buildPaymentConfirmationDraft(payment, options = {}) {
+  try {
   if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return null;
+  if (!options || typeof options !== 'object' || Array.isArray(options)) options = {};
   if (isVoidedConfirmationPayment(payment)) return null;
-  const paymentId = text(options.paymentId ?? payment.id);
+  const paymentId = idText(options.paymentId ?? payment.id);
   if (!paymentId) return null;
+  if (strictMoney(payment.amount) === null) return null;
   const amount = money(payment.amount);
   if (!(amount > 0)) return null;
-  const date = text(payment.date);
-  if (!isValidConfirmationDate(date)) return null;
-  const variant = options.variant === CONFIRMATION_DRAFT_VARIANTS.URDU
-    ? CONFIRMATION_DRAFT_VARIANTS.URDU
-    : CONFIRMATION_DRAFT_VARIANTS.ROMAN;
+  const date = canonicalDateKey(payment.date);
+  if (!date) return null;
+  const variant = canonicalVariant(options.variant);
   const name = text(options.customerName ?? payment.customerName) || '—';
   const method = text(options.method ?? payment.method);
   const balance = options.remainingBalance !== undefined ? options.remainingBalance : payment.remainingBalance;
@@ -160,13 +212,17 @@ export function buildPaymentConfirmationDraft(payment, options = {}) {
   if (balanceLine) parts.push(balanceLine);
   parts.push('Shukriya — Shahdara Fiber Net.');
   return { variant, paymentId, text: parts.join(' ') };
+  } catch { return null; }
 }
 
 // One row per recorded payment, newest first (date descending,
 // then customer name A–Z, then payment id). Voided payments and
 // undraftable records are counted, never drafted and never
 // dropped silently from the counts.
-export function buildPaymentConfirmationList({ payments } = {}) {
+export function buildPaymentConfirmationList(input = {}) {
+  let payments;
+  try { payments = input && typeof input === 'object' ? input.payments : undefined; }
+  catch { payments = undefined; }
   const counts = {
     totalPayments: 0,
     drafted: 0,
@@ -183,14 +239,14 @@ export function buildPaymentConfirmationList({ payments } = {}) {
     counts.drafted += 1;
     rows.push({
       paymentId: draft.paymentId,
-      customerId: text(payment.customerId),
+      customerId: idText(payment.customerId),
       customerName: text(payment.customerName) || '—',
       mohalla: text(payment.mohalla),
       amount: money(payment.amount),
-      date: text(payment.date),
+      date: canonicalDateKey(payment.date),
       method: text(payment.method),
-      remainingBalance: payment.remainingBalance !== undefined && Number.isFinite(Number(payment.remainingBalance))
-        ? Math.round(Number(payment.remainingBalance))
+      remainingBalance: strictMoney(payment.remainingBalance) !== null
+        ? Math.round(strictMoney(payment.remainingBalance))
         : null,
       draft: draft.text,
       draftUrdu: draftUrdu ? draftUrdu.text : '',
@@ -215,45 +271,61 @@ export function buildPaymentConfirmationList({ payments } = {}) {
 // Waada records by construction — appending here touches none of
 // them. Returns a NEW array; an entry without a payment id or a
 // send time is not recorded.
-export function logConfirmationSent(log, { paymentId, customerId, sentAt, channel } = {}) {
+export function logConfirmationSent(log, entry = {}) {
   const list = Array.isArray(log) ? [...log] : [];
-  const id = text(paymentId);
-  const time = text(sentAt);
-  if (!id || !time) return list;
-  list.push({
-    paymentId: id,
-    customerId: text(customerId),
-    sentAt: time,
-    channel: text(channel) || 'whatsapp',
-  });
+  try {
+    if (!entry || typeof entry !== 'object') return list;
+    const id = idText(entry.paymentId);
+    const time = text(entry.sentAt);
+    if (!id || !time) return list;
+    list.push({
+      paymentId: id,
+      customerId: idText(entry.customerId),
+      sentAt: time,
+      channel: text(entry.channel) || 'whatsapp',
+    });
+  } catch { /* a damaged entry is not recorded */ }
   return list;
 }
 
 export function confirmationSentAt(log, paymentId) {
-  const id = text(paymentId);
+  const id = idText(paymentId);
   if (!id || !Array.isArray(log)) return null;
   let found = null;
   for (const entry of log) {
-    if (text(entry?.paymentId) === id && text(entry?.sentAt)) found = entry.sentAt;
+    try {
+      if (entry && typeof entry === 'object' && idText(entry.paymentId) === id && text(entry.sentAt)) {
+        found = text(entry.sentAt);
+      }
+    } catch { /* skip damaged entry */ }
   }
   return found;
 }
 
 export function paymentConfirmationSummaryText(list) {
-  if (!list || !Array.isArray(list.rows)) return 'Payment confirmations unavailable.';
-  if (list.rows.length === 0) {
-    return list.counts.excludedVoided > 0
-      ? `No confirmations ready — ${list.counts.excludedVoided} voided payment${list.counts.excludedVoided === 1 ? '' : 's'} correctly have no draft.`
+  let rows;
+  try { rows = list && typeof list === 'object' ? list.rows : null; } catch { rows = null; }
+  if (!Array.isArray(rows)) return 'Payment confirmations unavailable.';
+  let voided = 0;
+  try {
+    const v = list.counts && typeof list.counts === 'object' ? list.counts.excludedVoided : 0;
+    if (Number.isSafeInteger(v) && v > 0) voided = v;
+  } catch { voided = 0; }
+  if (rows.length === 0) {
+    return voided > 0
+      ? `No confirmations ready — ${voided} voided payment${voided === 1 ? '' : 's'} correctly have no draft.`
       : 'No recorded payments to confirm.';
   }
-  const voidedNote = list.counts.excludedVoided > 0
-    ? ` (${list.counts.excludedVoided} voided payment${list.counts.excludedVoided === 1 ? '' : 's'} excluded, no draft)`
+  const voidedNote = voided > 0
+    ? ` (${voided} voided payment${voided === 1 ? '' : 's'} excluded, no draft)`
     : '';
-  return `${list.rows.length} payment confirmation${list.rows.length === 1 ? '' : 's'} ready, total ${formatConfirmationAmount(list.totalAmount)}${voidedNote}.`;
+  let total = 0;
+  try { total = strictMoney(list.totalAmount) ?? 0; } catch { total = 0; }
+  return `${rows.length} payment confirmation${rows.length === 1 ? '' : 's'} ready, total ${formatConfirmationAmount(total)}${voidedNote}.`;
 }
 
 export function paymentConfirmationFilename(today) {
-  const day = isValidConfirmationDate(today) ? today : 'unknown-date';
+  const day = canonicalDateKey(today) || 'unknown-date';
   return `payment-confirmations-${day}.csv`;
 }
 
@@ -265,26 +337,57 @@ function formatSentAt(sentAt) {
 }
 
 export function paymentConfirmationHtml(list, sentLog = []) {
-  if (!list || !Array.isArray(list.rows)) return '<p class="empty-state">Payment confirmations unavailable.</p>';
-  if (list.rows.length === 0) return '<p class="empty-state">No recorded payments to confirm.</p>';
-  const rows = list.rows.map((row) => {
-    const sentAt = confirmationSentAt(sentLog, row.paymentId);
-    return `<tr><td><strong>${escapeHtml(row.customerName)}</strong>${row.mohalla ? `<br><small>${escapeHtml(row.mohalla)}</small>` : ''}</td><td>${formatConfirmationAmount(row.amount)}</td><td>${escapeHtml(formatConfirmationDate(row.date))}${row.method ? `<br><small>${escapeHtml(row.method)}</small>` : ''}${row.remainingBalance !== null ? `<br><small>Baqaya: ${escapeHtml(formatConfirmationAmount(row.remainingBalance))}</small>` : ''}</td><td><small>${escapeHtml(row.draft)}</small><details><summary>Urdu draft</summary><small>${escapeHtml(row.draftUrdu)}</small></details></td><td>${sentAt ? `<small>Sent ${escapeHtml(formatSentAt(sentAt))}</small>` : '<small>Not sent</small>'}<br><button class="secondary-button btn-sm payment-confirmation-send-btn" type="button" data-payment-id="${escapeHtml(row.paymentId)}">📲 Send via WhatsApp</button></td></tr>`;
+  let listRows;
+  try { listRows = list && typeof list === 'object' ? list.rows : null; } catch { listRows = null; }
+  if (!Array.isArray(listRows)) return '<p class="empty-state">Payment confirmations unavailable.</p>';
+  if (listRows.length === 0) return '<p class="empty-state">No recorded payments to confirm.</p>';
+  const rows = listRows.map((rawRow) => {
+    const row = rawRow && typeof rawRow === 'object' ? rawRow : {};
+    let name = '', mohalla = '', method = '', draft = '', draftUrdu = '', pid = '', amount = '', date = '', balance = null;
+    try {
+      name = text(row.customerName) || '—'; mohalla = text(row.mohalla); method = text(row.method);
+      draft = text(row.draft); draftUrdu = text(row.draftUrdu); pid = idText(row.paymentId);
+      amount = formatConfirmationAmount(row.amount); date = formatConfirmationDate(row.date);
+      balance = strictMoney(row.remainingBalance);
+    } catch { /* damaged row renders blank, never crashes */ }
+    const sentAt = confirmationSentAt(sentLog, pid);
+    return `<tr><td><strong>${escapeHtml(name)}</strong>${mohalla ? `<br><small>${escapeHtml(mohalla)}</small>` : ''}</td><td>${amount}</td><td>${escapeHtml(date)}${method ? `<br><small>${escapeHtml(method)}</small>` : ''}${balance !== null ? `<br><small>Baqaya: ${escapeHtml(formatConfirmationAmount(balance))}</small>` : ''}</td><td><small>${escapeHtml(draft)}</small><details><summary>Urdu draft</summary><small>${escapeHtml(draftUrdu)}</small></details></td><td>${sentAt ? `<small>Sent ${escapeHtml(formatSentAt(sentAt))}</small>` : '<small>Not sent</small>'}<br><button class="secondary-button btn-sm payment-confirmation-send-btn" type="button" data-payment-id="${escapeHtml(pid)}">📲 Send via WhatsApp</button></td></tr>`;
   }).join('');
   return `<table class="payment-confirmations-table"><thead><tr><th>Customer</th><th>Amount</th><th>Date</th><th>Confirmation draft</th><th>Send</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 export function paymentConfirmationCsv(list, sentLog = []) {
   const lines = ['Customer, Mohalla, Amount (PKR), Date, Method, Remaining balance (PKR), Sent at, Channel'];
-  for (const row of list?.rows ?? []) {
-    const sentEntry = Array.isArray(sentLog)
-      ? [...sentLog].reverse().find((e) => text(e?.paymentId) === row.paymentId)
-      : undefined;
+  let listRows = [];
+  try { if (list && typeof list === 'object' && Array.isArray(list.rows)) listRows = list.rows; }
+  catch { listRows = []; }
+  for (const rawRow of listRows) {
+    const row = rawRow && typeof rawRow === 'object' ? rawRow : {};
+    let pid = '', amount = '', balance = '';
+    try {
+      pid = idText(row.paymentId);
+      amount = strictMoney(row.amount) ?? '';
+      balance = strictMoney(row.remainingBalance) ?? '';
+    } catch { /* damaged row stays blank */ }
+    let sentEntry;
+    if (Array.isArray(sentLog)) {
+      for (let i = sentLog.length - 1; i >= 0; i -= 1) {
+        try {
+          const e = sentLog[i];
+          if (e && typeof e === 'object' && idText(e.paymentId) === pid && pid) { sentEntry = e; break; }
+        } catch { /* skip damaged entry */ }
+      }
+    }
+    let sentAt = '', channel = '', name = '', mohalla = '', date = '', method = '';
+    try {
+      name = row.customerName; mohalla = row.mohalla; date = canonicalDateKey(row.date) || text(row.date);
+      method = row.method;
+      if (sentEntry) { sentAt = sentEntry.sentAt; channel = sentEntry.channel; }
+    } catch { /* blank */ }
     lines.push([
-      csvCell(row.customerName), csvCell(row.mohalla), row.amount,
-      csvCell(row.date), csvCell(row.method),
-      row.remainingBalance !== null ? row.remainingBalance : '',
-      csvCell(sentEntry?.sentAt ?? ''), csvCell(sentEntry?.channel ?? ''),
+      csvCell(name), csvCell(mohalla), amount,
+      csvCell(date), csvCell(method), balance,
+      csvCell(sentAt), csvCell(channel),
     ].join(','));
   }
   return lines.join('\n');

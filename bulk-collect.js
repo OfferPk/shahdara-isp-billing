@@ -47,13 +47,61 @@ export const isBulkCollectHash = (hash = '') => {
 };
 export const BULK_ALL_COLLECTED_TEXT = 'Sab ka bill wusool ho gaya';
 
-const cents = value => Math.round(Number(value) * 100);
+const cents = value => {
+  const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+};
 let entrySeq = 0;
+
+/** Largest plausible single cash collection (PKR); beyond this is a typo, not a payment. */
+export const BULK_MAX_AMOUNT = 100000000;
+
+/**
+ * Parse a typed bulk amount. Only a plain decimal number counts: booleans,
+ * arrays, hex (0x10), scientific (1e3) and Infinity spellings are refused,
+ * while Urdu/Arabic-Indic digits (۵۰۰), thousands commas (1,500) and the
+ * Urdu decimal mark (٫) are read as the operator typed them.
+ * Returns the amount in PKR, or NaN when it is not a plain decimal.
+ */
+export function parseBulkAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const ascii = value.trim()
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/٫/g, '.')
+    .replace(/,/g, '');
+  if (!/^\d+(\.\d+)?$/.test(ascii)) return NaN;
+  const n = Number(ascii);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** A real YYYY-MM-DD calendar date (2026-02-30 is not one), else ''. */
+export function validBulkDateKey(value) {
+  const d = typeof value === 'string' ? value.trim() : '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  if (!m) return '';
+  const [y, mo, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, day));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === day ? d : '';
+}
+
+const cleanText = value => (typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? String(value) : '').trim();
+const sameCustomerId = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && String(a).trim() === String(b).trim() && String(a).trim() !== '';
+/** The PAYMENT_METHODS spelling for `method` (trimmed, case-insensitive), else null. */
+export const canonicalBulkMethod = method => {
+  const wanted = cleanText(method).toLowerCase();
+  return PAYMENT_METHODS.find(m => m.toLowerCase() === wanted) ?? null;
+};
 const nextEntryId = () => `bulk-${Date.now().toString(36)}-${(entrySeq++).toString(36)}`;
 
 /** A new, empty batch for `date` (YYYY-MM-DD, defaults to today in Pakistan time). */
 export function createBatch(date = getPakistanLocalDate()) {
-  return { date, entries: [], history: [] };
+  const today = getPakistanLocalDate();
+  const key = validBulkDateKey(date);
+  // An invalid or future batch date would record payments on a day that
+  // has not happened; fall back to today (the date sheet caps at today).
+  return { date: key && key <= today ? key : today, entries: [], history: [] };
 }
 
 /**
@@ -61,11 +109,15 @@ export function createBatch(date = getPakistanLocalDate()) {
  * @returns {null | { kind: 'batch', entry } | { kind: 'recorded', payment, month }}
  */
 export function findDuplicate(batch, state, customerId, date = batch?.date) {
-  const entry = batch?.entries?.find(e => e.customerId === customerId);
+  const entries = Array.isArray(batch?.entries) ? batch.entries : [];
+  const entry = entries.find(e => e && sameCustomerId(e.customerId, customerId));
   if (entry) return { kind: 'batch', entry };
-  const customer = state?.customers?.find(c => c.id === customerId);
-  for (const bill of customer?.bills ?? []) {
-    const payment = (bill.payments ?? []).find(p => p.date === date);
+  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customer = customers.find(c => c && sameCustomerId(c.id, customerId));
+  for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
+    const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+    // A zero/negative (reversal) line on the date is not a collection.
+    const payment = payments.find(p => p && p.date === date && parseBulkAmount(p.amount) > 0);
     if (payment) return { kind: 'recorded', payment, month: bill.month };
   }
   return null;
@@ -76,25 +128,29 @@ export function findDuplicate(batch, state, customerId, date = batch?.date) {
  * `allowDuplicate` is true (the user confirmed the "Already added" popup).
  */
 export function addEntry(batch, state, fields, { allowDuplicate = false } = {}) {
-  if (!fields.customerId) throw new Error('Choose a customer first.');
+  if (!batch || !Array.isArray(batch.entries) || !Array.isArray(batch.history)) throw new Error('Batch is not ready — reopen Bulk Collect.');
+  const customerId = typeof fields?.customerId === 'string' ? fields.customerId.trim() : fields?.customerId;
+  if (!customerId) throw new Error('Choose a customer first.');
   // Duplicate check first, so the "Already added" popup shows even before an amount is typed.
-  const duplicate = findDuplicate(batch, state, fields.customerId, batch.date);
+  const duplicate = findDuplicate(batch, state, customerId, batch.date);
   if (duplicate && !allowDuplicate) return { batch, added: null, duplicate };
-  const amount = Number(fields.amount);
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
-  const method = fields.method || 'Cash';
-  if (!PAYMENT_METHODS.includes(method)) throw new Error(`Choose a valid payment method from: ${PAYMENT_METHODS.join(', ')}`);
+  const amount = parseBulkAmount(fields.amount);
+  // A sub-paisa amount (0.004) rounds to a zero payment; refuse it here.
+  if (!Number.isFinite(amount) || amount <= 0 || cents(amount) <= 0) throw new Error('Enter an amount greater than zero.');
+  if (amount > BULK_MAX_AMOUNT) throw new Error(`Amount is too large — check the figure (max PKR ${BULK_MAX_AMOUNT.toLocaleString('en-PK')}).`);
+  const method = canonicalBulkMethod(fields.method || 'Cash');
+  if (!method) throw new Error(`Choose a valid payment method from: ${PAYMENT_METHODS.join(', ')}`);
   const entry = {
     id: nextEntryId(),
-    customerId: fields.customerId,
-    customerNumber: fields.customerNumber ?? null,
-    name: fields.name || '',
-    phone: fields.phone || '',
-    area: fields.area || '',
-    month: fields.month || null,
+    customerId,
+    customerNumber: Number.isFinite(Number(fields.customerNumber)) && fields.customerNumber !== null && fields.customerNumber !== undefined && fields.customerNumber !== '' ? Number(fields.customerNumber) : null,
+    name: cleanText(fields.name),
+    phone: cleanText(fields.phone),
+    area: cleanText(fields.area),
+    month: /^\d{4}-(0[1-9]|1[0-2])$/.test(cleanText(fields.month)) ? cleanText(fields.month) : null,
     amount: cents(amount) / 100,
     method,
-    note: String(fields.note ?? '').trim(),
+    note: cleanText(fields.note),
     confirmedDuplicate: Boolean(duplicate)
   };
   return {
@@ -106,7 +162,8 @@ export function addEntry(batch, state, fields, { allowDuplicate = false } = {}) 
 
 /** Remove one entry (undoable). */
 export function removeEntry(batch, entryId) {
-  const index = batch.entries.findIndex(e => e.id === entryId);
+  if (!batch || !Array.isArray(batch.entries) || !Array.isArray(batch.history)) return batch;
+  const index = batch.entries.findIndex(e => e && e.id === entryId);
   if (index < 0) return batch;
   const entry = batch.entries[index];
   return {
@@ -118,30 +175,41 @@ export function removeEntry(batch, entryId) {
 
 /** Undo the last add or remove. */
 export function undoLast(batch) {
+  if (!batch || !Array.isArray(batch.entries) || !Array.isArray(batch.history)) return batch;
   const last = batch.history[batch.history.length - 1];
-  if (!last) return batch;
+  if (!last || typeof last !== 'object') return batch;
   const history = batch.history.slice(0, -1);
-  if (last.type === 'add') return { ...batch, history, entries: batch.entries.filter(e => e.id !== last.entryId) };
+  if (last.type === 'add') return { ...batch, history, entries: batch.entries.filter(e => e?.id !== last.entryId) };
+  if (last.type !== 'remove' || !last.entry || typeof last.entry !== 'object') return { ...batch, history };
+  // Restoring an entry that is already back must not duplicate the line.
+  if (batch.entries.some(e => e && e.id === last.entry.id)) return { ...batch, history };
   const entries = [...batch.entries];
-  entries.splice(Math.min(last.index, entries.length), 0, last.entry);
+  const at = Number.isInteger(last.index) ? Math.min(Math.max(last.index, 0), entries.length) : entries.length;
+  entries.splice(at, 0, last.entry);
   return { ...batch, history, entries };
 }
 
-export const canUndo = batch => batch.history.length > 0;
+export const canUndo = batch => Array.isArray(batch?.history) && batch.history.length > 0;
 
 /** Running totals: { count, total, byMethod: { [method]: amount } } (exact to the paisa). */
 export function batchTotals(batch) {
+  const entries = Array.isArray(batch?.entries) ? batch.entries : [];
   let totalCents = 0;
-  const byMethodCents = {};
-  for (const e of batch.entries) {
-    const c = cents(e.amount);
+  // A Map, so a corrupt method name ('__proto__', 'constructor') can
+  // neither vanish from nor pollute the split; corrupt amounts add 0
+  // instead of turning the whole batch total into NaN.
+  const byMethodCents = new Map();
+  for (const e of entries) {
+    if (!e || typeof e !== 'object') continue;
+    const c = cents(parseBulkAmount(e.amount));
     totalCents += c;
-    byMethodCents[e.method] = (byMethodCents[e.method] || 0) + c;
+    const method = cleanText(e.method) || 'Cash';
+    byMethodCents.set(method, (byMethodCents.get(method) || 0) + c);
   }
   return {
-    count: batch.entries.length,
+    count: entries.length,
     total: totalCents / 100,
-    byMethod: Object.fromEntries(Object.entries(byMethodCents).map(([m, c]) => [m, c / 100]))
+    byMethod: Object.fromEntries([...byMethodCents].map(([m, c]) => [m, c / 100]))
   };
 }
 
@@ -149,7 +217,7 @@ export function batchTotals(batch) {
  * Per-line method resolution (QC-10): the method the operator picked on this line wins;
  * otherwise the line follows the batch default; otherwise Cash.
  */
-export const lineMethod = (pickedMethod, batchMethod) => pickedMethod || batchMethod || 'Cash';
+export const lineMethod = (pickedMethod, batchMethod) => canonicalBulkMethod(pickedMethod) || canonicalBulkMethod(batchMethod) || 'Cash';
 
 /**
  * Apply the batch default method to a batch (QC-10): every entry the operator has NOT
@@ -157,9 +225,11 @@ export const lineMethod = (pickedMethod, batchMethod) => pickedMethod || batchMe
  * History and order are untouched.
  */
 export function applyBatchMethod(batch, method, touchedEntryIds = new Set()) {
-  if (!PAYMENT_METHODS.includes(method)) throw new Error(`Choose a valid payment method from: ${PAYMENT_METHODS.join(', ')}`);
-  const touched = touchedEntryIds instanceof Set ? touchedEntryIds : new Set(touchedEntryIds ?? []);
-  return { ...batch, entries: batch.entries.map(e => (touched.has(e.id) ? e : { ...e, method })) };
+  const canonical = canonicalBulkMethod(method);
+  if (!canonical) throw new Error(`Choose a valid payment method from: ${PAYMENT_METHODS.join(', ')}`);
+  if (!batch || !Array.isArray(batch.entries)) return batch;
+  const touched = touchedEntryIds instanceof Set ? touchedEntryIds : new Set(Array.isArray(touchedEntryIds) ? touchedEntryIds : []);
+  return { ...batch, entries: batch.entries.map(e => (!e || touched.has(e.id) ? e : { ...e, method: canonical })) };
 }
 
 /**
@@ -169,10 +239,10 @@ export function applyBatchMethod(batch, method, touchedEntryIds = new Set()) {
  * the "Already added" popup instead of silently missing.
  */
 export function pendingForBatch(state, batch, query = '') {
-  const inBatch = new Set(batch.entries.map(e => e.customerId));
+  const inBatch = new Set((Array.isArray(batch?.entries) ? batch.entries : []).map(e => e?.customerId));
   const pending = getPendingCollectionCustomers(state, query, 'all-dues');
   const rows = pending.filter(c => !inBatch.has(c.id)).map(c => ({ ...c, inBatch: false }));
-  if (String(query).trim()) {
+  if (cleanText(query)) {
     const added = getPendingCollectionCustomers(state, query, 'all').filter(c => inBatch.has(c.id));
     return [...added.map(c => ({ ...c, inBatch: true })), ...rows];
   }
@@ -187,7 +257,7 @@ export function isAllCollected(state) {
 /** Default entry fields for a customer: the pending amount still unbatched, target month, method. */
 export function entryDefaults(state, batch, customerId) {
   const d = getCustomerPaymentDefaults(state, customerId);
-  const batched = batch.entries.filter(e => e.customerId === customerId).reduce((s, e) => s + cents(e.amount), 0);
+  const batched = (Array.isArray(batch?.entries) ? batch.entries : []).filter(e => e && sameCustomerId(e.customerId, customerId)).reduce((s, e) => s + cents(parseBulkAmount(e.amount)), 0);
   const pendingCents = Math.max(0, cents(d.totalDues) - batched);
   return {
     customerId,
@@ -207,18 +277,39 @@ export function entryDefaults(state, batch, customerId) {
  * @returns {{ nextState, receipts }}
  */
 export function commitBatch(state, batch, execute = executeQuickCollection) {
-  if (!batch.entries.length) throw new Error('Add at least one payment to the batch.');
+  const entries = Array.isArray(batch?.entries) ? batch.entries : [];
+  if (!entries.length) throw new Error('Add at least one payment to the batch.');
+  const date = validBulkDateKey(batch.date);
+  if (!date || date > getPakistanLocalDate()) throw new Error('Batch date is not valid — nothing was saved.');
+  // Validate EVERY line before recording any: a corrupt later line must
+  // not leave earlier lines half-recorded, and an unconfirmed second
+  // line for one customer (double submit / restored batch) must never
+  // double-allocate — only an operator-confirmed duplicate may repeat.
+  const seenCustomers = new Set();
+  const seenEntryIds = new Set();
+  for (const e of entries) {
+    const who = cleanText(e?.name) || cleanText(e?.customerId) || 'A payment';
+    if (!e || typeof e !== 'object' || !cleanText(e.customerId)) throw new Error(`${who}: choose a customer first — nothing was saved.`);
+    const amount = parseBulkAmount(e.amount);
+    if (!Number.isFinite(amount) || cents(amount) <= 0 || amount > BULK_MAX_AMOUNT) throw new Error(`${who}: enter an amount greater than zero — nothing was saved.`);
+    if (!canonicalBulkMethod(e.method || 'Cash')) throw new Error(`${who}: choose a valid payment method — nothing was saved.`);
+    if (e.id && seenEntryIds.has(e.id)) throw new Error(`${who}: this line is duplicated in the batch — nothing was saved.`);
+    if (e.id) seenEntryIds.add(e.id);
+    const key = String(e.customerId).trim();
+    if (seenCustomers.has(key) && !e.confirmedDuplicate) throw new Error(`${who}: already in this batch — nothing was saved.`);
+    seenCustomers.add(key);
+  }
   let next = state;
   const receipts = [];
-  for (const e of batch.entries) {
+  for (const e of entries) {
     try {
       const { nextState, receipt } = execute(next, {
         customerId: e.customerId,
         month: e.month || undefined,
-        amount: e.amount,
-        date: batch.date,
-        method: e.method,
-        paidBy: e.note,
+        amount: cents(parseBulkAmount(e.amount)) / 100,
+        date,
+        method: canonicalBulkMethod(e.method || 'Cash'),
+        paidBy: cleanText(e.note),
         // Settlement, not a fee decision: the bill keeps its price, so
         // a partial remainder stays due and an overpay stays advance
         // credit. A direct single collection reprices the bill only when the
@@ -229,7 +320,7 @@ export function commitBatch(state, batch, execute = executeQuickCollection) {
       next = nextState;
       receipts.push(receipt);
     } catch (err) {
-      throw new Error(`${e.name || e.customerId}: ${err.message} — nothing was saved.`);
+      throw new Error(`${cleanText(e.name) || e.customerId}: ${err instanceof Error ? err.message : String(err ?? 'payment failed')} — nothing was saved.`);
     }
   }
   return { nextState: next, receipts };
@@ -247,8 +338,9 @@ export function commitBatch(state, batch, execute = executeQuickCollection) {
  * @returns {{ rows: Array<Object>, mode: 'pending'|'all'|'search', total: number }}
  */
 export function searchCustomersForBatch(state, batch, query = '', { limit = 60 } = {}) {
-  const q = String(query ?? '').trim();
-  const inBatch = new Set((batch?.entries ?? []).map(e => e.customerId));
+  const q = cleanText(query);
+  const safeLimit = Number.isInteger(limit) && limit >= 0 ? limit : 60;
+  const inBatch = new Set((Array.isArray(batch?.entries) ? batch.entries : []).map(e => e?.customerId));
   const all = getPendingCollectionCustomers(state, q, 'all');
   const status = c => (c.totalDues > 0 ? 'due' : c.billsCount === 0 ? 'no-bill' : 'paid');
   let rows = all.map(c => ({ ...c, status: status(c), inBatch: inBatch.has(c.id) }));
@@ -261,8 +353,9 @@ export function searchCustomersForBatch(state, batch, query = '', { limit = 60 }
   }
   // Pending first (largest due first, as Quick Collect), then everyone else by customer #.
   const rank = r => (r.inBatch ? 3 : r.status === 'due' ? 0 : 1);
-  rows.sort((a, b) => rank(a) - rank(b) || (b.totalDues - a.totalDues) || (a.customerNumber - b.customerNumber));
-  return { rows: rows.slice(0, limit), mode, total: rows.length };
+  const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  rows.sort((a, b) => rank(a) - rank(b) || (num(b.totalDues) - num(a.totalDues)) || (num(a.customerNumber) - num(b.customerNumber)));
+  return { rows: rows.slice(0, safeLimit), mode, total: rows.length };
 }
 
 /* ------------------------------------------------------------------ UI ------------------ */
@@ -413,7 +506,8 @@ export function bulkMethodSheetHtml(methods = PAYMENT_METHODS, selected = 'Cash'
 /** "December 2026" for the calendar title. */
 export function bulkCalendarTitle(year, month) {
   const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  return `${names[Number(month) - 1] ?? ''} ${year}`;
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return '';
+  return `${names[month - 1]} ${year}`;
 }
 
 /** The date sheet's month grid: one cell per calendar day of `month`
@@ -423,9 +517,11 @@ export function bulkCalendarTitle(year, month) {
  *  just refused on save; `selected` is the date the batch already holds.
  *  Pure — the sheet only renders what this returns. */
 export function bulkCalendarHtml(year, month, { today = getPakistanLocalDate(), selected = '' } = {}) {
-  const y = Number(year);
-  const m = Number(month);
-  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return '';
+  const y = year;
+  const m = month;
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12 || y < 1970 || y > 2100) return '';
+  const todayKey = validBulkDateKey(today) || getPakistanLocalDate();
+  const selectedKey = validBulkDateKey(selected);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); // 0 = Sunday
   const key = d => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -433,9 +529,9 @@ export function bulkCalendarHtml(year, month, { today = getPakistanLocalDate(), 
   for (let i = 0; i < lead; i++) cells.push('<span class="bc-cal-blank" aria-hidden="true"></span>');
   for (let d = 1; d <= daysInMonth; d++) {
     const k = key(d);
-    const disabled = k > today;
-    const isToday = k === today;
-    const isSelected = k === selected;
+    const disabled = k > todayKey;
+    const isToday = k === todayKey;
+    const isSelected = k === selectedKey;
     cells.push(`<button type="button" class="bc-cal-day${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}" data-bulk-cal-day="${k}"${disabled ? ' disabled' : ''} aria-label="${k}"${isToday ? ' aria-current="date"' : ''}>${d}</button>`);
   }
   return cells.join('');
@@ -445,17 +541,18 @@ export function bulkCalendarHtml(year, month, { today = getPakistanLocalDate(), 
  *  The date is the batch date (YYYY-MM-DD) shown M/D/YYYY; an empty note
  *  reads "Collector". Pure, so the collapsed bar and its tests agree. */
 export function bulkSettingsSummaryText({ date = '', method = 'Cash', note = '' } = {}) {
-  const who = String(note ?? '').trim() || 'Collector';
-  return `📅 ${bulkShortDate(date)} · 💵 ${method || 'Cash'} · 👤 ${who}`;
+  const who = cleanText(note) || 'Collector';
+  return `📅 ${bulkShortDate(date)} · 💵 ${canonicalBulkMethod(method) || 'Cash'} · 👤 ${who}`;
 }
 
 /** A YYYY-MM-DD date key as M/D/YYYY (the shape the summary bar and the
  *  date button both show); an empty key reads "—", anything else passes
  *  through untouched. Pure — the single formatting rule for batch dates. */
 export function bulkShortDate(date = '') {
-  const d = String(date ?? '').trim();
-  return /^\d{4}-\d{2}-\d{2}$/.test(d)
-    ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}/${d.slice(0, 4)}`
+  const d = cleanText(date);
+  const key = validBulkDateKey(d);
+  return key
+    ? `${Number(key.slice(5, 7))}/${Number(key.slice(8, 10))}/${key.slice(0, 4)}`
     : (d || '—');
 }
 
@@ -469,19 +566,24 @@ export function bulkShortDate(date = '') {
 export function bulkMohallaPillsHtml(counts, selected = '') {
   const safe = counts && typeof counts === 'object' ? counts : {};
   const rows = Array.isArray(safe.rows) ? safe.rows : [];
-  const totalCount = Number(safe.totalCount) || 0;
-  if (totalCount === 0 && !rows.some(r => (Number(r?.count) || 0) > 0)) return '';
+  const countOf = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
+  const totalCount = countOf(safe.totalCount);
+  if (totalCount === 0 && !rows.some(r => countOf(r?.count) > 0)) return '';
   const sel = String(selected ?? '').trim();
   const pill = (key, label, count, active) =>
     `<button type="button" class="quick-collect-filter-chip bc-mohalla-pill${active ? ' is-active' : ''}" data-bulk-mohalla="${esc(key)}" aria-pressed="${active ? 'true' : 'false'}">${esc(label)} <span class="qc-count-badge">${count}</span></button>`;
   const out = [pill('', 'All', totalCount, sel === '')];
+  const seenKeys = new Set(['']);
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
-    const count = Number(row.count) || 0;
+    const count = countOf(row.count);
     if (count === 0) continue;
-    const label = canonicalMohalla(row.mohalla)?.label ?? String(row.mohalla ?? '').trim();
+    const key = cleanText(row.key);
+    if (!key || seenKeys.has(key)) continue;
+    const label = canonicalMohalla(row.mohalla)?.label ?? cleanText(row.mohalla);
     if (!label) continue;
-    out.push(pill(row.key, label, count, sel !== '' && sel === row.key));
+    seenKeys.add(key);
+    out.push(pill(key, label, count, sel !== '' && sel === key));
   }
   return `<div class="bc-mohalla-pills" role="group" aria-label="Filter by mohalla">${out.join('')}</div>`;
 }
@@ -491,7 +593,7 @@ export function bulkMohallaPillsHtml(counts, selected = '') {
  *  lives HERE only — the old Due badge is gone, so the due is never
  *  printed twice on one row. */
 export function bulkRowMetaHtml(c) {
-  const area = String(c?.area ?? '').trim() || 'Unassigned';
+  const area = cleanText(c?.area) || 'Unassigned';
   const status = c?.status === 'due' ? `Due ${pkr(c.totalDues)}` : c?.status === 'no-bill' ? 'No bill set' : 'Paid';
   return `${esc(area)} · ${esc(status)}`;
 }
@@ -503,35 +605,39 @@ export function bulkRowMetaHtml(c) {
  *  per-line method can still be picked on the review line before Save
  *  (QC-10, reviewItemHtml) — see the PR body. */
 export function pickRowHtml(c, { amountValue = '' } = {}) {
+  if (!c || typeof c !== 'object') return '';
   return `<div class="bc-row${c.inBatch ? ' is-in-batch' : ''}" role="listitem" data-bulk-row="${esc(c.id)}">
         <div class="bc-row-info">
-          <span class="bc-row-name"><span class="bc-row-num">#${esc(c.customerNumber)}</span> ${esc(c.name)}</span>
+          <span class="bc-row-name"><span class="bc-row-num">#${esc(Number.isFinite(Number(c.customerNumber)) && c.customerNumber !== null && c.customerNumber !== undefined && c.customerNumber !== '' ? c.customerNumber : '—')}</span> ${esc(cleanText(c.name))}</span>
           <span class="bc-row-meta">${bulkRowMetaHtml(c)}</span>
           ${c.inBatch ? '<span class="bc-row-badges"><span class="bc-badge bc-badge-added">In batch ✓</span></span>' : ''}
         </div>
         <div class="bc-row-entry">
-          <input class="bc-amount" type="number" inputmode="decimal" min="0" step="0.01" enterkeyhint="done"
+          <input class="bc-amount" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"
                  value="${esc(amountValue)}" placeholder="${c.status === 'due' ? '0' : 'Enter amount'}"
-                 data-bulk-amount="${esc(c.id)}" aria-label="Amount for ${esc(c.name)} (PKR)">
-          <button type="button" class="primary-button bc-row-add" data-bulk-add="${esc(c.id)}" aria-label="Add ${esc(c.name)} to batch">+ Add</button>
+                 data-bulk-amount="${esc(c.id)}" aria-label="Amount for ${esc(cleanText(c.name))} (PKR)">
+          <button type="button" class="primary-button bc-row-add" data-bulk-add="${esc(c.id)}" aria-label="Add ${esc(cleanText(c.name))} to batch">+ Add</button>
         </div>
       </div>`;
 }
 
 /** The review line's meta: #number · method · note · duplicate flag (QC-10). */
 export function reviewMetaHtml(e) {
-  return `#${esc(e.customerNumber)} · ${esc(e.method)}${e.note ? ' · ' + esc(e.note) : ''}${e.confirmedDuplicate ? ' · <b class="bc-dup-flag">duplicate confirmed</b>' : ''}`;
+  if (!e || typeof e !== 'object') return '';
+  const num = Number.isFinite(Number(e.customerNumber)) && e.customerNumber !== null && e.customerNumber !== undefined && e.customerNumber !== '' ? e.customerNumber : '—';
+  return `#${esc(num)} · ${esc(canonicalBulkMethod(e.method) || 'Cash')}${cleanText(e.note) ? ' · ' + esc(cleanText(e.note)) : ''}${e.confirmedDuplicate ? ' · <b class="bc-dup-flag">duplicate confirmed</b>' : ''}`;
 }
 
 /** One review line: name/meta + its own method select + amount + Remove (QC-10). */
 export function reviewItemHtml(e) {
+  if (!e || typeof e !== 'object') return '';
   return `
       <li class="bc-review-item" data-entry-id="${esc(e.id)}">
-        <div class="bc-review-main"><strong class="bc-review-name">${esc(e.name)}</strong>
+        <div class="bc-review-main"><strong class="bc-review-name">${esc(cleanText(e.name))}</strong>
           <span class="bc-review-meta">${reviewMetaHtml(e)}</span></div>
-        <select class="bc-review-method" data-bulk-review-method="${esc(e.id)}" aria-label="Payment method for ${esc(e.name)}">${methodOptionsHtml(e.method)}</select>
+        <select class="bc-review-method" data-bulk-review-method="${esc(e.id)}" aria-label="Payment method for ${esc(cleanText(e.name))}">${methodOptionsHtml(canonicalBulkMethod(e.method) || 'Cash')}</select>
         <strong class="bc-review-amt">${esc(pkr(e.amount))}</strong>
-        <button type="button" class="bc-remove-btn" data-bulk-remove="${esc(e.id)}" aria-label="Remove ${esc(e.name)} from batch">Remove</button>
+        <button type="button" class="bc-remove-btn" data-bulk-remove="${esc(e.id)}" aria-label="Remove ${esc(cleanText(e.name))} from batch">Remove</button>
       </li>`;
 }
 
@@ -765,14 +871,22 @@ export function setupBulkCollect({ win = window, doc = document, getController =
     searchInput.focus({ preventScroll: true });
   }
 
+  let addingCustomer = false;
   async function addCustomer(id) {
+    // A double tap (or Enter + tap) while the duplicate popup is open
+    // must not queue a second add for the same line.
+    if (addingCustomer) return;
+    addingCustomer = true;
+    try { await addCustomerOnce(id); } finally { addingCustomer = false; }
+  }
+  async function addCustomerOnce(id) {
     const st = state();
     if (!st) return;
     const box = amountBox(id);
     // No per-row method any more (compact row, item 2): the line takes
     // the batch default; the operator can still pick per line on the
     // review line before Save (QC-10).
-    const fields = { ...entryDefaults(st, batch, id), amount: Number(box?.value), method: lineMethod(null, methodSelect.value || 'Cash'), note: noteInput.value };
+    const fields = { ...entryDefaults(st, batch, id), amount: box?.value ?? '', method: lineMethod(null, methodSelect.value || 'Cash'), note: noteInput.value };
     let res;
     try {
       res = addEntry(batch, st, fields);
@@ -950,7 +1064,16 @@ export function setupBulkCollect({ win = window, doc = document, getController =
   });
   wireSheetClose(dateSheet, dateSheetBackdrop, () => { hideSheet(dateSheet, dateSheetBackdrop); dateBtn?.focus(); });
 
+  let savingBatch = false;
   saveBtn.addEventListener('click', () => {
+    // One Save tap records the batch once; a second tap while saving
+    // (or after a slow commit) must not record it again.
+    if (savingBatch) return;
+    savingBatch = true;
+    saveBtn.disabled = true;
+    try { saveBatchOnce(); } finally { savingBatch = false; renderReview(); }
+  });
+  function saveBatchOnce() {
     const controller = getController();
     const st = state();
     if (!controller?.commitState || !st) { say('Payments are not ready yet — reload the app.', 'error'); return; }
@@ -965,9 +1088,9 @@ export function setupBulkCollect({ win = window, doc = document, getController =
       renderAll();
       say(`✓ ${receipts.length} payment${receipts.length === 1 ? '' : 's'} saved · ${pkr(totals.total)}`, 'success');
     } catch (err) {
-      say(err.message, 'error');
+      say(err instanceof Error ? err.message : String(err ?? 'Save failed.'), 'error');
     }
-  });
+  }
 
   function open() {
     const today = getPakistanLocalDate();

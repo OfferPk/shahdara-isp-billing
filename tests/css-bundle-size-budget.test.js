@@ -67,6 +67,8 @@
 // combined on main d4b2e498 (nav var spellings).
 // Dues compact re-derive: measured 1,419,343 on main 2d943b6a
 // (main alone 1,416,737, ride +2,606), cap 1417000 -> 1421000.
+// Dues compact synced on main 5f9b4d02: merged measured
+// 1,419,701, cap 1421000 unmoved from dues ride.
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // measured note, and say why in the PR body.
 import test from 'node:test';

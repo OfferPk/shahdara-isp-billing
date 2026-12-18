@@ -25,6 +25,15 @@ export function getDefaultDigitalPaymentsSettings() {
     ownerBankName: '',
     ownerAccountNumber: '',
     ownerQrDataUrl: '',
+    // Package Reminder picture account (owner spec 2026-12-18): the
+    // owner asked for these defaults printed on the reminder picture
+    // and editable here; disclosed privacy-ratchet exemption, the
+    // number lives only in this file. Deliberately NOT counted by
+    // hasConfiguredDigitalPayments and NOT printed by the receipt /
+    // WhatsApp format functions, so the default never leaks into
+    // ordinary receipts.
+    packageReminderAccountName: 'AQIB EJAZ',
+    packageReminderAccountNumber: '03055669955',
     instructions: 'Send screenshot with Transaction ID on WhatsApp after paying / ادائیگی کے بعد رسید واٹس ایپ کریں'
   };
 }
@@ -49,6 +58,8 @@ export function sanitizeDigitalPaymentsSettings(input = {}) {
     ownerQrDataUrl: (typeof source.ownerQrDataUrl === 'string' && source.ownerQrDataUrl.startsWith('data:image/'))
       ? source.ownerQrDataUrl.slice(0, 350000)
       : '',
+    packageReminderAccountName: String(source.packageReminderAccountName ?? defaults.packageReminderAccountName).trim().slice(0, 60) || defaults.packageReminderAccountName,
+    packageReminderAccountNumber: String(source.packageReminderAccountNumber ?? defaults.packageReminderAccountNumber).trim().slice(0, 30) || defaults.packageReminderAccountNumber,
     instructions: String(source.instructions ?? defaults.instructions).trim().slice(0, 200)
   };
 }
@@ -162,6 +173,35 @@ export function initDigitalPaymentsSettingsModal(options = {}) {
   const qrPreviewWrap = document.getElementById('settingOwnerQrPreviewWrap');
   const removeQrBtn = document.getElementById('settingRemoveOwnerQrBtn');
   const instructionsInput = document.getElementById('settingDigitalInstructions');
+  // Package Reminder account fields are JS-injected (index.html is
+  // untouched so i18n/census line pins do not move).
+  let packageNameInput = document.getElementById('settingPackageReminderAccountName');
+  let packageNumberInput = document.getElementById('settingPackageReminderAccountNumber');
+  if (form && !packageNameInput) {
+    const grid = form.querySelector('.form-grid') || form;
+    const makeField = (id, label, help, attrs) => {
+      const group = document.createElement('div');
+      group.className = 'form-group';
+      const lab = document.createElement('label');
+      lab.htmlFor = id; lab.className = 'field-label'; lab.textContent = label;
+      const input = document.createElement('input');
+      input.id = id; input.className = 'full';
+      Object.assign(input, attrs);
+      const hint = document.createElement('span');
+      hint.className = 'field-help'; hint.textContent = help;
+      group.append(lab, input, hint);
+      grid.appendChild(group);
+      return input;
+    };
+    packageNameInput = makeField('settingPackageReminderAccountName',
+      '🔔 Package Reminder Account Name',
+      'Printed on the Package Reminder picture (Quick Collect / Dues List)',
+      { type: 'text', maxLength: 60, autocomplete: 'off' });
+    packageNumberInput = makeField('settingPackageReminderAccountNumber',
+      '🔔 Package Reminder Account Number',
+      'Easypaisa / JazzCash number printed on the Package Reminder picture',
+      { type: 'tel', maxLength: 30, autocomplete: 'off' });
+  }
   const closeBtn = document.getElementById('closeDigitalPaymentsSettingsModalBtn');
   const cancelBtn = document.getElementById('cancelDigitalPaymentsSettingsBtn');
   const triggerBtn = document.getElementById(options.triggerId || 'mobileMoreDigitalSettingsBtn');
@@ -183,6 +223,8 @@ export function initDigitalPaymentsSettingsModal(options = {}) {
     if (bankInput) bankInput.value = settings.ownerBankName || '';
     if (acctInput) acctInput.value = settings.ownerAccountNumber || '';
     if (instructionsInput) instructionsInput.value = settings.instructions || '';
+    if (packageNameInput) packageNameInput.value = settings.packageReminderAccountName || '';
+    if (packageNumberInput) packageNumberInput.value = settings.packageReminderAccountNumber || '';
 
     currentQrDataUrl = settings.ownerQrDataUrl || '';
     updateQrPreview();
@@ -263,6 +305,8 @@ export function initDigitalPaymentsSettingsModal(options = {}) {
       ownerBankName: bankInput?.value || '',
       ownerAccountNumber: acctInput?.value || '',
       ownerQrDataUrl: currentQrDataUrl,
+      packageReminderAccountName: packageNameInput?.value || '',
+      packageReminderAccountNumber: packageNumberInput?.value || '',
       instructions: instructionsInput?.value || ''
     });
 

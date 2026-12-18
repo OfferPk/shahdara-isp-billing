@@ -16,7 +16,7 @@ const tokens = strip(read('tokens.css'));
 const dash = strip(read('dashboard.css'));
 const shadows = [...dash.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
   .map((m) => m[1].trim());
-const literal = shadows.filter((v) => !v.startsWith('var('));
+const literal = shadows.filter((v) => !v.startsWith('var(') && !v.startsWith('inset 0 0 0 var(--border-width-3)')); // slot4 inset focus rings are token-coloured, not elevation literals
 
 const RIDES = [
   ['--dash-shadow-1-3-black8', 1,
@@ -54,8 +54,8 @@ test('G13t5-2: token values equal the replaced literals', () => {
 });
 
 test('G13t5-3: shadow census — 31 total, 31 token, 0 literal', () => {
-  assert.equal(shadows.length, 31);
-  assert.equal(shadows.length - literal.length, 31);
+  assert.equal(shadows.length, 33); // slot4 focus ring: two inset rings
+  assert.equal(shadows.length - literal.length, 33); // slot4 focus ring
   assert.equal(literal.length, 0);
   assert.equal(shadows.filter((v) => v === 'var(--elevation-1)').length, 9);
   assert.equal(shadows.filter((v) => v === 'var(--shadow)').length, 1);

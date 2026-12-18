@@ -30,7 +30,7 @@
 // passes by this rule EXCEPT the two disclosed exemptions below.
 //
 // DISCLOSED EXEMPTIONS (not silent — see the phase report): exactly
-// three non-pattern numbers exist on main. Two are in ONE doc comment
+// four non-pattern numbers exist on main. Two are in ONE doc comment
 // in easypaisa-parser.js illustrating the Easypaisa statement-CSV
 // format (the sibling SMS example in the same file uses the fictional
 // sender "JOHN DOE"). The third is the business's published
@@ -38,7 +38,12 @@
 // the owner asked for it printed on every bill receipt, so it must
 // appear in shipped source — it is not a subscriber number, no name,
 // address or customer record is attached to it, and it is not part of
-// any roster. All three are exempted BY VALUE + FILE below so the
+// any roster. The fourth (2026-12-18) is the owner's Package
+// Reminder account number: the owner asked for it as the editable
+// default printed on the reminder picture, so it lives only in
+// digital-payments-settings.js and every other surface reads it
+// from settings, never re-types it. All four are exempted BY VALUE
+// + FILE below so the
 // ratchet passes on main; the parent/owner may still choose to scrub
 // the doc example in a follow-up. Any OTHER non-pattern number, in
 // any shipped file, fails this test.
@@ -94,7 +99,12 @@ const KNOWN_DOC_EXAMPLES = [
   // contact, printed on every receipt at the owner's request — not
   // subscriber PII. The number lives only in receipt-terms.js; every
   // other surface imports it from there, never re-types it.
-  { file: 'receipt-terms.js', value: '+92 341 5277081' }
+  { file: 'receipt-terms.js', value: '+92 341 5277081' },
+  // Package Reminder (owner spec 2026-12-18): editable default
+  // account number printed on the reminder picture at the owner's
+  // request — not subscriber PII. Lives only in
+  // digital-payments-settings.js; never re-typed elsewhere.
+  { file: 'digital-payments-settings.js', value: '03055669955' }
 ];
 const isKnownDocExample = (file, value) =>
   KNOWN_DOC_EXAMPLES.some((entry) => entry.file === file && entry.value === value);
@@ -192,7 +202,7 @@ test('privacy ratchet: the disclosed exemptions are exactly the known values, ea
   for (const { file, value } of KNOWN_DOC_EXAMPLES) {
     assert.ok(readSource(file).includes(value), `exempted value ${value} no longer present in ${file} — remove its exemption`);
   }
-  assert.equal(KNOWN_DOC_EXAMPLES.length, 3);
+  assert.equal(KNOWN_DOC_EXAMPLES.length, 4);
 });
 
 // ---------------------------------------------------------------------------

@@ -56,7 +56,7 @@ test('G13k6-4: animation, z and line-height censuses stay literal', () => {
 
 test('G13k6-5: shadow census — only the none sites converted', () => {
   const vals = decls('box-shadow');
-  assert.equal(vals.length, 31);
+  assert.equal(vals.length, 33); // slot4 focus ring: two inset rings
   assert.equal(vals.filter((v) => v === 'var(--elevation-1)').length, 9);
   assert.equal(vals.filter((v) => v === 'var(--shadow)').length, 1);
   assert.equal(vals.filter((v) => v === 'var(--elevation-0)').length, 2);

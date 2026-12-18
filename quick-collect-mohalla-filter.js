@@ -32,7 +32,13 @@
 // equal. Lowercased throughout: this is the comparison key, not
 // display text.
 function cleanKey(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase();
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value).normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en');
+}
+function mohallaDuesFigure(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return 0;
+  const n = typeof value === 'string' ? Number(value.replace(/,/g, '').trim()) : Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 const MOHALLA_KEY_ALIASES = Object.freeze({ bani: 'banii', kishti: 'kishtii', chamyaa: 'chamyaaa' });
@@ -73,9 +79,9 @@ export function resolveQuickCollectMohallaFilter(value, mohallaList) {
 // mohalla falls back to area — a blank field is no mohalla at all.
 function entryMohalla(entry) {
   if (!entry || typeof entry !== 'object') return '';
-  const mohalla = String(entry.mohalla ?? '').trim();
+  const mohalla = typeof entry.mohalla === 'string' ? entry.mohalla.trim() : '';
   if (mohalla) return mohalla;
-  return String(entry.area ?? '').trim();
+  return typeof entry.area === 'string' ? entry.area.trim() : '';
 }
 
 /**
@@ -119,11 +125,13 @@ function entryName(entry) {
 export function filterQuickCollectByMohalla(entries, mohalla) {
   const key = quickCollectMohallaFilterKey(mohalla);
   const matches = [];
+  const seenIds = new Set();
   for (const entry of (Array.isArray(entries) ? entries : [])) {
     if (!entry || typeof entry !== 'object' || entry.archived) continue;
     const id = String(entry.id ?? '').trim();
     const name = String(entry.name ?? '').trim();
-    if (!id || !name) continue;
+    if (!id || !name || seenIds.has(id)) continue;
+    seenIds.add(id);
     if (key && !quickCollectMohallaFilterMatches(entry, mohalla)) continue;
     matches.push({ ...entry });
   }
@@ -152,8 +160,8 @@ export function quickCollectMohallaFilterSummaryText(matches, mohalla, pendingPk
   // size). The PKR is the pool total when no mohalla is active, the
   // row's own total when one is. Omitted when absent or zero, so the
   // old callers' strings are unchanged.
-  const pkr = Number(pendingPkr);
-  const money = Number.isFinite(pkr) && pkr > 0 ? ` · <strong>PKR ${pkr.toLocaleString('en-PK')}</strong>` : '';
+  const pkr = mohallaDuesFigure(pendingPkr);
+  const money = pkr > 0 ? ` · <strong>PKR ${Math.round(pkr).toLocaleString('en-PK')}</strong>` : '';
   if (count === 0) return `No customers${where}${money}`;
   if (count === 1) return `1 customer${where}${money}`;
   return `${count} customers${where}${money}`;
@@ -218,14 +226,15 @@ export function quickCollectMohallaPendingCounts(entries, mohallaList, selected 
   const extrasByKey = new Map();
   let totalCount = 0;
   let totalPendingPkr = 0;
+  const countedIds = new Set();
   for (const entry of (Array.isArray(entries) ? entries : [])) {
     if (!entry || typeof entry !== 'object' || entry.archived) continue;
     const id = String(entry.id ?? '').trim();
     const name = String(entry.name ?? '').trim();
-    if (!id || !name) continue;
+    if (!id || !name || countedIds.has(id)) continue;
+    countedIds.add(id);
     totalCount += 1;
-    const dues = Number(entry.totalDues);
-    const pkr = Number.isFinite(dues) && dues > 0 ? dues : 0;
+    const pkr = mohallaDuesFigure(entry.totalDues);
     totalPendingPkr += pkr;
     const key = quickCollectMohallaFilterKey(entryMohalla(entry));
     if (!key || key === 'unassigned') {
@@ -316,13 +325,20 @@ export function quickCollectMohallaFilterCountOptionsHtml(counts, selected) {
   const totalCount = Number(safe.totalCount) || 0;
   const totalPendingPkr = Number(safe.totalPendingPkr) || 0;
   const selectedKey = quickCollectMohallaFilterKey(selected);
-  const options = [`<option value="">All (${totalCount})</option>`];
+  const safeTotal = Number.isFinite(totalCount) && totalCount > 0 ? Math.floor(totalCount) : 0;
+  const options = [`<option value="">All (${safeTotal})</option>`];
+  const seenOptionKeys = new Set();
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
     const value = String(row.mohalla ?? '').trim();
     if (!value) continue;
-    const isSelected = selectedKey !== '' && quickCollectMohallaFilterKey(value) === selectedKey;
-    options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(value)} (${Number(row.count) || 0})</option>`);
+    const rowKey = quickCollectMohallaFilterKey(value);
+    if (seenOptionKeys.has(rowKey)) continue;
+    seenOptionKeys.add(rowKey);
+    const rowCount = Number(row.count);
+    const safeCount = Number.isFinite(rowCount) && rowCount > 0 ? Math.floor(rowCount) : 0;
+    const isSelected = selectedKey !== '' && rowKey === selectedKey;
+    options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(value)} (${safeCount})</option>`);
   }
   return options.join('');
 }
@@ -338,10 +354,14 @@ export function quickCollectMohallaFilterOptionsHtml(mohallaList, selected) {
   const list = Array.isArray(mohallaList) ? mohallaList : [];
   const selectedKey = quickCollectMohallaFilterKey(selected);
   const options = ['<option value="">All mohallas</option>'];
+  const seenKeys = new Set();
   for (const entry of list) {
-    const value = String(entry ?? '').trim();
+    const value = typeof entry === 'string' ? entry.trim() : '';
     if (!value) continue;
-    const isSelected = selectedKey !== '' && quickCollectMohallaFilterKey(value) === selectedKey;
+    const entryKey = quickCollectMohallaFilterKey(value);
+    if (seenKeys.has(entryKey)) continue;
+    seenKeys.add(entryKey);
+    const isSelected = selectedKey !== '' && entryKey === selectedKey;
     options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(value)}</option>`);
   }
   return options.join('');

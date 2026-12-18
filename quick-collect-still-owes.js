@@ -38,7 +38,9 @@ export const STILL_OWES_FULLY_PAID_TEXT = 'Bill dues fully paid';
 export const STILL_OWES_STILL_OWED_TEXT = 'Bill dues still owed';
 
 function cleanStillOwesText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
 
 /** Strict YYYY-MM month (01–12). */
@@ -62,7 +64,8 @@ export function stillOwesFigureCents(value) {
 
 /** Format an amount the way the app shows money (min-0 decimals). */
 export function formatStillOwesAmount(amount) {
-  return Number(amount).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const n = typeof amount === 'number' && Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  return n.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
 /**
@@ -97,7 +100,12 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
   const ordered = bills
     .filter((bill) => bill && typeof bill === 'object' && stillOwesIsStrictMonth(bill.month))
     .sort((a, b) => a.month.localeCompare(b.month));
+  const seenMonths = new Set();
   for (const bill of ordered) {
+    // A duplicated bill row for one month is one month's balance,
+    // never twice the dues.
+    if (seenMonths.has(bill.month)) continue;
+    seenMonths.add(bill.month);
     let summary = null;
     try {
       summary = forMonth(customerId, bill.month);
@@ -137,7 +145,7 @@ export function stillOwesLine(customer, allocations, manualBaqayaCents) {
 export function stillOwesLineText(line) {
   if (!line || typeof line !== 'object') return '';
   if (typeof line.stillOwed !== 'number' || !Number.isFinite(line.stillOwed)) return '';
-  if (line.fullyPaid) return STILL_OWES_FULLY_PAID_TEXT;
+  if (line.stillOwed <= 0) return STILL_OWES_FULLY_PAID_TEXT;
   return `${STILL_OWES_STILL_OWED_TEXT} PKR ${formatStillOwesAmount(line.stillOwed)}`;
 }
 
@@ -147,7 +155,7 @@ export function stillOwesLineText(line) {
 export function stillOwesLineHtml(line) {
   if (!line || typeof line !== 'object') return '';
   if (typeof line.stillOwed !== 'number' || !Number.isFinite(line.stillOwed)) return '';
-  if (line.fullyPaid) {
+  if (line.stillOwed <= 0) {
     // Polish 17 (Req 2 S1): the merged status row shows the settled line
     // as a "✓ Bill dues fully paid" pill next to the saved badge. The plain-text
     // line (stillOwesLineText) stays "Bill dues fully paid" for screen readers.

@@ -342,3 +342,12 @@ test('styles: the keypad rules exist and reuse existing colours only — no new 
   assert.match(stylesSrc, /\.kpd-keypad \{[^}]*grid-template-columns: repeat\(3, 1fr\)/);
   assert.match(stylesSrc, /\.kpd-key \{[^}]*min-height: 56px/);
 });
+
+test('edges: exponent never invents a figure, Urdu digits read, length capped', () => {
+  assert.equal(amountKeypadDigitsOf('-500'), '500');
+  assert.equal(amountKeypadDigitsOf('1e3'), '1');
+  assert.equal(amountKeypadDigitsOf('۱۵۰۰'), '1500');
+  assert.equal(amountKeypadDigitsOf('١٥٠٠'), '1500');
+  assert.equal(amountKeypadAppendDigit('123456789', '0'), '123456789');
+  assert.equal(amountKeypadDigitsOf('1234567890'), '123456789');
+});

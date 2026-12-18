@@ -17,7 +17,31 @@ function cleanHouseholdLinkText(value) {
 }
 
 function cleanHouseholdLinkKey(value) {
-  return cleanHouseholdLinkText(value).toLowerCase();
+  return cleanHouseholdLinkId(value).toLowerCase();
+}
+
+// Ids only: zero-width joiners/marks pasted from a phone must not
+// forge a second identity for the same customer or link.
+function cleanHouseholdLinkId(value) {
+  return cleanHouseholdLinkText(value).replace(/[\u200b\u200c\u200d\ufeff]/g, '');
+}
+
+function foldHouseholdLinkDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, ch =>
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+}
+
+function isHouseholdLinkArchived(customer) {
+  const v = customer && customer.archived;
+  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+}
+
+function firstHouseholdLinkText(...values) {
+  for (const v of values) {
+    const t = cleanHouseholdLinkText(v);
+    if (t) return t;
+  }
+  return '';
 }
 
 function isHouseholdLinkLeapYear(year) {
@@ -27,7 +51,7 @@ function isHouseholdLinkLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictHouseholdLinkDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldHouseholdLinkDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -50,12 +74,13 @@ function householdLinkPairKey(customerA, customerB) {
 
 export function normalizeHouseholdLink(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanHouseholdLinkText(raw.id);
-  const customerA = cleanHouseholdLinkText(raw.customerA);
-  const customerB = cleanHouseholdLinkText(raw.customerB);
-  const relationship = cleanHouseholdLinkText(raw.relationship)
-    .slice(0, HOUSEHOLD_LINK_RELATIONSHIP_MAX_LENGTH);
-  const dateNoted = cleanHouseholdLinkText(raw.dateNoted);
+  const id = cleanHouseholdLinkId(raw.id);
+  const customerA = cleanHouseholdLinkId(raw.customerA);
+  const customerB = cleanHouseholdLinkId(raw.customerB);
+  // Code-point slice: a plain slice can split an emoji surrogate pair.
+  const relationship = [...cleanHouseholdLinkText(raw.relationship)]
+    .slice(0, HOUSEHOLD_LINK_RELATIONSHIP_MAX_LENGTH).join('');
+  const dateNoted = foldHouseholdLinkDigits(cleanHouseholdLinkText(raw.dateNoted));
   if (!id || !customerA || !customerB) return null;
   if (cleanHouseholdLinkKey(customerA) === cleanHouseholdLinkKey(customerB)) return null;
   if (!relationship) return null;
@@ -86,6 +111,7 @@ export function recordHouseholdLink(list, link) {
   const fresh = normalizeHouseholdLink(link);
   if (!fresh) return normalized;
   const pairKey = householdLinkPairKey(fresh.customerA, fresh.customerB);
+  if (normalized.some(existing => cleanHouseholdLinkKey(existing.id) === cleanHouseholdLinkKey(fresh.id))) return normalized;
   if (normalized.some(existing => householdLinkPairKey(existing.customerA, existing.customerB) === pairKey)) return normalized;
   return [...normalized, fresh];
 }
@@ -108,22 +134,25 @@ export function householdLinkOtherId(link, customerId) {
   if (!link || typeof link !== 'object') return '';
   const key = cleanHouseholdLinkKey(customerId);
   if (!key) return '';
-  if (cleanHouseholdLinkKey(link.customerA) === key) return cleanHouseholdLinkText(link.customerB);
-  if (cleanHouseholdLinkKey(link.customerB) === key) return cleanHouseholdLinkText(link.customerA);
+  if (cleanHouseholdLinkKey(link.customerA) === key) return cleanHouseholdLinkId(link.customerB);
+  if (cleanHouseholdLinkKey(link.customerB) === key) return cleanHouseholdLinkId(link.customerA);
   return '';
 }
 
 export function householdLinkCandidates(customers, customerId) {
   if (!Array.isArray(customers)) return [];
   const selfKey = cleanHouseholdLinkKey(customerId);
+  const seen = new Set();
   const out = [];
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    const id = cleanHouseholdLinkText(customer.id);
-    if (!id || cleanHouseholdLinkKey(id) === selfKey) continue;
-    if (customer.archived) continue;
-    const name = cleanHouseholdLinkText(customer.name || customer.customerName);
-    const mohalla = cleanHouseholdLinkText(customer.mohalla || customer.area) || 'Unassigned';
+    const id = cleanHouseholdLinkId(customer.id);
+    const key = cleanHouseholdLinkKey(id);
+    if (!id || key === selfKey || seen.has(key)) continue;
+    if (isHouseholdLinkArchived(customer)) continue;
+    seen.add(key);
+    const name = firstHouseholdLinkText(customer.name, customer.customerName);
+    const mohalla = firstHouseholdLinkText(customer.mohalla, customer.area) || 'Unassigned';
     out.push({ id, name, mohalla });
   }
   out.sort((a, b) => {
@@ -139,8 +168,11 @@ export function householdLinkRows(links, customerId, customers) {
   const byId = new Map();
   if (Array.isArray(customers)) {
     for (const customer of customers) {
-      if (customer && typeof customer === 'object' && customer.id && !customer.archived) {
-        byId.set(cleanHouseholdLinkKey(customer.id), customer);
+      if (customer && typeof customer === 'object' && !isHouseholdLinkArchived(customer)) {
+        const key = cleanHouseholdLinkKey(customer.id);
+        // First record wins, matching candidates; a later duplicate
+        // must not silently rename the linked household member.
+        if (key && !byId.has(key)) byId.set(key, customer);
       }
     }
   }
@@ -150,8 +182,8 @@ export function householdLinkRows(links, customerId, customers) {
     return {
       id: link.id,
       otherId,
-      otherName: other ? cleanHouseholdLinkText(other.name || other.customerName) : '',
-      otherMohalla: other ? (cleanHouseholdLinkText(other.mohalla || other.area) || 'Unassigned') : '',
+      otherName: other ? firstHouseholdLinkText(other.name, other.customerName) : '',
+      otherMohalla: other ? (firstHouseholdLinkText(other.mohalla, other.area) || 'Unassigned') : '',
       otherFound: Boolean(other),
       relationship: link.relationship,
       dateNoted: link.dateNoted,
@@ -176,8 +208,15 @@ export function householdLinkSummaryText(rows) {
 
 export function householdLinkOptionsHtml(candidates) {
   const list = Array.isArray(candidates) ? candidates : [];
-  const options = list.map(candidate =>
-    `<option value="${escapeHouseholdLinkHtml(candidate.id)}">${escapeHouseholdLinkHtml(candidate.name || 'Unnamed customer')} — ${escapeHouseholdLinkHtml(candidate.mohalla)}</option>`).join('');
+  const seen = new Set();
+  const options = list.filter(candidate => {
+    if (!candidate || typeof candidate !== 'object') return false;
+    const key = cleanHouseholdLinkKey(candidate.id);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map(candidate =>
+    `<option value="${escapeHouseholdLinkHtml(cleanHouseholdLinkId(candidate.id))}">${escapeHouseholdLinkHtml(firstHouseholdLinkText(candidate.name, candidate.customerName) || 'Unnamed customer')} — ${escapeHouseholdLinkHtml(firstHouseholdLinkText(candidate.mohalla, candidate.area) || 'Unassigned')}</option>`).join('');
   return `<option value="" disabled selected>Choose another customer</option>${options}`;
 }
 

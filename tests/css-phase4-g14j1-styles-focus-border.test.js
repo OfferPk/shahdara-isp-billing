@@ -24,7 +24,7 @@ test('G14j1-1: census — focus border closes, distinct falls by one', () => {
 
 test('G14j1-2: every focus border site rides its name', () => {
   assert.equal(styles.split('var(--color-focus-border)').length - 1, 15);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7139 /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7144 /* Customers E health/tap token reads */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

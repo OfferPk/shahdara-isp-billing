@@ -446,4 +446,10 @@ body {
    brand-600 token (under 2:1 on the dark card); the dk-accent twin
    reads clearly in dark. Light rule untouched. */
 [data-theme="dark"] .backdated-payment-link { color: var(--dk-accent); }
+/* Customers E health: long health label held flex-none, so at 360px
+   tenure ellipsised and Delete left the card edge. Health shrinks
+   and wraps inside its pill; tenure never clips. */
+.customer-card-pill-row--spread .customer-card-health-pill{flex-shrink:1;min-width:0;white-space:normal;overflow:visible}
+.customer-card-pill-row--spread .customer-card-tenure-pill{flex:none}
+
 }

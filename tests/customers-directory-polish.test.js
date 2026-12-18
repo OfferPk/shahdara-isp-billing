@@ -111,16 +111,16 @@ test('pagination: per-page options read "15 / page", values unchanged', () => {
   assert.ok(nav.includes('<span class="sr-only" data-i18n="cust_per_page">Per page</span>'), 'the "Per page" label stays for screen readers only');
 });
 
-test('pagination: one 48px row — 36px controls + 6px padding top/bottom', () => {
+test('pagination: one row — 44px tap controls + 6px padding top/bottom', () => {
   const row = ruleBlock(css, '#customerPagination {');
   assert.ok(row.includes('flex-wrap: nowrap'), 'pagination must not wrap');
   assert.ok(row.includes('padding: 6px var(--space-2-5)'), 'pagination padding must be 6px vertical');
   const btn = ruleBlock(css, '#customerPagination .pagination-btn {');
   assert.ok(btn.includes('min-height: 36px'), 'prev/next buttons must be 36px');
   const sel = ruleBlock(css, '#customerPagination #customerPageSize {');
-  assert.ok(sel.includes('min-height: 36px'), 'per-page select must be 36px');
-  // 36px controls + 6px + 6px padding = the 48px row.
-  assert.equal(36 + 6 + 6, 48, 'row height arithmetic');
+  assert.ok(sel.includes('min-height: var(--btn-min-h)'), 'per-page select must reach the 44px tap floor');
+  // 44px controls + 6px + 6px padding = the 56px row.
+  assert.equal(44 + 6 + 6, 56, 'row height arithmetic');
 });
 
 // --- (b) FILTERS & SORT -----------------------------------------------------

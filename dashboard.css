@@ -7482,5 +7482,24 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
     outline: var(--border-width-2) solid Highlight;
     outline-offset: var(--space-0-25);
   }
+}/* Slot4 chart-header reflow tail: the LTV and Projection actions
+   rows are the only two .chart-header-actions-row instances, and
+   their scoped rule sets display:flex with no wrap, while both
+   children refuse to shrink (the range group is flex-shrink:0
+   and the action link is white-space:nowrap). Measured in
+   Chrome on the real dashboard markup, both themes (geometry
+   is theme-invariant): at 320px the LTV row needs 292px in a
+   246px card content box, so Cohort Drilldown ends 35px past
+   the card edge and 9px past the viewport; Scenario Modeler
+   ends 11px past its card edge. At 360px the LTV row still
+   needs 292px in 286px, crossing the content edge by 6px
+   (the old width check assumed 314px of content). Urdu labels
+   are shorter and fit, and 768px fits, so the row now wraps:
+   the link drops below the range group only when the pair
+   cannot fit, keeping every tap target and label intact.
+   Scoped to the same two cards, no global row rule, no flag. */
+.chart-card-ltv .chart-header-actions-row,
+.chart-card-projection .chart-header-actions-row {
+  flex-wrap: wrap;
 }
 }

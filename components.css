@@ -4844,6 +4844,12 @@ button:not([hidden]).help-info-btn {
      past the 36px mic + 6px gap, which still lands its inner edge
      54px from the input's end edge — 56px covers both states. */
   #quickCollectModal .qc-search-input { padding-inline-end: 56px; }
+  /* Search placeholder clipped at 360px (babar priority 2026-12-18):
+     with the voice mic shown the text box is ~178px wide, so the
+     27-char placeholder at the input's 16px clipped its tail. The
+     placeholder alone drops to 14px (same cure as the dashboard
+     search); the input font stays 16px, so no iOS focus zoom. */
+  #quickCollectModal .qc-search-input::placeholder { font-size: 14px; }
   /* Quick Collect polish (2026-11-17, D11): the Step 2 header is one
      line now — the bar never wraps, the identity truncates with an
      ellipsis (full name in the title attr), and the due box never
@@ -5524,6 +5530,21 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .ds-status--baqaya, .ds-status--overdue,
   .ds-chip--pending, .ds-chip--overdue { border-style: dashed; }
   .ds-chip[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; }
+  /* Selected-state tail: the ten colour-only selected rules in
+     this sheet (segmented tab, field-mode toggle/zone/customer/
+     waada, QC remwaada/shop chips, expense-source chip, ticket
+     preset, shift weekday pill) lose their green fill when the
+     OS forces its palette, so the chosen one read exactly like
+     the rest. Same Highlight ring the pressed chip/roster pill
+     already carry; normal light/dark themes untouched. */
+  .ds-segmented__button[aria-selected="true"],
+  .field-mode-toggle-btn.is-active, .field-mode-zone-chip.is-active,
+  .field-mode-customer-btn.is-selected, .field-mode-waada-chip.is-active,
+  .qc-remwaada-chip.is-active, .qc-shop-chip.is-active,
+  .expense-source-chip.is-active, .ticket-preset-btn.ticket-preset-active,
+  .shift-weekday-pill.is-on {
+    outline: 2px solid Highlight; outline-offset: 1px;
+  }
 }
 @media (prefers-contrast: more) {
   .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge,

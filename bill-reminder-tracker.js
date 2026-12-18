@@ -70,9 +70,9 @@ export function billReminderStatusPillHtml(customer, month = billReminderMonthKe
 }
 
 /** 1-tap entry button markup (wired by setupBillReminderModal delegation). */
-export function billReminderButtonMarkup(customer, className = 'secondary-button bill-reminder-btn', stage = null) {
+export function billReminderButtonMarkup(customer, className = 'secondary-button bill-reminder-btn', stage = null, label = '📩 Bill Reminder') {
   if (!customer || customer.archived || customer.isFreeConnection === true) return '';
   const stageAttr = [1, 2, 3].includes(stage) ? ` data-bill-reminder-stage="${stage}"` : '';
-  return `<button type="button" class="${escapeReminderHtml(className)}" data-bill-reminder="${escapeReminderHtml(customer.id)}"${stageAttr} title="HD WhatsApp bill reminder image">📩 Bill Reminder</button>`;
+  return `<button type="button" class="${escapeReminderHtml(className)}" data-bill-reminder="${escapeReminderHtml(customer.id)}"${stageAttr} title="HD WhatsApp bill reminder image">${escapeReminderHtml(label)}</button>`;
 }
 

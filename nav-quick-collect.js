@@ -3022,8 +3022,8 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
       ? `<span class="qc-speed-area">${escapeHtml(qcCardAreaDisplay(c.area))}</span> • <span class="qc-speed-package">${speedEmoji ? `${speedEmoji} ` : ''}${escapeHtml(packageName)}</span>` // speed pill: 🚲 3 · 🏍 5 · 🚁 10 · 🚀 15 · 🛸 29
       : escapeHtml(qcCardAreaDisplay(c.area));
     const dueLabel = hasDues
-      ? `<strong class="qc-due-val">PKR ${c.totalDues.toLocaleString('en-PK')}</strong><span class="qc-due-tag">${dueBadgeEmoji(c.totalDues, c.totalBilled)} DUE</span>`
-      : `<strong class="qc-due-val qc-val-settled">PKR 0</strong><span class="qc-settled-tag">SETTLED</span>`;
+      ? `<strong class="qc-due-val">PKR ${c.totalDues.toLocaleString('en-PK')}</strong><span class="qc-due-tag">${dueBadgeEmoji(c.totalDues, c.totalBilled)} ${escapeHtml(t('qc3_due_tag'))}</span>`
+      : `<strong class="qc-due-val qc-val-settled">PKR 0</strong><span class="qc-settled-tag">${escapeHtml(t('qc3_settled_tag'))}</span>`;
     // QC-3: the proposed customer card — the dues figure once, as
     // the bold "PKR X DUE" badge, and Call / Location / Collect
     // below. The fields come from the pool entry (qc3CardActions);
@@ -3064,7 +3064,7 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
         ${mapsUrl
           ? `<a class="qc3-action-btn qc3-action-btn--icon qc3-action-btn--location" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" data-qc3-action="location" data-customer-id="${escapeHtml(c.id)}">${dsIcon('MapPin', 18)} ${escapeHtml(t('qc3_location_short'))}</a>`
           : `<button type="button" class="qc3-action-btn qc3-action-btn--icon qc3-action-btn--location" data-qc3-action="location" data-customer-id="${escapeHtml(c.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_location'))}">${dsIcon('MapPin', 18)} ${escapeHtml(t('qc3_location_short'))}</button>`}
-        ${hasDues ? billReminderButtonMarkup(c, 'qc3-action-btn qc3-action-btn--icon') : ''}
+        ${hasDues ? billReminderButtonMarkup(c, 'qc3-action-btn qc3-action-btn--icon', null, `📩 ${t('qc3_bill_reminder')}`) : ''}
         <button type="button" class="qc3-action-btn ${collectClass}" data-qc3-action="collect" data-customer-id="${escapeHtml(c.id)}">${dsIcon('CreditCard', 18)} ${escapeHtml(collectLabel)}</button>
       </div>`;
 

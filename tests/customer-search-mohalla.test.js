@@ -33,7 +33,7 @@ const readRepoFile = (name) => readFileSync(path.join(here, '..', name), 'utf8')
 function searchState() {
   let state = createInitialState(['Ali Raza', 'Bilal Ahmed', 'Chaudhry Aslam', 'Danish Iqbal']);
   // Ali: BARRIAN, mobile stored with dashes/spaces.
-  state = updateCustomerProfile(state, 'seed-001', { mohalla: 'BARRIAN', phone: '0341-527 7121 /* Dues compact synced: QC 7086 +35 */' }, today);
+  state = updateCustomerProfile(state, 'seed-001', { mohalla: 'BARRIAN', phone: '0341-527 7081' }, today);
   // Bilal: BANII spelled "Bani".
   state = updateCustomerProfile(state, 'seed-002', { mohalla: 'Bani', phone: '0300 9998877' }, today);
   // Chaudhry: BANII in canonical spelling.
@@ -61,13 +61,13 @@ test('mobile filter: partial digits match the right customer only, formatting is
   assert.deepEqual(byPartial.map((c) => c.id), ['seed-001']);
   const byTail = filterCustomersBySearchField(state.customers, 'mobile', '9998877');
   assert.deepEqual(byTail.map((c) => c.id), ['seed-002']);
-  // Stored "0341-527 7121 /* Dues compact synced: QC 7086 +35 */" matches an unformatted full-number query.
+  // Stored "0341-527 7081" matches an unformatted full-number query.
   const byFull = filterCustomersBySearchField(state.customers, 'mobile', '03415277081');
   assert.deepEqual(byFull.map((c) => c.id), ['seed-001']);
   // A digit string in nobody's phone matches nobody, and letters never match a phone.
   assert.deepEqual(filterCustomersBySearchField(state.customers, 'mobile', '777000'), []);
   assert.deepEqual(filterCustomersBySearchField(state.customers, 'mobile', 'Ali'), []);
-  assert.equal(normalizePhoneDigits('+92 (341) 527-7121 /* Dues compact synced: QC 7086 +35 */'), '923415277081');
+  assert.equal(normalizePhoneDigits('+92 (341) 527-7081'), '923415277081');
 });
 
 test('user ID filter: numeric part and full record ID each find exactly that customer', () => {

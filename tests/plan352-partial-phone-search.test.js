@@ -40,9 +40,9 @@ function customer(overrides = {}) {
 // --- partialPhoneDigits ---
 
 test('digits: separators, spaces, parentheses and "+" are stripped', () => {
-  assert.equal(partialPhoneDigits('0341-527 7121 /* Dues compact synced: QC 7086 +35 */'), '03415277081');
-  assert.equal(partialPhoneDigits('+92 (341) 527-7121 /* Dues compact synced: QC 7086 +35 */'), '923415277081');
-  assert.equal(partialPhoneDigits('0341.527.7121 /* Dues compact synced: QC 7086 +35 */'), '03415277081');
+  assert.equal(partialPhoneDigits('0341-527 7081'), '03415277081');
+  assert.equal(partialPhoneDigits('+92 (341) 527-7081'), '923415277081');
+  assert.equal(partialPhoneDigits('0341.527.7081'), '03415277081');
 });
 
 test('digits: Arabic-Indic digits fold to ASCII', () => {
@@ -84,7 +84,7 @@ test('national: non-mobile shapes give an empty string', () => {
 
 test('query digits: three or more digits are a phone search', () => {
   assert.equal(partialPhoneQueryDigits('527'), '527');
-  assert.equal(partialPhoneQueryDigits('527 7121 /* Dues compact synced: QC 7086 +35 */'), '5277081');
+  assert.equal(partialPhoneQueryDigits('527 7081'), '5277081');
   assert.equal(partialPhoneQueryDigits('0341-5277081'), '03415277081');
 });
 
@@ -99,7 +99,7 @@ test('query digits: fewer than three digits, or no digits, is not a phone search
 // --- partialPhoneMatches ---
 
 test('matches: the last digits find the customer', () => {
-  assert.equal(partialPhoneMatches(customer(), '7121 /* Dues compact synced: QC 7086 +35 */'), true);
+  assert.equal(partialPhoneMatches(customer(), '7081'), true);
   assert.equal(partialPhoneMatches(customer(), '277081'), true);
 });
 
@@ -114,13 +114,13 @@ test('matches: the full number finds the customer', () => {
 });
 
 test('matches: separators in the stored number never hide a match', () => {
-  const stored = customer({ phone: '0341-527 7121 /* Dues compact synced: QC 7086 +35 */' });
+  const stored = customer({ phone: '0341-527 7081' });
   assert.equal(partialPhoneMatches(stored, '5277081'), true);
   assert.equal(partialPhoneMatches(stored, '03415277081'), true);
 });
 
 test('matches: separators in the typed query never hide a match', () => {
-  assert.equal(partialPhoneMatches(customer(), '527-7121 /* Dues compact synced: QC 7086 +35 */'), true);
+  assert.equal(partialPhoneMatches(customer(), '527-7081'), true);
   assert.equal(partialPhoneMatches(customer(), '0341 5277081'), true);
 });
 

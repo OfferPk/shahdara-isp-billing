@@ -165,11 +165,11 @@ test('Plan 594: uptime section renders an h4 and no h3 anywhere in its heading',
   const lineNo = indexLines.findIndex((l) => l.includes('id="uptimeHeading"')) + 1;
   // Performance & Collection Analytics — the Analytics section gains a
   // tabs bar + 2 HTML summary rows above this section, so the pinned
-  // lines move +14 (7072→7121 /* Dues compact synced: QC 7086 +35 */, 7071→7085, 7076→7090); the lines
+  // lines move +14 (7072→7086, 7071→7085, 7076→7090); the lines
   // themselves are unchanged.
   // Business counter — the Hisaab section gains a counter line + two
   // averages lines above this section, so the pinned lines move +3
-  // (7121 /* Dues compact synced: QC 7086 +35 */→7089, 7085→7088, 7090→7093); the lines themselves are unchanged.
+  // (7086→7089, 7085→7088, 7090→7093); the lines themselves are unchanged.
   // Telemetry Lab — the 46 telecom articles leave the Home charts grid
   // above this section, so the pinned lines move -459 (7089→6630,
   // 7088→6629, 7093→6634); the lines themselves are unchanged.
@@ -347,8 +347,8 @@ test('Plan 594: upt_heading exists in both tables and parity does not move', () 
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5501, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5501, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5504, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5504, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
   // old-count digits (now the previous total, four-seven-six-six).
   // The digits are built, never spelled, so this guard cannot trip the
   // sweep it guards.

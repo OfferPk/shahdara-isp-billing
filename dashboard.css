@@ -7445,4 +7445,61 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .heatmap-filter-btn {
   min-width: var(--btn-min-h);
 }
+/* Slot4 selected-state tail: census of every selected class the
+   dashboard scripts toggle (is-active in dashboard.js and
+   dashboard-charts.js, active in dashboard-worklists.js) found
+   two families whose state a sighted user cannot see. The
+   projection preset buttons toggle is-active and aria-pressed
+   (dashboard.js applyPreset), but no rule anywhere styled
+   .sim-preset-btn.is-active, so the chosen scenario rendered
+   byte-identical to the unchosen ones in both themes (Chrome
+   computed-style census, 360/768, Urdu included). The worklist
+   tab carries its active state in surface background and
+   shadow only, which forced-colors strips, leaving the active
+   tab identical to the rest (the G31f Highlight outline covers
+   the charts tab, hisaab toggle, chart range and heatmap
+   families, but not this one). The preset active state now
+   rides the same pair its own hover already ships (green fill,
+   surface text, 7.99:1 light; emerald fill, neutral-900 text,
+   5.67:1 dark) plus the bold step, and both families join the
+   forced-colors Highlight outline. The margin presets share
+   the class but toggle nothing (momentary actions), so they
+   are untouched. Token and system colours only, no flag. */
+.sim-preset-btn.is-active {
+  background: var(--green);
+  color: var(--surface);
+  border-color: var(--green);
+  font-weight: 700;
+}
+[data-theme="dark"] .sim-preset-btn.is-active {
+  background: var(--color-emerald);
+  color: var(--color-neutral-900);
+  border-color: var(--color-emerald);
+}
+@media (forced-colors: active) {
+  .sim-preset-btn.is-active,
+  .worklist-tab-btn.active {
+    outline: var(--border-width-2) solid Highlight;
+    outline-offset: var(--space-0-25);
+  }
+}/* Slot4 chart-header reflow tail: the LTV and Projection actions
+   rows are the only two .chart-header-actions-row instances, and
+   their scoped rule sets display:flex with no wrap, while both
+   children refuse to shrink (the range group is flex-shrink:0
+   and the action link is white-space:nowrap). Measured in
+   Chrome on the real dashboard markup, both themes (geometry
+   is theme-invariant): at 320px the LTV row needs 292px in a
+   246px card content box, so Cohort Drilldown ends 35px past
+   the card edge and 9px past the viewport; Scenario Modeler
+   ends 11px past its card edge. At 360px the LTV row still
+   needs 292px in 286px, crossing the content edge by 6px
+   (the old width check assumed 314px of content). Urdu labels
+   are shorter and fit, and 768px fits, so the row now wraps:
+   the link drops below the range group only when the pair
+   cannot fit, keeping every tap target and label intact.
+   Scoped to the same two cards, no global row rule, no flag. */
+.chart-card-ltv .chart-header-actions-row,
+.chart-card-projection .chart-header-actions-row {
+  flex-wrap: wrap;
+}
 }

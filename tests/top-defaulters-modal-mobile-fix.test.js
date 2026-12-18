@@ -101,7 +101,7 @@ test('mobile fix 3: compact header; Urdu subtitle and balance strip in scroll bo
   const amount = rule('.td-balance-amount');
   assert.match(amount, /white-space:\s*nowrap/);
   assert.match(amount, /flex-shrink:\s*0/);
-  assert.ok(js.includes("headerTotal.textContent = `PKR ${metrics.headerTotalDues.toLocaleString()}`"),
+  assert.ok(js.includes("headerTotal.textContent = `PKR ${metrics.headerTotalDues.toLocaleString('en-PK')}`"),
     'writer sets the amount only, label is the strip element');
 });
 

@@ -121,9 +121,9 @@ test('cards polish: Critical risk badge has a styled class (prep-found latent fi
 test('cards polish: rank is a "1." label and the ID is a separate pill (no double #)', () => {
   assert.ok(!/#\$\{acc\.rank\}<\/span>\s*<strong>#\$\{acc\.customerNumber\}/.test(controller),
     'template must not render "#rank #ID" side by side');
-  assert.ok(controller.includes('defaulter-card-rank">${acc.rank}.'),
+  assert.ok(controller.includes('defaulter-card-rank">${escapeHtml(acc.rank)}.'),
     'rank must render as a "1." label');
-  assert.ok(controller.includes('defaulter-card-id-pill">#${acc.customerNumber}'),
+  assert.ok(controller.includes('defaulter-card-id-pill">#${escapeHtml(acc.customerNumber)}'),
     'customer ID must render as a separate "#33" pill');
 });
 

@@ -73,13 +73,15 @@
 // cap 1421000 -> 1422000 (headroom was 412).
 // Dues compact synced main e40ee76c: merged 1,421,285,
 // cap 1422000 unmoved.
-// Customers list batch synced on main aec0f3e3 (base
-// 1,422,703 measured on 728d8ab8, plus intervening QC
-// contrast and Add Customer merges): compact card rows
-// plus stack disclosures add about 1,497 minified
-// bytes, so cap 1424000 -> 1426000 and gzip cap
-// 240000 -> 241000 consciously.
+// Dues filter rows: measured 1,424,146 on main 78e5536b
+// (main alone 1,424,004, already over the 1424000 cap after
+// parallel merges; ride +142), cap 1424000 -> 1425000,
+// headroom 854. Gzip 239,453 under 240000 unmoved.
 // Raising a cap is a conscious decision: update build.mjs, this file's
+// Customers compact+stack batch synced on main b8f56bae:
+// main measured about 1,424,799, batch about +1,537,
+// combined about 1,426,336; cap 1425000 -> 1428000,
+// gzip cap 240000 -> 241000, conscious bump 2026-12-18.
 // measured note, and say why in the PR body.
 import test from 'node:test';
 import assert from 'node:assert/strict';

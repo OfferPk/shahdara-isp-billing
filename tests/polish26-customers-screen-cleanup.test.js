@@ -211,13 +211,21 @@ test('toolbar: 2-column grid, no VIEW eyebrow; jump button unchanged', () => {
 
 // ---- D5: the filter panel gains a heading, stays put -----------------
 
-test('filter panel: FILTERS & SORT heading inside, panel still below the list', () => {
+test('filter panel: FILTERS & SORT heading on the stack summary, panel behind it', () => {
+  // Customers stack batch: the panel sits behind a closed disclosure
+  // and the summary carries the heading once; the old eyebrow inside
+  // the panel is gone so the title never repeats when open.
+  assert.match(
+    html,
+    /<summary class="cust-bulk-tools-summary cust-stack-summary"><span data-i18n="cust_filters_sort_heading">FILTERS &amp; SORT<\/span><\/summary><section class="customer-filter-panel"/,
+    'summary heading directly before the panel'
+  );
   const panel = html.match(/<section class="customer-filter-panel"[^>]*>([\s\S]*?)<\/section>/);
   assert.ok(panel, 'expected the filter panel');
-  assert.match(
+  assert.doesNotMatch(
     panel[1],
-    /<p class="eyebrow" data-i18n="cust_filters_sort_heading">FILTERS &amp; SORT<\/p>/,
-    'heading is the first thing in the panel'
+    /data-i18n="cust_filters_sort_heading"/,
+    'heading not repeated inside the panel'
   );
   // No DOM move: the screen-router rule that puts the panel below the
   // list is untouched.

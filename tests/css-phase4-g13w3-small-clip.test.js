@@ -47,8 +47,8 @@ test('G13w3: wrap census across the small lane is unchanged', () => {
   const sum = (needle) => SMALL.reduce((n, f) => n + count(f, needle), 0);
   assert.equal(sum('overflow-wrap: anywhere'), 427);
   assert.equal(sum('overflow-wrap: break-word'), 130);
-  assert.equal(sum('text-overflow: ellipsis'), 14);
-  assert.equal(sum('white-space: nowrap'), 39);
+  assert.equal(sum('text-overflow: ellipsis'), 15); // customers stack summary label
+  assert.equal(sum('white-space: nowrap'), 40); // customers stack summary label
   assert.equal(sum('!important'), 36); // QC contrast title flag
   for (const f of SMALL)
     assert.ok(!strip(read(f)).includes('word-break: break-all'), f);

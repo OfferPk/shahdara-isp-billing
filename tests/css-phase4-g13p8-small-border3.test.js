@@ -27,9 +27,9 @@ test('G13p8-1: profile-ui census — 12 token, no literal 1px', () => {
   assert.equal(w.filter((v) => v === '1px').length, 0);
 });
 
-test('G13p8-2: ui-feedback census — 9 token, no literal 1px', () => {
+test('G13p8-2: ui-feedback census — 10 token, no literal 1px', () => {
   const w = widths(ui);
-  assert.equal(w.filter((v) => v === 'var(--border-width)').length, 9);
+  assert.equal(w.filter((v) => v === 'var(--border-width)').length, 10); // customers stack summary border
   assert.equal(w.filter((v) => v === '1px').length, 0);
 });
 

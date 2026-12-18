@@ -35,7 +35,7 @@ test('G13o9: shadow census pinned', () => {
   // G14e9 re-pin: emerald-dark shadow rides its stable token.
   // G14f1 re-pin: dark-green and teal-accent shadows ride exact hues.
   // G14f3 re-pin: final coloured shadow hues ride exact rgb.
-  assert.equal(decls.filter((d) => d.includes('color-mix')).length, 69);
+  assert.equal(decls.filter((d) => d.includes('color-mix')).length, 40) // G14i7 shadow repeats ride tokens);
 });
 
 test('G13o9: CRLF and important census unchanged', () => {

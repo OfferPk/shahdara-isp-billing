@@ -532,6 +532,21 @@
   --color-moss-ink: #5b7067;
   --color-peach-mist: #fff0e8;
 
+  /* G14k13: Naming-B three-site hues, the next
+     most frequent styles.css hues with no exact
+     token (sky line, juniper ink, spruce ink,
+     cedar ink and frost mist, three sites each,
+     file order), named at their exact rendered
+     values and ridden by styles.css in this same
+     slice; defined once, never redefined for
+     dark or print, so no rendered colour changes
+     in either theme. No near token is aliased. */
+  --color-sky-line: #bae6fd;
+  --color-juniper-ink: #254a3b;
+  --color-spruce-ink: #34584a;
+  --color-cedar-ink: #1d382d;
+  --color-frost-mist: #f5faf7;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

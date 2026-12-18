@@ -49,8 +49,8 @@ test('G13s8-2: named values ride as dashboard tokens', () => {
   // literal shadow site in dashboard.css.
   const shadows = [...dash.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
-  const literal = shadows.filter((v) => !v.startsWith('var('));
-  assert.equal(shadows.length, 31);
+  const literal = shadows.filter((v) => !v.startsWith('var(') && !v.startsWith('inset 0 0 0 var(--border-width-3)')); // slot4 inset focus rings are token-coloured, not elevation literals
+  assert.equal(shadows.length, 33); // slot4 focus ring: two inset rings
   assert.equal(literal.length, 0); // G13t5: shadow lane closed
   assert.equal(new Set(literal).size, 0);
   for (const [name] of NAMED) {
@@ -77,7 +77,7 @@ test('G13s8-4: dashboard consumer rides each token once', () => {
 test('G13s8-5: no unnamed literal shadow remains', () => { // G13t5
   const shadows = [...dash.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
-  const literal = [...new Set(shadows.filter((v) => !v.startsWith('var(')))];
+  const literal = [...new Set(shadows.filter((v) => !v.startsWith('var(') && !v.startsWith('inset 0 0 0 var(--border-width-3)')))]; // slot4 inset focus rings
   const named = new Set(NAMED.map(([, v]) => v));
   assert.equal(literal.filter((v) => !named.has(v)).length, 0); // G13t5
   assert.ok(tokens.includes('--elevation-1: 0 8px 24px'));

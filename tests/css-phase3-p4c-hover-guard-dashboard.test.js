@@ -104,13 +104,13 @@ function occurrences(text, token) {
 test('P3-4c: raw pseudo-class counts unchanged (moving rules cannot change them)', () => {
   assert.equal(occurrences(dashboardCss, ':hover'), 36); // G43k: +4 guarded dark hover twins (chart-action wash, primary-action borders).
   assert.equal(occurrences(dashboardCss, ':active'), 4);
-  assert.equal(occurrences(dashboardCss, ':focus'), 9);
+  assert.equal(occurrences(dashboardCss, ':focus'), 14); // slot4 focus ring: five inset-ring selectors
 });
 
 test('P3-4c: comment-stripped counts — 32 :hover, 3 :active, 9 :focus', () => {
   assert.equal(occurrences(dashboard.clean, ':hover'), 36); // G43k: +4 guarded dark hover twins (chart-action wash, primary-action borders).
   assert.equal(occurrences(dashboard.clean, ':active'), 3);
-  assert.equal(occurrences(dashboard.clean, ':focus'), 9);
+  assert.equal(occurrences(dashboard.clean, ':focus'), 14); // slot4 focus ring
 });
 
 test('P3-4c: all 31 :hover rules sit inside @media (hover: hover), none unguarded', () => {

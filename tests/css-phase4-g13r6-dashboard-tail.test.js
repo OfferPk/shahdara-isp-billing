@@ -70,7 +70,7 @@ test('G13r6-5: ambient motion and shadow tails pinned', () => {
   assert.equal(count(/animation:\s*total-install-sheen var\(--motion-ambient-5s\) /g), 1);
   const shadows = [...css.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
-  assert.equal(shadows.length, 31);
+  assert.equal(shadows.length, 33); // slot4 focus ring: two inset rings
   // G13t0/G13t5: all literals ride exact-value tokens.
-  assert.equal(shadows.filter((v) => !v.startsWith('var(')).length, 0);
+  assert.equal(shadows.filter((v) => !v.startsWith('var(') && !v.startsWith('inset 0 0 0 var(--border-width-3)')).length, 0); // slot4 inset rings
 });

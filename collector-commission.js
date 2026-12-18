@@ -69,9 +69,61 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_PER_RECEIPT = 1_000_000;
 
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, ',');
+}
+
+/** Plain typed figure only: Urdu/Arabic digits and proper comma
+ * grouping read as typed; boolean/hex/exponent/array/object and
+ * malformed commas are not amounts. Null when not a figure. */
+function parsePlainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text)) return null;
+  const n = Number(text.replace(/,/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
 function moneyCents(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  const n = parsePlainNumber(value);
+  if (n === null) return 0;
+  const cents = Math.round(n * 100);
+  return Number.isSafeInteger(cents) ? cents : 0;
+}
+
+function cleanLabel(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function foldKey(key) {
+  const text = cleanLabel(typeof key === 'string' ? key : '');
+  const at = text.indexOf(':');
+  return at < 0 ? text.toLowerCase() : `${text.slice(0, at).toLowerCase()}:${cleanLabel(text.slice(at + 1)).toLowerCase()}`;
+}
+
+function validMonth(value) {
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  return MONTH_RE.test(text) && !text.startsWith('0000-') ? text : null;
+}
+
+function validDate(value) {
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match || match[1] === '0000') return null;
+  const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= days ? text : null;
 }
 
 function moneyValue(cents) {
@@ -94,7 +146,7 @@ function escapeHtml(str) {
 
 /** Stable collector keys: `shop:<Shop Name>` / `field:<paidBy name>`. */
 export function commissionCollectorKey(kind, label) {
-  return `${kind === 'shop' ? 'shop' : 'field'}:${String(label || '').trim()}`;
+  return `${kind === 'shop' ? 'shop' : 'field'}:${cleanLabel(label)}`;
 }
 
 /**
@@ -105,6 +157,7 @@ export function commissionCollectorKey(kind, label) {
  */
 export function collectFieldPayments(state) {
   const out = [];
+  const seenPaymentIds = new Set();
   for (const customer of (state && Array.isArray(state.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object') continue;
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
@@ -113,14 +166,23 @@ export function collectFieldPayments(state) {
         if (!payment || typeof payment !== 'object') continue;
         if (payment.voided === true) continue;
         if (resolveShopCollector(payment.method, payment.paidBy) !== null) continue;
+        // One recorded payment counts once: a duplicated entry with
+        // the same payment id never earns commission twice.
+        const paymentId = payment.id ?? null;
+        if (paymentId !== null && paymentId !== '') {
+          const idKey = String(paymentId);
+          if (seenPaymentIds.has(idKey)) continue;
+          seenPaymentIds.add(idKey);
+        }
+        const parsedAmount = parsePlainNumber(payment.amount);
         out.push({
-          collector: typeof payment.paidBy === 'string' ? payment.paidBy.trim() : '',
+          collector: cleanLabel(payment.paidBy),
           customerId: customer.id ?? null,
           customerNumber: customer.customerNumber ?? null,
           billMonth: bill.month ?? '',
-          paymentId: payment.id ?? null,
-          date: payment.date ?? '',
-          amount: Number.isFinite(Number(payment.amount)) ? Number(payment.amount) : 0,
+          paymentId,
+          date: validDate(payment.date) || (typeof payment.date === 'string' ? payment.date : ''),
+          amount: parsedAmount === null ? 0 : Math.max(0, parsedAmount),
           method: payment.method ?? ''
         });
       }
@@ -143,16 +205,18 @@ export function collectFieldPayments(state) {
 export function listCommissionCollectors(state, rules = []) {
   const byKey = new Map();
   const add = (kind, label) => {
-    const name = String(label || '').trim();
+    const name = cleanLabel(label);
     if (!name) return;
     const key = commissionCollectorKey(kind, name);
-    if (!byKey.has(key)) byKey.set(key, { key, kind, label: name });
+    // Case/space variants of one collector are one collector; the
+    // first spelling seen is the one shown.
+    if (!byKey.has(foldKey(key))) byKey.set(foldKey(key), { key, kind, label: name });
   };
   for (const payment of collectShopPayments(state)) add('shop', payment.shop);
   for (const payment of collectFieldPayments(state)) add('field', payment.collector);
   for (const rule of sanitizeCommissionRules(rules)) {
-    if (!byKey.has(rule.collectorKey)) {
-      byKey.set(rule.collectorKey, { key: rule.collectorKey, kind: rule.kind, label: rule.label });
+    if (!byKey.has(foldKey(rule.collectorKey))) {
+      byKey.set(foldKey(rule.collectorKey), { key: rule.collectorKey, kind: rule.kind, label: rule.label });
     }
   }
   return [...byKey.values()].sort((a, b) => {
@@ -175,27 +239,25 @@ export function sanitizeCommissionRules(value) {
     // applying to the one unified "Hassan Balla Shop" (first rule wins
     // when both legacy names were configured). Field rules pass through.
     const label = kind === 'shop'
-      ? canonicalShopName(typeof entry.label === 'string' ? entry.label.trim().slice(0, 120) : '')
-      : (typeof entry.label === 'string' ? entry.label.trim().slice(0, 120) : '');
+      ? canonicalShopName(cleanLabel(entry.label).slice(0, 120))
+      : cleanLabel(entry.label).slice(0, 120);
     if (!label) continue;
-    const collectorKey = kind === 'shop'
-      ? commissionCollectorKey('shop', label)
-      : (typeof entry.collectorKey === 'string' && entry.collectorKey.trim()
-        ? entry.collectorKey.trim().slice(0, 200)
-        : commissionCollectorKey(kind, label));
-    if (seen.has(collectorKey)) continue;
-    seen.add(collectorKey);
-    const perReceiptFixedRaw = Number(entry.perReceiptFixed);
-    const percentageRaw = Number(entry.percentageOfCollection);
+    // A rule's key is always derived from its own kind + label: a
+    // stored key naming another collector never redirects the rule.
+    const collectorKey = commissionCollectorKey(kind, label);
+    if (seen.has(foldKey(collectorKey))) continue;
+    seen.add(foldKey(collectorKey));
+    const perReceiptFixedRaw = parsePlainNumber(entry.perReceiptFixed);
+    const percentageRaw = parsePlainNumber(entry.percentageOfCollection);
     out.push({
       collectorKey,
       kind,
       label,
       mode: entry.mode === 'percent' ? 'percent' : 'perReceipt',
-      perReceiptFixed: Number.isFinite(perReceiptFixedRaw)
+      perReceiptFixed: perReceiptFixedRaw !== null
         ? Math.min(MAX_PER_RECEIPT, Math.max(0, roundMoney(perReceiptFixedRaw)))
         : 0,
-      percentageOfCollection: Number.isFinite(percentageRaw)
+      percentageOfCollection: percentageRaw !== null
         ? Math.min(100, Math.max(0, roundMoney(percentageRaw)))
         : 0
     });
@@ -205,7 +267,7 @@ export function sanitizeCommissionRules(value) {
 
 /** The rule for one collector, or the inert default (mode perReceipt, 0). */
 export function ruleForCollector(rules, collectorKey) {
-  const found = sanitizeCommissionRules(rules).find((rule) => rule.collectorKey === collectorKey);
+  const found = sanitizeCommissionRules(rules).find((rule) => foldKey(rule.collectorKey) === foldKey(collectorKey));
   return found || { collectorKey, kind: 'field', label: '', mode: 'perReceipt', perReceiptFixed: 0, percentageOfCollection: 0 };
 }
 
@@ -213,7 +275,7 @@ export function ruleForCollector(rules, collectorKey) {
 export function upsertCommissionRule(rules, rule) {
   const cleaned = sanitizeCommissionRules([rule]);
   if (cleaned.length === 0) return sanitizeCommissionRules(rules);
-  const next = sanitizeCommissionRules(rules).filter((r) => r.collectorKey !== cleaned[0].collectorKey);
+  const next = sanitizeCommissionRules(rules).filter((r) => foldKey(r.collectorKey) !== foldKey(cleaned[0].collectorKey));
   next.push(cleaned[0]);
   return next;
 }
@@ -245,7 +307,7 @@ export function saveCommissionRules(rules, storage) {
 
 /** Deterministic idempotency stamp for a collector + month posting. */
 export function commissionExpenseRef(collectorKey, month) {
-  return `commission:${String(collectorKey || '')}:${String(month || '')}`;
+  return `commission:${cleanLabel(collectorKey)}:${validMonth(month) || cleanLabel(month)}`;
 }
 
 /** The expense a previous posting created for this collector + month. */
@@ -265,28 +327,35 @@ export function findCommissionExpense(state, collectorKey, month) {
  */
 export function buildMonthlyCommission(state, rules, month) {
   const cleanRules = sanitizeCommissionRules(rules);
-  const targetMonth = typeof month === 'string' && MONTH_RE.test(month) ? month : pakistanMonth();
+  const targetMonth = validMonth(month) || pakistanMonth();
   const activity = new Map();
   const bump = (key, amount) => {
-    const row = activity.get(key) || { receipts: 0, collectedCents: 0 };
+    const row = activity.get(foldKey(key)) || { receipts: 0, collectedCents: 0 };
     row.receipts += 1;
-    row.collectedCents += moneyCents(amount);
-    activity.set(key, row);
+    row.collectedCents += Math.max(0, moneyCents(amount));
+    activity.set(foldKey(key), row);
   };
+  const seenShopPaymentIds = new Set();
   for (const payment of collectShopPayments(state)) {
-    if (typeof payment.date === 'string' && payment.date.slice(0, 7) === targetMonth) {
-      bump(commissionCollectorKey('shop', payment.shop), payment.amount);
+    const date = validDate(payment.date);
+    if (!date || date.slice(0, 7) !== targetMonth) continue;
+    if (payment.paymentId !== null && payment.paymentId !== undefined && payment.paymentId !== '') {
+      const idKey = String(payment.paymentId);
+      if (seenShopPaymentIds.has(idKey)) continue;
+      seenShopPaymentIds.add(idKey);
     }
+    bump(commissionCollectorKey('shop', payment.shop), payment.amount);
   }
   for (const payment of collectFieldPayments(state)) {
     if (!payment.collector) continue;
-    if (typeof payment.date === 'string' && payment.date.slice(0, 7) === targetMonth) {
+    const date = validDate(payment.date);
+    if (date && date.slice(0, 7) === targetMonth) {
       bump(commissionCollectorKey('field', payment.collector), payment.amount);
     }
   }
   const rows = listCommissionCollectors(state, cleanRules).map((collector) => {
     const rule = ruleForCollector(cleanRules, collector.key);
-    const act = activity.get(collector.key) || { receipts: 0, collectedCents: 0 };
+    const act = activity.get(foldKey(collector.key)) || { receipts: 0, collectedCents: 0 };
     const collected = moneyValue(act.collectedCents);
     const commissionCents = rule.mode === 'percent'
       ? Math.round(act.collectedCents * rule.percentageOfCollection / 100)
@@ -322,7 +391,7 @@ export function buildMonthlyCommission(state, rules, month) {
 
 /** Expense date for a commission month: month end, never in the future. */
 export function commissionExpenseDate(month, referenceDate = new Date()) {
-  const targetMonth = typeof month === 'string' && MONTH_RE.test(month) ? month : pakistanMonth(referenceDate);
+  const targetMonth = validMonth(month) || pakistanMonth(referenceDate);
   const [year, monthNum] = targetMonth.split('-').map((part) => parseInt(part, 10));
   const lastDay = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
   const monthEnd = `${targetMonth}-${String(lastDay).padStart(2, '0')}`;
@@ -332,10 +401,15 @@ export function commissionExpenseDate(month, referenceDate = new Date()) {
 
 /** Human-readable expense note (record data, like settlement receipts). */
 export function commissionExpenseNote(row, month) {
-  const ruleText = row.mode === 'percent'
-    ? `${row.percentageOfCollection}% of collection`
-    : `${formatShopPKR(row.perReceiptFixed)} per receipt`;
-  return `Collector commission — ${row.label} — ${month} — ${row.receipts} receipts, collected ${formatShopPKR(row.collected)}, rule ${ruleText}`.slice(0, 1000);
+  const safe = row && typeof row === 'object' ? row : {};
+  const percentage = parsePlainNumber(safe.percentageOfCollection);
+  const perReceipt = parsePlainNumber(safe.perReceiptFixed);
+  const collected = parsePlainNumber(safe.collected);
+  const receipts = Number.isSafeInteger(safe.receipts) && safe.receipts > 0 ? safe.receipts : 0;
+  const ruleText = safe.mode === 'percent'
+    ? `${percentage === null ? 0 : Math.min(100, Math.max(0, percentage))}% of collection`
+    : `${formatShopPKR(perReceipt === null ? 0 : Math.max(0, perReceipt))} per receipt`;
+  return `Collector commission — ${cleanLabel(safe.label)} — ${validMonth(month) || cleanLabel(month)} — ${receipts} receipts, collected ${formatShopPKR(collected === null ? 0 : Math.max(0, collected))}, rule ${ruleText}`.slice(0, 1000);
 }
 
 /**
@@ -346,12 +420,13 @@ export function commissionExpenseNote(row, month) {
  * commission to post. Returns a NEW state; the input is never mutated.
  */
 export function postCommissionExpense(state, row, month, referenceDate = new Date()) {
-  if (!row || typeof row !== 'object' || !row.key) throw new Error('Choose a collector to post commission for.');
-  const targetMonth = typeof month === 'string' && MONTH_RE.test(month) ? month : pakistanMonth(referenceDate);
+  if (!row || typeof row !== 'object' || !cleanLabel(row.key)) throw new Error('Choose a collector to post commission for.');
+  const targetMonth = validMonth(month) || pakistanMonth(referenceDate);
   const existing = findCommissionExpense(state, row.key, targetMonth);
   if (existing) return { state, expense: existing, alreadyPosted: true };
-  const commission = roundMoney(row.commission);
-  if (!Number.isFinite(commission) || commission <= 0) throw new Error('No commission to post for this collector and month.');
+  const parsedCommission = parsePlainNumber(row.commission);
+  const commission = parsedCommission === null ? 0 : roundMoney(parsedCommission);
+  if (!Number.isFinite(commission) || commission <= 0 || !Number.isSafeInteger(Math.round(commission * 100))) throw new Error('No commission to post for this collector and month.');
   if (!EXPENSE_CATEGORIES.includes(COMMISSION_EXPENSE_CATEGORY)) throw new Error('Commission expense category is unavailable.');
   const withExpense = addExpense(state, {
     date: commissionExpenseDate(targetMonth, referenceDate),
@@ -429,7 +504,6 @@ export function setupCommissionModal(getState, { onUpdateState, onToast, onRules
     const current = loadCommissionRules();
     const collector = listCommissionCollectors(state, current).find((c) => c.key === key);
     if (!collector) return;
-    const numeric = Number(value);
     const previous = ruleForCollector(current, key);
     const cleanMode = mode === 'percent' ? 'percent' : 'perReceipt';
     const rules = upsertCommissionRule(current, {
@@ -437,8 +511,8 @@ export function setupCommissionModal(getState, { onUpdateState, onToast, onRules
       kind: collector.kind,
       label: collector.label,
       mode: cleanMode,
-      perReceiptFixed: cleanMode === 'percent' ? previous.perReceiptFixed : (Number.isFinite(numeric) ? numeric : 0),
-      percentageOfCollection: cleanMode === 'percent' ? (Number.isFinite(numeric) ? numeric : 0) : previous.percentageOfCollection
+      perReceiptFixed: cleanMode === 'percent' ? previous.perReceiptFixed : value,
+      percentageOfCollection: cleanMode === 'percent' ? value : previous.percentageOfCollection
     });
     saveCommissionRules(rules);
     onRulesChanged && onRulesChanged(rules);

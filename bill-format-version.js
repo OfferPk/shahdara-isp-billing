@@ -26,52 +26,116 @@
 //     only one stamp. There is no edit function: only record and
 //     remove.
 //   - Inputs are never mutated, and the module never reads storage,
-//     the clock, the network, or the page.
+//     the clock, the network, or the page. Urdu digits fold to
+//     ASCII, "v2" / "02" / a numeric 2 are one version, a case
+//     variant of an id or bill reference is the same record, an
+//     archived or cancelled record is retired, and a stamp dated
+//     before its format became effective is flagged.
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// A string, or a finite number kept as its digits (numeric ids and
+// versions are real). A boolean, object, or array is never text.
+// Newlines collapse so a description cannot forge a second line,
+// bidi/zero-width marks are stripped, Urdu digits fold to ASCII.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return foldDigits(value.replace(INVISIBLE_RE, '')).replace(/\s+/g, ' ').trim();
+}
+
+const foldKey = (value) => text(value).toLowerCase();
+
+function isArchivedRecord(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = value.archived;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'archived'].includes(flag.trim().toLowerCase())) return true;
+  const status = foldKey(value.status);
+  return status === 'archived' || status === 'cancelled' || status === 'canceled';
 }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-export function validFormatDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
+function canonicalDate(value) {
+  const cleaned = text(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (month < 1 || month > 12 || day < 1) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
-  return day <= limit;
+  return day <= limit ? cleaned : null;
+}
+
+export function validFormatDate(value) {
+  return canonicalDate(value) !== null;
+}
+
+// One version, one spelling: "v2", "02", an Urdu-digit 2, and a
+// numeric 2 are the same format version and store as "2". A hex,
+// exponent, or signed spelling is not a version and is refused;
+// a plain-words label is kept as written and matched case-folded.
+function canonicalVersion(value) {
+  const cleaned = text(value);
+  if (!cleaned) return '';
+  if (/^0[xX][0-9a-fA-F]+$/.test(cleaned)) return '';
+  if (/^[+-]?\d+(\.\d+)?[eE][+-]?\d+$/.test(cleaned)) return '';
+  if (/^[+-]\d/.test(cleaned)) return '';
+  const numeric = /^[vV]?(\d+(?:\.\d+)*)$/.exec(cleaned);
+  if (numeric) return numeric[1].split('.').map((part) => String(Number(part))).join('.');
+  return cleaned;
+}
+
+const versionKey = (value) => canonicalVersion(value).toLowerCase();
+
+function compareVersions(a, b) {
+  const pa = a.split('.');
+  const pb = b.split('.');
+  if (pa.every((part) => /^\d+$/.test(part)) && pb.every((part) => /^\d+$/.test(part))) {
+    for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+      const diff = Number(pa[i] ?? 0) - Number(pb[i] ?? 0);
+      if (diff) return diff;
+    }
+    return 0;
+  }
+  return a.localeCompare(b, 'en', { numeric: true });
 }
 
 function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
 }
 
+// A spreadsheet must never run a stored cell as a formula, and a
+// carriage return must never split one record into two rows.
 function escapeCsv(value) {
-  const cell = String(value);
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value);
+  if (/^\s*[=+\-@|%]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function normalizeFormatVersion(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isArchivedRecord(raw)) return null;
   const id = text(raw.id);
-  const version = text(raw.version);
-  const dateEffective = text(raw.dateEffective);
+  const version = canonicalVersion(raw.version);
+  const dateEffective = canonicalDate(raw.dateEffective);
   const description = text(raw.description);
-  if (!id || !version || !description) return null;
-  if (!validFormatDate(dateEffective)) return null;
+  if (!id || !version || !description || !dateEffective) return null;
   return { id, version, dateEffective, description };
 }
 
@@ -82,9 +146,9 @@ export function normalizeFormatVersionList(list) {
   const out = [];
   for (const raw of list) {
     const version = normalizeFormatVersion(raw);
-    if (!version || seenIds.has(version.id) || seenVersions.has(version.version)) continue;
-    seenIds.add(version.id);
-    seenVersions.add(version.version);
+    if (!version || seenIds.has(foldKey(version.id)) || seenVersions.has(versionKey(version.version))) continue;
+    seenIds.add(foldKey(version.id));
+    seenVersions.add(versionKey(version.version));
     out.push(version);
   }
   return out;
@@ -94,37 +158,39 @@ export function recordFormatVersion(list, raw) {
   const clean = normalizeFormatVersionList(list);
   const version = normalizeFormatVersion(raw);
   if (!version) return null;
-  if (clean.some((item) => item.id === version.id)) return null;
-  if (clean.some((item) => item.version === version.version)) return null;
+  if (clean.some((item) => foldKey(item.id) === foldKey(version.id))) return null;
+  if (clean.some((item) => versionKey(item.version) === versionKey(version.version))) return null;
   return [...clean, version];
 }
 
 export function removeFormatVersion(list, id) {
   const clean = normalizeFormatVersionList(list);
-  return clean.filter((item) => item.id !== text(id));
+  return clean.filter((item) => foldKey(item.id) !== foldKey(id));
 }
 
 export function formatVersionsSorted(list) {
   const clean = normalizeFormatVersionList(list);
   return [...clean].sort((a, b) =>
     a.dateEffective.localeCompare(b.dateEffective) ||
-    a.version.localeCompare(b.version) ||
-    a.id.localeCompare(b.id));
+    compareVersions(a.version, b.version) ||
+    a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
 
 export function findFormatVersion(list, version) {
   const clean = normalizeFormatVersionList(list);
-  return clean.find((item) => item.version === text(version)) ?? null;
+  const wanted = versionKey(version);
+  if (!wanted) return null;
+  return clean.find((item) => versionKey(item.version) === wanted) ?? null;
 }
 
 export function normalizeBillFormatStamp(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isArchivedRecord(raw)) return null;
   const id = text(raw.id);
   const billRef = text(raw.billRef);
-  const version = text(raw.version);
-  const dateStamped = text(raw.dateStamped);
-  if (!id || !billRef || !version) return null;
-  if (!validFormatDate(dateStamped)) return null;
+  const version = canonicalVersion(raw.version);
+  const dateStamped = canonicalDate(raw.dateStamped);
+  if (!id || !billRef || !version || !dateStamped) return null;
   return { id, billRef, version, dateStamped };
 }
 
@@ -135,9 +201,9 @@ export function normalizeBillFormatStampList(list) {
   const out = [];
   for (const raw of list) {
     const stamp = normalizeBillFormatStamp(raw);
-    if (!stamp || seenIds.has(stamp.id) || seenBills.has(stamp.billRef)) continue;
-    seenIds.add(stamp.id);
-    seenBills.add(stamp.billRef);
+    if (!stamp || seenIds.has(foldKey(stamp.id)) || seenBills.has(foldKey(stamp.billRef))) continue;
+    seenIds.add(foldKey(stamp.id));
+    seenBills.add(foldKey(stamp.billRef));
     out.push(stamp);
   }
   return out;
@@ -147,29 +213,35 @@ export function stampBillFormat(list, raw) {
   const clean = normalizeBillFormatStampList(list);
   const stamp = normalizeBillFormatStamp(raw);
   if (!stamp) return null;
-  if (clean.some((item) => item.id === stamp.id)) return null;
-  if (clean.some((item) => item.billRef === stamp.billRef)) return null;
+  if (clean.some((item) => foldKey(item.id) === foldKey(stamp.id))) return null;
+  if (clean.some((item) => foldKey(item.billRef) === foldKey(stamp.billRef))) return null;
   return [...clean, stamp];
 }
 
 export function removeBillFormatStamp(list, id) {
   const clean = normalizeBillFormatStampList(list);
-  return clean.filter((item) => item.id !== text(id));
+  return clean.filter((item) => foldKey(item.id) !== foldKey(id));
 }
 
 export function billFormatStampsSorted(list) {
   const clean = normalizeBillFormatStampList(list);
   return [...clean].sort((a, b) =>
     a.dateStamped.localeCompare(b.dateStamped) ||
-    a.billRef.localeCompare(b.billRef) ||
-    a.id.localeCompare(b.id));
+    a.billRef.localeCompare(b.billRef, 'en', { numeric: true }) ||
+    a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
 
 export function flaggedBillFormatStamps(stamps, versions) {
   const cleanStamps = normalizeBillFormatStampList(stamps);
   const cleanVersions = normalizeFormatVersionList(versions);
-  const known = new Set(cleanVersions.map((item) => item.version));
-  return cleanStamps.filter((stamp) => !known.has(stamp.version));
+  const known = new Map(cleanVersions.map((item) => [versionKey(item.version), item]));
+  // Flagged: no format record at all, or stamped before that
+  // format became effective — either way the bill's printed
+  // format cannot be explained from the record.
+  return cleanStamps.filter((stamp) => {
+    const record = known.get(versionKey(stamp.version));
+    return !record || stamp.dateStamped < record.dateEffective;
+  });
 }
 
 export function billFormatStampText(stamp, versions) {
@@ -177,6 +249,7 @@ export function billFormatStampText(stamp, versions) {
   if (!clean) return '';
   const record = findFormatVersion(versions, clean.version);
   if (!record) return `Bill ${clean.billRef} uses format version ${clean.version}, which has no format record — flagged.`;
+  if (clean.dateStamped < record.dateEffective) return `Bill ${clean.billRef} uses format version ${clean.version}, stamped ${clean.dateStamped} before that format became effective ${record.dateEffective} — flagged.`;
   return `Bill ${clean.billRef} uses format version ${clean.version} (effective ${record.dateEffective}).`;
 }
 
@@ -222,7 +295,7 @@ export function formatVersionCsv(versions, stamps) {
     lines.push(['version', version.id, '', version.version, version.dateEffective, version.description].map(escapeCsv).join(','));
   }
   for (const stamp of cleanStamps) {
-    lines.push(['bill-stamp', stamp.id, stamp.billRef, stamp.version, stamp.dateStamped, billFormatStampText(stamp, versions)].map(escapeCsv).join(','));
+    lines.push(['bill-stamp', stamp.id, stamp.billRef, stamp.version, stamp.dateStamped, billFormatStampText(stamp, cleanVersions)].map(escapeCsv).join(','));
   }
   return lines.join('\n');
 }

@@ -48,14 +48,21 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 1 || month < 1 || month > 12) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   if (day < 1 || day > limit) return null;
@@ -63,7 +70,13 @@ function strictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function idKey(value) {
+  return cleanText(value).toLowerCase();
 }
 
 function compareText(a, b) {
@@ -77,10 +90,10 @@ function compareText(a, b) {
  */
 export function normalizeHandoverJob(job) {
   if (typeof job === 'string') {
-    const description = job.trim();
+    const description = cleanText(job);
     return description ? { description, status: 'open' } : null;
   }
-  if (!job || typeof job !== 'object') return null;
+  if (!job || typeof job !== 'object' || Array.isArray(job)) return null;
   const description = cleanText(job.description);
   if (!description) return null;
   const status = cleanText(job.status).toLowerCase() || 'open';
@@ -90,17 +103,22 @@ export function normalizeHandoverJob(job) {
 /** Normalize a jobs list: undescribed jobs dropped, order kept. */
 export function normalizeHandoverJobs(jobs) {
   if (!Array.isArray(jobs)) return [];
+  const seen = new Set();
   const out = [];
   for (const job of jobs) {
     const clean = normalizeHandoverJob(job);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const key = `${clean.description.toLowerCase()}|${clean.status}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
   }
   return out;
 }
 
 /** Normalize one field handover note, or null when half-formed. */
 export function normalizeHandover(record) {
-  if (!record || typeof record !== 'object') return null;
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
   const id = cleanText(record.id);
   const date = strictDate(record.date);
   const from = cleanText(record.from);
@@ -119,10 +137,13 @@ export function normalizeHandover(record) {
 /** Normalize a list: half-formed records dropped, order kept. */
 export function normalizeHandoverList(list) {
   if (!Array.isArray(list)) return [];
+  const seen = new Set();
   const out = [];
   for (const record of list) {
     const clean = normalizeHandover(record);
-    if (clean) out.push(clean);
+    if (!clean || seen.has(idKey(clean.id))) continue;
+    seen.add(idKey(clean.id));
+    out.push(clean);
   }
   return out;
 }
@@ -130,8 +151,8 @@ export function normalizeHandoverList(list) {
 /** Find one field handover note by id, or null. */
 export function findHandover(list, id) {
   const clean = normalizeHandoverList(list);
-  const want = cleanText(id);
-  return clean.find((item) => item.id === want) || null;
+  const want = idKey(id);
+  return clean.find((item) => idKey(item.id) === want) || null;
 }
 
 function sameHandover(a, b) {
@@ -154,7 +175,7 @@ export function upsertHandover(list, record) {
   const clean = normalizeHandoverList(list);
   const next = normalizeHandover(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id === next.id);
+  const existing = clean.find((item) => idKey(item.id) === idKey(next.id));
   if (existing) return sameHandover(existing, next) ? clean : clean;
   return [...clean, next];
 }
@@ -162,8 +183,8 @@ export function upsertHandover(list, record) {
 /** Remove a field handover note by id; unknown ids leave the list unchanged. */
 export function removeHandover(list, id) {
   const clean = normalizeHandoverList(list);
-  const want = cleanText(id);
-  return clean.filter((item) => item.id !== want);
+  const want = idKey(id);
+  return clean.filter((item) => idKey(item.id) !== want);
 }
 
 /** Jobs of one handover, in recorded order; [] when unknown or jobless. */
@@ -179,11 +200,11 @@ export function handoverOpenJobs(list, id) {
 
 /** Handovers involving one person (from or to, case-insensitive), newest first. */
 export function handoversForPerson(list, person) {
-  const want = cleanText(person).toLowerCase();
+  const want = idKey(person);
   if (!want) return [];
   const clean = normalizeHandoverList(list)
-    .filter((item) => item.from.toLowerCase() === want || item.to.toLowerCase() === want);
-  clean.sort((a, b) => compareText(b.date, a.date) || compareText(a.id, b.id));
+    .filter((item) => idKey(item.from) === want || idKey(item.to) === want);
+  clean.sort((a, b) => compareText(b.date, a.date) || compareText(idKey(a.id), idKey(b.id)) || compareText(a.id, b.id));
   return clean;
 }
 
@@ -193,7 +214,7 @@ export function handoverPeople(list) {
   const byLower = new Map();
   for (const item of clean) {
     for (const name of [item.from, item.to]) {
-      const key = name.toLowerCase();
+      const key = idKey(name);
       if (!byLower.has(key)) byLower.set(key, name);
     }
   }
@@ -213,7 +234,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function handoverJobsHtml(jobs) {
@@ -232,7 +254,7 @@ function handoverCardHtml(item) {
 export function handoverAllHtml(list) {
   const clean = normalizeHandoverList(list);
   if (clean.length === 0) return '<p>No field handover notes recorded yet.</p>';
-  clean.sort((a, b) => compareText(b.date, a.date) || compareText(a.id, b.id));
+  clean.sort((a, b) => compareText(b.date, a.date) || compareText(idKey(a.id), idKey(b.id)) || compareText(a.id, b.id));
   return '<p>All field handover notes, newest first — open jobs with their current status, warnings intact.</p>'
     + clean.map((item) => handoverCardHtml(item)).join('');
 }
@@ -241,13 +263,14 @@ export function handoverAllHtml(list) {
 export function handoverPersonHtml(list, person) {
   const records = handoversForPerson(list, person);
   if (records.length === 0) return '<p>No handovers recorded for this person yet.</p>';
-  return `<p>Handovers involving ${esc(person)}, newest first.</p>`
+  return `<p>Handovers involving ${esc(cleanText(person))}, newest first.</p>`
     + records.map((item) => handoverCardHtml(item)).join('');
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** All field handover notes as CSV text. */

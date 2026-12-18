@@ -28,87 +28,146 @@
 //   - Years are whole years in 1900-2100, never mapped onto a
 //     neighbouring year.
 
+
+function urduDigits(value) {
+  return String(value)
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return String(value);
+  return cleanText(value);
+}
+
+function foldKey(value) {
+  return cleanText(value).toLowerCase();
+}
+
+function idKey(value) {
+  return foldKey(idText(value)).replace(/\s+/g, '');
+}
+
+function hasWord(value) {
+  return /[\p{L}\p{N}]/u.test(value);
+}
+
+function statusOut(raw) {
+  const status = foldKey(typeof raw.status === 'string' ? raw.status : raw.state);
+  if (['deleted', 'cancelled', 'canceled', 'opt-out', 'optout', 'opted-out', 'removed', 'void', 'voided'].includes(status)) return true;
+  for (const flag of [raw.deleted, raw.optOut, raw.optedOut, raw.cancelled]) {
+    if (flag === true) return true;
+    if (typeof flag === 'string' && ['true', 'yes', '\u06C1\u0627\u06BA'].includes(foldKey(flag))) return true;
+  }
+  return false;
+}
+
+/** Canonical YYYY-MM-DD from Urdu digits or a valid datetime, or ''. */
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = urduDigits(value).trim();
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text);
+  if (!m) return '';
+  if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
+  return validArchiveDate(m[1]) ? m[1] : '';
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export function validArchiveDate(value) {
   if (typeof value !== 'string') return false;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(urduDigits(value).trim());
   if (!m) return false;
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1900 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) limit = 29;
   return day <= limit;
 }
 
-function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
 export function normalizeArchiveYear(value) {
   if (typeof value === 'number' && Number.isInteger(value)) return value;
-  if (typeof value === 'string' && /^\d{4}$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === 'string' && /^\d{4}$/.test(urduDigits(value).trim())) return Number(urduDigits(value).trim());
   return null;
 }
 
 export function normalizeArchiveEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (statusOut(raw)) return null;
+  const id = idText(raw.id);
   const year = normalizeArchiveYear(raw.year);
   const packKind = cleanText(raw.packKind);
-  const dateArchived = cleanText(raw.dateArchived);
-  if (!id || year === null || year < 1900 || year > 2100 || !packKind || !validArchiveDate(dateArchived)) return null;
+  const dateArchived = canonicalDate(raw.dateArchived);
+  if (!id || year === null || year < 1900 || year > 2100 || !hasWord(packKind) || !dateArchived) return null;
+  const packReference = cleanText(raw.packReference);
   return {
     id,
     year,
     packKind,
-    packReference: cleanText(raw.packReference),
+    packReference: hasWord(packReference) ? packReference : '',
     location: cleanText(raw.location),
     dateArchived,
     note: cleanText(raw.note),
   };
 }
 
+function packKey(entry) {
+  return entry.packReference ? `${entry.year}|${foldKey(entry.packKind)}|${foldKey(entry.packReference)}` : '';
+}
+
 export function normalizeArchiveList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const packs = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeArchiveEntry(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(idKey(entry.id))) continue;
+    const key = packKey(entry);
+    if (key && packs.has(key)) continue;
+    seen.add(idKey(entry.id));
+    if (key) packs.add(key);
     out.push(entry);
   }
   return out;
 }
 
 export function findArchiveEntry(list, id) {
-  const clean = cleanText(id);
+  const clean = idKey(id);
   if (!clean) return null;
-  return normalizeArchiveList(list).find((entry) => entry.id === clean) ?? null;
+  return normalizeArchiveList(list).find((entry) => idKey(entry.id) === clean) ?? null;
 }
 
 export function recordArchiveEntry(list, entry) {
   const clean = normalizeArchiveList(list);
   const next = normalizeArchiveEntry(entry);
   if (!next) return clean;
-  if (clean.some((entry) => entry.id === next.id)) return clean;
+  if (clean.some((entry) => idKey(entry.id) === idKey(next.id))) return clean;
+  if (packKey(next) && clean.some((entry) => packKey(entry) === packKey(next))) return clean;
   return [...clean, next];
 }
 
 export function removeArchiveEntry(list, id) {
-  const clean = cleanText(id);
+  const clean = idKey(id);
   if (!clean) return normalizeArchiveList(list);
-  return normalizeArchiveList(list).filter((entry) => entry.id !== clean);
+  return normalizeArchiveList(list).filter((entry) => idKey(entry.id) !== clean);
 }
 
 export function archiveEntriesSorted(list) {
   return normalizeArchiveList(list).sort((a, b) => {
     if (a.year !== b.year) return b.year - a.year;
-    const ka = a.packKind.toLowerCase();
-    const kb = b.packKind.toLowerCase();
+    const ka = foldKey(a.packKind);
+    const kb = foldKey(b.packKind);
     if (ka !== kb) return ka < kb ? -1 : 1;
     return a.id.localeCompare(b.id);
   });
@@ -121,9 +180,9 @@ export function archiveByYear(list, year) {
 }
 
 export function archiveByKind(list, kind) {
-  const want = cleanText(kind).toLowerCase();
+  const want = foldKey(kind);
   if (!want) return archiveEntriesSorted(list);
-  return archiveEntriesSorted(list).filter((entry) => entry.packKind.toLowerCase() === want);
+  return archiveEntriesSorted(list).filter((entry) => foldKey(entry.packKind) === want);
 }
 
 export function archiveMissing(list) {
@@ -154,7 +213,8 @@ function escapeHtml(value) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export function archiveHtml(entry) {
@@ -171,8 +231,9 @@ export function archiveAllHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function archiveCsv(list) {

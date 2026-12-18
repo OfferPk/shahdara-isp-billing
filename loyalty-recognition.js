@@ -37,22 +37,41 @@
 //     half-formed. Unknown fields are dropped on normalisation, so
 //     a record can never grow a field it does not own.
 
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+// One clean line of text: a finite number reads as its digits, any
+// other non-text (boolean, array, object) is refused outright, and
+// bidi or zero-width controls plus line breaks can never forge a
+// second line in a draft, list, or export.
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return '';
+    value = String(value);
+  }
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is refused). */
 export function validLoyaltyDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const built = new Date(Date.UTC(year, month - 1, day));
-  if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return null;
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
@@ -66,22 +85,24 @@ function compareDates(a, b) {
 
 /** Add whole calendar years, clamping 29 February to 28 February. */
 export function addLoyaltyYears(start, years) {
-  const { year, month, day } = dateParts(start);
+  if (!validLoyaltyDate(start) || typeof years !== 'number' || !Number.isSafeInteger(years)) return null;
+  const { year, month, day } = dateParts(validLoyaltyDate(start));
   const targetYear = year + years;
   const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
   const clampedDay = Math.min(day, lastDay);
-  return `${targetYear}-${String(month).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+  return `${String(targetYear).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
 }
 
 /** Add whole calendar months, clamping to the target month's last day. */
 export function addLoyaltyMonths(start, months) {
-  const { year, month, day } = dateParts(start);
+  if (!validLoyaltyDate(start) || typeof months !== 'number' || !Number.isSafeInteger(months)) return null;
+  const { year, month, day } = dateParts(validLoyaltyDate(start));
   const total = year * 12 + (month - 1) + months;
   const targetYear = Math.floor(total / 12);
   const targetMonth = total - targetYear * 12 + 1;
   const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
   const clampedDay = Math.min(day, lastDay);
-  return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+  return `${String(targetYear).padStart(4, '0')}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
 }
 
 /**
@@ -90,6 +111,8 @@ export function addLoyaltyMonths(start, months) {
  * non-leap year, matching the clamped anniversary date.
  */
 export function fullLoyaltyYears(start, asOf) {
+  if (!validLoyaltyDate(start) || !validLoyaltyDate(asOf)) return null;
+  start = validLoyaltyDate(start); asOf = validLoyaltyDate(asOf);
   const s = dateParts(start);
   const a = dateParts(asOf);
   let years = a.year - s.year;
@@ -99,6 +122,8 @@ export function fullLoyaltyYears(start, asOf) {
 
 /** Whole calendar months between start and asOf, same clamping rule. */
 export function fullLoyaltyMonths(start, asOf) {
+  if (!validLoyaltyDate(start) || !validLoyaltyDate(asOf)) return null;
+  start = validLoyaltyDate(start); asOf = validLoyaltyDate(asOf);
   const s = dateParts(start);
   const a = dateParts(asOf);
   let months = (a.year - s.year) * 12 + (a.month - s.month);
@@ -172,6 +197,29 @@ export function tenureFor(customer, asOf) {
   };
   if (!start) return base;
   if (compareDates(start, fixture) > 0) return { ...base, status: 'future' };
+  const archivedFlag = customer.archived === true || customer.archived === 1
+    || (typeof customer.archived === 'string'
+      && ['true', 'yes', 'archived'].includes(customer.archived.trim().toLowerCase()))
+    || ['archived', 'cancelled', 'canceled', 'expired'].includes(
+      String(customer.status ?? customer.serviceStatus ?? '').trim().toLowerCase());
+  const cancellationDate = validLoyaltyDate(customer.cancellationDate);
+  const expiryDate = validLoyaltyDate(customer.expiryDate);
+  const archiveDate = archivedFlag ? validLoyaltyDate(
+    typeof customer.archivedAt === 'string' ? customer.archivedAt.slice(0, 10) : customer.archivedAt) : null;
+  const endDates = [
+    cancellationDate && compareDates(cancellationDate, fixture) <= 0 ? cancellationDate : null,
+    expiryDate && compareDates(expiryDate, fixture) < 0 ? expiryDate : null,
+    archiveDate && compareDates(archiveDate, fixture) <= 0 ? archiveDate : null,
+  ].filter(Boolean).sort(compareDates);
+  if (archivedFlag || endDates.length > 0) {
+    const end = endDates[0] ?? null;
+    return {
+      ...base,
+      status: 'ended',
+      fullYears: end && compareDates(end, start) >= 0 ? fullLoyaltyYears(start, end) : null,
+      fullMonths: end && compareDates(end, start) >= 0 ? fullLoyaltyMonths(start, end) : null,
+    };
+  }
   const latest = latestServicePeriod(customer);
   if (latest && latest.end && compareDates(latest.end, fixture) < 0) {
     return { ...base, status: 'ended', fullYears: fullLoyaltyYears(start, latest.end), fullMonths: fullLoyaltyMonths(start, latest.end) };
@@ -188,15 +236,32 @@ export function tenureFor(customer, asOf) {
 
 /** Operator-set milestone in whole years; anything unusable is 1. */
 export function normalizeMilestoneYears(value) {
-  const years = Number(value);
-  if (!Number.isInteger(years) || years < 1) return 1;
-  return years;
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 1 ? value : 1;
+  }
+  if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    if (/^\d+$/.test(folded)) {
+      const years = Number(folded);
+      if (Number.isSafeInteger(years) && years >= 1) return years;
+    }
+  }
+  return 1;
 }
 
+// A count reads as a plain decimal only: Urdu digits and grouped
+// thousands count, hex, exponent, boolean, and array shapes do not.
 function cleanCount(value) {
-  const count = Number(value);
-  if (!Number.isFinite(count) || count < 0) return 0;
-  return Math.floor(count);
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+  }
+  if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    if (/^\d+(\.\d+)?$/.test(folded) || /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)) {
+      return Math.floor(Number(folded.replaceAll(',', '')));
+    }
+  }
+  return 0;
 }
 
 /** Plain-words payment standing from caller-supplied counts only. */
@@ -223,18 +288,27 @@ export function buildRecognitionList(customers, { asOf, milestoneYears = 1, stan
   const milestone = normalizeMilestoneYears(milestoneYears);
   const standingById = new Map();
   for (const row of Array.isArray(standings) ? standings : []) {
-    if (row && typeof row === 'object' && cleanText(row.customerId)) standingById.set(cleanText(row.customerId), row);
+    if (row && typeof row === 'object' && cleanText(row.customerId)) {
+      standingById.set(cleanText(row.customerId).toLowerCase(), row);
+    }
   }
   const rows = [];
+  const seenCustomers = new Set();
   for (const customer of customers) {
     const tenure = tenureFor(customer, fixture);
     if (!tenure || tenure.status !== 'current') continue;
     if (tenure.fullYears < milestone) continue;
-    const standing = standingById.get(tenure.customerId);
+    const identity = tenure.customerId.toLowerCase();
+    if (seenCustomers.has(identity)) continue;
+    seenCustomers.add(identity);
+    const standing = standingById.get(identity);
     rows.push({
       ...tenure,
       standing: standingLabel(standing),
-      isAnniversaryToday: tenure.start.slice(5) === fixture.slice(5),
+      // A 29 February start reaches its anniversary on 28 February
+      // in a non-leap year, the same clamp full years already use.
+      isAnniversaryToday: tenure.fullYears >= 1
+        && addLoyaltyYears(tenure.start, tenure.fullYears) === fixture,
     });
   }
   rows.sort((a, b) => b.fullYears - a.fullYears
@@ -265,7 +339,8 @@ export function canonicalRecognitionMohalla(value) {
 export function filterRecognitionByMohalla(rows, mohalla) {
   const wanted = canonicalRecognitionMohalla(mohalla);
   if (!wanted) return Array.isArray(rows) ? [...rows] : [];
-  return (Array.isArray(rows) ? rows : []).filter((row) => canonicalRecognitionMohalla(row.mohalla) === wanted);
+  return (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object'
+    && canonicalRecognitionMohalla(row.mohalla) === wanted);
 }
 
 /**
@@ -278,7 +353,7 @@ export function thankYouDraft(row, variant = 'roman') {
   const name = cleanText(row.customerName) || cleanText(row.customerId);
   const years = cleanCount(row.fullYears);
   if (!name || years < 1) return '';
-  if (variant === 'urdu') {
+  if (cleanText(variant).toLowerCase() === 'urdu') {
     return `السلام علیکم ${name}! شاہدرہ فائبر نیٹ کی طرف سے دل سے شکریہ — آپ ${years} سال سے ہمارے ساتھ ہیں۔ آپ کے اعتماد پر ہی ہماری سروس چلتی ہے۔ شکریہ!`;
   }
   return `Assalam-o-Alaikum ${name}! Shahdara Fiber Net ki taraf se dil se shukriya — aap ${years} saal se hamare saath hain. Aap ke bharose par hi hamari service chalti hai. Shukriya!`;
@@ -292,8 +367,8 @@ export function normalizeThankYouSend(record) {
   const id = cleanText(record.id);
   const customer = cleanText(record.customer);
   const date = validLoyaltyDate(record.date);
-  const channel = cleanText(record.channel);
-  const variant = cleanText(record.variant) || 'roman';
+  const channel = cleanText(record.channel).toLowerCase();
+  const variant = cleanText(record.variant).toLowerCase() || 'roman';
   if (!id || !customer || !date) return null;
   if (channel !== 'whatsapp') return null;
   if (variant !== 'roman' && variant !== 'urdu') return null;
@@ -314,25 +389,33 @@ export function normalizeThankYouSendList(list) {
   const byId = new Map();
   for (const item of list) {
     const record = normalizeThankYouSend(item);
-    if (record) byId.set(record.id, record);
+    if (record) byId.set(record.id.toLowerCase(), record);
   }
-  return [...byId.values()];
+  const seenSends = new Set();
+  return [...byId.values()].filter((record) => {
+    const key = `${record.customer.toLowerCase()}|${record.date}|${record.variant}`;
+    if (seenSends.has(key)) return false;
+    seenSends.add(key);
+    return true;
+  });
 }
 
 export function upsertThankYouSend(list, record) {
   const normalized = normalizeThankYouSend(record);
   const kept = normalizeThankYouSendList(list);
   if (!normalized) return kept;
-  return [...kept.filter((item) => item.id !== normalized.id), normalized];
+  return [...kept.filter((item) => item.id.toLowerCase() !== normalized.id.toLowerCase()
+    && !(item.customer.toLowerCase() === normalized.customer.toLowerCase()
+      && item.date === normalized.date && item.variant === normalized.variant)), normalized];
 }
 
 export function removeThankYouSend(list, id) {
-  return normalizeThankYouSendList(list).filter((item) => item.id !== cleanText(id));
+  return normalizeThankYouSendList(list).filter((item) => item.id.toLowerCase() !== cleanText(id).toLowerCase());
 }
 
 export function sendsForCustomer(list, customerId) {
   return normalizeThankYouSendList(list)
-    .filter((item) => item.customer === cleanText(customerId))
+    .filter((item) => item.customer.toLowerCase() === cleanText(customerId).toLowerCase())
     .sort((a, b) => compareDates(b.date, a.date) || a.id.localeCompare(b.id));
 }
 
@@ -354,7 +437,7 @@ export function normalizeRestartList(list) {
   const byCustomer = new Map();
   for (const item of list) {
     const record = normalizeRestart(item);
-    if (record) byCustomer.set(record.customer, record);
+    if (record) byCustomer.set(record.customer.toLowerCase(), record);
   }
   return [...byCustomer.values()];
 }
@@ -363,20 +446,20 @@ export function upsertRestart(list, record) {
   const normalized = normalizeRestart(record);
   const kept = normalizeRestartList(list);
   if (!normalized) return kept;
-  return [...kept.filter((item) => item.customer !== normalized.customer), normalized];
+  return [...kept.filter((item) => item.customer.toLowerCase() !== normalized.customer.toLowerCase()), normalized];
 }
 
 export function removeRestart(list, customerId) {
-  return normalizeRestartList(list).filter((item) => item.customer !== cleanText(customerId));
+  return normalizeRestartList(list).filter((item) => item.customer.toLowerCase() !== cleanText(customerId).toLowerCase());
 }
 
 export function restartDateFor(list, customerId) {
-  const found = normalizeRestartList(list).find((item) => item.customer === cleanText(customerId));
+  const found = normalizeRestartList(list).find((item) => item.customer.toLowerCase() === cleanText(customerId).toLowerCase());
   return found ? found.restartDate : null;
 }
 
 export function recognitionSummaryText(rows, milestoneYears) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object');
   const milestone = normalizeMilestoneYears(milestoneYears);
   if (list.length === 0) return `No customer has reached ${milestone} full year${milestone === 1 ? '' : 's'} of continuous service yet.`;
   const anniversaries = list.filter((row) => row.isAnniversaryToday).length;
@@ -394,7 +477,7 @@ function escapeLoyaltyHtml(value) {
 }
 
 export function recognitionHtml(rows, sends = []) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object');
   if (list.length === 0) return '<p>No loyal customer meets the milestone yet.</p>';
   const sentByCustomer = new Map();
   for (const send of normalizeThankYouSendList(sends)) {
@@ -404,21 +487,26 @@ export function recognitionHtml(rows, sends = []) {
     const sentCount = sentByCustomer.get(row.customerId) ?? 0;
     const sentNote = sentCount > 0 ? ` · Thank-you sent ${sentCount} time${sentCount === 1 ? '' : 's'}` : ' · Thank-you not sent yet';
     const anniversaryNote = row.isAnniversaryToday ? ' · Anniversary today' : '';
-    return `<tr><td>${escapeLoyaltyHtml(row.customerName || row.customerId)}</td><td>${escapeLoyaltyHtml(row.mohalla || 'Not recorded')}</td><td>${escapeLoyaltyHtml(row.start)}</td><td>${row.fullYears} year${row.fullYears === 1 ? '' : 's'} (${row.fullMonths} months)</td><td>${escapeLoyaltyHtml(row.standing)}</td><td>${escapeLoyaltyHtml(`Next anniversary ${row.nextAnniversary}${anniversaryNote}${sentNote}`)}</td></tr>`;
+    const fullYears = cleanCount(row.fullYears);
+    const fullMonths = cleanCount(row.fullMonths);
+    return `<tr><td>${escapeLoyaltyHtml(cleanText(row.customerName) || cleanText(row.customerId))}</td><td>${escapeLoyaltyHtml(cleanText(row.mohalla) || 'Not recorded')}</td><td>${escapeLoyaltyHtml(cleanText(row.start))}</td><td>${fullYears} year${fullYears === 1 ? '' : 's'} (${fullMonths} months)</td><td>${escapeLoyaltyHtml(cleanText(row.standing))}</td><td>${escapeLoyaltyHtml(`Next anniversary ${cleanText(row.nextAnniversary)}${anniversaryNote}${sentNote}`)}</td></tr>`;
   }).join('');
   return `<table><thead><tr><th>Customer</th><th>Mohalla</th><th>Continuous since</th><th>Tenure</th><th>Payment standing</th><th>Note</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanText(value);
+  // A cell a spreadsheet would run as a formula is defused, even
+  // when spaces hide the leading sign.
+  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function recognitionCsv(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object');
   const lines = ['Customer,Mohalla,Continuous since,Full years,Full months,Payment standing,Next anniversary'];
   for (const row of list) {
-    lines.push([row.customerName || row.customerId, row.mohalla || '', row.start, row.fullYears, row.fullMonths, row.standing, row.nextAnniversary].map(csvCell).join(','));
+    lines.push([cleanText(row.customerName) || cleanText(row.customerId), row.mohalla || '', row.start, cleanCount(row.fullYears), cleanCount(row.fullMonths), row.standing, row.nextAnniversary].map(csvCell).join(','));
   }
   return lines.join('\n');
 }

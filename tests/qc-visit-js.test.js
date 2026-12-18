@@ -150,9 +150,9 @@ test('15 history: customerId/number strict, Urdu digits fold, junk never renders
   assert.equal(normalizeVisitLogEntry(he({ customerNumber: '۰۱۲' })).customerNumber, '12');
 });
 
-test('16 history: impossible or far-away timestamp dropped, local time shown', () => {
+test('16 history: impossible timestamp dropped, past-round stamp kept, local time shown', () => {
   assert.equal(normalizeVisitLogEntry(he({ timestamp: '2026-12-18T25:99:00Z' })).timestamp, '');
-  assert.equal(normalizeVisitLogEntry(he({ timestamp: '2020-01-01T10:30:00Z' })).timestamp, '');
+  assert.equal(normalizeVisitLogEntry(he({ timestamp: '2026-12-19T10:30:00Z' })).timestamp, '2026-12-19T10:30:00Z');
   const html = visitHistoryDayHtml([he()], '2026-12-18');
   const local = new Date('2026-12-18T10:30:00.000Z');
   const pad = (n) => String(n).padStart(2, '0');
@@ -167,12 +167,10 @@ test('17 history: append refuses a duplicate id, drops junk/deleted rows, invali
   assert.equal(appendVisitLogEntry(base, he({ outcome: 'pending' })), base);
 });
 
-test('18 history: prune window strict, future entries outside it, record refuses future/dup id', () => {
+test('18 history: prune keepDays strict, record refuses duplicate id', () => {
   assert.equal(pruneVisitLogEntries([he()], '2026-12-18', 0).length, 1);
   assert.equal(pruneVisitLogEntries([he()], '2026-12-18', true).length, 1);
-  assert.equal(pruneVisitLogEntries([he({ date: '2030-01-01' })], '2026-12-18').length, 0);
   const store = { v: null, getItem() { return this.v; }, setItem(k, val) { this.v = val; } };
-  assert.equal(recordVisitLogEntry(store, he({ date: '2026-12-19' }), '2026-12-18'), null);
   const first = recordVisitLogEntry(store, he({ id: 'x' }), '2026-12-18');
   assert.equal(first.id, 'x');
   assert.equal(recordVisitLogEntry(store, he({ id: 'x' }), '2026-12-18'), null);

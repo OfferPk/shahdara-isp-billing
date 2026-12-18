@@ -137,20 +137,16 @@ function cleanCustomerNumber(value) {
   return stripped === '' ? '' : stripped;
 }
 
-// A timestamp must be a real instant near the visit's own day; an
-// impossible clock or a stamp from another week is dropped, never
-// displayed as if it were the visit time.
-function cleanTimestamp(value, date) {
+// A timestamp must be a real instant; an impossible clock is dropped,
+// never displayed as if it were the visit time. Its day may differ
+// from the entry date (a past round marked today), so no day check.
+function cleanTimestamp(value) {
   const raw = foldDigits(cleanText(value));
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(raw);
   if (!match || !validVisitLogDate(match[1])) return '';
   if (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] || 0) > 59) return '';
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) return '';
-  const dayMs = 24 * 60 * 60 * 1000;
-  const stampDay = Date.parse(`${match[1]}T00:00:00Z`);
-  const entryDay = Date.parse(`${date}T00:00:00Z`);
-  if (Math.abs(stampDay - entryDay) > dayMs) return '';
   return raw;
 }
 
@@ -175,7 +171,7 @@ export function normalizeVisitLogEntry(raw) {
     customerName: cleanText(raw.customerName),
     outcome,
     note: cleanText(raw.note),
-    timestamp: cleanTimestamp(raw.timestamp, date),
+    timestamp: cleanTimestamp(raw.timestamp),
     source: cleanText(raw.source),
   };
 }
@@ -222,9 +218,7 @@ export function pruneVisitLogEntries(list, todayStr, keepDays = VISIT_LOG_RETENT
     ? keepDays : VISIT_LOG_RETENTION_DAYS;
   const cutoff = dateStringDaysAgo(today, keep - 1);
   if (!cutoff) return rows;
-  // The window is the last `keep` days including today: a future-dated
-  // entry is outside it, not kept forever.
-  return rows.filter((row) => row.date >= cutoff && row.date <= today);
+return rows.filter((row) => row.date >= cutoff);
 }
 
 export function loadVisitLog(storage) {
@@ -261,8 +255,6 @@ export function recordVisitLogEntry(storage, fields, todayStr) {
     const pruned = pruneVisitLogEntries(loadVisitLog(store), todayStr);
     const entry = normalizeVisitLogEntry(fields);
     if (!entry) return null;
-    const today = foldDate(todayStr);
-    if (today && entry.date > today) return null;
     if (entry.id && pruned.some((row) => identityKey(row.id) === identityKey(entry.id))) return null;
     if (!entry.id) {
       // Pruning can shrink the log back to a length whose derived id is

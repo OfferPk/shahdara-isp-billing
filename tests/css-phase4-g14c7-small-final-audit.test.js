@@ -30,7 +30,7 @@ test('G14c7: fences hold — no hex, one rgba, flagged thirty-five', () => {
   // G14e8 re-pin: customer-import mono ride adds one var read.
   // G14f2 re-pin: payments-inbox mono rides add two.
   // QC dark/date-chip overrides in bulk-collect add eight var reads.
-  assert.equal(count(css, /var\(--/g), 1862); // QC contrast nine + customers compact rows and stack disclosures twenty-one
+  assert.equal(count(css, /var\(--/g), 1870); // QC contrast nine + customers compact rows and stack disclosures twenty-one + installation slotc eight
   // The single rgba is the bulk-collect focus-ring fallback,
   // exact-value, disclosed in that sheet; no other sheet has one.
   assert.ok(perSheet['bulk-collect.css']
@@ -74,8 +74,8 @@ test('G14c7: scale lanes fully token-ridden', () => {
   // The six literal radii are fifty-percent circles.
   assert.deepEqual([...new Set(radius.filter((v) => !v.includes('var(')))], ['50%']);
   const border = values('border');
-  assert.equal(border.length, 114); // customers stack summary
-  assert.equal(border.filter((v) => v.includes('var(')).length, 98);
+  assert.equal(border.length, 116); // customers stack summary + installation slotc category contrast pair
+  assert.equal(border.filter((v) => v.includes('var(')).length, 100); // installation slotc category contrast pair
   assert.deepEqual([...new Set(border.filter((v) => !v.includes('var(')))],
     ['0', '0 !important']);
 });

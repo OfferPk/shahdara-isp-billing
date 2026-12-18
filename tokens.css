@@ -563,6 +563,24 @@
   --color-seafoam-mist: #e2ece7;
   --color-graphite-ink: #2d3748;
 
+  /* G14k15: Naming-B hues closing the three-site
+     band and opening the two-site band, the most
+     frequent remaining styles.css hues with no
+     exact token (pewter mist, harbor ink, chiffon
+     mist and ochre ink, three sites each, then
+     evergreen ink and jade leaf, two sites each,
+     file order), named at their exact rendered
+     values and ridden by styles.css in this same
+     slice; defined once, never redefined for dark
+     or print, so no rendered colour changes in
+     either theme. No near token is aliased. */
+  --color-pewter-mist: #cbd5e0;
+  --color-harbor-ink: #075985;
+  --color-chiffon-mist: #fef9c3;
+  --color-ochre-ink: #854d0e;
+  --color-evergreen-ink: #182e2a;
+  --color-jade-leaf: #2a9b70;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

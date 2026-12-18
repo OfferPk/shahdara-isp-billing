@@ -10,13 +10,13 @@ const tokens = read('tokens.css');
 // Priority Add Customer (babar 2026-12-18) F3/F4/F9 CSS cluster.
 // Pattern-fake data only; no customer data in this file.
 
-test('F3: dark duplicate guidance/reasons ride the dk-muted token, no new hex', () => {
+test('F3: dark duplicate guidance/reasons inherit the review colour, no new hex', () => {
   const block = styles.match(
     /\[data-theme="dark"\] \.duplicate-customer-guidance,\s*\[data-theme="dark"\] \.duplicate-match-reasons \{([^}]*)\}/);
   assert.ok(block, 'dark twin exists for both selectors');
-  assert.match(block[1], /color:\s*var\(--dk-muted\)/);
+  assert.match(block[1], /color:\s*inherit/);
   assert.ok(!/#[0-9a-f]{3,8}/i.test(block[1]), 'token only, no hex in the dark twin');
-  assert.match(tokens, /--dk-muted:\s*#b7cbc2/, 'token value the contrast was measured on');
+  assert.match(styles, /\[data-theme="dark"\] \.duplicate-customer-review \{[^}]*color: rgb\(252 211 77\)/, 'inherited colour measured 11.6:1 on the review, 11.2:1 on the match card');
 });
 
 test('F4: open-existing profile button clears the 44px tap floor', () => {

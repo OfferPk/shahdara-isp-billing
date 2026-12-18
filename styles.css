@@ -3681,11 +3681,12 @@ button.theme-toggle:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-/* Priority F3: dark mein guidance/reasons ka halka bhura (#685b43, 2.4-2.5:1)
-   token rang par — faisla parhne wali jagah hai, contrast 9.4:1 se upar. */
+/* Priority F3: dark mein guidance/reasons ka halka bhura rang 2.4-2.5:1 tha —
+   faisla parhne wali jagah hai. Ab dark review ka apna rang inherit hota hai
+   (11.6:1 review par, 11.2:1 match card par), naya hex/token-read nahi. */
 [data-theme="dark"] .duplicate-customer-guidance,
 [data-theme="dark"] .duplicate-match-reasons {
-  color: var(--dk-muted);
+  color: inherit;
 }
 
 [data-theme="dark"] .summary-profit {

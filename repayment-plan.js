@@ -27,6 +27,9 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 
+// Fix 9: numeric ids from storage match their string form.
+const idText = (value) => (typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : text(value));
+
 const round2 = (value) => Math.round(value * 100) / 100;
 
 /** True only for a real calendar date (2026-02-30 is rejected, never guessed). */
@@ -42,14 +45,14 @@ export function isValidRepaymentDate(value) {
  * non-finite and non-numeric values are null, never stored as zero.
  */
 export function normalizeRepaymentAmount(value) {
+  // Fix 8: strict decimal money only — no hex/scientific coercion,
+  // nothing that rounds to zero, no unsafe cents.
   let num = null;
   if (typeof value === 'number' && Number.isFinite(value)) num = value;
-  else if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value.trim());
-    if (Number.isFinite(parsed)) num = parsed;
-  }
+  else if (typeof value === 'string' && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim())) num = Number(value.trim());
   if (num === null || num <= 0) return null;
-  return round2(num);
+  const rounded = round2(num);
+  return rounded > 0 && Number.isSafeInteger(Math.round(rounded * 100)) ? rounded : null;
 }
 
 /** Whole days between two valid dates (later − earlier); null when either is invalid. */
@@ -72,7 +75,8 @@ function daysInMonth(year, monthNumber) {
  */
 export function monthlyDueDates(firstDate, count) {
   if (!isValidRepaymentDate(firstDate)) return null;
-  if (!Number.isInteger(count) || count < 1) return null;
+  // Fix 12: a schedule is capped and never runs past year 9999.
+  if (!Number.isInteger(count) || count < 1 || count > 120) return null;
   const [year, month, day] = firstDate.split('-').map(Number);
   const dates = [];
   for (let i = 0; i < count; i += 1) {
@@ -80,7 +84,8 @@ export function monthlyDueDates(firstDate, count) {
     const y = Math.floor(totalMonths / 12);
     const m = (totalMonths % 12) + 1;
     const d = Math.min(day, daysInMonth(y, m));
-    dates.push(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    if (y > 9999) return null;
+    dates.push(`${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
   }
   return dates;
 }
@@ -98,12 +103,11 @@ export function normalizeRepaymentInstalment(value, sequence = 0) {
   const amount = normalizeRepaymentAmount(value.amount);
   if (amount === null) return null;
   let paidAmount = 0;
-  if (typeof value.paidAmount === 'number' && Number.isFinite(value.paidAmount)) {
-    paidAmount = Math.min(amount, Math.max(0, round2(value.paidAmount)));
-  } else if (typeof value.paidAmount === 'string' && value.paidAmount.trim() !== '') {
-    const parsed = Number(value.paidAmount.trim());
-    if (Number.isFinite(parsed)) paidAmount = Math.min(amount, Math.max(0, round2(parsed)));
-  }
+  // Fix 8 (cont.): paid amounts use the same strict decimal guard.
+  const paidRaw = value.paidAmount;
+  const paidNum = typeof paidRaw === 'number' && Number.isFinite(paidRaw) ? paidRaw
+    : typeof paidRaw === 'string' && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(paidRaw.trim()) ? Number(paidRaw.trim()) : null;
+  if (paidNum !== null) paidAmount = Math.min(amount, Math.max(0, round2(paidNum)));
   return {
     sequence: Number.isInteger(sequence) && sequence >= 1 ? sequence : 0,
     dueDate: isValidRepaymentDate(value.dueDate) ? value.dueDate : null,
@@ -122,7 +126,7 @@ export function normalizeRepaymentInstalment(value, sequence = 0) {
  */
 export function normalizeRepaymentPlan(value) {
   if (!value || typeof value !== 'object') return null;
-  const customerId = text(value.customerId);
+  const customerId = idText(value.customerId);
   const arrearsBalance = normalizeRepaymentAmount(value.arrearsBalance);
   if (!customerId || arrearsBalance === null) return null;
   const instalments = [];
@@ -133,12 +137,13 @@ export function normalizeRepaymentPlan(value) {
     });
   }
   return {
-    id: text(value.id),
+    id: idText(value.id),
     customerId,
     arrearsBalance,
     agreedAt: isValidRepaymentDate(value.agreedAt) ? value.agreedAt : null,
     instalments,
-    status: value.status === 'closed' ? 'closed' : 'open',
+    // Fix 9 (cont.): a stored ' Closed ' is still closed.
+    status: text(value.status).toLowerCase() === 'closed' ? 'closed' : 'open',
     closeReason: text(value.closeReason),
   };
 }
@@ -146,11 +151,21 @@ export function normalizeRepaymentPlan(value) {
 /** A caller-owned list, normalised: rejects dropped, inputs never mutated. */
 export function normalizeRepaymentPlans(list) {
   if (!Array.isArray(list)) return [];
-  return list.map((entry) => normalizeRepaymentPlan(entry)).filter(Boolean);
+  const out = [];
+  for (const entry of list) {
+    const clean = normalizeRepaymentPlan(entry);
+    if (!clean) continue;
+    // Fix 10: a duplicated stored plan row counts once (first copy
+    // wins, matching the backup register), so the follow-up queue
+    // never doubles it.
+    if (clean.id && out.some((item) => item.id === clean.id)) continue;
+    out.push(clean);
+  }
+  return out;
 }
 
 export function findRepaymentPlan(plans, id) {
-  const key = text(id);
+  const key = idText(id);
   if (!key) return null;
   return normalizeRepaymentPlans(plans).find((plan) => plan.id === key) ?? null;
 }
@@ -170,7 +185,7 @@ export function upsertRepaymentPlan(plans, plan) {
 
 /** Remove a plan by id; an unknown id leaves the list unchanged. */
 export function removeRepaymentPlan(plans, id) {
-  const key = text(id);
+  const key = idText(id);
   const next = normalizeRepaymentPlans(plans);
   if (!key) return next;
   return next.filter((entry) => entry.id !== key);
@@ -188,10 +203,14 @@ export function splitArrearsIntoInstalments(balance, dueDates) {
   if (total === null) return null;
   if (!Array.isArray(dueDates) || dueDates.length === 0) return null;
   if (!dueDates.every((date) => isValidRepaymentDate(date))) return null;
+  // Fix 11: chronological, no duplicate dates, no zero instalments.
+  const sortedDates = [...dueDates].sort();
+  if (new Set(sortedDates).size !== sortedDates.length) return null;
   const totalCents = Math.round(total * 100);
-  const count = dueDates.length;
+  const count = sortedDates.length;
+  if (totalCents < count) return null;
   const base = Math.floor(totalCents / count);
-  const instalments = dueDates.map((dueDate, index) => {
+  const instalments = sortedDates.map((dueDate, index) => {
     const cents = index === count - 1 ? totalCents - base * (count - 1) : base;
     return { sequence: index + 1, dueDate, amount: round2(cents / 100), paidAmount: 0 };
   });
@@ -259,7 +278,10 @@ export function recordInstalmentPayment(plan, sequence, amount) {
   const parsed = normalizeRepaymentAmount(amount);
   if (!clean) return { plan: null, applied: 0, excess: parsed ?? 0 };
   if (parsed === null) return { plan: clean, applied: 0, excess: 0 };
-  const target = clean.instalments.find((entry) => entry.sequence === sequence);
+  // Fix 13: a closed plan takes no payment; the money stays excess.
+  if (clean.status === 'closed') return { plan: clean, applied: 0, excess: parsed };
+  const seq = typeof sequence === 'string' && /^\d+$/.test(sequence.trim()) ? Number(sequence.trim()) : sequence;
+  const target = clean.instalments.find((entry) => entry.sequence === seq);
   if (!target) return { plan: clean, applied: 0, excess: parsed };
   const owed = round2(target.amount - target.paidAmount);
   if (owed <= 0) return { plan: clean, applied: 0, excess: parsed };
@@ -267,7 +289,7 @@ export function recordInstalmentPayment(plan, sequence, amount) {
   const next = {
     ...clean,
     instalments: clean.instalments.map((entry) => (
-      entry.sequence === sequence ? { ...entry, paidAmount: round2(entry.paidAmount + applied) } : entry
+      entry.sequence === seq ? { ...entry, paidAmount: round2(entry.paidAmount + applied) } : entry
     )),
   };
   return { plan: next, applied, excess: round2(parsed - applied) };
@@ -280,7 +302,10 @@ export function recordInstalmentPayment(plan, sequence, amount) {
 export function canCloseRepaymentPlan(plan, reason = '') {
   const clean = normalizeRepaymentPlan(plan);
   if (!clean) return false;
-  if (planTotals(clean).fullyPaid) return true;
+  // Fix 14: 'all instalments paid' only closes when they actually
+  // cover the arrears — a sum gap still needs an operator reason.
+  const instalmentCents = clean.instalments.reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0);
+  if (planTotals(clean).fullyPaid && instalmentCents >= Math.round(clean.arrearsBalance * 100)) return true;
   return text(reason) !== '';
 }
 
@@ -292,6 +317,8 @@ export function canCloseRepaymentPlan(plan, reason = '') {
 export function closeRepaymentPlan(plan, reason = '') {
   const clean = normalizeRepaymentPlan(plan);
   if (!clean) return null;
+  // Fix 14 (cont.): an already-closed plan keeps its first reason.
+  if (clean.status === 'closed') return clean;
   if (!canCloseRepaymentPlan(clean, reason)) return clean;
   const note = text(reason) || (planTotals(clean).fullyPaid ? 'Paid in full' : '');
   return { ...clean, status: 'closed', closeReason: note };
@@ -377,13 +404,23 @@ const money = (value) => String(value);
  * button each, close button for open plans) plus the missed-instalment
  * follow-up queue. Never throws on bad input.
  */
+function safeName(names, customerId) {
+  // Fix 15: null names / prototype keys never leak a function.
+  if (names && typeof names === 'object' && Object.prototype.hasOwnProperty.call(names, customerId)) {
+    const value = names[customerId];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  }
+  return customerId;
+}
+
 export function repaymentPlanHtml(plans, { names = {}, today = '' } = {}) {
   const list = normalizeRepaymentPlans(plans);
   if (list.length === 0) return '<p>No repayment plans yet.</p>';
   const followUps = missedInstalmentFollowUps(list, today);
   const blocks = list.map((plan) => {
     const totals = planTotals(plan, today);
-    const name = names[plan.customerId] || plan.customerId;
+    const name = safeName(names, plan.customerId);
     const validation = validateRepaymentPlan(plan);
     const rows = planInstalmentStatuses(plan, today).map((entry) => {
       const payButton = plan.status === 'open' && entry.status !== 'paid'
@@ -399,19 +436,24 @@ export function repaymentPlanHtml(plans, { names = {}, today = '' } = {}) {
   }).join('');
   const queue = followUps.length === 0
     ? '<p>No missed instalments in the follow-up queue.</p>'
-    : `<ul>${followUps.map((row) => `<li>${escapeHtml(names[row.customerId] || row.customerId)} — instalment ${row.sequence} due ${escapeHtml(row.dueDate)}: ${money(row.outstanding)} outstanding, ${row.daysOverdue} days overdue.</li>`).join('')}</ul>`;
+    : `<ul>${followUps.map((row) => `<li>${escapeHtml(safeName(names, row.customerId))} — instalment ${row.sequence} due ${escapeHtml(row.dueDate)}: ${money(row.outstanding)} outstanding, ${row.daysOverdue} days overdue.</li>`).join('')}</ul>`;
   return `${blocks}<h4>Missed-instalment follow-up queue</h4>${queue}`;
 }
 
 /** CSV for all plans (one row per instalment) plus the follow-up queue. */
 export function repaymentPlanCsv(plans, { names = {}, today = '' } = {}) {
   const list = normalizeRepaymentPlans(plans);
-  const quote = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const quote = (value) => {
+    // Fix 15 (cont.): spreadsheet formula injection from a stored name.
+    let cell = String(value ?? '');
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+    return `"${cell.replace(/"/g, '""')}"`;
+  };
   const lines = ['customerId,customerName,planId,agreedAt,arrearsBalance,sequence,dueDate,amount,paidAmount,status,planStatus'];
   for (const plan of list) {
     for (const entry of planInstalmentStatuses(plan, today)) {
       lines.push([
-        plan.customerId, names[plan.customerId] || '', plan.id, plan.agreedAt ?? '',
+        plan.customerId, safeName(names, plan.customerId) === plan.customerId ? '' : safeName(names, plan.customerId), plan.id, plan.agreedAt ?? '',
         plan.arrearsBalance, entry.sequence, entry.dueDate ?? '', entry.amount,
         entry.paidAmount, entry.status, plan.status,
       ].map(quote).join(','));

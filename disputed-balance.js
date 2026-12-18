@@ -42,6 +42,22 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Fix 2: numeric ids from storage match their string form.
+function idText(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  return text(value);
+}
+
+// Fix 6: names in a draft carry no newline/control/bidi spoofing.
+function cleanText(value) {
+  return text(value).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function billMonthText(value) {
+  const month = text(value);
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -52,19 +68,24 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  // Fix 7: spreadsheet formula injection from a stored name.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 // A usable money amount in integer cents, or null. Booleans, null,
 // blank, non-finite, and non-positive values are not amounts — a
 // missing amount is never silently read as zero.
 function toCents(amount) {
-  if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  if (typeof amount === 'string' && amount.trim() === '') return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return Math.round(num * 100);
+  // Fix 1: strict decimal money only — no hex/scientific/array/boolean
+  // coercion, nothing that rounds to zero cents, no unsafe cents.
+  let num = null;
+  if (typeof amount === 'number' && Number.isFinite(amount)) num = amount;
+  else if (typeof amount === 'string' && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(amount.trim())) num = Number(amount.trim());
+  if (num === null || num <= 0) return null;
+  const cents = Math.round(num * 100);
+  return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
 }
 
 function fromCents(cents) {
@@ -72,9 +93,10 @@ function fromCents(cents) {
 }
 
 export function formatDisputedAmount(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return 'Rs. 0';
-  return `Rs. ${num}`;
+  // Fix 1 (cont.): same strict money guard for display.
+  if (value === 0 || value === '0') return 'Rs. 0';
+  const cents = toCents(value);
+  return cents === null ? 'Rs. 0' : `Rs. ${cents / 100}`;
 }
 
 // The Plan 61 open statuses, restated here so this module stays
@@ -92,19 +114,24 @@ export const DISPUTED_REMINDER_VARIANTS = Object.freeze({
 // amount and counted by the caller-visible count, never summed.
 function normalizeCase(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const customerId = text(raw.customerId);
-  const billId = text(raw.billId);
-  const billMonth = text(raw.billMonth);
+  const customerId = idText(raw.customerId);
+  const billId = idText(raw.billId);
+  const billMonth = billMonthText(raw.billMonth);
   if (!customerId) return null;
-  const status = text(raw.status).toLowerCase().replace(/[\s-]+/g, '_');
-  const amountCents = raw.disputedAmountCents !== undefined && raw.disputedAmountCents !== null
-    ? (typeof raw.disputedAmountCents === 'number' && Number.isFinite(raw.disputedAmountCents) && raw.disputedAmountCents > 0
-      ? Math.round(raw.disputedAmountCents) : null)
+  // Fix 3: 'escalated to owner' is the open status the header promises.
+  const rawStatus = text(raw.status).toLowerCase().replace(/[\s-]+/g, '_');
+  const status = rawStatus === 'escalated_to_owner' ? 'escalated'
+    : rawStatus === 'under_investigation' ? 'investigating' : rawStatus;
+  const centsRaw = raw.disputedAmountCents;
+  const amountCents = centsRaw !== undefined && centsRaw !== null
+    ? ((typeof centsRaw === 'number' && Number.isSafeInteger(centsRaw) && centsRaw > 0)
+      || (typeof centsRaw === 'string' && /^\d+$/.test(centsRaw.trim()) && Number.isSafeInteger(Number(centsRaw.trim())) && Number(centsRaw.trim()) > 0)
+      ? Number(centsRaw) : null)
     : toCents(raw.disputedAmount ?? raw.amount);
   return {
-    id: text(raw.id),
+    id: idText(raw.id),
     customerId,
-    customerName: text(raw.customerName),
+    customerName: cleanText(raw.customerName),
     billId,
     billMonth,
     status,
@@ -116,9 +143,16 @@ function normalizeCase(raw) {
 function normalizeCaseList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const raw of list) {
     const item = normalizeCase(raw);
-    if (item) out.push(item);
+    if (!item) continue;
+    // Fix 4: a duplicated stored case row counts once, never twice.
+    if (item.id) {
+      if (seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+    }
+    out.push(item);
   }
   return out;
 }
@@ -131,15 +165,17 @@ function isOpenCase(entry) {
 // the caller supplies one, otherwise by month). Resolved cases
 // never match, so a closed case restores the full-balance view.
 export function openCasesForBill(cases, { customerId, billId, billMonth } = {}) {
-  const customer = text(customerId);
-  const id = text(billId);
-  const month = text(billMonth);
+  const customer = idText(customerId);
+  const id = idText(billId);
+  const month = billMonthText(billMonth);
   if (!customer || (!id && !month)) return [];
   return normalizeCaseList(cases).filter((entry) => {
     if (!isOpenCase(entry)) return false;
     if (entry.customerId !== customer) return false;
-    if (id) return entry.billId === id;
-    return entry.billMonth !== '' && entry.billMonth === month;
+    // Fix 5: a month-only case still matches its bill when the caller
+    // also supplies the bill id; a different bill id never matches.
+    if (id && entry.billId) return entry.billId === id;
+    return month !== '' && entry.billMonth === month;
   });
 }
 
@@ -163,9 +199,9 @@ export function splitBillBalance({ total, cases, customerId, billId, billMonth }
   const undisputedCents = Math.max(totalCents - disputedCents, 0);
   const excessCents = Math.max(disputedCents - totalCents, 0);
   return {
-    customerId: text(customerId),
-    billId: text(billId),
-    billMonth: text(billMonth),
+    customerId: idText(customerId),
+    billId: idText(billId),
+    billMonth: billMonthText(billMonth),
     total: fromCents(totalCents),
     totalCents,
     disputed: fromCents(disputedCents),
@@ -191,6 +227,7 @@ export function splitBillBalance({ total, cases, customerId, billId, billMonth }
 export function splitBillList(bills, cases) {
   const list = Array.isArray(bills) ? bills : [];
   const rows = [];
+  const seenBills = new Set();
   for (const bill of list) {
     if (!bill || typeof bill !== 'object') continue;
     const split = splitBillBalance({
@@ -201,10 +238,14 @@ export function splitBillList(bills, cases) {
       billMonth: bill.billMonth ?? bill.month,
     });
     if (!split || !split.hasOpenDispute) continue;
+    // Fix 4 (cont.): a duplicated bill row is listed/counted once.
+    const billKey = `${split.customerId}|${split.billId || split.billMonth}`;
+    if (seenBills.has(billKey)) continue;
+    seenBills.add(billKey);
     rows.push({
       ...split,
-      customerName: text(bill.customerName) || split.customerId,
-      mohalla: text(bill.mohalla),
+      customerName: cleanText(bill.customerName) || split.customerId,
+      mohalla: cleanText(bill.mohalla),
     });
   }
   rows.sort((a, b) => {
@@ -275,16 +316,17 @@ export function adjustLadderBills(bills, cases) {
 // send path: the draft for a customer chases the customer's total
 // undisputed portion and names the total disputed portion.
 export function disputeTotalsForCustomer(bills, cases, customerId) {
-  const customer = text(customerId);
+  const customer = idText(customerId);
   if (!customer) return null;
   const list = Array.isArray(bills) ? bills : [];
+  const seenBills = new Set();
   let totalCents = 0;
   let disputedCents = 0;
   let undisputedCents = 0;
   let caseCount = 0;
   for (const bill of list) {
     if (!bill || typeof bill !== 'object') continue;
-    if (text(bill.customerId) !== customer) continue;
+    if (idText(bill.customerId) !== customer) continue;
     const split = splitBillBalance({
       total: bill.balanceDue ?? bill.total ?? bill.amount,
       cases,
@@ -293,6 +335,9 @@ export function disputeTotalsForCustomer(bills, cases, customerId) {
       billMonth: bill.billMonth ?? bill.month,
     });
     if (!split || !split.hasOpenDispute) continue;
+    const billKey = `${split.billId || split.billMonth}`;
+    if (seenBills.has(billKey)) continue;
+    seenBills.add(billKey);
     totalCents += split.totalCents;
     disputedCents += split.disputedCents;
     undisputedCents += split.undisputedCents;
@@ -314,9 +359,14 @@ export function disputeTotalsForCustomer(bills, cases, customerId) {
 
 function formatDate(value) {
   const raw = text(value);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw || '—';
+  // Fix 6 (cont.): an impossible date never renders '40 undefined'.
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) return '—';
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const daysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (!daysInMonth || day < 1 || day > daysInMonth + (month === 2 && Number(match[1]) % 4 === 0 ? 1 : 0)) return '—';
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const [, month, day] = raw.split('-').map(Number);
   return `${day} ${months[month - 1]}`;
 }
 
@@ -328,38 +378,47 @@ function formatDate(value) {
 // then falls back to the ordinary ladder draft (or, for a fully
 // disputed bill, to no chase at all).
 export function buildDisputedReminderDraft({ customerName, step, dueDate, daysOverdue, split } = {}, variant = DISPUTED_REMINDER_VARIANTS.ROMAN) {
-  if (!split || !split.hasOpenDispute || split.undisputedCents <= 0) return null;
-  const name = text(customerName) || '—';
-  const undisputed = formatDisputedAmount(split.undisputed);
-  const disputed = formatDisputedAmount(split.disputed);
+  // Fix 6 (cont.): amounts come from the split's integer cents, never
+  // from a caller-spoofed display figure; bad days are omitted.
+  if (!split || !split.hasOpenDispute) return null;
+  if (!Number.isSafeInteger(split.undisputedCents) || split.undisputedCents <= 0) return null;
+  if (!Number.isSafeInteger(split.disputedCents) || split.disputedCents < 0) return null;
+  const name = cleanText(customerName) || '—';
+  const undisputed = formatDisputedAmount(split.undisputedCents / 100);
+  const disputed = formatDisputedAmount(split.disputedCents / 100);
   const due = formatDate(dueDate);
-  const days = Number(daysOverdue);
-  const dayWord = Number.isFinite(days) ? `${days} din` : '';
+  const days = typeof daysOverdue === 'number' && Number.isSafeInteger(daysOverdue) && daysOverdue >= 0 ? daysOverdue : null;
+  const dayWord = days === null ? '' : `${days} din`;
   const stepWord = step === 'final' ? 'final notice' : step === 'firm' ? 'firm reminder' : 'gentle reminder';
   if (variant === DISPUTED_REMINDER_VARIANTS.URDU) {
     return {
       variant: DISPUTED_REMINDER_VARIANTS.URDU,
       step: stepWord,
-      text: `السلام علیکم ${name}، یاد دہانی: آپ کے بل پر تنازعہ زیر غور ہے، اس لیے متنازعہ ${disputed} کے علاوہ صرف غیر متنازعہ ${undisputed} ابھی واجب الادا ہے (واجب الادا تاریخ ${due}، ${dayWord} سے واجب الادا)۔ برائے مہربانی غیر متنازعہ رقم جلد ادا فرما دیں، تنازعہ حل ہوتے ہی باقی رقم کا فیصلہ ہو جائے گا۔ شکریہ — شاہدرہ فائبر نیٹ۔`,
+      text: `السلام علیکم ${name}، یاد دہانی: آپ کے بل پر تنازعہ زیر غور ہے، اس لیے متنازعہ ${disputed} کے علاوہ صرف غیر متنازعہ ${undisputed} ابھی واجب الادا ہے (واجب الادا تاریخ ${due}${dayWord ? `، ${dayWord} سے واجب الادا` : ''})۔ برائے مہربانی غیر متنازعہ رقم جلد ادا فرما دیں، تنازعہ حل ہوتے ہی باقی رقم کا فیصلہ ہو جائے گا۔ شکریہ — شاہدرہ فائبر نیٹ۔`,
     };
   }
   return {
     variant: DISPUTED_REMINDER_VARIANTS.ROMAN,
     step: stepWord,
-    text: `Assalam-o-Alaikum ${name}, yaad dehani: aap ke bill par dispute open hai, is liye disputed ${disputed} ke ilawa sirf undisputed ${undisputed} abhi due hai (due date ${due}, ${dayWord} se overdue). Baraye meherbani undisputed raqam jald ada farma dein; dispute hal hote hi baqi raqam ka faisla ho jaye ga. Shukriya — Shahdara Fiber Net.`,
+    text: `Assalam-o-Alaikum ${name}, yaad dehani: aap ke bill par dispute open hai, is liye disputed ${disputed} ke ilawa sirf undisputed ${undisputed} abhi due hai (due date ${due}${dayWord ? `, ${dayWord} se overdue` : ''}). Baraye meherbani undisputed raqam jald ada farma dein; dispute hal hote hi baqi raqam ka faisla ho jaye ga. Shukriya — Shahdara Fiber Net.`,
   };
 }
 
 export function disputedBalanceSummaryText(result) {
   const summary = result?.summary;
   if (!summary || summary.billCount === 0) return 'No bill currently has an open dispute — every bill shows its ordinary full balance.';
-  return `${summary.billCount} bill${summary.billCount === 1 ? '' : 's'} with an open dispute: total Rs. ${summary.total}, disputed Rs. ${summary.disputed}, undisputed still due Rs. ${summary.undisputed}. The reminder ladder chases only the undisputed portion while a case is open; closing a case restores the ordinary full-balance view.`;
+  const safe = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
+  return `${summary.billCount} bill${summary.billCount === 1 ? '' : 's'} with an open dispute: total Rs. ${safe(summary.total)}, disputed Rs. ${safe(summary.disputed)}, undisputed still due Rs. ${safe(summary.undisputed)}. The reminder ladder chases only the undisputed portion while a case is open; closing a case restores the ordinary full-balance view.`;
 }
 
 function splitRowHtml(row) {
   const name = row.customerName ? `${escapeHtml(row.customerName)} (${escapeHtml(row.customerId)})` : escapeHtml(row.customerId);
   const billLabel = row.billMonth ? `${escapeHtml(row.billMonth)}${row.billId ? ` (${escapeHtml(row.billId)})` : ''}` : escapeHtml(row.billId);
-  return `<tr><td>${name}</td><td>${billLabel}</td><td>Rs. ${row.total}</td><td>Rs. ${row.disputed}</td><td><strong>Rs. ${row.undisputed}</strong></td><td>${row.caseCount} open case${row.caseCount === 1 ? '' : 's'}${row.excessCents > 0 ? ` · Rs. ${row.excess} disputed above the bill total` : ''}${row.unusableCaseCount > 0 ? ` · ${row.unusableCaseCount} case${row.unusableCaseCount === 1 ? '' : 's'} with no usable amount, not counted` : ''}</td></tr>`;
+  // Fix 7 (cont.): numeric cells are coerced, never raw HTML.
+  const num = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
+  const count = Number.isSafeInteger(row.caseCount) && row.caseCount >= 0 ? row.caseCount : 0;
+  const unusable = Number.isSafeInteger(row.unusableCaseCount) && row.unusableCaseCount >= 0 ? row.unusableCaseCount : 0;
+  return `<tr><td>${name}</td><td>${billLabel}</td><td>Rs. ${num(row.total)}</td><td>Rs. ${num(row.disputed)}</td><td><strong>Rs. ${num(row.undisputed)}</strong></td><td>${count} open case${count === 1 ? '' : 's'}${row.excessCents > 0 ? ` · Rs. ${num(row.excess)} disputed above the bill total` : ''}${unusable > 0 ? ` · ${unusable} case${unusable === 1 ? '' : 's'} with no usable amount, not counted` : ''}</td></tr>`;
 }
 
 export function disputedBalanceHtml(result) {

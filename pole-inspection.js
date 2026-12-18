@@ -54,37 +54,49 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+}
 export function validPoleInspectionDate(value) {
-  if (typeof value !== 'string') return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const days = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   if (day > days[month - 1]) return null;
-  return value;
+  return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return foldDigits(raw).replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim();
 }
+function isPlaceholder(value) {
+  return /^(unknown|n\/?a|none|null|-|--|\?+)$/i.test(value);
+}
+function foldKey(value) { return cleanText(value).toLowerCase(); }
 
 export function cleanPoleInspectionCondition(value) {
-  const v = cleanText(value).toLowerCase();
+  const v = cleanText(value).toLowerCase().replace(/[^a-z]/g, '');
   return v === 'good' || v === 'poor' ? v : 'watch';
 }
 
 export function cleanPoleInspectionKind(value) {
-  const v = cleanText(value).toLowerCase();
+  const v = cleanText(value).toLowerCase().replace(/[^a-z]/g, '');
   return v === 'pole' || v === 'cabinet' ? v : 'other';
 }
 
 function normalizePoleInspectionItem(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || raw.deleted === true || raw.archived === true) return null;
   const name = cleanText(raw.name);
-  if (!name) return null;
+  if (!name || isPlaceholder(name)) return null;
   const fixedDate = validPoleInspectionDate(raw.fixedDate);
   return {
     name,
@@ -116,18 +128,18 @@ export function parsePoleInspectionItems(text) {
 }
 
 export function normalizePoleInspectionRound(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || raw.deleted === true || raw.archived === true) return null;
   const id = cleanText(raw.id);
   const area = cleanText(raw.area);
   const date = validPoleInspectionDate(raw.date);
-  if (!id || !area || !date) return null;
+  if (!id || !area || !date || isPlaceholder(id) || isPlaceholder(area)) return null;
   const items = Array.isArray(raw.items)
     ? raw.items.map(normalizePoleInspectionItem).filter(Boolean)
     : [];
   const seen = new Set();
   const unique = [];
   for (const item of items) {
-    const key = item.name.toLowerCase();
+    const key = foldKey(item.name);
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(item);
@@ -136,17 +148,25 @@ export function normalizePoleInspectionRound(raw) {
     id,
     area,
     date,
-    inspector: cleanText(raw.inspector),
-    items: unique,
+    inspector: isPlaceholder(cleanText(raw.inspector)) ? '' : cleanText(raw.inspector),
+    items: unique.map(item => item.fixedDate && item.fixedDate < date ? { ...item, fixedDate: null } : item),
   };
 }
 
 export function normalizePoleInspectionList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenAreaDate = new Set();
   for (const raw of list) {
     const round = normalizePoleInspectionRound(raw);
-    if (round) out.push(round);
+    if (!round) continue;
+    const idKey = foldKey(round.id);
+    const areaKey = `${foldKey(round.area)}|${round.date}`;
+    if (seenIds.has(idKey) || seenAreaDate.has(areaKey)) continue;
+    seenIds.add(idKey);
+    seenAreaDate.add(areaKey);
+    out.push(round);
   }
   return out;
 }
@@ -161,27 +181,27 @@ function sameRound(a, b) {
 
 export function findPoleInspectionRound(list, id) {
   const clean = normalizePoleInspectionList(list);
-  return clean.find(round => round.id === id) || null;
+  return clean.find(round => foldKey(round.id) === foldKey(id)) || null;
 }
 
 export function upsertPoleInspectionRound(list, raw) {
   const clean = normalizePoleInspectionList(list);
   const round = normalizePoleInspectionRound(raw);
   if (!round) return clean;
-  const byId = clean.findIndex(item => item.id === round.id);
+  const byId = clean.findIndex(item => foldKey(item.id) === foldKey(round.id));
   if (byId >= 0) {
     if (sameRound(clean[byId], round)) return clean;
     return clean;
   }
   const sameAreaDate = clean.some(item =>
-    item.area.toLowerCase() === round.area.toLowerCase() && item.date === round.date);
+    foldKey(item.area) === foldKey(round.area) && item.date === round.date);
   if (sameAreaDate) return clean;
   return [...clean, round];
 }
 
 export function removePoleInspectionRound(list, id) {
   const clean = normalizePoleInspectionList(list);
-  return clean.filter(round => round.id !== id);
+  return clean.filter(round => foldKey(round.id) !== foldKey(id));
 }
 
 /** Record one checked item as fixed; it leaves the action list. */
@@ -190,12 +210,13 @@ export function markPoleInspectionItemFixed(list, roundId, itemName, fixedDate) 
   const name = cleanText(itemName);
   if (!name) return clean;
   return clean.map(round => {
-    if (round.id !== roundId) return round;
-    const date = validPoleInspectionDate(fixedDate) || round.date;
+    if (foldKey(round.id) !== foldKey(roundId)) return round;
+    const given = validPoleInspectionDate(fixedDate);
+    const date = given && given >= round.date ? given : round.date;
     return {
       ...round,
       items: round.items.map(item =>
-        item.name.toLowerCase() === name.toLowerCase()
+        foldKey(item.name) === foldKey(name)
           ? { ...item, fixed: true, fixedDate: date }
           : item),
     };
@@ -206,7 +227,8 @@ export function poleInspectionConditionCounts(round) {
   const counts = { good: 0, watch: 0, poor: 0 };
   if (!round || !Array.isArray(round.items)) return counts;
   for (const item of round.items) {
-    if (counts[item.condition] !== undefined) counts[item.condition] += 1;
+    if (!item || typeof item !== 'object') continue;
+    counts[cleanPoleInspectionCondition(item.condition)] += 1;
   }
   return counts;
 }
@@ -280,8 +302,9 @@ export function poleInspectionActionHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '').replace(/[\r\n]+/g, ' ');
+  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
+  return /[",]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function poleInspectionCsv(list) {

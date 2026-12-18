@@ -72,10 +72,18 @@ export function validContractorVisitDate(value) {
 
 function chargeCentsOf(raw) {
   if (raw.chargeCents !== null && raw.chargeCents !== undefined) {
-    return Number.isSafeInteger(raw.chargeCents) && raw.chargeCents >= 0 ? raw.chargeCents : null;
+    if (Number.isSafeInteger(raw.chargeCents) && raw.chargeCents >= 0) return raw.chargeCents;
+    // Stored cents sometimes round-trip as text (Urdu digits ok).
+    if (typeof raw.chargeCents === 'string' && /^\d+$/.test(asciiDigits(raw.chargeCents.trim()))) {
+      const cents = Number(asciiDigits(raw.chargeCents.trim()));
+      if (Number.isSafeInteger(cents)) return cents;
+    }
+    return null;
   }
   let rupees = null;
-  if (typeof raw.charge === 'number' && Number.isFinite(raw.charge) && raw.charge >= 0) {
+  if (typeof raw.charge === 'number' && Number.isFinite(raw.charge) && raw.charge >= 0
+    && Math.abs(raw.charge * 100 - Math.round(raw.charge * 100)) < 1e-9) {
+    // More than 2 decimals would round up and invent paisa.
     rupees = raw.charge;
   } else if (typeof raw.charge === 'string' && raw.charge.trim() !== '') {
     // Plain decimal only (Urdu digits ok): hex/exponent invent a
@@ -83,7 +91,7 @@ function chargeCentsOf(raw) {
     let str = asciiDigits(raw.charge.trim()).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s+/g, '');
     if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(str)) str = str.replace(/,/g, '');
     else if (/^\d+,\d{1,2}$/.test(str)) str = str.replace(',', '.');
-    if (/^\d+(\.\d+)?$/.test(str)) rupees = Number(str);
+    if (/^\d+(\.\d{1,2})?$/.test(str)) rupees = Number(str);
   }
   if (rupees === null) return null;
   const cents = Math.round(rupees * 100);
@@ -93,7 +101,7 @@ function chargeCentsOf(raw) {
 function cleanCorrection(raw, visitDate) {
   if (!raw || typeof raw !== 'object') return null;
   const date = asciiDigits(text(raw.date));
-  const note = text(raw.note);
+  const note = text(raw.note).replace(/\s+/g, ' ');
   if (!validContractorVisitDate(date) || !note) return null;
   // A correction cannot predate the visit it corrects.
   if (visitDate && date < visitDate) return null;
@@ -102,13 +110,14 @@ function cleanCorrection(raw, visitDate) {
 
 function normalizeVisit(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (raw.deleted === true || raw.archived === true) return null;
   const id = idText(raw.id);
   const contractor = text(raw.contractor).replace(/\s+/g, ' ');
   const date = asciiDigits(text(raw.date));
-  const job = text(raw.job);
-  const customer = text(raw.customer);
-  const segment = text(raw.segment);
-  const workDone = text(raw.workDone);
+  const job = text(raw.job).replace(/\s+/g, ' ');
+  const customer = text(raw.customer).replace(/\s+/g, ' ');
+  const segment = text(raw.segment).replace(/\s+/g, ' ');
+  const workDone = text(raw.workDone).replace(/\s+/g, ' ');
   if (!id || !contractor || !validContractorVisitDate(date)) return null;
   if (!job || (!customer && !segment) || !workDone) return null;
   const seenCorrections = new Set();
@@ -201,7 +210,7 @@ export function addContractorVisitCorrection(list, id, date, note) {
   const base = normalizeContractorVisitList(list);
   const target = idText(id);
   const correctionDate = asciiDigits(text(date));
-  const correctionNote = text(note);
+  const correctionNote = text(note).replace(/\s+/g, ' ');
   if (!validContractorVisitDate(correctionDate) || !correctionNote) return base;
   return base.map((item) => {
     if (item.id !== target) return item;

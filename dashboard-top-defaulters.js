@@ -1022,7 +1022,7 @@ export function setupTopDefaultersModal(state, {
     // Blocked total + split, live on every render (block / unblock /
     // auto-unblock after full payment all refresh through here).
     if (blockedSummary) {
-      blockedSummary.textContent = `⛔ Blocked: ${metrics.blockedTotalCount} (${t('due_block_temporary')} ${metrics.temporaryBlockedCount} · ${t('due_block_unpaid')} ${metrics.unpaidBlockedCount})`;
+      blockedSummary.textContent = t('due_blocked_summary', null, { count: metrics.blockedTotalCount, temporary: t('due_block_temporary'), temporaryCount: metrics.temporaryBlockedCount, unpaid: t('due_block_unpaid'), unpaidCount: metrics.unpaidBlockedCount });
     }
 
     // Update KPI summary cards
@@ -1066,10 +1066,10 @@ export function setupTopDefaultersModal(state, {
             // .safety-badge.badge-danger) — Critical rendered as
             // unstyled text in an invisible pill. .badge-critical
             // exists (styles.css:12379, #fee2e2 / #991b1b).
-            ? `<span class="badge badge-critical">Critical</span>`
+            ? `<span class="badge badge-critical">${escapeHtml(t('due_risk_critical'))}</span>`
             : acc.riskCategory === 'high'
-              ? `<span class="badge badge-warning">High</span>`
-              : `<span class="badge badge-info">Moderate</span>`;
+              ? `<span class="badge badge-warning">${escapeHtml(t('due_risk_high'))}</span>`
+              : `<span class="badge badge-info">${escapeHtml(t('due_risk_moderate'))}</span>`;
 
           const monthsList = acc.unpaidMonths.length
             ? acc.unpaidMonths.map(m =>
@@ -1081,9 +1081,9 @@ export function setupTopDefaultersModal(state, {
 
           // SISP-3: Waada promise badge — broken promises pulse red.
           const waadaBadge = acc.waadaTier === 'broken'
-            ? `<span class="wada-badge wada-badge-broken waada-pulse">Waada Expired: ${escapeHtml(acc.promiseDate)}</span>`
+            ? `<span class="wada-badge wada-badge-broken waada-pulse">${escapeHtml(t('due_waada_expired', null, { date: acc.promiseDate }))}</span>`
             : acc.waadaTier === 'promised'
-              ? `<span class="wada-badge wada-badge-upcoming">Waada: ${escapeHtml(acc.promiseDate)}</span>`
+              ? `<span class="wada-badge wada-badge-upcoming">${escapeHtml(t('due_waada_promised', null, { date: acc.promiseDate }))}</span>`
               : '';
 
           // SISP-98: Waada reliability score badge — rendered only once
@@ -1102,9 +1102,9 @@ export function setupTopDefaultersModal(state, {
           // arrears but is away, not a lock candidate; the lock and
           // suspension scripts exclude them (generator-level guard).
           const vacationBadge = acc.vacationHold === 'active' || acc.vacationHold === 'scheduled'
-            ? `<span class="wada-badge vacation-hold-badge">🏖️ On Vacation Hold</span>`
+            ? `<span class="wada-badge vacation-hold-badge">${escapeHtml(t('zsheet_on_hold'))}</span>`
             : acc.vacationHold === 'expired'
-              ? `<span class="wada-badge vacation-hold-badge">🏖️ Vacation Hold Ended ${escapeHtml(acc.pauseAutoResumeDate || '')} — Resume Pending</span>`
+              ? `<span class="wada-badge vacation-hold-badge">${escapeHtml(t('due_vacation_ended', null, { date: acc.pauseAutoResumeDate || '' }))}</span>`
               : '';
 
           // SISP-159: risk segment chip (theme-token safety-badge tones).
@@ -1126,7 +1126,7 @@ export function setupTopDefaultersModal(state, {
           // Partially-paid badge: part of the bill is already paid,
           // the rest stays due above — paid/total in one pill.
           const partialBadge = acc.partialPaidAmount > 0 && acc.partialTotalAmount > acc.partialPaidAmount
-            ? `<span class="wada-badge partial-paid-badge">Partially Paid PKR ${acc.partialPaidAmount.toLocaleString()}/${acc.partialTotalAmount.toLocaleString()}</span>`
+            ? `<span class="wada-badge partial-paid-badge">${escapeHtml(t('due_partial_paid', null, { paid: acc.partialPaidAmount.toLocaleString(), total: acc.partialTotalAmount.toLocaleString() }))}</span>`
             : '';
 
           // Due-list block badge — words + tone, never colour alone.
@@ -1163,8 +1163,8 @@ export function setupTopDefaultersModal(state, {
           // badge its own row at 360px).
           const mohallaText = String(acc.mohalla || '').trim();
           const lastPayText = acc.lastPaymentDate
-            ? `Last: ${escapeHtml(acc.lastPaymentDate)} · PKR ${acc.lastPaymentAmount}`
-            : 'Never paid';
+            ? escapeHtml(t('due_last_payment', null, { date: acc.lastPaymentDate, amount: acc.lastPaymentAmount }))
+            : escapeHtml(t('due_never_paid'));
           return `
             <article data-cust-id="${escapeHtml(acc.id)}" class="defaulter-card ${acc.riskCategory}">
               <div class="defaulter-card-top">
@@ -1174,7 +1174,7 @@ export function setupTopDefaultersModal(state, {
                 </div>
                 <div class="defaulter-card-due">
                   <strong>PKR ${acc.totalOutstanding.toLocaleString()}</strong>
-                  <small>${acc.oldestOverdueDays}d overdue</small>
+                  <small>${escapeHtml(t('due_days_overdue_short', null, { days: acc.oldestOverdueDays }))}</small>
                 </div>
               </div>
               ${acc.manualBaqaya > 0 ? `<div class="defaulter-card-breakdown">${escapeHtml(t('addpend_breakdown', null, { bill: formatPKR(acc.billOutstanding), additional: formatPKR(acc.manualBaqaya) }))}</div>` : ''}
@@ -1195,14 +1195,14 @@ export function setupTopDefaultersModal(state, {
                 ${billReminderStatusPillHtml(acc)}
               </div>
               <div class="defaulter-card-actions">
-                <button type="button" class="defaulter-reminder-btn defaulter-reminder-polite" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="1" title="HD bill reminder picture (1st)">
-                  🟢 Polite
+                <button type="button" class="defaulter-reminder-btn defaulter-reminder-polite" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="1" title="${escapeHtml(t('due_reminder_polite_title'))}">
+                  🟢 ${escapeHtml(t('due_reminder_polite'))}
                 </button>
-                <button type="button" class="defaulter-reminder-btn defaulter-reminder-final" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="3" title="HD bill reminder picture (Last)">
-                  🟠 Final
+                <button type="button" class="defaulter-reminder-btn defaulter-reminder-final" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="3" title="${escapeHtml(t('due_reminder_final_title'))}">
+                  🟠 ${escapeHtml(t('due_reminder_final'))}
                 </button>
-                <button type="button" class="defaulter-collect-btn" data-cust-id="${escapeHtml(acc.id)}" title="Open Quick Collect for this customer">
-                  💵 Collect
+                <button type="button" class="defaulter-collect-btn" data-cust-id="${escapeHtml(acc.id)}" title="${escapeHtml(t('due_collect_title'))}">
+                  💵 ${escapeHtml(t('recovery_collect'))}
                 </button>
               </div>
               <div class="defaulter-card-actions defaulter-card-actions-pair">
@@ -1218,15 +1218,15 @@ export function setupTopDefaultersModal(state, {
                 ${blockMenu}
               </div>
               <div class="defaulter-card-actions-secondary">
-                <button type="button" class="btn-xs secondary-button defaulter-waada-btn" data-cust-id="${escapeHtml(acc.id)}" title="Set Waada promise (one-tap chips)">
-                  🤝 Waada
+                <button type="button" class="btn-xs secondary-button defaulter-waada-btn" data-cust-id="${escapeHtml(acc.id)}" title="${escapeHtml(t('due_waada_title'))}">
+                  🤝 ${escapeHtml(t('recovery_waada'))}
                 </button>
                 <button type="button" class="btn-xs secondary-button defaulter-contact-btn" data-cust-id="${escapeHtml(acc.id)}" aria-expanded="false" title="${escapeHtml(t('cct_mark_title'))}">
                   ✓ ${escapeHtml(t('cct_contacted'))}
                 </button>
                 ${contactPicker}
-                <button type="button" class="btn-xs secondary-button defaulter-view-btn" data-cust-id="${escapeHtml(acc.id)}" title="View subscriber profile">
-                  👤 Profile
+                <button type="button" class="btn-xs secondary-button defaulter-view-btn" data-cust-id="${escapeHtml(acc.id)}" title="${escapeHtml(t('due_profile_title'))}">
+                  👤 ${escapeHtml(t('cust_card_open_profile'))}
                 </button>
               </div>
             </article>

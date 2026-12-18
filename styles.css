@@ -3190,6 +3190,8 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
    actions stick to the bottom (backup-modal pattern) so Save stays
    visible while the sheet scrolls. */
 #addCustomerDialog .optional-label{white-space:normal}
+/* Priority F4: is dialog ka close 44px tap floor par; global 34px sweep baqi modals par waisa hi. */
+#addCustomerDialog .close-button{width:44px;height:44px;min-width:44px;min-height:44px}
 .new-customer-fields>*{min-width:0}
 .new-customer-fields .field-label{margin-top:3px}
 .new-customer-fields .modal-actions{margin-top:var(--space-3);position:sticky;bottom:0;background:var(--surface);padding-top:9px}
@@ -3202,7 +3204,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .duplicate-customer-match-copy>strong{display:block;font-size:14px;line-height:1.45}
 .duplicate-match-reasons{display:grid;gap:var(--space-1);margin:7px 0;padding-inline-start:19px;color:#685b43;font-size:12px;line-height:1.45}
 .duplicate-saved-details{display:grid;gap:3px;color:var(--muted);font-size:12px;line-height:1.45}
-.duplicate-customer-match>.secondary-button{justify-self:start;min-height:42px}
+.duplicate-customer-match>.secondary-button{justify-self:start;min-height:44px}
 .duplicate-customer-actions{flex-wrap:wrap;justify-content:stretch}
 .duplicate-customer-actions button{flex:1 1 170px;min-height:44px}
 @media(max-width:480px){#addCustomerDialog:has(#addCustomerForm){width:calc(100% - 20px);padding:var(--space-4)}.duplicate-customer-review{padding:var(--space-3)}.duplicate-customer-actions button{flex-basis:100%}}
@@ -3677,6 +3679,13 @@ button.theme-toggle:not(:disabled):active {
 [data-theme="dark"] .duplicate-customer-match {
   background: var(--dk-bg);
   border-color: var(--ds-line);
+}
+
+/* Priority F3: dark mein guidance/reasons ka halka bhura (#685b43, 2.4-2.5:1)
+   token rang par — faisla parhne wali jagah hai, contrast 9.4:1 se upar. */
+[data-theme="dark"] .duplicate-customer-guidance,
+[data-theme="dark"] .duplicate-match-reasons {
+  color: var(--dk-muted);
 }
 
 [data-theme="dark"] .summary-profit {
@@ -4450,10 +4459,15 @@ html, body {
   background: transparent;
   border: 1px solid #d49e35;
   color: #7d5203;
-  padding: 3px var(--space-2);
+  padding: 3px var(--space-3);
   font-size: 11px;
   border-radius: 4px;
   cursor: pointer;
+  /* Priority F9: 360px par lafz "Disca rd" wrap kata tha — button sikudta
+     nahi, lafz ek line par, unchai 44px tap floor. */
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 44px;
 }@media (hover: hover) {
 
 

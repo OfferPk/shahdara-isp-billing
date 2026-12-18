@@ -35,7 +35,7 @@ test('G13i7: half-step tokens carry the converted values', () => {
 test('G13i7: ui-feedback uses the half-step tokens', () => {
   const ui = strip(read('ui-feedback.css'));
   assert.equal(ui.split('var(--space-0-5)').length - 1, 5);
-  assert.equal(ui.split('var(--space-1-5)').length - 1, 12);
+  assert.equal(ui.split('var(--space-1-5)').length - 1, 13); // customers compact select padding
 });
 
 test('G13i7: no convertible spacing literal left in ui-feedback', () => {

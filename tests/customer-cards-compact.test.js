@@ -510,7 +510,7 @@ test('cards: Delete is a 34px icon-only soft-red button (7 enhancements item 1, 
   assert.ok(rule.includes('width: 34px'), '34px wide');
   assert.ok(rule.includes('height: 34px'), '34px tall');
   assert.ok(rule.includes('flex-shrink: 0'), 'never shrinks under row pressure');
-  assert.ok(rule.includes('margin-left: auto'), 'pushed to the row end (spec)');
+  assert.ok(rule.includes('margin-inline-start: auto'), 'pushed to the row end (spec)');
   assert.ok(rule.includes('justify-content: center'), 'icon centred');
   assert.ok(rule.includes('font-weight: 800'), 'same pill weight as Additional');
   assert.ok(rule.includes('min-height: 34px'), '34px icon button like the 24px Additional was');

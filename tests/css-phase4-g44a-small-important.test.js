@@ -27,7 +27,7 @@ const declCount = (rel) =>
   read(rel).replace(/\/\*[\s\S]*?\*\//g, '').split('!important').length - 1;
 
 test('G44a: small-lane important census after the tail removal', () => {
-  assert.equal(declCount('bulk-collect.css'), 4);
+  assert.equal(declCount('bulk-collect.css'), 5); // QC contrast title flag
   assert.equal(declCount('screen-router.css'), 16);
   assert.equal(declCount('ui-feedback.css'), 12); // G13u2: toast pair, old-toast scale and light profile-delete flags demoted (specificity proofs in ui-feedback.css); dark delete, button floors, invalid borders and app-confirm padding stay flagged
   assert.equal(declCount('payments-list.css'), 2);

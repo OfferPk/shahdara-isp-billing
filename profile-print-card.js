@@ -51,7 +51,18 @@
 //   - It is not a receipt: a receipt records a payment, while
 //     this card records no payment and carries no receipt number.
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+// Urdu, Arabic-Indic and fullwidth digits fold to ASCII so a date or
+// amount typed on an Urdu keyboard reads the same figure.
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -63,22 +74,42 @@ function isLeapYear(year) {
 // contributes only its date part; anything else is not a date.
 export function validProfilePrintCardDay(value) {
   if (typeof value !== 'string') return null;
-  const raw = value.trim();
+  const raw = foldDigits(value.trim());
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  const match = DATE_RE.exec(datePart);
+  // Strict shape: a bare date, or a date with a real time after T or
+  // a space. Trailing junk ('2026-11-06GARBAGE'), an impossible time
+  // ('T99:99') and year 0000 are not dates.
+  const match = DATE_RE.exec(raw);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  if (match[4] !== undefined
+    && (Number(match[4]) > 23 || Number(match[5]) > 59
+      || (match[6] !== undefined && Number(match[6]) > 59))) return null;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day > maxDay) return null;
-  return datePart;
+  return raw.slice(0, 10);
 }
 
+// Placeholder spellings a half-filled record carries are not values:
+// 'N/A', '-', 'null' and friends read as the row's own missing words.
+const PLACEHOLDERS = new Set(['', '-', 'n/a', 'na', 'null', 'undefined', 'not set', 'not recorded']);
+
+// One printed value, cleaned: a finite number prints as itself (a
+// numeric customer/contact number is still a number), invisible and
+// direction-forging marks are stripped, whitespace collapses to one
+// space, and placeholders become empty so the row fallback speaks.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string'
+    ? value
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  const cleaned = raw
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function escapeHtml(value) {
@@ -94,11 +125,26 @@ function escapeHtml(value) {
 // unusable. Zero is a real figure; a blank, a boolean, a
 // non-finite value, or a negative amount is not a figure at all.
 function toLedgerCents(amount) {
-  if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  if (typeof amount === 'string' && amount.trim() === '') return null;
-  const num = Number(amount);
+  let num;
+  if (typeof amount === 'number') {
+    num = amount;
+  } else if (typeof amount === 'string') {
+    // A plain decimal only, after folding Urdu digits and grouping
+    // commas: '۳٬۰۰۰' and '3,000.50' are figures, '0x10', '1e3'
+    // and '10.005' (sub-cent) are not.
+    const folded = foldDigits(amount.trim()).replace(/[,\u066C]/g, '').replace(/\u066B/g, '.');
+    if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+    num = Number(folded);
+  } else {
+    return null;
+  }
   if (!Number.isFinite(num) || num < 0) return null;
-  return Math.round(num * 100);
+  const cents = Math.round(num * 100);
+  // Sub-cent precision and figures too large for exact cents are
+  // refused, never silently rounded into a different amount.
+  if (Math.abs(num * 100 - cents) > 1e-6) return null;
+  if (!Number.isSafeInteger(cents)) return null;
+  return cents;
 }
 
 function fromCents(cents) {
@@ -110,7 +156,7 @@ function fromCents(cents) {
 // is not shown as a last payment — the card says plainly that
 // no payment is recorded yet, rather than printing half a payment.
 function normalizeLastPayment(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const amountCents = toLedgerCents(raw.amount);
   const date = validProfilePrintCardDay(raw.date);
   if (amountCents === null || amountCents <= 0 || !date) return null;
@@ -126,8 +172,19 @@ const defaultFormatAmount = (value) => `PKR ${String(value ?? '')}`;
 // last payment, contact number, handling note, print date) plus
 // the money formatter; this module composes them and invents
 // nothing. All money is PKR, never converted.
-export function buildProfilePrintCardHtml(input = {}, formatAmount = defaultFormatAmount) {
-  const format = typeof formatAmount === 'function' ? formatAmount : defaultFormatAmount;
+export function buildProfilePrintCardHtml(rawInput = {}, formatAmount = defaultFormatAmount) {
+  const input = rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput) ? rawInput : {};
+  // A formatter that throws or returns a non-string must not lose
+  // the whole card: fall back to the plain PKR figure.
+  const format = (value) => {
+    if (typeof formatAmount !== 'function') return defaultFormatAmount(value);
+    try {
+      const out = formatAmount(value);
+      return typeof out === 'string' && out.trim() !== '' ? out : defaultFormatAmount(value);
+    } catch {
+      return defaultFormatAmount(value);
+    }
+  };
   const printDate = validProfilePrintCardDay(input.printDate);
   if (!printDate) return null;
   const businessName = text(input.businessName) || 'Shahdara ISP';

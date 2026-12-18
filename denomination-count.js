@@ -48,6 +48,8 @@ export const PKR_DENOMINATIONS = Object.freeze([
   { id: 'coin-1', value: 1, kind: 'coin', label: 'Rs. 1 coin' },
 ]);
 
+for (const denomination of PKR_DENOMINATIONS) Object.freeze(denomination);
+
 export const DENOMINATION_COUNT_STATUSES = Object.freeze({
   BALANCED: 'balanced',
   SHORTAGE: 'shortage',
@@ -60,9 +62,39 @@ export const DENOMINATION_COUNT_STATUS_LABELS = Object.freeze({
   surplus: 'Surplus',
 });
 
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII.
+function asciiDigits(value) {
+  return String(value)
+    .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/٬/g, ',');
+}
+
+// Plain non-negative decimal rupees, or null. Boolean, null,
+// array, hex, binary, exponent, negative, and overflow figures
+// are never a different amount.
+function decimalRupees(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    value = String(value);
+  }
+  if (typeof value !== 'string') return null;
+  const body = asciiDigits(value).trim().replace(/\s/g, '');
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(body)) return null;
+  const plain = body.replace(/,/g, '');
+  const dot = plain.indexOf('.');
+  const whole = dot === -1 ? plain : plain.slice(0, dot) || '0';
+  const fraction = dot === -1 ? '' : plain.slice(dot + 1);
+  if (whole.length > 14) return null;
+  let cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
+  if (fraction.length > 2 && fraction[2] >= '5') cents += 1;
+  return Number.isSafeInteger(cents) ? cents / 100 : null;
+}
+
 function num(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  const n = decimalRupees(value);
+  return n === null ? 0 : n;
 }
 
 function str(value) {
@@ -79,11 +111,14 @@ function escapeHtml(value) {
 }
 
 function formatAmount(value) {
-  return `Rs. ${Math.round(num(value)).toLocaleString('en-US')}`;
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : num(value);
+  return `Rs. ${Math.round(n).toLocaleString('en-US')}`;
 }
 
 export function denominationById(id) {
-  return PKR_DENOMINATIONS.find((d) => d.id === id) || null;
+  if (typeof id !== 'string') return null;
+  const wanted = id.trim().toLowerCase();
+  return PKR_DENOMINATIONS.find((d) => d.id === wanted) || null;
 }
 
 // Normalises one raw count entry. A count is valid only as a
@@ -93,9 +128,18 @@ export function denominationById(id) {
 // id is reported in `invalid`, so a mistyped count is visible
 // instead of silently becoming a different count.
 function normalizeCount(raw) {
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return null;
-  return n;
+  // Only a whole number of pieces, as a number or a plain digit
+  // string (Urdu digits included). Boolean true is not one note,
+  // null/blank is not zero pieces, and hex/exponent/array counts
+  // are reported invalid instead of becoming a different count.
+  if (typeof raw === 'number') {
+    return Number.isSafeInteger(raw) && raw >= 0 ? raw : null;
+  }
+  if (typeof raw !== 'string') return null;
+  const body = asciiDigits(raw).trim();
+  if (!/^\d+$/.test(body) || body.length > 15) return null;
+  const n = Number(body);
+  return Number.isSafeInteger(n) ? n : null;
 }
 
 // Accepts the shapes a caller may reasonably pass:
@@ -129,17 +173,29 @@ export function normalizeDenominationCounts(input) {
     for (const [id, count] of Object.entries(input)) entries.push([id, count]);
   }
 
+  const seenInvalid = new Set();
+  const reportInvalid = (label) => {
+    if (!seenInvalid.has(label)) { seenInvalid.add(label); invalid.push(label); }
+  };
   for (const [id, raw] of entries) {
-    if (!denominationById(id)) {
-      if (id != null && String(id) !== '') invalid.push(String(id));
+    const denomination = denominationById(id);
+    if (!denomination) {
+      if (id != null && String(id).trim() !== '') reportInvalid(String(id).trim());
       continue;
     }
     const count = normalizeCount(raw);
     if (count === null) {
-      invalid.push(String(id));
+      reportInvalid(denomination.id);
       continue;
     }
-    counts[id] = count;
+    // Duplicate rows for one denomination are two handfuls of the
+    // same notes: they add up, never overwrite the first handful.
+    const next = counts[denomination.id] + count;
+    if (!Number.isSafeInteger(next) || !Number.isSafeInteger(next * denomination.value)) {
+      reportInvalid(denomination.id);
+      continue;
+    }
+    counts[denomination.id] = next;
   }
   return { counts, invalid };
 }
@@ -166,6 +222,9 @@ export function buildDenominationCount(input) {
       });
       total += d.value * count;
       pieces += count;
+      if (!Number.isSafeInteger(total) || !Number.isSafeInteger(pieces)) {
+        total = Number.MAX_SAFE_INTEGER;
+      }
     }
   }
   return {
@@ -186,7 +245,20 @@ export function buildDenominationCount(input) {
 // The difference is shown signed, never hidden behind "balanced".
 export function compareDenominationCount(input, expectedCash) {
   const sheet = buildDenominationCount(input);
-  const expected = Math.round(num(expectedCash) * 100) / 100;
+  const expected = decimalRupees(expectedCash);
+  if (expected === null) {
+    // An unusable expected figure (boolean, null, negative, hex,
+    // overflow) gives no verdict instead of a guessed shortage
+    // against zero.
+    return {
+      ...sheet,
+      expectedCash: null,
+      countedTotal: sheet.total,
+      difference: null,
+      status: null,
+      statusLabel: 'Not compared',
+    };
+  }
   const difference = Math.round((sheet.total - expected) * 100) / 100;
   const status = difference === 0
     ? DENOMINATION_COUNT_STATUSES.BALANCED
@@ -207,8 +279,10 @@ export function compareDenominationCount(input, expectedCash) {
 // countedCash? A disagreement is reported, never resolved by
 // overwriting either figure — see the module header.
 export function denominationCountMatchesCounted(input, countedCash) {
+  const counted = decimalRupees(countedCash);
+  if (counted === null) return false;
   const sheet = buildDenominationCount(input);
-  return sheet.total === Math.round(num(countedCash) * 100) / 100;
+  return sheet.total === counted;
 }
 
 // Attaches a count sheet to a handover record as an audit note and
@@ -217,7 +291,7 @@ export function denominationCountMatchesCounted(input, countedCash) {
 // over untouched. Passing null/undefined attaches nothing and
 // returns the record unchanged.
 export function attachDenominationCountToHandover(handover, input) {
-  if (!handover || typeof handover !== 'object' || input == null) return handover;
+  if (!handover || typeof handover !== 'object' || Array.isArray(handover) || input == null) return handover;
   return { ...handover, denominationCount: buildDenominationCount(input) };
 }
 
@@ -225,9 +299,10 @@ export function attachDenominationCountToHandover(handover, input) {
 // should not depend on HTML markup. Amounts are formatted here,
 // never recomputed, so the summary cannot drift from the sheet.
 export function denominationCountSummaryText(input, expectedCash) {
-  const comparison = expectedCash === undefined || expectedCash === null
+  const compared = expectedCash === undefined || expectedCash === null
     ? null
     : compareDenominationCount(input, expectedCash);
+  const comparison = compared && compared.difference !== null ? compared : null;
   const sheet = comparison || buildDenominationCount(input);
   const lines = sheet.rows.map(
     (row) => `${row.label} x ${row.count} = ${formatAmount(row.amount)}`,
@@ -250,9 +325,10 @@ export function denominationCountSummaryText(input, expectedCash) {
 // Amounts are formatted here, never recomputed, so the view cannot
 // drift from the sheet the tests pin.
 export function denominationCountHtml(input, expectedCash) {
-  const comparison = expectedCash === undefined || expectedCash === null
+  const compared = expectedCash === undefined || expectedCash === null
     ? null
     : compareDenominationCount(input, expectedCash);
+  const comparison = compared && compared.difference !== null ? compared : null;
   const sheet = comparison || buildDenominationCount(input);
   const rowsHtml = sheet.rows.length > 0
     ? sheet.rows.map((row) =>

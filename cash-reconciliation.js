@@ -39,6 +39,50 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII, so a
+// figure, month, or date typed on an Urdu keyboard works.
+function asciiDigits(value) {
+  return String(value)
+    .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/٬/g, ',');
+}
+
+// Plain decimal rupees to exact cents, or null. Hex, binary,
+// exponent, boolean, array, and malformed comma grouping are
+// never a different number; overflow past safe-integer cents is
+// refused instead of rounding into a wrong ledger figure.
+function decimalCents(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    value = String(value);
+  }
+  if (typeof value !== 'string') return null;
+  const body = asciiDigits(value).trim().replace(/\s/g, '');
+  const sign = body.startsWith('-') ? -1 : 1;
+  const digits = sign < 0 || body.startsWith('+') ? body.slice(1) : body;
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(digits)) return null;
+  const plain = digits.replace(/,/g, '');
+  const dot = plain.indexOf('.');
+  const whole = dot === -1 ? plain : plain.slice(0, dot) || '0';
+  const fraction = dot === -1 ? '' : plain.slice(dot + 1);
+  if (whole.length > 14) return null;
+  let cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
+  if (fraction.length > 2 && fraction[2] >= '5') cents += 1;
+  cents *= sign;
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function integerCents(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const body = asciiDigits(value).trim();
+  if (!/^-?\d+$/.test(body) || body.replace('-', '').length > 15) return null;
+  const cents = Number(body);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -48,11 +92,12 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validCashReconDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(value.trim());
+  const m = DATE_RE.exec(asciiDigits(value).trim());
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
+  if (year < 1 || month < 1 || month > 12) return null;
   const max = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day < 1 || day > max) return null;
   return `${m[1]}-${m[2]}-${m[3]}`;
@@ -61,12 +106,8 @@ export function validCashReconDate(value) {
 /** Strict YYYY-MM month, or null. */
 export function validCashReconMonth(value) {
   if (typeof value !== 'string') return null;
-  const m = MONTH_RE.exec(value.trim());
+  const m = MONTH_RE.exec(asciiDigits(value).trim());
   return m ? `${m[1]}-${m[2]}` : null;
-}
-
-function isFiniteNumber(value) {
-  return typeof value === 'number' && Number.isFinite(value);
 }
 
 // One money figure: a cents field passes through as-is; otherwise a
@@ -74,10 +115,13 @@ function isFiniteNumber(value) {
 // unusable (null), never guessed.
 function moneyCents(raw, key) {
   const centsValue = raw[`${key}Cents`];
-  if (Number.isInteger(centsValue)) return centsValue;
-  const plain = raw[key];
-  if (isFiniteNumber(plain)) return Math.round(plain * 100);
-  return null;
+  // A cents field that is present must itself be a usable integer;
+  // a fractional or overflow cents figure refuses the record
+  // instead of silently falling back to the rupees figure.
+  if (centsValue !== undefined && centsValue !== null && centsValue !== '') {
+    return integerCents(centsValue);
+  }
+  return decimalCents(raw[key]);
 }
 
 function escapeHtml(value) {
@@ -90,7 +134,8 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   const s = String(value ?? '');
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const safe = /^[=+@\t\r]/.test(s) || /^-[^\d.]/.test(s) ? `'${s}` : s;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 function formatRs(cents) {
@@ -120,10 +165,11 @@ export function normalizeCashRecon(raw) {
     ledgerCashCents < 0 || countedCents < 0 ||
     depositedCents < 0 || inHandCents < 0
   ) return null;
-  const status = raw.status === 'locked' ? 'locked' : 'open';
+  const status = text(raw.status).toLowerCase() === 'locked' ? 'locked' : 'open';
   const lockedDate = status === 'locked' ? validCashReconDate(raw.lockedDate) : null;
-  if (status === 'locked' && !lockedDate) return null;
+  if (status === 'locked' && (!lockedDate || lockedDate < date)) return null;
   const accountedCents = countedCents + depositedCents + inHandCents;
+  if (!Number.isSafeInteger(accountedCents)) return null;
   const differenceCents = ledgerCashCents - accountedCents;
   return Object.freeze({
     id,
@@ -183,17 +229,18 @@ export function lockCashRecon(list, id, lockDate) {
   const base = normalizeCashReconList(list);
   const date = validCashReconDate(lockDate);
   if (!date) return base;
-  const index = base.findIndex((item) => item.id === id);
+  const index = base.findIndex((item) => item.id === text(id));
   if (index < 0) return base;
   const record = base[index];
   if (record.status === 'locked') return base;
+  if (date < record.date) return base;
   if (record.differenceCents !== 0 && !record.explanation) return base;
   const locked = Object.freeze({ ...record, status: 'locked', lockedDate: date });
   return [...base.slice(0, index), locked, ...base.slice(index + 1)];
 }
 
 export function findCashRecon(list, id) {
-  return normalizeCashReconList(list).find((item) => item.id === id) ?? null;
+  return normalizeCashReconList(list).find((item) => item.id === text(id)) ?? null;
 }
 
 export function cashReconsForMonth(list, month) {
@@ -209,7 +256,7 @@ export function cashReconsForMonth(list, month) {
 export function verifyAgainstSnapshot(record, snapshotLedgerCents) {
   const clean = normalizeCashRecon(record);
   if (!clean) return null;
-  if (!Number.isInteger(snapshotLedgerCents)) return null;
+  if (!Number.isSafeInteger(snapshotLedgerCents) || snapshotLedgerCents < 0) return null;
   const differenceCents = clean.ledgerCashCents - snapshotLedgerCents;
   return {
     recordId: clean.id,

@@ -31,7 +31,26 @@ const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Bidi control marks are stripped so a collector or slip number
+  // cannot display as a different record than the one stored.
+  return typeof value === 'string'
+    ? value.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim() : '';
+}
+
+// Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII
+// before any date, period, or amount check, so the same value
+// written either way is one value, never a refused record.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// One slip number however it was typed: case, spaces, and dashes
+// do not make a reused number a new one.
+function slipNumberKey(value) {
+  return foldDigits(text(value)).toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
 function isLeapYear(year) {
@@ -43,7 +62,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validDepositSlipDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(value.trim());
+  const m = DATE_RE.exec(foldDigits(value.trim()));
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -56,7 +75,7 @@ export function validDepositSlipDate(value) {
 /** Strict YYYY-MM month, or null. */
 export function validDepositSlipMonth(value) {
   if (typeof value !== 'string') return null;
-  const m = MONTH_RE.exec(value.trim());
+  const m = MONTH_RE.exec(foldDigits(value.trim()));
   return m ? `${m[1]}-${m[2]}` : null;
 }
 
@@ -84,7 +103,10 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // A cell starting = + - or @ can run as a spreadsheet formula on
+  // open; a plain signed number is not one.
+  if (/^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -128,6 +150,10 @@ export function normalizeDepositSlip(raw) {
   if (amountCents === null || amountCents <= 0) return null;
   const covered = coveredDays(raw);
   if (!covered) return null;
+  // A deposit cannot cover a collection day that has not happened
+  // yet: a covered day after the slip date is a forged or mistyped
+  // record, refused whole rather than silently trimmed.
+  if (covered.some((day) => day > date)) return null;
   return Object.freeze({
     id,
     date,
@@ -145,12 +171,17 @@ export function normalizeDepositSlipList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   const seen = new Set();
+  const seenNumbers = new Set();
   for (const raw of list) {
     const slip = normalizeDepositSlip(raw);
-    if (slip && !seen.has(slip.id)) {
-      seen.add(slip.id);
-      out.push(slip);
-    }
+    if (!slip || seen.has(slip.id)) continue;
+    // A stored second slip reusing a number with no recorded
+    // explanation never counts toward a deposited total.
+    const numberKey = slipNumberKey(slip.slipNumber);
+    if (seenNumbers.has(numberKey) && !slip.reuseExplanation) continue;
+    seen.add(slip.id);
+    seenNumbers.add(numberKey);
+    out.push(slip);
   }
   return out;
 }
@@ -170,13 +201,13 @@ export function addDepositSlip(list, raw) {
   if (!slip) return base;
   const existing = base.find((item) => item.id === slip.id);
   if (existing) return sameSlip(existing, slip) ? base : base;
-  const reused = base.find((item) => item.slipNumber === slip.slipNumber);
+  const reused = base.find((item) => slipNumberKey(item.slipNumber) === slipNumberKey(slip.slipNumber));
   if (reused && !slip.reuseExplanation) return base;
   return [...base, slip];
 }
 
 export function findDepositSlip(list, id) {
-  return normalizeDepositSlipList(list).find((item) => item.id === id) ?? null;
+  return normalizeDepositSlipList(list).find((item) => item.id === text(id)) ?? null;
 }
 
 export function depositSlipsForMonth(list, month) {

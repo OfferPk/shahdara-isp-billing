@@ -49,11 +49,21 @@
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PERIOD_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
+// Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII
+// before any date, period, or amount check, so the same value
+// written either way is one value, never a refused record.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 export const DEPOSIT_NOTE_KINDS = ['interest', 'adjustment', 'partial_return'];
 
 export function validDepositNoteDate(value) {
   if (typeof value !== 'string') return false;
-  const match = DATE_RE.exec(value);
+  const match = DATE_RE.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -64,12 +74,17 @@ export function validDepositNoteDate(value) {
 }
 
 export function validDepositNotePeriod(value) {
-  return typeof value === 'string' && PERIOD_RE.test(value);
+  return typeof value === 'string' && PERIOD_RE.test(foldDigits(value.trim()));
 }
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  // Only real text (or a plain finite number) is text: an object or
+  // array must never stringify into a fake id like "[object Object]".
+  // Bidi control marks are stripped so a name or id cannot display
+  // as a different record than the one stored.
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
 }
 
 /**
@@ -80,10 +95,19 @@ function cleanText(value) {
 export function depositNoteAmountCents(record, centsKey, plainKey) {
   if (!record || typeof record !== 'object') return null;
   if (Number.isInteger(record[centsKey])) return record[centsKey];
+  // A cents figure typed as text (Urdu digits included) is still
+  // cents, but only as a plain integer: exponent or hex text is
+  // never a money figure a person typed.
+  if (typeof record[centsKey] === 'string') {
+    const centsText = foldDigits(record[centsKey].trim());
+    if (/^[+-]?\d+$/.test(centsText)) return Number(centsText);
+  }
   const plain = record[plainKey];
   if (typeof plain === 'number' && Number.isFinite(plain)) return Math.round(plain * 100);
   if (typeof plain === 'string' && plain.trim() !== '') {
-    const parsed = Number(plain.trim());
+    const plainText = foldDigits(plain.trim());
+    if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(plainText)) return null;
+    const parsed = Number(plainText);
     if (Number.isFinite(parsed)) return Math.round(parsed * 100);
   }
   return null;
@@ -105,12 +129,21 @@ export function normalizeDepositNote(record) {
   const basis = cleanText(record.basis);
   if (!id || !depositId || !customerId || !kind || !basis) return null;
   if (!DEPOSIT_NOTE_KINDS.includes(kind)) return null;
-  const noteDate = cleanText(record.noteDate);
+  const noteDate = foldDigits(cleanText(record.noteDate));
   if (!validDepositNoteDate(noteDate)) return null;
-  const period = cleanText(record.period);
+  const period = foldDigits(cleanText(record.period));
   if (period !== '' && !validDepositNotePeriod(period)) return null;
   const amountCents = depositNoteAmountCents(record, 'amountCents', 'amount');
   if (amountCents === null || amountCents === 0) return null;
+  // A superseded mark is a pair: the follow-up id and its real date,
+  // never the note itself and never before the note. A half or
+  // forged mark refuses the record instead of silently dropping
+  // the note out of the balance.
+  const supersededBy = cleanText(record.supersededBy);
+  const supersededDate = foldDigits(cleanText(record.supersededDate));
+  if ((supersededBy === '') !== (supersededDate === '')) return null;
+  if (supersededBy !== '' && (supersededBy === id
+    || !validDepositNoteDate(supersededDate) || supersededDate < noteDate)) return null;
   return {
     id,
     depositId,
@@ -121,17 +154,23 @@ export function normalizeDepositNote(record) {
     basis,
     amountCents,
     noteDate,
-    supersededBy: cleanText(record.supersededBy),
-    supersededDate: cleanText(record.supersededDate),
+    supersededBy,
+    supersededDate,
   };
 }
 
 export function normalizeDepositNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const item of list) {
     const normalized = normalizeDepositNote(item);
-    if (normalized) out.push(normalized);
+    // One id is one note: a duplicated stored row must never count
+    // twice toward the balance or the summary.
+    if (normalized && !seen.has(normalized.id)) {
+      seen.add(normalized.id);
+      out.push(normalized);
+    }
   }
   return out;
 }
@@ -246,7 +285,14 @@ export function depositNoteSummaryText(list) {
 }
 
 export function depositBalanceText(balance) {
-  if (!balance) return 'Balance not stated: the opening amount held is unusable.';
+  // A forged or half-built balance object states nothing: every
+  // figure must be a real integer before it is printed as money.
+  if (!balance || !Number.isInteger(balance.openingCents)
+    || !Number.isInteger(balance.notesCents) || !Number.isInteger(balance.balanceCents)
+    || !Number.isInteger(balance.activeCount) || balance.activeCount < 0
+    || !Number.isInteger(balance.supersededCount) || balance.supersededCount < 0) {
+    return 'Balance not stated: the opening amount held is unusable.';
+  }
   return `Opening ${formatRs(balance.openingCents)} + active notes ${formatRs(balance.notesCents)} = balance ${formatRs(balance.balanceCents)} (${balance.activeCount} active, ${balance.supersededCount} superseded).`;
 }
 
@@ -270,7 +316,10 @@ export function depositNoteHtml(note) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  // A cell starting = + - or @ can run as a spreadsheet formula on
+  // open; a plain signed number (a negative amount) is not one.
+  if (/^[=+\-@]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

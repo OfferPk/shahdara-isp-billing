@@ -904,8 +904,8 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   padding: 0;
   border: none;
   background: transparent;
-  max-width: 620px;
-  width: min(620px, 94vw);
+  max-width: var(--modal-w-620);
+  width: min(var(--modal-w-620), 94vw);
   overflow-wrap: anywhere;
 }
 
@@ -1077,7 +1077,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   transform: translateY(100%);
   transition: transform calc(var(--motion-slow) * 1.3) cubic-bezier(0.16, 1, 0.3, 1);
   padding: var(--space-3) var(--space-4-5) max(var(--space-6), env(safe-area-inset-bottom));
-  max-width: 560px;
+  max-width: var(--modal-w-560);
   max-height: 82vh;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1354,7 +1354,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border-radius: var(--radius-16);
   padding: 0;
   background: transparent;
-  max-width: 600px;
+  max-width: var(--modal-w-600);
   width: 92vw;
   box-shadow: 0 24px 64px color-mix(in srgb, black 35%, transparent);
   margin: 10vh auto auto;
@@ -1886,8 +1886,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--nav-shadow-24-60-ink28);
-  max-width: 520px;
-  width: min(520px, calc(100vw - 32px));
+  max-width: var(--modal-w-520);
+  width: min(var(--modal-w-520), calc(100vw - var(--space-8)));
   overflow: hidden;
   overflow-wrap: anywhere;
 }
@@ -2620,7 +2620,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   border: none;
   border-radius: var(--radius-16);
   padding: 0;
-  max-width: 520px;
+  max-width: var(--modal-w-520);
   width: 92vw;
   box-shadow: 0 20px 48px color-mix(in srgb, black 25%, transparent);
   background: var(--surface);
@@ -3076,7 +3076,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   box-shadow: 0 16px 48px color-mix(in srgb, black 22%, transparent);
   width: 95vw;
-  max-width: 580px;
+  max-width: var(--modal-w-580);
   overflow: hidden;
   max-height: 90vh;
   overflow-wrap: anywhere;
@@ -7800,7 +7800,7 @@ body {
 
 .pending-actions-modal {
   width: 95%;
-  max-width: 580px;
+  max-width: var(--modal-w-580);
   border-radius: var(--radius-16);
   border: var(--border-width) solid var(--border-color);
   background: var(--bg-surface);

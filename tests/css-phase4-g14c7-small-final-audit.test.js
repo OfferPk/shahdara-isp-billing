@@ -105,7 +105,7 @@ test('G14c7: remaining px literals are layout, fully categorised', () => {
     'contain-intrinsic-size': 11, 'outline-offset': 9,
     'min-width': 9, 'max-width': 9, gap: 7, 'box-shadow': 6,
     'letter-spacing': 6, flex: 5, outline: 4, margin: 4,
-    'padding-left': 3, transform: 3, 'margin-top': 3, 'padding-inline-start': 1,
+    'padding-left': 2, transform: 3, 'margin-top': 3, 'padding-inline-start': 2, // slot6 inbox dup indent logical
     'padding-bottom': 2, 'padding-top': 2, 'padding-right': 2,
     'backdrop-filter': 1, 'scroll-padding-top': 1,
     'scroll-padding-bottom': 1, 'margin-left': 1,

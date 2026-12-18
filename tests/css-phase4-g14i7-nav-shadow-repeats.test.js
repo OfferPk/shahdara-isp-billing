@@ -50,9 +50,9 @@ test('G14i7: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 117);
+  assert.equal(px.length, 108); // G14i8: 9 modal-width rides
   assert.equal(px.filter(([p]) => p === 'box-shadow').length, 29);
-  assert.equal(count(/var\(--/g), 3291);
+  assert.equal(count(/var\(--/g), 3301);
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/\brgba\(/g), 0);

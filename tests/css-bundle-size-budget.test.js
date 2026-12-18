@@ -47,6 +47,10 @@
 // 1,415,114 (current main alone 1,414,598, ride
 // +516), crosses cap 1415000 by 114,
 // so cap 1415000 -> 1416000, headroom 886.
+// Synced on main 955c61d0 (G14i8 nav modal, item35,
+// ui-feedback): merged measured 1,415,476 (main alone
+// 1,414,960, ride +516), crosses cap 1415000 by 476,
+// cap 1416000 unmoved from sync head, headroom 524.
 // G14i3-i5: cap 1403000 -> 1405000, measured 1,404,447
 // combined on main d4b2e498 (nav var spellings).
 // Raising a cap is a conscious decision: update build.mjs, this file's

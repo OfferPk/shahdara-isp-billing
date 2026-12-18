@@ -44,15 +44,15 @@ test('G14h9: min() widths ride token and gutter', () => {
   assert.equal(count(/width: min\(94vw, var\(--modal-w-860\)\);/g), 1);
   assert.equal(count(/width: min\(var\(--modal-w-900\), calc\(100vw - var\(--space-8\)\)\);/g), 1);
   assert.equal(count(/var\(--space-6\)/g), 22);
-  assert.equal(count(/var\(--space-8\)/g), 12);
+  assert.equal(count(/var\(--space-8\)/g), 13); // G14i8: network-health gutter
 });
 
 test('G14h9: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 117) // G14i6: 52 control-size rides // G14i4-i5: 24 census rides // G14i2: 22 tracking/geom/space rides; // G14i1 re-pin: 6 grid tracks ride --grid-min-*
-  assert.equal(count(/var\(--/g), 3291) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads; // G14i1 re-pin: 6 grid token reads
+  assert.equal(px.length, 108) // G14i8: 9 modal-width rides // G14i6: 52 control-size rides // G14i4-i5: 24 census rides // G14i2: 22 tracking/geom/space rides; // G14i1 re-pin: 6 grid tracks ride --grid-min-*
+  assert.equal(count(/var\(--/g), 3301) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads; // G14i1 re-pin: 6 grid token reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);
@@ -60,9 +60,10 @@ test('G14h9: px census falls by the slice, fences hold', () => {
 });
 
 test('G14h9: unnamed widths stay literal, no borrowed token', () => {
-  // 520/560/580/600/620/780/880 have no --modal-w-* name
-  // yet; they wait for the tokens naming slice.
-  assert.ok(count(/max-width: 620px;/g) > 0);
+  // G14i8 named 520/560/580/600/620; 780/880 still have
+  // no --modal-w-* name and stay literal.
+  assert.ok(count(/max-width: 780px;/g) > 0);
+  assert.ok(count(/max-width: 880px;/g) > 0);
   assert.equal(count(/var\(--bp-/g), 0);
   assert.equal(count(/var\(--modal-w-(800|920|940|980)\)/g), 0);
 });

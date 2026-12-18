@@ -48,7 +48,7 @@ test('G13cc-3: all fifteen sites ride color-mix over the tokens', () => {
     new RegExp('color-mix\\(in srgb, var\\(' + t + '\\) (\\d+)%, transparent\\)', 'g'))]
     .map((m) => Number(m[1])).sort((a, b) => a - b);
   assert.deepEqual(pcts('--td-risk-moderate-deep'), [4, 8, 12, 16, 20, 30]);
-  assert.deepEqual(pcts('--ds-strip-blue'), [15, 15, 25]);
+  assert.deepEqual(pcts('--ds-strip-blue'), [10, 15, 25]); // slot4 light contrast: fs-action scrub pill tint 15% -> 10%
   assert.deepEqual(pcts('--color-success'), [5, 22]);
   assert.deepEqual(pcts('--roster-waada-active'), [12, 30]);
   assert.deepEqual(pcts('--color-pending'), [18, 30]);

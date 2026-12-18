@@ -40,7 +40,31 @@
 //     records.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function asciiDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function idValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
+  return text(value);
+}
+
+function idKey(value) {
+  const id = idValue(value);
+  return id === '' ? '' : asciiDigits(String(id)).toLowerCase();
+}
+
+function foldKey(value) {
+  return text(value).replace(/\u200c/g, '').toLowerCase();
 }
 
 function escapeHtml(value) {
@@ -48,11 +72,14 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value ?? '').replace(/\r/g, ' ');
+  if (/^\s*[=+\-@\t]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -62,12 +89,12 @@ function isLeapYear(year) {
 }
 
 function normalizeDate(value) {
-  const date = text(value);
+  const date = asciiDigits(text(value));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const year = Number(date.slice(0, 4));
   const month = Number(date.slice(5, 7));
   const day = Number(date.slice(8, 10));
-  if (month < 1 || month > 12) return null;
+  if (year < 1 || month < 1 || month > 12) return null;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day < 1 || day > maxDay) return null;
   return date;
@@ -78,17 +105,26 @@ function normalizeDate(value) {
 // a present value must be a positive whole number of years.
 function normalizeExpectedLife(value) {
   if (value === undefined || value === null || value === '') return null;
-  const years = typeof value === 'number' ? value : Number(text(value));
-  if (!Number.isFinite(years) || !Number.isInteger(years) || years <= 0) return null;
+  let years = null;
+  if (typeof value === 'number') {
+    years = value;
+  } else if (typeof value === 'string') {
+    const plain = asciiDigits(text(value));
+    if (!/^\d+$/.test(plain)) return null;
+    years = Number(plain);
+  } else {
+    return null;
+  }
+  if (!Number.isInteger(years) || years <= 0 || years > 200) return null;
   return years;
 }
 
 function normalizeAgeingItem(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = idValue(raw.id);
   const item = text(raw.item);
   const purchaseDate = normalizeDate(raw.purchaseDate);
-  if (!id || !item || !purchaseDate) return null;
+  if (id === '' || !item || !purchaseDate) return null;
   const rawLife = raw.expectedLifeYears;
   const lifePresent = !(rawLife === undefined || rawLife === null || (typeof rawLife === 'string' && rawLife.trim() === ''));
   const expectedLifeYears = normalizeExpectedLife(rawLife);
@@ -110,31 +146,31 @@ function normalizeAgeingList(raw) {
   for (const entry of raw) {
     const clean = normalizeAgeingItem(entry);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (seen.has(idKey(clean.id))) continue;
+    seen.add(idKey(clean.id));
     out.push(clean);
   }
   return out;
 }
 
 function findAgeingItem(list, id) {
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return normalizeAgeingList(list).find((entry) => entry.id === wanted) || null;
+  return normalizeAgeingList(list).find((entry) => idKey(entry.id) === wanted) || null;
 }
 
 function recordAgeingItem(list, raw) {
   const items = normalizeAgeingList(list);
   const item = normalizeAgeingItem(raw);
   if (!item) return items;
-  if (items.some((entry) => entry.id === item.id)) return items;
+  if (items.some((entry) => idKey(entry.id) === idKey(item.id))) return items;
   return [...items, item];
 }
 
 function removeAgeingItem(list, id) {
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return normalizeAgeingList(list);
-  return normalizeAgeingList(list).filter((entry) => entry.id !== wanted);
+  return normalizeAgeingList(list).filter((entry) => idKey(entry.id) !== wanted);
 }
 
 // Purchase date plus whole years, with 29 February clamped to
@@ -171,7 +207,9 @@ function ageingSorted(list) {
     const nameA = a.item.toLowerCase();
     const nameB = b.item.toLowerCase();
     if (nameA !== nameB) return nameA < nameB ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    const idA = String(a.id);
+    const idB = String(b.id);
+    return idA < idB ? -1 : idA > idB ? 1 : 0;
   });
 }
 
@@ -180,9 +218,9 @@ function pastLifeItems(list, today) {
 }
 
 function ageingForItem(list, query) {
-  const wanted = text(query).toLowerCase();
+  const wanted = foldKey(query);
   if (!wanted) return ageingSorted(list);
-  return ageingSorted(list).filter((entry) => entry.item.toLowerCase().includes(wanted));
+  return ageingSorted(list).filter((entry) => foldKey(entry.item).includes(wanted));
 }
 
 function ageingSummaryText(list, today) {

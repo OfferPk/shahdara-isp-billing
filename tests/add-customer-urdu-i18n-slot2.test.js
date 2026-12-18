@@ -40,8 +40,8 @@ test('F2: 127 new addcust keys in both dictionaries, parity holds', () => {
   const ur = Object.keys(TRANSLATIONS.ur).filter(k => k.startsWith('addcust_'));
   assert.equal(en.length, 127);
   assert.deepEqual(en.sort(), ur.sort());
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '83'));
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '83'));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '88'));
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '88'));
   for (const key of en) {
     assert.ok(TRANSLATIONS.ur[key].trim(), `${key} has Urdu`);
     assert.notEqual(TRANSLATIONS.ur[key], TRANSLATIONS.en[key], `${key} is translated`);

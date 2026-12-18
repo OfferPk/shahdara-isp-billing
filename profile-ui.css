@@ -266,7 +266,7 @@
    grid width so its fields keep the two-column layout inside; the heading
    reuses the view's group treatment (.profile-info-group h4, styles.css),
    so no new colour is introduced here. */
-.profile-form-group{grid-column:1/-1;min-width:0; overflow-wrap: anywhere; }
+.profile-form-group{grid-column:1/-1;min-width:0;scroll-margin-top:calc(var(--topbar-height) + var(--space-2)); overflow-wrap: anywhere; }
 
 /* Plan 499 — the one-line note under the form actions: per-field saves
    are immediate, leaving the form only discards changes not saved yet.
@@ -274,9 +274,9 @@
 .profile-form-save-note{grid-column:1/-1;margin:var(--space-1-5) 0 0;color:var(--muted);font-size:var(--text-xs);line-height:var(--leading-1-5);overflow-wrap: break-word; overflow-wrap: anywhere;}
 
 /* Profile polish batch: fully-red errors, sticky save bar, completion counter. */
-.profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) 14px; background: var(--color-danger-strong); border: var(--border-width-2) solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: start; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) 14px; background: var(--color-danger-strong); border: var(--border-width-2) solid var(--color-danger-strong); border-radius: var(--radius-sm); color: var(--white); font-size: var(--text-sm); font-weight: 700; text-align: start; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .profile-form-error[hidden] { display: none; }
-.contrib-warn.contrib-warn-error { background: var(--color-danger-strong); border-color: var(--color-danger-strong); color: white; font-weight: 700; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.contrib-warn.contrib-warn-error { background: var(--color-danger-strong); border-color: var(--color-danger-strong); color: var(--white); font-weight: 700; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .contrib-warn.contrib-warn-error[hidden] { display: none; }
 .profile-completion-counter { margin: var(--space-1) 0 var(--space-3); font-size: var(--text-tab); font-weight: 700; overflow-wrap: anywhere; }
 .profile-sticky-save { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--bottom-nav-height, 60px) + var(--space-2)); z-index: var(--z-1030); display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); box-shadow: 0 4px 16px color-mix(in srgb, black 18%, transparent); overflow-wrap: anywhere; }
@@ -443,9 +443,13 @@
 @media (forced-colors: active) {
   .empty-month-paid { border: var(--border-width) solid CanvasText; }
   .profile-complaints-list li { border: var(--border-width) solid CanvasText; }
+  .profile-more-actions-category-grid > button { border: var(--border-width) solid CanvasText; }
+  .profile-sticky-save, .proof-thumb-button { border-color: CanvasText; }
 }
 @media (prefers-contrast: more) {
   .empty-month-paid { border: var(--border-width) solid var(--muted); }
   .profile-complaints-list li { border-color: var(--muted); }
+  .profile-more-actions-category-grid > button { border: var(--border-width) solid var(--muted); }
+  .profile-sticky-save, .proof-thumb-button { border-color: var(--muted); }
 }
 }

@@ -28811,8 +28811,8 @@
             </div>
             <div class="defaulter-filter-grid">
             <div class="defaulter-select-box">
-              <select id="topDefaultersAreaSelect" class="defaulter-area-select" aria-label="Filter by Area">
-                <option value="all">All Areas / Mohallas</option>
+              <select id="topDefaultersAreaSelect" class="defaulter-area-select" aria-label="Filter by Area" title="All Areas / Mohallas">
+                <option value="all" title="All Areas / Mohallas">All Areas</option>
               </select>
             </div>
             <div class="defaulter-select-box">
@@ -28820,23 +28820,23 @@
                 <option value="10">Top 10</option>
                 <option value="20" selected>Top 20</option>
                 <option value="50">Top 50</option>
-                <option value="0">All Defaulters</option>
+                <option value="0" title="All Defaulters">All</option>
               </select>
             </div>
             <div class="defaulter-select-box">
-              <select id="topDefaultersRiskSelect" class="defaulter-risk-select" aria-label="Risk Level">
-                <option value="all">All Risk Levels</option>
-                <option value="critical">Critical (3m+ / 60d+)</option>
-                <option value="high">High (2m / 30d+)</option>
-                <option value="moderate">Moderate (1m)</option>
+              <select id="topDefaultersRiskSelect" class="defaulter-risk-select" aria-label="Risk Level" title="All Risk Levels">
+                <option value="all" title="All Risk Levels">All Risk</option>
+                <option value="critical" title="Critical (3m+ / 60d+)">Critical 3m+</option>
+                <option value="high" title="High (2m / 30d+)">High 2m</option>
+                <option value="moderate" title="Moderate (1m)">Moderate 1m</option>
               </select>
             </div>
             <div class="defaulter-select-box">
-              <select id="topDefaultersWaadaSelect" class="defaulter-waada-select" aria-label="Waada promise tier">
-                <option value="all">All Waada Tiers</option>
-                <option value="broken">🔴 Broken Waada (overdue promise)</option>
-                <option value="active">🟠 Active Dues (no promise)</option>
-                <option value="promised">🕒 Promised / Snoozed</option>
+              <select id="topDefaultersWaadaSelect" class="defaulter-waada-select" aria-label="Waada promise tier: All Waada Tiers, Broken Waada (overdue promise), Active Dues (no promise), Promised / Snoozed" data-i18n-aria-label="due_waada_filter_aria" title="All Waada Tiers">
+                <option value="all" title="All Waada Tiers" data-i18n="due_waada_filter_all">All Waada</option>
+                <option value="broken" title="🔴 Broken Waada (overdue promise)" data-i18n="due_waada_filter_broken">🔴 Broken</option>
+                <option value="active" title="🟠 Active Dues (no promise)" data-i18n="due_waada_filter_active">🟠 Active</option>
+                <option value="promised" title="🕒 Promised / Snoozed" data-i18n="due_waada_filter_promised">🕒 Promised</option>
               </select>
             </div>
             </div>

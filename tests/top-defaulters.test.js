@@ -713,7 +713,9 @@ test('HTML - card list is the primary content: filters first, actions grouped an
   assert.ok(modalHtml.includes('>Concentration<'), 'KPI label must be Concentration');
   assert.ok(modalHtml.includes('>Total Portfolio<'), 'KPI label must be Total Portfolio');
   assert.ok(modalHtml.includes('>Critical (3m+)<'), 'KPI label must be Critical (3m+)');
-  assert.ok(modalHtml.includes('>All Areas / Mohallas<'), 'filter label must be All Areas / Mohallas');
+  // Waada batch 2026-12-18: short visible label so nothing truncates
+  // at 360px, full meaning kept in the option title.
+  assert.ok(modalHtml.includes('<option value="all" title="All Areas / Mohallas">All Areas</option>'), 'area filter short label + full title');
   assert.ok(!modalHtml.includes('All Areas / Sectors'), 'old Sectors label must be gone from this modal');
   // Secondary row is one 3-column grid; the Lock Due count stays inline.
   assert.ok(css.includes('.defaulter-card-actions-secondary {\n  display: grid;'), 'secondary row must be a 3-column grid');

@@ -41,6 +41,18 @@ export const KARYANA_DEFAULT_ITEMS = [
   { name: 'Surf', urdu: 'سرف', unit: 'packet', group: 'safai' },
   { name: 'Toothpaste', urdu: 'ٹوتھ پیسٹ', unit: 'piece', group: 'safai' },
   { name: 'Tissue', urdu: 'ٹشو', unit: 'packet', group: 'deegar' },
+  { name: 'Ilaichi', urdu: 'الائچی', unit: 'packet', group: 'food', aliases: ['elaichi', 'cardamom'] },
+  { name: 'Haldi', urdu: 'ہلدی', unit: 'packet', group: 'food', aliases: ['turmeric'] },
+  { name: 'Zeera', urdu: 'زیرہ', unit: 'packet', group: 'food', aliases: ['jeera', 'cumin'] },
+  { name: 'Dhania', urdu: 'دھنیا', unit: 'packet', group: 'food', aliases: ['coriander'] },
+  { name: 'Lehsun', urdu: 'لہسن', unit: 'kg', group: 'food', aliases: ['garlic'] },
+  { name: 'Adrak', urdu: 'ادرک', unit: 'kg', group: 'food', aliases: ['ginger'] },
+  { name: 'Pyaaz', urdu: 'پیاز', unit: 'kg', group: 'food', aliases: ['pyaz', 'onion'] },
+  { name: 'Aloo', urdu: 'آلو', unit: 'kg', group: 'food', aliases: ['alu', 'potato'] },
+  { name: 'Tamatar', urdu: 'ٹماٹر', unit: 'kg', group: 'food', aliases: ['tomato'] },
+  { name: 'Hari mirch', urdu: 'ہری مرچ', unit: 'kg', group: 'food', aliases: ['green chilli'] },
+  { name: 'Besan', urdu: 'بیسن', unit: 'kg', group: 'food', aliases: ['gram flour'] },
+  { name: 'Maida', urdu: 'میدہ', unit: 'kg', group: 'food', aliases: ['flour'] },
 ];
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -429,3 +441,119 @@ export const KARYANA_MARKET_REFERENCE = Object.freeze({
   date: '',
   prices: Object.freeze([]),
 });
+
+
+/** Search fold: Urdu script variants + Roman spelling variants meet in one
+ *  key, so "ilaichi", "elaichi" and "الائچی" all find the same item.
+ *  Urdu: Arabic yeh/kaf/heh folded to Urdu forms, diacritics and ZWNJ
+ *  dropped, Urdu digits folded. Roman: case/space/punctuation dropped and
+ *  common sound spellings folded (aa->a, ee->i, oo->u, ph->f, q->k). */
+export function karyanaSearchFold(value) {
+  let text = cleanText(value).toLowerCase();
+  text = text.replace(/[ً-ٰٟ]/g, '').replace(/[‌‍]/g, '');
+  text = text.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ه/g, 'ہ')
+    .replace(/ة/g, 'ہ').replace(/ؤ/g, 'و').replace(/ئ/g, 'ی');
+  text = text.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  text = text.replace(/[^a-z0-9؀-ۿ]/g, '');
+  text = text.replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/oo/g, 'u')
+    .replace(/ph/g, 'f').replace(/q/g, 'k').replace(/z/g, 'z');
+  return text;
+}
+
+function itemSearchKeys(item) {
+  const keys = [item.name, item.urdu, ...(Array.isArray(item.aliases) ? item.aliases : [])];
+  return keys.map(karyanaSearchFold).filter(Boolean);
+}
+
+/**
+ * Dukaan-rate list: every known item (defaults + custom) with its LAST
+ * recorded per-unit rate, the date it last changed, last shop, and the
+ * mehngai percent versus the purchase before it. Items never bought (or
+ * bought without qty, so no rate is knowable) carry rate:null and
+ * needsFix:'no-rate'; the same spoken name recorded under two units, or a
+ * custom spelling that folds onto a default item, carries
+ * needsFix:'duplicate'. Nothing is guessed and old entries are untouched.
+ */
+export function karyanaRateList(entries) {
+  const choices = karyanaItemChoices(entries);
+  const byNameFold = new Map();
+  for (const choice of choices) {
+    const fold = karyanaSearchFold(choice.name);
+    if (!byNameFold.has(fold)) byNameFold.set(fold, []);
+    byNameFold.get(fold).push(choice);
+  }
+  const rows = choices.map(choice => {
+    const purchases = karyanaPurchases(entries, choice.name, choice.unit)
+      .filter(pr => pr.rate !== null);
+    const last = purchases[0] ?? null;
+    const before = purchases[1] ?? null;
+    const sameName = byNameFold.get(karyanaSearchFold(choice.name)) ?? [];
+    const duplicate = sameName.length > 1;
+    return {
+      key: karyanaItemKey(choice.name, choice.unit),
+      name: choice.name,
+      urdu: choice.urdu || '',
+      aliases: Array.isArray(choice.aliases) ? choice.aliases : [],
+      unit: choice.unit,
+      group: choice.group,
+      custom: Boolean(choice.custom),
+      rate: last ? last.rate : null,
+      lastDate: last ? last.date : '',
+      lastShop: last ? last.shopName : '',
+      lastQty: last ? last.qty : 0,
+      purchaseCount: purchases.length,
+      percent: last && before ? percentChange(before.rate, last.rate) : null,
+      needsFix: !last ? 'no-rate' : (duplicate ? 'duplicate' : ''),
+    };
+  });
+  // Bought items first (newest rate change first), then the rest by name,
+  // so "pichli baar kis rate par mila tha" is answered in one glance.
+  return rows.sort((a, b) => {
+    if (Boolean(a.lastDate) !== Boolean(b.lastDate)) return a.lastDate ? -1 : 1;
+    if (a.lastDate !== b.lastDate) return b.lastDate.localeCompare(a.lastDate);
+    return a.name.localeCompare(b.name);
+  });
+}
+
+/** Items that need fixing (no rate / duplicate); empty when all is well,
+ *  so the UI section can hide itself. */
+export function karyanaNeedsFix(entries) {
+  return karyanaRateList(entries).filter(row => row.needsFix);
+}
+
+/** Search the rate list in Urdu or Roman, as spoken. Empty query = all. */
+export function searchKaryanaRateList(rows, query) {
+  const fold = karyanaSearchFold(query);
+  const list = Array.isArray(rows) ? rows : [];
+  if (!fold) return list;
+  const exact = list.filter(row => itemSearchKeys(row).some(key => key === fold));
+  if (exact.length) return exact;
+  const prefix = list.filter(row => itemSearchKeys(row).some(key => key.startsWith(fold)));
+  if (prefix.length) return prefix;
+  return list.filter(row => itemSearchKeys(row).some(key => key.includes(fold)));
+}
+
+/**
+ * Two-tap quick rate: tapping a rate and typing the new one records ONE
+ * unit at that rate today (qty 1), keeping the item's group and last shop.
+ * It is a normal karyana entry, so history/mehngai/month totals all pick
+ * it up and undo is just deleting that one entry.
+ */
+export function karyanaQuickRateEntry(row, newRate, today) {
+  const rate = Number(newRate);
+  if (!row || !cleanText(row.name) || !Number.isFinite(rate) || rate <= 0) return null;
+  const amount = karyanaAmount(1, rate);
+  if (amount === null) return null;
+  return {
+    date: cleanText(today),
+    amount,
+    category: KARYANA_CATEGORY,
+    notes: '',
+    itemName: cleanText(row.name),
+    qty: 1,
+    unit: KARYANA_UNITS.includes(row.unit) ? row.unit : 'piece',
+    unitRate: rate,
+    itemGroup: KARYANA_GROUPS.includes(row.group) ? row.group : 'deegar',
+    shopName: cleanText(row.lastShop),
+  };
+}

@@ -34,7 +34,7 @@ test('G13by-3: all sixteen sites ride color-mix over the tokens', () => {
   assert.deepEqual(red.sort((a, b) => a - b), [8, 12, 15, 15, 16, 20, 22, 25, 25, 35]);
   const amber = [...css.matchAll(/color-mix\(in srgb, var\(--td-risk-moderate\) (\d+)%, transparent\)/g)]
     .map((m) => Number(m[1]));
-  assert.deepEqual(amber.sort((a, b) => a - b), [12, 15, 20, 22, 25, 35]);
+  assert.deepEqual(amber.sort((a, b) => a - b), [10, 12, 20, 22, 25, 35]); // slot4 light contrast: fs-action rate pill tint 15% -> 10%
 });
 
 test('G13by-4: migrated selectors keep their declarations', () => {

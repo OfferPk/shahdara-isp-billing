@@ -297,9 +297,11 @@ test('G3c the already-fixed ledger chips and inbox badges keep their dark rules'
 });
 
 test('G3d success and emerald are deliberately LEFT (D4(a)) — no dark rule for them', () => {
-  // .text-success is already 6.36:1 in dark; .amount-val-zero and the
-  // .optimal values are the 4.28:1 success near-miss. Neither is overridden.
-  assert.ok(findRule('dashboard.css', '.text-success').body.includes('color: var(--color-emerald) !important;'));
+  // .text-success rode emerald (6.36:1 dark but 2.54:1 light); slot4
+  // moved the base rule to the flipping ds-success token, still with
+  // no dark-contrast override. .amount-val-zero and the .optimal
+  // values are the 4.28:1 success near-miss, left as D4(a) decided.
+  assert.ok(findRule('dashboard.css', '.text-success').body.includes('color: var(--ds-success) !important;'));
   for (const sel of ['.text-success', '.amount-val-zero', '.srv6-stat-val.optimal',
     '.flex-algo-stat-val.optimal', '.optical-evm-stat-val.optimal']) {
     const hits = darkContrast.filter((r) => norm(r.sel).includes(sel));

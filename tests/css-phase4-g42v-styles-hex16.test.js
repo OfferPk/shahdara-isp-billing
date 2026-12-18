@@ -36,7 +36,7 @@ test('G42v: strip blue and critical red hex are gone from the whole sheet', () =
 
 test('G42v: every migrated site rides the two tokens', () => {
   assert.equal(raw.split('var(--ds-strip-blue)').length - 1, 5);
-  assert.equal(raw.split('var(--td-risk-critical)').length - 1, 8 /* top-defaulters amount/fill/dot/telemetry */);
+  assert.equal(raw.split('var(--td-risk-critical)').length - 1, 6 /* Dues chart critical amount/telemetry ride ds-danger text token, fill/dot keep bright */);
 });
 
 test('G42v: tokens hold the literal values unchanged across themes', () => {

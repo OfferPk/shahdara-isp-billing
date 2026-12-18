@@ -38,7 +38,7 @@ test('G42u: every migrated site rides the two tokens', () => {
   // Thirteen pending mentions: eight migrated sites, the four
   // that already rode the token, and the G14f8 pair ride.
   assert.equal(raw.split('var(--color-pending)').length - 1, 15 /* G14g2 hex7: health-mid + health-risk text ride */);
-  assert.equal(raw.split('var(--td-risk-moderate-deep)').length - 1, 7 /* top-defaulters moderate amount */);
+  assert.equal(raw.split('var(--td-risk-moderate-deep)').length - 1, 6 /* Dues chart moderate amount rides ds-warning text token */);
 });
 
 test('G42u: tokens hold the literal values unchanged across themes', () => {

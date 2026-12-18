@@ -163,7 +163,7 @@ test('Profile Info pills (2026-11-22): the service tiles are teal cards, not cap
   assert.ok(ddRule && ddRule[0].includes('font-size:14px'), 'value is 14px');
   // G38f: 4px spacing component rides --space-1, value-identical.
   assert.ok(styles.includes('.profile-readonly-field dt{margin:0 0 var(--space-1);color:var(--color-moss-ink);font-size:var(--text-xs);font-weight:700}'), 'base label at label step'); // G35f floor
-  assert.ok(styles.includes('.profile-readonly-field dd{margin:0;color:#1d382d;font-size:12px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}'), 'base value still 12px with wrapping (full words, nothing clipped)');
+  assert.ok(styles.includes('.profile-readonly-field dd{margin:0;color:var(--color-cedar-ink);font-size:12px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}'), 'base value still 12px with wrapping (full words, nothing clipped)');
 });
 
 // ------------------------------------------------------------ tap to edit
@@ -325,7 +325,7 @@ test('Polish D ratchet: styles.css still 557 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 360 /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */ /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 355 /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */ /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish D: no real customer names or phone numbers in this test', () => {

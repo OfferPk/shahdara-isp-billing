@@ -23,8 +23,8 @@ const lower = styles.toLowerCase();
 
 test('G14k11-1: census — three-site band continues, distinct falls by five', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 610 /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 374 /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 595 /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 369 /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */, 'distinct hex');
   assert.equal(lower.split('#365c4e').length - 1, 0, 'pine ink literals left');
   assert.equal(lower.split('#fff2f0').length - 1, 0, 'rose mist literals left');
   assert.equal(lower.split('#e7efeb').length - 1, 0, 'mint line literals left');
@@ -40,7 +40,7 @@ test('G14k11-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-mint-line)').length - 1, 3);
   assert.equal(styles.split('var(--color-cream-mist)').length - 1, 3);
   assert.equal(styles.split('var(--color-archive-ink)').length - 1, 3);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7019 /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7034 /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */,
     'token reads');
 });
 

@@ -57,6 +57,6 @@ test('G13i7: important census by sheet, load-bearing kept', () => {
   // compact floor, screen-router hidden/clip guards and
   // ui-feedback hidden/button-floor/delete/invalid guards:
   // audited per family, every flag stays load-bearing.
-  assert.deepEqual(bySheet, [4, 0, 0, 0, 1, 2, 0, 16, 12]); // G13u2: ui-feedback 20 -> 12
-  assert.equal(bySheet.reduce((n, c) => n + c, 0), 35); // G13u2
+  assert.deepEqual(bySheet, [5, 0, 0, 0, 1, 2, 0, 16, 12]); // QC contrast title flag in bulk // G13u2: ui-feedback 20 -> 12
+  assert.equal(bySheet.reduce((n, c) => n + c, 0), 36); // G13u2
 });

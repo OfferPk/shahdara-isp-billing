@@ -73,13 +73,27 @@ export function validBehaviourDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .normalize('NFC')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Grouping key: Arabic yeh/kaf fold to the Urdu forms so one customer
+// typed two ways is one summary, never two half summaries.
+function customerKey(value) {
+  return cleanText(value).toLowerCase()
+    .replace(/\u064A/g, '\u06CC')
+    .replace(/\u0643/g, '\u06A9');
 }
 
 export function normalizeBehaviourBill(raw) {
@@ -136,10 +150,10 @@ export function behaviourBillsSorted(list) {
 }
 
 export function behaviourBillsForCustomer(list, customer) {
-  const query = cleanText(customer).toLowerCase();
+  const query = customerKey(customer);
   if (!query) return [];
   return behaviourBillsSorted(list).filter((bill) =>
-    bill.customer.toLowerCase().includes(query),
+    customerKey(bill.customer).includes(query),
   );
 }
 
@@ -151,7 +165,7 @@ function bandForCounts(paidEarly, paidOnTime, paidLate, paidCount) {
 }
 
 export function behaviourBandLabel(band) {
-  switch (band) {
+  switch (cleanText(band).toLowerCase()) {
     case 'usually-early': return 'Usually early';
     case 'usually-on-time': return 'Usually on time';
     case 'usually-late': return 'Usually late';
@@ -162,10 +176,14 @@ export function behaviourBandLabel(band) {
 }
 
 export function behaviourSummaryForCustomer(list, customer) {
-  const query = cleanText(customer).toLowerCase();
-  const bills = query
-    ? normalizeBehaviourBillList(list).filter((bill) => bill.customer.toLowerCase().includes(query))
-    : [];
+  const query = customerKey(customer);
+  const all = query ? normalizeBehaviourBillList(list) : [];
+  // Exact customer wins over substring neighbours (Ahmed must not
+  // swallow Ahmed Khan); substring stays only as a search fallback.
+  const exact = all.filter((bill) => customerKey(bill.customer) === query);
+  const bills = exact.length
+    ? exact
+    : all.filter((bill) => customerKey(bill.customer).includes(query));
   const display = bills.length ? bills[0].customer : cleanText(customer);
   let paidEarly = 0;
   let paidOnTime = 0;
@@ -190,16 +208,37 @@ export function behaviourSummaries(list) {
   const bills = normalizeBehaviourBillList(list);
   const seen = new Map();
   for (const bill of bills) {
-    const key = bill.customer.toLowerCase();
+    const key = customerKey(bill.customer);
     if (!seen.has(key)) seen.set(key, bill.customer);
   }
   return [...seen.values()].map((customer) => behaviourSummaryForCustomer(list, customer));
 }
 
+function safeCount(value) {
+  const n = typeof value === 'number' ? value : Number.NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
+function safeSummary(summary) {
+  if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return null;
+  try {
+    return {
+      customer: cleanText(summary.customer),
+      billsCounted: safeCount(summary.billsCounted),
+      paidEarly: safeCount(summary.paidEarly),
+      paidOnTime: safeCount(summary.paidOnTime),
+      paidLate: safeCount(summary.paidLate),
+      unpaid: safeCount(summary.unpaid),
+      band: summary.band,
+    };
+  } catch { return null; }
+}
+
 export function behaviourSummaryText(summary) {
-  if (!summary) return 'No behaviour summary.';
-  const counts = `${summary.billsCounted} bills counted — ${summary.paidEarly} early, ${summary.paidOnTime} on time, ${summary.paidLate} late, ${summary.unpaid} unpaid.`;
-  return `${summary.customer}: ${counts} ${behaviourBandLabel(summary.band)}.`;
+  const clean = safeSummary(summary);
+  if (!clean) return 'No behaviour summary.';
+  const counts = `${clean.billsCounted} bills counted — ${clean.paidEarly} early, ${clean.paidOnTime} on time, ${clean.paidLate} late, ${clean.unpaid} unpaid.`;
+  return `${clean.customer}: ${counts} ${behaviourBandLabel(clean.band)}.`;
 }
 
 function escapeHtml(value) {
@@ -207,16 +246,18 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function behaviourSummaryHtml(summary) {
-  if (!summary) return '<p>No behaviour summary.</p>';
+  if (!safeSummary(summary)) return '<p>No behaviour summary.</p>';
   return `<p>${escapeHtml(behaviourSummaryText(summary))}</p>`;
 }
 
 export function behaviourAllHtml(summaries) {
-  const clean = Array.isArray(summaries) ? summaries : [];
+  const clean = (Array.isArray(summaries) ? summaries : [])
+    .map(safeSummary).filter(Boolean);
   if (!clean.length) return '<p>No payment behaviour summaries yet.</p>';
   const rows = clean.map((summary) =>
     `<tr><td>${escapeHtml(summary.customer)}</td><td>${summary.billsCounted}</td><td>${summary.paidEarly}</td><td>${summary.paidOnTime}</td><td>${summary.paidLate}</td><td>${summary.unpaid}</td><td>${escapeHtml(behaviourBandLabel(summary.band))}</td></tr>`,
@@ -225,12 +266,15 @@ export function behaviourAllHtml(summaries) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // Spreadsheet formula guard: a customer name must never run as one.
+  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function behaviourCsv(summaries) {
-  const clean = Array.isArray(summaries) ? summaries : [];
+  const clean = (Array.isArray(summaries) ? summaries : [])
+    .map(safeSummary).filter(Boolean);
   const header = 'Customer,Bills counted,Early,On time,Late,Unpaid,Pattern';
   const rows = clean.map((summary) => [
     summary.customer, summary.billsCounted, summary.paidEarly,

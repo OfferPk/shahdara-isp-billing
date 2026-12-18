@@ -42,8 +42,15 @@
 export const REPEAT_PAYMENT_BUTTON_TEXT = 'Record another — empty amount';
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
+
+const MAX_CUSTOMER_ID_LENGTH = 128;
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -62,7 +69,7 @@ function escapeHtml(value) {
 // never open for nobody.
 export function repeatPaymentFormTarget(customerId) {
   const id = text(customerId);
-  if (!id) return null;
+  if (!id || id.length > MAX_CUSTOMER_ID_LENGTH) return null;
   return { customerId: id, amount: '' };
 }
 
@@ -73,9 +80,15 @@ export function repeatPaymentFormTarget(customerId) {
 // Null when there is no usable target — a button that opens
 // nowhere is worse than no button.
 export function repeatPaymentHtml(target) {
-  if (!target || typeof target !== 'object') return '';
-  const id = text(target.customerId);
-  if (!id) return '';
-  if (target.amount !== '') return '';
+  if (!target || typeof target !== 'object' || Array.isArray(target)) return '';
+  let id = '';
+  try {
+    // Nothing else may ride along: a target carrying a method, month,
+    // or any other field is not the empty repeat this button promises.
+    if (Object.keys(target).some((key) => key !== 'customerId' && key !== 'amount')) return '';
+    id = text(target.customerId);
+    if (target.amount !== '') return '';
+  } catch { return ''; }
+  if (!id || id.length > MAX_CUSTOMER_ID_LENGTH) return '';
   return `<button type="button" class="secondary-button rpt-repeat-payment" data-rpt-repeat-payment data-rpt-customer-id="${escapeHtml(id)}">${escapeHtml(REPEAT_PAYMENT_BUTTON_TEXT)}</button>`;
 }

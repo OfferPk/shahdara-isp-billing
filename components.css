@@ -380,7 +380,7 @@ input[readonly], textarea[readonly] {
   min-height: 56px;
 }
 #dmsMethodRows .ds-stat-box__value {
-  text-align: left;
+  text-align: start;
 }
 #dmsMethodRows .ds-stat-box__meta {
   font-size: var(--text-xs);
@@ -571,7 +571,7 @@ input[readonly], textarea[readonly] {
 .root-cause-title { font-size: 13px; font-weight: 700; color: var(--amber); overflow-wrap: break-word; }
 .root-cause-body { font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
 .root-cause-fix { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0; overflow-wrap: break-word; }
-.complaint-register-card .root-cause-body, .complaint-register-card .root-cause-fix, .ticket-card .root-cause-body, .ticket-card .root-cause-fix { display: block; text-align: left; overflow-wrap: anywhere; }
+.complaint-register-card .root-cause-body, .complaint-register-card .root-cause-fix, .ticket-card .root-cause-body, .ticket-card .root-cause-fix { display: block; text-align: start; overflow-wrap: anywhere; }
 .profile-complaints-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-complaints-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-complaints-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
@@ -1202,7 +1202,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  text-align: left;
+  text-align: start;
   background: var(--surface);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
@@ -1283,7 +1283,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  text-align: left;
+  text-align: start;
   background: var(--mint);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
@@ -4246,8 +4246,8 @@ button.expense-roznamcha-badge {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-align: left;
-  margin-left: var(--space-2-5);
+  text-align: start;
+  margin-inline-start: var(--space-2-5);
 }
 .roster-pill-row .roster-pill {
   min-height: 32px;

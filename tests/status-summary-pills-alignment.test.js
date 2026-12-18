@@ -135,8 +135,8 @@ test('label yields in the 1fr track — no dead flex, ellipsis guard holds', () 
   assert.ok(label.includes('min-width: 0'), 'label must be allowed to shrink');
   assert.ok(label.includes('overflow: hidden'), 'label must hide overflow so a long label never pushes the count out');
   assert.ok(label.includes('text-overflow: ellipsis'), 'long labels must ellipsis, never the total');
-  assert.ok(label.includes('text-align: left'), 'label must stay left-aligned');
-  assert.ok(label.includes('margin-left: var(--space-2-5)'), 'label must sit 10px after its dot/icon');
+  assert.ok(label.includes('text-align: start'), 'label must stay left-aligned');
+  assert.ok(label.includes('margin-inline-start: var(--space-2-5)'), 'label must sit 10px after its dot/icon');
   assert.equal(MEASURED.labelEdgePx, 49, 'label edge must be 49px from the button edge (probe-measured)');
 });
 

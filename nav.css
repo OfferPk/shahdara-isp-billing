@@ -216,7 +216,7 @@ body.drawer-open {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--nav-gap-3);
   overflow-wrap: anywhere;
 }
 
@@ -262,8 +262,8 @@ body.drawer-open {
 .nav-drawer-icon {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: var(--nav-icon-22);
+  height: var(--nav-icon-22);
   flex-shrink: 0;
   color: currentColor;
 }
@@ -309,8 +309,8 @@ body.drawer-open {
 }
 
 .nav-drawer-status-dot {
-  width: 7px;
-  height: 7px;
+  width: var(--nav-dot-7);
+  height: var(--nav-dot-7);
   border-radius: 50%;
   background: var(--color-emerald);
 }
@@ -578,8 +578,8 @@ body.drawer-open {
 }
 .bottom-nav-icon svg {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: var(--nav-icon-22);
+  height: var(--nav-icon-22);
 }
 .speed-action-icon svg {
   display: block;
@@ -720,7 +720,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 .network-status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--nav-gap-7);
   height: var(--space-8);
   padding: 0 var(--space-2-5);
   border-radius: var(--radius-pill);
@@ -777,7 +777,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--nav-gap-7);
   padding: var(--space-1-5) var(--space-2-5);
   border-radius: var(--radius-xs);
   background: transparent;
@@ -797,8 +797,8 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 }
 
 .nav-drawer-status-dot {
-  width: 7px;
-  height: 7px;
+  width: var(--nav-dot-7);
+  height: var(--nav-dot-7);
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -1970,7 +1970,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .health-stat-value-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--nav-gap-7);
   overflow-wrap: anywhere;
 }
 
@@ -1981,8 +1981,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
    value, never a child: the value is set via textContent, which wipes
    children. */
 .health-live-dot {
-  width: 7px;
-  height: 7px;
+  width: var(--nav-dot-7);
+  height: var(--nav-dot-7);
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--green);
@@ -3719,7 +3719,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--nav-gap-3);
   overflow-wrap: anywhere;
 }
 
@@ -3918,7 +3918,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-card-left {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--nav-gap-5);
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -4323,7 +4323,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2-5) var(--space-3-5);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--nav-gap-3);
   overflow-wrap: anywhere;
 }
 
@@ -4504,7 +4504,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wo-card-top {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--nav-gap-5);
   flex: 1 1 auto;
   overflow-wrap: anywhere;
 }

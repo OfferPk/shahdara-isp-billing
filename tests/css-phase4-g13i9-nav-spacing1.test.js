@@ -44,13 +44,13 @@ test('G13i9: spacing census drops by the converted gaps', () => {
   // Was 260 spacing px / 131 convertible before this slice;
   // G13j3 then converted the padding family (62 sites) and
   // G13k1 the margin/offset family (27 sites).
-  assert.equal(total, 49); // G14i4 ptr margin rides btn token // G14g5: final 31 spacing components ride half steps // G14g3: 24 spacing components ride half steps // G14g0: 24 spacing components ride half steps
+  assert.equal(total, 41); // G14i9: 8 off-scale gaps ride --nav-gap-3/5/7 // G14i4 ptr margin rides btn token // G14g5: final 31 spacing components ride half steps // G14g3: 24 spacing components ride half steps // G14g0: 24 spacing components ride half steps
   assert.equal(convertible, 0);
 });
 
-test('G13i9: off-scale gaps stay, CRLF preserved, no new hex', () => {
+test('G13i9: off-scale gaps ride nav tokens (G14i9), CRLF preserved, no new hex', () => {
   // G14g0 re-pin: gap 14px rides --space-3-5 now.
-  for (const keep of ['gap: 3px;', 'gap: 5px;', 'gap: 7px;', 'gap: var(--space-3-5);', 'gap: var(--space-4-5);']) { // G14g5: gap 18px rides --space-4-5
+  for (const keep of ['gap: var(--nav-gap-3);', 'gap: var(--nav-gap-5);', 'gap: var(--nav-gap-7);', 'gap: var(--space-3-5);', 'gap: var(--space-4-5);']) { // G14g5: gap 18px rides --space-4-5
     assert.ok(css.includes(keep), keep);
   }
   assert.equal((raw.match(/\r\n/g) || []).length, 309);

@@ -281,7 +281,7 @@ test('DS-0 nav: 64px bar, 22px icons above 11px labels, 18px badges docked to th
   assert.ok(button.includes('display:flex'), 'the button must stack its icon over its label');
   assert.ok(button.includes("font:700 11px var(--font-sans)"), 'the label must stay 11px'); // G33h: dead family now rides the token
   const iconRule = ruleBlock(navSrc, '.bottom-nav-icon svg {');
-  assert.ok(iconRule.includes('width: 22px') && iconRule.includes('height: 22px'), 'nav icons must be 22px');
+  assert.ok(iconRule.includes('width: var(--nav-icon-22)') && iconRule.includes('height: var(--nav-icon-22)'), 'nav icons must be 22px'); // G14i9: 22px rides --nav-icon-22
   const badge = ruleBlock(navSrc, '.bottom-nav-badge {');
   assert.ok(badge.includes('height: var(--space-4-5)') && badge.includes('min-width: var(--space-4-5)') , 'badges must be 18px pills'); // G14g6: 18px rides --space-4-5
   assert.ok(badge.includes('font: 800 var(--text-2xs)/var(--leading-px-18)'), 'badge text must be 10px on an 18px line'); // G13l3: 10px rides --text-2xs; G13n9: 18px line rides --leading-px-18, DS-0 value unchanged

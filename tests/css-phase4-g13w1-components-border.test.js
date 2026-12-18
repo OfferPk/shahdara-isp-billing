@@ -44,13 +44,13 @@ test('G13w1-2: accent tokens defined once at exact values', () => {
 
 test('G13w1-3: converted accent sites ride the tokens', () => {
   for (const s of [
-    'border-left: var(--border-width-4) solid var(--color-pending);',
-    'border-left: var(--border-width-4) solid var(--amber);',
+    'border-inline-start: var(--border-width-4) solid var(--color-pending);',
+    'border-inline-start: var(--border-width-4) solid var(--amber);',
     '.splitter-port-weak { border-width: var(--border-width-2); }',
     '.dfib-core-damaged { border-color: var(--color-overdue); border-width: var(--border-width-2); }',
     'border: var(--border-width-1-5) solid var(--color-success);',
     '.pending-works-card.pending-works-due { border-width: var(--border-width-2); }',
-    '.shop-scorecard-card-warn { border-left: var(--border-width-4) solid var(--amber); }',
+    '.shop-scorecard-card-warn { border-inline-start: var(--border-width-4) solid var(--amber); }',
     'border-bottom: var(--border-width-2) solid var(--line);',
     'border-top: var(--border-width-2) solid var(--line);',
   ]) assert.ok(css.includes(s), s);

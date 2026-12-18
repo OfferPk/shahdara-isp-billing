@@ -455,8 +455,8 @@ input[readonly], textarea[readonly] {
    file); border + break-word stay here so geometry/wrap do not change. */
 .shop-aging-badge { border: var(--border-width) solid var(--ds-warning-border); overflow-wrap: break-word; }
 .shop-aging-badge--red { border-color: var(--ds-danger-border); }
-.shop-settlement-card--aging-amber { border-color: var(--color-pending); border-left: var(--border-width-4) solid var(--color-pending); }
-.shop-settlement-card--aging-red { border-color: var(--color-overdue); border-left: var(--border-width-4) solid var(--color-overdue); }
+.shop-settlement-card--aging-amber { border-color: var(--color-pending); border-inline-start: var(--border-width-4) solid var(--color-pending); }
+.shop-settlement-card--aging-red { border-color: var(--color-overdue); border-inline-start: var(--border-width-4) solid var(--color-overdue); }
 /* G44b: heavier selector (0,2,1) beats .shop-settlement-card p (0,1,1)
    on specificity, so no important flag is needed here. */
 .shop-settlement-card p.shop-aging-line { justify-content: flex-start; overflow-wrap: anywhere; }
@@ -545,16 +545,16 @@ input[readonly], textarea[readonly] {
 .complaint-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .complaint-register-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 /* SISP-49: daisy-chain alert banner on complaint cards. Theme tokens only (amber alert tint), so dark mode stays correct. */
-.complaint-chain-banner { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
-.occupancy-risk-warning { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; color: var(--amber); font-weight: 700; font-size: 13px; overflow-wrap: break-word; }
+.complaint-chain-banner { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-inline-start: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
+.occupancy-risk-warning { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-inline-start: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; color: var(--amber); font-weight: 700; font-size: 13px; overflow-wrap: break-word; }
 .complaint-chain-title { font-size: 13px; font-weight: 700; color: var(--amber); overflow-wrap: break-word; }
 .complaint-register-card .complaint-chain-body { display: block; font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
 .complaint-chain-list { list-style: none; margin: 6px 0 var(--space-2-5); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }
 .complaint-chain-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .complaint-chain-list li strong { color: var(--ink); overflow-wrap: anywhere; }
 .complaint-chain-list li span { overflow-wrap: anywhere; }
-.complaint-upchain-banner { background: var(--surface); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--muted); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
-.complaint-upchain-banner-warn { background: var(--amber-bg); border-left-color: var(--amber); overflow-wrap: anywhere; }
+.complaint-upchain-banner { background: var(--surface); border: var(--border-width) solid var(--line); border-inline-start: var(--border-width-4) solid var(--muted); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
+.complaint-upchain-banner-warn { background: var(--amber-bg); border-inline-start-color: var(--amber); overflow-wrap: anywhere; }
 .complaint-upchain-title { font-size: 13px; font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .complaint-upchain-banner-warn .complaint-upchain-title { color: var(--amber); overflow-wrap: anywhere; }
 .complaint-upchain-body { display: block; font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
@@ -567,7 +567,7 @@ input[readonly], textarea[readonly] {
 .complaint-bulk-count { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .complaint-bulk-input { flex: 1 1 160px; min-width: 0; }
 .complaint-register-card .complaint-material-line span { color: var(--ink); font-weight: 600; overflow-wrap: break-word; }
-.root-cause-banner { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
+.root-cause-banner { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-inline-start: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
 .root-cause-title { font-size: 13px; font-weight: 700; color: var(--amber); overflow-wrap: break-word; }
 .root-cause-body { font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
 .root-cause-fix { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0; overflow-wrap: break-word; }
@@ -730,7 +730,7 @@ input[readonly], textarea[readonly] {
 .polish-mismatch-badge { align-self: flex-start; background: var(--amber-bg); color: var(--amber); border: var(--border-width) solid var(--amber); }
 .splitter-port-polish-mismatch { border-color: var(--amber); }
 .splitter-map-polish-hint { color: var(--muted); font-size: 12px; margin: var(--space-1) 0 var(--space-2); overflow-wrap: break-word; }
-.profile-polish-warning { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: break-word; }
+.profile-polish-warning { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-inline-start: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: break-word; }
 .profile-polish-matched { color: var(--color-paid); font-weight: 600; overflow-wrap: anywhere; }
 .splitter-port-dead { border-color: var(--color-overdue); }
 .splitter-port-dead-label { color: var(--color-overdue); font-weight: 700; overflow-wrap: break-word; }
@@ -1926,9 +1926,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    modals. Theme tokens only (amber lineage for Due, overdue accent for
    Critical), so dark mode stays correct. Non-blocking: pure layout, it never
    overlays or disables the modals' own controls. */
-.backup-preaction-banner { display: flex; align-items: center; gap: var(--space-2-5); flex-wrap: wrap; background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+.backup-preaction-banner { display: flex; align-items: center; gap: var(--space-2-5); flex-wrap: wrap; background: var(--amber-bg); border: var(--border-width) solid var(--line); border-inline-start: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
 .backup-preaction-banner[hidden] { display: none; }
-.backup-preaction-banner.is-critical { border-left-color: var(--color-overdue); }
+.backup-preaction-banner.is-critical { border-inline-start-color: var(--color-overdue); }
 .backup-preaction-text { margin: 0; flex: 1 1 230px; font-size: 13px; line-height: 1.5; color: var(--ink); overflow-wrap: break-word; }
 .backup-preaction-btn { flex: 0 0 auto; }
 .sync-code-paste { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -2093,7 +2093,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    warned shops use the amber alert family, same as complaint-chain). */
 .shop-scorecard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .shop-scorecard-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
-.shop-scorecard-card-warn { border-left: var(--border-width-4) solid var(--amber); }
+.shop-scorecard-card-warn { border-inline-start: var(--border-width-4) solid var(--amber); }
 .shop-scorecard-card h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: break-word; }
 .shop-scorecard-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .shop-scorecard-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: end; overflow-wrap: anywhere; }

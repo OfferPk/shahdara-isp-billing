@@ -54,7 +54,7 @@ test('G13w6-3: converted section sites ride the token', () => {
     '.billing-cycle-forecast { border-top: var(--border-width) solid var(--line);',
     '.month-end-wizard-status { border: var(--border-width) solid var(--line);',
     '.complaint-status-badge { font-size: 12px; font-weight: 700; border-radius: var(--radius-pill); padding: 2px var(--space-2-5); border: var(--border-width) solid var(--line);',
-    '.complaint-chain-banner { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber);',
+    '.complaint-chain-banner { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-inline-start: var(--border-width-4) solid var(--amber);',
   ]) assert.ok(css.includes(s), s);
 });
 

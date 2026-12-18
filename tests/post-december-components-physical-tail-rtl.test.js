@@ -89,12 +89,14 @@ test('tail: census — physical family closed', () => {
   // padding-left list indents and text-align left rode item31
   // (merged b7c11bae), so both counts are 0 now; right 3 = deliberate
   // numeric remainders (roznamcha, roster total, speed rownum).
+  // margin-inline-start 16 -> 17: roster phone label margin reset (C2);
+  // padding-inline 5 -> 6: roster scroll-padding-inline counts here too.
   assert.equal((bare.match(/margin-left:/g) || []).length, 0);
   assert.equal((bare.match(/padding-right:/g) || []).length, 0);
   assert.equal((bare.match(/(?<![-\w])left:/g) || []).length, 0);
   assert.equal((bare.match(/padding-left:/g) || []).length, 0);
-  assert.equal((bare.match(/margin-inline-start:/g) || []).length, 16);
-  assert.equal((bare.match(/padding-inline:/g) || []).length, 5);
+  assert.equal((bare.match(/margin-inline-start:/g) || []).length, 17);
+  assert.equal((bare.match(/padding-inline:/g) || []).length, 6);
   assert.equal((bare.match(/padding-inline-end:/g) || []).length, 2);
   assert.equal((bare.match(/inset-inline-start:/g) || []).length, 3); // + smart-alert-card::before (item32)
   assert.equal((bare.match(/text-align: left/g) || []).length, 0);

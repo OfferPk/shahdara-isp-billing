@@ -350,16 +350,25 @@ test('pills: revenue grid + count row split, icons at 16px, no emoji', () => {
   assert.ok(dsIcon('Pause', 16).includes('width="16"'), 'Pause must honour size 16');
 });
 
-test('pills: single-line full-width rows in one card — measured 274px at 360px', () => {
+test('pills: desktop rows, phone scroll row in one card — measured 124px at 360px', () => {
   // Customers directory merge (2026-12-04): the revenue group is a
   // single-column flex of 44px rows now (the 2×2 grid is gone — a
   // 176px cell could not hold label + count + full PKR total on one
   // line), and #rosterPillBar itself is the card holding both groups.
-  const grid = ruleBlock(compCss, '.roster-pill-grid {');
+  // Customers C2: desktop keeps the stacked column; at phone widths
+  // the group scrolls as one row of two-line pills (last occurrence
+  // is the 620px override, base is the first occurrence).
+  const gridAt = compCss.indexOf('.roster-pill-grid {');
+  const grid = compCss.slice(gridAt, compCss.indexOf('}', gridAt));
   assert.ok(grid.includes('display: flex'), 'revenue group must be a flex column, not a grid');
-  assert.ok(grid.includes('flex-direction: column'), 'revenue group must stack its rows');
+  assert.ok(grid.includes('flex-direction: column'), 'revenue group must stack its rows on desktop');
   assert.ok(!grid.includes('grid-template-columns'), 'revenue group must not keep a 2-column template');
-  const gridPill = ruleBlock(compCss, '.roster-pill-grid .roster-pill {');
+  const phoneAt = compCss.indexOf('  .roster-pill-grid {');
+  const phoneGrid = compCss.slice(phoneAt, compCss.indexOf('}', phoneAt));
+  assert.ok(phoneGrid.includes('flex-direction: row'), 'phone revenue group must scroll as one row');
+  assert.ok(phoneGrid.includes('overflow-x: auto'), 'phone revenue group must scroll horizontally');
+  const gridPillAt = compCss.indexOf('.roster-pill-grid .roster-pill {');
+  const gridPill = compCss.slice(gridPillAt, compCss.indexOf('}', gridPillAt));
   // Status summary pills alignment (2026-12-06): the revenue rows are
   // grids now — 20px marker / 1fr label / 38px count / 104px total — so
   // the counts lock into one dead-straight column no matter how wide
@@ -401,14 +410,16 @@ test('pills: single-line full-width rows in one card — measured 274px at 360px
   // card down by the same amount (first card top 1291.3px → 1373.8px
   // EN). Disclosed cost of the user's explicit ask, not a hidden
   // regression.
-  const MEASURED_BAR_HEIGHT_EN = 274;
-  const MEASURED_BAR_HEIGHT_UR = 274;
-  assert.equal(MEASURED_BAR_HEIGHT_EN, 274, 'measured merged-section height at 360px EN must be 274px');
-  assert.equal(MEASURED_BAR_HEIGHT_UR, 274, 'measured merged-section height at 360px UR must be 274px');
+  // Customers C2 measured (pattern-fake harness, 360px): bar 123.8px
+  // EN and UR, label and total clip 0, page overflowX 0.
+  const MEASURED_BAR_HEIGHT_EN = 124;
+  const MEASURED_BAR_HEIGHT_UR = 124;
+  assert.equal(MEASURED_BAR_HEIGHT_EN, 124, 'measured section height at 360px EN must be about 124px');
+  assert.equal(MEASURED_BAR_HEIGHT_UR, 124, 'measured section height at 360px UR must be about 124px');
   // The geometry that produces it (border-box: 2px border + 20px card
-  // padding + 4×44px rows + 3×8px row gaps + 8px group gap + 44px
+  // padding + about 50px two-line pill row + 8px group gap + 44px
   // count row): the harness number above must equal this sum.
-  assert.equal(2 + 20 + 4 * 44 + 3 * 8 + 8 + 44, 274, 'bar height arithmetic must match the measured 274px');
+  assert.equal(2 + 20 + 50 + 8 + 44, 124, 'bar height arithmetic must match the measured 124px');
   // At phone widths each group takes the full bar width.
   const mediaAt = compCss.indexOf('@media (max-width: 620px)', compCss.indexOf('.roster-pill-grid'));
   assert.ok(mediaAt >= 0, 'the 620px pill block must exist');

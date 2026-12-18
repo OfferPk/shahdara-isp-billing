@@ -4318,6 +4318,43 @@ button.expense-roznamcha-badge {
   .roster-pill-row {
     flex: 1 1 100%;
   }
+  /* Customers roster phone row: the four revenue pills scroll as one
+   * horizontal row (same cue pattern as the count row above) instead
+   * of stacking four full-width rows, so the first customer card
+   * reaches the fold. Each pill is two lines — marker, full label
+   * and count first, the PKR total under them — so neither the label
+   * nor the total truncates; the next pill peeks as the scroll cue. */
+  .roster-pill-grid {
+    flex-direction: row;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--space-1);
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, black 96%, transparent);
+    -webkit-mask-image: linear-gradient(to right, black 96%, transparent);
+    overscroll-behavior-x: contain;
+  }
+  .roster-pill-grid::-webkit-scrollbar { display: none; }
+  [dir="rtl"] .roster-pill-grid {
+    mask-image: linear-gradient(to left, black 96%, transparent);
+    -webkit-mask-image: linear-gradient(to left, black 96%, transparent);
+  }
+  .roster-pill-grid .roster-pill {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    grid-template-columns: 20px auto auto;
+    grid-template-areas: "marker label count" "marker total total";
+    row-gap: var(--space-0-5);
+  }
+  .roster-pill-grid .roster-pill > :first-child { grid-area: marker; }
+  .roster-pill-grid .roster-pill-label {
+    grid-area: label;
+    overflow: visible;
+    text-overflow: clip;
+    margin-inline-start: 0;
+  }
+  .roster-pill-grid .roster-pill-count { grid-area: count; }
+  .roster-pill-grid .roster-pill-total { grid-area: total; }
 }
 /* SISP-134: Expense Budget Caps (token-only; bars render inside the
    P&L modal → var(--modal-surface) shell, the callout inside the

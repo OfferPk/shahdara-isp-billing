@@ -76,13 +76,59 @@ export const TIA598_CORES = Object.freeze([
 /** Where a core can be spliced to. 'spare' = not connected. */
 export const CORE_TARGET_TYPES = Object.freeze(['splitter', 'pon', 'media-converter', 'spare']);
 
-const ID_RE = /^JC-(\d+)$/;
 const MAX_NAME_LEN = 100;
 const MAX_LANDMARK_LEN = 200;
 const MAX_REF_LEN = 100;
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function capText(value, max) {
+  const clean = cleanText(value);
+  if (clean.length <= max) return clean;
+  let cut = clean.slice(0, max);
+  const last = cut.charCodeAt(cut.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
+  return cut;
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+/** Canonical closure id: "jc-1" / "JC-01" / "JC-001" all mean JC-01; '' when not a JC id. */
+function canonicalClosureId(value) {
+  const match = /^JC-(\d+)$/i.exec(foldDigits(cleanText(value)));
+  if (!match) return '';
+  const n = Number(match[1]);
+  if (!Number.isSafeInteger(n) || n < 1 || n > 999999) return '';
+  return formatClosureId(n);
+}
+
+function coreNumberOf(value) {
+  if (typeof value === 'boolean' || Array.isArray(value)) return NaN;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim();
+    if (!/^\d+$/.test(folded)) return NaN;
+    return Number(folded);
+  }
+  return Number(value);
+}
+
+function cleanTargetType(value) {
+  const type = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  return CORE_TARGET_TYPES.includes(type) ? type : 'spare';
+}
+
+function cleanStamp(value) {
+  const stamp = cleanText(value).slice(0, 40);
+  return /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(stamp)
+    && Number(stamp.slice(0, 4)) >= 1 ? stamp : '';
 }
 
 function escapeHtml(str) {
@@ -96,19 +142,20 @@ function escapeHtml(str) {
 }
 
 function idNumber(closureId) {
-  const match = ID_RE.exec(String(closureId || ''));
-  return match ? Number(match[1]) : 0;
+  const canonical = canonicalClosureId(closureId);
+  return canonical ? Number(canonical.slice(3)) : 0;
 }
 
 /** Formatted closure id: 1 -> "JC-01", 12 -> "JC-12", 130 -> "JC-130". */
 export function formatClosureId(n) {
-  const num = Number.isInteger(Number(n)) && Number(n) > 0 ? Number(n) : 1;
-  return `JC-${String(num).padStart(2, '0')}`;
+  const num = typeof n === 'boolean' || Array.isArray(n) ? NaN : Number(foldDigits(n));
+  const safe = Number.isSafeInteger(num) && num > 0 && num <= 999999 ? num : 1;
+  return `JC-${String(safe).padStart(2, '0')}`;
 }
 
 /** The TIA-598 entry for a core number (1–12), or null. */
 export function tiaCore(coreNumber) {
-  const n = Number(coreNumber);
+  const n = coreNumberOf(coreNumber);
   return TIA598_CORES.find((entry) => entry.core === n) ?? null;
 }
 
@@ -119,13 +166,13 @@ export function emptyCoreMap() {
 
 function sanitizeCore(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const n = Number(raw.core);
+  const n = coreNumberOf(raw.core);
   if (!Number.isInteger(n) || n < 1 || n > 12) return null;
-  const targetType = CORE_TARGET_TYPES.includes(raw.targetType) ? raw.targetType : 'spare';
+  const targetType = cleanTargetType(raw.targetType);
   return {
     core: n,
     targetType,
-    targetRef: targetType === 'spare' ? '' : cleanText(raw.targetRef).slice(0, MAX_REF_LEN)
+    targetRef: targetType === 'spare' ? '' : capText(raw.targetRef, MAX_REF_LEN)
   };
 }
 
@@ -136,23 +183,23 @@ export function sanitizeSpliceClosures(value) {
   const seen = new Set();
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') continue;
-    const closureId = cleanText(raw.closureId);
-    if (!ID_RE.test(closureId) || seen.has(closureId)) continue;
+    const closureId = canonicalClosureId(raw.closureId);
+    if (!closureId || seen.has(closureId)) continue;
     seen.add(closureId);
     const byCore = new Map();
     if (Array.isArray(raw.cores)) {
       for (const rawCore of raw.cores) {
         const core = sanitizeCore(rawCore);
-        if (core) byCore.set(core.core, core);
+        if (core && !byCore.has(core.core)) byCore.set(core.core, core);
       }
     }
     out.push({
       closureId,
-      name: cleanText(raw.name).slice(0, MAX_NAME_LEN),
-      landmark: cleanText(raw.landmark).slice(0, MAX_LANDMARK_LEN),
+      name: capText(raw.name, MAX_NAME_LEN),
+      landmark: capText(raw.landmark, MAX_LANDMARK_LEN),
       cores: TIA598_CORES.map((entry) => byCore.get(entry.core) ?? { core: entry.core, targetType: 'spare', targetRef: '' }),
-      createdAt: cleanText(raw.createdAt).slice(0, 40),
-      updatedAt: cleanText(raw.updatedAt).slice(0, 40)
+      createdAt: cleanStamp(raw.createdAt),
+      updatedAt: cleanStamp(raw.updatedAt)
     });
   }
   return out;
@@ -169,7 +216,7 @@ export function nextClosureId(entries) {
 
 /** Display label for a closure: operator name when set, else its id. */
 export function closureDisplayName(closure) {
-  return cleanText(closure?.name) || cleanText(closure?.closureId) || '';
+  return cleanText(closure?.name) || canonicalClosureId(closure?.closureId) || cleanText(closure?.closureId) || '';
 }
 
 /**
@@ -181,11 +228,11 @@ export function addSpliceClosure(entries, { name = '', landmark = '' } = {}, now
   const stamp = cleanText(nowIso).slice(0, 40);
   current.push({
     closureId: nextClosureId(current),
-    name: cleanText(name).slice(0, MAX_NAME_LEN),
-    landmark: cleanText(landmark).slice(0, MAX_LANDMARK_LEN),
+    name: capText(name, MAX_NAME_LEN),
+    landmark: capText(landmark, MAX_LANDMARK_LEN),
     cores: emptyCoreMap(),
-    createdAt: stamp,
-    updatedAt: stamp
+    createdAt: cleanStamp(stamp),
+    updatedAt: cleanStamp(stamp)
   });
   return current;
 }
@@ -197,23 +244,26 @@ export function addSpliceClosure(entries, { name = '', landmark = '' } = {}, now
  */
 export function assignCore(entries, closureId, coreNumber, targetType, targetRef, nowIso = '') {
   const current = sanitizeSpliceClosures(entries);
-  const n = Number(coreNumber);
+  const n = coreNumberOf(coreNumber);
   if (!Number.isInteger(n) || n < 1 || n > 12) return current;
-  const type = CORE_TARGET_TYPES.includes(targetType) ? targetType : 'spare';
-  const ref = type === 'spare' ? '' : cleanText(targetRef).slice(0, MAX_REF_LEN);
+  const wanted = canonicalClosureId(closureId);
+  if (!wanted) return current;
+  const type = cleanTargetType(targetType);
+  const ref = type === 'spare' ? '' : capText(targetRef, MAX_REF_LEN);
   return current.map((closure) => {
-    if (closure.closureId !== closureId) return closure;
+    if (closure.closureId !== wanted) return closure;
     return {
       ...closure,
       cores: closure.cores.map((core) => (core.core === n ? { core: n, targetType: type, targetRef: ref } : core)),
-      updatedAt: cleanText(nowIso).slice(0, 40) || closure.updatedAt
+      updatedAt: cleanStamp(nowIso) || closure.updatedAt
     };
   });
 }
 
 /** Remove one closure by id. Returns a NEW sanitized array. */
 export function deleteSpliceClosure(entries, closureId) {
-  return sanitizeSpliceClosures(entries).filter((closure) => closure.closureId !== closureId);
+  const wanted = canonicalClosureId(closureId);
+  return sanitizeSpliceClosures(entries).filter((closure) => closure.closureId !== wanted);
 }
 
 /** { assigned, spares } counts for one closure's 12 cores. */

@@ -43,6 +43,10 @@
 // G14k16 Naming-B20: merged measured 1,414,657 on
 // main 15ec4e7e (main alone 1,414,141, ride +516
 // var spellings), cap 1415000 unmoved, headroom 343.
+// Synced on main 9117b567: merged measured
+// 1,415,114 (current main alone 1,414,598, ride
+// +516), crosses cap 1415000 by 114,
+// so cap 1415000 -> 1416000, headroom 886.
 // G14i3-i5: cap 1403000 -> 1405000, measured 1,404,447
 // combined on main d4b2e498 (nav var spellings).
 // Raising a cap is a conscious decision: update build.mjs, this file's

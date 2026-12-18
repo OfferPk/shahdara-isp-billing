@@ -71,6 +71,8 @@
 // 1,419,701, cap 1421000 unmoved from dues ride.
 // Dues compact synced main f409e15a: merged 1,420,588,
 // cap 1421000 -> 1422000 (headroom was 412).
+// Dues compact synced main e40ee76c: merged 1,421,285,
+// cap 1422000 unmoved.
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // measured note, and say why in the PR body.
 import test from 'node:test';

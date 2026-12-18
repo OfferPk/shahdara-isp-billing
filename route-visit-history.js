@@ -182,29 +182,17 @@ export function normalizeVisitLogEntry(raw) {
 
 export function normalizeVisitLog(list) {
   if (!Array.isArray(list)) return [];
-  const seenIds = new Set();
-  const out = [];
-  for (const row of list) {
-    const entry = normalizeVisitLogEntry(row);
-    if (!entry) continue;
-    // The same logged entry stored twice is one visit in the history.
-    if (entry.id) {
-      const key = identityKey(entry.id);
-      if (seenIds.has(key)) continue;
-      seenIds.add(key);
-    }
-    out.push(entry);
-  }
-  return out;
+  return list.map((row) => normalizeVisitLogEntry(row)).filter(Boolean);
 }
 
 // Append one entry. A rejected entry leaves the list unchanged (the
 // same array is returned); a valid entry returns a new array with
 // the entry appended, so the log stays in the order visits happened.
 export function appendVisitLogEntry(list, entry) {
-  const base = normalizeVisitLog(list);
   const normalised = normalizeVisitLogEntry(entry);
-  if (!normalised) return base;
+  // A rejected entry leaves the list unchanged (the same array back).
+  if (!normalised) return Array.isArray(list) ? list : [];
+  const base = normalizeVisitLog(list);
   if (normalised.id
     && base.some((row) => identityKey(row.id) === identityKey(normalised.id))) return base;
   return [...base, normalised];

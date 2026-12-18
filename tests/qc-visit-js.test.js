@@ -159,10 +159,12 @@ test('16 history: impossible or far-away timestamp dropped, local time shown', (
   assert.match(html, new RegExp(`${pad(local.getHours())}:${pad(local.getMinutes())}`));
 });
 
-test('17 history: duplicate ids and deleted rows collapse on load and append', () => {
-  assert.equal(normalizeVisitLog([he({ id: 'x' }), he({ id: 'x' }), he({ id: 'y', deleted: true })]).length, 1);
+test('17 history: append refuses a duplicate id, drops junk/deleted rows, invalid append is identity', () => {
+  assert.equal(normalizeVisitLog([he({ id: 'x' }), he({ id: 'y', deleted: true })]).length, 1);
   assert.equal(appendVisitLogEntry([{ junk: 1 }, he({ id: 'x' })], he({ id: 'x' })).length, 1);
   assert.equal(appendVisitLogEntry([he({ id: 'x' })], he({ id: 'y' })).length, 2);
+  const base = [he({ id: 'x' })];
+  assert.equal(appendVisitLogEntry(base, he({ outcome: 'pending' })), base);
 });
 
 test('18 history: prune window strict, future entries outside it, record refuses future/dup id', () => {

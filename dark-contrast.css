@@ -798,13 +798,13 @@
   [data-theme="dark"] .ds-card-metric--empty { background: var(--surface-soft); }
 }
 [data-theme="dark"] #dashboardPonCapacityValue { background: var(--surface-soft); }
-/* QC dark labels, fresh slice of PR #2692 (2026-12-18): the customer
-   # number and override summary kept hard-coded blue on dark
+/* QC dark labels, fresh slice of PR 2692 (2026-12-18): the customer
+   number and override summary kept hard-coded blue on dark
    (3.45:1 / 3.12:1); the info token flips light in dark (>12:1).
    The selected filter pill's fill already rides bulk-collect.css,
    but its white text read 2.52:1 on the bright green; dk-bg text
    is the pairing the primary-button rule uses (6.41:1). The badge
-   background half of #2692 is already on main, not duplicated. */
+   background half of that PR is already on main, not duplicated. */
 [data-theme="dark"] :is(.qc-tag-num, .qc-override-summary) { color: var(--color-info-strong); }
 [data-theme="dark"] #quickCollectModal .quick-collect-filter-chip.is-active { color: var(--dk-bg); }
 

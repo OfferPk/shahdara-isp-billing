@@ -50,11 +50,12 @@ for (const [name, selectors] of GROUPS) {
 }
 
 test('item33: deliberate physical remainders stay pinned, not silently swept', () => {
-  // Ticket/shop/group/suspense value rows carry their own clip-series
-  // right-align pins; they are a later ride with pin updates, so this
-  // slice must not half-convert them.
-  for (const sel of ['.ticket-card p strong', '.shop-scorecard-card p strong',
-    '.group-billing-card p strong', '.suspense-card p strong']) {
+  // Item36 converted the clip-pinned ticket/shop/group/suspense rows
+  // with their pin updates; the still-physical remainders are the
+  // numeric roznamcha/roster/speed rows and the item31 region rows.
+  for (const sel of ['.roznamcha-note-input',
+    '.roster-pill-grid .roster-pill-total', '.speed-entry-rownum',
+    '.shop-settlement-card p strong']) {
     assert.ok(bodies(sel).some((b) => /text-align:\s*right;/.test(b)), `${sel} untouched`);
   }
 });

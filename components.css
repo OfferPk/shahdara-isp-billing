@@ -1719,7 +1719,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .ticket-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-card p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 .ticket-card p span:first-child { color: var(--muted); overflow-wrap: anywhere; }
-.ticket-card p strong { text-align: right; overflow-wrap: anywhere; }
+.ticket-card p strong { text-align: end; overflow-wrap: anywhere; }
 /* G22b: ticket status/warning badges migrated onto .ds-status (top of
    file); priority badges keep their own geometry + colours here. */
 .ticket-priority-badge { font-size: var(--text-xs); font-weight: 700; border-radius: var(--radius-pill); padding: var(--space-1) var(--space-2); }
@@ -1746,7 +1746,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-tickets-list li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .ticket-resolve-line { grid-template-columns: 1fr; }
-  .ticket-card p strong { text-align: left; }
+  .ticket-card p strong { text-align: start; }
   .profile-tickets-list li { flex-direction: column; gap: 0; }
 
 }
@@ -2024,7 +2024,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    request cards. Layout only — no colours, theme tokens for spacing. */
 .saad-visits-card-actions, .install-tracker-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 .saad-visits-card-actions .secondary-button, .install-tracker-card-actions .secondary-button, .saad-visits-payment-actions .secondary-button { min-height: 44px; padding: 0 var(--space-2-5); }
-.saad-visits-payment-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: var(--space-2); overflow-wrap: anywhere; }
+.saad-visits-payment-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-inline-start: var(--space-2); overflow-wrap: anywhere; }
 /* SISP-19: hardware custody — token-only, no new hex colors. */
 .profile-custody-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-custody-section h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
@@ -2096,12 +2096,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .shop-scorecard-card-warn { border-left: var(--border-width-4) solid var(--amber); }
 .shop-scorecard-card h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: break-word; }
 .shop-scorecard-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.shop-scorecard-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
+.shop-scorecard-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: end; overflow-wrap: anywhere; }
 .shop-scorecard-card p.shop-scorecard-warn { justify-content: flex-start; color: var(--amber); font-weight: 700; overflow-wrap: anywhere; }
 .shop-scorecard-note { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .shop-scorecard-cards { grid-template-columns: 1fr; }
-  .shop-scorecard-card p strong { text-align: left; }
+  .shop-scorecard-card p strong { text-align: start; }
 }
 /* SISP-21: Digital Wallet Ledger modal (token-only, no new hex). */
 .wallet-ledger-breakdown, .wallet-ledger-duplicates, .wallet-ledger-payment-list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -2350,7 +2350,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .group-billing-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.group-billing-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.group-billing-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .group-billing-members p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .group-billing-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -2404,7 +2404,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .suspense-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .suspense-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .suspense-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.suspense-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.suspense-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .suspense-card-claimed { opacity: 0.85; }
 .suspense-warn { color: var(--ink); font-size: 13px; display: block; overflow-wrap: break-word; }
 .suspense-claim-bar { display: grid; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
@@ -3883,7 +3883,7 @@ button.expense-roznamcha-badge {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  margin-left: var(--space-1);
+  margin-inline-start: var(--space-1);
   overflow-wrap: anywhere;
 }
 .defaulter-contact-picker[hidden] { display: none; }
@@ -5083,7 +5083,7 @@ button:not([hidden]).help-info-btn {
    inside it still keeps the icon + number from splitting. */
 .pending-card-phone-line { font-size: 0.84rem; color: var(--color-slate-600); overflow-wrap: break-word; }
 .pending-card-meta-line strong { color: var(--color-slate-900); overflow-wrap: anywhere; }
-.pending-add-phone-btn { font-size: var(--text-xs); padding: 3px var(--space-2); min-height: 30px; margin-left: var(--space-1); }
+.pending-add-phone-btn { font-size: var(--text-xs); padding: 3px var(--space-2); min-height: 30px; margin-inline-start: var(--space-1); }
 .pending-card-actions { justify-content: flex-end; margin-top: 2px; overflow-wrap: anywhere; }
 .pending-card-actions button, .pending-card-actions a { min-height: 36px; padding: 6px var(--space-2-5); }
 

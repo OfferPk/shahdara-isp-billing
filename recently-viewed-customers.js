@@ -35,9 +35,20 @@ function foldRecentlyViewedMohalla(entry) {
   return 'Unassigned';
 }
 
+function cleanRecentlyViewedId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanRecentlyViewedText(value);
+}
+
 function foldRecentlyViewedDuesCents(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
   return Math.round(value);
+}
+
+function validRecentlyViewedRows(rows) {
+  return (Array.isArray(rows) ? rows : []).filter(
+    (row) => row && typeof row === 'object' && !Array.isArray(row) && cleanRecentlyViewedId(row.id),
+  );
 }
 
 function formatRecentlyViewedPkr(duesCents) {
@@ -49,13 +60,14 @@ function escapeRecentlyViewedHtml(value) {
 }
 
 function csvRecentlyViewedCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const raw = String(value ?? '');
+  const text = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function normalizeRecentlyViewed(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanRecentlyViewedText(raw.id);
+  const id = cleanRecentlyViewedId(raw.id);
   if (!id) return null;
   return {
     id,
@@ -72,8 +84,9 @@ export function normalizeRecentlyViewedList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeRecentlyViewed(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    const key = entry.id.toLowerCase();
+    if (!entry || seen.has(key)) continue;
+    seen.add(key);
     out.push(entry);
     if (out.length >= RECENTLY_VIEWED_MAX) break;
   }
@@ -103,17 +116,27 @@ export function recentlyViewedRows(list, customers, duesById) {
   const normalized = normalizeRecentlyViewedList(list);
   if (!Array.isArray(customers)) return [];
   const live = new Map();
+  const archivedIds = new Set();
   for (const customer of customers) {
-    if (customer && typeof customer === 'object' && customer.id && !customer.archived) {
-      live.set(String(customer.id), customer);
-    }
+    if (!customer || typeof customer !== 'object') continue;
+    const customerId = cleanRecentlyViewedId(customer.id);
+    if (!customerId) continue;
+    const key = customerId.toLowerCase();
+    const archived = customer.archived === true || customer.archived === 1
+      || (typeof customer.archived === 'string' && ['true', 'yes', '1'].includes(customer.archived.trim().toLowerCase()))
+      || cleanRecentlyViewedText(customer.status ?? customer.serviceStatus).toLowerCase() === 'archived';
+    if (archived) { archivedIds.add(key); live.delete(key); continue; }
+    if (!archivedIds.has(key) && !live.has(key)) live.set(key, customer);
   }
-  const dues = duesById && typeof duesById === 'object' ? duesById : {};
+  const dues = new Map();
+  if (duesById && typeof duesById === 'object') {
+    for (const [key, value] of Object.entries(duesById)) dues.set(key.toLowerCase(), value);
+  }
   const rows = [];
   for (const entry of normalized) {
-    const current = live.get(entry.id);
+    const current = live.get(entry.id.toLowerCase());
     if (!current) continue;
-    const liveDues = foldRecentlyViewedDuesCents(dues[entry.id]);
+    const liveDues = foldRecentlyViewedDuesCents(dues.get(entry.id.toLowerCase()));
     rows.push({
       id: entry.id,
       name: cleanRecentlyViewedText(current.name) || entry.name,
@@ -127,8 +150,9 @@ export function recentlyViewedRows(list, customers, duesById) {
 
 export function recentlyViewedDuesText(row) {
   if (!row || typeof row !== 'object') return 'Dues not recorded';
-  if (row.duesCents === null || row.duesCents === undefined) return 'Dues not recorded';
-  if (row.duesCents > 0) return `PKR ${formatRecentlyViewedPkr(row.duesCents)} due`;
+  const duesCents = foldRecentlyViewedDuesCents(row.duesCents);
+  if (duesCents === null) return 'Dues not recorded';
+  if (duesCents > 0) return `PKR ${formatRecentlyViewedPkr(duesCents)} due`;
   return 'No amount due';
 }
 
@@ -140,25 +164,26 @@ export function recentlyViewedRowText(row) {
 }
 
 export function recentlyViewedSummaryText(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = validRecentlyViewedRows(rows);
   if (list.length === 0) return 'No recently viewed customers yet.';
   if (list.length === 1) return '1 recently viewed customer.';
   return `${list.length} recently viewed customers.`;
 }
 
 export function recentlyViewedHtml(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = validRecentlyViewedRows(rows);
   if (list.length === 0) return '<p>No recently viewed customers yet.</p>';
-  const items = list.map(row => `<li><button type="button" class="rvc-row" data-rvc-customer-id="${escapeRecentlyViewedHtml(row.id)}"><span class="rvc-name">${escapeRecentlyViewedHtml(row.name)}</span><span class="rvc-mohalla">${escapeRecentlyViewedHtml(row.mohalla)}</span><span class="rvc-dues">${escapeRecentlyViewedHtml(recentlyViewedDuesText(row))}</span></button></li>`).join('');
+  const items = list.map(row => `<li><button type="button" class="rvc-row" data-rvc-customer-id="${escapeRecentlyViewedHtml(cleanRecentlyViewedId(row.id))}"><span class="rvc-name">${escapeRecentlyViewedHtml(cleanRecentlyViewedText(row.name) || 'Unnamed customer')}</span><span class="rvc-mohalla">${escapeRecentlyViewedHtml(cleanRecentlyViewedText(row.mohalla) || 'Unassigned')}</span><span class="rvc-dues">${escapeRecentlyViewedHtml(recentlyViewedDuesText(row))}</span></button></li>`).join('');
   return `<ul class="rvc-list">${items}</ul>`;
 }
 
 export function recentlyViewedCsv(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = validRecentlyViewedRows(rows);
   const lines = ['id,name,mohalla,dues_pkr'];
   for (const row of list) {
-    const dues = row.duesCents === null || row.duesCents === undefined ? '' : String(row.duesCents / 100);
-    lines.push([row.id, row.name, row.mohalla, dues].map(csvRecentlyViewedCell).join(','));
+    const duesCents = foldRecentlyViewedDuesCents(row.duesCents);
+    const dues = duesCents === null ? '' : String(duesCents / 100);
+    lines.push([cleanRecentlyViewedId(row.id), row.name, row.mohalla, dues].map(csvRecentlyViewedCell).join(','));
   }
   return lines.join('\n');
 }

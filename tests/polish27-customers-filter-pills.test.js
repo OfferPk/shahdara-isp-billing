@@ -328,8 +328,8 @@ test('micro-fix: revenue-pill labels left-align with their dot/icon on one strai
   // label edge moved 45px → 49px and the label's flex is dead; the 1fr
   // track is what yields.)
   const label = ruleBlock(css, '.roster-pill-grid .roster-pill-label {');
-  assert.ok(label.includes('text-align: left'), 'grid labels must be left-aligned (the button UA centers them)');
-  assert.ok(label.includes('margin-left: var(--space-2-5)'), 'grid labels must sit 10px after their dot/icon');
+  assert.ok(label.includes('text-align: start'), 'grid labels must be left-aligned (the button UA centers them)');
+  assert.ok(label.includes('margin-inline-start: var(--space-2-5)'), 'grid labels must sit 10px after their dot/icon');
   assert.ok(!label.includes('flex: 1 1 auto'), 'labels must not keep a dead flex (the 1fr grid track replaces it)');
   // D2 normalisation: the 8px dot carries 4px inline margins so its
   // leading footprint is 16px — the same as the 16px ds-icons — and the
@@ -353,9 +353,8 @@ test('micro-fix D5 UR-mode: longer UR labels fit — the ellipsis guard holds, n
   // at 360px EN, the UR unpaid label by ~2px. That is the disclosed
   // cost of the count-alignment fix; the guard above is what keeps the
   // ellipsis clean instead of pushing the count/total out.)
-  // In RTL the physical text-align: left puts the text at the span's
-  // left edge (away from the right-side icon) — recorded, not a
-  // failure; the on-phone check judges the UR look.
+  // In RTL text-align: start (item39) puts the text at the span's
+  // reading-start edge beside the right-side icon, mirroring LTR.
   for (const key of ['cust_pill_unpaid', 'cust_pill_arrears', 'cust_pill_paid', 'cust_pill_credit']) {
     assert.ok(TRANSLATIONS.ur[key], `UR label missing for ${key}`);
     assert.ok(TRANSLATIONS.en[key], `EN label missing for ${key}`);

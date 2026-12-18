@@ -43,6 +43,7 @@ import {
 } from './core.js';
 import { looseChangeChipsMarkup, looseChangeCreditCents } from './loose-change-credit.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
+import { packageReminderButtonMarkup } from './package-reminder.js';
 import { BILL_PACKAGES, billPackageById, billPackageByLabel, effectiveBillPackage, validateBillPackageSnapshot } from './package-catalog.js';
 import { resolvePackageSpeedMbps } from './mikrotik-generator.js';
 import { salesTaxCentsForPrice, salesTaxCentsOfBill, salesTaxReceiptLine, SALES_TAX_RECEIPT_LABEL } from './package-sales-tax.js';
@@ -3124,6 +3125,7 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
           ${chipsHtml}
         </button>
         ${actionsRow}
+        <div class="package-reminder-row">${packageReminderButtonMarkup(c, 'qc3-action-btn package-reminder-btn')}</div>
       </div>
     `;
   }).join('');

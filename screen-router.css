@@ -466,8 +466,8 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-brand-600) 12%, transparent);
   color: var(--green);
-  margin-left: auto;
-  margin-right: var(--space-2);
+  margin-inline-start: auto;
+  margin-inline-end: var(--space-2);
 }
 .home-collapsible-summary .summary-arrow {
   transition: transform var(--motion-slow) ease;
@@ -909,4 +909,9 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
     color: var(--ink);
   }
 }
+/* Urdu RTL: the screen title carries -0.3px tracking; WebKit puts
+   letter-spacing inside cursive Arabic script and breaks the joins
+   (eyebrow/dashboard precedent). Reset in RTL only; the numeric
+   today-cell value keeps its tracking (digits, tabular). */
+[dir="rtl"] .sr-screen-title { letter-spacing: normal; }
 }

@@ -65,7 +65,7 @@ const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 const truthyFree = value => {
   if (value === true || value === 1) return true;
   if (typeof value === 'string') {
-    return ['true', 'yes', 'y', '1', 'free', 'مفت', 'ہاں', 'جي'].includes(normalizeDigits(value).trim().toLocaleLowerCase());
+    return ['true', 'yes', 'y', '1', 'free', 'free connection', 'haan', 'han', 'مفت', 'ہاں', 'جي', 'جی'].includes(normalizeDigits(value).trim().toLocaleLowerCase());
   }
   return false;
 };
@@ -231,11 +231,11 @@ export function parsePrivateRosterJson(text) {
 
 const CSV_HEADER_KEYS = {
   name: new Set(['name', 'customername', 'naam', 'customer', 'نام', 'کسٹمر']),
-  mohalla: new Set(['mohalla', 'area', 'zone', 'location', 'علاقہ', 'محلہ']),
-  phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber', 'mobilenumber', 'فون', 'موبائل', 'واٹسایپ']),
-  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'internet', 'connection', 'پیکیج', 'پیکج', 'اسپیڈ']),
+  mohalla: new Set(['mohalla', 'area', 'zone', 'location', 'areamohalla', 'mohallaarea', 'علاقہ', 'محلہ']),
+  phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber', 'mobilenumber', 'whatsappnumber', 'customerphone', 'customermobile', 'فون', 'موبائل', 'واٹسایپ']),
+  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'connectionspeed', 'packagembps', 'internet', 'connection', 'پیکیج', 'پیکج', 'اسپیڈ']),
   packageId: new Set(['packageid']),
-  fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges', 'فیس', 'رقم', 'بل']),
+  fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges', 'monthlycharges', 'فیس', 'رقم', 'بل']),
   free: new Set(['free', 'isfreeconnection', 'freeconnection', 'isfree', 'مفت']),
   urdu: new Set(['urdu', 'nameurdu', 'urduname', 'اردو']),
   connectionDate: new Set(['connectiondate', 'joined', 'date', 'تاریخ'])
@@ -260,8 +260,11 @@ export function parsePrivateRosterCsv(text) {
   // it into two bogus customers.
   const numbered = splitRecords(text).map(record => ({ text: record.text, no: record.line }));
   if (!numbered.length) return { entries: [], skipped: [], error: null };
-  const delimiter = numbered[0].text.includes('\t') ? '\t'
-    : (numbered[0].text.includes(';') ? ';' : ',');
+  const firstLine = numbered[0].text;
+  const count = ch => firstLine.split(ch).length - 1;
+  const delimiter = firstLine.includes('\t') ? '\t'
+    : (count('|') > count(',') && count('|') >= count(';') ? '|'
+      : (count(';') > count(',') ? ';' : ','));
   const split = line => splitDelimited(line, delimiter).map(tidy);
   const firstCells = split(numbered[0].text);
   const mapped = firstCells.map(csvHeaderKeyOf);
@@ -371,6 +374,13 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
     }
     const before = next;
     try {
+      // Entries that bypass the parsers get the same guards: a formula
+      // name or an unusable phone fails the row, never lands stored;
+      // a string free flag ("yes"/"haan") still means free.
+      if (looksLikeFormula(entry.name)) throw new Error('Name looks like a spreadsheet formula.');
+      const entryPhone = entry.phone ? normalizePhonePlus92(entry.phone) : '';
+      if (entry.phone && !entryPhone) throw new Error(`Invalid phone number: ${entry.phone}`);
+      const entryFree = entry.free === true || truthyFree(entry.free);
       const fee = entry.package?.fee;
       if (fee !== null && fee !== undefined
         && (!Number.isFinite(Number(fee)) || Number(fee) < 1 || Number(fee) > MAX_IMPORT_FEE)) {
@@ -379,14 +389,14 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
       const connectionDate = cleanRosterDate(entry.connectionDate);
       if (connectionDate === null) throw new Error(`Invalid connection date: ${entry.connectionDate}`);
       next = addCustomer(next, entry.name, referenceDate, {
-        phone: entry.phone || '',
-        mohalla: entry.mohalla || '',
-        nameUrdu: entry.nameUrdu || '',
+        phone: entryPhone,
+        mohalla: defuse(entry.mohalla),
+        nameUrdu: defuse(entry.nameUrdu),
         allowDuplicateName: true,
-        isFreeConnection: entry.free === true
+        isFreeConnection: entryFree
       });
       const id = next.customers.at(-1).id;
-      if (entry.package && entry.free !== true) {
+      if (entry.package && !entryFree) {
         const res = applyCustomerPlan(next, id, {
           packageLabel: entry.package.packageLabel || '',
           fee: entry.package.fee ?? null,
@@ -529,6 +539,14 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
       const phoneText = tidy(edit.phone);
       const normalized = phoneText ? normalizePhonePlus92(phoneText) : '';
       if (phoneText && !normalized) throw new Error(`Invalid phone number: ${phoneText}`);
+      // A completed phone must not duplicate another active customer
+      // (or an earlier edit in this same Save): the importers' guard
+      // applies to the grid too, checked before any write.
+      if (normalized && phoneNationalKey(normalized) !== phoneNationalKey(customer.phone)) {
+        const clash = next.customers.find(c => c.id !== customerId && c.archived !== true
+          && phoneNationalKey(c.phone) === phoneNationalKey(normalized));
+        if (clash) throw new Error(`Duplicate phone number: ${normalized}`);
+      }
       const packageId = normalizeDigits(edit.packageId).trim().toLocaleLowerCase();
       const plan = packageId
         ? (BILL_PACKAGES.find(p => p.id.toLocaleLowerCase() === packageId) ?? billPackageById(packageId))
@@ -548,7 +566,10 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
 
       if (packageId && plan && customer.isFreeConnection !== true) {
           const current = next.customers.find(c => c.id === customerId);
-          if (current.packageSpeed !== plan.label || Number(current.monthlySellingAmount) !== plan.price) {
+          // Same package already on the record with a custom amount:
+          // the grid pre-selects it, and Save must not reprice the
+          // customer back to the catalogue price.
+          if (current.packageSpeed !== plan.label || !(Number(current.monthlySellingAmount) > 0)) {
             const res = applyCustomerPlan(next, customerId, {
               packageLabel: plan.label,
               fee: plan.price,

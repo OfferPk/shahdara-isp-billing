@@ -80,10 +80,10 @@ export function phoneNationalKey(value) {
 const HEADER_KEYS = {
   connectionId: new Set(['connectionid', 'connid', 'customernumber', 'customerno', 'id', '#', 'sr', 'srno', 'customer#', 'کنکشن']),
   name: new Set(['name', 'customername', 'naam', 'customer', 'نام', 'کسٹمر']),
-  phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber', 'فون', 'موبائل', 'واٹسایپ']),
-  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'پیکیج', 'پیکج', 'اسپیڈ']),
-  fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges', 'فیس', 'رقم', 'بل']),
-  area: new Set(['area', 'mohalla', 'zone', 'location', 'علاقہ', 'محلہ']),
+  phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber', 'whatsappnumber', 'whatsappno', 'customerphone', 'customermobile', 'فون', 'موبائل', 'واٹسایپ']),
+  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'connectionspeed', 'packagembps', 'پیکیج', 'پیکج', 'اسپیڈ']),
+  fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges', 'monthlycharges', 'فیس', 'رقم', 'بل']),
+  area: new Set(['area', 'mohalla', 'zone', 'location', 'areamohalla', 'mohallaarea', 'علاقہ', 'محلہ']),
   address: new Set(['address', 'homeaddress', 'houseaddress', 'پتہ'])
 };
 const headerKeyOf = cell => {
@@ -93,11 +93,15 @@ const headerKeyOf = cell => {
 };
 
 function detectDelimiter(lines) {
-  if (lines.some(l => l.includes('\t'))) return '\t';
   const first = lines[0] ?? '';
-  if (first.includes(';')) return ';';
-  if (first.includes('|') && !first.includes(',')) return '|';
-  return ',';
+  if (first.includes('\t')) return '\t';
+  // Count on the first (header) line: a pipe sheet whose cells contain
+  // commas, or a semicolon sheet with decimal commas, must not be
+  // misread as comma-delimited; a stray tab in a later address cell
+  // must not flip a comma sheet to TSV either.
+  const count = ch => first.split(ch).length - 1;
+  const ranked = [';', '|', ','].sort((a, b) => count(b) - count(a));
+  return count(ranked[0]) ? ranked[0] : ',';
 }
 
 function parsePackageCell(cell) {
@@ -124,7 +128,8 @@ function rowFromCells(cells, lineNo, mapping) {
   if (mapping) {
     connectionRaw = get('connectionId'); name = get('name'); phoneRaw = get('phone');
     packageCell = get('package'); feeRaw = get('fee'); area = get('area'); address = get('address');
-  } else if (cells.length >= 4 && /^\d+$/.test(tidy(normalizeDigits(cells[0])))) {
+  } else if (cells.length >= 3 && /^\d+$/.test(tidy(normalizeDigits(cells[0])))
+    && (cells.length >= 4 || normalizePhonePlus92(cells[2]))) {
     // Headerless register paste, Connection ID first: ID, Name, Phone, Package, Fee, Area, Address.
     [connectionRaw, name, phoneRaw, packageCell, feeRaw, area, address] = cells.map(tidy);
   } else {
@@ -417,6 +422,7 @@ export function computeBulkStatusesWithEnrich(rows, customers = [], { enrich = f
   return base.map(row => {
     const badPhoneOnly = row.status === 'error'
       && validateCustomerName(row.name ?? '').valid
+      && !looksLikeFormula(row.name) && !row.feeInvalid
       && Boolean(row.phoneRaw) && !row.phone;
     if (row.status !== 'duplicate-connection' && row.status !== 'duplicate-phone' && !badPhoneOnly) return row;
     const { match, ambiguous } = resolveEnrichMatch(row, customers);
@@ -427,7 +433,7 @@ export function computeBulkStatusesWithEnrich(rows, customers = [], { enrich = f
     const outcomes = enrichFieldOutcomes(row, match);
     // Claim only when this row will actually fill something: an
     // enrich-none row must not block a later row that can fill a gap.
-    if (outcomes.phone === 'fill' || outcomes.package === 'fill') claimed.add(match.id);
+    if ((outcomes.phone === 'fill' || outcomes.package === 'fill') && row.include !== false) claimed.add(match.id);
     const detail = enrichDetail(row, match, outcomes);
     const enrichInfo = { customerId: match.id, customerNumber: match.customerNumber, phone: outcomes.phone, package: outcomes.package };
     if (outcomes.phone !== 'fill' && outcomes.package !== 'fill') {
@@ -466,7 +472,7 @@ export function importBulkCustomers(state, statusRows, { referenceDate = new Dat
     if (!row.included) continue;
     try {
       if (looksLikeFormula(row.name)) throw new Error('Name looks like a spreadsheet formula.');
-      if (row.fee != null && !(Number(row.fee) > 0 && Number(row.fee) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
+      if (row.fee != null && !(Math.round(Number(row.fee)) >= 1 && Math.round(Number(row.fee)) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
       next = addCustomer(next, row.name, referenceDate, {
         phone: row.phone || '',
         mohalla: row.area || '',
@@ -515,9 +521,14 @@ export function importBulkCustomersWithEnrich(state, statusRows, { referenceDate
   const enrichedIds = [];
   let enrichedPhones = 0;
   let enrichedPackages = 0;
+  const enrichedSeen = new Set();
   for (const row of statusRows) {
     if (row.status !== 'enrich' || !row.included || !row.enrich) continue;
     const id = row.enrich.customerId;
+    // Two ticked rows for one customer apply once: a second apply would
+    // re-bill the package fill.
+    if (enrichedSeen.has(id)) continue;
+    enrichedSeen.add(id);
     let applied = false;
     if (row.enrich.phone === 'fill') {
       try {
@@ -589,7 +600,8 @@ export function setupBulkCustomerImport({ win = window, doc = document, getContr
     const importBtn = $('bciImportBtn');
     if (importBtn) importBtn.disabled = !sum.ready;
     const enr = summarizeBulkEnrich(list);
-    if ($('bciCounts')) $('bciCounts').innerHTML = `<strong>${sum.total}</strong> ${sum.total === 1 ? t('bci_row') : t('bci_rows')} · <strong>${sum.ready}</strong> ${t('bci_to_add')}${enr.fill ? ` · <strong>${enr.fill}</strong> ${t('bci_to_enrich')}` : ''}${sum.attention ? ` · <span class="bci-attn">${sum.attention} ${t('bci_need_look')}</span>` : ''}`;
+    const toAdd = list.filter(r => r.included && r.status !== 'enrich').length;
+    if ($('bciCounts')) $('bciCounts').innerHTML = `<strong>${sum.total}</strong> ${sum.total === 1 ? t('bci_row') : t('bci_rows')} · <strong>${toAdd}</strong> ${t('bci_to_add')}${enr.fill ? ` · <strong>${enr.fill}</strong> ${t('bci_to_enrich')}` : ''}${sum.attention ? ` · <span class="bci-attn">${sum.attention} ${t('bci_need_look')}</span>` : ''}`;
     if (!rowsEl) return;
     rowsEl.innerHTML = list.map(r => {
       const st = BULK_ROW_STATUS[r.status];

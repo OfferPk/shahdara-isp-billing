@@ -5701,8 +5701,6 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .additional-pending-btn::after{inset:-10px 0}
 .customer-card-delete-btn::after{inset:-5px}
 .customer-card-action-btn::after{inset:-4px 0}
-.search-help-summary{display:flex;align-items:center;min-height:var(--btn-min-h)}
-.filter-help .help-icon{width:var(--btn-min-h);height:var(--btn-min-h)}
-[data-theme=dark] .health-risk.customer-card-health-pill{background:var(--color-pending-bg);color:var(--color-pending);border-color:var(--dk-line)}
+[data-theme=dark] .health-risk.customer-card-health-pill{background:var(--color-pending-bg);color:var(--color-pending)}
 
 }

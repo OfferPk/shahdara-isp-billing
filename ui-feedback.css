@@ -449,7 +449,9 @@ body {
 /* Customers E health: long health label held flex-none, so at 360px
    tenure ellipsised and Delete left the card edge. Health shrinks
    and wraps inside its pill; tenure never clips. */
-.customer-card-pill-row--spread .customer-card-health-pill{flex-shrink:1;min-width:0;white-space:normal;overflow:visible}
+.customer-card-pill-row--spread .customer-card-health-pill{flex-shrink:1;min-width:0;white-space:normal}
 .customer-card-pill-row--spread .customer-card-tenure-pill{flex:none}
+.search-help-summary{display:flex;align-items:center;min-height:var(--btn-min-h);overflow-wrap:anywhere}
+.filter-help .help-icon{width:var(--btn-min-h);height:var(--btn-min-h)}
 
 }

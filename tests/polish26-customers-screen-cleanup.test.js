@@ -270,7 +270,7 @@ test('search control row: field select capped, input is a full-width pill', () =
   assert.ok(/width:\s*100%/.test(inputRule), 'input is full-width');
   assert.equal(decl(inputRule, 'border-radius'), 'var(--radius-md)');
   assert.ok(/padding-inline-start:\s*38px/.test(inputRule), 'left padding clears the icon');
-  assert.ok(/padding-inline-end:\s*36px/.test(inputRule), 'right padding clears the inline ✕');
+  assert.ok(/padding-inline-end:\s*48px/.test(inputRule), 'right padding clears the 44px inline ✕ tap target');
   // The placeholder key is unchanged, so the full text still resolves.
   assert.match(html, /data-i18n-placeholder="cust_search_placeholder"/);
 });

@@ -19,7 +19,7 @@ const uiFeedback = readFileSync(new URL('../ui-feedback.css', import.meta.url), 
 const styles = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
 test('health pill wraps instead of pushing Delete off the card', () => {
-  assert.match(uiFeedback, /\.customer-card-pill-row--spread \.customer-card-health-pill\{[^}]*flex-shrink:1;min-width:0;white-space:normal;overflow:visible\}/);
+  assert.match(uiFeedback, /\.customer-card-pill-row--spread \.customer-card-health-pill\{[^}]*flex-shrink:1;min-width:0;white-space:normal\}/);
   assert.match(uiFeedback, /\.customer-card-pill-row--spread \.customer-card-tenure-pill\{flex:none\}/);
 });
 
@@ -34,8 +34,8 @@ test('small Customers controls reach 44px', () => {
   assert.match(styles, /\.pagination-btn \{\n  min-height: 36px;\n  min-width: var\(--btn-min-h\);/);
   assert.match(styles, /#customerPagination #customerPageSize \{ min-height: var\(--btn-min-h\); \}/);
   assert.match(styles, /\.service-filter-toolbar \.customer-filter-button \{ flex: 0 0 auto; min-width: var\(--btn-min-h\); \}/);
-  assert.match(components, /\.filter-help \.help-icon\{width:var\(--btn-min-h\);height:var\(--btn-min-h\)\}/);
-  assert.match(components, /\.search-help-summary\{display:flex;align-items:center;min-height:var\(--btn-min-h\)\}/);
+  assert.match(uiFeedback, /\.filter-help \.help-icon\{width:var\(--btn-min-h\);height:var\(--btn-min-h\)\}/);
+  assert.match(uiFeedback, /\.search-help-summary\{display:flex;align-items:center;min-height:var\(--btn-min-h\);overflow-wrap:anywhere\}/);
   assert.match(styles, /\.archived-customers-panel>summary\{min-height:var\(--btn-min-h\);/);
   assert.match(styles, /\.customer-search-clear\{[^}]*width:var\(--btn-min-h\);/);
   assert.match(styles, /padding-inline-end:48px;color:var\(--color-forest-ink\)/);
@@ -43,7 +43,7 @@ test('small Customers controls reach 44px', () => {
 });
 
 test('dark Risk health pill keeps its amber identity', () => {
-  assert.match(components, /\[data-theme=dark\] \.health-risk\.customer-card-health-pill\{background:var\(--color-pending-bg\);color:var\(--color-pending\);border-color:var\(--dk-line\)\}/);
+  assert.match(components, /\[data-theme=dark\] \.health-risk\.customer-card-health-pill\{background:var\(--color-pending-bg\);color:var\(--color-pending\)\}/);
 });
 
 test('intrinsic scroll estimates rebound to fresh measure', () => {

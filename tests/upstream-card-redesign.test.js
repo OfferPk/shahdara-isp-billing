@@ -68,7 +68,7 @@ test('upstream redesign 4: banner CSS is the warm gradient card with the strip, 
   // G13y5: width rides var(--border-width), still exactly 1px.
   assert.ok(componentsCss.includes('border: var(--border-width) solid var(--ds-warning-border)'), 'banner border is the amber token');
   assert.ok(componentsCss.includes('border-radius: var(--radius-md)'), 'banner radius is 14px');
-  assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }'), '4px strip in the strong amber token');
+  assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }'), '4px strip in the strong amber token');
   assert.ok(componentsCss.includes('.overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }'), 'icon chip is 32px with the amber tokens');
   // G13cr: title also break-word so a long word wraps, never clips.
   assert.ok(componentsCss.includes('.overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; overflow-wrap: break-word; }'), 'title is 14px bold and wraps');

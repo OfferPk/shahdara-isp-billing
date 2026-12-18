@@ -27,8 +27,9 @@
 // g13bn) read overflow-wrap only, customers-stat-cards-tint
 // reads label min-width/overflow/ellipsis only, styles/nav
 // census tests read their own sheets — no components census
-// pin moves. Signal/register margin-left pins (g13k7/g22e) are
-// deliberate remainders, untouched.
+// pin moves. Signal/register margin-left pins (g13k7/g22e) were
+// remainders then; the post-December physical-tail ride closed
+// them (margin-left 5 -> 0), census below re-pinned there.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -75,7 +76,7 @@ test('item39: census — physical left is zero after item31 merged', () => {
   assert.equal((bare.match(/text-align: start/g) || []).length, 46);
   assert.equal((bare.match(/text-align: right/g) || []).length, 3);
   assert.equal((bare.match(/text-align: end/g) || []).length, 42);
-  assert.equal((bare.match(/margin-left:/g) || []).length, 5);
+  assert.equal((bare.match(/margin-left:/g) || []).length, 0);
   assert.equal((bare.match(/overflow-wrap: anywhere/g) || []).length, 818);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/border-left/g) || []).length, 0);

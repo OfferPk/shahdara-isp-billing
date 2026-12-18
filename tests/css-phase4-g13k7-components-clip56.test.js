@@ -65,7 +65,7 @@ test('G13k7-4: design ellipsis and nowrap sites kept', () => {
 test('G13k7-5: lines keep their styling, only wrap added; no hex', () => {
   assert.match(ruleBody('.shop-settlement-gross-line strong'), /font-variant-numeric:\s*var\(--numeric\);/);
   assert.match(ruleBody('.area-signal-row small'), /color:\s*var\(--muted\);/);
-  assert.match(ruleBody('.signal-history-row strong'), /margin-left:\s*auto;/);
+  assert.match(ruleBody('.signal-history-row strong'), /margin-inline-start:\s*auto;/);
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   assert.equal(distinct.size, 0);
 });

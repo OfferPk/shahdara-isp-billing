@@ -14,7 +14,7 @@ const inbox = strip(read('payments-inbox.css'));
 const tokens = strip(read('tokens.css'));
 
 test('G13r2-1: census — three token sites, no literal 5px border', () => {
-  assert.equal((inbox.match(/border-left: var\(--border-width-5\) solid/g) || []).length, 3);
+  assert.equal((inbox.match(/border-inline-start: var\(--border-width-5\) solid/g) || []).length, 3);
   assert.equal((inbox.match(/border(?:-(?:top|right|bottom|left))?\s*:\s*5px\b/g) || []).length, 0);
 });
 
@@ -28,9 +28,9 @@ test('G13r2-2: token defined once at exactly 5px, base widths unmoved', () => {
 });
 
 test('G13r2-3: all three accent samples ride the token, colours kept', () => {
-  assert.ok(inbox.includes('.easypaisa-kpi-card.highlight-green {\n  border-left: var(--border-width-5) solid var(--green);'));
-  assert.ok(inbox.includes('.easypaisa-kpi-card.highlight-blue {\n  border-left: var(--border-width-5) solid var(--color-slate-500);'));
-  assert.ok(inbox.includes('border-left: var(--border-width-5) solid var(--ds-brand);'));
+  assert.ok(inbox.includes('.easypaisa-kpi-card.highlight-green {\n  border-inline-start: var(--border-width-5) solid var(--green);'));
+  assert.ok(inbox.includes('.easypaisa-kpi-card.highlight-blue {\n  border-inline-start: var(--border-width-5) solid var(--color-slate-500);'));
+  assert.ok(inbox.includes('border-inline-start: var(--border-width-5) solid var(--ds-brand);'));
 });
 
 test('G13r2-4: 1px token census and important count unmoved', () => {

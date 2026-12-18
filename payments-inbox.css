@@ -117,7 +117,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-kpi-card.highlight-green {
-  border-left: var(--border-width-5) solid var(--green);
+  border-inline-start: var(--border-width-5) solid var(--green);
   background: linear-gradient(135deg, color-mix(in srgb, var(--color-brand-600) 4%, transparent) 0%, var(--surface) 100%);
 }
 
@@ -125,7 +125,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
    Slate — the KPI cards are informational, not actions. The gradient
    tint is the same slate (rgba 100,116,139 = --color-slate-500). */
 .easypaisa-kpi-card.highlight-blue {
-  border-left: var(--border-width-5) solid var(--color-slate-500);
+  border-inline-start: var(--border-width-5) solid var(--color-slate-500);
   background: linear-gradient(135deg, color-mix(in srgb, var(--small-slate-frozen) 4%, transparent) 0%, var(--surface) 100%);
 }
 
@@ -219,7 +219,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-table {
   width: 100%;
   border-collapse: collapse;
-  text-align: left;
+  text-align: start;
   font: 500 var(--text-sm) var(--font-sans);
   min-width: 760px;
 }
@@ -607,9 +607,9 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-wallet-review {
   background: var(--surface);
   border: var(--border-width) solid var(--line);
-  /* More Tab polish (Nov 2026): the blue left border becomes DS-0
+  /* More Tab polish (Nov 2026): the blue inline-start border becomes DS-0
      Emerald — the review card is the action surface. */
-  border-left: var(--border-width-5) solid var(--ds-brand);
+  border-inline-start: var(--border-width-5) solid var(--ds-brand);
   border-radius: var(--radius-16);
   padding: var(--space-4);
   display: flex;
@@ -710,7 +710,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   align-items: flex-end;
   gap: var(--space-1-5);
   flex: 0 0 auto;
-  margin-left: auto;
+  margin-inline-start: auto;
   overflow-wrap: anywhere;
 }
 
@@ -736,7 +736,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-dup ul {
   overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0 0 var(--space-1-5);
-  padding-left: 18px;
+  padding-inline-start: 18px;
   font-size: var(--text-tab);
   color: var(--ink);
 }
@@ -818,4 +818,10 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
    token (under 4:1 on the dark card); the flipping ds-success twin
    reads clearly in dark. Light rule untouched. */
 [data-theme="dark"] .text-success-label { color: var(--ds-success); }
+
+/* Urdu RTL: tracked uppercase labels drop English letter-spacing
+   in RTL so WebKit keeps Urdu letter joins (eyebrow precedent). */
+[dir="rtl"] .easypaisa-kpi-card .kpi-label,
+[dir="rtl"] .easypaisa-table th,
+[dir="rtl"] .wallet-review-group h4 { letter-spacing: normal; }
 }

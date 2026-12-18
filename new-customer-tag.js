@@ -34,16 +34,36 @@ export {
   FIRST_MONTH_TAG_REMOVED_HISTORY_TYPE,
 };
 
+const TAG_INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
+function cleanTagText(value) {
+  return typeof value === 'string' ? value.replace(TAG_INVISIBLE, '').trim() : '';
+}
+/** Amount from a bill field: Urdu/Arabic digits and thousand commas in a
+ *  stored string still mean the same rupees; anything else is NaN. */
+function tagAmount(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string') return NaN;
+  const text = value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
+    .replace(/,/g, '').trim();
+  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+}
+function tagMonthOk(month) {
+  return typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+}
+
 /** The waiver stamped on a bill, or null when the bill carries no tag. */
 export function firstMonthWaiverOf(bill) {
-  const amount = Number(bill?.firstMonthWaivedAmount);
+  const amount = tagAmount(bill?.firstMonthWaivedAmount);
   if (!Number.isFinite(amount) || amount <= 0) return null;
+  const rounded = Math.round(amount * 100) / 100;
+  // A sub-paisa stamp rounds to a zero waiver, and an unsafe figure
+  // cannot be the audited gross — neither is a real tag.
+  if (rounded <= 0 || !Number.isSafeInteger(Math.round(amount * 100))) return null;
   return {
-    amount: Math.round(amount * 100) / 100,
-    reason: typeof bill.firstMonthWaivedReason === 'string' && bill.firstMonthWaivedReason.trim()
-      ? bill.firstMonthWaivedReason
-      : FIRST_MONTH_WAIVER_REASON_DEFAULT,
-    at: bill.firstMonthWaivedAt ?? null,
+    amount: rounded,
+    reason: cleanTagText(bill.firstMonthWaivedReason) || FIRST_MONTH_WAIVER_REASON_DEFAULT,
+    at: typeof bill.firstMonthWaivedAt === 'string' && !Number.isNaN(Date.parse(bill.firstMonthWaivedAt))
+      ? cleanTagText(bill.firstMonthWaivedAt) : null,
   };
 }
 
@@ -55,18 +75,25 @@ export function isFirstMonthWaived(bill) {
 /** Every tagged month on a customer, newest first: { month, amount, reason }. */
 export function taggedFirstMonths(customer) {
   const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const seen = new Set();
   return bills
     .map(bill => ({ month: bill?.month, waiver: firstMonthWaiverOf(bill) }))
-    .filter(entry => entry.waiver && typeof entry.month === 'string')
+    .filter(entry => {
+      if (!entry.waiver || !tagMonthOk(entry.month) || seen.has(entry.month)) return false;
+      seen.add(entry.month);
+      return true;
+    })
     .sort((a, b) => b.month.localeCompare(a.month))
     .map(entry => ({ month: entry.month, amount: entry.waiver.amount, reason: entry.waiver.reason }));
 }
 
 /** "2026-11" -> "Nov 2026" (the profile's month label, same shape as formatReceiptMonth). Null for a malformed month. */
 export function monthLabel(month) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month ?? ''))) return null;
+  const text = String(month ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
+    (ch) => String(ch.charCodeAt(0) & 0xF)).trim();
+  if (!tagMonthOk(text)) return null;
   return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-    .format(new Date(`${month}-01T00:00:00Z`));
+    .format(new Date(`${text}-01T00:00:00Z`));
 }
 
 function currentMonthOf(referenceDate) {
@@ -100,23 +127,34 @@ function earliestUnpaidMonthOf(state, customerId) {
  */
 export function tagPickerRows(state, query = '', referenceDate = new Date()) {
   const currentMonth = currentMonthOf(referenceDate);
-  const pending = getPendingCollectionCustomers(state, query, 'all-dues', referenceDate);
+  const pendingRaw = getPendingCollectionCustomers(state, query, 'all-dues', referenceDate);
+  const seenPending = new Set();
+  const pending = (Array.isArray(pendingRaw) ? pendingRaw : []).filter(entry => {
+    const key = String(entry?.id ?? '');
+    if (!key || seenPending.has(key)) return false;
+    seenPending.add(key);
+    return true;
+  });
   const rows = pending.map(entry => {
     const customer = (state?.customers ?? []).find(c => c.id === entry.id);
-    const bill = (customer?.bills ?? []).find(b => b.month === entry.targetMonth);
-    const gross = bill ? Number(bill.dueAmount) + Number(bill.lateFee || 0) : 0;
+    const bill = (Array.isArray(customer?.bills) ? customer.bills : [])
+      .find(b => b?.month === entry.targetMonth);
+    const lateFee = tagAmount(bill?.lateFee === '' || bill?.lateFee == null ? 0 : bill.lateFee);
+    const gross = bill ? tagAmount(bill.dueAmount) + (Number.isFinite(lateFee) ? Math.max(0, lateFee) : NaN) : 0;
     let canTag = true;
     let cannotTagReason = '';
     if (!bill) {
       canTag = false;
       cannotTagReason = `No bill for ${monthLabel(entry.targetMonth) ?? entry.targetMonth} yet — only a manual baqaya is due`;
-    } else if (Number(bill.firstMonthWaivedAmount) > 0) {
+    } else if (firstMonthWaiverOf(bill)) {
       canTag = false;
       cannotTagReason = 'Already tagged';
     } else if (!Number.isFinite(gross) || gross <= 0) {
       canTag = false;
       cannotTagReason = 'Bill has no amount — can\'t tag';
-    } else if ((bill.payments ?? []).some(payment => payment?.voided !== true)) {
+    } else if ((bill.payments != null && !Array.isArray(bill.payments))
+      || (Array.isArray(bill.payments) ? bill.payments : [])
+        .some(payment => payment?.voided !== true && payment?.voided !== 'true')) {
       canTag = false;
       cannotTagReason = 'Payment already recorded — can\'t tag';
     }
@@ -136,9 +174,11 @@ export function tagPickerRows(state, query = '', referenceDate = new Date()) {
       selected: false,
     };
   });
+  const duesOf = (row) => (Number.isFinite(Number(row.totalDues)) ? Number(row.totalDues) : 0);
+  const numberOf = (row) => (Number.isFinite(Number(row.customerNumber)) ? Number(row.customerNumber) : 0);
   rows.sort((a, b) => (Number(b.isNewThisMonth) - Number(a.isNewThisMonth))
-    || (b.totalDues - a.totalDues)
-    || (a.customerNumber - b.customerNumber));
+    || (duesOf(b) - duesOf(a))
+    || (numberOf(a) - numberOf(b)));
   return rows;
 }
 
@@ -146,24 +186,30 @@ export function tagPickerRows(state, query = '', referenceDate = new Date()) {
 export function taggedCustomersForMonth(state, month) {
   const list = Array.isArray(state?.customers) ? state.customers : [];
   const rows = [];
+  const seenCustomers = new Set();
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object' || customer.archived === true) continue;
-    const bill = (customer.bills ?? []).find(b => b.month === month);
+    if (!customer || typeof customer !== 'object' || customer.archived === true
+      || customer.deleted === true) continue;
+    const key = String(customer.id ?? '');
+    if (!key || seenCustomers.has(key)) continue;
+    seenCustomers.add(key);
+    const bill = (Array.isArray(customer.bills) ? customer.bills : []).find(b => b?.month === month);
     const waiver = firstMonthWaiverOf(bill);
     if (!waiver) continue;
     rows.push({
       customerId: customer.id,
       customerNumber: customer.customerNumber ?? null,
-      name: customer.name || '',
-      phone: customer.phone || '',
-      area: customer.mohalla || customer.area || '',
+      name: cleanTagText(customer.name),
+      phone: cleanTagText(customer.phone),
+      area: cleanTagText(customer.mohalla) || cleanTagText(customer.area),
       month,
       monthLabel: monthLabel(month),
       waivedAmount: waiver.amount,
       reason: waiver.reason,
     });
   }
-  rows.sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
+  rows.sort((a, b) => (Number.isFinite(Number(a.customerNumber)) ? Number(a.customerNumber) : 0)
+    - (Number.isFinite(Number(b.customerNumber)) ? Number(b.customerNumber) : 0));
   return rows;
 }
 

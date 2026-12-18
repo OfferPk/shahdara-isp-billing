@@ -22,8 +22,9 @@
 export const RECENTLY_VIEWED_STORE_KEY = 'shahdara_recent_customers_v1';
 export const RECENTLY_VIEWED_MAX = 12;
 
+const RECENTLY_VIEWED_INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
 function cleanRecentlyViewedText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(RECENTLY_VIEWED_INVISIBLE, '').trim() : '';
 }
 
 function foldRecentlyViewedMohalla(entry) {
@@ -36,19 +37,26 @@ function foldRecentlyViewedMohalla(entry) {
 }
 
 function cleanRecentlyViewedId(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  // A float or unsafe-integer id cannot name one customer exactly.
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
   return cleanRecentlyViewedText(value);
 }
 
 function foldRecentlyViewedDuesCents(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
-  return Math.round(value);
+  const cents = Math.round(value);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 function validRecentlyViewedRows(rows) {
-  return (Array.isArray(rows) ? rows : []).filter(
-    (row) => row && typeof row === 'object' && !Array.isArray(row) && cleanRecentlyViewedId(row.id),
-  );
+  const seen = new Set();
+  return (Array.isArray(rows) ? rows : []).filter((row) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+    const key = cleanRecentlyViewedId(row.id).toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function formatRecentlyViewedPkr(duesCents) {
@@ -60,7 +68,8 @@ function escapeRecentlyViewedHtml(value) {
 }
 
 function csvRecentlyViewedCell(value) {
-  const raw = String(value ?? '');
+  const raw = (typeof value === 'string' || typeof value === 'number')
+    ? String(value).replace(RECENTLY_VIEWED_INVISIBLE, '') : '';
   const text = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
@@ -74,7 +83,8 @@ export function normalizeRecentlyViewed(raw) {
     name: cleanRecentlyViewedText(raw.name),
     mohalla: foldRecentlyViewedMohalla(raw),
     duesCents: foldRecentlyViewedDuesCents(raw.duesCents),
-    viewedAt: typeof raw.viewedAt === 'string' ? raw.viewedAt : '',
+    viewedAt: typeof raw.viewedAt === 'string' && !Number.isNaN(Date.parse(raw.viewedAt))
+      ? cleanRecentlyViewedText(raw.viewedAt) : '',
   };
 }
 
@@ -84,8 +94,9 @@ export function normalizeRecentlyViewedList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeRecentlyViewed(raw);
+    if (!entry) continue;
     const key = entry.id.toLowerCase();
-    if (!entry || seen.has(key)) continue;
+    if (seen.has(key)) continue;
     seen.add(key);
     out.push(entry);
     if (out.length >= RECENTLY_VIEWED_MAX) break;
@@ -95,6 +106,7 @@ export function normalizeRecentlyViewedList(list) {
 
 export function recentlyViewedEntry(customer, duesCents, viewedAt) {
   if (!customer || typeof customer !== 'object') return null;
+  if (customer.archived === true || customer.deleted === true) return null;
   return normalizeRecentlyViewed({
     id: customer.id,
     name: customer.name,
@@ -122,14 +134,16 @@ export function recentlyViewedRows(list, customers, duesById) {
     const customerId = cleanRecentlyViewedId(customer.id);
     if (!customerId) continue;
     const key = customerId.toLowerCase();
-    const archived = customer.archived === true || customer.archived === 1
+    const archived = customer.deleted === true || customer.archived === true || customer.archived === 1
       || (typeof customer.archived === 'string' && ['true', 'yes', '1'].includes(customer.archived.trim().toLowerCase()))
       || cleanRecentlyViewedText(customer.status ?? customer.serviceStatus).toLowerCase() === 'archived';
     if (archived) { archivedIds.add(key); live.delete(key); continue; }
     if (!archivedIds.has(key) && !live.has(key)) live.set(key, customer);
   }
   const dues = new Map();
-  if (duesById && typeof duesById === 'object') {
+  if (duesById instanceof Map) {
+    for (const [key, value] of duesById) dues.set(String(key).toLowerCase(), value);
+  } else if (duesById && typeof duesById === 'object') {
     for (const [key, value] of Object.entries(duesById)) dues.set(key.toLowerCase(), value);
   }
   const rows = [];
@@ -140,7 +154,8 @@ export function recentlyViewedRows(list, customers, duesById) {
     rows.push({
       id: entry.id,
       name: cleanRecentlyViewedText(current.name) || entry.name,
-      mohalla: foldRecentlyViewedMohalla(current),
+      mohalla: foldRecentlyViewedMohalla(current) !== 'Unassigned'
+        ? foldRecentlyViewedMohalla(current) : entry.mohalla,
       duesCents: liveDues !== null ? liveDues : entry.duesCents,
       viewedAt: entry.viewedAt,
     });

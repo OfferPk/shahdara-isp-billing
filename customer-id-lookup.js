@@ -42,7 +42,8 @@ const asciiDigits = (value) => String(value ?? '')
   .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 
 export function normalizeCustomerIdQuery(query) {
-  return asciiDigits(String(query ?? '').normalize('NFKC'))
+  return asciiDigits(String(query ?? '').normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ''))
     .trim().replace(/^#+\s*/, '').trim().toLocaleLowerCase();
 }
 
@@ -66,9 +67,13 @@ export function customerIdLookupMatches(customer, query) {
   if (/^\d+$/.test(needle)) {
     const stored = asciiDigits(customer.customerNumber).trim();
     if (!/^\d+$/.test(stored)) return false;
-    return Number(stored) === Number(needle);
+    // Digit-string compare: Number() rounds past 2^53 and would match
+    // a neighbouring connection ID.
+    return stored.replace(/^0+(?=\d)/, '') === needle.replace(/^0+(?=\d)/, '');
   }
-  const storedId = String(customer.id ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+  const storedId = asciiDigits(String(customer.id ?? '').normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ''))
+    .trim().replace(/^#+\s*/, '').trim().toLocaleLowerCase();
   return storedId !== '' && storedId === needle;
 }
 
@@ -80,7 +85,8 @@ export function customerIdLookupMatches(customer, query) {
 export function findCustomerById(customers, query) {
   const list = Array.isArray(customers) ? customers : [];
   if (!normalizeCustomerIdQuery(query)) return null;
-  return list.find((customer) => customerIdLookupMatches(customer, query)) ?? null;
+  return list.find((customer) => customer?.archived !== true && customer?.deleted !== true
+    && customerIdLookupMatches(customer, query)) ?? null;
 }
 
 /**
@@ -106,7 +112,9 @@ export function customerIdLookupIsIdQuery(query) {
  *  "#" the app itself uses for a connection ID. */
 export function customerIdLookupUnknownText(query) {
   const needle = normalizeCustomerIdQuery(query);
-  const display = /^\d+$/.test(needle) ? `#${needle}` : needle;
+  if (!needle) return 'No customer with that ID found. Check the ID and try again.';
+  const shown = needle.length > 40 ? `${needle.slice(0, 40)}…` : needle;
+  const display = /^\d+$/.test(needle) ? `#${shown}` : shown;
   return `No customer with ID ${display} found. Check the ID and try again.`;
 }
 

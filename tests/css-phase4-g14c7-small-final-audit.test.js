@@ -30,7 +30,7 @@ test('G14c7: fences hold — no hex, one rgba, flagged thirty-five', () => {
   // G14e8 re-pin: customer-import mono ride adds one var read.
   // G14f2 re-pin: payments-inbox mono rides add two.
   // QC dark/date-chip overrides in bulk-collect add eight var reads.
-  assert.equal(count(css, /var\(--/g), 1870); // QC contrast nine + customers compact rows and stack disclosures twenty-one + installation slotc eight
+  assert.equal(count(css, /var\(--/g), 1871); // customers roster ui-feedback batch: dark health pairs and compact pill padding, dead compact rules removed // QC contrast nine + customers compact rows and stack disclosures twenty-one
   // The single rgba is the bulk-collect focus-ring fallback,
   // exact-value, disclosed in that sheet; no other sheet has one.
   assert.ok(perSheet['bulk-collect.css']
@@ -54,8 +54,8 @@ test('G14c7: per-sheet important and clip census exact', () => {
   }
   assert.equal(count(css, /overflow-wrap: anywhere/g), 427);
   assert.equal(count(css, /overflow-wrap: break-word/g), 130);
-  assert.equal(count(css, /white-space: nowrap/g), 40); // customers stack summary label
-  assert.equal(count(css, /text-overflow: ellipsis/g), 15); // customers stack summary label
+  assert.equal(count(css, /white-space: nowrap/g), 39); // customers stack summary label
+  assert.equal(count(css, /text-overflow: ellipsis/g), 14); // customers stack summary label
 });
 
 test('G14c7: scale lanes fully token-ridden', () => {
@@ -66,15 +66,15 @@ test('G14c7: scale lanes fully token-ridden', () => {
     assert.ok(vs.every((v) => v.includes('var(')), prop);
   }
   const font = values('font-size');
-  assert.equal(font.length, 213); // QC contrast title size
+  assert.equal(font.length, 210); // QC contrast title size
   assert.deepEqual(font.filter((v) => !v.includes('var(')), ['0']);
   const radius = values('border-radius');
-  assert.equal(radius.length, 129); // customers stack summary
-  assert.equal(radius.filter((v) => v.includes('var(')).length, 123);
+  assert.equal(radius.length, 128); // customers stack summary
+  assert.equal(radius.filter((v) => v.includes('var(')).length, 122);
   // The six literal radii are fifty-percent circles.
   assert.deepEqual([...new Set(radius.filter((v) => !v.includes('var(')))], ['50%']);
   const border = values('border');
-  assert.equal(border.length, 116); // customers stack summary + installation slotc category contrast pair
+  assert.equal(border.length, 115); // customers stack summary + installation slotc category contrast pair
   assert.equal(border.filter((v) => v.includes('var(')).length, 100); // installation slotc category contrast pair
   assert.deepEqual([...new Set(border.filter((v) => !v.includes('var(')))],
     ['0', '0 !important']);
@@ -96,15 +96,15 @@ test('G14c7: shadow and outline literals are the named exceptions', () => {
 test('G14c7: remaining px literals are layout, fully categorised', () => {
   const px = decls.filter(([, v]) => !v.includes('var(')
     && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 285); // customers search-help min-width // slot6 RTL: ui-feedback toolbar 17px pair is now one padding-inline decl
+  assert.equal(px.length, 281); // customers search-help min-width // slot6 RTL: ui-feedback toolbar 17px pair is now one padding-inline decl
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'min-height': 84, width: 37, height: 29, padding: 16, 'padding-inline': 3, // slot6: bulk + nct search + ui-feedback toolbar padding are logical padding-inline
+    'min-height': 84, width: 36, height: 28, padding: 16, 'padding-inline': 3, // slot6: bulk + nct search + ui-feedback toolbar padding are logical padding-inline
     'max-height': 15, 'grid-template-columns': 12,
     'contain-intrinsic-size': 11, 'outline-offset': 9,
-    'min-width': 10, 'max-width': 9, gap: 7, 'box-shadow': 6,
-    'letter-spacing': 6, flex: 5, outline: 4, margin: 3, 'margin-inline-start': 2, // slot6: cust-compact 44px indents logical
+    'min-width': 10, 'max-width': 9, gap: 7, inset: 1, 'box-shadow': 6,
+    'letter-spacing': 6, flex: 4, outline: 4, margin: 3, // slot6: cust-compact 44px indents logical
     'padding-left': 1, transform: 3, 'margin-top': 3, 'padding-inline-start': 2, // slot6 inbox dup indent logical; padding-left/right 1 each = body safe-area env pair
     'padding-bottom': 2, 'padding-top': 2, 'padding-right': 1,
     'backdrop-filter': 1, 'scroll-padding-top': 1,

@@ -74,7 +74,7 @@ test('G14i0-4: only muted ink, the partial trio, brand-border-soft, brand-bg-sof
     const txt = strip(read(f));
     for (const [n] of NAMES) {
       if (f === 'styles.css' && n === '--color-muted-ink') {
-        assert.equal(txt.split('var(' + n + ')').length - 1, 100, f + ' ' + n);
+        assert.equal(txt.split('var(' + n + ')').length - 1, 101, f + ' ' + n); // Customers C3 row-sub joins
       } else if (f === 'styles.css' && n === '--color-brand-border-soft') {
         assert.equal(txt.split('var(' + n + ')').length - 1, 28, f + ' ' + n); // G14i9 ride
       } else if (f === 'styles.css' && n === '--color-brand-bg-soft') {

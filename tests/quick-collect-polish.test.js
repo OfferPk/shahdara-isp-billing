@@ -558,3 +558,14 @@ test('G11 amounts: the loose row still hides when there is no round-up or Advanc
   assert.ok(block.includes("looseChangeBox.hidden = markup === '';"), 'empty markup hides the host');
   assert.ok(!block.includes('looseChangeLabel'), 'the deleted group label is no longer toggled');
 });
+
+test('screenshot file input rides theme tokens, no white strip in dark', () => {
+  // The shared modal input rule paints a hard white background; the
+  // file input had no rule of its own, so in dark mode the chosen
+  // file name sat near-invisible on white. Token surface and ink
+  // flip with the theme, and the native button is token-styled too.
+  assert.ok(styles.includes('#quickCollectModal .qc-file-input {'));
+  assert.ok(styles.includes('background: var(--surface);'));
+  assert.ok(styles.includes('#quickCollectModal .qc-file-input::file-selector-button {'));
+  assert.ok(styles.includes('background: var(--surface-soft);'));
+});

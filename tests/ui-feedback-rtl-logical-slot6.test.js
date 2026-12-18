@@ -38,9 +38,12 @@ test('slot6 ui-feedback: toast accent, padding and countdown are logical', () =>
 
 test('slot6 ui-feedback: chevron and compact indents ride inline-start', () => {
   assert.ok(css.includes(".cust-bulk-tools-summary::after { content: '▾'; margin-inline-start: auto;"));
-  assert.ok(css.includes('.cust-compact .customer-manual-state { margin-inline-start: 44px; }'));
-  assert.ok(css.includes('.cust-compact .customer-card-package { margin: 0; margin-inline-start: 44px;'));
-  assert.ok(css.includes('padding-block: var(--space-0-5) var(--space-2); padding-inline: 54px var(--space-2-5);'));
+  // The dead compact indent rules (manual-state, package, controls)
+  // named classes the current card no longer renders and are gone;
+  // the live compact indents are token padding on the rows.
+  assert.ok(!css.includes('.cust-compact .customer-manual-state'));
+  assert.ok(!css.includes('.cust-compact .customer-card-package'));
+  assert.ok(!css.includes('.cust-compact .customer-card-controls'));
   assert.ok(css.includes('.cust-list-toolbar { padding-inline: 17px; }'));
 });
 

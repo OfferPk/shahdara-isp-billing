@@ -58,7 +58,7 @@ test('G13i4: no convertible spacing literal left in the three sheets', () => {
 
 test('G13i4: small-lane spacing census', () => {
   const all = SMALL.flatMap(spacingPx);
-  assert.equal(all.length, 80); // G13i7 spacing 5: 99 - 17 converted; slot6 RTL: payments-list 5px + ui-feedback toolbar 17px pairs now count once
+  assert.equal(all.length, 78); // G13i7 spacing 5: 99 - 17 converted; slot6 RTL: payments-list 5px + ui-feedback toolbar 17px pairs now count once
   assert.equal(all.filter((v) => TOK.has(v)).length, 0); // G13i7 spacing 5 converted the last 17 in ui-feedback
 });
 

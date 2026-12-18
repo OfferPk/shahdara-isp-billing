@@ -23,8 +23,8 @@ const lower = styles.toLowerCase();
 
 test('G14k14-1: census — three-site band continues, distinct falls by five', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 545 /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 350 /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 544 /* Customers C3 row-sub rides muted-ink token */ /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 349 /* Customers C3 row-sub rides muted-ink token */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */, 'distinct hex');
   assert.equal(lower.split('#155b49').length - 1, 0, 'myrtle ink literals left');
   assert.equal(lower.split('#e6ede9').length - 1, 0, 'lichen mist literals left');
   assert.equal(lower.split('#477561').length - 1, 0, 'eucalyptus ink literals left');
@@ -40,7 +40,7 @@ test('G14k14-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-eucalyptus-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-seafoam-mist)').length - 1, 3);
   assert.equal(styles.split('var(--color-graphite-ink)').length - 1, 3);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7121 /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7139 /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

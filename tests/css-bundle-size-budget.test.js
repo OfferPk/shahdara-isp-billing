@@ -82,6 +82,10 @@
 // measured 1,427,381 (main alone 1,426,705), gzip 240,295 — both
 // inside the 1428000/241000 caps the customers batch set, so this
 // batch moves no cap.
+// Customers C3 plus Quick Collect batch synced on main 3ca1e16f:
+// combined measured 1,428,133 (main alone 1,427,381 after
+// Installation Batch B, batch +752), cap 1428000 -> 1429000,
+// headroom 867. Gzip 240,427 under 241000 unmoved.
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // Customers compact+stack batch synced on main b8f56bae:
 // main measured about 1,424,799, batch about +1,537,

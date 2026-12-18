@@ -32,8 +32,8 @@ const HUES = [['#eff4f1', '--color-willow-mist'],
 
 test('G14k16-1: census — sixteen sites leave, distinct falls by eight', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 545 /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences'); // QC card row: amount+validation hex to tokens
-  assert.equal(new Set(hexes).size, 350, 'distinct hex');
+  assert.equal(hexes.length, 544 /* Customers C3 row-sub rides muted-ink token */ /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences'); // QC card row: amount+validation hex to tokens
+  assert.equal(new Set(hexes).size, 349 /* Customers C3 row-sub rides muted-ink token */, 'distinct hex');
   for (const [h] of HUES) {
     assert.equal((lower.match(new RegExp(h + '(?![0-9a-f])', 'g')) || []).length,
       0, h + ' literals left');
@@ -49,7 +49,7 @@ test('G14k16-2: every site rides its name', () => {
   for (const [, name] of HUES) {
     assert.equal(styles.split('var(' + name + ')').length - 1, 2, name);
   }
-  assert.equal((styles.match(/var\(--/g) || []).length, 7121 /* Dues compact synced: QC 7086 +35 */, // QC card row: +5 token reads
+  assert.equal((styles.match(/var\(--/g) || []).length, 7139 /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */, // QC card row: +5 token reads
     'token reads');
 });
 

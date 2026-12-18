@@ -43,8 +43,48 @@ export const VISIT_ACKNOWLEDGEMENT_FILENAME = 'visit-acknowledgements.csv';
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+// QC visit JS batch: one identity fold everywhere (NFKC, control/bidi
+// marks stripped, whitespace collapsed, Urdu/Arabic-Indic digits folded)
+// so duplicate checks, lookups and sorting can never disagree.
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function identityKey(value) {
+  return foldDigits(cleanText(value)).toLowerCase();
+}
+
+function meaningful(value) {
+  return /[\p{L}\p{N}]/u.test(value);
+}
+
+// A row the caller has deleted or archived is not a live note: it must
+// never count, list, or answer a status lookup.
+function isGone(raw) {
+  if (!raw || typeof raw !== 'object') return false;
+  for (const field of ['deleted', 'archived', 'isDeleted', 'isArchived']) {
+    const v = raw[field];
+    if (v === true || v === 1) return true;
+    if (typeof v === 'string' && ['true', 'yes', 'haan'].includes(v.trim().toLowerCase())) return true;
+  }
+  const status = identityKey(raw.status || raw.state || '');
+  return status === 'deleted' || status === 'archived';
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function isLeapYear(year) {
@@ -53,9 +93,10 @@ function isLeapYear(year) {
 
 export function validVisitAcknowledgementDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -68,35 +109,57 @@ function cleanAcknowledged(raw) {
   if (raw === true) return true;
   if (raw === false) return false;
   if (typeof raw === 'string') {
-    const value = raw.trim().toLowerCase();
-    if (value === 'yes') return true;
-    if (value === 'no') return false;
+    const value = cleanText(raw).toLowerCase();
+    if (['yes', 'y', 'true', 'haan', '\u06C1\u0627\u06BA'].includes(value)) return true;
+    if (['no', 'n', 'false', 'nahi', 'nahin', '\u0646\u06C1\u06CC\u06BA'].includes(value)) return false;
   }
   return null;
 }
 
-function cleanFollowup(raw) {
+function foldDate(value) {
+  const cleaned = text(value);
+  return validVisitAcknowledgementDate(cleaned) ? foldDigits(cleaned) : '';
+}
+
+function cleanFollowup(raw, notBefore = '') {
+  if (isGone(raw)) return null;
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = foldDate(raw.date);
   const note = text(raw.note);
-  if (!validVisitAcknowledgementDate(date) || !note) return null;
+  if (!date || !meaningful(note)) return null;
+  if (notBefore && date < notBefore) return null;
   return { date, note };
 }
 
+function cleanFollowups(raw, notBefore) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    const followup = cleanFollowup(item, notBefore);
+    if (!followup) continue;
+    const key = `${followup.date}|${identityKey(followup.note)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(followup);
+  }
+  out.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1)
+    : (identityKey(a.note) < identityKey(b.note) ? -1 : 1)));
+  return out;
+}
+
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || isGone(raw)) return null;
   const id = text(raw.id);
   const visitRef = text(raw.visitRef);
   const customer = text(raw.customer);
-  const date = text(raw.date);
+  const date = foldDate(raw.date);
   const note = text(raw.note);
-  if (!id || !visitRef || !customer || !note) return null;
-  if (!validVisitAcknowledgementDate(date)) return null;
+  if (!id || !meaningful(visitRef) || !meaningful(customer) || !meaningful(note)) return null;
+  if (!date) return null;
   const acknowledged = cleanAcknowledged(raw.acknowledged);
   if (acknowledged === null) return null;
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+  const followups = cleanFollowups(raw.followups, date);
   return { id, visitRef, customer, date, acknowledged, note, followups };
 }
 
@@ -108,10 +171,10 @@ export function normalizeVisitAcknowledgementList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    const key = entry.visitRef.toLowerCase();
+    if (seenIds.has(identityKey(entry.id))) continue;
+    const key = identityKey(entry.visitRef);
     if (seenVisitRefs.has(key)) continue;
-    seenIds.add(entry.id);
+    seenIds.add(identityKey(entry.id));
     seenVisitRefs.add(key);
     out.push(entry);
   }
@@ -122,8 +185,8 @@ export function recordVisitAcknowledgement(list, raw) {
   const clean = normalizeVisitAcknowledgementList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
-  if (clean.some((item) => item.visitRef.toLowerCase() === entry.visitRef.toLowerCase())) return clean;
+  if (clean.some((item) => identityKey(item.id) === identityKey(entry.id))) return clean;
+  if (clean.some((item) => identityKey(item.visitRef) === identityKey(entry.visitRef))) return clean;
   return [...clean, entry];
 }
 
@@ -131,14 +194,14 @@ export function removeVisitAcknowledgement(list, id) {
   const clean = normalizeVisitAcknowledgementList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => identityKey(item.id) !== identityKey(wanted));
 }
 
 export function findVisitAcknowledgement(list, id) {
   const clean = normalizeVisitAcknowledgementList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => identityKey(item.id) === identityKey(wanted)) || null;
 }
 
 export function addVisitAcknowledgementFollowup(list, id, date, note) {
@@ -148,17 +211,23 @@ export function addVisitAcknowledgementFollowup(list, id, date, note) {
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (identityKey(item.id) !== identityKey(wanted)) return item;
+    if (followup.date < item.date) return item;
+    if (item.followups.some((f) => f.date === followup.date
+      && identityKey(f.note) === identityKey(followup.note))) return item;
     changed = true;
-    return { ...item, followups: [...item.followups, followup] };
+    return { ...item, followups: cleanFollowups([...item.followups, followup], item.date) };
   });
   return changed ? out : clean;
 }
 
 function compareEntries(a, b) {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  const ka = identityKey(a.visitRef); const kb = identityKey(b.visitRef);
+  if (ka !== kb) return ka < kb ? -1 : 1;
   if (a.visitRef !== b.visitRef) return a.visitRef < b.visitRef ? -1 : 1;
-  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  const ia = identityKey(a.id); const ib = identityKey(b.id);
+  if (ia !== ib) return ia < ib ? -1 : 1;
   return 0;
 }
 
@@ -167,16 +236,16 @@ export function visitAcknowledgementSorted(list) {
 }
 
 export function visitAcknowledgementsForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  const wanted = identityKey(customer);
   if (!wanted) return [];
-  return visitAcknowledgementSorted(list).filter((item) => item.customer.toLowerCase() === wanted);
+  return visitAcknowledgementSorted(list).filter((item) => identityKey(item.customer) === wanted);
 }
 
 export function visitAcknowledgementCustomers(list) {
   const seen = new Set();
   const out = [];
   for (const item of visitAcknowledgementSorted(list)) {
-    const key = item.customer.toLowerCase();
+    const key = identityKey(item.customer);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.customer);
@@ -188,7 +257,7 @@ export function visitAcknowledgementStatus(list, visitRef) {
   const wanted = text(visitRef);
   if (!wanted) return null;
   const clean = normalizeVisitAcknowledgementList(list);
-  const found = clean.find((item) => item.visitRef.toLowerCase() === wanted.toLowerCase());
+  const found = clean.find((item) => identityKey(item.visitRef) === identityKey(wanted));
   if (!found) return { visitRef: wanted, status: 'no note recorded' };
   return { visitRef: found.visitRef, status: found.acknowledged ? 'acknowledged' : 'not acknowledged' };
 }
@@ -206,10 +275,10 @@ export function visitsWithoutAcknowledgement(list, visitRefs) {
   for (const raw of visitRefs) {
     const visitRef = text(raw);
     if (!visitRef) continue;
-    const key = visitRef.toLowerCase();
+    const key = identityKey(visitRef);
     if (seen.has(key)) continue;
     seen.add(key);
-    const found = clean.find((item) => item.visitRef.toLowerCase() === key);
+    const found = clean.find((item) => identityKey(item.visitRef) === key);
     if (!found) {
       out.push({ visitRef, status: 'no note recorded' });
     } else if (!found.acknowledged) {
@@ -261,7 +330,9 @@ export function visitAcknowledgementAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let cell = String(value ?? '');
+  if (/^[=+\-@|%]/.test(cell.trimStart())) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function visitAcknowledgementCsv(list) {

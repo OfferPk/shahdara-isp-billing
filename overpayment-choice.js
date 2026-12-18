@@ -24,22 +24,51 @@
 export const OVERPAYMENT_CHOICES = Object.freeze(['advance', 'credit']);
 
 function foldOverpaymentChoice(value) {
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return typeof value === 'string'
+    ? value.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').trim().toLowerCase()
+    : '';
 }
+const STRIP_RE = /[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+function readField(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+function cleanText(value, fallback) {
+  if (typeof value !== 'string') return fallback;
+  const s = value.replace(STRIP_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  return s || fallback;
+}
+function safeFormat(formatAmount, fallback, cents) {
+  try {
+    if (typeof formatAmount !== 'function') return fallback(cents);
+    const out = formatAmount(cents);
+    if (typeof out !== 'string' && typeof out !== 'number') return fallback(cents);
+    return cleanText(String(out), fallback(cents));
+  } catch { return fallback(cents); }
+}
+
 
 /** True only for the two words the choice can ever be. */
 export function isOverpaymentChoice(value) {
   return OVERPAYMENT_CHOICES.includes(foldOverpaymentChoice(value));
 }
 
-function finiteCents(value) {
-  // Number(null), Number('') and Number(false) are all 0 — none of
-  // those is a dues or amount figure, so they count as "not a
-  // number" here instead of zero dues.
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
-  const cents = Number(value);
-  return Number.isFinite(cents) ? Math.round(cents) : null;
+// Strict integer cents: a plain or grouped decimal (Urdu digits
+// folded), never hex/exponent/array/object coercion, never unsafe.
+function finiteCents(value, exact = false) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || (exact && !Number.isInteger(value))) return null;
+    const cents = Math.round(value);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  if (typeof value !== 'string') return null;
+  const s = value.normalize('NFKC').replace(STRIP_RE, '')
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+  if (!/^[+-]?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(s)) return null;
+  if (exact && s.includes('.')) return null;
+  const cents = Math.round(Number(s.replace(/,/g, '')));
+  return Number.isSafeInteger(cents) ? cents : null;
 }
+
 
 /**
  * The extra over the dues, in integer cents, or 0 when the amount
@@ -49,7 +78,7 @@ function finiteCents(value) {
 export function overpaymentExtraCents(duesCents, amountCents) {
   const dues = finiteCents(duesCents);
   const amount = finiteCents(amountCents);
-  if (dues === null || amount === null) return 0;
+  if (dues === null || amount === null || dues < 0) return 0;
   return Math.max(0, amount - dues);
 }
 
@@ -59,12 +88,12 @@ export function overpaymentExtraCents(duesCents, amountCents) {
  * integer extra — so a damaged record reads as no choice.
  */
 export function overpaymentChoiceOf(payment) {
-  const raw = payment?.overpaymentChoice;
-  if (!raw || typeof raw !== 'object') return null;
-  const choice = foldOverpaymentChoice(raw.choice);
+  const raw = readField(payment, 'overpaymentChoice');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const choice = foldOverpaymentChoice(readField(raw, 'choice'));
   if (!OVERPAYMENT_CHOICES.includes(choice)) return null;
-  const extraCents = Number(raw.extraCents);
-  if (!Number.isFinite(extraCents) || !Number.isInteger(extraCents) || extraCents <= 0) return null;
+  const extraCents = finiteCents(readField(raw, 'extraCents'), true);
+  if (extraCents === null || extraCents <= 0) return null;
   return { choice, extraCents };
 }
 
@@ -85,7 +114,7 @@ export function normalizeOverpaymentChoice(raw, duesCents, amountCents) {
   if (dues !== null) {
     const extraCents = overpaymentExtraCents(dues, amountCents);
     if (extraCents <= 0) return null;
-    const choice = foldOverpaymentChoice(raw && typeof raw === 'object' ? raw.choice : raw);
+    const choice = foldOverpaymentChoice(raw && typeof raw === 'object' ? readField(raw, 'choice') : raw);
     if (!OVERPAYMENT_CHOICES.includes(choice)) return null;
     return { choice, extraCents };
   }
@@ -98,11 +127,11 @@ const OVERPAYMENT_CHOICE_LABELS_DEFAULT = {
   credit: 'held as credit',
 };
 
-function overpaymentChoiceLabels(labels = {}) {
+function overpaymentChoiceLabels(labels) {
   return {
-    extra: String(labels.extra ?? OVERPAYMENT_CHOICE_LABELS_DEFAULT.extra),
-    advance: String(labels.advance ?? OVERPAYMENT_CHOICE_LABELS_DEFAULT.advance),
-    credit: String(labels.credit ?? OVERPAYMENT_CHOICE_LABELS_DEFAULT.credit),
+    extra: cleanText(readField(labels, 'extra'), OVERPAYMENT_CHOICE_LABELS_DEFAULT.extra),
+    advance: cleanText(readField(labels, 'advance'), OVERPAYMENT_CHOICE_LABELS_DEFAULT.advance),
+    credit: cleanText(readField(labels, 'credit'), OVERPAYMENT_CHOICE_LABELS_DEFAULT.credit),
   };
 }
 
@@ -122,7 +151,7 @@ export function overpaymentChoiceLineText(choice, labels = {}, formatAmount = fo
   if (!normalized) return '';
   const merged = overpaymentChoiceLabels(labels);
   const how = normalized.choice === 'advance' ? merged.advance : merged.credit;
-  return `${merged.extra} ${formatAmount(normalized.extraCents)} ${how}`;
+  return `${merged.extra} ${safeFormat(formatAmount, formatOverpaymentAmountDefault, normalized.extraCents)} ${how}`;
 }
 
 function escapeOverpaymentChoiceHtml(value) {
@@ -137,6 +166,6 @@ function escapeOverpaymentChoiceHtml(value) {
  * the caller-supplied labels are always escaped.
  */
 export function overpaymentChoiceMarkup(payment, labels = {}, formatAmount = formatOverpaymentAmountDefault) {
-  const text = overpaymentChoiceLineText(payment?.overpaymentChoice, labels, formatAmount);
+  const text = overpaymentChoiceLineText(readField(payment, 'overpaymentChoice'), labels, formatAmount);
   return text ? ` · ${escapeOverpaymentChoiceHtml(text)}` : '';
 }

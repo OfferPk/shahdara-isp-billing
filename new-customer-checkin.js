@@ -29,7 +29,30 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? value
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function foldDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function keyOf(value) { return text(value).toLowerCase(); }
+
+function isGone(record) {
+  if (!record || typeof record !== 'object') return false;
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+  if (flag(record.deleted) || flag(record.archived) || flag(record.cancelled)
+    || flag(record.canceled) || flag(record.void) || flag(record.optOut)
+    || flag(record.optedOut) || flag(record.opt_out)) return true;
+  const status = keyOf(record.status ?? record.state).replace(/[\s-]+/g, '_');
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'opt_out', 'opted_out'].includes(status);
 }
 
 function isLeapYear(year) {
@@ -43,7 +66,7 @@ function daysInMonth(year, month) {
 
 function parseStrictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -87,15 +110,16 @@ export function windowEndDate(connectionDate) {
 }
 
 export function normalizeNewCustomerCheckin(record) {
-  if (!record || typeof record !== 'object') return null;
+  if (!record || typeof record !== 'object' || isGone(record)) return null;
   const id = text(record.id);
   const customerId = text(record.customerId);
-  const connectionDate = text(record.connectionDate);
+  const connectionDate = foldDigits(text(record.connectionDate));
   const mohalla = text(record.mohalla);
   if (!id || !customerId || !mohalla) return null;
   if (!isStrictDate(connectionDate)) return null;
-  const lastContactDate = text(record.lastContactDate);
+  const lastContactDate = foldDigits(text(record.lastContactDate));
   if (lastContactDate && !isStrictDate(lastContactDate)) return null;
+  if (lastContactDate && compareDates(lastContactDate, connectionDate) < 0) return null;
   return {
     id,
     customerId,
@@ -108,17 +132,26 @@ export function normalizeNewCustomerCheckin(record) {
 export function normalizeNewCustomerCheckinList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenCustomers = new Set();
   for (const record of list) {
     const item = normalizeNewCustomerCheckin(record);
-    if (item) out.push(item);
+    if (!item) continue;
+    const idKey = keyOf(item.id);
+    const customerKey = keyOf(item.customerId);
+    if (seenIds.has(idKey) || seenCustomers.has(customerKey)) continue;
+    seenIds.add(idKey);
+    seenCustomers.add(customerKey);
+    out.push(item);
   }
   return out;
 }
 
 export function findNewCustomerCheckin(list, id) {
   const items = normalizeNewCustomerCheckinList(list);
-  const wanted = text(id);
-  return items.find((item) => item.id === wanted) || null;
+  const wanted = keyOf(id);
+  if (!wanted) return null;
+  return items.find((item) => keyOf(item.id) === wanted) || null;
 }
 
 // A duplicate id is never rewritten: an identical re-save leaves the
@@ -129,25 +162,30 @@ export function upsertNewCustomerCheckin(list, record) {
   const items = normalizeNewCustomerCheckinList(list);
   const item = normalizeNewCustomerCheckin(record);
   if (!item) return items;
-  if (items.some((entry) => entry.id === item.id)) return items;
-  if (items.some((entry) => entry.customerId.toLowerCase() === item.customerId.toLowerCase())) return items;
+  if (items.some((entry) => keyOf(entry.id) === keyOf(item.id))) return items;
+  if (items.some((entry) => keyOf(entry.customerId) === keyOf(item.customerId))) return items;
   return [...items, item];
 }
 
 export function removeNewCustomerCheckin(list, id) {
   const items = normalizeNewCustomerCheckinList(list);
-  const wanted = text(id);
-  return items.filter((item) => item.id !== wanted);
+  const wanted = keyOf(id);
+  return wanted ? items.filter((item) => keyOf(item.id) !== wanted) : items;
 }
 
 // Checking in updates ONLY the last-contact date. A bad date leaves
 // the record unchanged; nothing else on the record ever moves.
 export function markNewCustomerCheckedIn(list, id, contactDate) {
   const items = normalizeNewCustomerCheckinList(list);
-  const wanted = text(id);
-  const date = text(contactDate);
-  if (!isStrictDate(date)) return items;
-  return items.map((item) => (item.id === wanted ? { ...item, lastContactDate: date } : item));
+  const wanted = keyOf(id);
+  const date = foldDigits(text(contactDate));
+  if (!wanted || !isStrictDate(date)) return items;
+  return items.map((item) => {
+    if (keyOf(item.id) !== wanted) return item;
+    if (compareDates(date, item.connectionDate) < 0) return item;
+    if (item.lastContactDate && compareDates(date, item.lastContactDate) < 0) return item;
+    return { ...item, lastContactDate: date };
+  });
 }
 
 // Inside the first-month window: connection date <= today < the date
@@ -178,16 +216,16 @@ export function newCustomerCheckinList(list, today) {
 
 export function checkinsForCustomer(list, customerId) {
   const items = normalizeNewCustomerCheckinList(list);
-  const wanted = text(customerId).toLowerCase();
+  const wanted = keyOf(customerId);
   if (!wanted) return [];
-  return items.filter((item) => item.customerId.toLowerCase() === wanted);
+  return items.filter((item) => keyOf(item.customerId) === wanted);
 }
 
 export function newCustomerCheckinCustomers(list) {
   const items = normalizeNewCustomerCheckinList(list);
   const seen = new Map();
   for (const item of items) {
-    const key = item.customerId.toLowerCase();
+    const key = keyOf(item.customerId);
     if (!seen.has(key)) seen.set(key, item.customerId);
   }
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
@@ -206,7 +244,7 @@ export function newCustomerCheckinSummaryText(list, today) {
   const items = normalizeNewCustomerCheckinList(list);
   const inWindow = newCustomerCheckinList(items, today);
   const checkedIn = inWindow.filter((item) => item.lastContactDate !== '').length;
-  return `${inWindow.length} new customer(s) in their first month${isStrictDate(today) ? ` (as of ${text(today)})` : ''}, ${checkedIn} already checked in.`;
+  return `${inWindow.length} new customer(s) in their first month${isStrictDate(today) ? ` (as of ${foldDigits(text(today))})` : ''}, ${checkedIn} already checked in.`;
 }
 
 function escapeHtml(value) {
@@ -214,7 +252,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function newCustomerCheckinHtml(record) {
@@ -232,7 +271,11 @@ export function newCustomerCheckinAllHtml(list) {
 
 export function newCustomerCheckinCsv(list) {
   const items = normalizeNewCustomerCheckinList(list);
-  const cell = (value) => `"${String(value).replace(/"/g, '""')}"`;
+  const cell = (value) => {
+    const raw = String(value);
+    const safe = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const rows = ['id,customerId,connectionDate,mohalla,lastContactDate'];
   for (const item of items) {
     rows.push([item.id, item.customerId, item.connectionDate, item.mohalla, item.lastContactDate].map(cell).join(','));

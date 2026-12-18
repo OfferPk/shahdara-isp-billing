@@ -34,7 +34,7 @@ test('G13i7: half-step tokens carry the converted values', () => {
 
 test('G13i7: ui-feedback uses the half-step tokens', () => {
   const ui = strip(read('ui-feedback.css'));
-  assert.equal(ui.split('var(--space-0-5)').length - 1, 7); // customers chip/pill padding + summary focus offset
+  assert.equal(ui.split('var(--space-0-5)').length - 1, 6); // customers chip/pill padding
   assert.equal(ui.split('var(--space-1-5)').length - 1, 14); // customers compact select + chip/pill padding
 });
 

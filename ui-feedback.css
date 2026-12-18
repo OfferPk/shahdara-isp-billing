@@ -298,9 +298,9 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-stack-disclosure > :is(.new-customers-panel, .customer-filter-panel) { margin: 0; }
 .cust-bulk-tools-summary.cust-stack-summary { padding: 0 var(--space-3); background: var(--surface-muted); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); }
 .cust-stack-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cust-stack-summary:focus-visible { outline: 3px solid var(--color-focus-outline); outline-offset: var(--space-0-5); }
+/* Summary keyboard focus uses the global focus-visible baseline ring. */
 .cust-stack-disclosure[open] .new-customers-head :is(.eyebrow, h3) { display: none; }
-@media (max-width: 800px) {
+@media (max-width: 900px) {
   #customerPane .pane-heading { padding: var(--space-3) var(--space-2-5) var(--space-2); }
   #customerPane .pane-heading .eyebrow { display: none; }
 }

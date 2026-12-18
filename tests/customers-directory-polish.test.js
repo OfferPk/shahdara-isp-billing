@@ -141,13 +141,17 @@ test('filters: Service label sits above the chips (wrap, no scroller)', () => {
 });
 
 test('filters: the (i) lives in the FILTERS & SORT header row', () => {
+  // Customers stack batch: the panel sits behind a closed disclosure
+  // and the summary carries the FILTERS & SORT title once; the (i)
+  // stays in the panel header row when the disclosure is open.
+  const summaryAt = html.indexOf('data-i18n="cust_filters_sort_heading"');
+  assert.ok(summaryAt >= 0, 'title must be on the disclosure summary');
+  assert.equal(html.split('data-i18n="cust_filters_sort_heading"').length - 1, 1, 'title appears once');
   const headAt = html.indexOf('<div class="customer-filter-head">');
-  assert.ok(headAt >= 0, 'filter header row must exist');
+  assert.ok(headAt > summaryAt, 'filter header row must exist inside the panel');
   const headEnd = html.indexOf('</div>', headAt);
   const head = html.slice(headAt, headEnd);
-  assert.ok(head.includes('data-i18n="cust_filters_sort_heading"'), 'title must be in the header row');
   assert.ok(head.includes('class="help-tip filter-help"'), 'the (i) details must be in the header row');
-  assert.ok(head.indexOf('cust_filters_sort_heading') < head.indexOf('filter-help'), 'title left, (i) right');
   const help = ruleBlock(css, '.customer-filter-head .filter-help {');
   // Sharafat 95: the (i) spacer is a logical margin now (margin-inline-start:
   // auto) so it still sits at the row's end in Urdu mode.

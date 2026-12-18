@@ -30,7 +30,7 @@ test('G14c7: fences hold — no hex, one rgba, flagged thirty-five', () => {
   // G14e8 re-pin: customer-import mono ride adds one var read.
   // G14f2 re-pin: payments-inbox mono rides add two.
   // QC dark/date-chip overrides in bulk-collect add eight var reads.
-  assert.equal(count(css, /var\(--/g), 1864); // QC contrast nine + customers compact rows and stack disclosures twenty-three
+  assert.equal(count(css, /var\(--/g), 1862); // QC contrast nine + customers compact rows and stack disclosures twenty-one
   // The single rgba is the bulk-collect focus-ring fallback,
   // exact-value, disclosed in that sheet; no other sheet has one.
   assert.ok(perSheet['bulk-collect.css']
@@ -87,8 +87,8 @@ test('G14c7: shadow and outline literals are the named exceptions', () => {
   // Five colour-mix elevation shadows plus the one rgba ring.
   assert.equal(shadow.filter((v) => !v.includes('var(') && v.includes('color-mix(')).length, 5);
   const outline = values('outline');
-  assert.equal(outline.length, 25); // customers stack summary focus
-  assert.equal(outline.filter((v) => v.includes('var(')).length, 18);
+  assert.equal(outline.length, 24);
+  assert.equal(outline.filter((v) => v.includes('var(')).length, 17);
   assert.deepEqual([...new Set(outline.filter((v) => !v.includes('var(')))].sort(),
     ['2px solid Highlight', 'none', 'none !important']);
 });

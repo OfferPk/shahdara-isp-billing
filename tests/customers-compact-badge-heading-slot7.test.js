@@ -104,7 +104,8 @@ test('customers batch: disclosure summary tap, focus, ellipsis and heading fit',
   assert.ok(css.includes('.cust-bulk-tools.cust-stack-disclosure { flex: none; margin: 0 var(--space-2-5) var(--space-2); min-width: 0; }'));
   assert.ok(css.includes('.cust-stack-disclosure > :is(.new-customers-panel, .customer-filter-panel) { margin: 0; }'));
   assert.ok(css.includes('.cust-stack-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }'));
-  assert.ok(css.includes('.cust-stack-summary:focus-visible { outline: 3px solid var(--color-focus-outline); outline-offset: var(--space-0-5); }'));
+  // Keyboard focus ring comes from the global focus-visible baseline.
+  assert.ok(!css.includes('.cust-stack-summary:focus-visible'));
   // Open panel does not repeat its own title under the summary.
   assert.ok(css.includes('.cust-stack-disclosure[open] .new-customers-head :is(.eyebrow, h3) { display: none; }'));
   // Pane heading tightens on phone and narrow-pane widths.

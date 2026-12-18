@@ -35,6 +35,24 @@ import { canonicalMohalla } from './phase3.js';
 import { validateCustomerName, validatePakistanPhone } from './form-validation.js';
 
 const QUICK_ADD_PHONE_CAP = 40;
+// QC quick-add batch: Urdu/Arabic/fullwidth digits fold to Latin so the
+// stored phone is the same number however it was typed; control and
+// invisible characters never reach a stored name/mohalla or a summary.
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function cleanLineText(value) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const QUICK_ADD_MOHALLA_CAP = 100;
 
 /** The quick-add form's element ids, in one place so the wiring and the tests agree. */
@@ -53,7 +71,8 @@ export const QUICK_ADD_FIELD_IDS = Object.freeze({
 /** Format an amount the way the app shows money (min-0 decimals). */
 export function formatQuickAddAmount(amount) {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return 'Not set';
-  return `PKR ${Number(amount).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  const shown = amount === 0 ? 0 : amount;
+  return `PKR ${shown.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
 function cleanQuickAddText(value) {
@@ -95,7 +114,7 @@ export function validateQuickAddCustomer(input = {}) {
     values.name = nameCheck.cleanName;
   }
 
-  const phone = cleanQuickAddText(input?.phone);
+  const phone = foldDigits(cleanQuickAddText(input?.phone));
   if (!phone) {
     errors.phone = 'Phone number is required.';
   } else if (phone.length > QUICK_ADD_PHONE_CAP) {
@@ -105,22 +124,25 @@ export function validateQuickAddCustomer(input = {}) {
     if (!phoneCheck.valid) {
       errors.phone = phoneCheck.message || 'Please enter a valid phone number.';
     } else {
-      values.phone = phone;
+      values.phone = phone.replace(/[\s\-()]/g, '');
     }
   }
 
-  const mohallaRaw = cleanQuickAddText(input?.mohalla);
-  if (!mohallaRaw) {
+  const mohallaRaw = cleanLineText(input?.mohalla);
+  if (!mohallaRaw || /^[\-\u2013\u2014_./\\|]+$/.test(mohallaRaw)) {
     errors.mohalla = 'Mohalla is required.';
   } else if (mohallaRaw.length > QUICK_ADD_MOHALLA_CAP) {
     errors.mohalla = 'Mohalla must be 100 characters or fewer.';
   } else {
-    values.mohalla = canonicalMohalla(mohallaRaw)?.stored ?? mohallaRaw;
+    values.mohalla = cleanLineText(canonicalMohalla(mohallaRaw)?.stored ?? mohallaRaw) || mohallaRaw;
   }
 
-  const packageId = cleanQuickAddText(input?.packageId);
-  if (packageId !== '') {
-    const plan = BILL_PACKAGES.find((p) => p.id === packageId) ?? null;
+  const packageRaw = input?.packageId;
+  const packageId = cleanQuickAddText(packageRaw);
+  if (packageRaw !== undefined && packageRaw !== null && typeof packageRaw !== 'string') {
+    errors.package = 'Choose one of the available packages.';
+  } else if (packageId !== '') {
+    const plan = BILL_PACKAGES.find((p) => p.id.toLowerCase() === packageId.toLowerCase()) ?? null;
     if (!plan) {
       errors.package = 'Choose one of the available packages.';
     } else {
@@ -202,12 +224,16 @@ export function quickAddCustomer(state, input, referenceDate) {
 export function quickAddCustomerSummaryText(result) {
   if (!result || result.ok !== true || !result.customer) return '';
   const customer = result.customer;
-  const base = `New customer #${customer.customerNumber} ${customer.name} (${customer.mohalla || 'Mohalla not recorded'}) added`;
+  const number = customer.customerNumber === undefined || customer.customerNumber === null || customer.customerNumber === ''
+    ? '' : `#${cleanLineText(customer.customerNumber)} `;
+  const name = cleanLineText(customer.name) || 'Customer';
+  const mohalla = cleanLineText(customer.mohalla) || 'Mohalla not recorded';
+  const base = `New customer ${number}${name} (${mohalla}) added`;
   if (result.package && result.billed) {
-    return `${base} · ${result.package.label} — ${formatQuickAddAmount(result.package.price)}/month · This month's bill ${formatQuickAddAmount(result.billed.dueAmount)}`;
+    return `${base} · ${cleanLineText(result.package.label)} — ${formatQuickAddAmount(result.package.price)}/month · This month's bill ${formatQuickAddAmount(result.billed.dueAmount)}`;
   }
   if (result.package) {
-    return `${base} · ${result.package.label} — ${formatQuickAddAmount(result.package.price)}/month · No bill yet`;
+    return `${base} · ${cleanLineText(result.package.label)} — ${formatQuickAddAmount(result.package.price)}/month · No bill yet`;
   }
   return `${base} · No package yet — type the amount`;
 }

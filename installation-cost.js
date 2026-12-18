@@ -33,43 +33,63 @@
 
 const roundMoney = value => Math.round(value * 100) / 100;
 
+// Only a real number or a plain decimal string is money. Number()
+// alone would invent figures from other shapes: true -> 1 (a recorded
+// 1-rupee fee), ' ' -> 0 (a recorded free connection), [500] -> 500,
+// '0x10' -> 16. None of those was ever entered as an amount.
+function decimalOrNull(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
+  const number = Number(trimmed);
+  return Number.isFinite(number) ? number : null;
+}
+
 function moneyOrNull(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
-  if (!Number.isFinite(number) || number < 0) return null;
-  return roundMoney(number);
+  const number = decimalOrNull(value);
+  if (number === null || number < 0) return null;
+  const rounded = roundMoney(number);
+  return Number.isFinite(rounded) ? rounded : number;
 }
 
 function metersOrNull(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
-  if (!Number.isFinite(number) || number < 0) return null;
-  return Math.round(number * 10) / 10;
+  const number = decimalOrNull(value);
+  if (number === null || number < 0) return null;
+  const rounded = Math.round(number * 10) / 10;
+  return Number.isFinite(rounded) ? rounded : number;
 }
 
 export function calculateInstallationCost(customer = {}, options = {}) {
-  const source = customer ?? {};
+  const source = customer && typeof customer === 'object' ? customer : {};
+  const opts = options && typeof options === 'object' ? options : {};
   const connectionFee = moneyOrNull(source.connectionFee);
   const routerPrice = moneyOrNull(source.routerPrice);
   const mediaConverterCost = moneyOrNull(source.mediaConverterCost);
   const linemanInstallFee = moneyOrNull(source.linemanInstallFee);
   const otherInstallCost = moneyOrNull(source.otherInstallCost);
   const fiberMeters = metersOrNull(source.fiberMeters);
-  const fiberPerMeterRate = moneyOrNull(options.perMeterRate ?? source.fiberPerMeterRate);
+  const fiberPerMeterRate = moneyOrNull(opts.perMeterRate ?? source.fiberPerMeterRate);
   // Fiber cost is known only when both the length and the rate are known.
   // Zero meters cost nothing whatever the rate, so they never flag unknown.
-  const fiberCost = fiberMeters !== null && fiberPerMeterRate !== null
-    ? roundMoney(fiberMeters * fiberPerMeterRate)
+  const fiberProduct = fiberMeters !== null && fiberPerMeterRate !== null
+    ? fiberMeters * fiberPerMeterRate : null;
+  const fiberCost = fiberProduct !== null && Number.isFinite(fiberProduct)
+    ? roundMoney(fiberProduct)
     : null;
-  const fiberCostUnknown = fiberMeters !== null && fiberMeters > 0 && fiberPerMeterRate === null;
+  const fiberCostUnknown = fiberMeters !== null && fiberMeters > 0
+    && (fiberPerMeterRate === null || fiberCost === null);
   const knownParts = [routerPrice, mediaConverterCost, linemanInstallFee, fiberCost, otherInstallCost]
     .filter(part => part !== null);
   const hasAnyCost = knownParts.length > 0;
-  const totalCost = roundMoney(knownParts.reduce((sum, part) => sum + part, 0));
-  const net = connectionFee !== null ? roundMoney(connectionFee - totalCost) : null;
+  const totalRaw = knownParts.reduce((sum, part) => sum + part, 0);
+  const totalCost = Number.isFinite(totalRaw) ? roundMoney(totalRaw) : null;
+  const netRaw = connectionFee !== null && totalCost !== null
+    ? connectionFee - totalCost : null;
+  const net = netRaw !== null && Number.isFinite(netRaw) ? roundMoney(netRaw) : null;
   const status = connectionFee === null && !hasAnyCost
     ? 'not-recorded'
-    : connectionFee === null
+    : connectionFee === null || net === null
       ? 'unknown'
       : net > 0
         ? 'surplus'
@@ -77,7 +97,7 @@ export function calculateInstallationCost(customer = {}, options = {}) {
           ? 'subsidy'
           : 'break-even';
   const subsidy = net !== null && net < 0 ? -net : 0;
-  const monthlyAmount = moneyOrNull(options.monthlyAmount ?? source.monthlySellingAmount);
+  const monthlyAmount = moneyOrNull(opts.monthlyAmount ?? source.monthlySellingAmount);
   const breakEvenMonths = subsidy > 0 && monthlyAmount !== null && monthlyAmount > 0
     ? Math.ceil(subsidy / monthlyAmount)
     : null;
@@ -118,10 +138,13 @@ const SUMMARY_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function summaryMonthOfDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!match) return null;
-  const month = Number(match[2]);
-  if (month < 1 || month > 12) return null;
+  // A real calendar date only: 2026-02-99 is not a join date, so it
+  // must not claim February — the next fallback source gets its turn.
+  const parsed = new Date(`${match[0]}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())
+    || parsed.toISOString().slice(0, 10) !== match[0]) return null;
   return `${match[1]}-${match[2]}`;
 }
 
@@ -149,6 +172,28 @@ export function installationJoinMonth(customer) {
  * that at least one counted net is a lower bound (fiber used with no
  * recorded per-meter rate, per calculateInstallationCost).
  */
+// One row per customer in the money sums: the same id twice (a roster
+// merged twice, a double submit) is one installation, last row wins.
+// Rows without an id cannot be matched, so each counts as itself.
+function dedupeCustomers(customers) {
+  const byId = new Map();
+  const anonymous = [];
+  for (const customer of Array.isArray(customers) ? customers : []) {
+    const id = customer && (typeof customer.id === 'string'
+      || typeof customer.id === 'number') ? String(customer.id).trim() : '';
+    if (id) byId.set(id, customer);
+    else anonymous.push(customer);
+  }
+  return [...anonymous, ...byId.values()];
+}
+
+// Only a stored boolean true is archived. A stray string 'false'
+// (an import that wrote words instead of booleans) must not make a
+// paying customer vanish from the installation totals.
+function isArchived(customer) {
+  return customer?.archived === true;
+}
+
 export function buildMonthlyInstallationSummary(customers, month) {
   const validMonth = typeof month === 'string' && SUMMARY_MONTH_RE.test(month) ? month : '';
   const result = {
@@ -166,15 +211,15 @@ export function buildMonthlyInstallationSummary(customers, month) {
   let fees = 0;
   let costs = 0;
   let net = 0;
-  for (const customer of customers) {
+  for (const customer of dedupeCustomers(customers)) {
     if (installationJoinMonth(customer) !== validMonth) continue;
     result.installCount += 1;
     const cost = calculateInstallationCost(customer);
     if (cost.net === null) continue;
     result.recordedCount += 1;
     fees += cost.connectionFee ?? 0;
-    costs += cost.totalCost;
-    net += cost.net;
+    costs += cost.totalCost ?? 0;
+    net += cost.net ?? 0;
     if (cost.netIsPartial) result.hasPartial = true;
   }
   result.connectionFees = roundMoney(fees);
@@ -200,8 +245,8 @@ export function buildTotalInstallationSummary(customers) {
   const result = { totalCustomers: 0, recordedCount: 0, notRecordedCount: 0, connectionFees: 0 };
   if (!Array.isArray(customers)) return result;
   let fees = 0;
-  for (const customer of customers) {
-    if (!customer || customer.archived) continue;
+  for (const customer of dedupeCustomers(customers)) {
+    if (!customer || isArchived(customer)) continue;
     result.totalCustomers += 1;
     const cost = calculateInstallationCost(customer);
     if (cost.connectionFee === null) { result.notRecordedCount += 1; continue; }
@@ -241,15 +286,15 @@ export function buildLifetimeInstallationSummary(customers) {
   let fees = 0;
   let costs = 0;
   let net = 0;
-  for (const customer of customers) {
-    if (!customer || customer.archived) continue;
+  for (const customer of dedupeCustomers(customers)) {
+    if (!customer || isArchived(customer)) continue;
     result.totalCustomers += 1;
     const cost = calculateInstallationCost(customer);
     if (cost.connectionFee === null) { result.notRecordedCount += 1; continue; }
     result.recordedCount += 1;
     if (cost.connectionFee > 0) fees += cost.connectionFee;
-    costs += cost.totalCost;
-    net += cost.net;
+    costs += cost.totalCost ?? 0;
+    net += cost.net ?? 0;
     if (cost.netIsPartial) result.hasPartial = true;
   }
   result.connectionFees = roundMoney(fees);

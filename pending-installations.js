@@ -64,6 +64,20 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Ids and labels that arrived as numbers (an imported roster, a form
+// that stored 123 instead of '123') are still ids: keep them as their
+// string form instead of silently dropping the customer from the queue.
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
+function countOrNull(value) {
+  const n = typeof value === 'number' || typeof value === 'string'
+    ? Number(value) : NaN;
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
+
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function validPendingDate(value) {
@@ -81,8 +95,12 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  // A name or id starting with = + - @ (or a tab/CR before one) is a
+  // spreadsheet formula when the CSV is opened: neutralise it with a
+  // leading apostrophe so the export can never execute as a formula.
+  if (/^[\t\r ]*[=+\-@]/.test(str)) str = `'${str}`;
+  return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // Whole days from dateA to dateB (UTC calendar days), or null when
@@ -111,7 +129,7 @@ export function daysWaiting(enquiryDate, today) {
 export function isActivationCompleted(entry) {
   const steps = entry?.checklist?.steps;
   if (!Array.isArray(steps)) return false;
-  const activation = steps.find((step) => step.stepId === 'activation');
+  const activation = steps.find((step) => step?.stepId === 'activation');
   return activation?.completed === true;
 }
 
@@ -120,7 +138,7 @@ export function isActivationCompleted(entry) {
 export function enquiryStepDate(entry) {
   const steps = entry?.checklist?.steps;
   if (!Array.isArray(steps)) return null;
-  const enquiry = steps.find((step) => step.stepId === 'enquiry');
+  const enquiry = steps.find((step) => step?.stepId === 'enquiry');
   return validPendingDate(enquiry?.date);
 }
 
@@ -135,17 +153,22 @@ export function buildPendingInstallationRow(entry, today) {
     ?? enquiryStepDate(entry);
   const promisedInstallDate = validPendingDate(entry?.promisedInstallDate);
   const todayValid = validPendingDate(today);
+  const stepsTotal = countOrNull(checklist?.total);
+  const stepsDoneRaw = countOrNull(checklist?.done);
+  const stepsDone = stepsDoneRaw === null ? null
+    : stepsTotal === null ? stepsDoneRaw : Math.min(stepsDoneRaw, stepsTotal);
+  const progressRaw = countOrNull(checklist?.progressPercent);
   return {
-    customerId: text(entry?.customerId ?? entry?.id),
-    customerName: text(entry?.customerName ?? entry?.name) || text(entry?.customerId ?? entry?.id),
-    mohalla: text(entry?.mohalla ?? entry?.area),
+    customerId: idText(entry?.customerId ?? entry?.id),
+    customerName: idText(entry?.customerName ?? entry?.name) || idText(entry?.customerId ?? entry?.id),
+    mohalla: idText(entry?.mohalla ?? entry?.area),
     enquiryDate,
     daysWaiting: daysWaiting(enquiryDate, today),
-    currentStepId: checklist?.nextStepId ?? null,
-    currentStepLabel: checklist?.nextStepLabel ?? null,
-    stepsDone: checklist?.done ?? null,
-    stepsTotal: checklist?.total ?? null,
-    progressPercent: checklist?.progressPercent ?? null,
+    currentStepId: text(checklist?.nextStepId) || null,
+    currentStepLabel: text(checklist?.nextStepLabel) || null,
+    stepsDone,
+    stepsTotal,
+    progressPercent: progressRaw === null ? null : Math.min(progressRaw, 100),
     promisedInstallDate,
     promisedOverdue: Boolean(
       promisedInstallDate && todayValid && promisedInstallDate < todayValid,
@@ -162,10 +185,28 @@ export function buildPendingInstallationRow(entry, today) {
 export function buildPendingInstallationQueue(entries, options = {}) {
   const today = options?.today ?? null;
   const rows = [];
+  // One row per customer: a duplicated entry (double submit, a roster
+  // merged twice) must not queue the same installation twice. When any
+  // copy shows the activation ticked the customer is out entirely;
+  // otherwise the copy with the earliest enquiry date wins.
+  const byCustomer = new Map();
+  const activated = new Set();
   for (const entry of Array.isArray(entries) ? entries : []) {
     if (!entry?.checklist) continue;
-    if (isActivationCompleted(entry)) continue;
-    rows.push(buildPendingInstallationRow(entry, today));
+    const row = buildPendingInstallationRow(entry, today);
+    if (isActivationCompleted(entry)) {
+      if (row.customerId) activated.add(row.customerId);
+      continue;
+    }
+    if (!row.customerId) { rows.push(row); continue; }
+    const prior = byCustomer.get(row.customerId);
+    if (!prior
+      || (row.enquiryDate && (!prior.enquiryDate || row.enquiryDate < prior.enquiryDate))) {
+      byCustomer.set(row.customerId, row);
+    }
+  }
+  for (const row of byCustomer.values()) {
+    if (!activated.has(row.customerId)) rows.push(row);
   }
   rows.sort((a, b) => {
     if (a.enquiryDate && b.enquiryDate && a.enquiryDate !== b.enquiryDate) {
@@ -184,31 +225,54 @@ export function buildPendingInstallationQueue(entries, options = {}) {
 // clears the row (the promise is unrecorded, not stored as a bad
 // date). Returns a NEW list; the input is never mutated.
 export function findPromisedInstallDate(list, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id) return null;
   const row = (Array.isArray(list) ? list : [])
-    .find((entry) => text(entry?.customerId ?? entry?.id) === id);
+    .find((entry) => idText(entry?.customerId ?? entry?.id) === id);
   return validPendingDate(row?.promisedInstallDate);
 }
 
 export function upsertPromisedInstallDate(list, customerId, promisedInstallDate) {
-  const id = text(customerId);
+  const id = idText(customerId);
   const date = validPendingDate(promisedInstallDate);
-  const rest = (Array.isArray(list) ? list : [])
-    .filter((entry) => text(entry?.customerId ?? entry?.id) !== id);
-  if (!id || !date) return rest;
+  const base = Array.isArray(list) ? list : [];
+  // No customer named: change nothing. (Filtering on a blank id used
+  // to silently delete every blank-id row in the stored list.)
+  if (!id) return [...base];
+  // De-duplicate while we are here: one row per customer, last wins,
+  // so a list that already picked up duplicates heals on the next save.
+  const byCustomer = new Map();
+  const anonymous = [];
+  for (const entry of base) {
+    const entryId = idText(entry?.customerId ?? entry?.id);
+    if (!entryId) anonymous.push(entry);
+    else if (entryId !== id) byCustomer.set(entryId, entry);
+  }
+  const rest = [...anonymous, ...byCustomer.values()];
+  if (!date) return rest;
   rest.push({ customerId: id, promisedInstallDate: date });
   return rest;
 }
 
 export function removePromisedInstallDate(list, customerId) {
-  const id = text(customerId);
-  return (Array.isArray(list) ? list : [])
-    .filter((entry) => text(entry?.customerId ?? entry?.id) !== id);
+  const id = idText(customerId);
+  const base = Array.isArray(list) ? list : [];
+  if (!id) return [...base];
+  return base.filter((entry) => idText(entry?.customerId ?? entry?.id) !== id);
+}
+
+function cleanQueue(queue) {
+  return (Array.isArray(queue) ? queue : [])
+    .filter((row) => row && typeof row === 'object')
+    .map((row) => ({
+      ...row,
+      daysWaiting: Number.isFinite(row.daysWaiting) && row.daysWaiting >= 0
+        ? Math.floor(row.daysWaiting) : null,
+    }));
 }
 
 export function pendingInstallationSummaryText(queue) {
-  const rows = Array.isArray(queue) ? queue : [];
+  const rows = cleanQueue(queue);
   if (rows.length === 0) return 'No pending installations';
   const overdue = rows.filter((row) => row.promisedOverdue).length;
   const waiting = rows.filter((row) => row.daysWaiting !== null);
@@ -222,7 +286,7 @@ export function pendingInstallationSummaryText(queue) {
 }
 
 export function pendingInstallationHtml(queue) {
-  const rows = Array.isArray(queue) ? queue : [];
+  const rows = cleanQueue(queue);
   if (rows.length === 0) return '<p class="empty-state">No pending installations</p>';
   const items = rows.map((row) => {
     const mohalla = row.mohalla ? ` (${escapeHtml(row.mohalla)})` : '';
@@ -250,7 +314,7 @@ export function pendingInstallationHtml(queue) {
 
 export function pendingInstallationCsv(queue) {
   const header = 'customerId,customerName,mohalla,enquiryDate,daysWaiting,currentStep,promisedInstallDate,promisedOverdue';
-  const rows = (Array.isArray(queue) ? queue : []).map((row) => [
+  const rows = cleanQueue(queue).map((row) => [
     csvCell(row.customerId),
     csvCell(row.customerName),
     csvCell(row.mohalla),

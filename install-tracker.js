@@ -68,7 +68,7 @@
  * and surfaced as a visible warning, mirroring the SISP-42 bridge,
  * where a refused deduction never undoes the underlying work.
  */
-import { t } from './nav-language.js';
+import { t, getAppLanguage, translateVisibleText } from './nav-language.js';
 
 export const INSTALL_REQUESTS_KEY = 'sisp_install_requests_v1';
 
@@ -112,6 +112,18 @@ const REQUEST_ID_RE = /^IR-(\d+)$/;
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
+
+// Card labels that live in plain spans never reach the visible-text
+// translation pass (it scans buttons/headings/labels only), so a label
+// with no dictionary key is translated here through the same phrase
+// map the pass uses. English stays byte-identical.
+function phraseLabel(english) {
+  return getAppLanguage() === 'ur' ? (translateVisibleText(english) || english) : english;
+}
+// Dates, phone numbers, amounts and references are LTR runs: isolate
+// them so Urdu RTL card text cannot flip their punctuation order.
+const bdi = (value) => `<bdi>${escapeHtml(value)}</bdi>`;
+const isolate = (value) => `\u2066${value}\u2069`;
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -852,16 +864,23 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
     return false;
   }
 
-  function customerOptions(customers, query) {
-    const q = (query || '').trim().toLowerCase();
+  function customerOptions(customers, query, keepId = '') {
+    // Search the way the operator types it: a leading # on the customer
+    // number, Urdu digits, phone digits, and several words at once
+    // (name + number) all match; every word must match somewhere.
+    const norm = (value) => String(value ?? '')
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .toLowerCase();
+    const words = norm(query).split(/\s+/).map((w) => w.replace(/^#/, '')).filter(Boolean);
     const rows = customers.filter((c) => {
-      if (!q) return true;
-      return String(c.name || '').toLowerCase().includes(q)
-        || String(c.customerNumber ?? '').includes(q)
-        || String(c.mohalla || '').toLowerCase().includes(q);
+      if (keepId && String(c.id) === String(keepId)) return true;
+      if (!words.length) return true;
+      const haystack = norm(`${c.name || ''} ${c.customerNumber ?? ''} #${c.customerNumber ?? ''} ${c.mohalla || ''} ${c.phone || ''}`);
+      return words.every((w) => haystack.includes(w));
     });
     return rows.map((c) => {
-      const label = `${c.name || t('dash_fallback_unnamed')} (#${c.customerNumber ?? '—'})${c.mohalla ? ` · ${c.mohalla}` : ''}`;
+      const label = `${c.name || t('dash_fallback_unnamed')} ${isolate(`(#${c.customerNumber ?? '—'})`)}${c.mohalla ? ` · ${c.mohalla}` : ''}`;
       return `<option value="${escapeHtml(String(c.id))}">${escapeHtml(label)}</option>`;
     }).join('');
   }
@@ -883,13 +902,13 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
     if (!select) return;
     const prev = select.value;
     const placeholder = `<option value="">${escapeHtml(t('insttrk_no_customer_yet'))}</option>`;
-    let options = customerOptions(getCustomers(), $('installRequestCustomerSearch')?.value);
+    let options = customerOptions(getCustomers(), $('installRequestCustomerSearch')?.value, prev);
     // While editing an entry whose customer left the list, keep its
     // stored customer selectable so the edit does not silently unlink it.
     if (editingRequestId) {
       const editing = loadInstallRequests().find((r) => String(r.id) === String(editingRequestId));
       if (editing && editing.customerId && !getCustomers().some((c) => String(c.id) === String(editing.customerId))) {
-        const label = `${editing.customerName || t('dash_fallback_unnamed')}${editing.customerNumber !== null && editing.customerNumber !== undefined ? ` (#${editing.customerNumber})` : ''} · ${t('insttrk_not_in_list')}`;
+        const label = `${editing.customerName || t('dash_fallback_unnamed')}${editing.customerNumber !== null && editing.customerNumber !== undefined ? ` ${isolate(`(#${editing.customerNumber})`)}` : ''} · ${t('insttrk_not_in_list')}`;
         options += `<option value="${escapeHtml(String(editing.customerId))}">${escapeHtml(label)}</option>`;
       }
     }
@@ -905,7 +924,7 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
     select.innerHTML = pending.length === 0
       ? `<option value="">${escapeHtml(t('insttrk_no_pending'))}</option>`
       : `<option value="">${escapeHtml(t('insttrk_pick_pending'))}</option>` + pending.map((r) =>
-        `<option value="${escapeHtml(String(r.id))}">${escapeHtml(requestNameLabel(r))} · ${escapeHtml(r.requestDate)}</option>`).join('');
+        `<option value="${escapeHtml(String(r.id))}">${escapeHtml(requestNameLabel(r))} · ${escapeHtml(isolate(r.requestDate))}</option>`).join('');
     if ([...select.options].some((o) => o.value === prev)) select.value = prev;
   }
 
@@ -921,29 +940,29 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
         : summary.installed.map((row) => `
           <article class="install-tracker-card">
             <p><span>${escapeHtml(row.name)}</span><strong>${escapeHtml(daysText(row.days))}</strong></p>
-            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${escapeHtml(row.requestDate)}</strong></p>
-            <p><span>${escapeHtml(t('insttrk_installed'))}</span><strong>${escapeHtml(row.installDate)}</strong></p>
-            ${row.delayed ? `<p><span>Delay reason</span><strong>${escapeHtml(row.reason)}</strong></p>` : `<p><span>Delay reason</span><strong>${escapeHtml(t('insttrk_same_day'))}</strong></p>`}
+            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${bdi(row.requestDate)}</strong></p>
+            <p><span>${escapeHtml(t('insttrk_installed'))}</span><strong>${bdi(row.installDate)}</strong></p>
+            ${row.delayed ? `<p><span>${escapeHtml(phraseLabel('Delay reason'))}</span><strong>${escapeHtml(row.reason)}</strong></p>` : `<p><span>${escapeHtml(phraseLabel('Delay reason'))}</span><strong>${escapeHtml(t('insttrk_same_day'))}</strong></p>`}
           </article>`).join('');
       const pendingLines = summary.pending.length === 0
         ? `<p class="install-tracker-empty">${escapeHtml(t('insttrk_empty_pending'))}</p>`
         : summary.pending.map((row) => `
           <article class="install-tracker-card install-tracker-pending">
             <p><span>${escapeHtml(row.name)}</span><strong>${escapeHtml(t('insttrk_still_pending'))} · ${escapeHtml(daysText(row.daysSoFar))} ${escapeHtml(t('insttrk_so_far'))}</strong></p>
-            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${escapeHtml(row.requestDate)}</strong></p>
+            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${bdi(row.requestDate)}</strong></p>
           </article>`).join('');
       summaryEl.innerHTML = `
         <div class="install-tracker-summary-cards">
-          <p><span>${escapeHtml(t('insttrk_requests'))}</span><strong>${summary.requestCount}</strong></p>
-          <p><span>${escapeHtml(t('insttrk_installed'))}</span><strong>${summary.installedCount}</strong></p>
-          <p><span>${escapeHtml(t('cust_bill_pending'))}</span><strong>${summary.pendingCount}</strong></p>
-          <p><span>${escapeHtml(t('insttrk_total_delay'))}</span><strong>${summary.totalDelayDays}</strong></p>
-          <p><span>${escapeHtml(t('insttrk_avg_delay'))}</span><strong>${summary.averageDays}</strong></p>
+          <p><span>${escapeHtml(t('insttrk_requests'))}</span><strong dir="ltr">${summary.requestCount}</strong></p>
+          <p><span>${escapeHtml(t('insttrk_installed'))}</span><strong dir="ltr">${summary.installedCount}</strong></p>
+          <p><span>${escapeHtml(t('cust_bill_pending'))}</span><strong dir="ltr">${summary.pendingCount}</strong></p>
+          <p><span>${escapeHtml(t('insttrk_total_delay'))}</span><strong dir="ltr">${summary.totalDelayDays}</strong></p>
+          <p><span>${escapeHtml(t('insttrk_avg_delay'))}</span><strong dir="ltr">${summary.averageDays}</strong></p>
         </div>
         <p class="install-tracker-note">${escapeHtml(t('insttrk_delay_note'))}</p>
-        <h3>${escapeHtml(t('insttrk_installed_month', null, { month }))}</h3>
+        <h3>${escapeHtml(t('insttrk_installed_month', null, { month: isolate(month) }))}</h3>
         <div class="install-tracker-list">${installedLines}</div>
-        <h3>${escapeHtml(t('insttrk_still_pending_month', null, { month }))}</h3>
+        <h3>${escapeHtml(t('insttrk_still_pending_month', null, { month: isolate(month) }))}</h3>
         <div class="install-tracker-list">${pendingLines}</div>`;
     }
     const listEl = $('installTrackerList');
@@ -957,16 +976,16 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
           return `
           <article class="install-tracker-card${installed ? '' : ' install-tracker-pending'}">
             <p><span>${escapeHtml(requestNameLabel(r))}</span><strong>${installed ? `${daysText(days)} · ${t('insttrk_installed')}` : `${t('insttrk_still_pending')} · ${daysText(days)} ${t('insttrk_so_far')}`}</strong></p>
-            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${escapeHtml(r.requestDate)}</strong></p>
-            ${installed ? `<p><span>${escapeHtml(t('insttrk_installed'))}</span><strong>${escapeHtml(r.installDate)}</strong></p>` : ''}
-            <p><span>Paid</span><strong>${escapeHtml(String(r.amountPaid))} PKR · ${escapeHtml(payMethodLabel(r.payMethod))}${r.payReference ? ` · ${escapeHtml(r.payReference)}` : ''}</strong></p>
-            ${r.phone ? `<p><span>Phone</span><strong>${escapeHtml(r.phone)}</strong></p>` : ''}
-            ${r.customerName ? `<p><span>${escapeHtml(t('insttrk_linked_customer'))}</span><strong>${escapeHtml(r.customerName)}${r.customerNumber !== null ? ` (#${r.customerNumber})` : ''}</strong></p>` : ''}
-            ${r.completion ? `<p><span>${escapeHtml(t('instpipe_card_stock'))}</span><strong>${r.completion.stockDeductions.length ? escapeHtml(stockSummaryText(r.completion.stockDeductions)) : escapeHtml(t('instpipe_card_stock_none'))}</strong></p>` : ''}
-            ${r.completion && r.completion.stockWarnings.length ? `<p><span>${escapeHtml(t('instpipe_card_warn'))}</span><strong>${escapeHtml(stockSummaryText(r.completion.stockWarnings))}</strong></p>` : ''}
-            ${r.completion && r.completion.gateReview ? `<p><span>${escapeHtml(t('instgate_card_override'))}</span><strong>${escapeHtml([...r.completion.gateReview.failedChecks, ...r.completion.gateReview.warnedChecks].map((key) => t(GATE_REVIEW_LABEL_KEYS[key] || '')).filter(Boolean).join(' · '))} · ${escapeHtml(String(r.completion.gateReview.at).slice(0, 10))}</strong></p>` : ''}
-            ${installed && (days || 0) > 0 ? `<p><span>Delay reason</span><strong>${escapeHtml(delayReasonLabel(r))}</strong></p>` : ''}
-            <div class="install-tracker-card-actions"><button type="button" class="secondary-button" data-edit-request="${escapeHtml(String(r.id))}">✏️ Edit</button><button type="button" class="secondary-button danger" data-delete-request="${escapeHtml(String(r.id))}"><span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button>${r.completion && r.completedCustomerId && typeof onShowInstallGate === 'function' ? `<button type="button" class="secondary-button" data-gate-request="${escapeHtml(String(r.id))}">${escapeHtml(t('instgate_card_btn'))}</button>` : ''}</div>
+            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${bdi(r.requestDate)}</strong></p>
+            ${installed ? `<p><span>${escapeHtml(t('insttrk_installed'))}</span><strong>${bdi(r.installDate)}</strong></p>` : ''}
+            <p><span>${escapeHtml(t('cust_bill_paid'))}</span><strong>${bdi(`${Number(r.amountPaid).toLocaleString('en-PK')} PKR`)} · ${escapeHtml(payMethodLabel(r.payMethod))}${r.payReference ? ` · ${bdi(r.payReference)}` : ''}</strong></p>
+            ${r.phone ? `<p><span>${escapeHtml(t('phone'))}</span><strong>${bdi(r.phone)}</strong></p>` : ''}
+            ${r.customerName ? `<p><span>${escapeHtml(t('insttrk_linked_customer'))}</span><strong>${escapeHtml(r.customerName)}${r.customerNumber !== null ? ` ${bdi(`(#${r.customerNumber})`)}` : ''}</strong></p>` : ''}
+            ${r.completion ? `<p><span>${escapeHtml(t('instpipe_card_stock'))}</span><strong>${r.completion.stockDeductions.length ? bdi(stockSummaryText(r.completion.stockDeductions)) : escapeHtml(t('instpipe_card_stock_none'))}</strong></p>` : ''}
+            ${r.completion && r.completion.stockWarnings.length ? `<p><span>${escapeHtml(t('instpipe_card_warn'))}</span><strong>${bdi(stockSummaryText(r.completion.stockWarnings))}</strong></p>` : ''}
+            ${r.completion && r.completion.gateReview ? `<p><span>${escapeHtml(t('instgate_card_override'))}</span><strong>${escapeHtml([...r.completion.gateReview.failedChecks, ...r.completion.gateReview.warnedChecks].map((key) => t(GATE_REVIEW_LABEL_KEYS[key] || '')).filter(Boolean).join(' · '))} · ${bdi(String(r.completion.gateReview.at).slice(0, 10))}</strong></p>` : ''}
+            ${installed && (days || 0) > 0 ? `<p><span>${escapeHtml(phraseLabel('Delay reason'))}</span><strong>${escapeHtml(delayReasonLabel(r))}</strong></p>` : ''}
+            <div class="install-tracker-card-actions"><button type="button" class="secondary-button" data-edit-request="${escapeHtml(String(r.id))}">${escapeHtml(t('pwr_btn_edit'))}</button><button type="button" class="secondary-button danger" data-delete-request="${escapeHtml(String(r.id))}"><span class="del-emoji" aria-hidden="true">🗑️</span>${escapeHtml(t('pwr_btn_delete'))}</button>${r.completion && r.completedCustomerId && typeof onShowInstallGate === 'function' ? `<button type="button" class="secondary-button" data-gate-request="${escapeHtml(String(r.id))}">${escapeHtml(t('instgate_card_btn'))}</button>` : ''}</div>
           </article>`;
         }).join('');
       listEl.querySelectorAll('[data-edit-request]').forEach((btn) => btn.addEventListener('click', () => {

@@ -90,7 +90,62 @@ import {
 import { formatDateYmd, escapeHtml } from './dashboard-top-defaulters.js';
 import { t } from './nav-language.js';
 
+
 const MONTH_RE = /^\d{4}-\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// Urdu/Arabic-Indic digits typed on a phone keypad read as the figure
+// the operator typed, everywhere a month/date/number is parsed.
+function normalizeDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+/** A real YYYY-MM (month 01-12, year not 0000) or null. */
+function validMonth(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = normalizeDigits(value).trim();
+  if (!MONTH_RE.test(text)) return null;
+  const year = Number(text.slice(0, 4));
+  const month = Number(text.slice(5, 7));
+  return year >= 1 && month >= 1 && month <= 12 ? text : null;
+}
+/** A real calendar YYYY-MM-DD or null (2026-02-30 is not a date). */
+function validYmd(value) {
+  if (typeof value !== 'string') return null;
+  const text = normalizeDigits(value).trim();
+  if (!DATE_RE.test(text)) return null;
+  const [year, month, day] = text.split('-').map(Number);
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1
+    && probe.getUTCDate() === day ? text : null;
+}
+/** Stored flag: only true / 'true' / 1 count — 'false' never excludes. */
+function flagOn(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+/** Connection number as a safe integer (Urdu digits ok) or null. */
+function safeCustomerNumber(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = normalizeDigits(value).trim();
+  if (!/^\d+$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+/** Print-safe amount: a finite number / plain decimal string, else 0. */
+function safePrintAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'string') {
+    const text = normalizeDigits(value).trim();
+    if (/^-?\d+(\.\d+)?$/.test(text)) {
+      const parsed = Number(text);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+  }
+  return 0;
+}
+const formatPrintAmount = (value) => safePrintAmount(value).toLocaleString('en-PK');
 export const VOUCHERS_PER_PAGE = 4;
 export const VOUCHER_UNASSIGNED_KEY = 'unassigned';
 export const VOUCHER_UNASSIGNED_LABEL = 'Unassigned';
@@ -99,14 +154,15 @@ const centsToAmount = (cents) => Number((cents / 100).toFixed(2));
 
 /** Canonical zone identity for a raw mohalla/area value (Zone Sheet rule). */
 function zoneIdentity(rawValue) {
-  const canon = canonicalMohalla(rawValue || '');
+  const canon = canonicalMohalla(typeof rawValue === 'string' ? rawValue : '');
   if (canon) return { key: canon.key, label: canon.label };
   return { key: VOUCHER_UNASSIGNED_KEY, label: VOUCHER_UNASSIGNED_LABEL };
 }
 
 /** Normalizes the caller's zone argument ('all', a label, or a key). */
 function normalizeZoneFilter(zone) {
-  const raw = String(zone ?? 'all').trim();
+  if (typeof zone !== 'string' && typeof zone !== 'number') return 'all';
+  const raw = normalizeDigits(zone).trim();
   if (!raw || raw.toLowerCase() === 'all') return 'all';
   const canon = canonicalMohalla(raw);
   return canon ? canon.key : raw;
@@ -144,7 +200,7 @@ export function buildBillVouchers(state, {
   const ref = referenceDate instanceof Date && !isNaN(referenceDate.getTime())
     ? referenceDate
     : new Date();
-  const billMonth = MONTH_RE.test(String(month || '')) ? String(month) : pktMonth(ref);
+  const billMonth = validMonth(month) ?? pktMonth(ref);
   const refYmd = formatDateYmd(ref);
   const zoneFilter = normalizeZoneFilter(zone);
 
@@ -152,7 +208,11 @@ export function buildBillVouchers(state, {
   // customers field is normalized before the engine sees the state.
   const safeState = {
     ...(state && typeof state === 'object' ? state : {}),
-    customers: Array.isArray(state?.customers) ? state.customers : []
+    // The engine iterates bills directly, so a damaged non-array bills
+    // field is normalized BEFORE the allocation run, not after it.
+    customers: (Array.isArray(state?.customers) ? state.customers : [])
+      .filter((c) => c && typeof c === 'object')
+      .map((c) => (Array.isArray(c.bills) ? c : { ...c, bills: [] }))
   };
 
   // ONE engine run for the whole build (the Billing Register pattern):
@@ -161,28 +221,49 @@ export function buildBillVouchers(state, {
 
   const customers = [...safeState.customers]
     .filter((c) => c && typeof c === 'object')
-    .sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
+    .sort((a, b) => (safeCustomerNumber(a.customerNumber) ?? Number.MAX_SAFE_INTEGER)
+      - (safeCustomerNumber(b.customerNumber) ?? Number.MAX_SAFE_INTEGER));
 
   const vouchers = [];
+  const seenCustomerIds = new Set();
   for (const customer of customers) {
-    if (customer.archived) continue;
-    if (customer.isFreeConnection) continue;
-    if (customer.cancellationDate && String(customer.cancellationDate) <= refYmd) continue;
+    // The same customer record supplied twice prints ONE voucher.
+    const idKey = (typeof customer.id === 'string' || typeof customer.id === 'number')
+      ? String(customer.id).trim().toLowerCase() : '';
+    if (idKey) {
+      if (seenCustomerIds.has(idKey)) continue;
+      seenCustomerIds.add(idKey);
+    }
+    if (flagOn(customer.archived)) continue;
+    if (flagOn(customer.isFreeConnection)) continue;
+    const cancelledOn = validYmd(customer.cancellationDate);
+    if (cancelledOn && cancelledOn <= refYmd) continue;
 
-    const bill = (customer.bills ?? []).find((b) => b && b.month === billMonth);
-    if (!bill) continue;
-    const breakdown = buildArrearsBreakdown(customer, bill);
+    const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    // A priced bill wins over an unpriced duplicate for the month.
+    let breakdown = null;
+    for (const candidate of bills) {
+      if (!candidate || typeof candidate !== 'object') continue;
+      if (validMonth(candidate.month) !== billMonth) continue;
+      breakdown = buildArrearsBreakdown(customer, candidate);
+      if (breakdown) break;
+    }
     if (!breakdown) continue; // unpriced / not-set bill — not an invoice
 
     const monthSummary = allocations.forMonth(customer.id, billMonth);
-    if (!monthSummary || monthSummary.balanceDueCents === null || monthSummary.balanceDueCents === undefined) continue;
+    if (!monthSummary || !Number.isSafeInteger(monthSummary.balanceDueCents)) continue;
 
     let arrearsCents = 0;
-    for (const earlier of customer.bills ?? []) {
-      if (!earlier || typeof earlier.month !== 'string' || earlier.month >= billMonth) continue;
-      const summary = allocations.forMonth(customer.id, earlier.month);
-      if (summary && summary.balanceDueCents) arrearsCents += summary.balanceDueCents;
+    const seenEarlierMonths = new Set();
+    for (const earlier of bills) {
+      const earlierMonth = earlier && typeof earlier === 'object' ? validMonth(earlier.month) : null;
+      // A duplicated earlier bill month is ONE month of arrears.
+      if (!earlierMonth || earlierMonth >= billMonth || seenEarlierMonths.has(earlierMonth)) continue;
+      seenEarlierMonths.add(earlierMonth);
+      const summary = allocations.forMonth(customer.id, earlierMonth);
+      if (summary && Number.isSafeInteger(summary.balanceDueCents)) arrearsCents += summary.balanceDueCents;
     }
+    if (!Number.isSafeInteger(arrearsCents)) continue;
     const totalDueCents = arrearsCents + monthSummary.balanceDueCents;
     if (!(totalDueCents > 0)) continue;
 
@@ -192,7 +273,7 @@ export function buildBillVouchers(state, {
     const khata = buildKhataCardModel(customer, baseUrl ? { baseUrl } : {});
     vouchers.push({
       customerId: customer.id,
-      customerNumber: customer.customerNumber,
+      customerNumber: safeCustomerNumber(customer.customerNumber),
       name: String(customer.name ?? ''),
       bilingualName: bilingualCustomerName(customer),
       zoneKey: identity.key,
@@ -221,7 +302,8 @@ export function buildBillVouchers(state, {
     zoneFilter,
     zoneLabel: zoneFilter === 'all'
       ? null
-      : (vouchers[0]?.zoneLabel ?? (canonicalMohalla(zone)?.label ?? String(zone))),
+      : (vouchers[0]?.zoneLabel ?? (canonicalMohalla(typeof zone === 'string' ? zone : '')?.label
+        ?? (typeof zone === 'string' ? zone : ''))),
     vouchers,
     pages: paginateVouchers(vouchers),
     totals,
@@ -259,7 +341,9 @@ export function listBillVoucherZones(state, { month = null, referenceDate = new 
  * exactly like the Khata card's no-QR fallback.
  */
 export function qrSvgForDeepLink(deepLink, { modulePx = 3, margin = 4 } = {}) {
-  if (!deepLink) return '';
+  if (typeof deepLink !== 'string' || !deepLink) return '';
+  modulePx = Number.isSafeInteger(modulePx) ? Math.min(10, Math.max(1, modulePx)) : 3;
+  margin = Number.isSafeInteger(margin) ? Math.min(16, Math.max(0, margin)) : 4;
   let matrix;
   try {
     matrix = encodeQrMatrix(deepLink);
@@ -280,19 +364,21 @@ export function qrSvgForDeepLink(deepLink, { modulePx = 3, margin = 4 } = {}) {
 }
 
 function voucherHtml(voucher, lang) {
-  const shopsLine = (voucher.shops || []).map(escapeHtml).join(' • ');
+  const shops = Array.isArray(voucher.shops) ? voucher.shops
+    : (typeof voucher.shops === 'string' && voucher.shops ? [voucher.shops] : []);
+  const shopsLine = shops.map((shop) => escapeHtml(String(shop ?? ''))).join(' • ');
   const qrSvg = qrSvgForDeepLink(voucher.deepLink);
-  const kistRow = voucher.kistAmount > 0 ? `
-        <div class="bv-row"><span>${t('bvouch_col_kist', lang)}</span><span>${voucher.kistAmount.toLocaleString('en-PK')}</span></div>` : '';
+  const kistRow = safePrintAmount(voucher.kistAmount) > 0 ? `
+        <div class="bv-row"><span>${t('bvouch_col_kist', lang)}</span><span>${formatPrintAmount(voucher.kistAmount)}</span></div>` : '';
   return `
     <div class="bv-voucher">
       <div class="bv-main">
-        <div class="bv-brand">${escapeHtml(KHATA_ISP_NAME)} · ${escapeHtml(voucher.zoneLabel)}</div>
-        <div class="bv-name">${escapeHtml(voucher.bilingualName)}</div>
-        <div class="bv-conn">${t('bvouch_connection', lang)}: <strong>#${voucher.customerNumber}</strong> · ${escapeHtml(voucher.month)}</div>
-        <div class="bv-row"><span>${t('bvouch_col_package', lang)}</span><span>${voucher.packageAmount.toLocaleString('en-PK')}</span></div>${kistRow}
-        <div class="bv-row"><span>${t('bvouch_col_arrears', lang)}</span><span>${voucher.arrears.toLocaleString('en-PK')}</span></div>
-        <div class="bv-row bv-total"><span>${t('bvouch_col_total', lang)}</span><span>PKR ${voucher.totalDue.toLocaleString('en-PK')}</span></div>
+        <div class="bv-brand">${escapeHtml(KHATA_ISP_NAME)} · ${escapeHtml(String(voucher.zoneLabel ?? ''))}</div>
+        <div class="bv-name">${escapeHtml(String(voucher.bilingualName ?? ''))}</div>
+        <div class="bv-conn">${t('bvouch_connection', lang)}: <strong>#${escapeHtml(String(safeCustomerNumber(voucher.customerNumber) ?? '—'))}</strong> · ${escapeHtml(String(voucher.month ?? ''))}</div>
+        <div class="bv-row"><span>${t('bvouch_col_package', lang)}</span><span>${formatPrintAmount(voucher.packageAmount)}</span></div>${kistRow}
+        <div class="bv-row"><span>${t('bvouch_col_arrears', lang)}</span><span>${formatPrintAmount(voucher.arrears)}</span></div>
+        <div class="bv-row bv-total"><span>${t('bvouch_col_total', lang)}</span><span>PKR ${formatPrintAmount(voucher.totalDue)}</span></div>
         <div class="bv-shops">${t('bvouch_pay_at', lang)}: ${shopsLine}</div>
       </div>
       <div class="bv-side">
@@ -314,12 +400,16 @@ function voucherHtml(voucher, lang) {
  * @returns {string} HTML document string
  */
 export function generateVoucherGridPrintHtml({ model, lang = null } = {}) {
-  const pages = Array.isArray(model?.pages) ? model.pages : [];
-  const totals = model?.totals || { count: 0, arrears: 0, totalDue: 0 };
-  const month = model?.month || '';
-  const dateStr = model?.referenceDateYmd || '';
+  const pages = (Array.isArray(model?.pages) ? model.pages : [])
+    .filter((page) => Array.isArray(page))
+    .map((page) => page.filter((voucher) => voucher && typeof voucher === 'object'))
+    .filter((page) => page.length);
+  const totals = model?.totals && typeof model.totals === 'object' ? model.totals : {};
+  const totalCount = Number.isSafeInteger(totals.count) && totals.count >= 0 ? totals.count : 0;
+  const month = typeof model?.month === 'string' ? model.month : '';
+  const dateStr = typeof model?.referenceDateYmd === 'string' ? model.referenceDateYmd : '';
   const zoneScope = model?.zoneFilter && model.zoneFilter !== 'all'
-    ? (model.zoneLabel || '')
+    ? (typeof model.zoneLabel === 'string' ? model.zoneLabel : '')
     : t('bvouch_all_zones', lang);
 
   const pageBlocks = pages.map((pageVouchers, index) => `
@@ -372,13 +462,13 @@ export function generateVoucherGridPrintHtml({ model, lang = null } = {}) {
         </div>
         <div class="bv-meta">
           <div>${t('bvouch_generated_on', lang, { date: dateStr })}</div>
-          <div>${totals.count} ${t('bvouch_col_vouchers', lang)}</div>
+          <div>${totalCount} ${t('bvouch_col_vouchers', lang)}</div>
         </div>
       </div>
       ${pageBlocks || `<div class="bv-empty">${t('bvouch_empty', lang)}</div>`}
       <div class="bv-grand">
         <span>${t('bvouch_grand_total', lang)}</span>
-        <span>${t('bvouch_col_arrears', lang)} PKR ${totals.arrears.toLocaleString('en-PK')} · ${t('bvouch_col_total', lang)} PKR ${totals.totalDue.toLocaleString('en-PK')}</span>
+        <span>${t('bvouch_col_arrears', lang)} PKR ${formatPrintAmount(totals.arrears)} · ${t('bvouch_col_total', lang)} PKR ${formatPrintAmount(totals.totalDue)}</span>
       </div>
     </body>
     </html>
@@ -400,6 +490,9 @@ export function setupBillVoucherDialog(getState, { onToast = null } = {}) {
   if (typeof document === 'undefined') return null;
   const dialog = document.getElementById('billVoucherDialog');
   if (!dialog) return null;
+  // Wiring twice would print twice on one tap.
+  if (dialog.dataset?.billVoucherWired) return null;
+  if (dialog.dataset) dialog.dataset.billVoucherWired = '1';
 
   const readState = () => (typeof getState === 'function' ? getState() : getState);
   const openBtn = document.getElementById('billVouchersBtn');
@@ -413,7 +506,7 @@ export function setupBillVoucherDialog(getState, { onToast = null } = {}) {
   let currentModel = null;
 
   const render = () => {
-    const month = monthInput && MONTH_RE.test(monthInput.value || '') ? monthInput.value : undefined;
+    const month = monthInput ? (validMonth(monthInput.value) ?? undefined) : undefined;
     // Repopulate the picker from the zones that currently have
     // vouchers for the month so it can never offer an empty zone;
     // keep the operator's selection.
@@ -472,8 +565,8 @@ export function setupBillVoucherDialog(getState, { onToast = null } = {}) {
   if (openBtn) {
     openBtn.addEventListener('click', () => {
       if (monthInput && !monthInput.value) monthInput.value = currentModel?.month || pktMonth(new Date());
-      if (dialog.showModal) dialog.showModal();
-      else dialog.hidden = false;
+      if (dialog.showModal && !dialog.open) dialog.showModal();
+      else if (!dialog.showModal) dialog.hidden = false;
       render();
     });
   }
@@ -485,8 +578,8 @@ export function setupBillVoucherDialog(getState, { onToast = null } = {}) {
 
   return {
     open: () => {
-      if (dialog.showModal) dialog.showModal();
-      else dialog.hidden = false;
+      if (dialog.showModal && !dialog.open) dialog.showModal();
+      else if (!dialog.showModal) dialog.hidden = false;
       render();
     },
     close: () => { dialog.close?.() || (dialog.hidden = true); },

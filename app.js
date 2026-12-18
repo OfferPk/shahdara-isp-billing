@@ -4275,11 +4275,11 @@ function renderDashboard() {
       }
     },
     onAddCustomer: () => {
-      $('#addCustomerForm').reset();
-      $('#addCustomerError').hidden = true;
-      resetDuplicateReview();
-      $('#addCustomerDialog').showModal();
-      $('#newCustomerName').focus();
+      // Priority Add Customer F1: one shared opener for every entry
+      // (home tile, speed-dial, action sheet, list "+") so the
+      // Referred-by list, saved draft and package date/hint are
+      // refreshed on every path, not only from the customers list.
+      openAddCustomerDialog();
     },
     onDuesList: () => {
       // LIVE FIX 4: the Dues list tile opens the customer dues list —
@@ -16615,6 +16615,49 @@ function renderDuplicateReview(matches) {
 // SISP-40: fill the "Referred by" select with the existing customers
 // (the referrer must already be on the list — core addCustomer validates
 // the id again at save time). Keeps the current selection when possible.
+// Priority Add Customer F5: one error path — message at the top of the
+// form (moved in index.html), field marked aria-invalid and described
+// by the error box, focus on the field so the owner can fix it at once.
+function showAddCustomerError(message, fieldSelector) {
+  const errorBox = $('#addCustomerError');
+  errorBox.textContent = message;
+  errorBox.hidden = false;
+  document.querySelectorAll('#addCustomerForm [aria-invalid="true"]').forEach(el => {
+    el.removeAttribute('aria-invalid');
+    el.removeAttribute('aria-describedby');
+  });
+  const field = fieldSelector ? $(fieldSelector) : null;
+  if (field) {
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'addCustomerError');
+    field.focus();
+  } else {
+    errorBox.scrollIntoView({ block: 'center' });
+  }
+}
+function clearAddCustomerError() {
+  const errorBox = $('#addCustomerError');
+  if (errorBox) errorBox.hidden = true;
+  document.querySelectorAll('#addCustomerForm [aria-invalid="true"]').forEach(el => {
+    el.removeAttribute('aria-invalid');
+    el.removeAttribute('aria-describedby');
+  });
+}
+// Priority Add Customer F6: saved mohalla names join the static list so
+// a new area typed once is offered next time (spelling stays one way).
+function refreshMohallaOptions() {
+  const list = $('#mohallaOptions');
+  if (!list) return;
+  const seen = new Set([...list.options].map(option => option.value.trim().toLowerCase()));
+  for (const row of state.customers ?? []) {
+    const name = String(row?.mohalla ?? '').trim();
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    const option = document.createElement('option');
+    option.value = name;
+    list.appendChild(option);
+  }
+}
 function populateReferrerOptions() {
   const select = $('#newCustomerReferredBy');
   if (!select) return;
@@ -16657,43 +16700,48 @@ function saveNewCustomer(allowDuplicateName = false) {
   };
   const nameValidation = validateCustomerName(details.name);
   if (!nameValidation.valid) {
-    const errorBox = $('#addCustomerError');
-    errorBox.textContent = nameValidation.message;
-    errorBox.hidden = false;
-    $('#newCustomerName').focus();
+    showAddCustomerError(nameValidation.message, '#newCustomerName');
     return;
   }
   details.name = nameValidation.cleanName;
   if (details.phone) {
     const phoneVal = validatePakistanPhone(details.phone);
     if (!phoneVal.valid && !phoneVal.tip) {
-      const errorBox = $('#addCustomerError');
-      errorBox.textContent = phoneVal.message || 'Please enter a valid Pakistani phone number (e.g. 03001234567 or +923001234567).';
-      errorBox.hidden = false;
-      $('#newCustomerPhone').focus();
+      showAddCustomerError(phoneVal.message || 'Please enter a valid Pakistani phone number (e.g. 03001234567 or +923001234567).', '#newCustomerPhone');
       return;
     }
   }
   if (details.cnic) {
     const cnicVal = validateCustomerCnic(details.cnic);
     if (!cnicVal.valid) {
-      const errorBox = $('#addCustomerError');
-      errorBox.textContent = cnicVal.message || 'Please enter a valid 13-digit Pakistani CNIC (e.g. 35201-1234567-1).';
-      errorBox.hidden = false;
-      $('#newCustomerCnic').focus();
+      showAddCustomerError(cnicVal.message || 'Please enter a valid 13-digit Pakistani CNIC (e.g. 35201-1234567-1).', '#newCustomerCnic');
       return;
     }
     details.cnic = cnicVal.formatted;
+  }
+  // Priority Add Customer F5: the form is novalidate (no browser bubble
+  // in the browser's language), so the range checks the bubble used to
+  // make live here with the app's own message instead.
+  if (String(details.splitterPort ?? '').trim() !== '') {
+    const portNumber = Number(details.splitterPort);
+    if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 16) {
+      showAddCustomerError('Splitter port must be a whole number from 1 to 16, or leave it empty.', '#newCustomerSplitterPort');
+      return;
+    }
+  }
+  for (const [field, label] of [['connectionFee', 'Connection fee'], ['routerPrice', 'Router price'], ['fiberMeters', 'Fiber wire used'], ['mediaConverterCost', 'Media converter cost'], ['linemanInstallFee', 'Lineman install fee'], ['fiberPerMeterRate', 'Fiber rate per meter']]) {
+    const raw = String(details[field] ?? '').trim();
+    if (raw !== '' && (!Number.isFinite(Number(raw)) || Number(raw) < 0)) {
+      showAddCustomerError(`${label} cannot be negative. Enter 0 or more, or leave it empty.`, `#newCustomer${field[0].toUpperCase()}${field.slice(1)}`);
+      return;
+    }
   }
   // SISP-152: a dead-locked splitter port refuses assignment for a new
   // customer too (shared isPortDead check, same as the profile form).
   if (details.splitterBoxId && String(details.splitterPort ?? '').trim() !== '') {
     const newCustomerPort = Number(details.splitterPort);
     if (Number.isInteger(newCustomerPort) && isPortDead(details.splitterBoxId, newCustomerPort, loadDeadPorts())) {
-      const errorBox = $('#addCustomerError');
-      errorBox.textContent = t('pswap_err_dead', null, { box: details.splitterBoxId.trim(), port: newCustomerPort });
-      errorBox.hidden = false;
-      $('#newCustomerSplitterPort').focus();
+      showAddCustomerError(t('pswap_err_dead', null, { box: details.splitterBoxId.trim(), port: newCustomerPort }), '#newCustomerSplitterPort');
       return;
     }
   }
@@ -16747,7 +16795,7 @@ function saveNewCustomer(allowDuplicateName = false) {
     toast(`Customer #${addedCustomer.customerNumber} added as a separate record.`);
   } catch (error) {
     resetDuplicateReview();
-    const errorBox = $('#addCustomerError'); errorBox.textContent = error.message; errorBox.hidden = false;
+    showAddCustomerError(error.message);
   }
 }
 // Polish #24 — one draft-aware opener for the add-customer dialog, shared
@@ -16763,14 +16811,23 @@ function openAddCustomerDialog() {
     const customerNotice = $('#newCustomerDraftNotice');
     if (customerNotice) customerNotice.hidden = true;
   }
-  $('#addCustomerError').hidden = true;
+  clearAddCustomerError();
   resetDuplicateReview();
   populateReferrerOptions();
+  refreshMohallaOptions();
   $('#addCustomerDialog').showModal();
+  // Package date/hint refresh on every entry path (customer-plan.js).
+  document.dispatchEvent(new CustomEvent('add-customer:opened'));
   $('#newCustomerName').focus();
 }
 $('#addCustomerButton').addEventListener('click', openAddCustomerDialog);
 $('#addCustomerForm').addEventListener('submit', event => { event.preventDefault(); saveNewCustomer(false); });
+$('#addCustomerForm').addEventListener('input', event => {
+  if (event.target.getAttribute?.('aria-invalid') === 'true') {
+    event.target.removeAttribute('aria-invalid');
+    event.target.removeAttribute('aria-describedby');
+  }
+});
 $('#continueNewCustomerAnyway').addEventListener('click', () => saveNewCustomer(true));
 $('#editNewCustomerDetails').addEventListener('click', () => {
   resetDuplicateReview();

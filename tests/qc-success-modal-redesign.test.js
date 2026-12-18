@@ -288,7 +288,7 @@ test('redesign: Area gap — 12px label-to-select gap, select radius 8px, paddin
   // The compact padding/radius live in the LATER rule for the same
   // selector (the redesign block overrides the 999px pill) — assert
   // the full rule text, since ruleBlock returns the first occurrence.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px; height: 30px; padding: 6px var(--space-7) 6px var(--space-2-5); border-radius: var(--radius-xs); }'), 'Area select must be 30px, radius 8px, padding 6px 28px 6px 10px (G42c4 demoted the flag; ID selector still wins)');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px; height: 30px; padding-block: 6px; padding-inline: var(--space-2-5) var(--space-7); border-radius: var(--radius-xs); }'), 'Area select must be 30px, radius 8px, logical padding 6px block / 10px-28px inline (RTL chevron clearance, same sizes)');
   const html = cardHtml();
   const areaRow = rowOf(html, 'Area / Location');
   assert.ok(areaRow.includes('<select id="quickCollectAreaSelect"'), 'Area row must keep the select');
@@ -618,7 +618,7 @@ test('redesign: select chevron — appearance none, custom ChevronDown SVG, padd
   assert.ok(select.includes('appearance: none'), 'Area select must hide the native arrow');
   assert.ok(select.includes('-webkit-appearance: none'), 'Area select must hide the native arrow on WebKit too');
   assert.ok(select.includes('padding-inline-end: 26px'), 'Area select must clear the chevron (26px inline-end in the base rule)');
-  assert.ok(stylesSrc.includes('padding: 6px var(--space-7) 6px var(--space-2-5)'), 'Area select padding must keep 28px on the inline-end (D-24)');
+  assert.ok(stylesSrc.includes('padding-inline: var(--space-2-5) var(--space-7)'), 'Area select padding must keep 28px on the inline-end (D-24, logical so RTL mirrors)');
   const html = cardHtml();
   assert.ok(html.includes('<span class="qc-area-chevron" aria-hidden="true">'), 'Area row must carry the chevron span');
   // dsIcon renders an inline SVG (not the string "ChevronDown").

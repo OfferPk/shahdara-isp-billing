@@ -502,6 +502,21 @@
   --color-dim-ink: #657970;
   --color-mist-line: #edf2ef;
 
+  /* G14k11: Naming-B three-site hues, the next
+     most frequent styles.css hues with no exact
+     token (pine ink, rose mist, mint line, cream
+     mist and archive ink, three sites each, file
+     order), named at their exact rendered values
+     and ridden by styles.css in this same slice;
+     defined once, never redefined for dark or
+     print, so no rendered colour changes in
+     either theme. No near token is aliased. */
+  --color-pine-ink: #365c4e;
+  --color-rose-mist: #fff2f0;
+  --color-mint-line: #e7efeb;
+  --color-cream-mist: #fffaf0;
+  --color-archive-ink: #536a61;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

@@ -65,16 +65,28 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function asciiDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function idText(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 export function validJobChecklistDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? asciiDigits(value.trim()) : null;
 }
 
 function cleanText(value) {
@@ -132,8 +144,8 @@ export function normalizeJobChecklistTemplate(raw) {
     if (!item || typeof item !== 'object') return null;
     const id = cleanText(item.id);
     const label = cleanText(item.label);
-    if (!id || !label || seen.has(id)) return null;
-    seen.add(id);
+    if (!id || !label || seen.has(id.toLowerCase())) return null;
+    seen.add(id.toLowerCase());
     items.push({ id, label });
   }
   return { jobType, items };
@@ -146,8 +158,8 @@ export function normalizeJobChecklistTemplateList(list) {
   const out = [];
   for (const raw of list) {
     const template = normalizeJobChecklistTemplate(raw);
-    if (!template || seen.has(template.jobType)) continue;
-    seen.add(template.jobType);
+    if (!template || seen.has(template.jobType.toLowerCase())) continue;
+    seen.add(template.jobType.toLowerCase());
     out.push(template);
   }
   return out;
@@ -159,8 +171,8 @@ export function jobChecklistTemplatesWithDefaults(stored) {
   const seen = new Set();
   const out = [];
   for (const template of [...JOB_CHECKLIST_DEFAULTS, ...customs]) {
-    if (seen.has(template.jobType)) continue;
-    seen.add(template.jobType);
+    if (seen.has(template.jobType.toLowerCase())) continue;
+    seen.add(template.jobType.toLowerCase());
     out.push({ jobType: template.jobType, items: template.items.map((item) => ({ ...item })) });
   }
   return out;
@@ -170,7 +182,7 @@ export function findJobChecklistTemplate(templates, jobType) {
   const clean = cleanText(jobType);
   if (!clean) return null;
   return jobChecklistTemplatesWithDefaults(templates)
-    .find((template) => template.jobType === clean) || null;
+    .find((template) => template.jobType.toLowerCase() === clean.toLowerCase()) || null;
 }
 
 /**
@@ -182,7 +194,7 @@ export function upsertJobChecklistTemplate(stored, raw) {
   const clean = normalizeJobChecklistTemplateList(stored);
   const template = normalizeJobChecklistTemplate(raw);
   if (!template) return clean;
-  if (jobChecklistTemplatesWithDefaults(clean).some((item) => item.jobType === template.jobType)) return clean;
+  if (jobChecklistTemplatesWithDefaults(clean).some((item) => item.jobType.toLowerCase() === template.jobType.toLowerCase())) return clean;
   return [...clean, template];
 }
 
@@ -191,24 +203,24 @@ export function removeJobChecklistTemplate(stored, jobType) {
   const clean = cleanText(jobType);
   if (!clean) return normalizeJobChecklistTemplateList(stored);
   return normalizeJobChecklistTemplateList(stored)
-    .filter((template) => template.jobType !== clean);
+    .filter((template) => template.jobType.toLowerCase() !== clean.toLowerCase());
 }
 
-function normalizeTick(tick, template) {
-  if (!tick || typeof tick !== 'object') return null;
-  const item = cleanText(tick.item);
-  if (!template.items.some((entry) => entry.id === item)) return null;
-  return {
-    item,
-    by: cleanText(tick.by),
-    date: tick.date === undefined || tick.date === '' ? null : validJobChecklistDate(tick.date),
-  };
+function normalizeTick(tick, template, visitDate) {
+  if (!tick || typeof tick !== 'object' || !template) return null;
+  const wanted = cleanText(tick.item).toLowerCase();
+  const entry = template.items.find((e) => e.id.toLowerCase() === wanted);
+  if (!entry) return null;
+  let date = tick.date === undefined || tick.date === '' ? null : validJobChecklistDate(tick.date);
+  // A tick dated before the visit itself is not a real tick date.
+  if (date && visitDate && date < visitDate) date = null;
+  return { item: entry.id, by: cleanText(tick.by), date };
 }
 
 /** Normalize one visit record, or null when half-formed. */
 export function normalizeJobChecklistVisit(raw, templates) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
+  const id = idText(raw.id);
   const jobType = cleanText(raw.jobType);
   const visit = cleanText(raw.visit);
   const date = validJobChecklistDate(raw.date);
@@ -219,13 +231,13 @@ export function normalizeJobChecklistVisit(raw, templates) {
   const ticks = [];
   if (Array.isArray(raw.ticks)) {
     for (const tick of raw.ticks) {
-      const clean = normalizeTick(tick, template);
+      const clean = normalizeTick(tick, template, date);
       if (!clean || seen.has(clean.item)) continue;
       seen.add(clean.item);
       ticks.push(clean);
     }
   }
-  return { id, jobType, visit, date, ticks };
+  return { id, jobType: template.jobType, visit, date, ticks };
 }
 
 /** Normalize visits: drop half-formed rows and duplicate ids (first wins). */
@@ -243,7 +255,7 @@ export function normalizeJobChecklistVisitList(list, templates) {
 }
 
 export function findJobChecklistVisit(list, id, templates) {
-  const clean = cleanText(id);
+  const clean = idText(id);
   if (!clean) return null;
   return normalizeJobChecklistVisitList(list, templates)
     .find((item) => item.id === clean) || null;
@@ -259,11 +271,16 @@ export function upsertJobChecklistVisit(list, raw, templates) {
   const record = normalizeJobChecklistVisit(raw, templates);
   if (!record) return clean;
   if (clean.some((item) => item.id === record.id)) return clean;
+  // Double-submit of the same visit (new id, same job/label/date)
+  // is one checklist, not two.
+  const labelKey = record.visit.replace(/\s+/g, ' ').toLowerCase();
+  if (clean.some((item) => item.jobType === record.jobType && item.date === record.date
+    && item.visit.replace(/\s+/g, ' ').toLowerCase() === labelKey)) return clean;
   return [...clean, record];
 }
 
 export function removeJobChecklistVisit(list, id, templates) {
-  const clean = cleanText(id);
+  const clean = idText(id);
   if (!clean) return normalizeJobChecklistVisitList(list, templates);
   return normalizeJobChecklistVisitList(list, templates)
     .filter((item) => item.id !== clean);
@@ -276,14 +293,14 @@ export function removeJobChecklistVisit(list, id, templates) {
  */
 export function tickJobChecklistVisit(list, id, item, by, date, templates) {
   const clean = normalizeJobChecklistVisitList(list, templates);
-  const target = cleanText(id);
+  const target = idText(id);
   const itemId = cleanText(item);
   let changed = false;
   const next = clean.map((record) => {
     if (record.id !== target) return record;
     const template = findJobChecklistTemplate(templates, record.jobType);
-    const tick = normalizeTick({ item: itemId, by, date }, template);
-    if (!tick || record.ticks.some((entry) => entry.item === itemId)) return record;
+    const tick = normalizeTick({ item: itemId, by, date }, template, record.date);
+    if (!tick || record.ticks.some((entry) => entry.item === tick.item)) return record;
     changed = true;
     return { ...record, ticks: [...record.ticks, tick] };
   });
@@ -293,14 +310,15 @@ export function tickJobChecklistVisit(list, id, item, by, date, templates) {
 /** Untick one item on a visit. Unknown visits and items leave the list unchanged. */
 export function untickJobChecklistVisit(list, id, item, templates) {
   const clean = normalizeJobChecklistVisitList(list, templates);
-  const target = cleanText(id);
+  const target = idText(id);
   const itemId = cleanText(item);
   let changed = false;
   const next = clean.map((record) => {
     if (record.id !== target) return record;
-    if (!record.ticks.some((entry) => entry.item === itemId)) return record;
+    const wanted = itemId.toLowerCase();
+    if (!record.ticks.some((entry) => entry.item.toLowerCase() === wanted)) return record;
     changed = true;
-    return { ...record, ticks: record.ticks.filter((entry) => entry.item !== itemId) };
+    return { ...record, ticks: record.ticks.filter((entry) => entry.item.toLowerCase() !== wanted) };
   });
   return changed ? next : clean;
 }
@@ -362,7 +380,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function viewHtml(view) {
@@ -385,7 +404,7 @@ export function jobChecklistHtml(list, templates, jobTypeFilter) {
   const filter = cleanText(jobTypeFilter);
   const views = normalizeJobChecklistVisitList(list, templates)
     .map((record) => jobChecklistView(record, templates))
-    .filter((view) => view && (!filter || view.jobType === filter));
+    .filter((view) => view && (!filter || view.jobType.toLowerCase() === filter.toLowerCase()));
   if (views.length === 0) return '<p>No visit checklist recorded yet. A visit shows its job-type checklist with ticked and unticked items.</p>';
   return views.map(viewHtml).join('');
 }
@@ -408,8 +427,9 @@ export function jobChecklistTemplatesHtml(templates) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function jobChecklistCsv(list, templates) {

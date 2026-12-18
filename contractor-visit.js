@@ -37,13 +37,29 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function asciiDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function idText(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  return text(value);
+}
+
+function nameKey(value) {
+  return text(value).replace(/\s+/g, ' ').toLowerCase();
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validContractorVisitDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -55,38 +71,55 @@ export function validContractorVisitDate(value) {
 }
 
 function chargeCentsOf(raw) {
-  if (Number.isInteger(raw.chargeCents) && raw.chargeCents >= 0) return raw.chargeCents;
+  if (raw.chargeCents !== null && raw.chargeCents !== undefined) {
+    return Number.isSafeInteger(raw.chargeCents) && raw.chargeCents >= 0 ? raw.chargeCents : null;
+  }
+  let rupees = null;
   if (typeof raw.charge === 'number' && Number.isFinite(raw.charge) && raw.charge >= 0) {
-    return Math.round(raw.charge * 100);
+    rupees = raw.charge;
+  } else if (typeof raw.charge === 'string' && raw.charge.trim() !== '') {
+    // Plain decimal only (Urdu digits ok): hex/exponent invent a
+    // charge; grouped 3,000 and decimal-comma 3000,50 both read true.
+    let str = asciiDigits(raw.charge.trim()).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s+/g, '');
+    if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(str)) str = str.replace(/,/g, '');
+    else if (/^\d+,\d{1,2}$/.test(str)) str = str.replace(',', '.');
+    if (/^\d+(\.\d+)?$/.test(str)) rupees = Number(str);
   }
-  if (typeof raw.charge === 'string' && raw.charge.trim() !== '') {
-    const value = Number(raw.charge);
-    if (Number.isFinite(value) && value >= 0) return Math.round(value * 100);
-  }
-  return null;
+  if (rupees === null) return null;
+  const cents = Math.round(rupees * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
-function cleanCorrection(raw) {
+function cleanCorrection(raw, visitDate) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = asciiDigits(text(raw.date));
   const note = text(raw.note);
   if (!validContractorVisitDate(date) || !note) return null;
+  // A correction cannot predate the visit it corrects.
+  if (visitDate && date < visitDate) return null;
   return { date, note };
 }
 
 function normalizeVisit(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const contractor = text(raw.contractor);
-  const date = text(raw.date);
+  const id = idText(raw.id);
+  const contractor = text(raw.contractor).replace(/\s+/g, ' ');
+  const date = asciiDigits(text(raw.date));
   const job = text(raw.job);
   const customer = text(raw.customer);
   const segment = text(raw.segment);
   const workDone = text(raw.workDone);
   if (!id || !contractor || !validContractorVisitDate(date)) return null;
   if (!job || (!customer && !segment) || !workDone) return null;
+  const seenCorrections = new Set();
   const corrections = Array.isArray(raw.corrections)
-    ? raw.corrections.map(cleanCorrection).filter(Boolean)
+    ? raw.corrections.map((c) => cleanCorrection(c, date)).filter((c) => {
+      if (!c) return false;
+      const key = `${c.date}|${c.note.toLowerCase()}`;
+      if (seenCorrections.has(key)) return false;
+      seenCorrections.add(key);
+      return true;
+    })
     : [];
   return { id, contractor, date, job, customer, segment, workDone, chargeCents: chargeCentsOf(raw), corrections };
 }
@@ -110,19 +143,24 @@ export function recordContractorVisit(list, raw) {
   const visit = normalizeVisit(raw);
   if (!visit) return clean;
   if (clean.some((item) => item.id === visit.id)) return clean;
+  // Double-submit (new id, same contractor/date/job/target/work/
+  // charge) is one visit, not a second charge.
+  const keyOf = (v) => [nameKey(v.contractor), v.date, nameKey(v.job), nameKey(v.customer),
+    nameKey(v.segment), nameKey(v.workDone), String(v.chargeCents)].join('|');
+  if (clean.some((item) => keyOf(item) === keyOf(visit))) return clean;
   return [...clean, visit];
 }
 
 export function removeContractorVisit(list, id) {
   const clean = normalizeContractorVisitList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return clean;
   return clean.filter((item) => item.id !== wanted);
 }
 
 export function findContractorVisit(list, id) {
   const clean = normalizeContractorVisitList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   return clean.find((item) => item.id === wanted) || null;
 }
 
@@ -138,13 +176,13 @@ export function contractorVisitsSorted(list) {
 }
 
 export function contractorVisitsForContractor(list, contractor) {
-  const wanted = text(contractor).toLowerCase();
+  const wanted = nameKey(contractor);
   if (!wanted) return contractorVisitsSorted(list);
-  return contractorVisitsSorted(list).filter((item) => item.contractor.toLowerCase().includes(wanted));
+  return contractorVisitsSorted(list).filter((item) => nameKey(item.contractor).includes(wanted));
 }
 
 export function contractorVisitsOnDate(list, date) {
-  const wanted = text(date);
+  const wanted = asciiDigits(text(date));
   if (!validContractorVisitDate(wanted)) return [];
   return contractorVisitsSorted(list).filter((item) => item.date === wanted);
 }
@@ -153,7 +191,7 @@ export function contractorVisitContractors(list) {
   const clean = normalizeContractorVisitList(list);
   const seen = new Map();
   for (const item of clean) {
-    const key = item.contractor.toLowerCase();
+    const key = nameKey(item.contractor);
     if (!seen.has(key)) seen.set(key, item.contractor);
   }
   return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
@@ -161,12 +199,15 @@ export function contractorVisitContractors(list) {
 
 export function addContractorVisitCorrection(list, id, date, note) {
   const base = normalizeContractorVisitList(list);
-  const target = text(id);
-  const correctionDate = text(date);
+  const target = idText(id);
+  const correctionDate = asciiDigits(text(date));
   const correctionNote = text(note);
   if (!validContractorVisitDate(correctionDate) || !correctionNote) return base;
   return base.map((item) => {
     if (item.id !== target) return item;
+    if (correctionDate < item.date) return item;
+    if (item.corrections.some((c) => c.date === correctionDate
+      && c.note.toLowerCase() === correctionNote.toLowerCase())) return item;
     return { ...item, corrections: [...item.corrections, { date: correctionDate, note: correctionNote }] };
   });
 }
@@ -221,7 +262,11 @@ export function contractorVisitCsv(list) {
       visit.corrections.map((item) => `${item.date}: ${item.note}`).join('; '),
     ]);
   }
-  return rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
+  return rows.map((row) => row.map((cell) => {
+    let str = String(cell);
+    if (/^[=+\-@\t\r]/.test(str.trimStart())) str = `'${str}`;
+    return `"${str.replace(/"/g, '""')}"`;
+  }).join(',')).join('\n');
 }
 
 export function contractorVisitFilename() {

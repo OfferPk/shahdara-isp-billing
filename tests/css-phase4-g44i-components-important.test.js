@@ -16,8 +16,8 @@ const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const styles = read('styles.css');
 const html = read('index.html');
 
-test('G44i: census stays at sixteen flagged declarations', () => {
-  assert.equal((code.match(/!important/g) || []).length, 16);
+test('G44i: census stays at seventeen flagged declarations', () => {
+  assert.equal((code.match(/!important/g) || []).length, 17); // +1 Installation Batch B scoped close (2026-12-18).
   assert.ok(css.includes('G44i flag census'));
 });
 

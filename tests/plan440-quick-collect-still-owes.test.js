@@ -337,3 +337,13 @@ test('styles: the still-owes rule reuses existing colours only — no new hex', 
     }
   }
 });
+
+test('edges: duplicate month counted once, numeric id, fullyPaid follows amount', () => {
+  const cust = { id: 7, bills: [{ month: '2026-09' }, { month: '2026-09' }] };
+  const alloc = { forMonth: () => ({ balanceDueCents: 150000 }) };
+  assert.equal(stillOwesCents(cust, alloc, 0), 150000);
+  assert.match(stillOwesLineText({ stillOwed: 1500, fullyPaid: true }), /still owed PKR 1,500/);
+  assert.equal(stillOwesLineText({ stillOwed: -5, fullyPaid: false }), STILL_OWES_FULLY_PAID_TEXT);
+  assert.match(stillOwesLineHtml({ stillOwed: 1500, fullyPaid: true }), /has-balance/);
+  assert.equal(formatStillOwesAmount(Number.POSITIVE_INFINITY), '0');
+});

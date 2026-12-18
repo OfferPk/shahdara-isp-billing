@@ -278,3 +278,17 @@ test('styles: the big-name rules are gone with the line — no dead sizing left'
   const rules = stylesSrc.match(/\.bnc-[^{]+\{[^}]*\}/g) || [];
   assert.equal(rules.length, 0, `expected no .bnc- rules, found ${rules.length}`);
 });
+
+test('edges: numeric id, object fields, negative dues, empty mohalla html', () => {
+  const line = bigNameConfirmLine({ id: 42, name: 'Ali  Raza', mohalla: { x: 1 } }, -500);
+  assert.equal(line.customerId, '42');
+  assert.equal(line.name, 'Ali Raza');
+  assert.equal(line.mohalla, BIG_NAME_CONFIRM_UNASSIGNED_MOHALLA);
+  assert.equal(line.dues, 0);
+  assert.match(bigNameConfirmLineText(line), /Dues PKR 0$/);
+  assert.equal(bigNameConfirmLineHtml({ name: 'Ali', mohalla: '', duesKnown: false }),
+    '<strong class="bnc-name">Ali</strong>');
+  assert.equal(bigNameConfirmLineHtml({ name: '   ', mohalla: 'Bani' }), '');
+  assert.equal(formatBigNameConfirmAmount(Number.NaN), '0');
+  assert.equal(formatBigNameConfirmAmount(-10), '0');
+});

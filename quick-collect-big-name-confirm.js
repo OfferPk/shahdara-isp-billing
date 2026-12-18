@@ -35,7 +35,9 @@ const BIG_NAME_CONFIRM_MOHALLA_CAP = 60;
 export const BIG_NAME_CONFIRM_UNASSIGNED_MOHALLA = 'Unassigned';
 
 function cleanBigNameConfirmText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return value.replace(/\s+/g, ' ').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
 
 // A figure counts only when it is a finite number: null, undefined,
@@ -50,11 +52,13 @@ export function bigNameConfirmFigure(value) {
 
 /** Format an amount the way the app shows money (min-0 decimals). */
 export function formatBigNameConfirmAmount(amount) {
-  return Number(amount).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const n = typeof amount === 'number' && Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  return n.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
 function cappedText(value, cap) {
-  return String(value ?? '').trim().slice(0, cap);
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value).replace(/\s+/g, ' ').trim().slice(0, cap);
 }
 
 // The mohalla the line shows: the record's own mohalla first, the
@@ -87,7 +91,8 @@ export function bigNameConfirmLine(customer, duesRupees) {
   if (!customerId) return null;
   const name = cappedText(customer.name ?? customer.customerName, BIG_NAME_CONFIRM_NAME_CAP);
   if (!name) return null;
-  const dues = bigNameConfirmFigure(duesRupees);
+  const duesFigure = bigNameConfirmFigure(duesRupees);
+  const dues = duesFigure === null ? null : Math.max(0, duesFigure);
   return {
     customerId,
     name,
@@ -101,8 +106,8 @@ export function bigNameConfirmLine(customer, duesRupees) {
 // announcement and for tests: name, mohalla, and dues when known.
 export function bigNameConfirmLineText(line) {
   if (!line || typeof line !== 'object') return '';
-  if (typeof line.name !== 'string' || line.name === '') return '';
-  const parts = [line.name];
+  if (typeof line.name !== 'string' || line.name.trim() === '') return '';
+  const parts = [line.name.trim()];
   if (typeof line.mohalla === 'string' && line.mohalla !== '') parts.push(line.mohalla);
   if (line.duesKnown && typeof line.dues === 'number' && Number.isFinite(line.dues)) {
     parts.push(`Dues PKR ${formatBigNameConfirmAmount(line.dues)}`);
@@ -131,13 +136,14 @@ function escapeHtml(value) {
  */
 export function bigNameConfirmLineHtml(line) {
   if (!line || typeof line !== 'object') return '';
-  if (typeof line.name !== 'string' || line.name === '') return '';
-  const name = `<strong class="bnc-name">${escapeHtml(line.name)}</strong>`;
-  const mohalla = `<span class="bnc-mohalla">${escapeHtml(line.mohalla)}</span>`;
+  if (typeof line.name !== 'string' || line.name.trim() === '') return '';
+  const name = `<strong class="bnc-name">${escapeHtml(line.name.trim())}</strong>`;
+  const mohallaText = typeof line.mohalla === 'string' ? line.mohalla.trim() : '';
+  const mohalla = mohallaText ? ` <span class="bnc-sep">—</span> <span class="bnc-mohalla">${escapeHtml(mohallaText)}</span>` : '';
   if (!line.duesKnown || typeof line.dues !== 'number' || !Number.isFinite(line.dues)) {
-    return `${name} <span class="bnc-sep">—</span> ${mohalla}`;
+    return `${name}${mohalla}`;
   }
   const duesClass = line.dues > 0 ? 'qc-meta-val has-balance' : 'qc-meta-val zero-balance';
   const dues = `<strong class="${duesClass}">Dues PKR ${formatBigNameConfirmAmount(line.dues)}</strong>`;
-  return `${name} <span class="bnc-sep">—</span> ${mohalla} <span class="bnc-sep">—</span> ${dues}`;
+  return `${name}${mohalla} <span class="bnc-sep">—</span> ${dues}`;
 }

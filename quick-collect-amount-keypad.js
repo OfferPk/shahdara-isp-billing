@@ -32,10 +32,18 @@ export function amountKeypadIsDigit(key) {
  * dropped, never rounded; a missing, empty, or boolean figure is
  * not a number and reads as no digits at all.
  */
+export const AMOUNT_KEYPAD_MAX_DIGITS = 9;
 export function amountKeypadDigitsOf(value) {
   if (typeof value === 'boolean' || value === null || value === undefined) return '';
-  const whole = String(value).split('.')[0];
-  return whole.replace(/\D/g, '');
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  // Urdu / Arabic-Indic digits from an Urdu keyboard read as the
+  // same figure, a leading minus never flips into a positive
+  // amount, and an exponent tail is never glued onto the digits.
+  const ascii = String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16));
+  const trimmed = ascii.trim();
+  if (trimmed.startsWith('-')) return '';
+  const whole = trimmed.split(/[.eE]/)[0];
+  return whole.replace(/\D/g, '').slice(0, AMOUNT_KEYPAD_MAX_DIGITS);
 }
 
 /**
@@ -44,8 +52,10 @@ export function amountKeypadDigitsOf(value) {
  * string); it never invents a digit.
  */
 export function amountKeypadAppendDigit(current, digit) {
-  if (!amountKeypadIsDigit(digit)) return amountKeypadDigitsOf(current);
-  return amountKeypadDigitsOf(current) + digit;
+  const digits = amountKeypadDigitsOf(current);
+  if (!amountKeypadIsDigit(digit)) return digits;
+  if (digits.length >= AMOUNT_KEYPAD_MAX_DIGITS) return digits;
+  return digits + digit;
 }
 
 /** The digit string with its last digit dropped; empty stays empty. */

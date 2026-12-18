@@ -22,7 +22,7 @@ export const PACKAGE_REMINDER_URDU_LINES = Object.freeze([
 ]);
 export const PACKAGE_REMINDER_PAY_URDU = 'پیمنٹ ایزی پیسہ یا جیز کیش سے بھیج دیں';
 
-const text = (v) => (typeof v === 'string' ? v.trim() : '');
+const text = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
 const FONT_LATIN = 'system-ui, sans-serif';
 const FONT_URDU = `'Noto Nastaliq Urdu', 'Noto Naskh Arabic', system-ui, sans-serif`;
 // Canvas brand palette (picture drawing only; no CSS hex is added).
@@ -58,7 +58,16 @@ const escapeHtml = (v) => String(v ?? '')
 /** 1-tap entry button markup (wired by setupPackageReminder). */
 export function packageReminderButtonMarkup(customer, className = 'secondary-button package-reminder-btn') {
   if (!customer || customer.archived) return '';
-  return `<button type="button" class="${escapeHtml(className)}" data-package-reminder="${escapeHtml(customer.id)}" title="HD Package Reminder picture — single tap WhatsApp share">🔔 Package Reminder</button>`;
+  const id = customer.id == null ? '' : String(customer.id).trim();
+  if (!id) return '';
+  // The 44px/full-row rule lives on .package-reminder-btn: guarantee
+  // that class on every surface, whatever class the caller passed,
+  // so the button can never render unstyled/tang on one card type.
+  const classes = String(className || '').split(/\s+/).filter(Boolean);
+  if (!classes.includes('package-reminder-btn')) classes.push('package-reminder-btn');
+  const who = text(customer.name) || (customer.customerNumber != null && customer.customerNumber !== '' ? `#${customer.customerNumber}` : '');
+  const label = who ? `Package Reminder — ${who}` : 'Package Reminder';
+  return `<button type="button" class="${escapeHtml(classes.join(' '))}" data-package-reminder="${escapeHtml(id)}" aria-label="${escapeHtml(label)}" title="HD Package Reminder picture — single tap WhatsApp share"><span aria-hidden="true">🔔</span> Package Reminder</button>`;
 }
 
 /**
@@ -72,7 +81,8 @@ export function buildPackageReminderModel(customer, { settings = null, amount = 
   const fallback = getDigitalPaymentsSettings(null);
   const accountName = text(resolved.packageReminderAccountName) || fallback.packageReminderAccountName;
   const accountNumber = text(resolved.packageReminderAccountNumber) || fallback.packageReminderAccountNumber;
-  const due = Math.max(0, Math.round(Number(amount) || 0));
+  const dueRaw = Number(amount);
+  const due = Number.isFinite(dueRaw) ? Math.max(0, Math.round(dueRaw)) : 0;
   const customerLine = [
     customer?.customerNumber != null && customer.customerNumber !== '' ? `#${customer.customerNumber}` : '',
     text(customer?.name),
@@ -83,7 +93,7 @@ export function buildPackageReminderModel(customer, { settings = null, amount = 
     accountName,
     accountNumber,
     customerLine,
-    filename: `Package-Reminder-${customer?.customerNumber ?? 'customer'}.png`
+    filename: `Package-Reminder-${String(customer?.customerNumber ?? 'customer').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'customer'}.png`
   };
 }
 
@@ -93,7 +103,8 @@ export function buildPackageReminderModel(customer, { settings = null, amount = 
  * measures and shrinks the font until the whole line fits its
  * maxWidth, so text is never clipped.
  */
-export function computePackageReminderLayout(model) {
+export function computePackageReminderLayout(model = {}) {
+  model = model && typeof model === 'object' ? model : {};
   const W = PACKAGE_REMINDER_WIDTH;
   const C = PACKAGE_REMINDER_COLORS;
   const pad = 56;
@@ -134,11 +145,11 @@ export function computePackageReminderLayout(model) {
   push({ type: 'rect', x: W - pad - 12, y: acctY + 24, w: 12, h: 204, fill: C.purple });
   push({ type: 'personIcon', cx: 150, cy: acctY + 66, r: 42, fill: '#e3d7ff', ink: C.purple });
   push({ type: 'text', text: 'Account Name:', x: 216, y: acctY + 80, font: `600 36px ${FONT_LATIN}`, fill: C.purpleFrom, align: 'left' });
-  push({ type: 'fitText', text: model.accountName, x: 500, y: acctY + 84, size: 58, minSize: 28, weight: 700, family: FONT_LATIN, fill: C.navy, align: 'left', maxWidth: 468 });
+  push({ type: 'fitText', text: text(model.accountName), x: 500, y: acctY + 84, size: 58, minSize: 28, weight: 700, family: FONT_LATIN, fill: C.navy, align: 'left', maxWidth: 468 });
   push({ type: 'line', x1: 110, x2: W - pad - 44, y: acctY + 126, stroke: C.purpleRing });
   push({ type: 'walletIcon', cx: 150, cy: acctY + 190, r: 42, fill: '#e3d7ff', ink: C.purple });
   push({ type: 'text', text: 'Account Number:', x: 216, y: acctY + 204, font: `600 36px ${FONT_LATIN}`, fill: C.purpleFrom, align: 'left' });
-  push({ type: 'fitText', text: model.accountNumber, x: 548, y: acctY + 208, size: 58, minSize: 28, weight: 700, family: FONT_LATIN, fill: C.navy, align: 'left', maxWidth: 420, ltr: true, nowrap: true });
+  push({ type: 'fitText', text: text(model.accountNumber), x: 548, y: acctY + 208, size: 58, minSize: 28, weight: 700, family: FONT_LATIN, fill: C.navy, align: 'left', maxWidth: 420, ltr: true, nowrap: true });
   // Footer.
   push({ type: 'line', x1: pad, x2: W - pad, y: 1560, stroke: C.hairline });
   push({ type: 'text', text: 'Shahdara Fiber Network · Shukriya!', x: W / 2, y: 1604, font: `500 30px ${FONT_LATIN}`, fill: C.muted, align: 'center' });
@@ -319,8 +330,11 @@ export async function generatePackageReminderPNG(model, { documentRef = globalTh
   const canvas = documentRef.createElement('canvas');
   canvas.width = layout.width;
   canvas.height = layout.height;
-  renderPackageReminder(canvas.getContext('2d'), layout);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas 2d context unavailable');
+  renderPackageReminder(ctx, layout);
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, PACKAGE_REMINDER_MIME));
+  if (!blob) throw new Error('canvas PNG blob unavailable');
   return { blob, dataUrl: canvas.toDataURL(PACKAGE_REMINDER_MIME), width: layout.width, height: layout.height, filename: model.filename, canvas };
 }
 
@@ -329,9 +343,14 @@ export async function generatePackageReminderPNG(model, { documentRef = globalTh
  * no url property. Download fallback when share is unavailable.
  * Returns 'shared' | 'downloaded' | 'cancelled'.
  */
-export async function shareOrDownloadPackageReminder({ blob, filename }, { navigatorRef = globalThis.navigator, documentRef = globalThis.document, urlRef = globalThis.URL } = {}) {
+export async function shareOrDownloadPackageReminder({ blob, filename } = {}, { navigatorRef = globalThis.navigator, documentRef = globalThis.document, urlRef = globalThis.URL } = {}) {
+  if (!blob) return 'error';
+  const safeName = String(filename || 'Package-Reminder.png').replace(/[\\/:*?"<>|]+/g, '-');
+  filename = safeName;
   const file = typeof File === 'function' ? new File([blob], filename, { type: PACKAGE_REMINDER_MIME }) : null;
-  if (file && navigatorRef?.canShare?.({ files: [file] }) && typeof navigatorRef.share === 'function') {
+  let canShareFiles = false;
+  try { canShareFiles = Boolean(file && navigatorRef?.canShare?.({ files: [file] })); } catch { canShareFiles = false; }
+  if (file && canShareFiles && typeof navigatorRef.share === 'function') {
     try {
       await navigatorRef.share({ files: [file], title: 'Package Reminder' });
       return 'shared';
@@ -350,7 +369,8 @@ export async function shareOrDownloadPackageReminder({ blob, filename }, { navig
 
 const BUTTON_CSS = `
 .package-reminder-row{display:flex}
-.package-reminder-btn{flex:1 1 auto;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--qc-purple-border,var(--border-color));background:var(--qc-purple-bg,var(--surface-muted));color:var(--qc-purple-text,var(--text-main));font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap}
+.package-reminder-btn{flex:1 1 auto;min-width:0;box-sizing:border-box;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--qc-purple-border,var(--border-color));background:var(--qc-purple-bg,var(--surface-muted));color:var(--qc-purple-text,var(--text-main));font-family:inherit;font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.package-reminder-btn:focus-visible{outline:2px solid var(--qc-purple-text,var(--text-main));outline-offset:2px}
 .package-reminder-btn:disabled{opacity:.6;cursor:wait}
 `;
 
@@ -360,38 +380,54 @@ const BUTTON_CSS = `
  * sheet, no modal in between. Host callbacks: getState(),
  * onToast(msg), dueAmount(state, customer) optional.
  */
+let packageReminderWired = false;
+let packageReminderActiveSend = null;
+const packageReminderInFlight = new Set();
 export function setupPackageReminder({ getState, onToast, dueAmount } = {}) {
   if (typeof document === 'undefined') return null;
+  const toast = (msg) => { try { onToast?.(msg); } catch { /* host toast must not break the share flow */ } };
   if (!document.getElementById('packageReminderStyles')) {
     const style = document.createElement('style');
     style.id = 'packageReminderStyles';
     style.textContent = BUTTON_CSS;
     document.head.appendChild(style);
   }
+  const inFlight = packageReminderInFlight;
   const send = async (customerId, btn) => {
-    const state = typeof getState === 'function' ? getState() : null;
-    const customer = state?.customers?.find((c) => c.id === customerId);
-    if (!customer) { onToast?.('Customer not found.'); return 'missing'; }
-    if (btn) btn.disabled = true;
+    const key = String(customerId ?? '');
+    if (!key || inFlight.has(key)) return 'busy';
+    inFlight.add(key);
+    if (btn) { btn.disabled = true; btn.setAttribute?.('aria-busy', 'true'); }
     try {
+      const state = typeof getState === 'function' ? getState() : null;
+      const customer = state?.customers?.find((c) => String(c.id) === key);
+      if (!customer || customer.archived) { toast('Customer not found.'); return 'missing'; }
       const amount = typeof dueAmount === 'function' ? dueAmount(state, customer) : 0;
       const model = buildPackageReminderModel(customer, { amount });
       const png = await generatePackageReminderPNG(model);
       const result = await shareOrDownloadPackageReminder(png);
-      onToast?.(result === 'shared' ? 'Package Reminder shared.'
+      toast(result === 'shared' ? 'Package Reminder shared.'
         : result === 'cancelled' ? 'Share cancelled.'
+        : result === 'error' ? 'Could not generate the Package Reminder image.'
         : 'Package Reminder image downloaded.');
       return result;
     } catch {
-      onToast?.('Could not generate the Package Reminder image.');
+      toast('Could not generate the Package Reminder image.');
       return 'error';
     } finally {
-      if (btn) btn.disabled = false;
+      inFlight.delete(key);
+      if (btn) { btn.disabled = false; btn.removeAttribute?.('aria-busy'); }
     }
   };
-  document.addEventListener('click', (event) => {
-    const btn = event.target.closest?.('[data-package-reminder]');
-    if (btn && !btn.disabled) { event.preventDefault(); send(btn.dataset.packageReminder, btn); }
-  });
+  // Wire delegation once: a second setup call must not stack a
+  // second listener and double-share on a single tap.
+  packageReminderActiveSend = send;
+  if (!packageReminderWired) {
+    packageReminderWired = true;
+    document.addEventListener('click', (event) => {
+      const btn = event.target.closest?.('[data-package-reminder]');
+      if (btn && !btn.disabled) { event.preventDefault(); packageReminderActiveSend?.(btn.dataset.packageReminder, btn); }
+    });
+  }
   return { send };
 }

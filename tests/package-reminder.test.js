@@ -153,7 +153,7 @@ test('share: files only, no url; cancel does not download', async () => {
 });
 
 test('button markup + wiring pinned in source', () => {
-  assert.match(packageReminderButtonMarkup(cust()), /data-package-reminder="c-test-1"[^>]*>🔔 Package Reminder/);
+  assert.match(packageReminderButtonMarkup(cust()), /data-package-reminder="c-test-1"[^>]*><span aria-hidden="true">🔔<\/span> Package Reminder/);
   assert.equal(packageReminderButtonMarkup(cust({ archived: true })), '');
   assert.equal(packageReminderButtonMarkup(null), '');
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
@@ -174,4 +174,30 @@ test('button markup + wiring pinned in source', () => {
   const mod = read('package-reminder.js');
   assert.ok(!/https?:\/\//.test(mod), 'offline only');
   assert.ok(!/\.webp|data:image/.test(mod), 'reference image is not embedded');
+});
+
+test('button: 44px class guaranteed, customer aria-label, no-id renders nothing', () => {
+  const bare = packageReminderButtonMarkup(cust(), 'qc3-action-btn');
+  assert.match(bare, /class="qc3-action-btn package-reminder-btn"/);
+  assert.match(bare, /aria-label="Package Reminder — Test Subscriber"/);
+  assert.equal(packageReminderButtonMarkup(cust({ id: '' })), '');
+  assert.equal(packageReminderButtonMarkup(cust({ id: null })), '');
+  const mod = readFileSync(new URL('../package-reminder.js', import.meta.url), 'utf8');
+  assert.match(mod, /\.package-reminder-btn\{[^}]*min-height:44px/);
+  assert.match(mod, /\.package-reminder-btn:focus-visible/);
+});
+
+test('model/share edges: infinite due, filename sanitize, null blob, canShare throw', async () => {
+  const m = buildPackageReminderModel(cust({ customerNumber: '7/8 x' }), { settings: fakeSettings, amount: Infinity });
+  assert.ok(!m.customerLine.includes('Due'));
+  assert.equal(m.filename, 'Package-Reminder-7-8-x.png');
+  assert.equal(await shareOrDownloadPackageReminder({ blob: null, filename: 'f.png' }), 'error');
+  let downloaded = '';
+  const doc = { createElement: () => ({ click() { downloaded = this.download; }, remove() {} }), body: { appendChild() {} } };
+  const url = { createObjectURL: () => 'blob:x', revokeObjectURL() {} };
+  const nav = { canShare: () => { throw new Error('no'); }, share: async () => {} };
+  const blob = new Blob(['x'], { type: 'image/png' });
+  assert.equal(await shareOrDownloadPackageReminder(
+    { blob, filename: 'a/b.png' }, { navigatorRef: nav, documentRef: doc, urlRef: url }), 'downloaded');
+  assert.equal(downloaded, 'a-b.png');
 });

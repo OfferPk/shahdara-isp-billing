@@ -47,6 +47,39 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Fix 14: printed/WhatsApp slip fields carry no invisible, bidi or
+// control characters and no forged extra line; whitespace collapses.
+function cleanText(value) {
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(INVISIBLE_RE, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanShops(value) {
+  if (!Array.isArray(value)) return [];
+  const shops = [];
+  const seen = new Set();
+  for (const shop of value) {
+    const clean = typeof shop === 'string' ? cleanText(shop) : '';
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) { seen.add(key); shops.push(clean); }
+  }
+  return shops;
+}
+
 /**
  * The payment shops this device actually knows, in a stable order:
  * shops behind the app's "Cash at … shop" payment methods first (the
@@ -56,10 +89,13 @@ const escapeHtml = (value) => String(value ?? '')
  * "<Name> Shop"), the same derivation the settlement screens use.
  */
 export function listWelcomePaymentShops(state) {
+  // Fix 16: the same shop under a case/invisible variant prints once.
   const shops = [];
+  const seen = new Set();
   const push = (name) => {
-    const clean = String(name ?? '').trim();
-    if (clean && !shops.includes(clean)) shops.push(clean);
+    const clean = cleanText(name);
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) { seen.add(key); shops.push(clean); }
   };
   for (const method of PAYMENT_METHODS) push(resolveShopCollector(method));
   for (const payment of collectShopPayments(state)) push(payment.shop);
@@ -74,30 +110,41 @@ export function listWelcomePaymentShops(state) {
  */
 export function buildWelcomeSlipModel(customer, state, { month = '', baseUrl, referenceDate = new Date() } = {}) {
   if (!customer || typeof customer !== 'object') return null;
-  const id = String(customer.id ?? '').trim();
+  const id = cleanText(customer.id);
   if (!id) return null;
   const custody = normalizeCustodyFields(customer);
-  const rate = applicablePriceForMonth(customer, month);
+  // Fix 20: a month typed in Urdu digits prices the same month;
+  // a negative or absurd rate is Not set, never printed.
+  const cleanMonth = foldDigits(cleanText(month));
+  const rate = applicablePriceForMonth(customer, /^\d{4}-\d{2}$/.test(cleanMonth) ? cleanMonth : month);
+  // Fix 15: only a positive connection number is a connection id;
+  // 0 or a negative falls back to the record id, never '#-5'.
+  const connectionId = Number.isSafeInteger(customer.customerNumber) && customer.customerNumber > 0
+    ? customer.customerNumber : null;
+  // Fix 19: the payment deep link is only ever built on an
+  // http(s) base; anything else falls back to the shipped base.
+  const cleanBaseUrl = typeof baseUrl === 'string' && /^https?:\/\//i.test(baseUrl.trim())
+    ? baseUrl.trim() : undefined;
   return {
     ispName: KHATA_ISP_NAME,
-    customerName: String(customer.name ?? '').trim() || 'Unnamed customer',
+    customerName: cleanText(customer.name) || 'Unnamed customer',
     customerId: id,
-    connectionId: Number.isSafeInteger(customer.customerNumber) ? customer.customerNumber : null,
-    connectionLabel: Number.isSafeInteger(customer.customerNumber) ? `#${customer.customerNumber}` : id,
-    packageSpeed: String(customer.packageSpeed ?? '').trim(),
-    packageRate: Number.isFinite(rate) ? rate : null,
-    areaZone: [String(customer.mohalla ?? '').trim(), String(customer.zone ?? '').trim()]
+    connectionId,
+    connectionLabel: connectionId !== null ? `#${connectionId}` : id,
+    packageSpeed: cleanText(customer.packageSpeed),
+    packageRate: Number.isFinite(rate) && rate >= 0 && rate <= 10000000 ? rate : null,
+    areaZone: [cleanText(customer.mohalla), cleanText(customer.zone)]
       .filter(Boolean).join(' · '),
     dueDay: WELCOME_SLIP_DUE_DAY,
     shops: listWelcomePaymentShops(state),
     custody: {
       routerOwnership: custody.routerOwnership,
       mediaConverterOwnership: custody.mediaConverterOwnership,
-      serialNumber: custody.serialNumber,
+      serialNumber: cleanText(custody.serialNumber),
       securityDeposit: custody.securityDeposit
     },
     issuedDate: pakistanToday(referenceDate),
-    deepLink: buildKhataDeepLink(id, { baseUrl, action: 'pay' })
+    deepLink: buildKhataDeepLink(id, { baseUrl: cleanBaseUrl, action: 'pay' })
   };
 }
 
@@ -116,33 +163,44 @@ function ownershipText(value, lang) {
 export function buildWelcomeSlipSections(model, lang) {
   const m = model || {};
   const custody = m.custody || {};
+  // Fix 17: a raw/hand-built model cannot print a negative rate, a
+  // garbage due day ('garbageth'), an invisible shop or a forged
+  // line — every field is re-cleaned and re-validated here.
+  const rate = typeof m.packageRate === 'number' && Number.isFinite(m.packageRate)
+    && m.packageRate >= 0 && m.packageRate <= 10000000 ? m.packageRate : null;
+  const dueDay = Number.isInteger(m.dueDay) && m.dueDay >= 1 && m.dueDay <= 31
+    ? m.dueDay : WELCOME_SLIP_DUE_DAY;
+  const deposit = typeof custody.securityDeposit === 'number'
+    && Number.isFinite(custody.securityDeposit) && custody.securityDeposit > 0
+    && custody.securityDeposit <= 10000000 ? custody.securityDeposit : null;
+  const serialNumber = cleanText(custody.serialNumber);
   const fields = [
-    [t('welcome_label_customer', lang), m.customerName || ''],
-    [t('welcome_label_connection', lang), m.connectionLabel || '']
+    [t('welcome_label_customer', lang), cleanText(m.customerName)],
+    [t('welcome_label_connection', lang), cleanText(m.connectionLabel)]
   ];
-  if (m.areaZone) fields.push([t('welcome_label_area', lang), m.areaZone]);
-  if (m.packageSpeed) fields.push([t('welcome_label_package', lang), m.packageSpeed]);
-  fields.push([t('welcome_label_rate', lang), m.packageRate === null || m.packageRate === undefined
+  if (cleanText(m.areaZone)) fields.push([t('welcome_label_area', lang), cleanText(m.areaZone)]);
+  if (cleanText(m.packageSpeed)) fields.push([t('welcome_label_package', lang), cleanText(m.packageSpeed)]);
+  fields.push([t('welcome_label_rate', lang), rate === null
     ? t('welcome_rate_not_set', lang)
-    : t('welcome_rate_value', lang, { amount: formatPKR(m.packageRate) })]);
+    : t('welcome_rate_value', lang, { amount: formatPKR(rate) })]);
   const custodyLines = [
     t('welcome_router_line', lang, { label: ownershipText(custody.routerOwnership, lang) }),
     t('welcome_media_line', lang, { label: ownershipText(custody.mediaConverterOwnership, lang) })
   ];
-  if (custody.serialNumber) custodyLines.push(t('welcome_serial_line', lang, { value: custody.serialNumber }));
+  if (serialNumber) custodyLines.push(t('welcome_serial_line', lang, { value: serialNumber }));
   // The deposit line exists ONLY when a deposit is actually recorded —
   // the terms below print either way, an amount never does.
-  if (custody.securityDeposit !== null && custody.securityDeposit !== undefined && custody.securityDeposit > 0) {
-    custodyLines.push(`${t('welcome_label_deposit', lang)}: ${formatPKR(custody.securityDeposit)}`);
+  if (deposit !== null) {
+    custodyLines.push(`${t('welcome_label_deposit', lang)}: ${formatPKR(deposit)}`);
   }
   return {
     lang,
     title: t('welcome_title', lang),
     greeting: t('welcome_greeting', lang),
     fields,
-    dueRule: t('welcome_due_rule', lang, { day: m.dueDay ?? WELCOME_SLIP_DUE_DAY }),
+    dueRule: t('welcome_due_rule', lang, { day: dueDay }),
     shopsHeading: t('welcome_shops_heading', lang),
-    shops: Array.isArray(m.shops) ? m.shops : [],
+    shops: cleanShops(m.shops),
     custodyHeading: t('welcome_custody_heading', lang),
     custodyLines,
     terms: [
@@ -151,7 +209,7 @@ export function buildWelcomeSlipSections(model, lang) {
       t('welcome_term_deposit', lang)
     ],
     scanNote: t('welcome_scan_note', lang),
-    dateLine: t('welcome_date_line', lang, { date: m.issuedDate || '' }),
+    dateLine: t('welcome_date_line', lang, { date: cleanText(m.issuedDate) }),
     signCustomer: t('welcome_sign_customer', lang),
     signIsp: t('welcome_sign_isp', lang)
   };
@@ -182,7 +240,7 @@ export function buildWelcomeSlipWhatsAppText(model) {
   const en = buildWelcomeSlipSections(m, 'en');
   const ur = buildWelcomeSlipSections(m, 'ur');
   const lines = [
-    `🧾 ${m.ispName || KHATA_ISP_NAME} — ${en.title}`,
+    `🧾 ${cleanText(m.ispName) || KHATA_ISP_NAME} — ${en.title}`,
     '',
     ...sectionTextLines(en),
     '',
@@ -192,7 +250,7 @@ export function buildWelcomeSlipWhatsAppText(model) {
     '',
     en.scanNote
   ];
-  if (m.deepLink) lines.push(`🔗 ${m.deepLink}`);
+  if (typeof m.deepLink === 'string' && /^https?:\/\//i.test(m.deepLink.trim())) lines.push(`🔗 ${cleanText(m.deepLink)}`);
   return lines.join('\n');
 }
 
@@ -247,15 +305,17 @@ ${section.fields.map(([label, value]) => `<p class="line"><strong>${escapeHtml(l
 ${section.custodyLines.map((line) => `<p class="line">${escapeHtml(line)}</p>`).join('\n')}
 ${section.terms.map((line) => `<p class="term">${escapeHtml(line)}</p>`).join('\n')}
 </section>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(en.title)} — ${escapeHtml(m.customerName || '')}</title>
+  // Fix 18: only a data:image QR is embedded; any other URL
+  // (javascript:, remote) falls back to the scan note.
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(en.title)} — ${escapeHtml(cleanText(m.customerName))}</title>
 <style>@page{size:A4;margin:12mm}body{font-family:system-ui,sans-serif;color:#111;margin:0;font-size:12px;line-height:1.45}h1{font-size:19px;text-align:center;margin:0 0 2px}.date{text-align:center;color:#444;margin:0 0 8px}.slip-block{border-top:2px solid #111;padding-top:8px;margin-top:10px}.slip-block h2{font-size:15px;margin:0 0 4px}.slip-block h3{font-size:13px;margin:8px 0 2px}.greeting{margin:2px 0 6px}.line{margin:2px 0}.term{margin:2px 0;color:#222}.qr{text-align:center;margin:12px 0 4px}.qr img{width:34mm;height:34mm}.qr p{font-size:10px;color:#444;margin:3px 0}.link{font-size:9px;word-break:break-all;color:#444;text-align:center;margin:2px 0}.signs{display:flex;justify-content:space-between;gap:24px;margin-top:26px}.sign{flex:1;border-top:1px solid #111;padding-top:4px;font-size:11px}.sign .ur{display:block;color:#444}</style></head><body>
-<h1>${escapeHtml(m.ispName || KHATA_ISP_NAME)}</h1>
+<h1>${escapeHtml(cleanText(m.ispName) || KHATA_ISP_NAME)}</h1>
 <p class="date">${escapeHtml(en.dateLine)} · ${escapeHtml(ur.dateLine)}</p>
 ${block(en, false)}
 ${block(ur, true)}
-<div class="qr">${qrDataUrl ? `<img src="${escapeHtml(qrDataUrl)}" alt="QR code for shop counter lookup">` : `<p>${escapeHtml(en.scanNote)}</p>`}
+<div class="qr">${typeof qrDataUrl === 'string' && /^data:image\/(png|jpeg|gif|webp|svg\+xml);/i.test(qrDataUrl.trim()) ? `<img src="${escapeHtml(qrDataUrl.trim())}" alt="QR code for shop counter lookup">` : `<p>${escapeHtml(en.scanNote)}</p>`}
 <p>${escapeHtml(en.scanNote)}</p><p>${escapeHtml(ur.scanNote)}</p></div>
-${m.deepLink ? `<p class="link">${escapeHtml(m.deepLink)}</p>` : ''}
+${typeof m.deepLink === 'string' && /^https?:\/\//i.test(m.deepLink.trim()) ? `<p class="link">${escapeHtml(cleanText(m.deepLink))}</p>` : ''}
 <div class="signs"><div class="sign">${escapeHtml(en.signCustomer)}<span class="ur">${escapeHtml(ur.signCustomer)}</span></div><div class="sign">${escapeHtml(en.signIsp)}<span class="ur">${escapeHtml(ur.signIsp)}</span></div></div>
 </body></html>`;
 }

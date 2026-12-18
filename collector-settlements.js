@@ -41,6 +41,23 @@
 //     zero or positive — a statement never carries a negative
 //     collection, handover, pending amount, or cash in hand.
 
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, ',');
+}
+
+function parsePlainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text)) return null;
+  const n = Number(text.replace(/,/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -48,40 +65,50 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validSettlementDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const text = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? text : null;
 }
 
 /** Strict period month: YYYY-MM with a real month, or null. */
 export function validSettlementMonth(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  const text = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})$/.exec(text);
   if (!match) return null;
   const month = Number(match[2]);
-  return month >= 1 && month <= 12 ? value : null;
+  return Number(match[1]) >= 1 && month >= 1 && month <= 12 ? text : null;
 }
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function foldCollector(value) {
+  return cleanText(value).toLowerCase();
 }
 
 function amountCentsFor(record, centsKey, rupeesKey) {
   if (!record || typeof record !== 'object') return null;
-  if (Number.isInteger(record[centsKey])) return record[centsKey];
-  const raw = record[rupeesKey];
-  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.round(raw * 100);
-  if (typeof raw === 'string' && raw.trim() !== '') {
-    const parsed = Number(raw.trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
+  const centsRaw = record[centsKey];
+  if (centsRaw !== undefined && centsRaw !== null && centsRaw !== '') {
+    // A stated *Cents figure is never reinterpreted in another unit:
+    // fractional/boolean/hex/unsafe cents are refused, not guessed.
+    const cents = parsePlainNumber(centsRaw);
+    return cents !== null && Number.isSafeInteger(cents) ? cents : null;
   }
-  return null;
+  const rupees = parsePlainNumber(record[rupeesKey]);
+  if (rupees === null) return null;
+  const cents = Math.round(rupees * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 /**
@@ -150,7 +177,7 @@ export function normalizeSettlementList(list) {
     // First record wins, both for one id and for one collector and
     // period: a later statement can never silently replace the first.
     if (seenIds.has(record.id)) continue;
-    const key = `${record.collector}::${record.period}`;
+    const key = `${foldCollector(record.collector)}::${record.period}`;
     if (seenCollectorPeriods.has(key)) continue;
     seenIds.add(record.id);
     seenCollectorPeriods.add(key);
@@ -170,7 +197,7 @@ export function upsertSettlement(list, record) {
   const base = normalizeSettlementList(list);
   if (!normalized) return base;
   if (base.some((item) => item.id === normalized.id)) return base;
-  if (base.some((item) => item.collector === normalized.collector && item.period === normalized.period)) return base;
+  if (base.some((item) => foldCollector(item.collector) === foldCollector(normalized.collector) && item.period === normalized.period)) return base;
   return [...base, normalized];
 }
 
@@ -191,7 +218,7 @@ export function settlementForCollectorPeriod(list, collector, period) {
   const wantedPeriod = validSettlementMonth(period);
   if (!wantedCollector || !wantedPeriod) return null;
   return normalizeSettlementList(list).find(
-    (item) => item.collector === wantedCollector && item.period === wantedPeriod,
+    (item) => foldCollector(item.collector) === foldCollector(wantedCollector) && item.period === wantedPeriod,
   ) || null;
 }
 
@@ -200,7 +227,7 @@ export function settlementsForCollector(list, collector) {
   const wanted = cleanText(collector);
   if (!wanted) return [];
   return normalizeSettlementList(list)
-    .filter((item) => item.collector === wanted)
+    .filter((item) => foldCollector(item.collector) === foldCollector(wanted))
     .sort((a, b) => (a.period !== b.period ? (a.period < b.period ? 1 : -1) : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
 }
 
@@ -229,7 +256,11 @@ export function settlementFigures(statement) {
 }
 
 export function settlementDifferenceLabel(figures) {
-  if (!figures) return 'Not checkable';
+  if (!figures || typeof figures !== 'object' || !Number.isSafeInteger(figures.differenceCents)) return 'Not checkable';
+  if (figures.status === 'balanced' && figures.differenceCents !== 0) return 'Not checkable';
+  if (figures.status === 'shortfall' && figures.differenceCents >= 0) return 'Not checkable';
+  if (figures.status === 'excess' && figures.differenceCents <= 0) return 'Not checkable';
+  if (!['balanced', 'shortfall', 'excess'].includes(figures.status)) return 'Not checkable';
   if (figures.status === 'balanced') return 'Balanced — cash in hand matches the expected figure exactly.';
   if (figures.status === 'shortfall') return `Shortfall of ${formatSettlementCents(-figures.differenceCents)} — cash in hand is less than expected.`;
   return `Excess of ${formatSettlementCents(figures.differenceCents)} — cash in hand is more than expected.`;
@@ -253,7 +284,7 @@ export function verifySettlement(statement, sources) {
   ];
   const results = fields.map((field) => {
     const source = amountCentsFor(sources || {}, `${field.key}Cents`, field.key);
-    if (source === null) return { field: field.key, label: field.label, result: 'unchecked', statement: field.statement, source: null };
+    if (source === null || source < 0) return { field: field.key, label: field.label, result: 'unchecked', statement: field.statement, source: null };
     return {
       field: field.key,
       label: field.label,
@@ -289,7 +320,7 @@ export function signSettlement(list, id, signer, date) {
 }
 
 export function formatSettlementCents(cents) {
-  if (!Number.isInteger(cents)) return '—';
+  if (!Number.isSafeInteger(cents)) return '—';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
@@ -308,7 +339,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function settlementHtml(list, collector) {
@@ -323,8 +355,11 @@ export function settlementHtml(list, collector) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // A text cell that a spreadsheet would run as a formula is
+  // neutralised; plain numeric cells stay numeric.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function settlementCsv(list, collector) {

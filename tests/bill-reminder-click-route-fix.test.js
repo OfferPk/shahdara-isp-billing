@@ -73,7 +73,7 @@ test('wiring: native dialog overlay + inline save + share guard pinned', () => {
   assert.match(src, /Pehle customer ka WhatsApp number save karein/);
   // WhatsApp chat route + count only on Share/Done (commitSend sites).
   assert.match(src, /data-br-whatsapp/);
-  assert.equal((src.match(/commitSend\(\);/g) || []).length, 2);
+  assert.equal((src.match(/commitSend\((?:snap)?\);/g) || []).length, 2);
   // Entry points share the one delegation.
   assert.match(src, /closest\?\.\('\[data-bill-reminder\]'\)/);
 });

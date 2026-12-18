@@ -65,7 +65,7 @@ test('G13l2-4: design ellipsis and nowrap sites kept', () => {
 test('G13l2-5: lines keep their styling, only wrap added; no hex', () => {
   assert.match(ruleBody('.system-health-card p strong'), /font-variant-numeric:\s*var\(--numeric\);/);
   assert.match(ruleBody('.manual-baqaya-stat strong'), /color:\s*var\(--color-overdue\);/);
-  assert.match(ruleBody('.suspense-card p strong'), /text-align:\s*right;/);
+  assert.match(ruleBody('.suspense-card p strong'), /text-align:\s*end;/); // item36 pin-update ride: logical end, LTR identical
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   assert.equal(distinct.size, 0);
 });

@@ -58,13 +58,11 @@ for (const [name, selectors] of GROUPS) {
 
 test('item35: deliberate physical remainders stay pinned, not silently swept', () => {
   // Item31 PR 2702 region families (settlement/wizard/complaint/
-  // upstream), clip-pinned ticket/shop/group/suspense, numeric
-  // roznamcha/roster/speed-rownum. Later ride, with pin updates.
+  // upstream) and numeric roznamcha/roster/speed-rownum. Item36
+  // converted the clip-pinned ticket/shop/group/suspense rows.
   for (const sel of ['.shop-settlement-card p strong',
     '.billing-cycle-totals p strong', '.month-end-wizard-rows p strong',
     '.complaint-register-card p strong', '.upstream-sla-card p strong',
-    '.ticket-card p strong', '.shop-scorecard-card p strong',
-    '.group-billing-card p strong', '.suspense-card p strong',
     '.roznamcha-note-input', '.roster-pill-grid .roster-pill-total',
     '.speed-entry-rownum']) {
     assert.ok(bodies(sel).some((b) => /text-align:\s*right;/.test(b)), `${sel} untouched`);

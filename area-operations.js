@@ -49,11 +49,58 @@ import { isVoidedPayment } from './payment-void-audit.js';
 
 const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
 
+// Strict figure parser shared by the guards below: real numbers and
+// plain decimal strings (Urdu/Arabic digits folded to ASCII) only.
+// Booleans, hex strings, Infinity and objects are garbage, not money.
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
+  const parsed = Number(folded);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+const textField = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
+// A customer's area text: the first real (non-blank string) of mohalla,
+// then area. A blank or non-string mohalla must not shadow a valid area.
+const customerAreaRaw = (customer) => textField(customer?.mohalla) ?? textField(customer?.area) ?? '';
+
+// 'YYYY-MM' with Urdu/Arabic digits folded and a real month, or ''.
+function normalizeMonth(value) {
+  if (typeof value !== 'string') return '';
+  const folded = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(folded) ? folded : '';
+}
+
+// A real calendar 'YYYY-MM-DD' (no 2026-12-99, no 2026-02-30), or ''.
+function validYmd(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return '';
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? text : '';
+}
+
+const displayName = (customer) => textField(customer?.name) ?? 'Unnamed Subscriber';
+const displayPhone = (customer) => textField(customer?.phone)
+  ?? (typeof customer?.phone === 'number' && Number.isFinite(customer.phone) ? String(customer.phone) : '');
+const numberSortKey = (value) => strictNumber(value) ?? 0;
+
 const CANONICAL_KEYS = new Set(DEFAULT_MOHALLAS.map((name) => canonicalMohalla(name)?.key).filter(Boolean));
 
 /** Canonical key for an area selection, or null for a blank selection. */
 export function areaFilterKey(raw) {
-  const canon = canonicalMohalla(raw ?? '');
+  if (typeof raw !== 'string') return null;
+  const canon = canonicalMohalla(raw);
   return canon ? canon.key : null;
 }
 
@@ -63,7 +110,8 @@ export function areaFilterKey(raw) {
  * owner's canonical mohallas. Null for a blank selection.
  */
 export function resolveAreaFilter(raw) {
-  const canon = canonicalMohalla(raw ?? '');
+  if (typeof raw !== 'string') return null;
+  const canon = canonicalMohalla(raw);
   if (!canon) return null;
   return { key: canon.key, label: canon.label, stored: canon.stored, canonical: CANONICAL_KEYS.has(canon.key) };
 }
@@ -71,7 +119,7 @@ export function resolveAreaFilter(raw) {
 /** Canonical area key of a customer (or defaulter row) record, or null when it has no area set. */
 export function customerAreaKey(customer) {
   if (!customer || typeof customer !== 'object') return null;
-  return canonicalMohalla(customer.mohalla || customer.area || '')?.key ?? null;
+  return canonicalMohalla(customerAreaRaw(customer))?.key ?? null;
 }
 
 /**
@@ -81,8 +129,10 @@ export function customerAreaKey(customer) {
  * now share.
  */
 export function customerInArea(customer, areaKey) {
-  if (!areaKey || areaKey === 'all') return true;
-  return customerAreaKey(customer) === areaKey;
+  if (typeof areaKey !== 'string') return true;
+  const key = areaKey.trim().toLowerCase();
+  if (!key || key === 'all') return true;
+  return customerAreaKey(customer) === key;
 }
 
 /**
@@ -91,10 +141,11 @@ export function customerInArea(customer, areaKey) {
  * readable label / canonical spelling. An empty query matches everyone.
  */
 export function customerMatchesAreaFilter(customer, query) {
-  const rawQuery = String(query ?? '').normalize('NFKC').trim();
+  if (typeof query !== 'string') return true;
+  const rawQuery = query.normalize('NFKC').trim();
   if (!rawQuery) return true;
   if (!customer || typeof customer !== 'object') return false;
-  const customerMohalla = canonicalMohalla(customer.mohalla || customer.area || '');
+  const customerMohalla = canonicalMohalla(customerAreaRaw(customer));
   if (!customerMohalla) return false;
   const queryMohalla = canonicalMohalla(rawQuery);
   if (queryMohalla && customerMohalla.key === queryMohalla.key) return true;
@@ -126,17 +177,32 @@ function defaulterRiskCategory(unpaidMonthsCount, oldestOverdueDays) {
  */
 export function buildAreaOperationsView({ customers, allocations, currentMonth, area, todayStr } = {}) {
   const empty = (extra) => ({
-    validArea: false, area: null, month: String(currentMonth ?? ''),
+    validArea: false, area: null, month: normalizeMonth(currentMonth),
     customerCount: 0, freeCount: 0, duesPKR: 0, billedCount: 0, paidCount: 0, paidPct: null,
     collectionsPKR: 0, collectionReceiptCount: 0, promiseCount: 0, promisedPKR: 0, defaulterCount: 0,
     defaulters: [], promises: [], ...extra,
   });
   const resolved = resolveAreaFilter(area);
   if (!resolved) return empty({ reason: 'Choose an area to open its operations view.' });
-  const month = String(currentMonth ?? '');
-  const today = String(todayStr ?? '').trim();
+  const month = normalizeMonth(currentMonth);
+  const today = validYmd(todayStr);
   const list = Array.isArray(customers) ? customers : [];
-  const roster = list.filter((customer) => customer && !customer.archived && customerAreaKey(customer) === resolved.key);
+  // Only a real archived flag excludes; the same customer record listed
+  // twice (same object or same id) is one roster row, never double money.
+  const seenCustomers = new Set();
+  const seenIds = new Set();
+  const roster = list.filter((customer) => {
+    if (!customer || typeof customer !== 'object' || customer.archived === true) return false;
+    if (customerAreaKey(customer) !== resolved.key) return false;
+    if (seenCustomers.has(customer)) return false;
+    const id = customer.id;
+    if ((typeof id === 'string' && id.trim()) || (typeof id === 'number' && Number.isFinite(id))) {
+      if (seenIds.has(id)) return false;
+      seenIds.add(id);
+    }
+    seenCustomers.add(customer);
+    return true;
+  });
 
   let freeCount = 0;
   let duesCents = 0;
@@ -146,6 +212,8 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
   let collectionReceiptCount = 0;
   const defaulters = [];
   const promises = [];
+  const seenPayments = new Set();
+  const seenPaymentIds = new Set();
 
   for (const customer of roster) {
     if (customer.isFreeConnection === true) {
@@ -154,29 +222,45 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
     }
     let outstandingCents = 0;
     const unpaidMonths = [];
+    const seenBillMonths = new Set();
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
-      const summary = allocations?.forMonth?.(customer.id, bill.month);
-      const balance = summary?.balanceDueCents;
-      if (typeof balance === 'number' && balance > 0) {
-        outstandingCents += balance;
-        const dueYmd = bill.dueDate || `${bill.month}-05`;
-        unpaidMonths.push({
-          month: bill.month,
-          dueYmd,
-          daysOverdue: today ? Math.max(0, calendarDaysBetween(today, dueYmd)) : 0,
-          balanceDuePKR: Math.round(balance / 100),
-        });
-      }
-      if (month && bill.month === month && summary && summary.billAmountCents !== null && summary.billAmountCents !== undefined) {
-        billedCount += 1;
-        if (balance === 0) paidCount += 1;
+      if (!bill || typeof bill !== 'object') continue;
+      const billMonth = normalizeMonth(bill.month);
+      // One balance per customer-month: a duplicated bill entry (or an
+      // invalid month like 2026-13) never double-counts dues/billed.
+      if (billMonth && !seenBillMonths.has(billMonth)) {
+        seenBillMonths.add(billMonth);
+        const summary = allocations?.forMonth?.(customer.id, billMonth);
+        const balance = strictNumber(summary?.balanceDueCents);
+        if (balance !== null && balance > 0) {
+          outstandingCents += balance;
+          const dueYmd = validYmd(bill.dueDate) || `${billMonth}-05`;
+          unpaidMonths.push({
+            month: billMonth,
+            dueYmd,
+            daysOverdue: today ? Math.max(0, calendarDaysBetween(today, dueYmd)) : 0,
+            balanceDuePKR: Math.round(balance / 100),
+          });
+        }
+        if (month && billMonth === month && strictNumber(summary?.billAmountCents) !== null) {
+          billedCount += 1;
+          if (balance === 0) paidCount += 1;
+        }
       }
       for (const payment of Array.isArray(bill.payments) ? bill.payments : []) {
-        if (isVoidedPayment(payment)) continue;
-        if (typeof payment?.date !== 'string' || payment.date.slice(0, 7) !== month) continue;
-        const amount = Number(payment.amount);
-        if (!Number.isFinite(amount)) continue;
+        if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
+        const paymentDate = validYmd(payment.date);
+        if (!month || !paymentDate || paymentDate.slice(0, 7) !== month) continue;
+        const amount = strictNumber(payment.amount);
+        if (amount === null || amount <= 0) continue;
+        if (seenPayments.has(payment)) continue;
+        const paymentId = payment.id;
+        if ((typeof paymentId === 'string' && paymentId.trim()) || (typeof paymentId === 'number' && Number.isFinite(paymentId))) {
+          if (seenPaymentIds.has(paymentId)) continue;
+          seenPaymentIds.add(paymentId);
+        }
+        seenPayments.add(payment);
         collectionsPKR += amount;
         collectionReceiptCount += 1;
       }
@@ -188,8 +272,8 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
       defaulters.push({
         id: customer.id,
         customerNumber: customer.customerNumber ?? null,
-        name: customer.name || 'Unnamed Subscriber',
-        phone: customer.phone || '',
+        name: displayName(customer),
+        phone: displayPhone(customer),
         totalOutstandingPKR: Math.round(outstandingCents / 100),
         unpaidMonths,
         unpaidMonthsCount: unpaidMonths.length,
@@ -202,7 +286,7 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
   defaulters.sort((a, b) =>
     b.totalOutstandingPKR - a.totalOutstandingPKR
     || b.oldestOverdueDays - a.oldestOverdueDays
-    || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0));
+    || numberSortKey(a.customerNumber) - numberSortKey(b.customerNumber));
 
   for (const customer of roster) {
     const promiseDate = typeof customer.promiseDate === 'string' ? customer.promiseDate.trim() : '';
@@ -211,10 +295,10 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
     promises.push({
       id: customer.id,
       customerNumber: customer.customerNumber ?? null,
-      name: customer.name || 'Unnamed Subscriber',
-      phone: customer.phone || '',
+      name: displayName(customer),
+      phone: displayPhone(customer),
       promiseDate,
-      promiseAmount: customer.promiseAmount ?? null,
+      promiseAmount: (() => { const amount = strictNumber(customer.promiseAmount); return amount !== null && amount > 0 ? amount : null; })(),
       promiseNote: customer.promiseNote ?? '',
       overdueDays,
       ageBand: waadaAgeBand(promiseDate, today || undefined),
@@ -224,9 +308,9 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
   promises.sort((a, b) =>
     b.overdueDays - a.overdueDays
     || a.promiseDate.localeCompare(b.promiseDate)
-    || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0));
+    || numberSortKey(a.customerNumber) - numberSortKey(b.customerNumber));
 
-  const promisedPKR = promises.reduce((sum, row) => sum + (Number.isFinite(Number(row.promiseAmount)) ? Number(row.promiseAmount) : 0), 0);
+  const promisedPKR = promises.reduce((sum, row) => sum + (row.promiseAmount ?? 0), 0);
 
   return {
     validArea: true,
@@ -237,7 +321,7 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
     duesPKR: Math.round(duesCents / 100),
     billedCount,
     paidCount,
-    paidPct: billedCount > 0 ? Math.round((paidCount / billedCount) * 100) : null,
+    paidPct: billedCount > 0 ? Math.min(100, Math.max(0, Math.round((paidCount / billedCount) * 100))) : null,
     collectionsPKR: Math.round(collectionsPKR),
     collectionReceiptCount,
     promiseCount: promises.length,
@@ -253,7 +337,7 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
 }
 
 function escapeHtml(value) {
-  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 /** Read-only HTML rendering of an area view for the app dialog. All values are escaped. */
@@ -261,19 +345,19 @@ export function areaOperationsViewHtml(view) {
   if (!view || !view.validArea) {
     return `<p>${escapeHtml(view?.reason || 'Choose an area to open its operations view.')}</p>`;
   }
-  const paidText = view.paidPct === null ? '—' : `${view.paidPct}%`;
+  const paidText = view.paidPct === null || view.paidPct === undefined ? '—' : `${escapeHtml(view.paidPct)}%`;
   const defaulterLines = view.defaulters.length
     ? view.defaulters.map((row) => `<p><span>${escapeHtml(row.name)}${row.customerNumber !== null ? ` #${escapeHtml(row.customerNumber)}` : ''} · ${escapeHtml(row.unpaidMonthsCount)} unpaid month${row.unpaidMonthsCount === 1 ? '' : 's'} · ${escapeHtml(row.riskCategory)}</span><strong>${escapeHtml(row.totalOutstandingPKR)} PKR</strong></p>`).join('')
     : '<p><span>No defaulters in this area.</span></p>';
   const promiseLines = view.promises.length
-    ? view.promises.map((row) => `<p><span>${escapeHtml(row.name)}${row.customerNumber !== null ? ` #${escapeHtml(row.customerNumber)}` : ''} · promise ${escapeHtml(row.promiseDate)}${row.isOverdue ? ` · ${row.overdueDays} days overdue${row.ageBand ? ` (${row.ageBand})` : ''}` : ' · not yet due'}</span><strong>${row.promiseAmount !== null ? `${escapeHtml(row.promiseAmount)} PKR` : '—'}</strong></p>`).join('')
+    ? view.promises.map((row) => `<p><span>${escapeHtml(row.name)}${row.customerNumber !== null ? ` #${escapeHtml(row.customerNumber)}` : ''} · promise ${escapeHtml(row.promiseDate)}${row.isOverdue ? ` · ${escapeHtml(row.overdueDays)} days overdue${row.ageBand ? ` (${escapeHtml(row.ageBand)})` : ''}` : ' · not yet due'}</span><strong>${row.promiseAmount !== null ? `${escapeHtml(row.promiseAmount)} PKR` : '—'}</strong></p>`).join('')
     : '<p><span>No promises recorded in this area.</span></p>';
   return `<article class="owner-month-report-section"><h3>${escapeHtml(view.area.stored)} — ${escapeHtml(view.month)}</h3>`
-    + `<p><span>Customers</span><strong>${view.customerCount}${view.freeCount > 0 ? ` (${view.freeCount} free)` : ''}</strong></p>`
-    + `<p><span>Total dues</span><strong>${view.duesPKR} PKR</strong></p>`
-    + `<p><span>This month billed / paid</span><strong>${view.billedCount} / ${view.paidCount} (${paidText})</strong></p>`
-    + `<p><span>Collections this month</span><strong>${view.collectionsPKR} PKR · ${view.collectionReceiptCount} receipts</strong></p>`
-    + `<p><span>Promises</span><strong>${view.promiseCount} · ${view.promisedPKR} PKR promised</strong></p></article>`
+    + `<p><span>Customers</span><strong>${escapeHtml(view.customerCount)}${view.freeCount > 0 ? ` (${escapeHtml(view.freeCount)} free)` : ''}</strong></p>`
+    + `<p><span>Total dues</span><strong>${escapeHtml(view.duesPKR)} PKR</strong></p>`
+    + `<p><span>This month billed / paid</span><strong>${escapeHtml(view.billedCount)} / ${escapeHtml(view.paidCount)} (${paidText})</strong></p>`
+    + `<p><span>Collections this month</span><strong>${escapeHtml(view.collectionsPKR)} PKR · ${escapeHtml(view.collectionReceiptCount)} receipts</strong></p>`
+    + `<p><span>Promises</span><strong>${escapeHtml(view.promiseCount)} · ${escapeHtml(view.promisedPKR)} PKR promised</strong></p></article>`
     + `<article class="owner-month-report-section"><h3>Defaulters</h3>${defaulterLines}</article>`
     + `<article class="owner-month-report-section"><h3>Promises (Waada)</h3>${promiseLines}</article>`
     + `<p class="owner-month-report-footnote">${escapeHtml(view.sources)}</p>`;

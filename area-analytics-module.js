@@ -13,6 +13,22 @@
  * and that money must keep it out of the cleared list.
  */
 
+
+// Strict figure parser shared by the guards below: real numbers and
+// plain decimal strings (Urdu/Arabic digits folded to ASCII) only.
+// Booleans, hex strings, Infinity and objects are garbage, not money.
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
+  const parsed = Number(folded);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export const AREA_MODULE_TOP_N = 5;
 export const AREA_MODULE_CHIPS = Object.freeze(['pending', 'cleared', 'all']);
 export const AREA_MODULE_TABS = Object.freeze(['progress', 'cards', 'planner']);
@@ -29,9 +45,10 @@ export const AREA_MODULE_TABS = Object.freeze(['progress', 'cards', 'planner']);
  * @returns {boolean}
  */
 export function areaChipMatches(stillDueCents, chip) {
-  const due = Number(stillDueCents) || 0;
+  const due = strictNumber(stillDueCents) ?? 0;
   if (chip === 'pending') return due > 0;
-  if (chip === 'cleared') return due === 0;
+  // An overpaid mohalla (negative still-due) owes nothing: cleared.
+  if (chip === 'cleared') return due <= 0;
   return true;
 }
 
@@ -48,7 +65,12 @@ export function areaChipMatches(stillDueCents, chip) {
  */
 export function sortAreaRowsByDueDesc(rows, dueOf) {
   const list = Array.isArray(rows) ? [...rows] : [];
-  return list.sort((a, b) => (Number(dueOf(b)) || 0) - (Number(dueOf(a)) || 0));
+  const dueValue = (row) => {
+    if (typeof dueOf !== 'function') return 0;
+    try { return strictNumber(dueOf(row)) ?? 0; } catch { return 0; }
+  };
+  const dues = new Map(list.map((row) => [row, dueValue(row)]));
+  return list.sort((a, b) => dues.get(b) - dues.get(a));
 }
 
 /**
@@ -63,7 +85,10 @@ export function sortAreaRowsByDueDesc(rows, dueOf) {
  */
 export function sliceAreaRows(rows, expanded, topN = AREA_MODULE_TOP_N) {
   const list = Array.isArray(rows) ? rows : [];
-  return expanded ? [...list] : list.slice(0, topN);
+  if (expanded) return [...list];
+  const parsed = strictNumber(topN);
+  const count = parsed === null ? AREA_MODULE_TOP_N : Math.max(0, Math.floor(parsed));
+  return list.slice(0, count);
 }
 
 /**
@@ -80,9 +105,16 @@ export function sliceAreaRows(rows, expanded, topN = AREA_MODULE_TOP_N) {
  */
 export function buildAreaJumpOptions(mohallas) {
   const list = Array.isArray(mohallas) ? mohallas : [];
-  const options = list
-    .filter((entry) => entry && entry.key !== '__unassigned__')
-    .map((entry) => ({ key: entry.key, label: entry.label }));
+  const seen = new Set();
+  const options = [];
+  for (const entry of list) {
+    if (!entry || typeof entry.key !== 'string') continue;
+    const key = entry.key.trim();
+    if (!key || key === '__unassigned__' || seen.has(key)) continue;
+    seen.add(key);
+    const label = typeof entry.label === 'string' && entry.label.trim() ? entry.label : key;
+    options.push({ key, label });
+  }
   options.push({ key: '__unassigned__', label: 'Unassigned' });
   return options;
 }

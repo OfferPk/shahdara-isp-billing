@@ -76,14 +76,18 @@ function fromCents(cents) {
 }
 
 function validMonthKey(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
   return MONTH_RE.test(raw) ? raw : null;
 }
 
 function cleanCents(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
-  return Math.max(0, Math.round(value));
+  const cents = Math.max(0, Math.round(value));
+  return Number.isSafeInteger(cents) ? cents : 0;
+}
+function foldDigits(s) {
+  return String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
 }
 
 // Profile Billing tab M3 (Specs P+Q+R, 2026-11-22) — the module stays
@@ -123,14 +127,14 @@ export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 
     const summary = allocations && typeof allocations.forMonth === 'function'
       ? allocations.forMonth(customer?.id, month)
       : null;
-    const billedCents = summary && typeof summary.billAmountCents === 'number'
+    const billedCents = summary && typeof summary.billAmountCents === 'number' && Number.isFinite(summary.billAmountCents) && Number.isSafeInteger(Math.round(summary.billAmountCents))
       ? Math.max(0, Math.round(summary.billAmountCents))
       : null;
     if (billedCents === null) {
       return { month, billedCents: null, paidCents: null, stillOwedCents: 0, billed: null, paid: null, stillOwed: 0, priced: false, settled: false };
     }
-    const stillOwedCents = summary && typeof summary.balanceDueCents === 'number'
-      ? Math.max(0, Math.round(summary.balanceDueCents))
+    const stillOwedCents = summary && typeof summary.balanceDueCents === 'number' && Number.isFinite(summary.balanceDueCents)
+      ? Math.min(billedCents, Math.max(0, Math.round(summary.balanceDueCents)))
       : 0;
     const paidCents = billedCents - stillOwedCents;
     return {
@@ -148,7 +152,7 @@ export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 
   const totalStillOwedCents = rows.reduce((sum, row) => sum + row.stillOwedCents, 0);
   const manualCents = cleanCents(manualBaqayaCents);
   return {
-    customerId: text(customer?.id),
+    customerId: (typeof customer?.id === 'string' || (typeof customer?.id === 'number' && Number.isFinite(customer.id))) ? String(customer.id) : '',
     rows,
     hasRows: rows.length > 0,
     allSettled: rows.length > 0 && rows.every((row) => row.settled),
@@ -198,8 +202,8 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
     ? `<p class="dmb-additional">${escapeHtml(label('additional', 'Additional amount'))} ${escapeHtml(format(breakdown.manualBaqaya))}</p>`
     : '';
   const total = `<p class="dmb-total">${escapeHtml(label('total', 'Total still owed'))} ${escapeHtml(format(breakdown.profileTotal))}</p>`;
-  const projectionFooter = projection && projection.targetMonth && typeof projection.projectedDue === 'number' && projection.status !== 'paused' && projection.status !== 'free'
-    ? `<p class="dmb-projection">${escapeHtml(formatDuesMonth(projection.targetMonth))} Projected: ${escapeHtml(formatPkrGrouped(projection.projectedDue))}</p>`
+  const projectionFooter = projection && validMonthKey(projection.targetMonth) && typeof projection.projectedDue === 'number' && Number.isFinite(projection.projectedDue) && projection.projectedDue >= 0 && projection.status !== 'paused' && projection.status !== 'free'
+    ? `<p class="dmb-projection">${escapeHtml(formatDuesMonth(validMonthKey(projection.targetMonth)))} Projected: ${escapeHtml(formatPkrGrouped(projection.projectedDue))}</p>`
     : '';
   return `<section class="profile-dues-breakdown" aria-label="${escapeHtml(heading)}"><h4>${escapeHtml(heading)}</h4>${list}${additional}${total}${projectionFooter}</section>`;
 }

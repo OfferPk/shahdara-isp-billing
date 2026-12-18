@@ -30,6 +30,12 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
+function foldDigits(s) {
+  return String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
+}
+function textVal(value) {
+  return (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) ? String(value) : '';
+}
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -40,7 +46,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validShiftDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(value.trim());
+  const m = DATE_RE.exec(foldDigits(value).trim());
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -76,7 +82,8 @@ function normalizeWeekdays(raw) {
   const out = [];
   const seen = new Set();
   for (const item of raw) {
-    const day = typeof item === 'number' ? item : (typeof item === 'string' && item.trim() !== '' ? Number(item.trim()) : NaN);
+    const dayText = typeof item === 'string' ? foldDigits(item).trim() : '';
+    const day = typeof item === 'number' ? item : (/^[0-6]$/.test(dayText) ? Number(dayText) : NaN);
     if (!Number.isInteger(day) || day < 0 || day > 6 || seen.has(day)) {
       if (!Number.isInteger(day) || day < 0 || day > 6) return null;
       continue;
@@ -108,7 +115,7 @@ export const SHIFT_DIRECTIONS = ['forward', 'back'];
 export function normalizeShiftRule(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
-  const direction = text(raw.direction);
+  const direction = text(raw.direction).toLowerCase();
   const effectiveDate = validShiftDate(raw.effectiveDate);
   if (!id || !SHIFT_DIRECTIONS.includes(direction) || !effectiveDate) return null;
   const closedWeekdays = normalizeWeekdays(raw.closedWeekdays);
@@ -272,7 +279,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function shiftRuleHtml(rule) {
@@ -285,13 +293,14 @@ export function shiftRuleHtml(rule) {
 
 export function shiftedBillHtml(bill) {
   if (!bill || typeof bill !== 'object') return '';
-  const original = escapeHtml(bill.originalDueDate ?? bill.dueDate ?? 'not recorded');
-  const shifted = bill.shiftedDueDate ? escapeHtml(bill.shiftedDueDate) : 'not shifted';
-  return `<p><strong>${escapeHtml(bill.id ?? '')}</strong> — ${escapeHtml(bill.customer ?? '')} — original due ${original} — shifted due ${shifted}</p>`;
+  const original = escapeHtml(textVal(bill.originalDueDate) || textVal(bill.dueDate) || 'not recorded');
+  const shifted = textVal(bill.shiftedDueDate) ? escapeHtml(textVal(bill.shiftedDueDate)) : 'not shifted';
+  return `<p><strong>${escapeHtml(textVal(bill.id))}</strong> — ${escapeHtml(textVal(bill.customer))} — original due ${original} — shifted due ${shifted}</p>`;
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

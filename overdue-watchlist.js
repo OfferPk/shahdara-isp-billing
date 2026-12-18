@@ -39,6 +39,12 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
+function foldDigits(s) {
+  return String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
+}
+function searchKey(value) {
+  return foldDigits(text(value)).toLowerCase().replace(/\s+/g, ' ');
+}
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -46,7 +52,7 @@ function isLeapYear(year) {
 
 export function validWatchlistDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -58,18 +64,19 @@ export function validWatchlistDate(value) {
 }
 
 function amountToCents(value) {
-  if (value == null || value === '') return null;
-  if (typeof value === 'object') return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.round(n * 100);
+  let n = null;
+  if (typeof value === 'number' && Number.isFinite(value)) n = value;
+  else if (typeof value === 'string' && /^\d+(\.\d{1,2})?$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim());
+  if (n === null) return null;
+  const cents = Math.round(n * 100);
+  return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
 }
 
 function centsField(value) {
-  if (value == null || value === '') return null;
-  if (typeof value === 'object') return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) return null;
+  let n = null;
+  if (typeof value === 'number' && Number.isFinite(value)) n = value;
+  else if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim());
+  if (n === null || !Number.isInteger(n) || n <= 0 || !Number.isSafeInteger(n)) return null;
   return n;
 }
 
@@ -85,7 +92,7 @@ function normalizeOverdueWatchlistEntry(value) {
   if (!value || typeof value !== 'object') return null;
   const id = text(value.id);
   const customer = text(value.customer);
-  const reviewDate = text(value.reviewDate);
+  const reviewDate = foldDigits(text(value.reviewDate));
   if (!id || !customer || !validWatchlistDate(reviewDate)) return null;
   let amountOverdueCents = null;
   if (value.amountOverdueCents != null && value.amountOverdueCents !== '') {
@@ -96,7 +103,7 @@ function normalizeOverdueWatchlistEntry(value) {
   if (amountOverdueCents === null) return null;
   let removedDate = null;
   if (value.removedDate != null && value.removedDate !== '') {
-    removedDate = text(value.removedDate);
+    removedDate = foldDigits(text(value.removedDate));
     if (!validWatchlistDate(removedDate)) return null;
   }
   const entry = {
@@ -114,10 +121,16 @@ function normalizeOverdueWatchlistEntry(value) {
 export function normalizeOverdueWatchlistList(value) {
   if (!Array.isArray(value)) return [];
   const seen = new Set();
+  const seenActiveCustomers = new Set();
   const out = [];
   for (const raw of value) {
     const entry = normalizeOverdueWatchlistEntry(raw);
     if (!entry || seen.has(entry.id)) continue;
+    if (!entry.removedDate) {
+      const customerKey = searchKey(entry.customer);
+      if (seenActiveCustomers.has(customerKey)) continue;
+      seenActiveCustomers.add(customerKey);
+    }
     seen.add(entry.id);
     out.push(entry);
   }
@@ -168,7 +181,7 @@ export function recordOverdueWatchlistEntry(list, entry) {
   const next = normalizeOverdueWatchlistEntry(entry);
   if (!next || next.removedDate) return null;
   if (clean.some((row) => row.id === next.id)) return null;
-  if (clean.some((row) => !row.removedDate && row.customer.toLowerCase() === next.customer.toLowerCase())) return null;
+  if (clean.some((row) => !row.removedDate && searchKey(row.customer) === searchKey(next.customer))) return null;
   return [...clean, next];
 }
 
@@ -197,15 +210,15 @@ export function watchlistOverdueReviews(list, asOf) {
 }
 
 export function watchlistForCustomer(list, query) {
-  const q = text(query).toLowerCase();
-  if (!q) return watchlistActive(list);
-  return watchlistActive(list).filter((entry) => entry.customer.toLowerCase().includes(q));
+  const tokens = searchKey(query).split(' ').filter(Boolean);
+  if (!tokens.length) return watchlistActive(list);
+  return watchlistActive(list).filter((entry) => tokens.every((token) => searchKey(entry.customer).includes(token)));
 }
 
 export function watchlistForOwner(list, query) {
-  const q = text(query).toLowerCase();
-  if (!q) return watchlistActive(list);
-  return watchlistActive(list).filter((entry) => entry.owner.toLowerCase().includes(q));
+  const tokens = searchKey(query).split(' ').filter(Boolean);
+  if (!tokens.length) return watchlistActive(list);
+  return watchlistActive(list).filter((entry) => tokens.every((token) => searchKey(entry.owner).includes(token)));
 }
 
 export function watchlistTotalOverdueCents(list) {
@@ -238,7 +251,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function overdueWatchlistEntryHtml(entry, asOf) {
@@ -254,7 +268,8 @@ export function overdueWatchlistAllHtml(list, asOf) {
 }
 
 function csvCell(value) {
-  const s = String(value);
+  let s = String(value);
+  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

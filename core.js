@@ -44,6 +44,9 @@ import { normalizePromiseList } from './promise-tracker.js';
 import { normalizeDepositList } from './deposit-register.js';
 import { normalizeDepositNoteList } from './deposit-notes.js';
 import { normalizeReceiptBookList } from './receipt-book.js';
+import { normalizeDepositSlipList } from './deposit-slips.js';
+import { normalizeDepositTopUpList } from './deposit-topup.js';
+import { normalizePromiseDeliveryCheckList } from './promise-delivery-check.js';
 import { sanitizeDeadPorts } from './splitter-port-swap.js';
 import { sanitizeFeederCables } from './dark-fiber-finder.js';
 import { sanitizeFieldBagMovements } from './field-bag-stock.js';
@@ -6051,6 +6054,30 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
     const cleaned = normalizeReceiptBookList(options.receiptBooks);
     if (cleaned.length) document.settings = { ...(document.settings || {}), receiptBooks: cleaned };
   }
+  // Backup Tier-1 slice 7: bank deposit slip records live outside the ledger
+  // state (localStorage key shahdara_deposit_slips_v1), so they travel in an
+  // optional `settings.depositSlips` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.depositSlips) && options.depositSlips.length) {
+    const cleaned = normalizeDepositSlipList(options.depositSlips);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), depositSlips: cleaned };
+  }
+  // Backup Tier-1 slice 7: security-deposit top-up records live outside the ledger
+  // state (localStorage key shahdara_deposit_topups_v1), so they travel in an
+  // optional `settings.depositTopUps` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.depositTopUps) && options.depositTopUps.length) {
+    const cleaned = normalizeDepositTopUpList(options.depositTopUps);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), depositTopUps: cleaned };
+  }
+  // Backup Tier-1 slice 7: service-promise delivery check records live outside the ledger
+  // state (localStorage key shahdara_promise_delivery_checks_v1), so they travel in an
+  // optional `settings.promiseDeliveryChecks` section. Written only when at
+  // least one record exists; older readers ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.promiseDeliveryChecks) && options.promiseDeliveryChecks.length) {
+    const cleaned = normalizePromiseDeliveryCheckList(options.promiseDeliveryChecks);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), promiseDeliveryChecks: cleaned };
+  }
   // SISP-152: dead splitter-port lockouts live outside the ledger state
   // (localStorage key sisp_dead_ports_v1), so they travel in an optional
   // `settings.deadPorts` section. Written only when at least one port is
@@ -7753,6 +7780,81 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
       conflicts.push({ customerNumber:null, name:'', field:'Receipt book records differ from this device' });
     }
   }
+  // Backup Tier-1 slice 7 depositSlips: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-7 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let depositSlips = null;
+  const rawIncomingDepositSlips = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.depositSlips
+    : undefined;
+  if (Array.isArray(rawIncomingDepositSlips) && rawIncomingDepositSlips.length) {
+    const incomingDepositSlips = normalizeDepositSlipList(rawIncomingDepositSlips);
+    const currentDepositSlips = (options && typeof options === 'object' && Array.isArray(options.currentDepositSlips))
+      ? normalizeDepositSlipList(options.currentDepositSlips)
+      : [];
+    if (incomingDepositSlips.length && sameJson(incomingDepositSlips, currentDepositSlips)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingDepositSlips.length && (!options?.currentDepositSlipsStored || currentDepositSlips.length === 0)) {
+      depositSlips = incomingDepositSlips;
+      counts.depositSlipsRestored = 1;
+      counts.changes++;
+    } else if (incomingDepositSlips.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Bank deposit slip records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 7 depositTopUps: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-7 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let depositTopUps = null;
+  const rawIncomingDepositTopUps = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.depositTopUps
+    : undefined;
+  if (Array.isArray(rawIncomingDepositTopUps) && rawIncomingDepositTopUps.length) {
+    const incomingDepositTopUps = normalizeDepositTopUpList(rawIncomingDepositTopUps);
+    const currentDepositTopUps = (options && typeof options === 'object' && Array.isArray(options.currentDepositTopUps))
+      ? normalizeDepositTopUpList(options.currentDepositTopUps)
+      : [];
+    if (incomingDepositTopUps.length && sameJson(incomingDepositTopUps, currentDepositTopUps)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingDepositTopUps.length && (!options?.currentDepositTopUpsStored || currentDepositTopUps.length === 0)) {
+      depositTopUps = incomingDepositTopUps;
+      counts.depositTopUpsRestored = 1;
+      counts.changes++;
+    } else if (incomingDepositTopUps.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Deposit top-up records differ from this device' });
+    }
+  }
+  // Backup Tier-1 slice 7 promiseDeliveryChecks: optional register section
+  // (see createJsonBackup). Safe-merge rule, same as slice 1:
+  // adopt only when this device has none stored; identical
+  // sides silent; different real records keep the device copy
+  // + conflict; a pre-slice-7 backup (section absent) and a
+  // present-but-malformed section both leave records untouched.
+  let promiseDeliveryChecks = null;
+  const rawIncomingPromiseDeliveryChecks = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.promiseDeliveryChecks
+    : undefined;
+  if (Array.isArray(rawIncomingPromiseDeliveryChecks) && rawIncomingPromiseDeliveryChecks.length) {
+    const incomingPromiseDeliveryChecks = normalizePromiseDeliveryCheckList(rawIncomingPromiseDeliveryChecks);
+    const currentPromiseDeliveryChecks = (options && typeof options === 'object' && Array.isArray(options.currentPromiseDeliveryChecks))
+      ? normalizePromiseDeliveryCheckList(options.currentPromiseDeliveryChecks)
+      : [];
+    if (incomingPromiseDeliveryChecks.length && sameJson(incomingPromiseDeliveryChecks, currentPromiseDeliveryChecks)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingPromiseDeliveryChecks.length && (!options?.currentPromiseDeliveryChecksStored || currentPromiseDeliveryChecks.length === 0)) {
+      promiseDeliveryChecks = incomingPromiseDeliveryChecks;
+      counts.promiseDeliveryChecksRestored = 1;
+      counts.changes++;
+    } else if (incomingPromiseDeliveryChecks.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Promise delivery check records differ from this device' });
+    }
+  }
   // SISP-152 dead ports: optional lockout section (see createJsonBackup).
   // Safe-merge rule, same as suspense payments: adopt the backup's
   // lockouts only when this device has none stored yet; when both sides
@@ -8376,5 +8478,5 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
   }
   const state = counts.changes ? current : existingState;
-  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

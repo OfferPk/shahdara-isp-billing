@@ -104,7 +104,86 @@ import { canonicalMohalla } from './phase3.js';
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const cents = value => Math.round(Number(value || 0) * 100);
+// Amount guards (dues-forecast batch): a stored offset/write-off is
+// money only when it is a plain decimal — Urdu/Arabic digits and
+// grouped commas read as written, while a boolean (Number(true) is
+// PKR 1), a hex/exponent string, a negative, Infinity or an absurd
+// figure is refused as 0 instead of wiping or inflating arrears
+// (Number('۵۰۰۰') is NaN, which used to erase the arrears target).
+const MAX_AMOUNT_RUPEES = 99999999;
+const foldDigits = text => String(text)
+  .replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0)
+  .replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660);
+function plainAmountCents(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 && value <= MAX_AMOUNT_RUPEES
+      ? Math.round(value * 100) : 0;
+  }
+  if (typeof value !== 'string') return 0;
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(text)) return 0;
+  const amount = Number(text.replace(/,/g, ''));
+  return amount <= MAX_AMOUNT_RUPEES ? Math.round(amount * 100) : 0;
+}
+// Engine figures are cents already: only a finite, non-negative,
+// safe-integer number may move a total.
+function safeCents(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  const rounded = Math.round(value);
+  return rounded > 0 && Number.isSafeInteger(rounded) ? rounded : 0;
+}
+// 'YYYY-MM' as written by a person: surrounding space and Urdu/Arabic
+// digits normalise; anything else (2026-00, 2026-13, words) is null.
+function normalizeMonth(value) {
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  return MONTH_RE.test(text) ? text : null;
+}
+const stripBidiControls = text => text.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '');
+// Duplicate rows never double the pool: the same customer (id as
+// string or number, else customerNumber) counts once, first row wins
+// — the phase3.js uniqueCustomerRows basis the velocity card uses.
+function uniqueCustomers(customers) {
+  const seen = new Set();
+  return customers.filter((customer, index) => {
+    const id = (typeof customer.id === 'string' || typeof customer.id === 'number')
+      ? String(customer.id).trim() : '';
+    const number = (typeof customer.customerNumber === 'string'
+      || typeof customer.customerNumber === 'number')
+      ? String(customer.customerNumber).trim() : '';
+    const key = id ? `id:${id}` : number ? `number:${number}` : `row:${index}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+function billRevision(bill) {
+  const history = Array.isArray(bill.amountHistory) ? bill.amountHistory : [];
+  const correction = history
+    .map(entry => String(entry && typeof entry === 'object' ? entry.changedAt ?? '' : ''))
+    .sort().at(-1) ?? '';
+  return [String(bill.updatedAt ?? ''), correction, String(bill.createdAt ?? '')].sort().at(-1) ?? '';
+}
+// One bill per month per customer (phase3.js uniqueBillsForCustomer
+// basis): a duplicated month row counts its summary once, and the
+// latest revision's row supplies the offset/write-off stamps. Bills
+// whose month cannot be read (2026-00) join no pool at all.
+function uniqueBills(bills) {
+  const byMonth = new Map();
+  for (const bill of bills) {
+    if (!bill || typeof bill !== 'object') continue;
+    const month = normalizeMonth(bill.month);
+    if (!month) continue;
+    const current = byMonth.get(month);
+    const revision = billRevision(bill);
+    if (!current || revision > current.revision
+      || (revision === current.revision
+        && String(bill.id ?? '').localeCompare(String(current.bill.id ?? '')) > 0)) {
+      byMonth.set(month, { bill, month, revision });
+    }
+  }
+  return [...byMonth.values()];
+}
 
 function pktMonthAndDay(date) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -161,7 +240,7 @@ export function buildCollectionForecast(state, month, referenceDate = new Date()
     ? referenceDate
     : new Date();
   const pkt = pktMonthAndDay(ref);
-  const selected = typeof month === 'string' && MONTH_RE.test(month) ? month : pkt.month;
+  const selected = normalizeMonth(month) ?? pkt.month;
 
   const daysInMonth = daysInMonthOf(selected);
   const isCurrentMonth = selected === pkt.month;
@@ -172,8 +251,10 @@ export function buildCollectionForecast(state, month, referenceDate = new Date()
   const daysRemaining = Math.max(0, daysInMonth - currentDay);
   const firstOfMonth = `${selected}-01`;
 
-  const customers = (Array.isArray(state?.customers) ? state.customers : [])
-    .filter(customer => customer && typeof customer === 'object');
+  const customers = uniqueCustomers(
+    (Array.isArray(state?.customers) ? state.customers : [])
+      .filter(customer => customer && typeof customer === 'object')
+  );
   const allocations = calculatePaymentAllocations({ customers });
 
   // Allocations the engine applied to pre-month bills from payments
@@ -181,19 +262,31 @@ export function buildCollectionForecast(state, month, referenceDate = new Date()
   // the arrears pool at the month's start (definition 2).
   const appliedBeforeMonth = new Map();
   for (const ledger of allocations.byPaymentId.values()) {
-    const date = typeof ledger?.date === 'string' ? ledger.date : '';
+    const date = typeof ledger?.date === 'string' ? foldDigits(ledger.date).trim() : '';
+    // A real month/day shape only (2025-13-01, day 00/32 never settle
+    // arrears); the engine's own balance basis is otherwise kept.
     if (!DATE_RE.test(date) || date >= firstOfMonth) continue;
+    const ledgerMonth = Number(date.slice(5, 7));
+    const ledgerDay = Number(date.slice(8, 10));
+    if (ledgerMonth < 1 || ledgerMonth > 12 || ledgerDay < 1 || ledgerDay > 31) continue;
     for (const allocation of (Array.isArray(ledger.allocations) ? ledger.allocations : [])) {
-      if (!allocation || typeof allocation.month !== 'string' || allocation.month >= selected) continue;
-      const key = `${ledger.customerId}|${allocation.month}`;
-      appliedBeforeMonth.set(key, (appliedBeforeMonth.get(key) ?? 0) + (Number(allocation.amountCents) || 0));
+      const allocationMonth = allocation ? normalizeMonth(allocation.month) : null;
+      if (!allocationMonth || allocationMonth >= selected) continue;
+      const key = `${ledger.customerId}|${allocationMonth}`;
+      appliedBeforeMonth.set(key, (appliedBeforeMonth.get(key) ?? 0) + safeCents(allocation.amountCents));
     }
   }
 
   const totals = blankBucket();
   const areaBuckets = new Map();
   const areaBucketFor = customer => {
-    const canonical = canonicalMohalla(customer.mohalla || customer.area || '');
+    // Only a written name names an area: an object/boolean/array
+    // mohalla never becomes a "[object Object]"/"True" bar, a blank
+    // mohalla falls back to the area field, and bidi/control marks
+    // cannot spoof the label. Totals still count the customer.
+    const rawName = [customer.mohalla, customer.area]
+      .find(value => typeof value === 'string' && stripBidiControls(value).trim());
+    const canonical = canonicalMohalla(rawName ? stripBidiControls(rawName) : '');
     if (!canonical) return null;
     if (!areaBuckets.has(canonical.key)) {
       areaBuckets.set(canonical.key, { key: canonical.key, label: canonical.label, ...blankBucket() });
@@ -204,26 +297,29 @@ export function buildCollectionForecast(state, month, referenceDate = new Date()
   for (const customer of customers) {
     const area = areaBucketFor(customer);
     const add = (field, amountCents) => {
-      if (!(amountCents > 0)) return;
-      totals[field] += amountCents;
-      if (area) area[field] += amountCents;
+      const safe = safeCents(amountCents);
+      if (!safe) return;
+      totals[field] += safe;
+      if (area) area[field] += safe;
     };
 
-    const bills = Array.isArray(customer.bills) ? customer.bills : [];
-    for (const bill of bills) {
-      if (!bill || typeof bill !== 'object' || typeof bill.month !== 'string') continue;
-      if (bill.month > selected) continue;
-      const summary = allocations.forMonth(customer.id, bill.month);
+    const bills = uniqueBills(Array.isArray(customer.bills) ? customer.bills : []);
+    for (const { bill, month: billMonth } of bills) {
+      if (billMonth > selected) continue;
+      // The engine keys a bill by its stored month spelling, so try
+      // that first, then the normalised month.
+      const summary = allocations.forMonth(customer.id, bill.month)
+        ?? allocations.forMonth(customer.id, billMonth);
       if (!summary || summary.billAmountCents === null || summary.billAmountCents === undefined) continue;
-      if (bill.month === selected) {
+      if (billMonth === selected) {
         // Billed: this month's priced bill total (definition 1).
         add('billedCents', summary.billAmountCents);
       } else {
         // Arrears: earlier bills, net of what was already applied
         // before this month began (definition 2).
-        const settledBefore = (appliedBeforeMonth.get(`${customer.id}|${bill.month}`) ?? 0)
-          + cents(bill.depositOffsetAmount || 0)
-          + cents(bill.badDebtWriteOffAmount || 0);
+        const settledBefore = (appliedBeforeMonth.get(`${customer.id}|${billMonth}`) ?? 0)
+          + plainAmountCents(bill.depositOffsetAmount)
+          + plainAmountCents(bill.badDebtWriteOffAmount);
         add('arrearsCents', Math.max(0, summary.billAmountCents - settledBefore));
       }
       // Outstanding: the engine's live balance on every pool bill

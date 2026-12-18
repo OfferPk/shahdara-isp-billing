@@ -12,6 +12,8 @@ import { addPaymentDuesFigures } from '../add-payment-dues-buttons.js';
 // modules failed 0/20, after the batch 20/20.
 const alloc = (byMonth) => ({
   allocations: { forMonth: (id, month) => ({ balanceDueCents: byMonth[month] ?? 0 }) },
+  referenceDate: new Date('2026-10-07T10:00:00Z'),
+  currentMonth: '2026-10',
 });
 const dueCustomer = (id, month = '2026-10') => ({
   id, name: 'Ahmed Raza', bills: [{ month, dueAmount: 1500, dueDate: '2026-10-10', payments: [] }],

@@ -61,6 +61,21 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Dues baqaya/promise JS batch: Urdu/Arabic-Indic digits fold in dates,
+// a finite numeric id/customerId is preserved as text (never dropped),
+// and free text collapses control characters so a pasted newline can
+// never break the CSV/HTML rows built from it.
+const foldDigits = (value) => String(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+  (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+function cleanPromiseText(value) {
+  return cleanText(value).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+const cleanDate = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
+
 function cleanKey(value) {
   return cleanText(value).toLowerCase();
 }
@@ -75,8 +90,11 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // Formula injection: a cell starting = + - @ (or tab/CR) is defused
+  // with a leading apostrophe, the same guard the dues CSVs use.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function cleanStatus(value) {
@@ -88,18 +106,23 @@ function cleanStatus(value) {
 
 export function normalizePromise(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-  const id = cleanText(record.id);
-  const customerId = cleanText(record.customerId);
-  const promise = cleanText(record.promise);
-  const dueDate = cleanText(record.dueDate);
+  const id = cleanId(record.id);
+  const customerId = cleanId(record.customerId);
+  const promise = cleanPromiseText(record.promise);
+  const dueDate = cleanDate(record.dueDate);
   if (!id || !customerId || !promise || !dueDate) return null;
   if (!isStrictDate(dueDate)) return null;
   const status = cleanStatus(record.status);
   let completionDate = '';
   if (record.completionDate !== undefined && record.completionDate !== null && record.completionDate !== '') {
-    if (!isStrictDate(record.completionDate)) return null;
-    completionDate = record.completionDate;
+    const folded = cleanDate(record.completionDate);
+    if (!isStrictDate(folded)) return null;
+    completionDate = folded;
   }
+  // Only a done commitment carries a completion date: an open or
+  // withdrawn record with one stamped on it reads inconsistently in
+  // every list, so the stray date is dropped, never shown.
+  if (status !== 'done') completionDate = '';
   return { id, customerId, promise, dueDate, status, completionDate };
 }
 
@@ -110,18 +133,19 @@ export function normalizePromiseList(list) {
   for (const item of list) {
     const record = normalizePromise(item);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
-    seenIds.add(record.id);
+    const key = record.id.toLowerCase();
+    if (seenIds.has(key)) continue;
+    seenIds.add(key);
     out.push(record);
   }
   return out;
 }
 
 export function findPromise(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return null;
   for (const record of normalizePromiseList(list)) {
-    if (record.id === clean) return record;
+    if (record.id.toLowerCase() === clean.toLowerCase()) return record;
   }
   return null;
 }
@@ -130,33 +154,33 @@ export function upsertPromise(list, record) {
   const clean = normalizePromiseList(list);
   const next = normalizePromise(record);
   if (!next) return clean;
-  if (clean.some((item) => item.id === next.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return clean;
   return [...clean, next];
 }
 
 export function removePromise(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return normalizePromiseList(list);
-  return normalizePromiseList(list).filter((item) => item.id !== clean);
+  return normalizePromiseList(list).filter((item) => item.id.toLowerCase() !== clean.toLowerCase());
 }
 
 export function markPromiseDone(list, id, completionDate) {
-  const clean = cleanText(id);
-  const date = cleanText(completionDate);
+  const clean = cleanId(id);
+  const date = cleanDate(completionDate);
   const records = normalizePromiseList(list);
   if (!clean || !isStrictDate(date)) return records;
   return records.map((item) => {
-    if (item.id !== clean || item.status !== 'open') return item;
+    if (item.id.toLowerCase() !== clean.toLowerCase() || item.status !== 'open') return item;
     return { ...item, status: 'done', completionDate: date };
   });
 }
 
 export function markPromiseWithdrawn(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   const records = normalizePromiseList(list);
   if (!clean) return records;
   return records.map((item) => {
-    if (item.id !== clean || item.status !== 'open') return item;
+    if (item.id.toLowerCase() !== clean.toLowerCase() || item.status !== 'open') return item;
     return { ...item, status: 'withdrawn' };
   });
 }
@@ -176,7 +200,7 @@ export function openPromises(list) {
 }
 
 export function overduePromises(list, today) {
-  const day = cleanText(today);
+  const day = cleanDate(today);
   if (!isStrictDate(day)) return [];
   return openPromises(list).filter((item) => item.dueDate < day);
 }
@@ -194,7 +218,7 @@ export function withdrawnPromises(list) {
 }
 
 export function promisesForCustomer(list, customerId) {
-  const key = cleanKey(customerId);
+  const key = cleanKey(cleanId(customerId));
   if (!key) return [];
   return normalizePromiseList(list)
     .filter((item) => cleanKey(item.customerId) === key)

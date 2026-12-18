@@ -83,11 +83,34 @@ function transliterateWord(word) {
   return out;
 }
 
+// A stored name as display text: only a real string counts (an
+// object/array/boolean name must fall back, never render as
+// "[object Object]"), and invisible/bidi forge marks plus line
+// breaks are stripped so a name can never forge a second line or
+// flip the text around it on screen.
+function cleanDisplayName(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Language in any spelling the app or the phone reports it:
+// 'ur', 'ur-PK', 'UR', 'urdu', the Urdu word itself and 'nastaliq'
+// all mean Urdu; everything else keeps the saved Roman name.
+function isUrduLanguage(lang) {
+  if (typeof lang !== 'string') return false;
+  const folded = lang.trim().toLowerCase().replace(/_/g, '-');
+  return folded === 'ur' || folded.startsWith('ur-') || folded === 'urdu'
+    || folded === 'nastaliq' || lang.trim() === 'اردو';
+}
+
 // Transliterates a Roman-script name to Urdu script. Returns '' when the
 // input yields no Urdu letters at all (empty / digits-only / symbols-only),
 // so callers can fall back to the Roman name.
 export function transliterateRomanToUrdu(name) {
-  const input = String(name ?? '').trim();
+  const input = cleanDisplayName(name);
   if (!input) return '';
   const parts = input.split(/([^A-Za-z]+)/);
   const rendered = parts.map(part => (/^[A-Za-z]+$/.test(part) ? transliterateWord(part) : part)).join('');
@@ -98,9 +121,9 @@ export function transliterateRomanToUrdu(name) {
 // 'ur': manual nameUrdu override wins, then auto-transliteration, then Roman.
 // Anything else: the saved Roman name, untouched.
 export function displayCustomerName(customer, lang) {
-  const roman = String(customer?.name ?? '').trim();
-  if (lang !== 'ur') return roman;
-  const override = String(customer?.nameUrdu ?? '').trim();
+  const roman = cleanDisplayName(customer?.name);
+  if (!isUrduLanguage(lang)) return roman;
+  const override = cleanDisplayName(customer?.nameUrdu);
   if (override) return override;
   return transliterateRomanToUrdu(roman) || roman;
 }
@@ -111,7 +134,7 @@ export function displayCustomerName(customer, lang) {
 // callers that show both scripts (SISP-26 bilingual headers) use this plus
 // bilingualCustomerName below, so a missing Urdu rendering never invents one.
 export function urduNameFor(customer) {
-  const override = String(customer?.nameUrdu ?? '').trim();
+  const override = cleanDisplayName(customer?.nameUrdu);
   if (override) return override;
   return transliterateRomanToUrdu(customer?.name ?? '');
 }
@@ -120,10 +143,12 @@ export function urduNameFor(customer) {
 // exists and differs from the saved Roman name, else the Roman name alone.
 // The Roman name is never dropped, so records always match the saved name.
 export function bilingualCustomerName(customer) {
-  const roman = String(customer?.name ?? '').trim();
+  const roman = cleanDisplayName(customer?.name);
   const urdu = urduNameFor(customer);
-  if (urdu && urdu !== roman) return `${urdu} (${roman})`;
-  return roman;
+  // An Urdu override with no Roman name yet stands alone — never
+  // "علی خان ()" with empty brackets.
+  if (urdu && roman && urdu !== roman) return `${urdu} (${roman})`;
+  return roman || urdu;
 }
 
 // Reads the app's current language without depending on one accessor: the
@@ -134,8 +159,11 @@ export function currentAppLanguage(win) {
     const w = win ?? (typeof window !== 'undefined' ? window : null);
     const fromController = w?.languageController?.getCurrentLanguage?.()
       ?? w?.languageController?.getLanguage?.();
-    if (fromController === 'ur' || fromController === 'en') return fromController;
-    if (w?.document?.documentElement?.lang === 'ur') return 'ur';
+    // 'ur-PK' / 'urdu' from the controller or the document element
+    // is Urdu, not a reason to fall back to English names.
+    if (isUrduLanguage(fromController)) return 'ur';
+    if (typeof fromController === 'string' && fromController.trim().toLowerCase().startsWith('en')) return 'en';
+    if (isUrduLanguage(w?.document?.documentElement?.lang)) return 'ur';
   } catch { /* fall through to 'en' */ }
   return 'en';
 }

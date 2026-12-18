@@ -19,12 +19,12 @@ test('F2: every form label, note, placeholder and button is keyed', () => {
   const keyed = dialog.match(/data-i18n(?:-placeholder|-aria-label)?="[^"]+"/g) ?? [];
   assert.ok(keyed.length >= 55, `expected the whole form keyed, got ${keyed.length}`);
   for (const key of ['addcust_eyebrow', 'addcust_title', 'addcust_draft_restored',
-    'addcust_draft_discard', 'prof_form_name', 'prof_form_name_urdu', 'prof_form_cnic',
-    'prof_emc_phone', 'prof_form_address', 'addcust_mohalla', 'prof_form_zone',
-    'prof_form_conn_fee', 'prof_form_router', 'prof_form_router_price',
-    'prof_form_fiber_meters', 'prof_form_splitter_box', 'prof_form_splitter_port',
-    'prof_form_pon_port', 'prof_form_rx', 'addcust_onu_polish', 'prof_form_mc_cost',
-    'prof_form_lineman_fee', 'prof_form_fiber_rate', 'prof_form_service_status',
+    'addcust_draft_discard', 'addcust_name', 'addcust_name_urdu', 'addcust_cnic',
+    'addcust_phone', 'addcust_address', 'addcust_mohalla', 'addcust_zone',
+    'addcust_conn_fee', 'addcust_router', 'addcust_router_price',
+    'addcust_fiber_meters', 'addcust_splitter_box', 'addcust_splitter_port',
+    'addcust_pon_port', 'addcust_rx', 'addcust_onu_polish', 'addcust_mc_cost',
+    'addcust_lineman_fee', 'addcust_fiber_rate', 'addcust_service_status',
     'addcust_referred_by', 'addcust_no_referral', 'cancel', 'addcust_submit',
     'addcust_dup_eyebrow', 'addcust_dup_heading', 'addcust_dup_guidance',
     'addcust_dup_list_aria', 'addcust_dup_edit', 'addcust_dup_continue']) {
@@ -35,13 +35,13 @@ test('F2: every form label, note, placeholder and button is keyed', () => {
     'no unkeyed field label remains');
 });
 
-test('F2: 91 new addcust keys in both dictionaries, parity holds', () => {
+test('F2: 127 new addcust keys in both dictionaries, parity holds', () => {
   const en = Object.keys(TRANSLATIONS.en).filter(k => k.startsWith('addcust_'));
   const ur = Object.keys(TRANSLATIONS.ur).filter(k => k.startsWith('addcust_'));
-  assert.equal(en.length, 91);
+  assert.equal(en.length, 127);
   assert.deepEqual(en.sort(), ur.sort());
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('55' + '95'));
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('55' + '95'));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '31'));
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '31'));
   for (const key of en) {
     assert.ok(TRANSLATIONS.ur[key].trim(), `${key} has Urdu`);
     assert.notEqual(TRANSLATIONS.ur[key], TRANSLATIONS.en[key], `${key} is translated`);

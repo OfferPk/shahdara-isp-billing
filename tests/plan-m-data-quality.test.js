@@ -247,7 +247,7 @@ test('app wiring: app.js imports findPhoneConflicts from core', () => {
 test('app wiring: add flow folds cross-format phone conflicts into the duplicate review', () => {
   const app = readRepoFile('app.js');
   assert.match(app, /findPhoneConflicts\(state\.customers, details\.phone\)/);
-  assert.match(app, /Phone number matches another customer after normalising the country code/);
+  assert.match(app, /addcust_dup_reason_phone_normalised/, 'normalised-phone reason rides t() (F2)');
   assert.match(app, /matches\.push\(\{ customer: holder, reasons: \[reason\] \}\)/);
 });
 

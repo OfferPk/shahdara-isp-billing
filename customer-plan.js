@@ -73,7 +73,7 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
     <div class="cp-plan-row">
       <div class="cp-plan-cell">
         <label class="field-label" for="newCustomerFee"><span data-i18n="addcust_monthly_fee">${esc(t('addcust_monthly_fee'))}</span></label>
-        <input id="newCustomerFee" name="monthlyFee" type="number" min="1" step="1" inputmode="numeric" data-i18n-placeholder="prof_form_mc_cost_ph" placeholder="${esc(t('prof_form_mc_cost_ph'))}">
+        <input id="newCustomerFee" name="monthlyFee" type="number" min="1" step="1" inputmode="numeric" data-i18n-placeholder="addcust_monthly_fee_ph" placeholder="${esc(t('addcust_monthly_fee_ph'))}">
       </div>
       <div class="cp-plan-cell">
         <label class="field-label" for="newCustomerConnectionDate"><span data-i18n="addcust_connection_date">${esc(t('addcust_connection_date'))}</span></label>

@@ -594,7 +594,7 @@ input[readonly], textarea[readonly] {
 .downtime-analytics-cause-list, .downtime-analytics-customer-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .downtime-cause-card, .downtime-customer-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .downtime-cause-card p, .downtime-customer-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.downtime-cause-card p strong, .downtime-customer-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.downtime-cause-card p strong, .downtime-customer-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .downtime-analytics-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .profile-downtime-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-downtime-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
@@ -741,7 +741,7 @@ input[readonly], textarea[readonly] {
 .splitter-map-weak-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .splitter-weak-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .splitter-weak-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.splitter-weak-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.splitter-weak-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 /* SISP-66: splitter cut simulation + attenuation ticket — theme tokens
    only, so the section follows dark mode like the rest of the modal. */
 .splitter-sim-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0; overflow-wrap: anywhere; }
@@ -759,19 +759,19 @@ input[readonly], textarea[readonly] {
 .optical-budget-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .optical-budget-result { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .optical-budget-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.optical-budget-rows p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.optical-budget-rows p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .optical-budget-verdict { margin: var(--space-2-5) 0 2px; overflow-wrap: anywhere; }
 .optical-budget-note { color: var(--muted); font-size: 12px; margin: var(--space-2) 0 0; overflow-wrap: break-word; }
 .optical-budget-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .optical-budget-form { grid-template-columns: 1fr; }
-  .optical-budget-rows p strong { text-align: left; }
+  .optical-budget-rows p strong { text-align: start; }
 }
 @media (max-width: 480px) {
   .splitter-port-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .splitter-map-weak-list { grid-template-columns: 1fr; }
   .splitter-sim-list { grid-template-columns: 1fr; }
-  .splitter-weak-card p strong { text-align: left; }
+  .splitter-weak-card p strong { text-align: start; }
 }
 /* SISP-147: dark-fiber core finder — theme tokens only, so the dialog
    (billing-modal → var(--modal-surface)) and the core grid render
@@ -835,8 +835,8 @@ input[readonly], textarea[readonly] {
 @media (max-width: 480px) {
   .downtime-analytics-cause-list { grid-template-columns: 1fr; }
   .downtime-analytics-customer-list { grid-template-columns: 1fr; }
-  .downtime-cause-card p strong { text-align: left; }
-  .downtime-customer-card p strong { text-align: left; }
+  .downtime-cause-card p strong { text-align: start; }
+  .downtime-customer-card p strong { text-align: start; }
 }
 
 
@@ -2107,7 +2107,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .wallet-ledger-breakdown, .wallet-ledger-duplicates, .wallet-ledger-payment-list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .wallet-ledger-line, .wallet-ledger-dup, .wallet-ledger-payment { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .wallet-ledger-line p, .wallet-ledger-payment p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.wallet-ledger-line p strong, .wallet-ledger-payment p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.wallet-ledger-line p strong, .wallet-ledger-payment p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 /* G22d: wallet-ledger badges migrated onto .ds-status (top of file). */
 /* SISP-34: VOID badge on voided payment rows. G22d: migrated onto
    .ds-status--overdue (top of file). */
@@ -2185,7 +2185,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .partner-settlement-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; border-top: var(--border-width) solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .partner-settlement-row:first-of-type { border-top: 0; }
 .partner-settlement-row span:first-child { min-width: 0; overflow-wrap: break-word; color: var(--muted); }
-.partner-settlement-row strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
+.partner-settlement-row strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: end; overflow-wrap: anywhere; }
 .partner-settlement-receivable strong { color: var(--color-overdue); overflow-wrap: anywhere; }
 .partner-capex-block { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0; min-width: 0; overflow-wrap: anywhere; }
 .partner-capex-toggle { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 600; cursor: pointer; overflow-wrap: break-word; }
@@ -2195,7 +2195,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .partner-settlement-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .partner-settlement-cards { grid-template-columns: 1fr; }
-  .partner-settlement-row strong { text-align: left; }
+  .partner-settlement-row strong { text-align: start; }
   .partner-settlement-actions .primary-button, .partner-settlement-actions .secondary-button { width: 100%; text-align: center; justify-content: center; }
 }/* SISP-27: fixed overheads due banner + template rows (theme tokens only). */
 /* Upstream card redesign (2026-12-05) — modern fintech alert: two rows
@@ -2431,7 +2431,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .power-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .power-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .power-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.power-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.power-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .power-card-outage { border-color: var(--color-pending); }
 .power-card-depleted { border-color: var(--color-overdue); }
 .power-card .power-status-ok { color: var(--color-paid); overflow-wrap: anywhere; }
@@ -2458,7 +2458,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .supplier-khata-list { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
 .supplier-khata-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .supplier-khata-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.supplier-khata-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.supplier-khata-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .supplier-khata-card-settled { opacity: 0.85; }
 .supplier-khata-settled span { color: var(--green); font-weight: 600; overflow-wrap: anywhere; }
 .supplier-khata-pay-bar { display: grid; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
@@ -2476,7 +2476,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .tool-custody-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .tool-custody-card-due { border-color: var(--color-overdue); }
 .tool-custody-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.tool-custody-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.tool-custody-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .tool-custody-badge { color: var(--color-overdue); font-weight: 600; display: block; }
 .tool-custody-actions { display: grid; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 .tool-custody-history { margin-top: var(--space-2-5); overflow-wrap: anywhere; }
@@ -2539,7 +2539,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .lineman-scorecard-list { display: grid; gap: var(--space-3); grid-template-columns: 1fr; overflow-wrap: anywhere; }
 .lineman-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: break-word; }
 .lineman-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.lineman-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.lineman-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .lineman-card .lineman-card-name { font-size: 15px; color: var(--ink); overflow-wrap: break-word; }
 .lineman-card .lineman-sub { font-size: 12px; padding-inline-start: var(--space-3); overflow-wrap: break-word; }
 .lineman-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -4391,8 +4391,8 @@ button.expense-roznamcha-badge {
 .system-health-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .system-health-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .system-health-card p:last-child { margin-bottom: 0; }
-.system-health-card p strong { color: var(--ink); text-align: right; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
-.system-health-card .system-health-note { display: block; text-align: left; overflow-wrap: anywhere; }
+.system-health-card p strong { color: var(--ink); text-align: end; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
+.system-health-card .system-health-note { display: block; text-align: start; overflow-wrap: anywhere; }
 .system-health-card-alert { border-color: var(--color-overdue); }
 /* G44b: heavier selector (0,2,2) beats .system-health-card p strong
    (0,1,2) on specificity, so no important flag is needed here. */

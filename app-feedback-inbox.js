@@ -58,7 +58,13 @@
 //     changes only the status and the resolution note
 //     and date of that one entry.
 //   - A duplicate id is never rewritten: the first
-//     entry stays.
+//     entry stays. The same feedback (screen, problem,
+//     reporter, date) under a fresh id is also a
+//     duplicate. Archived/opted-out entries never
+//     resurrect as open; done/resolved mean fixed and
+//     still need their dated note. Urdu-digit dates and
+//     phone digits fold to ASCII; bidi/control marks and
+//     newlines can never forge a line, row or heading.
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -70,8 +76,47 @@ export const APP_FEEDBACK_STATUS_LABELS = Object.freeze({
   declined: 'declined',
 });
 
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)),
+  );
+}
+
+function stripControls(value) {
+  return value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ');
+}
+
+/** Plain text: Urdu/Arabic digits folded, bidi/ZW/control
+ * marks stripped, all whitespace (newlines too) collapsed
+ * to one space, so a field can never forge a second line. */
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return stripControls(foldDigits(value)).replace(/\s+/g, ' ').trim();
+}
+
+/** Id text: strings as above; a safe integer id from an
+ * import is kept as its digits. Booleans/floats refused. */
+function idText(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? String(value) : '';
+  }
+  return text(value);
+}
+
+function idKey(value) {
+  return idText(value).toLowerCase();
+}
+
+/** Screen identity ignores case, spacing and punctuation:
+ * "Add Customer", "add-customer" and "Add  Customer" are
+ * one screen for grouping, lookup and sorting. */
+function screenKey(value) {
+  return text(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+function contentKey(entry) {
+  const problem = entry.problem.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return [screenKey(entry.screen), problem, entry.reporter.toLowerCase(), entry.date].join('|');
 }
 
 function isLeapYear(year) {
@@ -81,14 +126,26 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validAppFeedbackDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  if (year < 1) return false;
   if (month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
+}
+
+/** Intake date: Urdu digits, slashes and non-padded
+ * month/day are canonicalised to strict YYYY-MM-DD;
+ * impossible days (Feb 30, year 0000) stay refused. */
+function normalizeDay(value) {
+  const clean = text(value);
+  const match = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/.exec(clean);
+  if (!match) return '';
+  const padded = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  return validAppFeedbackDay(padded) ? padded : '';
 }
 
 /** Day number for a strict date, by integer arithmetic only. */
@@ -107,9 +164,23 @@ function dayNumber(value) {
   return era * 146097 + dayOfEra - 719468;
 }
 
+const STATUS_SYNONYMS = {
+  done: 'fixed', resolved: 'fixed', closed: 'fixed',
+  complete: 'fixed', completed: 'fixed',
+  archived: 'declined', archive: 'declined',
+  'opt-out': 'declined', optout: 'declined',
+  'opted-out': 'declined', ignored: 'declined',
+  wontfix: 'declined', "won't-fix": 'declined',
+  open: 'noted', pending: 'noted', new: 'noted',
+};
+
 function foldStatus(value) {
-  const clean = text(value).toLowerCase();
-  return APP_FEEDBACK_STATUSES.includes(clean) ? clean : 'noted';
+  const clean = text(value).toLowerCase().replace(/[.!]+$/, '').trim();
+  if (APP_FEEDBACK_STATUSES.includes(clean)) return clean;
+  // Archived / opted-out feedback must never resurrect as
+  // open "noted"; done/resolved mean fixed. Both still
+  // need their dated resolution note to be kept at all.
+  return STATUS_SYNONYMS[clean] ?? 'noted';
 }
 
 export function appFeedbackStatusLabel(status) {
@@ -127,22 +198,22 @@ export function appFeedbackStatusLabel(status) {
  */
 export function normalizeAppFeedback(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
+  const id = idText(raw.id);
   const screen = text(raw.screen);
   const problem = text(raw.problem);
-  const date = text(raw.date);
+  const date = normalizeDay(raw.date);
   const reporter = text(raw.reporter);
   if (!id) return null;
   if (!screen) return null;
   if (!problem) return null;
-  if (!validAppFeedbackDay(date)) return null;
+  if (!date) return null;
   if (!reporter) return null;
   const status = foldStatus(raw.status);
   const resolutionNote = text(raw.resolutionNote);
-  const resolutionDate = text(raw.resolutionDate);
+  const resolutionDate = normalizeDay(raw.resolutionDate);
   if (status === 'noted') return { id, screen, problem, date, reporter, status, resolutionNote: '', resolutionDate: '' };
   if (!resolutionNote) return null;
-  if (!validAppFeedbackDay(resolutionDate)) return null;
+  if (!resolutionDate) return null;
   if (dayNumber(resolutionDate) < dayNumber(date)) return null;
   return { id, screen, problem, date, reporter, status, resolutionNote, resolutionDate };
 }
@@ -151,11 +222,20 @@ export function normalizeAppFeedback(raw) {
 export function normalizeAppFeedbackList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenContent = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeAppFeedback(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry) continue;
+    // Duplicate id (any case / Urdu-digit spelling) and
+    // duplicate feedback (same screen, problem, reporter
+    // and date under a fresh id) are never counted twice;
+    // the first entry stays.
+    const key = idKey(entry.id);
+    const content = contentKey(entry);
+    if (seen.has(key) || seenContent.has(content)) continue;
+    seen.add(key);
+    seenContent.add(content);
     out.push(entry);
   }
   return out;
@@ -163,9 +243,9 @@ export function normalizeAppFeedbackList(list) {
 
 export function findAppFeedback(list, id) {
   const clean = normalizeAppFeedbackList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => idKey(entry.id) === wanted) ?? null;
 }
 
 /**
@@ -177,28 +257,43 @@ export function recordAppFeedback(list, raw) {
   const clean = normalizeAppFeedbackList(list);
   const entry = normalizeAppFeedback(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(entry.id))) return clean;
+  if (clean.some((item) => contentKey(item) === contentKey(entry))) return clean;
   return [...clean, entry];
 }
 
 export function removeAppFeedback(list, id) {
   const clean = normalizeAppFeedbackList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => idKey(entry.id) !== wanted);
+}
+
+/** Natural id order: AF-2 before AF-10. */
+function compareIds(a, b) {
+  const chunksA = a.match(/\d+|\D+/g) ?? [];
+  const chunksB = b.match(/\d+|\D+/g) ?? [];
+  for (let i = 0; i < Math.max(chunksA.length, chunksB.length); i += 1) {
+    const x = chunksA[i] ?? '';
+    const y = chunksB[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) return Number(x) < Number(y) ? -1 : 1;
+    return x.toLowerCase() < y.toLowerCase() ? -1 : 1;
+  }
+  return 0;
 }
 
 function byScreenThenDate(a, b) {
-  const screenA = a.screen.toLowerCase();
-  const screenB = b.screen.toLowerCase();
+  const screenA = screenKey(a.screen);
+  const screenB = screenKey(b.screen);
   if (screenA !== screenB) return screenA < screenB ? -1 : 1;
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return compareIds(a.id, b.id);
 }
 
 function byDateThenId(a, b) {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return compareIds(a.id, b.id);
 }
 
 /**
@@ -211,16 +306,16 @@ function byDateThenId(a, b) {
  */
 export function closeAppFeedback(list, id, status, resolution = {}) {
   const clean = normalizeAppFeedbackList(list);
-  const wanted = text(id);
-  const nextStatus = text(status).toLowerCase();
+  const wanted = idKey(id);
+  const nextStatus = foldStatus(status);
   if (!wanted) return clean;
   if (nextStatus !== 'fixed' && nextStatus !== 'declined') return clean;
   const note = text(resolution && resolution.note);
-  const date = text(resolution && resolution.date);
+  const date = normalizeDay(resolution && resolution.date);
   if (!note) return clean;
-  if (!validAppFeedbackDay(date)) return clean;
+  if (!date) return clean;
   return clean.map((entry) => {
-    if (entry.id !== wanted) return entry;
+    if (idKey(entry.id) !== wanted) return entry;
     if (entry.status !== 'noted') return entry;
     if (dayNumber(date) < dayNumber(entry.date)) return entry;
     return { ...entry, status: nextStatus, resolutionNote: note, resolutionDate: date };
@@ -239,7 +334,7 @@ export function appFeedbackOpenByScreen(list) {
   const groups = [];
   const byScreen = new Map();
   for (const entry of open) {
-    const key = entry.screen.toLowerCase();
+    const key = screenKey(entry.screen);
     if (!byScreen.has(key)) {
       const group = { screen: entry.screen, items: [] };
       byScreen.set(key, group);
@@ -248,8 +343,8 @@ export function appFeedbackOpenByScreen(list) {
     byScreen.get(key).items.push(entry);
   }
   groups.sort((a, b) => {
-    const nameA = a.screen.toLowerCase();
-    const nameB = b.screen.toLowerCase();
+    const nameA = screenKey(a.screen);
+    const nameB = screenKey(b.screen);
     return nameA < nameB ? -1 : nameA > nameB ? 1 : 0;
   });
   for (const group of groups) group.items.sort(byDateThenId);
@@ -258,10 +353,10 @@ export function appFeedbackOpenByScreen(list) {
 
 /** Every entry for one screen, any status, in date order; the match is case-insensitive. */
 export function appFeedbackForScreen(list, screen) {
-  const wanted = text(screen).toLowerCase();
+  const wanted = screenKey(screen);
   if (!wanted) return [];
   return normalizeAppFeedbackList(list)
-    .filter((entry) => entry.screen.toLowerCase() === wanted)
+    .filter((entry) => screenKey(entry.screen) === wanted)
     .sort(byDateThenId);
 }
 
@@ -294,7 +389,7 @@ export function appFeedbackEntryText(entry) {
 }
 
 function escapeHtml(value) {
-  return String(value)
+  return stripControls(String(value))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -330,8 +425,11 @@ export function appFeedbackAllHtml(list) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = stripControls(String(value ?? '')).replace(/\s+/g, ' ').trim();
+  // Spreadsheet formula forge: a cell starting = + - @
+  // (or | %) is neutralised with a leading apostrophe.
+  if (/^[=+\-@|%]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function appFeedbackCsv(list) {

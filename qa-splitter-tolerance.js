@@ -7,6 +7,72 @@
 
 export const SPLITTER_QA_STORAGE_KEY = 'shahdara_splitter_qa_certs_v1';
 
+// --- Input hardening (Installation QA splitter batch) ---
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
+const PLACEHOLDER_TEXT = new Set(['-', '--', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, '');
+}
+function strictNum(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const s = foldDigits(value).trim();
+  if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+function cleanText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE_RE, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function realText(value) {
+  const s = cleanText(value);
+  return PLACEHOLDER_TEXT.has(s.toLowerCase()) ? '' : s;
+}
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function canonicalSplitterType(value) {
+  if (typeof value !== 'string') return '';
+  const s = foldDigits(value).trim().toUpperCase().replace(/[\u00D7X]/g, ':').replace(/\s+/g, '');
+  if (SPLITTER_TYPES[s]) return s;
+  const tap = /^TAP[-_/]?(\d+)[-_/](\d+)$/.exec(s);
+  if (tap && SPLITTER_TYPES[`TAP_${tap[1]}_${tap[2]}`]) return `TAP_${tap[1]}_${tap[2]}`;
+  return '';
+}
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(foldDigits(value).trim());
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return '';
+  return `${m[1]}-${m[2]}-${m[3]}`;
+}
+function safePorts(evaluation) {
+  const ports = Array.isArray(evaluation?.ports) ? evaluation.ports : [];
+  return ports.map((p, i) => ({
+    portNumber: strictNum(p?.portNumber) ?? i + 1,
+    legName: cleanText(p?.legName) || `Port ${i + 1}`,
+    measuredLossDb: strictNum(p?.measuredLossDb) ?? 0,
+    maxAllowedLossDb: strictNum(p?.maxAllowedLossDb) ?? 0,
+    marginDb: strictNum(p?.marginDb) ?? 0,
+    outputPowerDbm: strictNum(p?.outputPowerDbm) ?? 0,
+    status: typeof p?.status === 'string' && p.status ? p.status : 'PASS',
+    note: cleanText(p?.note),
+  }));
+}
+
+
 export const SPLITTER_TYPES = {
   '1:2': {
     id: '1:2',
@@ -224,7 +290,8 @@ export const SPLITTER_QA_PRESETS = {
  * L_theo = 10 * log10(N) dB
  */
 export function calculateTheoreticalSplittingLoss(portCount) {
-  const count = Number(portCount) || 1;
+  const parsed = strictNum(portCount);
+  const count = parsed !== null && Number.isInteger(parsed) && parsed <= 1024 ? parsed : 1;
   if (count <= 1) return 0.0;
   return Number((10 * Math.log10(count)).toFixed(2));
 }
@@ -233,19 +300,19 @@ export function calculateTheoreticalSplittingLoss(portCount) {
  * Evaluates port-by-port insertion loss, channel uniformity, and excess loss.
  */
 export function evaluateSplitterPorts(input = {}) {
-  const typeId = input.splitterType || '1:8';
-  const config = SPLITTER_TYPES[typeId] || SPLITTER_TYPES['1:8'];
+  const typeId = canonicalSplitterType(input.splitterType) || '1:8';
+  const config = SPLITTER_TYPES[typeId];
   const isTap = config.category === 'fbt_asymmetrical';
   const expectedPortCount = config.portCount;
 
-  const inputPowerDbm = Number(input.inputPowerDbm !== undefined && input.inputPowerDbm !== null && input.inputPowerDbm !== '' ? input.inputPowerDbm : 0.0);
+  const inputPowerDbm = strictNum(input.inputPowerDbm) ?? 0.0;
 
   // Normalize port losses array
   let rawLosses = [];
   if (Array.isArray(input.portLosses) && input.portLosses.length > 0) {
-    rawLosses = input.portLosses.map(v => Number(v) || 0.0);
+    rawLosses = input.portLosses.map(v => strictNum(v) ?? 0.0);
   } else if (Array.isArray(input.portPowersDbm) && input.portPowersDbm.length > 0) {
-    rawLosses = input.portPowersDbm.map(p => Number((inputPowerDbm - Number(p)).toFixed(2)));
+    rawLosses = input.portPowersDbm.map(p => { const power = strictNum(p); return power === null ? 0.0 : Number((inputPowerDbm - power).toFixed(2)); });
   } else {
     // Default to typical losses
     rawLosses = Array(expectedPortCount).fill(config.typicalInsertionLossDb);
@@ -398,36 +465,42 @@ export function evaluateSplitterPorts(input = {}) {
  */
 export function validateSplitterQaInput(data = {}) {
   const errors = {};
+  const input = data && typeof data === 'object' ? data : {};
 
-  if (!data.splitterType || !SPLITTER_TYPES[data.splitterType]) {
+  if (!canonicalSplitterType(input.splitterType)) {
     errors.splitterType = 'Valid optical splitter type must be selected.';
   }
-
-  if (!data.location || !String(data.location).trim()) {
+  if (!realText(input.location)) {
     errors.location = 'FAT enclosure / ODF location is required.';
   }
-
-  if (!data.technicianName || !String(data.technicianName).trim()) {
+  if (!realText(input.technicianName)) {
     errors.technicianName = 'Field technician / QA inspector name is required.';
   }
-
-  if (data.inputPowerDbm !== undefined && data.inputPowerDbm !== '') {
-    const val = Number(data.inputPowerDbm);
-    if (isNaN(val) || val < -30 || val > 30) {
+  if (input.inputPowerDbm !== undefined && input.inputPowerDbm !== null && input.inputPowerDbm !== '') {
+    const val = strictNum(input.inputPowerDbm);
+    if (val === null || val < -30 || val > 30) {
       errors.inputPowerDbm = 'Input power must be between -30 dBm and +30 dBm.';
     }
   }
-
-  return {
-    valid: Object.keys(errors).length === 0,
-    errors
-  };
+  if (input.wavelengthNm !== undefined && input.wavelengthNm !== null && input.wavelengthNm !== '') {
+    const val = strictNum(input.wavelengthNm);
+    if (val === null || val < 1200 || val > 1700) {
+      errors.wavelengthNm = 'Wavelength must be between 1200 nm and 1700 nm.';
+    }
+  }
+  if (input.portLosses !== undefined && input.portLosses !== null) {
+    if (!Array.isArray(input.portLosses) || input.portLosses.some((v) => strictNum(v) === null)) {
+      errors.portLosses = 'Every port loss must be a plain number in dB.';
+    }
+  }
+  return { valid: Object.keys(errors).length === 0, errors };
 }
 
 /**
  * Builds an immutable, sequentially tracked Splitter QA Certificate record.
  */
 export function buildSplitterQaRecord(input = {}, existingCerts = []) {
+  const data = input && typeof input === 'object' ? input : {};
   const now = new Date();
   const yearMonth = now.toISOString().slice(0, 7).replace('-', '');
   const prefix = `SPL-${yearMonth}-`;
@@ -435,29 +508,33 @@ export function buildSplitterQaRecord(input = {}, existingCerts = []) {
   let maxSeq = 0;
   if (Array.isArray(existingCerts)) {
     existingCerts.forEach(cert => {
-      if (cert && cert.certId && cert.certId.startsWith(prefix)) {
-        const seq = parseInt(cert.certId.slice(prefix.length), 10);
-        if (!isNaN(seq) && seq > maxSeq) {
-          maxSeq = seq;
+      const certId = cleanText(cert?.certId).toUpperCase();
+      if (certId.startsWith(prefix)) {
+        const seqText = certId.slice(prefix.length);
+        if (/^\d+$/.test(seqText)) {
+          const seq = Number(seqText);
+          if (seq > maxSeq) maxSeq = seq;
         }
       }
     });
   }
 
   const certId = `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
-  const evaluation = evaluateSplitterPorts(input);
+  const splitterType = canonicalSplitterType(data.splitterType) || '1:8';
+  const wavelength = strictNum(data.wavelengthNm);
+  const evaluation = evaluateSplitterPorts({ ...data, splitterType });
 
   return {
     certId,
     timestamp: now.toISOString(),
-    testDate: input.testDate || now.toISOString().slice(0, 10),
-    splitterType: input.splitterType || '1:8',
-    serialNumber: input.serialNumber ? String(input.serialNumber).trim() : `PLC-${Date.now().toString().slice(-6)}`,
-    location: input.location ? String(input.location).trim() : 'Baradari Hub ODF',
-    technicianName: input.technicianName ? String(input.technicianName).trim() : 'Shahdara OSP Team',
-    wavelengthNm: Number(input.wavelengthNm) || 1550,
-    inputPowerDbm: Number(input.inputPowerDbm) || 0.0,
-    notes: input.notes ? String(input.notes).trim() : '',
+    testDate: canonicalDate(data.testDate) || now.toISOString().slice(0, 10),
+    splitterType,
+    serialNumber: realText(data.serialNumber) || `PLC-${Date.now().toString().slice(-6)}`,
+    location: realText(data.location) || 'Baradari Hub ODF',
+    technicianName: realText(data.technicianName) || 'Shahdara OSP Team',
+    wavelengthNm: wavelength !== null && wavelength >= 1200 && wavelength <= 1700 ? wavelength : 1550,
+    inputPowerDbm: strictNum(data.inputPowerDbm) ?? 0.0,
+    notes: typeof data.notes === 'string' ? data.notes.replace(INVISIBLE_RE, '').replace(/\r/g, '').trim() : '',
     evaluation
   };
 }
@@ -471,16 +548,19 @@ export function renderSplitterQaAnalysisSvg(evaluation, options = {}) {
     return '<svg viewBox="0 0 780 360" xmlns="http://www.w3.org/2000/svg"><text x="390" y="180" fill="#888" text-anchor="middle">No Splitter Data</text></svg>';
   }
 
-  const {
-    ports,
-    config,
-    maxLossDb,
-    minLossDb,
-    uniformityDeltaDb,
-    excessLossDb,
-    overallVerdict,
-    verdictBadge
-  } = evaluation;
+  const ports = safePorts(evaluation);
+  const config = {
+    category: evaluation.config?.category || 'plc_symmetrical',
+    label: cleanText(evaluation.config?.label) || 'PLC Splitter',
+    theoreticalLossDb: strictNum(evaluation.config?.theoreticalLossDb) ?? 0,
+    maxInsertionLossDb: strictNum(evaluation.config?.maxInsertionLossDb) ?? 0,
+    maxUniformityDb: strictNum(evaluation.config?.maxUniformityDb) ?? 0,
+  };
+  const maxLossDb = strictNum(evaluation.maxLossDb) ?? 0;
+  const minLossDb = strictNum(evaluation.minLossDb) ?? 0;
+  const uniformityDeltaDb = strictNum(evaluation.uniformityDeltaDb) ?? 0;
+  const excessLossDb = strictNum(evaluation.excessLossDb) ?? 0;
+  const overallVerdict = cleanText(evaluation.overallVerdict) || 'REJECT_DEFECTIVE';
 
   const portCount = ports.length;
   const isTap = config.category === 'fbt_asymmetrical';
@@ -605,14 +685,14 @@ export function renderSplitterQaAnalysisSvg(evaluation, options = {}) {
       <rect x="${encLeft}" y="${encTop}" width="${encWidth}" height="${encHeight}" rx="8" fill="url(#splitEncGrad)" stroke="#475569" stroke-width="1.5"/>
       <rect x="${encLeft + 60}" y="${encTop + 18}" width="160" height="48" rx="5" fill="url(#chipGrad)" stroke="#38bdf8" stroke-width="1.2"/>
       <text x="${encLeft + 140}" y="${encTop + 45}" fill="#ffffff" font-size="11" font-weight="700" font-family="system-ui, sans-serif" text-anchor="middle">
-        ${config.label}
+        ${escapeHtml(config.label)}
       </text>
 
       <!-- Input fiber -->
       <path d="M ${encLeft - 70} ${encTop + encHeight / 2} L ${encLeft + 60} ${encTop + encHeight / 2}" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>
       <circle cx="${encLeft - 74}" cy="${encTop + encHeight / 2}" r="5" fill="#fbbf24"/>
       <text x="${encLeft - 82}" y="${encTop + encHeight / 2 + 4}" fill="#fbbf24" font-size="11" font-family="system-ui, sans-serif" font-weight="600" text-anchor="end">
-        Input ${evaluation.inputPowerDbm >= 0 ? '+' : ''}${evaluation.inputPowerDbm} dBm
+        Input ${(strictNum(evaluation.inputPowerDbm) ?? 0) >= 0 ? '+' : ''}${strictNum(evaluation.inputPowerDbm) ?? 0} dBm
       </text>
 
       <!-- Output waveguide branches -->
@@ -631,7 +711,7 @@ export function renderSplitterQaAnalysisSvg(evaluation, options = {}) {
       </text>
       <rect x="610" y="327" width="140" height="20" rx="4" fill="${verdictColor}" opacity="0.2"/>
       <text x="680" y="341" fill="${verdictColor}" font-size="11" font-weight="700" font-family="system-ui, sans-serif" text-anchor="middle">
-        ${overallVerdict}
+        ${escapeHtml(overallVerdict)}
       </text>
     </svg>
   `;
@@ -655,8 +735,21 @@ export function generateSplitterQaCertHtml(record, options = {}) {
     evaluation
   } = record;
 
-  const config = evaluation.config || SPLITTER_TYPES[splitterType] || SPLITTER_TYPES['1:8'];
-  const ports = evaluation.ports || [];
+  const rawConfig = evaluation.config || SPLITTER_TYPES[canonicalSplitterType(splitterType)] || SPLITTER_TYPES['1:8'];
+  const config = { ...rawConfig, label: cleanText(rawConfig.label) || 'PLC Splitter',
+    maxUniformityDb: strictNum(rawConfig.maxUniformityDb) ?? 0,
+    maxInsertionLossDb: strictNum(rawConfig.maxInsertionLossDb) ?? 0,
+    theoreticalLossDb: strictNum(rawConfig.theoreticalLossDb) ?? 0 };
+  const ports = safePorts(evaluation);
+  const evNum = (v) => strictNum(v) ?? 0;
+  const safeCertId = cleanText(certId);
+  const safeTestDate = canonicalDate(testDate) || cleanText(testDate);
+  const safeSerial = cleanText(serialNumber);
+  const safeLocation = cleanText(location);
+  const safeTech = cleanText(technicianName);
+  const safeWavelength = evNum(wavelengthNm) || 1550;
+  const safeInputPower = evNum(inputPowerDbm);
+  const safeNotes = typeof notes === 'string' ? notes.replace(INVISIBLE_RE, '').replace(/\r/g, '') : '';
 
   if (isThermal) {
     // 80mm POS thermal field slip
@@ -669,7 +762,7 @@ export function generateSplitterQaCertHtml(record, options = {}) {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Splitter QA Field Slip - ${certId}</title>
+  <title>Splitter QA Field Slip - ${escapeHtml(safeCertId)}</title>
   <style>
     @page { size: 80mm auto; margin: 3mm; }
     body { font-family: 'Courier New', monospace; font-size: 11px; margin: 0; padding: 2mm; background: #fff; color: #000; }
@@ -685,19 +778,19 @@ export function generateSplitterQaCertHtml(record, options = {}) {
   <div class="header">
     <div class="title">SHAHDARA ISP - OSP QA</div>
     <div>TELCORDIA GR-1209 SPLITTER TEST</div>
-    <div>Cert: ${certId}</div>
+    <div>Cert: ${escapeHtml(safeCertId)}</div>
   </div>
-  <div class="row"><span>Date:</span><span>${testDate}</span></div>
-  <div class="row"><span>Type:</span><span>${config.label}</span></div>
-  <div class="row"><span>Serial:</span><span>${serialNumber}</span></div>
-  <div class="row"><span>Location:</span><span>${location}</span></div>
-  <div class="row"><span>Inspector:</span><span>${technicianName}</span></div>
-  <div class="row"><span>Wavelength:</span><span>${wavelengthNm} nm</span></div>
-  <div class="row"><span>Input Power:</span><span>${inputPowerDbm} dBm</span></div>
+  <div class="row"><span>Date:</span><span>${escapeHtml(safeTestDate)}</span></div>
+  <div class="row"><span>Type:</span><span>${escapeHtml(config.label)}</span></div>
+  <div class="row"><span>Serial:</span><span>${escapeHtml(safeSerial)}</span></div>
+  <div class="row"><span>Location:</span><span>${escapeHtml(safeLocation)}</span></div>
+  <div class="row"><span>Inspector:</span><span>${escapeHtml(safeTech)}</span></div>
+  <div class="row"><span>Wavelength:</span><span>${safeWavelength} nm</span></div>
+  <div class="row"><span>Input Power:</span><span>${safeInputPower} dBm</span></div>
 
   <div class="verdict">
-    ${evaluation.overallVerdict}
-    <div style="font-size:10px; font-weight:normal;">ΔU: ${evaluation.uniformityDeltaDb}dB | EL: ${evaluation.excessLossDb}dB</div>
+    ${escapeHtml(cleanText(evaluation.overallVerdict))}
+    <div style="font-size:10px; font-weight:normal;">ΔU: ${evNum(evaluation.uniformityDeltaDb)}dB | EL: ${evNum(evaluation.excessLossDb)}dB</div>
   </div>
 
   <div class="ports-box">
@@ -705,10 +798,10 @@ PORT MEASUREMENTS:
 ${portRows}
   </div>
 
-  <div class="row"><span>Max Loss:</span><span>${evaluation.maxLossDb} dB</span></div>
-  <div class="row"><span>Min Loss:</span><span>${evaluation.minLossDb} dB</span></div>
-  <div class="row"><span>Uniformity ΔU:</span><span>${evaluation.uniformityDeltaDb} dB</span></div>
-  <div class="row"><span>Excess Loss:</span><span>${evaluation.excessLossDb} dB</span></div>
+  <div class="row"><span>Max Loss:</span><span>${evNum(evaluation.maxLossDb)} dB</span></div>
+  <div class="row"><span>Min Loss:</span><span>${evNum(evaluation.minLossDb)} dB</span></div>
+  <div class="row"><span>Uniformity ΔU:</span><span>${evNum(evaluation.uniformityDeltaDb)} dB</span></div>
+  <div class="row"><span>Excess Loss:</span><span>${evNum(evaluation.excessLossDb)} dB</span></div>
 
   <div class="footer">
     Telcordia GR-1209 / ITU-T G.671 Verified<br>
@@ -728,13 +821,13 @@ ${portRows}
     return `
       <tr>
         <td style="text-align:center; font-weight:600;">${p.portNumber}</td>
-        <td>${p.legName}</td>
+        <td>${escapeHtml(p.legName)}</td>
         <td style="text-align:right; font-family:monospace; font-weight:700;">${p.measuredLossDb.toFixed(2)} dB</td>
         <td style="text-align:right; font-family:monospace;">${p.maxAllowedLossDb.toFixed(2)} dB</td>
         <td style="text-align:right; font-family:monospace; color:${p.marginDb >= 0 ? '#10b981' : '#ef4444'};">${p.marginDb.toFixed(2)} dB</td>
         <td style="text-align:right; font-family:monospace;">${p.outputPowerDbm.toFixed(2)} dBm</td>
-        <td style="text-align:center;"><span class="badge ${badgeClass}">${p.status}</span></td>
-        <td style="font-size:11px; color:#475569;">${p.note}</td>
+        <td style="text-align:center;"><span class="badge ${badgeClass}">${escapeHtml(p.status)}</span></td>
+        <td style="font-size:11px; color:#475569;">${escapeHtml(p.note)}</td>
       </tr>
     `;
   }).join('');
@@ -744,7 +837,7 @@ ${portRows}
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Optical Splitter QA Certificate - ${certId}</title>
+  <title>Optical Splitter QA Certificate - ${escapeHtml(safeCertId)}</title>
   <style>
     @page { size: A4 portrait; margin: 15mm; }
     body { font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: 1.5; color: #1e293b; margin: 0; padding: 0; background: #fff; }
@@ -783,56 +876,56 @@ ${portRows}
         <div class="subbrand">Outside Plant Quality Assurance Laboratory • Telcordia GR-1209-CORE</div>
       </div>
       <div>
-        <div class="cert-id">${certId}</div>
-        <div style="font-size:11px; color:#64748b; text-align:right;">Date: ${testDate}</div>
+        <div class="cert-id">${escapeHtml(safeCertId)}</div>
+        <div style="font-size:11px; color:#64748b; text-align:right;">Date: ${escapeHtml(safeTestDate)}</div>
       </div>
     </div>
 
     <div class="verdict-banner">
-      <div style="font-size:15px; font-weight:800; color:#0f172a;">${evaluation.verdictBadge}</div>
-      <div style="font-size:12px; color:#475569; margin-top:3px;">${evaluation.verdictDescription}</div>
+      <div style="font-size:15px; font-weight:800; color:#0f172a;">${escapeHtml(cleanText(evaluation.verdictBadge))}</div>
+      <div style="font-size:12px; color:#475569; margin-top:3px;">${escapeHtml(cleanText(evaluation.verdictDescription))}</div>
     </div>
 
     <table class="meta-table">
       <tr>
         <td class="meta-lbl">Component Type:</td>
-        <td class="meta-val"><strong>${config.label}</strong></td>
+        <td class="meta-val"><strong>${escapeHtml(config.label)}</strong></td>
         <td class="meta-lbl">Serial Number:</td>
-        <td class="meta-val">${serialNumber}</td>
+        <td class="meta-val">${escapeHtml(safeSerial)}</td>
       </tr>
       <tr>
         <td class="meta-lbl">FAT / ODF Location:</td>
-        <td class="meta-val">${location}</td>
+        <td class="meta-val">${escapeHtml(safeLocation)}</td>
         <td class="meta-lbl">QA Technician:</td>
-        <td class="meta-val">${technicianName}</td>
+        <td class="meta-val">${escapeHtml(safeTech)}</td>
       </tr>
       <tr>
         <td class="meta-lbl">Test Wavelength:</td>
-        <td class="meta-val">${wavelengthNm} nm</td>
+        <td class="meta-val">${safeWavelength} nm</td>
         <td class="meta-lbl">Laser Input Power:</td>
-        <td class="meta-val">${inputPowerDbm >= 0 ? '+' : ''}${inputPowerDbm} dBm</td>
+        <td class="meta-val">${safeInputPower >= 0 ? '+' : ''}${safeInputPower} dBm</td>
       </tr>
     </table>
 
     <div class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-lbl">Channel Uniformity ΔU</div>
-        <div class="kpi-val" style="color:${evaluation.uniformityStatus === 'PASS' ? '#10b981' : '#ef4444'};">${evaluation.uniformityDeltaDb} dB</div>
+        <div class="kpi-val" style="color:${evaluation.uniformityStatus === 'PASS' ? '#10b981' : '#ef4444'};">${evNum(evaluation.uniformityDeltaDb)} dB</div>
         <div style="font-size:10px; color:#64748b;">Spec Limit: ≤${config.maxUniformityDb} dB</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-lbl">Excess Loss (EL)</div>
-        <div class="kpi-val">${evaluation.excessLossDb} dB</div>
+        <div class="kpi-val">${evNum(evaluation.excessLossDb)} dB</div>
         <div style="font-size:10px; color:#64748b;">Silica Chip Dissipation</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-lbl">Max Insertion Loss</div>
-        <div class="kpi-val">${evaluation.maxLossDb} dB</div>
+        <div class="kpi-val">${evNum(evaluation.maxLossDb)} dB</div>
         <div style="font-size:10px; color:#64748b;">Spec Limit: ≤${config.maxInsertionLossDb} dB</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-lbl">Min Insertion Loss</div>
-        <div class="kpi-val">${evaluation.minLossDb} dB</div>
+        <div class="kpi-val">${evNum(evaluation.minLossDb)} dB</div>
         <div style="font-size:10px; color:#64748b;">Theoretical: ${config.theoreticalLossDb} dB</div>
       </div>
     </div>
@@ -855,16 +948,16 @@ ${portRows}
       </tbody>
     </table>
 
-    ${notes ? `
+    ${safeNotes ? `
       <div style="margin-bottom:20px; font-size:12px; background:#f8fafc; padding:8px 12px; border-radius:4px; border:1px solid #e2e8f0;">
-        <strong>Technician Observations:</strong> ${notes}
+        <strong>Technician Observations:</strong> ${escapeHtml(safeNotes)}
       </div>
     ` : ''}
 
     <div class="signatures">
       <div class="sig-block">
         <div class="sig-line"></div>
-        <div class="sig-title">Field Quality Assurance Inspector<br>${technicianName}</div>
+        <div class="sig-title">Field Quality Assurance Inspector<br>${escapeHtml(safeTech)}</div>
       </div>
       <div class="sig-block">
         <div class="sig-line"></div>
@@ -890,31 +983,32 @@ export function formatSplitterQaCertWhatsApp(record) {
     evaluation
   } = record;
 
-  const config = evaluation.config || {};
+  const config = { label: cleanText(evaluation.config?.label) || '1:8 PLC', maxUniformityDb: strictNum(evaluation.config?.maxUniformityDb) ?? 0 };
+  const waNum = (v) => strictNum(v) ?? 0;
   const statusEmoji = evaluation.overallVerdict === 'REJECT_DEFECTIVE' ? '❌' : evaluation.overallVerdict === 'CONDITIONAL_DEGRADED' ? '⚠️' : '✅';
 
   let portSummary = '';
   if (Array.isArray(evaluation.ports)) {
-    portSummary = evaluation.ports.map(p =>
+    portSummary = safePorts(evaluation).map(p =>
       `  • P${p.portNumber}: ${p.measuredLossDb.toFixed(2)}dB (${p.status === 'PASS' ? 'OK' : p.status})`
     ).join('\n');
   }
 
   return `*SHAHDARA ISP - OPTICAL SPLITTER QA ACCREDITATION* 📶
-*سرٹیفکیٹ نمبر:* \`${certId}\`
-*تاریخ:* ${testDate}
-*مقام:* ${location}
-*معائنہ کار:* ${technicianName}
+*سرٹیفکیٹ نمبر:* \`${cleanText(certId)}\`
+*تاریخ:* ${canonicalDate(testDate) || cleanText(testDate)}
+*مقام:* ${cleanText(location)}
+*معائنہ کار:* ${cleanText(technicianName)}
 
-*سپلٹر ماڈل:* ${config.label || '1:8 PLC'}
-*طول موج:* ${wavelengthNm} nm
-*حالت (Verdict):* ${statusEmoji} *${evaluation.overallVerdict}*
+*سپلٹر ماڈل:* ${config.label}
+*طول موج:* ${waNum(wavelengthNm) || 1550} nm
+*حالت (Verdict):* ${statusEmoji} *${cleanText(evaluation.overallVerdict)}*
 
 📊 *پیمائشی خلاصہ (Key Metrics):*
-• یونیفارمٹی (Uniformity ΔU): *${evaluation.uniformityDeltaDb} dB* (حد: ≤${config.maxUniformityDb}dB)
-• ایکسٹرا لاس (Excess Loss): *${evaluation.excessLossDb} dB*
-• زیادہ سے زیادہ لاس: *${evaluation.maxLossDb} dB*
-• کم سے کم لاس: *${evaluation.minLossDb} dB*
+• یونیفارمٹی (Uniformity ΔU): *${waNum(evaluation.uniformityDeltaDb)} dB* (حد: ≤${config.maxUniformityDb}dB)
+• ایکسٹرا لاس (Excess Loss): *${waNum(evaluation.excessLossDb)} dB*
+• زیادہ سے زیادہ لاس: *${waNum(evaluation.maxLossDb)} dB*
+• کم سے کم لاس: *${waNum(evaluation.minLossDb)} dB*
 
 🔍 *چینل وار تفصیل (Port Losses):*
 ${portSummary}
@@ -951,11 +1045,20 @@ export function generateSplitterQaCertsCsv(records = []) {
 
   function escapeCsv(val) {
     if (val === null || val === undefined) return '""';
-    const str = String(val).replace(/"/g, '""');
-    return `"${str}"`;
+    let str = String(val).replace(/\r/g, ' ').replace(INVISIBLE_RE, '');
+    if (/^[=+\-@\t]/.test(str.trimStart())) str = `'${str}`;
+    return `"${str.replace(/"/g, '""')}"`;
   }
 
-  const rows = records.map(r => {
+  const seenCertIds = new Set();
+  const cleanRecords = (Array.isArray(records) ? records : []).filter(r => {
+    if (!r || typeof r !== 'object') return false;
+    const key = cleanText(r.certId).toUpperCase();
+    if (key && seenCertIds.has(key)) return false;
+    if (key) seenCertIds.add(key);
+    return true;
+  });
+  const rows = cleanRecords.map(r => {
     const ev = r.evaluation || {};
     return [
       escapeCsv(r.certId),
@@ -990,7 +1093,15 @@ export function getSavedSplitterQaCerts(storage = (typeof localStorage !== 'unde
     const raw = storage.getItem(SPLITTER_QA_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set();
+    return parsed.filter(cert => {
+      if (!cert || typeof cert !== 'object') return false;
+      const key = typeof cert.certId === 'string' ? realText(cert.certId).toUpperCase() : '';
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   } catch (err) {
     console.error('Failed to load splitter QA certs:', err);
     return [];
@@ -998,10 +1109,10 @@ export function getSavedSplitterQaCerts(storage = (typeof localStorage !== 'unde
 }
 
 export function saveSplitterQaCert(record, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !record || !record.certId) return false;
+  if (!storage || !record || typeof record.certId !== 'string' || !realText(record.certId)) return false;
   try {
     const certs = getSavedSplitterQaCerts(storage);
-    const existingIndex = certs.findIndex(c => c.certId === record.certId);
+    const existingIndex = certs.findIndex(c => cleanText(c.certId).toUpperCase() === cleanText(record.certId).toUpperCase());
     if (existingIndex >= 0) {
       certs[existingIndex] = record;
     } else {
@@ -1016,14 +1127,13 @@ export function saveSplitterQaCert(record, storage = (typeof localStorage !== 'u
 }
 
 export function updateSplitterQaCertStatus(certId, newVerdict, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !certId || !newVerdict) return false;
+  const verdicts = new Set(['CERTIFIED_CLASS_A', 'CERTIFIED_CLASS_B', 'CONDITIONAL_DEGRADED', 'REJECT_DEFECTIVE']);
+  if (!storage || !realText(certId) || !verdicts.has(newVerdict)) return false;
   try {
     const certs = getSavedSplitterQaCerts(storage);
-    const target = certs.find(c => c.certId === certId);
-    if (!target) return false;
-    if (target.evaluation) {
-      target.evaluation.overallVerdict = newVerdict;
-    }
+    const target = certs.find(c => cleanText(c.certId).toUpperCase() === cleanText(certId).toUpperCase());
+    if (!target || !target.evaluation || typeof target.evaluation !== 'object') return false;
+    target.evaluation.overallVerdict = newVerdict;
     storage.setItem(SPLITTER_QA_STORAGE_KEY, JSON.stringify(certs));
     return true;
   } catch (err) {
@@ -1044,7 +1154,15 @@ export function clearSplitterQaCerts(storage = (typeof localStorage !== 'undefin
 }
 
 export function calculateSplitterQaMetrics(certs = []) {
-  if (!Array.isArray(certs) || certs.length === 0) {
+  const seenCertIds = new Set();
+  const cleanCerts = (Array.isArray(certs) ? certs : []).filter(c => {
+    if (!c || typeof c !== 'object') return false;
+    const key = cleanText(c.certId).toUpperCase();
+    if (key && seenCertIds.has(key)) return false;
+    if (key) seenCertIds.add(key);
+    return true;
+  });
+  if (cleanCerts.length === 0) {
     return {
       total: 0,
       classA: 0,
@@ -1060,20 +1178,19 @@ export function calculateSplitterQaMetrics(certs = []) {
   let conditional = 0;
   let rejected = 0;
 
-  certs.forEach(c => {
+  cleanCerts.forEach(c => {
     const v = c.evaluation?.overallVerdict;
     if (v === 'CERTIFIED_CLASS_A') classA++;
     else if (v === 'CERTIFIED_CLASS_B') classB++;
     else if (v === 'CONDITIONAL_DEGRADED') conditional++;
     else if (v === 'REJECT_DEFECTIVE') rejected++;
-    else classB++;
   });
 
   const passed = classA + classB;
-  const passRate = Number(((passed / certs.length) * 100).toFixed(1));
+  const passRate = Number(((passed / cleanCerts.length) * 100).toFixed(1));
 
   return {
-    total: certs.length,
+    total: cleanCerts.length,
     classA,
     classB,
     conditional,
@@ -1184,14 +1301,14 @@ export function setupSplitterQaModal(options = {}) {
 
     historyTbody.innerHTML = certs.map(c => `
       <tr>
-        <td style="font-family:monospace; font-weight:700;">${c.certId}</td>
-        <td>${c.testDate}</td>
-        <td>${c.splitterType}</td>
-        <td>${c.location}</td>
-        <td><span class="badge ${c.evaluation?.overallVerdict === 'CERTIFIED_CLASS_A' ? 'pass' : c.evaluation?.overallVerdict === 'REJECT_DEFECTIVE' ? 'fail' : 'warn'}">${c.evaluation?.overallVerdict}</span></td>
-        <td style="font-family:monospace;">${c.evaluation?.uniformityDeltaDb} dB</td>
+        <td style="font-family:monospace; font-weight:700;">${escapeHtml(cleanText(c.certId))}</td>
+        <td>${escapeHtml(cleanText(c.testDate))}</td>
+        <td>${escapeHtml(cleanText(c.splitterType))}</td>
+        <td>${escapeHtml(cleanText(c.location))}</td>
+        <td><span class="badge ${c.evaluation?.overallVerdict === 'CERTIFIED_CLASS_A' ? 'pass' : c.evaluation?.overallVerdict === 'REJECT_DEFECTIVE' ? 'fail' : 'warn'}">${escapeHtml(cleanText(c.evaluation?.overallVerdict))}</span></td>
+        <td style="font-family:monospace;">${strictNum(c.evaluation?.uniformityDeltaDb) ?? 0} dB</td>
         <td>
-          <button type="button" class="btn btn-sm btn-outline load-cert-btn" data-cert-id="${c.certId}">Load</button>
+          <button type="button" class="btn btn-sm btn-outline load-cert-btn" data-cert-id="${escapeHtml(cleanText(c.certId))}">Load</button>
         </td>
       </tr>
     `).join('');

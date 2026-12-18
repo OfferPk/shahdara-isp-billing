@@ -54,22 +54,54 @@ import {
 
 export const DEAD_PORTS_KEY = 'sisp_dead_ports_v1';
 
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
+const PLACEHOLDER_TEXT = new Set(['-', '--', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10));
+}
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE_RE, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function realText(value) {
+  const s = cleanText(value);
+  return PLACEHOLDER_TEXT.has(s.toLowerCase()) ? '' : s;
+}
+
+function boxKey(value) {
+  return cleanText(value).toLowerCase();
+}
+
+function cleanLockedAt(value) {
+  if (typeof value !== 'string') return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(value.trim());
+  if (!m || Number(m[1]) < 1) return '';
+  const dt = new Date(value.trim());
+  return Number.isNaN(dt.getTime()) ? '' : value.trim();
 }
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
     .replace(/&/g, '&amp;')
-    .replace(/</g, '&gt;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
 
 function validPort(value) {
-  const n = Number(value);
-  return Number.isInteger(n) && n >= 1 && n <= 16 ? n : null;
+  let n = null;
+  if (typeof value === 'number' && Number.isInteger(value)) n = value;
+  else if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim());
+  return n !== null && n >= 1 && n <= 16 ? n : null;
 }
 
 /**
@@ -83,16 +115,16 @@ export function sanitizeDeadPorts(value) {
   const seen = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const boxId = cleanText(entry.boxId).slice(0, 100);
+    const boxId = realText(entry.boxId).slice(0, 100);
     const port = validPort(entry.port);
     if (!boxId || port === null) continue;
-    const key = `${boxId}|${port}`;
+    const key = `${boxKey(boxId)}|${port}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({
       boxId,
       port,
-      lockedAt: typeof entry.lockedAt === 'string' ? entry.lockedAt : '',
+      lockedAt: cleanLockedAt(entry.lockedAt),
       note: cleanText(entry.note).slice(0, 200)
     });
   }
@@ -125,10 +157,10 @@ export function saveDeadPorts(entries, storage) {
 
 /** The lock entry for one (boxId, port), or null when the port is live. */
 export function findDeadPort(boxId, port, deadPorts) {
-  const cleanBoxId = cleanText(boxId);
+  const cleanBoxId = realText(boxId);
   const portNumber = validPort(port);
   if (!cleanBoxId || portNumber === null) return null;
-  return sanitizeDeadPorts(deadPorts).find((entry) => entry.boxId === cleanBoxId && entry.port === portNumber) ?? null;
+  return sanitizeDeadPorts(deadPorts).find((entry) => boxKey(entry.boxId) === boxKey(cleanBoxId) && entry.port === portNumber) ?? null;
 }
 
 /**
@@ -142,8 +174,8 @@ export function isPortDead(boxId, port, deadPorts) {
 
 /** All lock entries for one box, in port order. */
 export function deadPortsForBox(boxId, deadPorts) {
-  const cleanBoxId = cleanText(boxId);
-  return sanitizeDeadPorts(deadPorts).filter((entry) => entry.boxId === cleanBoxId);
+  const cleanBoxId = realText(boxId);
+  return sanitizeDeadPorts(deadPorts).filter((entry) => boxKey(entry.boxId) === boxKey(cleanBoxId));
 }
 
 /**
@@ -153,12 +185,12 @@ export function deadPortsForBox(boxId, deadPorts) {
  * phantom lock.
  */
 export function lockDeadPort(entries, { boxId, port, note = '' } = {}, now = new Date()) {
-  const cleanBoxId = cleanText(boxId).slice(0, 100);
+  const cleanBoxId = realText(boxId).slice(0, 100);
   const portNumber = validPort(port);
   if (!cleanBoxId) throw new Error('A splitter box is required to lock a port.');
   if (portNumber === null) throw new Error('Port must be between 1 and 16.');
   const clean = sanitizeDeadPorts(entries);
-  if (clean.some((entry) => entry.boxId === cleanBoxId && entry.port === portNumber)) return clean;
+  if (clean.some((entry) => boxKey(entry.boxId) === boxKey(cleanBoxId) && entry.port === portNumber)) return clean;
   return sanitizeDeadPorts([...clean, {
     boxId: cleanBoxId,
     port: portNumber,
@@ -169,11 +201,11 @@ export function lockDeadPort(entries, { boxId, port, note = '' } = {}, now = new
 
 /** Unlocks one port. Pure: returns the new list (unchanged when it was not locked). */
 export function unlockDeadPort(entries, boxId, port) {
-  const cleanBoxId = cleanText(boxId);
+  const cleanBoxId = realText(boxId);
   const portNumber = validPort(port);
   const clean = sanitizeDeadPorts(entries);
   if (!cleanBoxId || portNumber === null) return clean;
-  return clean.filter((entry) => !(entry.boxId === cleanBoxId && entry.port === portNumber));
+  return clean.filter((entry) => !(boxKey(entry.boxId) === boxKey(cleanBoxId) && entry.port === portNumber));
 }
 
 /**
@@ -185,7 +217,7 @@ export function swapTargetPorts(customers, customer, deadPorts) {
   const optical = normalizeOpticalFields(customer ?? {});
   if (!optical.splitterBoxId || optical.splitterPort === null) return [];
   const boxes = buildSplitterBoxes(Array.isArray(customers) ? customers : []);
-  const box = boxes.find((item) => item.boxId === optical.splitterBoxId);
+  const box = boxes.find((item) => boxKey(item.boxId) === boxKey(optical.splitterBoxId));
   if (!box) return [];
   return box.ports
     .filter((slot) => slot.status === 'spare' && slot.port !== optical.splitterPort && !isPortDead(box.boxId, slot.port, deadPorts))
@@ -201,7 +233,11 @@ export function swapTargetPorts(customers, customer, deadPorts) {
  */
 export function validatePortSwap(customers, customerId, newPort, deadPorts) {
   const list = Array.isArray(customers) ? customers : [];
-  const customer = list.find((row) => row && String(row.id) === String(customerId));
+  const wantedId = (typeof customerId === 'string' || (typeof customerId === 'number' && Number.isFinite(customerId)))
+    ? realText(customerId) : '';
+  const customer = wantedId
+    ? list.find((row) => row && (typeof row.id === 'string' || typeof row.id === 'number') && cleanText(row.id) === wantedId)
+    : null;
   if (!customer) return { ok: false, code: 'customer-not-found' };
   const optical = normalizeOpticalFields(customer);
   if (!optical.splitterBoxId || optical.splitterPort === null) return { ok: false, code: 'no-assignment' };
@@ -209,21 +245,21 @@ export function validatePortSwap(customers, customerId, newPort, deadPorts) {
   if (target === null) return { ok: false, code: 'invalid-port', boxId: optical.splitterBoxId, oldPort: optical.splitterPort };
   if (target === optical.splitterPort) return { ok: false, code: 'same-port', boxId: optical.splitterBoxId, oldPort: optical.splitterPort, newPort: target };
   const boxes = buildSplitterBoxes(list);
-  const box = boxes.find((item) => item.boxId === optical.splitterBoxId);
+  const box = boxes.find((item) => boxKey(item.boxId) === boxKey(optical.splitterBoxId));
   const portCount = box?.portCount ?? 8;
   if (target > portCount) return { ok: false, code: 'out-of-range', boxId: optical.splitterBoxId, oldPort: optical.splitterPort, newPort: target, portCount };
   if (isPortDead(optical.splitterBoxId, target, deadPorts)) {
     return { ok: false, code: 'dead-port', boxId: optical.splitterBoxId, oldPort: optical.splitterPort, newPort: target, portCount };
   }
-  const map = buildSplitterPortMap(list, optical.splitterBoxId, portCount);
+  const map = buildSplitterPortMap(list, box?.boxId ?? optical.splitterBoxId, portCount);
   const slot = map.ports[target - 1];
   if (slot && slot.status === 'occupied') {
-    return { ok: false, code: 'occupied', boxId: optical.splitterBoxId, oldPort: optical.splitterPort, newPort: target, portCount, occupantId: slot.customerId, occupantName: slot.customerName };
+    return { ok: false, code: 'occupied', boxId: optical.splitterBoxId, oldPort: optical.splitterPort, newPort: target, portCount, occupantId: slot.customerId, occupantName: cleanText(slot.customerName) };
   }
   return {
     ok: true,
     customerId: String(customer.id),
-    customerName: customer.name ?? '',
+    customerName: cleanText(customer.name),
     boxId: optical.splitterBoxId,
     oldPort: optical.splitterPort,
     newPort: target,

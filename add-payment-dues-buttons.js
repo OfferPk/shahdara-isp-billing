@@ -29,10 +29,40 @@
 // A usable rupee figure: a finite number greater than zero. A null,
 // undefined, empty, or boolean figure is "not a number", never zero;
 // a zero, negative, or non-numeric figure is not an amount either.
+// Damaged-record guards (Dues picker JS batch): a figure typed or
+// restored with Urdu/Arabic/fullwidth digits, thousands grouping, or
+// zero-width/bidi padding reads as the amount it plainly names,
+// while hex, scientific, array/object-coerced, placeholder, and
+// sub-paisa figures are never amounts a chip may fill.
+function foldDuesDigits(text) {
+  return text.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
 function finitePositiveRupees(value) {
-  if (value === null || value === undefined || typeof value === 'boolean' || value === '') return null;
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? amount : null;
+  let amount = null;
+  if (typeof value === 'number') {
+    amount = value;
+  } else if (typeof value === 'string') {
+    const cleaned = foldDuesDigits(value)
+      .replace(/[\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/\u066c/g, ',')
+      .replace(/\u066b/g, '.')
+      .trim();
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(cleaned)) return null;
+    amount = Number(cleaned.replace(/,/g, ''));
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  if (amount > Number.MAX_SAFE_INTEGER / 100) return null;
+  const cents = amount * 100;
+  if (Math.abs(cents - Math.round(cents)) > 1e-6) return null;
+  return Math.round(cents) / 100;
 }
 
 /**
@@ -43,7 +73,8 @@ function finitePositiveRupees(value) {
  * and half of nothing is nothing.
  */
 export function addPaymentDuesFigures(input = {}) {
-  const { fullDues } = input ?? {};
+  const { fullDues } = (input && typeof input === 'object' && !Array.isArray(input))
+    ? input : {};
   const full = finitePositiveRupees(fullDues);
   const half = full === null ? null : finitePositiveRupees(Math.round(full / 2));
   return { full, half };

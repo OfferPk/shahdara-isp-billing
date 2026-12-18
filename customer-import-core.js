@@ -21,19 +21,32 @@ const MARKED_AMOUNT_RE = [
   /(?:\brs\.?|\bpkr|₨)\s*:?\s*(\d[\d,]*(?:\.\d+)?)/i,
   /(\d[\d,]*(?:\.\d+)?)\s*(?:\/-|rs\b\.?|rs(?=[^a-z]|$)|pkr\b|rupees?\b)/i
 ];
-const BARE_AMOUNT_RE = /(?<![\w.])(\d{1,3}(?:,\d{3})+|\d{2,7})(?:\.\d+)?(?![\w])/g;
+const BARE_AMOUNT_RE = /(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{2,7}(?:\.\d+)?)(?![\w])/g;
 
 const HEADER_KEYS = {
-  name: /^(customer\s*)?(name|naam|customer)$/,
-  package: /^(package|pkg|speed|plan|internet|connection|mbps)$/,
-  fee: /^(monthly\s*)?(fee|amount|price|rs|pkr|bill|rate|charges?|monthly)(\s*\(?(rs|pkr)\)?)?$/,
-  phone: /^(phone|mobile|cell|contact|number|whatsapp|phone\s*(no|number)|mobile\s*(no|number))$/,
-  area: /^(area|mohalla|address|location|zone|block|street)$/
+  name: /^(customer\s*)?(name|naam|customer|نام|کسٹمر)$/,
+  package: /^(package|pkg|speed|plan|internet|connection|mbps|پیکیج|اسپیڈ|پیکج)$/,
+  fee: /^(monthly\s*)?(fee|amount|price|rs|pkr|bill|rate|charges?|monthly|فیس|رقم|بل)(\s*\(?(rs|pkr)\)?)?$/,
+  phone: /^(phone|mobile|cell|contact|number|whatsapp|phone\s*(no|number)|mobile\s*(no|number)|فون|موبائل|نمبر|واٹس\s*ایپ)$/,
+  area: /^(area|mohalla|address|location|zone|block|street|علاقہ|محلہ|پتہ)$/
 };
+
+/** Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth digits -> ASCII, so a list
+ *  typed/pasted with Urdu digits parses the same as an English one. */
+export const normalizeDigits = value => String(value ?? '')
+  .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+  .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+  .replace(/[０-９]/g, d => String(d.charCodeAt(0) - 0xff10));
+
+/** A name/area cell that a spreadsheet would run as a formula on re-export. */
+export const looksLikeFormula = value => /^[=+\-@]/.test(String(value ?? '').trim());
+
+export const MAX_IMPORT_FEE = 999999;
+
 
 export const normName = s => String(s ?? '').normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function normPhone(s) {
-  const d = String(s ?? '').replace(/\D/g, '');
+  const d = normalizeDigits(s).replace(/\D/g, '');
   if (!d) return '';
   if (d.startsWith('0092')) return `0${d.slice(4)}`;
   if (d.startsWith('92') && d.length === 12) return `0${d.slice(2)}`;
@@ -41,9 +54,25 @@ export function normPhone(s) {
   return d;
 }
 const toAmount = s => {
-  const n = Number(String(s ?? '').replace(/,/g, ''));
-  return Number.isFinite(n) && n > 0 ? n : null;
+  const raw = normalizeDigits(s).trim();
+  // Semicolon-CSV decimal comma ("3000,50") is 3000.50, never 300050.
+  const n = /^\d+,\d{1,2}$/.test(raw) ? Number(raw.replace(',', '.')) : Number(raw.replace(/,/g, ''));
+  // Fees are whole rupees (the preview fee box steps by 1): round, never
+  // silently truncate paisa, and refuse absurd amounts instead of billing them.
+  return Number.isFinite(n) && n > 0 && n <= MAX_IMPORT_FEE ? Math.round(n) : null;
 };
+
+/** Parse an explicit fee cell: { fee, invalid } — a typed-but-wrong fee
+ *  (formula, negative, zero, text, absurd) is invalid, NOT absent, so the
+ *  package price must never silently replace what the operator typed. */
+export function parseFeeCell(cell) {
+  const raw = normalizeDigits(cell).trim();
+  if (!raw) return { fee: null, invalid: false };
+  if (/^[=+\-]/.test(raw)) return { fee: null, invalid: true };
+  const cleaned = raw.replace(/(rs\.?|pkr|₨|\/-|rupees?)/gi, '').trim();
+  const fee = toAmount(cleaned);
+  return { fee, invalid: fee == null };
+}
 const tidy = s => String(s ?? '').replace(/^[\s,;:|\-–—.]+|[\s,;:|\-–—]+$/g, '').replace(/\s+/g, ' ').trim();
 
 /** Split one delimited line, honouring "quoted, cells". */
@@ -65,11 +94,38 @@ export function splitDelimited(line, delim) {
   return out;
 }
 
+/** Split pasted text into records, honouring quoted cells that contain
+ *  newlines (Excel/Sheets CSV). Each record keeps its starting line number
+ *  so "Line N" in the preview matches the pasted text. */
+export function splitRecords(text) {
+  const src = String(text ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const records = [];
+  let cur = '';
+  let startLine = 1;
+  let line = 1;
+  let quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      cur += ch;
+      if (ch === '"' && src[i + 1] === '"') { cur += src[++i]; }
+      else if (ch === '"') quoted = false;
+      else if (ch === '\n') line++;
+    } else if (ch === '"' && /(?:^|[,\t;|])\s*$/.test(cur)) { quoted = true; cur += ch; }
+    else if (ch === '\n') {
+      records.push({ text: cur, line: startLine });
+      cur = ''; line++; startLine = line;
+    } else cur += ch;
+  }
+  if (cur.trim() || records.length === 0) records.push({ text: cur, line: startLine });
+  return records.filter(r => r.text.trim());
+}
+
 /** Package for a speed/data/fee combination, or a custom label (speed text) when nothing matches. */
 export function matchPackage({ speed = null, dataGb = null, unlimited = false, fee = null, raw = '' } = {}) {
   const byLabel = raw ? billPackageByLabel(raw) : null;
   if (byLabel) return { packageId: byLabel.id, packageLabel: byLabel.label, fee: fee ?? byLabel.price, feeFromPackage: fee == null };
-  if (speed == null) return { packageId: null, packageLabel: tidy(raw), fee, feeFromPackage: false };
+  if (!(speed > 0)) return { packageId: null, packageLabel: /^\s*0\s*(mbps|mb\/s|mbs|mb|mbit)\b/i.test(raw) ? '' : tidy(raw), fee, feeFromPackage: false };
   let candidates = BILL_PACKAGES.filter(p => p.speedMbps === speed);
   if (dataGb != null) candidates = candidates.filter(p => p.dataLimit === `${dataGb} GB`);
   else if (unlimited) candidates = candidates.filter(p => !p.dataLimit);
@@ -82,7 +138,10 @@ export function matchPackage({ speed = null, dataGb = null, unlimited = false, f
 
 /** Pull phone, speed, data, amount out of free text; what is left is name (+ area). */
 export function parseFreeLine(line) {
-  let rest = ` ${line} `;
+  let rest = ` ${normalizeDigits(line)} `;
+  // A CNIC typed next to the name is not a customer field here; keep it
+  // out of the stored name instead of polluting it.
+  rest = rest.replace(/\b\d{5}-\d{7}-\d\b/g, ' , ').replace(/(?<![\d-])\d{13}(?![\d-])/g, ' , ');
   const take = re => { const m = rest.match(re); if (m) rest = rest.replace(m[0], ' , '); return m; };
   const phoneM = take(PHONE_RE);
   const speedM = take(SPEED_RE);
@@ -90,30 +149,43 @@ export function parseFreeLine(line) {
   const unlimited = UNLIMITED_RE.test(rest);
   if (unlimited) rest = rest.replace(UNLIMITED_RE, ' , ');
   let fee = null;
+  // An explicitly negative amount is a typed error, not a positive fee
+  // with the sign ignored.
+  const feeInvalid = /(?:^|[\s,;|])-\s*(?:rs\.?|pkr)?\s*\d/i.test(rest)
+    || [...rest.matchAll(/(?<![\w.])(\d[\d,]{6,})(?![\w])/g)].some(m => Number(m[1].replace(/,/g, '')) > MAX_IMPORT_FEE);
   for (const re of MARKED_AMOUNT_RE) { const m = take(re); if (m) { fee = toAmount(m[1]); break; } }
+  if (fee == null) {
+    const spaced = rest.match(/(?<![\w.])(\d{1,3}(?: \d{3})+)(?![\w])/);
+    if (spaced && toAmount(spaced[1].replace(/ /g, '')) >= 100) {
+      fee = toAmount(spaced[1].replace(/ /g, ''));
+      rest = rest.replace(spaced[0], ' , ');
+    }
+  }
   if (fee == null) {
     const bare = [...rest.matchAll(BARE_AMOUNT_RE)].filter(m => toAmount(m[1]) >= 100);
     const m = bare.at(-1);
     if (m) { fee = toAmount(m[1]); rest = rest.slice(0, m.index) + ' , ' + rest.slice(m.index + m[0].length); }
   }
   rest = rest.replace(/\b(rs\.?|pkr|rupees?)\b/gi, ' ');
+  rest = rest.replace(/\b(whats?app|phone|mobile|contact|cell)\s*[:#-]\s*/gi, ' , ');
   const parts = rest.split(/[,\t;|]+/).map(tidy).filter(Boolean);
   return {
     name: parts[0] ?? '',
-    area: parts.slice(1).join(', '),
+    area: parts.slice(1).filter(part => part !== '/').join(', '),
     phone: phoneM ? normPhone(phoneM[0]) : '',
-    speed: speedM ? Number(speedM[1]) : null,
-    dataGb: dataM ? Number(dataM[1]) * (dataM[2].toLowerCase() === 'tb' ? 1000 : 1) : null,
+    speed: speedM && Number(speedM[1]) > 0 ? Number(speedM[1]) : null,
+    dataGb: dataM && Number(dataM[1]) > 0 ? Number(dataM[1]) * (dataM[2].toLowerCase() === 'tb' ? 1000 : 1) : null,
     unlimited,
-    fee
+    fee: feeInvalid ? null : fee,
+    feeInvalid
   };
 }
 
 function detectHeader(lines) {
   const first = lines[0] ?? '';
-  const delim = first.includes('\t') ? '\t' : first.includes(',') ? ',' : first.includes(';') ? ';' : null;
+  const delim = first.includes('\t') ? '\t' : first.includes(',') ? ',' : first.includes(';') ? ';' : first.includes('|') ? '|' : null;
   if (!delim) return null;
-  const cells = splitDelimited(first, delim).map(c => c.toLowerCase().replace(/[^a-z0-9() ]+/g, ' ').replace(/\s+/g, ' ').trim());
+  const cells = splitDelimited(first, delim).map(c => normalizeDigits(c).toLowerCase().replace(/[^\p{L}\p{N}() ]+/gu, ' ').replace(/\s+/g, ' ').trim());
   if (cells.some(c => /\d{3,}/.test(c))) return null;
   const map = {};
   cells.forEach((c, i) => {
@@ -127,25 +199,29 @@ function detectHeader(lines) {
  * @returns {{ rows: Array<Object>, header: boolean }}
  */
 export function parseCustomerList(text) {
-  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/\u00a0/g, ' ')).filter(l => l.trim());
+  const records = splitRecords(text).map(r => ({ ...r, text: r.text.replace(/\u00a0/g, ' ') }));
+  const lines = records.map(r => r.text);
   const header = detectHeader(lines);
-  const body = header ? lines.slice(1) : lines;
+  const body = header ? records.slice(1) : records;
   const rows = [];
-  body.forEach((line, i) => {
-    const lineNo = i + 1 + (header ? 1 : 0);
+  body.forEach(record => {
+    const line = record.text;
+    const lineNo = record.line;
     let p;
     if (header) {
       const cells = splitDelimited(line, header.delim);
       const cell = key => (header.map[key] !== undefined ? cells[header.map[key]] ?? '' : '');
-      const pkg = cell('package');
+      const pkg = normalizeDigits(cell('package'));
       const s = pkg.match(SPEED_RE) || pkg.match(/^\s*(\d+(?:\.\d+)?)\s*$/);
       const d = pkg.match(DATA_RE);
       const feeCell = cell('fee');
-      const feeParsed = feeCell ? parseFreeLine(feeCell).fee ?? toAmount(feeCell.replace(/[^\d.,]/g, '')) : null;
+      const feeParsed = parseFeeCell(feeCell);
       p = {
         name: tidy(cell('name')), area: tidy(cell('area')), phone: normPhone(cell('phone')) || '',
-        speed: s ? Number(s[1]) : null, dataGb: d ? Number(d[1]) : null, unlimited: UNLIMITED_RE.test(pkg),
-        fee: feeParsed, rawPackage: pkg
+        speed: s && Number(s[1]) > 0 ? Number(s[1]) : null,
+        dataGb: d && Number(d[1]) > 0 ? Number(d[1]) * (/tb/i.test(d[0]) ? 1000 : 1) : null,
+        unlimited: UNLIMITED_RE.test(pkg),
+        fee: feeParsed.fee, feeInvalid: feeParsed.invalid, rawPackage: normalizeDigits(pkg)
       };
       if (!p.name && !p.fee && !pkg) return;
     } else {
@@ -156,7 +232,11 @@ export function parseCustomerList(text) {
       key: `r${lineNo}`, line: lineNo, raw: line.trim(),
       name: p.name,
       phone: p.phone, area: p.area,
-      packageId: pkg.packageId, packageLabel: pkg.packageLabel, fee: pkg.fee, feeFromPackage: pkg.feeFromPackage,
+      packageId: pkg.packageId, packageLabel: pkg.packageLabel,
+      // A typed-but-wrong fee stays empty (status flags it); the package
+      // price never silently replaces it.
+      fee: p.feeInvalid ? null : pkg.fee, feeFromPackage: p.feeInvalid ? false : pkg.feeFromPackage,
+      feeInvalid: Boolean(p.feeInvalid),
       include: null
     });
   });
@@ -166,7 +246,10 @@ export function parseCustomerList(text) {
 /** Re-derive package id/fee after the user edits a row's package text. */
 export function updateRowPackage(row, label) {
   const plan = billPackageByLabel(label);
-  return { ...row, packageLabel: tidy(label), packageId: plan ? plan.id : null, fee: row.fee ?? (plan ? plan.price : null) };
+  // A fee that came from the old package follows the new package; a fee
+  // the operator typed (feeFromPackage false) is kept as typed.
+  const fee = row.feeFromPackage ? (plan ? plan.price : null) : (row.fee ?? (plan ? plan.price : null));
+  return { ...row, packageLabel: tidy(label), packageId: plan ? plan.id : null, fee, feeFromPackage: row.feeFromPackage ? Boolean(plan) : row.fee == null && Boolean(plan) };
 }
 
 export const ROW_STATUS = {
@@ -192,16 +275,21 @@ export function computeStatuses(rows, customers = []) {
     let status = 'ok';
     let detail = '';
     if (!nameCheck.valid) { status = 'error'; detail = nameCheck.message; }
+    else if (looksLikeFormula(row.name)) { status = 'error'; detail = 'Name looks like a spreadsheet formula — remove the first character.'; }
+    else if (row.feeInvalid) { status = 'error'; detail = 'Fee looks wrong — fix it or clear it.'; }
     else if (row.phone && !validatePakistanPhone(row.phone).valid && !validatePakistanPhone(row.phone).tip) { status = 'error'; detail = 'Phone number looks wrong.'; }
     else {
-      const match = existing.find(e => e.n === n && (!p || !e.p || e.p === p));
-      const twin = seen.find(s => s.n === n && (!p || !s.p || s.p === p));
+      const match = existing.find(e => (e.n === n && (!p || !e.p || e.p === p)) || (p && e.p === p));
+      const twin = seen.find(s => (s.n === n && (!p || !s.p || s.p === p)) || (p && s.p === p));
       if (match) { status = 'duplicate'; detail = `Matches #${match.c.customerNumber} ${match.c.name}${match.p ? ` · ${match.p}` : ''}`; }
       else if (twin) { status = 'dup-file'; detail = `Same as line ${twin.line}`; }
       else if (!(Number(row.fee) > 0)) { status = 'missing-fee'; detail = 'No monthly fee — add one, or tick to add without a bill.'; }
     }
-    if (status !== 'error') seen.push({ n, p, line: row.line });
     const included = status === 'error' ? false : row.include ?? status === 'ok';
+    // Only a row that will actually be added can make a later row a
+    // duplicate: an unticked duplicate/missing-fee row must not block a
+    // later good row (ticking it re-runs this and blocks then).
+    if (included) seen.push({ n, p, line: row.line });
     return { ...row, status, detail, included };
   });
 }
@@ -220,20 +308,30 @@ export function importCustomers(state, statusRows, { referenceDate = new Date(),
   let next = state;
   const addedIds = [];
   let billed = 0;
+  // Per-row resilience, mirroring the bulk wizard: one bad row is
+  // reported in `failed`, the rest still import, and nothing is
+  // committed until the caller calls commitState.
+  const failed = [];
   for (const row of statusRows) {
     if (!row.included) continue;
-    next = addCustomer(next, row.name, referenceDate, { phone: row.phone || '', mohalla: row.area || '', allowDuplicateName: true });
-    const id = next.customers.at(-1).id;
-    addedIds.push(id);
-    const fee = Number(row.fee);
-    if (fee > 0) {
-      const plan = { packageLabel: row.packageLabel || '', fee, connectionDate };
-      const res = applyCustomerPlan(next, id, plan, referenceDate);
-      next = res.nextState;
-      if (res.billed) billed += 1;
+    try {
+      if (looksLikeFormula(row.name)) throw new Error('Name looks like a spreadsheet formula.');
+      if (row.fee != null && !(Number(row.fee) > 0 && Number(row.fee) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
+      next = addCustomer(next, row.name, referenceDate, { phone: normPhone(row.phone) || '', mohalla: row.area || '', allowDuplicateName: true });
+      const id = next.customers.at(-1).id;
+      addedIds.push(id);
+      const fee = row.fee == null ? null : Math.round(Number(row.fee));
+      if (fee > 0) {
+        const plan = { packageLabel: row.packageLabel || '', fee, connectionDate };
+        const res = applyCustomerPlan(next, id, plan, referenceDate);
+        next = res.nextState;
+        if (res.billed) billed += 1;
+      }
+    } catch (err) {
+      failed.push({ line: row.line, name: row.name, error: err.message });
     }
   }
-  return { nextState: next, addedIds, added: addedIds.length, skipped: statusRows.length - addedIds.length, billed };
+  return { nextState: next, addedIds, added: addedIds.length, skipped: statusRows.length - addedIds.length, billed, failed };
 }
 
 /** Undo a batch: remove the added customers that have no payments yet. */
@@ -245,8 +343,9 @@ export function undoImport(state, addedIds) {
   const removedIds = new Set(removed.map(c => c.id));
   const customers = state.customers.filter(c => !removedIds.has(c.id));
   let nextCustomerNumber = state.nextCustomerNumber;
-  if (removed.length) {
-    const minRemoved = Math.min(...removed.map(c => c.customerNumber));
+  const removedNumbers = removed.map(c => c.customerNumber).filter(Number.isFinite);
+  if (removedNumbers.length) {
+    const minRemoved = Math.min(...removedNumbers);
     if (!customers.some(c => c.customerNumber >= minRemoved)) nextCustomerNumber = minRemoved;
   }
   return { nextState: { ...state, customers, nextCustomerNumber }, removed: removed.length, kept: kept.length };

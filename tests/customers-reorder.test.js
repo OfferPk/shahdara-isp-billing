@@ -106,8 +106,7 @@ test('toolbar: Compact + Filters share one aligned flex row', () => {
   // Same inset on small phones (the e2e toolbar spec's heading alignment).
   const small = uiFeedbackCss.match(/@media \(max-width: 620px\) \{[^}]*\.cust-list-toolbar \{[^}]*\}/);
   assert.ok(small, 'expected the ≤620px toolbar padding rule');
-  assert.match(small[0], /padding-left:\s*17px/);
-  assert.match(small[0], /padding-right:\s*17px/);
+  assert.match(small[0], /padding-inline:\s*17px/); // slot6 RTL: same 17px inset, logical spelling
 });
 
 // ---- D4: the jump lands in the bar whenever it is found -----------------

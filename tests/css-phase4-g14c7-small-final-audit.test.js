@@ -96,19 +96,19 @@ test('G14c7: shadow and outline literals are the named exceptions', () => {
 test('G14c7: remaining px literals are layout, fully categorised', () => {
   const px = decls.filter(([, v]) => !v.includes('var(')
     && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 285); // slot6 RTL: tx-details 58px indent is now its own padding-inline-start decl
+  assert.equal(px.length, 284); // slot6 RTL: ui-feedback toolbar 17px pair is now one padding-inline decl
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'min-height': 84, width: 37, height: 29, padding: 16, 'padding-inline': 2, // slot6: bulk + new-customer-tag search padding shorthands are now logical padding-inline
+    'min-height': 84, width: 37, height: 29, padding: 16, 'padding-inline': 3, // slot6: bulk + nct search + ui-feedback toolbar padding are logical padding-inline
     'max-height': 15, 'grid-template-columns': 12,
     'contain-intrinsic-size': 11, 'outline-offset': 9,
     'min-width': 9, 'max-width': 9, gap: 7, 'box-shadow': 6,
-    'letter-spacing': 6, flex: 5, outline: 4, margin: 4,
-    'padding-left': 2, transform: 3, 'margin-top': 3, 'padding-inline-start': 2, // slot6 inbox dup indent logical
-    'padding-bottom': 2, 'padding-top': 2, 'padding-right': 2,
+    'letter-spacing': 6, flex: 5, outline: 4, margin: 3, 'margin-inline-start': 2, // slot6: cust-compact 44px indents logical
+    'padding-left': 1, transform: 3, 'margin-top': 3, 'padding-inline-start': 2, // slot6 inbox dup indent logical; padding-left/right 1 each = body safe-area env pair
+    'padding-bottom': 2, 'padding-top': 2, 'padding-right': 1,
     'backdrop-filter': 1, 'scroll-padding-top': 1,
-    'scroll-padding-bottom': 1, 'margin-left': 1,
+    'scroll-padding-bottom': 1,
   });
   // No literal rem anywhere; weights and tracking stay numeric.
   assert.equal(decls.filter(([, v]) => !v.includes('var(')

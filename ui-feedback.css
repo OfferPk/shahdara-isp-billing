@@ -55,12 +55,12 @@
   grid-template-columns: 32px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-2-5) 14px var(--space-3);
+  padding-block: var(--space-3) 14px; padding-inline: var(--space-3) var(--space-2-5);
   /* G45a: toast is an always-dark surface; dk tokens only exist in dark scope, so ride theme-stable neutrals. */
   background: var(--color-neutral-900);
   color: var(--white);
   border: var(--border-width) solid var(--color-ink-soft);
-  border-left: var(--border-width-4) solid var(--tsx-accent, var(--color-emerald-light));
+  border-inline-start: var(--border-width-4) solid var(--tsx-accent, var(--color-emerald-light));
   border-radius: var(--radius-md);
   box-shadow: 0 10px 30px color-mix(in srgb, black 28%, transparent);
   overflow: hidden;
@@ -105,11 +105,14 @@ button.toast-action-btn:not([hidden]) {
   .tsx-close:hover { background: color-mix(in srgb, var(--color-neutral-0) 8%, transparent); color: var(--white); }
 }
 .tsx-progress {
-  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+  position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; width: 100%;
   background: var(--tsx-accent, var(--color-emerald-light)); transform-origin: left center;
   animation-name: tsx-progress; animation-timing-function: linear; animation-fill-mode: forwards;
 }
 .tsx.is-paused .tsx-progress { animation-play-state: paused; }
+/* Slot6 RTL: the countdown drains toward inline-start; transform-origin
+   has no logical keyword, so RTL flips the fixed edge explicitly. */
+[dir="rtl"] .tsx-progress { transform-origin: right center; }
 @keyframes tsx-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes tsx-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 /* G27: rare 420 breakpoint consolidated to the de-facto 480 step. */
@@ -255,7 +258,7 @@ button[aria-busy="true"] { pointer-events: none; }
 .cust-list-toolbar > * { min-width: 0; }
 body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: center; }
 @media (max-width: 620px) {
-  .cust-list-toolbar { padding-left: 17px; padding-right: 17px; }
+  .cust-list-toolbar { padding-inline: 17px; }
 }
 /* #311: in the narrow desktop list pane the heading actions (Wizard, Bulk
    add) wrap onto their own row instead of squeezing the count badge off
@@ -278,7 +281,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-bulk-tools-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-0-5); font-size: var(--text-xs); font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; touch-action: manipulation; list-style: none; overflow-wrap: anywhere; }
 .cust-bulk-tools-summary::-webkit-details-marker { display: none; }
 .cust-bulk-tools-summary .eyebrow { margin: 0; overflow-wrap: anywhere; }
-.cust-bulk-tools-summary::after { content: '▾'; margin-left: auto; font-size: var(--text-sm); transition: transform var(--motion-slow) ease; }
+.cust-bulk-tools-summary::after { content: '▾'; margin-inline-start: auto; font-size: var(--text-sm); transition: transform var(--motion-slow) ease; }
 .cust-bulk-tools[open] .cust-bulk-tools-summary::after { transform: rotate(180deg); }
 .cust-bulk-tools .cust-action-row { padding-top: var(--space-2); }
 .cust-density-toggle:not([hidden]) { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: var(--border-width) solid var(--line-strong); background: var(--white); color: var(--ds-brand); font-weight: 700; font-size: var(--text-tab); cursor: pointer; overflow-wrap: anywhere; }
@@ -313,12 +316,12 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-compact .customer-card-heading .customer-copy { flex: 1 1 calc(100% - 44px); flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-1-5); row-gap: 0; }
 /* The status pill wraps onto its own line under the name (indented to the
    text column), so it never competes with the name for width. */
-.cust-compact .customer-manual-state { margin-left: 44px; }
+.cust-compact .customer-manual-state { margin-inline-start: 44px; }
 .cust-compact .customer-card-heading .customer-number-line { order: 2; font-size: var(--text-xs); overflow-wrap: anywhere; }
 .cust-compact .customer-card-heading .customer-name { order: 1; font-size: var(--text-card-name); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.cust-compact .customer-card-package { margin: 0 0 0 44px; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cust-compact .customer-card-package { margin: 0; margin-inline-start: 44px; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none; }
-.cust-compact .customer-card-controls { padding: var(--space-0-5) var(--space-2-5) var(--space-2) 54px; border: 0; margin: 0; background: transparent; display: flex; overflow-wrap: anywhere; }
+.cust-compact .customer-card-controls { padding-block: var(--space-0-5) var(--space-2); padding-inline: 54px var(--space-2-5); border: 0; margin: 0; background: transparent; display: flex; overflow-wrap: anywhere; }
 .cust-compact .customer-billing-badge[data-short] { font-size: 0; white-space: nowrap; }
 .cust-compact .customer-billing-badge[data-short]::after { content: attr(data-short); font-size: var(--text-xs); }
 .customer-manual-state.is-unset { display: none; }

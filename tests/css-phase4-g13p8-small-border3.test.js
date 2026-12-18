@@ -18,7 +18,7 @@ const profile = strip(read('profile-ui.css'));
 const ui = strip(read('ui-feedback.css'));
 const tokens = strip(read('tokens.css'));
 const widths = (css) => [...css.matchAll(
-  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width[^)]*\))/g)]
+  /border(?:-(?:top|right|bottom|left|inline-start|inline-end))?\s*:\s*([0-9.]+px|var\(--border-width[^)]*\))/g)]
   .map((m) => m[1]);
 
 test('G13p8-1: profile-ui census — 12 token, no literal 1px', () => {

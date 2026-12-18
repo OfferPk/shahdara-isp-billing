@@ -769,7 +769,8 @@ import { buildSmsReceiptUrl, buildSmsReminderUrl, customerPrefersSms } from './s
 import { receiptChannelPreference } from './receipt-preferences.js';
 import { BAD_DEBTS_KEY, activeBadDebtFor, badDebtSummary, loadBadDebts, restoreBadDebt, saveBadDebts, writeOffBadDebt } from './bad-debt-ledger.js';
 import { manualBaqayaCardBadgeMarkup, manualBaqayaStatMarkup, manualBaqayaSectionMarkup, additionalPendingControlsMarkup, totalOutstandingFigures } from './manual-baqaya.js';
-import { setupBillReminderModal, billReminderButtonMarkup, billReminderStatusPillHtml } from './bill-reminder.js';
+import { setupBillReminderModal, billReminderButtonMarkup, billReminderStatusPillHtml, billReminderMonthKey } from './bill-reminder.js';
+import { setupPackageReminder } from './package-reminder.js';
 import { UPS_NODES_KEY, activeOutages, checkUpsNodeDepletions, formatClockTime, loadUpsNodes, powerBackupSummary, saveUpsNodes, setupPowerBackupModal } from './power-backup-monitor.js';
 import { CUSTODY_OWNERSHIP_OPTIONS, custodyOwnershipLabel, disconnectionChecklist, isDisconnected, markAllHardwareRecovered, markHardwareRecovered, normalizeCustodyFields, pendingHardwareRecovery, recoveryStockMovements, applyDepositSettlement, syncDepositRefundRoznamcha } from './hardware-custody.js';
 import { activeDepositOffsetQuote, applyActiveDepositOffset, depositOffsetEntryOf, reverseActiveDepositOffset } from './deposit-to-bill-offset.js';
@@ -50229,6 +50230,16 @@ if (typeof document !== 'undefined') {
       return written.customer;
     },
     onAfterChange: () => { try { renderCustomers(); } catch {} try { topDefaultersModalController?.refresh(); } catch {} }
+  });
+  setupPackageReminder({
+    getState: () => state,
+    dueAmount: (ledger, customer) => {
+      const allocations = calculatePaymentAllocations(ledger);
+      const figures = totalOutstandingFigures(customer, allocations);
+      const missing = missingCurrentMonthBillDue(customer, billReminderMonthKey(), allocations);
+      return Math.round((figures.totalCents + (missing?.amountCents ?? 0)) / 100);
+    },
+    onToast: (msg, opts) => toast(msg, opts)
   });
   topDefaultersModalController = setupTopDefaultersModal(() => state, {
     onFilterCustomer: (customerId) => {

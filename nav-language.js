@@ -15176,7 +15176,23 @@ export const VISIBLE_TEXT_UR = {
   'Field tool kit issue log': 'فیلڈ اوزار کٹ اجراء ریکارڈ',
   'Export kit log CSV': 'کٹ ریکارڈ CSV برآمد کریں',
   'Issue a tool': 'اوزار جاری کریں',
-  'Tool': 'اوزار'
+  'Tool': 'اوزار',
+  // CSS Phase 4 G22q18 (content-words slice 231): the wider
+  // census continues with tool issue return and premises equipment check
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Issue tool': 'اوزار کا اجراء کریں',
+  'Return record id': 'واپسی ریکارڈ شناخت',
+  'Outstanding tools': 'بقایا اوزار',
+  'Customer premises equipment check': 'گاہک کے مقام کے آلات کی جانچ',
+  'Export premises checks CSV': 'مقام جانچ CSV برآمد کریں',
+  'Record a check': 'جانچ درج کریں',
+  'good': 'اچھا',
+  'watch': 'نگرانی',
+  'poor': 'خراب',
+  'Router': 'راؤٹر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

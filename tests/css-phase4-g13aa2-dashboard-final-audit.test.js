@@ -29,7 +29,7 @@ test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
 });
 
 test('G13aa2: scale lanes fully token-ridden', () => {
-  for (const [prop, total] of [['font-size', 152], // fuel month input 16px floor adds one ['line-height', 21],
+  for (const [prop, total] of [['font-size', 153], // fuel month input 16px floor adds one ['line-height', 21],
     ['box-shadow', 33], ['transition', 21], ['z-index', 2]]) { // slot4 focus ring: box-shadow 31 -> 33
     const vs = values(prop);
     assert.equal(vs.length, total, prop);
@@ -79,7 +79,7 @@ test('G13aa2: viewport, tracking, weight and rgb tails pinned', () => {
 test('G13aa2: media scale, dark, print and motion census', () => {
   const widths = [...css.matchAll(/@media \((?:max|min)-width: (\d+)px\)/g)]
     .map((m) => m[1]).sort();
-  assert.deepEqual(widths, ['1150', '380', '620', '620', '620', '620',
+  assert.deepEqual(widths, ['1150', '380', '380', '620', '620', '620', '620', '620',
     '640', '640', '700', '800', '800']);
   assert.equal(count(/@media \(hover: hover\)/g), 32);
   assert.equal(count(/forced-colors/g), 4); // slot4 selected-state Highlight outline

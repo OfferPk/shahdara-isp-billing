@@ -33,8 +33,7 @@ test('slot4: nine metric tiles render bare JS figures', () => {
 test('slot4: phone value restores the designed fit size', () => {
   const rule = '@media (max-width: 620px) {\n' +
     '  .hisaab-metric-grid .hisaab-metric .home-kpi-val {\n' +
-    '    font-size: var(--text-sm);\n' +
-    '    overflow-wrap: anywhere;\n  }\n}';
+    '    font-size: var(--text-sm);\n  }\n}';
   assert.ok(css.includes(rule), 'scoped (0,3,0) phone fit rule at the tail');
   const pad = '@media (max-width: 380px) {\n' +
     '  .hisaab-metric-grid .hisaab-metric {\n' +

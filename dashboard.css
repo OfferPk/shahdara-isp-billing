@@ -7516,15 +7516,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
    320px, where the last digit slides under the next tile and
    is unreadable; the Total Installation written count wraps
    to two lines. The scoped (0,3,0) phone rule restores the
-   designed 14px, tightens tile inline padding at 380px and
-   below so the figure fits at 320px too, and lets a future
-   eight-figure sum wrap with every digit visible instead of
-   spilling. Wider screens keep the generic size, which fits
+   designed 14px and tightens tile inline padding at 380px
+   and below so the figure fits at 320px too; the value keeps
+   its nowrap/ellipsis contract, never a wrap. Wider screens
+   keep the generic size, which fits
    there. Token-only, no flag. */
 @media (max-width: 620px) {
   .hisaab-metric-grid .hisaab-metric .home-kpi-val {
     font-size: var(--text-sm);
-    overflow-wrap: anywhere;
   }
 }
 @media (max-width: 380px) {

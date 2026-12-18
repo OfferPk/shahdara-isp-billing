@@ -22314,4 +22314,16 @@ dialog {
     color: rgb(146 64 14);
   }
 }
+/* Home karyana/mehngai card (home-karyana-ui.js): layout only, colours
+   ride existing ds-chip classes and inherited ink so the styles census
+   (token reads / hex / exact-scale literals) stays unmoved. 44px targets.
+   NOTE bundle cap: base headroom was 185 bytes, this section crosses it;
+   cap bump is the coordinator's after the build.mjs PR lands. */
+.hk-line{display:flex;justify-content:space-between;gap:11px;margin:5px 0;font-size:14px}
+.hk-line strong{font-variant-numeric:tabular-nums;text-align:end}
+.hk-big{font-size:16px}.hk-big strong{font-size:20px}
+.hk-card button{min-height:44px}
+.hk-history ul{list-style:none;margin:0;padding:0}
+.hk-bar{height:7px;border:1px solid;border-radius:99px;overflow:hidden;margin:3px 0 9px}
+.hk-bar span{display:block;height:100%;background:currentColor;border-radius:99px}
 }

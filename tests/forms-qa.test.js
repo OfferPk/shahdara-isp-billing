@@ -209,7 +209,7 @@ test('calculateTransactionSummary computes totals, averages, and method distribu
 
 test('app.js integrates validateCustomerName in saveNewCustomer', () => {
   assert.match(app, /validateCustomerName\(details\.name\)/);
-  assert.match(app, /errorBox\.textContent\s*=\s*nameValidation\.message/);
+  assert.match(app, /showAddCustomerError\(nameValidation\.message, '#newCustomerName'\)/);
 });
 
 test('saveFormDraft, loadFormDraft, clearFormDraft, and hasFormDraft manage draft state in storage', () => {

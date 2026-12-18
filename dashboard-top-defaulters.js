@@ -478,7 +478,7 @@ export function calculateTopDefaulters(state, {
  *  Urdu message with the customer name and the card's collectable
  *  total filled in automatically. Draft-only via wa.me, never sent. */
 export function buildOverdueWhatsAppReminderMessage({ name = '', amount = 0, template = 'named' } = {}) {
-  const shown = `PKR ${Math.round(Number(amount) || 0).toLocaleString()}`;
+  const shown = `PKR ${Math.round(Number(amount) || 0).toLocaleString('en-PK')}`;
   // Simple Janab variant (owner request 2026-12-17): same short Urdu
   // template with no customer name — 'جناب' instead, amount still
   // auto-filled. The named template stays the default.
@@ -517,7 +517,7 @@ export function buildDefaulterWhatsAppMessage({
     `پیکیج: *${customer.packageSpeed || customer.package || defaulterRow.package || 'Internet'}*`,
     ``,
     `*کل واجب الادا بقایا جات / Total Outstanding Dues:*`,
-    `💰 *PKR ${defaulterRow.totalOutstanding.toLocaleString()}*`,
+    `💰 *PKR ${defaulterRow.totalOutstanding.toLocaleString('en-PK')}*`,
     ``,
     `غیر ادا شدہ مہینے / Unpaid Months: *${monthsStr}* (${defaulterRow.unpaidMonthsCount} months)`,
     `تاخیر کی مدت / Overdue Period: *${defaulterRow.oldestOverdueDays} days*`,
@@ -559,8 +559,8 @@ export function renderTopDefaultersSvg(defaulterData) {
     return `
       <div class="td-bar-row" data-cust-id="${escapeHtml(acc.id)}">
         <div class="td-bar-head">
-          <span class="td-bar-name">#${acc.rank} ${escapeHtml(acc.name)}</span>
-          <span class="td-bar-amount td-bar-amount--${risk}">PKR ${acc.totalOutstanding.toLocaleString()}</span>
+          <span class="td-bar-name">#${escapeHtml(acc.rank)} ${escapeHtml(acc.name)}</span>
+          <span class="td-bar-amount td-bar-amount--${risk}">PKR ${acc.totalOutstanding.toLocaleString('en-PK')}</span>
         </div>
         <div class="td-bar-meta">${escapeHtml(acc.area || 'Shahdara')} · ${acc.unpaidMonthsCount}m</div>
         <div class="td-bar-track"><span class="td-bar-fill td-bar-fill--${risk}" style="width: ${widthPct}%"></span></div>
@@ -582,8 +582,8 @@ export function renderTopDefaultersSvg(defaulterData) {
         <span><i class="td-legend-dot td-legend-dot--moderate"></i>Moderate (1m)</span>
       </div>` : ''}
       <div class="td-chart-telemetry">
-        <span>Top Accounts Dues: <strong class="td-telemetry-critical">PKR ${(metrics.topDefaultersDues || 0).toLocaleString()}</strong></span>
-        <span>Total Portfolio: <strong>PKR ${(metrics.totalReceivablesDues || 0).toLocaleString()}</strong></span>
+        <span>Top Accounts Dues: <strong class="td-telemetry-critical">PKR ${(metrics.topDefaultersDues || 0).toLocaleString('en-PK')}</strong></span>
+        <span>Total Portfolio: <strong>PKR ${(metrics.totalReceivablesDues || 0).toLocaleString('en-PK')}</strong></span>
       </div>
     </div>
   `;
@@ -667,8 +667,8 @@ export function generateTopDefaultersPrintHtml({
     const items = accounts.map(acc => `
       <div style="border-bottom:1px dashed #444; padding:4px 0; font-size:11px;">
         <div style="display:flex; justify-content:space-between; font-weight:bold;">
-          <span>#${acc.rank} ID:${acc.customerNumber} ${escapeHtml(acc.name)}</span>
-          <span>PKR ${acc.totalOutstanding.toLocaleString()}</span>
+          <span>#${escapeHtml(acc.rank)} ID:${escapeHtml(acc.customerNumber)} ${escapeHtml(acc.name)}</span>
+          <span>PKR ${acc.totalOutstanding.toLocaleString('en-PK')}</span>
         </div>
         <div style="display:flex; justify-content:space-between; font-size:10px; color:#333;">
           <span>Ph: ${escapeHtml(acc.phone || 'None')}</span>
@@ -700,7 +700,7 @@ export function generateTopDefaultersPrintHtml({
           <div>Date: ${dateStr}</div>
         </div>
         <div class="kpi"><span>Top Accounts:</span><span>${accounts.length}</span></div>
-        <div class="kpi"><span>Total Top Dues:</span><span>PKR ${metrics.topDefaultersDues.toLocaleString()}</span></div>
+        <div class="kpi"><span>Total Top Dues:</span><span>PKR ${metrics.topDefaultersDues.toLocaleString('en-PK')}</span></div>
         <div class="kpi"><span>Debt Concentration:</span><span>${metrics.topConcentrationPercent}%</span></div>
         <div style="border-top:1px solid #000; margin:6px 0;"></div>
         <div>
@@ -728,16 +728,16 @@ export function generateTopDefaultersPrintHtml({
 
     return `
       <tr>
-        <td style="text-align:center; font-weight:bold;">#${acc.rank}</td>
+        <td style="text-align:center; font-weight:bold;">#${escapeHtml(acc.rank)}</td>
         <td>
-          <strong>#${acc.customerNumber} ${escapeHtml(acc.name)}</strong><br>
+          <strong>#${escapeHtml(acc.customerNumber)} ${escapeHtml(acc.name)}</strong><br>
           <small style="color:#64748b;">${escapeHtml(acc.mohalla || acc.area || 'Shahdara')}</small>
         </td>
         <td>${escapeHtml(acc.phone || '—')}</td>
         <td>${escapeHtml(acc.area)}</td>
         <td>${monthsBadges}<br><small style="color:#d9534f;">${acc.oldestOverdueDays} days overdue</small></td>
         <td><small>${acc.lastPaymentDate ? `${acc.lastPaymentDate}<br>PKR ${acc.lastPaymentAmount}` : 'Never'}</small></td>
-        <td style="font-weight:bold; color:#dc2626; font-size:13px;">PKR ${acc.totalOutstanding.toLocaleString()}</td>
+        <td style="font-weight:bold; color:#dc2626; font-size:13px;">PKR ${acc.totalOutstanding.toLocaleString('en-PK')}</td>
         <td class="text-center">${riskBadge}</td>
       </tr>
     `;
@@ -778,8 +778,8 @@ export function generateTopDefaultersPrintHtml({
       </div>
 
       <div class="kpi-grid">
-        <div class="kpi-card"><span>Top Accounts Dues</span><strong style="color:#dc2626;">PKR ${metrics.topDefaultersDues.toLocaleString()}</strong></div>
-        <div class="kpi-card"><span>Total Portfolio Debt</span><strong style="color:#0056b3;">PKR ${metrics.totalReceivablesDues.toLocaleString()}</strong></div>
+        <div class="kpi-card"><span>Top Accounts Dues</span><strong style="color:#dc2626;">PKR ${metrics.topDefaultersDues.toLocaleString('en-PK')}</strong></div>
+        <div class="kpi-card"><span>Total Portfolio Debt</span><strong style="color:#0056b3;">PKR ${metrics.totalReceivablesDues.toLocaleString('en-PK')}</strong></div>
         <div class="kpi-card"><span>Debt Concentration</span><strong style="color:#ea580c;">${metrics.topConcentrationPercent}%</strong></div>
         <div class="kpi-card"><span>Critical Accounts (3m+)</span><strong style="color:#dc2626;">${metrics.criticalDefaultersCount}</strong></div>
       </div>
@@ -833,19 +833,19 @@ export function generateTopDefaultersBriefing(defaulterData, referenceDate = new
     `Generated: ${dateStr} PKT`,
     `--------------------------------------------------`,
     `• Total Delinquent Accounts: ${metrics.totalDefaultersCount}`,
-    `• Total Outstanding Receivables: PKR ${metrics.totalReceivablesDues.toLocaleString()}`,
-    `• Top ${accounts.length} Accounts Debt Volume: PKR ${metrics.topDefaultersDues.toLocaleString()}`,
+    `• Total Outstanding Receivables: PKR ${metrics.totalReceivablesDues.toLocaleString('en-PK')}`,
+    `• Top ${accounts.length} Accounts Debt Volume: PKR ${metrics.topDefaultersDues.toLocaleString('en-PK')}`,
     `• Debt Concentration: ${metrics.topConcentrationPercent}% of all debt is in top ${accounts.length} accounts`,
     `• Critical Risk Accounts (3+ months): ${metrics.criticalDefaultersCount}`,
-    `• Highest Single Debt: PKR ${metrics.maxSingleDues.toLocaleString()}`,
-    `• Average Top Debt: PKR ${metrics.averageDues.toLocaleString()}`,
+    `• Highest Single Debt: PKR ${metrics.maxSingleDues.toLocaleString('en-PK')}`,
+    `• Average Top Debt: PKR ${metrics.averageDues.toLocaleString('en-PK')}`,
     ``,
     `TOP ${accounts.length} ACCOUNTS ROSTER:`
   ];
 
   accounts.forEach(acc => {
     lines.push(
-      `#${acc.rank} [ID #${acc.customerNumber}] ${acc.name} (${acc.area}): PKR ${acc.totalOutstanding.toLocaleString()} - ${acc.unpaidMonthsCount} mos unpaid (Ph: ${acc.phone || 'None'})`
+      `#${acc.rank} [ID #${acc.customerNumber}] ${acc.name} (${acc.area}): PKR ${acc.totalOutstanding.toLocaleString('en-PK')} - ${acc.unpaidMonthsCount} mos unpaid (Ph: ${acc.phone || 'None'})`
     );
   });
 
@@ -1019,7 +1019,7 @@ export function setupTopDefaultersModal(state, {
     // re-rendered on every renderContent, so an Add Amount save that
     // refreshes the modal moves it immediately.
     // Amount only: the label lives in the balance strip markup.
-    if (headerTotal) headerTotal.textContent = `PKR ${metrics.headerTotalDues.toLocaleString()}`;
+    if (headerTotal) headerTotal.textContent = `PKR ${metrics.headerTotalDues.toLocaleString('en-PK')}`;
     // Blocked total + split, live on every render (block / unblock /
     // auto-unblock after full payment all refresh through here).
     if (blockedSummary) {
@@ -1027,9 +1027,9 @@ export function setupTopDefaultersModal(state, {
     }
 
     // Update KPI summary cards
-    if (kpiTopDues) kpiTopDues.textContent = `PKR ${metrics.topDefaultersDues.toLocaleString()}`;
+    if (kpiTopDues) kpiTopDues.textContent = `PKR ${metrics.topDefaultersDues.toLocaleString('en-PK')}`;
     if (kpiConcentration) kpiConcentration.textContent = `${metrics.topConcentrationPercent}%`;
-    if (kpiTotalDebt) kpiTotalDebt.textContent = `PKR ${metrics.totalReceivablesDues.toLocaleString()}`;
+    if (kpiTotalDebt) kpiTotalDebt.textContent = `PKR ${metrics.totalReceivablesDues.toLocaleString('en-PK')}`;
     if (kpiCriticalCount) kpiCriticalCount.textContent = metrics.criticalDefaultersCount;
 
     // Update SVG chart
@@ -1037,17 +1037,24 @@ export function setupTopDefaultersModal(state, {
       chartContainer.innerHTML = renderTopDefaultersSvg(currentData);
     }
 
-    // Populate area options if empty
-    if (areaSelect && areaSelect.options.length <= 1) {
+    // Area options refresh (waada batch fix 4): the old populate-once
+    // guard froze the first area set forever — a new mohalla never
+    // appeared and a removed one stayed selectable. Rebuild only when
+    // the area signature changes, keep the current selection (fall
+    // back to 'all' when its area is gone), and title every option
+    // with its full name so a truncated long mohalla stays readable.
+    if (areaSelect && areaSelect.dataset) {
       const areas = Array.from(new Set(
         (getState().customers || []).map(c => c.area).filter(Boolean)
       )).sort();
-      areas.forEach(ar => {
-        const opt = document.createElement('option');
-        opt.value = ar;
-        opt.textContent = ar;
-        areaSelect.appendChild(opt);
-      });
+      const signature = areas.join('\u0001');
+      if (areaSelect.dataset.areaSignature !== signature) {
+        const keep = areaSelect.value;
+        areaSelect.dataset.areaSignature = signature;
+        areaSelect.innerHTML = '<option value="all" title="All Areas / Mohallas">All Areas</option>'
+          + areas.map(ar => `<option value="${escapeHtml(ar)}" title="${escapeHtml(ar)}">${escapeHtml(ar)}</option>`).join('');
+        areaSelect.value = areas.includes(keep) ? keep : 'all';
+      }
     }
 
     // Populate the card list (Top Defaulters Modal Fix item 1,
@@ -1082,30 +1089,30 @@ export function setupTopDefaultersModal(state, {
 
           // SISP-3: Waada promise badge — broken promises pulse red.
           const waadaBadge = acc.waadaTier === 'broken'
-            ? `<span class="wada-badge wada-badge-broken waada-pulse">${escapeHtml(t('due_waada_expired', null, { date: acc.promiseDate }))}</span>`
+            ? `<span class="wada-badge wada-badge-broken waada-pulse" dir="auto" title="${escapeHtml(t('due_waada_expired', null, { date: acc.promiseDate }))}">${escapeHtml(t('due_waada_expired', null, { date: acc.promiseDate }))}</span>`
             : acc.waadaTier === 'promised'
-              ? `<span class="wada-badge wada-badge-upcoming">${escapeHtml(t('due_waada_promised', null, { date: acc.promiseDate }))}</span>`
+              ? `<span class="wada-badge wada-badge-upcoming" dir="auto" title="${escapeHtml(t('due_waada_promised', null, { date: acc.promiseDate }))}">${escapeHtml(t('due_waada_promised', null, { date: acc.promiseDate }))}</span>`
               : '';
 
           // SISP-98: Waada reliability score badge — rendered only once
           // the customer has at least one resolved promise on record.
           const waadaScoreBadge = acc.waadaScore && acc.waadaScore.total > 0
-            ? `<span class="wada-badge waada-score-badge">${escapeHtml(t('wscore_badge', null, { kept: acc.waadaScore.kept, broken: acc.waadaScore.broken }))}</span>`
+            ? `<span class="wada-badge waada-score-badge" dir="auto" title="${escapeHtml(t('wscore_badge', null, { kept: acc.waadaScore.kept, broken: acc.waadaScore.broken }))}">${escapeHtml(t('wscore_badge', null, { kept: acc.waadaScore.kept, broken: acc.waadaScore.broken }))}</span>`
             : '';
 
           // SISP-38: calendar-day escalation badge (Grace / Final Notice /
           // Lock Due) for the modal's reference date.
           const escalationBadge = acc.escalationStage
-            ? `<span class="escalation-badge ${escalationBadgeClass(acc.escalationStage)}">${escalationBadgeLabel(acc.escalationStage)}</span>`
+            ? `<span class="escalation-badge ${escalationBadgeClass(acc.escalationStage)}" dir="auto" title="${escapeHtml(escalationBadgeLabel(acc.escalationStage))}">${escapeHtml(escalationBadgeLabel(acc.escalationStage))}</span>`
             : '';
 
           // SISP-47: vacation-hold badge — a held customer owes pre-hold
           // arrears but is away, not a lock candidate; the lock and
           // suspension scripts exclude them (generator-level guard).
           const vacationBadge = acc.vacationHold === 'active' || acc.vacationHold === 'scheduled'
-            ? `<span class="wada-badge vacation-hold-badge">${escapeHtml(t('zsheet_on_hold'))}</span>`
+            ? `<span class="wada-badge vacation-hold-badge" dir="auto" title="${escapeHtml(t('zsheet_on_hold'))}">${escapeHtml(t('zsheet_on_hold'))}</span>`
             : acc.vacationHold === 'expired'
-              ? `<span class="wada-badge vacation-hold-badge">${escapeHtml(t('due_vacation_ended', null, { date: acc.pauseAutoResumeDate || '' }))}</span>`
+              ? `<span class="wada-badge vacation-hold-badge" dir="auto" title="${escapeHtml(t('due_vacation_ended', null, { date: acc.pauseAutoResumeDate || '' }))}">${escapeHtml(t('due_vacation_ended', null, { date: acc.pauseAutoResumeDate || '' }))}</span>`
               : '';
 
           // SISP-159: risk segment chip (theme-token safety-badge tones).
@@ -1118,7 +1125,7 @@ export function setupTopDefaultersModal(state, {
           // SISP-148: do-not-suspend shield badge — the customer still
           // owes and stays on the list; only suspension skips them.
           const shieldBadge = acc.suspensionShield
-            ? `<span class="wada-badge suspension-shield-badge">${escapeHtml(t('shield_badge', null, { reason: t(`shield_reason_${acc.suspensionShield.reason}`), date: acc.suspensionShield.until }))}</span>`
+            ? `<span class="wada-badge suspension-shield-badge" dir="auto" title="${escapeHtml(t('shield_badge', null, { reason: t(`shield_reason_${acc.suspensionShield.reason}`), date: acc.suspensionShield.until }))}">${escapeHtml(t('shield_badge', null, { reason: t(`shield_reason_${acc.suspensionShield.reason}`), date: acc.suspensionShield.until }))}</span>`
             : '';
           // SISP-138: "✓ Reminded Today HH:MM" cooldown badge from the
           // live customer record (empty unless contacted today).
@@ -1127,12 +1134,12 @@ export function setupTopDefaultersModal(state, {
           // Partially-paid badge: part of the bill is already paid,
           // the rest stays due above — paid/total in one pill.
           const partialBadge = acc.partialPaidAmount > 0 && acc.partialTotalAmount > acc.partialPaidAmount
-            ? `<span class="wada-badge partial-paid-badge">${escapeHtml(t('due_partial_paid', null, { paid: acc.partialPaidAmount.toLocaleString(), total: acc.partialTotalAmount.toLocaleString() }))}</span>`
+            ? `<span class="wada-badge partial-paid-badge" dir="auto" title="${escapeHtml(t('due_partial_paid', null, { paid: acc.partialPaidAmount.toLocaleString('en-PK'), total: acc.partialTotalAmount.toLocaleString('en-PK') }))}">${escapeHtml(t('due_partial_paid', null, { paid: acc.partialPaidAmount.toLocaleString('en-PK'), total: acc.partialTotalAmount.toLocaleString('en-PK') }))}</span>`
             : '';
 
           // Due-list block badge — words + tone, never colour alone.
           const blockBadge = acc.blockState
-            ? `<span class="wada-badge due-block-badge">${escapeHtml(t(acc.blockState === 'unpaid' ? 'due_block_unpaid' : 'due_block_temporary'))}</span>`
+            ? `<span class="wada-badge due-block-badge" dir="auto" title="${escapeHtml(t(acc.blockState === 'unpaid' ? 'due_block_unpaid' : 'due_block_temporary'))}">${escapeHtml(t(acc.blockState === 'unpaid' ? 'due_block_unpaid' : 'due_block_temporary'))}</span>`
             : '';
 
           // Due-list block menu: Temporary Blocked / Unpaid Blocked /
@@ -1170,11 +1177,11 @@ export function setupTopDefaultersModal(state, {
             <article data-cust-id="${escapeHtml(acc.id)}" class="defaulter-card ${acc.riskCategory}">
               <div class="defaulter-card-top">
                 <div class="defaulter-card-id">
-                  <span class="defaulter-card-rank">${acc.rank}.</span>
-                  <span class="defaulter-card-id-pill">#${acc.customerNumber}</span> <span class="defaulter-card-name">${escapeHtml(acc.name)}</span>${mohallaText ? ` <span class="defaulter-card-mohalla">(${escapeHtml(mohallaText)})</span>` : ''}
+                  <span class="defaulter-card-rank">${escapeHtml(acc.rank)}.</span>
+                  <span class="defaulter-card-id-pill">#${escapeHtml(acc.customerNumber)}</span> <span class="defaulter-card-name">${escapeHtml(acc.name)}</span>${mohallaText ? ` <span class="defaulter-card-mohalla">(${escapeHtml(mohallaText)})</span>` : ''}
                 </div>
                 <div class="defaulter-card-due">
-                  <strong>PKR ${acc.totalOutstanding.toLocaleString()}</strong>
+                  <strong>PKR ${acc.totalOutstanding.toLocaleString('en-PK')}</strong>
                   <small>${escapeHtml(t('due_days_overdue_short', null, { days: acc.oldestOverdueDays }))}</small>
                 </div>
               </div>
@@ -1213,7 +1220,7 @@ export function setupTopDefaultersModal(state, {
                 </button>
               </div>
               <div class="defaulter-card-actions defaulter-card-actions-block">
-                <button type="button" class="defaulter-reminder-btn defaulter-block-btn" data-cust-id="${escapeHtml(acc.id)}" aria-expanded="false" title="${escapeHtml(t('due_block_btn'))}">
+                <button type="button" class="defaulter-reminder-btn defaulter-block-btn" data-cust-id="${escapeHtml(acc.id)}" aria-haspopup="true" aria-expanded="false" title="${escapeHtml(t('due_block_btn'))}">
                   ${escapeHtml(t('due_block_btn'))}
                 </button>
                 ${blockMenu}
@@ -1223,7 +1230,7 @@ export function setupTopDefaultersModal(state, {
                 <button type="button" class="btn-xs secondary-button defaulter-waada-btn" data-cust-id="${escapeHtml(acc.id)}" title="${escapeHtml(t('due_waada_title'))}">
                   🤝 ${escapeHtml(t('recovery_waada'))}
                 </button>
-                <button type="button" class="btn-xs secondary-button defaulter-contact-btn" data-cust-id="${escapeHtml(acc.id)}" aria-expanded="false" title="${escapeHtml(t('cct_mark_title'))}">
+                <button type="button" class="btn-xs secondary-button defaulter-contact-btn" data-cust-id="${escapeHtml(acc.id)}" aria-haspopup="true" aria-expanded="false" title="${escapeHtml(t('cct_mark_title'))}">
                   ✓ ${escapeHtml(t('cct_contacted'))}
                 </button>
                 ${contactPicker}
@@ -1256,12 +1263,31 @@ export function setupTopDefaultersModal(state, {
     renderContent();
   };
 
+  // Short filter labels (waada batch fix 1-3): the visible option
+  // text is short so nothing truncates at 360px; the select title
+  // always carries the selected option's full meaning.
+  const syncSelectTitle = (sel) => {
+    if (!sel) return;
+    const opt = sel.options?.[sel.selectedIndex];
+    sel.title = opt ? (opt.title || opt.textContent) : '';
+  };
+  const syncFilterTitles = () => [areaSelect, limitSelect, riskSelect, waadaSelect].forEach(syncSelectTitle);
+  syncFilterTitles();
+
   // Event Listeners for Filters
-  if (searchInput) searchInput.addEventListener('input', renderContent);
-  if (areaSelect) areaSelect.addEventListener('change', renderContent);
-  if (limitSelect) limitSelect.addEventListener('change', renderContent);
-  if (riskSelect) riskSelect.addEventListener('change', renderContent);
-  if (waadaSelect) waadaSelect.addEventListener('change', renderContent);
+  if (searchInput) {
+    // Search Escape (fix 5): one key clears the query and re-renders.
+    searchInput.addEventListener('keydown', (e) => {
+      if (e?.key === 'Escape' && searchInput.value) {
+        searchInput.value = '';
+        renderContent();
+      }
+    });
+    searchInput.addEventListener('input', renderContent);
+  }
+  [areaSelect, limitSelect, riskSelect, waadaSelect].forEach(sel => {
+    if (sel) sel.addEventListener('change', () => { syncSelectTitle(sel); renderContent(); });
+  });
 
   // Card action clicks (Waada, Polite/Final reminders, Collect, Mark-contacted & View Profile)
   // Top Defaulters Modal Fix item 1 (2026-11-13): the generic
@@ -1289,7 +1315,7 @@ export function setupTopDefaultersModal(state, {
       // phone never reaches this line.
       applyContactStamp(custId, 'whatsapp', { silent: true });
     } else {
-      onToast?.(`Invalid or missing phone number for #${customer.customerNumber}.`);
+      onToast?.(`${t('prelock_invalid_phone')} (#${customer.customerNumber})`);
     }
   };
 
@@ -1303,11 +1329,33 @@ export function setupTopDefaultersModal(state, {
       window.open(phoneRes.url, '_blank', 'noopener,noreferrer');
       applyContactStamp(custId, 'whatsapp', { silent: true });
     } else {
-      onToast?.(`Invalid or missing phone number for #${customer.customerNumber}.`);
+      onToast?.(`${t('prelock_invalid_phone')} (#${customer.customerNumber})`);
     }
   };
 
+  // One open menu at a time (fix 6): opening a block menu or contact
+  // picker closes every other one and resets its toggle; Escape
+  // closes the open one and returns focus to its toggle button.
+  const closeCardMenus = (except = null) => {
+    if (!listEl || typeof listEl.querySelectorAll !== 'function') return;
+    listEl.querySelectorAll('.defaulter-block-menu:not([hidden]), .defaulter-contact-picker:not([hidden])').forEach(menu => {
+      if (menu === except) return;
+      menu.hidden = true;
+      const toggle = menu.closest('.defaulter-card')?.querySelector(
+        menu.classList.contains('defaulter-block-menu') ? '.defaulter-block-btn' : '.defaulter-contact-btn');
+      if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    });
+  };
   if (listEl) {
+    listEl.addEventListener('keydown', e => {
+      if (e?.key !== 'Escape') return;
+      const open = listEl.querySelector('.defaulter-block-menu:not([hidden]), .defaulter-contact-picker:not([hidden])');
+      if (!open) return;
+      const toggle = open.closest('.defaulter-card')?.querySelector(
+        open.classList.contains('defaulter-block-menu') ? '.defaulter-block-btn' : '.defaulter-contact-btn');
+      closeCardMenus();
+      if (toggle) toggle.focus();
+    });
     listEl.addEventListener('click', e => {
       const addAmountBtn = e.target.closest('.defaulter-add-amount-btn');
       if (addAmountBtn) {
@@ -1323,8 +1371,10 @@ export function setupTopDefaultersModal(state, {
       if (blockBtn) {
         const menu = blockBtn.closest('.defaulter-card')?.querySelector('.defaulter-block-menu');
         if (menu) {
-          menu.hidden = !menu.hidden;
-          blockBtn.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+          const opening = menu.hidden;
+          closeCardMenus(opening ? menu : null);
+          menu.hidden = !opening;
+          blockBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
         }
         return;
       }
@@ -1333,7 +1383,10 @@ export function setupTopDefaultersModal(state, {
       if (blockOption) {
         const action = blockOption.dataset.blockAction;
         const menu = blockOption.closest('.defaulter-block-menu');
-        if (menu) menu.hidden = true;
+        if (menu) {
+          menu.hidden = true;
+          menu.closest('.defaulter-card')?.querySelector('.defaulter-block-btn')?.setAttribute('aria-expanded', 'false');
+        }
         if (action === 'cancel') return;
         const row = currentData?.accounts.find(a => a.id === blockOption.dataset.custId) || null;
         if (typeof onDueBlockAction === 'function') onDueBlockAction(blockOption.dataset.custId, action, row);
@@ -1360,10 +1413,16 @@ export function setupTopDefaultersModal(state, {
       const collectBtn = e.target.closest('.defaulter-collect-btn');
       if (collectBtn) {
         const custId = collectBtn.dataset.custId;
+        // Controller check FIRST (fix 7): without Quick Collect the
+        // modal stays open with the toast — the old order closed the
+        // list and stranded the owner on the dashboard.
+        if (!window.quickCollectModalController?.selectAndOpen) {
+          onToast?.('Payment screen unavailable — try again.');
+          return;
+        }
         if (modal.close) modal.close();
         else modal.hidden = true;
-        if (window.quickCollectModalController?.selectAndOpen) window.quickCollectModalController.selectAndOpen(custId);
-        else onToast?.('Payment screen unavailable — try again.');
+        window.quickCollectModalController.selectAndOpen(custId);
         return;
       }
 
@@ -1372,8 +1431,10 @@ export function setupTopDefaultersModal(state, {
       if (contactBtn) {
         const picker = contactBtn.closest('.defaulter-card')?.querySelector('.defaulter-contact-picker');
         if (picker) {
-          picker.hidden = !picker.hidden;
-          contactBtn.setAttribute('aria-expanded', picker.hidden ? 'false' : 'true');
+          const opening = picker.hidden;
+          closeCardMenus(opening ? picker : null);
+          picker.hidden = !opening;
+          contactBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
         }
         return;
       }
@@ -1388,11 +1449,13 @@ export function setupTopDefaultersModal(state, {
       const viewBtn = e.target.closest('.defaulter-view-btn');
       if (viewBtn) {
         const custId = viewBtn.dataset.custId;
+        if (typeof onFilterCustomer !== 'function') {
+          onToast?.('Profile is not available.');
+          return;
+        }
         if (modal.close) modal.close();
         else modal.hidden = true;
-        if (typeof onFilterCustomer === 'function') {
-          onFilterCustomer(custId);
-        }
+        onFilterCustomer(custId);
       }
     });
   }
@@ -1410,7 +1473,9 @@ export function setupTopDefaultersModal(state, {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      // Delayed revoke: an immediate revoke can cut the download off
+      // in some browsers before it starts (package-reminder pattern).
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
       onToast?.('Top defaulters list exported to CSV.');
     });
   }
@@ -1426,6 +1491,8 @@ export function setupTopDefaultersModal(state, {
         win.document.close();
         win.focus();
         win.print();
+      } else {
+        onToast?.('Print window blocked — allow pop-ups and try again.');
       }
     });
   }
@@ -1441,6 +1508,8 @@ export function setupTopDefaultersModal(state, {
         win.document.close();
         win.focus();
         win.print();
+      } else {
+        onToast?.('Print window blocked — allow pop-ups and try again.');
       }
     });
   }
@@ -1458,6 +1527,8 @@ export function setupTopDefaultersModal(state, {
         } catch {
           onToast?.('Failed to write to clipboard.');
         }
+      } else {
+        onToast?.('Clipboard is not available on this device.');
       }
     });
   }
@@ -1591,7 +1662,7 @@ export function setupTopDefaultersModal(state, {
     const keep = manualCustomer.value;
     const options = dueManualAddOptions(getState(), manualSearch ? manualSearch.value : '');
     manualCustomer.innerHTML = `<option value="">${escapeHtml(t('due_manual_select'))}</option>`
-      + options.map(o => `<option value="${escapeHtml(o.id)}">#${o.customerNumber} ${escapeHtml(o.name)}${o.mohalla ? ` — ${escapeHtml(o.mohalla)}` : ''}</option>`).join('');
+      + options.map(o => `<option value="${escapeHtml(o.id)}">#${escapeHtml(o.customerNumber)} ${escapeHtml(o.name)}${o.mohalla ? ` — ${escapeHtml(o.mohalla)}` : ''}</option>`).join('');
     if (keep && options.some(o => o.id === keep)) manualCustomer.value = keep;
     showManualCurrent();
   };
@@ -1723,7 +1794,7 @@ export function setupPrelockNoticeDialog(getState, { onToast = null } = {}) {
     return `
       <div class="prelock-row" data-cust-id="${escapeHtml(item.customerId)}">
         <div class="prelock-row-main">
-          <div class="prelock-row-name">#${item.customerNumber ?? ''} ${escapeHtml(item.customerName)}</div>
+          <div class="prelock-row-name">#${escapeHtml(item.customerNumber ?? '')} ${escapeHtml(item.customerName)}</div>
           <div class="prelock-row-sub">${subParts}</div>
         </div>
         <div class="prelock-row-due">

@@ -193,7 +193,11 @@ function purgeRouteProgressStore(value, customerId) {
   if (entries.length === 0) return { kept: value, removed: null };
   return {
     kept: { ...value, collectedIds: keptIds },
-    removed: { index: entries[0].index, customerId, entries },
+    // Single occurrence keeps the original bundle shape exactly;
+    // entries ride along only when duplicates were removed.
+    removed: entries.length === 1
+      ? { index: entries[0].index, customerId }
+      : { index: entries[0].index, customerId, entries },
   };
 }
 

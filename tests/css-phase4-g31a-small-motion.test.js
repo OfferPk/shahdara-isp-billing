@@ -63,9 +63,9 @@ test('G31a: status pass/fail colours are ds tokens (36-5)', () => {
   // status rule would otherwise repaint the error state mint.
   assert.match(bc, /\[data-theme="dark"\] \.bc-status\[data-kind="error"\]/);
   assert.match(ci, /\[data-theme="dark"\] \.ci-status\[data-kind="error"\]/);
-  assert.match(ci, /\.ci-row\.is-ok \{ border-left-color: var\(--ds-success\); \}/);
-  assert.match(ci, /\.ci-row\.is-warn \{ border-left-color: var\(--ds-warning\); \}/);
-  assert.match(ci, /\.ci-row\.is-error \{ border-left-color: var\(--ds-danger-strong\); \}/);
+  assert.match(ci, /\.ci-row\.is-ok \{ border-inline-start-color: var\(--ds-success\); \}/);
+  assert.match(ci, /\.ci-row\.is-warn \{ border-inline-start-color: var\(--ds-warning\); \}/);
+  assert.match(ci, /\.ci-row\.is-error \{ border-inline-start-color: var\(--ds-danger-strong\); \}/);
   assert.match(ci, /\.ci-chip-ok \{ background: var\(--ds-success-bg\); color: var\(--ds-success\); overflow-wrap: break-word; overflow-wrap: anywhere; \}/); // G13bi clip tail 14 // G13f9: anywhere upgrade, ds tokens kept
   assert.match(ui, /\.pf-error \{[^}]*color: var\(--ds-danger\);/);
   assert.match(ui, /\.qc-field-error \{[^}]*color: var\(--ds-danger\);/);

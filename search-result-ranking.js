@@ -40,7 +40,22 @@ export const SEARCH_RESULT_RANK_CONTAINS = 2;
 export const SEARCH_RESULT_RANK_NICKNAME = 3;
 export const SEARCH_RESULT_RANK_OTHER = 4;
 
-const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+// Search folding: Urdu/Arabic digits, Arabic-script letter variants
+// (Arabic yeh/kaf/heh typed on another keyboard), tatweel, harakat,
+// Latin accents, and invisible/bidi forge characters all fold to the
+// plain form, so the same name typed two ways ranks the same.
+const foldSearchText = (value) => String(value ?? '')
+  .normalize('NFKC')
+  .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+  .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+  .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u064b-\u0652\u0670]/g, '')
+  .replace(/\u064a/g, '\u06cc').replace(/\u0649/g, '\u06cc')
+  .replace(/\u0643/g, '\u06a9')
+  .replace(/[\u0647\u0629]/g, '\u06c1')
+  .replace(/[\u0622\u0623\u0625]/g, '\u0627')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+
+const normalizedText = (value) => foldSearchText(value).trim().toLocaleLowerCase();
 
 const collapseSpaces = (value) => normalizedText(value).replace(/\s+/g, ' ');
 
@@ -48,8 +63,31 @@ const collapseSpaces = (value) => normalizedText(value).replace(/\s+/g, ' ');
 const normalizeName = (value) => collapseSpaces(value);
 
 function customerNumberOrZero(customer) {
-  const number = Number(customer?.customerNumber);
-  return Number.isFinite(number) ? number : 0;
+  const raw = customer?.customerNumber;
+  const number = typeof raw === 'string'
+    ? Number(foldSearchText(raw).replace(/[,\s]/g, ''))
+    : Number(raw);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+// A deleted / opted-out record never ranks (the archived panel still
+// ranks on purpose, so archived alone is kept), a non-record entry
+// is dropped instead of crashing the list render, and the same
+// customer id twice (spacing/case/invisible variants) lists once.
+function rankableCustomers(list) {
+  const seenIds = new Set();
+  return list.filter((customer) => {
+    if (!customer || typeof customer !== 'object') return false;
+    const status = normalizedText(customer.status);
+    if (customer.deleted === true || customer.optOut === true
+      || status === 'deleted' || status === 'opt-out' || status === 'optout') return false;
+    const id = normalizedText(customer.id);
+    if (id) {
+      if (seenIds.has(id)) return false;
+      seenIds.add(id);
+    }
+    return true;
+  });
 }
 
 /** The alias texts as a list, whatever shape the record stores them in. */
@@ -100,7 +138,7 @@ export function customerSearchRank(customer, query) {
     ...aliasTexts(customer),
     customer?.landlordOrGuarantorName,
   ];
-  if (nicknameTexts.some((value) => normalizedText(value).includes(needle))) {
+  if (nicknameTexts.some((value) => collapseSpaces(value).includes(needle))) {
     return SEARCH_RESULT_RANK_NICKNAME;
   }
   return SEARCH_RESULT_RANK_OTHER;
@@ -117,7 +155,7 @@ export function customerSearchRank(customer, query) {
  * A blank query returns the list unchanged.
  */
 export function rankCustomerSearchResults(customers, query) {
-  const list = Array.isArray(customers) ? customers.slice() : [];
+  const list = rankableCustomers(Array.isArray(customers) ? customers.slice() : []);
   if (!collapseSpaces(query)) return list;
   const decorated = list.map((customer, index) => ({
     customer,
@@ -127,7 +165,8 @@ export function rankCustomerSearchResults(customers, query) {
   decorated.sort((a, b) => {
     if (a.rank !== b.rank) return a.rank - b.rank;
     if (a.rank === SEARCH_RESULT_RANK_OTHER) return a.index - b.index;
-    const byName = normalizeName(a.customer?.name).localeCompare(normalizeName(b.customer?.name), 'en');
+    const nameKey = (customer) => normalizeName(customer?.name) || normalizeName(customer?.nameUrdu);
+    const byName = nameKey(a.customer).localeCompare(nameKey(b.customer), 'en');
     if (byName !== 0) return byName;
     return customerNumberOrZero(a.customer) - customerNumberOrZero(b.customer);
   });

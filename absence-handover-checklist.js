@@ -55,8 +55,33 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+function asciiDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return asciiDigits(value)
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
+function idKey(value) {
+  return cleanId(value).toLowerCase();
+}
+
+function isArchivedChecklist(raw) {
+  if (raw.archived === true || text(raw.archived).toLowerCase() === 'true') return true;
+  const status = text(raw.status ?? raw.state).toLowerCase();
+  return status === 'archived' || status === 'cancelled' || status === 'canceled';
 }
 
 function isLeapYear(year) {
@@ -66,7 +91,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validAbsenceHandoverChecklistDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -86,7 +111,7 @@ export function normalizeAbsenceHandoverChecklistStep(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const label = text(raw.label);
   if (!label) return null;
-  const step = { label, done: raw.done === true };
+  const step = { label, done: raw.done === true || raw.done === 1 || text(raw.done).toLowerCase() === 'done' };
   const note = text(raw.note);
   if (note) step.note = note;
   return step;
@@ -101,7 +126,8 @@ export function normalizeAbsenceHandoverChecklistStep(raw) {
  */
 export function normalizeAbsenceHandoverChecklist(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
+  if (isArchivedChecklist(raw)) return null;
+  const id = cleanId(raw.id);
   const coverFrom = text(raw.coverFrom);
   const coverTo = text(raw.coverTo);
   const coveringPerson = text(raw.coveringPerson);
@@ -111,10 +137,17 @@ export function normalizeAbsenceHandoverChecklist(raw) {
   if (coverTo < coverFrom) return null;
   if (!coveringPerson) return null;
   if (!Array.isArray(raw.steps) || raw.steps.length === 0) return null;
-  const steps = raw.steps.map((step) => normalizeAbsenceHandoverChecklistStep(step));
-  if (steps.some((step) => step === null)) return null;
+  const mapped = raw.steps.map((step) => normalizeAbsenceHandoverChecklistStep(step));
+  if (mapped.some((step) => step === null)) return null;
+  const seenLabels = new Set();
+  const steps = mapped.filter((step) => {
+    const key = step.label.toLowerCase();
+    if (seenLabels.has(key)) return false;
+    seenLabels.add(key);
+    return true;
+  });
   const checklist = { id, coverFrom, coverTo, coveringPerson, steps };
-  const notes = text(raw.notes);
+  const notes = /^[.\s]+$/.test(text(raw.notes)) ? '' : text(raw.notes);
   if (notes) checklist.notes = notes;
   return checklist;
 }
@@ -126,8 +159,8 @@ export function normalizeAbsenceHandoverChecklistList(list) {
   const out = [];
   for (const raw of list) {
     const checklist = normalizeAbsenceHandoverChecklist(raw);
-    if (!checklist || seen.has(checklist.id)) continue;
-    seen.add(checklist.id);
+    if (!checklist || seen.has(idKey(checklist.id))) continue;
+    seen.add(idKey(checklist.id));
     out.push(checklist);
   }
   return out;
@@ -135,9 +168,9 @@ export function normalizeAbsenceHandoverChecklistList(list) {
 
 export function findAbsenceHandoverChecklist(list, id) {
   const clean = normalizeAbsenceHandoverChecklistList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((checklist) => checklist.id === wanted) ?? null;
+  return clean.find((checklist) => idKey(checklist.id) === wanted) ?? null;
 }
 
 /**
@@ -149,15 +182,15 @@ export function recordAbsenceHandoverChecklist(list, raw) {
   const clean = normalizeAbsenceHandoverChecklistList(list);
   const checklist = normalizeAbsenceHandoverChecklist(raw);
   if (!checklist) return clean;
-  if (clean.some((item) => item.id === checklist.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(checklist.id))) return clean;
   return [...clean, checklist];
 }
 
 export function removeAbsenceHandoverChecklist(list, id) {
   const clean = normalizeAbsenceHandoverChecklistList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((checklist) => checklist.id !== wanted);
+  return clean.filter((checklist) => idKey(checklist.id) !== wanted);
 }
 
 /**
@@ -168,13 +201,14 @@ export function removeAbsenceHandoverChecklist(list, id) {
  */
 export function setAbsenceHandoverChecklistStepDone(list, id, stepIndex, done) {
   const clean = normalizeAbsenceHandoverChecklistList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted || typeof done !== 'boolean') return clean;
-  if (!Number.isInteger(stepIndex) || stepIndex < 0) return clean;
+  const index = typeof stepIndex === 'string' && /^\d+$/.test(text(stepIndex)) ? Number(text(stepIndex)) : stepIndex;
+  if (!Number.isInteger(index) || index < 0) return clean;
   return clean.map((checklist) => {
-    if (checklist.id !== wanted) return checklist;
-    if (stepIndex >= checklist.steps.length) return checklist;
-    const steps = checklist.steps.map((step, index) => (index === stepIndex ? { ...step, done } : step));
+    if (idKey(checklist.id) !== wanted) return checklist;
+    if (index >= checklist.steps.length) return checklist;
+    const steps = checklist.steps.map((step, i) => (i === index ? { ...step, done } : step));
     return { ...checklist, steps };
   });
 }
@@ -202,7 +236,7 @@ export function absenceHandoverChecklistsForPerson(list, person) {
   const wanted = text(person).toLowerCase();
   if (!wanted) return [];
   return absenceHandoverChecklistSorted(list).filter(
-    (checklist) => checklist.coveringPerson.toLowerCase() === wanted,
+    (checklist) => text(checklist.coveringPerson).toLowerCase() === wanted,
   );
 }
 
@@ -214,7 +248,7 @@ export function absenceHandoverChecklistCoveringPeople(list) {
   const clean = normalizeAbsenceHandoverChecklistList(list);
   const byLower = new Map();
   for (const checklist of clean) {
-    const key = checklist.coveringPerson.toLowerCase();
+    const key = text(checklist.coveringPerson).toLowerCase();
     if (!byLower.has(key)) byLower.set(key, checklist.coveringPerson);
   }
   return [...byLower.values()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
@@ -278,8 +312,9 @@ export function absenceHandoverChecklistsForPersonHtml(list, person) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function absenceHandoverChecklistCsv(list) {

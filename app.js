@@ -16589,6 +16589,50 @@ reportList?.addEventListener('click', (event) => {
     else toast(t('bill_remind_no_phone'));
   }
 });
+// Priority Add Customer F2: validation engines keep their English
+// messages (shared with the profile form); the Add Customer surface
+// speaks the chosen language by mapping each known message to its
+// t() key at display time. English values are byte-identical, and an
+// unknown message passes through unchanged rather than being hidden.
+function addCustomerMessage(message) {
+  const text = String(message ?? '');
+  const exact = {
+    'Customer name is required.': 'addcust_err_name_required',
+    'Customer name cannot be empty or whitespace only.': 'addcust_err_name_empty',
+    'Customer name must be at least 2 characters long.': 'addcust_err_name_short',
+    'Customer name cannot exceed 100 characters.': 'addcust_err_name_long',
+    'Enter a customer name.': 'addcust_err_enter_name',
+    'That customer is already in the list.': 'addcust_err_already_listed',
+    'Only numbers, spaces, dashes, or a leading + are allowed.': 'addcust_hint_phone_chars',
+    '✓ Valid phone format.': 'addcust_hint_phone_valid',
+    'Invalid phone length (expected 10 to 15 digits).': 'addcust_hint_phone_length',
+    'Choose one of the available packages.': 'addcust_plan_err_package',
+    'Monthly fee must be greater than zero, or leave it empty.': 'addcust_plan_err_fee'
+  };
+  if (exact[text]) return t(exact[text]);
+  const patterns = [
+    [/^✓ Valid Pakistani mobile \(WhatsApp ready: \+92 (.+)\)$/, 'addcust_hint_phone_valid_wa', 'number'],
+    [/^Incomplete Pakistani number \((\d+)\/10 national digits\)\.$/, 'addcust_hint_phone_incomplete_national', 'count'],
+    [/^✓ Valid local mobile\. For WhatsApp receipt drafts, use international: (.+)$/, 'addcust_hint_phone_valid_local', 'number'],
+    [/^Incomplete local number \((\d+)\/11 digits, expected 03xx-xxxxxxx\)\.$/, 'addcust_hint_phone_incomplete_local', 'count'],
+    [/^✓ Valid Pakistani CNIC \((.+)\)$/, 'addcust_hint_cnic_valid', 'cnic'],
+    [/^Incomplete CNIC \((\d+)\/13 digits, expected XXXXX-XXXXXXX-X\)\.$/, 'addcust_hint_cnic_incomplete', 'count'],
+    [/^CNIC is too long \((\d+)\/13 digits, expected 13 digits\)\.$/, 'addcust_hint_cnic_long', 'count']
+  ];
+  for (const [pattern, key, param] of patterns) {
+    const match = text.match(pattern);
+    if (match) return t(key, null, { [param]: match[1] });
+  }
+  return text;
+}
+function duplicateReasonText(reason) {
+  if (reason?.field === 'phone' && String(reason?.label ?? '').includes('normalising the country code')) {
+    return t('addcust_dup_reason_phone_normalised');
+  }
+  const key = `addcust_dup_reason_${reason?.field}${reason?.type && reason.type !== 'exact' && reason.type !== 'context' ? `_${reason.type}` : reason?.field === 'name' || reason?.field === 'address' ? '_exact' : ''}`;
+  const text = t(key);
+  return text === key ? String(reason?.label ?? '') : text;
+}
 function resetDuplicateReview() {
   $('#duplicateCustomerReview').hidden = true;
   $('#duplicateCustomerMatches').replaceChildren();
@@ -16598,14 +16642,14 @@ function resetDuplicateReview() {
 function renderDuplicateReview(matches) {
   $('#duplicateCustomerMatches').innerHTML = matches.map(({ customer, reasons }) => {
     const savedDetails = [
-      customer.cnic || customer.customerCnic ? `CNIC: ${formatCnicDisplay(customer.cnic || customer.customerCnic)}` : '',
-      customer.phone || customer.customerPhone ? `Phone: ${customer.phone || customer.customerPhone}` : '',
-      customer.address || customer.customerAddress ? `Address: ${customer.address || customer.customerAddress}` : '',
-      customer.mohalla ? `Mohalla / area: ${customer.mohalla}` : '',
-      customer.zone ? `Zone: ${customer.zone}` : ''
+      customer.cnic || customer.customerCnic ? t('addcust_dup_saved_cnic', null, { value: formatCnicDisplay(customer.cnic || customer.customerCnic) }) : '',
+      customer.phone || customer.customerPhone ? t('addcust_dup_saved_phone', null, { value: customer.phone || customer.customerPhone }) : '',
+      customer.address || customer.customerAddress ? t('addcust_dup_saved_address', null, { value: customer.address || customer.customerAddress }) : '',
+      customer.mohalla ? t('addcust_dup_saved_mohalla', null, { value: customer.mohalla }) : '',
+      customer.zone ? t('addcust_dup_saved_zone', null, { value: customer.zone }) : ''
     ].filter(Boolean).map(value => `<span>${escapeHtml(value)}</span>`).join('');
-    const matchReasons = reasons.map(reason => `<li>${escapeHtml(reason.label)}</li>`).join('');
-    return `<li class="duplicate-customer-match"><div class="duplicate-customer-match-copy"><strong>Customer #${escapeHtml(customer.customerNumber)} · ${escapeHtml(customer.name)}${customer.archived ? ' · Archived' : ''}</strong><ul class="duplicate-match-reasons">${matchReasons}</ul>${savedDetails ? `<div class="duplicate-saved-details">${savedDetails}</div>` : ''}</div><button class="secondary-button" type="button" data-open-duplicate-customer="${escapeHtml(customer.id)}">Open existing profile</button></li>`;
+    const matchReasons = reasons.map(reason => `<li>${escapeHtml(duplicateReasonText(reason))}</li>`).join('');
+    return `<li class="duplicate-customer-match"><div class="duplicate-customer-match-copy"><strong>${escapeHtml(t('addcust_dup_customer', null, { number: customer.customerNumber, name: customer.name }))}${customer.archived ? escapeHtml(t('addcust_dup_archived')) : ''}</strong><ul class="duplicate-match-reasons">${matchReasons}</ul>${savedDetails ? `<div class="duplicate-saved-details">${savedDetails}</div>` : ''}</div><button class="secondary-button" type="button" data-open-duplicate-customer="${escapeHtml(customer.id)}">${escapeHtml(t('addcust_dup_open'))}</button></li>`;
   }).join('');
   $('#newCustomerFields').disabled = true;
   $('#addCustomerSubmit').hidden = true;
@@ -16667,7 +16711,7 @@ function populateReferrerOptions() {
     .sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0))
     .map((row) => `<option value="${escapeHtml(row.id)}">#${escapeHtml(String(row.customerNumber ?? ''))} ${escapeHtml(row.name)}</option>`)
     .join('');
-  select.innerHTML = `<option value="">No referral</option>${options}`;
+  select.innerHTML = `<option value="" data-i18n="addcust_no_referral">${escapeHtml(t('addcust_no_referral'))}</option>${options}`;
   if (current && [...select.options].some((option) => option.value === current)) select.value = current;
 }
 
@@ -16700,21 +16744,21 @@ function saveNewCustomer(allowDuplicateName = false) {
   };
   const nameValidation = validateCustomerName(details.name);
   if (!nameValidation.valid) {
-    showAddCustomerError(nameValidation.message, '#newCustomerName');
+    showAddCustomerError(addCustomerMessage(nameValidation.message), '#newCustomerName');
     return;
   }
   details.name = nameValidation.cleanName;
   if (details.phone) {
     const phoneVal = validatePakistanPhone(details.phone);
     if (!phoneVal.valid && !phoneVal.tip) {
-      showAddCustomerError(phoneVal.message || 'Please enter a valid Pakistani phone number (e.g. 03001234567 or +923001234567).', '#newCustomerPhone');
+      showAddCustomerError(phoneVal.message ? addCustomerMessage(phoneVal.message) : t('addcust_err_phone_fallback'), '#newCustomerPhone');
       return;
     }
   }
   if (details.cnic) {
     const cnicVal = validateCustomerCnic(details.cnic);
     if (!cnicVal.valid) {
-      showAddCustomerError(cnicVal.message || 'Please enter a valid 13-digit Pakistani CNIC (e.g. 35201-1234567-1).', '#newCustomerCnic');
+      showAddCustomerError(cnicVal.message ? addCustomerMessage(cnicVal.message) : t('addcust_err_cnic_fallback'), '#newCustomerCnic');
       return;
     }
     details.cnic = cnicVal.formatted;
@@ -16725,14 +16769,14 @@ function saveNewCustomer(allowDuplicateName = false) {
   if (String(details.splitterPort ?? '').trim() !== '') {
     const portNumber = Number(details.splitterPort);
     if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 16) {
-      showAddCustomerError('Splitter port must be a whole number from 1 to 16, or leave it empty.', '#newCustomerSplitterPort');
+      showAddCustomerError(t('addcust_err_port_range'), '#newCustomerSplitterPort');
       return;
     }
   }
-  for (const [field, label] of [['connectionFee', 'Connection fee'], ['routerPrice', 'Router price'], ['fiberMeters', 'Fiber wire used'], ['mediaConverterCost', 'Media converter cost'], ['linemanInstallFee', 'Lineman install fee'], ['fiberPerMeterRate', 'Fiber rate per meter']]) {
+  for (const [field, labelKey] of [['connectionFee', 'addcust_lbl_connection_fee'], ['routerPrice', 'addcust_lbl_router_price'], ['fiberMeters', 'addcust_lbl_fiber_meters'], ['mediaConverterCost', 'addcust_lbl_mc_cost'], ['linemanInstallFee', 'addcust_lbl_lineman_fee'], ['fiberPerMeterRate', 'addcust_lbl_fiber_rate']]) {
     const raw = String(details[field] ?? '').trim();
     if (raw !== '' && (!Number.isFinite(Number(raw)) || Number(raw) < 0)) {
-      showAddCustomerError(`${label} cannot be negative. Enter 0 or more, or leave it empty.`, `#newCustomer${field[0].toUpperCase()}${field.slice(1)}`);
+      showAddCustomerError(t('addcust_err_negative', null, { label: t(labelKey) }), `#newCustomer${field[0].toUpperCase()}${field.slice(1)}`);
       return;
     }
   }
@@ -16759,7 +16803,7 @@ function saveNewCustomer(allowDuplicateName = false) {
       for (const conflict of findPhoneConflicts(state.customers, details.phone)) {
         const holder = state.customers.find(customer => customer.id === conflict.customerId);
         if (!holder) continue;
-        const reason = { field: 'phone', type: 'exact', label: 'Phone number matches another customer after normalising the country code (03… / +92… are the same number).' };
+        const reason = { field: 'phone', type: 'exact', label: t('addcust_dup_reason_phone_normalised', 'en') };
         const existing = matches.find(match => match.customer.id === conflict.customerId);
         if (existing) {
           if (!existing.reasons.some(r => r.field === 'phone' && r.type === 'exact')) existing.reasons.push(reason);
@@ -16792,10 +16836,10 @@ function saveNewCustomer(allowDuplicateName = false) {
     if (customerNotice) customerNotice.hidden = true;
     $('#addCustomerDialog').close();
     selectCustomer(addedCustomer.id);
-    toast(`Customer #${addedCustomer.customerNumber} added as a separate record.`);
+    toast(t('addcust_toast_added', null, { number: addedCustomer.customerNumber }));
   } catch (error) {
     resetDuplicateReview();
-    showAddCustomerError(error.message);
+    showAddCustomerError(addCustomerMessage(error.message));
   }
 }
 // Polish #24 — one draft-aware opener for the add-customer dialog, shared
@@ -47276,13 +47320,14 @@ document.querySelectorAll('[data-sort-pkgsum]').forEach(th => {
     }
   });
 });
-function wirePhoneValidationHelper(inputId,hintId){
+function wirePhoneValidationHelper(inputId,hintId,translateMessage){
   const input=$(inputId);
   const hint=$(hintId);
   if(!input||!hint)return;
   const update=()=>{
     const val=input.value;
     const res=validatePakistanPhone(val);
+    if(translateMessage&&res.message)res.message=translateMessage(res.message);
     if(res.empty){
       hint.textContent='';
       hint.className='phone-validation-hint';
@@ -47301,19 +47346,20 @@ function wirePhoneValidationHelper(inputId,hintId){
   input.addEventListener('input',update);
 }
 wirePhoneValidationHelper('#phoneInput','#phoneValidationHint');
-wirePhoneValidationHelper('#newCustomerPhone','#newCustomerPhoneHint');
+wirePhoneValidationHelper('#newCustomerPhone','#newCustomerPhoneHint',addCustomerMessage);
 const profilePhoneEl = $('#phoneInput');
 if (profilePhoneEl) wirePhoneInputMask(profilePhoneEl);
 const newCustPhoneEl = $('#newCustomerPhone');
 if (newCustPhoneEl) wirePhoneInputMask(newCustPhoneEl);
 
-function wireCnicValidationHelper(inputId,hintId){
+function wireCnicValidationHelper(inputId,hintId,translateMessage){
   const input=$(inputId);
   const hint=$(hintId);
   if(!input||!hint)return;
   const update=()=>{
     const val=input.value;
     const res=validateCustomerCnic(val);
+    if(translateMessage&&res.message)res.message=translateMessage(res.message);
     if(res.empty){
       hint.textContent='';
       hint.className='cnic-validation-hint';
@@ -47348,7 +47394,7 @@ function wireCnicInputMask(inputEl){
   });
 }
 wireCnicValidationHelper('#cnicInput','#cnicValidationHint');
-wireCnicValidationHelper('#newCustomerCnic','#newCustomerCnicHint');
+wireCnicValidationHelper('#newCustomerCnic','#newCustomerCnicHint',addCustomerMessage);
 const profileCnicEl = $('#cnicInput');
 if (profileCnicEl) wireCnicInputMask(profileCnicEl);
 const newCustCnicEl = $('#newCustomerCnic');

@@ -20,6 +20,7 @@ import { updateCustomerProfile, generateMonthlyBillsThroughCurrentMonth } from '
 import { BILL_PACKAGES } from './package-catalog.js';
 import { getPakistanLocalDate } from './nav-quick-collect.js';
 import { dsIcon } from './ds-icons.js';
+import { t } from './nav-language.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const pkr = n => `PKR ${Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
@@ -54,7 +55,7 @@ export function applyCustomerPlan(state, customerId, plan, referenceDate = new D
   return { nextState: next, billed };
 }
 
-const packageOptions = (placeholder) => `<option value="">${esc(placeholder)}</option>${BILL_PACKAGES.map(p =>
+const packageOptions = (placeholder, placeholderKey = '') => `<option value=""${placeholderKey ? ` data-i18n="${placeholderKey}"` : ''}>${esc(placeholder)}</option>${BILL_PACKAGES.map(p =>
   `<option value="${esc(p.id)}" data-price="${p.price}">${esc(p.label)} · ${esc(pkr(p.price))}</option>`).join('')}`;
 
 export function setupCustomerPlan({ win = window, doc = document, getController = () => win.quickCollectModalController } = {}) {
@@ -66,16 +67,16 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
   const group = doc.createElement('div');
   group.className = 'cp-plan-group';
   group.innerHTML = `
-    <p class="cp-plan-heading">Package &amp; billing <span class="optional-label">Optional · makes the customer collectable today</span></p>
-    <label class="field-label" for="newCustomerPackage">Package</label>
-    <select id="newCustomerPackage" name="packageId">${packageOptions('No package yet / custom fee')}</select>
+    <p class="cp-plan-heading"><span data-i18n="addcust_plan_heading">${esc(t('addcust_plan_heading'))}</span> <span class="optional-label" data-i18n="addcust_plan_note">${esc(t('addcust_plan_note'))}</span></p>
+    <label class="field-label" for="newCustomerPackage"><span data-i18n="qcpkg_label">${esc(t('qcpkg_label'))}</span></label>
+    <select id="newCustomerPackage" name="packageId">${packageOptions(t('addcust_plan_none'), 'addcust_plan_none')}</select>
     <div class="cp-plan-row">
       <div class="cp-plan-cell">
-        <label class="field-label" for="newCustomerFee">Monthly fee (PKR)</label>
-        <input id="newCustomerFee" name="monthlyFee" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 1500">
+        <label class="field-label" for="newCustomerFee"><span data-i18n="addcust_monthly_fee">${esc(t('addcust_monthly_fee'))}</span></label>
+        <input id="newCustomerFee" name="monthlyFee" type="number" min="1" step="1" inputmode="numeric" data-i18n-placeholder="prof_form_mc_cost_ph" placeholder="${esc(t('prof_form_mc_cost_ph'))}">
       </div>
       <div class="cp-plan-cell">
-        <label class="field-label" for="newCustomerConnectionDate">Connection date</label>
+        <label class="field-label" for="newCustomerConnectionDate"><span data-i18n="addcust_connection_date">${esc(t('addcust_connection_date'))}</span></label>
         <input id="newCustomerConnectionDate" name="connectionDate" type="date">
       </div>
     </div>
@@ -95,8 +96,8 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
   const updateHint = () => {
     const fee = Number(feeInput.value);
     hint.textContent = fee > 0
-      ? `This month's bill of ${pkr(fee)} is created on save, so the customer shows as pending in Quick Collect and Bulk Collect.`
-      : 'No fee: the customer is saved without a bill (set it later in Customer Info → Edit).';
+      ? t('addcust_plan_hint_billed', null, { amount: pkr(fee) })
+      : t('addcust_plan_hint_none');
     hint.dataset.state = fee > 0 ? 'billed' : 'none';
   };
   pkgSel.addEventListener('change', () => {
@@ -113,6 +114,7 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
   // shared opener, which announces itself; refresh date/hint then, so a
   // restored draft also shows the right plan hint.
   doc.addEventListener('add-customer:opened', () => win.setTimeout(() => { setToday(); updateHint(); }, 0));
+  doc.addEventListener('shahdara:language-change', () => updateHint());
   updateHint();
 
   // Apply the plan once the app has saved the customer (submit or "continue anyway").
@@ -136,13 +138,13 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
         ctl.commitState(nextState);
         const due = billed ? Number(billed.dueAmount) || 0 : 0;
         if (typeof win.toast === 'function' && due > 0) {
-          win.toast(`Customer #${added.customerNumber} added · ${pkr(due)} bill created — pending in Quick Collect.`, {
-            actionLabel: 'Collect first payment', onAction: () => getController()?.open?.(added.id), duration: 6000
+          win.toast(t('addcust_plan_toast_billed', null, { number: added.customerNumber, amount: pkr(due) }), {
+            actionLabel: t('addcust_plan_collect_first'), onAction: () => getController()?.open?.(added.id), duration: 6000
           });
         }
         doc.dispatchEvent(new win.CustomEvent('customer-plan:applied', { detail: { customerId: added.id, due } }));
       } catch (err) {
-        if (typeof win.toast === 'function') win.toast(`Customer saved, but the package/fee was not applied: ${err.message}`, { type: 'error', title: 'Package not applied' });
+        if (typeof win.toast === 'function') win.toast(t('addcust_plan_toast_failed', null, { message: err.message }), { type: 'error', title: t('addcust_plan_failed_title') });
       }
     }, 0);
     return null;
@@ -152,7 +154,7 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
     if (err) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (errorBox) { errorBox.textContent = err.message; errorBox.hidden = false; }
+      if (errorBox) { errorBox.textContent = err.message === 'Choose one of the available packages.' ? t('addcust_plan_err_package') : err.message === 'Monthly fee must be greater than zero, or leave it empty.' ? t('addcust_plan_err_fee') : err.message; errorBox.hidden = false; }
       feeInput.setAttribute('aria-invalid', 'true');
       feeInput.setAttribute('aria-describedby', 'addCustomerError');
       feeInput.focus();

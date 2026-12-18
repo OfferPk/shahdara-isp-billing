@@ -139,7 +139,10 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
     firstLate: false
   };
   if (!customer || typeof customer !== 'object') return empty;
-  const allocs = allocations || calculatePaymentAllocations(state || { customers: [] });
+  const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((c) => c && typeof c === 'object')
+    .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
+  const allocs = allocations || calculatePaymentAllocations({ ...(state || {}), customers: safeCustomers });
   let duesCents = 0;
   const unpaidMonths = [];
   const seenMonths = new Set();

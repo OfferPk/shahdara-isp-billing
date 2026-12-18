@@ -169,9 +169,12 @@ export function calculateUpcomingDues(state, referenceDate) {
   summary.days = days;
   const byDate = new Map(days.map((day) => [day.date, day]));
 
-  const allocations = calculatePaymentAllocations(state ?? {});
+  const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((c) => c && typeof c === 'object')
+    .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
+  const allocations = calculatePaymentAllocations({ ...(state ?? {}), customers: safeCustomers });
   const seenCustomers = new Set();
-  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+  for (const customer of safeCustomers) {
     if (!customer || typeof customer !== 'object' || customer.archived || customer.isFreeConnection === true) continue;
     const customerKey = textVal(customer.id);
     if (customerKey) { if (seenCustomers.has(customerKey)) continue; seenCustomers.add(customerKey); }

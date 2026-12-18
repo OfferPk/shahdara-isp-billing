@@ -187,7 +187,10 @@ export function resolveAgingBucketKey(daysOverdue) {
 export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
   const ref = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
   const refTime = ref.getTime();
-  const allocations = calculatePaymentAllocations(state || { customers: [] });
+  const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((c) => c && typeof c === 'object')
+    .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
+  const allocations = calculatePaymentAllocations({ ...(state || {}), customers: safeCustomers });
   const retainedMonths = new Set(monthsForHistory(ref));
 
   const buckets = DUES_AGING_BUCKETS.map(def => ({
@@ -217,7 +220,7 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
   let excludedAmountCents = 0;
 
   const seenCustomers = new Set();
-  for (const c of (Array.isArray(state?.customers) ? state.customers : [])) {
+  for (const c of safeCustomers) {
     if (!c || typeof c !== 'object' || c.archived || c.isFreeConnection === true) continue;
     const customerKey = textVal(c.id);
     if (customerKey) { if (seenCustomers.has(customerKey)) continue; seenCustomers.add(customerKey); }

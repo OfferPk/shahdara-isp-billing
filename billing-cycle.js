@@ -30,9 +30,37 @@ import { isVoidedPayment } from './payment-void-audit.js';
 export const BILLING_CYCLES_KEY = 'sisp_billing_cycles_v1';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-export const isBillingCycleMonth = (value) => typeof value === 'string' && MONTH_RE.test(value);
+// Year 0000 is not a billing month: a damaged/imported "0000-01" must
+// never plan, adopt or carry arrears like a real month.
+export const isBillingCycleMonth = (value) =>
+  typeof value === 'string' && MONTH_RE.test(value) && !value.startsWith('0000-');
 
-const cents = (value) => Math.round(Number(value) * 100);
+// Plain-decimal money only. Urdu/Arabic digits are read (the operator
+// types them on a phone keyboard); hex, exponent, bool, array and
+// object shapes are refused instead of Number()-coerced into rupees
+// (true was PKR 1, '0xBB8' was PKR 3,000). Returns cents, or null.
+const plainCents = (value) => {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    const result = Math.round(value * 100);
+    return Number.isSafeInteger(result) ? result : null;
+  }
+  if (typeof value !== 'string') return null;
+  const ascii = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  if (!/^-?\d+(\.\d{1,2})?$/.test(ascii)) return null;
+  const result = Math.round(Number(ascii) * 100);
+  return Number.isSafeInteger(result) ? result : null;
+};
+const plainRupees = (value) => {
+  const result = plainCents(value);
+  return result === null ? null : result / 100;
+};
+// Non-negative plain cents for buckets/credits: damaged reads as 0.
+const safeCents = (value) => Math.max(0, plainCents(value) ?? 0);
+
+const cents = (value) => safeCents(value);
 const rupees = (centsValue) => centsValue / 100;
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escapeHtml = (value) => String(value ?? '')
@@ -40,22 +68,26 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** Current PKT calendar month as YYYY-MM (offline app: no scheduler, wall clock only). */
+const safeDate = (date) => (date instanceof Date && Number.isFinite(date.getTime()) ? date : new Date());
+
 export function pakistanMonthKey(date = new Date()) {
+  const safe = safeDate(date);
   try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit' }).format(date).slice(0, 7);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit' }).format(safe).slice(0, 7);
   } catch {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    return `${safe.getFullYear()}-${String(safe.getMonth() + 1).padStart(2, '0')}`;
   }
 }
 
 /** PKT wall-clock timestamp for cycle records, e.g. "2026-10-27 23:51 PKT". */
 export function pakistanDateTime(date = new Date()) {
+  const safe = safeDate(date);
   try {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(date);
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(safe);
     const get = (type) => parts.find((part) => part.type === type)?.value ?? '';
     return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')} PKT`;
   } catch {
-    return date.toISOString();
+    return safe.toISOString();
   }
 }
 
@@ -68,7 +100,18 @@ export function sanitizeBillingCycles(value) {
     if (!entry || typeof entry !== 'object' || !isBillingCycleMonth(entry.month) || months.has(entry.month)) continue;
     months.add(entry.month);
     const totals = entry.totals && typeof entry.totals === 'object' ? entry.totals : {};
-    const num = (field) => Number.isFinite(Number(totals[field])) ? Number(totals[field]) : 0;
+    // Stored totals are plain non-negative money: bool/hex/negative
+    // damage reads as 0, Urdu-digit strings are read.
+    const num = (field) => safeCents(totals[field]) / 100;
+    const count = (field) => {
+      const value = totals[field];
+      return Number.isSafeInteger(value) && value > 0 ? value : 0;
+    };
+    const buckets = entry.defaulterBuckets && typeof entry.defaulterBuckets === 'object' ? entry.defaulterBuckets : {};
+    const bucket = (field) => (Number.isSafeInteger(buckets[field]) && buckets[field] > 0 ? buckets[field] : 0);
+    const rows = (value) => (Array.isArray(value)
+      ? value.filter((row) => row && typeof row === 'object' && !Array.isArray(row))
+      : []);
     cycles.push({
       month: entry.month,
       ranAt: typeof entry.ranAt === 'string' ? entry.ranAt : '',
@@ -81,12 +124,17 @@ export function sanitizeBillingCycles(value) {
         totalReferralCredit: num('totalReferralCredit'),
         totalFeederHostCredit: num('totalFeederHostCredit'),
         netExpectedCollection: num('netExpectedCollection'),
-        billedCount: Number.isSafeInteger(totals.billedCount) ? totals.billedCount : 0,
-        skippedCount: Number.isSafeInteger(totals.skippedCount) ? totals.skippedCount : 0
+        billedCount: count('billedCount'),
+        skippedCount: count('skippedCount')
       },
-      defaulterBuckets: entry.defaulterBuckets && typeof entry.defaulterBuckets === 'object' ? entry.defaulterBuckets : {},
-      lines: Array.isArray(entry.lines) ? entry.lines : [],
-      skipped: Array.isArray(entry.skipped) ? entry.skipped : []
+      defaulterBuckets: {
+        current: bucket('current'),
+        oneMonth: bucket('oneMonth'),
+        twoToThreeMonths: bucket('twoToThreeMonths'),
+        fourPlusMonths: bucket('fourPlusMonths')
+      },
+      lines: rows(entry.lines),
+      skipped: rows(entry.skipped)
     });
   }
   return cycles.sort((a, b) => b.month.localeCompare(a.month));
@@ -106,8 +154,15 @@ export function loadBillingCycles(storage) {
 
 export function saveBillingCycles(cycles, storage) {
   const store = storage || (typeof globalThis !== 'undefined' ? globalThis.localStorage : null);
-  if (!store) return;
-  store.setItem(BILLING_CYCLES_KEY, JSON.stringify(sanitizeBillingCycles(cycles)));
+  if (!store) return false;
+  try {
+    store.setItem(BILLING_CYCLES_KEY, JSON.stringify(sanitizeBillingCycles(cycles)));
+    return true;
+  } catch {
+    // A full/blocked storage must not crash the cycle confirm path;
+    // the adopt-not-duplicate rule still prevents a double bill.
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- planning
@@ -127,14 +182,15 @@ export function saveBillingCycles(cycles, storage) {
 export function applicablePriceForMonth(customer, month) {
   const seasonal = seasonalPriceFor(customer, month);
   if (seasonal !== null) return seasonal;
+  if (!isBillingCycleMonth(month)) return null;
   const schedule = Array.isArray(customer?.monthlyPriceSchedule) ? customer.monthlyPriceSchedule : [];
   const applicable = schedule
-    .filter((entry) => typeof entry?.effectiveMonth === 'string' && entry.effectiveMonth <= month)
+    .filter((entry) => isBillingCycleMonth(entry?.effectiveMonth) && entry.effectiveMonth <= month)
     .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth))
     .at(-1);
-  const amount = applicable?.amount;
-  if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) <= 0) return null;
-  return Number(amount);
+  const amount = plainRupees(applicable?.amount);
+  if (amount === null || amount <= 0) return null;
+  return amount;
 }
 
 /**
@@ -151,7 +207,16 @@ export function applicablePriceForMonth(customer, month) {
  * automatically.
  */
 export function arrearsAndAdvance(customer, month) {
-  const scoped = { ...customer, bills: (customer?.bills ?? []).filter((bill) => bill && bill.month < month) };
+  if (!isBillingCycleMonth(month)) return { previousArrears: 0, advanceCredit: 0, arrearsMonths: 0 };
+  // Only real earlier months carry arrears, and a duplicated bill row
+  // for one month is one bill (first row wins), never double arrears.
+  const seenMonths = new Set();
+  const earlierBills = (Array.isArray(customer?.bills) ? customer.bills : []).filter((bill) => {
+    if (!bill || !isBillingCycleMonth(bill.month) || bill.month >= month || seenMonths.has(bill.month)) return false;
+    seenMonths.add(bill.month);
+    return true;
+  });
+  const scoped = { ...customer, bills: earlierBills };
   const allocations = calculatePaymentAllocations({ customers: [scoped] });
   let arrearsCents = 0;
   let advanceCents = 0;
@@ -181,10 +246,12 @@ export function arrearsAndAdvance(customer, month) {
 
 export function planCustomerCycleLine(customer, month, referralQueued = 0, feederHostCredit = 0) {
   const base = { customerId: customer?.id ?? null, customerNumber: customer?.customerNumber ?? null, name: customer?.name ?? '' };
-  if (!customer || customer.archived) return { ...base, skipped: true, reason: 'archived' };
+  // Canonical flags only (core sanitizer writes === true): a damaged
+  // archived:'false' string must not silently stop a customer's bill.
+  if (!customer || customer.archived === true) return { ...base, skipped: true, reason: 'archived' };
   // Owner rule: free connections (isFreeConnection) never get a bill —
   // no fee, no dues, ever.
-  if (customer.isFreeConnection) return { ...base, skipped: true, reason: 'free-connection' };
+  if (customer.isFreeConnection === true) return { ...base, skipped: true, reason: 'free-connection' };
   // SISP-8: a billing-paused month generates no new charge at all — not
   // even kist — and an existing bill for that month is left untouched.
   // The cycle preview lists the customer as skipped, and apply records
@@ -196,7 +263,7 @@ export function planCustomerCycleLine(customer, month, referralQueued = 0, feede
   let price;
   let existingKistTotal = 0;
   if (existing) {
-    const amount = Number(existing.dueAmount);
+    const amount = plainRupees(existing.dueAmount) ?? 0;
     // Sharafat 18: a flagged zero bill is priced at zero, not
     // unpriced — the line proceeds with price 0 (arrears still ride
     // the gross, so a free month never erases them).
@@ -225,10 +292,10 @@ export function planCustomerCycleLine(customer, month, referralQueued = 0, feede
   // already carries a referral credit never receives a second one (the
   // adopt-not-duplicate rule), and with no queued credit every figure
   // below is exactly the pre-SISP-40 value.
-  const alreadyCredited = existing ? Number(existing.referralCreditAmount) > 0 : false;
+  const alreadyCredited = existing ? safeCents(existing.referralCreditAmount) > 0 : false;
   const referralCreditApplied = alreadyCredited
     ? 0
-    : Math.min(Math.max(0, rupees(cents(Number(referralQueued) || 0))), rupees(cents(gross)));
+    : Math.min(rupees(safeCents(referralQueued)), rupees(cents(gross)));
   // SISP-97: a feeder host's monthly bijli credit waives part of THIS
   // month's package fee. The caller passes the LIVE-derived eligible
   // amount (feeder-host-credit.js — 0 unless the house currently feeds
@@ -237,10 +304,10 @@ export function planCustomerCycleLine(customer, month, referralQueued = 0, feede
   // customer's own advance money, and a bill that already carries the
   // stamp never receives a second one (the adopt-not-duplicate rule,
   // same as the referral credit above).
-  const alreadyFeederCredited = existing ? Number(existing.feederHostCreditAmount) > 0 : false;
+  const alreadyFeederCredited = existing ? safeCents(existing.feederHostCreditAmount) > 0 : false;
   const feederCreditApplied = alreadyFeederCredited
     ? 0
-    : clampFeederHostCredit(feederHostCredit, price);
+    : clampFeederHostCredit(rupees(safeCents(feederHostCredit)), price);
   const advanceApplied = Math.min(advanceCredit, Math.max(0, gross - referralCreditApplied - feederCreditApplied));
   return {
     ...base,
@@ -266,10 +333,19 @@ export function planBillingCycle(state, month, options = {}) {
   // SISP-40: the referral queue is an optional input — callers that pass
   // no credits get exactly the pre-SISP-40 plan.
   const referralCredits = Array.isArray(options?.referralCredits) ? options.referralCredits : [];
-  const allCustomers = state?.customers ?? [];
+  const allCustomers = Array.isArray(state?.customers) ? state.customers : [];
   const lines = [];
   const skipped = [];
-  for (const customer of state?.customers ?? []) {
+  // A duplicated customer row (double import/restore) is one customer:
+  // planning it twice would double every total and double-bill on apply.
+  const seenCustomerIds = new Set();
+  for (const customer of allCustomers) {
+    const idKey = customer && (typeof customer.id === 'string' || typeof customer.id === 'number')
+      ? String(customer.id) : null;
+    if (idKey !== null) {
+      if (seenCustomerIds.has(idKey)) continue;
+      seenCustomerIds.add(idKey);
+    }
     // SISP-97: feeder-host eligibility is derived live from the whole
     // roster at plan time — a host whose last downstream link was
     // removed gets no credit this cycle, with no stored flag to clear.
@@ -280,13 +356,13 @@ export function planBillingCycle(state, month, options = {}) {
     if (line.skipped) skipped.push(line);
     else lines.push(line);
   }
-  const sum = (field) => lines.reduce((total, line) => total + (line[field] || 0), 0);
+  const sum = (field) => rupees(lines.reduce((total, line) => total + cents(line[field]), 0));
   const totals = {
     totalBilled: sum('currentMonthBill'),
     totalKist: sum('kistAmount'),
     totalArrears: sum('previousArrears'),
     totalAdvanceAvailable: sum('advanceCredit'),
-    totalAdvanceApplied: lines.reduce((total, line) => total + (line.advanceApplied ?? Math.min(line.advanceCredit, line.currentMonthBill + (line.kistAmount || 0) + line.previousArrears)), 0),
+    totalAdvanceApplied: rupees(lines.reduce((total, line) => total + cents(line.advanceApplied ?? Math.min(line.advanceCredit, line.currentMonthBill + (line.kistAmount || 0) + line.previousArrears)), 0)),
     totalReferralCredit: sum('referralCreditApplied'),
     totalFeederHostCredit: sum('feederCreditApplied'),
     netExpectedCollection: sum('netDue'),
@@ -380,9 +456,13 @@ export function applyBillingCycle(state, month, referenceDate = new Date(), opti
   let changed = false;
   const createdBillIds = [];
   const referralApplications = [];
-  const customers = (state?.customers ?? []).map((customer) => {
-    const line = byCustomerId.get(customer.id);
+  const appliedCustomerIds = new Set();
+  const customers = (Array.isArray(state?.customers) ? state.customers : []).map((customer) => {
+    const line = byCustomerId.get(customer?.id);
     if (!line) return customer;
+    // Only the first row of a duplicated customer receives the bill.
+    if (appliedCustomerIds.has(customer.id)) return customer;
+    appliedCustomerIds.add(customer.id);
     const referralAmount = line.referralCreditApplied || 0;
     const feederAmount = line.feederCreditApplied || 0;
     if (referralAmount > 0 && Array.isArray(line.referralApplications)) {
@@ -396,8 +476,11 @@ export function applyBillingCycle(state, month, referenceDate = new Date(), opti
     // re-added — dueKistLines excluded them from the plan.
     if (line.existingBillId) {
       if (!line.kistLines?.length && !(referralAmount > 0) && !(feederAmount > 0)) return customer;
-      const bills = (customer.bills ?? []).map((bill) => {
-        if (bill?.id !== line.existingBillId) return bill;
+      let adopted = false;
+      const bills = (Array.isArray(customer.bills) ? customer.bills : []).map((bill) => {
+        // A duplicated bill row sharing the id is updated once only.
+        if (adopted || bill?.id !== line.existingBillId) return bill;
+        adopted = true;
         let next = bill;
         if (line.kistLines?.length) {
           const oldLines = sanitizeBillKistLines(bill.kistLines);
@@ -445,7 +528,8 @@ export function applyBillingCycle(state, month, referenceDate = new Date(), opti
     changed = true;
     return {
       ...customer,
-      bills: [...(customer.bills ?? []), bill].sort((a, b) => b.month.localeCompare(a.month)),
+      bills: [...(Array.isArray(customer.bills) ? customer.bills : []), bill]
+        .sort((a, b) => String(b?.month ?? '').localeCompare(String(a?.month ?? ''))),
       installmentPlans: advancePlansForBilledLines(customer.installmentPlans, line.kistLines)
     };
   });
@@ -474,7 +558,7 @@ export function applyBillingCycle(state, month, referenceDate = new Date(), opti
  * persist the queue.
  */
 export function runBillingCycle(state, month, cycles, referenceDate = new Date(), options = {}) {
-  const existing = (cycles ?? []).find((cycle) => cycle?.month === month);
+  const existing = (Array.isArray(cycles) ? cycles : []).find((cycle) => cycle?.month === month);
   if (existing) {
     throw new Error(`Monthly billing cycle for ${month} already ran${existing.ranAt ? ` on ${existing.ranAt}` : ''}. It cannot run again — re-running would double-bill.`);
   }
@@ -502,40 +586,35 @@ export function runBillingCycle(state, month, cycles, referenceDate = new Date()
  */
 export function buildArrearsBreakdown(customer, bill) {
   if (!customer || !bill || !isBillingCycleMonth(bill.month)) return null;
-  const amount = Number(bill.dueAmount);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const amount = plainRupees(bill.dueAmount);
+  if (amount === null || amount <= 0) return null;
   const { previousArrears } = arrearsAndAdvance(customer, bill.month);
   const full = calculatePaymentAllocations({ customers: [customer] });
   const summary = full.forMonth(customer.id, bill.month);
   const paidAmount = rupees((summary?.sameMonthAppliedCents ?? 0) + (summary?.creditAppliedCents ?? 0));
   const discountApplied = rupees(summary?.discountAppliedCents ?? 0);
-  const totalDue = amount + previousArrears;
+  const totalDue = rupees(cents(amount) + cents(previousArrears));
   // SISP-4: the bill amount already includes kist, so split it back out —
   // the package line must show the package price, with kist as its own
   // breakdown lines (WhatsApp + thermal receipts render them from here).
-  const kistAmount = billKistTotal(bill);
+  // Kist can never exceed the bill it rides on: package + kist = amount.
+  const kistAmount = Math.min(safeCents(billKistTotal(bill)), cents(amount)) / 100;
   const kistLines = sanitizeBillKistLines(bill.kistLines);
   // SISP-40: an applied referral credit rides the bill like the SISP-30
   // concession — exposed here for receipt renderers, which subtract it
   // for display; balanceDue keeps the same gross derivation as before.
-  const referralCreditAmount = Number.isFinite(Number(bill.referralCreditAmount)) && Number(bill.referralCreditAmount) > 0
-    ? rupees(cents(bill.referralCreditAmount))
-    : 0;
+  const referralCreditAmount = rupees(safeCents(bill.referralCreditAmount));
   // SISP-50: a disconnection deposit offset waived part of this bill —
   // exposed for receipt renderers, which subtract it for display
   // exactly like the referral credit above (the breakdown balance
   // itself stays gross of bill-field waivers, by house convention;
   // the allocation engine is what nets it for dues).
-  const depositOffsetAmount = Number.isFinite(Number(bill.depositOffsetAmount)) && Number(bill.depositOffsetAmount) > 0
-    ? rupees(cents(bill.depositOffsetAmount))
-    : 0;
+  const depositOffsetAmount = rupees(safeCents(bill.depositOffsetAmount));
   // SISP-97: a feeder-host bijli credit stamped by the cycle waived
   // part of this bill — exposed for receipt renderers exactly like the
   // referral credit / deposit offset above (the breakdown balance
   // itself stays gross of bill-field waivers, by house convention).
-  const feederHostCreditAmount = Number.isFinite(Number(bill.feederHostCreditAmount)) && Number(bill.feederHostCreditAmount) > 0
-    ? rupees(cents(bill.feederHostCreditAmount))
-    : 0;
+  const feederHostCreditAmount = rupees(safeCents(bill.feederHostCreditAmount));
   return {
     month: bill.month,
     packageAmount: Math.max(0, rupees(cents(amount) - cents(kistAmount))),
@@ -548,12 +627,13 @@ export function buildArrearsBreakdown(customer, bill) {
     referralCreditAmount,
     depositOffsetAmount,
     feederHostCreditAmount,
-    balanceDue: Math.max(0, totalDue - paidAmount - discountApplied)
+    balanceDue: rupees(Math.max(0, cents(totalDue) - cents(paidAmount) - cents(discountApplied)))
   };
 }
 
 export function arrearsBreakdownTextLines(breakdown) {
-  if (!breakdown) return [];
+  if (!breakdown || plainCents(breakdown.packageAmount) === null
+    || plainCents(breakdown.totalDue) === null || plainCents(breakdown.balanceDue) === null) return [];
   return [
     `Mahana Package: ${formatPKR(breakdown.packageAmount)}`,
     ...(breakdown.kistAmount > 0 ? [
@@ -603,12 +683,13 @@ export function arrearsBreakdownTextLines(breakdown) {
  * the excess stays engine credit, never negative remaining.
  */
 export function allocateFifoPayment({ previousArrears = 0, currentMonthBill = 0, monthlyKist = 0, amount = 0, prioritizeKistFirst = false } = {}) {
-  // Buckets and the payment are clamped at zero: a negative stored value
-  // must never manufacture allocation room for another bucket.
-  let arrears = Math.max(0, cents(previousArrears));
-  let pkg = Math.max(0, cents(currentMonthBill));
-  let kist = Math.max(0, cents(monthlyKist));
-  let left = Math.max(0, cents(amount));
+  // Buckets and the payment are plain non-negative money (cents()
+  // refuses bool/hex/Infinity damage and reads Urdu digits): a damaged
+  // stored value must never manufacture allocation room or NaN totals.
+  let arrears = cents(previousArrears);
+  let pkg = cents(currentMonthBill);
+  let kist = cents(monthlyKist);
+  let left = cents(amount);
   const take = (bucket) => {
     const used = Math.min(bucket, Math.max(0, left));
     left -= used;
@@ -647,9 +728,9 @@ export function allocateFifoPayment({ previousArrears = 0, currentMonthBill = 0,
  */
 export function fifoBillContext(customer, bill) {
   if (!customer || !bill || !isBillingCycleMonth(bill.month)) return null;
-  const due = Number(bill.dueAmount);
-  if (!Number.isFinite(due) || due <= 0) return null;
-  const kistTotal = billKistTotal(bill);
+  const due = plainRupees(bill.dueAmount);
+  if (due === null || due <= 0) return null;
+  const kistTotal = Math.min(safeCents(billKistTotal(bill)), cents(due)) / 100;
   const packageTotal = Math.max(0, rupees(cents(due) - cents(kistTotal)));
   const { previousArrears } = arrearsAndAdvance(customer, bill.month);
   return {
@@ -676,8 +757,15 @@ export function allocateFifoForBill(customer, bill) {
   let remPkg = cents(context.packageTotal);
   let remKist = cents(context.kistTotal);
   const payments = [];
-  for (const payment of (bill?.payments ?? [])) {
+  const seenPaymentIds = new Set();
+  for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
     if (!payment || typeof payment !== 'object') continue;
+    // A duplicated payment row (double submit/import) settles once.
+    if (typeof payment.id === 'string' || typeof payment.id === 'number') {
+      const key = String(payment.id);
+      if (seenPaymentIds.has(key)) continue;
+      seenPaymentIds.add(key);
+    }
     // FU4: SISP-34 voided payments settle nothing, so they consume no
     // FIFO bucket and leave no split entry — later receipts' splits and
     // the bill's remaining split derive from valid receipts only.
@@ -689,7 +777,7 @@ export function allocateFifoForBill(customer, bill) {
     // same way — the split never sees it either.
     // Owner feature (2026-10-29): the manual baqaya portion settled
     // off-book dues the same way — never a FIFO bucket either.
-    const effective = Math.max(0, (Number(payment.amount) || 0) - paymentTicketChargeCents(payment) / 100 - paymentAddonChargeCents(payment) / 100 - paymentManualBaqayaCents(payment) / 100) + (Number(payment.discount) || 0);
+    const effective = Math.max(0, rupees(safeCents(payment.amount)) - paymentTicketChargeCents(payment) / 100 - paymentAddonChargeCents(payment) / 100 - paymentManualBaqayaCents(payment) / 100) + rupees(safeCents(payment.discount));
 
     const alloc = allocateFifoPayment({
       previousArrears: remainingBefore.arrears,
@@ -765,7 +853,10 @@ export function fifoRemainingForBill(customer, bill) {
 
 /** Receipt / WhatsApp lines for one payment's split and its remaining. */
 export function fifoTextLines(allocation, remaining) {
-  if (!allocation || !remaining) return [];
+  if (!allocation || !remaining
+    || plainCents(allocation.toArrears) === null || plainCents(allocation.toPackage) === null
+    || plainCents(allocation.toKist) === null || plainCents(remaining.arrears) === null
+    || plainCents(remaining.package) === null || plainCents(remaining.kist) === null) return [];
   return [
     `FIFO taqseem: Sabiqa Baqaya ${formatPKR(allocation.toArrears)} · Mahana Bill ${formatPKR(allocation.toPackage)} · Kist ${formatPKR(allocation.toKist)}`,
     `Baqi Sabiqa Baqaya: ${formatPKR(remaining.arrears)} · Baqi Mahana Bill: ${formatPKR(remaining.package)} · Baqi Kist: ${formatPKR(remaining.kist)}`
@@ -787,12 +878,12 @@ export function fifoTextLines(allocation, remaining) {
  * stored — it is derived at display time, so edits never leave it stale.
  */
 export function applyFifoPaymentEventToState(state, customerId, month, paymentId, { prioritizeKistFirst = false } = {}) {
-  const customers = state?.customers ?? [];
+  const customers = Array.isArray(state?.customers) ? state.customers : [];
   const customer = customers.find((row) => row?.id === customerId);
   if (!customer) return state;
-  const bill = (customer.bills ?? []).find((row) => row?.month === month);
+  const bill = (Array.isArray(customer.bills) ? customer.bills : []).find((row) => row?.month === month);
   if (!bill) return state;
-  const payment = (bill.payments ?? []).find((row) => row?.id === paymentId);
+  const payment = (Array.isArray(bill.payments) ? bill.payments : []).find((row) => row?.id === paymentId);
   if (!payment || payment.fifoEventApplied === true) return state;
   const context = fifoBillContext(customer, bill);
   if (!context) return state;
@@ -823,20 +914,36 @@ export function applyFifoPaymentEventToState(state, customerId, month, paymentId
     const afterPaid = (nextPlans ?? []).reduce((sum, plan) => sum + plan.monthsPaid, 0);
     bumpApplied = afterPaid > beforePaid;
   }
+  // Only the first duplicated bill/payment row carries the event mark.
+  let markedBill = false;
   const nextCustomer = {
     ...customer,
-    bills: customer.bills.map((row) => (row?.month !== month ? row : {
+    bills: customer.bills.map((row) => {
+      if (markedBill || row?.month !== month) return row;
+      markedBill = true;
+      let markedPayment = false;
+      return {
       ...row,
-      payments: (row.payments ?? []).map((rowPayment) => (rowPayment?.id !== paymentId ? rowPayment : {
+      payments: (Array.isArray(row.payments) ? row.payments : []).map((rowPayment) => {
+        if (markedPayment || rowPayment?.id !== paymentId) return rowPayment;
+        markedPayment = true;
+        return {
         ...rowPayment,
         ...(wantFlag ? { fifoPrioritizeKistFirst: true } : {}),
         fifoEventApplied: true,
         ...(bumpApplied ? { fifoKistBumpApplied: true } : {})
-      }))
-    })),
+        };
+      })
+      };
+    }),
     ...(bumpApplied ? { installmentPlans: nextPlans } : {})
   };
-  return { ...state, customers: customers.map((row) => (row?.id !== customerId ? row : nextCustomer)) };
+  let replacedCustomer = false;
+  return { ...state, customers: customers.map((row) => {
+    if (replacedCustomer || row?.id !== customerId) return row;
+    replacedCustomer = true;
+    return nextCustomer;
+  }) };
 }
 
 // ---------------------------------------------------------------- SISP-95
@@ -861,14 +968,19 @@ export function applyFifoPaymentEventToState(state, customerId, month, paymentId
 
 /** The month after a valid YYYY-MM month ('2026-12' -> '2027-01'). */
 export function nextBillingMonth(month) {
-  if (!isBillingCycleMonth(month)) throw new Error('Choose a valid billing month (YYYY-MM).');
+  if (!isBillingCycleMonth(month) || month === '9999-12') throw new Error('Choose a valid billing month (YYYY-MM).');
   const [year, number] = month.split('-').map(Number);
   const index = year * 12 + number;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
 function cloneForForecast(value) {
-  if (typeof structuredClone === 'function') return structuredClone(value);
+  try {
+    if (typeof structuredClone === 'function') return structuredClone(value);
+  } catch {
+    // Damaged state carrying a function/symbol must not kill the
+    // dry-run: fall through to the JSON clone, which drops them.
+  }
   return value === undefined ? value : JSON.parse(JSON.stringify(value));
 }
 
@@ -943,7 +1055,8 @@ export function forecastNextBillingMonth(state, referenceDate = new Date(), opti
 /** Plain-text forecast lines (receipt/briefing style), clearly labelled
  *  as a projection — no bills exist for these figures yet. */
 export function forecastTextLines(forecast) {
-  if (!forecast) return [];
+  if (!forecast || !isBillingCycleMonth(forecast.month)
+    || plainCents(forecast.packageBilling) === null || plainCents(forecast.totalExpected) === null) return [];
   return [
     `Dry-Run Forecast ${forecast.month} (projection — no bills created)`,
     `Mahana Package Billing: ${formatPKR(forecast.packageBilling)}`,

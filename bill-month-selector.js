@@ -18,6 +18,16 @@
 
 const STRICT_BILL_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
+// The operator may type the month with Urdu/Arabic digits on a phone
+// keyboard: read those as the same strict month, returned in ASCII.
+// Stray spaces stay non-strict (Plan 394 pin). Year 0000 never bills.
+function asciiMonth(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
@@ -35,7 +45,8 @@ function escapeBillMonthHtml(value) {
 
 /** A strict YYYY-MM month, or '' when the value is not one. */
 function strictBillMonth(value) {
-  return typeof value === 'string' && STRICT_BILL_MONTH.test(value) ? value : '';
+  const month = asciiMonth(value);
+  return STRICT_BILL_MONTH.test(month) && !month.startsWith('0000-') ? month : '';
 }
 
 /**
@@ -64,15 +75,22 @@ export function normalizeBillMonthChoice(value, fallbackMonth) {
  * reads as the fallback, never as a guessed month.
  */
 export function billMonthChoiceOf(source, fallbackMonth) {
-  const raw = source && typeof source.get === 'function'
-    ? source.get('billMonth')
-    : source?.billMonth;
+  let raw;
+  try {
+    raw = source && typeof source.get === 'function'
+      ? source.get('billMonth')
+      : source?.billMonth;
+  } catch {
+    // A damaged form source reads as no choice, never a crash on save.
+    raw = undefined;
+  }
   return normalizeBillMonthChoice(raw, fallbackMonth);
 }
 
 /** A strict YYYY-MM month as "November 2026", or '' when unusable. */
 export function billMonthLabel(month) {
-  const match = STRICT_BILL_MONTH.exec(String(month || ''));
+  const strict = strictBillMonth(month);
+  const match = STRICT_BILL_MONTH.exec(strict);
   if (!match) return '';
   return `${MONTH_NAMES[Number(match[2]) - 1]} ${match[1]}`;
 }

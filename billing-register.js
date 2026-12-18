@@ -238,10 +238,6 @@ export function buildBillingRegister(state, { period = BILLING_REGISTER_DEFAULT_
   const seenInvoices = new Set();
   customers.forEach((customer, customerIndex) => {
     if (!customer || typeof customer !== 'object') return;
-    // Archived customers are excluded, matching the monthly report
-    // beside this register (archived excluded by default there, and
-    // the register has no archived toggle of its own).
-    if (customer.archived === true) return;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
       if (!bill || typeof bill !== 'object' || !monthSet.has(bill.month)) continue;
@@ -292,6 +288,10 @@ export function buildBillingRegister(state, { period = BILLING_REGISTER_DEFAULT_
         ticketChargesPaid: centsToAmount(ticketChargesPaidCents),
         balanceDue: centsToAmount(balanceDueCents),
         status: rowStatus,
+        // Archived customers' bills stay in the register (their money
+        // was real; the golden-ledger pin counts them), but the row
+        // now says so instead of looking like an active customer.
+        archived: customer.archived === true,
         // SISP-194: 💎 Advance Adjusted — screen-only badge data. The
         // engine signal is the bill summary's creditAppliedCents: the
         // allocation engine applied pending advance credit to this

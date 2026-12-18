@@ -5,7 +5,7 @@
 //  2 Urdu-digit months + whole-integer bounded month shift
 //  3 duplicate customer / duplicate bill month counted once
 //  4 duplicate payment id settles its ticket charge once
-//  5 archived customers excluded (monthly-report parity)
+//  5 archived rows flagged, still counted (golden-ledger pin)
 //  6 non-array customers/bills/payments never crash the register
 //  7 customer number / name / mobile / package text guards
 //  8 amount guard: bool/hex/Infinity/object are not money, Urdu is
@@ -102,11 +102,12 @@ test('4 duplicate payment id settles its ticket charge once', () => {
   assert.equal(result.ticketTotals.totalTicketChargesPaid, 200);
 });
 
-test('5 archived customers are excluded from the register', () => {
+test('5 archived rows are flagged and still counted', () => {
   const result = register({ customers: [cust(), cust({ id: 'c-fake-2', customerNumber: 13, archived: true })] });
-  assert.equal(result.rows.length, 1);
-  assert.equal(result.rows[0].customerNumber, 12);
-  assert.equal(result.periodBillCount, 1);
+  assert.equal(result.rows.length, 2);
+  assert.equal(result.periodBillCount, 2);
+  assert.equal(result.rows.find((row) => row.customerNumber === 12).archived, false);
+  assert.equal(result.rows.find((row) => row.customerNumber === 13).archived, true);
 });
 
 test('6 non-array customers/bills/payments never crash', () => {

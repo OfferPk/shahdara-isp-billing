@@ -51,31 +51,67 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const STATUSES = new Set(['written-off', 'restored']);
 
-const cents = (value) => Math.round(Number(value) * 100);
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function stripBidi(value) {
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// Plain-decimal only: Urdu/Arabic digits and grouped commas read;
+// boolean, hex, exponent, array and absurd figures never become money.
+function plainNumber(value, { negative = false } = {}) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const plain = /^-?\d+(\.\d+)?$/.test(text);
+  if (!grouped && !plain) return null;
+  const n = Number(text.replace(/,/g, ''));
+  return Number.isFinite(n) && Math.abs(n) <= 1e12 && (negative || n >= 0) ? n : null;
+}
+
+const cents = (value) => Math.round((plainNumber(value, { negative: true }) ?? 0) * 100);
 const rupees = (centsValue) => centsValue / 100;
 
 function cleanText(value, max = 200) {
-  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return typeof value === 'string' ? stripBidi(value.normalize('NFKC')).trim().slice(0, max) : '';
+}
+function cleanId(value) { return cleanText(value, 128); }
+function cleanMonth(value) {
+  const text = foldDigits(cleanText(value, 16));
+  return MONTH_RE.test(text) ? text : '';
+}
+function cleanCustomerNumber(value) {
+  const n = plainNumber(value);
+  return n !== null && Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 function cleanAmount(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return 0;
+  const n = plainNumber(value);
+  if (n === null || n <= 0) return 0;
   return rupees(cents(n));
 }
 
-function isValidDateString(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+function cleanDate(value) {
+  const text = foldDigits(cleanText(value, 16));
+  if (!DATE_RE.test(text)) return '';
+  const parsed = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text ? text : '';
 }
+function isValidDateString(value) { return cleanDate(value) !== ''; }
 
 /** Next entry id: one above the highest BD-N already stored (starts at 101). */
 export function nextBadDebtId(entries) {
   let max = 100;
   for (const entry of Array.isArray(entries) ? entries : []) {
-    const match = ID_RE.exec(String(entry?.badDebtId || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    const match = ID_RE.exec(cleanText(entry?.badDebtId, 32).toUpperCase());
+    if (match && Number.isSafeInteger(Number(match[1])) && Number(match[1]) <= 1e9) {
+      max = Math.max(max, Number(match[1]));
+    }
   }
   return `BD-${max + 1}`;
 }
@@ -85,8 +121,9 @@ function sanitizeBillShares(value) {
   const out = [];
   const seenMonths = new Set();
   for (const row of value) {
-    if (!row || typeof row !== 'object' || !MONTH_RE.test(String(row.month ?? ''))) continue;
-    const month = String(row.month);
+    if (!row || typeof row !== 'object') continue;
+    const month = cleanMonth(row.month);
+    if (!month) continue;
     if (seenMonths.has(month)) continue;
     const amount = cleanAmount(row.amount);
     if (!(amount > 0)) continue;
@@ -110,16 +147,17 @@ export function sanitizeBadDebts(value) {
   const activeCustomers = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const badDebtId = cleanText(entry.badDebtId, 32);
+    const badDebtId = cleanText(entry.badDebtId, 32).toUpperCase();
     if (!ID_RE.test(badDebtId) || seenIds.has(badDebtId)) continue;
-    const customerId = cleanText(entry.customerId, 128);
+    const customerId = cleanId(entry.customerId);
     if (!customerId) continue;
     const bills = sanitizeBillShares(entry.bills);
     const amount = bills.length
       ? rupees(bills.reduce((sum, row) => sum + cents(row.amount), 0))
       : cleanAmount(entry.amount);
     if (!(amount > 0)) continue;
-    const status = STATUSES.has(entry.status) ? entry.status : 'written-off';
+    const rawStatus = cleanText(entry.status, 32).toLowerCase();
+    const status = STATUSES.has(rawStatus) ? rawStatus : 'written-off';
     if (status === 'written-off') {
       if (activeCustomers.has(customerId)) continue;
       activeCustomers.add(customerId);
@@ -128,13 +166,13 @@ export function sanitizeBadDebts(value) {
     out.push({
       badDebtId,
       customerId,
-      customerNumber: Number.isSafeInteger(Number(entry.customerNumber)) && Number(entry.customerNumber) > 0 ? Number(entry.customerNumber) : null,
+      customerNumber: cleanCustomerNumber(entry.customerNumber),
       amount,
       bills,
-      writeOffDate: isValidDateString(entry.writeOffDate) ? entry.writeOffDate : '',
+      writeOffDate: cleanDate(entry.writeOffDate),
       writeOffReason: cleanText(entry.writeOffReason),
       status,
-      restoredAt: status === 'restored' && isValidDateString(entry.restoredAt) ? entry.restoredAt : ''
+      restoredAt: status === 'restored' ? cleanDate(entry.restoredAt) : ''
     });
   }
   return out;
@@ -161,13 +199,17 @@ export function saveBadDebts(entries, storage) {
 // ---------------------------------------------------------------- lookups
 /** The still-active (unrestored) write-off for one customer, or null. */
 export function activeBadDebtFor(entries, customerId) {
-  return (Array.isArray(entries) ? entries : [])
-    .find((entry) => entry?.customerId === customerId && entry.status === 'written-off') ?? null;
+  const clean = cleanId(customerId);
+  if (!clean) return null;
+  return sanitizeBadDebts(entries)
+    .find((entry) => entry.customerId === clean && entry.status === 'written-off') ?? null;
 }
 
 /** Every register entry for one customer (active + restored history). */
 export function badDebtEntriesForCustomer(entries, customerId) {
-  return (Array.isArray(entries) ? entries : []).filter((entry) => entry?.customerId === customerId);
+  const clean = cleanId(customerId);
+  if (!clean) return [];
+  return sanitizeBadDebts(entries).filter((entry) => entry.customerId === clean);
 }
 
 /** Register totals for the Owner Khata: money still written off vs
@@ -227,11 +269,22 @@ export function badDebtWriteOffQuote(customer, entries, unpaidArrears = 0) {
  * an ineligible customer so the UI can never record a meaningless or
  * duplicate write-off.
  */
-export function writeOffBadDebt(entries, customer, billBalances, { date, reason = '' } = {}) {
-  if (!isValidDateString(date)) throw new Error('Enter a valid write-off date.');
-  const ordered = [...(Array.isArray(billBalances) ? billBalances : [])]
-    .filter((row) => row && MONTH_RE.test(String(row.month ?? '')) && cleanAmount(row.balanceDue) > 0)
-    .sort((a, b) => String(a.month).localeCompare(String(b.month)));
+export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate, reason = '' } = {}) {
+  const date = cleanDate(rawDate);
+  if (!date) throw new Error('Enter a valid write-off date.');
+  // One share per month: a duplicated snapshot row for the same
+  // month must never stamp the same bill twice.
+  const byMonth = new Map();
+  for (const row of Array.isArray(billBalances) ? billBalances : []) {
+    if (!row || typeof row !== 'object') continue;
+    const month = cleanMonth(row.month);
+    const balanceDue = cleanAmount(row.balanceDue);
+    if (!month || !(balanceDue > 0)) continue;
+    if (!byMonth.has(month) || balanceDue > byMonth.get(month).balanceDue) {
+      byMonth.set(month, { month, balanceDue });
+    }
+  }
+  const ordered = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
   const totalCents = ordered.reduce((sum, row) => sum + cents(row.balanceDue), 0);
   const quote = badDebtWriteOffQuote(customer, entries, rupees(totalCents));
   if (!quote.eligible) {
@@ -250,7 +303,7 @@ export function writeOffBadDebt(entries, customer, billBalances, { date, reason 
   const bills = (Array.isArray(customer.bills) ? customer.bills : []).map((bill) => ({ ...bill }));
   for (const row of ordered) {
     if (remainingC <= 0) break;
-    const index = bills.findIndex((bill) => bill && bill.month === row.month);
+    const index = bills.findIndex((bill) => bill && cleanMonth(bill.month) === row.month);
     if (index < 0) continue;
     const shareC = Math.min(remainingC, cents(row.balanceDue));
     if (shareC <= 0) continue;
@@ -275,15 +328,15 @@ export function writeOffBadDebt(entries, customer, billBalances, { date, reason 
         }
       ]
     };
-    shares.push({ month: String(row.month), amount: share });
+    shares.push({ month: row.month, amount: share });
     remainingC -= shareC;
   }
   const appliedCents = totalCents - remainingC;
   if (appliedCents <= 0) throw new Error('This customer has no unpaid balance to write off.');
   const entry = {
     badDebtId,
-    customerId: customer.id,
-    customerNumber: Number.isSafeInteger(Number(customer.customerNumber)) && Number(customer.customerNumber) > 0 ? Number(customer.customerNumber) : null,
+    customerId: cleanId(customer.id),
+    customerNumber: cleanCustomerNumber(customer.customerNumber),
     amount: rupees(appliedCents),
     bills: shares,
     writeOffDate: date,
@@ -307,17 +360,25 @@ export function writeOffBadDebt(entries, customer, billBalances, { date, reason 
  * restore date. Pure. One-shot by construction: with no active entry
  * it throws, so a balance can never be restored twice.
  */
-export function restoreBadDebt(entries, customer, { date } = {}) {
-  if (!isValidDateString(date)) throw new Error('Enter a valid restore date.');
+export function restoreBadDebt(entries, customer, { date: rawDate } = {}) {
+  const date = cleanDate(rawDate);
+  if (!date) throw new Error('Enter a valid restore date.');
   if (!customer || typeof customer !== 'object') throw new Error('Customer not found.');
   const active = activeBadDebtFor(entries, customer.id);
   if (!active) throw new Error('This customer has no active bad-debt write-off to restore.');
-  const shareByMonth = new Map(active.bills.map((row) => [row.month, cents(row.amount)]));
+  const shareByMonth = new Map();
+  for (const row of active.bills) {
+    shareByMonth.set(row.month, (shareByMonth.get(row.month) ?? 0) + cents(row.amount));
+  }
   let restoredCents = 0;
   const bills = (Array.isArray(customer.bills) ? customer.bills : []).map((bill) => {
-    if (!bill || !shareByMonth.has(bill.month)) return bill;
+    const month = bill ? cleanMonth(bill.month) : '';
+    if (!bill || !month || !shareByMonth.has(month)) return bill;
     const stampedC = cents(cleanAmount(bill.badDebtWriteOffAmount));
-    const restoreC = Math.min(shareByMonth.get(bill.month), stampedC);
+    // The recorded share is consumed once, even if the customer
+    // carries duplicate bill rows for the same month.
+    const restoreC = Math.min(shareByMonth.get(month), stampedC);
+    shareByMonth.set(month, shareByMonth.get(month) - restoreC);
     if (restoreC <= 0) return bill;
     restoredCents += restoreC;
     const remaining = rupees(stampedC - restoreC);

@@ -56,11 +56,20 @@ import { t } from './nav-language.js';
 
 export const FIBER_DRUMS_KEY = 'sisp_fiber_drums_v1';
 
+
+const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+}
+
 const DRUM_ID_RE = /^DRUM-(\d+)$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
 }
 
 function escapeHtml(str) {
@@ -84,7 +93,13 @@ function isValidDateKey(value) {
 }
 
 function markOf(value) {
-  const n = Number(value);
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? round2(value) : null;
+  }
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const plain = asciiDigits(value.trim()).replace(/\u066b/g, '.').replace(/\u066c/g, '');
+  if (!/^\d+(\.\d+)?$/.test(plain)) return null;
+  const n = Number(plain);
   return Number.isFinite(n) && n >= 0 ? round2(n) : null;
 }
 
@@ -149,7 +164,8 @@ export function sanitizeFiberDrums(value) {
     if (!label) continue;
     const initialLength = markOf(entry.initialLength);
     if (initialLength === null || !(initialLength > 0)) continue;
-    const drumId = DRUM_ID_RE.test(String(entry.drumId || '')) ? String(entry.drumId) : '';
+    let drumId = DRUM_ID_RE.test(String(entry.drumId || '')) ? String(entry.drumId) : '';
+    if (drumId && out.some((d) => d.drumId === drumId)) drumId = '';
     const inventoryItemId = isMeterInventoryItem(entry.inventoryItemId) ? String(entry.inventoryItemId) : '';
     const startMark = markOf(entry.startJacketMark);
     out.push({
@@ -159,7 +175,7 @@ export function sanitizeFiberDrums(value) {
       initialLength,
       startJacketMark: startMark === null ? 0 : startMark,
       cuts: [],
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '',
+      createdAt: typeof entry.createdAt === 'string' && !Number.isNaN(Date.parse(entry.createdAt)) ? entry.createdAt : '',
       _rawCuts: entry.cuts
     });
   }
@@ -207,13 +223,17 @@ export function saveFiberDrums(drums, storage) {
 /** Meters used by one drum: the sum of its recorded cuts. */
 export function drumUsedMeters(drum) {
   const cuts = drum && Array.isArray(drum.cuts) ? drum.cuts : [];
-  return round2(cuts.reduce((sum, cut) => sum + (Number(cut.metersUsed) || 0), 0));
+  return round2(cuts.reduce((sum, cut) => {
+    const used = Number(cut?.metersUsed);
+    return sum + (Number.isFinite(used) && used > 0 ? used : 0);
+  }, 0));
 }
 
 /** Meters remaining on one drum: initial length minus recorded cuts. Derived, never stored. */
 export function drumRemainingMeters(drum) {
-  const initial = drum ? Number(drum.initialLength) || 0 : 0;
-  return round2(initial - drumUsedMeters(drum));
+  const rawInitial = drum ? Number(drum.initialLength) : 0;
+  const initial = Number.isFinite(rawInitial) && rawInitial > 0 ? rawInitial : 0;
+  return Math.max(0, round2(initial - drumUsedMeters(drum)));
 }
 
 /** Registry totals for the dashboard card + modal header. */
@@ -315,7 +335,11 @@ export function recordCut(drums, movements, input) {
   }
 
   const cut = {
-    cutId: `${drum.drumId}-C${drum.cuts.length + 1}`,
+    cutId: (() => {
+      let n = drum.cuts.length + 1;
+      while (drum.cuts.some((c) => c.cutId === `${drum.drumId}-C${n}`)) n++;
+      return `${drum.drumId}-C${n}`;
+    })(),
     date: input.date,
     startMark,
     endMark,

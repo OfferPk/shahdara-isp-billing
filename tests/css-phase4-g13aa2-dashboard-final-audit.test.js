@@ -30,7 +30,7 @@ test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
 
 test('G13aa2: scale lanes fully token-ridden', () => {
   for (const [prop, total] of [['font-size', 152], // fuel month input 16px floor adds one ['line-height', 21],
-    ['box-shadow', 32] // slot4 focus ring: grouped selector parse swallows first ring decl, ['transition', 21], ['z-index', 2]]) {
+    ['box-shadow', 33] // slot4 focus ring: two inset rings, ['transition', 21], ['z-index', 2]]) {
     const vs = values(prop);
     assert.equal(vs.length, total, prop);
     assert.ok(vs.every((v) => v.includes('var(')), prop);

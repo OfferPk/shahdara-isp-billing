@@ -59,13 +59,10 @@ test('item36: inline gap spacers ride margin-inline-start', () => {
 });
 
 test('item36: deliberate physical remainders stay pinned, not silently swept', () => {
-  // Item31 PR 2702 region families (settlement/wizard/complaint/
-  // upstream) and numeric roznamcha/roster/speed-rownum stay physical.
-  for (const sel of ['.shop-settlement-card p strong',
-    '.billing-cycle-totals p strong', '.month-end-wizard-rows p strong',
-    '.complaint-register-card p strong', '.upstream-sla-card p strong',
-    '.roznamcha-note-input', '.roster-pill-grid .roster-pill-total',
-    '.speed-entry-rownum']) {
+  // Numeric roznamcha/roster/speed-rownum stay physical; item38
+  // converted the item31 region value rows to logical end.
+  for (const sel of ['.roznamcha-note-input',
+    '.roster-pill-grid .roster-pill-total', '.speed-entry-rownum']) {
     assert.ok(bodies(sel).some((b) => /text-align:\s*right;/.test(b)), `${sel} untouched`);
   }
 });

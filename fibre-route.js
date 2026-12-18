@@ -36,7 +36,14 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function isRemoved(raw) {
+  return Boolean(raw && (raw.deleted || raw.archived || raw.isDeleted || raw.deletedAt || raw.archivedAt));
 }
 
 function isLeapYear(year) {
@@ -45,7 +52,7 @@ function isLeapYear(year) {
 
 export function validFibreRouteDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -61,34 +68,37 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  const cell = String(value);
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 function normalizeNameList(value) {
   const raw = Array.isArray(value) ? value : (typeof value === 'string' ? value.split(',') : []);
   const out = [];
+  const seen = new Set();
   for (const item of raw) {
     const name = text(item);
-    if (name) out.push(name);
+    if (name && !seen.has(name.toLowerCase())) { seen.add(name.toLowerCase()); out.push(name); }
   }
   return out;
 }
 
 function normalizeFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = asciiDigits(text(raw.date));
   const note = text(raw.note);
   if (!validFibreRouteDate(date) || !note) return null;
   return { date, note };
 }
 
 export function normalizeFibreRoute(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || isRemoved(raw)) return null;
   const id = text(raw.id);
   const segmentId = text(raw.segmentId);
   const startPoint = text(raw.startPoint);
@@ -97,10 +107,13 @@ export function normalizeFibreRoute(raw) {
   if (!id || !segmentId || !startPoint || !endPoint || !mohalla) return null;
   const followups = [];
   if (Array.isArray(raw.followups)) {
+    const seenFollow = new Set();
     for (const item of raw.followups) {
       const followup = normalizeFollowup(item);
-      if (followup) followups.push(followup);
+      const key = followup ? `${followup.date}|${followup.note.toLowerCase()}` : '';
+      if (followup && !seenFollow.has(key)) { seenFollow.add(key); followups.push(followup); }
     }
+    followups.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.note.toLowerCase().localeCompare(b.note.toLowerCase())));
   }
   return {
     id,
@@ -123,10 +136,10 @@ export function normalizeFibreRouteList(list) {
   for (const raw of list) {
     const record = normalizeFibreRoute(raw);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
-    if (seenSegments.has(record.segmentId)) continue;
-    seenIds.add(record.id);
-    seenSegments.add(record.segmentId);
+    if (seenIds.has(record.id.toLowerCase())) continue;
+    if (seenSegments.has(record.segmentId.toLowerCase())) continue;
+    seenIds.add(record.id.toLowerCase());
+    seenSegments.add(record.segmentId.toLowerCase());
     out.push(record);
   }
   return out;
@@ -136,8 +149,8 @@ export function recordFibreRoute(list, raw) {
   const clean = normalizeFibreRouteList(list);
   const record = normalizeFibreRoute(raw);
   if (!record) return null;
-  if (clean.some((item) => item.id === record.id)) return null;
-  if (clean.some((item) => item.segmentId === record.segmentId)) return null;
+  if (clean.some((item) => item.id.toLowerCase() === record.id.toLowerCase())) return null;
+  if (clean.some((item) => item.segmentId.toLowerCase() === record.segmentId.toLowerCase())) return null;
   return [...clean, record];
 }
 
@@ -145,14 +158,14 @@ export function removeFibreRoute(list, id) {
   const clean = normalizeFibreRouteList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => item.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 export function findFibreRoute(list, id) {
   const clean = normalizeFibreRouteList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => item.id.toLowerCase() === wanted.toLowerCase()) || null;
 }
 
 export function addFibreRouteFollowup(list, id, date, note) {
@@ -160,9 +173,10 @@ export function addFibreRouteFollowup(list, id, date, note) {
   const wanted = text(id);
   const followup = normalizeFollowup({ date, note });
   if (!wanted || !followup) return null;
-  const target = clean.find((item) => item.id === wanted);
+  const target = clean.find((item) => item.id.toLowerCase() === wanted.toLowerCase());
   if (!target) return null;
-  return clean.map((item) => (item.id === wanted
+  if (target.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase())) return clean;
+  return clean.map((item) => (item.id.toLowerCase() === wanted.toLowerCase()
     ? { ...item, followups: [...item.followups, followup] }
     : item));
 }

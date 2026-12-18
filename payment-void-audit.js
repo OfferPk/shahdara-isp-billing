@@ -72,9 +72,55 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Intl date pattern in waada-queue.js) so this module stays import-free.
 const REMAINDER_WAADA_NOTE_TEXT = 'Remainder waada — partial payment';
 
+// Strict rupees: a number, or a digit string (Urdu/Arabic-Indic/fullwidth
+// digits and grouping commas read the same). Boolean/hex/exponent/array/
+// object amounts are damaged data, never money.
+function strictAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/[,\u066c]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+
 function moneyValue(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  const n = strictAmount(value);
+  return n === null ? 0 : n;
+}
+
+// One-line fields: a newline or bidi/zero-width mark is a forgery seam.
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\r\n\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+// A real calendar date, not just YYYY-MM-DD shape (2026-02-30 is not a day).
+function validDate(value) {
+  const v = cleanText(value);
+  if (!DATE_RE.test(v)) return '';
+  const parsed = new Date(`${v}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== v ? '' : v;
+}
+
+function validMonth(value) {
+  const v = cleanText(value);
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : '';
+}
+
+function validTimestamp(value) {
+  const v = cleanText(value);
+  if (!v || !validDate(v.slice(0, 10))) return '';
+  return Number.isNaN(Date.parse(v)) ? '' : v;
+}
+
+function isVoidedMark(value) {
+  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
 }
 
 /**
@@ -90,13 +136,13 @@ function sanitizeWaivedLateFeeStampLocal(value) {
   if (!value || typeof value !== 'object') return null;
   const month = typeof value.month === 'string' ? value.month : '';
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
-  const lateFee = Number(value.lateFee);
-  if (!Number.isFinite(lateFee) || lateFee <= 0) return null;
+  const lateFee = strictAmount(value.lateFee);
+  if (lateFee === null || lateFee <= 0) return null;
   return {
     month,
-    lateFee: Math.round(lateFee * 100) / 100,
+    lateFee,
     lateFeeAppliedAt: typeof value.lateFeeAppliedAt === 'string' && value.lateFeeAppliedAt ? value.lateFeeAppliedAt : null,
-    lateFeeReason: typeof value.lateFeeReason === 'string' ? value.lateFeeReason.replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, 100) : ''
+    lateFeeReason: cleanText(value.lateFeeReason).slice(0, 100)
   };
 }
 
@@ -123,7 +169,9 @@ function escapeHtml(str) {
 
 /** True only for payments voided by SISP-34 (never for legacy rows). */
 export function isVoidedPayment(payment) {
-  return !!payment && typeof payment === 'object' && payment.voided === true;
+  try {
+    return !!payment && typeof payment === 'object' && !Array.isArray(payment) && isVoidedMark(payment.voided);
+  } catch { return false; }
 }
 
 /**
@@ -131,10 +179,18 @@ export function isVoidedPayment(payment) {
  * settledAmountOf (kept local so this module stays dependency-free).
  */
 function shopSettledAmountOf(payment) {
-  if (!payment || typeof payment !== 'object') return 0;
-  const explicit = Number(payment.shopSettledAmount);
-  if (Number.isFinite(explicit) && explicit > 0) return Math.min(explicit, moneyValue(payment.amount));
-  if (payment.shopSettled) return moneyValue(payment.amount);
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return 0;
+  let explicit = null; let amount = null; let settled = false;
+  try {
+    explicit = strictAmount(payment.shopSettledAmount);
+    amount = strictAmount(payment.amount);
+    settled = payment.shopSettled === true;
+  } catch { return 0; }
+  if (explicit !== null && explicit > 0) {
+    // A damaged/zero receipt amount must not hide handed-over cash.
+    return amount !== null && amount > 0 ? Math.min(explicit, amount) : explicit;
+  }
+  if (settled) return amount !== null && amount > 0 ? amount : 0;
   return 0;
 }
 
@@ -165,7 +221,9 @@ export function saveVoidPayments(records, storage) {
   try {
     const store = storage || (typeof globalThis !== 'undefined' ? globalThis.localStorage : null);
     if (!store) return false;
-    store.setItem(VOIDED_PAYMENTS_KEY, JSON.stringify(Array.isArray(records) ? records : []));
+    // Persist only what load would keep: duplicates and damaged rows
+    // never reach storage to resurrect on the next read.
+    store.setItem(VOIDED_PAYMENTS_KEY, JSON.stringify(sanitizeVoidPayments(records)));
     return true;
   } catch {
     return false;
@@ -176,41 +234,50 @@ export function saveVoidPayments(records, storage) {
 export function sanitizeVoidPayments(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenPayments = new Set();
+  const seenIds = new Set();
   for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
-    if (typeof entry.paymentId !== 'string' || !entry.paymentId) continue;
-    if (typeof entry.voidReason !== 'string' || !entry.voidReason.trim()) continue;
-    const amount = Number(entry.amount);
-    if (!Number.isFinite(amount) || amount <= 0) continue;
-    out.push({
-      id: typeof entry.id === 'string' && entry.id ? entry.id : voidId(),
-      customerId: entry.customerId ?? null,
-      customerNumber: entry.customerNumber ?? null,
-      customerName: typeof entry.customerName === 'string' ? entry.customerName : '',
-      billMonth: typeof entry.billMonth === 'string' ? entry.billMonth : '',
-      paymentId: entry.paymentId,
-      paymentDate: typeof entry.paymentDate === 'string' ? entry.paymentDate : '',
-      amount,
-      method: typeof entry.method === 'string' ? entry.method : '',
-      shop: typeof entry.shop === 'string' ? entry.shop : '',
-      voidReason: entry.voidReason.trim(),
-      voidedAt: typeof entry.voidedAt === 'string' ? entry.voidedAt : '',
-      promiseRestored: entry.promiseRestored === true,
-      restoredPromiseDate: typeof entry.restoredPromiseDate === 'string' ? entry.restoredPromiseDate : '',
-      // SISP-126: kept only when a remainder waada was actually reverted,
-      // so pre-SISP-126 void records sanitize byte-identically.
-      ...(entry.remainderWaadaReverted === true ? { remainderWaadaReverted: true } : {}),
-      // SISP-101: the fee-restoration pair is emitted ONLY on records
-      // that actually restored a waived late fee — every pre-SISP-101
-      // void record stays byte-identical through this sanitizer.
-      ...(entry.lateFeeRestored === true ? {
-        lateFeeRestored: true,
-        restoredLateFeeAmount: Number.isFinite(Number(entry.restoredLateFeeAmount)) && Number(entry.restoredLateFeeAmount) > 0
-          ? Math.round(Number(entry.restoredLateFeeAmount) * 100) / 100
-          : 0
-      } : {}),
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
-    });
+    try {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const paymentId = cleanText(entry.paymentId);
+      if (!paymentId || seenPayments.has(paymentId)) continue;
+      const voidReason = cleanText(entry.voidReason);
+      if (!voidReason) continue;
+      const amount = strictAmount(entry.amount);
+      if (amount === null || amount <= 0) continue;
+      seenPayments.add(paymentId);
+      let id = cleanText(entry.id);
+      if (!id || seenIds.has(id)) id = voidId();
+      seenIds.add(id);
+      const customerNumber = typeof entry.customerNumber === 'number' && Number.isFinite(entry.customerNumber)
+        ? entry.customerNumber
+        : (strictAmount(entry.customerNumber) !== null && typeof entry.customerNumber === 'string' && entry.customerNumber.trim() !== ''
+          ? strictAmount(entry.customerNumber) : null);
+      const restoredLateFee = strictAmount(entry.restoredLateFeeAmount);
+      out.push({
+        id,
+        customerId: typeof entry.customerId === 'string' && cleanText(entry.customerId) ? cleanText(entry.customerId)
+          : (typeof entry.customerId === 'number' && Number.isFinite(entry.customerId) ? entry.customerId : null),
+        customerNumber,
+        customerName: cleanText(entry.customerName),
+        billMonth: validMonth(entry.billMonth),
+        paymentId,
+        paymentDate: validDate(entry.paymentDate),
+        amount,
+        method: cleanText(entry.method),
+        shop: cleanText(entry.shop),
+        voidReason,
+        voidedAt: validTimestamp(entry.voidedAt),
+        promiseRestored: entry.promiseRestored === true,
+        restoredPromiseDate: entry.promiseRestored === true ? validDate(entry.restoredPromiseDate) : '',
+        ...(entry.remainderWaadaReverted === true ? { remainderWaadaReverted: true } : {}),
+        ...(entry.lateFeeRestored === true ? {
+          lateFeeRestored: true,
+          restoredLateFeeAmount: restoredLateFee !== null && restoredLateFee > 0 ? restoredLateFee : 0
+        } : {}),
+        createdAt: validTimestamp(entry.createdAt)
+      });
+    } catch { /* one damaged record drops alone */ }
   }
   return out;
 }
@@ -229,7 +296,8 @@ export function sanitizeVoidPayments(value) {
  *   empty reason, or a shop-settled payment.
  */
 export function voidPayment(state, customerId, month, paymentId, options = {}) {
-  const voidReason = typeof options.voidReason === 'string' ? options.voidReason.trim() : '';
+  const opts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+  const voidReason = cleanText(opts.voidReason);
   if (!voidReason) throw new Error('A void reason is required. Void was not applied.');
   const customer = (state && Array.isArray(state.customers) ? state.customers : [])
     .find((c) => c && typeof c === 'object' && c.id === customerId);
@@ -240,21 +308,22 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   const payment = (Array.isArray(bill.payments) ? bill.payments : [])
     .find((p) => p && typeof p === 'object' && p.id === paymentId);
   if (!payment) throw new Error('Payment not found. Void was not applied.');
-  if (payment.voided === true) throw new Error('This payment is already voided.');
-  if (shopSettledAmountOf(payment) > 0) {
+  if (isVoidedPayment(payment)) throw new Error('This payment is already voided.');
+  const paymentAmount = strictAmount(payment.amount);
+  if (paymentAmount === null || paymentAmount <= 0) {
+    throw new Error('This payment has no readable amount, so it cannot be voided. Fix the amount first.');
+  }
+  if (shopSettledAmountOf(payment) > 0 || payment.shopSettled === true) {
     throw new Error('This payment was already handed over from the shop and cannot be voided. Reverse the shop handover first, then void.');
   }
 
-  const voidedAt = typeof options.voidedAt === 'string' && options.voidedAt
-    ? options.voidedAt
-    : new Date().toISOString();
+  const voidedAt = validTimestamp(opts.voidedAt) || new Date().toISOString();
   const stamp = payment.clearedWaada && typeof payment.clearedWaada === 'object'
     ? payment.clearedWaada
     : null;
   const hasCurrentPromise = typeof customer.promiseDate === 'string' && customer.promiseDate.trim() !== '';
-  const restorePromise = !!stamp
-    && typeof stamp.promiseDate === 'string' && DATE_RE.test(stamp.promiseDate.trim())
-    && !hasCurrentPromise;
+  const stampDate = stamp ? validDate(stamp.promiseDate) : '';
+  const restorePromise = !!stamp && stampDate !== '' && !hasCurrentPromise;
 
   // SISP-126: a partial payment that set a Remainder Waada carries a
   // remainderWaada stamp. Voiding it rolls that promise back — but ONLY
@@ -264,21 +333,19 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   const remStamp = payment.remainderWaada && typeof payment.remainderWaada === 'object'
     ? payment.remainderWaada
     : null;
-  const remDate = remStamp && typeof remStamp.promiseDate === 'string' ? remStamp.promiseDate.trim() : '';
-  const remAmount = remStamp ? Number(remStamp.promiseAmount) : NaN;
+  const remDate = remStamp ? validDate(remStamp.promiseDate) : '';
+  const remAmount = remStamp ? strictAmount(remStamp.promiseAmount) : null;
   const remainderWaadaLive = !!remStamp
-    && DATE_RE.test(remDate)
-    && Number.isFinite(remAmount) && remAmount > 0
+    && remDate !== ''
+    && remAmount !== null && remAmount > 0
     && !restorePromise
     && customer.promiseDate === remDate
-    && Number(customer.promiseAmount) === remAmount
+    && strictAmount(customer.promiseAmount) === remAmount
     && String(customer.promiseNote ?? '') === REMAINDER_WAADA_NOTE_TEXT;
   const remPrevious = remainderWaadaLive && remStamp.previousWaada && typeof remStamp.previousWaada === 'object'
     ? remStamp.previousWaada
     : null;
-  const remPreviousDate = remPrevious && typeof remPrevious.promiseDate === 'string'
-    ? remPrevious.promiseDate.trim()
-    : '';
+  const remPreviousDate = remPrevious ? validDate(remPrevious.promiseDate) : '';
   // SISP-101: restore the waived late fee from the payment's stamp —
   // only when the stamp names THIS bill and the bill carries no late
   // fee now (a fee the owner applied after the waiver is never
@@ -293,32 +360,36 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   // Shop name for the log (same "Cash at X shop" derivation as
   // shop-settlement.js resolveShopCollector, kept local + dependency-free).
   let shop = '';
-  const methodLower = String(payment.method || '').toLowerCase();
-  const paidByLower = String(payment.paidBy || '').toLowerCase();
-  if (methodLower.includes('waseem') || paidByLower.includes('waseem')) shop = 'Waseem Abbasi Shop';
+  const methodText = cleanText(payment.method);
+  const paidByText = cleanText(payment.paidBy);
+  const methodLower = methodText.toLowerCase();
+  const paidByLower = paidByText.toLowerCase();
+  // Whole-word shop names only: "Waseemuddin" is a different shop, not
+  // Waseem Abbasi's, and must keep its own name in the void log.
+  if (/\bwaseem\b/.test(methodLower) || /\bwaseem\b/.test(paidByLower)) shop = 'Waseem Abbasi Shop';
   // OWNER-CASH-SHOP: hassan/balla are the ONE shop "Hassan Balla Shop",
   // mirroring the unified resolveShopCollector derivation.
-  else if (methodLower.includes('hassan') || paidByLower.includes('hassan') || methodLower.includes('balla') || paidByLower.includes('balla')) shop = 'Hassan Balla Shop';
+  else if (/\b(hassan|balla)\b/.test(methodLower) || /\b(hassan|balla)\b/.test(paidByLower)) shop = 'Hassan Balla Shop';
   else {
-    const custom = String(payment.method || '').match(/cash\s+at\s+(.+?)\s+shop/i);
-    if (custom && custom[1].trim()) shop = `${custom[1].trim()} Shop`;
+    const custom = methodText.match(/cash\s+at\s+(.+?)\s+shop/i);
+    if (custom && custom[1].trim()) shop = `${cleanText(custom[1])} Shop`;
   }
 
   const voidRecord = {
     id: voidId(),
     customerId: customer.id ?? null,
     customerNumber: customer.customerNumber ?? null,
-    customerName: customer.name ?? '',
-    billMonth: bill.month ?? '',
+    customerName: cleanText(customer.name),
+    billMonth: validMonth(bill.month) || cleanText(bill.month),
     paymentId: payment.id ?? null,
-    paymentDate: payment.date ?? '',
-    amount: moneyValue(payment.amount),
-    method: payment.method ?? '',
+    paymentDate: validDate(payment.date),
+    amount: paymentAmount,
+    method: methodText,
     shop,
     voidReason,
     voidedAt,
     promiseRestored: restorePromise,
-    restoredPromiseDate: restorePromise ? stamp.promiseDate.trim() : '',
+    restoredPromiseDate: restorePromise ? stampDate : '',
     // SISP-126: present only when this void reverted a remainder waada.
     ...(remainderWaadaLive ? { remainderWaadaReverted: true } : {}),
     // SISP-101: stamped only when this void actually restored a waived
@@ -339,27 +410,29 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   nextPayment.voidedAt = voidedAt;
   nextPayment.voidReason = voidReason;
   if (restorePromise) {
-    nextCustomer.promiseDate = stamp.promiseDate.trim();
-    if (stamp.promiseAmount !== null && stamp.promiseAmount !== undefined && stamp.promiseAmount !== '') {
-      nextCustomer.promiseAmount = stamp.promiseAmount;
+    nextCustomer.promiseDate = stampDate;
+    const stampAmount = strictAmount(stamp.promiseAmount);
+    if (stampAmount !== null && stampAmount > 0) {
+      nextCustomer.promiseAmount = stampAmount;
     }
-    if (typeof stamp.promiseNote === 'string' && stamp.promiseNote !== '') {
-      nextCustomer.promiseNote = stamp.promiseNote;
+    if (cleanText(stamp.promiseNote)) {
+      nextCustomer.promiseNote = cleanText(stamp.promiseNote);
     }
   }
   if (remainderWaadaLive) {
     // Roll the remainder waada back: restore the promise it replaced
     // when the stamp kept one (field by field — an absent amount/note
     // on the old promise means the field goes away), otherwise clear.
-    if (remPrevious && DATE_RE.test(remPreviousDate)) {
+    if (remPrevious && remPreviousDate) {
       nextCustomer.promiseDate = remPreviousDate;
-      if (remPrevious.promiseAmount !== null && remPrevious.promiseAmount !== undefined && remPrevious.promiseAmount !== '') {
-        nextCustomer.promiseAmount = remPrevious.promiseAmount;
+      const prevAmount = strictAmount(remPrevious.promiseAmount);
+      if (prevAmount !== null && prevAmount > 0) {
+        nextCustomer.promiseAmount = prevAmount;
       } else {
         delete nextCustomer.promiseAmount;
       }
-      if (typeof remPrevious.promiseNote === 'string' && remPrevious.promiseNote !== '') {
-        nextCustomer.promiseNote = remPrevious.promiseNote;
+      if (cleanText(remPrevious.promiseNote)) {
+        nextCustomer.promiseNote = cleanText(remPrevious.promiseNote);
       } else {
         delete nextCustomer.promiseNote;
       }
@@ -409,8 +482,8 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
  */
 export function describeVoidUndo(customer, bill, payment, options = {}) {
   try {
-    if (!payment || typeof payment !== 'object') return [];
-    if (payment.voided === true) return [];
+    if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return [];
+    if (isVoidedPayment(payment)) return [];
     const effects = [];
     const safeCustomer = customer && typeof customer === 'object' ? customer : null;
 
@@ -422,17 +495,17 @@ export function describeVoidUndo(customer, bill, payment, options = {}) {
       : null;
     const hasCurrentPromise = !!safeCustomer
       && typeof safeCustomer.promiseDate === 'string' && safeCustomer.promiseDate.trim() !== '';
-    const restorePromise = !!stamp
-      && typeof stamp.promiseDate === 'string' && DATE_RE.test(stamp.promiseDate.trim())
-      && !hasCurrentPromise;
+    const stampDate = stamp ? validDate(stamp.promiseDate) : '';
+    const restorePromise = !!stamp && stampDate !== '' && !hasCurrentPromise;
     if (restorePromise) {
-      const date = stamp.promiseDate.trim();
-      const amount = Number(stamp.promiseAmount);
+      const date = stampDate;
+      const amount = strictAmount(stamp.promiseAmount);
+      const readable = amount !== null && amount > 0;
       effects.push({
         kind: 'waada-restore',
         promiseDate: date,
-        promiseAmount: Number.isFinite(amount) ? amount : null,
-        text: Number.isFinite(amount)
+        promiseAmount: readable ? amount : null,
+        text: readable
           ? `Will restore the waada of ${date} (PKR ${amount})`
           : `Will restore the waada of ${date}`
       });
@@ -445,24 +518,22 @@ export function describeVoidUndo(customer, bill, payment, options = {}) {
     const remStamp = payment.remainderWaada && typeof payment.remainderWaada === 'object'
       ? payment.remainderWaada
       : null;
-    const remDate = remStamp && typeof remStamp.promiseDate === 'string' ? remStamp.promiseDate.trim() : '';
-    const remAmount = remStamp ? Number(remStamp.promiseAmount) : NaN;
+    const remDate = remStamp ? validDate(remStamp.promiseDate) : '';
+    const remAmount = remStamp ? strictAmount(remStamp.promiseAmount) : null;
     const remainderWaadaLive = !!remStamp
-      && DATE_RE.test(remDate)
-      && Number.isFinite(remAmount) && remAmount > 0
+      && remDate !== ''
+      && remAmount !== null && remAmount > 0
       && !restorePromise
       && !!safeCustomer
       && safeCustomer.promiseDate === remDate
-      && Number(safeCustomer.promiseAmount) === remAmount
+      && strictAmount(safeCustomer.promiseAmount) === remAmount
       && String(safeCustomer.promiseNote ?? '') === REMAINDER_WAADA_NOTE_TEXT;
     if (remainderWaadaLive) {
       const remPrevious = remStamp.previousWaada && typeof remStamp.previousWaada === 'object'
         ? remStamp.previousWaada
         : null;
-      const remPreviousDate = remPrevious && typeof remPrevious.promiseDate === 'string'
-        ? remPrevious.promiseDate.trim()
-        : '';
-      if (remPrevious && DATE_RE.test(remPreviousDate)) {
+      const remPreviousDate = remPrevious ? validDate(remPrevious.promiseDate) : '';
+      if (remPrevious && remPreviousDate) {
         effects.push({
           kind: 'remainder-waada-revert',
           promiseDate: remDate,
@@ -536,19 +607,23 @@ const TICKET_ID_RE = /^TKT-(\d+)$/;
 function sanitizeTicketReopenView(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
-    const id = typeof entry.id === 'string' ? entry.id.trim() : '';
-    if (!TICKET_ID_RE.test(id)) continue;
-    const customerId = typeof entry.customerId === 'string' ? entry.customerId.trim() : '';
-    if (!customerId) continue;
-    out.push({
-      id,
-      chargePaid: entry.chargePaid === true,
-      chargePaymentId: entry.chargePaid === true && typeof entry.chargePaymentId === 'string'
-        ? entry.chargePaymentId.slice(0, 80)
-        : ''
-    });
+    try {
+      if (!entry || typeof entry !== 'object') continue;
+      const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+      if (!TICKET_ID_RE.test(id) || seen.has(id)) continue;
+      const customerId = typeof entry.customerId === 'string' ? entry.customerId.trim() : '';
+      if (!customerId) continue;
+      seen.add(id);
+      out.push({
+        id,
+        chargePaid: entry.chargePaid === true,
+        chargePaymentId: entry.chargePaid === true && typeof entry.chargePaymentId === 'string'
+          ? entry.chargePaymentId.trim().slice(0, 80)
+          : ''
+      });
+    } catch { /* one damaged ticket drops alone */ }
   }
   return out;
 }
@@ -560,7 +635,7 @@ function sanitizeTicketReopenView(value) {
  */
 function countReopenableTicketCharges(tickets, payment) {
   const lines = Array.isArray(payment?.ticketCharges) ? payment.ticketCharges : [];
-  const ids = new Set(lines.map((line) => String(line?.ticketId || '')).filter(Boolean));
+  const ids = new Set(lines.map((line) => cleanText(line?.ticketId)).filter(Boolean));
   if (ids.size === 0) return 0;
   const paymentId = typeof payment?.id === 'string' ? payment.id : '';
   let count = 0;
@@ -605,7 +680,7 @@ function sanitizeBoostReopenView(value) {
     out.push({
       boostId,
       chargePaid: entry?.chargePaid === true,
-      chargePaymentId: typeof entry?.chargePaymentId === 'string' ? entry.chargePaymentId.slice(0, 100) : ''
+      chargePaymentId: typeof entry?.chargePaymentId === 'string' ? entry.chargePaymentId.trim().slice(0, 100) : ''
     });
   }
   return out;
@@ -617,7 +692,7 @@ function sanitizeBoostReopenView(value) {
  */
 function countReopenableAddonCharges(customer, payment) {
   const lines = Array.isArray(payment?.addonCharges) ? payment.addonCharges : [];
-  const ids = new Set(lines.map((line) => String(line?.boostId || '')).filter(Boolean));
+  const ids = new Set(lines.map((line) => cleanText(line?.boostId)).filter(Boolean));
   if (ids.size === 0) return 0;
   const paymentId = typeof payment?.id === 'string' ? payment.id : '';
   let count = 0;
@@ -632,8 +707,6 @@ function countReopenableAddonCharges(customer, payment) {
 /** HTML for the VOID badge + reason shown on a voided payment row. */
 export function voidBadgeMarkup(payment) {
   if (!isVoidedPayment(payment)) return '';
-  const reason = typeof payment.voidReason === 'string' && payment.voidReason.trim()
-    ? payment.voidReason.trim()
-    : 'No reason recorded';
+  const reason = cleanText(payment.voidReason) || 'No reason recorded';
   return `<span class="void-badge">VOID</span><span class="payment-meta">Voided: ${escapeHtml(reason)}</span>`;
 }

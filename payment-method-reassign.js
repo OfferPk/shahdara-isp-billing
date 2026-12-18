@@ -62,6 +62,32 @@ import { PAYMENT_METHODS, correctPayment, findDuplicatePaymentReference, formatP
 import { resolveShopCollector } from './shop-settlement.js';
 import { t } from './nav-language.js';
 
+// Strict rupees: a number, or a digit string (Urdu/Arabic-Indic/fullwidth
+// digits and grouping commas read the same). Boolean/hex/exponent/array/
+// object amounts are damaged data, never money.
+function strictAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/[,\u066c]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\r\n\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function isVoidedMark(value) {
+  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+
 function escapeHtml(value) {
   if (value === null || value === undefined) return '';
   return String(value)
@@ -77,10 +103,19 @@ function escapeHtml(value) {
  * settledAmountOf (the same mirror payment-void-audit.js keeps).
  */
 export function paymentShopSettledAmount(payment) {
-  if (!payment || typeof payment !== 'object') return 0;
-  const explicit = Number(payment.shopSettledAmount);
-  if (Number.isFinite(explicit) && explicit > 0) return Math.min(explicit, Number(payment.amount) || 0);
-  if (payment.shopSettled) return Number(payment.amount) || 0;
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return 0;
+  let explicit = null; let amount = null; let settled = false;
+  try {
+    explicit = strictAmount(payment.shopSettledAmount);
+    amount = strictAmount(payment.amount);
+    settled = payment.shopSettled === true;
+  } catch { return 0; }
+  if (explicit !== null && explicit > 0) {
+    // Cap at the receipt amount only when that amount is itself readable;
+    // a damaged/zero amount must not hide cash already handed over.
+    return amount !== null && amount > 0 ? Math.min(explicit, amount) : explicit;
+  }
+  if (settled) return amount !== null && amount > 0 ? amount : 0;
   return 0;
 }
 
@@ -89,30 +124,47 @@ export function paymentShopSettledAmount(payment) {
  * @returns {null | { reason:'voided' } | { reason:'shop-settled', settledAmount:number }}
  */
 export function paymentChannelLock(payment) {
-  if (!payment || typeof payment !== 'object') return { reason: 'voided' };
-  if (payment.voided === true) return { reason: 'voided' };
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return { reason: 'voided' };
+  try {
+    if (isVoidedMark(payment.voided)) return { reason: 'voided' };
+  } catch { return { reason: 'voided' }; }
   const settledAmount = paymentShopSettledAmount(payment);
   if (settledAmount > 0) return { reason: 'shop-settled', settledAmount };
+  // The handed-over flag alone locks even when the amount is damaged.
+  try {
+    if (payment.shopSettled === true) return { reason: 'shop-settled', settledAmount: 0 };
+  } catch { /* fall through */ }
   return null;
 }
 
 /** Owner-facing lock explanation (i18n), for rows and dialogs. */
 export function channelLockText(lock) {
-  if (!lock) return '';
+  if (!lock || typeof lock !== 'object') return '';
   if (lock.reason === 'shop-settled') return t('reassign_lock_settled');
-  return t('reassign_lock_voided');
+  if (lock.reason === 'voided') return t('reassign_lock_voided');
+  return '';
 }
 
 function findPayment(state, customerId, month, paymentId) {
+  const cid = cleanText(customerId); const mon = cleanText(month); const pid = cleanText(paymentId);
+  const same = (a, b) => typeof a === 'string' && cleanText(a) === b && b !== '';
   const customer = (state && Array.isArray(state.customers) ? state.customers : [])
-    .find((c) => c && typeof c === 'object' && c.id === customerId);
+    .find((c) => c && typeof c === 'object' && same(c.id, cid));
   if (!customer) throw new Error('Customer not found.');
   const bill = (Array.isArray(customer.bills) ? customer.bills : [])
-    .find((b) => b && typeof b === 'object' && b.month === month);
+    .find((b) => b && typeof b === 'object' && same(b.month, mon));
   const payment = (Array.isArray(bill?.payments) ? bill.payments : [])
-    .find((p) => p && typeof p === 'object' && p.id === paymentId);
+    .find((p) => p && typeof p === 'object' && same(p.id, pid));
   if (!payment) throw new Error('Payment not found.');
   return { customer, bill, payment };
+}
+
+// A method typed with different case/spacing is the same channel, not a
+// new one: resolve to the canonical PAYMENT_METHODS spelling or null.
+function canonicalMethod(value) {
+  const key = cleanText(value).toLowerCase();
+  if (!key) return null;
+  return PAYMENT_METHODS.find((m) => m.toLowerCase() === key) ?? null;
 }
 
 /**
@@ -131,30 +183,32 @@ function findPayment(state, customerId, month, paymentId) {
  * @returns {object} next state
  */
 export function reassignPaymentMethod(state, customerId, month, paymentId, change = {}, referenceDate = new Date()) {
-  const { payment } = findPayment(state, customerId, month, paymentId);
+  const safeChange = change && typeof change === 'object' && !Array.isArray(change) ? change : {};
+  const { customer, bill, payment } = findPayment(state, customerId, month, paymentId);
+  // correctPayment finds by exact id, so hand it the record's own ids.
+  const exactCustomerId = customer.id; const exactMonth = bill.month; const exactPaymentId = payment.id;
   const lock = paymentChannelLock(payment);
   if (lock?.reason === 'voided') throw new Error('Cannot change the channel of a voided payment. Voided receipts are kept as history.');
   if (lock?.reason === 'shop-settled') throw new Error('This receipt was already handed over from the shop, so its channel cannot be changed. Reverse the shop handover first.');
 
-  const method = typeof change.method === 'string' ? change.method : '';
-  if (!PAYMENT_METHODS.includes(method)) throw new Error('Choose a valid payment method.');
-  if (method === payment.method) throw new Error('This payment is already recorded on that channel.');
+  const method = canonicalMethod(safeChange.method);
+  if (!method) throw new Error('Choose a valid payment method.');
+  if (method === (canonicalMethod(payment.method) ?? payment.method)) throw new Error('This payment is already recorded on that channel.');
 
   // TID: an operator-entered TID wins; otherwise the record keeps the
   // TID it already carries (digital → digital keeps its reference;
   // digital → cash keeps it as arrival history — see module header).
-  const enteredTid = typeof change.transactionId === 'string' ? change.transactionId.trim() : '';
-  const existingTid = typeof payment.transactionId === 'string' && payment.transactionId
-    ? payment.transactionId
-    : (typeof payment.reference === 'string' ? payment.reference : '');
+  const enteredTid = cleanText(safeChange.transactionId);
+  const existingTid = cleanText(payment.transactionId) || cleanText(payment.reference);
   const tid = enteredTid || existingTid;
-  const enteredOverride = typeof change.referenceOverrideReason === 'string' ? change.referenceOverrideReason.trim() : '';
-  const existingOverride = typeof payment.referenceOverrideReason === 'string' ? payment.referenceOverrideReason : '';
+  const enteredOverride = cleanText(safeChange.referenceOverrideReason);
+  const existingOverride = cleanText(payment.referenceOverrideReason);
   const overrideReason = enteredOverride || existingOverride;
 
   // paidBy: preserved, except when the payer text itself shop-resolves
   // to a channel other than the destination (it was channel data).
-  const paidByShop = resolveShopCollector('', payment.paidBy ?? '');
+  const paidByText = typeof payment.paidBy === 'string' ? payment.paidBy : '';
+  const paidByShop = resolveShopCollector('', paidByText);
   const destinationShop = resolveShopCollector(method, '');
   const clearPaidBy = paidByShop !== null && paidByShop !== destinationShop;
 
@@ -167,23 +221,23 @@ export function reassignPaymentMethod(state, customerId, month, paymentId, chang
     // correctPayment's carry-over list has no note entry, so the note is
     // passed explicitly — a channel change must never eat the note.
     ...(payment.note !== undefined ? { note: payment.note } : {}),
-    ...(clearPaidBy ? { paidBy: '' } : (payment.paidBy !== undefined ? { paidBy: payment.paidBy } : {})),
+    ...(clearPaidBy ? { paidBy: '' } : (payment.paidBy !== undefined ? { paidBy: paidByText } : {})),
     ...(tid ? { transactionId: tid } : {}),
     ...(overrideReason ? { referenceOverrideReason: overrideReason } : {})
   };
-  const next = correctPayment(state, customerId, month, paymentId, fields, referenceDate, { strictDigitalReference: true });
+  const next = correctPayment(state, exactCustomerId, exactMonth, exactPaymentId, fields, referenceDate, { strictDigitalReference: true });
 
   if (!clearPaidBy) return next;
   // Flag the audit entry correctPayment just appended, so the paidBy
   // clearing is as visible as the channel change itself.
   return {
     ...next,
-    customers: next.customers.map((c) => c.id !== customerId ? c : {
+    customers: next.customers.map((c) => c.id !== exactCustomerId ? c : {
       ...c,
-      bills: c.bills.map((b) => b.month !== month ? b : {
+      bills: c.bills.map((b) => b.month !== exactMonth ? b : {
         ...b,
         payments: b.payments.map((p) => {
-          if (p.id !== paymentId || !Array.isArray(p.methodCorrections) || p.methodCorrections.length === 0) return p;
+          if (p.id !== exactPaymentId || !Array.isArray(p.methodCorrections) || p.methodCorrections.length === 0) return p;
           const entries = [...p.methodCorrections];
           entries[entries.length - 1] = { ...entries[entries.length - 1], paidByCleared: true };
           return { ...p, methodCorrections: entries };
@@ -199,12 +253,19 @@ export function reassignPaymentMethod(state, customerId, month, paymentId, chang
  * (both surfaces already render voided payments as frozen history).
  */
 export function channelActionMarkup(payment, { customerId, month } = {}) {
-  if (!payment || payment.voided === true) return '';
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return '';
+  try {
+    if (isVoidedMark(payment.voided)) return '';
+  } catch { return ''; }
   const lock = paymentChannelLock(payment);
   if (lock) {
     return `<span class="channel-lock-note" title="${escapeHtml(channelLockText(lock))}">🔒 ${escapeHtml(t('reassign_locked_short'))}</span>`;
   }
-  return `<button class="reassign-channel" type="button" data-reassign-channel="${escapeHtml(payment.id)}" data-customer-id="${escapeHtml(customerId)}" data-month="${escapeHtml(month)}" aria-label="${escapeHtml(t('reassign_btn_aria', null, { method: payment.method }))}">${escapeHtml(t('reassign_btn'))}</button>`;
+  // A damaged id/customer/month must never render as [object Object]
+  // into a data attribute the click handler would then look up.
+  const pid = cleanText(payment.id); const cid = cleanText(customerId); const mon = cleanText(month);
+  if (!pid || !cid || !mon) return '';
+  return `<button class="reassign-channel" type="button" data-reassign-channel="${escapeHtml(pid)}" data-customer-id="${escapeHtml(cid)}" data-month="${escapeHtml(mon)}" aria-label="${escapeHtml(t('reassign_btn_aria', null, { method: cleanText(payment.method) }))}">${escapeHtml(t('reassign_btn'))}</button>`;
 }
 
 /**

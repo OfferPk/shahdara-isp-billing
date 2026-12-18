@@ -59,7 +59,15 @@ const fill = (template, params = {}) =>
   );
 
 function resolveLabels(labels) {
-  return { ...DEFAULT_LABELS, ...(labels ?? {}) };
+  const out = { ...DEFAULT_LABELS };
+  if (labels && typeof labels === 'object' && !Array.isArray(labels)) {
+    for (const key of Object.keys(DEFAULT_LABELS)) {
+      try {
+        if (typeof labels[key] === 'string' && labels[key]) out[key] = labels[key];
+      } catch { /* a damaged label keeps its default */ }
+    }
+  }
+  return out;
 }
 
 export const PAYMENT_CHANNEL_VARIANTS = Object.freeze({
@@ -67,11 +75,20 @@ export const PAYMENT_CHANNEL_VARIANTS = Object.freeze({
   URDU: 'urdu',
 });
 
-const CASH_ALIASES = new Set(['cash', 'collector', 'cash_via_collector', 'cash-via-collector', 'cashcollector']);
-const WALLET_ALIASES = new Set(['wallet', 'easypaisa', 'easypaisa_wallet', 'easypaisa-wallet', 'mobile_wallet', 'mobile-wallet']);
+const CASH_ALIASES = new Set(['cash', 'collector', 'cash via collector', 'cashcollector', 'نقد', 'کلیکٹر']);
+const WALLET_ALIASES = new Set(['wallet', 'easypaisa', 'easypaisa wallet', 'mobile wallet', 'jazzcash', 'jazz cash', 'ایزی پیسہ', 'ایزیپیسہ', 'والیٹ']);
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+// One-line fields (ids, names, notes): a newline or bidi/zero-width
+// mark in stored data is a forgery seam, never part of the value.
+function clean(value) {
+  return text(value)
+    .replace(/[\r\n\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function escapeHtml(value) {
@@ -81,22 +98,26 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = clean(value);
+  // A leading =/+/-/@ would run as a spreadsheet formula on open.
+  if (/^[=+\-@]/.test(str)) str = `'${str}`;
+  return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // Normalise one channel value: 'cash', 'wallet', or null for
 // "no recorded channel". Unknown values are never coerced into a
 // channel the customer did not pick.
 export function normalizePaymentChannel(value) {
-  const key = text(value).toLowerCase();
+  // Separators are spelling, not a different channel: cash_via_collector,
+  // Cash Via Collector and cash-via-collector are one choice.
+  const key = clean(value).toLowerCase().replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (CASH_ALIASES.has(key)) return PAYMENT_CHANNELS.CASH;
   if (WALLET_ALIASES.has(key)) return PAYMENT_CHANNELS.WALLET;
   return null;
 }
 
 export function normalizePaymentChannelVariant(value) {
-  return text(value) === PAYMENT_CHANNEL_VARIANTS.URDU
+  return clean(value).toLowerCase() === PAYMENT_CHANNEL_VARIANTS.URDU
     ? PAYMENT_CHANNEL_VARIANTS.URDU
     : PAYMENT_CHANNEL_VARIANTS.ROMAN;
 }
@@ -107,16 +128,20 @@ export function normalizePaymentChannelVariant(value) {
 // as a guessed one.
 export function normalizePaymentChannelRecord(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const customerId = text(raw.customerId ?? raw.id);
-  if (!customerId) return null;
-  const channel = normalizePaymentChannel(raw.channel);
-  if (!channel) return null;
-  return {
-    customerId,
-    customerName: text(raw.customerName ?? raw.name),
-    channel,
-    note: text(raw.note),
-  };
+  try {
+    const customerId = clean(raw.customerId ?? raw.id);
+    if (!customerId) return null;
+    const channel = normalizePaymentChannel(raw.channel);
+    if (!channel) return null;
+    return {
+      customerId,
+      customerName: clean(raw.customerName ?? raw.name),
+      channel,
+      note: clean(raw.note),
+    };
+  } catch {
+    return null; // one damaged row drops alone, never the list
+  }
 }
 
 export function normalizePaymentChannelRecords(list) {
@@ -129,23 +154,20 @@ export function normalizePaymentChannelRecords(list) {
 }
 
 export function findPaymentChannel(list, customerId) {
-  const id = text(customerId);
-  if (!id || !Array.isArray(list)) return null;
-  for (const raw of list) {
-    const record = normalizePaymentChannelRecord(raw);
-    if (record && record.customerId === id) return record.channel;
-  }
-  return null;
+  return findPaymentChannelRecord(list, customerId)?.channel ?? null;
 }
 
 export function findPaymentChannelRecord(list, customerId) {
-  const id = text(customerId);
+  const id = clean(customerId);
   if (!id || !Array.isArray(list)) return null;
+  // Last record wins — the same rule normalizePaymentChannelRecords and
+  // upsert apply, so a lookup can never disagree with the summary.
+  let found = null;
   for (const raw of list) {
     const record = normalizePaymentChannelRecord(raw);
-    if (record && record.customerId === id) return record;
+    if (record && record.customerId === id) found = record;
   }
-  return null;
+  return found;
 }
 
 // Insert or replace one customer's channel. Returns a NEW array;
@@ -161,7 +183,7 @@ export function upsertPaymentChannel(list, raw) {
 }
 
 export function removePaymentChannel(list, customerId) {
-  const id = text(customerId);
+  const id = clean(customerId);
   return normalizePaymentChannelRecords(list).filter((r) => r.customerId !== id);
 }
 
@@ -198,6 +220,8 @@ export function withPaymentInstructions(draftText, channel, variant = PAYMENT_CH
   const base = text(draftText);
   const line = paymentChannelInstructions(channel, variant).text;
   if (!base) return line;
+  // Re-tailoring a draft must not stack the same instruction twice.
+  if (base === line || base.endsWith(`\n${line}`)) return base;
   return `${base}\n${line}`;
 }
 
@@ -209,8 +233,12 @@ export function withPaymentInstructions(draftText, channel, variant = PAYMENT_CH
 // tells the customer nothing about how to pay.
 export function tailorDraftWithPaymentChannel(draft, list, customerId) {
   const channel = findPaymentChannel(list, customerId);
-  const variant = normalizePaymentChannelVariant(draft?.variant);
-  const base = text(draft?.text);
+  let variant = PAYMENT_CHANNEL_VARIANTS.ROMAN;
+  let base = '';
+  try {
+    variant = normalizePaymentChannelVariant(draft?.variant);
+    base = text(draft?.text);
+  } catch { /* a damaged draft still gets its instruction line */ }
   return {
     ...(draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : {}),
     variant,
@@ -232,9 +260,12 @@ export function paymentChannelSummaryText(list, labels) {
 
 export function paymentChannelHtml(record, labels) {
   const L = resolveLabels(labels);
-  if (!record) return `<p class="empty-state">${escapeHtml(L.noChannelCustomer)}</p>`;
-  const label = record.channel === PAYMENT_CHANNELS.CASH ? L.cash : L.wallet;
-  return `<p>${escapeHtml(L.preferredLabel)}<strong>${escapeHtml(label)}</strong>${record.note ? ` — ${escapeHtml(record.note)}` : ''}</p>`;
+  // A damaged/unknown channel is "no channel recorded", never silently
+  // rendered as wallet (the old else-branch mislabel).
+  const normalized = normalizePaymentChannelRecord(record);
+  if (!normalized) return `<p class="empty-state">${escapeHtml(L.noChannelCustomer)}</p>`;
+  const label = normalized.channel === PAYMENT_CHANNELS.CASH ? L.cash : L.wallet;
+  return `<p>${escapeHtml(L.preferredLabel)}<strong>${escapeHtml(label)}</strong>${normalized.note ? ` — ${escapeHtml(normalized.note)}` : ''}</p>`;
 }
 
 export function paymentChannelCsv(list) {

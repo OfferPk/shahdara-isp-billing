@@ -41,14 +41,29 @@ test('compact: total and blocked share one summary row', () => {
   assert.match(block, /\.td-balance-strip \{[^}]*flex-direction: column;/);
 });
 
-test('compact: filters are a true 2x2 grid at the 16px input floor', () => {
+test('compact: filter labels get full rows at the 16px input floor', () => {
   const block = compactBlock();
-  assert.match(block, /\.defaulter-select-box:first-child \{\s*grid-column: auto;/);
+  // Area keeps its base full-width span (no mobile auto override) and
+  // risk takes a full row; dense flow pulls waada beside limit, so no
+  // default or selected area/risk label truncates at 360px.
+  assert.ok(!/\.defaulter-select-box:first-child \{\s*grid-column: auto;/.test(block),
+    'mobile area-span override gone');
+  assert.match(block, /\.defaulter-filter-grid \{\s*grid-auto-flow: dense;/);
+  assert.match(block, /\.defaulter-select-box:nth-child\(3\) \{\s*grid-column: 1 \/ -1;/);
   for (const sel of ['defaulter-search-input', 'defaulter-area-select',
     'defaulter-limit-select', 'defaulter-risk-select', 'defaulter-waada-select']) {
     assert.ok(block.includes(`.${sel}`), `${sel} in compact input rule`);
   }
-  assert.match(block, /min-height: var\(--btn-min-h\);[^}]*font-size: var\(--text-md\);/);
+  assert.match(block, /min-height: var\(--btn-min-h\);/);
+  // The 16px floor lives on the base rule now, so tablet widths are
+  // covered too and the mobile override carries layout only.
+  assert.match(css, /\.defaulter-waada-select \{[^}]*font-size: var\(--text-md\);/);
+  assert.ok(!/\.defaulter-waada-select \{[^}]*font-size: 0\.85rem;/.test(css),
+    'no 13.6px residue on defaulter inputs');
+});
+
+test('compact: long shield and vacation badges wrap inside the card', () => {
+  assert.match(css, /\.defaulter-card-badges \.wada-badge \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;[^}]*max-width: 100%;/);
 });
 
 test('compact: manual-add bar and cards tighten, tokens only', () => {

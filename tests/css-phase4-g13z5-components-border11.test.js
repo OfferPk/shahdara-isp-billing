@@ -26,7 +26,7 @@ test('G13z5-1: census — literal 36 to 12, token sites 216 to 240', () => {
   // G13z9 rode the final 12 literal sites onto the token,
   // closing the lane: 0 literal / 252 token sites.
   assert.equal(lit('1px'), 0);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 258) // +2 bug-log badge borders (2026-12-18); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 adds two (2026-12-18). + item29 overheads input border (2026-12-18).
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 259) // +1 upstream delete border (2026-12-18) // +2 bug-log badge borders (2026-12-18); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 adds two (2026-12-18). + item29 overheads input border (2026-12-18).
   assert.equal(lit('3px'), 0);
   assert.equal((css.match(/var\(--border-width-3\)/g) || []).length, 11); // G14c4 re-pin: ten focus outlines rode it too
 });

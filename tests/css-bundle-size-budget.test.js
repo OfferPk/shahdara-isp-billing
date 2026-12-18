@@ -73,6 +73,10 @@
 // cap 1421000 -> 1422000 (headroom was 412).
 // Dues compact synced main e40ee76c: merged 1,421,285,
 // cap 1422000 unmoved.
+// Dues filter rows: measured 1,424,146 on main 78e5536b
+// (main alone 1,424,004, already over the 1424000 cap after
+// parallel merges; ride +142), cap 1424000 -> 1425000,
+// headroom 854. Gzip 239,453 under 240000 unmoved.
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // measured note, and say why in the PR body.
 import test from 'node:test';

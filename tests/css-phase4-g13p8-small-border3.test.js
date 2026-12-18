@@ -21,9 +21,9 @@ const widths = (css) => [...css.matchAll(
   /border(?:-(?:top|right|bottom|left|inline-start|inline-end))?\s*:\s*([0-9.]+px|var\(--border-width[^)]*\))/g)]
   .map((m) => m[1]);
 
-test('G13p8-1: profile-ui census — 12 token, no literal 1px', () => {
+test('G13p8-1: profile-ui census — 14 token, no literal 1px', () => {
   const w = widths(profile);
-  assert.equal(w.filter((v) => v === 'var(--border-width)').length, 12);
+  assert.equal(w.filter((v) => v === 'var(--border-width)').length, 14); // installation slotc category contrast pair
   assert.equal(w.filter((v) => v === '1px').length, 0);
 });
 

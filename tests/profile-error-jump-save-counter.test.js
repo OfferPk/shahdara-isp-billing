@@ -106,11 +106,11 @@ test('error boxes are fully red, not pale warnings', () => {
   // at its single legacy hex, and --color-danger-strong stays fully red
   // in both light and dark themes.
   assert.match(banner[1], /background: var\(--color-danger-strong\)/);
-  assert.match(banner[1], /color: white/);
+  assert.match(banner[1], /color: var\(--white\)/); // slotc tokenised
   const warn = css.match(/\.contrib-warn\.contrib-warn-error \{([^}]*)\}/);
   assert.ok(warn, 'contrib-warn-error rule must exist');
   assert.match(warn[1], /background: var\(--color-danger-strong\)/);
-  assert.match(warn[1], /color: white/);
+  assert.match(warn[1], /color: var\(--white\)/); // slotc tokenised
 });
 
 test('sticky bar sits above the bottom nav and never hides behind [hidden]', () => {

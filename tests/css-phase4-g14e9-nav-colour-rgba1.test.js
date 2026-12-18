@@ -22,9 +22,9 @@ const count = (re) => (css.match(re) || []).length;
 
 test('G14e9-1: rgba census falls by the 24 ridden sites', () => {
   assert.equal(count(/\brgba\(/g), 0); // G14f3 re-pin: final coloured ride exact hues, lane closed // G14f1 re-pin: next 24 coloured ride exact hues
-  assert.equal(count(/color-mix\(/g), 174); // G14f3 re-pin // G14f1 re-pin
+  assert.equal(count(/color-mix\(/g), 145); // G14f3 re-pin // G14f1 re-pin
   assert.equal(count(
-    /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 92);
+    /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 65);
 });
 
 test('G14e9-2: ridden hues ride their stable tokens exact', () => {
@@ -56,7 +56,7 @@ test('G14e9-4: remaining rgba are the unnamed/flipping tail', () => {
 test('G14e9-5: fences hold — no hex, flagged eleven, CRLF preserved', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
-  assert.equal(count(/var\(--/g), 3262) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 3291) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

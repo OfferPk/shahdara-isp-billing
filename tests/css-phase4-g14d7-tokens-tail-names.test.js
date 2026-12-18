@@ -67,7 +67,7 @@ test('G14d7-4: naming only — no sheet rides the new names yet', () => {
   // the five literal sites; other sheets still do not.
   const comp = strip(read('components.css'));
   assert.equal((comp.match(/var\(--z-1055\)/g) || []).length, 1);
-  assert.equal((comp.match(/var\(--font-mono\)/g) || []).length, 3);
+  assert.equal((comp.match(/var\(--font-mono\)/g) || []).length, 4); // Slot5 re-pin item30 placeholder strip mono (2026-12-18).
   assert.equal(
     (comp.match(/var\(--qc-amber-shadow-2-8\)/g) || []).length, 1);
   for (const f of ['dashboard.css',

@@ -38,7 +38,7 @@ test('G14d9-1: field-mode stacking step rides --z-1055', () => {
 });
 
 test('G14d9-2: three mono stacks ride --font-mono', () => {
-  assert.equal(count(/font-family\s*:\s*var\(--font-mono\);/g), 3);
+  assert.equal(count(/font-family\s*:\s*var\(--font-mono\);/g), 4); // Slot5 re-pin item30 placeholder strip mono (2026-12-18).
   assert.equal(count(/ui-monospace/g), 0);
   for (const sel of ['.field-mode-id-chip {',
                      '.mikrotik-script-box {',
@@ -74,7 +74,7 @@ test('G14d9-4: no literal tail remains in the sheet', () => {
   assert.equal(count(/z-index\s*:\s*\d+;/g), 0);
   // Every font-family read is a token stack or inherit:
   // sans 7 + mono 3 + urdu 1 + inherit 3 = 14 total.
-  assert.equal(count(/font-family\s*:/g), 15); // Slot5 re-pin: sans 7 + mono 3 + urdu 1 + inherit 4.
+  assert.equal(count(/font-family\s*:/g), 16); // Slot5 re-pin item30: sans 7 + mono 4 + urdu 1 + inherit 4.
   assert.equal(count(/hsla?\(/g), 0);
   // The two G14d4 color-mix rides stay as they were.
   assert.equal(count(/color-mix\(/g), 3);

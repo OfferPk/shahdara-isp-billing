@@ -36,16 +36,16 @@ test('G14i6: control sizes ride their control token', () => {
   assert.equal(count(/(?<![\w-])(width|height|min-width|min-height): (34|36|38|40)px/g), 0);
   // Cross-meaning fences: padding and shadow blur stay literal.
   assert.equal(count(/padding-left: 38px;/g), 1);
-  assert.equal(count(/box-shadow: 0 20px 40px/g), 2);
+  assert.equal(count(/box-shadow: var\(--nav-shadow-20-40-black15\)/g), 2); // G14i7 shadow ride
 });
 
 test('G14i6: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 146);
+  assert.equal(px.length, 117);
   assert.equal(px.filter(([p]) => p === 'min-height').length, 0);
-  assert.equal(count(/var\(--/g), 3262);
+  assert.equal(count(/var\(--/g), 3291);
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/\brgba\(/g), 0);

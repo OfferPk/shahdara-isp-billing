@@ -34,7 +34,11 @@ const G22G6 = {
 
 const G22G6_ARIA = {
   'Risk Level': 'خطرے کی سطح',
-  'Waada promise tier': 'وعدہ درجہ',
+  // 'Waada promise tier' graduated 2026-12-18 (Dues waada filter
+  // batch): the select aria-label is now keyed
+  // (data-i18n-aria-label="due_waada_filter_aria", full meaning both
+  // languages), so it leaves the unkeyed census check below. The
+  // ARIA_LABEL_TEXT_UR entry stays (map count pin unmoved).
   'Bakaya type': 'بقایا قسم',
   'Top defaulters debt concentration visualizer': 'بڑے نادہندگان قرض ارتکاز نقشہ',
   'Generated MikroTik RouterOS script': 'تیار کردہ MikroTik RouterOS اسکرپٹ',
@@ -69,6 +73,14 @@ test('G22g6: every migrated aria-label occurs unkeyed in index.html and maps to 
     assert.ok(tags.every(tag => !tag.includes('data-i18n-aria-label')),
       `aria-label ${JSON.stringify(en)} is not already keyed`);
   }
+});
+
+test('G22g6: waada aria graduated to a keyed full-meaning label', () => {
+  const html = read('index.html');
+  assert.ok(html.includes('data-i18n-aria-label="due_waada_filter_aria"'),
+    'waada select aria rides the due_waada_filter_aria key');
+  assert.equal(ARIA_LABEL_TEXT_UR['Waada promise tier'], 'وعدہ درجہ',
+    'census map entry retained, count pin unmoved');
 });
 
 test('G22g6: maps grew by exactly the migrated groups, parity unmoved', () => {

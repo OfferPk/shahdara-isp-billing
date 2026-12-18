@@ -9,14 +9,30 @@ const SERVICE_STATUS_LABELS = Object.freeze({
   'not-set': 'prof_service_not_chosen'
 });
 
+// Only a real archived flag archives: boolean true, or the stored
+// string 'true'. A truthy string like 'false' (or a stray object)
+// must never read as archived.
+function isArchivedFlag(value) {
+  return value === true
+    || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+
 export function profileArchiveLabel(isArchived, archivedSinceLabel = '') {
-  if (!isArchived) return t('prof_archive_active');
-  return archivedSinceLabel ? t('prof_archive_since', null, { date: archivedSinceLabel }) : t('prof_archive_archived');
+  if (!isArchivedFlag(isArchived)) return t('prof_archive_active');
+  // A whitespace-only or non-string since-label is no label at all:
+  // never print "Archived since    " or "[object Object]".
+  const since = typeof archivedSinceLabel === 'string' ? archivedSinceLabel.trim() : '';
+  return since ? t('prof_archive_since', null, { date: since }) : t('prof_archive_archived');
 }
 
 export function manualServiceStatusBareLabel(serviceStatus) {
-  const key = Object.hasOwn(SERVICE_STATUS_LABELS, serviceStatus)
-    ? SERVICE_STATUS_LABELS[serviceStatus]
+  // Stored variants (' Active ', 'OFFLINE', 'not_set') name the same
+  // status; canonicalise before lookup so they do not read Not set.
+  const canonical = typeof serviceStatus === 'string'
+    ? serviceStatus.trim().toLowerCase().replace(/[\s_]+/g, '-')
+    : '';
+  const key = Object.hasOwn(SERVICE_STATUS_LABELS, canonical)
+    ? SERVICE_STATUS_LABELS[canonical]
     : 'prof_not_set';
   return t(key);
 }

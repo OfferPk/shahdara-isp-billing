@@ -56,12 +56,47 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
  *  string, a boolean, null, undefined and anything non-numeric are all
  *  "not recorded", because Number('') is 0 and Number(true) is 1 and
  *  both would invent a figure out of nothing. */
+// Urdu, Arabic-Indic and fullwidth digits fold to ASCII so a figure
+// typed on an Urdu keyboard reads the same amount.
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
 function moneyFigureOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'boolean') return null;
-  const number = Number(value);
-  if (!Number.isFinite(number)) return null;
+  let number;
+  if (typeof value === 'number') {
+    number = value;
+  } else if (typeof value === 'string') {
+    // A plain decimal only, after folding Urdu digits and grouping
+    // commas. Whitespace is missing (Number(' ') is 0 — an invented
+    // free package), and '0x10' / '1e3' / sub-cent '10.005' were
+    // never entered as amounts.
+    const folded = foldDigits(value.trim()).replace(/[,\u066C]/g, '').replace(/\u066B/g, '.');
+    if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+    number = Number(folded);
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(number) || number < 0) return null;
+  if (Math.abs(number * 100 - Math.round(number * 100)) > 1e-6) return null;
   return number;
+}
+
+// The customer with both gross inputs replaced by their parsed
+// figures, so the shared cents formula and the sales-tax helper
+// read '۳٬۰۰۰' / '3,000' as the amount that was entered instead of
+// NaN. The caller's record is never mutated.
+function withParsedGrossInputs(customer) {
+  return {
+    ...customer,
+    monthlySellingAmount: moneyFigureOrNull(customer?.monthlySellingAmount),
+    monthlyPurchaseCost: moneyFigureOrNull(customer?.monthlyPurchaseCost),
+  };
 }
 
 /** Which gross-profit inputs are missing, as stable identifiers the
@@ -79,7 +114,7 @@ function grossMissingIdentifiers(customer) {
  *  cents formula the view used before); this only guards its inputs. */
 export function profileGrossProfit(customer = {}) {
   if (grossMissingIdentifiers(customer).length > 0) return null;
-  return customerPackageProfit(customer);
+  return customerPackageProfit(withParsedGrossInputs(customer));
 }
 
 /**
@@ -95,24 +130,36 @@ export function profileGrossProfit(customer = {}) {
  */
 export function profileMonthlyProfit(customer = {}, state = {}, month) {
   const grossMissing = grossMissingIdentifiers(customer);
-  const gross = grossMissing.length > 0 ? null : customerPackageProfit(customer);
-  const taxCents = customerSalesTaxCents(customer);
+  const parsed = withParsedGrossInputs(customer);
+  const gross = grossMissing.length > 0 ? null : customerPackageProfit(parsed);
+  const taxCents = customerSalesTaxCents(parsed);
   const tax = taxCents === null ? null : taxCents / 100;
-  const validMonth = typeof month === 'string' && VALID_MONTH_RE.test(month) ? month : null;
+  // The month folds Urdu digits and trims like every other figure,
+  // and year 0000 is not a month.
+  const foldedMonth = typeof month === 'string' ? foldDigits(month.trim()) : '';
+  const validMonth = VALID_MONTH_RE.test(foldedMonth) && !foldedMonth.startsWith('0000-')
+    ? foldedMonth : null;
   const bill = validMonth
-    ? (Array.isArray(customer?.bills) ? customer.bills.find((entry) => entry?.month === validMonth) : undefined) ?? null
+    ? (Array.isArray(customer?.bills)
+      ? customer.bills.find((entry) => typeof entry?.month === 'string'
+        && foldDigits(entry.month.trim()) === validMonth)
+      : undefined) ?? null
     : null;
   const hasBill = bill !== null;
-  const concessionAmount = hasBill ? Number(bill.concessionAmount) : NaN;
-  const concession = hasBill ? (Number.isFinite(concessionAmount) ? concessionAmount : 0) : null;
+  // A concession is a plain figure or zero: true is not PKR 1, a
+  // negative is not a concession, '۵۰۰' is PKR 500.
+  const concession = hasBill ? (moneyFigureOrNull(bill.concessionAmount) ?? 0) : null;
   let discounts = null;
   if (hasBill) {
     const summary = calculatePaymentAllocations(state)?.forMonth(customer?.id, validMonth);
-    discounts = summary ? summary.discountAppliedCents / 100 : null;
+    const cents = summary?.discountAppliedCents;
+    discounts = typeof cents === 'number' && Number.isFinite(cents) && cents >= 0
+      ? Math.round(cents) / 100 : null;
   }
   const missing = [...grossMissing];
   if (!hasBill) missing.push('bill');
-  const net = gross !== null && hasBill && discounts !== null ? gross - concession - discounts : null;
+  const net = gross !== null && hasBill && discounts !== null
+    ? Math.round((gross - concession - discounts) * 100) / 100 : null;
   return { gross, tax, concession, discounts, net, missing, hasBill, month: validMonth };
 }
 
@@ -144,7 +191,9 @@ export function profileInvestmentBreakdown(customer = {}) {
   if (fiber === null) missing.push('fiber');
   const other = cost.otherInstallCost;
   if (other === null) missing.push('otherInstallCost');
-  const total = cost.hasAnyCost ? cost.totalCost : null;
+  // Zero meters with nothing else recorded is a known PKR 0
+  // investment, not an unrecorded one.
+  const total = cost.hasAnyCost ? cost.totalCost : (fiber === 0 ? 0 : null);
   return {
     router,
     mediaConverter,
@@ -165,15 +214,24 @@ export function profileInvestmentBreakdown(customer = {}) {
  * before the connection day-of-month, clamped at zero. Null when
  * either date is missing or malformed.
  */
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 export function fullMonthsSinceConnection(connectionDate, today) {
   const parse = (value) => {
     if (typeof value !== 'string') return null;
-    const match = DATE_RE.exec(value);
+    // Urdu digits fold, a datetime contributes its date part, and
+    // the day must exist in its month: 2026-02-30 and year 0000
+    // are not connection dates.
+    const folded = foldDigits(value.trim());
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(folded);
     if (!match) return null;
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
-    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const maxDay = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1];
+    if (day > maxDay) return null;
     return { year, month, day };
   };
   const from = parse(connectionDate);
@@ -205,13 +263,15 @@ export function fullMonthsSinceConnection(connectionDate, today) {
 export function profileInvestmentRecovery(customer = {}, options = {}) {
   const breakdown = profileInvestmentBreakdown(customer);
   const grossMissing = grossMissingIdentifiers(customer);
-  const gross = grossMissing.length > 0 ? null : customerPackageProfit(customer);
+  const gross = grossMissing.length > 0 ? null : customerPackageProfit(withParsedGrossInputs(customer));
   const investment = breakdown.total;
-  const hasConnectionDate = typeof customer?.connectionDate === 'string' && customer.connectionDate !== '';
-  const fullMonths = hasConnectionDate
-    ? fullMonthsSinceConnection(customer.connectionDate, options?.today)
-    : null;
-  const cumulativeGross = fullMonths === null || gross === null ? null : fullMonths * gross;
+  // A whitespace or impossible connection date is a missing date:
+  // the flag says the Recovered check could not run, so it keys to
+  // whether a usable month count exists at all.
+  const fullMonths = fullMonthsSinceConnection(customer?.connectionDate, options?.today);
+  const hasConnectionDate = fullMonths !== null;
+  const cumulativeGross = fullMonths === null || gross === null
+    ? null : Math.round(fullMonths * gross * 100) / 100;
   if (investment === null) {
     return { kind: 'no-investment', months: null, investment: null, gross, cumulativeGross, connectionDateMissing: !hasConnectionDate, missing: grossMissing };
   }

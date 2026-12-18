@@ -86,7 +86,7 @@ test('G28b: dashboard badges take ds-status variant colours', () => {
   for (const [sel, bg, fg] of pairs) {
     const body = bySel.get(sel);
     assert.ok(body, `${sel} rule exists`);
-    assert.match(body, new RegExp(`background:\\s*var\\(${bg}\\)`), `${sel} bg`);
+    assert.match(body, new RegExp(`background:\\s*(?:color-mix\\(in srgb, )?var\\(${bg}\\)`), `${sel} bg`); // slot4 badge pairs: status-active bg rides the 60% mix
     assert.match(body, new RegExp(`color:\\s*var\\(${fg}\\)`), `${sel} color`);
   }
 });

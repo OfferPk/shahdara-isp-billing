@@ -186,9 +186,13 @@
 
 /* G22m status tail 2: dashboard badges take the ds-status variant
    colours (tokens carry dark values, legacy dark twins deleted);
-   geometry untouched. */
+   geometry untouched. Slot4 badge-pair tail: the success/info
+   pairs read 4.47/4.24:1 in light (dark passed 8.11/9.61, which
+   is why the dark audits left them), so those two backgrounds
+   ride a 60% mix toward the flipping surface — 4.68/4.58 light,
+   8.84/10.68 dark. Warning/danger pairs already passed. */
 .badge-exceeded {
-  background: var(--ds-success-bg);
+  background: color-mix(in srgb, var(--ds-success-bg) 60%, var(--surface));
   color: var(--ds-success);
   border: var(--border-width) solid var(--ds-success-border);
 }
@@ -894,7 +898,7 @@
 }
 
 .status-pill.status-active {
-  background: var(--ds-success-bg);
+  background: color-mix(in srgb, var(--ds-success-bg) 60%, var(--surface));
   color: var(--ds-success);
 }
 
@@ -1874,7 +1878,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .badge-expansion {
-  background: var(--ds-success-bg);
+  background: color-mix(in srgb, var(--ds-success-bg) 60%, var(--surface));
   color: var(--ds-success);
   border-color: var(--ds-success-border);
 }
@@ -1886,7 +1890,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .badge-stable {
-  background: var(--color-info-bg);
+  background: color-mix(in srgb, var(--color-info-bg) 60%, var(--surface));
   color: var(--color-info-strong);
   border-color: var(--line);
 }
@@ -2028,12 +2032,12 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .acquisition-roi-pill--rapid {
-  background: var(--ds-success-bg);
+  background: color-mix(in srgb, var(--ds-success-bg) 60%, var(--surface));
   color: var(--ds-success);
 }
 
 .acquisition-roi-pill--standard {
-  background: var(--color-info-bg);
+  background: color-mix(in srgb, var(--color-info-bg) 60%, var(--surface));
   color: var(--color-info-strong);
 }
 
@@ -2122,12 +2126,12 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .badge-good {
-  background: var(--ds-success-bg);
+  background: color-mix(in srgb, var(--ds-success-bg) 60%, var(--surface));
   color: var(--ds-success);
 }
 
 .badge-normal {
-  background: var(--color-info-bg);
+  background: color-mix(in srgb, var(--color-info-bg) 60%, var(--surface));
   color: var(--color-info-strong);
 }
 

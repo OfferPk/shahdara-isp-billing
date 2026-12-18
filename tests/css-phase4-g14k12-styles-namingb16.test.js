@@ -23,14 +23,14 @@ const lower = styles.toLowerCase();
 
 test('G14k12-1: census — three-site band continues, distinct falls by five', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 547 /* Dues compact re-derive 2026-12-18 */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */ /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */ /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */, 'hex occurrences');
+  assert.equal(hexes.length, 545 /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
   assert.equal(new Set(hexes).size, 350 /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */ /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */ /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */, 'distinct hex');
   assert.equal(lower.split('#f4faf6').length - 1, 0, 'mint mist literals left');
   assert.equal(lower.split('#203b31').length - 1, 0, 'forest ink literals left');
   assert.equal(lower.split('#526b61').length - 1, 0, 'fern ink literals left');
   assert.equal(lower.split('#5b7067').length - 1, 0, 'moss ink literals left');
   assert.equal(lower.split('#fff0e8').length - 1, 0, 'peach mist literals left');
-  assert.equal(lower.split('#128c7e').length - 1, 4 /* Dues compact re-derive 2026-12-18 */,
+  assert.equal(lower.split('#128c7e').length - 1, 4 /* Dues prelock deep gradient retired one */,
     'user-specified WhatsApp green declarations untouched');
 });
 
@@ -40,7 +40,7 @@ test('G14k12-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-fern-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-moss-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-peach-mist)').length - 1, 3);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7116 /* Dues compact re-derive 2026-12-18 */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */ /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */ /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7121 /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

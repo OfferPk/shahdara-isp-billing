@@ -109,7 +109,10 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
     updateHint();
   });
   form.addEventListener('reset', () => win.setTimeout(() => { setToday(); updateHint(); }, 0));
-  doc.getElementById('addCustomerButton')?.addEventListener('click', () => win.setTimeout(() => { setToday(); updateHint(); }, 0));
+  // Every entry path (home tile, list "+", speed-dial) goes through the
+  // shared opener, which announces itself; refresh date/hint then, so a
+  // restored draft also shows the right plan hint.
+  doc.addEventListener('add-customer:opened', () => win.setTimeout(() => { setToday(); updateHint(); }, 0));
   updateHint();
 
   // Apply the plan once the app has saved the customer (submit or "continue anyway").
@@ -150,6 +153,8 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
       event.preventDefault();
       event.stopImmediatePropagation();
       if (errorBox) { errorBox.textContent = err.message; errorBox.hidden = false; }
+      feeInput.setAttribute('aria-invalid', 'true');
+      feeInput.setAttribute('aria-describedby', 'addCustomerError');
       feeInput.focus();
     }
   }, true);

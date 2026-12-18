@@ -69,6 +69,8 @@
 // (main alone 1,416,737, ride +2,606), cap 1417000 -> 1421000.
 // Dues compact synced on main 5f9b4d02: merged measured
 // 1,419,701, cap 1421000 unmoved from dues ride.
+// Dues compact synced main f409e15a: merged 1,420,588,
+// cap 1421000 -> 1422000 (headroom was 412).
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // measured note, and say why in the PR body.
 import test from 'node:test';

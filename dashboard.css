@@ -7427,4 +7427,22 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .recent-payment-pill.is-active:focus-visible {
   box-shadow: inset 0 0 0 var(--border-width-3) var(--surface);
 }
+/* Slot4 tap-width tail: the global target floor in styles.css
+   is height-only (button min-height 44px, flagged), so a
+   short-label segmented button can still be a narrow tap
+   target. Measured in Chrome at 360px, both themes (geometry
+   is theme-invariant): the trend range buttons render
+   35x44 (3M, 6M), 40x44 (12M) and 41x44 (30D), and a
+   standalone heatmap filter 43x44 — every other dashboard
+   button in the census already clears 44px wide, and the
+   two deliberate exceptions stay untouched (the unified
+   34px modal close, a recorded user decision, and the
+   compact 28px recent-payment actions summary). The two
+   segmented families now carry the same 44px token as a
+   width floor; longer labels already exceed it, so only
+   the short labels grow, by 3-9px each. */
+.chart-range-btn,
+.heatmap-filter-btn {
+  min-width: var(--btn-min-h);
+}
 }

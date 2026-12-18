@@ -165,11 +165,11 @@ test('Plan 594: uptime section renders an h4 and no h3 anywhere in its heading',
   const lineNo = indexLines.findIndex((l) => l.includes('id="uptimeHeading"')) + 1;
   // Performance & Collection Analytics — the Analytics section gains a
   // tabs bar + 2 HTML summary rows above this section, so the pinned
-  // lines move +14 (7072→7086, 7071→7085, 7076→7090); the lines
+  // lines move +14 (7072→7121 /* Dues compact synced: QC 7086 +35 */, 7071→7085, 7076→7090); the lines
   // themselves are unchanged.
   // Business counter — the Hisaab section gains a counter line + two
   // averages lines above this section, so the pinned lines move +3
-  // (7086→7089, 7085→7088, 7090→7093); the lines themselves are unchanged.
+  // (7121 /* Dues compact synced: QC 7086 +35 */→7089, 7085→7088, 7090→7093); the lines themselves are unchanged.
   // Telemetry Lab — the 46 telecom articles leave the Home charts grid
   // above this section, so the pinned lines move -459 (7089→6630,
   // 7088→6629, 7093→6634); the lines themselves are unchanged.

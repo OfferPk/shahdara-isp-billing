@@ -15355,10 +15355,11 @@
     </form>
   </dialog>
   <dialog id="addCustomerDialog" class="modal" aria-label="Add a customer">
-    <form id="addCustomerForm" method="dialog">
+    <form id="addCustomerForm" method="dialog" novalidate>
       <div class="modal-heading"><div><p class="eyebrow">NEW CUSTOMER</p><h2>Add a customer</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button></div>
       <div id="newCustomerDraftNotice" class="draft-restore-notice" role="status" hidden><span>Unsaved customer draft restored from this device.</span><button id="discardNewCustomerDraftBtn" class="draft-discard-btn" type="button">Discard</button></div>
       <fieldset id="newCustomerFields" class="new-customer-fields">
+        <div id="addCustomerError" class="form-error" role="alert" hidden></div>
         <label class="field-label" for="newCustomerName">Customer name <span class="required-star" aria-hidden="true">*</span></label>
         <input id="newCustomerName" name="name" type="text" maxlength="100" required autocomplete="off" placeholder="Enter the real customer name">
         <label class="field-label" for="newCustomerNameUrdu">Customer name in Urdu <span class="optional-label">Optional · shown when Urdu is selected</span></label>
@@ -15367,7 +15368,7 @@
         <input id="newCustomerCnic" name="cnic" type="text" maxlength="15" inputmode="numeric" autocomplete="off" placeholder="35201-1234567-1">
         <span id="newCustomerCnicHint" class="cnic-validation-hint" aria-live="polite"></span>
         <label class="field-label" for="newCustomerPhone">Phone number <span class="optional-label">Optional</span></label>
-        <input id="newCustomerPhone" name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="Enter the saved number, including country code if recorded">
+        <input id="newCustomerPhone" name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="e.g. 0300 1234567">
         <span id="newCustomerPhoneHint" class="phone-validation-hint" aria-live="polite"></span>
         <label class="field-label" for="newCustomerAddress">Address <span class="optional-label">Optional</span></label>
         <input id="newCustomerAddress" name="address" type="text" maxlength="200" autocomplete="street-address" placeholder="Enter the recorded address">
@@ -15402,7 +15403,6 @@
         <select id="newCustomerServiceStatus" name="serviceStatus"><option value="active" selected>Active · connected</option><option value="offline">Offline</option><option value="not-set">Not set</option></select>
         <label class="field-label" for="newCustomerReferredBy">Referred by (Hamsaya Referral) <span class="optional-label">Optional · the existing customer who brought them — they earn a referral credit when this customer pays their first bill</span></label>
         <select id="newCustomerReferredBy" name="referredByCustomerId"><option value="">No referral</option></select>
-        <div id="addCustomerError" class="form-error" role="alert" hidden></div>
         <div class="modal-actions add-customer-actions"><button class="secondary-button btn-glass-secondary" type="button" data-close-dialog>Cancel</button><button id="addCustomerSubmit" class="primary-button btn-neon-glass" type="submit">Check and add customer</button></div>
       </fieldset>
       <section id="duplicateCustomerReview" class="duplicate-customer-review" role="alert" aria-labelledby="duplicateCustomerHeading" hidden>

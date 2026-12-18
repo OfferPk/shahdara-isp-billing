@@ -45,7 +45,8 @@ test('G13dm: overdue amount, dirty hint and number line wrap anywhere', () => {
   assert.ok(wraps(strip(read('screen-router.css')), '.overdue-item-sub .overdue-item-amount'));
   const ui = strip(read('ui-feedback.css'));
   assert.ok(wraps(ui, '.profile-save-hint[data-state="dirty"]'));
-  assert.ok(wraps(ui, '.cust-compact .customer-card-heading .customer-number-line'));
+  // The dead compact number-line rule (old card shape) is removed.
+  assert.ok(!ui.includes('.customer-number-line'));
   assert.ok(wraps(ui, '.tsx-icon'));
 });
 

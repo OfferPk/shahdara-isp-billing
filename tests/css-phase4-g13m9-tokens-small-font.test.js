@@ -62,8 +62,8 @@ test('G13m9-4: semantic-blocked 15px sites ride --text-px-15', () => {
   const all = SMALL.map((f) => strip(read(f))).join('\n');
   assert.equal(count(all, 'font-size: 15px;'), 0); // G13o6
   assert.equal(count(all, 'font-size: var(--text-px-15);'), 5); // G13o6
-  // ui-feedback keeps its one pre-existing card-name site.
-  assert.equal(count(all, 'font-size: var(--text-card-name)'), 1);
+  // The dead compact card-name rule is removed; no site remains.
+  assert.equal(count(all, 'font-size: var(--text-card-name)'), 0);
   assert.ok(!all.includes('font-size: var(--text-phs-value)'));
 });
 

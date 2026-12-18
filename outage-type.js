@@ -56,20 +56,32 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 export function validOutageTypeDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldDigits(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+function isGone(record) {
+  const status = cleanText(record.status).toLowerCase();
+  return record.archived === true || record.deleted === true || record.isDeleted === true
+    || cleanText(record.archivedAt) !== '' || cleanText(record.deletedAt) !== ''
+    || status === 'archived' || status === 'deleted';
 }
 
 function compareText(a, b) {
@@ -91,12 +103,14 @@ function cleanMohallas(value) {
 }
 
 function sameMohallas(a, b) {
-  return a.length === b.length && a.every((name, i) => name === b[i]);
+  const key = (rows) => rows.map((name) => name.toLowerCase()).sort();
+  const left = key(a); const right = key(b);
+  return left.length === right.length && left.every((name, i) => name === right[i]);
 }
 
 /** Normalise one entry, or null when it is half-formed. */
 export function normalizeOutageType(record) {
-  if (!record || typeof record !== 'object') return null;
+  if (!record || typeof record !== 'object' || isGone(record)) return null;
   const id = cleanText(record.id);
   const type = cleanText(record.type).toLowerCase();
   const mohallas = cleanMohallas(record.mohallas);
@@ -124,7 +138,7 @@ export function normalizeOutageTypeList(list) {
   const out = [];
   for (const record of list) {
     const item = normalizeOutageType(record);
-    if (item && !out.some((row) => row.id === item.id)) out.push(item);
+    if (item && !out.some((row) => row.id.toLowerCase() === item.id.toLowerCase())) out.push(item);
   }
   return out;
 }
@@ -132,7 +146,7 @@ export function normalizeOutageTypeList(list) {
 /** Find one entry by id, or null. */
 export function findOutageType(list, id) {
   const base = normalizeOutageTypeList(list);
-  return base.find((item) => item.id === cleanText(id)) ?? null;
+  return base.find((item) => item.id.toLowerCase() === cleanText(id).toLowerCase()) ?? null;
 }
 
 /**
@@ -144,7 +158,7 @@ export function upsertOutageType(list, record) {
   const base = normalizeOutageTypeList(list);
   const item = normalizeOutageType(record);
   if (!item) return base;
-  const at = base.findIndex((row) => row.id === item.id);
+  const at = base.findIndex((row) => row.id.toLowerCase() === item.id.toLowerCase());
   if (at === -1) return [...base, item];
   const existing = base[at];
   const same = existing.type === item.type
@@ -161,7 +175,7 @@ export function upsertOutageType(list, record) {
 export function removeOutageType(list, id) {
   const base = normalizeOutageTypeList(list);
   const key = cleanText(id);
-  return base.filter((item) => item.id !== key);
+  return base.filter((item) => item.id.toLowerCase() !== key.toLowerCase());
 }
 
 function sortNewestFirst(rows) {
@@ -190,7 +204,7 @@ export function outagesForMohalla(list, mohalla) {
  * announcement. Flagging is only a label; it changes nothing else.
  */
 export function isMissingNotice(item) {
-  if (!item || item.type !== 'planned') return false;
+  if (!item || cleanText(item.type).toLowerCase() !== 'planned') return false;
   return cleanText(item.noticeNote) === '';
 }
 
@@ -233,8 +247,9 @@ export function outageTypeHtml(list, type) {
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of entries. */

@@ -292,7 +292,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    works" row — the summary is icon-only, and the body drops down as a
    card over the search box (the filter-help tooltip pattern). */
 .customer-list-search .search-help { display: inline-flex; position: relative; overflow-wrap: anywhere; }
-.search-help > summary { display: inline-flex; align-items: center; min-height: 20px; padding: 0; cursor: pointer; list-style: none;  overflow-wrap: anywhere; }
+.search-help > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0; cursor: pointer; list-style: none;  overflow-wrap: anywhere; }
 .search-help > summary::-webkit-details-marker { display: none; }
 .search-help:not([open]) .search-help-body { display: none; }
 .search-help .search-help-body { position: absolute; top: calc(100% + var(--space-1-5)); inset-inline-start: 0; z-index: var(--z-9); width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--small-shadow-search) 8%, transparent); }
@@ -310,12 +310,14 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 @media (hover: hover) {
   .cust-compact .customer-item:hover { transform: none; }
 }
-.cust-compact .customer-select.customer-profile-card-open { padding: var(--space-2) var(--space-2-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-0-5); }
-.cust-compact .customer-card-heading { gap: var(--space-1) var(--space-2-5); flex-wrap: wrap; overflow-wrap: anywhere; }
+.cust-compact .customer-select.customer-profile-card-open { padding: var(--space-1-5) var(--space-2-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-0-5); }
+.cust-compact .customer-card-heading { gap: var(--space-1) var(--space-2-5); flex-wrap: nowrap; overflow-wrap: anywhere; }
 .cust-compact .customer-card-heading .avatar { width: 34px; height: 34px; border-radius: var(--radius-sm); }
 .cust-compact .customer-card-heading .customer-copy { flex: 1 1 calc(100% - 44px); flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-1-5); row-gap: 0; }
-/* The status pill wraps onto its own line under the name (indented to the
-   text column), so it never competes with the name for width. */
+/* The heading stays on one line in compact mode: id pill, name
+   (flex ellipsis, 95px floor in styles.css) and billing badge share
+   the row. Wrapping pushed the badge onto a second line and made
+   compact cards taller than detailed ones (audit 2026-12-18). */
 .cust-compact .customer-manual-state { margin-inline-start: 44px; }
 .cust-compact .customer-card-heading .customer-number-line { order: 2; font-size: var(--text-xs); overflow-wrap: anywhere; }
 .cust-compact .customer-card-heading .customer-name { order: 1; font-size: var(--text-card-name); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

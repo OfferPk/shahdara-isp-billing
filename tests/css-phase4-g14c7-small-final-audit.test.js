@@ -26,11 +26,11 @@ const values = (prop) => decls.filter(([p]) => p === prop).map(([, v]) => v);
 test('G14c7: fences hold — no hex, one rgba, flagged thirty-five', () => {
   assert.equal(count(css, /#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(css, /rgba?\(/g), 1);
-  assert.equal(count(css, /!important/g), 35);
+  assert.equal(count(css, /!important/g), 36); // QC contrast title flag
   // G14e8 re-pin: customer-import mono ride adds one var read.
   // G14f2 re-pin: payments-inbox mono rides add two.
   // QC dark/date-chip overrides in bulk-collect add eight var reads.
-  assert.equal(count(css, /var\(--/g), 1832);
+  assert.equal(count(css, /var\(--/g), 1841); // QC contrast finish adds nine var reads
   // The single rgba is the bulk-collect focus-ring fallback,
   // exact-value, disclosed in that sheet; no other sheet has one.
   assert.ok(perSheet['bulk-collect.css']
@@ -42,7 +42,7 @@ test('G14c7: fences hold — no hex, one rgba, flagged thirty-five', () => {
 
 test('G14c7: per-sheet important and clip census exact', () => {
   const expected = {
-    'bulk-collect.css': [4, 102], 'customer-import.css': [0, 58],
+    'bulk-collect.css': [5, 102], 'customer-import.css': [0, 58],
     'field-view.css': [0, 11], 'new-customer-tag.css': [0, 41],
     'payments-inbox.css': [1, 58], 'payments-list.css': [2, 27],
     'profile-ui.css': [0, 34], 'screen-router.css': [16, 50],
@@ -66,7 +66,7 @@ test('G14c7: scale lanes fully token-ridden', () => {
     assert.ok(vs.every((v) => v.includes('var(')), prop);
   }
   const font = values('font-size');
-  assert.equal(font.length, 212);
+  assert.equal(font.length, 213); // QC contrast title size
   assert.deepEqual(font.filter((v) => !v.includes('var(')), ['0']);
   const radius = values('border-radius');
   assert.equal(radius.length, 128);
@@ -96,14 +96,14 @@ test('G14c7: shadow and outline literals are the named exceptions', () => {
 test('G14c7: remaining px literals are layout, fully categorised', () => {
   const px = decls.filter(([, v]) => !v.includes('var(')
     && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 284); // slot6 RTL: ui-feedback toolbar 17px pair is now one padding-inline decl
+  assert.equal(px.length, 285); // customers search-help min-width // slot6 RTL: ui-feedback toolbar 17px pair is now one padding-inline decl
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
     'min-height': 84, width: 37, height: 29, padding: 16, 'padding-inline': 3, // slot6: bulk + nct search + ui-feedback toolbar padding are logical padding-inline
     'max-height': 15, 'grid-template-columns': 12,
     'contain-intrinsic-size': 11, 'outline-offset': 9,
-    'min-width': 9, 'max-width': 9, gap: 7, 'box-shadow': 6,
+    'min-width': 10, 'max-width': 9, gap: 7, 'box-shadow': 6,
     'letter-spacing': 6, flex: 5, outline: 4, margin: 3, 'margin-inline-start': 2, // slot6: cust-compact 44px indents logical
     'padding-left': 1, transform: 3, 'margin-top': 3, 'padding-inline-start': 2, // slot6 inbox dup indent logical; padding-left/right 1 each = body safe-area env pair
     'padding-bottom': 2, 'padding-top': 2, 'padding-right': 1,

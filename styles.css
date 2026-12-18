@@ -16066,9 +16066,9 @@ dialog.help-guide-modal.billing-modal {
   font-weight: 700;
 }
 
-.td-bar-amount--critical { color: var(--td-risk-critical); }
-.td-bar-amount--high { color: var(--td-risk-high); }
-.td-bar-amount--moderate { color: var(--td-risk-moderate-deep); }
+.td-bar-amount--critical { color: var(--ds-danger); }
+.td-bar-amount--high { color: var(--qc-amber-text); }
+.td-bar-amount--moderate { color: var(--ds-warning); }
 
 .td-bar-meta {
   font-size: 12px;
@@ -16140,7 +16140,7 @@ dialog.help-guide-modal.billing-modal {
   color: var(--ink);
 }
 
-.td-chart-telemetry .td-telemetry-critical { color: var(--td-risk-critical); }
+.td-chart-telemetry .td-telemetry-critical { color: var(--ds-danger); }
 
 /* Top Defaulters polish (2026-11-13): the 4 KPI cards form a compact
    2×2 grid on phones (the base auto-fit rule yields 1 column at 360px). */
@@ -16435,6 +16435,152 @@ dialog.help-guide-modal.billing-modal {
   grid-column: 1 / -1;
 }
 
+/* Due List badge tone (2026-12-18 css-bug-log): Partially Paid and
+   Blocked badges had no tone rule at all, so both rendered as plain
+   bold text among pill badges. Token tones only, both themes flip. */
+.defaulter-card-badges .partial-paid-badge {
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+  border: 1px solid var(--ds-success-border);
+}
+
+.defaulter-card-badges .due-block-badge {
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning);
+  border: 1px solid var(--ds-warning-border);
+}
+
+/* Top Defaulters compact sheet (2026-12-18, owner phone screenshot,
+   re-derived on fresh main, supersedes stale PR 2662): on a phone the
+   eyebrow + two-line title + stacked Urdu/total/blocked strips + three
+   filter rows + manual-add bar ate half the sheet, so only one
+   customer card was visible. Mobile only: the eyebrow hides, the
+   title stays on one line, total and blocked share one summary row,
+   the four selects form a true 2x2 grid (the area select no longer
+   spans both columns), inputs return to the 16px floor so iOS does
+   not zoom on tap, and the manual-add bar and cards tighten. Every
+   control, filter and per-card action is unchanged; the footer
+   Actions bar stays the collapsed list-level drawer. Tokens only. */
+#topDefaultersModal .defaulters-toolbar-container {
+  margin-top: var(--space-4);
+}
+
+#topDefaultersModal .due-manual-add,
+#topDefaultersModal .defaulter-list-scroll {
+  margin-top: var(--space-2-5);
+}
+
+@media (max-width: 640px) {
+  #topDefaultersModal .eyebrow {
+    display: none;
+  }
+
+  #topDefaultersModal .billing-modal-title-group {
+    min-width: 0;
+  }
+
+  #topDefaultersModal .billing-modal-header h2 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.25;
+  }
+
+  #topDefaultersModal .td-modal-intro {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-1) var(--space-3);
+    padding-top: var(--space-1);
+    margin-bottom: var(--space-2);
+  }
+
+  #topDefaultersModal .urdu-subtitle {
+    grid-column: 1 / -1;
+    font-size: var(--text-xs);
+    line-height: 1.7;
+  }
+
+  #topDefaultersModal .td-balance-strip {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    margin-top: 0;
+    padding-bottom: var(--space-1);
+    min-width: 0;
+  }
+
+  #topDefaultersModal .td-balance-label {
+    font-size: var(--text-xs);
+    line-height: 1.35;
+  }
+
+  #topDefaultersModal .td-balance-amount {
+    font-size: var(--text-px-15);
+    line-height: 1.3;
+  }
+
+  #topDefaultersModal .defaulters-toolbar-container {
+    margin-top: var(--space-1);
+    margin-bottom: var(--space-2);
+  }
+
+  #topDefaultersModal .due-manual-add,
+  #topDefaultersModal .defaulter-list-scroll {
+    margin-top: var(--space-2);
+  }
+
+  #topDefaultersModal .defaulter-search-box {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  #topDefaultersModal .defaulter-filter-grid .defaulter-select-box:first-child {
+    grid-column: auto;
+  }
+
+  #topDefaultersModal .defaulter-search-input,
+  #topDefaultersModal .defaulter-area-select,
+  #topDefaultersModal .defaulter-limit-select,
+  #topDefaultersModal .defaulter-risk-select,
+  #topDefaultersModal .defaulter-waada-select {
+    min-height: var(--btn-min-h);
+    padding-inline: var(--space-2);
+    font-size: var(--text-md);
+  }
+
+  #topDefaultersModal .due-manual-add > summary.secondary-button {
+    min-height: var(--btn-min-h);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  #topDefaultersModal .defaulter-card-list {
+    gap: var(--space-2);
+  }
+
+  #topDefaultersModal .defaulter-card {
+    padding: var(--space-2) var(--space-2-5);
+    gap: var(--space-1-5);
+  }
+
+  #topDefaultersModal .defaulter-card-top {
+    gap: var(--space-2);
+  }
+
+  #topDefaultersModal .defaulter-card-actions,
+  #topDefaultersModal .defaulter-card-actions-pair,
+  #topDefaultersModal .defaulter-card-actions-secondary {
+    gap: var(--space-1-5);
+  }
+
+  #topDefaultersModal .defaulters-actions-summary {
+    justify-content: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 700;
+  }
+}
+
 /* Top Defaulters polish (2026-11-13): the Lock Due count must stay on
    the same line as the label ("Lock Due (15th+) • 0" wrapped mid-label
    in the 1fr Follow-up column). */
@@ -16494,7 +16640,7 @@ dialog.help-guide-modal.billing-modal {
   grid-column: 1 / -1;
   width: 100%;
   min-height: 44px;
-  background: linear-gradient(90deg, var(--small-whatsapp-bright), #128c7e);
+  background: linear-gradient(90deg, var(--color-whatsapp), var(--roster-kist-active));
   color: var(--color-neutral-0);
   border: none;
   border-radius: var(--ds-radius);

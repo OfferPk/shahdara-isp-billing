@@ -27,7 +27,7 @@ test('G42f: the family rides its non-flipping tokens', () => {
   const want = { '--color-brand-600': 92, '--color-brand-700': 4,
     '--color-emerald-light': 19, '--color-emerald': 20,
     '--color-emerald-dark': 20, '--color-success': 16,
-    '--color-paid': 13 /* G42aa */, '--color-whatsapp': 6 };
+    '--color-paid': 13 /* G42aa */, '--color-whatsapp': 7 /* Dues prelock gradient deep stop */ };
   for (const [t, n] of Object.entries(want)) {
     assert.equal(raw.split(`var(${t})`).length - 1, n, t);
   }

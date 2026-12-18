@@ -49,6 +49,6 @@ test('G13p1-4: converted sample sites ride the token', () => {
 });
 
 test('G13p1-5: important census unmoved in both sheets', () => {
-  assert.equal((bulk.match(/!important/g) || []).length, 4);
+  assert.equal((bulk.match(/!important/g) || []).length, 5); // QC contrast title flag
   assert.equal((field.match(/!important/g) || []).length, 0);
 });

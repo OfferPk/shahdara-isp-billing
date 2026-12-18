@@ -67,8 +67,76 @@ const MAX_LABEL_LENGTH = 100;
 const MAX_BOX_ID_LENGTH = 64;
 const MAX_HISTORY_ENTRIES = 200;
 
+const PLACEHOLDERS = new Set([
+  'unknown', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded',
+  'not set', 'tbd', '-', '--', '---', '?', '.',
+]);
+
+// Urdu/Arabic-Indic/fullwidth digits and fullwidth letters fold to
+// plain ASCII; invisible and bidi controls are stripped and every
+// run of whitespace (newlines included) collapses to one space.
+function foldText(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '');
+}
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? foldText(value).replace(/\s+/g, ' ').trim() : '';
+}
+
+// A real box/label value: not blank, not a placeholder word, and
+// with at least one letter or digit once invisibles are gone.
+function realText(value) {
+  const clean = cleanText(value);
+  if (!clean || PLACEHOLDERS.has(clean.toLowerCase())) return '';
+  return /[\p{L}\p{N}]/u.test(clean) ? clean : '';
+}
+
+// Strict whole number: a real integer, or a plain decimal digit
+// string (Urdu digits fold first). Booleans, hex, exponents and
+// fractions never become a core number or a cable size.
+function strictInt(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  const clean = cleanText(value);
+  if (!/^\d+$/.test(clean)) return null;
+  const num = Number(clean);
+  return Number.isSafeInteger(num) ? num : null;
+}
+
+function canonicalCableId(value) {
+  const match = /^FC-(\d+)$/i.exec(cleanText(value));
+  if (!match) return '';
+  const num = Number(match[1]);
+  if (!Number.isSafeInteger(num) || num < 1 || num > 999999999) return '';
+  return `FC-${num}`;
+}
+
+function canonicalStatus(value) {
+  const clean = cleanText(value).toLowerCase();
+  return CORE_STATUSES.includes(clean) ? clean : null;
+}
+
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+// A history timestamp must name a real calendar day: 2026-02-31 is
+// refused even though a loose date parse would roll it into March.
+function realTimestamp(value) {
+  const clean = cleanText(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(clean);
+  if (!match || Number.isNaN(Date.parse(clean))) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1900 || month < 1 || month > 12 || day < 1) return '';
+  let limit = DAYS_IN_MONTH[month - 1];
+  if (month === 2 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) limit = 29;
+  return day <= limit ? clean : '';
 }
 
 function escapeHtml(str) {
@@ -83,8 +151,10 @@ function escapeHtml(str) {
 
 /** TIA-598 colour for a 1-based core number; cycle 2 for cores 13–24. */
 export function fiberCoreColor(n) {
-  const num = Number(n);
-  if (!Number.isInteger(num) || num < 1) return { name: '', cycle: 1 };
+  const num = strictInt(n);
+  // Cores run 1..24 on the largest feeder cable; anything else
+  // (boolean, hex, 25+) has no colour instead of a forged one.
+  if (num === null || num < 1 || num > 24) return { name: '', cycle: 1 };
   return {
     name: FIBER_CORE_COLORS[(num - 1) % FIBER_CORE_COLORS.length],
     cycle: Math.floor((num - 1) / FIBER_CORE_COLORS.length) + 1
@@ -95,28 +165,34 @@ export function fiberCoreColor(n) {
 export function nextFeederCableId(cables) {
   let max = 100;
   for (const cable of Array.isArray(cables) ? cables : []) {
-    const match = ID_RE.exec(String(cable?.cableId || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    // Case/Urdu-digit/leading-zero spellings still reserve their
+    // number; an unsafe giant number never becomes the next id.
+    const canonical = canonicalCableId(cable?.cableId);
+    if (canonical) max = Math.max(max, Number(canonical.slice(3)));
   }
   return `FC-${max + 1}`;
 }
 
 function sanitizeCore(rawCore, n) {
-  const status = CORE_STATUSES.includes(rawCore?.status) ? rawCore.status : 'spare';
+  // 'LIT' or ' Lit ' is still lit: case/spacing must not silently
+  // drop a core to spare and strip its box.
+  const status = canonicalStatus(rawCore?.status) || 'spare';
   // A spare core carries no box by definition; lit and damaged cores may.
-  const boxId = status === 'spare' ? '' : cleanText(rawCore?.boxId).slice(0, MAX_BOX_ID_LENGTH);
+  const boxId = status === 'spare' ? '' : realText(rawCore?.boxId).slice(0, MAX_BOX_ID_LENGTH);
   return { n, status, boxId };
 }
 
 function sanitizeHistoryEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const at = cleanText(raw.at);
-  if (!at || Number.isNaN(Date.parse(at))) return null;
-  const fromCore = Number(raw.fromCore);
-  const toCore = Number(raw.toCore);
-  if (!Number.isInteger(fromCore) || fromCore < 1 || fromCore > 24) return null;
-  if (!Number.isInteger(toCore) || toCore < 1 || toCore > 24) return null;
-  const boxId = cleanText(raw.boxId).slice(0, MAX_BOX_ID_LENGTH);
+  const at = realTimestamp(raw.at);
+  if (!at) return null;
+  const fromCore = strictInt(raw.fromCore);
+  const toCore = strictInt(raw.toCore);
+  if (fromCore === null || fromCore < 1 || fromCore > 24) return null;
+  if (toCore === null || toCore < 1 || toCore > 24) return null;
+  // A swap onto the same core never happened.
+  if (fromCore === toCore) return null;
+  const boxId = realText(raw.boxId).slice(0, MAX_BOX_ID_LENGTH);
   if (!boxId) return null;
   return { at, boxId, fromCore, toCore };
 }
@@ -133,33 +209,43 @@ export function sanitizeFeederCables(value) {
   const seenBoxes = new Set();
   for (const raw of value) {
     if (!raw || typeof raw !== 'object') continue;
-    const cableId = String(raw.cableId || '');
-    if (!ID_RE.test(cableId) || seenIds.has(cableId)) continue;
-    const coreCount = FEEDER_CORE_COUNTS.includes(Number(raw.coreCount)) ? Number(raw.coreCount) : null;
+    const cableId = canonicalCableId(raw.cableId);
+    if (!cableId || seenIds.has(cableId)) continue;
+    const coreCountRaw = strictInt(raw.coreCount);
+    const coreCount = FEEDER_CORE_COUNTS.includes(coreCountRaw) ? coreCountRaw : null;
     if (!coreCount) continue;
     seenIds.add(cableId);
     const rawCores = Array.isArray(raw.cores) ? raw.cores : [];
     const byNumber = new Map();
     for (const rawCore of rawCores) {
-      const n = Number(rawCore?.n);
-      if (Number.isInteger(n) && n >= 1 && n <= coreCount && !byNumber.has(n)) byNumber.set(n, rawCore);
+      const n = strictInt(rawCore?.n);
+      if (n !== null && n >= 1 && n <= coreCount && !byNumber.has(n)) byNumber.set(n, rawCore);
     }
     const cores = [];
     for (let n = 1; n <= coreCount; n++) {
       const core = sanitizeCore(byNumber.get(n) ?? {}, n);
       if (core.boxId) {
-        if (seenBoxes.has(core.boxId)) core.boxId = '';
-        else seenBoxes.add(core.boxId);
+        // One box, one core — case variants are the same box.
+        const boxKey = core.boxId.toLowerCase();
+        if (seenBoxes.has(boxKey)) core.boxId = '';
+        else seenBoxes.add(boxKey);
       }
       cores.push(core);
     }
+    const seenHistory = new Set();
     const history = (Array.isArray(raw.history) ? raw.history : [])
       .map(sanitizeHistoryEntry)
-      .filter(Boolean)
+      .filter((entry) => {
+        if (!entry) return false;
+        const key = `${entry.at}|${entry.boxId.toLowerCase()}|${entry.fromCore}|${entry.toCore}`;
+        if (seenHistory.has(key)) return false;
+        seenHistory.add(key);
+        return true;
+      })
       .slice(-MAX_HISTORY_ENTRIES);
     out.push({
       cableId,
-      label: cleanText(raw.label).slice(0, MAX_LABEL_LENGTH),
+      label: realText(raw.label).slice(0, MAX_LABEL_LENGTH),
       coreCount,
       cores,
       history
@@ -181,6 +267,9 @@ export function loadFeederCables(storage) {
 }
 
 export function saveFeederCables(cables, storage) {
+  // A non-array value is a corrupt register, not an empty one:
+  // refuse instead of wiping every cable off the device.
+  if (!Array.isArray(cables)) return false;
   try {
     const store = storage || (typeof globalThis !== 'undefined' ? globalThis.localStorage : null);
     if (!store) return false;
@@ -193,13 +282,13 @@ export function saveFeederCables(cables, storage) {
 
 /** A fresh cable with every core spare. Returns null on invalid input. */
 export function createFeederCable(cables, { label, coreCount } = {}) {
-  const count = Number(coreCount);
+  const count = strictInt(coreCount);
   if (!FEEDER_CORE_COUNTS.includes(count)) return null;
   const cores = [];
   for (let n = 1; n <= count; n++) cores.push({ n, status: 'spare', boxId: '' });
   return {
     cableId: nextFeederCableId(cables),
-    label: cleanText(label).slice(0, MAX_LABEL_LENGTH),
+    label: realText(label).slice(0, MAX_LABEL_LENGTH),
     coreCount: count,
     cores,
     history: []
@@ -215,14 +304,16 @@ export function addFeederCable(cables, draft) {
 
 /** First (lowest-numbered) spare core on a cable, or null. */
 export function findSpareCore(cable) {
-  if (!cable || !Array.isArray(cable.cores)) return null;
-  return cable.cores.find((core) => core.status === 'spare') ?? null;
+  const spares = spareCoresOf(cable);
+  return spares.length ? spares[0] : null;
 }
 
-/** All spare cores on a cable, in core order. */
+/** All spare cores on a cable, lowest core number first. */
 export function spareCoresOf(cable) {
   if (!cable || !Array.isArray(cable.cores)) return [];
-  return cable.cores.filter((core) => core.status === 'spare');
+  return cable.cores
+    .filter((core) => core && typeof core === 'object' && canonicalStatus(core.status) === 'spare')
+    .sort((a, b) => (strictInt(a.n) ?? 999) - (strictInt(b.n) ?? 999));
 }
 
 function cloneCable(cable) {
@@ -240,17 +331,19 @@ function cloneCable(cable) {
 export function setCoreStatus(cables, cableId, coreN, status) {
   const list = sanitizeFeederCables(cables);
   const fail = (reason) => ({ ok: false, reason, cables });
-  if (!CORE_STATUSES.includes(status)) return fail('invalid-status');
-  const cable = list.find((item) => item.cableId === cableId);
+  const cleanStatus = canonicalStatus(status);
+  if (!cleanStatus) return fail('invalid-status');
+  const cleanCableId = canonicalCableId(cableId);
+  const cable = list.find((item) => item.cableId === cleanCableId);
   if (!cable) return fail('cable-not-found');
-  const core = cable.cores.find((item) => item.n === Number(coreN));
+  const core = cable.cores.find((item) => item.n === strictInt(coreN));
   if (!core) return fail('core-not-found');
   const next = list.map((item) => {
-    if (item.cableId !== cableId) return item;
+    if (item.cableId !== cleanCableId) return item;
     const copy = cloneCable(item);
     const target = copy.cores.find((item2) => item2.n === core.n);
-    target.status = status;
-    if (status === 'spare') target.boxId = '';
+    target.status = cleanStatus;
+    if (cleanStatus === 'spare') target.boxId = '';
     return copy;
   });
   return { ok: true, cables: next };
@@ -266,23 +359,32 @@ export function setCoreStatus(cables, cableId, coreN, status) {
 export function assignBoxToCore(cables, cableId, coreN, boxId) {
   const list = sanitizeFeederCables(cables);
   const fail = (reason) => ({ ok: false, reason, cables });
-  const cable = list.find((item) => item.cableId === cableId);
+  const cleanCableId = canonicalCableId(cableId);
+  const cable = list.find((item) => item.cableId === cleanCableId);
   if (!cable) return fail('cable-not-found');
-  const core = cable.cores.find((item) => item.n === Number(coreN));
+  const core = cable.cores.find((item) => item.n === strictInt(coreN));
   if (!core) return fail('core-not-found');
-  const box = cleanText(boxId).slice(0, MAX_BOX_ID_LENGTH);
+  const box = realText(boxId).slice(0, MAX_BOX_ID_LENGTH);
+  // A damaged core must stay visibly damaged: putting a new box on
+  // it would flip it to lit and hide the fault. The swap route is
+  // how a box leaves a damaged core.
+  if (box && core.status === 'damaged' && core.boxId.toLowerCase() !== box.toLowerCase()) {
+    return fail('core-damaged');
+  }
   const next = list.map((item) => {
     const copy = cloneCable(item);
     for (const itemCore of copy.cores) {
-      if (box && itemCore.boxId === box && !(item.cableId === cableId && itemCore.n === core.n)) {
+      if (box && itemCore.boxId.toLowerCase() === box.toLowerCase() && !(item.cableId === cleanCableId && itemCore.n === core.n)) {
         itemCore.boxId = '';
         if (itemCore.status === 'lit') itemCore.status = 'spare';
       }
     }
-    if (item.cableId === cableId) {
+    if (item.cableId === cleanCableId) {
       const target = copy.cores.find((itemCore) => itemCore.n === core.n);
       target.boxId = box;
-      target.status = box ? 'lit' : (target.status === 'lit' ? 'spare' : target.status);
+      target.status = box
+        ? (target.status === 'damaged' ? 'damaged' : 'lit')
+        : (target.status === 'lit' ? 'spare' : target.status);
     }
     return copy;
   });
@@ -300,27 +402,33 @@ export function assignBoxToCore(cables, cableId, coreN, boxId) {
  */
 export function swapBoxToSpareCore(cables, cableId, boxId, now = new Date()) {
   const fail = (reason) => ({ ok: false, reason, cables });
-  const list = Array.isArray(cables) ? cables : [];
-  const cable = list.find((item) => item?.cableId === cableId);
+  // Work on the sanitized register (malformed history/cores can
+  // never crash the swap or lose a box off a spare), while every
+  // refusal still returns the original array untouched.
+  const list = sanitizeFeederCables(cables);
+  const cleanCableId = canonicalCableId(cableId);
+  const cable = list.find((item) => item.cableId === cleanCableId);
   if (!cable) return fail('cable-not-found');
-  const box = cleanText(boxId);
+  const box = realText(boxId);
   if (!box) return fail('box-not-found');
-  const source = (Array.isArray(cable.cores) ? cable.cores : []).find((core) => core?.boxId === box);
+  const source = cable.cores.find((core) => core.boxId.toLowerCase() === box.toLowerCase());
   if (!source) return fail('box-not-found');
   if (source.status !== 'damaged') return fail('not-damaged');
   const target = findSpareCore(cable);
   if (!target) return fail('no-spare');
-  const at = (now instanceof Date ? now : new Date(now)).toISOString();
-  const entry = { at, boxId: box, fromCore: source.n, toCore: target.n };
+  const when = now instanceof Date ? now : new Date(now);
+  if (Number.isNaN(when.getTime())) return fail('invalid-time');
+  const at = when.toISOString();
+  const entry = { at, boxId: source.boxId, fromCore: source.n, toCore: target.n };
   const next = list.map((item) => {
-    if (item.cableId !== cableId) return item;
+    if (item.cableId !== cleanCableId) return item;
     const copy = cloneCable(item);
     const src = copy.cores.find((core) => core.n === source.n);
     src.boxId = '';
     src.status = 'damaged';
     const dst = copy.cores.find((core) => core.n === target.n);
     dst.status = 'lit';
-    dst.boxId = box;
+    dst.boxId = source.boxId;
     copy.history = [...copy.history, entry].slice(-MAX_HISTORY_ENTRIES);
     return copy;
   });
@@ -335,30 +443,45 @@ export function swapBoxToSpareCore(cables, cableId, boxId, now = new Date()) {
  * from splitter-map.js buildSplitterBoxes(customers).
  */
 export function buildCableCoreView(cable, boxes) {
-  if (!cable) return null;
-  const boxList = Array.isArray(boxes) ? boxes : [];
-  const cores = (Array.isArray(cable.cores) ? cable.cores : []).map((core) => {
-    const box = core.boxId ? boxList.find((item) => item.boxId === core.boxId) ?? null : null;
-    return {
-      n: core.n,
-      color: fiberCoreColor(core.n),
-      status: core.status,
-      boxId: core.boxId || '',
-      boxExists: core.boxId ? Boolean(box) : false,
-      box: box ? { boxId: box.boxId, portCount: box.portCount, occupiedCount: box.occupiedCount } : null,
-      canSwap: core.status === 'damaged' && Boolean(core.boxId)
-    };
-  });
+  if (!cable || typeof cable !== 'object') return null;
+  const boxList = (Array.isArray(boxes) ? boxes : [])
+    .filter((item) => item && typeof item === 'object' && realText(item.boxId));
+  const cores = (Array.isArray(cable.cores) ? cable.cores : [])
+    .filter((core) => core && typeof core === 'object')
+    .map((core) => {
+      const n = strictInt(core.n);
+      const status = canonicalStatus(core.status) || 'spare';
+      const boxId = status === 'spare' ? '' : realText(core.boxId);
+      const box = boxId
+        ? boxList.find((item) => realText(item.boxId).toLowerCase() === boxId.toLowerCase()) ?? null
+        : null;
+      return {
+        n: n === null ? '' : n,
+        color: fiberCoreColor(n),
+        status,
+        boxId,
+        boxExists: boxId ? Boolean(box) : false,
+        box: box ? {
+          boxId: realText(box.boxId),
+          portCount: strictInt(box.portCount) ?? '',
+          occupiedCount: strictInt(box.occupiedCount) ?? ''
+        } : null,
+        canSwap: status === 'damaged' && Boolean(boxId)
+      };
+    });
   return {
-    cableId: cable.cableId,
-    label: cable.label || '',
-    coreCount: cable.coreCount,
+    cableId: canonicalCableId(cable.cableId) || cleanText(cable.cableId),
+    label: realText(cable.label),
+    coreCount: strictInt(cable.coreCount) ?? cores.length,
     cores,
     litCount: cores.filter((core) => core.status === 'lit').length,
     damagedCount: cores.filter((core) => core.status === 'damaged').length,
     spareCount: cores.filter((core) => core.status === 'spare').length,
     spares: cores.filter((core) => core.status === 'spare').map((core) => core.n),
-    history: [...(Array.isArray(cable.history) ? cable.history : [])].reverse()
+    history: (Array.isArray(cable.history) ? cable.history : [])
+      .map(sanitizeHistoryEntry)
+      .filter(Boolean)
+      .reverse()
   };
 }
 
@@ -384,12 +507,17 @@ function statusLabel(status, lang = null) {
 }
 
 export function renderCoreCell(view, core, lang = null) {
+  const safeStatus = canonicalStatus(core?.status) || 'spare';
+  const safeN = strictInt(core?.n) ?? '';
+  const safeBoxId = realText(core?.boxId);
+  const safePortCount = strictInt(core?.box?.portCount) ?? '';
+  core = { ...core, n: safeN, status: safeStatus, boxId: safeBoxId };
   const colorName = core.color.cycle > 1
     ? `${core.color.name} · ${t('dfib_color_cycle', lang, { cycle: core.color.cycle })}`
     : core.color.name;
   const boxLine = core.boxId
     ? core.boxExists
-      ? `<span class="dfib-core-box">${escapeHtml(core.boxId)} · 1:${core.box?.portCount ?? ''}</span>`
+      ? `<span class="dfib-core-box">${escapeHtml(core.boxId)} · 1:${escapeHtml(String(safePortCount))}</span>`
       : `<span class="dfib-core-box dfib-core-missing">${escapeHtml(core.boxId)} · ${escapeHtml(t('dfib_box_missing', lang))}</span>`
     : '';
   const swapBtn = core.canSwap
@@ -402,7 +530,7 @@ export function renderCoreCell(view, core, lang = null) {
     ${boxLine}
     <label class="dfib-core-set">${escapeHtml(t('dfib_set_status', lang))}
       <select class="form-input dfib-status-select" data-dfib-cable="${escapeHtml(view.cableId)}" data-dfib-core="${core.n}" aria-label="${escapeHtml(t('dfib_set_status', lang))}">
-        ${CORE_STATUSES.map((status) => `<option value="${status}"${status === core.status ? ' selected' : ''}>${STATUS_EMOJI[status]} ${escapeHtml(statusLabel(status, lang))}</option>`).join('')}
+        ${CORE_STATUSES.map((status) => `<option value="${status}"${status === safeStatus ? ' selected' : ''}>${STATUS_EMOJI[status]} ${escapeHtml(statusLabel(status, lang))}</option>`).join('')}
       </select>
     </label>
     ${swapBtn}

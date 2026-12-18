@@ -47,7 +47,19 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  // Strip bidi overrides/zero-width marks and control characters so a
+  // stored name cannot visually forge another name on screen or CSV.
+  return value.normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim();
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
 }
 
 function isLeapYear(year) {
@@ -56,9 +68,10 @@ function isLeapYear(year) {
 
 export function validReferralEligibilityDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 2000 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -69,20 +82,21 @@ export function validReferralEligibilityDate(value) {
 export function foldEligible(value) {
   if (value === true || value === 1) return true;
   if (value === false || value === 0) return false;
-  const folded = text(value).toLowerCase().replace(/[\s_]+/g, ' ');
-  if (folded === 'yes' || folded === 'eligible' || folded === 'true' || folded === '1') return true;
-  if (folded === 'no' || folded === 'not eligible' || folded === 'false' || folded === '0') return false;
+  const folded = foldDigits(text(value)).toLowerCase()
+    .replace(/[\s_-]+/g, ' ').replace(/[.\u2713\u2714]+$/g, '').trim();
+  if (['yes', 'y', 'eligible', 'true', '1', 'haan', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(folded)) return true;
+  if (['no', 'n', 'not eligible', 'ineligible', 'false', '0', 'nahi', 'nahin', '\u0646\u06c1\u06cc\u06ba'].includes(folded)) return false;
   return null;
 }
 
 export function normalizeReferralEligibility(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const referrer = text(raw.referrer);
   const referralId = text(raw.referralId);
   const rule = text(raw.rule);
   const eligible = foldEligible(raw.eligible);
-  const dateChecked = text(raw.dateChecked);
+  const dateChecked = foldDigits(text(raw.dateChecked));
   if (!id || !referrer || !referralId || !rule || eligible === null) return null;
   if (!validReferralEligibilityDate(dateChecked)) return null;
   return {
@@ -99,11 +113,19 @@ export function normalizeReferralEligibility(raw) {
 export function normalizeReferralEligibilityList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenChecks = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeReferralEligibility(raw);
     if (!entry || seen.has(entry.id)) continue;
+    // One check per referral per day: a same-day second note (the
+    // re-check rule recordReferralEligibility already enforces) must
+    // not double-count or make 'latest' ambiguous when a stored list
+    // is read back.
+    const checkKey = `${entry.referralId.toLowerCase()}\n${entry.dateChecked}`;
+    if (seenChecks.has(checkKey)) continue;
     seen.add(entry.id);
+    seenChecks.add(checkKey);
     out.push(entry);
   }
   return out;
@@ -211,7 +233,10 @@ export function referralEligibilityAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let textValue = String(value);
+  // Spreadsheet formula guard: a leading =/+/-/@ must stay text.
+  if (/^[=+\-@\t\r]/.test(textValue.trimStart())) textValue = `'${textValue}`;
+  return `"${textValue.replace(/"/g, '""')}"`;
 }
 
 export function referralEligibilityCsv(list) {

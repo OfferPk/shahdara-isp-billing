@@ -53,8 +53,52 @@ const ACCESS_DIFFICULTY_TYPE_LABELS = {
   other: 'other',
 };
 
+function cleanText(value) {
+  return value
+    .replace(/[\u200b\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return cleanText(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  return '';
+}
+
+function fold(value) {
+  return text(value).replace(/[\u200c\u200d]/g, '').toLowerCase();
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', 'archived', 'cancelled', 'canceled', 'opt-out', 'opted-out', '\u06c1\u0627\u06ba'].includes(fold(value));
+}
+
+function isExcluded(raw) {
+  if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived) ||
+      truthyFlag(raw.customerArchived) || truthyFlag(raw.optOut) ||
+      truthyFlag(raw.optedOut) || truthyFlag(raw.doNotContact)) return true;
+  return ['archived', 'cancelled', 'canceled', 'opt-out', 'opted-out'].includes(fold(raw.status));
+}
+
+function idCompare(a, b) {
+  const ax = fold(a).split(/(\d+)/); const bx = fold(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i += 1) {
+    if (ax[i] === undefined) return -1;
+    if (bx[i] === undefined) return 1;
+    if (ax[i] === bx[i]) continue;
+    if (/^\d+$/.test(ax[i]) && /^\d+$/.test(bx[i])) return Number(ax[i]) - Number(bx[i]);
+    return ax[i] < bx[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+function foldDate(value) {
+  if (typeof value !== 'string') return '';
+  return cleanText(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function isLeapYear(year) {
@@ -63,20 +107,25 @@ function isLeapYear(year) {
 
 export function validAccessDifficultyDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDate(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
 }
 
 export function normalizeAccessDifficultyType(value) {
-  const wanted = text(value).toLowerCase();
+  const wanted = fold(value).replace(/[\s_]+/g, '-').replace(/-+/g, '-');
   return ACCESS_DIFFICULTY_TYPES.includes(wanted) ? wanted : 'other';
+}
+
+function canonicalType(value) {
+  const wanted = fold(value).replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+  return ACCESS_DIFFICULTY_TYPES.includes(wanted) ? wanted : null;
 }
 
 export function accessDifficultyTypeLabel(type) {
@@ -84,26 +133,34 @@ export function accessDifficultyTypeLabel(type) {
   return ACCESS_DIFFICULTY_TYPE_LABELS[wanted];
 }
 
-function cleanUpdates(value) {
+function cleanUpdates(value, noteDate) {
   if (!Array.isArray(value)) return [];
+  const seen = new Set();
   const out = [];
   for (const item of value) {
-    if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const date = foldDate(item.date);
     const note = text(item.note);
     if (!validAccessDifficultyDate(date) || !note) continue;
+    if (noteDate && date < noteDate) continue;
+    const key = `${date}|${fold(note)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push({ date, note });
   }
-  return out;
+  return out.sort((a, b) => (a.date === b.date
+    ? (fold(a.note) < fold(b.note) ? -1 : 1)
+    : (a.date < b.date ? -1 : 1)));
 }
 
 function normalizeNote(entry) {
-  if (!entry || typeof entry !== 'object') return null;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  if (isExcluded(entry)) return null;
   const id = text(entry.id);
   const customer = text(entry.customer);
   const difficulty = text(entry.difficulty);
   const whatToDo = text(entry.whatToDo);
-  const date = text(entry.date);
+  const date = foldDate(entry.date);
   const notedBy = text(entry.notedBy);
   if (!id || !customer || !difficulty || !whatToDo) return null;
   if (!validAccessDifficultyDate(date)) return null;
@@ -116,19 +173,27 @@ function normalizeNote(entry) {
     whatToDo,
     date,
     notedBy,
-    updates: cleanUpdates(entry.updates),
+    updates: cleanUpdates(entry.updates, date),
   };
+}
+
+function noteKey(note) {
+  return [fold(note.customer), note.type, fold(note.difficulty),
+    fold(note.whatToDo), note.date].join('|');
 }
 
 export function normalizeAccessDifficultyList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const notes = new Set();
   const out = [];
   for (const entry of list) {
     const clean = normalizeNote(entry);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (seen.has(fold(clean.id))) continue;
+    if (notes.has(noteKey(clean))) continue;
+    seen.add(fold(clean.id));
+    notes.add(noteKey(clean));
     out.push(clean);
   }
   return out;
@@ -138,18 +203,19 @@ export function recordAccessDifficulty(list, entry) {
   const clean = normalizeNote(entry);
   if (!clean) return null;
   const base = normalizeAccessDifficultyList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => fold(item.id) === fold(clean.id))) return base;
+  if (base.some((item) => noteKey(item) === noteKey(clean))) return base;
   return [...base, clean];
 }
 
 export function removeAccessDifficulty(list, id) {
   const base = normalizeAccessDifficultyList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => fold(item.id) !== fold(id));
 }
 
 export function findAccessDifficulty(list, id) {
   const base = normalizeAccessDifficultyList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => fold(item.id) === fold(id)) || null;
 }
 
 // A note is never edited, only followed by a dated update: the
@@ -157,15 +223,17 @@ export function findAccessDifficulty(list, id) {
 // recorded.
 export function addAccessDifficultyUpdate(list, id, update) {
   const base = normalizeAccessDifficultyList(list);
-  const target = text(id);
-  if (!update || typeof update !== 'object') return list;
-  const date = text(update.date);
+  const target = fold(id);
+  if (!update || typeof update !== 'object' || Array.isArray(update)) return base;
+  const date = foldDate(update.date);
   const note = text(update.note);
-  if (!validAccessDifficultyDate(date) || !note) return list;
-  if (!base.some((item) => item.id === target)) return list;
+  if (!validAccessDifficultyDate(date) || !note) return base;
+  const found = base.find((item) => fold(item.id) === target);
+  if (!found || date < found.date) return base;
+  if (found.updates.some((u) => u.date === date && fold(u.note) === fold(note))) return base;
   return base.map((item) =>
-    item.id === target
-      ? { ...item, updates: [...item.updates, { date, note }] }
+    fold(item.id) === target
+      ? { ...item, updates: cleanUpdates([...item.updates, { date, note }], item.date) }
       : item,
   );
 }
@@ -174,24 +242,23 @@ export function accessDifficultySorted(list) {
   const base = normalizeAccessDifficultyList(list);
   return [...base].sort((a, b) => {
     if (a.date !== b.date) return a.date.localeCompare(b.date);
-    const byCustomer = a.customer
-      .toLowerCase()
-      .localeCompare(b.customer.toLowerCase());
+    const byCustomer = fold(a.customer).localeCompare(fold(b.customer));
     if (byCustomer !== 0) return byCustomer;
-    return a.id.localeCompare(b.id);
+    return idCompare(a.id, b.id);
   });
 }
 
 export function accessDifficultiesForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  const wanted = fold(customer);
   if (!wanted) return [];
   return accessDifficultySorted(list).filter(
-    (item) => item.customer.toLowerCase() === wanted,
+    (item) => fold(item.customer) === wanted,
   );
 }
 
 export function accessDifficultiesByType(list, type) {
-  const wanted = normalizeAccessDifficultyType(type);
+  const wanted = canonicalType(type);
+  if (!wanted) return [];
   return accessDifficultySorted(list).filter((item) => item.type === wanted);
 }
 
@@ -207,7 +274,7 @@ export function accessDifficultyTypes(list) {
 export function accessDifficultySummaryText(list) {
   const base = normalizeAccessDifficultyList(list);
   const customers = new Set(
-    base.map((item) => item.customer.toLowerCase()),
+    base.map((item) => fold(item.customer)),
   ).size;
   const noteWord = base.length === 1 ? 'difficulty note' : 'difficulty notes';
   return (
@@ -252,7 +319,9 @@ export function accessDifficultyHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  if (/^\s*[=+\-@]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function accessDifficultyCsv(list) {

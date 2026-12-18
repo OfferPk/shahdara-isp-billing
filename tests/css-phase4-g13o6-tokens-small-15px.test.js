@@ -53,8 +53,8 @@ test('G13o6-4: profile clamp pair rides existing px tokens', () => {
 test('G13o6-5: no semantic-token misuse, hex stays 0', () => {
   const css = all();
   assert.ok(!css.includes('font-size: var(--text-phs-value)'));
-  // ui-feedback keeps its one pre-existing card-name site.
-  assert.equal(count(css, 'font-size: var(--text-card-name)'), 1);
+  // The dead compact card-name rule is removed; no site remains.
+  assert.equal(count(css, 'font-size: var(--text-card-name)'), 0);
   for (const f of SMALL) {
     assert.equal(strip(read(f)).match(/#[0-9a-fA-F]{3,8}\b/g), null, f);
   }

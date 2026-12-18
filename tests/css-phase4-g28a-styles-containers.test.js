@@ -11,8 +11,8 @@ const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 const ITEMS = {
-  '.customer-item': '132px',
-  '.archived-customer-item': '64px',
+  '.customer-item': '154px',
+  '.customer-item.archived-customer-item': '272px',
   '.transaction-card': '104px',
   '.report-row': '76px',
   '.payment-row': '68px',
@@ -80,4 +80,18 @@ test('G28a-5: no table row or sticky header is skipped', () => {
       `no table internals skipped: ${rule.selector}`);
     assert.ok(!rule.selector.includes('sticky'), `no sticky skipped: ${rule.selector}`);
   }
+});
+
+test('G28a-1b: customer card kinds carry their measured intrinsic size', () => {
+  // Compact card heights measured on the pattern-fake harness after
+  // the compact rows batch: not-set, paid and due differ by tens of
+  // pixels, so one shared estimate made the scrollbar jump on every
+  // re-render. The archived rule sits last at equal specificity so
+  // an archived due or paid card keeps the archived estimate.
+  assert.ok(bare.includes(
+    '.customer-item.customer-card--paid { contain-intrinsic-size: auto 178px; }'));
+  assert.ok(bare.includes(
+    '.customer-item.customer-card--due { contain-intrinsic-size: auto 233px; }'));
+  assert.ok(bare.indexOf('.customer-item.archived-customer-item')
+    > bare.indexOf('.customer-item.customer-card--due'));
 });

@@ -80,7 +80,10 @@ function cleanText(value, max = 200) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   return typeof value === 'string' ? stripBidi(value.normalize('NFKC')).trim().slice(0, max) : '';
 }
-function cleanId(value) { return cleanText(value, 128); }
+function cleanId(value) {
+  const text = cleanText(value, 128);
+  return /[\u0000-\u001F\u007F]/.test(text) ? '' : text;
+}
 function cleanMonth(value) {
   const text = foldDigits(cleanText(value, 16));
   return MONTH_RE.test(text) ? text : '';
@@ -98,7 +101,7 @@ function cleanAmount(value) {
 
 function cleanDate(value) {
   const text = foldDigits(cleanText(value, 16));
-  if (!DATE_RE.test(text)) return '';
+  if (!DATE_RE.test(text) || Number(text.slice(0, 4)) < 1000) return '';
   const parsed = new Date(`${text}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text ? text : '';
 }
@@ -124,9 +127,16 @@ function sanitizeBillShares(value) {
     if (!row || typeof row !== 'object') continue;
     const month = cleanMonth(row.month);
     if (!month) continue;
-    if (seenMonths.has(month)) continue;
     const amount = cleanAmount(row.amount);
     if (!(amount > 0)) continue;
+    // One share per month; a duplicated stored row keeps the larger
+    // share (same rule as a duplicated snapshot row), never whichever
+    // happened to be stored first.
+    const existing = out.find((share) => share.month === month);
+    if (existing) {
+      if (cents(amount) > cents(existing.amount)) existing.amount = amount;
+      continue;
+    }
     seenMonths.add(month);
     out.push({ month, amount });
   }
@@ -147,8 +157,14 @@ export function sanitizeBadDebts(value) {
   const activeCustomers = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const badDebtId = cleanText(entry.badDebtId, 32).toUpperCase();
-    if (!ID_RE.test(badDebtId) || seenIds.has(badDebtId)) continue;
+    const rawId = cleanText(entry.badDebtId, 32).toUpperCase();
+    const idMatch = ID_RE.exec(rawId);
+    // Canonical numeric id: BD-0101 and BD-101 are the same entry,
+    // and BD-0 was never issued. Without this both spellings could
+    // sit active for two customers under one register number.
+    if (!idMatch || !Number.isSafeInteger(Number(idMatch[1])) || Number(idMatch[1]) < 1 || Number(idMatch[1]) > 1e9) continue;
+    const badDebtId = `BD-${Number(idMatch[1])}`;
+    if (seenIds.has(badDebtId)) continue;
     const customerId = cleanId(entry.customerId);
     if (!customerId) continue;
     const bills = sanitizeBillShares(entry.bills);
@@ -157,6 +173,13 @@ export function sanitizeBadDebts(value) {
       : cleanAmount(entry.amount);
     if (!(amount > 0)) continue;
     const rawStatus = cleanText(entry.status, 32).toLowerCase();
+    // A missing status is a legacy entry and stays written-off
+    // (pinned); a present-but-unknown status (deleted, void,
+    // cancelled, junk) drops the row instead of resurrecting it as
+    // an active write-off that blocks the customer forever.
+    const statusPresent = entry.status !== undefined && entry.status !== null
+      && !(typeof entry.status === 'string' && entry.status.trim() === '');
+    if (statusPresent && !STATUSES.has(rawStatus)) continue;
     const status = STATUSES.has(rawStatus) ? rawStatus : 'written-off';
     if (status === 'written-off') {
       if (activeCustomers.has(customerId)) continue;
@@ -192,8 +215,15 @@ export function loadBadDebts(storage) {
 
 export function saveBadDebts(entries, storage) {
   const store = storage || (typeof globalThis !== 'undefined' ? globalThis.localStorage : null);
-  if (!store) return;
-  store.setItem(BAD_DEBTS_KEY, JSON.stringify(sanitizeBadDebts(entries)));
+  if (!store) return false;
+  try {
+    store.setItem(BAD_DEBTS_KEY, JSON.stringify(sanitizeBadDebts(entries)));
+    return true;
+  } catch {
+    // Quota/private-mode failure is reported, not thrown into the
+    // click handler after the bills were already stamped in memory.
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- lookups
@@ -242,10 +272,27 @@ export function badDebtSummary(entries) {
  * decided by the caller's engine snapshot (unpaidArrears), exactly
  * like the SISP-50 deposit quote — this only judges the record.
  */
+function flagOn(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes'].includes(cleanText(value, 32).toLowerCase()));
+}
+// Archived is the write-off path; deleted/cancelled is not. A record
+// carrying both flags is gone, not churned, and must not be written
+// off into the register.
+function isDeletedCustomer(customer) {
+  if (flagOn(customer.deleted) || flagOn(customer.cancelled) || flagOn(customer.canceled) || flagOn(customer.isDeleted)) return true;
+  const status = cleanText(customer.status ?? customer.state, 32).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled'].includes(status);
+}
+
 export function badDebtWriteOffQuote(customer, entries, unpaidArrears = 0) {
   const arrears = cleanAmount(unpaidArrears);
   const active = customer ? activeBadDebtFor(entries, customer.id) : null;
-  const reason = !customer || typeof customer !== 'object' ? 'no-customer'
+  // No customer id, no write-off: stamping bills for a nameless
+  // record would create an entry sanitize drops, leaving stamped
+  // bills with no register row and no way back.
+  const reason = !customer || typeof customer !== 'object' || !cleanId(customer.id) ? 'no-customer'
+    : isDeletedCustomer(customer) ? 'deleted'
     : customer.archived !== true ? 'not-archived'
       : active ? 'already-written-off'
         : !(arrears > 0) ? 'no-balance'
@@ -290,12 +337,20 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
   if (!quote.eligible) {
     throw new Error(quote.reason === 'already-written-off'
       ? 'This customer already has an active bad-debt write-off.'
+      : quote.reason === 'deleted'
+        ? 'A deleted customer cannot be written off as bad debt.'
       : quote.reason === 'not-archived'
         ? 'Only an archived (churned) customer can be written off as bad debt.'
         : quote.reason === 'no-balance'
           ? 'This customer has no unpaid balance to write off.'
           : 'Customer not found.');
   }
+  // Audit order: a write-off cannot predate the archiving, and it
+  // cannot waive a bill month that has not arrived yet. Both mean
+  // the snapshot or the clock is wrong; refuse before stamping.
+  const archivedDate = cleanDate(cleanText(customer.archivedAt, 32).slice(0, 10));
+  if (archivedDate && date < archivedDate) throw new Error('Write-off date is before the customer was archived.');
+  if (ordered.some((row) => row.month > date.slice(0, 7))) throw new Error('A future bill month cannot be written off yet.');
   const cleanReason = cleanText(reason) || DEFAULT_BAD_DEBT_REASON;
   const badDebtId = nextBadDebtId(entries);
   let remainingC = totalCents;
@@ -333,6 +388,11 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
   }
   const appliedCents = totalCents - remainingC;
   if (appliedCents <= 0) throw new Error('This customer has no unpaid balance to write off.');
+  // Partial stamp lock-in: if a snapshot month has no bill to stamp,
+  // recording only the rest would leave a live remainder that the
+  // one-active-entry guard then blocks from ever being written off.
+  // Refuse the whole write-off so the snapshot is refreshed first.
+  if (appliedCents !== totalCents) throw new Error('Bill list changed since the balance was read. Refresh and try again.');
   const entry = {
     badDebtId,
     customerId: cleanId(customer.id),
@@ -366,6 +426,11 @@ export function restoreBadDebt(entries, customer, { date: rawDate } = {}) {
   if (!customer || typeof customer !== 'object') throw new Error('Customer not found.');
   const active = activeBadDebtFor(entries, customer.id);
   if (!active) throw new Error('This customer has no active bad-debt write-off to restore.');
+  if (active.writeOffDate && date < active.writeOffDate) throw new Error('Restore date is before the write-off date.');
+  // An amount-only entry has no recorded bill shares: flipping it to
+  // restored would strand the stamps on the bills with no way back.
+  // Refuse and leave it active until the shares are known.
+  if (!active.bills.length) throw new Error('This write-off has no recorded bill shares, so it cannot be restored safely.');
   const shareByMonth = new Map();
   for (const row of active.bills) {
     shareByMonth.set(row.month, (shareByMonth.get(row.month) ?? 0) + cents(row.amount));

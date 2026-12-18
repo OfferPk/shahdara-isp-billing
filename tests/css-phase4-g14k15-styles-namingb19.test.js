@@ -25,8 +25,8 @@ const lower = styles.toLowerCase();
 
 test('G14k15-1: census — three-site band closed, distinct falls by six', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 564, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 358, 'distinct hex');
+  assert.equal(hexes.length, 548 /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 350 /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */, 'distinct hex');
   for (const h of ['#cbd5e0', '#075985', '#fef9c3', '#854d0e',
     '#182e2a']) {
     assert.equal(lower.split(h).length - 1, 0, h + ' literals left');
@@ -48,7 +48,7 @@ test('G14k15-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-ochre-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-evergreen-ink)').length - 1, 2);
   assert.equal(styles.split('var(--color-jade-leaf)').length - 1, 2);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7065,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7081 /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */,
     'token reads');
 });
 

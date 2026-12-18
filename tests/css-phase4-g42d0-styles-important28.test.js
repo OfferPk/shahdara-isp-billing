@@ -41,7 +41,7 @@ test('G42d0: above-floor minima demote, floor stays flagged', () => {
 });
 
 test('G42d0: lifetime and health colours demote under strengthened selectors', () => {
-  assert.ok(css.includes('.customer-lifetime-grid>.customer-lifetime-estimate{grid-column:1/-1;background:#f2faf5;border-color:#cfe5d8}'));
+  assert.ok(css.includes('.customer-lifetime-grid>.customer-lifetime-estimate{grid-column:1/-1;background:#f2faf5;border-color:var(--color-celadon-line)}')); // G14k16 celadon line named
   assert.match(css, /\[data-theme="dark"\] \.customer-lifetime-value \.customer-lifetime-grid>\.customer-lifetime-estimate\{background:var\(--surface-soft\);border-color:var\(--line\)\}/); // G42d2: dark pair demotes under strengthened ancestry
   assert.ok(css.includes('.business-health-factor .business-health-next-step{color:var(--green);font-weight:600}'));
   assert.ok(dark.includes('[data-theme="dark"] .business-health-next-step { color: var(--dk-accent) !important; }'));

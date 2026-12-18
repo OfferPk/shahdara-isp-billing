@@ -483,7 +483,7 @@ export function deleteInstallRequest(requests, id) {
 export function markInstallRequestInstalled(requests, id, { installDate, delayReason } = {}) {
   const clean = sanitizeInstallRequests(requests);
   const index = clean.findIndex((r) => String(r.id) === String(id));
-  if (index === -1) throw new Error('That installation request was not found.');
+  if (index === -1) throw new Error(t('insttrk_not_found'));
   const request = clean[index];
   if (DATE_RE.test(String(request.installDate || ''))) throw new Error('This connection is already marked installed.');
   const date = DATE_RE.test(String(installDate || '')) ? String(installDate) : '';
@@ -558,7 +558,7 @@ function completionAvailable(movements, itemId) {
  * exactly like markInstallRequestInstalled.
  */
 export function buildInstallCompletionPlan(request, input = {}, { customers = [], movements = null, inventoryItemIds = null } = {}) {
-  if (!request || typeof request !== 'object') throw new Error('That installation request was not found.');
+  if (!request || typeof request !== 'object') throw new Error(t('insttrk_not_found'));
   const installDate = DATE_RE.test(String(input.installDate || '')) ? String(input.installDate) : '';
   if (!installDate) throw new Error('A valid install date is required.');
   if (wholeDaysBetween(request.requestDate, installDate) < 0) {
@@ -691,7 +691,7 @@ export function buildInstallCompletionPlan(request, input = {}, { customers = []
 export function applyInstallCompletion(requests, plan, customer, stockDeductedAt) {
   const clean = sanitizeInstallRequests(requests);
   const index = clean.findIndex((r) => String(r.id) === String(plan?.requestId));
-  if (index === -1) throw new Error('That installation request was not found.');
+  if (index === -1) throw new Error(t('insttrk_not_found'));
   const request = clean[index];
   const updated = { ...request, installDate: plan.installDate };
   if (plan.delayReason !== undefined) updated.delayReason = plan.delayReason;
@@ -843,12 +843,12 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
   // refuses when neither exists.
   async function confirmDelete(title, subject) {
     if (typeof onConfirm === 'function') {
-      return !!(await onConfirm({ tone: 'danger', title, subject, message: 'This cannot be undone from this device except by re-entering it.', confirmLabel: 'Delete' }));
+      return !!(await onConfirm({ tone: 'danger', title, subject, message: t('insttrk_delete_undo'), confirmLabel: t('prof_hist_delete_pay') }));
     }
     if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
       return window.confirm(`${title}\n\n${subject}`);
     }
-    if (typeof onToast === 'function') onToast('Delete needs confirmation — not available here.');
+    if (typeof onToast === 'function') onToast(t('insttrk_confirm_needs'));
     return false;
   }
 
@@ -861,7 +861,7 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
         || String(c.mohalla || '').toLowerCase().includes(q);
     });
     return rows.map((c) => {
-      const label = `${c.name || 'Unnamed'} (#${c.customerNumber ?? '—'})${c.mohalla ? ` · ${c.mohalla}` : ''}`;
+      const label = `${c.name || t('dash_fallback_unnamed')} (#${c.customerNumber ?? '—'})${c.mohalla ? ` · ${c.mohalla}` : ''}`;
       return `<option value="${escapeHtml(String(c.id))}">${escapeHtml(label)}</option>`;
     }).join('');
   }
@@ -876,18 +876,20 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
     }).join(' · ');
   }
 
+  const daysText = (days) => t(days === 1 ? 'insttrk_day_one' : 'insttrk_day_many', null, { days });
+
   function refreshCustomerSelect() {
     const select = $('installRequestCustomer');
     if (!select) return;
     const prev = select.value;
-    const placeholder = '<option value="">Not a customer yet — free-text name only</option>';
+    const placeholder = `<option value="">${escapeHtml(t('insttrk_no_customer_yet'))}</option>`;
     let options = customerOptions(getCustomers(), $('installRequestCustomerSearch')?.value);
     // While editing an entry whose customer left the list, keep its
     // stored customer selectable so the edit does not silently unlink it.
     if (editingRequestId) {
       const editing = loadInstallRequests().find((r) => String(r.id) === String(editingRequestId));
       if (editing && editing.customerId && !getCustomers().some((c) => String(c.id) === String(editing.customerId))) {
-        const label = `${editing.customerName || 'Unnamed'}${editing.customerNumber !== null && editing.customerNumber !== undefined ? ` (#${editing.customerNumber})` : ''} · not in list`;
+        const label = `${editing.customerName || t('dash_fallback_unnamed')}${editing.customerNumber !== null && editing.customerNumber !== undefined ? ` (#${editing.customerNumber})` : ''} · ${t('insttrk_not_in_list')}`;
         options += `<option value="${escapeHtml(String(editing.customerId))}">${escapeHtml(label)}</option>`;
       }
     }
@@ -901,8 +903,8 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
     const pending = sortedRequestLog(loadInstallRequests()).filter((r) => !DATE_RE.test(String(r.installDate || '')));
     const prev = select.value;
     select.innerHTML = pending.length === 0
-      ? '<option value="">No pending requests</option>'
-      : '<option value="">Pick a pending request…</option>' + pending.map((r) =>
+      ? `<option value="">${escapeHtml(t('insttrk_no_pending'))}</option>`
+      : `<option value="">${escapeHtml(t('insttrk_pick_pending'))}</option>` + pending.map((r) =>
         `<option value="${escapeHtml(String(r.id))}">${escapeHtml(requestNameLabel(r))} · ${escapeHtml(r.requestDate)}</option>`).join('');
     if ([...select.options].some((o) => o.value === prev)) select.value = prev;
   }
@@ -915,51 +917,51 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
     const summaryEl = $('installTrackerMonthSummary');
     if (summaryEl) {
       const installedLines = summary.installed.length === 0
-        ? '<p class="install-tracker-empty">Is mahine koi connection install nahi hua.</p>'
+        ? `<p class="install-tracker-empty">${escapeHtml(t('insttrk_empty_installed'))}</p>`
         : summary.installed.map((row) => `
           <article class="install-tracker-card">
-            <p><span>${escapeHtml(row.name)}</span><strong>${row.days} day${row.days === 1 ? '' : 's'}</strong></p>
-            <p><span>Requested</span><strong>${escapeHtml(row.requestDate)}</strong></p>
-            <p><span>Installed</span><strong>${escapeHtml(row.installDate)}</strong></p>
-            ${row.delayed ? `<p><span>Delay reason</span><strong>${escapeHtml(row.reason)}</strong></p>` : '<p><span>Delay reason</span><strong>Same-day install — no delay</strong></p>'}
+            <p><span>${escapeHtml(row.name)}</span><strong>${escapeHtml(daysText(row.days))}</strong></p>
+            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${escapeHtml(row.requestDate)}</strong></p>
+            <p><span>${escapeHtml(t('insttrk_installed'))}</span><strong>${escapeHtml(row.installDate)}</strong></p>
+            ${row.delayed ? `<p><span>Delay reason</span><strong>${escapeHtml(row.reason)}</strong></p>` : `<p><span>Delay reason</span><strong>${escapeHtml(t('insttrk_same_day'))}</strong></p>`}
           </article>`).join('');
       const pendingLines = summary.pending.length === 0
-        ? '<p class="install-tracker-empty">Is mahine koi pending request nahi hai.</p>'
+        ? `<p class="install-tracker-empty">${escapeHtml(t('insttrk_empty_pending'))}</p>`
         : summary.pending.map((row) => `
           <article class="install-tracker-card install-tracker-pending">
-            <p><span>${escapeHtml(row.name)}</span><strong>still pending · ${row.daysSoFar} day${row.daysSoFar === 1 ? '' : 's'} so far</strong></p>
-            <p><span>Requested</span><strong>${escapeHtml(row.requestDate)}</strong></p>
+            <p><span>${escapeHtml(row.name)}</span><strong>${escapeHtml(t('insttrk_still_pending'))} · ${escapeHtml(daysText(row.daysSoFar))} ${escapeHtml(t('insttrk_so_far'))}</strong></p>
+            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${escapeHtml(row.requestDate)}</strong></p>
           </article>`).join('');
       summaryEl.innerHTML = `
         <div class="install-tracker-summary-cards">
-          <p><span>Requests</span><strong>${summary.requestCount}</strong></p>
-          <p><span>Installed</span><strong>${summary.installedCount}</strong></p>
-          <p><span>Pending</span><strong>${summary.pendingCount}</strong></p>
-          <p><span>Total delay days</span><strong>${summary.totalDelayDays}</strong></p>
-          <p><span>Average days per install</span><strong>${summary.averageDays}</strong></p>
+          <p><span>${escapeHtml(t('insttrk_requests'))}</span><strong>${summary.requestCount}</strong></p>
+          <p><span>${escapeHtml(t('insttrk_installed'))}</span><strong>${summary.installedCount}</strong></p>
+          <p><span>${escapeHtml(t('cust_bill_pending'))}</span><strong>${summary.pendingCount}</strong></p>
+          <p><span>${escapeHtml(t('insttrk_total_delay'))}</span><strong>${summary.totalDelayDays}</strong></p>
+          <p><span>${escapeHtml(t('insttrk_avg_delay'))}</span><strong>${summary.averageDays}</strong></p>
         </div>
-        <p class="install-tracker-note">Total delay days = installed connections ke delay days ka sum. Pending requests ke din is total me shamil NAHI hote — wo sirf "still pending" me dikhte hain.</p>
-        <h3>Installed this month (${escapeHtml(month)})</h3>
+        <p class="install-tracker-note">${escapeHtml(t('insttrk_delay_note'))}</p>
+        <h3>${escapeHtml(t('insttrk_installed_month', null, { month }))}</h3>
         <div class="install-tracker-list">${installedLines}</div>
-        <h3>Still pending (${escapeHtml(month)})</h3>
+        <h3>${escapeHtml(t('insttrk_still_pending_month', null, { month }))}</h3>
         <div class="install-tracker-list">${pendingLines}</div>`;
     }
     const listEl = $('installTrackerList');
     if (listEl) {
       const rows = filterInstallRequests(requests, { month });
       listEl.innerHTML = rows.length === 0
-        ? '<p class="install-tracker-empty">No requests in this month.</p>'
+        ? `<p class="install-tracker-empty">${escapeHtml(t('insttrk_empty_month'))}</p>`
         : rows.map((r) => {
           const installed = DATE_RE.test(String(r.installDate || ''));
           const days = installed ? delayDays(r) : daysSoFar(r, installTrackerToday());
           return `
           <article class="install-tracker-card${installed ? '' : ' install-tracker-pending'}">
-            <p><span>${escapeHtml(requestNameLabel(r))}</span><strong>${installed ? `${days} day${days === 1 ? '' : 's'} · Installed` : `still pending · ${days} day${days === 1 ? '' : 's'} so far`}</strong></p>
-            <p><span>Requested</span><strong>${escapeHtml(r.requestDate)}</strong></p>
-            ${installed ? `<p><span>Installed</span><strong>${escapeHtml(r.installDate)}</strong></p>` : ''}
+            <p><span>${escapeHtml(requestNameLabel(r))}</span><strong>${installed ? `${daysText(days)} · ${t('insttrk_installed')}` : `${t('insttrk_still_pending')} · ${daysText(days)} ${t('insttrk_so_far')}`}</strong></p>
+            <p><span>${escapeHtml(t('insttrk_requested'))}</span><strong>${escapeHtml(r.requestDate)}</strong></p>
+            ${installed ? `<p><span>${escapeHtml(t('insttrk_installed'))}</span><strong>${escapeHtml(r.installDate)}</strong></p>` : ''}
             <p><span>Paid</span><strong>${escapeHtml(String(r.amountPaid))} PKR · ${escapeHtml(payMethodLabel(r.payMethod))}${r.payReference ? ` · ${escapeHtml(r.payReference)}` : ''}</strong></p>
             ${r.phone ? `<p><span>Phone</span><strong>${escapeHtml(r.phone)}</strong></p>` : ''}
-            ${r.customerName ? `<p><span>Linked customer</span><strong>${escapeHtml(r.customerName)}${r.customerNumber !== null ? ` (#${r.customerNumber})` : ''}</strong></p>` : ''}
+            ${r.customerName ? `<p><span>${escapeHtml(t('insttrk_linked_customer'))}</span><strong>${escapeHtml(r.customerName)}${r.customerNumber !== null ? ` (#${r.customerNumber})` : ''}</strong></p>` : ''}
             ${r.completion ? `<p><span>${escapeHtml(t('instpipe_card_stock'))}</span><strong>${r.completion.stockDeductions.length ? escapeHtml(stockSummaryText(r.completion.stockDeductions)) : escapeHtml(t('instpipe_card_stock_none'))}</strong></p>` : ''}
             ${r.completion && r.completion.stockWarnings.length ? `<p><span>${escapeHtml(t('instpipe_card_warn'))}</span><strong>${escapeHtml(stockSummaryText(r.completion.stockWarnings))}</strong></p>` : ''}
             ${r.completion && r.completion.gateReview ? `<p><span>${escapeHtml(t('instgate_card_override'))}</span><strong>${escapeHtml([...r.completion.gateReview.failedChecks, ...r.completion.gateReview.warnedChecks].map((key) => t(GATE_REVIEW_LABEL_KEYS[key] || '')).filter(Boolean).join(' · '))} · ${escapeHtml(String(r.completion.gateReview.at).slice(0, 10))}</strong></p>` : ''}
@@ -974,16 +976,16 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
       listEl.querySelectorAll('[data-delete-request]').forEach((btn) => btn.addEventListener('click', async () => {
         const request = loadInstallRequests().find((r) => String(r.id) === btn.dataset.deleteRequest);
         if (!request) return;
-        const confirmed = await confirmDelete('Delete this request?', `${requestNameLabel(request)} · ${request.requestDate}`);
+        const confirmed = await confirmDelete(t('insttrk_delete_title'), `${requestNameLabel(request)} · ${request.requestDate}`);
         if (!confirmed) return;
         try {
           saveInstallRequests(deleteInstallRequest(loadInstallRequests(), request.id));
           if (editingRequestId === request.id) cancelRequestEdit();
           render();
           if (typeof onRequestsChanged === 'function') onRequestsChanged();
-          if (typeof onToast === 'function') onToast('Request deleted.');
+          if (typeof onToast === 'function') onToast(t('insttrk_deleted_toast'));
         } catch (error) {
-          if (typeof onToast === 'function') onToast(error.message || 'Could not delete request.');
+          if (typeof onToast === 'function') onToast(error.message || t('insttrk_delete_failed'));
         }
       }));
       // SISP-137: read-only quality-gate view for a completed request
@@ -1006,7 +1008,7 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
   // record is never touched until the edited form saves successfully.
   function setRequestSubmitMode() {
     const submit = $('installRequestForm')?.querySelector('button[type="submit"]');
-    if (submit) submit.textContent = editingRequestId ? '💾 Changes save karein' : '➕ Request darj karein';
+    if (submit) submit.textContent = editingRequestId ? t('insttrk_submit_save') : t('insttrk_submit_add');
     const cancel = $('installRequestCancelEditBtn');
     if (cancel) cancel.hidden = !editingRequestId;
   }
@@ -1081,9 +1083,9 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
         }
         render();
         if (typeof onRequestsChanged === 'function') onRequestsChanged();
-        if (typeof onToast === 'function') onToast(wasEditing ? 'Request updated.' : 'Installation request recorded.');
+        if (typeof onToast === 'function') onToast(wasEditing ? t('insttrk_updated_toast') : t('insttrk_recorded_toast'));
       } catch (error) {
-        if (typeof onToast === 'function') onToast(error.message || 'Could not record request.');
+        if (typeof onToast === 'function') onToast(error.message || t('insttrk_record_failed'));
       }
     });
   }
@@ -1097,7 +1099,7 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
         const reason = resolveDelayReason($('installMarkReasonPreset')?.value, $('installMarkReasonCustom')?.value);
         const requests = loadInstallRequests();
         const request = requests.find((r) => String(r.id) === String($('installMarkRequest')?.value));
-        if (!request) throw new Error('That installation request was not found.');
+        if (!request) throw new Error(t('insttrk_not_found'));
         // SISP-57: the mark-installed action IS the completion pipeline.
         // The plan is built against the LIVE customer list plus the
         // stock context (movements + catalog ids) the app injects via
@@ -1108,7 +1110,7 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
         // handler the modal falls back to the plain mark-installed
         // behaviour (no customer, no stock writes).
         let updated;
-        let toastMessage = 'Connection marked installed.';
+        let toastMessage = t('insttrk_marked_toast');
         if (typeof onCompleteInstall === 'function') {
           const stockContext = typeof getInstallStockContext === 'function'
             ? (getInstallStockContext() || {})
@@ -1164,7 +1166,7 @@ export function setupInstallTrackerModal(getState, { onRequestsChanged, onToast,
         if (typeof onRequestsChanged === 'function') onRequestsChanged();
         if (typeof onToast === 'function') onToast(toastMessage);
       } catch (error) {
-        if (typeof onToast === 'function') onToast(error.message || 'Could not mark installed.');
+        if (typeof onToast === 'function') onToast(error.message || t('insttrk_mark_failed'));
       }
     });
   }

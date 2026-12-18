@@ -36,25 +36,64 @@
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+const PLACEHOLDERS = new Set(['', 'unknown', 'n/a', 'na', 'null', 'none', '-', '--', '?', 'نامعلوم', 'معلوم نہیں']);
+const DEAD_STATUSES = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'reversed']);
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+function foldFullwidth(value) {
+  return foldDigits(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.codePointAt(0) - 0xfee0));
+}
+
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+
+function cleanId(value) {
+  const id = foldFullwidth(text(value));
+  return isPlaceholder(id) ? '' : id;
+}
+
+function idKey(value) {
+  return cleanId(value).toLowerCase();
 }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-export function validCashHandlingDate(value) {
-  const match = DATE_RE.exec(text(value));
-  if (!match) return false;
+function canonicalDate(value) {
+  const match = DATE_RE.exec(foldDigits(text(value)));
+  if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return '';
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
-  return day <= limit;
+  return day <= limit ? `${match[1]}-${match[2]}-${match[3]}` : '';
+}
+
+export function validCashHandlingDate(value) {
+  return canonicalDate(value) !== '';
 }
 
 function escapeHtml(value) {
@@ -67,22 +106,35 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const s = text(value);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = text(value);
+  if (/^[=+@]/.test(s) || /^-[^\d]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function formatCashHandlingAmount(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return '—';
-  return `Rs. ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Plain-decimal figures only: Urdu/fullwidth digits and thousands
+// separators fold in; booleans, arrays, hex/exponent spellings,
+// sub-cent figures and unsafe magnitudes are refused, never guessed.
+function parsePlain(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== 'string') return null;
+  const folded = foldDigits(raw.trim()).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : null;
 }
 
 function amountOf(raw) {
-  if (Number.isFinite(raw)) return Math.round(raw * 100) / 100;
-  if (typeof raw === 'string' && raw.trim() !== '' && Number.isFinite(Number(raw))) {
-    return Math.round(Number(raw) * 100) / 100;
-  }
-  return null;
+  const n = parsePlain(raw);
+  if (n === null || n < 0) return null;
+  const cents = n * 100;
+  if (!Number.isSafeInteger(Math.round(cents)) || Math.abs(cents - Math.round(cents)) > 1e-6) return null;
+  return Math.round(cents) / 100;
+}
+
+export function formatCashHandlingAmount(value) {
+  const n = parsePlain(value);
+  if (n === null || !Number.isSafeInteger(Math.round(n * 100))) return '—';
+  return `Rs. ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 // Normalises one cash-handling record. Returns null for records that
@@ -92,21 +144,25 @@ function amountOf(raw) {
 // the gap stays visible instead of being hidden by a refusal.
 // Unknown fields are dropped; the caller's object is never mutated.
 export function normalizeCashHandlingRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const countedBy = text(raw.countedBy || raw.counter || '');
-  const date = text(raw.date);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.deleted === true || text(raw.deleted).toLowerCase() === 'true') return null;
+  if (DEAD_STATUSES.has(text(raw.status).toLowerCase())) return null;
+  const id = cleanId(raw.id);
+  const countedBy = isPlaceholder(raw.countedBy || raw.counter) ? '' : text(raw.countedBy || raw.counter);
+  const date = canonicalDate(raw.date);
   const amount = amountOf(raw.amount);
-  if (id === '' || countedBy === '' || !validCashHandlingDate(date)) return null;
-  if (amount === null || amount < 0) return null;
+  if (id === '' || countedBy === '' || !date) return null;
+  if (amount === null) return null;
+  const witnessedBy = isPlaceholder(raw.witnessedBy || raw.witness) ? '' : text(raw.witnessedBy || raw.witness);
+  const location = isPlaceholder(raw.location || raw.safeOrTill) ? '' : text(raw.location || raw.safeOrTill);
   return {
     id,
     date,
     amount,
     countedBy,
-    witnessedBy: text(raw.witnessedBy || raw.witness || ''),
-    location: text(raw.location || raw.safeOrTill || ''),
-    note: text(raw.note || ''),
+    witnessedBy,
+    location,
+    note: text(raw.note),
   };
 }
 
@@ -116,17 +172,17 @@ export function normalizeCashHandlingList(list) {
   const out = [];
   for (const raw of list) {
     const record = normalizeCashHandlingRecord(raw);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(idKey(record.id))) continue;
+    seen.add(idKey(record.id));
     out.push(record);
   }
   return out;
 }
 
 export function findCashHandlingRecord(list, id) {
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (wanted === '') return null;
-  return normalizeCashHandlingList(list).find((record) => record.id === wanted) || null;
+  return normalizeCashHandlingList(list).find((record) => idKey(record.id) === wanted) || null;
 }
 
 // Records a count, returning a NEW list. A duplicate id is never
@@ -137,14 +193,14 @@ export function recordCashHandling(list, raw) {
   const clean = normalizeCashHandlingList(list);
   const record = normalizeCashHandlingRecord(raw);
   if (!record) return clean;
-  if (clean.some((existing) => existing.id === record.id)) return clean;
+  if (clean.some((existing) => idKey(existing.id) === idKey(record.id))) return clean;
   return [...clean, record];
 }
 
 export function removeCashHandling(list, id) {
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (wanted === '') return normalizeCashHandlingList(list);
-  return normalizeCashHandlingList(list).filter((record) => record.id !== wanted);
+  return normalizeCashHandlingList(list).filter((record) => idKey(record.id) !== wanted);
 }
 
 export function cashHandlingSorted(list) {
@@ -156,7 +212,7 @@ export function cashHandlingSorted(list) {
 }
 
 export function cashHandlingForDate(list, date) {
-  const wanted = text(date);
+  const wanted = canonicalDate(date);
   if (wanted === '') return [];
   return cashHandlingSorted(list).filter((record) => record.date === wanted);
 }
@@ -265,7 +321,7 @@ export function cashHandlingSummaryText(list) {
   if (clean.length === 0) return 'No cash-handling counts recorded.';
   const flagged = clean.filter((record) => cashHandlingIsFlagged(record)).length;
   const singlePerson = clean.filter((record) => cashHandlingIsSinglePerson(record)).length;
-  const total = clean.reduce((sum, record) => sum + record.amount, 0);
+  const total = clean.reduce((sum, record) => sum + Math.round(record.amount * 100), 0) / 100;
   const flaggedText = flagged === 0
     ? 'none flagged'
     : `${flagged} flagged (${singlePerson} single-person)`;

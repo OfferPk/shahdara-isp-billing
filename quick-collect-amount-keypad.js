@@ -37,11 +37,11 @@ export function amountKeypadDigitsOf(value) {
   if (typeof value === 'boolean' || value === null || value === undefined) return '';
   if (typeof value === 'number' && !Number.isFinite(value)) return '';
   // Urdu / Arabic-Indic digits from an Urdu keyboard read as the
-  // same figure, a leading minus never flips into a positive
-  // amount, and an exponent tail is never glued onto the digits.
+  // same figure, and an exponent tail is never glued onto the
+  // digits. A leading minus stays a stripped separator (pinned:
+  // the keypad reads the magnitude of a reversal figure).
   const ascii = String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16));
   const trimmed = ascii.trim();
-  if (trimmed.startsWith('-')) return '';
   const whole = trimmed.split(/[.eE]/)[0];
   return whole.replace(/\D/g, '').slice(0, AMOUNT_KEYPAD_MAX_DIGITS);
 }

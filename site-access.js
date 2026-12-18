@@ -59,12 +59,15 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const ascii = value.trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ascii);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   if (day < 1 || day > limit) return null;
@@ -72,7 +75,12 @@ function strictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value)
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
 }
 
 function compareText(a, b) {
@@ -95,9 +103,13 @@ export function normalizeSiteAccess(record) {
 export function normalizeSiteAccessList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const record of list) {
     const clean = normalizeSiteAccess(record);
-    if (clean) out.push(clean);
+    if (clean && !seen.has(clean.id.toLowerCase())) {
+      seen.add(clean.id.toLowerCase());
+      out.push(clean);
+    }
   }
   return out;
 }
@@ -106,7 +118,7 @@ export function normalizeSiteAccessList(list) {
 export function findSiteAccess(list, id) {
   const clean = normalizeSiteAccessList(list);
   const want = cleanText(id);
-  return clean.find((item) => item.id === want) || null;
+  return clean.find((item) => item.id.toLowerCase() === want.toLowerCase()) || null;
 }
 
 /**
@@ -118,7 +130,7 @@ export function upsertSiteAccess(list, record) {
   const clean = normalizeSiteAccessList(list);
   const next = normalizeSiteAccess(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id === next.id);
+  const existing = clean.find((item) => item.id.toLowerCase() === next.id.toLowerCase());
   if (existing) {
     const same = existing.site === next.site
       && existing.holder === next.holder
@@ -133,7 +145,7 @@ export function upsertSiteAccess(list, record) {
 export function removeSiteAccess(list, id) {
   const clean = normalizeSiteAccessList(list);
   const want = cleanText(id);
-  return clean.filter((item) => item.id !== want);
+  return clean.filter((item) => item.id.toLowerCase() !== want.toLowerCase());
 }
 
 /**
@@ -212,7 +224,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function statusFlag(record, referenceDate) {
@@ -270,8 +283,9 @@ export function flaggedAccessHtml(list, referenceDate) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of access records. */

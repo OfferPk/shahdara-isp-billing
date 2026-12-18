@@ -73,6 +73,15 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII.
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function flagged(value) {
+  return value === true || value === 1 || value === 'true';
+}
+
 function squashed(value) {
   return text(value).toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
@@ -98,13 +107,14 @@ export function normalizePowerState(value) {
 // wrong. A date-only entry keeps no invented time of day.
 export function normalizeNotedAt(value) {
   if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$/.exec(trimmed);
+  const trimmed = asciiDigits(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(trimmed);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (!isRealDate(year, month, day)) return null;
+  if (year < 1 || !isRealDate(year, month, day)) return null;
+  if (match[6] !== undefined && Number(match[6]) > 59) return null;
   if (match[4] === undefined) return `${match[1]}-${match[2]}-${match[3]}`;
   const hour = Number(match[4]);
   const minute = Number(match[5]);
@@ -114,8 +124,9 @@ export function normalizeNotedAt(value) {
 
 export function normalizePowerEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
+  if (flagged(entry.archived) || flagged(entry.deleted)) return null;
   const id = text(entry.id);
-  const site = text(entry.site);
+  const site = text(entry.site).replace(/\s+/g, ' ');
   const state = normalizePowerState(entry.state);
   const notedAt = normalizeNotedAt(entry.notedAt ?? entry.time ?? entry.date);
   if (!id || !site || !state || !notedAt) return null;
@@ -221,7 +232,10 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  // A cell starting with = + - @ (or tab/CR) is a spreadsheet formula
+  // when opened; a leading apostrophe keeps it plain text.
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
@@ -232,7 +246,7 @@ function entryRowHtml(entry) {
 }
 
 export function latestPowerHtml(latest) {
-  const rows = Array.isArray(latest) ? latest : [];
+  const rows = normalizePowerLog(Array.isArray(latest) ? latest : []);
   if (!rows.length) return '<p>No power notes yet.</p>';
   const body = rows.map((entry) => entryRowHtml(entry)).join('');
   return '<table class="data-table"><thead><tr><th>Site</th><th>Latest state</th><th>Time noted</th><th>Note</th><th>Ticket</th></tr></thead>'
@@ -240,7 +254,7 @@ export function latestPowerHtml(latest) {
 }
 
 export function powerLogHtml(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = normalizePowerLog(Array.isArray(entries) ? entries : []);
   if (!list.length) return '<p>No power notes in this view.</p>';
   const body = list.map((entry) => entryRowHtml(entry)).join('');
   return '<table class="data-table"><thead><tr><th>Site</th><th>State</th><th>Time noted</th><th>Note</th><th>Ticket</th></tr></thead>'
@@ -255,6 +269,11 @@ export function powerCsv(entries) {
 }
 
 export function powerFilename(date) {
-  const safe = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : 'undated';
+  const cleaned = typeof date === 'string' ? asciiDigits(date.trim()) : '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  const safe = match && Number(match[1]) >= 1
+    && isRealDate(Number(match[1]), Number(match[2]), Number(match[3]))
+    ? cleaned
+    : 'undated';
   return `power-status-log-${safe}.csv`;
 }

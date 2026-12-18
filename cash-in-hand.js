@@ -55,10 +55,11 @@ function decimalCents(value) {
     value = String(value);
   }
   if (typeof value !== 'string') return null;
-  const text = asciiDigits(value).trim().replace(/\s/g, '');
+  const text = asciiDigits(value).trim();
+  if (/\s/.test(text)) return null;
   const sign = text.startsWith('-') ? -1 : 1;
   const body = sign < 0 || text.startsWith('+') ? text.slice(1) : text;
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(body)) return null;
+  if (!/^(?:(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d*)?|\.\d+)$/.test(body)) return null;
   const plain = body.replace(/,/g, '');
   const dot = plain.indexOf('.');
   const whole = dot === -1 ? plain : plain.slice(0, dot) || '0';
@@ -147,11 +148,13 @@ function methodOf(row) {
 // rows with no usable date or positive amount.
 export function normalizeCashReceipt(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
-  const flag = (v) => v === true || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase()));
   if (flag(row.voided) || flag(row.deleted) || flag(row.archived)) return null;
   const status = text(row.status).toLowerCase();
   if (['voided', 'void', 'cancelled', 'canceled', 'deleted', 'reversed', 'archived'].includes(status)) return null;
-  if (row.isCash === false || (typeof row.isCash === 'string' && row.isCash.trim().toLowerCase() === 'false')) return null;
+  if (row.isCash === false || row.isCash === 0
+    || (typeof row.isCash === 'string' && ['false', 'no', '0'].includes(row.isCash.trim().toLowerCase()))) return null;
   const method = methodOf(row);
   if (method !== '' && method !== 'cash') return null;
   const date = asciiDigits(text(row.date));
@@ -215,8 +218,14 @@ function collectorMatches(row, collector) {
 // for one day and, optionally, one collector. When a handover is
 // recorded for the day, the day's cash is covered, so the held
 // figure is zero and the prompt clears.
-export function sumCashInHand(receipts, { date = '', collector = '', handoverRecorded = false } = {}) {
-  if (handoverRecorded === true) return { heldCents: 0, receiptCount: 0, receipts: [] };
+function isRecorded(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+}
+
+export function sumCashInHand(receipts, options = {}) {
+  const { date = '', collector = '', handoverRecorded = false } = options && typeof options === 'object' ? options : {};
+  if (isRecorded(handoverRecorded)) return { heldCents: 0, receiptCount: 0, receipts: [] };
   const wantedDate = asciiDigits(text(date));
   const rows = normalizeCashReceipts(receipts).filter((row) => {
     if (wantedDate !== '' && row.date !== wantedDate) return false;
@@ -233,12 +242,13 @@ export function sumCashInHand(receipts, { date = '', collector = '', handoverRec
 // limit, and whether the handover prompt shows. The prompt shows
 // exactly when the limit is set, no handover is recorded, and the
 // held cash has reached the limit.
-export function buildCashInHandStatus({ receipts, settings, handoverRecorded = false, date = '', collector = '' } = {}) {
+export function buildCashInHandStatus(options = {}) {
+  const { receipts, settings, handoverRecorded = false, date = '', collector = '' } = options && typeof options === 'object' ? options : {};
   const cleanSettings = normalizeCashLimitSettings(settings);
   const sum = sumCashInHand(receipts, { date, collector, handoverRecorded });
   const limitCents = cleanSettings.limitCents;
   const limitSet = limitCents !== null;
-  const prompt = limitSet && handoverRecorded !== true && sum.heldCents >= limitCents;
+  const prompt = limitSet && !isRecorded(handoverRecorded) && sum.heldCents >= limitCents;
   return {
     date: text(date),
     collector: text(collector),
@@ -247,7 +257,7 @@ export function buildCashInHandStatus({ receipts, settings, handoverRecorded = f
     receipts: sum.receipts,
     limitCents,
     limitSet,
-    handedOver: handoverRecorded === true,
+    handedOver: isRecorded(handoverRecorded),
     prompt,
     overByCents: prompt ? sum.heldCents - limitCents : 0,
   };

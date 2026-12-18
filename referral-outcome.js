@@ -51,7 +51,6 @@
 //     the latest outcome for a referred customer is always the
 //     entry with the latest date.
 
-const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export const REFERRAL_OUTCOMES = Object.freeze([
   Object.freeze({ id: 'joined', label: 'Joined' }),
@@ -63,54 +62,162 @@ export const REFERRAL_OUTCOME_IDS = Object.freeze(
   REFERRAL_OUTCOMES.map((outcome) => outcome.id),
 );
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+
+// Add Customer referral/warranty JS batch (2026-12-18): shared intake
+// hardening. Urdu/Arabic digits fold to ASCII, invisible bidi/ZW
+// controls are stripped, whitespace/newline forges collapse, and
+// identity compares ignore case, separators and leading zeros so
+// "C-01", "c 1" and the Urdu-digit spelling are one customer.
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
 }
 
-function isLeapYear(year) {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+function cleanText(value) {
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(INVISIBLE_RE, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function identityKey(value) {
+  return foldDigits(cleanText(value))
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
+function naturalCompare(a, b) {
+  const partsA = foldDigits(String(a ?? '')).toLowerCase().split(/(\d+)/);
+  const partsB = foldDigits(String(b ?? '')).toLowerCase().split(/(\d+)/);
+  for (let i = 0; i < Math.max(partsA.length, partsB.length); i += 1) {
+    const x = partsA[i] ?? '';
+    const y = partsB[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) return Number(x) - Number(y);
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+const MONTH_NAMES = {
+  january: 1, jan: 1, february: 2, feb: 2, march: 3, mar: 3,
+  april: 4, apr: 4, may: 5, june: 6, jun: 6, july: 7, jul: 7,
+  august: 8, aug: 8, september: 9, sep: 9, sept: 9, october: 10,
+  oct: 10, november: 11, nov: 11, december: 12, dec: 12,
+  'جنوری': 1, 'فروری': 2, 'مارچ': 3, 'اپریل': 4, 'مئی': 5, 'جون': 6,
+  'جولائی': 7, 'اگست': 8, 'ستمبر': 9, 'اکتوبر': 10, 'نومبر': 11, 'دسمبر': 12,
+};
+
+// One canonical YYYY-MM-DD date or null. Accepts Urdu/Arabic digits,
+// slash dates (YYYY/M/D or day-first D/M/YYYY), non-padded ISO, a
+// valid ISO time suffix, and English/Urdu month names. Placeholder
+// years (0000, before 1900, after 2100), impossible calendar dates
+// and garbage suffixes are refused, never guessed.
+function parseDate(value) {
+  const str = foldDigits(cleanText(value));
+  if (!str) return null;
+  let year; let month; let day;
+  let match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(str);
+  if (match) {
+    if (match[4] !== undefined
+      && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return null;
+    [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  } else if ((match = /^(\d{1,4})\/(\d{1,2})\/(\d{1,4})$/.exec(str))) {
+    if (match[1].length === 4) [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    else if (match[3].length === 4) [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    else return null;
+  } else if ((match = /^(\d{1,2})[\s-]+([A-Za-z\u0600-\u06FF]+)[\s,-]+(\d{4})$/.exec(str))) {
+    month = MONTH_NAMES[match[2].toLowerCase()];
+    if (!month) return null;
+    [day, year] = [Number(match[1]), Number(match[3])];
+  } else if ((match = /^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/.exec(str))) {
+    month = MONTH_NAMES[match[1].toLowerCase()];
+    if (!month) return null;
+    [day, year] = [Number(match[2]), Number(match[3])];
+  } else return null;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return null;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+// Archived, cancelled, deleted or opted-out records never count:
+// the flag spellings and the status spellings both drop the row.
+function isDroppedRecord(record) {
+  if (!record || typeof record !== 'object') return false;
+  const flag = (v) => v === true || (typeof v === 'string' && /^(true|yes|1)$/i.test(v.trim()));
+  if ([record.archived, record.deleted, record.cancelled, record.canceled,
+    record.optOut, record.optedOut, record.opt_out].some(flag)) return true;
+  return ['archived', 'cancelled', 'canceled', 'deleted', 'optedout', 'optout', 'void']
+    .includes(identityKey(record.status ?? record.state ?? ''));
+}
+
+function csvFormulaGuard(str) {
+  return /^[=+\-@|%]/.test(str) ? `'${str}` : str;
+}
+
+function text(value) {
+  return cleanText(value);
 }
 
 export function validReferralOutcomeDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
-  let limit = DAYS_IN_MONTH[month - 1];
-  if (month === 2 && isLeapYear(year)) limit = 29;
-  return day <= limit;
+  return parseDate(value) !== null;
 }
 
 function cleanOutcome(raw) {
-  const value = text(raw).toLowerCase();
-  return REFERRAL_OUTCOME_IDS.includes(value) ? value : null;
+  const key = identityKey(raw ?? '');
+  if (['joined', 'join', 'شامل', 'شاملہوا'].includes(key)) return 'joined';
+  if (['stayed', 'stay', 'رہا', 'موجود'].includes(key)) return 'stayed';
+  if (['left', 'leave', 'چھوڑگیا', 'چلاگیا'].includes(key)) return 'left';
+  return null;
 }
 
 function cleanFollowup(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  if (!raw || typeof raw !== 'object' || isDroppedRecord(raw)) return null;
+  const date = parseDate(raw.date);
   const note = text(raw.note);
-  if (!validReferralOutcomeDate(date) || !note) return null;
+  if (!date || !note) return null;
   return { date, note };
 }
 
+function cleanFollowups(rawList) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of Array.isArray(rawList) ? rawList : []) {
+    const followup = cleanFollowup(raw);
+    if (!followup) continue;
+    const key = `${followup.date}|${identityKey(followup.note)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(followup);
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1
+    : identityKey(a.note) < identityKey(b.note) ? -1 : 1));
+}
+
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || isDroppedRecord(raw)) return null;
   const id = text(raw.id);
   const referrer = text(raw.referrer);
   const referredCustomer = text(raw.referredCustomer);
-  const date = text(raw.date);
+  const date = parseDate(raw.date);
   if (!id || !referrer || !referredCustomer) return null;
-  if (!validReferralOutcomeDate(date)) return null;
+  if (identityKey(referrer) === identityKey(referredCustomer)) return null;
+  if (!date) return null;
   const outcome = cleanOutcome(raw.outcome);
   if (!outcome) return null;
   const note = text(raw.note);
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+  const followups = cleanFollowups(raw.followups);
   return { id, referrer, referredCustomer, outcome, date, note, followups };
 }
 
@@ -122,10 +229,10 @@ export function normalizeReferralOutcomeList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    const key = `${entry.referredCustomer.toLowerCase()}|${entry.date}`;
+    if (seenIds.has(identityKey(entry.id))) continue;
+    const key = `${identityKey(entry.referredCustomer)}|${entry.date}`;
     if (seenCustomerDates.has(key)) continue;
-    seenIds.add(entry.id);
+    seenIds.add(identityKey(entry.id));
     seenCustomerDates.add(key);
     out.push(entry);
   }
@@ -136,45 +243,46 @@ export function recordReferralOutcome(list, raw) {
   const clean = normalizeReferralOutcomeList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
-  if (clean.some((item) => item.referredCustomer.toLowerCase() === entry.referredCustomer.toLowerCase() && item.date === entry.date)) return clean;
+  if (clean.some((item) => identityKey(item.id) === identityKey(entry.id))) return clean;
+  if (clean.some((item) => identityKey(item.referredCustomer) === identityKey(entry.referredCustomer) && item.date === entry.date)) return clean;
   return [...clean, entry];
 }
 
 export function removeReferralOutcome(list, id) {
   const clean = normalizeReferralOutcomeList(list);
-  const wanted = text(id);
+  const wanted = identityKey(id ?? '');
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => identityKey(item.id) !== wanted);
 }
 
 export function findReferralOutcome(list, id) {
   const clean = normalizeReferralOutcomeList(list);
-  const wanted = text(id);
+  const wanted = identityKey(id ?? '');
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => identityKey(item.id) === wanted) || null;
 }
 
 export function addReferralOutcomeNote(list, id, date, note) {
   const clean = normalizeReferralOutcomeList(list);
-  const wanted = text(id);
+  const wanted = identityKey(id ?? '');
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (identityKey(item.id) !== wanted) return item;
+    if (item.followups.some((f) => f.date === followup.date
+      && identityKey(f.note) === identityKey(followup.note))) return item;
     changed = true;
-    return { ...item, followups: [...item.followups, followup] };
+    return { ...item, followups: cleanFollowups([...item.followups, followup]) };
   });
   return changed ? out : clean;
 }
 
 function compareEntries(a, b) {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-  if (a.referrer.toLowerCase() !== b.referrer.toLowerCase()) return a.referrer.toLowerCase() < b.referrer.toLowerCase() ? -1 : 1;
-  if (a.referredCustomer.toLowerCase() !== b.referredCustomer.toLowerCase()) return a.referredCustomer.toLowerCase() < b.referredCustomer.toLowerCase() ? -1 : 1;
-  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
-  return 0;
+  if (identityKey(a.referrer) !== identityKey(b.referrer)) return identityKey(a.referrer) < identityKey(b.referrer) ? -1 : 1;
+  if (identityKey(a.referredCustomer) !== identityKey(b.referredCustomer)) return identityKey(a.referredCustomer) < identityKey(b.referredCustomer) ? -1 : 1;
+  return naturalCompare(a.id, b.id);
 }
 
 export function referralOutcomeSorted(list) {
@@ -182,29 +290,29 @@ export function referralOutcomeSorted(list) {
 }
 
 export function latestReferralOutcome(list, referredCustomer) {
-  const wanted = text(referredCustomer).toLowerCase();
+  const wanted = identityKey(referredCustomer ?? '');
   if (!wanted) return null;
   const matches = referralOutcomeSorted(list).filter(
-    (item) => item.referredCustomer.toLowerCase() === wanted,
+    (item) => identityKey(item.referredCustomer) === wanted,
   );
   return matches.length ? matches[matches.length - 1] : null;
 }
 
 export function referralOutcomesForReferrer(list, referrer) {
-  const wanted = text(referrer).toLowerCase();
+  const wanted = identityKey(referrer ?? '');
   if (!wanted) return [];
   const clean = normalizeReferralOutcomeList(list);
   const seen = new Set();
   const customers = [];
   for (const item of clean) {
-    if (item.referrer.toLowerCase() !== wanted) continue;
-    const key = item.referredCustomer.toLowerCase();
+    if (identityKey(item.referrer) !== wanted) continue;
+    const key = identityKey(item.referredCustomer);
     if (seen.has(key)) continue;
     seen.add(key);
     customers.push(item.referredCustomer);
   }
-  customers.sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
-  const own = clean.filter((item) => item.referrer.toLowerCase() === wanted);
+  customers.sort((a, b) => (identityKey(a) < identityKey(b) ? -1 : identityKey(a) > identityKey(b) ? 1 : naturalCompare(a, b)));
+  const own = clean.filter((item) => identityKey(item.referrer) === wanted);
   return customers.map((customer) => {
     const latest = latestReferralOutcome(own, customer);
     return {
@@ -218,7 +326,7 @@ export function referralOutcomesForReferrer(list, referrer) {
 }
 
 export function referralOutcomeCounts(list, referrer, referredCustomers) {
-  const wanted = text(referrer).toLowerCase();
+  const wanted = identityKey(referrer ?? '');
   const counts = { joined: 0, stayed: 0, left: 0, noOutcome: 0, total: 0 };
   if (!wanted || !Array.isArray(referredCustomers)) return counts;
   const seen = new Set();
@@ -226,7 +334,7 @@ export function referralOutcomeCounts(list, referrer, referredCustomers) {
   for (const raw of referredCustomers) {
     const name = text(raw);
     if (!name) continue;
-    const key = name.toLowerCase();
+    const key = identityKey(name);
     if (seen.has(key)) continue;
     seen.add(key);
     customers.push(name);
@@ -234,7 +342,7 @@ export function referralOutcomeCounts(list, referrer, referredCustomers) {
   counts.total = customers.length;
   for (const customer of customers) {
     const latest = latestReferralOutcome(list, customer);
-    if (!latest || latest.referrer.toLowerCase() !== wanted) {
+    if (!latest || identityKey(latest.referrer) !== wanted) {
       counts.noOutcome += 1;
     } else {
       counts[latest.outcome] += 1;
@@ -247,7 +355,7 @@ export function referralOutcomeReferrers(list) {
   const seen = new Set();
   const out = [];
   for (const item of referralOutcomeSorted(list)) {
-    const key = item.referrer.toLowerCase();
+    const key = identityKey(item.referrer);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.referrer);
@@ -275,7 +383,7 @@ export function referralOutcomeText(entry) {
 }
 
 function escapeHtml(value) {
-  return String(value)
+  return cleanText(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -296,7 +404,7 @@ export function referralOutcomeAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  return `"${csvFormulaGuard(cleanText(value)).replace(/"/g, '""')}"`;
 }
 
 export function referralOutcomeCsv(list) {

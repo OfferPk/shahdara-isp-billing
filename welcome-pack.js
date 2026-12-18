@@ -68,8 +68,28 @@ export const WELCOME_PACK_VARIANTS = Object.freeze({
 
 export const WELCOME_PACK_NOT_SET = 'Not set';
 
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+// Urdu (U+06F0-06F9) and Arabic-Indic (U+0660-0669) digits fold to
+// ASCII so a figure typed on an Urdu keyboard is read, not dropped.
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Fix 3: numeric ids/names/packages are read as text, and invisible,
+// bidi and control characters (including newlines that could forge
+// an extra draft line) are stripped, whitespace collapsed.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(INVISIBLE_RE, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function escapeHtml(value) {
@@ -81,43 +101,73 @@ function escapeHtml(value) {
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function isValidWelcomePackDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
+  if (typeof value !== 'string') return false;
+  const folded = foldDigits(value.trim());
+  if (!DATE_RE.test(folded)) return false;
+  const [y, m, d] = folded.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
 function validDateOrNull(value) {
-  return isValidWelcomePackDate(text(value)) ? text(value) : null;
+  const clean = foldDigits(text(value));
+  return isValidWelcomePackDate(clean) ? clean : null;
 }
 
+// Fix 1: only a plain decimal figure is money. A boolean, an array,
+// hex ('0xBB8') or exponent ('3e3') string must not silently become
+// a monthly amount; Urdu-digit and comma-grouped plain decimals are
+// read. Sub-paisa precision and absurd magnitudes are refused
+// instead of rounded or printed.
 function moneyOrNull(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
-  if (!Number.isFinite(number) || number < 0) return null;
-  return Math.round(number * 100) / 100;
+  let number;
+  if (typeof value === 'number') {
+    number = value;
+  } else if (typeof value === 'string') {
+    const clean = foldDigits(value.trim()).replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
+    number = Number(clean);
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(number) || number < 0 || number > 10000000) return null;
+  const cents = Math.round(number * 100);
+  if (Math.abs(number * 100 - cents) > 1e-6) return null;
+  return cents / 100;
 }
 
+// Fix 2: a due day is a whole day 1-31, plain or Urdu digits. A
+// boolean, 5.9, hex or an array must not be floored/coerced to a day
+// the operator never set.
 function validDueDayOrNull(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
-  if (!Number.isFinite(number)) return null;
-  const day = Math.floor(number);
+  let day;
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value)) return null;
+    day = value;
+  } else if (typeof value === 'string') {
+    const clean = foldDigits(value.trim());
+    if (!/^\d{1,2}$/.test(clean)) return null;
+    day = Number(clean);
+  } else {
+    return null;
+  }
   return day >= 1 && day <= 31 ? day : null;
 }
 
 function cleanMethodList(value) {
   if (!Array.isArray(value)) return [];
   const methods = [];
+  const seen = new Set();
   for (const method of value) {
     const clean = text(method);
-    if (clean && !methods.includes(clean)) methods.push(clean);
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) { seen.add(key); methods.push(clean); }
   }
   return methods;
 }
 
 export function normalizeWelcomePackVariant(value) {
-  return value === WELCOME_PACK_VARIANTS.URDU
+  return text(value).toLowerCase() === WELCOME_PACK_VARIANTS.URDU
     ? WELCOME_PACK_VARIANTS.URDU
     : WELCOME_PACK_VARIANTS.ROMAN;
 }
@@ -134,7 +184,7 @@ export function formatWelcomePackAmount(value) {
 
 export function formatWelcomePackDate(value) {
   if (!isValidWelcomePackDate(value)) return '';
-  const [y, m, d] = value.split('-').map(Number);
+  const [y, m, d] = foldDigits(value.trim()).split('-').map(Number);
   return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
 
@@ -189,17 +239,24 @@ export function buildWelcomePack(input = {}) {
 export function welcomePackFromCustomer(customer = {}, options = {}) {
   const source = customer ?? {};
   const opts = options ?? {};
+  // Fix 4: the LATEST valid due date wins (bills are not guaranteed
+  // sorted), and a deleted/archived/cancelled/void bill never sets
+  // the welcome due date.
   let latestDueDate = null;
   for (const bill of Array.isArray(source.bills) ? source.bills : []) {
-    const due = validDateOrNull(bill?.dueDate);
-    if (due) latestDueDate = due;
+    if (!bill || typeof bill !== 'object') continue;
+    const status = text(bill.status).toLowerCase();
+    if (bill.deleted === true || bill.archived === true || bill.cancelled === true
+      || ['deleted', 'archived', 'cancelled', 'canceled', 'void'].includes(status)) continue;
+    const due = validDateOrNull(bill.dueDate);
+    if (due && (latestDueDate === null || due > latestDueDate)) latestDueDate = due;
   }
   return buildWelcomePack({
     customerId: source.id ?? source.customerId,
     customerName: source.name ?? source.customerName,
     package: source.packageSpeed ?? source.package,
     monthlyAmount: source.monthlySellingAmount ?? source.monthlyAmount,
-    dueDate: opts.dueDate ?? latestDueDate,
+    dueDate: validDateOrNull(opts.dueDate) ?? latestDueDate,
     dueDay: opts.dueDay ?? null,
     paymentMethods: opts.paymentMethods ?? [],
     supportContact: opts.supportContact ?? opts.supportPhone ?? '',
@@ -224,7 +281,10 @@ function dueLineUrdu(pack) {
 // figure. The receipt/Waada lines are fixed guidance, never a record:
 // they promise nothing and change no promise.
 export function buildWelcomePackDraft(pack, variant = WELCOME_PACK_VARIANTS.ROMAN) {
-  const model = pack && typeof pack === 'object' ? pack : buildWelcomePack(pack);
+  // Fix 5: a raw/partial pack object is normalised through
+  // buildWelcomePack instead of crashing on a missing field list.
+  const model = buildWelcomePack(pack && typeof pack === 'object' ? pack : {});
+  variant = normalizeWelcomePackVariant(variant);
   const name = model.customerName || '—';
   const packageLine = model.package || WELCOME_PACK_NOT_SET;
   const amountLine = model.monthlyAmount === null
@@ -289,6 +349,7 @@ function wpFill(template, params) {
 
 export function welcomePackSummaryText(pack, labels = DEFAULT_WELCOME_PACK_LABELS) {
   if (!pack || typeof pack !== 'object') return wpLabel(labels, 'unavailable');
+  pack = buildWelcomePack(pack);
   if (pack.status === 'ready') {
     return wpFill(wpLabel(labels, 'ready'), { name: pack.customerName || 'this customer', package: pack.package, amount: formatWelcomePackAmount(pack.monthlyAmount) });
   }
@@ -299,17 +360,35 @@ export function welcomePackSummaryText(pack, labels = DEFAULT_WELCOME_PACK_LABEL
 // Entries without a customer id or a send time are ignored: a logged
 // send always carries a real send time. The log never touches a
 // payment, bill, Waada, or lifecycle record.
+// Fix 6: a logged send carries a REAL send time — a valid date or
+// datetime (Urdu digits folded), never free text — a numeric
+// customer id is read, an invisible-only channel falls back to
+// whatsapp, and an exact duplicate send is not logged twice.
+function validSentAtOrNull(value) {
+  const clean = foldDigits(text(value));
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(clean);
+  if (!match || !isValidWelcomePackDate(match[1])) return null;
+  if (match[2] !== undefined && (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] ?? 0) > 59)) return null;
+  return clean;
+}
+
 export function logWelcomePackSent(log, { customerId, sentAt, channel, variant } = {}) {
   const list = Array.isArray(log) ? [...log] : [];
   const id = text(customerId);
-  const time = text(sentAt);
+  const time = validSentAtOrNull(sentAt);
   if (!id || !time) return list;
-  list.push({
+  const entry = {
     customerId: id,
     sentAt: time,
     channel: text(channel) || 'whatsapp',
     variant: normalizeWelcomePackVariant(variant),
-  });
+  };
+  const duplicate = list.some((item) => item && typeof item === 'object'
+    && text(item.customerId) === entry.customerId
+    && validSentAtOrNull(item.sentAt) === entry.sentAt
+    && (text(item.channel) || 'whatsapp') === entry.channel
+    && normalizeWelcomePackVariant(item.variant) === entry.variant);
+  if (!duplicate) list.push(entry);
   return list;
 }
 
@@ -320,11 +399,14 @@ export function findWelcomePackSends(log, customerId) {
 }
 
 export function welcomePackSentText(sends, labels = DEFAULT_WELCOME_PACK_LABELS) {
-  const list = Array.isArray(sends) ? sends : [];
+  // Fix 7: only sends with a real send time count, and the FIRST
+  // send shown is the earliest, not whatever order the log is in.
+  const list = (Array.isArray(sends) ? sends : [])
+    .map((entry) => validSentAtOrNull(entry?.sentAt))
+    .filter(Boolean)
+    .sort();
   if (list.length === 0) return wpLabel(labels, 'notSent');
-  const first = list[0];
-  const datePart = text(first?.sentAt).slice(0, 10);
-  const shown = formatWelcomePackDate(datePart) || datePart;
+  const shown = formatWelcomePackDate(list[0].slice(0, 10));
   if (list.length === 1) return wpFill(wpLabel(labels, 'sent1'), { date: shown });
   if (list.length - 1 === 1) return wpFill(wpLabel(labels, 'sentN1'), { date: shown });
   return wpFill(wpLabel(labels, 'sentN'), { date: shown, count: list.length - 1 });
@@ -332,6 +414,7 @@ export function welcomePackSentText(sends, labels = DEFAULT_WELCOME_PACK_LABELS)
 
 export function welcomePackHtml(pack, { draftText = '', sends = [], labels = DEFAULT_WELCOME_PACK_LABELS } = {}) {
   if (!pack || typeof pack !== 'object') return `<p class="empty-state">${escapeHtml(wpLabel(labels, 'unavailable'))}</p>`;
+  pack = buildWelcomePack(pack);
   const notSet = wpLabel(labels, 'notSet');
   const fields = [
     `${wpLabel(labels, 'package')} ${pack.package ? escapeHtml(pack.package) : notSet}`,

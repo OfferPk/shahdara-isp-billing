@@ -37,8 +37,31 @@ export const WELCOME_VISIT_OUTCOME_FILENAME = 'welcome-visit-outcomes.csv';
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Fix 9: numeric ids/customers are read as text; invisible, bidi and
+// control characters (including newlines that could forge a line)
+// are stripped and whitespace collapsed, so an invisible-only
+// customer is refused like an empty one.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(INVISIBLE_RE, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function identityKey(value) {
+  return foldDigits(text(value)).toLowerCase();
 }
 
 function isLeapYear(year) {
@@ -47,7 +70,7 @@ function isLeapYear(year) {
 
 export function validWelcomeVisitOutcomeDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -62,7 +85,9 @@ const SETTLED_WORDS = new Set(['settled', 'done', 'complete', 'completed', 'reso
 const OPEN_WORDS = new Set(['questions open', 'open', 'pending', 'questions', 'unresolved', 'not settled']);
 
 export function foldWelcomeVisitOutcome(value) {
-  const clean = text(value).toLowerCase();
+  // Fix 8: extra internal whitespace and a trailing full stop do
+  // not turn a recorded outcome into an unknown one.
+  const clean = text(value).toLowerCase().replace(/\.+$/, '').trim();
   if (SETTLED_WORDS.has(clean)) return 'settled';
   if (OPEN_WORDS.has(clean)) return 'questions open';
   return null;
@@ -80,18 +105,31 @@ function cleanQuestion(raw) {
 }
 
 function cleanQuestions(raw) {
-  if (typeof raw === 'string') {
-    return raw.split('\n').map(cleanQuestion).filter(Boolean);
+  const items = typeof raw === 'string'
+    ? raw.split('\n').map(cleanQuestion).filter(Boolean)
+    : Array.isArray(raw) ? raw.map(cleanQuestion).filter(Boolean) : [];
+  // Fix 10: the same question listed twice (case/whitespace/invisible
+  // variants) is one question; if any copy is answered, it is answered.
+  const byKey = new Map();
+  for (const item of items) {
+    const key = identityKey(item.question);
+    const existing = byKey.get(key);
+    if (existing) existing.answered = existing.answered || item.answered;
+    else byKey.set(key, { ...item });
   }
-  if (!Array.isArray(raw)) return [];
-  return raw.map(cleanQuestion).filter(Boolean);
+  return [...byKey.values()];
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  // Fix 9 (cont.): a deleted/archived/cancelled note is not a live
+  // welcome-visit outcome and never resurfaces in lists or exports.
+  const status = text(raw.status).toLowerCase();
+  if (raw.deleted === true || raw.archived === true || raw.cancelled === true
+    || ['deleted', 'archived', 'cancelled', 'canceled', 'void'].includes(status)) return null;
   const id = text(raw.id);
   const customer = text(raw.customer);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   if (!id || !customer) return null;
   if (!validWelcomeVisitOutcomeDate(date)) return null;
   const openQuestions = cleanQuestions(raw.openQuestions);
@@ -145,7 +183,19 @@ export function addWelcomeVisitOpenQuestion(list, id, question) {
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
+    // Fix 11: re-adding an already-open question (any case/whitespace
+    // variant) is a no-op; re-adding an answered one reopens it
+    // instead of listing it twice.
+    const key = identityKey(entry.question);
+    const existing = item.openQuestions.find((q) => identityKey(q.question) === key);
+    if (existing && !existing.answered) return item;
     changed = true;
+    if (existing) {
+      return {
+        ...item,
+        openQuestions: item.openQuestions.map((q) => (q === existing ? { ...q, answered: false } : q)),
+      };
+    }
     return { ...item, openQuestions: [...item.openQuestions, entry] };
   });
   return changed ? out : clean;
@@ -154,14 +204,14 @@ export function addWelcomeVisitOpenQuestion(list, id, question) {
 export function answerWelcomeVisitQuestion(list, id, question) {
   const clean = normalizeWelcomeVisitOutcomeList(list);
   const wanted = text(id);
-  const wantedQuestion = text(question).toLowerCase();
+  const wantedQuestion = identityKey(question);
   if (!wanted || !wantedQuestion) return clean;
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
     let answeredOne = false;
     const openQuestions = item.openQuestions.map((q) => {
-      if (!answeredOne && !q.answered && q.question.toLowerCase() === wantedQuestion) {
+      if (!answeredOne && !q.answered && identityKey(q.question) === wantedQuestion) {
         answeredOne = true;
         return { ...q, answered: true };
       }
@@ -186,9 +236,11 @@ export function welcomeVisitOutcomeSorted(list) {
 }
 
 export function outcomesForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  // Fix 12: lookup matches case/whitespace/invisible variants of
+  // the same customer name, the way the operator types it.
+  const wanted = identityKey(customer);
   if (!wanted) return [];
-  return welcomeVisitOutcomeSorted(list).filter((item) => item.customer.toLowerCase() === wanted);
+  return welcomeVisitOutcomeSorted(list).filter((item) => identityKey(item.customer) === wanted);
 }
 
 export function notesWithOpenQuestions(list) {
@@ -197,7 +249,7 @@ export function notesWithOpenQuestions(list) {
 }
 
 export function openQuestionsForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  const wanted = identityKey(customer);
   if (!wanted) return [];
   const out = [];
   for (const item of outcomesForCustomer(list, customer)) {
@@ -212,7 +264,7 @@ export function welcomeVisitOutcomeCustomers(list) {
   const seen = new Set();
   const out = [];
   for (const item of welcomeVisitOutcomeSorted(list)) {
-    const key = item.customer.toLowerCase();
+    const key = identityKey(item.customer);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.customer);
@@ -260,7 +312,12 @@ export function welcomeVisitOutcomeAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  // Fix 13: a cell starting with = + - @ (or whitespace before one)
+  // is a spreadsheet formula when the export is opened — neutralise
+  // it. Every cell stays quoted, as before.
+  let clean = String(value ?? '').replace(/\r/g, ' ');
+  if (/^[\t ]*[=+\-@]/.test(clean)) clean = `'${clean}`;
+  return `"${clean.replace(/"/g, '""')}"`;
 }
 
 export function welcomeVisitOutcomeCsv(list) {

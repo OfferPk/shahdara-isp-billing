@@ -9,16 +9,29 @@ import { t } from './nav-language.js';
 import { documentFooterHtml } from './document-branding.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 
+// Slot D Add Customer: an Urdu/Arabic keyboard types Eastern Arabic
+// digits (U+06F0 block) or Arabic-Indic digits (U+0660 block). The
+// duplicate matcher already folds them to ASCII; phone/CNIC entry
+// must do the same or a correctly typed number is rejected.
+function normalizeEasternDigits(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, digit => {
+      const code = digit.codePointAt(0);
+      return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+    });
+}
+
 /**
  * Validates a Pakistani or international phone number.
  * @param {string} phoneStr
  * @returns {{ valid: boolean, empty?: boolean, tip?: boolean, type?: string, message: string }}
  */
 export function validatePakistanPhone(phoneStr) {
-  if (!phoneStr || !phoneStr.trim()) {
+  const input = phoneStr === null || phoneStr === undefined ? '' : String(phoneStr);
+  if (!input.trim()) {
     return { valid: true, empty: true, message: '' };
   }
-  const raw = phoneStr.trim();
+  const raw = normalizeEasternDigits(input).trim();
   if (!/^[+]?[\d\s\-()]+$/.test(raw)) {
     return { valid: false, message: 'Only numbers, spaces, dashes, or a leading + are allowed.' };
   }
@@ -39,6 +52,20 @@ export function validatePakistanPhone(phoneStr) {
         message: `Incomplete Pakistani number (${nationalDigits.length}/10 national digits).`
       };
     }
+    if (nationalDigits.length > 10 && nationalDigits.startsWith('3')) {
+      // A Pakistani mobile with an extra digit used to fall through
+      // to the generic 7-15 digit branch and save as "valid".
+      return { valid: false, message: 'Invalid phone length (expected 10 to 15 digits).' };
+    }
+  }
+  if (digits.startsWith('923') && digits.length === 11 && !raw.startsWith('+')) {
+    // 92 + 9 national digits: one digit short of a Pakistani mobile,
+    // not a valid "other" number.
+    return {
+      valid: false,
+      tip: true,
+      message: 'Incomplete Pakistani number (9/10 national digits).'
+    };
   }
   if (digits.startsWith('03') && digits.length === 11) {
     const intl = '+92' + digits.slice(1);
@@ -48,6 +75,9 @@ export function validatePakistanPhone(phoneStr) {
       tip: true,
       message: `✓ Valid local mobile. For WhatsApp receipt drafts, use international: ${intl}`
     };
+  }
+  if (digits.startsWith('03') && digits.length > 11) {
+    return { valid: false, message: 'Invalid phone length (expected 10 to 15 digits).' };
   }
   if (digits.startsWith('03') && digits.length < 11) {
     return {
@@ -150,14 +180,20 @@ export function wirePaymentFieldGuidance(form) {
  * @returns {{ valid: boolean, value: number|null, message: string }}
  */
 export function validatePositiveAmount(value, options = { allowZero: true, required: false }) {
+  if (typeof value === 'string') value = normalizeEasternDigits(value).trim();
   if (value === '' || value === null || value === undefined) {
     if (options.required) {
       return { valid: false, value: null, message: 'Amount is required.' };
     }
     return { valid: true, value: null, message: '' };
   }
+  // Number() alone accepts Infinity, 1e999 and hex (0x10); a fee or
+  // amount field must only ever hold a plain finite decimal.
+  if (typeof value === 'string' && !/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(value)) {
+    return { valid: false, value: null, message: 'Please enter a valid numeric amount.' };
+  }
   const num = Number(value);
-  if (Number.isNaN(num)) {
+  if (!Number.isFinite(num)) {
     return { valid: false, value: null, message: 'Please enter a valid numeric amount.' };
   }
   if (num < 0) {
@@ -182,7 +218,8 @@ export function validateCustomerName(name) {
   if (!cleanName) {
     return { valid: false, message: 'Customer name cannot be empty or whitespace only.', cleanName: '' };
   }
-  if (cleanName.length < 2) {
+  if (cleanName.length < 2 || (cleanName.match(/[\p{L}\p{N}]/gu) ?? []).length < 2) {
+    // Punctuation alone ("..", "A.") is not a name, however long it is.
     return { valid: false, message: 'Customer name must be at least 2 characters long.', cleanName };
   }
   if (cleanName.length > 100) {
@@ -694,6 +731,11 @@ export function renderCustomerTableEmptyMarkup(query = '', area = 'all', emptyTe
 
 
 
+function draftHasContent(data) {
+  return Object.entries(data).some(([k, v]) =>
+    !k.startsWith('_') && v !== null && v !== undefined && v !== false && String(v).trim().length > 0);
+}
+
 /**
  * Saves a form draft object to local storage.
  * @param {string} formId
@@ -708,7 +750,7 @@ export function saveFormDraft(formId, data, storage = (typeof localStorage !== '
     try { storage.removeItem(key); } catch {}
     return false;
   }
-  const hasContent = Object.entries(data).some(([k, v]) => !k.startsWith('_') && v !== null && v !== undefined && String(v).trim().length > 0);
+  const hasContent = draftHasContent(data);
   if (!hasContent) {
     try { storage.removeItem(key); } catch {}
     return false;
@@ -737,7 +779,14 @@ export function loadFormDraft(formId, storage = (typeof localStorage !== 'undefi
   try {
     const raw = storage.getItem(key);
     if (!raw) return null;
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      // A corrupt draft can never restore; drop it instead of
+      // offering a notice that refills nothing.
+      try { storage.removeItem(key); } catch {}
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -766,7 +815,7 @@ export function clearFormDraft(formId, storage = (typeof localStorage !== 'undef
 export function hasFormDraft(formId, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   const draft = loadFormDraft(formId, storage);
   if (!draft) return false;
-  return Object.entries(draft).some(([k, v]) => !k.startsWith('_') && v !== null && v !== undefined && String(v).trim().length > 0);
+  return draftHasContent(draft);
 }
 
 /**
@@ -826,32 +875,80 @@ export function wireFormDraftAutosave(formElement, formIdOrOptions, maybeOptions
     const draft = loadFormDraft(id, storage);
     if (!draft) return false;
     let applied = false;
+    const restored = [];
     const elements = formElement.elements;
     if (elements) {
       for (let i = 0; i < elements.length; i++) {
         const el = elements[i];
         if (!el.name || !(el.name in draft)) continue;
+        const value = draft[el.name];
+        // Only scalar draft values can refill a field; an object
+        // value would land in the input as "[object Object]".
+        if (value !== null && typeof value === 'object') continue;
         if (el.type === 'checkbox') {
-          el.checked = Boolean(draft[el.name]);
+          el.checked = Boolean(value);
           applied = true;
+          restored.push(el);
         } else if (el.type === 'radio') {
-          if (el.value === draft[el.name]) {
+          if (el.value === value) {
             el.checked = true;
             applied = true;
+            restored.push(el);
           }
         } else {
-          el.value = draft[el.name] || '';
+          const text = value === null || value === undefined ? '' : String(value);
+          // A select whose options are not populated yet (the
+          // Referred-by list on first open) silently drops a value
+          // it does not contain. Preserve it as a temporary option
+          // so the caller's own option rebuild keeps the selection
+          // instead of the draft losing the referrer.
+          if (text && el.options && typeof el.options.length === 'number'
+              && ![...el.options].some(option => option.value === text)) {
+            try {
+              if (typeof document !== 'undefined' && typeof document.createElement === 'function'
+                  && typeof el.appendChild === 'function') {
+                const option = document.createElement('option');
+                option.value = text;
+                option.textContent = text;
+                el.appendChild(option);
+              } else if (Array.isArray(el.options)) {
+                el.options.push({ value: text, textContent: text });
+              }
+            } catch {}
+          }
+          el.value = text;
           applied = true;
+          restored.push(el);
         }
       }
     }
-    if (applied && typeof onRestore === 'function') {
-      onRestore(draft);
+    if (applied) {
+      // Refilling by assignment fires no events, so dependent hints
+      // (package fee/plan, phone/CNIC guidance) stayed stale after
+      // a restore. Announce the restored fields once, after every
+      // value is in place.
+      for (const el of restored) {
+        if (typeof el.dispatchEvent !== 'function') continue;
+        for (const type of ['input', 'change']) {
+          try {
+            el.dispatchEvent(typeof Event === 'function'
+              ? new Event(type, { bubbles: true })
+              : { type, bubbles: true });
+          } catch {}
+        }
+      }
+      if (typeof onRestore === 'function') {
+        onRestore(draft);
+      }
     }
     return applied;
   }
 
   function clear() {
+    // A save debounced just before Discard/save must not resurrect
+    // the draft a quarter second after it was cleared.
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
     clearFormDraft(id, storage);
     if (typeof onClear === 'function') {
       onClear();
@@ -4660,7 +4757,7 @@ export function validatePakistanCnic(cnic) {
   if (!cnic || typeof cnic !== 'string') {
     return { valid: false, formatted: '', raw: '', error: 'CNIC is required.' };
   }
-  const clean = cnic.replace(/[^0-9]/g, '');
+  const clean = normalizeEasternDigits(cnic).replace(/[^0-9]/g, '');
   if (clean.length !== 13) {
     return {
       valid: false,
@@ -4691,7 +4788,7 @@ export function validateCustomerCnic(cnic, options = { required: false }) {
     }
     return { valid: true, empty: true, formatted: '', raw: '', message: '' };
   }
-  const clean = cnic.replace(/[^0-9]/g, '');
+  const clean = normalizeEasternDigits(cnic).replace(/[^0-9]/g, '');
   if (clean.length === 13) {
     const formatted = `${clean.slice(0, 5)}-${clean.slice(5, 12)}-${clean.slice(12, 13)}`;
     return {
@@ -4729,7 +4826,7 @@ export function validateCustomerCnic(cnic, options = { required: false }) {
  */
 export function formatCnicDisplay(cnic) {
   if (!cnic) return '';
-  const clean = String(cnic).replace(/[^0-9]/g, '');
+  const clean = normalizeEasternDigits(cnic).replace(/[^0-9]/g, '');
   if (clean.length === 13) {
     return `${clean.slice(0, 5)}-${clean.slice(5, 12)}-${clean.slice(12)}`;
   }
@@ -6560,7 +6657,7 @@ export function parsePakistaniCnicDetails(cnic) {
     };
   }
 
-  const clean = cnic.replace(/[^0-9]/g, '');
+  const clean = normalizeEasternDigits(cnic).replace(/[^0-9]/g, '');
   if (clean.length !== 13) {
     return {
       valid: false,

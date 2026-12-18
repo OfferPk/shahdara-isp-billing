@@ -38,7 +38,10 @@ function partialAddressMatch(left, right) {
   if (!left || !right || left === right) return false;
   const shorter = left.length <= right.length ? left : right;
   const longer = shorter === left ? right : left;
-  return shorter.length >= 10 && longer.includes(shorter);
+  if (shorter.length < 10) return false;
+  // Whole words only: "pattern street 1" is not part of
+  // "pattern street 10" just because the digits share a prefix.
+  return ` ${longer} `.includes(` ${shorter} `);
 }
 
 /**
@@ -46,24 +49,25 @@ function partialAddressMatch(left, right) {
  * persist data, or infer missing identifiers such as country codes.
  */
 export function findPossibleDuplicateCustomers(customers, draft = {}) {
-  const name = normalizeText(draft.name);
+  const draftNames = valuesOf(draft, ['name', 'nameUrdu', 'customerName'], normalizeText);
   const phone = normalizePhone(draft.phone);
   const cnic = normalizeCnic(draft.cnic);
   const address = normalizeText(draft.address);
-  const mohalla = normalizeText(draft.mohalla);
+  const mohalla = normalizeText(draft.mohalla) || normalizeText(draft.area);
   const zone = normalizeText(draft.zone);
   const excludeId = draft.customerId || draft.id || null;
-  if (!name && !phone && !cnic && !address) return [];
+  if (!draftNames.length && !phone && !cnic && !address) return [];
 
   const matches = [];
   for (const customer of Array.isArray(customers) ? customers : []) {
-    if (excludeId && customer.id === excludeId) continue;
+    if (excludeId && customer.id !== null && customer.id !== undefined
+        && String(customer.id) === String(excludeId)) continue;
     const reasons = [];
-    const savedNames = valuesOf(customer, ['name', 'customerName'], normalizeText);
+    const savedNames = valuesOf(customer, ['name', 'nameUrdu', 'customerName'], normalizeText);
     const savedPhones = valuesOf(customer, ['phone', 'customerPhone'], normalizePhone);
     const savedCnics = valuesOf(customer, ['cnic', 'customerCnic'], normalizeCnic);
     const savedAddresses = valuesOf(customer, ['address', 'customerAddress'], normalizeText);
-    const savedMohallas = valuesOf(customer, ['mohalla'], normalizeText);
+    const savedMohallas = valuesOf(customer, ['mohalla', 'area'], normalizeText);
     const savedZones = valuesOf(customer, ['zone'], normalizeText);
 
     if (cnic && savedCnics.includes(cnic)) {
@@ -72,9 +76,9 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
     if (phone && savedPhones.includes(phone)) {
       reasons.push({ field: 'phone', type: 'exact', label: 'Phone number matches after removing formatting.' });
     }
-    if (name && savedNames.includes(name)) {
+    if (draftNames.some(draftName => savedNames.includes(draftName))) {
       reasons.push({ field: 'name', type: 'exact', label: 'Name matches after normalizing case, spacing, and punctuation.' });
-    } else if (name && savedNames.some(savedName => partialNameMatch(name, savedName))) {
+    } else if (draftNames.some(draftName => savedNames.some(savedName => partialNameMatch(draftName, savedName)))) {
       reasons.push({ field: 'name', type: 'partial', label: 'Name partly matches; this may be a different person with a similar name.' });
     }
     if (address && savedAddresses.includes(address)) {
@@ -95,6 +99,10 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
 
   return matches.sort((left, right) => {
     const weight = match => match.reasons.reduce((sum, reason) => sum + ({ exact: 10, partial: 4, context: 1 }[reason.type] ?? 0), 0);
-    return weight(right) - weight(left) || Number(left.customer.customerNumber ?? 0) - Number(right.customer.customerNumber ?? 0);
+    const numberOf = match => {
+      const value = Number(match.customer.customerNumber);
+      return Number.isFinite(value) ? value : 0;
+    };
+    return weight(right) - weight(left) || numberOf(left) - numberOf(right);
   });
 }

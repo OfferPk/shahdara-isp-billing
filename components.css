@@ -5533,4 +5533,26 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   input[type="time"]::-webkit-calendar-picker-indicator,
   input[type="datetime-local"]::-webkit-calendar-picker-indicator { opacity: 1; }
 }
+/* December item32 (Smart Alerts, fresh re-derive in the components
+   lane; the parked alerts PR stays open, its owner-ui/nav/styles
+   lanes are busy, and the amount span, short months, whole-rupee
+   baselines and FAB hiding are JS work not claimed here). On the
+   alerts screen the router header already says Smart Alerts, yet
+   the panel repeats the heading inside a second frame. The card
+   accent was a thick inline-start border clipped by the radius.
+   The warning card and severity chips kept light hex backgrounds
+   in dark. The history button sat at 40px, start-aligned and only
+   full width on a phone.
+   Detail amounts were proportional. Tokens only, colours flip. */
+[data-report-screen="alerts"] #smartAlertsPanel { border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
+[data-report-screen="alerts"] #smartAlertsHeading { display: none; }
+.smart-alert-card { position: relative; overflow: hidden; border-inline-start-color: transparent; }
+.smart-alert-card::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: var(--ds-success); }
+.smart-alert-warning { background: var(--ds-warning-bg); }
+.smart-alert-warning::before { background: var(--ds-warning); }
+.smart-alert-heading span { background: var(--ds-success-bg); color: var(--ds-success); font-size: var(--text-xs); }
+.smart-alert-warning .smart-alert-heading span { background: var(--amber-bg); color: var(--ds-warning); }
+.smart-alert-card p strong { font-variant-numeric: tabular-nums; }
+.smart-alert-card .secondary-button { min-height: 44px; width: 100%; text-align: center; }
+
 }

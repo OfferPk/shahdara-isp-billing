@@ -50,13 +50,13 @@ test('G28b: x-containers contain x, y-containers contain both', () => {
 test('G28b: long-list rows skip offscreen rendering', () => {
   const rows = [
     ['.worklist-item', 'calc\\(var\\(--btn-min-h\\) - var\\(--space-0-25\\)\\)'], // G14g7: exact sum
-    ['.advance-holder-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'], // G14g1: exact sum
-    ['.expired-hold-row', 'var\\(--space-6\\)'],
-    ['.hwaudit-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'],
-    ['.revleak-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'],
-    ['.upsell-row', 'calc\\(var\\(--space-8\\) - var\\(--space-0-25\\)\\)'], // G14g7: exact sum
-    ['.winback-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'],
-    ['.power-outage-item', 'var\\(--space-6\\)'], // G14f7: intrinsic size rides exact step
+    ['.advance-holder-row', 'calc\\(var\\(--space-8\\) \\+ var\\(--space-1-5\\)\\)'], // slot4 intrinsic 38px
+    ['.expired-hold-row', 'calc\\(var\\(--space-8\\) \\+ var\\(--space-1-5\\)\\)'], // slot4 intrinsic 38px
+    ['.hwaudit-row', 'calc\\(var\\(--space-8\\) \\+ var\\(--space-1-5\\)\\)'], // slot4 intrinsic 38px
+    ['.revleak-row', 'calc\\(var\\(--space-8\\) \\+ var\\(--space-1-5\\)\\)'], // slot4 intrinsic 38px
+    ['.upsell-row', 'calc\\(var\\(--space-8\\) \\+ var\\(--space-1-5\\)\\)'], // slot4 intrinsic 38px
+    ['.winback-row', 'calc\\(var\\(--space-8\\) \\+ var\\(--space-1-5\\)\\)'], // slot4 intrinsic 38px
+    ['.power-outage-item', 'calc\\(var\\(--space-8\\) \\+ var\\(--space-1-5\\)\\)'], // slot4 intrinsic 38px
   ];
   const all = dash();
   const bySel = { get: (sel) => (all.find(([s2, b]) => s2 === sel

@@ -6057,7 +6057,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .power-outage-item {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto var(--space-6);
+  contain-intrinsic-size: auto calc(var(--space-8) + var(--space-1-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6152,7 +6152,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .expired-hold-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto var(--space-6);
+  contain-intrinsic-size: auto calc(var(--space-8) + var(--space-1-5));
   align-items: center;
   gap: var(--space-2-5);
   width: 100%;
@@ -6263,7 +6263,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .upsell-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--space-8) - var(--space-0-25));
+  contain-intrinsic-size: auto calc(var(--space-8) + var(--space-1-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6452,7 +6452,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .hwaudit-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--space-6) + var(--space-0-5));
+  contain-intrinsic-size: auto calc(var(--space-8) + var(--space-1-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6555,7 +6555,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .revleak-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--space-6) + var(--space-0-5));
+  contain-intrinsic-size: auto calc(var(--space-8) + var(--space-1-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6690,7 +6690,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .winback-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--space-6) + var(--space-0-5));
+  contain-intrinsic-size: auto calc(var(--space-8) + var(--space-1-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6788,7 +6788,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .advance-holder-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--space-6) + var(--space-0-5));
+  contain-intrinsic-size: auto calc(var(--space-8) + var(--space-1-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);

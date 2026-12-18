@@ -72,7 +72,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%;
   min-height: 44px; padding: 0 var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm);
   background: var(--surface-soft); color: var(--ink);
-  font-size: var(--text-rem-0-85); font-weight: 700; font-family: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+  font-size: var(--text-rem-0-85); font-weight: 700; font-family: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere;
 }
 .bc-settings-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-summary-caret { flex: 0 0 auto; color: var(--muted); font-size: var(--text-rem-0-8); transition: transform var(--motion-med); overflow-wrap: anywhere; }
@@ -92,7 +92,7 @@
 .bc-date-btn, .bc-batch-method-btn {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
   width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2-5);
-  font: inherit; font-size: var(--text-md); font-weight: 700; text-align: left; overflow-wrap: anywhere;
+  font: inherit; font-size: var(--text-md); font-weight: 700; text-align: start; overflow-wrap: anywhere;
   border: var(--border-width) solid var(--line); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--ink); cursor: pointer;
 }
@@ -102,9 +102,9 @@
 .bc-search { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .bc-search-label { font-size: var(--text-rem-0-8); font-weight: 800; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-search-box { position: relative; overflow-wrap: anywhere; }
-.bc-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: var(--text-rem-1); pointer-events: none; overflow-wrap: anywhere; }
+.bc-search-icon { position: absolute; inset-inline-start: var(--space-3); top: 50%; transform: translateY(-50%); font-size: var(--text-rem-1); pointer-events: none; overflow-wrap: anywhere; }
 #bulkCollectSearch.bc-search-input {
-  width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: var(--text-px-17); font-weight: 600;
+  width: 100%; min-height: 52px; padding-block: 0; padding-inline: 42px 14px; font-size: var(--text-px-17); font-weight: 600;
   border: var(--border-width-2) solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
 }
 /* Item 5: one clean theme border on focus, no double ring.
@@ -215,7 +215,7 @@
 .bc-review.bc-review--empty { display: none; }
 .bc-review-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
 .bc-review-head h3 { margin: 0; overflow-wrap: anywhere; font: 800 var(--text-rem-1) var(--font-sans); color: var(--ink); }
-.bc-count { margin-left: var(--space-1-5); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 var(--text-rem-0-75) var(--font-sans); overflow-wrap: anywhere; }
+.bc-count { margin-inline-start: var(--space-1-5); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 var(--text-rem-0-75) var(--font-sans); overflow-wrap: anywhere; }
 .bc-review-head .secondary-button { min-height: 44px; overflow-wrap: anywhere; }
 .bc-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1-5); max-height: 150px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .bc-review-item {
@@ -265,7 +265,7 @@
 .bc-sheet-list { display: grid; gap: var(--space-0-5); overflow-wrap: anywhere; }
 .bc-sheet-group { margin: var(--space-2-5) 0 var(--space-0-5); font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-sheet-group:first-child { margin-top: 0; }
-.bc-sheet-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); width: 100%; min-height: 48px; padding: 0 var(--space-1-5); border: 0; border-bottom: var(--border-width) solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-rem-1); font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.bc-sheet-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); width: 100%; min-height: 48px; padding: 0 var(--space-1-5); border: 0; border-bottom: var(--border-width) solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-rem-1); font-weight: 600; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
 .bc-sheet-option:last-child { border-bottom: 0; }
 .bc-sheet-option.is-selected { font-weight: 800; }
 .bc-sheet-option-check { flex: 0 0 auto; color: var(--color-success); font-weight: 800; visibility: hidden; overflow-wrap: anywhere; }

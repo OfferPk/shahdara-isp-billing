@@ -30,6 +30,8 @@
 // main fe9e6812 (main alone 1,411,907 with the Urdu
 // dashboard sheet, headroom 93; ride +372), so cap
 // 1412000 -> 1413000, headroom 721.
+// G14k14 Naming-B18: merged measured 1,412,743
+// (ride +416), cap 1413000 unmoved, headroom 257.
 // G14i3-i5: cap 1403000 -> 1405000, measured 1,404,447
 // combined on main d4b2e498 (nav var spellings).
 // Raising a cap is a conscious decision: update build.mjs, this file's

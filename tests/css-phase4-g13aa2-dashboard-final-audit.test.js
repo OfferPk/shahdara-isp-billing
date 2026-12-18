@@ -73,7 +73,7 @@ test('G13aa2: viewport, tracking, weight and rgb tails pinned', () => {
   assert.equal(count(/\brgb\(/g), 3);
   assert.match(css, /\[data-theme="dark"\] \.summary-daily-closing \{[^}]*rgb\(37 99 235 \/ 5%\)[^}]*rgb\(37 99 235 \/ 22%\)/);
   assert.match(css, /\.briefing-slip \{[^}]*rgb\(24 46 42\) !important;/);
-  assert.equal(count(/color-mix\(/g), 95);
+  assert.equal(count(/color-mix\(/g), 103); // slot4 badge pairs: eight badge backgrounds ride color-mix
 });
 
 test('G13aa2: media scale, dark, print and motion census', () => {

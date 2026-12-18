@@ -135,8 +135,8 @@ test('velocity pill fills and texts are tokenized', () => {
   assert.ok(!/rgba\(16,\s*185,\s*129,\s*0\.15\)|rgba\(59,\s*130,\s*246,\s*0\.15\)|rgba\(245,\s*158,\s*11,\s*0\.15\)/.test(dcSrc.slice(dcSrc.indexOf('export function renderAcquisitionRoiSvg'), dcSrc.indexOf('export function renderBandwidthShapingSvg'))), 'no rgba pill fills in the renderer');
   // G22m: pills migrated onto the ds-status variant colours
   // (success/info/warning tokens carry dark values).
-  assert.match(cssSrc, /\.acquisition-roi-pill--rapid\s*\{[^}]*background:\s*var\(--ds-success-bg\);[^}]*color:\s*var\(--ds-success\);/);
-  assert.match(cssSrc, /\.acquisition-roi-pill--standard\s*\{[^}]*background:\s*var\(--color-info-bg\);[^}]*color:\s*var\(--color-info-strong\);/);
+  assert.match(cssSrc, /\.acquisition-roi-pill--rapid\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--ds-success-bg\) 60%, var\(--surface\)\);[^}]*color:\s*var\(--ds-success\);/); // slot4 badge pairs 60% surface mix
+  assert.match(cssSrc, /\.acquisition-roi-pill--standard\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--color-info-bg\) 60%, var\(--surface\)\);[^}]*color:\s*var\(--color-info-strong\);/); // slot4 badge pairs 60% surface mix
   assert.match(cssSrc, /\.acquisition-roi-pill--lagging\s*\{[^}]*background:\s*var\(--ds-warning-bg\);[^}]*color:\s*var\(--ds-warning\);/);
   assert.ok(html.includes('acquisition-roi-pill--rapid'), 'RAPID pill class renders');
   assert.ok(html.includes('acquisition-roi-pill--standard'), 'STANDARD pill class renders');

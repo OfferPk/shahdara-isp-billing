@@ -37,7 +37,7 @@ const INFO = ['.badge-stable', '.acquisition-roi-pill--standard',
 test('G22m: success families take ds-success colours', () => {
   for (const sel of SUCCESS) {
     const body = bodyOf(sel);
-    assert.match(body, /background: var\(--ds-success-bg\);/, sel);
+    assert.match(body, /background: (?:var\(--ds-success-bg\)|color-mix\(in srgb, var\(--ds-success-bg\) 60%, var\(--surface\)\));/, sel); // slot4 badge pairs: four of five ride the 60% mix, status-low plain
     assert.match(body, /color: var\(--ds-success\);/, sel);
   }
 });
@@ -61,7 +61,7 @@ test('G22m: danger families take ds-danger colours', () => {
 test('G22m: info families take the waada/info colours', () => {
   for (const sel of INFO) {
     const body = bodyOf(sel);
-    assert.match(body, /background: var\(--color-info-bg\);/, sel);
+    assert.match(body, /background: color-mix\(in srgb, var\(--color-info-bg\) 60%, var\(--surface\)\);/, sel); // slot4 badge pairs 60% surface mix
     assert.match(body, /color: var\(--color-info-strong\);/, sel);
   }
 });

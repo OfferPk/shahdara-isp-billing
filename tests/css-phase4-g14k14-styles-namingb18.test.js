@@ -1,0 +1,87 @@
+// CSS Phase 4 G14k14 — styles Naming-B hues ride,
+// continuing the three-site band. The next most
+// frequent remaining hues with no exact token
+// (myrtle ink, lichen mist, eucalyptus ink,
+// seafoam mist and graphite ink, three sites each,
+// file order) are named at their exact rendered
+// values in tokens.css and ridden by styles.css in
+// this same slice, so no literal remains in
+// styles.css declarations or comments. The names
+// are defined once and never redefined for dark or
+// print, so every ridden site renders the identical
+// colour in both themes. The user-specified
+// WhatsApp green stays a literal by design.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14k14-1: census — three-site band continues, distinct falls by five', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 580, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 364, 'distinct hex');
+  assert.equal(lower.split('#155b49').length - 1, 0, 'myrtle ink literals left');
+  assert.equal(lower.split('#e6ede9').length - 1, 0, 'lichen mist literals left');
+  assert.equal(lower.split('#477561').length - 1, 0, 'eucalyptus ink literals left');
+  assert.equal(lower.split('#e2ece7').length - 1, 0, 'seafoam mist literals left');
+  assert.equal(lower.split('#2d3748').length - 1, 0, 'graphite ink literals left');
+  assert.equal(lower.split('#128c7e').length - 1, 5,
+    'user-specified WhatsApp green declarations untouched');
+});
+
+test('G14k14-2: every site rides its name', () => {
+  assert.equal(styles.split('var(--color-myrtle-ink)').length - 1, 3);
+  assert.equal(styles.split('var(--color-lichen-mist)').length - 1, 3);
+  assert.equal(styles.split('var(--color-eucalyptus-ink)').length - 1, 3);
+  assert.equal(styles.split('var(--color-seafoam-mist)').length - 1, 3);
+  assert.equal(styles.split('var(--color-graphite-ink)').length - 1, 3);
+  assert.equal((styles.match(/var\(--/g) || []).length, 7049,
+    'token reads');
+});
+
+test('G14k14-3: the names are root-only at the exact literal values', () => {
+  for (const [name, value] of [['--color-myrtle-ink', '#155b49'],
+    ['--color-lichen-mist', '#e6ede9'],
+    ['--color-eucalyptus-ink', '#477561'],
+    ['--color-seafoam-mist', '#e2ece7'],
+    ['--color-graphite-ink', '#2d3748']]) {
+    const defs = [...tokens.matchAll(new RegExp(name + '\\s*:\\s*([^;]+);', 'g'))]
+      .map((m) => m[1].trim());
+    assert.deepEqual(defs, [value], name);
+    assert.ok(tokens.indexOf(name + ':')
+      < tokens.indexOf('[data-theme="dark"]'), name);
+  }
+});
+
+test('G14k14-4: sample rules carry the names, no literal', () => {
+  for (const [sel, name] of [
+    ['.receipt-head{', 'var(--color-myrtle-ink)'],
+    ['.receipt-brand{', 'var(--color-myrtle-ink)'],
+    ['.comparison-metric{', 'var(--color-lichen-mist)'],
+    ['.comparison-package-list li{', 'var(--color-lichen-mist)'],
+    ['.business-health-heading .eyebrow{', 'var(--color-eucalyptus-ink)'],
+    ['.isp-insights-heading .eyebrow{', 'var(--color-eucalyptus-ink)'],
+    ['.audit-status-tag.not_set {', 'var(--color-seafoam-mist)'],
+    ['.register-variance-badge.status-uncounted {', 'var(--color-seafoam-mist)'],
+    ['.invoice-urdu-tag {', 'var(--color-graphite-ink)'],
+    ['.invoice-payment-guidance h3 {', 'var(--color-graphite-ink)']]) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    assert.ok(rule.includes(name), sel);
+    assert.ok(!rule.toLowerCase().includes('#155b49'), sel);
+    assert.ok(!rule.toLowerCase().includes('#e6ede9'), sel);
+    assert.ok(!rule.toLowerCase().includes('#477561'), sel);
+    assert.ok(!rule.toLowerCase().includes('#e2ece7'), sel);
+    assert.ok(!rule.toLowerCase().includes('#2d3748'), sel);
+  }
+});
+
+test('G14k14-5: important count unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 185);
+});

@@ -24,8 +24,8 @@ const lower = styles.toLowerCase();
 
 test('G14k10-1: census — four-site band closes, distinct falls by four', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 595 /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 369 /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 580 /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */ /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 364 /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */ /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */, 'distinct hex');
   assert.equal(lower.split('#c53030').length - 1, 0, 'danger red literals left');
   assert.equal(lower.split('#edf2f7').length - 1, 0, 'pale slate literals left');
   assert.equal(lower.split('#657970').length - 1, 0, 'dim ink literals left');
@@ -39,7 +39,7 @@ test('G14k10-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-pale-slate)').length - 1, 4);
   assert.equal(styles.split('var(--color-dim-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-mist-line)').length - 1, 3);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7034 /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* search-placeholder 14px hint +1 */, 
+  assert.equal((styles.match(/var\(--/g) || []).length, 7049 /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */ /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* search-placeholder 14px hint +1 */, 
     'token reads');
 });
 

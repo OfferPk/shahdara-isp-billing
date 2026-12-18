@@ -1233,7 +1233,11 @@
 /* G44c: these four flags are load-bearing — later equal-specificity
    component rules (sim/ltv/kyc KPI values) set their own colour, and
    the utility must win when both classes sit on one element. */
-.text-success { color: var(--color-emerald) !important; }
+/* Slot4 light-contrast tail: emerald text read 2.54:1 on the light
+   card (dark passed at 6.36:1, which is why the dark audits left it);
+   the ds-success token flips both ways (5.02:1 light, 9.96:1 dark),
+   like the .text-warning sibling fix above. No new hex. */
+.text-success { color: var(--ds-success) !important; }
 /* G04 (batch 36-5): was a raw light amber — 2.15 contrast on white,
    and the same colour in dark mode. --color-warning is the existing
    theme-aware token (dark amber on light, pale amber on dark), like
@@ -2851,20 +2855,24 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   color: var(--color-overdue);
 }
 
+/* Slot4 light-contrast tail: the three fs-action pills below paired
+   12px text with its own tint at 1.91-3.09:1 in light (scrub also
+   3.63:1 in dark); flipping text tokens on a 10% tint clear 4.5:1
+   in both themes. The drop pill already passed and stays. */
 .fs-action-rate_limit_10m,
 .fs-action-rate_limit_50m {
-  background: color-mix(in srgb, var(--td-risk-moderate) 15%, transparent);
-  color: var(--td-risk-moderate);
+  background: color-mix(in srgb, var(--td-risk-moderate) 10%, transparent);
+  color: var(--ds-warning);
 }
 
 .fs-action-scrub_redirect {
-  background: color-mix(in srgb, var(--ds-strip-blue) 15%, transparent);
-  color: var(--ds-strip-blue);
+  background: color-mix(in srgb, var(--ds-strip-blue) 10%, transparent);
+  color: var(--color-info-strong);
 }
 
 .fs-action-dscp_remark {
-  background: color-mix(in srgb, var(--color-emerald) 15%, transparent);
-  color: var(--color-emerald);
+  background: color-mix(in srgb, var(--color-emerald) 10%, transparent);
+  color: var(--ds-success);
 }
 
 [data-theme="dark"] .chart-card-flowspec {

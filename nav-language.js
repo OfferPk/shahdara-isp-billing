@@ -15128,7 +15128,23 @@ export const VISIBLE_TEXT_UR = {
   're-splice': 'دوبارہ سپلائس',
   're-terminate': 'دوبارہ ٹرمینیٹ',
   'closure-replaced': 'کلوزر تبدیل',
-  'other': 'دیگر'
+  'other': 'دیگر',
+  // CSS Phase 4 G22q15 (content-words slice 228): the wider
+  // census continues with joint repairs and pole inspection round
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Linked ticket': 'منسلک ٹکٹ',
+  'Record repair': 'مرمت کا اندراج کریں',
+  'Joint location repairs': 'جوائنٹ مقام مرمتیں',
+  'Filter by joint location': 'جوائنٹ مقام کے لحاظ سے فلٹر کریں',
+  'Pole and cabinet inspection round': 'کھمبا اور کابینہ معائنہ چکر',
+  'Export inspections CSV': 'معائنہ CSV برآمد کریں',
+  'Record a round': 'چکر درج کریں',
+  'Inspector': 'معائنہ کار',
+  'Items, one per line (name | pole/cabinet | good/watch/poor | note)': 'اشیا، ہر سطر میں ایک (نام | کھمبا/کابینہ | اچھا/نگرانی/خراب | نوٹ)',
+  'Record round': 'چکر کا اندراج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

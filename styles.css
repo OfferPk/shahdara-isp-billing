@@ -15896,7 +15896,10 @@ dialog.help-guide-modal.billing-modal {
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--input-bg, var(--color-neutral-0));
   color: var(--text-color, var(--roster-slate-800));
-  font-size: 0.85rem;
+  /* 16px floor at every width: the phone override used to carry this
+     alone, leaving tablet and desktop selects at 13.6px where iPad
+     Safari still auto-zooms on focus. One rule, one floor. */
+  font-size: var(--text-md);
 }
 
 .defaulter-months-tags {
@@ -16336,6 +16339,16 @@ dialog.help-guide-modal.billing-modal {
   border-radius: var(--radius-pill);
 }
 
+/* Long shield and vacation badges carry a reason plus a date, wider
+   than a phone card; the base badge rule keeps them on one line and
+   the date is clipped at the card edge. Inside the card they wrap
+   within the pill instead; short badges stay on one line. */
+.defaulter-card-badges .wada-badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
 .defaulter-card-lastpay {
   color: var(--text-muted, var(--color-slate-500));
 }
@@ -16549,8 +16562,17 @@ dialog.help-guide-modal.billing-modal {
     min-width: 0;
   }
 
-  #topDefaultersModal .defaulter-filter-grid .defaulter-select-box:first-child {
-    grid-column: auto;
+  /* Filter rows at phone width: area and risk labels are longer than
+     a half column at the 16px floor and truncated in the old 2x2, so
+     area keeps its full-width span, risk takes a full row too, and
+     dense flow pulls waada up beside limit. Three rows, no clipped
+     default or selected area/risk label. */
+  #topDefaultersModal .defaulter-filter-grid {
+    grid-auto-flow: dense;
+  }
+
+  #topDefaultersModal .defaulter-filter-grid .defaulter-select-box:nth-child(3) {
+    grid-column: 1 / -1;
   }
 
   #topDefaultersModal .defaulter-search-input,
@@ -16560,7 +16582,6 @@ dialog.help-guide-modal.billing-modal {
   #topDefaultersModal .defaulter-waada-select {
     min-height: var(--btn-min-h);
     padding-inline: var(--space-2);
-    font-size: var(--text-md);
   }
 
   #topDefaultersModal .due-manual-add > summary.secondary-button {

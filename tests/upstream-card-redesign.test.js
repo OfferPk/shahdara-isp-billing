@@ -73,7 +73,7 @@ test('upstream redesign 4: banner CSS is the warm gradient card with the strip, 
   // G13cr: title also break-word so a long word wraps, never clips.
   assert.ok(componentsCss.includes('.overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; overflow-wrap: break-word; }'), 'title is 14px bold and wraps');
   assert.ok(componentsCss.includes('.overheads-due-month { flex: 0 0 auto; font-size: var(--text-xs); white-space: nowrap; background: var(--ds-warning-bg); color: var(--ds-warning); border-radius: var(--radius-pill); padding: 2px 6px; }'), 'month pill is 11px with the warning tokens');
-  assert.ok(componentsCss.includes('.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: var(--radius-xs); padding: 6px var(--space-3); font-size: 12px; font-weight: 600; white-space: nowrap; }'), 'Post is a solid amber 12px/600 button that opts out of the 44px floor');
+  assert.ok(componentsCss.includes('.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--ds-warning); color: var(--ds-card); border: 0; border-radius: var(--radius-xs); padding: 6px var(--space-3); font-size: 12px; font-weight: 600; white-space: nowrap; }'), 'Post is a solid amber 12px/600 button that opts out of the 44px floor');
   // Button text reuses --ds-card, which flips white-to-dark: #ffffff in
   // light, #182d27 in dark — dark text on the light gold, no hex in
   // components.css and no [data-theme] override needed.

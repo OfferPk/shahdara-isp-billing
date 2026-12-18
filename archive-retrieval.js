@@ -50,8 +50,60 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+function urduDigits(value) {
+  return String(value)
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return String(value);
+  return cleanText(value);
+}
+
+function foldKey(value) {
+  return cleanText(value).toLowerCase();
+}
+
+function idKey(value) {
+  return foldKey(idText(value)).replace(/\s+/g, '');
+}
+
+function hasWord(value) {
+  return /[\p{L}\p{N}]/u.test(value);
+}
+
+function statusOut(raw) {
+  const status = foldKey(typeof raw.status === 'string' ? raw.status : raw.state);
+  if (['deleted', 'cancelled', 'canceled', 'opt-out', 'optout', 'opted-out', 'removed', 'void', 'voided'].includes(status)) return true;
+  for (const flag of [raw.deleted, raw.optOut, raw.optedOut, raw.cancelled]) {
+    if (flag === true) return true;
+    if (typeof flag === 'string' && ['true', 'yes', '\u06C1\u0627\u06BA'].includes(foldKey(flag))) return true;
+  }
+  return false;
+}
+
+/** Canonical YYYY-MM-DD from Urdu digits or a valid datetime, or ''. */
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = urduDigits(value).trim();
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text);
+  if (!m) return '';
+  if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
+  return validArchiveRetrievalDay(m[1]) ? m[1] : '';
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function isLeapYear(year) {
@@ -61,12 +113,12 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validArchiveRetrievalDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(urduDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1900 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
@@ -98,33 +150,38 @@ function dayNumber(value) {
  */
 export function normalizeArchiveRetrieval(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const archiveRef = text(raw.archiveRef);
+  if (statusOut(raw)) return null;
+  const id = idText(raw.id);
+  const archiveRef = idText(raw.archiveRef);
   const retrievedBy = text(raw.retrievedBy);
-  const dateOut = text(raw.dateOut);
+  const dateOut = canonicalDate(raw.dateOut);
   const reason = text(raw.reason);
   if (!id) return null;
-  if (!archiveRef) return null;
-  if (!retrievedBy) return null;
-  if (!validArchiveRetrievalDay(dateOut)) return null;
-  if (!reason) return null;
-  const dateReturned = text(raw.dateReturned);
-  if (dateReturned) {
-    if (!validArchiveRetrievalDay(dateReturned)) return null;
-    if (dayNumber(dateReturned) < dayNumber(dateOut)) return null;
-  }
+  if (!hasWord(archiveRef)) return null;
+  if (!hasWord(retrievedBy)) return null;
+  if (!dateOut) return null;
+  if (!hasWord(reason)) return null;
+  const dateReturned = text(raw.dateReturned) ? canonicalDate(raw.dateReturned) : '';
+  if (text(raw.dateReturned) && !dateReturned) return null;
+  if (dateReturned && dayNumber(dateReturned) < dayNumber(dateOut)) return null;
   return { id, archiveRef, retrievedBy, dateOut, dateReturned, reason };
 }
 
 /** Normalised retrieval records only; a duplicate id is never rewritten, the first stays. */
+function retrievalKey(record) {
+  return [foldKey(record.archiveRef), foldKey(record.retrievedBy), record.dateOut, record.dateReturned, foldKey(record.reason)].join('|');
+}
+
 export function normalizeArchiveRetrievalList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const exact = new Set();
   const out = [];
   for (const raw of list) {
     const record = normalizeArchiveRetrieval(raw);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(idKey(record.id)) || exact.has(retrievalKey(record))) continue;
+    seen.add(idKey(record.id));
+    exact.add(retrievalKey(record));
     out.push(record);
   }
   return out;
@@ -132,9 +189,9 @@ export function normalizeArchiveRetrievalList(list) {
 
 export function findArchiveRetrieval(list, id) {
   const clean = normalizeArchiveRetrievalList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((record) => record.id === wanted) ?? null;
+  return clean.find((record) => idKey(record.id) === wanted) ?? null;
 }
 
 /**
@@ -146,15 +203,16 @@ export function recordArchiveRetrieval(list, raw) {
   const clean = normalizeArchiveRetrievalList(list);
   const record = normalizeArchiveRetrieval(raw);
   if (!record) return clean;
-  if (clean.some((item) => item.id === record.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(record.id))) return clean;
+  if (clean.some((item) => retrievalKey(item) === retrievalKey(record))) return clean;
   return [...clean, record];
 }
 
 export function removeArchiveRetrieval(list, id) {
   const clean = normalizeArchiveRetrievalList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((record) => record.id !== wanted);
+  return clean.filter((record) => idKey(record.id) !== wanted);
 }
 
 /**
@@ -165,12 +223,12 @@ export function removeArchiveRetrieval(list, id) {
  */
 export function returnArchiveItem(list, id, dateReturned) {
   const clean = normalizeArchiveRetrievalList(list);
-  const wanted = text(id);
-  const returnedOn = text(dateReturned);
+  const wanted = idKey(id);
+  const returnedOn = canonicalDate(dateReturned);
   if (!wanted) return clean;
-  if (!validArchiveRetrievalDay(returnedOn)) return clean;
+  if (!returnedOn) return clean;
   return clean.map((record) => {
-    if (record.id !== wanted) return record;
+    if (idKey(record.id) !== wanted) return record;
     if (record.dateReturned) return record;
     if (dayNumber(returnedOn) < dayNumber(record.dateOut)) return record;
     return { ...record, dateReturned: returnedOn };
@@ -181,8 +239,8 @@ export function returnArchiveItem(list, id, dateReturned) {
 export function archiveRetrievalDaysOut(record, asOf) {
   const clean = normalizeArchiveRetrieval(record);
   if (!clean) return null;
-  const asOfDay = text(asOf);
-  if (!validArchiveRetrievalDay(asOfDay)) return null;
+  const asOfDay = canonicalDate(asOf);
+  if (!asOfDay) return null;
   const days = dayNumber(asOfDay) - dayNumber(clean.dateOut);
   return days < 0 ? null : days;
 }
@@ -211,10 +269,10 @@ export function archiveRetrievalReturned(list) {
 
 /** Retrieval records for one archive reference, in date-out order; the match is case-insensitive. */
 export function archiveRetrievalsForRef(list, archiveRef) {
-  const wanted = text(archiveRef).toLowerCase();
+  const wanted = foldKey(idText(archiveRef));
   if (!wanted) return [];
   return normalizeArchiveRetrievalList(list)
-    .filter((record) => record.archiveRef.toLowerCase() === wanted)
+    .filter((record) => foldKey(record.archiveRef) === wanted)
     .sort((a, b) => {
       if (a.dateOut !== b.dateOut) return a.dateOut < b.dateOut ? -1 : 1;
       return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -278,8 +336,9 @@ export function archiveRetrievalAllHtml(list, asOf) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function archiveRetrievalCsv(list) {

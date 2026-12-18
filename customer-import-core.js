@@ -156,14 +156,6 @@ export function parseFreeLine(line) {
   const unlimited = UNLIMITED_RE.test(rest);
   if (unlimited) rest = rest.replace(UNLIMITED_RE, ' , ');
   let fee = null;
-  // An explicitly negative amount is a typed error, not a positive fee
-  // with the sign ignored.
-  const feeInvalid = /(?:^|[\s,;|])-\s*(?:rs\.?|pkr)?\s*\d/i.test(rest)
-    // A marked zero fee ("Rs 0", "0/-") is typed-but-wrong, not absent:
-    // the package price must not silently replace it.
-    || /(?:\brs\.?|\bpkr|₨)\s*:?\s*0+(?:\.0+)?(?![\d.])/i.test(rest)
-    || /(?<![\w.])0+(?:\.0+)?\s*(?:\/-|rs\b\.?|pkr\b|rupees?\b)/i.test(rest)
-    || [...rest.matchAll(/(?<![\w.])(\d[\d,]{6,})(?![\w])/g)].some(m => Number(m[1].replace(/,/g, '')) > MAX_IMPORT_FEE);
   // A phone-shaped token that is not a valid mobile (one digit short /
   // long) is a phone error, not a fee error, and stays out of the area.
   let phoneInvalid = false;
@@ -174,6 +166,14 @@ export function parseFreeLine(line) {
       rest = rest.replace(badPhone[0], ' , ');
     }
   }
+  // An explicitly negative amount is a typed error, not a positive fee
+  // with the sign ignored.
+  const feeInvalid = /(?:^|[\s,;|])-\s*(?:rs\.?|pkr)?\s*\d/i.test(rest)
+    // A marked zero fee ("Rs 0", "0/-") is typed-but-wrong, not absent:
+    // the package price must not silently replace it.
+    || /(?:\brs\.?|\bpkr|₨)\s*:?\s*0+(?:\.0+)?(?![\d.])/i.test(rest)
+    || /(?<![\w.])0+(?:\.0+)?\s*(?:\/-|rs\b\.?|pkr\b|rupees?\b)/i.test(rest)
+    || [...rest.matchAll(/(?<![\w.])(\d[\d,]{6,})(?![\w])/g)].some(m => Number(m[1].replace(/,/g, '')) > MAX_IMPORT_FEE);
   for (const re of MARKED_AMOUNT_RE) { const m = take(re); if (m) { fee = toAmount(m[1]); break; } }
   if (fee == null) {
     const spaced = rest.match(/(?<![\w.])(\d{1,3}(?: \d{3})+)(?![\w])/);

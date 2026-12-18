@@ -45,6 +45,34 @@ import { AREA_OUTAGE_CUSTOMER_ID, COMPLAINT_CATEGORIES } from './complaint-regis
 import { TICKET_PRESETS } from './complaint-tickets.js';
 import { t } from './nav-language.js';
 
+
+// QC bridge batch: stored spellings canonicalise (status/category/id),
+// and money figures plain-parse — Urdu/fullwidth digits fold in while
+// booleans, hex/exponent spellings and other Number() coercions refuse.
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function parsePlainAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value.trim()).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : null;
+}
+function canonicalId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value).trim();
+}
+function canonicalLabel(value) {
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -65,7 +93,8 @@ export const FAULT_TICKET_PRESETS = Object.freeze([...TICKET_PRESETS]);
 
 /** A complaint/ticket is "open" while Open or In Progress. */
 export function isOpenComplaintStatus(status) {
-  return status === 'Open' || status === 'In Progress';
+  const label = canonicalLabel(status).replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
+  return label === 'open' || label === 'in progress';
 }
 
 /**
@@ -75,8 +104,10 @@ export function isOpenComplaintStatus(status) {
  */
 export function isFaultComplaint(complaint) {
   if (!complaint || !isOpenComplaintStatus(complaint.status)) return false;
-  if (!complaint.customerId || String(complaint.customerId) === AREA_OUTAGE_CUSTOMER_ID) return false;
-  return FAULT_COMPLAINT_CATEGORIES.includes(complaint.issueCategory);
+  const customerId = canonicalId(complaint.customerId);
+  if (!customerId || customerId.toUpperCase() === AREA_OUTAGE_CUSTOMER_ID) return false;
+  const category = canonicalLabel(complaint.issueCategory);
+  return FAULT_COMPLAINT_CATEGORIES.some((c) => canonicalLabel(c) === category);
 }
 
 /**
@@ -86,8 +117,9 @@ export function isFaultComplaint(complaint) {
  */
 export function isFaultTicket(ticket) {
   if (!ticket || !isOpenComplaintStatus(ticket.status)) return false;
-  if (!ticket.customerId) return false;
-  return FAULT_TICKET_PRESETS.includes(ticket.faultPreset);
+  if (!canonicalId(ticket.customerId)) return false;
+  const preset = canonicalLabel(ticket.faultPreset);
+  return FAULT_TICKET_PRESETS.some((p) => canonicalLabel(p) === preset);
 }
 
 /**
@@ -97,18 +129,19 @@ export function isFaultTicket(ticket) {
 export function buildFaultSuppressedCustomerIds(complaints, tickets) {
   const ids = new Set();
   for (const complaint of Array.isArray(complaints) ? complaints : []) {
-    if (isFaultComplaint(complaint)) ids.add(String(complaint.customerId));
+    if (isFaultComplaint(complaint)) ids.add(canonicalId(complaint.customerId));
   }
   for (const ticket of Array.isArray(tickets) ? tickets : []) {
-    if (isFaultTicket(ticket)) ids.add(String(ticket.customerId));
+    if (isFaultTicket(ticket)) ids.add(canonicalId(ticket.customerId));
   }
   return ids;
 }
 
 /** Convenience single-customer check over the same derived set. */
 export function customerHasOpenFault(complaints, tickets, customerId) {
-  if (customerId === null || customerId === undefined || customerId === '') return false;
-  return buildFaultSuppressedCustomerIds(complaints, tickets).has(String(customerId));
+  const wanted = canonicalId(customerId);
+  if (!wanted) return false;
+  return buildFaultSuppressedCustomerIds(complaints, tickets).has(wanted);
 }
 
 /**
@@ -125,18 +158,28 @@ export function customerHasOpenFault(complaints, tickets, customerId) {
  * @returns {number} PKR owed, >= 0
  */
 export function fixCollectDuePkr(state, customerId, allocations = null) {
+  const wanted = canonicalId(customerId);
+  if (!wanted) return 0;
   const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const customer = customers.find((c) => c && String(c.id) === String(customerId));
+  const customer = customers.find((c) => c && canonicalId(c.id) === wanted);
   if (!customer) return 0;
-  if (customer.isFreeConnection) return 0;
+  if (customer.isFreeConnection === true) return 0;
   const alloc = allocations || calculatePaymentAllocations(state);
   let dueCents = 0;
+  const seenMonths = new Set();
   for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
     if (!bill) continue;
+    const monthKey = typeof bill.month === 'string' && bill.month.trim() !== '' ? bill.month.trim() : null;
+    if (monthKey !== null) {
+      if (seenMonths.has(monthKey)) continue;
+      seenMonths.add(monthKey);
+    }
     const summary = alloc?.forMonth?.(customer.id, bill.month);
-    const balanceDueCents = summary && summary.balanceDueCents !== null && summary.balanceDueCents !== undefined
-      ? summary.balanceDueCents
-      : Math.round(Number(bill.dueAmount || bill.amount || 0) * 100);
+    const allocCents = summary && typeof summary.balanceDueCents === 'number' && Number.isFinite(summary.balanceDueCents) ? summary.balanceDueCents : null;
+    const billAmount = parsePlainAmount(bill.dueAmount ?? bill.amount);
+    const balanceDueCents = allocCents !== null
+      ? allocCents
+      : Math.round((billAmount ?? 0) * 100);
     if (balanceDueCents > 0) dueCents += balanceDueCents;
   }
   return Math.round(dueCents / 100);
@@ -144,8 +187,9 @@ export function fixCollectDuePkr(state, customerId, allocations = null) {
 
 /** The badge HTML for a due amount (empty string when nothing is owed). */
 export function fixCollectBadgeHtml(duePkr) {
-  const due = Number(duePkr);
-  if (!Number.isFinite(due) || due <= 0) return '';
+  const parsed = parsePlainAmount(duePkr);
+  const due = parsed === null ? 0 : Math.round(parsed);
+  if (due <= 0) return '';
   return `<span class="fix-collect-badge">${escapeHtml(t('fcx_badge', null, { amount: formatPKR(due) }))}</span>`;
 }
 
@@ -162,7 +206,7 @@ export function fixCollectInfo(state, customerId, allocations = null) {
   const duePkr = fixCollectDuePkr(state, customerId, allocations);
   if (!(duePkr > 0)) return null;
   return {
-    customerId: String(customerId),
+    customerId: canonicalId(customerId),
     duePkr,
     badgeHtml: fixCollectBadgeHtml(duePkr),
     collectLabel: t('fcx_collect_checkbox', null, { amount: formatPKR(duePkr) })

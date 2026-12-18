@@ -21,8 +21,8 @@ const lower = styles.toLowerCase();
 
 test('G14k8-1: census — four-site hues close, distinct falls by three', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 625 /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 379 /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 610 /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 374 /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */, 'distinct hex');
   assert.equal(lower.split('#244a3e').length - 1, 0, 'heading ink literals left');
   assert.equal(lower.split('#efaa47').length - 1, 0, 'chart amber literals left');
   assert.equal(lower.split('#f6faf8').length - 1, 0, 'pale mist literals left');
@@ -34,7 +34,7 @@ test('G14k8-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-heading-ink)').length - 1, 4);
   assert.equal(styles.split('var(--color-chart-amber)').length - 1, 4);
   assert.equal(styles.split('var(--color-pale-mist)').length - 1, 4);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7004 /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* search-placeholder 14px hint +1 */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7019 /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* search-placeholder 14px hint +1 */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */,
     'token reads');
 });
 

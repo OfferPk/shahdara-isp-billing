@@ -24,6 +24,8 @@
 // the old cap; Naming-B var spellings longer than hex).
 // Rebased on main 446497c6 (G14i7 nav shadow merge):
 // merged measured 1,410,982, cap 1412000 unmoved.
+// G14k12 Naming-B16: merged measured 1,411,346 on
+// main 2c547b33, cap 1412000 unmoved.
 // G14i3-i5: cap 1403000 -> 1405000, measured 1,404,447
 // combined on main d4b2e498 (nav var spellings).
 // Raising a cap is a conscious decision: update build.mjs, this file's

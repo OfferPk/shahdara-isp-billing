@@ -68,8 +68,14 @@ test('G22br: every migrated aria-label occurs unkeyed in index.html and maps to 
     const pattern = en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/&/g, '(?:&|&amp;)');
     const tags = html.match(new RegExp(`<[^>]*aria-label="${pattern}"[^>]*>`, 'g')) || [];
     assert.ok(tags.length > 0, `index.html carries aria-label ${JSON.stringify(en)}`);
-    assert.ok(tags.every(tag => !tag.includes('data-i18n-aria-label')),
-      `aria-label ${JSON.stringify(en)} is not already keyed`);
+    // Add Customer F2 keyed the two dialog aria-labels properly
+    // (addcust_title / addcust_dup_list_aria); the map entries stay
+    // for the switch-time pass, and every other label stays unkeyed.
+    const keyedByF2 = en === 'Add a customer' || en === 'Possible matching customer records';
+    assert.ok(tags.every(tag => keyedByF2
+      ? tag.includes('data-i18n-aria-label="addcust_')
+      : !tag.includes('data-i18n-aria-label')),
+      `aria-label ${JSON.stringify(en)} keying matches its lane`);
   }
 });
 

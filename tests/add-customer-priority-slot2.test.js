@@ -50,7 +50,7 @@ test('F5: one error path marks the field aria-invalid + describedby', () => {
 
 test('F5: novalidate companion checks cover port range and negative amounts', () => {
   assert.ok(app.includes('portNumber < 1 || portNumber > 16'));
-  assert.ok(app.includes('cannot be negative'));
+  assert.ok(app.includes("t('addcust_err_negative'"), 'negative message rides t() (F2)');
   for (const field of ['connectionFee', 'routerPrice', 'fiberMeters', 'mediaConverterCost', 'linemanInstallFee', 'fiberPerMeterRate']) {
     assert.ok(app.includes(`'${field}'`), `negative check covers ${field}`);
   }

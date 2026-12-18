@@ -105,7 +105,7 @@ test('negative wording is checked before success words (#297)', () => {
   assert.match(lang, /qc_toast_add_phone: 'Add phone'/);
   assert.match(qc, /type: 'warning', title: t\('qc_toast_no_phone_title'\)/);
   assert.match(qc, /actionLabel = t\('qc_toast_add_phone'\)/);
-  assert.match(plan, /was not applied: \$\{err\.message\}`, \{ type: 'error'/);
+  assert.match(plan, /addcust_plan_toast_failed.*\{ type: 'error'/, 'package-failed toast rides t() and stays error-typed (F2)');
 });
 
 test('a leading ✓ / ⚠️ / ❌ is dropped because the toast shows its own icon (#297)', () => {

@@ -95,7 +95,7 @@ test('index.html contains phoneValidationHint elements and styles.css provides h
 
 test('app.js wires phone validation helper and negative amount guards', () => {
   assert.match(app, /wirePhoneValidationHelper\('#phoneInput',\s*'#phoneValidationHint'\)/);
-  assert.match(app, /wirePhoneValidationHelper\('#newCustomerPhone',\s*'#newCustomerPhoneHint'\)/);
+  assert.match(app, /wirePhoneValidationHelper\('#newCustomerPhone',\s*'#newCustomerPhoneHint',\s*addCustomerMessage\)/);
   assert.match(app, /#monthlySellingAmountInput/);
   assert.match(app, /Number\(val\)\s*<\s*0/);
 });
@@ -209,7 +209,7 @@ test('calculateTransactionSummary computes totals, averages, and method distribu
 
 test('app.js integrates validateCustomerName in saveNewCustomer', () => {
   assert.match(app, /validateCustomerName\(details\.name\)/);
-  assert.match(app, /showAddCustomerError\(nameValidation\.message, '#newCustomerName'\)/);
+  assert.match(app, /showAddCustomerError\(addCustomerMessage\(nameValidation\.message\), '#newCustomerName'\)/);
 });
 
 test('saveFormDraft, loadFormDraft, clearFormDraft, and hasFormDraft manage draft state in storage', () => {

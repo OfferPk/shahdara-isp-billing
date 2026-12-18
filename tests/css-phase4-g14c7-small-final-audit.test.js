@@ -100,7 +100,7 @@ test('G14c7: remaining px literals are layout, fully categorised', () => {
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'min-height': 84, width: 37, height: 29, padding: 17, 'padding-inline': 1, // slot6 item31: bulk search padding shorthand is now logical padding-inline
+    'min-height': 84, width: 37, height: 29, padding: 16, 'padding-inline': 2, // slot6: bulk + new-customer-tag search padding shorthands are now logical padding-inline
     'max-height': 15, 'grid-template-columns': 12,
     'contain-intrinsic-size': 11, 'outline-offset': 9,
     'min-width': 9, 'max-width': 9, gap: 7, 'box-shadow': 6,

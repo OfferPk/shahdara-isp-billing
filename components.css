@@ -1756,7 +1756,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-book-stock-list, .inventory-book-log-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .inventory-stock-card, .inventory-log-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: break-word; }
 .inventory-stock-card p, .inventory-log-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.inventory-stock-card p strong, .inventory-log-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.inventory-stock-card p strong, .inventory-log-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .inventory-stock-card.inventory-low { border-color: var(--color-overdue); }
 .inventory-stock-card.inventory-low p strong { color: var(--color-overdue); overflow-wrap: anywhere; }
 .inventory-low-note span { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
@@ -1768,13 +1768,13 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .wdm-matcher-card .wdm-matcher-pairs { font-size: 20px; overflow-wrap: anywhere; }
 .wdm-matcher-warning span { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
-  .wdm-matcher-card p strong { text-align: left; }
+  .wdm-matcher-card p strong { text-align: start; }
 }
 @media (max-width: 480px) {
   .inventory-book-stock-list { grid-template-columns: 1fr; }
   .inventory-book-log-list { grid-template-columns: 1fr; }
-  .inventory-stock-card p strong { text-align: left; }
-  .inventory-log-card p strong { text-align: left; }
+  .inventory-stock-card p strong { text-align: start; }
+  .inventory-log-card p strong { text-align: start; }
 }
 /* SISP-127: Field Bag — token-only, mirrors the stock book cards. */
 .field-bag-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
@@ -1782,13 +1782,13 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .field-bag-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .field-bag-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .field-bag-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.field-bag-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.field-bag-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .field-bag-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .field-bag-form .form-input { width: 100%; }
 .field-bag-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .field-bag-list { grid-template-columns: 1fr; }
-  .field-bag-card p strong { text-align: left; }
+  .field-bag-card p strong { text-align: start; }
 }
 /* SISP-119: Fiber Drum Tracker — token-only, mirrors the stock book cards. */
 .fiber-drum-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
@@ -1798,13 +1798,13 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .fiber-drum-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .fiber-drum-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .fiber-drum-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.fiber-drum-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.fiber-drum-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .fiber-drum-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .fiber-drum-form .form-input { width: 100%; }
 .fiber-drum-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .fiber-drum-list { grid-template-columns: 1fr; }
-  .fiber-drum-card p strong { text-align: left; }
+  .fiber-drum-card p strong { text-align: start; }
 }
 /* SISP-7: feeder outage impact — mirrors the downtime analytics cards. */
 .outage-impact-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
@@ -1812,7 +1812,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .outage-impact-result-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .outage-impact-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .outage-impact-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.outage-impact-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.outage-impact-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .outage-impact-card .outage-impact-message { display: block; color: var(--ink); overflow-wrap: break-word; }
 .outage-impact-empty, .outage-impact-no-phone { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .outage-impact-script { border: 0; padding: 0; margin: var(--space-3) 0; display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
@@ -1823,7 +1823,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-outage-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .outage-impact-result-list { grid-template-columns: 1fr; }
-  .outage-impact-card p strong { text-align: left; }
+  .outage-impact-card p strong { text-align: start; }
 }
 /* SISP-109: post-storm inspection checklist — theme tokens only. */
 .storm-inspection-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
@@ -1834,12 +1834,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .storm-inspection-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); overflow-wrap: anywhere; }
 .storm-inspection-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .storm-inspection-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.storm-inspection-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.storm-inspection-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .storm-inspection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .storm-inspection-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .storm-inspection-cards { grid-template-columns: 1fr; }
-  .storm-inspection-card p strong { text-align: left; }
+  .storm-inspection-card p strong { text-align: start; }
 }
 
 /* SISP-157: daisy-chain topology tree — token-only; indent is capped in
@@ -1869,7 +1869,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-day-list, .saad-visits-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .saad-visits-day-card, .saad-visits-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .saad-visits-day-card p, .saad-visits-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.saad-visits-day-card p strong, .saad-visits-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.saad-visits-day-card p strong, .saad-visits-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .saad-visits-payment-list p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-payment-list p strong { color: var(--ink); overflow-wrap: anywhere; }
 .saad-visits-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
@@ -1877,7 +1877,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .saad-visits-day-list, .saad-visits-list { grid-template-columns: 1fr; }
-  .saad-visits-day-card p strong, .saad-visits-card p strong { text-align: left; }
+  .saad-visits-day-card p strong, .saad-visits-card p strong { text-align: start; }
 }
 /* SISP-10: top-bar backup health badge (mirrors .network-status-pill; token-only). */
 .backup-health-badge {
@@ -1943,13 +1943,13 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .install-tracker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .install-tracker-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .install-tracker-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.install-tracker-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.install-tracker-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .install-tracker-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .install-tracker-form .form-input { width: 100%; }
 .install-tracker-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .install-tracker-list { grid-template-columns: 1fr; }
-  .install-tracker-card p strong { text-align: left; }
+  .install-tracker-card p strong { text-align: start; }
 }
 /* SISP-13: MikroTik RouterOS script boxes — theme tokens only. */
 .mikrotik-script-box {
@@ -2011,14 +2011,14 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .pending-works-card.pending-works-due { border-width: var(--border-width-2); }
 .pending-works-card.pending-works-done { opacity: 0.85; }
 .pending-works-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.pending-works-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.pending-works-card p strong { color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .pending-works-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .pending-works-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .pending-works-form .form-input { width: 100%; }
 .pending-works-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .pending-works-list { grid-template-columns: 1fr; }
-  .pending-works-card p strong { text-align: left; }
+  .pending-works-card p strong { text-align: start; }
 }
 /* Edit + delete actions on Saad visit/payment rows and Installation Tracker
    request cards. Layout only — no colours, theme tokens for spacing. */
@@ -5533,4 +5533,26 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   input[type="time"]::-webkit-calendar-picker-indicator,
   input[type="datetime-local"]::-webkit-calendar-picker-indicator { opacity: 1; }
 }
+/* December item32 (Smart Alerts, fresh re-derive in the components
+   lane; the parked alerts PR stays open, its owner-ui/nav/styles
+   lanes are busy, and the amount span, short months, whole-rupee
+   baselines and FAB hiding are JS work not claimed here). On the
+   alerts screen the router header already says Smart Alerts, yet
+   the panel repeats the heading inside a second frame. The card
+   accent was a thick inline-start border clipped by the radius.
+   The warning card and severity chips kept light hex backgrounds
+   in dark. The history button sat at 40px, start-aligned and only
+   full width on a phone.
+   Detail amounts were proportional. Tokens only, colours flip. */
+[data-report-screen="alerts"] #smartAlertsPanel { border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
+[data-report-screen="alerts"] #smartAlertsHeading { display: none; }
+.smart-alert-card { position: relative; overflow: hidden; border-inline-start-color: transparent; }
+.smart-alert-card::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: var(--ds-success); }
+.smart-alert-warning { background: var(--ds-warning-bg); }
+.smart-alert-warning::before { background: var(--ds-warning); }
+.smart-alert-heading span { background: var(--ds-success-bg); color: var(--ds-success); font-size: var(--text-xs); }
+.smart-alert-warning .smart-alert-heading span { background: var(--amber-bg); color: var(--ds-warning); }
+.smart-alert-card p strong { font-variant-numeric: tabular-nums; }
+.smart-alert-card .secondary-button { min-height: 44px; width: 100%; text-align: center; }
+
 }

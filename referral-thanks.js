@@ -58,11 +58,19 @@ function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 2000 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -72,7 +80,11 @@ function isStrictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFC')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim();
 }
 
 function cleanKey(value) {
@@ -80,7 +92,15 @@ function cleanKey(value) {
 }
 
 function normalizeLanguage(value) {
-  return cleanKey(value) === 'urdu' ? 'urdu' : 'roman';
+  const key = cleanKey(value).replace(/[\s_]+/g, '-');
+  return ['urdu', 'ur', 'urdu-script', 'nastaliq', '\u0627\u0631\u062f\u0648'].includes(key)
+    ? 'urdu' : 'roman';
+}
+
+function foldSent(value) {
+  if (value === true || value === 1) return true;
+  const key = cleanKey(value);
+  return key === 'true' || key === 'yes' || key === 'sent' || key === '1';
 }
 
 function sameRecord(a, b) {
@@ -103,11 +123,12 @@ export function normalizeReferralThanks(draft) {
   if (cleanKey(referrerId) === cleanKey(newCustomerId)) return null;
   if (!message) return null;
   const language = normalizeLanguage(draft.language);
-  const sent = draft.sent === true;
+  const sent = foldSent(draft.sent);
   let sentDate = '';
   if (draft.sentDate !== undefined && draft.sentDate !== null && draft.sentDate !== '') {
     if (!isStrictDate(draft.sentDate)) return null;
-    sentDate = draft.sentDate;
+    // An unsent draft carries no sent date; the pair stays consistent.
+    sentDate = sent ? foldDigits(cleanText(draft.sentDate)) : '';
   }
   return { id, referrerId, newCustomerId, message, language, sent, sentDate };
 }
@@ -147,8 +168,13 @@ export function hasStoredReferralLink(links, referrerId, newCustomerId) {
   const referred = cleanKey(newCustomerId);
   if (!referrer || !referred) return false;
   if (!Array.isArray(links)) return false;
+  if (referrer === referred) return false;
   return links.some((link) => {
-    if (!link || typeof link !== 'object') return false;
+    if (!link || typeof link !== 'object' || Array.isArray(link)) return false;
+    // A cancelled/archived referral link earns no thank-you draft.
+    const status = cleanKey(link.status);
+    if (['cancelled', 'canceled', 'archived', 'voided', 'inactive', 'rejected', 'deleted'].includes(status)) return false;
+    if (link.archived === true || link.cancelled === true || link.canceled === true) return false;
     const linkReferrer = cleanKey(
       link.referrerCustomerId ?? link.referrerId ?? link.referredByCustomerId,
     );
@@ -186,11 +212,15 @@ export function markReferralThanksSent(list, id, sentDate) {
   let date = '';
   if (sentDate !== undefined && sentDate !== null && sentDate !== '') {
     if (!isStrictDate(sentDate)) return clean;
-    date = sentDate;
+    date = foldDigits(cleanText(sentDate));
   }
-  return clean.map((item) => (item.id === target
-    ? { ...item, sent: true, sentDate: date }
-    : item));
+  return clean.map((item) => {
+    if (item.id !== target) return item;
+    // Re-marking sent without a date keeps the recorded date, and a
+    // supplied earlier date never rewrites a later recorded one.
+    const nextDate = date && (!item.sentDate || date >= item.sentDate) ? date : item.sentDate;
+    return { ...item, sent: true, sentDate: nextDate };
+  });
 }
 
 export function markReferralThanksUnsent(list, id) {
@@ -261,7 +291,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function referralThanksHtml(draft) {
@@ -283,8 +314,9 @@ export function referralThanksAllHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function referralThanksCsv(list) {

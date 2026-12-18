@@ -61,23 +61,41 @@ function cleanKey(value) {
   return cleanText(value).toLowerCase();
 }
 
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+
+function foldDigits(value) {
+  return cleanText(value)
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const str = String(value);
+  const safe = /^\s*[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 function compareEntries(a, b) {
   if (a.sentDate !== b.sentDate) return a.sentDate < b.sentDate ? -1 : 1;
-  if (a.type !== b.type) return a.type < b.type ? -1 : 1;
-  if (a.title !== b.title) return a.title < b.title ? -1 : 1;
-  return 0;
+  const byType = cleanKey(a.type).localeCompare(cleanKey(b.type));
+  if (byType) return byType;
+  const byTitle = cleanKey(a.title).localeCompare(cleanKey(b.title));
+  if (byTitle) return byTitle;
+  const byCustomer = cleanKey(a.customerId).localeCompare(cleanKey(b.customerId));
+  if (byCustomer) return byCustomer;
+  return a.customerId < b.customerId ? -1 : a.customerId > b.customerId ? 1 : 0;
 }
 
 // Normalize one timeline entry. Returns null unless the entry says
@@ -86,16 +104,17 @@ function compareEntries(a, b) {
 // all produce no timeline row, never a guessed one.
 export function normalizeTimelineEntry(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
-  const customerId = cleanText(entry.customerId ?? entry.customer);
+  const customerId = cleanId(entry.customerId ?? entry.customer);
   const type = cleanText(entry.type);
   const title = cleanText(entry.title);
   if (!customerId || !type || !title) return null;
   if (entry.sent !== true) return null;
-  if (!isStrictDate(entry.sentDate)) return null;
+  const sentDate = foldDigits(entry.sentDate);
+  if (!isStrictDate(sentDate)) return null;
   // Only sent entries survive normalization, so the flag is carried
   // on the normalized row: downstream views re-normalize rows and
   // must not mistake a genuine sent row for an unsent draft.
-  return { customerId, type, sent: true, sentDate: entry.sentDate, title };
+  return { customerId, type, sent: true, sentDate, title };
 }
 
 export function normalizeTimelineEntryList(list) {
@@ -105,7 +124,8 @@ export function normalizeTimelineEntryList(list) {
   for (const item of list) {
     const clean = normalizeTimelineEntry(item);
     if (!clean) continue;
-    const key = `${cleanKey(clean.customerId)}\n${clean.type}\n${clean.sentDate}\n${clean.title}`;
+    const squash = (v) => cleanKey(v).replace(/\s+/g, ' ');
+    const key = `${cleanKey(clean.customerId)}\n${squash(clean.type)}\n${clean.sentDate}\n${squash(clean.title)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
@@ -129,7 +149,7 @@ export function collectTimelineEntries(sources) {
     if (!record || typeof record !== 'object') continue;
     if (record.sent !== true) continue;
     out.push({
-      customerId: cleanText(record.customerId),
+      customerId: cleanId(record.customerId),
       type: 'Service-change confirmation',
       sent: true,
       sentDate: cleanText(record.sentDate),
@@ -140,9 +160,9 @@ export function collectTimelineEntries(sources) {
   for (const record of thanks) {
     if (!record || typeof record !== 'object') continue;
     if (record.sent !== true) continue;
-    const newCustomerId = cleanText(record.newCustomerId ?? record.newCustomer);
+    const newCustomerId = cleanId(record.newCustomerId ?? record.newCustomer);
     out.push({
-      customerId: cleanText(record.referrerId ?? record.referrer),
+      customerId: cleanId(record.referrerId ?? record.referrer),
       type: 'Referral thank-you',
       sent: true,
       sentDate: cleanText(record.sentDate),
@@ -160,8 +180,9 @@ export function collectTimelineEntries(sources) {
   const shares = Array.isArray(src.educationShares) ? src.educationShares : [];
   for (const share of shares) {
     if (!share || typeof share !== 'object') continue;
+    if (share.sent === false) continue;
     out.push({
-      customerId: cleanText(share.customerId),
+      customerId: cleanId(share.customerId),
       type: 'Education note shared',
       sent: true,
       sentDate: cleanText(share.sharedDate),
@@ -171,12 +192,13 @@ export function collectTimelineEntries(sources) {
   const greetings = Array.isArray(src.greetingDates) ? src.greetingDates : [];
   for (const record of greetings) {
     if (!record || typeof record !== 'object') continue;
+    if (record.sent === false) continue;
     const sentDate = cleanText(record.sentDate);
     if (!sentDate) continue;
     const kind = cleanText(record.kind).toLowerCase();
     const kindLabel = kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : 'Greeting';
     out.push({
-      customerId: cleanText(record.customer),
+      customerId: cleanId(record.customer),
       type: 'Greeting draft',
       sent: true,
       sentDate,
@@ -205,7 +227,7 @@ export function timelineCustomers(list) {
     const key = cleanKey(entry.customerId);
     if (!seen.has(key)) seen.set(key, entry.customerId);
   }
-  return [...seen.values()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...seen.values()].sort((a, b) => cleanKey(a).localeCompare(cleanKey(b)) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 export function timelineSummaryText(list) {

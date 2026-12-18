@@ -25,8 +25,9 @@
 //     put them in a `skipped` list carrying the reason, so the
 //     operator still sees WHO was skipped and WHY, instead of the
 //     customer silently vanishing from a queue.
-//   - A preferred number is used verbatim as typed; the module
-//     invents no number and reformats nothing. Whether the number
+//   - A preferred number is used as typed, except Urdu/Arabic
+//     digits are folded to ASCII so the send-time check can read
+//     them; the module invents no number. Whether the number
 //     is usable is decided at send time by the app's existing
 //     formatWhatsAppUrl check, exactly as Plans 11–13 already do.
 //   - An unset language (null) means "no preference": the caller
@@ -54,13 +55,36 @@ function text(value) {
 }
 
 function isOptedOut(value) {
-  return value === true || value === 'true' || value === 1;
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+}
+
+function textId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
+function phoneText(value) {
+  return textId(value)
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function idKey(value) {
+  return textId(value).toLowerCase();
+}
+
+function isArchivedCustomer(item) {
+  if (!item || typeof item !== 'object') return false;
+  if (isOptedOut(item.archived)) return true;
+  const status = text(item.status ?? item.serviceStatus).toLowerCase();
+  return status === 'archived';
 }
 
 // Queue rows carry customerId; customer records carry id. Both
 // spellings mean the same customer, so lookups accept either.
 function itemCustomerId(item) {
-  return text(item?.customerId ?? item?.id);
+  return textId(item?.customerId ?? item?.id);
 }
 
 function escapeHtml(value) {
@@ -70,8 +94,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  const raw = String(value ?? '');
+  const str = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // One normalised preference, or null when the row carries no
@@ -81,7 +106,7 @@ function csvCell(value) {
 // a restriction that is not in force.
 export function normalizeContactPreference(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const customerId = text(raw.customerId ?? raw.id);
+  const customerId = textId(raw.customerId ?? raw.id);
   if (!customerId) return null;
   const doNotMessage = isOptedOut(raw.doNotMessage);
   const language = raw.language === CONTACT_PREFERENCE_LANGUAGES.URDU
@@ -92,7 +117,7 @@ export function normalizeContactPreference(raw) {
   return {
     customerId,
     customerName: text(raw.customerName ?? raw.name),
-    whatsappNumber: text(raw.whatsappNumber ?? raw.preferredNumber ?? raw.whatsappPhone),
+    whatsappNumber: phoneText(raw.whatsappNumber ?? raw.preferredNumber ?? raw.whatsappPhone),
     language,
     doNotMessage,
     doNotMessageReason: doNotMessage ? text(raw.doNotMessageReason ?? raw.reason) : '',
@@ -103,17 +128,17 @@ export function normalizeContactPreferences(list) {
   const byCustomer = new Map();
   for (const raw of Array.isArray(list) ? list : []) {
     const pref = normalizeContactPreference(raw);
-    if (pref) byCustomer.set(pref.customerId, pref);
+    if (pref) byCustomer.set(idKey(pref.customerId), pref);
   }
   return [...byCustomer.values()];
 }
 
 export function findContactPreference(list, customerId) {
-  const id = text(customerId);
+  const id = idKey(customerId);
   if (!id || !Array.isArray(list)) return null;
   for (const raw of list) {
     const pref = normalizeContactPreference(raw);
-    if (pref && pref.customerId === id) return pref;
+    if (pref && idKey(pref.customerId) === id) return pref;
   }
   return null;
 }
@@ -124,15 +149,15 @@ export function upsertContactPreference(list, raw) {
   const current = normalizeContactPreferences(list);
   const pref = normalizeContactPreference(raw);
   if (!pref) return current;
-  const index = current.findIndex((p) => p.customerId === pref.customerId);
+  const index = current.findIndex((p) => idKey(p.customerId) === idKey(pref.customerId));
   if (index >= 0) current[index] = pref;
   else current.push(pref);
   return current;
 }
 
 export function removeContactPreference(list, customerId) {
-  const id = text(customerId);
-  return normalizeContactPreferences(list).filter((p) => p.customerId !== id);
+  const id = idKey(customerId);
+  return normalizeContactPreferences(list).filter((p) => idKey(p.customerId) !== id);
 }
 
 // Resolve one customer's send target: preferred number first,
@@ -142,9 +167,10 @@ export function removeContactPreference(list, customerId) {
 // default draft variant. Nothing here validates digits; the
 // existing send-time check does that.
 export function resolveContactRecipient({ customer, preference } = {}) {
-  const pref = normalizeContactPreference(preference) ?? null;
-  const customerId = text(customer?.id ?? customer?.customerId);
-  const billingPhone = text(customer?.whatsappPhone) || text(customer?.phone);
+  const rawPref = normalizeContactPreference(preference) ?? null;
+  const customerId = textId(customer?.id ?? customer?.customerId);
+  const pref = rawPref && (!customerId || idKey(rawPref.customerId) === idKey(customerId)) ? rawPref : null;
+  const billingPhone = phoneText(customer?.whatsappPhone) || phoneText(customer?.phone);
   return {
     customerId,
     customerName: text(customer?.name ?? customer?.customerName) || (pref ? pref.customerName : ''),
@@ -161,6 +187,7 @@ export function resolveContactRecipient({ customer, preference } = {}) {
 // skip — it never writes a draft itself, so Plans 11–13 keep
 // their own draft wording untouched.
 export function applyContactPreferenceToDraft(item, preferences) {
+  if (isArchivedCustomer(item)) return null;
   const pref = findContactPreference(preferences, itemCustomerId(item));
   if (pref && pref.doNotMessage) return null;
   const recipient = resolveContactRecipient({ customer: item, preference: pref });
@@ -179,8 +206,13 @@ export function applyContactPreferencesToDrafts({ items, preferences, buildDraft
   const counts = { total: 0, drafted: 0, skipped: 0, excludedUndraftable: 0 };
   const drafts = [];
   const skipped = [];
+  const seenCustomers = new Set();
   for (const item of Array.isArray(items) ? items : []) {
     counts.total += 1;
+    const itemKey = idKey(itemCustomerId(item));
+    if (itemKey && seenCustomers.has(itemKey)) { counts.excludedUndraftable += 1; continue; }
+    if (itemKey) seenCustomers.add(itemKey);
+    if (isArchivedCustomer(item)) { counts.excludedUndraftable += 1; continue; }
     const pref = findContactPreference(preferences, itemCustomerId(item));
     if (pref && pref.doNotMessage) {
       counts.skipped += 1;
@@ -193,7 +225,8 @@ export function applyContactPreferencesToDrafts({ items, preferences, buildDraft
     }
     const recipient = resolveContactRecipient({ customer: item, preference: pref });
     const variant = recipient.language ?? CONTACT_PREFERENCE_LANGUAGES.ROMAN;
-    const draftText = typeof buildDraft === 'function' ? buildDraft(item, variant) : null;
+    const built = typeof buildDraft === 'function' ? buildDraft(item, variant) : null;
+    const draftText = typeof built === 'string' ? built.trim() : '';
     if (!draftText) { counts.excludedUndraftable += 1; continue; }
     counts.drafted += 1;
     drafts.push({ ...recipient, variant, draftText });
@@ -209,7 +242,12 @@ export function applyContactPreferencesToDrafts({ items, preferences, buildDraft
 export function applyContactPreferencesToAudience({ customers, preferences } = {}) {
   const audience = [];
   const skipped = [];
+  const seenCustomers = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
+    const customerKey = idKey(itemCustomerId(customer));
+    if (customerKey && seenCustomers.has(customerKey)) continue;
+    if (customerKey) seenCustomers.add(customerKey);
+    if (isArchivedCustomer(customer)) continue;
     const pref = findContactPreference(preferences, itemCustomerId(customer));
     if (pref && pref.doNotMessage) {
       skipped.push({

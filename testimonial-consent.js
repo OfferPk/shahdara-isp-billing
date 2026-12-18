@@ -33,6 +33,18 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Ids only: zero-width marks must not forge a second customer/id.
+function cleanId(value) {
+  return text(value).replace(/[\u200b\u200c\u200d\ufeff]/g, '');
+}
+function idKey(value) {
+  return cleanId(value).toLowerCase();
+}
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, ch =>
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+}
+
 function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
@@ -44,7 +56,7 @@ function daysInMonth(year, month) {
 
 function parseStrictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -68,11 +80,15 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  // Spreadsheet formula guard: words starting =,+,-,@ must stay text.
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 // Normalize one consent note. Returns null when the note is
@@ -83,34 +99,42 @@ function csvCell(value) {
 // mistaken for a usable testimonial. Unknown fields are dropped.
 export function normalizeTestimonialConsent(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = text(value.id);
-  const customerId = text(value.customerId);
+  const id = cleanId(value.id);
+  const customerId = cleanId(value.customerId);
   if (!id || !customerId) return null;
   const agreed = value.agreed === true;
   const words = text(value.words);
   if (!agreed) {
     return { id, customerId, agreed: false, form: '', agreementDate: '', words };
   }
-  const agreementDate = text(value.agreementDate);
+  const agreementDate = foldDigits(text(value.agreementDate));
   if (!isStrictDate(agreementDate)) return null;
   return { id, customerId, agreed: true, form: normalizeForm(value.form), agreementDate, words };
 }
 
 export function normalizeTestimonialConsentList(value) {
   if (!Array.isArray(value)) return [];
+  // One note per customer and per id (case/zero-width folded):
+  // first wins, matching upsert refusing a second note.
+  const seenIds = new Set();
+  const seenCustomers = new Set();
   const out = [];
   for (const item of value) {
     const note = normalizeTestimonialConsent(item);
-    if (note) out.push(note);
+    if (!note) continue;
+    if (seenIds.has(idKey(note.id)) || seenCustomers.has(idKey(note.customerId))) continue;
+    seenIds.add(idKey(note.id));
+    seenCustomers.add(idKey(note.customerId));
+    out.push(note);
   }
   return out;
 }
 
 export function findTestimonialConsent(list, id) {
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
   for (const note of normalizeTestimonialConsentList(list)) {
-    if (note.id === wanted) return note;
+    if (idKey(note.id) === wanted) return note;
   }
   return null;
 }
@@ -124,22 +148,22 @@ export function upsertTestimonialConsent(list, record) {
   const base = normalizeTestimonialConsentList(list);
   const note = normalizeTestimonialConsent(record);
   if (!note) return base;
-  const sameId = base.find((item) => item.id === note.id);
+  const sameId = base.find((item) => idKey(item.id) === idKey(note.id));
   if (sameId) {
     if (JSON.stringify(sameId) === JSON.stringify(note)) return base;
     return base;
   }
   const sameCustomer = base.find(
-    (item) => item.customerId.toLowerCase() === note.customerId.toLowerCase(),
+    (item) => idKey(item.customerId) === idKey(note.customerId),
   );
   if (sameCustomer) return base;
   return [...base, note];
 }
 
 export function removeTestimonialConsent(list, id) {
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return normalizeTestimonialConsentList(list);
-  return normalizeTestimonialConsentList(list).filter((note) => note.id !== wanted);
+  return normalizeTestimonialConsentList(list).filter((note) => idKey(note.id) !== wanted);
 }
 
 // Withdrawing consent immediately marks the testimonial unusable:
@@ -149,11 +173,11 @@ export function removeTestimonialConsent(list, id) {
 // or a note that already says not agreed, leaves the list unchanged.
 export function withdrawTestimonialConsent(list, id) {
   const base = normalizeTestimonialConsentList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return base;
   let changed = false;
   const next = base.map((note) => {
-    if (note.id === wanted && note.agreed) {
+    if (idKey(note.id) === wanted && note.agreed) {
       changed = true;
       return { ...note, agreed: false, form: '', agreementDate: '' };
     }
@@ -166,10 +190,10 @@ export function withdrawTestimonialConsent(list, id) {
 // only view the operator checks before sharing words: a null, or a
 // note that does not say agreed, means the words must not be used.
 export function testimonialForCustomer(list, customerId) {
-  const wanted = text(customerId).toLowerCase();
+  const wanted = idKey(customerId);
   if (!wanted) return null;
   for (const note of normalizeTestimonialConsentList(list)) {
-    if (note.customerId.toLowerCase() === wanted) return note;
+    if (idKey(note.customerId) === wanted) return note;
   }
   return null;
 }
@@ -188,10 +212,10 @@ export function usableTestimonials(list) {
 }
 
 export function testimonialsForCustomer(list, customerId) {
-  const wanted = text(customerId).toLowerCase();
+  const wanted = idKey(customerId);
   if (!wanted) return [];
   return normalizeTestimonialConsentList(list).filter(
-    (note) => note.customerId.toLowerCase() === wanted,
+    (note) => idKey(note.customerId) === wanted,
   );
 }
 
@@ -199,7 +223,7 @@ export function testimonialsForCustomer(list, customerId) {
 export function customersWithConsent(list) {
   const seen = new Map();
   for (const note of normalizeTestimonialConsentList(list)) {
-    const key = note.customerId.toLowerCase();
+    const key = idKey(note.customerId);
     if (!seen.has(key)) seen.set(key, note.customerId);
   }
   return [...seen.values()].sort((a, b) => {

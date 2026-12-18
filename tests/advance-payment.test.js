@@ -519,7 +519,7 @@ test('SISP-194 wiring: app.js attaches the credit block and renders the badge; t
   // G22e: badge migrated onto .ds-status--paid grouped selectors at
   // the top of components.css; the local rule keeps margin/align only.
   assert.ok(css.includes('.register-advance-badge { background: var(--ds-success-bg); color: var(--ds-success); }'));
-  assert.ok(css.includes('.register-advance-badge { margin-left: 6px; vertical-align: middle; }'));
-  const badgeRule = '.register-advance-badge { margin-left: 6px; vertical-align: middle; }';
+  assert.ok(css.includes('.register-advance-badge { margin-inline-start: 6px; vertical-align: middle; }'));
+  const badgeRule = '.register-advance-badge { margin-inline-start: 6px; vertical-align: middle; }';
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(badgeRule), 'register badge must be theme tokens only');
 });

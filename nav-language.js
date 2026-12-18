@@ -15096,7 +15096,23 @@ export const VISIBLE_TEXT_UR = {
   'Record check for id': 'شناخت کے لیے جانچ درج کریں',
   'Checklist templates': 'چیک لسٹ سانچے',
   'Check items, one per line': 'جانچ اشیا، ہر سطر میں ایک',
-  'Remove custom template job type': 'حسبِ ضرورت سانچہ ملازمت قسم حذف کریں'
+  'Remove custom template job type': 'حسبِ ضرورت سانچہ ملازمت قسم حذف کریں',
+  // CSS Phase 4 G22q13 (content-words slice 226): the wider
+  // census continues with visit checklist recording and ticking
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Remove template': 'سانچہ حذف کریں',
+  'Record a visit checklist': 'دورہ چیک لسٹ درج کریں',
+  'Visit': 'دورہ',
+  'Tick items': 'اشیا پر نشان لگائیں',
+  'Item id': 'شے شناخت',
+  'Ticked by': 'نشان لگانے والا',
+  'Tick date': 'نشان تاریخ',
+  'Tick item': 'شے پر نشان لگائیں',
+  'Untick item': 'شے سے نشان ہٹائیں',
+  'Visit checklists': 'دورہ چیک لسٹیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

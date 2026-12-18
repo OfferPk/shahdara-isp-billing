@@ -698,14 +698,20 @@ export function setupCustomerSection(doc = document, win = window) {
   // "Service status: Not set" on every card says nothing; hide that chip (the profile still shows/edits it).
   // Phase 1: the chip is translated in Urdu mode, so match both wordings.
   const markUnset = () => {
-    list.querySelectorAll('.customer-manual-state').forEach(el => el.classList.toggle('is-unset', /not set|منتخب نہیں/i.test(el.textContent)));
-    // Compact rows show only the status ("Paid", "Pending"…); the full label stays in aria-label / title.
-    list.querySelectorAll('.customer-billing-badge').forEach(el => {
+    // The archived list carries the compact class too, so it gets the
+    // same unset-chip hiding and verbatim badge treatment.
+    const scopes = [list, doc.getElementById('archivedCustomerList')].filter(Boolean);
+    scopes.forEach(scope => scope.querySelectorAll('.customer-manual-state').forEach(el => el.classList.toggle('is-unset', /not set|منتخب نہیں/i.test(el.textContent))));
+    // Compact badge shows the card's own label verbatim ("Due · PKR
+    // 2,000/mo", Urdu "واجب الادا · …"). The old rewrite prefixed
+    // "Bill " and lower-cased the rest, which mangled the amount's
+    // currency and mixed English into the Urdu badge; the label the
+    // card renders is already the short form, so data-short mirrors
+    // it exactly and title keeps the same full text.
+    scopes.forEach(scope => scope.querySelectorAll('.customer-billing-badge').forEach(el => {
       const full = el.textContent.trim();
-      const status = full.includes(':') ? full.split(':').pop().trim() : full;
-      const short = /^bill/i.test(status) ? status : `Bill ${status.toLowerCase()}`;
-      if (el.dataset.short !== short) { el.dataset.short = short; el.title = full; }
-    });
+      if (el.dataset.short !== full) { el.dataset.short = full; el.title = full; }
+    }));
   };
   // Plan B — designed empty states for the roster lists. The observer
   // re-syncs on every roster render, so the state follows the list instead

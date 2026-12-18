@@ -5555,4 +5555,22 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .smart-alert-card p strong { font-variant-numeric: tabular-nums; }
 .smart-alert-card .secondary-button { min-height: 44px; width: 100%; text-align: center; }
 
+/* Urdu tracking reset: the nine label rules above carry English
+   letter-spacing; translated Urdu labels inherit it and WebKit
+   breaks Arabic letter joins (the .eyebrow case). Same layer,
+   later, dir/lang-ur prefix outranks every base selector, so
+   English tracking stays. Pins stay tracked: .owner-pin-input
+   (PIN), .qr-khata-isp (Latin proper noun), .register-reference
+   (Latin/digit code). No new hex/token. */
+[dir="rtl"] :is(.ds-kpi__label, .ds-stat-box__label,
+  .ds-table-card th, .daily-method-matrix-table thead th,
+  .mohalla-card-name, .morning-pill-label, .uptime-stat > span,
+  .fleet-uptime-lowest-heading, .speed-entry-head),
+.lang-ur :is(.ds-kpi__label, .ds-stat-box__label,
+  .ds-table-card th, .daily-method-matrix-table thead th,
+  .mohalla-card-name, .morning-pill-label, .uptime-stat > span,
+  .fleet-uptime-lowest-heading, .speed-entry-head) {
+  letter-spacing: normal;
+}
+
 }

@@ -15080,7 +15080,23 @@ export const VISIBLE_TEXT_UR = {
   'Close timer id': 'ٹائمر شناخت بند کریں',
   'Remove timer id': 'ٹائمر شناخت حذف کریں',
   'Poor': 'خراب',
-  'Observed symptom': 'مشاہدہ شدہ علامت'
+  'Observed symptom': 'مشاہدہ شدہ علامت',
+  // CSS Phase 4 G22q12 (content-words slice 225): the wider
+  // census continues with equipment cycle and job-type checklist template
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Show segment': 'سیگمنٹ دکھائیں',
+  'Record a cycle': 'ایک سائیکل درج کریں',
+  'Last check': 'آخری جانچ',
+  'Cycle (days)': 'سائیکل (دن)',
+  'Record cycle': 'سائیکل درج کریں',
+  'Due-soon window (days)': 'جلد واجب مدت (دن)',
+  'Record check for id': 'شناخت کے لیے جانچ درج کریں',
+  'Checklist templates': 'چیک لسٹ سانچے',
+  'Check items, one per line': 'جانچ اشیا، ہر سطر میں ایک',
+  'Remove custom template job type': 'حسبِ ضرورت سانچہ ملازمت قسم حذف کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

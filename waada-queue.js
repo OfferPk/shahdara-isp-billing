@@ -25,6 +25,29 @@ export const WAADA_TIERS = Object.freeze({
   PROMISED: 'promised'
 });
 
+// Dues baqaya/waada JS batch: Urdu/Arabic-Indic digits fold to ASCII in
+// every date/amount this module reads (the operator types them on an
+// Urdu keyboard), and amounts are plain decimals only — a boolean is
+// never PKR 1 and a hex/exponent string never parses as money.
+const foldDigits = (value) => String(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+  (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+const cleanDateStr = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
+// Plain-decimal amount or null: finite number, or a folded string like
+// '500' / '500.50' / '-5'. Booleans, hex, exponents, commas, objects
+// and empty strings are not amounts.
+const parsePlainAmount = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+};
+const cleanNote = (value) => (typeof value === 'string' ? value.trim()
+  : (typeof value === 'number' && Number.isFinite(value) ? String(value) : ''));
+const isExcludedCustomer = (customer) => !customer || typeof customer !== 'object' || Array.isArray(customer)
+  || customer.archived === true || customer.deleted === true || customer.isFreeConnection === true;
+
 /**
  * Today's date as YYYY-MM-DD in Pakistan Standard Time (Asia/Karachi).
  * Same Intl pattern as reminder-queue.js, duplicated here so this module
@@ -56,7 +79,7 @@ export function getWaadaTodayString(date = new Date()) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isValidWaadaDate(dateStr) {
   if (!dateStr || typeof dateStr !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanDateStr(dateStr));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -72,26 +95,33 @@ export function isValidWaadaDate(dateStr) {
  * both sides are validated YYYY-MM-DD.) */
 export function isWaadaDateInPast(dateStr, todayStr) {
   if (!isValidWaadaDate(dateStr) || !isValidWaadaDate(todayStr)) return false;
-  return dateStr.trim() < todayStr.trim();
+  return cleanDateStr(dateStr) < cleanDateStr(todayStr);
 }
 
 function parseWaadaParts(dateStr) {
   if (!isValidWaadaDate(dateStr)) return null;
-  const [year, month, day] = dateStr.trim().split('-').map(Number);
+  const [year, month, day] = cleanDateStr(dateStr).split('-').map(Number);
   return { year, month, day };
 }
 
 function formatWaadaYmd(year, month, day) {
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 /** Adds N calendar days to a YYYY-MM-DD string. Returns null for invalid input. */
 export function addWaadaDays(dateStr, days) {
   const parts = parseWaadaParts(dateStr);
-  if (!parts) return null;
-  const d = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
-  d.setUTCDate(d.getUTCDate() + days);
-  return formatWaadaYmd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  // Whole-day offsets only: a boolean, fraction, hex string, NaN or
+  // Infinity offset used to yield 'NaN-NaN-NaN' or silently shift by 1.
+  const offset = typeof days === 'string' && /^-?\d+$/.test(foldDigits(days).trim())
+    ? Number(foldDigits(days).trim()) : days;
+  if (!parts || typeof offset !== 'number' || !Number.isInteger(offset)) return null;
+  const d = new Date(Date.UTC(2000, parts.month - 1, parts.day));
+  d.setUTCFullYear(parts.year); // Date.UTC maps years 0-99 onto 1900-1999
+  d.setUTCDate(d.getUTCDate() + offset);
+  const year = d.getUTCFullYear();
+  if (year < 0 || year > 9999) return null;
+  return formatWaadaYmd(year, d.getUTCMonth() + 1, d.getUTCDate());
 }
 
 /**
@@ -101,8 +131,10 @@ export function addWaadaDays(dateStr, days) {
  */
 export function dayOfMonthWaadaDate(todayStr, dayOfMonth) {
   const parts = parseWaadaParts(todayStr);
-  const day = Math.floor(Number(dayOfMonth));
-  if (!parts || !Number.isFinite(day) || day < 1 || day > 31) return null;
+  const rawDay = typeof dayOfMonth === 'string' && /^\d+$/.test(foldDigits(dayOfMonth).trim())
+    ? Number(foldDigits(dayOfMonth).trim()) : dayOfMonth;
+  const day = rawDay;
+  if (!parts || typeof day !== 'number' || !Number.isInteger(day) || day < 1 || day > 31) return null;
   let year = parts.year;
   let month = parts.month;
   if (parts.day > day) {
@@ -150,6 +182,7 @@ export function fifteenthOfMonthWaadaDate(todayStr) {
  */
 export function computeWaadaChipDate(chip, todayStr, customDate = null) {
   if (!isValidWaadaDate(todayStr)) return null;
+  chip = typeof chip === 'string' ? chip.trim().toLowerCase() : chip;
   if (chip === 'plus2') return addWaadaDays(todayStr, 2);
   if (chip === 'plus5') return addWaadaDays(todayStr, 5);
   if (chip === 'plus3') return addWaadaDays(todayStr, 3);
@@ -160,7 +193,7 @@ export function computeWaadaChipDate(chip, todayStr, customDate = null) {
   if (chip === '29th') return dayOfMonthWaadaDate(todayStr, 29);
   if (chip === '30th') return dayOfMonthWaadaDate(todayStr, 30);
   if (chip === '31st') return dayOfMonthWaadaDate(todayStr, 31);
-  if (chip === 'custom') return isValidWaadaDate(customDate) ? customDate.trim() : null;
+  if (chip === 'custom') return isValidWaadaDate(customDate) ? cleanDateStr(customDate) : null;
   return null;
 }
 
@@ -169,21 +202,21 @@ export function computeWaadaChipDate(chip, todayStr, customDate = null) {
  * customer object; the input is never mutated. Throws on an invalid date.
  */
 export function setCustomerWaada(customer, { promiseDate, promiseAmount = null, promiseNote = '' } = {}) {
-  if (!customer || typeof customer !== 'object') throw new Error('Customer required');
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) throw new Error('Customer required');
   if (!isValidWaadaDate(promiseDate)) throw new Error('Promise date must be YYYY-MM-DD');
   // Sharafat 69: a non-positive amount is refused, never silently clamped
   // to Rs 0. Only FINITE numbers <= 0 throw; null / undefined / '' stay
   // amount-less and non-numeric input stays null, exactly as before.
   const rawAmount = promiseAmount === null || promiseAmount === undefined || promiseAmount === ''
     ? null
-    : Number(promiseAmount);
+    : parsePlainAmount(promiseAmount);
   if (rawAmount !== null && Number.isFinite(rawAmount) && rawAmount <= 0) throw new Error('Promise amount must be more than Rs 0');
   const amount = rawAmount;
   return {
     ...customer,
-    promiseDate: promiseDate.trim(),
+    promiseDate: cleanDateStr(promiseDate),
     promiseAmount: Number.isFinite(amount) ? amount : null,
-    promiseNote: String(promiseNote ?? '').trim()
+    promiseNote: cleanNote(promiseNote)
   };
 }
 
@@ -220,9 +253,9 @@ export const REMAINDER_WAADA_NOTE = 'Remainder waada — partial payment';
  * and no promise may be written.
  */
 export function computeRemainderWaada(totalDue, amountPaid) {
-  const due = Number(totalDue);
-  const paid = Number(amountPaid);
-  if (!Number.isFinite(due) || !Number.isFinite(paid)) return null;
+  const due = parsePlainAmount(totalDue);
+  const paid = parsePlainAmount(amountPaid);
+  if (due === null || paid === null) return null;
   if (due <= 0 || paid <= 0 || paid >= due) return null;
   const remainder = Math.round((due - paid) * 100) / 100;
   return remainder > 0 ? { remainder } : null;
@@ -236,7 +269,7 @@ export function computeRemainderWaada(totalDue, amountPaid) {
  */
 export function remainderWaadaChipDates(baseDateStr) {
   if (!isValidWaadaDate(baseDateStr)) return null;
-  const base = baseDateStr.trim();
+  const base = cleanDateStr(baseDateStr);
   return {
     plus3: addWaadaDays(base, 3),
     plus7: addWaadaDays(base, 7),
@@ -255,10 +288,10 @@ export function remainderWaadaChipDates(baseDateStr) {
 export function remainderWaadaOf(payment) {
   const stamp = payment?.remainderWaada;
   if (!stamp || typeof stamp !== 'object') return null;
-  const promiseDate = typeof stamp.promiseDate === 'string' ? stamp.promiseDate.trim() : '';
-  const promiseAmount = Number(stamp.promiseAmount);
+  const promiseDate = cleanDateStr(stamp.promiseDate);
+  const promiseAmount = parsePlainAmount(stamp.promiseAmount);
   if (!isValidWaadaDate(promiseDate)) return null;
-  if (!Number.isFinite(promiseAmount) || promiseAmount <= 0) return null;
+  if (promiseAmount === null || promiseAmount <= 0) return null;
   return { promiseDate, promiseAmount: Math.round(promiseAmount * 100) / 100 };
 }
 
@@ -270,9 +303,11 @@ export function remainderWaadaOf(payment) {
  */
 export function isRemainderWaadaCurrent(customer, stamp) {
   if (!customer || typeof customer !== 'object' || !stamp) return false;
-  return customer.promiseDate === stamp.promiseDate
-    && Number(customer.promiseAmount) === Number(stamp.promiseAmount)
-    && String(customer.promiseNote ?? '') === REMAINDER_WAADA_NOTE;
+  const liveAmount = parsePlainAmount(customer.promiseAmount);
+  const stampAmount = parsePlainAmount(stamp.promiseAmount);
+  return cleanDateStr(customer.promiseDate) === cleanDateStr(stamp.promiseDate)
+    && liveAmount !== null && stampAmount !== null && liveAmount === stampAmount
+    && cleanNote(customer.promiseNote) === REMAINDER_WAADA_NOTE;
 }
 
 /**
@@ -284,11 +319,11 @@ export function isRemainderWaadaCurrent(customer, stamp) {
 export function remainderWaadaPreviousOf(payment) {
   const prev = payment?.remainderWaada?.previousWaada;
   if (!prev || typeof prev !== 'object') return null;
-  const promiseDate = typeof prev.promiseDate === 'string' ? prev.promiseDate.trim() : '';
+  const promiseDate = cleanDateStr(prev.promiseDate);
   if (!isValidWaadaDate(promiseDate)) return null;
   const amount = prev.promiseAmount === null || prev.promiseAmount === undefined || prev.promiseAmount === ''
     ? null
-    : Number(prev.promiseAmount);
+    : parsePlainAmount(prev.promiseAmount);
   // Sharafat 69: a stamped non-positive amount (legacy Rs 0) restores as
   // amount-less, so both undo paths can restore the previous waada
   // instead of failing on the setter's refusal.
@@ -296,7 +331,7 @@ export function remainderWaadaPreviousOf(payment) {
   return {
     promiseDate,
     promiseAmount: cleanAmount !== null && cleanAmount <= 0 ? null : cleanAmount,
-    promiseNote: String(prev.promiseNote ?? '')
+    promiseNote: cleanNote(prev.promiseNote)
   };
 }
 
@@ -325,12 +360,15 @@ export function remainderWaadaPreviousOf(payment) {
 export function clearedWaadaOf(payment) {
   const stamp = payment?.clearedWaada;
   if (!stamp || typeof stamp !== 'object') return null;
-  const promiseDate = typeof stamp.promiseDate === 'string' ? stamp.promiseDate.trim() : '';
+  const promiseDate = cleanDateStr(stamp.promiseDate);
   if (!isValidWaadaDate(promiseDate)) return null;
+  const amount = parsePlainAmount(stamp.promiseAmount);
   return {
     promiseDate,
-    promiseAmount: stamp.promiseAmount ?? null,
-    promiseNote: typeof stamp.promiseNote === 'string' ? stamp.promiseNote : ''
+    // A stamped negative/boolean/hex amount restores as amount-less,
+    // never as a live negative promise (Sharafat 69 discipline).
+    promiseAmount: amount !== null && amount > 0 ? amount : null,
+    promiseNote: cleanNote(stamp.promiseNote)
   };
 }
 
@@ -346,15 +384,17 @@ export function clearedWaadaOf(payment) {
  */
 export function restoreClearedWaada(customer, stamp) {
   if (!customer || typeof customer !== 'object' || !stamp || typeof stamp !== 'object') return null;
-  const promiseDate = typeof stamp.promiseDate === 'string' ? stamp.promiseDate.trim() : '';
+  const promiseDate = cleanDateStr(stamp.promiseDate);
   if (!isValidWaadaDate(promiseDate)) return null;
   if (typeof customer.promiseDate === 'string' && customer.promiseDate.trim() !== '') return null;
   const next = { ...customer, promiseDate };
-  if (stamp.promiseAmount !== null && stamp.promiseAmount !== undefined && stamp.promiseAmount !== '') {
-    next.promiseAmount = stamp.promiseAmount;
+  const amount = parsePlainAmount(stamp.promiseAmount);
+  if (amount !== null && amount > 0) {
+    next.promiseAmount = amount;
   }
-  if (typeof stamp.promiseNote === 'string' && stamp.promiseNote !== '') {
-    next.promiseNote = stamp.promiseNote;
+  const note = cleanNote(stamp.promiseNote);
+  if (note !== '') {
+    next.promiseNote = note;
   }
   return next;
 }
@@ -375,36 +415,51 @@ export function restoreClearedWaada(customer, stamp) {
 export function stampRemainderWaada(customer, month, paymentId, { promiseDate, promiseAmount } = {}) {
   if (!customer || typeof customer !== 'object') return null;
   if (!isValidWaadaDate(promiseDate)) return null;
-  const amount = Number(promiseAmount);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const amount = parsePlainAmount(promiseAmount);
+  if (amount === null || amount <= 0) return null;
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
   const bill = bills.find((row) => row?.month === month);
   const payment = bill?.payments?.find((row) => row?.id === paymentId);
   if (!payment) return null;
-  const previousWaada = (typeof customer.promiseDate === 'string' && customer.promiseDate.trim() !== '')
+  // Only a usable previous promise is kept on the stamp: an invalid
+  // stored date or a negative/boolean amount never rides into undo.
+  const previousDate = cleanDateStr(customer.promiseDate);
+  const previousAmount = parsePlainAmount(customer.promiseAmount);
+  const previousWaada = isValidWaadaDate(previousDate)
     ? {
-      promiseDate: customer.promiseDate,
-      promiseAmount: customer.promiseAmount ?? null,
-      promiseNote: customer.promiseNote ?? ''
+      promiseDate: previousDate,
+      promiseAmount: previousAmount !== null && previousAmount > 0 ? previousAmount : null,
+      promiseNote: cleanNote(customer.promiseNote)
     }
     : null;
   const stamp = {
-    promiseDate: promiseDate.trim(),
+    promiseDate: cleanDateStr(promiseDate),
     promiseAmount: Math.round(amount * 100) / 100,
     ...(previousWaada ? { previousWaada } : {})
   };
   const waadaed = setCustomerWaada(customer, {
-    promiseDate: promiseDate.trim(),
+    promiseDate: cleanDateStr(promiseDate),
     promiseAmount: Math.round(amount * 100) / 100,
     promiseNote: REMAINDER_WAADA_NOTE
   });
+  // Duplicate month rows / duplicate payment ids (hand-edited backup)
+  // stamp exactly once — the first matching bill and payment — so the
+  // undo paths never see two stamps for one remainder waada.
+  let stampedBill = false;
   return {
     ...waadaed,
-    bills: bills.map((row) => row.month !== month ? row : {
-      ...row,
-      payments: (row.payments ?? []).map((rowPayment) => rowPayment.id === paymentId
-        ? { ...rowPayment, remainderWaada: stamp }
-        : rowPayment)
+    bills: bills.map((row) => {
+      if (stampedBill || row?.month !== month) return row;
+      stampedBill = true;
+      let stampedPayment = false;
+      return {
+        ...row,
+        payments: (Array.isArray(row.payments) ? row.payments : []).map((rowPayment) => {
+          if (stampedPayment || rowPayment?.id !== paymentId) return rowPayment;
+          stampedPayment = true;
+          return { ...rowPayment, remainderWaada: stamp };
+        })
+      };
     })
   };
 }
@@ -416,11 +471,15 @@ export function stampRemainderWaada(customer, month, paymentId, { promiseDate, p
  * An invalid stored promiseDate is treated as no promise.
  */
 export function getWaadaTier(customer, outstanding, todayStr = getWaadaTodayString()) {
-  if (!customer || typeof customer !== 'object') return null;
-  if (!(Number(outstanding) > 0)) return null;
-  const promiseDate = typeof customer.promiseDate === 'string' ? customer.promiseDate.trim() : '';
+  // Archived/deleted/free customers are never queued (free never owes;
+  // archived stays readable on the profile, not in a collection queue).
+  if (isExcludedCustomer(customer)) return null;
+  const due = parsePlainAmount(outstanding);
+  if (due === null || !(due > 0)) return null;
+  const promiseDate = cleanDateStr(customer.promiseDate);
   if (!promiseDate || !isValidWaadaDate(promiseDate)) return WAADA_TIERS.ACTIVE;
-  return promiseDate < todayStr ? WAADA_TIERS.BROKEN : WAADA_TIERS.PROMISED;
+  const today = isValidWaadaDate(todayStr) ? cleanDateStr(todayStr) : getWaadaTodayString();
+  return promiseDate < today ? WAADA_TIERS.BROKEN : WAADA_TIERS.PROMISED;
 }
 
 /**
@@ -439,10 +498,11 @@ export function waadaTemplateIdForTier(tier) {
 
 /** Badge label for a customer's promise, or null when no badge applies. */
 export function waadaBadgeLabel(customer, todayStr = getWaadaTodayString()) {
-  if (!customer || typeof customer !== 'object') return null;
-  const promiseDate = typeof customer.promiseDate === 'string' ? customer.promiseDate.trim() : '';
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  const promiseDate = cleanDateStr(customer.promiseDate);
   if (!promiseDate || !isValidWaadaDate(promiseDate)) return null;
-  return promiseDate < todayStr
+  const today = isValidWaadaDate(todayStr) ? cleanDateStr(todayStr) : getWaadaTodayString();
+  return promiseDate < today
     ? `Waada Expired: ${promiseDate}`
     : `Waada: ${promiseDate}`;
 }
@@ -467,12 +527,21 @@ export const WAADA_AGE_BANDS = Object.freeze([
  * promise that is due today or still in the future (not overdue).
  */
 export function waadaOverdueDays(promiseDate, todayStr = getWaadaTodayString()) {
-  const promise = parseWaadaParts(typeof promiseDate === 'string' ? promiseDate.trim() : '');
-  const today = parseWaadaParts(typeof todayStr === 'string' ? todayStr.trim() : '');
+  const promise = parseWaadaParts(cleanDateStr(promiseDate));
+  const today = parseWaadaParts(cleanDateStr(todayStr));
   if (!promise || !today) return null;
-  const promiseMs = Date.UTC(promise.year, promise.month - 1, promise.day);
-  const todayMs = Date.UTC(today.year, today.month - 1, today.day);
-  return Math.max(0, Math.round((todayMs - promiseMs) / 86400000));
+  // Days-from-civil (Howard Hinnant): exact for every 4-digit year,
+  // where Date.UTC would map years 0-99 onto 1900-1999.
+  const civil = ({ year, month, day }) => {
+    const y = month <= 2 ? year - 1 : year;
+    const era = Math.floor(y / 400);
+    const yoe = y - era * 400;
+    const mp = (month + 9) % 12;
+    const doy = Math.floor((153 * mp + 2) / 5) + day - 1;
+    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe;
+  };
+  return Math.max(0, civil(today) - civil(promise));
 }
 
 /** Age-band id for a promise ('1-3' | '4-7' | '8-14' | '15+'), or null when not overdue. */
@@ -497,19 +566,29 @@ export function tierWaadaQueue(entries, todayStr = getWaadaTodayString()) {
   const broken = [];
   const active = [];
   const promised = [];
+  // One queue row per customer: a duplicated entry (same id, case/space
+  // variants) keeps only its largest outstanding figure, never double.
+  const deduped = new Map();
   for (const entry of Array.isArray(entries) ? entries : []) {
     const customer = entry?.customer;
-    const outstanding = Number(entry?.outstanding ?? 0);
-    if (!customer || !(outstanding > 0)) continue;
+    const outstanding = parsePlainAmount(entry?.outstanding);
+    if (!customer || outstanding === null || !(outstanding > 0)) continue;
+    const key = customer.id === null || customer.id === undefined || String(customer.id).trim() === ''
+      ? null : String(customer.id).trim().toLowerCase();
+    if (key !== null && deduped.has(key) && deduped.get(key).outstanding >= outstanding) continue;
+    if (key !== null) deduped.set(key, { customer, outstanding });
+    else deduped.set(Symbol(), { customer, outstanding });
+  }
+  for (const { customer, outstanding } of deduped.values()) {
     const tier = getWaadaTier(customer, outstanding, todayStr);
     if (!tier) continue;
     const item = {
       customer,
       outstanding,
       tier,
-      promiseDate: typeof customer.promiseDate === 'string' ? customer.promiseDate.trim() : null,
-      promiseAmount: customer.promiseAmount ?? null,
-      promiseNote: customer.promiseNote ?? ''
+      promiseDate: cleanDateStr(customer.promiseDate) || null,
+      promiseAmount: (() => { const a = parsePlainAmount(customer.promiseAmount); return a !== null && a > 0 ? a : null; })(),
+      promiseNote: cleanNote(customer.promiseNote)
     };
     if (tier === WAADA_TIERS.BROKEN) {
       item.overdueDays = waadaOverdueDays(customer.promiseDate, todayStr);
@@ -519,11 +598,12 @@ export function tierWaadaQueue(entries, todayStr = getWaadaTodayString()) {
     else if (tier === WAADA_TIERS.PROMISED) promised.push(item);
     else active.push(item);
   }
+  const byId = (a, b) => String(a.customer?.id ?? '').localeCompare(String(b.customer?.id ?? ''));
   broken.sort((a, b) =>
-    String(a.promiseDate).localeCompare(String(b.promiseDate)) || b.outstanding - a.outstanding);
-  active.sort((a, b) => b.outstanding - a.outstanding);
+    String(a.promiseDate).localeCompare(String(b.promiseDate)) || b.outstanding - a.outstanding || byId(a, b));
+  active.sort((a, b) => b.outstanding - a.outstanding || byId(a, b));
   promised.sort((a, b) =>
-    String(a.promiseDate).localeCompare(String(b.promiseDate)) || b.outstanding - a.outstanding);
+    String(a.promiseDate).localeCompare(String(b.promiseDate)) || b.outstanding - a.outstanding || byId(a, b));
   const brokenByAgeBand = {};
   for (const band of WAADA_AGE_BANDS) brokenByAgeBand[band.id] = [];
   for (const item of broken) {
@@ -565,7 +645,10 @@ export function groupBrokenWaadaByAgeBand(entries, todayStr = getWaadaTodayStrin
 export function clearWaadaOnFullPayment(customer, outstanding) {
   if (!customer || typeof customer !== 'object') return { customer, cleared: false };
   const hasPromise = typeof customer.promiseDate === 'string' && customer.promiseDate.trim() !== '';
-  if (!hasPromise || Number(outstanding) > 0) return { customer, cleared: false };
+  // An unknown balance (NaN/boolean/hex/garbage) never auto-clears a
+  // live promise — only a plain figure at or below zero does.
+  const due = parsePlainAmount(outstanding);
+  if (!hasPromise || due === null || due > 0) return { customer, cleared: false };
   return { customer: clearCustomerWaada(customer), cleared: true };
 }
 
@@ -613,13 +696,22 @@ export function clearWaadaOnFullPayment(customer, outstanding) {
 export function computeWaadaScore(customer, outstanding, todayStr = getWaadaTodayString()) {
   const score = { kept: 0, broken: 0, total: 0 };
   if (!customer || typeof customer !== 'object') return score;
+  const seenPayments = new Set();
   for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
     for (const payment of Array.isArray(bill?.payments) ? bill.payments : []) {
-      if (!payment || typeof payment !== 'object' || payment.voided === true) continue;
+      if (!payment || typeof payment !== 'object') continue;
+      if (payment.voided === true || payment.voided === 'true' || payment.voided === 1) continue;
+      // A duplicated payment row (same id) resolves a promise once.
+      const paymentKey = payment.id === null || payment.id === undefined || String(payment.id).trim() === ''
+        ? null : String(payment.id).trim().toLowerCase();
+      if (paymentKey !== null) {
+        if (seenPayments.has(paymentKey)) continue;
+        seenPayments.add(paymentKey);
+      }
       const stamp = payment.clearedWaada;
       if (!stamp || typeof stamp !== 'object') continue;
-      const promised = typeof stamp.promiseDate === 'string' ? stamp.promiseDate.trim() : '';
-      const paidOn = typeof payment.date === 'string' ? payment.date.trim() : '';
+      const promised = cleanDateStr(stamp.promiseDate);
+      const paidOn = cleanDateStr(payment.date);
       if (!isValidWaadaDate(promised) || !isValidWaadaDate(paidOn)) continue;
       if (paidOn <= promised) score.kept += 1;
       else score.broken += 1;
@@ -675,7 +767,7 @@ export function setupWaadaChipDialog({ getCustomer, getToday, onApply, onToast, 
       } else if (customer.promiseDate) {
         const pd = String(customer.promiseDate).trim();
         const badge = isValidWaadaDate(pd) && pd < todayStr() ? ' — Waada Expired' : ' — Waada set';
-        currentLine.textContent = `Current: ${customer.promiseDate}${customer.promiseAmount ? ` · PKR ${Number(customer.promiseAmount).toLocaleString()}` : ''}${customer.promiseNote ? ` · ${customer.promiseNote}` : ''}${badge}`;
+        currentLine.textContent = `Current: ${customer.promiseDate}${parsePlainAmount(customer.promiseAmount) > 0 ? ` · PKR ${parsePlainAmount(customer.promiseAmount).toLocaleString('en-PK')}` : ''}${customer.promiseNote ? ` · ${customer.promiseNote}` : ''}${badge}`;
       } else {
         currentLine.textContent = 'Current: no promise set.';
       }

@@ -12,9 +12,32 @@ import { calculatePaymentAllocations, formatPKR, manualBaqayaEntriesWithRemainin
 import { t } from './nav-language.js';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+// Dues baqaya/waada JS batch: Urdu/Arabic-Indic digits fold, an invalid
+// calendar day (2026-02-30) shows as written instead of rolling into
+// March, and a plain-decimal cents figure is the only balance trusted
+// (a boolean is never 1 cent, Infinity never a total).
+const foldDigits = (value) => String(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+  (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+const plainCents = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+};
+const isLiveCustomer = (customer) => !!customer && typeof customer === 'object' && !Array.isArray(customer)
+  && customer.deleted !== true;
 const formatEntryDate = (date) => {
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return Number.isNaN(parsed.getTime()) ? String(date ?? '') : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(parsed);
+  const text = typeof date === 'string' ? foldDigits(date).trim() : '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return String(date ?? '');
+  const parsed = new Date(Date.UTC(2000, Number(match[2]) - 1, Number(match[3])));
+  parsed.setUTCFullYear(Number(match[1]));
+  const roundTrip = `${String(parsed.getUTCFullYear()).padStart(4, '0')}-${String(parsed.getUTCMonth() + 1).padStart(2, '0')}-${String(parsed.getUTCDate()).padStart(2, '0')}`;
+  return roundTrip === text
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(parsed)
+    : String(date ?? '');
 };
 
 /**
@@ -25,13 +48,25 @@ const formatEntryDate = (date) => {
  * figures are identical either way). Amounts in cents + rupees.
  */
 export function totalOutstandingFigures(customer, allocations = null) {
-  const allocs = allocations ?? calculatePaymentAllocations({ customers: [customer] });
+  // A malformed allocations object falls back to one engine pass
+  // instead of crashing every surface that shows the total.
+  const allocs = allocations && typeof allocations.forMonth === 'function'
+    ? allocations
+    : calculatePaymentAllocations({ customers: [customer] });
   let billDuesCents = 0;
-  for (const bill of customer?.bills ?? []) {
-    const summary = allocs.forMonth(customer.id, bill.month);
-    if (summary?.balanceDueCents > 0) billDuesCents += summary.balanceDueCents;
+  // One figure per bill month: a duplicated month row (hand-edited
+  // backup) and null rows never double or crash the shared total.
+  const seenMonths = new Set();
+  for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
+    const month = typeof bill?.month === 'string' ? foldDigits(bill.month).trim() : '';
+    if (!month || seenMonths.has(month)) continue;
+    seenMonths.add(month);
+    const summary = allocs.forMonth(customer.id, month);
+    const balance = plainCents(summary?.balanceDueCents);
+    if (balance !== null && balance > 0) billDuesCents += balance;
   }
-  const manualBaqayaCents = manualBaqayaOutstandingCents(customer);
+  const manualRaw = plainCents(manualBaqayaOutstandingCents(customer));
+  const manualBaqayaCents = manualRaw !== null && manualRaw > 0 ? manualRaw : 0;
   const totalCents = billDuesCents + manualBaqayaCents;
   return {
     billDuesCents,
@@ -45,6 +80,9 @@ export function totalOutstandingFigures(customer, allocations = null) {
 
 /** Customers-card badge shown next to the name ('' when no baqaya is unpaid). */
 export function manualBaqayaCardBadgeMarkup(customer) {
+  // Free connections never owe and a deleted record shows no badge —
+  // the same rule the additional-pending controls already apply.
+  if (!isLiveCustomer(customer) || customer.isFreeConnection === true) return '';
   const outstandingCents = manualBaqayaOutstandingCents(customer);
   if (outstandingCents <= 0) return '';
   return `<span class="manual-baqaya-badge">${escapeHtml(t('baqaya_card_badge', null, { amount: formatPKR(outstandingCents / 100) }))}</span>`;
@@ -63,7 +101,7 @@ export function manualBaqayaCardBadgeMarkup(customer) {
  * them; there is nothing to offer).
  */
 export function additionalPendingControlsMarkup(customer, allocations = null) {
-  if (!customer || customer.archived || customer.isFreeConnection === true) return '';
+  if (!isLiveCustomer(customer) || customer.archived || customer.isFreeConnection === true) return '';
   const figures = totalOutstandingFigures(customer, allocations);
   const button = `<button type="button" class="additional-pending-btn" data-additional-pending="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('addpend_edit'))}">`;
   if (figures.manualBaqayaCents <= 0) {
@@ -74,6 +112,7 @@ export function additionalPendingControlsMarkup(customer, allocations = null) {
 
 /** Profile summary stat article ('' when no baqaya is unpaid). */
 export function manualBaqayaStatMarkup(customer) {
+  if (!isLiveCustomer(customer) || customer.isFreeConnection === true) return '';
   const outstandingCents = manualBaqayaOutstandingCents(customer);
   if (outstandingCents <= 0) return '';
   return `<article class="profile-summary-stat manual-baqaya-stat"><span>${escapeHtml(t('baqaya_stat_label'))}</span><strong>${escapeHtml(formatPKR(outstandingCents / 100))}</strong><small>${escapeHtml(t('baqaya_stat_sub'))}</small></article>`;
@@ -113,8 +152,14 @@ function entryStatus(entry) {
  */
 export function manualBaqayaSectionMarkup(customer, { archived = false } = {}) {
   const entries = manualBaqayaEntriesWithRemaining(customer);
-  const outstandingCents = entries.reduce((sum, entry) => sum + entry.remainingCents, 0);
-  const canEdit = !archived && customer?.isFreeConnection !== true;
+  const outstandingCents = entries.reduce((sum, entry) => {
+    const remaining = plainCents(entry?.remainingCents);
+    return sum + (remaining !== null && remaining > 0 ? remaining : 0);
+  }, 0);
+  // No customer (or a deleted one) gets no Add/Edit affordance — the
+  // section stays readable, never editable against a ghost record.
+  const canEdit = isLiveCustomer(customer) && !archived && customer.archived !== true
+    && customer.isFreeConnection !== true;
   const rows = entries.map((entry) => {
     const status = entryStatus(entry);
     const settledLine = entry.settledCents > 0

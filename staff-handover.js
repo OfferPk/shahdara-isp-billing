@@ -34,7 +34,20 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function idKey(value) {
+  return lower(value);
 }
 
 function lower(value) {
@@ -52,14 +65,14 @@ function daysInMonth(year, month) {
 
 function parseStrictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 1 || month < 1 || month > 12) return null;
   if (day < 1 || day > daysInMonth(year, month)) return null;
-  return { year, month, day };
+  return { year, month, day, iso: `${match[1]}-${match[2]}-${match[3]}` };
 }
 
 export function isStrictDate(value) {
@@ -71,11 +84,14 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function normalizeStaffHandover(value) {
@@ -83,15 +99,17 @@ export function normalizeStaffHandover(value) {
   const id = text(value.id);
   const fromPerson = text(value.fromPerson);
   const toPerson = text(value.toPerson);
-  const date = text(value.date);
   const routine = text(value.routine);
   if (!id || !fromPerson || !toPerson || !routine) return null;
-  if (!parseStrictDate(date)) return null;
+  const parsedDate = parseStrictDate(text(value.date));
+  if (!parsedDate) return null;
+  const date = parsedDate.iso;
   const received = value.received === true;
   let receivedDate = '';
   if (received) {
-    receivedDate = text(value.receivedDate);
-    if (!parseStrictDate(receivedDate)) return null;
+    const parsedReceived = parseStrictDate(text(value.receivedDate));
+    if (!parsedReceived || parsedReceived.iso < date) return null;
+    receivedDate = parsedReceived.iso;
   }
   return {
     id,
@@ -112,8 +130,8 @@ export function normalizeStaffHandoverList(value) {
   const out = [];
   for (const item of value) {
     const note = normalizeStaffHandover(item);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (!note || seen.has(idKey(note.id))) continue;
+    seen.add(idKey(note.id));
     out.push(note);
   }
   return out;
@@ -121,15 +139,15 @@ export function normalizeStaffHandoverList(value) {
 
 export function findStaffHandover(list, id) {
   const notes = normalizeStaffHandoverList(list);
-  const wanted = text(id);
-  return notes.find((note) => note.id === wanted) || null;
+  const wanted = idKey(id);
+  return notes.find((note) => idKey(note.id) === wanted) || null;
 }
 
 export function recordStaffHandover(list, value) {
   const notes = normalizeStaffHandoverList(list);
   const note = normalizeStaffHandover(value);
   if (!note) return notes;
-  const existing = notes.find((item) => item.id === note.id);
+  const existing = notes.find((item) => idKey(item.id) === idKey(note.id));
   if (existing) {
     if (JSON.stringify(existing) === JSON.stringify(note)) return notes;
     return notes;
@@ -139,30 +157,35 @@ export function recordStaffHandover(list, value) {
 
 export function removeStaffHandover(list, id) {
   const notes = normalizeStaffHandoverList(list);
-  const wanted = text(id);
-  return notes.filter((note) => note.id !== wanted);
+  const wanted = idKey(id);
+  return notes.filter((note) => idKey(note.id) !== wanted);
 }
 
 export function markStaffHandoverReceived(list, id, receivedDate) {
   const notes = normalizeStaffHandoverList(list);
-  const wanted = text(id);
-  const date = text(receivedDate);
-  if (!parseStrictDate(date)) return notes;
+  const wanted = idKey(id);
+  const parsed = parseStrictDate(text(receivedDate));
+  if (!parsed) return notes;
   return notes.map((note) =>
-    note.id === wanted ? { ...note, received: true, receivedDate: date } : note,
+    idKey(note.id) === wanted && !note.received && parsed.iso >= note.date
+      ? { ...note, received: true, receivedDate: parsed.iso }
+      : note,
   );
 }
 
 export function markStaffHandoverNotReceived(list, id) {
   const notes = normalizeStaffHandoverList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   return notes.map((note) =>
-    note.id === wanted ? { ...note, received: false, receivedDate: '' } : note,
+    idKey(note.id) === wanted ? { ...note, received: false, receivedDate: '' } : note,
   );
 }
 
 function compareDateDesc(a, b) {
   if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+  const ka = idKey(a.id);
+  const kb = idKey(b.id);
+  if (ka !== kb) return ka < kb ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
@@ -200,16 +223,17 @@ export function staffHandoverPersons(list) {
 export function staffHandoverText(note) {
   const item = normalizeStaffHandover(note);
   if (!item) return '';
-  const task = item.openTask ? ` Open task: ${item.openTask}.` : '';
-  const extra = item.note ? ` Note: ${item.note}.` : '';
+  const bare = (value) => value.replace(/\.+$/, '');
+  const task = item.openTask ? ` Open task: ${bare(item.openTask)}.` : '';
+  const extra = item.note ? ` Note: ${bare(item.note)}.` : '';
   const state = item.received ? ` Received on ${item.receivedDate}.` : ' Not yet received.';
-  return `Handover on ${item.date}: ${item.fromPerson} to ${item.toPerson} — routine: ${item.routine}.${task}${extra}${state}`;
+  return `Handover on ${item.date}: ${item.fromPerson} to ${item.toPerson} — routine: ${bare(item.routine)}.${task}${extra}${state}`;
 }
 
 export function staffHandoverSummaryText(list) {
   const notes = normalizeStaffHandoverList(list);
   const received = notes.filter((note) => note.received).length;
-  return `${notes.length} staff handover notes, ${received} received, ${notes.length - received} not yet received`;
+  return `${notes.length} staff handover note${notes.length === 1 ? '' : 's'}, ${received} received, ${notes.length - received} not yet received`;
 }
 
 export function staffHandoverHtml(note) {

@@ -58,7 +58,7 @@ test('G13q8-4: samples ride their exact token', () => {
   assert.ok(sheets.bulk.includes('border: var(--border-width-1-5) solid var(--color-success) !important;'));
   assert.ok(sheets.ci.includes('border-inline-start-width: var(--border-width-4);'));
   assert.ok(sheets.field.includes('border: var(--border-width-2) solid var(--ink);'));
-  assert.ok(sheets.ui.includes('border-left: var(--border-width-4) solid var(--tsx-accent'));
+  assert.ok(sheets.ui.includes('border-inline-start: var(--border-width-4) solid var(--tsx-accent'));
   assert.ok(sheets.ui.includes('.tsx-progress { border-top: var(--border-width-2) solid CanvasText; }'));
 });
 

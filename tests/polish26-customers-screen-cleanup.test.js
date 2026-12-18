@@ -346,7 +346,7 @@ test('no new hex in any changed rule', () => {
 });
 
 test('the 17px side inset and the list-first order are untouched', () => {
-  assert.match(uiFeedbackCss, /padding-left: 17px; padding-right: 17px;/, 'phone inset kept');
+  assert.match(uiFeedbackCss, /padding-inline: 17px;/, 'phone inset kept'); // slot6 RTL: same 17px inset, logical spelling
   // The roster pill bar and the customer list are untouched by this polish.
   assert.ok(html.includes('id="rosterPillBar"'), 'pill bar still present');
   assert.ok(html.includes('id="customerList"'), 'customer list still present');

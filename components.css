@@ -5524,6 +5524,21 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .ds-status--baqaya, .ds-status--overdue,
   .ds-chip--pending, .ds-chip--overdue { border-style: dashed; }
   .ds-chip[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; }
+  /* Selected-state tail: the ten colour-only selected rules in
+     this sheet (segmented tab, field-mode toggle/zone/customer/
+     waada, QC remwaada/shop chips, expense-source chip, ticket
+     preset, shift weekday pill) lose their green fill when the
+     OS forces its palette, so the chosen one read exactly like
+     the rest. Same Highlight ring the pressed chip/roster pill
+     already carry; normal light/dark themes untouched. */
+  .ds-segmented__button[aria-selected="true"],
+  .field-mode-toggle-btn.is-active, .field-mode-zone-chip.is-active,
+  .field-mode-customer-btn.is-selected, .field-mode-waada-chip.is-active,
+  .qc-remwaada-chip.is-active, .qc-shop-chip.is-active,
+  .expense-source-chip.is-active, .ticket-preset-btn.ticket-preset-active,
+  .shift-weekday-pill.is-on {
+    outline: 2px solid Highlight; outline-offset: 1px;
+  }
 }
 @media (prefers-contrast: more) {
   .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge,

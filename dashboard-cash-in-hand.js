@@ -32,31 +32,106 @@ import { t } from './nav-language.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// A real calendar date in YYYY-MM-DD, Urdu/Arabic-Indic digits
+// folded; month 00/13, day 45, Feb 30 and year zero are not dates.
+function validDateYmd(value) {
+  if (typeof value !== 'string') return '';
+  const date = foldDigits(value.trim()).slice(0, 10);
+  if (!DATE_RE.test(date)) return '';
+  const [year, month, day] = date.split('-').map(Number);
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return '';
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth ? date : '';
+}
+
+// Receipt amount (PKR) -> integer cents, or null when the figure
+// is not a plain positive amount (boolean/hex/array/negative/
+// overflow never subtract from or inflate the cash in hand).
+function receiptCents(amount) {
+  let text;
+  if (typeof amount === 'number') {
+    if (!Number.isFinite(amount)) return null;
+    text = String(amount);
+  } else if (typeof amount === 'string') {
+    text = foldDigits(amount.trim());
+  } else return null;
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) return null;
+  const frac = match[2] ?? '';
+  let cents = BigInt(match[1]) * 100n + BigInt((frac + '00').slice(0, 2));
+  if (frac.length > 2 && frac[2] >= '5') cents += 1n;
+  if (cents <= 0n || cents > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(cents);
+}
+
+function safeCount(value) {
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+
+function safeAmountCents(value) {
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
 // Every distinct payment date in the state, in order — the
 // customer bills first, then the legacy billing list the daily
 // closing summary itself falls back to, so no date the summary
 // would count is ever missed.
+const asArray = (value) => (Array.isArray(value) ? value : []);
+
+// A shallow copy with every payment date folded to a valid
+// YYYY-MM-DD (or ''), so the closing summary — which matches the
+// recorded date string exactly — sees Urdu-digit dates too, and
+// damaged non-array containers read as empty instead of throwing.
+// The caller's state is never mutated.
+function normalizedState(state) {
+  const fixPayment = (payment) => (payment && typeof payment === 'object'
+    ? { ...payment, date: validDateYmd(payment.date) }
+    : payment);
+  return {
+    ...(state && typeof state === 'object' ? state : {}),
+    customers: asArray(state?.customers).map((customer) => (customer && typeof customer === 'object'
+      ? {
+        ...customer,
+        bills: asArray(customer.bills).map((bill) => (bill && typeof bill === 'object'
+          ? { ...bill, payments: asArray(bill.payments).map(fixPayment) }
+          : bill)),
+      }
+      : customer)),
+    billing: asArray(state?.billing).map((entry) => (entry && typeof entry === 'object'
+      ? {
+        ...entry,
+        date: validDateYmd(entry.date),
+        payments: Array.isArray(entry.payments) ? entry.payments.map(fixPayment) : entry.payments,
+      }
+      : entry)),
+  };
+}
+
 function paymentDates(state) {
   const dates = new Set();
-  for (const customer of state?.customers ?? []) {
-    for (const bill of customer?.bills ?? []) {
-      for (const payment of bill?.payments ?? []) {
-        const date = typeof payment?.date === 'string' ? payment.date.slice(0, 10) : '';
-        if (DATE_RE.test(date)) dates.add(date);
+  for (const customer of asArray(state?.customers)) {
+    for (const bill of asArray(customer?.bills)) {
+      for (const payment of asArray(bill?.payments)) {
+        const date = validDateYmd(payment?.date);
+        if (date) dates.add(date);
       }
     }
   }
-  for (const entry of state?.billing ?? []) {
+  for (const entry of asArray(state?.billing)) {
     const payments = Array.isArray(entry?.payments)
       ? entry.payments
       : (entry?.amount && entry?.date ? [entry] : []);
     for (const payment of payments) {
-      const date = typeof payment?.date === 'string' ? payment.date.slice(0, 10) : '';
-      if (DATE_RE.test(date)) dates.add(date);
+      const date = validDateYmd(payment?.date);
+      if (date) dates.add(date);
     }
   }
   return [...dates].sort();
@@ -81,14 +156,11 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
   const today = formatDateYmd(referenceDate);
   const summary = { today, amountCents: 0, count: 0 };
   if (!today) return summary;
-  const safeState = {
-    ...(state ?? {}),
-    customers: Array.isArray(state?.customers) ? state.customers : []
-  };
+  const safeState = normalizedState(state);
   const handedOverDates = new Set();
   for (const handover of getDailyCashHandovers(storage)) {
-    const date = typeof handover?.date === 'string' ? handover.date.slice(0, 10) : '';
-    if (DATE_RE.test(date)) handedOverDates.add(date);
+    const date = validDateYmd(handover?.date);
+    if (date) handedOverDates.add(date);
   }
   for (const date of paymentDates(safeState)) {
     if (date > today) continue;
@@ -96,7 +168,11 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
     const daily = calculateDailyClosingSummary(safeState, referenceDate, { selectedDate: date });
     for (const receipt of daily?.receipts ?? []) {
       if (!receipt?.isCash) continue;
-      summary.amountCents += toCents(receipt.amount);
+      const cents = receiptCents(receipt.amount);
+      if (cents === null) continue;
+      const total = summary.amountCents + cents;
+      if (!Number.isSafeInteger(total)) continue;
+      summary.amountCents = total;
       summary.count += 1;
     }
   }
@@ -111,7 +187,7 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
  * @returns {string} The plain-word count line
  */
 export function cashInHandCountText(summary) {
-  const count = summary?.count ?? 0;
+  const count = safeCount(summary?.count);
   return t(count === 1 ? 'dash_cashinhand_count_sing' : 'dash_cashinhand_count_plur', null, { count });
 }
 
@@ -124,9 +200,9 @@ export function cashInHandCountText(summary) {
 export function renderDashboardCashInHand(doc, summary) {
   if (!doc || !summary) return;
   const totalEl = doc.getElementById('cihCashTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.amountCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(safeAmountCents(summary.amountCents) / 100);
   const lineEl = doc.getElementById('cihCashLine');
   if (lineEl) lineEl.textContent = cashInHandCountText(summary);
   const emptyEl = doc.getElementById('cihCashEmpty');
-  if (emptyEl) emptyEl.hidden = (summary.count ?? 0) > 0;
+  if (emptyEl) emptyEl.hidden = safeCount(summary.count) > 0;
 }

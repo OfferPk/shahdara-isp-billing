@@ -25,7 +25,7 @@ const lower = styles.toLowerCase();
 
 test('G14k15-1: census — three-site band closed, distinct falls by six', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 546 /* QC card row: amount+validation hex to tokens */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */, 'hex occurrences');
+  assert.equal(hexes.length, 545 /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
   assert.equal(new Set(hexes).size, 350 /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */, 'distinct hex');
   for (const h of ['#cbd5e0', '#075985', '#fef9c3', '#854d0e',
     '#182e2a']) {
@@ -37,7 +37,7 @@ test('G14k15-1: census — three-site band closed, distinct falls by six', () =>
     'jade leaf literals left');
   assert.equal(lower.split('#2a9b7020').length - 1, 1,
     'jade alpha sibling untouched');
-  assert.equal(lower.split('#128c7e').length - 1, 5,
+  assert.equal(lower.split('#128c7e').length - 1, 4 /* Dues prelock deep gradient retired one */,
     'user-specified WhatsApp green declarations untouched');
 });
 
@@ -48,7 +48,7 @@ test('G14k15-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-ochre-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-evergreen-ink)').length - 1, 2);
   assert.equal(styles.split('var(--color-jade-leaf)').length - 1, 2);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7086 /* QC card row: +5 token reads */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7121 /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

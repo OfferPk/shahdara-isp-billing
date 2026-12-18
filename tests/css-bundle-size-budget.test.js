@@ -59,7 +59,10 @@
 // 1,416,029 on main 1fcfc79a (Naming-B20 merge;
 // main alone 1,415,703, ride +326 var spellings),
 // crosses cap 1416000 by 29, so cap
-// 1416000 -> 1417000, headroom 971.
+// 1416000 -> 1417000, headroom 971. Synced on
+// main 2cb1a725: merged 1,416,724 (main alone
+// 1,416,398, ride +326), cap 1417000 unmoved
+// from item38, headroom 276.
 // G14i3-i5: cap 1403000 -> 1405000, measured 1,404,447
 // combined on main d4b2e498 (nav var spellings).
 // Raising a cap is a conscious decision: update build.mjs, this file's

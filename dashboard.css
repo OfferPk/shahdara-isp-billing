@@ -7371,4 +7371,31 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 [dir="rtl"] #workListModal .worklist-modal-header .eyebrow {
   letter-spacing: normal;
 }
+
+/* Slot4 scroll-fade tail: dashboard.css hides the scrollbar on
+   exactly three horizontal rows (charts tabs, chart actions,
+   recent-payment filters) but gave none of them the edge fade
+   every other hidden-scrollbar pill row carries (QC filter
+   pills, expense tabs, field-mode filters, mohalla pills), so
+   at 360px the cut-off last tab/pill looked like the end of the
+   row instead of a scroll hint. Same 96% stop as the precedent
+   (92% fades the last badge to near-invisible at rest), black
+   keyword so no hex enters the sheet, mirrored in RTL where
+   the row overflows to the left. Mask alpha is theme-invariant,
+   so dark and light fade identically; at widths where the row
+   fits, the fade zone sits past the last item and nothing
+   changes. Worklist tabs and the table/svg wraps keep their
+   visible scrollbar, so they are deliberately not faded. */
+.dashboard-charts-tabs,
+.chart-actions-scroll,
+.recent-payments-filters {
+  mask-image: linear-gradient(to right, black 96%, transparent);
+  -webkit-mask-image: linear-gradient(to right, black 96%, transparent);
+}
+[dir="rtl"] .dashboard-charts-tabs,
+[dir="rtl"] .chart-actions-scroll,
+[dir="rtl"] .recent-payments-filters {
+  mask-image: linear-gradient(to left, black 96%, transparent);
+  -webkit-mask-image: linear-gradient(to left, black 96%, transparent);
+}
 }

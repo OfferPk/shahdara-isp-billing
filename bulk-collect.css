@@ -157,6 +157,10 @@
    the 37-colour cap. */
 .bc-mohalla-pills { display: flex; gap: var(--space-1-5); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: var(--space-0-5); scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, black 96%, transparent); -webkit-mask-image: linear-gradient(to right, black 96%, transparent); overflow-wrap: anywhere; }
 .bc-mohalla-pills::-webkit-scrollbar { display: none; }
+/* Urdu RTL: the pill row overflows toward inline-end (left), so the
+   edge fade must mirror (expense-tabs / QC precedent); without this
+   the fade eats the first pill at rest and the cut end looks final. */
+[dir="rtl"] .bc-mohalla-pills { mask-image: linear-gradient(to left, black 96%, transparent); -webkit-mask-image: linear-gradient(to left, black 96%, transparent); }
 .bc-mohalla-pills .quick-collect-filter-chip { flex: 0 0 auto; min-height: 36px; }
 
 /* Results: each row has its own amount box + Add */

@@ -52,10 +52,11 @@ for (const [name, selectors] of GROUPS) {
 test('item33: deliberate physical remainders stay pinned, not silently swept', () => {
   // Item36 converted the clip-pinned ticket/shop/group/suspense rows
   // with their pin updates; the still-physical remainders are the
-  // numeric roznamcha/roster/speed rows and the item31 region rows.
+  // numeric roznamcha/roster/speed rows. Item38 converted the
+  // item31 region value rows (settlement/billing/wizard/complaint/
+  // upstream) to logical end.
   for (const sel of ['.roznamcha-note-input',
-    '.roster-pill-grid .roster-pill-total', '.speed-entry-rownum',
-    '.shop-settlement-card p strong']) {
+    '.roster-pill-grid .roster-pill-total', '.speed-entry-rownum']) {
     assert.ok(bodies(sel).some((b) => /text-align:\s*right;/.test(b)), `${sel} untouched`);
   }
 });

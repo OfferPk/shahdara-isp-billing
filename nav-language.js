@@ -15208,7 +15208,23 @@ export const VISIBLE_TEXT_UR = {
   'Poor-condition watch list': 'خراب حالت نگرانی فہرست',
   'Fault root-cause code catalogue': 'خرابی بنیادی وجہ کوڈ فہرست',
   'Record a root-cause code': 'بنیادی وجہ کوڈ درج کریں',
-  'Meaning': 'مطلب'
+  'Meaning': 'مطلب',
+  // CSS Phase 4 G22q20 (content-words slice 233): the wider
+  // census continues with fault root-cause code options and ticket linking
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'cable': 'کیبل',
+  'power': 'پاور',
+  'equipment': 'آلات',
+  'customer-side': 'گاہک طرف',
+  'Record code': 'کوڈ کا اندراج کریں',
+  'Link a ticket to a code': 'ٹکٹ کو کوڈ سے جوڑیں',
+  'Code': 'کوڈ',
+  'Link ticket': 'ٹکٹ جوڑیں',
+  'Remove code': 'کوڈ حذف کریں',
+  'Faults by root-cause code': 'بنیادی وجہ کوڈ کے مطابق خرابیاں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

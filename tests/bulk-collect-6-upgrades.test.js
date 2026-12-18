@@ -129,7 +129,10 @@ test('PIN: the pills row keeps scrollbar-width none and carries the right-edge-o
   // G28 (31-2): pills row also contains its horizontal overscroll.
   assert.ok(css.includes('.bc-mohalla-pills { display: flex; gap: var(--space-1-5); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: var(--space-0-5); scrollbar-width: none;'), 'pills stay scrollbar-free');
   assert.ok(css.includes('mask-image: linear-gradient(to right, black 96%, transparent);'), 'right-edge-only fade at 96% (QC precedent)');
-  assert.ok(!css.includes('mask-image: linear-gradient(to left'), 'no left fade that would dim "All" at scroll 0');
+  // Slot6w: the left fade exists only as the [dir=rtl] mirror, where
+  // inline-end is left; LTR still has no left fade dimming "All".
+  assert.ok(css.includes('[dir="rtl"] .bc-mohalla-pills { mask-image: linear-gradient(to left'), 'RTL mirror fade');
+  assert.equal((css.match(/mask-image: linear-gradient\(to left/g) || []).length, 2, 'left fade only in the RTL mirror pair');
 });
 
 test('PIN: no new i18n keys — bulk-collect.js stays hardcoded English', () => {

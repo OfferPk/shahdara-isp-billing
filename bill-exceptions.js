@@ -10,7 +10,9 @@
 //     amount recorded at all — the detail says which, never guessed).
 //   - duplicate_bill: a second (or third) bill for the same customer
 //     and the same month. The first bill for that customer-month is
-//     never flagged; only the later copies are.
+//     never flagged; only the later copies are. The customer match
+//     folds case, spacing, and zero-width marks, so a spelling
+//     variant of the same customer cannot hide the duplicate.
 //   - outdated_price: the bill was priced at a package price that no
 //     longer matches the price in force for it (caller supplies both
 //     figures, e.g. from the Plan 34 price history — this module never
@@ -18,82 +20,159 @@
 //   - suspended_or_exited: the bill belongs to a customer with an open
 //     suspension record or an exit record (caller supplies the id lists
 //     — this module never opens a suspension or exit record itself).
+//     The id match folds case and keeps numeric ids; a boolean or
+//     object in the list is never an id.
 //
 // Clearing: an exception can be cleared only by recording that the
 // underlying record was fixed, or by recording why the exception is
-// acceptable — both need a non-blank note and a real date. A clearance
-// is a separate record; it never touches, rewrites, or deletes any
-// bill, posted or not. A cleared exception stays listed as cleared,
-// never silently dropped.
+// acceptable — both need a non-blank note and a real date, and the
+// clearance must name the same customer, bill, and reason as the
+// exception it clears. A clearance is a separate record; it never
+// touches, rewrites, or deletes any bill, posted or not. A cleared
+// exception stays listed as cleared, never silently dropped. Every
+// exception id is unique in one report, even when two bills share
+// one bill id, so a clearance can never clear the wrong row.
 //
-// Pure and import-free: no storage, no DOM, no network, no other
+// Pure and self-contained: no storage, no DOM, no network, no other
 // module. Money is integer cents throughout; a plain rupees figure
-// converts to cents exactly once on the way in.
+// converts to cents exactly once on the way in. Amounts read as
+// plain decimal only — Urdu digits and grouped thousands read,
+// while a boolean, hex, exponent, array, or absurd figure is never
+// money. An archived or cancelled bill is out of the report: it is
+// not going to be issued.
 
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Text that can be shown or matched: a string, or a finite number
+// kept as its digits (numeric ids are real ids). A boolean, object,
+// or array is never text — it must not become "true" or
+// "[object Object]". Bidi and zero-width marks are stripped and
+// whitespace, newlines included, collapses to one space.
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+}
+
+const foldKey = (value) => foldDigits(cleanText(value)).toLowerCase();
+
+function isArchivedRecord(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = value.archived;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'archived'].includes(flag.trim().toLowerCase())) return true;
+  const status = cleanText(value.status).toLowerCase();
+  return status === 'archived' || status === 'cancelled' || status === 'canceled';
 }
 
 function escapeHtml(value) {
-  return String(value ?? '')
+  return cleanText(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
+// A spreadsheet must never run a stored cell as a formula, and a
+// carriage return must never split one record into two rows.
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = cleanText(value);
+  if (/^\s*[=+\-@|%]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** Billing month key: YYYY-MM. */
+/** Billing month key: YYYY-MM, real month only. Urdu digits fold to ASCII. */
+function canonicalMonth(value) {
+  const cleaned = foldDigits(cleanText(value));
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(cleaned) ? cleaned : null;
+}
+
 export function validBillExceptionMonth(value) {
-  if (typeof value !== 'string') return false;
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  return canonicalMonth(value) !== null;
 }
 
-/** Strict calendar date: YYYY-MM-DD that really exists. */
-export function validBillExceptionDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+/** Strict calendar date: YYYY-MM-DD that really exists. Urdu digits fold to ASCII. */
+function canonicalDate(value) {
+  const cleaned = foldDigits(cleanText(value));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return null;
+  const [year, month, day] = cleaned.split('-').map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
-  return built.getUTCFullYear() === year && built.getUTCMonth() === month - 1 && built.getUTCDate() === day;
+  return built.getUTCFullYear() === year && built.getUTCMonth() === month - 1 && built.getUTCDate() === day
+    ? cleaned
+    : null;
+}
+
+export function validBillExceptionDate(value) {
+  return canonicalDate(value) !== null;
+}
+
+// Plain decimal only: digits with optional grouped thousands and an
+// optional fraction, Urdu digits and the Urdu decimal mark folded.
+// A hex, exponent, signed, or absurd figure is not money.
+function plainDecimalCents(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return null;
+    const cents = Math.round(value * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value.replace(INVISIBLE_RE, '').trim())
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, ',');
+  if (!/^\d+(\.\d+)?$/.test(cleaned) && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) return null;
+  const cents = Math.round(Number(cleaned.replace(/,/g, '')) * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+// An integer-cents figure: a safe integer number, or a plain digit
+// string (Urdu digits folded, grouped thousands read). A decimal
+// cents string is ambiguous and refused, never rounded into money.
+function plainIntegerCents(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value.replace(INVISIBLE_RE, '').trim()).replace(/\u066C/g, ',');
+  if (!/^\d+$/.test(cleaned) && !/^\d{1,3}(,\d{3})+$/.test(cleaned)) return null;
+  const cents = Number(cleaned.replace(/,/g, ''));
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 /**
  * One amount to integer cents, without ever guessing the unit: an
  * `amountCents` integer is used as-is, while a plain `amount` (rupees,
- * number or numeric string) converts exactly once (x100). Anything else
- * is null — never zero-filled, because a missing amount is itself the
- * exception this report exists to flag.
+ * number or plain-decimal string) converts exactly once (x100).
+ * Anything else is null — never zero-filled, because a missing amount
+ * is itself the exception this report exists to flag.
  */
 export function billExceptionAmountCents(value) {
-  if (!value || typeof value !== 'object') return null;
-  if (Number.isInteger(value.amountCents) && value.amountCents >= 0) return value.amountCents;
-  if (typeof value.amount === 'number' && Number.isFinite(value.amount) && value.amount >= 0) {
-    return Math.round(value.amount * 100);
-  }
-  if (typeof value.amount === 'string' && value.amount.trim() !== '') {
-    const parsed = Number(value.amount.trim());
-    if (Number.isFinite(parsed) && parsed >= 0) return Math.round(parsed * 100);
-  }
-  return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const cents = plainIntegerCents(value.amountCents);
+  if (cents !== null) return cents;
+  return plainDecimalCents(value.amount);
 }
 
 function optionalCents(value) {
   if (value === null || value === undefined || value === '') return null;
-  const asObject = { amountCents: value.amountCents, amount: value.amount };
-  if (Number.isInteger(value) && value >= 0) return value;
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.round(value * 100);
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value.trim());
-    if (Number.isFinite(parsed) && parsed >= 0) return Math.round(parsed * 100);
+  if (typeof value === 'object') {
+    return Array.isArray(value) ? null : billExceptionAmountCents(value);
   }
-  if (value && typeof value === 'object') return billExceptionAmountCents(asObject);
-  return null;
+  // An integer figure is already cents; a fractional figure or a
+  // plain-decimal string is rupees and converts once. A boolean,
+  // hex, exponent, or absurd figure is never a price.
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    return value >= 0 ? value : null;
+  }
+  return plainDecimalCents(value);
 }
 
 export const BILL_EXCEPTION_REASONS = ['zero_amount', 'duplicate_bill', 'outdated_price', 'suspended_or_exited'];
@@ -113,25 +192,27 @@ export const BILL_EXCEPTION_CLEAR_METHOD_LABELS = {
 };
 
 function formatRs(cents) {
-  if (!Number.isInteger(cents)) return 'unrecorded';
+  if (!Number.isSafeInteger(cents)) return 'unrecorded';
   return `PKR ${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /**
  * One bill the report can name, or null when it cannot be named: a
- * missing id, customer, or month is refused outright, never reported
- * half-formed. A bill with no usable amount still normalises (with
+ * missing id, customer, or real month is refused outright, never
+ * reported half-formed, and an archived or cancelled bill is out of
+ * the report. A bill with no usable amount still normalises (with
  * amountCents null) so the report can flag it instead of dropping it
  * silently — that is the zero-amount exception doing its job.
  * Unknown fields are dropped, so a bill input can never grow a
  * payment, price-history, or dispute field.
  */
 export function normalizeExceptionBill(value) {
-  if (!value || typeof value !== 'object') return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (isArchivedRecord(value)) return null;
   const id = cleanText(value.id ?? value.billId);
   const customerId = cleanText(value.customerId ?? value.customer);
-  const month = cleanText(value.month ?? value.billMonth);
-  if (!id || !customerId || !validBillExceptionMonth(month)) return null;
+  const month = canonicalMonth(value.month ?? value.billMonth);
+  if (!id || !customerId || !month) return null;
   return {
     id,
     customerId,
@@ -157,7 +238,7 @@ function idSet(values) {
   const set = new Set();
   if (!Array.isArray(values)) return set;
   for (const entry of values) {
-    const id = cleanText(entry);
+    const id = foldKey(entry);
     if (id) set.add(id);
   }
   return set;
@@ -192,10 +273,16 @@ export function buildBillExceptions(input) {
   const suspended = idSet(input?.suspendedCustomerIds);
   const exited = idSet(input?.exitedCustomerIds);
   const seenCustomerMonth = new Set();
+  const seenExceptionIds = new Map();
   const exceptions = [];
   const push = (bill, reason, detail) => {
+    // Two bills can share one bill id; the second exception with the
+    // same base id carries a suffix so its clearance targets it alone.
+    const base = `${bill.customerId}::${bill.id}::${reason}`;
+    const count = (seenExceptionIds.get(base) || 0) + 1;
+    seenExceptionIds.set(base, count);
     exceptions.push({
-      id: `${bill.customerId}::${bill.id}::${reason}`,
+      id: count === 1 ? base : `${base}#${count}`,
       customerId: bill.customerId,
       customerName: bill.customerName,
       billId: bill.id,
@@ -211,7 +298,7 @@ export function buildBillExceptions(input) {
     } else if (bill.amountCents === 0) {
       push(bill, 'zero_amount', 'Bill amount is zero.');
     }
-    const key = `${bill.customerId}::${bill.month}`;
+    const key = `${foldKey(bill.customerId)}::${bill.month}`;
     if (seenCustomerMonth.has(key)) {
       push(bill, 'duplicate_bill', `A bill already exists for this customer in ${bill.month}; this is an extra copy.`);
     } else {
@@ -220,8 +307,9 @@ export function buildBillExceptions(input) {
     if (bill.pricedCents !== null && bill.expectedCents !== null && bill.pricedCents !== bill.expectedCents) {
       push(bill, 'outdated_price', `Priced at ${formatRs(bill.pricedCents)} but the price in force is ${formatRs(bill.expectedCents)}.`);
     }
-    const isSuspended = suspended.has(bill.customerId);
-    const isExited = exited.has(bill.customerId);
+    const customerKey = foldKey(bill.customerId);
+    const isSuspended = suspended.has(customerKey);
+    const isExited = exited.has(customerKey);
     if (isSuspended || isExited) {
       const parts = [];
       if (isSuspended) parts.push('an open suspension record');
@@ -233,6 +321,13 @@ export function buildBillExceptions(input) {
   return exceptions;
 }
 
+// A spelling variant of a catalogue word (" Zero Amount ",
+// "FIXED") reads as that word; anything else stays unknown.
+function canonicalWord(value, catalogue) {
+  const cleaned = cleanText(value).toLowerCase().replace(/[\s-]+/g, '_');
+  return catalogue.includes(cleaned) ? cleaned : '';
+}
+
 /**
  * One clearance record, or null when it cannot be one: clearing needs
  * a method (fixed or accepted), a non-blank note saying what was fixed
@@ -241,49 +336,86 @@ export function buildBillExceptions(input) {
  * Unknown fields are dropped.
  */
 export function normalizeExceptionClearance(value) {
-  if (!value || typeof value !== 'object') return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const exceptionId = cleanText(value.exceptionId);
   const customerId = cleanText(value.customerId);
   const billId = cleanText(value.billId);
-  const reason = cleanText(value.reason);
-  const method = cleanText(value.method);
+  const reason = canonicalWord(value.reason, BILL_EXCEPTION_REASONS);
+  const method = canonicalWord(value.method, BILL_EXCEPTION_CLEAR_METHODS);
   const note = cleanText(value.note ?? value.reasonNote);
-  const date = cleanText(value.date ?? value.clearedDate);
+  const date = canonicalDate(value.date ?? value.clearedDate);
   if (!exceptionId || !customerId || !billId) return null;
-  if (!BILL_EXCEPTION_REASONS.includes(reason)) return null;
-  if (!BILL_EXCEPTION_CLEAR_METHODS.includes(method)) return null;
-  if (!note) return null;
-  if (!validBillExceptionDate(date)) return null;
+  if (!reason || !method) return null;
+  if (!note || !date) return null;
   return { exceptionId, customerId, billId, reason, method, note, date };
 }
 
 export function normalizeExceptionClearanceList(values) {
   if (!Array.isArray(values)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of values) {
     const clean = normalizeExceptionClearance(entry);
-    if (clean) out.push(clean);
+    if (!clean || seen.has(clean.exceptionId)) continue;
+    seen.add(clean.exceptionId);
+    out.push(clean);
   }
   return out;
 }
 
 export function findExceptionClearance(clearances, exceptionId) {
+  const target = cleanText(exceptionId);
+  if (!target) return null;
   const list = normalizeExceptionClearanceList(clearances);
-  return list.find((entry) => entry.exceptionId === exceptionId) ?? null;
+  return list.find((entry) => entry.exceptionId === target) ?? null;
+}
+
+// Exceptions the report views can trust: plain objects naming a
+// bill and a known reason, each exception id once. A corrupt row
+// is ignored instead of counted as open or cleared.
+function validExceptions(exceptions) {
+  if (!Array.isArray(exceptions)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const entry of exceptions) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const id = cleanText(entry.id);
+    const reason = canonicalWord(entry.reason, BILL_EXCEPTION_REASONS);
+    if (!id || !reason || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      ...entry,
+      id,
+      reason,
+      customerId: cleanText(entry.customerId),
+      customerName: cleanText(entry.customerName),
+      billId: cleanText(entry.billId),
+      month: canonicalMonth(entry.month) || cleanText(entry.month),
+      reasonLabel: BILL_EXCEPTION_REASON_LABELS[reason],
+      detail: cleanText(entry.detail),
+    });
+  }
+  return out;
 }
 
 /**
  * Clear one open exception. Returns the new clearance list, or null
  * when the clearance is refused: the exception must be in the current
- * report, the method must be fixed or accepted, and a note and a real
- * date are required. Clearing the same exception twice is refused.
- * The exception list and every bill are left exactly as they were.
+ * report, the clearance must name that exception's customer, bill,
+ * and reason, the method must be fixed or accepted, and a note and a
+ * real date are required. Clearing the same exception twice is
+ * refused. The exception list and every bill are left exactly as
+ * they were.
  */
 export function applyBillExceptionClearance(exceptions, clearances, clearance) {
   const clean = normalizeExceptionClearance(clearance);
   if (!clean) return null;
   const open = openBillExceptions(exceptions, clearances);
-  if (!open.some((entry) => entry.id === clean.exceptionId)) return null;
+  const target = open.find((entry) => entry.id === clean.exceptionId);
+  if (!target) return null;
+  if (foldKey(target.customerId) !== foldKey(clean.customerId)) return null;
+  if (foldKey(target.billId) !== foldKey(clean.billId)) return null;
+  if (target.reason !== clean.reason) return null;
   const list = normalizeExceptionClearanceList(clearances);
   if (list.some((entry) => entry.exceptionId === clean.exceptionId)) return null;
   return [...list, clean];
@@ -292,20 +424,20 @@ export function applyBillExceptionClearance(exceptions, clearances, clearance) {
 /** Exceptions not yet cleared, in report order. */
 export function openBillExceptions(exceptions, clearances) {
   const cleared = new Set(normalizeExceptionClearanceList(clearances).map((entry) => entry.exceptionId));
-  return (Array.isArray(exceptions) ? exceptions : []).filter((entry) => entry && !cleared.has(entry.id));
+  return validExceptions(exceptions).filter((entry) => !cleared.has(entry.id));
 }
 
 /** Exceptions already cleared, each paired with its clearance record. */
 export function clearedBillExceptions(exceptions, clearances) {
   const list = normalizeExceptionClearanceList(clearances);
   const byId = new Map(list.map((entry) => [entry.exceptionId, entry]));
-  return (Array.isArray(exceptions) ? exceptions : [])
-    .filter((entry) => entry && byId.has(entry.id))
+  return validExceptions(exceptions)
+    .filter((entry) => byId.has(entry.id))
     .map((entry) => ({ exception: entry, clearance: byId.get(entry.id) }));
 }
 
 export function billExceptionSummaryText(exceptions, clearances = []) {
-  const list = Array.isArray(exceptions) ? exceptions : [];
+  const list = validExceptions(exceptions);
   const open = openBillExceptions(list, clearances);
   const counts = {};
   for (const entry of open) counts[entry.reason] = (counts[entry.reason] ?? 0) + 1;
@@ -320,28 +452,30 @@ export function billExceptionSummaryText(exceptions, clearances = []) {
 }
 
 export function billExceptionHtml(exception, clearance = null) {
-  if (!exception || typeof exception !== 'object') return '';
-  const clearedLine = clearance
-    ? `<br><span>Cleared (${BILL_EXCEPTION_CLEAR_METHOD_LABELS[clearance.method] ?? clearance.method}, ${escapeHtml(clearance.date)}): ${escapeHtml(clearance.note)}</span>`
+  if (!exception || typeof exception !== 'object' || Array.isArray(exception)) return '';
+  const reason = canonicalWord(exception.reason, BILL_EXCEPTION_REASONS);
+  const label = reason ? BILL_EXCEPTION_REASON_LABELS[reason] : cleanText(exception.reasonLabel) || cleanText(exception.reason);
+  const cleanClearance = clearance ? normalizeExceptionClearance(clearance) : null;
+  const clearedLine = cleanClearance
+    ? `<br><span>Cleared (${escapeHtml(BILL_EXCEPTION_CLEAR_METHOD_LABELS[cleanClearance.method])}, ${escapeHtml(cleanClearance.date)}): ${escapeHtml(cleanClearance.note)}</span>`
     : '';
-  return `<p><strong>${escapeHtml(exception.customerName || exception.customerId)}</strong> · ${escapeHtml(exception.month)} · <strong>${escapeHtml(exception.reasonLabel || exception.reason)}</strong><br><span>${escapeHtml(exception.detail || '')}</span>${clearedLine}</p>`;
+  return `<p><strong>${escapeHtml(exception.customerName || exception.customerId)}</strong> · ${escapeHtml(exception.month)} · <strong>${escapeHtml(label)}</strong><br><span>${escapeHtml(exception.detail || '')}</span>${clearedLine}</p>`;
 }
 
 export function billExceptionCsv(exceptions, clearances = []) {
   const list = normalizeExceptionClearanceList(clearances);
   const byId = new Map(list.map((entry) => [entry.exceptionId, entry]));
   const rows = [['Customer', 'Bill', 'Month', 'Reason', 'Detail', 'Status', 'Clearance method', 'Clearance note', 'Clearance date']];
-  for (const entry of (Array.isArray(exceptions) ? exceptions : [])) {
-    if (!entry) continue;
+  for (const entry of validExceptions(exceptions)) {
     const clearance = byId.get(entry.id) ?? null;
     rows.push([
       entry.customerName || entry.customerId,
       entry.billId,
       entry.month,
-      entry.reasonLabel || entry.reason,
+      entry.reasonLabel,
       entry.detail || '',
       clearance ? 'cleared' : 'open',
-      clearance ? (BILL_EXCEPTION_CLEAR_METHOD_LABELS[clearance.method] ?? clearance.method) : '',
+      clearance ? BILL_EXCEPTION_CLEAR_METHOD_LABELS[clearance.method] : '',
       clearance ? clearance.note : '',
       clearance ? clearance.date : '',
     ]);

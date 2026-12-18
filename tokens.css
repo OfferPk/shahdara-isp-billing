@@ -694,6 +694,20 @@
   --control-38: 38px;
   --control-40: 40px;
 
+  /* G14i9: the nav gap and small-size repeats at their
+     exact rendered values (eighteen declarations: the
+     odd gaps, the status dots and the nav icons, G14i8
+     census); defined once, never redefined for dark or
+     print, so the nav consumer slice rides them at
+     identical values. Same-number padding, margin,
+     blur and shadow geometry keeps its own meaning and
+     stays literal for its own slice. */
+  --nav-gap-3: 3px;
+  --nav-gap-5: 5px;
+  --nav-gap-7: 7px;
+  --nav-dot-7: 7px;
+  --nav-icon-22: 22px;
+
   /* Brand — Shahdara green family */
   --color-brand-700: #094338;
   --color-brand-600: #0e5b4d;

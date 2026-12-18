@@ -55,6 +55,11 @@
 // intrinsic, profile-ui cap 1416000, item36): merged
 // measured 1,415,553 (main alone 1,415,037, ride
 // +516), cap 1416000, headroom 447.
+// G14i9 nav gap/size repeats: merged measured
+// 1,416,029 on main 1fcfc79a (Naming-B20 merge;
+// main alone 1,415,703, ride +326 var spellings),
+// crosses cap 1416000 by 29, so cap
+// 1416000 -> 1417000, headroom 971.
 // G14i3-i5: cap 1403000 -> 1405000, measured 1,404,447
 // combined on main d4b2e498 (nav var spellings).
 // Raising a cap is a conscious decision: update build.mjs, this file's

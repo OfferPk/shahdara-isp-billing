@@ -35,8 +35,57 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 // fields refuses the draft outright.
 const PROMISE_WORDS = ['credit', 'refund', 'discount', 'waiver', 'waive', 'compensation'];
 
+// Urdu-script promise words: a draft promising money back or money
+// off in Urdu is still a promise. Standalone معاف (fee forgiven) is
+// a promise; معافی (an apology) is not, so it is matched only as a
+// standalone word.
+const PROMISE_URDU = ['ریفنڈ', 'ڈسکاؤنٹ', 'کریڈٹ', 'رعایت', 'رقم واپس', 'رقم کی واپسی'];
+const PROMISE_URDU_STANDALONE = /(?<![\u0600-\u06FF])معاف(?![\u0600-\u06FF])/;
+
+// Zero-width and bidi controls can forge a sent line or split a
+// promise word so the whole-word check misses it; they never belong
+// in a stored draft. Newlines collapse too, so one field can never
+// forge another section of the draft text.
+const FORGE_CHARS = /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(FORGE_CHARS, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+// A numeric id from an imported record is a real id; a boolean,
+// array, or object id is not.
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
+function foldDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+// The operator's sent mark may be stored as a word; a bare 1 is not
+// a mark the operator made.
+function sentFlag(value) {
+  if (value === true) return true;
+  const word = text(value).toLowerCase();
+  return word === 'true' || word === 'yes' || word === 'ہاں';
+}
+
+function truthyFlag(value) {
+  return value === true || value === 1 || sentFlag(value);
+}
+
+// An archived, cancelled, or opted-out draft must never come back
+// as a live draft just because those fields are unknown here.
+function retiredDraft(value) {
+  if (truthyFlag(value.archived) || truthyFlag(value.optedOut)
+    || truthyFlag(value.optOut) || truthyFlag(value.opt_out)) return true;
+  const status = text(value.status).toLowerCase();
+  return status === 'archived' || status === 'cancelled' || status === 'canceled';
 }
 
 function isLeapYear(year) {
@@ -50,9 +99,10 @@ function daysInMonth(year, month) {
 
 function parseStrictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 1) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return null;
@@ -64,24 +114,47 @@ export function isStrictDate(value) {
   return parseStrictDate(value) !== null;
 }
 
+// The stored sent date is always plain ASCII digits, however the
+// operator typed it.
+function canonicalDate(value) {
+  return isStrictDate(text(value)) ? foldDigits(text(value)) : '';
+}
+
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const cell = String(value);
+  // A cell starting with a formula character is defused so a
+  // spreadsheet can never run it; quoting alone does not stop that.
+  const safe = /^[=+\-@\t\r]/.test(cell.trimStart()) ? `'${cell}` : cell;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 // True when none of the three text fields promises money back or
 // money off. The check is on the stored fields only, never on text
 // the module itself adds around them.
 export function draftPromisesNothing(whatHappened, whatNext, customerAction) {
-  const joined = [whatHappened, whatNext, customerAction].join(' ');
-  return !PROMISE_WORDS.some((word) => new RegExp(`\\b${word}\\b`, 'i').test(joined));
+  const joined = [whatHappened, whatNext, customerAction]
+    .map((field) => (typeof field === 'string' ? field : ''))
+    .join(' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+  // Plurals promise just as much as the singular; a promise word
+  // split with hyphens or dots is checked joined as well as as-is.
+  const variants = [joined, joined.replace(/[-._]/g, '')];
+  const english = PROMISE_WORDS.some((word) => {
+    const pattern = new RegExp(`\\b${word}(?:s|es)?\\b`, 'i');
+    return variants.some((variant) => pattern.test(variant));
+  });
+  if (english) return false;
+  if (PROMISE_URDU.some((word) => joined.includes(word))) return false;
+  return !PROMISE_URDU_STANDALONE.test(joined);
 }
 
 // Normalize one draft. Returns null when the draft is half-formed:
@@ -92,34 +165,42 @@ export function draftPromisesNothing(whatHappened, whatNext, customerAction) {
 // bad date can never be mistaken for a real one. Unknown fields are
 // dropped.
 export function normalizeApologyDraft(value) {
-  if (!value || typeof value !== 'object') return null;
-  const id = text(value.id);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (retiredDraft(value)) return null;
+  const id = idText(value.id);
   const topic = text(value.topic);
   const whatHappened = text(value.whatHappened);
   const whatNext = text(value.whatNext);
   const customerAction = text(value.customerAction);
   if (!id || !topic || !whatHappened || !whatNext || !customerAction) return null;
   if (!draftPromisesNothing(whatHappened, whatNext, customerAction)) return null;
-  const sent = value.sent === true;
-  const sentDate = sent && isStrictDate(text(value.sentDate)) ? text(value.sentDate) : '';
+  const sent = sentFlag(value.sent);
+  const sentDate = sent ? canonicalDate(value.sentDate) : '';
   return { id, topic, whatHappened, whatNext, customerAction, sent, sentDate };
 }
 
 export function normalizeApologyDraftList(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const item of value) {
     const draft = normalizeApologyDraft(item);
-    if (draft) out.push(draft);
+    if (!draft) continue;
+    // One draft per id, however the id was capitalised or padded:
+    // a duplicated row must never double-count in the summary.
+    const key = draft.id.toLowerCase();
+    if (seenIds.has(key)) continue;
+    seenIds.add(key);
+    out.push(draft);
   }
   return out;
 }
 
 export function findApologyDraft(list, id) {
-  const wanted = text(id);
+  const wanted = idText(id).toLowerCase();
   if (!wanted) return null;
   for (const draft of normalizeApologyDraftList(list)) {
-    if (draft.id === wanted) return draft;
+    if (draft.id.toLowerCase() === wanted) return draft;
   }
   return null;
 }
@@ -131,7 +212,7 @@ export function upsertApologyDraft(list, record) {
   const base = normalizeApologyDraftList(list);
   const draft = normalizeApologyDraft(record);
   if (!draft) return base;
-  const sameId = base.find((item) => item.id === draft.id);
+  const sameId = base.find((item) => item.id.toLowerCase() === draft.id.toLowerCase());
   if (sameId) {
     if (JSON.stringify(sameId) === JSON.stringify(draft)) return base;
     return base;
@@ -140,9 +221,9 @@ export function upsertApologyDraft(list, record) {
 }
 
 export function removeApologyDraft(list, id) {
-  const wanted = text(id);
+  const wanted = idText(id).toLowerCase();
   if (!wanted) return normalizeApologyDraftList(list);
-  return normalizeApologyDraftList(list).filter((draft) => draft.id !== wanted);
+  return normalizeApologyDraftList(list).filter((draft) => draft.id.toLowerCase() !== wanted);
 }
 
 // Marking sent is operator-only: it sets only the sent flag and the
@@ -150,13 +231,14 @@ export function removeApologyDraft(list, id) {
 // unknown id, leaves the list unchanged.
 export function markApologyDraftSent(list, id, sentDate) {
   const base = normalizeApologyDraftList(list);
-  const wanted = text(id);
-  if (!wanted || !isStrictDate(text(sentDate))) return base;
+  const wanted = idText(id).toLowerCase();
+  const date = canonicalDate(sentDate);
+  if (!wanted || !date) return base;
   let changed = false;
   const next = base.map((draft) => {
-    if (draft.id === wanted && (!draft.sent || draft.sentDate !== text(sentDate))) {
+    if (draft.id.toLowerCase() === wanted && (!draft.sent || draft.sentDate !== date)) {
       changed = true;
-      return { ...draft, sent: true, sentDate: text(sentDate) };
+      return { ...draft, sent: true, sentDate: date };
     }
     return draft;
   });
@@ -167,11 +249,11 @@ export function markApologyDraftSent(list, id, sentDate) {
 // marked not sent can never still look sent.
 export function markApologyDraftUnsent(list, id) {
   const base = normalizeApologyDraftList(list);
-  const wanted = text(id);
+  const wanted = idText(id).toLowerCase();
   if (!wanted) return base;
   let changed = false;
   const next = base.map((draft) => {
-    if (draft.id === wanted && (draft.sent || draft.sentDate)) {
+    if (draft.id.toLowerCase() === wanted && (draft.sent || draft.sentDate)) {
       changed = true;
       return { ...draft, sent: false, sentDate: '' };
     }
@@ -183,11 +265,15 @@ export function markApologyDraftUnsent(list, id) {
 // Drafts for one topic (case-insensitive), topic A-Z is not needed
 // here: drafts keep the order they were recorded in, so the operator
 // sees the library in the order it was built.
+function topicKey(value) {
+  return text(value).replace(/[\u200c\u200d]/g, '').toLowerCase();
+}
+
 export function apologyDraftsForTopic(list, topic) {
-  const wanted = text(topic).toLowerCase();
+  const wanted = topicKey(topic);
   if (!wanted) return [];
   return normalizeApologyDraftList(list).filter(
-    (draft) => draft.topic.toLowerCase() === wanted,
+    (draft) => topicKey(draft.topic) === wanted,
   );
 }
 
@@ -195,7 +281,7 @@ export function apologyDraftsForTopic(list, topic) {
 export function apologyDraftTopics(list) {
   const seen = new Map();
   for (const draft of normalizeApologyDraftList(list)) {
-    const key = draft.topic.toLowerCase();
+    const key = topicKey(draft.topic);
     if (!seen.has(key)) seen.set(key, draft.topic);
   }
   return [...seen.values()].sort((a, b) => {
@@ -258,7 +344,7 @@ export function apologyDraftText(draft) {
   const clean = normalizeApologyDraft(draft);
   if (!clean) return '';
   const sent = clean.sent
-    ? ` Sent on ${clean.sentDate}.`
+    ? (clean.sentDate ? ` Sent on ${clean.sentDate}.` : ' Sent (date not recorded).')
     : ' Not sent yet.';
   return `We are sorry. What happened: ${clean.whatHappened} What happens next: ${clean.whatNext} What you should do: ${clean.customerAction} No credit or refund is promised by this note.${sent}`;
 }
@@ -272,7 +358,9 @@ export function apologyDraftSummaryText(list) {
 export function apologyDraftHtml(draft) {
   const clean = normalizeApologyDraft(draft);
   if (!clean) return '';
-  const status = clean.sent ? `Sent on ${escapeHtml(clean.sentDate)}` : 'Not sent yet';
+  const status = clean.sent
+    ? (clean.sentDate ? `Sent on ${escapeHtml(clean.sentDate)}` : 'Sent (date not recorded)')
+    : 'Not sent yet';
   return `<p><strong>${escapeHtml(clean.topic)}</strong> — ${status}<br>What happened: ${escapeHtml(clean.whatHappened)}<br>What happens next: ${escapeHtml(clean.whatNext)}<br>What you should do: ${escapeHtml(clean.customerAction)}</p>`;
 }
 

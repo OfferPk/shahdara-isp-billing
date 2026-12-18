@@ -22,8 +22,23 @@ export const PROFILE_QUICK_ACTION_KEYS = Object.freeze(
   PROFILE_QUICK_ACTIONS.map(action => action.key),
 );
 
+const PQA_PLACEHOLDER_RE = /^(?:[-\u2013\u2014_./\\]+|n\/?a|null|undefined|none|nil|unknown)$/i;
+
 function cleanProfileQuickActionsText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return PQA_PLACEHOLDER_RE.test(cleaned) ? '' : cleaned;
+}
+
+function canonicalProfileQuickActionKey(key) {
+  if (typeof key !== 'string') return '';
+  const folded = key.trim().toLowerCase();
+  return PROFILE_QUICK_ACTION_KEYS.includes(folded) ? folded : '';
 }
 
 function escapeProfileQuickActionsHtml(value) {
@@ -39,7 +54,7 @@ function defaultProfileQuickActionLabel(key) {
 }
 
 export function isProfileQuickActionKey(key) {
-  return typeof key === 'string' && PROFILE_QUICK_ACTION_KEYS.includes(key);
+  return canonicalProfileQuickActionKey(key) !== '';
 }
 
 /**
@@ -49,7 +64,8 @@ export function isProfileQuickActionKey(key) {
  * profile's own draft and at-a-glance sections for that customer.
  * Unknown keys map to null.
  */
-export function profileQuickActionTarget(key) {
+export function profileQuickActionTarget(rawKey) {
+  const key = canonicalProfileQuickActionKey(rawKey);
   if (key === 'payment') return { kind: 'quick-collect', selector: null };
   if (key === 'fault') return { kind: 'complaint-register', selector: null };
   if (key === 'message') return { kind: 'balance-reply', selector: '#balanceReplyShowBtn' };
@@ -60,13 +76,14 @@ export function profileQuickActionTarget(key) {
 export function profileQuickActionsRowHtml(customerId, labels = {}) {
   const id = cleanProfileQuickActionsText(customerId);
   if (!id) return '';
-  const heading = cleanProfileQuickActionsText(labels.heading) || 'Quick actions';
+  const safeLabels = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
+  const heading = cleanProfileQuickActionsText(safeLabels.heading) || 'Quick actions';
   // Profile Polish B (13) — the four buttons share one merged group
   // already; each takes its own colour (pqa-btn-<key>, styled in
   // styles.css from the customer-id pill palette), so the operator can
   // tell them apart at a glance. Order and targets never change.
   const buttons = PROFILE_QUICK_ACTIONS.map(action => {
-    const label = cleanProfileQuickActionsText(labels[action.key]) || defaultProfileQuickActionLabel(action.key);
+    const label = cleanProfileQuickActionsText(safeLabels[action.key]) || defaultProfileQuickActionLabel(action.key);
     // Plan 615: recording a payment is the profile's job, so its button
     // is the row's only primary-button. Wiring is by button id, never by
     // class, so the weight change cannot break it. The pqa-btn-payment

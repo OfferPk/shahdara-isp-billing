@@ -30,8 +30,22 @@
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+// Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth (０-９) digits read as
+// the same date the collector typed on an Urdu keyboard; zero-width
+// and bidi marks never carry meaning in a stored field.
+function canonicalDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ').trim();
 }
 
 function isLeapYear(year) {
@@ -43,7 +57,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validClearanceDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(value.trim());
+  const m = DATE_RE.exec(canonicalDigits(text(value)));
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -62,12 +76,22 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // A leading = + - @ would run as a spreadsheet formula; quote it off.
+  if (/^[=+\-@]/.test(s.trimStart())) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function canonicalMethod(value) {
+  const key = text(value).toLowerCase().replace(/[\s-]+/g, '_');
+  if (key === 'cheque' || key === 'check') return 'cheque';
+  if (key === 'bank_transfer' || key === 'banktransfer') return 'bank_transfer';
+  return '';
 }
 
 // Normalise one clearance record, or null when half-formed.
@@ -77,13 +101,15 @@ function csvCell(value) {
 // only its recorded date. A bounced record must also carry a
 // note, because a bill returning to outstanding needs a reason.
 export function normalizeClearance(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const paymentId = text(raw.paymentId);
   const customer = text(raw.customer);
-  const method = text(raw.method);
-  const status = text(raw.status);
-  const dateRecorded = validClearanceDate(raw.dateRecorded ?? raw.recordedDate);
+  const method = canonicalMethod(raw.method);
+  const status = text(raw.status).toLowerCase();
+  const dateRecorded = validClearanceDate(raw.dateRecorded)
+    ?? validClearanceDate(raw.recordedDate);
   if (!id || !paymentId || !customer) return null;
   if (!CLEARANCE_METHODS.includes(method)) return null;
   if (!CLEARANCE_STATUSES.includes(status)) return null;
@@ -96,6 +122,8 @@ export function normalizeClearance(raw) {
   }
   if (status !== 'pending' && !decisionDate) return null;
   if (status === 'pending' && decisionDate) return null;
+  // A decision dated before the payment was recorded is incoherent.
+  if (decisionDate && decisionDate < dateRecorded) return null;
   const note = text(raw.note);
   if (status === 'bounced' && !note) return null;
   return Object.freeze({
@@ -109,16 +137,23 @@ export function normalizeClearance(raw) {
     decisionDate,
     note: note || null,
   });
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeClearanceList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   const seen = new Set();
+  const seenPayments = new Set();
   for (const raw of list) {
     const record = normalizeClearance(raw);
-    if (record && !seen.has(record.id)) {
+    // One payment has exactly one clearance record, even in a
+    // damaged stored list: the first record for a payment wins.
+    if (record && !seen.has(record.id) && !seenPayments.has(record.paymentId)) {
       seen.add(record.id);
+      seenPayments.add(record.paymentId);
       out.push(record);
     }
   }
@@ -126,8 +161,10 @@ export function normalizeClearanceList(list) {
 }
 
 export function findClearance(list, id) {
+  const wanted = text(id);
+  if (!wanted) return null;
   const clean = normalizeClearanceList(list);
-  return clean.find((item) => item.id === id) ?? null;
+  return clean.find((item) => item.id === wanted) ?? null;
 }
 
 export function clearanceForPayment(list, paymentId) {
@@ -162,6 +199,7 @@ export function markCleared(list, paymentId, decisionDate) {
   if (index < 0) return clean;
   const record = clean[index];
   if (record.status !== 'pending') return clean;
+  if (date < record.dateRecorded) return clean;
   const next = [...clean];
   next[index] = Object.freeze({ ...record, status: 'cleared', decisionDate: date });
   return next;
@@ -180,6 +218,7 @@ export function markBounced(list, paymentId, decisionDate, note) {
   if (index < 0) return clean;
   const record = clean[index];
   if (record.status !== 'pending') return clean;
+  if (date < record.dateRecorded) return clean;
   const next = [...clean];
   next[index] = Object.freeze({ ...record, status: 'bounced', decisionDate: date, note: noteText });
   return next;
@@ -240,7 +279,11 @@ export function clearanceSummaryText(list) {
   return `${clean.length} payments tracked, ${pending} pending, ${cleared} cleared, ${bounced} bounced.`;
 }
 
-export function clearanceHtml(item) {
+export function clearanceHtml(raw) {
+  // A half-formed row renders as nothing, never as a guessed
+  // bank-transfer row and never as a crash.
+  const item = normalizeClearance(raw);
+  if (!item) return '';
   const method = item.method === 'cheque' ? 'Cheque' : 'Bank transfer';
   const decided = item.decisionDate ? ` — decided ${escapeHtml(item.decisionDate)}` : '';
   const note = item.note ? ` — ${escapeHtml(item.note)}` : '';

@@ -63,6 +63,28 @@
 //     order with the trend flag where the rule fires. A customer
 //     with no readings says so plainly, never pretends a signal.
 
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, '');
+}
+function stripControls(value) {
+  return String(value).replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : null;
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -70,18 +92,37 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validOnuSignalDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripControls(value).replace(/\s+/g, ' ').trim() : '';
+}
+function foldCustomer(value) {
+  return cleanText(value).toLowerCase()
+    .replace(/\u064A/g, '\u06CC').replace(/\u0649/g, '\u06CC')
+    .replace(/\u0643/g, '\u06A9').replace(/\u0629/g, '\u06C1')
+    .replace(/\u0647/g, '\u06C1').replace(/\u0640/g, '');
+}
+function foldId(value) { return cleanText(value).toLowerCase(); }
+function compareNatural(a, b) {
+  const ax = String(a).split(/(\d+)/); const bx = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i += 1) {
+    if (ax[i] === undefined) return -1;
+    if (bx[i] === undefined) return 1;
+    if (/^\d+$/.test(ax[i]) && /^\d+$/.test(bx[i])) {
+      const diff = Number(ax[i]) - Number(bx[i]);
+      if (diff) return diff;
+    } else if (ax[i] !== bx[i]) return compareText(ax[i], bx[i]);
+  }
+  return 0;
 }
 
 function compareText(a, b) {
@@ -100,14 +141,10 @@ function escapeHtml(value) {
  * never guessed.
  */
 export function cleanOnuDbm(value) {
-  let parsed = null;
-  if (typeof value === 'number' && Number.isFinite(value)) parsed = value;
-  else if (typeof value === 'string' && value.trim() !== '') {
-    const num = Number(value);
-    if (Number.isFinite(num)) parsed = num;
-  }
+  const parsed = plainNumber(value);
   if (parsed === null || parsed < -60 || parsed > 10) return null;
-  return Math.round(parsed * 10) / 10;
+  const rounded = Math.round(parsed * 10) / 10;
+  return rounded === 0 ? 0 : rounded;
 }
 
 /** The fixed falling-trend threshold: total fall in dB over three readings. */
@@ -127,7 +164,7 @@ export function normalizeOnuSignalReading(record) {
     customer,
     date,
     dbm,
-    note: cleanText(record.note),
+    note: typeof record.note === 'string' ? stripControls(record.note).replace(/\r\n?/g, '\n').trim() : '',
   };
 }
 
@@ -137,7 +174,7 @@ export function normalizeOnuSignalReadingList(list) {
   const out = [];
   for (const record of list) {
     const item = normalizeOnuSignalReading(record);
-    if (item && !out.some((row) => row.id === item.id)) out.push(item);
+    if (item && !out.some((row) => foldId(row.id) === foldId(item.id))) out.push(item);
   }
   return out;
 }
@@ -145,7 +182,7 @@ export function normalizeOnuSignalReadingList(list) {
 /** Find one reading by id, or null. */
 export function findOnuSignalReading(list, id) {
   const base = normalizeOnuSignalReadingList(list);
-  return base.find((item) => item.id === cleanText(id)) ?? null;
+  return base.find((item) => foldId(item.id) === foldId(id)) ?? null;
 }
 
 /**
@@ -157,7 +194,7 @@ export function upsertOnuSignalReading(list, record) {
   const base = normalizeOnuSignalReadingList(list);
   const item = normalizeOnuSignalReading(record);
   if (!item) return base;
-  const at = base.findIndex((row) => row.id === item.id);
+  const at = base.findIndex((row) => foldId(row.id) === foldId(item.id));
   if (at === -1) return [...base, item];
   const existing = base[at];
   const same = existing.customer === item.customer
@@ -171,20 +208,20 @@ export function upsertOnuSignalReading(list, record) {
 /** Remove one reading by id. Returns a new list. */
 export function removeOnuSignalReading(list, id) {
   const base = normalizeOnuSignalReadingList(list);
-  const key = cleanText(id);
-  return base.filter((item) => item.id !== key);
+  const key = foldId(id);
+  return base.filter((item) => foldId(item.id) !== key);
 }
 
 function sortDateOrder(rows) {
-  return [...rows].sort((a, b) => compareText(a.date, b.date) || compareText(a.id, b.id));
+  return [...rows].sort((a, b) => compareText(a.date, b.date) || compareNatural(a.id, b.id));
 }
 
 /** One customer's readings in date order (customer match is case-insensitive). */
 export function onuSignalsForCustomer(list, customer) {
   const base = normalizeOnuSignalReadingList(list);
-  const key = cleanText(customer).toLowerCase();
+  const key = foldCustomer(customer);
   if (!key) return [];
-  return sortDateOrder(base.filter((item) => item.customer.toLowerCase() === key));
+  return sortDateOrder(base.filter((item) => foldCustomer(item.customer) === key));
 }
 
 /**
@@ -219,7 +256,7 @@ export function onuSignalTrendFlags(list) {
   const base = normalizeOnuSignalReadingList(list);
   const byCustomer = new Map();
   for (const item of base) {
-    const key = item.customer.toLowerCase();
+    const key = foldCustomer(item.customer);
     if (!byCustomer.has(key)) byCustomer.set(key, []);
     byCustomer.get(key).push(item);
   }
@@ -228,13 +265,13 @@ export function onuSignalTrendFlags(list) {
     const trend = onuSignalTrend(readings);
     rows.push({ customer: readings[0].customer, ...trend });
   }
-  return rows.sort((a, b) => (b.flagged - a.flagged) || compareText(a.customer.toLowerCase(), b.customer.toLowerCase()));
+  return rows.sort((a, b) => (b.flagged - a.flagged) || compareText(foldCustomer(a.customer), foldCustomer(b.customer)));
 }
 
 /** Counts: readings and distinct customers. */
 export function onuSignalCounts(list) {
   const base = normalizeOnuSignalReadingList(list);
-  const customers = new Set(base.map((item) => item.customer.toLowerCase()));
+  const customers = new Set(base.map((item) => foldCustomer(item.customer)));
   return { readings: base.length, customers: customers.size };
 }
 
@@ -268,8 +305,9 @@ export function onuSignalHtml(list, customer) {
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[\",\n]/.test(text) ? `"${text.replace(/\"/g, '""')}"` : text;
+  let text = stripControls(String(value));
+  if (typeof value === 'string' && /^\s*[=+\-@\t]/.test(text)) text = `'${text.trimStart()}`;
+  return /[\",\r\n]/.test(text) ? `"${text.replace(/\"/g, '""')}"` : text;
 }
 
 /** CSV for a list of readings. */

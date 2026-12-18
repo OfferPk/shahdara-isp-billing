@@ -56,8 +56,58 @@ const SIGNAL_REF_RE = /^[A-Za-z]+-\d+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, '');
+}
+function stripControls(value) {
+  return String(value).replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : null;
+}
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripControls(value).replace(/\s+/g, ' ').trim() : '';
+}
+function validSignalDate(value) {
+  const text = typeof value === 'string' ? foldDigits(value).trim() : '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return null;
+  const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= dim ? text : null;
+}
+function canonicalSignalId(value) {
+  const match = /^SR-(\d+)$/i.exec(foldDigits(cleanText(value)));
+  if (!match) return '';
+  const num = Number(match[1]);
+  if (!Number.isSafeInteger(num) || num < 1 || num > 999999999) return '';
+  return `SR-${num}`;
+}
+function canonicalRef(value) {
+  const match = /^([A-Za-z]+)-(\d+)$/.exec(foldDigits(cleanText(value)));
+  if (!match) return '';
+  const num = Number(match[2]);
+  if (!Number.isSafeInteger(num) || num > 999999999) return '';
+  return `${match[1].toUpperCase()}-${num}`;
+}
+function cleanSource(value) {
+  const key = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  return SIGNAL_READING_SOURCES.includes(key) ? key : 'manual';
 }
 
 function escapeHtml(str) {
@@ -91,18 +141,20 @@ function round1(n) {
  * value must be finite and inside -60..+10 dBm, rounded to 1 decimal.
  */
 export function validateSignalDbm(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
-  if (!Number.isFinite(number) || number < -60 || number > 10) throw new Error('Optical RX signal must be between -60 and 10 dBm.');
-  return round1(number);
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
+  const number = plainNumber(value);
+  if (number === null || number < -60 || number > 10) throw new Error('Optical RX signal must be between -60 and 10 dBm.');
+  const rounded = round1(number);
+  return rounded === 0 ? 0 : rounded;
 }
 
 /** Non-throwing twin for sanitizers: a valid reading, or null. */
 export function sanitizeSignalDbm(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
-  if (!Number.isFinite(number) || number < -60 || number > 10) return null;
-  return round1(number);
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
+  const number = plainNumber(value);
+  if (number === null || number < -60 || number > 10) return null;
+  const rounded = round1(number);
+  return rounded === 0 ? 0 : rounded;
 }
 
 function compareReadings(a, b) {
@@ -122,8 +174,8 @@ export function nextSignalReadingId(existing) {
   let max = 100;
   for (const entry of (Array.isArray(existing) ? existing : [])) {
     if (!entry || typeof entry !== 'object') continue;
-    const match = SIGNAL_ID_RE.exec(String(entry.id || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    const canon = canonicalSignalId(entry.id);
+    if (canon) max = Math.max(max, Number(canon.slice(3)));
   }
   return `SR-${max + 1}`;
 }
@@ -142,22 +194,22 @@ export function sanitizeSignalReadings(value) {
   const out = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const id = cleanText(entry.id);
-    if (!SIGNAL_ID_RE.test(id) || seen.has(id)) continue;
-    const date = cleanText(entry.date);
-    if (!DATE_RE.test(date)) continue;
+    const id = canonicalSignalId(entry.id);
+    if (!id || seen.has(id)) continue;
+    const date = validSignalDate(entry.date);
+    if (!date) continue;
     const dbm = sanitizeSignalDbm(entry.dbm);
     if (dbm === null) continue;
     seen.add(id);
-    const source = SIGNAL_READING_SOURCES.includes(entry.source) ? entry.source : 'manual';
-    const ref = cleanText(entry.complaintId);
+    const source = cleanSource(entry.source);
+    const ref = canonicalRef(entry.complaintId);
     out.push({
       id,
       date,
       dbm,
       source,
-      complaintId: (source === 'complaint-before' || source === 'complaint-after') && SIGNAL_REF_RE.test(ref) ? ref : '',
-      note: cleanText(entry.note).slice(0, SIGNAL_READING_NOTE_MAX)
+      complaintId: (source === 'complaint-before' || source === 'complaint-after') ? ref : '',
+      note: (typeof entry.note === 'string' ? stripControls(entry.note).replace(/\r\n?/g, '\n').trim() : '').slice(0, SIGNAL_READING_NOTE_MAX)
     });
   }
   return capReadings(out);
@@ -172,16 +224,15 @@ export function sanitizeSignalReadings(value) {
 export function buildSignalReading(input, existing, referenceDate = new Date()) {
   const dbm = validateSignalDbm(input?.dbm);
   if (dbm === null) throw new Error('Enter the signal reading in dBm first.');
-  const source = SIGNAL_READING_SOURCES.includes(input?.source) ? input.source : 'manual';
-  const rawDate = cleanText(input?.date);
-  const ref = cleanText(input?.complaintId);
+  const source = cleanSource(input?.source);
+  const ref = canonicalRef(input?.complaintId);
   return {
     id: nextSignalReadingId(existing),
-    date: DATE_RE.test(rawDate) ? rawDate : pakistanSignalDate(referenceDate),
+    date: validSignalDate(input?.date) ?? pakistanSignalDate(referenceDate),
     dbm,
     source,
-    complaintId: (source === 'complaint-before' || source === 'complaint-after') && SIGNAL_REF_RE.test(ref) ? ref : '',
-    note: cleanText(input?.note).slice(0, SIGNAL_READING_NOTE_MAX)
+    complaintId: (source === 'complaint-before' || source === 'complaint-after') ? ref : '',
+    note: (typeof input?.note === 'string' ? stripControls(input.note).replace(/\r\n?/g, '\n').trim() : '').slice(0, SIGNAL_READING_NOTE_MAX)
   };
 }
 
@@ -236,7 +287,7 @@ export function buildAreaSignalReport(state) {
   const groups = new Map();
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    if (customer.archived === true) continue;
+    if (customer.archived === true || customer.archived === 1 || ['true','yes','archived'].includes(cleanText(customer.archived).toLowerCase())) continue;
     const canon = canonicalMohalla(customer.mohalla ?? '');
     const key = canon ? canon.key : '';
     if (!groups.has(key)) {
@@ -251,8 +302,8 @@ export function buildAreaSignalReport(state) {
     const date = latest && latest.dbm === dbm ? latest.date : null;
     group.withReadings.push({
       customerId: customer.id ?? null,
-      name: customer.name ?? '',
-      customerNumber: customer.customerNumber ?? null,
+      name: cleanText(customer.name),
+      customerNumber: (() => { const n = plainNumber(customer.customerNumber); return n === null ? null : Math.trunc(n); })(),
       dbm,
       date
     });
@@ -262,7 +313,7 @@ export function buildAreaSignalReport(state) {
   const report = [...groups.values()].map((group) => ({
     areaKey: group.areaKey,
     area: group.area,
-    withReadings: [...group.withReadings].sort((a, b) => (a.dbm - b.dbm) || ((a.customerNumber ?? 0) - (b.customerNumber ?? 0))),
+    withReadings: [...group.withReadings].sort((a, b) => (a.dbm - b.dbm) || ((a.customerNumber ?? Number.MAX_SAFE_INTEGER) - (b.customerNumber ?? Number.MAX_SAFE_INTEGER))),
     averageDbm: group.readingsCount ? round1(group.sum / group.readingsCount) : null,
     readingsCount: group.readingsCount,
     totalCustomers: group.totalCustomers

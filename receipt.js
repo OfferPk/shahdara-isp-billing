@@ -28,9 +28,19 @@ export const PACKAGE_TERMS_NOTE = '📌 پیکیج کی اہم شرط:\nPKR 3,00
 export const RECEIPT_URDU_NOTE = 'رسید برائے انٹرنیٹ بل ادائیگی - ادائیگی موصول ہوئی۔ شکریہ! بروقت سروس کے لیے ہر ماہ کی 5 تاریخ تک بل ادا فرمائیں۔';
 
 export function generateReceiptNumber({ customerNumber, paymentDate, paymentId, billMonth } = {}) {
-  const dateStr = String(paymentDate || billMonth || '2026-01-01').replace(/-/g, '').slice(2, 6);
-  const custStr = String(customerNumber || '0').padStart(4, '0');
-  const idStr = paymentId ? String(paymentId).replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() : '1001';
+  // Only a strict calendar date / strict bill month may stamp the
+  // number — an invalid date never invents a month like 2613.
+  const strictDate = validStoredDate(paymentDate);
+  const strictMonth = typeof billMonth === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(billMonth.trim()) ? billMonth.trim() : '';
+  const dateStr = (strictDate || (strictMonth ? `${strictMonth}-01` : '2026-01-01')).replace(/-/g, '').slice(2, 6);
+  const custDigits = Number.isSafeInteger(customerNumber) && customerNumber > 0
+    ? String(customerNumber)
+    : (typeof customerNumber === 'string'
+      ? customerNumber.trim().replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0)).replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+      : '');
+  const custStr = (/^\d+$/.test(custDigits) && /[1-9]/.test(custDigits) ? custDigits : '0').padStart(4, '0');
+  const idRaw = (typeof paymentId === 'string' || typeof paymentId === 'number') ? String(paymentId) : '';
+  const idStr = idRaw ? idRaw.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || '1001' : '1001';
   return `REC-${dateStr}-${custStr}-${idStr}`;
 }
 
@@ -46,7 +56,9 @@ export function generateReceiptNumber({ customerNumber, paymentDate, paymentId, 
 export function shortReceiptNumber(value) {
   const raw = typeof value === 'string' ? value.trim() : '';
   const match = raw.match(/^RCPT-\d+-\d{6}-(\d+)$/);
-  return match ? `RCPT-${Number(match[1])}` : raw;
+  if (!match) return raw;
+  const seq = Number(match[1]);
+  return Number.isSafeInteger(seq) && seq > 0 ? `RCPT-${seq}` : raw;
 }
 
 const text = value => typeof value === 'string' ? value.trim() : '';
@@ -146,6 +158,8 @@ export function buildReceiptPaymentHistory(customer, currentPayment = null, curr
     if (found) currentRank = rankOf(found);
   }
   const rows = [];
+  const seenPayments = new Set();
+  const seenPaymentIds = new Set();
   for (const entry of entries) {
     if (isCurrent(entry)) continue;
     if (isVoidedPayment(entry.payment)) continue;
@@ -156,11 +170,25 @@ export function buildReceiptPaymentHistory(customer, currentPayment = null, curr
         || (date === currentRank.date && entry.sequence < currentRank.sequence);
       if (!before) continue;
     }
-    const amount = Number(entry.payment.amount);
+    // The same payment recorded twice (same object, or same id in the
+    // same bill month) is one history row, never two.
+    if (seenPayments.has(entry.payment)) continue;
+    const paymentIdKey = (typeof entry.payment.id === 'string' || typeof entry.payment.id === 'number') && String(entry.payment.id) !== ''
+      ? `${entry.month}\u0000${String(entry.payment.id)}` : '';
+    if (paymentIdKey && seenPaymentIds.has(paymentIdKey)) continue;
+    seenPayments.add(entry.payment);
+    if (paymentIdKey) seenPaymentIds.add(paymentIdKey);
+    const amountRaw = entry.payment.amount;
+    const amountText = typeof amountRaw === 'string'
+      ? amountRaw.trim().replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0)).replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+      : '';
+    const amount = typeof amountRaw === 'number' && Number.isFinite(amountRaw) && amountRaw >= 0
+      ? amountRaw
+      : (/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(amountText) ? Number(amountText.replace(/,/g, '')) : 0);
     const receiptRef = formatReceiptDisplayNumber(entry.payment);
     rows.push({
       date,
-      amount: Number.isFinite(amount) ? amount : 0,
+      amount,
       method: text(entry.payment.method),
       receiptRef,
       receiptLabel: receiptRef,

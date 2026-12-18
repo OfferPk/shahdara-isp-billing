@@ -42,10 +42,27 @@ const RECEIPT_MONEY_FRACTION_FORMATTER = new Intl.NumberFormat('en-PK', {
   maximumFractionDigits: 2,
 });
 
+
+// QC receipt JS batch: one plain-decimal reader for receipt figures.
+// Boolean/array/hex/exponent values are not money (true is not PKR 1,
+// '0x10' is not PKR 16); Urdu/Arabic digits and grouped text read as
+// typed, exactly like the Quick Collect amount fields.
+function receiptMoneyNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = value.trim()
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  const num = Number(cleaned.replace(/,/g, ''));
+  return Number.isFinite(num) ? num : null;
+}
+
 export function formatReceiptMoneyFigure(value) {
-  if (value === null || value === undefined || value === '') return '—';
-  const num = Number(value);
-  if (!Number.isFinite(num)) return '—';
+  const parsed = receiptMoneyNumber(value);
+  if (parsed === null) return '—';
+  // Round to whole cents first: a sub-cent figure never prints 0.00.
+  const num = Math.round(parsed * 100) / 100;
   // Exactly formatPKR's rule (core.js): whole rupees print bare
   // (PKR 300), fractional rupees keep two digits (PKR 292.50) — a
   // min-0/max-2 formatter would drop the trailing zero (292.5).
@@ -75,8 +92,10 @@ export function firstFiniteRemainingPayable(receipt) {
   for (const field of ['payableRemaining', 'newTotalDues', 'newBalanceDue']) {
     const raw = receipt[field];
     if (raw === null || raw === undefined) continue;
-    const value = Number(raw);
-    if (Number.isFinite(value)) return value;
+    const value = receiptMoneyNumber(raw);
+    // Blank/boolean/hex/array fields are skipped like missing ones,
+    // and a negative remaining never hides a later real figure.
+    if (value !== null && value >= 0) return value;
   }
   return 0;
 }
@@ -97,16 +116,16 @@ const WAIVER_FIELDS = [
 export function netArrearsBalanceRupees(receipt) {
   if (!receipt || typeof receipt !== 'object') return null;
   if (typeof receipt.balanceDueCents === 'number' && Number.isFinite(receipt.balanceDueCents)) {
-    return receipt.balanceDueCents / 100;
+    return Math.max(0, Math.round(receipt.balanceDueCents)) / 100;
   }
   const breakdown = receipt.arrearsBreakdown;
   if (!breakdown || typeof breakdown !== 'object') return null;
-  const gross = Number(breakdown.balanceDue);
-  if (!Number.isFinite(gross)) return null;
+  const gross = receiptMoneyNumber(breakdown.balanceDue);
+  if (gross === null) return null;
   let net = gross;
   for (const field of WAIVER_FIELDS) {
-    const waiver = Number(receipt[field]);
-    if (Number.isFinite(waiver) && waiver > 0) net -= waiver;
+    const waiver = receiptMoneyNumber(receipt[field]);
+    if (waiver !== null && waiver > 0) net -= waiver;
   }
   return Math.max(0, net);
 }

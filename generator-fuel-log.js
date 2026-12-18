@@ -47,6 +47,11 @@
 //   - Dates are real YYYY-MM-DD calendar dates (2026-02-30 is
 //     rejected, never guessed; 2026-08-31, 2026-10-31 and
 //     2026-12-31 are real and pass).
+//   - Urdu/Arabic-Indic digits fold to ASCII in dates, amounts,
+//     ids, and site names; hex/exponent amount strings, archived
+//     or deleted fills, and an exact duplicate fill (same site,
+//     date, and figures under a new id) are refused, so a retired
+//     site or a double-save never counts twice.
 //   - A site page shows the site's latest level (from its newest
 //     fill) and its fill history newest first. A site with no
 //     fills says so plainly, never pretends a level.
@@ -55,21 +60,54 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-/** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/\u066b/g, '.')
+    .replace(/\u066c/g, ',');
+}
+
+/**
+ * Strict calendar date: YYYY-MM-DD that really exists, or null.
+ * Urdu digits fold and a single-digit month/day canonicalises
+ * (2026-1-5 -> 2026-01-05); years outside 1900-2199 are refused.
+ */
 export function validGeneratorFuelDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  if (day > daysInMonth) return null;
+  return `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? foldDigits(value.normalize('NFC')).replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function cleanScalarText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return cleanText(value);
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+}
+
+function archivedRecord(raw) {
+  if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
+    || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
+  const status = cleanText(raw.status).toLowerCase();
+  return status === 'archived' || status === 'deleted';
 }
 
 function compareText(a, b) {
@@ -80,19 +118,27 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
+// Plain-decimal amounts only: hex/exponent/plus-signed strings are
+// refused, never silently read as a figure (Number('0x10') is 16).
+// Urdu-digit and comma-grouped figures read as the same number,
+// and an unsafe huge figure is refused instead of stored.
 function cleanAmount(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
+  let parsed = null;
+  if (typeof value === 'number') {
+    parsed = Number.isFinite(value) ? value : null;
+  } else if (typeof value === 'string' && value.trim() !== '') {
+    const clean = foldDigits(value).trim().replace(/,/g, '');
+    if (/^\d+(\.\d+)?$/.test(clean)) parsed = Number(clean);
   }
-  return null;
+  if (parsed === null || !Number.isFinite(parsed)) return null;
+  return Number.isSafeInteger(Math.round(parsed)) ? parsed : null;
 }
 
 /** Normalise one entry, or null when it is half-formed. */
 export function normalizeGeneratorFuel(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+  if (archivedRecord(record)) return null;
+  const id = cleanScalarText(record.id);
   const site = cleanText(record.site);
   const date = validGeneratorFuelDate(record.date);
   const fuelAdded = cleanAmount(record.fuelAdded);
@@ -112,17 +158,29 @@ export function normalizeGeneratorFuel(record) {
     fuelAdded,
     levelAfterFill,
     runningHours,
-    note: cleanText(record.note),
+    note: typeof record.note === 'string' ? record.note.trim() : cleanScalarText(record.note),
   };
 }
 
 /** Normalise a list, dropping half-formed entries. */
+function sameFill(a, b) {
+  return a.site.toLowerCase() === b.site.toLowerCase()
+    && a.date === b.date
+    && a.fuelAdded === b.fuelAdded
+    && a.levelAfterFill === b.levelAfterFill
+    && a.runningHours === b.runningHours
+    && a.note.toLowerCase() === b.note.toLowerCase();
+}
+
 export function normalizeGeneratorFuelList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   for (const record of list) {
     const item = normalizeGeneratorFuel(record);
-    if (item && !out.some((row) => row.id === item.id)) out.push(item);
+    if (!item) continue;
+    if (out.some((row) => row.id.toLowerCase() === item.id.toLowerCase())) continue;
+    if (out.some((row) => sameFill(row, item))) continue;
+    out.push(item);
   }
   return out;
 }
@@ -130,7 +188,8 @@ export function normalizeGeneratorFuelList(list) {
 /** Find one entry by id, or null. */
 export function findGeneratorFuel(list, id) {
   const base = normalizeGeneratorFuelList(list);
-  return base.find((item) => item.id === cleanText(id)) ?? null;
+  const key = cleanScalarText(id).toLowerCase();
+  return base.find((item) => item.id.toLowerCase() === key) ?? null;
 }
 
 /**
@@ -142,8 +201,11 @@ export function upsertGeneratorFuel(list, record) {
   const base = normalizeGeneratorFuelList(list);
   const item = normalizeGeneratorFuel(record);
   if (!item) return base;
-  const at = base.findIndex((row) => row.id === item.id);
-  if (at === -1) return [...base, item];
+  const at = base.findIndex((row) => row.id.toLowerCase() === item.id.toLowerCase());
+  if (at === -1) {
+    if (base.some((row) => sameFill(row, item))) return base;
+    return [...base, item];
+  }
   const existing = base[at];
   const same = existing.site === item.site
     && existing.date === item.date
@@ -158,8 +220,8 @@ export function upsertGeneratorFuel(list, record) {
 /** Remove one entry by id. Returns a new list. */
 export function removeGeneratorFuel(list, id) {
   const base = normalizeGeneratorFuelList(list);
-  const key = cleanText(id);
-  return base.filter((item) => item.id !== key);
+  const key = cleanScalarText(id).toLowerCase();
+  return base.filter((item) => item.id.toLowerCase() !== key);
 }
 
 function sortNewestFirst(rows) {
@@ -222,8 +284,9 @@ export function generatorFuelHtml(list, site) {
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value);
+  if (/^[=+\-@]/.test(text.trimStart())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of entries. */

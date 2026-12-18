@@ -27,6 +27,44 @@
 
 import { t } from './nav-language.js';
 
+// Urdu/Arabic/fullwidth digits fold to ASCII so a date, id, or
+// amount typed on an Urdu keyboard reads the same as ASCII.
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+// One-line clean text: bidi/zero-width/control forge characters are
+// stripped and whitespace (including newlines) collapses to one
+// space, so a name can never forge a second line or flip direction.
+function cleanText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(String(value))
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function idText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return cleanText(value);
+}
+
+// Identity key: case, Urdu digits, separators, and leading zeros in
+// a number run do not make a second customer/review.
+function idKey(value) {
+  return foldDigits(idText(value))
+    .toLowerCase()
+    .replace(/[\s\-_/]+/g, '')
+    .replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
+
 export const DISCONNECT_REASON_SHIFTED = 'shifted';
 export const DISCONNECT_REASON_COMPETITOR = 'competitor';
 export const DISCONNECT_REASON_AFFORDABILITY = 'affordability';
@@ -64,7 +102,11 @@ export function sanitizeDisconnectReason(value) {
 }
 
 export function disconnectReasonLabelKey(reason) {
-  return DISCONNECT_REASON_LABEL_KEYS[reason] ?? DISCONNECT_REASON_NOT_RECORDED_KEY;
+  // hasOwn, not ??: 'constructor'/'toString' would otherwise read
+  // through the prototype and hand t() a function as the key.
+  return Object.hasOwn(DISCONNECT_REASON_LABEL_KEYS, reason)
+    ? DISCONNECT_REASON_LABEL_KEYS[reason]
+    : DISCONNECT_REASON_NOT_RECORDED_KEY;
 }
 
 export function disconnectReasonLabel(reason, lang = null) {
@@ -72,16 +114,34 @@ export function disconnectReasonLabel(reason, lang = null) {
 }
 
 function sanitizeDisconnectNote(value) {
-  return typeof value === 'string' ? value.trim().slice(0, DISCONNECT_NOTE_MAX_LENGTH) : '';
+  if (typeof value !== 'string') return '';
+  // One clean line (no bidi/control/newline forge), capped without
+  // splitting a surrogate pair at the limit.
+  let note = cleanText(value).slice(0, DISCONNECT_NOTE_MAX_LENGTH);
+  const last = note.charCodeAt(note.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) note = note.slice(0, -1);
+  return note;
 }
 
 // Stored datetimes use core's localDateTimeValue shape
 // "YYYY-MM-DDTHH:MM" (seconds tolerated). Anything else is not a
 // timestamp this module will vouch for.
-const DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
+const DATE_TIME_PATTERN = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
 
 export function sanitizeDisconnectDateTime(value) {
-  return typeof value === 'string' && DATE_TIME_PATTERN.test(value.trim()) ? value.trim() : null;
+  if (typeof value !== 'string') return null;
+  const match = DATE_TIME_PATTERN.exec(foldDigits(value.trim()));
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  // A real calendar date and a real clock time: 2026-02-30T99:99
+  // and year 0000 are not timestamps this module will vouch for.
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return null;
+  const [hh, mm, ss] = [match[4] ?? '00', match[5] ?? '00', match[6]];
+  if (Number(hh) > 23 || Number(mm) > 59 || Number(ss ?? 0) > 59) return null;
+  return `${match[1]}-${match[2]}-${match[3]}T${hh}:${mm}${ss ? `:${ss}` : ''}`;
 }
 
 /**
@@ -103,10 +163,21 @@ export function sanitizeDisconnectHistoryEntry(raw) {
 
 export function sanitizeDisconnectHistory(value) {
   if (!Array.isArray(value)) return [];
-  return value
-    .map(entry => sanitizeDisconnectHistoryEntry(entry))
-    .filter(Boolean)
-    .slice(-DISCONNECT_HISTORY_LIMIT);
+  const seen = new Set();
+  const entries = [];
+  for (const entry of value) {
+    const clean = sanitizeDisconnectHistoryEntry(entry);
+    if (!clean) continue;
+    // The identical archive event twice is one event (backup union
+    // merges rely on this), and the cap keeps the NEWEST events:
+    // sort by time first, never trust stored order.
+    const key = JSON.stringify(clean);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push(clean);
+  }
+  entries.sort((a, b) => (a.archivedAt < b.archivedAt ? -1 : a.archivedAt > b.archivedAt ? 1 : 0));
+  return entries.slice(-DISCONNECT_HISTORY_LIMIT);
 }
 
 /** The capture triple, sanitized — the shape archiveCustomer stamps. */
@@ -147,8 +218,30 @@ export function defaultWinBackEligible(reason) {
 
 /** The free-reconnection offer text (the app's wording, via i18n). */
 export function buildWinBackOfferText(customer, lang = null) {
-  const name = String(customer?.name ?? '').trim() || 'Customer';
+  // One clean line: a newline/bidi forge in the stored name must
+  // never inject a second line into the WhatsApp offer draft.
+  const cleaned = cleanText(customer?.name);
+  const name = cleaned && !['-', 'n/a', 'null', 'undefined', 'unknown', 'customer'].includes(cleaned.toLowerCase())
+    ? cleaned
+    : 'Customer';
   return t('winback_offer_msg', lang, { name });
+}
+
+function optedOut(customer) {
+  return customer.deleted === true || customer.doNotContact === true ||
+    customer.optOut === true || customer.optedOut === true;
+}
+
+function cleanPhone(value) {
+  const raw = foldDigits(typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value : '');
+  const plus = raw.trim().startsWith('+') ? '+' : '';
+  return plus + raw.replace(/\D/g, '');
+}
+
+function usablePhone(phone) {
+  const digits = phone.replace(/\D/g, '');
+  // '0000' and friends are placeholders, not a number to message.
+  return digits.length >= 7 && !/^(\d)\1+$/.test(digits);
 }
 
 /**
@@ -160,25 +253,46 @@ export function buildWinBackOfferText(customer, lang = null) {
  */
 export function buildWinBackQueue(state, lang = null) {
   const customers = Array.isArray(state?.customers) ? state.customers : [];
-  return customers
-    .filter(customer => customer && customer.archived === true)
-    .map(customer => ({ customer, details: disconnectDetailsOf(customer) }))
-    .filter(({ details }) => details.winBackEligible && details.hasRecordedReason)
-    .map(({ customer, details }) => ({
+  const seen = new Set();
+  const rows = [];
+  for (const customer of customers) {
+    if (!customer || typeof customer !== 'object' || customer.archived !== true) continue;
+    // Deleted / do-not-contact / opted-out customers are never
+    // queued for a WhatsApp offer, however eligible they once were.
+    if (optedOut(customer)) continue;
+    const id = idText(customer.id);
+    if (!id) continue;
+    const key = idKey(id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const details = disconnectDetailsOf(customer);
+    if (!details.winBackEligible || !details.hasRecordedReason) continue;
+    const phone = cleanPhone(customer.phone);
+    const numberRaw = typeof customer.customerNumber === 'string'
+      ? foldDigits(customer.customerNumber).trim()
+      : customer.customerNumber;
+    const customerNumber = numberRaw === '' || numberRaw === null || numberRaw === undefined
+      ? null
+      : Number.isFinite(Number(numberRaw)) ? Number(numberRaw) : null;
+    rows.push({
       customerId: customer.id,
-      customerNumber: customer.customerNumber ?? null,
-      customerName: String(customer.name ?? ''),
-      phone: String(customer.phone ?? '').trim(),
-      hasPhone: String(customer.phone ?? '').trim() !== '',
-      mohalla: String(customer.mohalla ?? ''),
+      customerNumber,
+      customerName: cleanText(customer.name),
+      phone,
+      hasPhone: usablePhone(phone),
+      mohalla: cleanText(customer.mohalla),
       disconnectReason: details.disconnectReason,
       reasonLabel: disconnectReasonLabel(details.disconnectReason, lang),
       disconnectNote: details.disconnectNote,
-      archivedAt: typeof customer.archivedAt === 'string' ? customer.archivedAt : null,
+      archivedAt: sanitizeDisconnectDateTime(customer.archivedAt),
       winBackOfferSentAt: details.winBackOfferSentAt,
       offerText: buildWinBackOfferText(customer, lang)
-    }))
-    .sort((a, b) => String(b.archivedAt ?? '').localeCompare(String(a.archivedAt ?? '')) || (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
+    });
+  }
+  return rows.sort((a, b) =>
+    String(b.archivedAt ?? '').localeCompare(String(a.archivedAt ?? '')) ||
+    (a.customerNumber ?? Number.MAX_SAFE_INTEGER) - (b.customerNumber ?? Number.MAX_SAFE_INTEGER) ||
+    a.customerName.localeCompare(b.customerName));
 }
 
 function referenceMonthKey(referenceDate) {
@@ -203,12 +317,22 @@ export function buildDisconnectAnalytics(state, referenceDate = new Date()) {
   let notRecordedThisMonth = 0;
   let winBackEligibleCount = 0;
   let winBackOfferedCount = 0;
+  const seen = new Set();
   for (const customer of customers) {
-    if (!customer || customer.archived !== true) continue;
+    if (!customer || typeof customer !== 'object' || customer.archived !== true) continue;
+    // One archived customer once, however the id is spelled.
+    const id = idText(customer.id);
+    if (id) {
+      const key = idKey(id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     totalArchived++;
     const details = disconnectDetailsOf(customer);
-    const archivedMonth = typeof customer.archivedAt === 'string' ? customer.archivedAt.slice(0, 7) : '';
-    const isThisMonth = archivedMonth === month;
+    // Only a real archivedAt timestamp can place a disconnect in
+    // the reference month: '2026-12-99' is not this month.
+    const archivedAt = sanitizeDisconnectDateTime(customer.archivedAt);
+    const isThisMonth = archivedAt !== null && archivedAt.slice(0, 7) === month;
     if (details.hasRecordedReason) {
       recordedCount++;
       const row = byReason[byReasonIndex.get(details.disconnectReason)];
@@ -218,7 +342,7 @@ export function buildDisconnectAnalytics(state, referenceDate = new Date()) {
       notRecordedAllTime++;
       if (isThisMonth) notRecordedThisMonth++;
     }
-    if (details.winBackEligible && details.hasRecordedReason) {
+    if (details.winBackEligible && details.hasRecordedReason && !optedOut(customer)) {
       winBackEligibleCount++;
       if (details.winBackOfferSentAt) winBackOfferedCount++;
     }

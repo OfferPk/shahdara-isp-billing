@@ -28,73 +28,143 @@
 // itself is never rewritten — the wiring only ever reads the bill's
 // stored due date as the original.
 //
-// Pure and import-free: every helper takes plain data and returns
+// Pure and self-contained: every helper takes plain data and returns
 // new data. The caller owns storage (the app keeps extensions in
-// their own localStorage store); nothing here touches localStorage,
-// a bill, a payment, or a Waada record. A bill is identified by
-// customer id plus bill month (the app's bill key); a bill id is
-// accepted as a fallback when no month is supplied.
+// their own store); nothing here touches storage, a bill, a payment,
+// or a Waada record. A bill is identified by customer id plus bill
+// month (the app's bill key); a bill id is accepted as a fallback
+// when no month is supplied, and when both sides carry a bill id
+// that id decides the match. Urdu-digit dates and months read and
+// store as ASCII; an archived or cancelled extension record is
+// retired and never pauses the ladder.
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+// Bidi controls and zero-width marks can forge a second line or hide
+// a spelling variant of the same id; they never survive cleaning.
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 
-const text = (value) => (typeof value === 'string' ? value.trim() : '');
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
 
-/** True only for a real calendar date (2026-02-30 is rejected, never guessed). */
+// Text that can be shown or matched: a string, or a finite number
+// kept as its digits (numeric ids are real ids). A boolean, object,
+// or array is never text — it must not become "true" or
+// "[object Object]". Whitespace, newlines included, collapses to
+// one space so a reason cannot forge a second record line.
+const text = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+};
+
+const foldKey = (value) => text(value).toLowerCase();
+
+function isArchivedRecord(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = value.archived;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'archived'].includes(flag.trim().toLowerCase())) return true;
+  const status = foldKey(value.status);
+  return status === 'archived' || status === 'cancelled' || status === 'canceled';
+}
+
+/** A real calendar date as ASCII YYYY-MM-DD, or null (2026-02-30 is rejected, never guessed). Urdu digits fold to ASCII. */
+function canonicalDate(value) {
+  const cleaned = foldDigits(text(value));
+  if (!DATE_RE.test(cleaned)) return null;
+  const parsed = new Date(`${cleaned}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === cleaned
+    ? cleaned
+    : null;
+}
+
 export function isValidBillExtensionDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return canonicalDate(value) !== null;
+}
+
+/** A real bill month as ASCII YYYY-MM, or null. Urdu digits fold to ASCII. */
+function canonicalMonth(value) {
+  const cleaned = foldDigits(text(value));
+  return MONTH_RE.test(cleaned) ? cleaned : null;
 }
 
 /** Whole days between two valid dates (later − earlier); null when either is invalid. */
 export function billExtensionDaysBetween(earlier, later) {
-  if (!isValidBillExtensionDate(earlier) || !isValidBillExtensionDate(later)) return null;
-  const a = new Date(`${earlier}T00:00:00Z`).getTime();
-  const b = new Date(`${later}T00:00:00Z`).getTime();
-  return Math.round((b - a) / 86400000);
+  const a = canonicalDate(earlier);
+  const b = canonicalDate(later);
+  if (!a || !b) return null;
+  return Math.round((new Date(`${b}T00:00:00Z`).getTime() - new Date(`${a}T00:00:00Z`).getTime()) / 86400000);
 }
 
 /**
  * The stable key for one bill: customer id plus bill month, or plus
- * bill id when no month is supplied. An empty key means the record
- * cannot identify a bill and is rejected by normalisation.
+ * bill id when no valid month is supplied. Case and spacing fold,
+ * so a case variant of the same customer is the same bill, never a
+ * second-grant bypass. An empty key means the record cannot
+ * identify a bill and is rejected by normalisation.
  */
 export function billExtensionKey(ref) {
-  const customerId = text(ref?.customerId);
-  const month = text(ref?.billMonth);
-  const billId = text(ref?.billId);
+  const customerId = foldKey(ref?.customerId);
+  const month = canonicalMonth(ref?.billMonth);
+  const billId = foldKey(ref?.billId);
   if (!customerId) return '';
   if (month) return `${customerId}|${month}`;
   if (billId) return `${customerId}|${billId}`;
   return '';
 }
 
+// Same bill? The customer must match folded; when both sides carry
+// a bill id the id decides (a record stored by id still matches a
+// lookup carrying month plus id, and the other way round); otherwise
+// the bill month decides.
+function matchesBill(entry, ref) {
+  if (!entry || !ref) return false;
+  const customerId = foldKey(ref.customerId);
+  if (!customerId || foldKey(entry.customerId) !== customerId) return false;
+  const entryBillId = foldKey(entry.billId);
+  const refBillId = foldKey(ref.billId);
+  if (entryBillId && refBillId) return entryBillId === refBillId;
+  const entryMonth = canonicalMonth(entry.billMonth);
+  const refMonth = canonicalMonth(ref.billMonth);
+  if (entryMonth && refMonth) return entryMonth === refMonth;
+  return false;
+}
+
 /**
  * One normalised extension record, or null when it cannot be one:
- * a missing customer id, a bill with neither month nor id, an
- * invalid original or extended date, an extended date that is not
- * later than the original (grace only ever moves a date forward),
- * or a blank reason is rejected outright, never stored half-formed.
- * Who granted it and when are optional: missing values stay null,
- * never an invented name or date. A second-grant note, when
- * supplied, is kept verbatim.
+ * a missing customer id, a bill with neither a real month nor an
+ * id, an invalid original or extended date, an extended date that
+ * is not later than the original (grace only ever moves a date
+ * forward), a blank reason, or an archived/cancelled record is
+ * rejected outright, never stored half-formed. An unreal month
+ * (2026-13, free text) falls back to the bill id when one is
+ * present. Who granted it and when are optional: missing values
+ * stay null, never an invented name or date; a granted-at that is
+ * not a real date (or a datetime starting with one) stays null
+ * instead of being stored as free text. A second-grant note, when
+ * supplied, is kept.
  */
 export function normalizeBillExtension(value) {
-  if (!value || typeof value !== 'object') return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (isArchivedRecord(value)) return null;
   const customerId = text(value.customerId);
-  const billMonth = text(value.billMonth);
+  const billMonth = canonicalMonth(value.billMonth);
   const billId = text(value.billId);
   if (!customerId || (!billMonth && !billId)) return null;
-  const originalDueDate = isValidBillExtensionDate(value.originalDueDate)
-    ? value.originalDueDate
-    : null;
-  const extendedDueDate = isValidBillExtensionDate(value.extendedDueDate)
-    ? value.extendedDueDate
-    : null;
+  const originalDueDate = canonicalDate(value.originalDueDate);
+  const extendedDueDate = canonicalDate(value.extendedDueDate);
   if (!originalDueDate || !extendedDueDate) return null;
   if (billExtensionDaysBetween(originalDueDate, extendedDueDate) <= 0) return null;
   const reason = text(value.reason);
   if (!reason) return null;
+  const grantedAtRaw = foldDigits(text(value.grantedAt));
+  const grantedAt = canonicalDate(grantedAtRaw)
+    || (/^\d{4}-\d{2}-\d{2}[T ]/.test(grantedAtRaw) && canonicalDate(grantedAtRaw.slice(0, 10)) ? grantedAtRaw : null);
   return {
     customerId,
     billMonth: billMonth || null,
@@ -103,29 +173,35 @@ export function normalizeBillExtension(value) {
     extendedDueDate,
     reason,
     grantedBy: text(value.grantedBy) || null,
-    grantedAt: text(value.grantedAt) || null,
+    grantedAt,
     secondNote: text(value.secondNote) || null,
   };
 }
 
-/** Normalised copies of a stored list; invalid entries are dropped, inputs never mutated. */
+/**
+ * Normalised copies of a stored list; invalid and archived entries
+ * are dropped, an exact duplicate record is counted once, and
+ * inputs are never mutated.
+ */
 export function normalizeBillExtensions(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of list) {
     const normalized = normalizeBillExtension(entry);
-    if (normalized) out.push(normalized);
+    if (!normalized) continue;
+    const fingerprint = JSON.stringify(normalized);
+    if (seen.has(fingerprint)) continue;
+    seen.add(fingerprint);
+    out.push(normalized);
   }
   return out;
 }
 
 /** All extensions granted for one bill, in grant order. */
 export function extensionsForBill(extensions, ref) {
-  const key = billExtensionKey(ref);
-  if (!key) return [];
-  return normalizeBillExtensions(extensions).filter(
-    (entry) => billExtensionKey(entry) === key,
-  );
+  if (!billExtensionKey(ref)) return [];
+  return normalizeBillExtensions(extensions).filter((entry) => matchesBill(entry, ref));
 }
 
 /** The active extension for one bill: the latest grant, or null when none exists. */
@@ -137,6 +213,8 @@ export function activeBillExtension(extensions, ref) {
 /**
  * Grant an extension. Returns { extensions, granted, refusal }:
  * - an invalid record is refused ('invalid') and the list is unchanged;
+ * - an exact replay of a grant already stored is already granted:
+ *   the list is unchanged and nothing is counted twice;
  * - a second grant on the same bill without an operator note is
  *   refused ('second-extension-needs-note') and the list is unchanged;
  * - a first grant, or a second grant carrying a note (either in the
@@ -149,13 +227,14 @@ export function grantBillExtension(extensions, record, options = {}) {
   const normalized = normalizeBillExtension(record);
   if (!normalized) return { extensions: list, granted: false, refusal: 'invalid' };
   const note = text(options?.secondExtensionNote) || normalized.secondNote;
-  const existing = list.filter(
-    (entry) => billExtensionKey(entry) === billExtensionKey(normalized),
-  );
+  if (note) normalized.secondNote = note;
+  if (list.some((entry) => JSON.stringify(entry) === JSON.stringify(normalized))) {
+    return { extensions: list, granted: true, refusal: null };
+  }
+  const existing = list.filter((entry) => matchesBill(entry, normalized));
   if (existing.length > 0 && !note) {
     return { extensions: list, granted: false, refusal: 'second-extension-needs-note' };
   }
-  if (note) normalized.secondNote = note;
   return { extensions: [...list, normalized], granted: true, refusal: null };
 }
 
@@ -166,16 +245,21 @@ export function grantBillExtension(extensions, record, options = {}) {
  *   bill is paused — { paused: true, dueDate: extended date };
  * - extended date already passed: the bill is back on the ladder
  *   with the extended date as its due date.
- * An invalid today date pauses nothing and changes nothing.
+ * An invalid today date pauses nothing and changes nothing. An
+ * unreal own due date reads as null, never as a ladder date.
  */
 export function ladderPositionForBill(bill, extensions, today) {
-  const ownDueDate = text(bill?.dueDate) || null;
+  const ownDueDate = canonicalDate(bill?.dueDate);
   const extension = activeBillExtension(extensions, bill);
-  if (!extension) return { paused: false, dueDate: ownDueDate, extension: null };
-  if (!isValidBillExtensionDate(today)) {
-    return { paused: false, dueDate: ownDueDate, extension };
+  // An archived or cancelled bill never returns to the ladder,
+  // extension or not: paused here means "do not chase".
+  if (isArchivedRecord(bill)) {
+    return { paused: true, dueDate: extension?.extendedDueDate ?? ownDueDate, extension };
   }
-  if (today <= extension.extendedDueDate) {
+  if (!extension) return { paused: false, dueDate: ownDueDate, extension: null };
+  const day = canonicalDate(today);
+  if (!day) return { paused: false, dueDate: ownDueDate, extension };
+  if (day <= extension.extendedDueDate) {
     return { paused: true, dueDate: extension.extendedDueDate, extension };
   }
   return { paused: false, dueDate: extension.extendedDueDate, extension };
@@ -193,7 +277,11 @@ export function isLadderPausedForBill(bill, extensions, today) {
  * - bills past their extended date keep their row, with dueDate
  *   replaced by the extended date and the original date preserved
  *   as originalDueDate;
- * - bills with no extension pass through unchanged.
+ * - bills with no extension pass through unchanged;
+ * - a corrupt row (not a plain object) is skipped, never turned
+ *   into a character-spread row, and a duplicate bill row (same
+ *   customer and month/id, case folded) is counted once, so one
+ *   bill is never chased or paused twice.
  * Returns { bills, paused, counts }; inputs are never mutated.
  * An invalid today date returns the bills unchanged with nothing paused.
  */
@@ -202,15 +290,23 @@ export function applyExtensionsToBills(bills, extensions, today) {
   const list = Array.isArray(bills) ? bills : [];
   const out = [];
   const paused = [];
-  const validToday = isValidBillExtensionDate(today);
+  const seenBills = new Set();
+  const day = canonicalDate(today);
   for (const bill of list) {
+    if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+    if (isArchivedRecord(bill)) continue;
+    const key = billExtensionKey(bill);
+    if (key) {
+      if (seenBills.has(key)) continue;
+      seenBills.add(key);
+    }
     counts.total += 1;
-    if (!validToday) {
+    if (!day) {
       out.push({ ...bill });
       counts.unaffected += 1;
       continue;
     }
-    const position = ladderPositionForBill(bill, extensions, today);
+    const position = ladderPositionForBill(bill, extensions, day);
     if (!position.extension) {
       out.push({ ...bill });
       counts.unaffected += 1;
@@ -236,8 +332,9 @@ const MONTH_NAMES = [
 ];
 
 function formatDate(value) {
-  if (!isValidBillExtensionDate(value)) return '';
-  const [y, m, d] = value.split('-').map(Number);
+  const day = canonicalDate(value);
+  if (!day) return '';
+  const [y, m, d] = day.split('-').map(Number);
   return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
 
@@ -247,34 +344,54 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+// A spreadsheet must never run a stored cell as a formula, and a
+// carriage return must never split one record into two rows.
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (/^\s*[=+\-@|%]/.test(str)) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
+// A name only from the caller's own map: a customer id like
+// "toString" must show the id, never an inherited function, and a
+// non-text name is ignored rather than printed as an object.
+function displayName(names, customerId) {
+  if (names && typeof names === 'object' && Object.prototype.hasOwnProperty.call(names, customerId)) {
+    const name = text(names[customerId]);
+    if (name) return name;
+  }
+  return customerId;
 }
 
 export function billExtensionSummaryText(extensions, today) {
   const list = normalizeBillExtensions(extensions);
   if (list.length === 0) return 'No bill extensions recorded.';
-  const paused = isValidBillExtensionDate(today)
-    ? list.filter((entry) => today <= entry.extendedDueDate).length
+  const day = canonicalDate(today);
+  const paused = day
+    ? list.filter((entry) => day <= entry.extendedDueDate).length
     : 0;
-  const bills = new Set(list.map((entry) => billExtensionKey(entry))).size;
+  const bills = list.filter(
+    (entry, index) => !list.slice(0, index).some((earlier) => matchesBill(earlier, entry)),
+  ).length;
   return `${list.length} extension${list.length === 1 ? '' : 's'} on ${bills} bill${bills === 1 ? '' : 's'}${paused > 0 ? ` — ${paused} currently pausing the reminder ladder` : ''}.`;
 }
 
 export function billExtensionFilename(today) {
-  const day = isValidBillExtensionDate(today) ? today : 'unknown-date';
+  const day = canonicalDate(today) || 'unknown-date';
   return `bill-extensions-${day}.csv`;
 }
 
 export function billExtensionHtml(extensions, { names = {}, today = null } = {}) {
   const list = normalizeBillExtensions(extensions);
   if (list.length === 0) return '<p class="empty-state">No bill extensions recorded.</p>';
+  const day = canonicalDate(today);
   const rows = list.map((entry) => {
-    const name = names[entry.customerId] || entry.customerId;
-    const status = isValidBillExtensionDate(today) && today <= entry.extendedDueDate
-      ? 'Ladder paused until extended date'
-      : 'Extended date passed — back on the ladder';
+    const name = displayName(names, entry.customerId);
+    const status = !day
+      ? 'Extension recorded'
+      : day <= entry.extendedDueDate
+        ? 'Ladder paused until extended date'
+        : 'Extended date passed — back on the ladder';
     return `<tr><td><strong>${escapeHtml(name)}</strong><br><small>${escapeHtml(entry.billMonth || entry.billId || '')}</small></td><td>${escapeHtml(formatDate(entry.originalDueDate))}</td><td><strong>${escapeHtml(formatDate(entry.extendedDueDate))}</strong></td><td>${escapeHtml(entry.reason)}${entry.secondNote ? `<br><small>Second grant note: ${escapeHtml(entry.secondNote)}</small>` : ''}</td><td>${escapeHtml(entry.grantedBy || 'Not recorded')}${entry.grantedAt ? `<br><small>${escapeHtml(entry.grantedAt)}</small>` : ''}</td><td><small>${escapeHtml(status)}</small></td></tr>`;
   }).join('');
   return `<table class="bill-extension-table"><thead><tr><th>Customer / bill</th><th>Original due date</th><th>Extended due date</th><th>Reason</th><th>Granted by</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -283,9 +400,10 @@ export function billExtensionHtml(extensions, { names = {}, today = null } = {})
 export function billExtensionCsv(extensions, { names = {} } = {}) {
   const lines = ['Customer, Customer name, Bill month, Bill id, Original due date, Extended due date, Reason, Granted by, Granted at, Second grant note'];
   for (const entry of normalizeBillExtensions(extensions)) {
+    const name = displayName(names, entry.customerId);
     lines.push([
       csvCell(entry.customerId),
-      csvCell(names[entry.customerId] || ''),
+      csvCell(name === entry.customerId ? '' : name),
       csvCell(entry.billMonth || ''),
       csvCell(entry.billId || ''),
       csvCell(entry.originalDueDate),

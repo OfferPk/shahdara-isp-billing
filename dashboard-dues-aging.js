@@ -246,7 +246,7 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
         // (the allocation when present, else the house fallback below) so the
         // exclusion line can name it; a fully-paid old bill is not dues.
         const oldAlloc = allocations.forMonth?.(c.id, monthKey);
-        const oldBalanceCents = oldAlloc ? balanceCents(oldAlloc.balanceDueCents) : (amountCents(bill.dueAmount) ?? amountCents(bill.amount));
+        const oldBalanceCents = balanceCents(oldAlloc?.balanceDueCents) ?? (typeof oldAlloc?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amount)));
         if (oldBalanceCents) {
           excludedBillsCount++;
           excludedAmountCents += oldBalanceCents;
@@ -258,7 +258,7 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
       // bare bill.dueAmount swap would make a legacy amount-only bill age at
       // 0; the fallback fires only for unpriced bills, where dueAmount is
       // definitionally absent, so the swap would change nothing for them.
-      const balanceDueCents = alloc ? balanceCents(alloc.balanceDueCents) : (amountCents(bill.dueAmount) ?? amountCents(bill.amount));
+      const balanceDueCents = balanceCents(alloc?.balanceDueCents) ?? (typeof alloc?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amount)));
 
       if (balanceDueCents) {
         customerDueCents += balanceDueCents;

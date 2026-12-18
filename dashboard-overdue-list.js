@@ -85,10 +85,9 @@ export function calculateOverdueList(state, referenceDate) {
       if (!DATE_RE.test(dueDate) || !formatDayLabel(dueDate)) continue;
       if (dueDate >= today) continue;
       const allocation = allocations.forMonth(customer.id, monthKey);
-      const cents = allocation ? balanceCents(allocation.balanceDueCents) : amountCents(bill.dueAmount);
+      const cents = balanceCents(allocation?.balanceDueCents) ?? (typeof allocation?.balanceDueCents === 'number' ? null : amountCents(bill.dueAmount));
       if (!cents) continue;
-      const balanceCents = cents;
-      rowCents += balanceCents;
+      rowCents += cents;
       billCount += 1;
       if (!oldestDueDate || dueDate < oldestDueDate) oldestDueDate = dueDate;
     }

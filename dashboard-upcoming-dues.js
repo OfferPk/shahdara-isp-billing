@@ -185,19 +185,18 @@ export function calculateUpcomingDues(state, referenceDate) {
       const slot = byDate.get(typeof bill.dueDate === 'string' ? foldDigits(bill.dueDate).trim() : '');
       if (!slot) continue;
       const allocation = allocations.forMonth(customer.id, monthKey);
-      const cents = allocation ? balanceCents(allocation.balanceDueCents) : amountCents(bill.dueAmount);
+      const cents = balanceCents(allocation?.balanceDueCents) ?? (typeof allocation?.balanceDueCents === 'number' ? null : amountCents(bill.dueAmount));
       if (!cents) continue;
-      const balanceCents = cents;
       slot.bills.push({
         customerId: customer.id,
         customerName: textVal(customer.name),
         mohalla: textVal(customer.mohalla) || textVal(customer.area),
         month: monthKey,
-        amountCents: balanceCents
+        amountCents: cents
       });
-      slot.dayTotalCents += balanceCents;
+      slot.dayTotalCents += cents;
       slot.dayCount += 1;
-      summary.totalCents += balanceCents;
+      summary.totalCents += cents;
       summary.totalCount += 1;
     }
   }

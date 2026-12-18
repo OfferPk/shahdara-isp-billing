@@ -151,7 +151,7 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
     const summary = allocs && typeof allocs.forMonth === 'function'
       ? allocs.forMonth(customer.id, monthKey)
       : null;
-    const cents = summary ? balanceCents(summary.balanceDueCents) : (amountCents(bill.dueAmount) ?? amountCents(bill.amount));
+    const cents = balanceCents(summary?.balanceDueCents) ?? (typeof summary?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amount)));
     if (cents) {
       duesCents += cents;
       unpaidMonths.push(monthKey);

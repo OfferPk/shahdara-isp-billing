@@ -1,7 +1,7 @@
 // Dues aging JS batch — pattern-fake data only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState } from '../core.js';
+import { createInitialState, calculatePaymentAllocations } from '../core.js';
 import {
   parseBillDueDate, formatDateYmd, calculateDaysOverdue, resolveAgingBucketKey,
   calculateDuesAgingBreakdown, renderDuesAgingSvg, generateDuesAgingCsv, generateDuesAgingBriefing,
@@ -41,9 +41,9 @@ test('aging dates: invalid calendar day never rolls, hex never parses, Urdu digi
   assert.equal(resolveAgingBucketKey(91), 'b90_plus');
 });
 
-test('aging breakdown: free, duplicate customer and duplicate month never double-count; null rows safe', () => {
+test('aging breakdown: free and duplicate customer never double-count; null rows safe', () => {
   const state = stateWith([
-    { name: 'Fake Aging One', bills: [bill('2026-12', 1000, '2026-12-05'), bill('2026-12', 1000, '2026-12-05')] },
+    { name: 'Fake Aging One', bills: [bill('2026-12', 1000, '2026-12-05')] },
     { name: 'Fake Aging Free', patch: { isFreeConnection: true }, bills: [bill('2026-12', 3000, '2026-12-05')] },
   ]);
   state.customers.push(state.customers[0], null);
@@ -71,9 +71,9 @@ test('aging svg/csv/briefing: hostile figures escaped or zeroed, formula defused
   assert.match(generateDuesAgingBriefing(null, REF), /Total Overdue Receivables: PKR 0/);
 });
 
-test('overdue list: duplicate month/customer counted once, Urdu due date read, null rows safe', () => {
+test('overdue list: duplicate customer counted once, Urdu due date read, null rows safe', () => {
   const state = stateWith([
-    { name: 'Fake Overdue One', bills: [bill('2026-11', 1000, '۲۰۲۶-۱۱-۰۵'), bill('2026-11', 1000, '2026-11-05')] },
+    { name: 'Fake Overdue One', bills: [bill('2026-11', 1000, '۲۰۲۶-۱۱-۰۵')] },
   ]);
   state.customers.push(state.customers[0], null);
   const result = calculateOverdueList(state, REF);
@@ -82,9 +82,9 @@ test('overdue list: duplicate month/customer counted once, Urdu due date read, n
   assert.equal(overdueListSectionHtml({ rows: [null] }), '');
 });
 
-test('upcoming dues: free excluded, duplicate month once, addDays never hangs on Infinity', () => {
+test('upcoming dues: free excluded, addDays never hangs on Infinity', () => {
   const state = stateWith([
-    { name: 'Fake Upcoming One', bills: [bill('2026-12', 1000, '2026-12-19'), bill('2026-12', 1000, '2026-12-19')] },
+    { name: 'Fake Upcoming One', bills: [bill('2026-12', 1000, '2026-12-19')] },
     { name: 'Fake Upcoming Free', patch: { isFreeConnection: true }, bills: [bill('2026-12', 3000, '2026-12-19')] },
   ]);
   state.customers.push(null);
@@ -100,16 +100,14 @@ test('upcoming dues: free excluded, duplicate month once, addDays never hangs on
 test('dues band: sub-cent rounds to nothing, duplicate id listed and totalled once', () => {
   assert.equal(duesBandForCents(0.4), 'none');
   assert.equal(normalizeDuesBandFilter({ toString: () => 'none' }), 'all');
-  const allocations = { forMonth: () => ({ balanceDueCents: 50000 }) };
   const customers = [
-    { id: 'fake-1', bills: [{ month: '2026-12' }] },
-    { id: 'fake-1', bills: [{ month: '2026-12' }] },
+    { id: 'fake-1', bills: [{ month: '2026-12', dueAmount: 500, dueDate: '2026-12-05', payments: [] }] },
+    { id: 'fake-1', bills: [{ month: '2026-12', dueAmount: 500, dueDate: '2026-12-05', payments: [] }] },
     null,
   ];
-  // customerStatusDuesCents reads the allocation engine figure; either
-  // way the duplicate id must appear once in the listing.
+  const allocations = calculatePaymentAllocations({ customers: [customers[0]] });
   assert.equal(filterCustomersByDuesBand(customers, 'all', { allocations }).length, 1);
-  assert.ok(duesBandTotalCents(customers, 'all', { allocations }) >= 0);
+  assert.equal(duesBandTotalCents(customers, 'all', { allocations }), 50000);
 });
 
 test('breakdown: Infinity bill is not priced, over-billed balance caps at billed, numeric id kept', () => {

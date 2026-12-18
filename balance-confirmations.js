@@ -36,9 +36,36 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function stripBidi(value) {
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// Plain-decimal only: Urdu/Arabic digits and grouped commas read;
+// boolean, hex, exponent, array and absurd figures never become money.
+function plainNumber(value, { negative = false } = {}) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const plain = /^-?\d+(\.\d+)?$/.test(text);
+  if (!grouped && !plain) return null;
+  const n = Number(text.replace(/,/g, ''));
+  return Number.isFinite(n) && Math.abs(n) <= 1e12 && (negative || n >= 0) ? n : null;
+}
+function plainCents(value, opts) {
+  const n = plainNumber(value, opts);
+  return n === null || !Number.isInteger(n) ? null : n;
+}
+
 export function validBalanceConfirmationDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldDigits(value.normalize('NFKC')).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -49,7 +76,7 @@ export function validBalanceConfirmationDate(value) {
   // Oct 31, and Dec 31 (while wrongly accepting Sep 31 and Nov 31).
   // The correct calendar has exactly 12 entries.
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 export const BALANCE_CONFIRMATION_METHODS = {
@@ -65,12 +92,15 @@ export const BALANCE_CONFIRMATION_METHOD_LABELS = {
 };
 
 export function balanceConfirmationMethodLabel(method) {
-  return BALANCE_CONFIRMATION_METHOD_LABELS[method] || 'Not recorded';
+  const key = cleanText(method).toLowerCase();
+  return Object.prototype.hasOwnProperty.call(BALANCE_CONFIRMATION_METHOD_LABELS, key)
+    ? BALANCE_CONFIRMATION_METHOD_LABELS[key] : 'Not recorded';
 }
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  return stripBidi(String(value).normalize('NFKC')).trim();
 }
 
 /**
@@ -81,16 +111,11 @@ function cleanText(value) {
  * credit balance, not an error.
  */
 export function balanceConfirmationAmountCents(value) {
-  if (!value || typeof value !== 'object') return null;
-  if (Number.isInteger(value.balanceCents)) return value.balanceCents;
-  if (typeof value.balance === 'number' && Number.isFinite(value.balance)) {
-    return Math.round(value.balance * 100);
-  }
-  if (typeof value.balance === 'string' && value.balance.trim() !== '') {
-    const parsed = Number(value.balance.trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
-  }
-  return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const cents = plainCents(value.balanceCents, { negative: true });
+  if (cents !== null) return cents;
+  const plain = plainNumber(value.balance, { negative: true });
+  return plain === null ? null : Math.round(plain * 100);
 }
 
 // Only these keys ever survive normalisation. Anything else on the
@@ -104,7 +129,7 @@ export function normalizeBalanceConfirmation(record) {
   const customer = cleanText(record.customer);
   const balanceCents = balanceConfirmationAmountCents(record);
   const date = validBalanceConfirmationDate(record.date);
-  const method = cleanText(record.method);
+  const method = cleanText(record.method).toLowerCase();
   if (!id || !customer || balanceCents === null || !date) return null;
   if (!Object.values(BALANCE_CONFIRMATION_METHODS).includes(method)) return null;
   const out = {
@@ -179,7 +204,7 @@ export function latestConfirmationForCustomer(list, customer) {
 }
 
 export function formatBalanceConfirmationCents(cents) {
-  if (!Number.isInteger(cents)) return '—';
+  if (!Number.isInteger(cents) || Math.abs(cents) > 1e14) return '—';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
@@ -193,11 +218,12 @@ export function balanceConfirmationSummaryText(list, customer) {
 }
 
 function escapeHtml(value) {
-  return String(value)
+  return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function balanceConfirmationHtml(list, customer) {
@@ -213,8 +239,9 @@ export function balanceConfirmationHtml(list, customer) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^\s*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function balanceConfirmationCsv(list, customer) {

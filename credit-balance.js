@@ -34,9 +34,36 @@
 //     are records of their own, and every function returns fresh
 //     objects, never edited inputs.
 
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function stripBidi(value) {
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// Plain-decimal only: Urdu/Arabic digits and grouped commas read;
+// boolean, hex, exponent, array and absurd figures never become money.
+function plainNumber(value, { negative = false } = {}) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const plain = /^-?\d+(\.\d+)?$/.test(text);
+  if (!grouped && !plain) return null;
+  const n = Number(text.replace(/,/g, ''));
+  return Number.isFinite(n) && Math.abs(n) <= 1e12 && (negative || n >= 0) ? n : null;
+}
+function plainCents(value, opts) {
+  const n = plainNumber(value, opts);
+  return n === null || !Number.isInteger(n) ? null : n;
+}
+
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  return stripBidi(String(value).normalize('NFKC')).trim();
 }
 
 function isNonNegativeInteger(value) {
@@ -45,8 +72,10 @@ function isNonNegativeInteger(value) {
 
 /** Strict calendar date: YYYY-MM-DD that really exists. */
 export function validCreditDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
+  if (typeof value !== 'string') return false;
+  const folded = foldDigits(value.normalize('NFKC')).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(folded)) return false;
+  const [year, month, day] = folded.split('-').map(Number);
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
@@ -58,19 +87,15 @@ export function validCreditDate(value) {
  * always rupees and converts exactly once (×100). Anything else is null.
  */
 export function creditAmountCents(value) {
-  if (!value || typeof value !== 'object') return null;
-  if (Number.isInteger(value.amountCents)) return value.amountCents;
-  if (typeof value.amount === 'number' && Number.isFinite(value.amount)) {
-    return Math.round(value.amount * 100);
-  }
-  if (typeof value.amount === 'string' && value.amount.trim() !== '') {
-    const parsed = Number(value.amount.trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
-  }
-  return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const cents = plainCents(value.amountCents, { negative: true });
+  if (cents !== null) return cents;
+  const plain = plainNumber(value.amount, { negative: true });
+  return plain === null ? null : Math.round(plain * 100);
 }
 
 function formatRs(cents) {
+  if (!Number.isInteger(cents) || Math.abs(cents) > 1e14) return '—';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
@@ -97,11 +122,11 @@ export function normalizeCreditEntry(value) {
   if (!value || typeof value !== 'object') return null;
   const id = cleanText(value.id);
   const customerId = cleanText(value.customerId ?? value.customer);
-  const source = cleanText(value.source);
+  const source = cleanText(value.source).toLowerCase();
   if (id === '' || customerId === '' || !CREDIT_SOURCES.includes(source)) return null;
   const amountCents = creditAmountCents(value);
   if (amountCents === null || amountCents <= 0) return null;
-  const date = cleanText(value.date);
+  const date = foldDigits(cleanText(value.date));
   if (date !== '' && !validCreditDate(date)) return null;
   const sourcePaymentId = cleanText(value.sourcePaymentId ?? value.paymentId);
   const note = cleanText(value.note ?? value.reason);
@@ -122,12 +147,12 @@ export function normalizeCreditEntry(value) {
 /** Normalise a list of credit entries, dropping every half-formed one. */
 export function normalizeCreditEntryList(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  const byId = new Map();
   for (const entry of list) {
     const clean = normalizeCreditEntry(entry);
-    if (clean) out.push(clean);
+    if (clean) byId.set(clean.id, clean);
   }
-  return out;
+  return [...byId.values()];
 }
 
 /**
@@ -172,7 +197,7 @@ export function normalizeCreditApplication(value) {
   if (id === '' || creditEntryId === '' || customerId === '' || billId === '') return null;
   const amountCents = creditAmountCents(value);
   if (amountCents === null || amountCents <= 0) return null;
-  const date = cleanText(value.date);
+  const date = foldDigits(cleanText(value.date));
   if (date !== '' && !validCreditDate(date)) return null;
   return {
     id,
@@ -189,12 +214,12 @@ export function normalizeCreditApplication(value) {
 /** Normalise a list of credit applications, dropping half-formed ones. */
 export function normalizeCreditApplicationList(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  const byId = new Map();
   for (const app of list) {
     const clean = normalizeCreditApplication(app);
-    if (clean) out.push(clean);
+    if (clean) byId.set(clean.id, clean);
   }
-  return out;
+  return [...byId.values()];
 }
 
 /** Credit already applied against one entry, in integer cents. */
@@ -226,7 +251,8 @@ export function applyCredit(entries, applications, application) {
   const entry = entryList.find((item) => item.id === clean.creditEntryId);
   if (!entry) return null;
   if (entry.customerId !== clean.customerId) return null;
-  const remaining = entry.amountCents - appliedForEntry(applications, entry.id);
+  const others = normalizeCreditApplicationList(applications).filter((app) => app.id !== clean.id);
+  const remaining = entry.amountCents - appliedForEntry(others, entry.id);
   if (clean.amountCents > remaining) return null;
   const base = normalizeCreditApplicationList(applications);
   const next = base.filter((app) => app.id !== clean.id);
@@ -257,8 +283,9 @@ export function creditBalanceForCustomer(entries, applications, customerId) {
       if (b.date === '') return -1;
       return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
     });
+  const ownEntryIds = new Set(customerEntries.map((item) => item.id));
   const customerApps = normalizeCreditApplicationList(applications)
-    .filter((app) => app.customerId === cleanId);
+    .filter((app) => app.customerId === cleanId && ownEntryIds.has(app.creditEntryId));
   const totalInCents = customerEntries.reduce((sum, item) => sum + item.amountCents, 0);
   const totalAppliedCents = customerApps.reduce((sum, app) => sum + app.amountCents, 0);
   const entriesWithRemaining = customerEntries.map((item) => ({
@@ -307,12 +334,13 @@ export function creditSummaryText(balance, labels = DEFAULT_CREDIT_BALANCE_LABEL
 }
 
 export function creditHtml(balance) {
-  if (!balance || balance.entries.length === 0) return '<p>No credit recorded for this customer.</p>';
-  const rows = balance.entries.map((item) => {
-    const apps = balance.applications.filter((app) => app.creditEntryId === item.id);
+  if (!balance || !Array.isArray(balance.entries) || balance.entries.length === 0) return '<p>No credit recorded for this customer.</p>';
+  const allApps = Array.isArray(balance.applications) ? balance.applications : [];
+  const rows = balance.entries.filter((item) => item && typeof item === 'object').map((item) => {
+    const apps = allApps.filter((app) => app && app.creditEntryId === item.id);
     const appText = apps.length === 0
       ? 'Not yet applied'
-      : apps.map((app) => `${formatRs(app.amountCents)} → bill ${escapeHtml(app.billId)}`).join('; ');
+      : apps.map((app) => `${formatRs(app.amountCents)} → bill ${app.billId}`).join('; ');
     return `<tr><td>${escapeHtml(item.date || 'Undated')}</td><td>${escapeHtml(item.source)}</td><td>${formatRs(item.amountCents)}</td><td>${formatRs(item.appliedCents)}</td><td>${formatRs(item.remainingCents)}</td><td>${escapeHtml(appText)}</td></tr>`;
   }).join('');
   return `<table><thead><tr><th>Date</th><th>Source</th><th>Credit in</th><th>Applied</th><th>Remaining</th><th>Applied to</th></tr></thead><tbody>${rows}</tbody></table>`
@@ -320,15 +348,16 @@ export function creditHtml(balance) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^\s*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function creditCsv(balance) {
   const lines = ['date,source,credit_in_cents,applied_cents,remaining_cents,applied_to_bill'];
-  if (balance) {
-    for (const item of balance.entries) {
-      const bills = balance.applications
+  if (balance && Array.isArray(balance.entries)) {
+    for (const item of balance.entries.filter((x) => x && typeof x === 'object')) {
+      const bills = (Array.isArray(balance.applications) ? balance.applications : [])
         .filter((app) => app.creditEntryId === item.id)
         .map((app) => app.billId)
         .join('; ');

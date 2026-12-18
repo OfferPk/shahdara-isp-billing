@@ -15,7 +15,8 @@
 import { BILL_PACKAGES } from './package-catalog.js';
 import { getPakistanLocalDate } from './nav-quick-collect.js';
 import {
-  parseCustomerList, computeStatuses, summarizeRows, importCustomers, undoImport, updateRowPackage, ROW_STATUS
+  parseCustomerList, computeStatuses, summarizeRows, importCustomers, undoImport, updateRowPackage, ROW_STATUS,
+  normalizeDigits, normPhone, MAX_IMPORT_FEE
 } from './customer-import-core.js';
 import { dsIcon } from './ds-icons.js';
 
@@ -170,7 +171,13 @@ export function setupCustomerImport({ win = window, doc = document, getControlle
     if (e.target.matches('[data-ci-include]')) rows[i] = { ...rows[i], include: e.target.checked };
     const field = e.target.dataset.ciField;
     if (field === 'packageLabel') rows[i] = updateRowPackage(rows[i], e.target.value);
-    else if (field === 'fee') rows[i] = { ...rows[i], fee: e.target.value === '' ? null : Number(e.target.value) };
+    else if (field === 'fee') {
+      const raw = normalizeDigits(e.target.value).trim();
+      const n = raw === '' ? null : Number(raw);
+      const valid = n != null && Number.isFinite(n) && n > 0 && n <= MAX_IMPORT_FEE;
+      rows[i] = { ...rows[i], fee: valid ? Math.round(n) : null, feeInvalid: raw !== '' && !valid, feeFromPackage: false };
+    }
+    else if (field === 'phone') rows[i] = { ...rows[i], phone: normPhone(e.target.value) || e.target.value.trim() };
     else if (field) rows[i] = { ...rows[i], [field]: e.target.value.trim() };
     if (field) rows[i] = { ...rows[i], include: null }; // re-evaluate the default after a fix
     const focusKey = li.dataset.ciRow;
@@ -200,6 +207,7 @@ export function setupCustomerImport({ win = window, doc = document, getControlle
     if (!file) return;
     const status = $('ciInputStatus');
     const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+    if (!isPdf && file.size > 5 * 1024 * 1024) { say(status, 'That file is too large to import here — paste the customer lines instead.', 'error'); $('ciFile').value = ''; return; }
     try {
       say(status, isPdf ? `Reading ${file.name}… (loading the PDF reader)` : `Reading ${file.name}…`);
       const text = isPdf ? await readPdfText(file) : await file.text();
@@ -214,11 +222,15 @@ export function setupCustomerImport({ win = window, doc = document, getControlle
     }
   }
 
+  let adding = false;
   function addAll() {
+    if (adding) return;
     const ctl = getController();
     const st = state();
     if (!ctl || !st) return;
     const list = statusRows();
+    if (!list.some(r => r.included)) return;
+    adding = true;
     try {
       const res = importCustomers(st, list, { connectionDate: getPakistanLocalDate() });
       ctl.commitState(res.nextState);
@@ -229,13 +241,15 @@ export function setupCustomerImport({ win = window, doc = document, getControlle
       const added = res.nextState.customers.filter(c => res.addedIds.includes(c.id));
       $('ciDoneList').innerHTML = added.slice(0, 8).map(c => `<li><strong>#${c.customerNumber} ${esc(c.name)}</strong> <span>${esc(c.packageSpeed || 'No package')} · ${c.monthlySellingAmount ? esc(pkr(c.monthlySellingAmount)) : 'no fee'}</span></li>`).join('')
         + (added.length > 8 ? `<li class="ci-more">+ ${added.length - 8} more</li>` : '');
-      say($('ciDoneStatus'), '');
+      say($('ciDoneStatus'), res.failed?.length ? `${res.failed.length} row${res.failed.length === 1 ? '' : 's'} could not be added (line ${res.failed.map(f => f.line).join(', ')}).` : '', res.failed?.length ? 'error' : 'info');
       $('ciUndoBtn').disabled = !res.added;
       show('done');
       $('ciOpenCollectBtn').focus({ preventScroll: true });
     } catch (err) {
       say($('ciInputStatus'), err.message, 'error');
       $('ciFooterNote').textContent = `Nothing was saved: ${err.message}`;
+    } finally {
+      adding = false;
     }
   }
 

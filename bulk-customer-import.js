@@ -40,7 +40,7 @@
 import { addCustomer, updateCustomerProfile } from './core.js';
 import { applyCustomerPlan } from './customer-plan.js';
 import { rosterGroupKey } from './default-customers.js';
-import { matchPackage, splitDelimited, undoImport } from './customer-import-core.js';
+import { matchPackage, splitDelimited, splitRecords, normalizeDigits, parseFeeCell, looksLikeFormula, MAX_IMPORT_FEE, undoImport } from './customer-import-core.js';
 import { transliterateRomanToUrdu } from './urdu-names.js';
 import { validateCustomerName } from './form-validation.js';
 import { t } from './nav-language.js';
@@ -51,14 +51,13 @@ export const BULK_IMPORT_SAMPLE =
   '102\tSAIM RAZA\t+923214567890\t5Mbps / 150GB\t1500\tPALALIYAA';
 
 const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim();
-const toFee = s => {
-  const n = Number(String(s ?? '').replace(/,/g, '').replace(/(rs\.?|pkr|₨|\/-)/gi, '').trim());
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
+// Area/address cells that a spreadsheet would run as a formula on
+// re-export lose the leading formula character on import.
+const defuse = s => tidy(s).replace(/^[=+\-@]+/, '').trim();
 
 /** Normalize any Pakistani mobile form to +923XXXXXXXXX, or '' when not one. */
 export function normalizePhonePlus92(raw) {
-  const text = String(raw ?? '').trim();
+  const text = normalizeDigits(raw).trim();
   if (!text) return '';
   const digits = text.replace(/\D/g, '');
   let national = '';
@@ -79,16 +78,16 @@ export function phoneNationalKey(value) {
 }
 
 const HEADER_KEYS = {
-  connectionId: new Set(['connectionid', 'connid', 'customernumber', 'customerno', 'id', '#', 'sr', 'srno', 'customer#']),
-  name: new Set(['name', 'customername', 'naam', 'customer']),
-  phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber']),
-  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed']),
-  fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges']),
-  area: new Set(['area', 'mohalla', 'zone', 'location']),
-  address: new Set(['address', 'homeaddress', 'houseaddress'])
+  connectionId: new Set(['connectionid', 'connid', 'customernumber', 'customerno', 'id', '#', 'sr', 'srno', 'customer#', 'کنکشن']),
+  name: new Set(['name', 'customername', 'naam', 'customer', 'نام', 'کسٹمر']),
+  phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber', 'فون', 'موبائل', 'واٹسایپ']),
+  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'پیکیج', 'پیکج', 'اسپیڈ']),
+  fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges', 'فیس', 'رقم', 'بل']),
+  area: new Set(['area', 'mohalla', 'zone', 'location', 'علاقہ', 'محلہ']),
+  address: new Set(['address', 'homeaddress', 'houseaddress', 'پتہ'])
 };
 const headerKeyOf = cell => {
-  const key = String(cell ?? '').trim().toLocaleLowerCase().replace(/[^a-z0-9#]/g, '');
+  const key = normalizeDigits(cell).trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}#]/gu, '');
   for (const [field, keys] of Object.entries(HEADER_KEYS)) if (keys.has(key)) return field;
   return null;
 };
@@ -97,16 +96,17 @@ function detectDelimiter(lines) {
   if (lines.some(l => l.includes('\t'))) return '\t';
   const first = lines[0] ?? '';
   if (first.includes(';')) return ';';
+  if (first.includes('|') && !first.includes(',')) return '|';
   return ',';
 }
 
 function parsePackageCell(cell) {
-  const raw = tidy(cell);
+  const raw = tidy(normalizeDigits(cell));
   const speedM = raw.match(/(\d+(?:\.\d+)?)\s*(?:mbps|mb\/s|mbs|mb|mbit)/i);
   const dataM = raw.match(/(\d+(?:\.\d+)?)\s*(gb|tb)/i);
   return {
-    speed: speedM ? Number(speedM[1]) : null,
-    dataGb: dataM ? (dataM[2].toLowerCase() === 'tb' ? Number(dataM[1]) * 1024 : Number(dataM[1])) : null,
+    speed: speedM && Number(speedM[1]) > 0 ? Number(speedM[1]) : null,
+    dataGb: dataM && Number(dataM[1]) > 0 ? (dataM[2].toLowerCase() === 'tb' ? Number(dataM[1]) * 1000 : Number(dataM[1])) : null,
     unlimited: /\bunlimited\b/i.test(raw),
     raw
   };
@@ -124,15 +124,22 @@ function rowFromCells(cells, lineNo, mapping) {
   if (mapping) {
     connectionRaw = get('connectionId'); name = get('name'); phoneRaw = get('phone');
     packageCell = get('package'); feeRaw = get('fee'); area = get('area'); address = get('address');
-  } else if (cells.length >= 4 && /^\d+$/.test(tidy(cells[0]))) {
+  } else if (cells.length >= 4 && /^\d+$/.test(tidy(normalizeDigits(cells[0])))) {
     // Headerless register paste, Connection ID first: ID, Name, Phone, Package, Fee, Area, Address.
     [connectionRaw, name, phoneRaw, packageCell, feeRaw, area, address] = cells.map(tidy);
   } else {
     // Headerless, name first: Name, Phone, Package, Fee, Area, Address.
     [name, phoneRaw, packageCell, feeRaw, area, address] = cells.map(tidy);
   }
-  const connectionId = /^\d+$/.test(connectionRaw) ? Number(connectionRaw) : null;
-  const fee = toFee(feeRaw);
+  // Only an ID core addCustomer will actually honour (safe positive
+  // integer) is shown in the preview: 0 or an over-long number previews
+  // as no ID and commits with the next free number, never a different
+  // number than the preview promised.
+  const connectionDigits = tidy(normalizeDigits(connectionRaw));
+  const connectionNum = /^\d+$/.test(connectionDigits) ? Number(connectionDigits) : null;
+  const connectionId = Number.isSafeInteger(connectionNum) && connectionNum > 0 ? connectionNum : null;
+  const feeParsed = parseFeeCell(feeRaw);
+  const fee = feeParsed.fee;
   const pkg = parsePackageCell(packageCell);
   const matched = matchPackage({ speed: pkg.speed, dataGb: pkg.dataGb, unlimited: pkg.unlimited, fee, raw: pkg.raw });
   const phone = normalizePhonePlus92(phoneRaw);
@@ -141,8 +148,9 @@ function rowFromCells(cells, lineNo, mapping) {
     raw: cells.join(' | '),
     connectionId, name, phone, phoneRaw: tidy(phoneRaw),
     packageId: matched.packageId, packageLabel: matched.packageLabel,
-    fee: matched.fee, feeFromPackage: matched.feeFromPackage,
-    area, address, urduName: transliterateRomanToUrdu(name),
+    fee: feeParsed.invalid ? null : matched.fee, feeFromPackage: feeParsed.invalid ? false : matched.feeFromPackage,
+    feeInvalid: feeParsed.invalid,
+    area: defuse(area), address: defuse(address), urduName: transliterateRomanToUrdu(name),
     include: null
   };
 }
@@ -156,8 +164,8 @@ export function parseBulkImportText(text) {
   // Keep each line's ORIGINAL number: blank lines are skipped from the
   // rows but still count, so a reported "Line N" always matches the line
   // the operator sees in the pasted text (SISP-53 follow-up).
-  const numbered = String(text ?? '').split(/\r\n|\n|\r/)
-    .map((line, idx) => ({ text: line.trim(), no: idx + 1 }))
+  const numbered = splitRecords(text)
+    .map(record => ({ text: record.text.trim(), no: record.line }))
     .filter(entry => entry.text);
   if (!numbered.length) return { rows: [], header: false, delimiter: ',' };
   const lines = numbered.map(entry => entry.text);
@@ -224,6 +232,10 @@ export function computeBulkStatuses(rows, customers = []) {
     let detail = '';
     if (!nameCheck.valid) {
       status = 'error'; detail = nameCheck.message;
+    } else if (looksLikeFormula(row.name)) {
+      status = 'error'; detail = 'Name looks like a spreadsheet formula — remove the first character.';
+    } else if (row.feeInvalid) {
+      status = 'error'; detail = 'Fee looks wrong — fix it or clear it.';
     } else if (row.phoneRaw && !row.phone) {
       status = 'error'; detail = t('bci_detail_bad_phone');
     } else if (row.connectionId !== null) {
@@ -247,14 +259,16 @@ export function computeBulkStatuses(rows, customers = []) {
     if (status === 'ok' && !(Number(row.fee) > 0)) {
       status = 'missing-fee'; detail = t('bci_detail_missing_fee');
     }
-    if (status !== 'error') {
+    const included = (status === 'error' || status.startsWith('duplicate'))
+      ? false
+      : (row.include ?? status === 'ok');
+    // Only a row that will actually be added seeds the twin guard: an
+    // unticked duplicate/missing-fee row must not lock a later good row.
+    if (included) {
       if (row.connectionId !== null && !seenIds.has(row.connectionId)) seenIds.set(row.connectionId, row.line);
       const key = phoneNationalKey(row.phone);
       if (key && !seenPhones.has(key)) seenPhones.set(key, row.line);
     }
-    const included = (status === 'error' || status.startsWith('duplicate'))
-      ? false
-      : (row.include ?? status === 'ok');
     return { ...row, status, detail, included };
   });
 }
@@ -410,8 +424,10 @@ export function computeBulkStatusesWithEnrich(rows, customers = [], { enrich = f
       return { ...row, status: 'enrich-ambiguous', detail: t('bci_enrich_ambiguous'), included: false, enrich: null };
     }
     if (!match || match.archived === true || claimed.has(match.id)) return row;
-    claimed.add(match.id);
     const outcomes = enrichFieldOutcomes(row, match);
+    // Claim only when this row will actually fill something: an
+    // enrich-none row must not block a later row that can fill a gap.
+    if (outcomes.phone === 'fill' || outcomes.package === 'fill') claimed.add(match.id);
     const detail = enrichDetail(row, match, outcomes);
     const enrichInfo = { customerId: match.id, customerNumber: match.customerNumber, phone: outcomes.phone, package: outcomes.package };
     if (outcomes.phone !== 'fill' && outcomes.package !== 'fill') {
@@ -449,6 +465,8 @@ export function importBulkCustomers(state, statusRows, { referenceDate = new Dat
   for (const row of statusRows) {
     if (!row.included) continue;
     try {
+      if (looksLikeFormula(row.name)) throw new Error('Name looks like a spreadsheet formula.');
+      if (row.fee != null && !(Number(row.fee) > 0 && Number(row.fee) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
       next = addCustomer(next, row.name, referenceDate, {
         phone: row.phone || '',
         mohalla: row.area || '',
@@ -459,7 +477,7 @@ export function importBulkCustomers(state, statusRows, { referenceDate = new Dat
       });
       const id = next.customers.at(-1).id;
       addedIds.push(id);
-      const fee = Number(row.fee);
+      const fee = row.fee == null ? null : Math.round(Number(row.fee));
       if (fee > 0) {
         const plan = { packageLabel: row.packageLabel || '', fee, connectionDate };
         const res = applyCustomerPlan(next, id, plan, referenceDate);
@@ -568,6 +586,8 @@ export function setupBulkCustomerImport({ win = window, doc = document, getContr
   function renderRows() {
     const list = statusRows();
     const sum = summarizeBulkRows(list);
+    const importBtn = $('bciImportBtn');
+    if (importBtn) importBtn.disabled = !sum.ready;
     const enr = summarizeBulkEnrich(list);
     if ($('bciCounts')) $('bciCounts').innerHTML = `<strong>${sum.total}</strong> ${sum.total === 1 ? t('bci_row') : t('bci_rows')} · <strong>${sum.ready}</strong> ${t('bci_to_add')}${enr.fill ? ` · <strong>${enr.fill}</strong> ${t('bci_to_enrich')}` : ''}${sum.attention ? ` · <span class="bci-attn">${sum.attention} ${t('bci_need_look')}</span>` : ''}`;
     if (!rowsEl) return;
@@ -622,13 +642,17 @@ export function setupBulkCustomerImport({ win = window, doc = document, getContr
     return list;
   }
 
+  let adding = false;
   function addAll() {
+    if (adding) return;
     const ctl = getController();
     const st = state();
     if (!ctl || !st) return;
+    adding = true;
     syncFromPreview();
     try {
       const list = statusRows();
+      if (!list.some(r => r.included)) return;
       const enrichMode = enrichOn();
       const res = enrichMode
         ? importBulkCustomersWithEnrich(st, list, { connectionDate: getPakistanLocalDate() })
@@ -661,6 +685,8 @@ export function setupBulkCustomerImport({ win = window, doc = document, getContr
     } catch (err) {
       say($('bciInputStatus'), err.message, 'error');
       show('input');
+    } finally {
+      adding = false;
     }
   }
 

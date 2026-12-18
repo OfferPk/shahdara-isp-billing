@@ -1951,6 +1951,23 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .install-tracker-list { grid-template-columns: 1fr; }
   .install-tracker-card p strong { text-align: start; }
 }
+/* Installation tracker/gate one-hand batch: 44px close targets in
+   both modals (the shared 34px close and its floor defeater stay
+   untouched for every other modal), the month row full width with
+   its label on its own line, both tracker submits sticky at the
+   modal foot so Save stays in thumb reach after the long forms,
+   cancel-edit and gate actions full-row, and the summary/list
+   grids pinned at phone width. Tokens only, no new colour. */
+#installTrackerModal .modal-close, #installGateModal .modal-close { width: 44px; min-width: 44px; min-height: 44px !important; }
+#installTrackerModal .modal-body > label { display: block; margin: 0 0 var(--space-1); font-size: 13px; font-weight: 600; }
+#installTrackerMonth { width: 100%; }
+#installTrackerModal .install-tracker-form .daily-slip-btn { position: sticky; bottom: 0; width: 100%; min-height: 48px; background: var(--modal-surface); }
+#installRequestCancelEditBtn { width: 100%; margin-top: var(--space-2); }
+.install-gate-actions button { flex: 1; min-width: 0; }
+@media (max-width: 480px) {
+  .install-tracker-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .install-tracker-list { grid-template-columns: minmax(0, 1fr); }
+}
 /* SISP-13: MikroTik RouterOS script boxes — theme tokens only. */
 .mikrotik-script-box {
   width: 100%;

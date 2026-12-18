@@ -73,6 +73,6 @@ test('G13w9-4: accent token census unmoved', () => {
 
 test('G13w9-5: hex zero, important and clip census unmoved', () => {
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
-  assert.equal((css.match(/!important/g) || []).length, 16);
+  assert.equal((css.match(/!important/g) || []).length, 17); // +1 Installation Batch B scoped close (2026-12-18).
   assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 818);
 });

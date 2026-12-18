@@ -76,14 +76,37 @@ export const LEDGER_METHOD_LABELS = Object.freeze({
 const LEDGER_METHOD_CASH_ALIASES = new Set(['cash']);
 const LEDGER_METHOD_BANK_ALIASES = new Set(['bank transfer', 'banktransfer', 'bank_transfer', 'raast']);
 
+// QC method JS batch: one plain-decimal reader for ledger figures.
+// Boolean/array/hex/exponent values are not money (true is not
+// Rs 1, '0x10' is not Rs 16); Urdu/Arabic digits and grouped text
+// read as typed, exactly like the Quick Collect amount fields.
+function ledgerMethodNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = value.trim()
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/\s/g, '');
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  const num = Number(cleaned.replace(/,/g, ''));
+  return Number.isFinite(num) ? num : null;
+}
+
+function ledgerMethodWholeRupees(value) {
+  const parsed = ledgerMethodNumber(value);
+  if (parsed === null) return 0;
+  const rounded = Math.round(parsed);
+  return rounded === 0 ? 0 : rounded;
+}
+
 /** Whole rupees, formatted the way the owner types them. */
 export function formatLedgerMethodRupees(rupees) {
-  return `Rs ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `Rs ${ledgerMethodWholeRupees(rupees).toLocaleString('en-PK')}`;
 }
 
 /** The total, formatted the way the ledger's summary bar shows it. */
 export function formatLedgerMethodPkrTotal(rupees) {
-  return `PKR ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `PKR ${ledgerMethodWholeRupees(rupees).toLocaleString('en-PK')}`;
 }
 
 /**
@@ -106,11 +129,14 @@ function foldLedgerMethodLabel(value) {
 export function ledgerMethodGroup(method) {
   const key = foldLedgerMethodLabel(method);
   if (key === '') return 'other';
-  if (LEDGER_METHOD_CASH_ALIASES.has(key) || key.startsWith('cash at ')) return 'cash';
+  if (LEDGER_METHOD_CASH_ALIASES.has(key) || isShopCashLedgerMethod(method)) return 'cash';
   if (LEDGER_METHOD_BANK_ALIASES.has(key)) return 'bank_transfer';
-  if (key === 'jazzcash') return 'jazzcash';
-  if (key === 'easypaisa') return 'easypaisa';
-  if (key === 'nayapay') return 'nayapay';
+  // Spaced/hyphenated wallet spellings are the same wallet:
+  // 'Jazz Cash', 'Easy Paisa' and 'Naya Pay' never fall to Other.
+  const compact = key.replace(/ /g, '');
+  if (compact === 'jazzcash') return 'jazzcash';
+  if (compact === 'easypaisa') return 'easypaisa';
+  if (compact === 'nayapay') return 'nayapay';
   return 'other';
 }
 
@@ -122,15 +148,16 @@ export function ledgerMethodGroup(method) {
  * HASSAN BALLA SHOP" reads the same as "Cash at Hassan Balla shop".
  */
 export function isShopCashLedgerMethod(method) {
-  return foldLedgerMethodLabel(method).startsWith('cash at ');
+  const key = foldLedgerMethodLabel(method);
+  // A shop must be named: 'Cash at shop' with no shop is a damaged
+  // label, not shop cash, and never lights the Shop Cash pill.
+  return key.startsWith('cash at ') && key.slice('cash at '.length) !== 'shop';
 }
 
 /** True for 'all' or one of the six method groups. */
 export function isLedgerMethodFilter(value) {
-  const folded = foldLedgerMethodLabel(value);
-  if (folded === LEDGER_METHOD_FILTER_ALL) return true;
-  if (folded === 'bank transfer' || folded === 'banktransfer') return true;
-  return LEDGER_METHOD_FILTERS.includes(folded);
+  return normalizeLedgerMethodFilter(value) !== LEDGER_METHOD_FILTER_ALL
+    || foldLedgerMethodLabel(value) === LEDGER_METHOD_FILTER_ALL;
 }
 
 /**
@@ -143,7 +170,13 @@ export function isLedgerMethodFilter(value) {
 export function normalizeLedgerMethodFilter(value) {
   const folded = foldLedgerMethodLabel(value);
   if (folded === LEDGER_METHOD_FILTER_ALL) return LEDGER_METHOD_FILTER_ALL;
-  if (folded === 'bank transfer' || folded === 'banktransfer') return 'bank_transfer';
+  if (folded === 'bank transfer' || folded === 'banktransfer' || folded === 'raast') {
+    return 'bank_transfer';
+  }
+  const compact = folded.replace(/ /g, '');
+  if (compact === 'jazzcash') return 'jazzcash';
+  if (compact === 'easypaisa') return 'easypaisa';
+  if (compact === 'nayapay') return 'nayapay';
   if (LEDGER_METHOD_FILTERS.includes(folded)) return folded;
   return LEDGER_METHOD_FILTER_ALL;
 }
@@ -164,8 +197,23 @@ export function ledgerMethodMatches(entry, filter) {
  * missing or unknown filter) keeps every entry. The input list and
  * its entries are never mutated — the result is a new array.
  */
+// The same entry recorded twice (double tap, re-import) is one
+// entry: list, counts and money all dedupe by id the same way, so
+// the three can never disagree. Entries with no id are kept as-is.
+function ledgerMethodDeduped(entries) {
+  const seen = new Set();
+  return entries.filter((entry) => {
+    const id = entry?.id;
+    if (typeof id !== 'string' && typeof id !== 'number') return true;
+    const key = String(id);
+    if (key === '' || seen.has(key)) return key === '';
+    seen.add(key);
+    return true;
+  });
+}
+
 export function searchLedgerByMethod(transactions, filter) {
-  const list = Array.isArray(transactions) ? transactions : [];
+  const list = ledgerMethodDeduped(Array.isArray(transactions) ? transactions : []);
   const choice = normalizeLedgerMethodFilter(filter);
   if (choice === LEDGER_METHOD_FILTER_ALL) return [...list];
   return list.filter((entry) => ledgerMethodGroup(entry?.method) === choice);
@@ -181,7 +229,7 @@ export function searchLedgerByMethod(transactions, filter) {
  * list itself.
  */
 export function ledgerMethodCounts(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = ledgerMethodDeduped(Array.isArray(entries) ? entries : []);
   const counts = { total: list.length };
   for (const method of LEDGER_METHOD_FILTERS) counts[method] = 0;
   for (const entry of list) {
@@ -197,13 +245,17 @@ export function ledgerMethodCounts(entries) {
  * total. The total is in rupees.
  */
 export function ledgerMethodSummary(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = ledgerMethodDeduped(Array.isArray(entries) ? entries : []);
   let count = 0;
   let total = 0;
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    if (entry?.voided === true || entry?.voided === 'true') continue;
     count += 1;
-    total += Number(entry?.amount) || 0;
+    // Urdu/grouped amounts read; boolean/hex amounts contribute
+    // nothing, and a negative reversal never subtracts collected
+    // cash from the method total.
+    const amount = ledgerMethodNumber(entry?.amount);
+    if (amount !== null && amount > 0) total += amount;
   }
   return { count, total };
 }
@@ -243,12 +295,14 @@ function normalizeLedgerMethodRangeBound(value) {
     return value;
   }
   if (typeof value !== 'string') return null;
-  let text = value.trim().toLowerCase();
+  let text = value.trim().toLowerCase()
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
   if (text === '') return null;
-  text = text.replace(/^(rs\.?|pkr)\s*/, '');
-  text = text.replace(/[,\s]/g, '');
-  if (!/^\d+$/.test(text)) return null;
-  const rupees = Number(text);
+  text = text.replace(/^(rs\.?|pkr)\s*/, '').replace(/\s/g, '');
+  // Grouping must be real grouping: '1,500' reads, '1,50,0' does not.
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)$/.test(text)) return null;
+  const rupees = Number(text.replace(/,/g, ''));
   if (!Number.isSafeInteger(rupees) || rupees <= 0) return null;
   return rupees;
 }

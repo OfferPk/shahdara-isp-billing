@@ -39,7 +39,30 @@
 //     only marks the checklist complete, it never removes it.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? value
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function foldDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function keyOf(value) { return text(value).toLowerCase(); }
+
+function isGone(record) {
+  if (!record || typeof record !== 'object') return false;
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+  if (flag(record.deleted) || flag(record.archived) || flag(record.cancelled)
+    || flag(record.canceled) || flag(record.void) || flag(record.optOut)
+    || flag(record.optedOut) || flag(record.opt_out)) return true;
+  const status = keyOf(record.status ?? record.state).replace(/[\s-]+/g, '_');
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'opt_out', 'opted_out'].includes(status);
 }
 
 function escapeHtml(value) {
@@ -47,11 +70,14 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const raw = String(value);
+  const safe = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -61,7 +87,7 @@ function isLeapYear(year) {
 }
 
 function normalizeDate(value) {
-  const date = text(value);
+  const date = foldDigits(text(value));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const year = Number(date.slice(0, 4));
   const month = Number(date.slice(5, 7));
@@ -76,7 +102,8 @@ function normalizeStep(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const step = text(raw.step);
   if (!step) return null;
-  const done = raw.done === true;
+  const done = raw.done === true || raw.done === 1
+    || (typeof raw.done === 'string' && ['true', '1'].includes(raw.done.trim().toLowerCase()));
   const date = done ? normalizeDate(raw.date) : null;
   return {
     step,
@@ -94,7 +121,7 @@ function normalizeStepList(raw) {
   for (const entry of raw) {
     const step = normalizeStep(entry);
     if (!step) continue;
-    const key = step.step.toLowerCase();
+    const key = keyOf(step.step);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(step);
@@ -103,7 +130,7 @@ function normalizeStepList(raw) {
 }
 
 function normalizeChecklist(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = text(raw.id);
   const collector = text(raw.collector);
   if (!id || !collector) return null;
@@ -120,10 +147,10 @@ function normalizeChecklistList(raw) {
   for (const entry of raw) {
     const checklist = normalizeChecklist(entry);
     if (!checklist) continue;
-    if (seenIds.has(checklist.id)) continue;
-    const collectorKey = checklist.collector.toLowerCase();
+    if (seenIds.has(keyOf(checklist.id))) continue;
+    const collectorKey = keyOf(checklist.collector);
     if (seenCollectors.has(collectorKey)) continue;
-    seenIds.add(checklist.id);
+    seenIds.add(keyOf(checklist.id));
     seenCollectors.add(collectorKey);
     out.push(checklist);
   }
@@ -131,37 +158,39 @@ function normalizeChecklistList(raw) {
 }
 
 function findChecklist(list, id) {
-  const wanted = text(id);
+  const wanted = keyOf(id);
   if (!wanted) return null;
-  return normalizeChecklistList(list).find((entry) => entry.id === wanted) || null;
+  return normalizeChecklistList(list).find((entry) => keyOf(entry.id) === wanted) || null;
 }
 
 function recordChecklist(list, raw) {
   const entries = normalizeChecklistList(list);
   const checklist = normalizeChecklist(raw);
   if (!checklist) return entries;
-  if (entries.some((entry) => entry.id === checklist.id)) return entries;
-  if (entries.some((entry) => entry.collector.toLowerCase() === checklist.collector.toLowerCase())) return entries;
+  if (entries.some((entry) => keyOf(entry.id) === keyOf(checklist.id))) return entries;
+  if (entries.some((entry) => keyOf(entry.collector) === keyOf(checklist.collector))) return entries;
   return [...entries, checklist];
 }
 
 function removeChecklist(list, id) {
-  const wanted = text(id);
+  const wanted = keyOf(id);
   if (!wanted) return normalizeChecklistList(list);
-  return normalizeChecklistList(list).filter((entry) => entry.id !== wanted);
+  return normalizeChecklistList(list).filter((entry) => keyOf(entry.id) !== wanted);
 }
 
 function tickChecklistStep(list, id, stepName, tick) {
-  const wanted = text(id);
-  const wantedStep = text(stepName);
+  const wanted = keyOf(id);
+  const wantedStep = keyOf(stepName);
   if (!wanted || !wantedStep) return normalizeChecklistList(list);
   const date = normalizeDate(tick && tick.date);
   if (!date) return normalizeChecklistList(list);
   return normalizeChecklistList(list).map((entry) => {
-    if (entry.id !== wanted) return entry;
+    if (keyOf(entry.id) !== wanted) return entry;
     const steps = entry.steps.map((step) =>
-      step.step.toLowerCase() === wantedStep.toLowerCase()
-        ? { ...step, done: true, date, checkedBy: text(tick.checkedBy), note: text(tick.note) }
+      keyOf(step.step) === wantedStep
+        ? { ...step, done: true, date,
+            checkedBy: text(tick.checkedBy) || step.checkedBy,
+            note: text(tick.note) || step.note }
         : step
     );
     return { ...entry, steps };
@@ -169,13 +198,13 @@ function tickChecklistStep(list, id, stepName, tick) {
 }
 
 function untickChecklistStep(list, id, stepName) {
-  const wanted = text(id);
-  const wantedStep = text(stepName);
+  const wanted = keyOf(id);
+  const wantedStep = keyOf(stepName);
   if (!wanted || !wantedStep) return normalizeChecklistList(list);
   return normalizeChecklistList(list).map((entry) => {
-    if (entry.id !== wanted) return entry;
+    if (keyOf(entry.id) !== wanted) return entry;
     const steps = entry.steps.map((step) =>
-      step.step.toLowerCase() === wantedStep.toLowerCase()
+      keyOf(step.step) === wantedStep
         ? { ...step, done: false, date: null, checkedBy: '' }
         : step
     );
@@ -193,9 +222,9 @@ function checklistsSorted(list) {
 }
 
 function checklistsForCollector(list, query) {
-  const wanted = text(query).toLowerCase();
+  const wanted = keyOf(query);
   if (!wanted) return checklistsSorted(list);
-  return checklistsSorted(list).filter((entry) => entry.collector.toLowerCase().includes(wanted));
+  return checklistsSorted(list).filter((entry) => keyOf(entry.collector).includes(wanted));
 }
 
 function isChecklistComplete(entry) {
@@ -233,7 +262,8 @@ function checklistText(entry) {
   const lines = [`${clean.collector} [${isChecklistComplete(clean) ? 'complete' : 'in progress'}]`];
   for (const step of clean.steps) {
     const mark = step.done ? 'done' : 'not done';
-    const detail = step.done ? ` (${step.date || ''}${step.checkedBy ? `, checked by ${step.checkedBy}` : ''})` : '';
+    const parts = step.done ? [step.date, step.checkedBy ? `checked by ${step.checkedBy}` : ''].filter(Boolean) : [];
+    const detail = parts.length ? ` (${parts.join(', ')})` : '';
     lines.push(`- ${step.step} [${mark}]${detail}`);
     if (step.note) lines.push(`  Note: ${step.note}`);
   }
@@ -246,7 +276,8 @@ function checklistHtml(entry) {
   const status = isChecklistComplete(clean) ? 'complete' : 'in progress';
   const items = clean.steps.map((step) => {
     const mark = step.done ? 'done' : 'not done';
-    const detail = step.done ? ` (${escapeHtml(step.date || '')}${step.checkedBy ? `, checked by ${escapeHtml(step.checkedBy)}` : ''})` : '';
+    const parts = step.done ? [step.date, step.checkedBy ? `checked by ${step.checkedBy}` : ''].filter(Boolean) : [];
+    const detail = parts.length ? ` (${escapeHtml(parts.join(', '))})` : '';
     const note = step.note ? `<br>Note: ${escapeHtml(step.note)}` : '';
     return `<li>${escapeHtml(step.step)} [${mark}]${detail}${note}</li>`;
   }).join('');

@@ -64,11 +64,28 @@ export const RECEIPT_DELIVERY_STATUS_LABELS = Object.freeze({
   failed: 'Failed',
 });
 
-const text = (value) => (typeof value === 'string' ? value.trim() : '');
+const text = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+};
+const TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const validTime = (value) => {
   const time = text(value);
-  return time ? time : null;
+  const m = TIME_PATTERN.exec(time);
+  if (!m) return null;
+  const [, y, mo, d, hh, mm, ss] = m;
+  const probe = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)));
+  if (probe.getUTCFullYear() !== Number(y) || probe.getUTCMonth() !== Number(mo) - 1 || probe.getUTCDate() !== Number(d)) return null;
+  if (hh !== undefined && (Number(hh) > 23 || Number(mm) > 59 || (ss !== undefined && Number(ss) > 59))) return null;
+  return time;
 };
+const strictCount = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.floor(value);
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  return 0;
+};
+const cleanNote = (value) => text(value).slice(0, 200);
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 /** True when the value is one of the four delivery statuses. */
@@ -103,11 +120,11 @@ export function normalizeReceiptDelivery(entry) {
       lastAttemptAt: null,
     };
   }
-  const status = isReceiptDeliveryStatus(entry.status) ? entry.status : 'generated';
-  const attempts = Number.isFinite(Number(entry.attempts)) && Number(entry.attempts) > 0
-    ? Math.floor(Number(entry.attempts)) : 0;
-  const retries = Number.isFinite(Number(entry.retries)) && Number(entry.retries) > 0
-    ? Math.floor(Number(entry.retries)) : 0;
+  const rawStatus = typeof entry.status === 'string' ? entry.status.trim().toLowerCase() : '';
+  const status = isReceiptDeliveryStatus(rawStatus) ? rawStatus : 'generated';
+  let attempts = strictCount(entry.attempts);
+  if (status === 'sent' && attempts < 1) attempts = 1;
+  const retries = Math.min(strictCount(entry.retries), attempts);
   return {
     receiptRef: text(entry.receiptRef),
     paymentId: text(entry.paymentId),
@@ -116,7 +133,7 @@ export function normalizeReceiptDelivery(entry) {
     sentAt: status === 'sent' ? validTime(entry.sentAt) : null,
     attempts,
     retries,
-    lastFailure: status === 'failed' ? text(entry.lastFailure) : '',
+    lastFailure: status === 'failed' ? cleanNote(entry.lastFailure) : '',
     lastAttemptAt: validTime(entry.lastAttemptAt),
   };
 }
@@ -145,6 +162,7 @@ export function createReceiptDelivery({ receiptRef = '', paymentId = '', channel
 export function markDeliverySent(entry, sentAt) {
   if (!isRecord(entry)) return null;
   const current = normalizeReceiptDelivery(entry);
+  if (current.status === 'sent') return current;
   const time = validTime(sentAt) || current.sentAt;
   return { ...current, status: 'sent', sentAt: time, lastFailure: '', attempts: current.attempts + 1 };
 }
@@ -177,8 +195,8 @@ export function markDeliveryFailed(entry, failureNote, attemptedAt) {
     ...current,
     status: 'failed',
     attempts: current.attempts + 1,
-    lastFailure: text(failureNote),
-    lastAttemptAt: validTime(attemptedAt),
+    lastFailure: cleanNote(failureNote),
+    lastAttemptAt: validTime(attemptedAt) || current.lastAttemptAt,
   };
 }
 
@@ -195,9 +213,10 @@ export function markDeliveryRetry(entry, retriedAt) {
   return {
     ...current,
     status: 'pending',
+    attempts: Math.max(current.attempts, current.retries + 1),
     retries: current.retries + 1,
     lastFailure: '',
-    lastAttemptAt: validTime(retriedAt),
+    lastAttemptAt: validTime(retriedAt) || current.lastAttemptAt,
   };
 }
 
@@ -228,10 +247,24 @@ export function deliveryFromSharedRecord(receiptRef, sharedRecord) {
  * have not been attempted yet, so they belong on the queue, not
  * on the retry list.
  */
+function dedupedEntries(entries) {
+  const seen = new Set();
+  const out = [];
+  for (const entry of entries) {
+    const current = normalizeReceiptDelivery(entry);
+    const key = current.receiptRef || current.paymentId
+      ? `${current.receiptRef}|||${current.paymentId}` : null;
+    if (key !== null) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push(current);
+  }
+  return out;
+}
 export function pendingDeliveryList(entries) {
   if (!Array.isArray(entries)) return [];
-  return entries
-    .map((entry) => normalizeReceiptDelivery(entry))
+  return dedupedEntries(entries)
     .filter((entry) => entry.status === 'pending' || entry.status === 'failed');
 }
 
@@ -244,8 +277,7 @@ export function pendingDeliveryList(entries) {
 export function deliverySummary(entries) {
   const summary = { total: 0, generated: 0, sent: 0, pending: 0, failed: 0, undelivered: 0, retryable: 0 };
   if (!Array.isArray(entries)) return summary;
-  for (const entry of entries) {
-    const current = normalizeReceiptDelivery(entry);
+  for (const current of dedupedEntries(entries)) {
     summary.total += 1;
     summary[current.status] += 1;
   }

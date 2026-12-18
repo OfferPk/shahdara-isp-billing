@@ -55,8 +55,9 @@ export const UNUSUAL_FLAG_DEFAULTS = {
 };
 
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
 }
 
 function escapeHtml(value) {
@@ -68,8 +69,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const s = text(value);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = text(value);
+  if (/^[=+\-@\t]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function formatCents(cents) {
@@ -123,20 +125,24 @@ export function mohallaLabel(value) {
   }).join(' ');
 }
 
+const PLAIN_DECIMAL = /^-?\d+(\.\d{1,2})?$/;
 function centsOf(row, centsField, rupeeField) {
-  if (row && Number.isFinite(row[centsField])) return Math.round(row[centsField]);
-  if (row && Number.isFinite(row[rupeeField])) return Math.round(row[rupeeField] * 100);
-  if (row && typeof row[rupeeField] === 'string' && row[rupeeField].trim() !== '' && Number.isFinite(Number(row[rupeeField]))) {
-    return Math.round(Number(row[rupeeField]) * 100);
+  if (!row || typeof row !== 'object') return null;
+  if (typeof row[centsField] === 'number' && Number.isFinite(row[centsField])) return Math.round(row[centsField]);
+  if (typeof row[rupeeField] === 'number' && Number.isFinite(row[rupeeField])) return Math.round(row[rupeeField] * 100);
+  if (typeof row[rupeeField] === 'string' && PLAIN_DECIMAL.test(row[rupeeField].trim())) {
+    return Math.round(Number(row[rupeeField].trim()) * 100);
   }
   return null;
 }
 
 export function normalizeUnusualFlagSettings(settings) {
   const s = settings && typeof settings === 'object' ? settings : {};
-  const tolerance = Number(s.tolerancePercent);
-  const threshold = Number(s.noBillThresholdCents);
-  const sameDay = Number(s.sameDayThreshold);
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v
+    : typeof v === 'string' && PLAIN_DECIMAL.test(v.trim()) ? Number(v.trim()) : NaN);
+  const tolerance = num(s.tolerancePercent);
+  const threshold = num(s.noBillThresholdCents);
+  const sameDay = num(s.sameDayThreshold);
   return {
     tolerancePercent: Number.isFinite(tolerance) && tolerance >= 0 ? tolerance : UNUSUAL_FLAG_DEFAULTS.tolerancePercent,
     noBillThresholdCents: Number.isFinite(threshold) && threshold >= 0 ? Math.round(threshold) : UNUSUAL_FLAG_DEFAULTS.noBillThresholdCents,
@@ -195,12 +201,18 @@ export function buildUnusualFlags({ payments, bills, settings, clearedPaymentIds
   const billById = new Map();
   for (const b of Array.isArray(bills) ? bills : []) {
     const nb = normalizeBillRow(b);
-    if (nb) billById.set(nb.billId, nb);
+    if (nb && !billById.has(nb.billId)) billById.set(nb.billId, nb);
   }
   const rows = [];
+  const seenPayments = new Set();
   for (const p of Array.isArray(payments) ? payments : []) {
     const np = normalizePaymentRow(p);
-    if (np && !cleared.has(np.paymentId)) rows.push(np);
+    if (!np || cleared.has(np.paymentId)) continue;
+    if (np.paymentId) {
+      if (seenPayments.has(np.paymentId)) continue;
+      seenPayments.add(np.paymentId);
+    }
+    rows.push(np);
   }
   // Same-day groups, keyed by customer + date.
   const dayGroups = new Map();
@@ -212,7 +224,8 @@ export function buildUnusualFlags({ payments, bills, settings, clearedPaymentIds
   const flags = [];
   for (const r of rows) {
     const reasons = [];
-    const bill = r.billId ? billById.get(r.billId) || null : null;
+    const found = r.billId ? billById.get(r.billId) || null : null;
+    const bill = found && (!found.customerId || found.customerId === r.customerId) ? found : null;
     let billAmountCents = null;
     if (bill) {
       billAmountCents = bill.amountCents;
@@ -252,6 +265,7 @@ export function flagsFiltered(flags, { reason, mohalla } = {}) {
   const reasonKey = text(reason);
   const mohallaRaw = text(mohalla);
   return list.filter((f) => {
+    if (!f || typeof f !== 'object' || !Array.isArray(f.reasons)) return false;
     if (reasonKey && !f.reasons.includes(reasonKey)) return false;
     if (mohallaRaw) {
       if (mohallaRaw === '__unassigned__') {
@@ -268,8 +282,13 @@ export function buildFlagSummary(flags) {
   const list = Array.isArray(flags) ? flags : [];
   const byReason = {};
   for (const r of UNUSUAL_FLAG_REASONS) byReason[r] = 0;
-  for (const f of list) for (const r of f.reasons) if (r in byReason) byReason[r] += 1;
-  return { total: list.length, byReason };
+  let total = 0;
+  for (const f of list) {
+    if (!f || typeof f !== 'object' || !Array.isArray(f.reasons)) continue;
+    total += 1;
+    for (const r of f.reasons) if (r in byReason) byReason[r] += 1;
+  }
+  return { total, byReason };
 }
 
 export function flagSummaryText(summary) {
@@ -280,25 +299,30 @@ export function flagSummaryText(summary) {
 
 // Cleared-flag log: who reviewed a flag and why. Clearing never
 // touches the payment record; it only records the review here.
+function clearedEntry(e, paymentId) {
+  const date = text(e.date || '');
+  return {
+    paymentId,
+    customerId: text(e.customerId || ''),
+    customerName: text(e.customerName || ''),
+    date: isValidDate(date) ? date : '',
+    amountCents: typeof e.amountCents === 'number' && Number.isFinite(e.amountCents) && e.amountCents >= 0
+      ? Math.round(e.amountCents) : null,
+    reviewedBy: text(e.reviewedBy || ''),
+    reason: text(e.reason || ''),
+    clearedAt: text(e.clearedAt || ''),
+  };
+}
 export function normalizeClearedList(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  const byId = new Map();
   for (const e of list) {
     if (!e || typeof e !== 'object') continue;
     const paymentId = text(e.paymentId);
     if (!paymentId) continue;
-    out.push({
-      paymentId,
-      customerId: text(e.customerId || ''),
-      customerName: text(e.customerName || ''),
-      date: text(e.date || ''),
-      amountCents: Number.isFinite(e.amountCents) ? Math.round(e.amountCents) : null,
-      reviewedBy: text(e.reviewedBy || ''),
-      reason: text(e.reason || ''),
-      clearedAt: text(e.clearedAt || ''),
-    });
+    byId.set(paymentId, clearedEntry(e, paymentId));
   }
-  return out;
+  return [...byId.values()];
 }
 
 export function clearFlag(list, entry) {
@@ -306,16 +330,7 @@ export function clearFlag(list, entry) {
   const paymentId = text(entry?.paymentId);
   if (!paymentId) return clean;
   const next = clean.filter((e) => e.paymentId !== paymentId);
-  next.push({
-    paymentId,
-    customerId: text(entry.customerId || ''),
-    customerName: text(entry.customerName || ''),
-    date: text(entry.date || ''),
-    amountCents: Number.isFinite(entry.amountCents) ? Math.round(entry.amountCents) : null,
-    reviewedBy: text(entry.reviewedBy || ''),
-    reason: text(entry.reason || ''),
-    clearedAt: text(entry.clearedAt || ''),
-  });
+  next.push(clearedEntry(entry, paymentId));
   return next;
 }
 

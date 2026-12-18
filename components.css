@@ -2037,7 +2037,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-deposit-settlement p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 /* SISP-195: optional Roznamcha refund checkbox — token-only. */
 .profile-deposit-roznamcha { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
-.profile-deposit-roznamcha input { accent-color: var(--green); width: 18px; height: 18px; margin: 0; }
+.profile-deposit-roznamcha input { accent-color: var(--green); width: 18px; height: 18px; min-height: 18px; margin: 0; }
 /* SISP-166: active deposit-offset block + dialog — token-only, no new hex. */
 .profile-deposit-offset { border-top: var(--border-width) solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
 .profile-deposit-offset p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
@@ -2189,7 +2189,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .partner-settlement-receivable strong { color: var(--color-overdue); overflow-wrap: anywhere; }
 .partner-capex-block { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0; min-width: 0; overflow-wrap: anywhere; }
 .partner-capex-toggle { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 600; cursor: pointer; overflow-wrap: break-word; }
-.partner-capex-toggle input { width: 20px; height: 20px; accent-color: var(--green); flex: none; }
+.partner-capex-toggle input { width: 20px; height: 20px; min-height: 20px; accent-color: var(--green); flex: none; }
 .partner-settlement-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .partner-settlement-card h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: break-word; }
 .partner-settlement-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
@@ -2221,7 +2221,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }
 .overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; overflow-wrap: break-word; }
 .overheads-due-month { flex: 0 0 auto; font-size: var(--text-xs); white-space: nowrap; background: var(--ds-warning-bg); color: var(--ds-warning); border-radius: var(--radius-pill); padding: 2px 6px; }
-.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: var(--radius-xs); padding: 6px var(--space-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--ds-warning); color: var(--ds-card); border: 0; border-radius: var(--radius-xs); padding: 6px var(--space-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); overflow-wrap: break-word; }
 .overheads-due-banner[hidden] { display: none; }
 .overheads-template-row { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
@@ -3494,7 +3494,7 @@ button:not([hidden]).qc-shop-chip {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   padding: 6px var(--space-2);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-variant-numeric: var(--numeric);
   max-width: 100%;
 }
@@ -3911,7 +3911,8 @@ button.expense-roznamcha-badge {
   font-weight: 600;
   cursor: pointer;
 }
-.due-block-badge { font-weight: 700; }
+.partial-paid-badge { background: var(--ds-success-bg); color: var(--ds-success); border: var(--border-width) solid var(--ds-success-border); }
+.due-block-badge { font-weight: 700; background: var(--ds-warning-bg); color: var(--ds-warning); border: var(--border-width) solid var(--ds-warning-border); }
 .field-mode-contact-row { display: block; margin-top: 2px; overflow-wrap: anywhere; }
 .field-mode-contact { margin-top: var(--space-3); overflow-wrap: anywhere; }
 .field-mode-contact-label { font-weight: 700; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }
@@ -4719,6 +4720,7 @@ button:not([hidden]).help-info-btn {
 .archive-eligible-row input[type="checkbox"] {
   width: 20px;
   height: 20px;
+  min-height: 20px;
   flex-shrink: 0;
   margin-top: 1px;
 }

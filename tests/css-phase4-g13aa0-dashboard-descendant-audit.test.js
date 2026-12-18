@@ -93,7 +93,7 @@ test('G13aa0-1: exact dashboard clip census at descendant close', () => {
 
 test('G13aa0-2: every uncovered plain descendant is categorised, none is a text target', () => {
   const seen = uncovered(false);
-  assert.equal(seen.size, 62); // slot4 hisaab-metric tile padding descendant // slot4: five RTL tracking-reset descendants; scroll-fade RTL rows are wrap-covered targets, census unmoved
+  assert.equal(seen.size, 61); // slot4: five RTL tracking-reset descendants; scroll-fade RTL rows are wrap-covered targets, census unmoved
   const counts = {};
   for (const s of seen.keys()) counts[bucket(s)] = (counts[bucket(s)] || 0) + 1;
   assert.deepEqual(counts, {
@@ -104,7 +104,7 @@ test('G13aa0-2: every uncovered plain descendant is categorised, none is a text 
     'state-colour-icon': 11,
     'form-controls': 8,
     'heading-size-override': 1,
-    'layout-flex': 9,
+    'layout-flex': 8,
     'pseudo-content': 2,
     'dot-progress-geometry': 2,
     'urdu-tracking-reset': 5,

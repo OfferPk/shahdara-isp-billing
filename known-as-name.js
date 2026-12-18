@@ -35,13 +35,27 @@ export const KNOWN_AS_ALIAS_MAX_LENGTH = 40;
  * @param {Object} customer
  * @returns {string} '' when the record carries no nickname.
  */
+const stripControls = (value) => String(value)
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '');
+// One cleaned display name, or '' when the value is not a name at all:
+// numbers/booleans/objects, a bare phone-like digit string, and
+// zero-width-only text are never shown beside the formal name.
+function cleanName(value, maxLength) {
+  if (typeof value !== 'string') return '';
+  const cleaned = stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim();
+  if (!cleaned || /^[\d+\-()\s]+$/.test(cleaned)) return '';
+  // Cap by code point so an emoji/combining pair is never split into
+  // a lone surrogate at the boundary.
+  return [...cleaned].slice(0, maxLength).join('').trim();
+}
+
 function firstNickname(customer) {
   const raw = customer?.searchAliases;
   const list = Array.isArray(raw)
     ? raw
-    : (typeof raw === 'string' ? raw.split(',') : []);
+    : (typeof raw === 'string' ? raw.split(/[,;،؛]/) : []);
   for (const entry of list) {
-    const cleaned = String(entry ?? '').trim().slice(0, KNOWN_AS_ALIAS_MAX_LENGTH);
+    const cleaned = cleanName(entry, KNOWN_AS_ALIAS_MAX_LENGTH);
     if (cleaned) return cleaned;
   }
   return '';
@@ -56,9 +70,7 @@ function firstNickname(customer) {
  * @returns {string}
  */
 export function knownAsNameFor(customer) {
-  const father = String(customer?.fatherOrReferenceName ?? '')
-    .trim()
-    .slice(0, KNOWN_AS_FATHER_MAX_LENGTH);
+  const father = cleanName(customer?.fatherOrReferenceName, KNOWN_AS_FATHER_MAX_LENGTH);
   if (father) return father;
   return firstNickname(customer);
 }
@@ -73,7 +85,9 @@ export function knownAsNameFor(customer) {
  * @returns {string}
  */
 export function knownAsLabelKeyFor(customer) {
-  if (String(customer?.fatherOrReferenceName ?? '').trim()) return KNOWN_AS_FATHER_LABEL_KEY;
+  // Same cleaned check as knownAsNameFor, so the label never points at
+  // a father name that was actually dropped as unusable.
+  if (cleanName(customer?.fatherOrReferenceName, KNOWN_AS_FATHER_MAX_LENGTH)) return KNOWN_AS_FATHER_LABEL_KEY;
   if (firstNickname(customer)) return KNOWN_AS_ALIAS_LABEL_KEY;
   return '';
 }

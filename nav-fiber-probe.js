@@ -11,6 +11,45 @@
  *   pure vector SVG microscope simulator, persistent local audit logs, and lineman WhatsApp dispatches.
  */
 
+
+// Strict field-reading parse: Urdu/Arabic-Indic digits and signs normalise,
+// but booleans/arrays/blank/hex never coerce into a healthy reading.
+function parseReading(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = value.trim()
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16))
+    .replace(/\u2212/g, '-').replace(/\u066B/g, '.').replace(/\u00A0/g, ' ');
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return NaN;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : NaN;
+}
+function cleanFieldText(value, fallback) {
+  const text = String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim();
+  if (!text || /^(n\/?a|none|not set|unknown|-|--)$/i.test(text)) return fallback;
+  return text;
+}
+
+function escapeSvgText(value) {
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function canonicalConnector(connector) {
+  if (typeof connector === 'string') {
+    return CONNECTOR_TYPES[connector.trim().toUpperCase()] || CONNECTOR_TYPES.SC_APC;
+  }
+  if (connector && typeof connector === 'object') {
+    const base = parseReading(connector.baseInsertionLossDb);
+    const ret = parseReading(connector.typicalReturnLossDb);
+    return {
+      ...CONNECTOR_TYPES.SC_APC, ...connector,
+      baseInsertionLossDb: Number.isNaN(base) ? CONNECTOR_TYPES.SC_APC.baseInsertionLossDb : base,
+      typicalReturnLossDb: Number.isNaN(ret) ? CONNECTOR_TYPES.SC_APC.typicalReturnLossDb : ret
+    };
+  }
+  return CONNECTOR_TYPES.SC_APC;
+}
 export const FIBER_PROBE_STORAGE_KEY = 'shahdara_fiber_probe_audits_v1';
 
 export const CONNECTOR_TYPES = {
@@ -170,7 +209,10 @@ export const CLEANING_METHODS = {
  * @returns {string} Zone key ('ZONE_A', 'ZONE_B', 'ZONE_C', 'ZONE_D', or 'OUTSIDE')
  */
 export function evaluateDefectZone(xUm, yUm) {
-  const distUm = Math.sqrt(Math.pow(Number(xUm) || 0, 2) + Math.pow(Number(yUm) || 0, 2));
+  const x = parseReading(xUm);
+  const y = parseReading(yUm);
+  if (Number.isNaN(x) || Number.isNaN(y)) return 'OUTSIDE';
+  const distUm = Math.sqrt(Math.pow(x, 2) + Math.pow(y, 2));
   if (distUm <= IEC_ZONES.ZONE_A.radiusUm) return 'ZONE_A';
   if (distUm <= IEC_ZONES.ZONE_B.radiusUm) return 'ZONE_B';
   if (distUm <= IEC_ZONES.ZONE_C.radiusUm) return 'ZONE_C';
@@ -185,8 +227,8 @@ export function evaluateDefectZone(xUm, yUm) {
  * @returns {Object} Comprehensive pass/fail audit evaluation.
  */
 export function evaluateIec61300Criteria(defects = [], connector = CONNECTOR_TYPES.SC_APC) {
-  const conn = connector || CONNECTOR_TYPES.SC_APC;
-  const list = Array.isArray(defects) ? defects : [];
+  const conn = canonicalConnector(connector);
+  const list = (Array.isArray(defects) ? defects : []).filter(d => d && typeof d === 'object');
 
   let zoneAFaultCount = 0;
   let zoneBFaultCount = 0;
@@ -194,6 +236,10 @@ export function evaluateIec61300Criteria(defects = [], connector = CONNECTOR_TYP
   let zoneDFaultCount = 0;
 
   const analyzedDefects = list.map(d => {
+    const type = String(d.type ?? '').trim().toLowerCase();
+    const dimParsed = parseReading(d.widthUm ?? d.sizeUm);
+    const dimUm = Number.isNaN(dimParsed) || dimParsed <= 0 ? 1.0 : dimParsed;
+    const lenParsed = parseReading(d.lengthUm);
     const zoneKey = evaluateDefectZone(d.xUm, d.yUm);
     let passes = true;
     let failReason = '';
@@ -203,18 +249,16 @@ export function evaluateIec61300Criteria(defects = [], connector = CONNECTOR_TYP
       failReason = 'Zone A Core violation: zero defects allowed';
       zoneAFaultCount++;
     } else if (zoneKey === 'ZONE_B') {
-      const dimUm = d.widthUm || d.sizeUm || 1.0;
-      if (d.type === 'scratch' && (dimUm > 3.0 || (d.lengthUm && d.lengthUm > 30.0))) {
+      if (type === 'scratch' && (dimUm > 3.0 || (!Number.isNaN(lenParsed) && lenParsed > 30.0))) {
         passes = false;
         failReason = 'Zone B scratch exceeds 3µm threshold';
         zoneBFaultCount++;
-      } else if (d.type !== 'scratch' && dimUm > 5.0) {
+      } else if (type !== 'scratch' && dimUm > 5.0) {
         passes = false;
         failReason = 'Zone B particulate exceeds 5µm limit';
         zoneBFaultCount++;
       }
     } else if (zoneKey === 'ZONE_D') {
-      const dimUm = d.widthUm || d.sizeUm || 1.0;
       if (dimUm > 15.0) {
         passes = false;
         failReason = 'Zone D large particulate risks mating air-gap';
@@ -224,6 +268,7 @@ export function evaluateIec61300Criteria(defects = [], connector = CONNECTOR_TYP
 
     return {
       ...d,
+      type: type || d.type,
       zoneKey,
       passes,
       failReason
@@ -255,8 +300,9 @@ export function evaluateIec61300Criteria(defects = [], connector = CONNECTOR_TYP
 
   let recommendation = 'CLEAN_VERIFIED_CONNECT';
   if (!overallPass) {
-    const hasRemovable = analyzedDefects.some(d => d.removable);
-    const hasPermanent = analyzedDefects.some(d => !d.removable && !d.passes);
+    const removableOf = d => d.removable === true || String(d.removable).trim().toLowerCase() === 'true';
+    const hasRemovable = analyzedDefects.some(d => removableOf(d));
+    const hasPermanent = analyzedDefects.some(d => !removableOf(d) && !d.passes);
     if (hasPermanent) {
       recommendation = 'FERRULE_REPLACE_RE_TERMINATE';
     } else if (hasRemovable) {
@@ -302,12 +348,17 @@ export function evaluateIec61300Criteria(defects = [], connector = CONNECTOR_TYP
  * @returns {Array} Remaining defects post-cleaning.
  */
 export function remediateConnectorCleaning(defects = [], cleaningMethodKey = 'WET_DRY_IPA') {
-  const method = CLEANING_METHODS[cleaningMethodKey] || CLEANING_METHODS.WET_DRY_IPA;
-  return defects.filter(d => {
-    const isRemovable = d.removable !== undefined ? d.removable : (d.type !== 'scratch' && d.type !== 'chip');
+  const method = CLEANING_METHODS[String(cleaningMethodKey ?? '').trim().toUpperCase()] || CLEANING_METHODS.WET_DRY_IPA;
+  const list = (Array.isArray(defects) ? defects : []).filter(d => d && typeof d === 'object');
+  return list.filter(d => {
+    const type = String(d.type ?? '').trim().toLowerCase();
+    const isRemovable = d.removable !== undefined
+      ? (d.removable === true || String(d.removable).trim().toLowerCase() === 'true')
+      : (type !== 'scratch' && type !== 'chip');
     if (!isRemovable) return true; // Scratches and chips cannot be wiped off
-    if (d.type === 'dust' && method.removesDust) return false;
-    if (d.type === 'oil' && method.removesOil) return false;
+    if (type === 'dust' && method.removesDust) return false;
+    if (type === 'oil' && method.removesOil) return false;
+    if (type === 'dust' || type === 'oil') return true; // method cannot lift this contaminant
     return false; // Removable contaminant cleaned
   });
 }
@@ -350,23 +401,27 @@ export function saveFiberProbeStore(records, storage = (typeof localStorage !== 
  * Appends a new audit record to the persistent store.
  */
 export function recordFiberProbeAudit(entry, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  const store = getFiberProbeStore(storage);
+  entry = (entry && typeof entry === 'object') ? entry : {};
+  const store = getFiberProbeStore(storage).filter(r => r && typeof r === 'object');
+  const violationsParsed = parseReading(entry.totalViolations);
+  const insertionParsed = parseReading(entry.insertionLossDb);
+  const returnParsed = parseReading(entry.returnLossDb);
   const now = new Date();
   const record = {
     id: `PROBE-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
     timestamp: now.toISOString(),
     displayTime: now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', hour12: true }),
     displayDate: now.toLocaleDateString('en-PK', { month: 'short', day: 'numeric', year: 'numeric' }),
-    locationArea: entry.locationArea || 'Shahdara Town',
-    nodeTag: entry.nodeTag || 'FAT-BAR-01',
-    connectorType: entry.connectorType || 'SC_APC',
-    magnification: entry.magnification || '400X',
-    grade: entry.grade || 'PASS',
-    totalViolations: entry.totalViolations || 0,
-    insertionLossDb: entry.insertionLossDb || 0.15,
-    returnLossDb: entry.returnLossDb || 65.0,
-    cleaned: Boolean(entry.cleaned),
-    technician: entry.technician || 'Lineman Team 02'
+    locationArea: cleanFieldText(entry.locationArea, 'Shahdara Town'),
+    nodeTag: cleanFieldText(entry.nodeTag, 'FAT-BAR-01'),
+    connectorType: CONNECTOR_TYPES[String(entry.connectorType ?? '').trim().toUpperCase()] ? String(entry.connectorType).trim().toUpperCase() : 'SC_APC',
+    magnification: cleanFieldText(entry.magnification, '400X'),
+    grade: String(entry.grade ?? '').trim().toUpperCase() === 'FAIL' ? 'FAIL' : 'PASS',
+    totalViolations: Number.isNaN(violationsParsed) ? 0 : Math.max(0, Math.floor(violationsParsed)),
+    insertionLossDb: Number.isNaN(insertionParsed) ? 0.15 : insertionParsed,
+    returnLossDb: Number.isNaN(returnParsed) ? 65.0 : returnParsed,
+    cleaned: entry.cleaned === true || String(entry.cleaned).trim().toLowerCase() === 'true',
+    technician: cleanFieldText(entry.technician, 'Lineman Team 02')
   };
 
   store.unshift(record);
@@ -440,11 +495,23 @@ function createInitialProbeStore() {
  * Generates pure vector SVG of the optical fiber probe microscope display.
  */
 export function renderMobileFiberProbeSvg(evaluation, options = {}) {
-  const ev = evaluation || evaluateIec61300Criteria([], CONNECTOR_TYPES.SC_APC);
-  const conn = options.connector || CONNECTOR_TYPES.SC_APC;
-  const mag = options.magnification || '400X';
-  const width = options.width || 420;
-  const height = options.height || 360;
+  const base = (evaluation && typeof evaluation === 'object') ? evaluation : evaluateIec61300Criteria([], CONNECTOR_TYPES.SC_APC);
+  const ev = {
+    overallPass: base.overallPass === true,
+    grade: cleanFieldText(base.grade, base.overallPass ? 'PASS' : 'FAIL'),
+    analyzedDefects: (Array.isArray(base.analyzedDefects) ? base.analyzedDefects : []).filter(d => d && typeof d === 'object'),
+    estimatedInsertionLossDb: Number.isNaN(parseReading(base.estimatedInsertionLossDb)) ? 0.15 : parseReading(base.estimatedInsertionLossDb),
+    estimatedReturnLossDb: Number.isNaN(parseReading(base.estimatedReturnLossDb)) ? 65.0 : parseReading(base.estimatedReturnLossDb),
+    totalDefects: Number.isNaN(parseReading(base.totalDefects)) ? 0 : parseReading(base.totalDefects),
+    totalViolations: Number.isNaN(parseReading(base.totalViolations)) ? 0 : parseReading(base.totalViolations)
+  };
+  options = (options && typeof options === 'object') ? options : {};
+  const conn = canonicalConnector(options.connector);
+  const mag = cleanFieldText(options.magnification, '400X');
+  const widthParsed = parseReading(options.width);
+  const heightParsed = parseReading(options.height);
+  const width = Number.isNaN(widthParsed) || widthParsed <= 0 ? 420 : widthParsed;
+  const height = Number.isNaN(heightParsed) || heightParsed <= 0 ? 360 : heightParsed;
 
   const centerX = width / 2;
   const centerY = height / 2 - 10;
@@ -485,8 +552,8 @@ export function renderMobileFiberProbeSvg(evaluation, options = {}) {
   <rect x="0" y="0" width="${width}" height="${height}" rx="12" fill="#090d16" stroke="#1e293b" stroke-width="1.2" />
 
   <!-- Top Microscope Status Bar -->
-  <text x="14" y="20" fill="#94a3b8" font-size="10" font-family="monospace">IEC 61300-3-35 MICROSCOPE PROBE [${conn.id || conn.code || 'SC'}]</text>
-  <text x="${width - 14}" y="20" text-anchor="end" fill="#38bdf8" font-size="10" font-weight="700" font-family="monospace">ZOOM: ${mag}</text>
+  <text x="14" y="20" fill="#94a3b8" font-size="10" font-family="monospace">IEC 61300-3-35 MICROSCOPE PROBE [${escapeSvgText(conn.id || conn.code || 'SC')}]</text>
+  <text x="${width - 14}" y="20" text-anchor="end" fill="#38bdf8" font-size="10" font-weight="700" font-family="monospace">ZOOM: ${escapeSvgText(mag)}</text>
 
   <!-- Outer Zirconia Ferrule Body (Zone D Outer Boundary) -->
   <circle cx="${centerX}" cy="${centerY}" r="${ferrRadius}" fill="url(#ferruleFaceGrad)" stroke="#334155" stroke-width="1.5" />
@@ -514,20 +581,26 @@ export function renderMobileFiberProbeSvg(evaluation, options = {}) {
 
   <!-- Defect Overlays -->
   ${ev.analyzedDefects.map(d => {
-    const dx = centerX + d.xUm * scale;
-    const dy = centerY + d.yUm * scale;
+    const xParsed = parseReading(d.xUm);
+    const yParsed = parseReading(d.yUm);
+    const wParsed = parseReading(d.widthUm ?? d.sizeUm);
+    const widthUm = Number.isNaN(wParsed) || wParsed <= 0 ? 2 : wParsed;
+    const dx = centerX + (Number.isNaN(xParsed) ? 0 : xParsed) * scale;
+    const dy = centerY + (Number.isNaN(yParsed) ? 0 : yParsed) * scale;
     const isFatal = !d.passes;
     const defColor = isFatal ? '#ef4444' : '#f59e0b';
-    const radius = Math.max(3, (d.widthUm / 2) * scale);
+    const radius = Math.max(3, (widthUm / 2) * scale);
+    const type = String(d.type ?? '').trim().toLowerCase();
 
-    if (d.type === 'scratch') {
-      const len = (d.lengthUm || 15) * scale;
+    if (type === 'scratch') {
+      const lenParsed = parseReading(d.lengthUm);
+      const len = (Number.isNaN(lenParsed) || lenParsed <= 0 ? 15 : lenParsed) * scale;
       return `
-        <line x1="${dx - len / 2}" y1="${dy - 3}" x2="${dx + len / 2}" y2="${dy + 3}" stroke="${defColor}" stroke-width="${Math.max(2, d.widthUm * 0.8)}" stroke-linecap="round" />
+        <line x1="${dx - len / 2}" y1="${dy - 3}" x2="${dx + len / 2}" y2="${dy + 3}" stroke="${defColor}" stroke-width="${Math.max(2, widthUm * 0.8)}" stroke-linecap="round" />
         <circle cx="${dx}" cy="${dy}" r="${radius + 4}" fill="none" stroke="${defColor}" stroke-width="1" stroke-dasharray="2,2" />
       `;
     }
-    if (d.type === 'oil') {
+    if (type === 'oil') {
       return `
         <ellipse cx="${dx}" cy="${dy}" rx="${radius * 1.5}" ry="${radius * 0.9}" fill="${defColor}" fill-opacity="0.35" stroke="${defColor}" stroke-width="1.2" />
       `;
@@ -543,7 +616,7 @@ export function renderMobileFiberProbeSvg(evaluation, options = {}) {
   <g transform="translate(${width - 105}, 36)">
     <rect x="0" y="0" width="90" height="28" rx="6" fill="#0f172a" stroke="${gradeColor}" stroke-width="2" />
     <text x="45" y="18" text-anchor="middle" fill="${gradeColor}" font-size="13" font-weight="800" letter-spacing="1">
-      ${ev.grade}
+      ${escapeSvgText(ev.grade)}
     </text>
   </g>
 
@@ -573,28 +646,29 @@ export function renderMobileFiberProbeSvg(evaluation, options = {}) {
  * Generates a WhatsApp field dispatch slip for lineman fiber inspection audits.
  */
 export function generateFiberProbeWhatsAppReport(audit) {
-  if (!audit) return 'No inspection audit data available.';
+  if (!audit || typeof audit !== 'object') return 'No inspection audit data available.';
 
-  const connName = (audit.connectorType && CONNECTOR_TYPES[audit.connectorType])
-    ? CONNECTOR_TYPES[audit.connectorType].name
-    : audit.connectorType;
+  const connKey = String(audit.connectorType ?? '').trim().toUpperCase();
+  const connName = CONNECTOR_TYPES[connKey] ? CONNECTOR_TYPES[connKey].name : cleanFieldText(audit.connectorType, 'SC/APC');
+  const grade = String(audit.grade ?? '').trim().toUpperCase() === 'FAIL' ? 'FAIL' : 'PASS';
+  const num = (v, dflt) => { const n = parseReading(v); return Number.isNaN(n) ? dflt : n; };
 
   return [
     '🔬 *SHAHDARA ISP FIELD FIBER CONNECTOR PROBE REPORT*',
     'Standard: IEC 61300-3-35 End-Face Visual Certification',
     '------------------------------------------------',
-    `📍 *Location / Node:* ${audit.locationArea} (${audit.nodeTag})`,
+    `📍 *Location / Node:* ${cleanFieldText(audit.locationArea, 'Shahdara Town')} (${cleanFieldText(audit.nodeTag, 'FAT-BAR-01')})`,
     `🔌 *Connector Type:* ${connName}`,
-    `🔍 *Inspection Zoom:* ${audit.magnification}`,
-    `📊 *Inspection Result (GRADE: ${audit.grade}):* ${audit.grade === 'PASS' ? '✅ PASSED (Within Limits)' : '❌ FAILED (Defects Detected)'}`,
-    `⚠️ *Violations:* ${audit.totalViolations} defect(s)`,
-    `📉 *Est Insertion Loss:* ${audit.insertionLossDb} dB`,
-    `🛡️ *Est Return Loss:* ${audit.returnLossDb} dB`,
-    `🧼 *Cleaned On-Site:* ${audit.cleaned ? 'Yes (Cleaned & Re-Inspected)' : 'No'}`,
-    `👷 *Technician:* ${audit.technician}`,
-    `🕒 *Timestamp:* ${audit.displayDate} ${audit.displayTime}`,
+    `🔍 *Inspection Zoom:* ${cleanFieldText(audit.magnification, '400X')}`,
+    `📊 *Inspection Result (GRADE: ${grade}):* ${grade === 'PASS' ? '✅ PASSED (Within Limits)' : '❌ FAILED (Defects Detected)'}`,
+    `⚠️ *Violations:* ${Math.max(0, Math.floor(num(audit.totalViolations, 0)))} defect(s)`,
+    `📉 *Est Insertion Loss:* ${num(audit.insertionLossDb, 0.15)} dB`,
+    `🛡️ *Est Return Loss:* ${num(audit.returnLossDb, 65.0)} dB`,
+    `🧼 *Cleaned On-Site:* ${(audit.cleaned === true || String(audit.cleaned).trim().toLowerCase() === 'true') ? 'Yes (Cleaned & Re-Inspected)' : 'No'}`,
+    `👷 *Technician:* ${cleanFieldText(audit.technician, 'Lineman Team 02')}`,
+    `🕒 *Timestamp:* ${cleanFieldText(audit.displayDate, '—')} ${cleanFieldText(audit.displayTime, '')}`.trimEnd(),
     '------------------------------------------------',
-    audit.grade === 'PASS'
+    grade === 'PASS'
       ? '✨ *Action:* Connector verified clean. Approved for insertion into adapter sleeve.'
       : '⚠️ *Action:* Do NOT connect! Clean with wet-to-dry 99.9% optical IPA wipe or replace drop pigtail.'
   ].join('\n');

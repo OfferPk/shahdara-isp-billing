@@ -9,6 +9,30 @@
  * and RSSI gauge visualizer, persistent survey history (localStorage), and WhatsApp dispatch reports.
  */
 
+
+// Strict field-reading parse: Urdu/Arabic-Indic digits and signs normalise,
+// but booleans/arrays/blank/hex never coerce into a healthy reading.
+function parseReading(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = value.trim()
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16))
+    .replace(/\u2212/g, '-').replace(/\u066B/g, '.').replace(/\u00A0/g, ' ');
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return NaN;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : NaN;
+}
+function cleanFieldText(value, fallback) {
+  const text = String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim();
+  if (!text || /^(n\/?a|none|not set|unknown|-|--)$/i.test(text)) return fallback;
+  return text;
+}
+
+function canonicalBand(bandId) {
+  const id = String(bandId ?? '').trim().toUpperCase();
+  return WIFI_FREQUENCY_BANDS.some(b => b.id === id) ? id : 'BAND_2_4GHZ';
+}
 export const WIFI_SURVEY_STORAGE_KEY = 'shahdara_wifi_survey_logs_v1';
 
 export const WIFI_FREQUENCY_BANDS = [
@@ -74,10 +98,11 @@ export function calculateEstimatedRssi({
   frequencyGhz = 2.437,
   obstacleLossDb = 0
 } = {}) {
-  const tx = Math.max(10, Math.min(30, Number(txPowerDbm) || 20));
-  const dist = Math.max(0.5, Math.min(50, Number(distanceMeters) || 5));
-  const freq = Math.max(2.4, Math.min(6.0, Number(frequencyGhz) || 2.437));
-  const wallLoss = Math.max(0, Number(obstacleLossDb) || 0);
+  const orDefault = (v, dflt) => { const n = parseReading(v); return Number.isNaN(n) ? dflt : n; };
+  const tx = Math.max(10, Math.min(30, orDefault(txPowerDbm, 20)));
+  const dist = Math.max(0.5, Math.min(50, orDefault(distanceMeters, 5)));
+  const freq = Math.max(2.4, Math.min(6.0, orDefault(frequencyGhz, 2.437)));
+  const wallLoss = Math.max(0, orDefault(obstacleLossDb, 0));
 
   // FSPL calculation
   const fspl = (20 * Math.log10(dist)) + (20 * Math.log10(freq * 1000)) - 27.55;
@@ -94,15 +119,19 @@ export function calculateEstimatedRssi({
  * Calculates channel overlap penalty and evaluates interference from neighbor APs.
  */
 export function calculateChannelInterferencePenalty(channelNumber, bandId, neighborCount = 3) {
-  const ch = Number(channelNumber) || 1;
-  const count = Math.max(0, Number(neighborCount) || 0);
+  const chParsed = parseReading(channelNumber);
+  const ch = Number.isNaN(chParsed) ? 1 : Math.trunc(chParsed);
+  const countParsed = parseReading(neighborCount);
+  const count = Number.isNaN(countParsed) ? 0 : Math.max(0, Math.floor(countParsed));
+  bandId = canonicalBand(bandId);
 
   if (bandId === 'BAND_5GHZ') {
-    // 5 GHz channels in 80 MHz have high channel separation
+    // 5 GHz channels in 80 MHz have high channel separation; penalty capped
+    // so a crowded scan cannot erase the whole SNR budget.
     return {
       interferenceScore: Math.min(100, count * 8),
       isRecommended: [36, 44, 149, 157].includes(ch),
-      penaltyDb: count * 0.5
+      penaltyDb: Math.min(8, count * 0.5)
     };
   }
 
@@ -134,8 +163,11 @@ export function evaluateWifiSignalQuality(
   channelNumber = 6,
   neighborApCount = 2
 ) {
-  const rssi = Math.max(-95, Math.min(-25, Number(rssiDbm) || -60));
-  const noise = Math.max(-105, Math.min(-80, Number(noiseFloorDbm) || -95));
+  bandId = canonicalBand(bandId);
+  const rssiParsed = parseReading(rssiDbm);
+  const rssi = Math.max(-95, Math.min(-25, Number.isNaN(rssiParsed) ? -60 : rssiParsed));
+  const noiseParsed = parseReading(noiseFloorDbm);
+  const noise = Math.max(-105, Math.min(-80, Number.isNaN(noiseParsed) ? -95 : noiseParsed));
   const snr = Math.max(0, rssi - noise);
 
   const interference = calculateChannelInterferencePenalty(channelNumber, bandId, neighborApCount);
@@ -216,7 +248,8 @@ export function saveWifiSurveyStore(records, storage = null) {
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!store) return false;
   try {
-    store.setItem(WIFI_SURVEY_STORAGE_KEY, JSON.stringify(records.slice(0, 50)));
+    if (!Array.isArray(records)) return false;
+    store.setItem(WIFI_SURVEY_STORAGE_KEY, JSON.stringify(records.filter(r => r && typeof r === 'object').slice(0, 50)));
     return true;
   } catch (_) {
     return false;
@@ -227,38 +260,42 @@ export function saveWifiSurveyStore(records, storage = null) {
  * Records a new Wi-Fi survey audit entry into persistent store.
  */
 export function recordWifiSurvey(entry, storage = null) {
+  entry = (entry && typeof entry === 'object') ? entry : {};
   const current = getWifiSurveyStore(storage);
+  const bandId = canonicalBand(entry.bandId);
+  const channelParsed = parseReading(entry.channelNumber);
+  const neighborParsed = parseReading(entry.neighborApCount);
   const evaluation = evaluateWifiSignalQuality(
     entry.rssiDbm,
-    entry.noiseFloorDbm || -95,
-    entry.bandId || 'BAND_2_4GHZ',
-    entry.channelNumber || 6,
-    entry.neighborApCount || 2
+    entry.noiseFloorDbm ?? -95,
+    bandId,
+    Number.isNaN(channelParsed) ? 6 : Math.trunc(channelParsed),
+    Number.isNaN(neighborParsed) ? 2 : Math.max(0, Math.floor(neighborParsed))
   );
 
-  const room = SHAHDARA_ROOM_ZONES.find(r => r.id === entry.roomId) || SHAHDARA_ROOM_ZONES[0];
-  const obstacle = OBSTACLE_TYPES.find(o => o.id === entry.obstacleId) || OBSTACLE_TYPES[0];
+  const room = SHAHDARA_ROOM_ZONES.find(r => r.id === String(entry.roomId ?? '').trim().toUpperCase()) || SHAHDARA_ROOM_ZONES[0];
+  const obstacle = OBSTACLE_TYPES.find(o => o.id === String(entry.obstacleId ?? '').trim().toUpperCase()) || OBSTACLE_TYPES[0];
 
   const newRecord = {
     id: `wifi-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
-    customerName: String(entry.customerName || 'Shahdara Subscriber').trim(),
-    area: String(entry.area || 'Shahdara Town').trim(),
+    customerName: cleanFieldText(entry.customerName, 'Shahdara Subscriber'),
+    area: cleanFieldText(entry.area, 'Shahdara Town'),
     roomId: room.id,
     roomName: room.name,
-    distanceMeters: Number(entry.distanceMeters) || room.defaultDistM,
+    distanceMeters: (() => { const n = parseReading(entry.distanceMeters); return Number.isNaN(n) || n <= 0 ? room.defaultDistM : n; })(),
     obstacleId: obstacle.id,
     obstacleName: obstacle.name,
-    bandId: entry.bandId || 'BAND_2_4GHZ',
-    channelNumber: Number(entry.channelNumber) || 6,
-    ssidName: String(entry.ssidName || 'Shahdara-Fiber-WiFi').trim(),
+    bandId,
+    channelNumber: Number.isNaN(channelParsed) ? 6 : Math.trunc(channelParsed),
+    ssidName: cleanFieldText(entry.ssidName, 'Shahdara-Fiber-WiFi'),
     rssiDbm: evaluation.rssiDbm,
     snrDb: evaluation.effectiveSnrDb,
     estimatedThroughputMbps: evaluation.estimatedThroughputMbps,
     gradeId: evaluation.grade.id,
     gradeLabel: evaluation.grade.label,
     pass: evaluation.grade.pass,
-    linemanNotes: String(entry.linemanNotes || '').trim()
+    linemanNotes: cleanFieldText(entry.linemanNotes, '')
   };
 
   const updated = [newRecord, ...current].slice(0, 50);
@@ -287,18 +324,21 @@ export function clearWifiSurveyStore(storage = null) {
  * - SNR & throughput HUD readout
  */
 export function renderMobileWifiSurveySvg(surveyRecord) {
-  const rec = surveyRecord || {};
-  const rssi = Math.max(-95, Math.min(-25, Number(rec.rssiDbm) || -62));
-  const bandId = rec.bandId || 'BAND_2_4GHZ';
-  const currentCh = Number(rec.channelNumber) || 6;
-  const throughput = Number(rec.estimatedThroughputMbps) || 75;
+  const rec = (surveyRecord && typeof surveyRecord === 'object') ? surveyRecord : {};
+  const rssiParsed = parseReading(rec.rssiDbm);
+  const rssi = Math.max(-95, Math.min(-25, Number.isNaN(rssiParsed) ? -60 : rssiParsed));
+  const bandId = canonicalBand(rec.bandId);
+  const chParsed = parseReading(rec.channelNumber);
+  const currentCh = Number.isNaN(chParsed) ? 6 : Math.trunc(chParsed);
+  const tpParsed = parseReading(rec.estimatedThroughputMbps);
+  const throughput = Number.isNaN(tpParsed) ? 75 : Math.max(0, Math.round(tpParsed));
 
   const evaluation = evaluateWifiSignalQuality(
     rssi,
     -95,
     bandId,
     currentCh,
-    rec.neighborApCount || 2
+    rec.neighborApCount ?? 2
   );
 
   const width = 640;
@@ -416,35 +456,38 @@ export function renderMobileWifiSurveySvg(surveyRecord) {
  * Generates an executive WhatsApp field dispatch report for subscriber Wi-Fi optimization.
  */
 export function generateWifiSurveyReport(surveyRecord, options = {}) {
-  const rec = surveyRecord || {};
-  const rssi = Number(rec.rssiDbm) || -65;
-  const bandId = rec.bandId || 'BAND_2_4GHZ';
-  const currentCh = Number(rec.channelNumber) || 6;
+  const rec = (surveyRecord && typeof surveyRecord === 'object') ? surveyRecord : {};
+  const rssiParsed = parseReading(rec.rssiDbm);
+  const rssi = Number.isNaN(rssiParsed) ? -65 : rssiParsed;
+  const bandId = canonicalBand(rec.bandId);
+  const chParsed = parseReading(rec.channelNumber);
+  const currentCh = Number.isNaN(chParsed) ? 6 : Math.trunc(chParsed);
   const evaluation = evaluateWifiSignalQuality(
     rssi,
     -95,
     bandId,
     currentCh,
-    rec.neighborApCount || 2
+    rec.neighborApCount ?? 2
   );
 
-  const room = SHAHDARA_ROOM_ZONES.find(r => r.id === rec.roomId) || SHAHDARA_ROOM_ZONES[0];
-  const obstacle = OBSTACLE_TYPES.find(o => o.id === rec.obstacleId) || OBSTACLE_TYPES[0];
+  const room = SHAHDARA_ROOM_ZONES.find(r => r.id === String(rec.roomId ?? '').trim().toUpperCase()) || SHAHDARA_ROOM_ZONES[0];
+  const obstacle = OBSTACLE_TYPES.find(o => o.id === String(rec.obstacleId ?? '').trim().toUpperCase()) || OBSTACLE_TYPES[0];
   const band = WIFI_FREQUENCY_BANDS.find(b => b.id === bandId) || WIFI_FREQUENCY_BANDS[0];
 
-  const now = rec.timestamp ? new Date(rec.timestamp) : new Date();
+  const parsedDate = rec.timestamp ? new Date(rec.timestamp) : new Date();
+  const now = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
   const dateStr = now.toISOString().replace('T', ' ').slice(0, 19) + ' PKT';
 
   return [
     `📶 *SHAHDARA ISP - IN-HOME WI-FI COVERAGE AUDIT* 📶`,
     `📅 Date/Time: ${dateStr}`,
-    `👤 Subscriber: ${rec.customerName || 'Shahdara Subscriber'} (${rec.area || 'Shahdara Town'})`,
+    `👤 Subscriber: ${cleanFieldText(rec.customerName, 'Shahdara Subscriber')} (${cleanFieldText(rec.area, 'Shahdara Town')})`,
     `🏠 Inspected Location: ${room.name}`,
-    `📏 Distance from Router: ${rec.distanceMeters || room.defaultDistM} meters`,
+    `📏 Distance from Router: ${(() => { const n = parseReading(rec.distanceMeters); return Number.isNaN(n) || n <= 0 ? room.defaultDistM : n; })()} meters`,
     `🧱 Obstacle Path: ${obstacle.name}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `📡 *RADIO FREQUENCY & SPECTRUM*`,
-    `• SSID Network: ${rec.ssidName || 'Shahdara-Fiber-WiFi'}`,
+    `• SSID Network: ${cleanFieldText(rec.ssidName, 'Shahdara-Fiber-WiFi')}`,
     `• Radio Band: ${band.name}`,
     `• Channel: ${currentCh} (${evaluation.interference.isRecommended ? 'Standard Non-Overlapping ✓' : 'Overlapping Warning ⚠'})`,
     `• Congestion Score: ${evaluation.interference.interferenceScore}/100`,
@@ -458,7 +501,7 @@ export function generateWifiSurveyReport(surveyRecord, options = {}) {
     `💡 *LINEMAN RECOMMENDATIONS*`,
     ...(evaluation.recommendations.length > 0 ? evaluation.recommendations.map(r => `• ${r}`) : ['• Current router placement provides adequate signal.']),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-    `📝 Technician Notes: ${rec.linemanNotes || 'Signal checked with spectrum analyzer.'}`,
+    `📝 Technician Notes: ${cleanFieldText(rec.linemanNotes, 'Signal checked with spectrum analyzer.')}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Generated via Shahdara ISP Field Navigation Suite`
   ].join('\n');

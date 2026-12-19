@@ -7,16 +7,35 @@
 // No DOM, no core imports — core.js sanitizes through this module
 // without an import cycle, so the count rides the customer record
 // into backup/export and back.
-const foldDigits = (v) => v.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+const foldDigits = (v) => v.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
 const DATE_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const validStamp = (v) => {
   if (typeof v !== 'string') return '';
-  const raw = v.trim();
-  if (!/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(raw)) return '';
-  const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
+  const raw = foldDigits(v.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!match) return '';
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const built = new Date(Date.UTC(y, m - 1, d));
-  return DATE_KEY.test(raw.slice(0, 10))
-    && built.getUTCFullYear() === y && built.getUTCMonth() === m - 1 && built.getUTCDate() === d ? raw : '';
+  if (!DATE_KEY.test(raw.slice(0, 10))
+    || built.getUTCFullYear() !== y || built.getUTCMonth() !== m - 1 || built.getUTCDate() !== d) return '';
+  if (match[4] !== undefined) {
+    const [hh, mm, ss] = [Number(match[4]), Number(match[5]), Number(match[6] ?? 0)];
+    if (hh > 23 || mm > 59 || ss > 59) return '';
+    const offset = match[7];
+    if (offset && offset !== 'Z') {
+      const digits = offset.slice(1).replace(':', '');
+      const [oh, om] = [Number(digits.slice(0, 2)), Number(digits.slice(2, 4))];
+      if (oh > 14 || om > 59 || (oh === 14 && om !== 0)) return '';
+    }
+  }
+  // A stamp far in the future is tampered/damaged, not a send record:
+  // drop the stamp (the count itself is kept by the caller). Two days
+  // of slack covers a phone clock set a little ahead.
+  const iso = raw.replace(' ', 'T');
+  const instant = new Date(match[4] === undefined ? `${iso}T00:00:00Z`
+    : (match[7] ? iso : `${iso}Z`));
+  if (!Number.isFinite(instant.getTime()) || instant.getTime() > Date.now() + 48 * 60 * 60 * 1000) return '';
+  return raw;
 };
 
 /** A count is a whole number 0..999; Urdu/Arabic digits fold, junk is 0. */
@@ -52,7 +71,9 @@ export function packageReminderCount(customer) {
  */
 export function recordPackageReminderSent(customer, { now = new Date() } = {}) {
   const prev = sanitizePackageReminders(customer?.packageReminders);
-  const safeNow = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const parsedNow = now instanceof Date ? now
+    : (typeof now === 'string' || typeof now === 'number' ? new Date(now) : null);
+  const safeNow = parsedNow && Number.isFinite(parsedNow.getTime()) ? parsedNow : new Date();
   const base = customer && typeof customer === 'object' && !Array.isArray(customer) ? customer : {};
   return {
     ...base,

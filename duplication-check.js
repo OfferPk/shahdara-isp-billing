@@ -70,7 +70,36 @@ const RECORD_TYPES = ['customer', 'bill', 'payment', 'other'];
 const PAIR_DECISIONS = ['open', 'dismissed', 'confirmed'];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+
+function idKey(value) {
+  return text(value).toLowerCase();
+}
+
+function canonicalDay(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(text(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1900 || month < 1 || month > 12) return '';
+  const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
+  return day >= 1 && day <= limit ? folded : '';
 }
 
 function isLeapYear(year) {
@@ -79,15 +108,7 @@ function isLeapYear(year) {
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validDuplicationCheckDay(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
-  const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day >= 1 && day <= limit;
+  return canonicalDay(value) !== '';
 }
 
 /** Fold a record type to the fixed plain-words list; anything unknown reads as other. */
@@ -116,11 +137,11 @@ export function normalizeDuplicationPair(raw) {
   const id = text(raw.id);
   const recordA = text(raw.recordA);
   const recordB = text(raw.recordB);
-  if (!id) return null;
-  if (!recordA || !recordB) return null;
-  if (recordA === recordB) return null;
+  if (!id || isPlaceholder(id)) return null;
+  if (!recordA || !recordB || isPlaceholder(recordA) || isPlaceholder(recordB)) return null;
+  if (idKey(recordA) === idKey(recordB)) return null;
   const matchingFields = Array.isArray(raw.matchingFields)
-    ? [...new Set(raw.matchingFields.map((field) => text(field).toLowerCase()).filter(Boolean))].sort()
+    ? [...new Set(raw.matchingFields.map((field) => text(field).toLowerCase()).filter((field) => field && !isPlaceholder(field)))].sort()
     : [];
   if (!matchingFields.length) return null;
   const decision = foldDuplicationPairDecision(raw.decision);
@@ -145,8 +166,8 @@ export function normalizeDuplicationPairList(list) {
   for (const raw of list) {
     const clean = normalizeDuplicationPair(raw);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (seen.has(idKey(clean.id))) continue;
+    seen.add(idKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -164,11 +185,11 @@ export function normalizeDuplicationPairList(list) {
 export function normalizeDuplicationCheck(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const dateChecked = text(raw.dateChecked);
+  const dateChecked = canonicalDay(raw.dateChecked);
   const checkedBy = text(raw.checkedBy);
-  if (!id) return null;
-  if (!validDuplicationCheckDay(dateChecked)) return null;
-  if (!checkedBy) return null;
+  if (!id || isPlaceholder(id)) return null;
+  if (!dateChecked) return null;
+  if (!checkedBy || isPlaceholder(checkedBy)) return null;
   return {
     id,
     dateChecked,
@@ -186,8 +207,8 @@ export function normalizeDuplicationCheckList(list) {
   for (const raw of list) {
     const clean = normalizeDuplicationCheck(raw);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (seen.has(idKey(clean.id))) continue;
+    seen.add(idKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -196,7 +217,7 @@ export function normalizeDuplicationCheckList(list) {
 /** Find one check by id, or null. */
 export function findDuplicationCheck(list, id) {
   const clean = normalizeDuplicationCheckList(list);
-  return clean.find((check) => check.id === text(id)) ?? null;
+  return clean.find((check) => idKey(check.id) === idKey(id)) ?? null;
 }
 
 /** Record one check; a half-formed check or a duplicate id leaves the list unchanged. */
@@ -204,16 +225,16 @@ export function recordDuplicationCheck(list, raw) {
   const clean = normalizeDuplicationCheckList(list);
   const check = normalizeDuplicationCheck(raw);
   if (!check) return clean;
-  if (clean.some((item) => item.id === check.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(check.id))) return clean;
   return [...clean, check];
 }
 
 /** Remove one check by id; removing a missing id leaves the list unchanged. */
 export function removeDuplicationCheck(list, id) {
   const clean = normalizeDuplicationCheckList(list);
-  const wanted = text(id);
-  if (!clean.some((check) => check.id === wanted)) return clean;
-  return clean.filter((check) => check.id !== wanted);
+  const wanted = idKey(id);
+  if (!clean.some((check) => idKey(check.id) === wanted)) return clean;
+  return clean.filter((check) => idKey(check.id) !== wanted);
 }
 
 /** Checks of one record type, folded first, newest date checked first, then id A-Z. */
@@ -249,15 +270,16 @@ export function duplicationCheckOpenPairs(check) {
  */
 export function decideDuplicationPair(list, checkId, pairId, decision, reason, decidedBy) {
   const clean = normalizeDuplicationCheckList(list);
-  const wanted = foldDuplicationPairDecision(decision);
+  const wanted = text(decision).toLowerCase();
+  if (!PAIR_DECISIONS.includes(wanted)) return clean;
   const cleanReason = text(reason);
   if (wanted === 'dismissed' && !cleanReason) return clean;
   return clean.map((check) => {
-    if (check.id !== text(checkId)) return check;
+    if (idKey(check.id) !== idKey(checkId)) return check;
     return {
       ...check,
       pairs: check.pairs.map((pair) => {
-        if (pair.id !== text(pairId)) return pair;
+        if (idKey(pair.id) !== idKey(pairId)) return pair;
         return { ...pair, decision: wanted, reason: cleanReason, decidedBy: text(decidedBy) };
       }),
     };
@@ -266,9 +288,20 @@ export function decideDuplicationPair(list, checkId, pairId, decision, reason, d
 
 function normalizeFieldValue(value, field) {
   const clean = text(value);
-  if (!clean) return '';
-  if (field === 'phone') return clean.replace(/\D/g, '');
-  return clean.toLowerCase().replace(/\s+/g, ' ');
+  if (!clean || isPlaceholder(clean)) return '';
+  if (field === 'phone') {
+    let digits = foldDigits(clean).replace(/\D/g, '');
+    if (digits.startsWith('0092')) digits = `0${digits.slice(4)}`;
+    else if (digits.startsWith('92') && digits.length === 12) digits = `0${digits.slice(2)}`;
+    if (digits.length < 7 || /^(\d)\1+$/.test(digits)) return '';
+    return digits;
+  }
+  return clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function isGoneRecord(record) {
+  return [record.archived, record.deleted].some((flag) =>
+    flag === true || flag === 1 || (typeof flag === 'string' && ['true', 'yes', 'archived', 'deleted'].includes(text(flag).toLowerCase())));
 }
 
 /**
@@ -284,15 +317,15 @@ function normalizeFieldValue(value, field) {
  */
 export function findSuspectedDuplicatePairs(records, fields = ['name', 'phone']) {
   if (!Array.isArray(records)) return [];
-  const wanted = [...new Set((Array.isArray(fields) ? fields : []).map((field) => text(field).toLowerCase()).filter(Boolean))];
+  const wanted = [...new Set((Array.isArray(fields) ? fields : []).map((field) => text(field).toLowerCase()).filter((field) => field && !isPlaceholder(field)))];
   if (!wanted.length) return [];
-  const clean = records.filter((record) => record && typeof record === 'object' && !Array.isArray(record) && text(record.id));
+  const clean = records.filter((record) => record && typeof record === 'object' && !Array.isArray(record) && text(record.id) && !isPlaceholder(record.id) && !isGoneRecord(record));
   const out = [];
   for (let i = 0; i < clean.length; i += 1) {
     for (let j = i + 1; j < clean.length; j += 1) {
       const left = clean[i];
       const right = clean[j];
-      if (text(left.id) === text(right.id)) continue;
+      if (idKey(left.id) === idKey(right.id)) continue;
       const matchingFields = wanted.filter((field) => {
         const a = normalizeFieldValue(left[field], field);
         const b = normalizeFieldValue(right[field], field);
@@ -379,8 +412,9 @@ export function duplicationCheckAllHtml(list) {
 }
 
 function csvCell(value) {
-  const clean = String(value ?? '');
-  return /[",\n]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
+  let clean = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(clean)) clean = `'${clean}`;
+  return /[",\n\r]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 
 /** The whole check list as CSV text, one row per suspected pair. */

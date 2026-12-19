@@ -63,20 +63,41 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-function isStrictDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+}
+
+function idKey(value) {
+  return cleanText(value).toLowerCase();
+}
+
+function canonicalDay(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(cleanText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1900 || month < 1 || month > 12) return '';
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day >= 1 && day <= limit;
+  return day >= 1 && day <= limit ? folded : '';
 }
 
-function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+function isStrictDate(value) {
+  return canonicalDay(value) !== '';
 }
 
 function parseDateParts(value) {
@@ -112,20 +133,25 @@ function nextOccurrence(record, referenceDate) {
 }
 
 export function normalizeGreetingDate(entry) {
-  if (!entry || typeof entry !== 'object') return null;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   const id = cleanText(entry.id);
   const customer = cleanText(entry.customer);
   const kind = cleanText(entry.kind).toLowerCase();
-  const date = cleanText(entry.date);
-  if (!id || !customer || !GREETING_KINDS.includes(kind)) return null;
-  if (!isStrictDate(date)) return null;
+  const date = canonicalDay(entry.date);
+  if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer) || !GREETING_KINDS.includes(kind)) return null;
+  if (!date) return null;
   const draft = cleanText(entry.draft);
-  const sentDate = cleanText(entry.sentDate);
-  if (sentDate && !isStrictDate(sentDate)) return null;
-  const sentYear = entry.sentYear === undefined || entry.sentYear === null
-    ? null
-    : Number(entry.sentYear);
-  if (sentYear !== null && (!Number.isInteger(sentYear) || sentYear < 0)) return null;
+  const sentDate = entry.sentDate === undefined || entry.sentDate === null || cleanText(entry.sentDate) === ''
+    ? ''
+    : canonicalDay(entry.sentDate);
+  if (cleanText(entry.sentDate) && !sentDate) return null;
+  let sentYear = null;
+  if (entry.sentYear !== undefined && entry.sentYear !== null && entry.sentYear !== '') {
+    if (typeof entry.sentYear === 'number' && Number.isInteger(entry.sentYear)) sentYear = entry.sentYear;
+    else if (typeof entry.sentYear === 'string' && /^\d{4}$/.test(foldDigits(cleanText(entry.sentYear)))) sentYear = Number(foldDigits(cleanText(entry.sentYear)));
+    else return null;
+    if (sentYear < 1900 || sentYear > 9999) return null;
+  }
   return {
     id,
     customer,
@@ -145,10 +171,10 @@ export function normalizeGreetingDateList(list) {
   for (const entry of list) {
     const record = normalizeGreetingDate(entry);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
-    const key = `${record.customer.toLowerCase()}|${record.kind}`;
+    if (seenIds.has(idKey(record.id))) continue;
+    const key = `${idKey(record.customer)}|${record.kind}`;
     if (seenCustomerKind.has(key)) continue;
-    seenIds.add(record.id);
+    seenIds.add(idKey(record.id));
     seenCustomerKind.add(key);
     out.push(record);
   }
@@ -157,25 +183,25 @@ export function normalizeGreetingDateList(list) {
 
 export function findGreetingDate(list, id) {
   const records = normalizeGreetingDateList(list);
-  return records.find((record) => record.id === id) || null;
+  return records.find((record) => idKey(record.id) === idKey(id)) || null;
 }
 
 export function upsertGreetingDate(list, raw) {
   const records = normalizeGreetingDateList(list);
   const record = normalizeGreetingDate(raw);
   if (!record) return records;
-  const existing = records.find((item) => item.id === record.id);
+  const existing = records.find((item) => idKey(item.id) === idKey(record.id));
   // A duplicate id is never rewritten: an identical re-save leaves
   // the list unchanged, and different figures are refused outright.
   if (existing) return records;
-  const clash = records.some((item) => item.customer.toLowerCase() === record.customer.toLowerCase()
+  const clash = records.some((item) => idKey(item.customer) === idKey(record.customer)
     && item.kind === record.kind);
   if (clash) return records;
   return [...records, record];
 }
 
 export function removeGreetingDate(list, id) {
-  return normalizeGreetingDateList(list).filter((record) => record.id !== id);
+  return normalizeGreetingDateList(list).filter((record) => idKey(record.id) !== idKey(id));
 }
 
 // Marks the greeting sent for its current occurrence, so the same
@@ -183,19 +209,20 @@ export function removeGreetingDate(list, id) {
 // change; nothing else about the record moves.
 export function markGreetingSent(list, id, referenceDate) {
   const records = normalizeGreetingDateList(list);
-  if (!isStrictDate(referenceDate)) return records;
+  const reference = canonicalDay(referenceDate);
+  if (!reference) return records;
   return records.map((record) => {
-    if (record.id !== id) return record;
-    const { occurrence } = nextOccurrence(record, referenceDate);
-    return { ...record, sentDate: referenceDate, sentYear: occurrence.year };
+    if (idKey(record.id) !== idKey(id)) return record;
+    const { occurrence } = nextOccurrence(record, reference);
+    return { ...record, sentDate: reference, sentYear: occurrence.year };
   });
 }
 
 export function greetingForCustomer(list, customer) {
-  const wanted = cleanText(customer).toLowerCase();
-  if (!wanted) return [];
+  const wanted = idKey(customer);
+  if (!wanted || isPlaceholder(customer)) return [];
   return normalizeGreetingDateList(list)
-    .filter((record) => record.customer.toLowerCase() === wanted)
+    .filter((record) => idKey(record.customer) === wanted)
     .sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
@@ -212,10 +239,11 @@ export function greetingCustomers(list) {
 // (today included) of the reference date, nearest first, then
 // customer A-Z. Already sent for that occurrence year: left off.
 export function upcomingGreetings(list, referenceDate) {
-  if (!isStrictDate(referenceDate)) return [];
+  const reference = canonicalDay(referenceDate);
+  if (!reference) return [];
   const out = [];
   for (const record of normalizeGreetingDateList(list)) {
-    const { occurrence, daysUntil } = nextOccurrence(record, referenceDate);
+    const { occurrence, daysUntil } = nextOccurrence(record, reference);
     if (daysUntil < 0 || daysUntil > 7) continue;
     if (record.sentYear === occurrence.year) continue;
     out.push({ ...record, occurrenceYear: occurrence.year, daysUntil });
@@ -252,7 +280,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function greetingRow(record, extra) {
@@ -294,8 +323,9 @@ export function greetingUpcomingHtml(list, referenceDate) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function greetingCsv(list) {

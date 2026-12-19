@@ -25,18 +25,59 @@
 // page. Inputs are never mutated.
 
 const DUES_AMOUNT_DEFAULT_MONTH_PATTERN = /^(\d{4})-(\d{2})$/;
+const DUES_AMOUNT_DEFAULT_PLACEHOLDERS = new Set([
+  '', 'not set', 'n/a', 'na', 'null', 'undefined', '-', '--', 'none',
+  'unknown', 'nil',
+]);
 
-/** Strict YYYY-MM month (01–12). */
-export function isStrictDuesAmountDefaultMonth(value) {
-  if (typeof value !== 'string') return false;
-  const match = DUES_AMOUNT_DEFAULT_MONTH_PATTERN.exec(value);
-  if (!match) return false;
-  const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+function foldDuesAmountDefaultDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    return String(code - 0xff10);
+  });
 }
 
 function cleanDuesAmountDefaultText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isDuesAmountDefaultPlaceholder(value) {
+  return DUES_AMOUNT_DEFAULT_PLACEHOLDERS.has(
+    cleanDuesAmountDefaultText(value).toLowerCase(),
+  );
+}
+
+/** Canonical YYYY-MM month, or null. Urdu/Arabic/fullwidth digits fold. */
+function canonicalDuesAmountDefaultMonth(value) {
+  if (typeof value !== 'string') return null;
+  const folded = foldDuesAmountDefaultDigits(value.trim());
+  const match = DUES_AMOUNT_DEFAULT_MONTH_PATTERN.exec(folded);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (year < 1 || month < 1 || month > 12) return null;
+  return folded;
+}
+
+/** Strict YYYY-MM month (01–12, year 0000 refused; digits fold). */
+export function isStrictDuesAmountDefaultMonth(value) {
+  return canonicalDuesAmountDefaultMonth(value) !== null;
+}
+
+function safeDuesAmountDefaultGet(object, key) {
+  try {
+    return object?.[key];
+  } catch {
+    return undefined;
+  }
 }
 
 // A figure counts as cents only when it is a finite number: null,
@@ -45,8 +86,24 @@ function cleanDuesAmountDefaultText(value) {
 // boolean must never read as one cent. (Same defensive rule as the
 // overpayment choice.)
 function finiteDuesAmountDefaultCents(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  return Math.round(value);
+  let number = null;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    number = value;
+  } else if (typeof value === 'string') {
+    const folded = foldDuesAmountDefaultDigits(value.trim());
+    if (/^-?\d+(\.\d+)?$/.test(folded)) number = Number(folded);
+    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)) {
+      number = Number(folded.replace(/,/g, ''));
+    }
+  }
+  if (number === null || !Number.isFinite(number)) return null;
+  // Fractional cents truncate: a default never invents a paisa, and
+  // the figure is capped so a damaged huge value stays exact.
+  const cents = Math.trunc(number);
+  return Math.max(
+    -Number.MAX_SAFE_INTEGER,
+    Math.min(Number.MAX_SAFE_INTEGER, cents),
+  );
 }
 
 /**
@@ -63,31 +120,55 @@ function finiteDuesAmountDefaultCents(value) {
  * @returns {number} whole cents of full dues, 0 when none.
  */
 export function duesAmountDefaultCents(customer, allocations, manualBaqayaCents) {
-  if (!customer || typeof customer !== 'object') return 0;
-  const customerId = cleanDuesAmountDefaultText(customer.id);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return 0;
+  const rawId = safeDuesAmountDefaultGet(customer, 'id');
+  if (isDuesAmountDefaultPlaceholder(rawId)) return 0;
+  const customerId = cleanDuesAmountDefaultText(rawId);
   if (!customerId) return 0;
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
-  const forMonth = allocations && typeof allocations.forMonth === 'function'
-    ? allocations.forMonth
+  const rawBills = safeDuesAmountDefaultGet(customer, 'bills');
+  const bills = Array.isArray(rawBills) ? rawBills : [];
+  const rawForMonth = allocations && typeof allocations === 'object'
+    ? safeDuesAmountDefaultGet(allocations, 'forMonth')
     : null;
+  const forMonth = typeof rawForMonth === 'function' ? rawForMonth : null;
   if (!forMonth) return 0;
+  const seenMonths = new Set();
+  const ordered = [];
+  for (const bill of bills) {
+    if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+    const month = canonicalDuesAmountDefaultMonth(
+      safeDuesAmountDefaultGet(bill, 'month'),
+    );
+    if (!month || seenMonths.has(month)) continue;
+    seenMonths.add(month);
+    ordered.push(month);
+  }
+  ordered.sort();
   let totalCents = 0;
-  const ordered = bills
-    .filter((bill) => bill && typeof bill === 'object' && isStrictDuesAmountDefaultMonth(bill.month))
-    .sort((a, b) => a.month.localeCompare(b.month));
-  for (const bill of ordered) {
+  for (const month of ordered) {
     let summary = null;
     try {
-      summary = forMonth(customerId, bill.month);
+      summary = forMonth(customerId, month);
     } catch {
       return 0;
     }
-    const balanceCents = finiteDuesAmountDefaultCents(summary?.balanceDueCents);
+    if (!summary || typeof summary !== 'object' || Array.isArray(summary)) continue;
+    const balanceCents = finiteDuesAmountDefaultCents(
+      safeDuesAmountDefaultGet(summary, 'balanceDueCents'),
+    );
     if (balanceCents === null || balanceCents <= 0) continue;
-    totalCents += balanceCents;
+    totalCents = Math.min(
+      Number.MAX_SAFE_INTEGER,
+      totalCents + balanceCents,
+    );
   }
   const baqayaCents = finiteDuesAmountDefaultCents(manualBaqayaCents);
-  if (baqayaCents !== null && baqayaCents > 0) totalCents += baqayaCents;
+  if (baqayaCents !== null && baqayaCents > 0) {
+    totalCents = Math.min(
+      Number.MAX_SAFE_INTEGER,
+      totalCents + baqayaCents,
+    );
+  }
   return Math.max(0, totalCents);
 }
 
@@ -111,5 +192,16 @@ export function duesAmountDefault(customer, allocations, manualBaqayaCents) {
 
 /** Format a default amount the way the app shows money (min-0 decimals). */
 export function formatDuesAmountDefault(amount) {
-  return Number(amount).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  let number = null;
+  if (typeof amount === 'number' && Number.isFinite(amount)) {
+    number = amount;
+  } else if (typeof amount === 'string') {
+    const folded = foldDuesAmountDefaultDigits(amount.trim());
+    if (/^-?\d+(\.\d+)?$/.test(folded)) number = Number(folded);
+    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)) {
+      number = Number(folded.replace(/,/g, ''));
+    }
+  }
+  if (number === null || !Number.isFinite(number) || number < 0) return '0';
+  return number.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }

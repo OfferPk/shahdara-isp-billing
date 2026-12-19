@@ -122,9 +122,8 @@ export function normalizeReceiptDelivery(entry) {
   }
   const rawStatus = typeof entry.status === 'string' ? entry.status.trim().toLowerCase() : '';
   const status = isReceiptDeliveryStatus(rawStatus) ? rawStatus : 'generated';
-  let attempts = strictCount(entry.attempts);
-  if (status === 'sent' && attempts < 1) attempts = 1;
-  const retries = Math.min(strictCount(entry.retries), attempts);
+  const attempts = strictCount(entry.attempts);
+  const retries = Math.min(strictCount(entry.retries), Math.max(attempts, 1));
   return {
     receiptRef: text(entry.receiptRef),
     paymentId: text(entry.paymentId),

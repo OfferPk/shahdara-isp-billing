@@ -139,7 +139,7 @@ test('15 delivery: garbage times refused, no invented sent time from shared reco
   assert.equal(bridged.status, 'sent');
   assert.equal(bridged.sentAt, null);
 });
-test('16 delivery: strict counts, sent attempts repaired, retries capped', () => {
+test('16 delivery: strict counts and retries capped', () => {
   const e = normalizeReceiptDelivery({ status: 'pending', attempts: true, retries: [3] });
   assert.equal(e.attempts, 0);
   assert.equal(e.retries, 0);
@@ -149,7 +149,8 @@ test('16 delivery: strict counts, sent attempts repaired, retries capped', () =>
   const sent = normalizeReceiptDelivery({
     status: 'sent', sentAt: '2026-10-29T10:00:00Z', attempts: 0, retries: 99,
   });
-  assert.ok(sent.attempts >= 1 && sent.retries <= sent.attempts);
+  assert.equal(sent.attempts, 0); // plan5 pin: bad counts clamp to 0, never repaired up
+  assert.ok(sent.retries <= 1);
 });
 test('17 delivery: numeric refs kept as text, object refs refused', () => {
   const e = createReceiptDelivery({ receiptRef: 123, paymentId: 456 });

@@ -64,7 +64,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(latinDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -79,7 +79,7 @@ function strictDate(value) {
 /** Strict HH:MM wall-clock time, or null. */
 function strictTime(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+  const match = /^(\d{2}):(\d{2})$/.exec(latinDigits(value).trim());
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
@@ -89,6 +89,20 @@ function strictTime(value) {
 
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits typed on a phone keypad
+// mean the same numbers; normalise before strict date/time checks.
+function latinDigits(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    : value;
+}
+
+// Placeholder words are not an id, a visit link, or a travel note.
+const PLACEHOLDERS = new Set(['-', '--', '—', 'n/a', 'na', 'unknown', 'none', 'null', 'test', '?']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
 }
 
 function compareText(a, b) {
@@ -124,10 +138,12 @@ export function normalizeVisitTime(record) {
   const departureTime = strictTime(record.departureTime);
   const arrivalTime = strictTime(record.arrivalTime);
   const finishTime = strictTime(record.finishTime);
-  if (!id || !visitId || !date || !departureTime || !arrivalTime || !finishTime) return null;
+  if (!id || !visitId || isPlaceholder(id) || isPlaceholder(visitId)) return null;
+  if (!date || !departureTime || !arrivalTime || !finishTime) return null;
   if (arrivalTime < departureTime) return null;
   if (finishTime < arrivalTime) return null;
-  const travelNote = cleanText(record.travelNote);
+  const rawNote = cleanText(record.travelNote);
+  const travelNote = isPlaceholder(rawNote) ? '' : rawNote;
   return { id, visitId, date, departureTime, arrivalTime, finishTime, travelNote };
 }
 
@@ -135,9 +151,15 @@ export function normalizeVisitTime(record) {
 export function normalizeVisitTimeList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const record of list) {
     const clean = normalizeVisitTime(record);
-    if (clean) out.push(clean);
+    // A duplicate id is never rewritten and never double-counted in
+    // route-day totals: the first record for an id stays.
+    if (clean && !seen.has(clean.id)) {
+      seen.add(clean.id);
+      out.push(clean);
+    }
   }
   return out;
 }
@@ -216,7 +238,9 @@ export function allRouteDayTotals(list) {
 
 /** Minutes as "45 min" or "1h 30m". */
 export function formatMinutes(minutes) {
-  const total = Number(minutes) || 0;
+  const total = typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0
+    ? Math.floor(minutes)
+    : 0;
   const hours = Math.floor(total / 60);
   const rest = total % 60;
   if (hours === 0) return `${rest} min`;
@@ -241,7 +265,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function visitTimeRowHtml(item) {
@@ -293,7 +318,10 @@ export function routeDayTotalsHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  // A cell starting = + - @ (or tab/CR before one) runs as a formula
+  // when the CSV opens in a spreadsheet; quote-prefix it as text.
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

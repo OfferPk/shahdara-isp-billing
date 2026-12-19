@@ -43,6 +43,43 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Damaged-record guards (Customers next20): Urdu/Arabic digits fold to
+// ASCII, bidi marks never make a second identity, and placeholder text
+// ('N/A', 'not set', ...) is empty — never a customer, zone, or note.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripBidi(value) {
+  return String(value).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none',
+  'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function nameKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value).normalize('NFKC')))
+    .replace(/\u200B/g, ' ').replace(/[\u200C\u200D]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function cleanField(value) {
+  if (typeof value !== 'string') return '';
+  const clean = stripBidi(value).replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function idKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value))).replace(/\u200B/g, '').trim().toUpperCase();
+}
+
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(stripBidi(value)).trim();
+  return validComplaintCategoryTrendDate(folded) ? folded : '';
+}
+function cleanCategory(value) {
+  return cleanField(value);
+}
+
 function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
@@ -94,11 +131,11 @@ function ordinalToDate(ordinal) {
 }
 
 export function normalizeComplaintCategoryTrendRow(row) {
-  if (!row || typeof row !== 'object') return null;
-  const category = cleanText(row.category);
-  const date = cleanText(row.date);
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  const category = cleanCategory(row.category);
+  const date = canonicalDate(row.date);
   if (!category) return null;
-  if (!validComplaintCategoryTrendDate(date)) return null;
+  if (!date) return null;
   return { category, date };
 }
 
@@ -113,20 +150,24 @@ export function normalizeComplaintCategoryTrendRows(list) {
 }
 
 export function validComplaintCategoryTrendPeriod(from, to) {
-  return validComplaintCategoryTrendDate(from)
-    && validComplaintCategoryTrendDate(to)
-    && from <= to;
+  const a = canonicalDate(from);
+  const b = canonicalDate(to);
+  return Boolean(a && b && a <= b);
 }
 
 export function complaintCategoryTrendInPeriod(rows, from, to) {
   if (!validComplaintCategoryTrendPeriod(from, to)) return [];
+  const a = canonicalDate(from);
+  const b = canonicalDate(to);
   return normalizeComplaintCategoryTrendRows(rows)
-    .filter((row) => row.date >= from && row.date <= to);
+    .filter((row) => row.date >= a && row.date <= b);
 }
 
 // The previous period: the same number of days immediately before `from`.
 export function previousComplaintCategoryTrendPeriod(from, to) {
   if (!validComplaintCategoryTrendPeriod(from, to)) return null;
+  from = canonicalDate(from);
+  to = canonicalDate(to);
   const length = dateToOrdinal(to) - dateToOrdinal(from) + 1;
   const prevTo = ordinalToDate(dateToOrdinal(from) - 1);
   const prevFrom = ordinalToDate(dateToOrdinal(prevTo) - length + 1);
@@ -136,7 +177,7 @@ export function previousComplaintCategoryTrendPeriod(from, to) {
 function countByCategory(rows) {
   const counts = new Map();
   for (const row of rows) {
-    const key = row.category.toLowerCase();
+    const key = nameKey(row.category);
     if (counts.has(key)) {
       counts.get(key).count++;
     } else {
@@ -148,6 +189,8 @@ function countByCategory(rows) {
 
 export function complaintCategoryTrend(rows, from, to) {
   if (!validComplaintCategoryTrendPeriod(from, to)) return null;
+  from = canonicalDate(from);
+  to = canonicalDate(to);
   const prev = previousComplaintCategoryTrendPeriod(from, to);
   const currentRows = complaintCategoryTrendInPeriod(rows, from, to);
   const prevRows = complaintCategoryTrendInPeriod(rows, prev.from, prev.to);
@@ -164,7 +207,7 @@ export function complaintCategoryTrend(rows, from, to) {
       change: entry.count - prevCount,
     };
   });
-  categories.sort((a, b) => (b.count - a.count) || (a.category.toLowerCase() < b.category.toLowerCase() ? -1 : 1));
+  categories.sort((a, b) => (b.count - a.count) || (nameKey(a.category) < nameKey(b.category) ? -1 : nameKey(a.category) > nameKey(b.category) ? 1 : 0));
   const total = currentRows.length;
   const prevTotal = prevRows.length;
   return {
@@ -182,11 +225,11 @@ export function complaintCategoryTrend(rows, from, to) {
 // One category on its own: a category with no complaints in the period
 // shows zero, not a blank.
 export function complaintCategoryTrendFor(rows, category, from, to) {
-  const wanted = cleanText(category);
+  const wanted = cleanCategory(category);
   if (!wanted) return null;
   const trend = complaintCategoryTrend(rows, from, to);
   if (!trend) return null;
-  const found = trend.categories.find((entry) => entry.category.toLowerCase() === wanted.toLowerCase());
+  const found = trend.categories.find((entry) => nameKey(entry.category) === nameKey(wanted));
   const entry = found ?? { category: wanted, count: 0, prevCount: 0, change: 0 };
   return {
     category: entry.category,
@@ -201,6 +244,17 @@ export function complaintCategoryTrendFor(rows, category, from, to) {
   };
 }
 
+function safeEntries(trend) {
+  if (!trend || typeof trend !== 'object' || !Array.isArray(trend.categories)) return [];
+  return trend.categories
+    .filter((entry) => entry && typeof entry === 'object' && cleanCategory(entry.category))
+    .map((entry) => ({
+      category: cleanCategory(entry.category),
+      count: Number.isFinite(Number(entry.count)) && typeof entry.count !== 'boolean' ? Math.max(0, Math.trunc(Number(entry.count))) : 0,
+      prevCount: Number.isFinite(Number(entry.prevCount)) && typeof entry.prevCount !== 'boolean' ? Math.max(0, Math.trunc(Number(entry.prevCount))) : 0,
+      change: Number.isFinite(Number(entry.change)) && typeof entry.change !== 'boolean' ? Math.trunc(Number(entry.change)) : 0,
+    }));
+}
 function changeText(change) {
   if (change > 0) return `up ${change} from the previous period`;
   if (change < 0) return `down ${Math.abs(change)} from the previous period`;
@@ -208,11 +262,12 @@ function changeText(change) {
 }
 
 export function complaintCategoryTrendText(trend) {
-  if (!trend) return 'No complaint category trend for this period.';
-  if (!trend.categories.length) {
+  if (!trend || typeof trend !== 'object') return 'No complaint category trend for this period.';
+  const entries = safeEntries(trend);
+  if (!entries.length) {
     return `No complaints recorded from ${trend.from} to ${trend.to}.`;
   }
-  const lines = trend.categories.map((entry) => {
+  const lines = entries.map((entry) => {
     const word = entry.count === 1 ? 'complaint' : 'complaints';
     return `${entry.category}: ${entry.count} ${word}, ${changeText(entry.change)}`;
   });
@@ -257,11 +312,12 @@ export function complaintCategoryTrendCategoryHtml(view) {
 }
 
 export function complaintCategoryTrendHtml(trend) {
-  if (!trend) return '<p>Give a real period to see the complaint category trend.</p>';
-  if (!trend.categories.length) {
+  if (!trend || typeof trend !== 'object') return '<p>Give a real period to see the complaint category trend.</p>';
+  const entries = safeEntries(trend);
+  if (!entries.length) {
     return `<p>No complaints recorded from ${escapeHtml(trend.from)} to ${escapeHtml(trend.to)}.</p>`;
   }
-  const rows = trend.categories.map((entry) => {
+  const rows = entries.map((entry) => {
     const word = entry.count === 1 ? 'complaint' : 'complaints';
     const change = entry.change > 0 ? `+${entry.change}` : String(entry.change);
     return `<li>${escapeHtml(entry.category)}: ${entry.count} ${word} (${change} from the previous period, ${entry.prevCount} before)</li>`;
@@ -270,10 +326,11 @@ export function complaintCategoryTrendHtml(trend) {
 }
 
 export function complaintCategoryTrendCsv(trend) {
-  if (!trend) return 'category,count,previous count,change,period from,period to\n';
+  if (!trend || typeof trend !== 'object') return 'category,count,previous count,change,period from,period to\n';
   const lines = ['category,count,previous count,change,period from,period to'];
-  for (const entry of trend.categories) {
-    const cell = `"${String(entry.category).replace(/"/g, '""')}"`;
+  for (const entry of safeEntries(trend)) {
+    const guarded = /^[=+\-@\t\r]/.test(entry.category) ? `'${entry.category}` : entry.category;
+    const cell = `"${guarded.replace(/"/g, '""')}"`;
     lines.push(`${cell},${entry.count},${entry.prevCount},${entry.change},${trend.from},${trend.to}`);
   }
   return `${lines.join('\n')}\n`;

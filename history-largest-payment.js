@@ -17,21 +17,52 @@
 // (PKR 3,000) and one decimal for a paisa remainder (PKR 1,500.5),
 // the same shape the history amounts already use.
 
+
+function foldLargestDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+function cleanLargestKey(value) {
+  if (typeof value !== 'string') return '';
+  return foldLargestDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .trim().toLowerCase();
+}
+function validLargestDate(value) {
+  if (typeof value !== 'string') return '';
+  const date = foldLargestDigits(value.normalize('NFKC')).trim();
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(date);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (month < 1 || month > 12) return '';
+  if (m[3] === undefined) return date;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return Number(m[3]) >= 1 && Number(m[3]) <= days ? date : '';
+}
+
 // A payment that stands: a payment or an advance that was not
 // voided, with a positive amount. Anything else is not a payment
 // that was made, so it can never be the largest payment.
 export function historyLargestPaymentIsPayment(entry) {
-  if (!entry || typeof entry !== 'object') return false;
-  if (entry.type !== 'payment' && entry.type !== 'advance') return false;
-  if (entry.voided === true) return false;
-  if (typeof entry.amountCents !== 'number') return false;
-  return Number.isFinite(entry.amountCents) && entry.amountCents > 0;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  const type = cleanLargestKey(entry.type);
+  if (type !== 'payment' && type !== 'advance') return false;
+  if (entry.voided === true || entry.voided === 1
+    || ['true', 'yes', 'voided'].includes(cleanLargestKey(entry.voided))) return false;
+  return Number.isInteger(entry.amountCents)
+    && entry.amountCents > 0 && entry.amountCents <= 999999999999;
 }
 
 function largestPaymentSortKey(entry) {
-  if (!entry || typeof entry.date !== 'string' || entry.date === '') return '9999-99-99';
-  if (entry.date.length === 7) return `${entry.date}-01`;
-  return entry.date;
+  const date = entry ? validLargestDate(entry.date) : '';
+  if (date === '') return '9999-99-99';
+  return date.length === 7 ? `${date}-01` : date;
+}
+function largestRefKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 // The single largest payment in the entries, or null when the
@@ -59,8 +90,8 @@ export function historyLargestPayment(entries) {
       continue;
     }
     if (dateCompare !== 0) continue;
-    const ref = String(entry.ref ?? '');
-    const largestRef = String(largest.ref ?? '');
+    const ref = largestRefKey(entry.ref);
+    const largestRef = largestRefKey(largest.ref);
     if (ref !== '' && (largestRef === '' || ref < largestRef)) largest = entry;
   }
   return largest;
@@ -70,8 +101,9 @@ export function historyLargestPayment(entries) {
 // one decimal for a paisa remainder (PKR 1,500.5). A value that is
 // not a number is never treated as zero; it prints as PKR 0.
 export function formatLargestPaymentAmount(cents) {
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return 'PKR 0';
+  if (typeof cents !== 'number' || !Number.isFinite(cents)
+    || Math.abs(cents) > 999999999999) return 'PKR 0';
+  const amount = cents;
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -81,7 +113,10 @@ export function formatLargestPaymentAmount(cents) {
 }
 
 function cleanLargestPaymentText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim();
 }
 
 // One line for the highlight: the amount, the date, and the method
@@ -89,9 +124,9 @@ function cleanLargestPaymentText(value) {
 // and a payment with no method recorded says so too. Empty when
 // there is no largest payment to highlight.
 export function historyLargestPaymentText(entry) {
-  if (!entry || typeof entry !== 'object') return '';
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
   const amount = formatLargestPaymentAmount(entry.amountCents);
-  const date = cleanLargestPaymentText(entry.date) || 'date not recorded';
+  const date = validLargestDate(entry.date) || 'date not recorded';
   const method = cleanLargestPaymentText(entry.method) || 'method not recorded';
   return `Largest payment · ${amount} · ${date} · ${method}`;
 }

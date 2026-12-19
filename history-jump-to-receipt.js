@@ -22,16 +22,44 @@ export const HISTORY_JUMP_TO_RECEIPT_PAYMENT_TYPES = Object.freeze([
   'refund',
 ]);
 
-function cleanReceiptKey(value) {
-  return String(value ?? '').trim().toLowerCase();
+function foldReceiptDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 }
-
 function cleanReceiptText(value) {
-  return String(value ?? '').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return foldReceiptDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+}
+function cleanReceiptKey(value) {
+  return cleanReceiptText(value).toLowerCase();
+}
+function validReceiptMonth(value) {
+  const month = cleanReceiptText(value);
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
+}
+function validReceiptDate(value) {
+  const date = cleanReceiptText(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (month < 1 || month > 12) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return Number(m[3]) >= 1 && Number(m[3]) <= days ? date : '';
+}
+function saneStoredReceiptNumber(value) {
+  if (typeof value !== 'string') return '';
+  // A stored number is one token: whitespace, controls or bidi marks
+  // mean it was damaged or forged, so the derived number stands.
+  if (/[\s\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(value.trim())) return '';
+  return cleanReceiptText(value);
 }
 
 export function historyJumpToReceiptIsPaymentEntry(entry) {
-  if (!entry || typeof entry !== 'object') return false;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   return HISTORY_JUMP_TO_RECEIPT_PAYMENT_TYPES.includes(cleanReceiptKey(entry.type));
 }
 
@@ -39,7 +67,7 @@ export function historyJumpToReceiptShownEntry(shown, rowIndex) {
   if (!Array.isArray(shown)) return null;
   if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= shown.length) return null;
   const entry = shown[rowIndex];
-  return entry && typeof entry === 'object' ? entry : null;
+  return entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : null;
 }
 
 // The derived receipt number, restated from the receipt builder so
@@ -49,20 +77,23 @@ export function historyJumpToReceiptShownEntry(shown, rowIndex) {
 // characters of the payment id, upper-cased ('1001' when the payment
 // carries no id). A payment with a stored number keeps that number.
 export function historyJumpToReceiptNumber(payment, customerNumber, billMonth) {
-  if (!payment || typeof payment !== 'object') return '';
-  const stored = cleanReceiptText(payment.receiptNumber) || cleanReceiptText(payment.permanentReceiptNumber);
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return '';
+  const stored = saneStoredReceiptNumber(payment.receiptNumber)
+    || saneStoredReceiptNumber(payment.permanentReceiptNumber);
   if (stored) return stored;
-  const date = cleanReceiptText(payment.date);
-  const month = cleanReceiptText(billMonth);
-  const digits = /^\d{4}-\d{2}-\d{2}$/.test(date)
+  const date = validReceiptDate(payment.date);
+  const month = validReceiptMonth(billMonth);
+  const digits = date
     ? date.replace(/-/g, '').slice(2, 6)
-    : /^\d{4}-\d{2}$/.test(month)
+    : month
       ? month.replace(/-/g, '').slice(2, 6)
       : '2601';
-  const customerPart = String(customerNumber || '0').padStart(4, '0');
-  const idPart = payment.id
-    ? String(payment.id).replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase()
-    : '1001';
+  const rawCustomer = typeof customerNumber === 'number'
+    ? (Number.isFinite(customerNumber) && customerNumber > 0 ? String(Math.trunc(customerNumber)) : '0')
+    : cleanReceiptText(customerNumber);
+  const customerPart = (/^\d+$/.test(rawCustomer) ? rawCustomer : '0').padStart(4, '0');
+  const idText = cleanReceiptText(payment.id).replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase();
+  const idPart = idText ? idText.padStart(4, '0') : '1001';
   return `REC-${digits}-${customerPart}-${idPart}`;
 }
 
@@ -75,8 +106,8 @@ export function historyJumpToReceiptReprintCount(reprints, receiptNumber) {
   if (!Array.isArray(reprints)) return 0;
   let count = 0;
   for (const item of reprints) {
-    if (!item || typeof item !== 'object') continue;
-    if (cleanReceiptText(item.receiptNumber) === number) count += 1;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    if (saneStoredReceiptNumber(item.receiptNumber) === number) count += 1;
   }
   return count;
 }
@@ -86,29 +117,31 @@ export function historyJumpToReceiptTarget(entry, bills, reprints, customerNumbe
   const ref = cleanReceiptText(entry.ref);
   if (!ref) return null;
   if (!Array.isArray(bills)) return null;
+  const found = [];
   for (const bill of bills) {
-    if (!bill || typeof bill !== 'object') continue;
+    if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
     const payments = Array.isArray(bill.payments) ? bill.payments : [];
     for (const payment of payments) {
-      if (!payment || typeof payment !== 'object') continue;
-      if (cleanReceiptText(payment.id) !== ref) continue;
-      const receiptNumber = historyJumpToReceiptNumber(payment, customerNumber, bill.month);
-      return {
-        month: cleanReceiptText(bill.month),
-        paymentId: cleanReceiptText(payment.id),
-        receiptNumber,
-        reprintCount: historyJumpToReceiptReprintCount(reprints, receiptNumber),
-      };
+      if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+      if (cleanReceiptText(payment.id) === ref) found.push({ bill, payment });
     }
   }
-  return null;
+  if (found.length !== 1) return null;
+  const { bill, payment } = found[0];
+  const receiptNumber = historyJumpToReceiptNumber(payment, customerNumber, bill.month);
+  return {
+    month: validReceiptMonth(bill.month),
+    paymentId: cleanReceiptText(payment.id),
+    receiptNumber,
+    reprintCount: historyJumpToReceiptReprintCount(reprints, receiptNumber),
+  };
 }
 
 export function historyJumpToReceiptButtonText(target) {
-  if (!target || typeof target !== 'object') return HISTORY_JUMP_TO_RECEIPT_BUTTON_TEXT;
-  const count = Number(target.reprintCount);
-  if (Number.isFinite(count) && count > 0) {
-    return `${HISTORY_JUMP_TO_RECEIPT_BUTTON_TEXT} · REPRINT ×${Math.trunc(count)}`;
+  if (!target || typeof target !== 'object' || Array.isArray(target)) return HISTORY_JUMP_TO_RECEIPT_BUTTON_TEXT;
+  const count = target.reprintCount;
+  if (Number.isInteger(count) && count > 0 && count <= 9999) {
+    return `${HISTORY_JUMP_TO_RECEIPT_BUTTON_TEXT} · REPRINT ×${count}`;
   }
   return HISTORY_JUMP_TO_RECEIPT_BUTTON_TEXT;
 }

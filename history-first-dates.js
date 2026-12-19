@@ -21,24 +21,57 @@ export const HISTORY_FIRST_DATES_NO_PAYMENT_TEXT = 'no payment yet';
 
 export const HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT = 'date not recorded';
 
+function foldFirstDatesDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+function cleanFirstDatesKey(value) {
+  if (typeof value !== 'string') return '';
+  return foldFirstDatesDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .trim().toLowerCase();
+}
+function isFirstDatesVoided(entry) {
+  if (entry.voided === true || entry.voided === 1) return true;
+  const key = cleanFirstDatesKey(entry.voided);
+  return key === 'true' || key === 'yes' || key === 'voided';
+}
+function validFirstDatesDate(value) {
+  if (typeof value !== 'string') return '';
+  const date = foldFirstDatesDigits(value.normalize('NFKC')).trim();
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(date);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (month < 1 || month > 12) return '';
+  if (m[3] === undefined) return date;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return Number(m[3]) >= 1 && Number(m[3]) <= days ? date : '';
+}
+function saneFirstDatesAmount(entry) {
+  return Number.isInteger(entry.amountCents)
+    && entry.amountCents > 0 && entry.amountCents <= 999999999999;
+}
+
+
 // A bill that stands: a charge with a positive amount. Anything
 // else is not a bill, so it can never be the first bill.
 export function historyFirstDatesIsCharge(entry) {
-  if (!entry || typeof entry !== 'object') return false;
-  if (entry.type !== 'charge') return false;
-  if (typeof entry.amountCents !== 'number') return false;
-  return Number.isFinite(entry.amountCents) && entry.amountCents > 0;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (cleanFirstDatesKey(entry.type) !== 'charge') return false;
+  return saneFirstDatesAmount(entry);
 }
 
 // A payment that stands: a payment or an advance that was not
 // voided, with a positive amount. Anything else is not a payment
 // that was made, so it can never be the first payment.
 export function historyFirstDatesIsPayment(entry) {
-  if (!entry || typeof entry !== 'object') return false;
-  if (entry.type !== 'payment' && entry.type !== 'advance') return false;
-  if (entry.voided === true) return false;
-  if (typeof entry.amountCents !== 'number') return false;
-  return Number.isFinite(entry.amountCents) && entry.amountCents > 0;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  const type = cleanFirstDatesKey(entry.type);
+  if (type !== 'payment' && type !== 'advance') return false;
+  if (isFirstDatesVoided(entry)) return false;
+  return saneFirstDatesAmount(entry);
 }
 
 function firstDatesSortKey(value) {
@@ -67,14 +100,14 @@ export function historyFirstDates(entries) {
   for (const entry of entries) {
     if (historyFirstDatesIsCharge(entry)) {
       result.hasBill = true;
-      const date = cleanFirstDatesText(entry.date);
+      const date = validFirstDatesDate(entry.date);
       if (date !== '' && (result.firstBillDate === '' || firstDatesSortKey(date) < firstDatesSortKey(result.firstBillDate))) {
         result.firstBillDate = date;
       }
     }
     if (historyFirstDatesIsPayment(entry)) {
       result.hasPayment = true;
-      const date = cleanFirstDatesText(entry.date);
+      const date = validFirstDatesDate(entry.date);
       if (date !== '' && (result.firstPaymentDate === '' || firstDatesSortKey(date) < firstDatesSortKey(result.firstPaymentDate))) {
         result.firstPaymentDate = date;
       }
@@ -88,12 +121,12 @@ export function historyFirstDates(entries) {
 // yet or no payment yet says so plainly; a bill or a payment whose
 // date was never recorded says so too, instead of a guessed date.
 export function historyFirstDatesText(firstDates) {
-  if (!firstDates || typeof firstDates !== 'object') return '';
-  const billDate = firstDates.hasBill
-    ? (cleanFirstDatesText(firstDates.firstBillDate) || HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT)
+  if (!firstDates || typeof firstDates !== 'object' || Array.isArray(firstDates)) return '';
+  const billDate = firstDates.hasBill === true
+    ? (validFirstDatesDate(firstDates.firstBillDate) || HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT)
     : HISTORY_FIRST_DATES_NO_BILL_TEXT;
-  const paymentDate = firstDates.hasPayment
-    ? (cleanFirstDatesText(firstDates.firstPaymentDate) || HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT)
+  const paymentDate = firstDates.hasPayment === true
+    ? (validFirstDatesDate(firstDates.firstPaymentDate) || HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT)
     : HISTORY_FIRST_DATES_NO_PAYMENT_TEXT;
   return `First bill: ${billDate} · First payment: ${paymentDate}`;
 }

@@ -19,12 +19,69 @@
 
 export const CAPACITY_FORECAST_DEFAULT_THRESHOLD = 80;
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'not set', 'not-set', 'unknown', 'none', 'null', 'undefined', 'no mohalla', 'no unit', 'no splitter']);
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  }).replace(/٫/g, '.').replace(/٬/g, ',').replace(/−/g, '-');
+}
+function cleanText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const out = foldDigits(value).normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0000-\u001F\u007F]/g, '')
+    .replace(/\s+/gu, ' ').trim();
+  return PLACEHOLDERS.has(out.toLowerCase()) ? '' : out;
+}
+function strictNumber(value, { integer = false, min = null, max = 1000000000 } = {}) {
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    let s = foldDigits(value).trim();
+    if (!s || PLACEHOLDERS.has(s.toLowerCase())) return null;
+    if (s.includes(',')) {
+      if (!/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return null;
+      s = s.replaceAll(',', '');
+    }
+    if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
+    n = Number(s);
+  } else return null;
+  if (!Number.isFinite(n) || Math.abs(n) > max) return null;
+  if (integer && !Number.isInteger(n)) return null;
+  if (min !== null && n < min) return null;
+  return n;
+}
+function flagTrue(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') return ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(cleanText(value).toLowerCase());
+  return false;
+}
+function isDeadRow(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return true;
+  if (flagTrue(row.archived) || flagTrue(row.deleted) || flagTrue(row.isArchived) || flagTrue(row.isDeleted)) return true;
+  const status = cleanText(row.status ?? row.state ?? '').toLowerCase();
+  return ['archived', 'deleted', 'removed', 'dead'].includes(status);
+}
+function idKey(row) {
+  const raw = row?.customerId ?? row?.id;
+  const id = cleanText(raw);
+  return id ? id.toLowerCase() : '';
 }
 
-function upper(value) {
-  return text(value).toUpperCase();
+function text(value) { return cleanText(value); }
+function upper(value) { return cleanText(value).toUpperCase(); }
+function safeCount(value) { const n = strictNumber(value, { integer: true, min: 0 }); return n === null ? 0 : n; }
+function safeUnits(forecast) {
+  return (Array.isArray(forecast?.units) ? forecast.units : []).filter((u) => u && typeof u === 'object' && !Array.isArray(u))
+    .map((u) => ({ ...u, label: cleanText(u.label) || 'Unassigned', usedCount: safeCount(u.usedCount),
+      freeCount: u.freeCount === null || u.freeCount === undefined ? null : safeCount(u.freeCount),
+      totalPorts: strictNumber(u.totalPorts, { integer: true, min: 1, max: 100000 }),
+      usedPercent: strictNumber(u.usedPercent, { min: 0 }), customerCount: safeCount(u.customerCount),
+      signal: Boolean(u.signal), splitters: (Array.isArray(u.splitters) ? u.splitters : [])
+        .filter((x) => x && typeof x === 'object').map((x) => ({ ...x, label: cleanText(x.label) || 'No splitter recorded', customerCount: safeCount(x.customerCount) })) }));
 }
 
 function escapeHtml(value) {
@@ -37,8 +94,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = cleanText(value) || (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 function compareNames(a, b) {
@@ -71,20 +129,25 @@ function round1(value) {
 // as a whole, so an invalid setting can never signal everything or
 // signal nothing.
 export function normalizeCapacityThreshold(value) {
-  const n = Number(value);
-  if (Number.isFinite(n) && n > 0 && n <= 100) return n;
+  const n = strictNumber(value, { min: 0, max: 100 });
+  if (n !== null && n > 0) return n;
   return CAPACITY_FORECAST_DEFAULT_THRESHOLD;
 }
 
 export function normalizeCapacityRecord(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isDeadRow(raw)) return null;
   const customerId = text(raw.customerId ?? raw.id);
   if (!customerId) return null;
+  let ponPort = upper(raw.ponPort ?? raw.pon ?? raw.port);
+  if (/^\d+$/.test(ponPort)) {
+    const n = strictNumber(ponPort, { integer: true, min: 1, max: 100000 });
+    ponPort = n === null ? '' : String(n);
+  } else if (/^[+-]?\d/.test(ponPort)) ponPort = '';
   return {
     customerId,
     customerName: text(raw.customerName ?? raw.name),
     unitId: text(raw.unitId ?? raw.oltId ?? raw.olt ?? raw.oltName),
-    ponPort: upper(raw.ponPort ?? raw.pon ?? raw.port),
+    ponPort,
     splitter: text(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box),
   };
 }
@@ -95,17 +158,18 @@ export function normalizeCapacityRecords(records) {
   const byCustomer = new Map();
   for (const raw of Array.isArray(records) ? records : []) {
     const normalised = normalizeCapacityRecord(raw);
-    if (normalised) byCustomer.set(normalised.customerId, normalised);
+    if (normalised) byCustomer.set(normalised.customerId.toLowerCase(), normalised);
   }
   return [...byCustomer.values()].sort(compareNames);
 }
 
 function normalizePortTotals(portTotals) {
-  const totals = {};
+  const totals = new Map();
   if (portTotals && typeof portTotals === 'object' && !Array.isArray(portTotals)) {
     for (const [unitId, total] of Object.entries(portTotals)) {
-      const n = Number(total);
-      if (text(unitId) && Number.isInteger(n) && n > 0) totals[text(unitId)] = n;
+      const label = text(unitId);
+      const n = strictNumber(total, { integer: true, min: 1, max: 100000 });
+      if (label && n !== null) totals.set(label.toLowerCase(), { label, total: n });
     }
   }
   return totals;
@@ -120,15 +184,16 @@ export function buildCapacityForecast(records, portTotals, options = {}) {
   const threshold = normalizeCapacityThreshold(options.threshold ?? options.readinessThreshold);
   const byUnit = new Map();
   const ensure = (unitId) => {
-    if (!byUnit.has(unitId)) byUnit.set(unitId, { unitId, rows: [] });
-    return byUnit.get(unitId);
+    const key = unitId.toLowerCase();
+    if (!byUnit.has(key)) byUnit.set(key, { unitId, rows: [] });
+    return byUnit.get(key);
   };
   for (const record of normalised) ensure(record.unitId).rows.push(record);
-  for (const unitId of Object.keys(totals)) ensure(unitId);
+  for (const entry of totals.values()) ensure(entry.label);
   const units = [...byUnit.values()].map((group) => {
     const holders = group.rows.filter((r) => r.ponPort);
     const usedPorts = [...new Set(holders.map((r) => r.ponPort))].sort(comparePorts);
-    const totalPorts = totals[group.unitId] ?? null;
+    const totalPorts = totals.get(group.unitId.toLowerCase())?.total ?? null;
     const allNumeric = usedPorts.every(isNumericPort);
     let freePorts = null;
     if (totalPorts !== null && allNumeric) {
@@ -142,10 +207,12 @@ export function buildCapacityForecast(records, portTotals, options = {}) {
     const signal = usedPercent !== null && usedPercent >= threshold;
     const splitterCounts = new Map();
     for (const row of group.rows) {
-      const key = row.splitter || '';
-      splitterCounts.set(key, (splitterCounts.get(key) ?? 0) + 1);
+      const key = (row.splitter || '').toLowerCase();
+      const entry = splitterCounts.get(key) ?? { splitter: row.splitter || '', customerCount: 0 };
+      entry.customerCount += 1;
+      splitterCounts.set(key, entry);
     }
-    const splitters = [...splitterCounts.entries()].map(([splitter, customerCount]) => ({
+    const splitters = [...splitterCounts.values()].map(({ splitter, customerCount }) => ({
       splitter,
       label: splitter || 'No splitter recorded',
       customerCount,
@@ -173,7 +240,7 @@ export function buildCapacityForecast(records, portTotals, options = {}) {
     units,
     threshold,
     totalRecords: normalised.length,
-    totalUsed: new Set(normalised.filter((r) => r.ponPort).map((r) => `${r.unitId}\n${r.ponPort}`)).size,
+    totalUsed: new Set(normalised.filter((r) => r.ponPort).map((r) => `${r.unitId.toLowerCase()}\n${r.ponPort}`)).size,
     signalledUnits: signalled.map((u) => u.unitId),
     signalCount: signalled.length,
     overallSignal: signalled.length ? signalled[0].trigger : null,
@@ -182,8 +249,9 @@ export function buildCapacityForecast(records, portTotals, options = {}) {
 }
 
 export function capacityForecastSummaryText(forecast) {
-  const units = forecast?.units ?? [];
-  const signalCount = forecast?.signalCount ?? 0;
+  const units = safeUnits(forecast);
+  const signalCount = safeCount(forecast?.signalCount);
+  forecast = { ...forecast, threshold: normalizeCapacityThreshold(forecast?.threshold), totalUsed: safeCount(forecast?.totalUsed) };
   const signalNote = signalCount
     ? ` · ${signalCount} readiness signal${signalCount === 1 ? '' : 's'} at ${forecast.threshold}%`
     : ` · no unit at the ${forecast?.threshold ?? CAPACITY_FORECAST_DEFAULT_THRESHOLD}% threshold`;
@@ -191,7 +259,11 @@ export function capacityForecastSummaryText(forecast) {
 }
 
 export function capacityForecastHtml(forecast) {
-  const units = forecast?.units ?? [];
+  const units = safeUnits(forecast);
+  const sig = forecast?.overallSignal && typeof forecast.overallSignal === 'object' ? forecast.overallSignal : null;
+  forecast = { ...forecast, overallSignalUnit: cleanText(forecast?.overallSignalUnit) || 'Unassigned',
+    overallSignal: sig ? { usedCount: safeCount(sig.usedCount), totalPorts: safeCount(sig.totalPorts),
+      usedPercent: strictNumber(sig.usedPercent, { min: 0 }) ?? 0, threshold: normalizeCapacityThreshold(sig.threshold) } : null };
   const banner = forecast?.overallSignal
     ? `<p class="capacity-signal">⚠️ Readiness signal: ${escapeHtml(forecast.overallSignalUnit)} is at ${forecast.overallSignal.usedCount} of ${forecast.overallSignal.totalPorts} ports used (${forecast.overallSignal.usedPercent}%, threshold ${forecast.overallSignal.threshold}%) — start planning the second unit now, before new connections cannot be placed.</p>`
     : '<p>No unit has reached the readiness threshold yet.</p>';
@@ -205,7 +277,7 @@ export function capacityForecastHtml(forecast) {
 
 export function capacityForecastCsv(forecast) {
   const header = 'Unit,Used ports,Free ports,Total ports,Used %,Customers,Splitters,Signal';
-  const rows = (forecast?.units ?? []).map((u) => [
+  const rows = safeUnits(forecast).map((u) => [
     u.label,
     u.usedCount,
     u.freeCount === null ? 'Unknown' : u.freeCount,

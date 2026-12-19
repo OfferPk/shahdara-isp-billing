@@ -40,9 +40,49 @@
 // civil dates checked against a days-in-month table, so no clock
 // and no timezone can move a date.
 
+
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', '-', '--', 'null', 'undefined', 'none', 'unknown']);
+function foldDigits(text) {
+  return text.replace(/[۰-۹٠-٩]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function idText(value) {
+  const text = cleanText(value);
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function plainToCents(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const cents = Math.round(value * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  if (typeof value === 'string') {
+    const text = foldDigits(value.trim()).replace(/,/g, '');
+    if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return null;
+    const cents = Math.round(Number(text) * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  return null;
+}
+function centsValue(value) {
+  if (Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string' && /^[+-]?\d+$/.test(foldDigits(value.trim()))) {
+    const cents = Number(foldDigits(value.trim()));
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  return null;
+}
+
+function tierLimit(value) {
+  if (value === null || value === undefined) return null;
+  const cents = centsValue(value);
+  return cents !== null && cents >= 0 ? cents : -1;
 }
 
 function escapeHtml(value) {
@@ -54,13 +94,18 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '').replace(/\r/g, ' ');
+  if (/^[=+\-@]/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function formatMoney(cents) {
   const sign = cents < 0 ? '-' : '';
-  return `${sign}PKR ${Math.abs(cents / 100).toLocaleString('en-US')}`;
+  const rupees = Math.abs(cents) / 100;
+  const shown = Number.isInteger(rupees)
+    ? rupees.toLocaleString('en-US')
+    : rupees.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${sign}PKR ${shown}`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -78,15 +123,9 @@ export function validRefundApprovalDate(value) {
   return day <= limit;
 }
 
-function moneyToCents(centsValue, rupeesValue) {
-  if (Number.isInteger(centsValue)) return centsValue;
-  if (typeof rupeesValue === 'number' && Number.isFinite(rupeesValue)) {
-    return Math.round(rupeesValue * 100);
-  }
-  if (typeof centsValue === 'number' && Number.isFinite(centsValue)) {
-    return Math.round(centsValue * 100);
-  }
-  return null;
+function moneyToCents(centsRaw, rupeesValue) {
+  if (centsRaw !== null && centsRaw !== undefined && centsRaw !== '') return centsValue(centsRaw);
+  return plainToCents(rupeesValue);
 }
 
 /**
@@ -97,9 +136,9 @@ function moneyToCents(centsValue, rupeesValue) {
  */
 export function normalizeRefundApproval(input) {
   if (!input || typeof input !== 'object') return null;
-  const id = cleanText(input.id);
-  const refundRef = cleanText(input.refundRef);
-  const approver = cleanText(input.approver);
+  const id = idText(input.id);
+  const refundRef = idText(input.refundRef);
+  const approver = idText(input.approver);
   const date = cleanText(input.date);
   if (!id || !refundRef || !approver) return null;
   if (!validRefundApprovalDate(date)) return null;
@@ -188,7 +227,7 @@ export function approvalsForPeriod(list, { from = '', to = '' } = {}) {
  */
 export function normalizeRefundForCheck(input) {
   if (!input || typeof input !== 'object') return null;
-  const refundRef = cleanText(input.refundRef);
+  const refundRef = idText(input.refundRef);
   if (!refundRef) return null;
   const amountCents = moneyToCents(input.amountCents, input.amount);
   if (amountCents === null || amountCents <= 0) return null;
@@ -206,8 +245,9 @@ export function normalizeRefundForCheck(input) {
 export function refundNeedsApproval(refund, operatorTierLimitCents) {
   const clean = normalizeRefundForCheck(refund);
   if (!clean) return false;
-  if (!Number.isInteger(operatorTierLimitCents) || operatorTierLimitCents < 0) return false;
-  return clean.amountCents > operatorTierLimitCents;
+  const tier = tierLimit(operatorTierLimitCents);
+  if (tier === null || tier === -1) return false;
+  return clean.amountCents > tier;
 }
 
 /**
@@ -232,20 +272,23 @@ export function refundHasPriorApproval(refund, approvals) {
 export function refundApprovalStatus(refund, approvals, operatorTierLimitCents) {
   const clean = normalizeRefundForCheck(refund);
   if (!clean) return 'unknown';
-  if (!Number.isInteger(operatorTierLimitCents) || operatorTierLimitCents < 0) return 'unknown';
-  if (clean.amountCents <= operatorTierLimitCents) return 'not-required';
+  const tier = tierLimit(operatorTierLimitCents);
+  if (tier === null || tier === -1) return 'unknown';
+  if (clean.amountCents <= tier) return 'not-required';
   return refundHasPriorApproval(clean, approvals) ? 'approved' : 'missing-approval';
 }
 
 /** Refunds (caller-supplied fixtures) flagged as missing approval. */
 export function refundsMissingApproval(refunds, approvals, operatorTierLimitCents) {
   if (!Array.isArray(refunds)) return [];
+  const seen = new Set();
   return refunds
     .map((refund) => normalizeRefundForCheck(refund))
-    .filter(
-      (clean) =>
-        clean && refundApprovalStatus(clean, approvals, operatorTierLimitCents) === 'missing-approval',
-    );
+    .filter((clean) => {
+      if (!clean || seen.has(clean.refundRef.toLowerCase())) return false;
+      seen.add(clean.refundRef.toLowerCase());
+      return refundApprovalStatus(clean, approvals, operatorTierLimitCents) === 'missing-approval';
+    });
 }
 
 /** One-line plain text for one approval. */

@@ -59,8 +59,29 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Invisible-only words (zero-width/BOM) are no words at all: strip
+  // them so a blank-looking name/expense/line is refused, and a real
+  // word carrying them reads clean.
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200D\uFEFF\u2060]/g, '').trim()
+    : '';
 }
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+const PLACEHOLDER_IDS = new Set(['undefined', 'null', 'none', 'n/a', 'na', '-', '\u2014', '0', '00']);
+
+function isPlaceholderId(id) {
+  return PLACEHOLDER_IDS.has(id.toLowerCase());
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -69,7 +90,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validShopDiaryDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -85,7 +106,9 @@ export function validShopDiaryDay(value) {
  * plain string only, and the input is never mutated.
  */
 export function normalizeShopDiaryEntryLine(raw) {
-  const line = text(raw);
+  // A line is one line: embedded CR/LF/tab folds to a space so the
+  // entry text and CSV row can never split into phantom rows.
+  const line = text(raw).replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
   return line || null;
 }
 
@@ -98,9 +121,9 @@ export function normalizeShopDiaryEntryLine(raw) {
 export function normalizeShopDiaryEntry(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const enteredBy = text(raw.enteredBy);
-  if (!id) return null;
+  if (!id || isPlaceholderId(id)) return null;
   if (!validShopDiaryDay(date)) return null;
   if (!enteredBy) return null;
   if (!Array.isArray(raw.entries) || raw.entries.length === 0) return null;
@@ -116,8 +139,9 @@ export function normalizeShopDiaryEntryList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeShopDiaryEntry(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    // The same id typed in another case is the same entry, once only.
+    if (!entry || seen.has(entry.id.toLowerCase())) continue;
+    seen.add(entry.id.toLowerCase());
     out.push(entry);
   }
   return out;
@@ -133,7 +157,7 @@ export function findShopDiaryEntry(list, id) {
 /** The diary entry for one date, or null when that day has none. */
 export function findShopDiaryEntryByDate(list, date) {
   const clean = normalizeShopDiaryEntryList(list);
-  const wanted = text(date);
+  const wanted = foldDigits(text(date));
   if (!wanted) return null;
   return clean.find((entry) => entry.date === wanted) ?? null;
 }
@@ -147,7 +171,7 @@ export function recordShopDiaryEntry(list, raw) {
   const clean = normalizeShopDiaryEntryList(list);
   const entry = normalizeShopDiaryEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   if (clean.some((item) => item.date === entry.date)) return clean;
   return [...clean, entry];
 }
@@ -241,8 +265,11 @@ export function shopDiaryEntriesForPersonHtml(list, person) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  // Formula guard (= + - @ opens as text, never a live formula) and
+  // CR quotes like LF so a cell can never split the row.
+  const raw = String(value ?? '');
+  const cell = /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function shopDiaryCsv(list) {

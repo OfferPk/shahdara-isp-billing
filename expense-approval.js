@@ -42,8 +42,29 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Invisible-only words (zero-width/BOM) are no words at all: strip
+  // them so a blank-looking name/expense/line is refused, and a real
+  // word carrying them reads clean.
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200D\uFEFF\u2060]/g, '').trim()
+    : '';
 }
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+const PLACEHOLDER_IDS = new Set(['undefined', 'null', 'none', 'n/a', 'na', '-', '\u2014', '0', '00']);
+
+function isPlaceholderId(id) {
+  return PLACEHOLDER_IDS.has(id.toLowerCase());
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -52,7 +73,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validExpenseApprovalDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -64,8 +85,18 @@ export function validExpenseApprovalDate(value) {
 
 /** Whole rupees only: a number that is an integer, or a string of digits, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  // Urdu/Arabic/fullwidth digit amounts fold; an amount past the safe
+  // integer range is refused instead of silently losing rupees.
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && Number.isSafeInteger(value) ? value : null;
+  }
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim();
+    if (/^\d+$/.test(folded)) {
+      const n = Number(folded);
+      return Number.isSafeInteger(n) ? n : null;
+    }
+  }
   return null;
 }
 
@@ -75,9 +106,11 @@ function wholeRupees(value) {
  * decided on yet is still waiting.
  */
 export function foldExpenseApprovalStatus(value) {
+  if (value === true) return 'approved';
+  if (value === false) return 'declined';
   const word = text(value).toLowerCase();
-  if (['approved', 'approve', 'yes', 'true', 'agreed'].includes(word)) return 'approved';
-  if (['declined', 'decline', 'rejected', 'no', 'false', 'refused'].includes(word)) return 'declined';
+  if (['approved', 'approve', 'yes', 'true', 'agreed', '\u0645\u0646\u0638\u0648\u0631', '\u06C1\u0627\u06BA'].includes(word)) return 'approved';
+  if (['declined', 'decline', 'rejected', 'no', 'false', 'refused', '\u0646\u0627\u0645\u0646\u0638\u0648\u0631', '\u0645\u0633\u062A\u0631\u062F', '\u0646\u06C1\u06CC\u06BA'].includes(word)) return 'declined';
   return 'pending';
 }
 
@@ -96,8 +129,8 @@ export function normalizeExpenseApproval(raw) {
   const category = text(raw.category);
   const amount = wholeRupees(raw.amount);
   const approver = text(raw.approver);
-  const date = text(raw.date);
-  if (!id) return null;
+  const date = foldDigits(text(raw.date));
+  if (!id || isPlaceholderId(id)) return null;
   if (!expense) return null;
   if (!category) return null;
   if (amount === null || amount < 1) return null;
@@ -264,7 +297,11 @@ export function expenseApprovalCategorySummaryHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  // Formula guard: a cell starting = + - @ must open as plain text in
+  // a spreadsheet, never as a live formula.
+  const raw = String(value);
+  const cell = /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function expenseApprovalCsv(list) {

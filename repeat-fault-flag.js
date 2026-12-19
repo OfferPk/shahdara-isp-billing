@@ -70,6 +70,51 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits fold to ASCII so a date or setting typed
+// on an Urdu keyboard lands in the same window as its ASCII twin.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not recorded', '.']);
+
+// Display text: bidi marks stripped, whitespace collapsed, and a
+// placeholder reads as empty instead of posing as a real name.
+function displayText(value) {
+  const clean = text(value).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+// An id as text: numeric ids canonicalise to strings, placeholders
+// read as no id at all.
+function idText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : displayText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+// Alias key: case and separator spelling never split one customer
+// or ticket into two ('C-1', 'c 1' and 'C1' are the same id).
+function idKey(value) {
+  return idText(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function foldCategory(value) {
+  return text(value).toLowerCase().replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['yes', 'true', '1'].includes(value.trim().toLowerCase());
+}
+
+function safeCount(value) {
+  const num = typeof value === 'number' ? value : Number(foldDigits(text(value)));
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -77,15 +122,18 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  // Spreadsheet formula guard: a text cell starting with =, +, - or
+  // @ must never execute when the CSV is opened.
+  if (typeof value !== 'number' && /^[=+\-@\t\r]/.test(str.trimStart())) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function validRepeatFaultDate(value) {
-  const str = text(value);
-  if (!DATE_RE.test(str)) return null;
+  const str = foldDigits(text(value));
+  if (!DATE_RE.test(str) || str.startsWith('0000-')) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -114,9 +162,12 @@ function dateMinusDays(date, days) {
 // meaningless pair. Non-integer values are floored only when they
 // stay in range; anything else is a default.
 export function normalizeRepeatFaultSettings(input) {
-  const raw = input && typeof input === 'object' ? input : {};
-  const threshold = Number(raw.threshold);
-  const windowDays = Number(raw.windowDays);
+  const raw = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const parseSetting = (value) => (typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim() !== '' ? Number(foldDigits(value.trim())) : NaN);
+  const threshold = parseSetting(raw.threshold);
+  const windowDays = parseSetting(raw.windowDays);
   const thresholdOk = Number.isFinite(threshold)
     && Math.floor(threshold) === threshold && threshold >= 2 && threshold <= 99;
   const windowOk = Number.isFinite(windowDays)
@@ -136,17 +187,19 @@ export function normalizeRepeatFaultSettings(input) {
 // placed inside a window, so it never causes a flag.
 export function normalizeRepeatFaultTicket(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const customerId = text(entry.customerId);
+  if (truthyFlag(entry.deleted) || truthyFlag(entry.archived)) return null;
+  if (['deleted', 'archived'].includes(foldCategory(entry.status))) return null;
+  const customerId = idText(entry.customerId);
   if (!customerId) return null;
-  const category = text(entry.category);
+  const category = foldCategory(entry.category);
   if (!REPEAT_FAULT_CATEGORIES.includes(category)) return null;
   const reportedDate = validRepeatFaultDate(entry.reportedDate);
   if (!reportedDate) return null;
   return {
-    id: text(entry.id),
+    id: idText(entry.id),
     customerId,
-    customerName: text(entry.customerName),
-    mohalla: text(entry.mohalla),
+    customerName: displayText(entry.customerName),
+    mohalla: displayText(entry.mohalla),
     category,
     reportedDate,
   };
@@ -157,9 +210,15 @@ export function normalizeRepeatFaultTicket(entry) {
 export function normalizeRepeatFaultTicketList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const entry of list) {
     const ticket = normalizeRepeatFaultTicket(entry);
-    if (ticket) out.push(ticket);
+    if (!ticket) continue;
+    // The same ticket listed twice is one fault, never two.
+    const key = idKey(ticket.id);
+    if (key && seenIds.has(key)) continue;
+    if (key) seenIds.add(key);
+    out.push(ticket);
   }
   return out;
 }
@@ -181,7 +240,7 @@ export function buildRepeatFaultFlags(list, options = {}) {
   const groups = new Map();
   for (const ticket of normalizeRepeatFaultTicketList(list)) {
     if (ticket.reportedDate < windowStart || ticket.reportedDate > today) continue;
-    const key = `${ticket.customerId}\n${ticket.category}`;
+    const key = `${idKey(ticket.customerId)}\n${ticket.category}`;
     if (!groups.has(key)) {
       groups.set(key, {
         customerId: ticket.customerId,
@@ -191,7 +250,10 @@ export function buildRepeatFaultFlags(list, options = {}) {
         tickets: [],
       });
     }
-    groups.get(key).tickets.push(ticket);
+    const group = groups.get(key);
+    if (!group.customerName && ticket.customerName) group.customerName = ticket.customerName;
+    if (!group.mohalla && ticket.mohalla) group.mohalla = ticket.mohalla;
+    group.tickets.push(ticket);
   }
   const flags = [];
   for (const group of groups.values()) {
@@ -227,53 +289,66 @@ export function buildRepeatFaultFlags(list, options = {}) {
 
 // Counts for a flag list: flagged customers and flags, and the
 // largest ticket count on any single flag.
+function cleanFlags(flags) {
+  if (!Array.isArray(flags)) return [];
+  return flags.filter((flag) => flag && typeof flag === 'object' && idText(flag.customerId));
+}
+
 export function repeatFaultSummary(flags) {
-  const list = Array.isArray(flags) ? flags : [];
-  const customers = new Set(list.map((flag) => flag.customerId));
+  const list = cleanFlags(flags);
+  const customers = new Set(list.map((flag) => idKey(flag.customerId)));
   return {
     flags: list.length,
     customers: customers.size,
-    largestCount: list.reduce((max, flag) => Math.max(max, flag.count || 0), 0),
+    largestCount: list.reduce((max, flag) => Math.max(max, safeCount(flag.count)), 0),
   };
 }
 
 export function repeatFaultSummaryText(summary) {
   if (!summary || typeof summary !== 'object') return 'No repeat-fault flags';
-  const flags = summary.flags ?? 0;
-  const customers = summary.customers ?? 0;
+  const flags = safeCount(summary.flags);
+  const customers = safeCount(summary.customers);
   if (!flags) return 'No repeat-fault flags';
   return `${flags} repeat-fault flag${flags === 1 ? '' : 's'} on ${customers} customer${customers === 1 ? '' : 's'}`;
 }
 
 function flagLabel(flag) {
-  return REPEAT_FAULT_CATEGORY_LABELS[flag.category] ?? flag.category;
+  const category = foldCategory(flag && flag.category);
+  return Object.hasOwn(REPEAT_FAULT_CATEGORY_LABELS, category)
+    ? REPEAT_FAULT_CATEGORY_LABELS[category]
+    : displayText(flag && flag.category);
 }
 
 // One block per flag, escaped, naming the customer, the category,
 // how many tickets in how many days, the window, and the ticket
 // ids and dates that caused the flag — and nothing else.
 export function repeatFaultHtml(flags, options = {}) {
-  const list = Array.isArray(flags) ? flags : [];
+  const list = cleanFlags(flags);
   if (!list.length) return '<p class="empty-state">No repeat-fault flags at these settings.</p>';
-  const showTickets = options.showTickets !== false;
+  const showTickets = !options || options.showTickets !== false;
   return list.map((flag) => {
-    const ticketLines = showTickets
-      ? `<div>Tickets: ${flag.tickets.map((ticket) => `${escapeHtml(ticket.id || 'no id')} (${escapeHtml(ticket.reportedDate)})`).join(', ')}</div>`
+    const tickets = Array.isArray(flag.tickets) ? flag.tickets.filter((t) => t && typeof t === 'object') : [];
+    const ticketLines = showTickets && tickets.length
+      ? `<div>Tickets: ${tickets.map((ticket) => `${escapeHtml(idText(ticket.id) || 'no id')} (${escapeHtml(displayText(ticket.reportedDate))})`).join(', ')}</div>`
       : '';
-    return `<div class="repeat-fault-flag-row"><strong>${escapeHtml(flag.customerName || flag.customerId)}</strong> · ${escapeHtml(flagLabel(flag))} · ${escapeHtml(flag.count)} tickets in ${escapeHtml(flag.windowDays)} days (threshold ${escapeHtml(flag.threshold)}) · Window: ${escapeHtml(flag.windowStart)} to ${escapeHtml(flag.windowEnd)} · Latest: ${escapeHtml(flag.latestDate)}${flag.mohalla ? ` · ${escapeHtml(flag.mohalla)}` : ''}${ticketLines}</div>`;
+    const mohalla = displayText(flag.mohalla);
+    return `<div class="repeat-fault-flag-row"><strong>${escapeHtml(displayText(flag.customerName) || idText(flag.customerId))}</strong> · ${escapeHtml(flagLabel(flag))} · ${escapeHtml(safeCount(flag.count))} tickets in ${escapeHtml(safeCount(flag.windowDays))} days (threshold ${escapeHtml(safeCount(flag.threshold))}) · Window: ${escapeHtml(displayText(flag.windowStart))} to ${escapeHtml(displayText(flag.windowEnd))} · Latest: ${escapeHtml(displayText(flag.latestDate))}${mohalla ? ` · ${escapeHtml(mohalla)}` : ''}${ticketLines}</div>`;
   }).join('');
 }
 
 export function repeatFaultCsv(flags) {
-  const list = Array.isArray(flags) ? flags : [];
+  const list = cleanFlags(flags);
   const header = ['Customer', 'Mohalla', 'Category', 'Ticket count', 'Threshold', 'Window days', 'Window start', 'Window end', 'Latest ticket date', 'Ticket ids'];
   const lines = [header.map(csvCell).join(',')];
   for (const flag of list) {
+    const ticketIds = Array.isArray(flag.ticketIds)
+      ? flag.ticketIds.map((id) => idText(id)).filter(Boolean)
+      : (Array.isArray(flag.tickets) ? flag.tickets.map((t) => idText(t && t.id)).filter(Boolean) : []);
     lines.push([
-      flag.customerName || flag.customerId, flag.mohalla,
-      flagLabel(flag), flag.count, flag.threshold, flag.windowDays,
-      flag.windowStart, flag.windowEnd, flag.latestDate,
-      flag.ticketIds.join('; '),
+      displayText(flag.customerName) || idText(flag.customerId), displayText(flag.mohalla),
+      flagLabel(flag), safeCount(flag.count), safeCount(flag.threshold), safeCount(flag.windowDays),
+      displayText(flag.windowStart), displayText(flag.windowEnd), displayText(flag.latestDate),
+      ticketIds.join('; '),
     ].map(csvCell).join(','));
   }
   return lines.join('\n');

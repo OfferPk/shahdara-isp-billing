@@ -87,6 +87,27 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const PLACEHOLDERS = new Set(['not set','not recorded','n/a','na','none','null','unknown','tbd','missing','no name','-','--','?']);
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(value) { return PLACEHOLDERS.has(cleanText(value).toLowerCase()); }
+function realText(value) { const clean = cleanText(value); return isPlaceholder(clean) ? '' : clean; }
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return realText(value);
+}
+function safeCount(value) {
+  const n = typeof value === 'number' ? value : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -97,12 +118,13 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = cleanText(typeof value === 'number' ? String(value) : value) || String(value ?? '');
+  if (/^[=+\-@]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 export function validExitDate(value) {
-  const clean = text(value);
+  const clean = foldDigits(cleanText(value));
   if (!DATE_RE.test(clean)) return null;
   const [year, month, day] = clean.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
@@ -111,7 +133,7 @@ export function validExitDate(value) {
 }
 
 export function validExitMonth(value) {
-  const clean = text(value);
+  const clean = foldDigits(cleanText(value));
   if (!MONTH_RE.test(clean)) return null;
   const [year, month] = clean.split('-').map(Number);
   if (month < 1 || month > 12 || year < 1) return null;
@@ -123,33 +145,34 @@ export function validExitMonth(value) {
 // readable label and are grouped by their lower-cased name, never
 // dropped into a guessed mohalla.
 export function canonicalExitMohalla(value) {
-  const raw = text(value);
+  const raw = realText(value);
   if (!raw) return { key: '__unassigned__', label: 'Unassigned' };
-  const stripped = raw.replace(/^mohalla\s+/i, '').trim();
-  if (!stripped) return { key: '__unassigned__', label: 'Unassigned' };
+  const stripped = raw.replace(/^mohalla[\s:]+/i, '').trim();
+  if (!stripped || isPlaceholder(stripped)) return { key: '__unassigned__', label: 'Unassigned' };
   const lower = stripped.toLowerCase();
-  const alias = MOHALLA_ALIASES[lower];
+  const alias = Object.prototype.hasOwnProperty.call(MOHALLA_ALIASES, lower) ? MOHALLA_ALIASES[lower] : null;
   if (alias) return { key: alias, label: alias };
   return { key: lower, label: stripped };
 }
 
 export function normalizeExitRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const customerId = text(raw.customerId);
+  const customerId = idText(raw.customerId);
   if (!customerId) return null;
-  const reason = text(raw.reason);
+  const reason = cleanText(raw.reason).toLowerCase().replace(/[\s-]+/g, '_');
   if (!EXIT_REASONS.includes(reason)) return null;
   let recordedDate = null;
-  if (raw.recordedDate !== undefined && raw.recordedDate !== null && text(raw.recordedDate) !== '') {
+  if (raw.recordedDate !== undefined && raw.recordedDate !== null && !(typeof raw.recordedDate === 'string' && cleanText(raw.recordedDate) === '')) {
+    if (typeof raw.recordedDate !== 'string') return null;
     recordedDate = validExitDate(raw.recordedDate);
     if (!recordedDate) return null;
   }
   return {
     customerId,
-    customerName: text(raw.customerName),
-    mohalla: text(raw.mohalla),
+    customerName: realText(raw.customerName),
+    mohalla: realText(raw.mohalla),
     reason,
-    note: text(raw.note),
+    note: realText(raw.note),
     recordedDate,
   };
 }
@@ -165,7 +188,7 @@ export function normalizeExitRecordList(list) {
 }
 
 export function findExitRecord(list, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id) return null;
   return normalizeExitRecordList(list).find((record) => record.customerId === id) ?? null;
 }
@@ -179,7 +202,7 @@ export function upsertExitRecord(list, raw) {
 }
 
 export function removeExitRecord(list, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id) return normalizeExitRecordList(list);
   return normalizeExitRecordList(list).filter((record) => record.customerId !== id);
 }
@@ -224,13 +247,19 @@ export function buildMonthlyExitView(records, departedCustomers, month) {
   // recorded", never a guessed cause. Not month-scoped, because a
   // departed record carries no exit month of its own.
   const recordedIds = new Set(cleanRecords.map((record) => record.customerId));
+  const seenDeparted = new Set();
   const noReasonCustomers = (Array.isArray(departedCustomers) ? departedCustomers : [])
     .filter((customer) => customer && typeof customer === 'object')
-    .filter((customer) => text(customer.id) && !recordedIds.has(text(customer.id)))
+    .filter((customer) => {
+      const id = idText(customer.id);
+      if (!id || recordedIds.has(id) || seenDeparted.has(id)) return false;
+      seenDeparted.add(id);
+      return true;
+    })
     .map((customer) => ({
-      customerId: text(customer.id),
-      customerName: text(customer.name),
-      mohalla: canonicalExitMohalla(customer.mohalla || customer.area || '').label,
+      customerId: idText(customer.id),
+      customerName: realText(customer.name),
+      mohalla: canonicalExitMohalla(realText(customer.mohalla) || realText(customer.area)).label,
     }));
   return {
     month: cleanMonth,
@@ -249,38 +278,43 @@ export function buildMonthlyExitView(records, departedCustomers, month) {
 
 export function exitSummaryText(view) {
   if (!view || typeof view !== 'object') return 'No exit view.';
-  const t = view.totals || emptyReasonCounts();
-  const top = view.byReason && view.byReason.length
-    ? view.byReason.filter((row) => row.count > 0).map((row) => `${row.name} ${row.count}`).join(', ')
-    : '';
-  return `${view.month}: ${t.total} exit(s) recorded${top ? ` (${top})` : ''}; ${view.noReason ? view.noReason.total : 0} departed customer(s) with no reason recorded.`;
+  const month = validExitMonth(view.month) || 'all';
+  const total = safeCount(view.totals && view.totals.total);
+  const rows = (Array.isArray(view.byReason) ? view.byReason : []).filter((row) => row && typeof row === 'object');
+  const top = rows.filter((row) => safeCount(row.count) > 0)
+    .map((row) => `${cleanText(row.name) || cleanText(row.reason)} ${safeCount(row.count)}`).join(', ');
+  const noReasonTotal = safeCount(view.noReason && view.noReason.total);
+  return `${month}: ${total} exit(s) recorded${top ? ` (${top})` : ''}; ${noReasonTotal} departed customer(s) with no reason recorded.`;
 }
 
 function reasonRowsHtml(rows) {
-  if (!rows || rows.length === 0) return '<p class="ds-note-text">No exits recorded.</p>';
-  const body = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${row.count}</td></tr>`).join('');
+  const clean = (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object');
+  if (clean.length === 0) return '<p class="ds-note-text">No exits recorded.</p>';
+  const body = clean.map((row) => `<tr><td>${escapeHtml(cleanText(row.name) || cleanText(row.reason))}</td><td>${safeCount(row.count)}</td></tr>`).join('');
   return `<table><thead><tr><th>Reason</th><th>Exits</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 function mohallaRowsHtml(rows) {
-  if (!rows || rows.length === 0) return '<p class="ds-note-text">No exits recorded.</p>';
+  const clean = (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object');
+  if (clean.length === 0) return '<p class="ds-note-text">No exits recorded.</p>';
   const head = `<th>Mohalla</th>${EXIT_REASONS.map((reason) => `<th>${escapeHtml(EXIT_REASON_LABELS[reason])}</th>`).join('')}<th>Total</th>`;
-  const body = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td>${EXIT_REASONS.map((reason) => `<td>${row[reason]}</td>`).join('')}<td>${row.total}</td></tr>`).join('');
+  const body = clean.map((row) => `<tr><td>${escapeHtml(cleanText(row.name) || 'Unassigned')}</td>${EXIT_REASONS.map((reason) => `<td>${safeCount(row[reason])}</td>`).join('')}<td>${safeCount(row.total)}</td></tr>`).join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
 export function exitHtml(view) {
   if (!view || typeof view !== 'object') return '<p class="ds-note-text">No exit view for this month.</p>';
-  const t = view.totals || emptyReasonCounts();
-  const records = Array.isArray(view.monthRecords) ? view.monthRecords : [];
+  const t = { total: safeCount(view.totals && view.totals.total) };
+  const records = (Array.isArray(view.monthRecords) ? view.monthRecords : [])
+    .map((record) => normalizeExitRecord(record)).filter(Boolean);
   const recordsHtml = records.length === 0
     ? '<p class="ds-note-text">No exits recorded this month.</p>'
     : `<table><thead><tr><th>Customer</th><th>Mohalla</th><th>Reason</th><th>Recorded</th><th>Note</th></tr></thead><tbody>${records.map((record) => `<tr><td>${escapeHtml(record.customerName || record.customerId)}</td><td>${escapeHtml(canonicalExitMohalla(record.mohalla).label)}</td><td>${escapeHtml(EXIT_REASON_LABELS[record.reason] || record.reason)}</td><td>${escapeHtml(record.recordedDate || 'Not recorded')}</td><td>${escapeHtml(record.note || '—')}</td></tr>`).join('')}</tbody></table>`;
-  const noReason = view.noReason || { total: 0, customers: [] };
+  const noReason = { total: safeCount(view.noReason && view.noReason.total) };
   const noReasonHtml = noReason.total === 0
     ? '<p class="ds-note-text">Every departed customer has a recorded reason.</p>'
     : `<p class="ds-note-text">${noReason.total} departed customer(s) with no reason recorded (not month-scoped: a departed record carries no exit month of its own, so no month is guessed for them).</p>`;
-  return `<p class="ds-note-text">${escapeHtml(view.month)}: ${t.total} exit(s) recorded. ${view.undatedRecords ? `${view.undatedRecords} record(s) with no recorded date belong to no month. ` : ''}${escapeHtml(exitSummaryText(view))}</p>`
+  return `<p class="ds-note-text">${escapeHtml(validExitMonth(view.month) || 'all')}: ${t.total} exit(s) recorded. ${safeCount(view.undatedRecords) ? `${safeCount(view.undatedRecords)} record(s) with no recorded date belong to no month. ` : ''}${escapeHtml(exitSummaryText(view))}</p>`
     + `<h4 class="ds-subhead">By reason</h4>${reasonRowsHtml(view.byReason)}`
     + `<h4 class="ds-subhead">By mohalla</h4>${mohallaRowsHtml(view.byMohalla)}`
     + `<h4 class="ds-subhead">Exits this month</h4>${recordsHtml}`
@@ -290,18 +324,23 @@ export function exitHtml(view) {
 export function exitCsv(view) {
   if (!view || typeof view !== 'object') return '';
   const lines = ['section,name,reason,count'];
-  for (const row of view.byReason || []) lines.push(['reason', row.name, row.reason, row.count].map(csvCell).join(','));
-  for (const row of view.byMohalla || []) {
-    lines.push(['mohalla', row.name, 'all', row.total].map(csvCell).join(','));
+  const objRows = (rows) => (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object');
+  for (const row of objRows(view.byReason)) lines.push(['reason', cleanText(row.name), cleanText(row.reason), safeCount(row.count)].map(csvCell).join(','));
+  for (const row of objRows(view.byMohalla)) {
+    lines.push(['mohalla', cleanText(row.name), 'all', safeCount(row.total)].map(csvCell).join(','));
     for (const reason of EXIT_REASONS) {
-      lines.push(['mohalla-reason', row.name, EXIT_REASON_LABELS[reason], row[reason]].map(csvCell).join(','));
+      lines.push(['mohalla-reason', cleanText(row.name), EXIT_REASON_LABELS[reason], safeCount(row[reason])].map(csvCell).join(','));
     }
   }
-  for (const record of view.monthRecords || []) {
-    lines.push(['record', record.customerName || record.customerId, EXIT_REASON_LABELS[record.reason] || record.reason, record.recordedDate || ''].map(csvCell).join(','));
+  for (const raw of objRows(view.monthRecords)) {
+    const record = normalizeExitRecord(raw);
+    if (!record) continue;
+    lines.push(['record', record.customerName || record.customerId, EXIT_REASON_LABELS[record.reason], record.recordedDate || ''].map(csvCell).join(','));
   }
-  for (const customer of (view.noReason && view.noReason.customers) || []) {
-    lines.push(['no-reason', customer.customerName || customer.customerId, 'reason not recorded', customer.mohalla].map(csvCell).join(','));
+  for (const customer of objRows(view.noReason && view.noReason.customers)) {
+    const id = idText(customer.customerId);
+    if (!id) continue;
+    lines.push(['no-reason', realText(customer.customerName) || id, 'reason not recorded', realText(customer.mohalla)].map(csvCell).join(','));
   }
   return lines.join('\n');
 }

@@ -77,16 +77,32 @@ export const OPEN_SUGGESTION_STATUSES = Object.freeze([
 ]);
 
 export function suggestionCategoryLabel(category) {
-  return SUGGESTION_CATEGORY_LABELS[category] || 'Not recorded';
+  return SUGGESTION_CATEGORY_LABELS[foldKey(category)] || 'Not recorded';
 }
 
 export function suggestionStatusLabel(status) {
-  return SUGGESTION_STATUS_LABELS[status] || 'Not recorded';
+  return SUGGESTION_STATUS_LABELS[foldKey(status)] || 'Not recorded';
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
+
+const PLACEHOLDER_WORDS = new Set(['-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not recorded', 'not-recorded', '?']);
+function isPlaceholder(value) {
+  return PLACEHOLDER_WORDS.has(text(value).toLowerCase());
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function foldKey(value) {
+  return text(value).toLowerCase().replace(/[\s_]+/g, '-');
+}
+
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -95,8 +111,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  const raw = String(value ?? '');
+  const str = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 function normalizedText(value) {
@@ -129,14 +146,15 @@ export function canonicalSuggestionMohalla(value) {
 
 export function validSuggestionDate(value) {
   if (typeof value !== 'string') return null;
-  const match = DATE_PATTERN.exec(value);
+  const folded = foldDigits(value).trim();
+  const match = DATE_PATTERN.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 30, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 function isLeapYear(year) {
@@ -156,9 +174,9 @@ export function normalizeSuggestion(record) {
   const id = text(record.id);
   const customer = text(record.customer);
   const suggestionText = text(record.text);
-  const category = text(record.category);
-  const status = text(record.status);
-  if (!id || !customer || !suggestionText) return null;
+  const category = foldKey(record.category);
+  const status = foldKey(record.status);
+  if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer) || !suggestionText) return null;
   if (!SUGGESTION_CATEGORIES.includes(category)) return null;
   if (!SUGGESTION_STATUSES.includes(status)) return null;
   const date = record.date === undefined || record.date === null || record.date === ''
@@ -174,8 +192,8 @@ export function normalizeSuggestion(record) {
   const out = {
     id,
     customer,
-    customerName: text(record.customerName),
-    mohalla: text(record.mohalla),
+    customerName: isPlaceholder(record.customerName) ? '' : text(record.customerName),
+    mohalla: isPlaceholder(record.mohalla) ? '' : text(record.mohalla),
     text: suggestionText,
     category,
     date,
@@ -188,17 +206,22 @@ export function normalizeSuggestion(record) {
     // The fulfilling-change link belongs only to an adopted
     // suggestion; anything else drops it, so a reopened record
     // never points at a change that no longer fulfils it.
-    fulfilledLink: status === 'adopted' ? text(record.fulfilledLink) : '',
+    fulfilledLink: status === 'adopted' && !isPlaceholder(record.fulfilledLink) ? text(record.fulfilledLink) : '',
   };
   return out;
 }
 
 export function normalizeSuggestionList(list) {
   if (!Array.isArray(list)) return [];
+  const seenIds = new Set();
   const out = [];
   for (const record of list) {
     const normalized = normalizeSuggestion(record);
-    if (normalized) out.push(normalized);
+    if (!normalized) continue;
+    const key = normalized.id.toLowerCase();
+    if (seenIds.has(key)) continue;
+    seenIds.add(key);
+    out.push(normalized);
   }
   return out;
 }
@@ -236,7 +259,7 @@ function compareSuggestionOrder(a, b) {
 // history and never appear here.
 export function openSuggestions(list, filters = {}) {
   const records = normalizeSuggestionList(list);
-  const category = text(filters.category);
+  const category = foldKey(filters.category);
   const mohallaFilter = text(filters.mohalla);
   const filterKey = mohallaFilter === '__unassigned__'
     ? '__unassigned__'
@@ -255,8 +278,8 @@ export function openSuggestions(list, filters = {}) {
 
 export function filterSuggestions(list, filters = {}) {
   const records = normalizeSuggestionList(list);
-  const category = text(filters.category);
-  const status = text(filters.status);
+  const category = foldKey(filters.category);
+  const status = foldKey(filters.status);
   const mohallaFilter = text(filters.mohalla);
   const filterKey = mohallaFilter === '__unassigned__'
     ? '__unassigned__'
@@ -282,6 +305,7 @@ export function moveSuggestion(list, id, nextStatus, outcome = {}) {
   const records = normalizeSuggestionList(list);
   const current = records.find((item) => item.id === text(id));
   if (!current) return records;
+  nextStatus = foldKey(nextStatus);
   if (!SUGGESTION_STATUSES.includes(nextStatus)) return records;
   const adoptedNote = text(outcome.adoptedNote);
   const declineReason = text(outcome.declineReason);
@@ -292,7 +316,7 @@ export function moveSuggestion(list, id, nextStatus, outcome = {}) {
     status: nextStatus,
     adoptedNote: nextStatus === 'adopted' ? adoptedNote : '',
     declineReason: nextStatus === 'declined' ? declineReason : '',
-    fulfilledLink: nextStatus === 'adopted' ? text(outcome.fulfilledLink ?? current.fulfilledLink) : '',
+    fulfilledLink: nextStatus === 'adopted' && !isPlaceholder(outcome.fulfilledLink ?? current.fulfilledLink) ? text(outcome.fulfilledLink ?? current.fulfilledLink) : '',
   };
   return records.map((item) => (item.id === current.id ? updated : item));
 }
@@ -324,6 +348,6 @@ export function suggestionCsv(list) {
 }
 
 export function suggestionFilename(today) {
-  const stamp = validSuggestionDate(today) ? today : 'undated';
+  const stamp = validSuggestionDate(today) || 'undated';
   return `suggestion-log-${stamp}.csv`;
 }

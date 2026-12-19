@@ -49,11 +49,54 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function stripBidi(value) {
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// One cleaned line of text: numbers from an import read as the same
+// text, Urdu/Arabic digits fold where asked, and control or bidi
+// characters can never forge a second line or flip a line around.
+function cleanLine(value, fold = false) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  let out = stripBidi(String(value).normalize('NFKC'));
+  if (fold) out = foldDigits(out);
+  return out.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+const PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'not set', '.']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
+}
+function idKey(value) {
+  return cleanLine(value, true).toLowerCase();
+}
+
+// Plain-decimal money only: Urdu/Arabic digits and grouped commas
+// read; boolean, hex, exponent, array and sub-paisa figures never
+// become an amount missed.
+function plainAmount(value) {
+  let n = null;
+  if (typeof value === 'number') {
+    n = Number.isFinite(value) ? value : null;
+  } else if (typeof value === 'string') {
+    const text = foldDigits(value.normalize('NFKC')).trim();
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d+(\.\d+)?$/.test(text)) {
+      n = Number(text.replace(/,/g, ''));
+    }
+  }
+  if (n === null || !Number.isFinite(n) || Math.abs(n) > 1e12) return null;
+  return Number.isInteger(Math.round(n * 100)) && Math.abs(n * 100 - Math.round(n * 100)) < 1e-9 ? n : null;
+}
+
 function validInstalmentDefaultDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.normalize('NFKC')).trim());
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -62,7 +105,7 @@ function validInstalmentDefaultDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanLine(value, true);
 }
 
 export function normalizeInstalmentDefault(raw) {
@@ -71,14 +114,17 @@ export function normalizeInstalmentDefault(raw) {
   const scheduleRef = cleanText(raw.scheduleRef);
   const dueDate = cleanText(raw.dueDate);
   const dateNoted = cleanText(raw.dateNoted);
-  const nextStep = cleanText(raw.nextStep);
-  const customer = cleanText(raw.customer);
-  const amount = Number(raw.amountMissed);
+  const nextStep = cleanLine(raw.nextStep);
+  const customer = cleanLine(raw.customer);
+  const amount = plainAmount(raw.amountMissed);
   if (!id || !scheduleRef || !validInstalmentDefaultDate(dueDate)
     || !validInstalmentDefaultDate(dateNoted) || !nextStep
-    || !Number.isFinite(amount) || amount <= 0) return null;
+    || amount === null || amount <= 0) return null;
+  if (isPlaceholder(id) || isPlaceholder(scheduleRef) || isPlaceholder(nextStep)) return null;
   const paidDate = cleanText(raw.paidDate);
-  const status = paidDate && validInstalmentDefaultDate(paidDate) ? 'paid late' : 'open';
+  // A paid date before the instalment was even due never closes the
+  // default: the note stays open until a real late payment is noted.
+  const status = paidDate && validInstalmentDefaultDate(paidDate) && paidDate >= dueDate ? 'paid late' : 'open';
   return {
     id,
     scheduleRef,
@@ -86,7 +132,7 @@ export function normalizeInstalmentDefault(raw) {
     amountMissed: amount,
     dateNoted,
     nextStep,
-    customer,
+    customer: isPlaceholder(customer) ? '' : customer,
     status,
     paidDate: status === 'paid late' ? paidDate : '',
   };
@@ -98,8 +144,8 @@ export function normalizeInstalmentDefaultList(list) {
   const out = [];
   for (const raw of list) {
     const clean = normalizeInstalmentDefault(raw);
-    if (!clean || seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (!clean || seen.has(idKey(clean.id))) continue;
+    seen.add(idKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -107,29 +153,30 @@ export function normalizeInstalmentDefaultList(list) {
 
 export function findInstalmentDefault(list, id) {
   const clean = normalizeInstalmentDefaultList(list);
-  const wanted = cleanText(id);
-  return clean.find((note) => note.id === wanted) ?? null;
+  const wanted = idKey(id);
+  return clean.find((note) => idKey(note.id) === wanted) ?? null;
 }
 
 export function recordInstalmentDefault(list, record) {
   const clean = normalizeInstalmentDefaultList(list);
   const next = normalizeInstalmentDefault(record);
   if (!next) return clean;
-  if (clean.some((note) => note.id === next.id)) return clean;
+  if (clean.some((note) => idKey(note.id) === idKey(next.id))) return clean;
   return [...clean, next];
 }
 
 export function removeInstalmentDefault(list, id) {
-  const wanted = cleanText(id);
-  return normalizeInstalmentDefaultList(list).filter((note) => note.id !== wanted);
+  const wanted = idKey(id);
+  return normalizeInstalmentDefaultList(list).filter((note) => idKey(note.id) !== wanted);
 }
 
 export function markInstalmentPaidLate(list, id, paidDate) {
   const date = cleanText(paidDate);
   if (!validInstalmentDefaultDate(date)) return normalizeInstalmentDefaultList(list);
-  const wanted = cleanText(id);
+  const wanted = idKey(id);
   return normalizeInstalmentDefaultList(list).map((note) => {
-    if (note.id !== wanted || note.status === 'paid late') return note;
+    if (idKey(note.id) !== wanted || note.status === 'paid late') return note;
+    if (date < note.dueDate) return note;
     return { ...note, status: 'paid late', paidDate: date };
   });
 }
@@ -150,9 +197,9 @@ export function instalmentDefaultsOpen(list) {
 }
 
 export function instalmentDefaultsForSchedule(list, scheduleRef) {
-  const query = cleanText(scheduleRef);
-  if (!query) return [];
-  return instalmentDefaultsSorted(list).filter((note) => note.scheduleRef === query);
+  const query = idKey(scheduleRef);
+  if (!query || isPlaceholder(query)) return [];
+  return instalmentDefaultsSorted(list).filter((note) => idKey(note.scheduleRef) === query);
 }
 
 export function instalmentDefaultSummaryText(list) {
@@ -163,10 +210,11 @@ export function instalmentDefaultSummaryText(list) {
 }
 
 export function instalmentDefaultText(note) {
-  if (!note) return 'No instalment default note.';
-  const customer = note.customer ? `${note.customer} — ` : '';
-  const paid = note.status === 'paid late' ? ` Paid late on ${note.paidDate}.` : '';
-  return `${customer}Schedule ${note.scheduleRef}: instalment due ${note.dueDate}, ${note.amountMissed} missed, noted ${note.dateNoted}. Next step: ${note.nextStep}.${paid}`;
+  const clean = normalizeInstalmentDefault(note);
+  if (!clean) return 'No instalment default note.';
+  const customer = clean.customer ? `${clean.customer} — ` : '';
+  const paid = clean.status === 'paid late' ? ` Paid late on ${clean.paidDate}.` : '';
+  return `${customer}Schedule ${clean.scheduleRef}: instalment due ${clean.dueDate}, ${clean.amountMissed} missed, noted ${clean.dateNoted}. Next step: ${clean.nextStep}.${paid}`;
 }
 
 function escapeHtml(value) {
@@ -178,7 +226,7 @@ function escapeHtml(value) {
 }
 
 export function instalmentDefaultHtml(note) {
-  if (!note) return '<p>No instalment default note.</p>';
+  if (!normalizeInstalmentDefault(note)) return '<p>No instalment default note.</p>';
   return `<p>${escapeHtml(instalmentDefaultText(note))}</p>`;
 }
 
@@ -192,8 +240,9 @@ export function instalmentDefaultAllHtml(notes) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@|%]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function instalmentDefaultCsv(notes) {

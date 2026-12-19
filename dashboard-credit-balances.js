@@ -32,6 +32,40 @@ import { creditBalanceForCustomer, normalizeCreditEntryList, normalizeCreditAppl
 import { formatPKR } from './core.js';
 import { t } from './nav-language.js';
 
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+// A customer id from an import may be a number, or carry Urdu digits
+// or invisible marks: it is still the same customer.
+function customerKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  return foldDigits(String(value).normalize('NFKC'))
+    .replace(/[​-‏‪-‮⁦-⁩﻿]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+// Archived/deleted/merged read from a saved record in any plain
+// shape; the word for false is never treated as true.
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1', 'on', 'archived', 'deleted', 'merged'].includes(value.trim().toLowerCase());
+}
+// A summary figure is a whole, non-negative number or it is zero:
+// never a blank, a negative, or a not-a-number total on the card.
+function cleanFigure(value, cap) {
+  let n = null;
+  if (typeof value === 'number') n = Number.isFinite(value) ? value : null;
+  else if (typeof value === 'string') {
+    const text = foldDigits(value.normalize('NFKC')).trim();
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d+(\.\d+)?$/.test(text)) {
+      n = Number(text.replace(/,/g, ''));
+    }
+  }
+  if (n === null || !Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(cap, Math.round(n));
+}
+
 /**
  * Reads the credit-balances total, in integer cents: the sum of
  * the remaining credit of every customer who still holds
@@ -50,18 +84,23 @@ export function calculateCreditBalances(state, entries, applications) {
   const safeEntries = normalizeCreditEntryList(entries);
   const safeApplications = normalizeCreditApplicationList(applications);
   const customers = new Map();
-  for (const customer of state?.customers ?? []) {
-    const id = typeof customer?.id === 'string' ? customer.id.trim() : '';
-    if (!id || customers.has(id)) continue;
-    customers.set(id, customer);
+  const rows = Array.isArray(state?.customers) ? state.customers : [];
+  for (const customer of rows) {
+    const id = customerKey(customer?.id);
+    if (!id) continue;
+    // A duplicated row that says archived, deleted, or merged wins
+    // over an active duplicate: that credit never appears.
+    const gone = flagOn(customer.archived) || flagOn(customer.deleted)
+      || flagOn(customer.isDeleted) || flagOn(customer.merged);
+    customers.set(id, (customers.get(id) ?? false) || gone);
   }
   const seen = new Set();
   for (const entry of safeEntries) {
     const customerId = entry.customerId;
-    if (seen.has(customerId)) continue;
-    seen.add(customerId);
-    const customer = customers.get(customerId);
-    if (!customer || customer.archived) continue;
+    const key = customerKey(customerId);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    if (!customers.has(key) || customers.get(key)) continue;
     const remaining = creditBalanceForCustomer(safeEntries, safeApplications, customerId).remainingCents;
     if (remaining <= 0) continue;
     summary.amountCents += remaining;
@@ -78,7 +117,7 @@ export function calculateCreditBalances(state, entries, applications) {
  * @returns {string} The plain-word count line
  */
 export function creditBalancesCountText(summary) {
-  const count = summary?.count ?? 0;
+  const count = cleanFigure(summary?.count, 1e9);
   return t(count === 1 ? 'dash_creditbal_count_sing' : 'dash_creditbal_count_plur', null, { count });
 }
 
@@ -89,15 +128,17 @@ export function creditBalancesCountText(summary) {
  * @param {Object} summary - Output of calculateCreditBalances
  */
 export function renderDashboardCreditBalances(doc, summary) {
-  if (!doc || !summary) return;
+  if (!doc || typeof doc.getElementById !== 'function' || !summary) return;
+  const amountCents = cleanFigure(summary.amountCents, 1e14);
+  const count = cleanFigure(summary.count, 1e9);
   const totalEl = doc.getElementById('crbCreditTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.amountCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(amountCents / 100);
   const lineEl = doc.getElementById('crbCreditLine');
   if (lineEl) lineEl.textContent = creditBalancesCountText(summary);
   const emptyEl = doc.getElementById('crbCreditEmpty');
-  if (emptyEl) emptyEl.hidden = (summary.count ?? 0) > 0;
+  if (emptyEl) emptyEl.hidden = count > 0;
   // Collect Tab polish: no credit outstanding collapses the card to
   // one compact row (same class as the upcoming-dues card above).
   const card = totalEl?.closest?.('.collection-forecast-card');
-  if (card?.classList) card.classList.toggle('collection-forecast-card--compact-zero', (summary.count ?? 0) === 0);
+  if (card?.classList) card.classList.toggle('collection-forecast-card--compact-zero', count === 0);
 }

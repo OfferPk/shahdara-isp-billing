@@ -96,13 +96,60 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+
+// Customers JS batch guards: Urdu/Arabic/fullwidth digits fold to
+// ASCII, placeholder/invisible/bidi text is never a real value, and
+// money/counts accept only plain numbers or digit strings (never
+// bool/hex/scientific coercion).
+function foldDigits(value) {
+  return String(value ?? '').replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[^\S\r\n]+/gu, ' ').trim()
+    : '';
+}
+function isPlaceholderText(value) {
+  const key = cleanText(value).toLowerCase();
+  return !key || ['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', '.'].includes(key);
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  return /^-?\d+(?:\.\d+)?$/.test(text) ? Number(text) : null;
+}
+function truthyFlag(value) {
+  if (value === true) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', '1', 'on', 'archived'].includes(cleanText(value).toLowerCase());
 }
 
+function text(value) {
+  return cleanText(value);
+}
+function normalizeMonthKey(value) {
+  const key = foldDigits(text(value));
+  return MONTH_RE.test(key) && Number(key.slice(0, 4)) >= 1 ? key : null;
+}
+function normalizeDateKey(value) {
+  const key = foldDigits(text(value));
+  if (!DATE_RE.test(key)) return null;
+  const [y, m, d] = key.split('-').map(Number);
+  if (y < 1) return null;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? key : null;
+}
+
+
 function centsOf(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  const n = strictNumber(value);
+  return n === null || n < 0 ? 0 : Math.round(n * 100);
 }
 
 function rupeesOf(cents) {
@@ -116,15 +163,17 @@ function bi(key) {
 
 /** "October 2026" for a YYYY-MM month key (month names stay Latin). */
 export function uptimeCertMonthLabel(month) {
-  if (!MONTH_RE.test(String(month || ''))) return String(month || '');
+  const key = normalizeMonthKey(month);
+  if (!key) return text(month);
   return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-    .format(new Date(`${month}-01T00:00:00Z`));
+    .format(new Date(`${key}-01T00:00:00Z`));
 }
 
 /** Real calendar minutes in a YYYY-MM month; null for a bad month. */
 export function minutesInMonth(month) {
-  if (!MONTH_RE.test(String(month || ''))) return null;
-  const [year, mon] = String(month).split('-').map(Number);
+  const key = normalizeMonthKey(month);
+  if (!key) return null;
+  const [year, mon] = key.split('-').map(Number);
   const days = new Date(Date.UTC(year, mon, 0)).getUTCDate();
   return days * 24 * 60;
 }
@@ -134,10 +183,11 @@ export function minutesInMonth(month) {
  * Returns null when the month length is not a positive number.
  */
 export function computeMonthlyUptimePct(downtimeMinutes, totalMinutes) {
-  const total = Number(totalMinutes);
-  if (!Number.isFinite(total) || total <= 0) return null;
-  const down = Number(downtimeMinutes);
-  const safeDown = Number.isFinite(down) && down > 0 ? down : 0;
+  const total = strictNumber(totalMinutes);
+  if (total === null || total <= 0) return null;
+  const down = strictNumber(downtimeMinutes);
+  if (down === null || down < 0) return null;
+  const safeDown = down;
   const pct = ((total - safeDown) / total) * 100;
   const clamped = Math.min(100, Math.max(0, pct));
   return Math.round(clamped * 10) / 10;
@@ -145,8 +195,8 @@ export function computeMonthlyUptimePct(downtimeMinutes, totalMinutes) {
 
 /** Format a 1-decimal uptime value the spec's way: "99.0%". */
 export function formatUptimePct(pct) {
-  const n = Number(pct);
-  if (!Number.isFinite(n)) return '—';
+  const n = strictNumber(pct);
+  if (n === null || n < 0 || n > 100) return '—';
   return `${n.toFixed(1)}%`;
 }
 
@@ -157,11 +207,13 @@ export function formatUptimePct(pct) {
  * recent-payments.js discipline). The receipt reference is the stored
  * one only — never generated.
  */
-export function lastPaymentsForCertificate(customer, month, limit = UPTIME_CERT_PAYMENT_LIMIT) {
-  if (!MONTH_RE.test(String(month || ''))) return [];
+export function lastPaymentsForCertificate(customer, monthRaw, limit = UPTIME_CERT_PAYMENT_LIMIT) {
+  const month = normalizeMonthKey(monthRaw);
+  if (!month) return [];
   const monthEnd = `${month}-${String(minutesInMonth(month) / 1440).padStart(2, '0')}`;
   const cap = Number.isSafeInteger(limit) && limit > 0 ? limit : UPTIME_CERT_PAYMENT_LIMIT;
   const ranked = [];
+  const seenPayments = new Set();
   let sequence = 0;
   for (const bill of (Array.isArray(customer?.bills) ? customer.bills : [])) {
     if (!bill || typeof bill !== 'object') continue;
@@ -169,16 +221,24 @@ export function lastPaymentsForCertificate(customer, month, limit = UPTIME_CERT_
       sequence += 1;
       if (!payment || typeof payment !== 'object') continue;
       if (isVoidedPayment(payment)) continue;
-      const date = text(payment.date);
-      if (!DATE_RE.test(date) || date > monthEnd) continue;
-      const amount = Number(payment.amount);
+      const date = normalizeDateKey(payment.date);
+      if (!date || date > monthEnd) continue;
+      const amount = strictNumber(payment.amount);
+      if (amount === null || amount <= 0) continue;
+      const paymentKey = typeof payment.id === 'string' || typeof payment.id === 'number' ? String(payment.id).trim() : '';
+      if (!isPlaceholderText(paymentKey)) {
+        if (seenPayments.has(paymentKey)) continue;
+        seenPayments.add(paymentKey);
+      }
+      const receiptRef = [payment.receiptNumber, payment.permanentReceiptNumber]
+        .map((value) => text(value)).find((value) => !isPlaceholderText(value)) ?? '';
       ranked.push({
         paymentId: payment.id ?? '',
-        billMonth: text(bill.month),
+        billMonth: normalizeMonthKey(bill.month) ?? '',
         date,
-        amount: Number.isFinite(amount) ? amount : 0,
-        method: text(payment.method),
-        receiptRef: text(payment.receiptNumber) || text(payment.permanentReceiptNumber),
+        amount,
+        method: isPlaceholderText(payment.method) ? '' : text(payment.method),
+        receiptRef,
         sequence
       });
     }
@@ -207,12 +267,13 @@ export function buildUptimeCertificate(state, complaints, customerId, {
   referenceDate = new Date()
 } = {}) {
   const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const customer = customers.find((c) => c && String(c.id) === String(customerId)) ?? null;
+  if (isPlaceholderText(typeof customerId === 'string' || typeof customerId === 'number' ? String(customerId) : '')) return null;
+  const customer = customers.find((c) => c && !isPlaceholderText(typeof c.id === 'string' || typeof c.id === 'number' ? String(c.id) : '') && String(c.id) === String(customerId)) ?? null;
   if (!customer) return null;
   const ref = referenceDate instanceof Date && !isNaN(referenceDate.getTime())
     ? referenceDate
     : new Date();
-  const certMonth = MONTH_RE.test(String(month || '')) ? String(month) : pakistanMonthNow(ref);
+  const certMonth = normalizeMonthKey(month) ?? pakistanMonthNow(ref);
   const totalMinutes = minutesInMonth(certMonth);
 
   // Billing summary — the Billing Register's exact derivation.
@@ -235,18 +296,20 @@ export function buildUptimeCertificate(state, complaints, customerId, {
   const downtimeMinutes = Math.round((Number(downtime.totalDowntime) || 0) * 60);
   const uptimePct = computeMonthlyUptimePct(downtimeMinutes, totalMinutes);
 
-  const areaParts = [text(customer.mohalla), text(customer.zone)].filter(Boolean);
+  const areaParts = [customer.mohalla, customer.zone]
+    .map((value) => text(value)).filter((value) => !isPlaceholderText(value));
+  const numberValue = strictNumber(customer.customerNumber);
   return {
     customerId: customer.id,
     month: certMonth,
     monthLabel: uptimeCertMonthLabel(certMonth),
     subscriber: {
-      name: text(customer.name),
-      customerNumber: customer.customerNumber ?? null,
-      phone: text(customer.phone),
-      address: text(customer.address),
+      name: isPlaceholderText(customer.name) ? '' : text(customer.name),
+      customerNumber: Number.isInteger(numberValue) && numberValue >= 0 ? numberValue : null,
+      phone: isPlaceholderText(customer.phone) ? '' : foldDigits(text(customer.phone)),
+      address: isPlaceholderText(customer.address) ? '' : text(customer.address),
       area: areaParts.join(' · '),
-      packageLabel: text(customer.packageSpeed)
+      packageLabel: isPlaceholderText(customer.packageSpeed) ? '' : text(customer.packageSpeed)
     },
     billing: {
       found: billFound,

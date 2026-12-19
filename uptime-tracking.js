@@ -49,14 +49,63 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
+// Customers JS batch guards: Urdu/Arabic/fullwidth digits fold to
+// ASCII, placeholder/invisible/bidi text is never a real value, and
+// money/counts accept only plain numbers or digit strings (never
+// bool/hex/scientific coercion).
+function foldDigits(value) {
+  return String(value ?? '').replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[^\S\r\n]+/gu, ' ').trim()
+    : '';
+}
+function isPlaceholderText(value) {
+  const key = cleanText(value).toLowerCase();
+  return !key || ['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', '.'].includes(key);
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  return /^-?\d+(?:\.\d+)?$/.test(text) ? Number(text) : null;
+}
+function truthyFlag(value) {
+  if (value === true) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', '1', 'on', 'archived'].includes(cleanText(value).toLowerCase());
+}
+
+function normalizeDateKey(value) {
+  const key = foldDigits(typeof value === 'string' ? value.trim() : '');
+  return isValidDateKey(key) ? key : null;
+}
+function normalizeMonthKey(value) {
+  const key = foldDigits(typeof value === 'string' ? value.trim() : '');
+  return MONTH_RE.test(key) && Number(key.slice(0, 4)) >= 1 ? key : null;
+}
+function foldStatus(value) {
+  const key = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  return STATUS_VALUES_ALL.includes(key) ? key : null;
+}
+const STATUS_VALUES_ALL = ['active', 'offline', 'not-set'];
+
+
 /**
  * Parse a stored local datetime ('YYYY-MM-DDTHH:mm', Pakistan wall
  * clock) to epoch ms — the same convention as core.js. Null if invalid.
  */
 export function parsePkDateTime(value) {
-  const match = DATETIME_RE.exec(String(value ?? ''));
+  const match = DATETIME_RE.exec(foldDigits(typeof value === 'string' ? value.trim() : ''));
   if (!match) return null;
   const [, year, month, day, hour, minute] = match.map(Number);
+  if (year < 1) return null;
   const wallClock = new Date(Date.UTC(year, month - 1, day, hour, minute));
   if (wallClock.getUTCFullYear() !== year || wallClock.getUTCMonth() !== month - 1 || wallClock.getUTCDate() !== day || wallClock.getUTCHours() !== hour || wallClock.getUTCMinutes() !== minute) return null;
   return wallClock.getTime() - PKT_OFFSET_MS;
@@ -64,9 +113,10 @@ export function parsePkDateTime(value) {
 
 /** Strict 'YYYY-MM-DD' calendar-date check (real dates only). */
 export function isValidDateKey(value) {
-  const match = DATE_RE.exec(String(value ?? ''));
+  const match = DATE_RE.exec(foldDigits(typeof value === 'string' ? value.trim() : ''));
   if (!match) return false;
   const [, year, month, day] = match.map(Number);
+  if (year < 1) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
@@ -88,7 +138,10 @@ function pkDateKeyOf(ms) {
 
 /** Real calendar length of a month: 28/29/30/31 (leap years honoured). */
 export function daysInCalendarMonth(year, month) {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const y = strictNumber(year);
+  const m = strictNumber(month);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || y < 1 || y > 9999 || m < 1 || m > 12) return null;
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
 function parseDateKeyParts(dateKey) {
@@ -117,8 +170,10 @@ function dayDiff(fromKey, toKey) {
  * Returns { months, days, totalDays } or null when the range is empty
  * or inverted.
  */
-export function calendarAgeBetween(fromKey, toKey) {
-  if (!isValidDateKey(fromKey) || !isValidDateKey(toKey)) return null;
+export function calendarAgeBetween(fromRaw, toRaw) {
+  const fromKey = normalizeDateKey(fromRaw);
+  const toKey = normalizeDateKey(toRaw);
+  if (!fromKey || !toKey) return null;
   const totalDays = dayDiff(fromKey, toKey);
   if (totalDays < 0) return null;
   const from = parseDateKeyParts(fromKey);
@@ -164,8 +219,8 @@ export function summarizeProfileAge(customer, referenceDate = new Date()) {
     if (tenure.profileAddedOn > todayKey) {
       return { status: 'future', basis: 'profile', startDate: tenure.profileAddedOn, endDate: null, months: null, days: null, totalDays: null };
     }
-    const archiveKey = customer?.archived === true && isValidDateKey(String(customer.archivedAt ?? '').slice(0, 10))
-      ? String(customer.archivedAt).slice(0, 10)
+    const archiveKey = truthyFlag(customer?.archived) && isValidDateKey(foldDigits(String(customer.archivedAt ?? '')).slice(0, 10))
+      ? foldDigits(String(customer.archivedAt)).slice(0, 10)
       : null;
     const endKey = archiveKey && archiveKey >= tenure.profileAddedOn && archiveKey <= todayKey ? archiveKey : todayKey;
     const age = calendarAgeBetween(tenure.profileAddedOn, endKey);
@@ -176,7 +231,8 @@ export function summarizeProfileAge(customer, referenceDate = new Date()) {
 
 /** Split a whole-minute total into { days, hours, minutes, totalMinutes }. */
 export function splitMinutes(totalMinutes) {
-  const total = Math.max(0, Math.floor(Number(totalMinutes) || 0));
+  const parsed = strictNumber(totalMinutes);
+  const total = parsed === null ? 0 : Math.max(0, Math.floor(parsed));
   return {
     days: Math.floor(total / DAY_MINUTES),
     hours: Math.floor((total % DAY_MINUTES) / 60),
@@ -196,13 +252,18 @@ const STATUS_VALUES = ['active', 'offline', 'not-set'];
 export function sanitizeServiceStatusHistory(value) {
   if (!Array.isArray(value)) return [];
   const entries = [];
+  const seen = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    if (!STATUS_VALUES.includes(entry.status)) continue;
-    const at = typeof entry.at === 'string' ? entry.at.trim() : '';
+    const status = foldStatus(entry.status);
+    if (!status) continue;
+    const at = typeof entry.at === 'string' ? foldDigits(entry.at.trim()) : '';
     const atMs = parsePkDateTime(at);
     if (atMs === null) continue;
-    entries.push({ status: entry.status, at, atMs });
+    const dedupeKey = `${status}|${atMs}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    entries.push({ status, at, atMs });
   }
   return entries.sort((a, b) => a.atMs - b.atMs || a.status.localeCompare(b.status));
 }
@@ -217,7 +278,8 @@ export function sanitizeServiceStatusHistory(value) {
  */
 export function collectOfflineIntervals(customer) {
   const intervals = [];
-  for (const incident of customer?.incidents ?? []) {
+  const seenRecords = new Set();
+  for (const incident of Array.isArray(customer?.incidents) ? customer.incidents : []) {
     const startMs = parsePkDateTime(incident?.offlineAt);
     if (startMs === null) continue;
     let endMs = null;
@@ -225,7 +287,11 @@ export function collectOfflineIntervals(customer) {
       endMs = parsePkDateTime(incident.restoredAt);
       if (endMs === null || endMs < startMs) continue;
     }
-    intervals.push({ startMs, endMs, reason: String(incident.note ?? '').trim(), source: 'record' });
+    const reason = isPlaceholderText(incident.note) ? '' : cleanText(incident.note);
+    const dedupeKey = `${startMs}|${endMs}|${reason}`;
+    if (seenRecords.has(dedupeKey)) continue;
+    seenRecords.add(dedupeKey);
+    intervals.push({ startMs, endMs, reason, source: 'record' });
   }
   const history = sanitizeServiceStatusHistory(customer?.serviceStatusHistory);
   let openStartMs = null;
@@ -269,15 +335,17 @@ export function collectOfflineIntervals(customer) {
  * honest value does not exist.
  */
 export function currentStatusSession(customer, referenceDate = new Date()) {
-  const status = STATUS_VALUES.includes(customer?.serviceStatus) ? customer.serviceStatus : 'not-set';
+  const status = foldStatus(customer?.serviceStatus) ?? 'not-set';
   const base = { status, since: null, sinceMs: null, precision: null, sinceDate: null, days: null, hours: null, minutes: null, totalMinutes: null };
   if (status === 'not-set') return base;
-  const nowMs = referenceDate.getTime();
+  const nowMs = referenceDate instanceof Date ? referenceDate.getTime() : NaN;
+  if (!Number.isFinite(nowMs)) return base;
   const history = sanitizeServiceStatusHistory(customer?.serviceStatusHistory);
   if (history.length && history[history.length - 1].status === status) {
     let runStart = history[history.length - 1];
     for (let i = history.length - 1; i >= 0 && history[i].status === status; i--) runStart = history[i];
-    const totalMinutes = Math.max(0, Math.floor((nowMs - runStart.atMs) / MINUTE_MS));
+    if (runStart.atMs > nowMs) return base;
+    const totalMinutes = Math.floor((nowMs - runStart.atMs) / MINUTE_MS);
     return { status, since: runStart.at, sinceMs: runStart.atMs, precision: 'datetime', sinceDate: null, ...splitMinutes(totalMinutes) };
   }
   if (status === 'active') {
@@ -410,8 +478,9 @@ function unionMinutes(spans) {
  * online totals then come from the single union of own + inherited
  * spans. Without the option the result is exactly the legacy summary.
  */
-export function buildMonthlyUptime(customer, month, referenceDate = new Date(), options = {}) {
-  if (!MONTH_RE.test(String(month ?? ''))) throw new Error('Choose a valid month (YYYY-MM) for the uptime summary.');
+export function buildMonthlyUptime(customer, monthRaw, referenceDate = new Date(), options = {}) {
+  const month = normalizeMonthKey(monthRaw);
+  if (!month) throw new Error('Choose a valid month (YYYY-MM) for the uptime summary.');
   const [year, monthNumber] = String(month).split('-').map(Number);
   const daysInMonth = daysInCalendarMonth(year, monthNumber);
   const monthStartMs = pkMidnightMs(`${month}-01`);
@@ -545,24 +614,30 @@ export const FLEET_CHRONIC_OFFLINE_MINUTES = 24 * 60;
  * sorted by uptime ascending (ties by customerNumber), lowestFive is
  * the head of that list.
  */
-export function buildFleetUptime(customers, month, referenceDate = new Date()) {
-  if (!MONTH_RE.test(String(month ?? ''))) throw new Error('Choose a valid month (YYYY-MM) for the fleet uptime summary.');
+export function buildFleetUptime(customers, monthRaw, referenceDate = new Date()) {
+  const month = normalizeMonthKey(monthRaw);
+  if (!month) throw new Error('Choose a valid month (YYYY-MM) for the fleet uptime summary.');
   const rows = [];
   const excluded = [];
-  for (const customer of customers ?? []) {
-    if (!customer || customer.archived === true) continue;
+  const seenCustomers = new Set();
+  for (const customer of Array.isArray(customers) ? customers : []) {
+    if (!customer || typeof customer !== 'object' || truthyFlag(customer.archived)) continue;
+    const idKey = typeof customer.id === 'string' || typeof customer.id === 'number' ? String(customer.id).trim() : '';
+    if (isPlaceholderText(idKey) || seenCustomers.has(idKey)) continue;
+    seenCustomers.add(idKey);
     const summary = buildMonthlyUptime(customer, month, referenceDate);
     if (summary.windowMinutes <= 0) {
       excluded.push({ customerId: customer.id, customerNumber: customer.customerNumber ?? null });
       continue;
     }
     const uptimePercent = Math.round((summary.onlineMinutes / summary.windowMinutes) * 1000) / 10;
+    const numberValue = strictNumber(customer.customerNumber);
     rows.push({
       customerId: customer.id,
-      customerNumber: customer.customerNumber ?? null,
-      name: String(customer.name ?? ''),
-      mohalla: String(customer.mohalla ?? ''),
-      isFreeConnection: customer.isFreeConnection === true,
+      customerNumber: Number.isInteger(numberValue) && numberValue >= 0 ? numberValue : null,
+      name: isPlaceholderText(customer.name) ? '' : cleanText(customer.name),
+      mohalla: isPlaceholderText(customer.mohalla) ? '' : cleanText(customer.mohalla),
+      isFreeConnection: truthyFlag(customer.isFreeConnection),
       uptimePercent,
       onlineMinutes: summary.onlineMinutes,
       offlineMinutes: summary.offlineMinutes,
@@ -580,7 +655,7 @@ export function buildFleetUptime(customers, month, referenceDate = new Date()) {
     ? Math.round((rows.reduce((sum, row) => sum + row.uptimePercent, 0) / rows.length) * 10) / 10
     : null;
   return {
-    month: String(month),
+    month,
     includedCount: rows.length,
     excludedCount: excluded.length,
     excluded,

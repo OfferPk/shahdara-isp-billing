@@ -41,8 +41,36 @@ export const EVIDENCE_TYPE_LABELS = {
   ledger_entry: 'Ledger entry',
 };
 
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function stripBidi(value) {
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// One cleaned line of text: numbers from an import read as the same
+// text, Urdu/Arabic digits fold where asked, and control or bidi
+// characters can never forge a second line or flip a line around.
+function cleanLine(value, fold = false) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  let out = stripBidi(String(value).normalize('NFKC'));
+  if (fold) out = foldDigits(out);
+  return out.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+const PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'not set', '.']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
+}
+function idKey(value) {
+  return cleanLine(value, true).toLowerCase();
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanLine(value, true);
+}
+function canonicalType(value) {
+  return cleanLine(value).toLowerCase().replace(/[\s-]+/g, '_');
 }
 
 function isLeapYear(year) {
@@ -51,9 +79,10 @@ function isLeapYear(year) {
 
 export function validEvidenceDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.normalize('NFKC')).trim());
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -67,12 +96,16 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  const cell = String(value);
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value);
+  // A cell a spreadsheet would read as a formula is neutralised, and
+  // a bare carriage return can never forge a second row.
+  if (/^[=+\-@|%]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function normalizeDisputeEvidence(raw) {
@@ -80,18 +113,20 @@ export function normalizeDisputeEvidence(raw) {
   const id = text(raw.id);
   const caseRef = text(raw.caseRef);
   const reference = text(raw.reference);
-  const evidenceType = text(raw.evidenceType);
+  const evidenceType = canonicalType(raw.evidenceType);
   const dateChecked = text(raw.dateChecked);
   if (!id || !caseRef || !reference) return null;
+  if (isPlaceholder(id) || isPlaceholder(caseRef) || isPlaceholder(reference)) return null;
   if (!EVIDENCE_TYPES.includes(evidenceType)) return null;
   if (!validEvidenceDate(dateChecked)) return null;
+  const finding = cleanLine(raw.finding);
   return {
     id,
     caseRef,
     evidenceType,
     reference,
     dateChecked,
-    finding: text(raw.finding),
+    finding: isPlaceholder(finding) ? '' : finding,
   };
 }
 
@@ -101,8 +136,8 @@ export function normalizeDisputeEvidenceList(list) {
   const out = [];
   for (const raw of list) {
     const note = normalizeDisputeEvidence(raw);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (!note || seen.has(idKey(note.id))) continue;
+    seen.add(idKey(note.id));
     out.push(note);
   }
   return out;
@@ -112,21 +147,21 @@ export function recordDisputeEvidence(list, raw) {
   const clean = normalizeDisputeEvidenceList(list);
   const note = normalizeDisputeEvidence(raw);
   if (!note) return null;
-  if (clean.some((item) => item.id === note.id)) return null;
+  if (clean.some((item) => idKey(item.id) === idKey(note.id))) return null;
   return [...clean, note];
 }
 
 export function removeDisputeEvidence(list, id) {
   const clean = normalizeDisputeEvidenceList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => idKey(item.id) !== wanted);
 }
 
 export function findDisputeEvidence(list, id) {
   const clean = normalizeDisputeEvidenceList(list);
-  const wanted = text(id);
-  return clean.find((item) => item.id === wanted) ?? null;
+  const wanted = idKey(id);
+  return clean.find((item) => idKey(item.id) === wanted) ?? null;
 }
 
 export function disputeEvidenceSorted(list) {
@@ -139,13 +174,13 @@ export function disputeEvidenceSorted(list) {
 }
 
 export function evidenceForCase(list, caseRef) {
-  const wanted = text(caseRef);
-  if (!wanted) return [];
-  return disputeEvidenceSorted(list).filter((item) => item.caseRef === wanted);
+  const wanted = idKey(caseRef);
+  if (!wanted || isPlaceholder(wanted)) return [];
+  return disputeEvidenceSorted(list).filter((item) => idKey(item.caseRef) === wanted);
 }
 
 export function evidenceForType(list, evidenceType) {
-  const wanted = text(evidenceType);
+  const wanted = canonicalType(evidenceType);
   if (!EVIDENCE_TYPES.includes(wanted)) return [];
   return disputeEvidenceSorted(list).filter((item) => item.evidenceType === wanted);
 }
@@ -155,10 +190,16 @@ export function evidenceForType(list, evidenceType) {
 // the case log itself, so it cannot know which cases are open.
 export function evidenceForCases(list, caseRefs) {
   if (!Array.isArray(caseRefs)) return [];
-  return caseRefs
-    .map((ref) => text(ref))
-    .filter((ref) => ref !== '')
-    .map((caseRef) => ({ caseRef, notes: evidenceForCase(list, caseRef) }));
+  const seen = new Set();
+  const out = [];
+  for (const ref of caseRefs) {
+    const caseRef = text(ref);
+    const key = idKey(caseRef);
+    if (!caseRef || isPlaceholder(caseRef) || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ caseRef, notes: evidenceForCase(list, caseRef) });
+  }
+  return out;
 }
 
 export function buildDisputeEvidenceSummary(list) {
@@ -168,7 +209,7 @@ export function buildDisputeEvidenceSummary(list) {
   const caseRefs = new Set();
   for (const note of clean) {
     byType[note.evidenceType] += 1;
-    caseRefs.add(note.caseRef);
+    caseRefs.add(idKey(note.caseRef));
   }
   return { total: clean.length, cases: caseRefs.size, byType };
 }

@@ -1,4 +1,31 @@
 import { formatPKR } from './core.js';
+// Invalid/forged evidence guards: strict numbers (Urdu digits ok,
+// bool/''/hex/junk/Infinity refused), escaped text, finite output.
+const _ud=s=>String(s).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16));
+const _sNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;
+ if(typeof v!=='string')return null;const s=_ud(v).trim().replace(/,/g,'');
+ if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null};
+const _fin=(v,f=0)=>{const n=_sNum(v);return n===null?f:n};
+const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _txt=(v,f='')=>typeof v==='string'&&v.trim()?v:(typeof v==='number'&&Number.isFinite(v)?String(v):f);
+const _own=(o,k)=>o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _arch=c=>c.archived===true||c.archived==='true';
+const _void=b=>b.voided===true||b.voided==='true';
+const _areaKey=v=>_txt(v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().toLowerCase();
+const _areaMatch=(area,aliases)=>{const a=_areaKey(area);if(!a||a==='n/a')return false;
+ return (Array.isArray(aliases)?aliases:[]).some(x=>{const k=_areaKey(x);return k&&a===k})};
+const _ledger=(customers,aliases,statusOf)=>{const seen=new Set(),bseen=new Set();let total=0,active=0,revenue=0,dues=0;const linked=[];
+ for(const c of Array.isArray(customers)?customers:[]){if(!c||typeof c!=='object'||_arch(c))continue;
+  const id=_txt(c.id);if(id&&seen.has(id))continue;if(!_areaMatch(c.area,aliases))continue;if(id)seen.add(id);
+  total++;linked.push(c);if(statusOf(c))active++;
+  for(const bill of Array.isArray(c.bills)?c.bills:[]){if(!bill||typeof bill!=='object'||_void(bill))continue;
+   const bid=_txt(bill.id);if(bid&&bseen.has(bid))continue;if(bid)bseen.add(bid);
+   const due=_sNum(bill.dueAmount);if(due===null||due<0)continue;
+   let paid=0,hasPay=false;for(const p of Array.isArray(bill.payments)?bill.payments:[]){const a=_sNum(p&&p.amount);if(a!==null&&a>0){paid+=a;hasPay=true}}
+   if(!hasPay){const pa=_sNum(bill.paidAmount);if(pa!==null&&pa>0)paid=pa}
+   revenue+=due;dues+=Math.max(0,due-Math.min(paid,due))}}
+ return{total,active,revenue,dues,linked}};
+
 
 /**
  * Metro Ethernet IEEE 802.1ad VLAN Q-in-Q Double-Tagging,
@@ -162,9 +189,8 @@ export function getQinqTrafficSurgeGbps() {
 }
 
 export function setQinqTrafficSurgeGbps(val) {
-  if (typeof val === 'number' && !Number.isNaN(val)) {
-    currentTrafficSurgeGbps = Math.max(0.0, Math.min(25.0, val));
-  }
+  const n = _sNum(val);
+  if (n !== null) currentTrafficSurgeGbps = Math.max(0.0, Math.min(25.0, n));
 }
 
 export function getQinqFailedMembersCount() {
@@ -172,9 +198,8 @@ export function getQinqFailedMembersCount() {
 }
 
 export function setQinqFailedMembersCount(val) {
-  if (typeof val === 'number' && !Number.isNaN(val)) {
-    currentFailedMembersCount = Math.max(0, Math.min(3, Math.round(val)));
-  }
+  const n = _sNum(val);
+  if (n !== null) currentFailedMembersCount = Math.max(0, Math.min(3, Math.round(n)));
 }
 
 export function getQinqHashAlgorithm() {
@@ -198,21 +223,36 @@ export function resetQinqSimState() {
  * Calculates physical LACP member states and bandwidth saturation for a trunk
  */
 export function calculateTrunkLacpMetrics(trunk, overrides = {}) {
-  const isSelected = trunk.id === (overrides.selectedTrunkId || currentSelectedTrunkId);
-  const trafficSurge = isSelected ? (overrides.trafficSurgeGbps ?? currentTrafficSurgeGbps) : 0.0;
-  const failedCount = isSelected ? Math.min(trunk.totalMembers - 1, (overrides.failedMembersCount ?? currentFailedMembersCount)) : 0;
-  const hashAlgorithm = isSelected ? (overrides.hashAlgorithm ?? currentHashAlgorithm) : trunk.defaultHashAlgorithm;
+  const ov = overrides && typeof overrides === 'object' ? overrides : {};
+  if (!trunk || typeof trunk !== 'object' || _sNum(trunk.totalMembers) === null || _sNum(trunk.totalMembers) < 1
+      || _sNum(trunk.memberSpeedGbps) === null || _sNum(trunk.memberSpeedGbps) <= 0 || _sNum(trunk.baseTrafficLoadGbps) === null || _sNum(trunk.baseTrafficLoadGbps) < 0) {
+    const t = trunk && typeof trunk === 'object' ? trunk : {};
+    return { ...t, id: _txt(t.id, 'invalid-trunk'), name: _txt(t.name, 'Invalid Trunk'), totalMembers: Math.max(0, Math.round(_fin(t.totalMembers))),
+      activeMembers: 0, failedCount: Math.max(0, Math.round(_fin(t.totalMembers))), nominalCapacityGbps: 0, operationalCapacityGbps: 0,
+      effectiveTrafficGbps: 0, saturationPct: 100, healthStatus: 'CRITICAL LOAD', badgeClass: 'badge-danger', packetLossEstPct: 100,
+      hashAlgorithm: _txt(t.defaultHashAlgorithm, QINQ_CONSTANTS.HASH_ALGORITHMS.L3_L4), memberLinks: [], isSelected: false, invalid: true };
+  }
+  const isSelected = trunk.id === (ov.selectedTrunkId || currentSelectedTrunkId);
+  const surgeRaw = isSelected ? (ov.trafficSurgeGbps ?? currentTrafficSurgeGbps) : 0.0;
+  const failedRaw = isSelected ? (ov.failedMembersCount ?? currentFailedMembersCount) : 0;
+  const hashRaw = isSelected ? (ov.hashAlgorithm ?? currentHashAlgorithm) : trunk.defaultHashAlgorithm;
+  const surgeN = _sNum(surgeRaw), failedN = _sNum(failedRaw);
+  const hashOk = Object.values(QINQ_CONSTANTS.HASH_ALGORITHMS).includes(hashRaw);
+  const overrideInvalid = isSelected && (surgeN === null || surgeN < 0 || failedN === null || failedN < 0 || !hashOk);
+  const trafficSurge = surgeN !== null && surgeN > 0 ? surgeN : 0.0;
+  const failedCount = failedN !== null && failedN > 0 ? Math.min(Math.round(_sNum(trunk.totalMembers)), Math.round(failedN)) : (overrideInvalid ? Math.round(_sNum(trunk.totalMembers)) : 0);
+  const hashAlgorithm = hashOk ? hashRaw : QINQ_CONSTANTS.HASH_ALGORITHMS.L3_L4;
 
-  const totalMembers = trunk.totalMembers;
-  const activeMembers = Math.max(1, totalMembers - failedCount);
-  const nominalCapacityGbps = totalMembers * trunk.memberSpeedGbps;
-  const operationalCapacityGbps = activeMembers * trunk.memberSpeedGbps;
+  const totalMembers = Math.round(_sNum(trunk.totalMembers));
+  const activeMembers = Math.max(0, totalMembers - failedCount);
+  const nominalCapacityGbps = totalMembers * _sNum(trunk.memberSpeedGbps);
+  const operationalCapacityGbps = activeMembers * _sNum(trunk.memberSpeedGbps);
 
-  const effectiveTrafficGbps = Number((trunk.baseTrafficLoadGbps + trafficSurge).toFixed(2));
-  const saturationPct = Number(((effectiveTrafficGbps / operationalCapacityGbps) * 100).toFixed(1));
+  const effectiveTrafficGbps = Number((_sNum(trunk.baseTrafficLoadGbps) + trafficSurge).toFixed(2));
+  const saturationPct = operationalCapacityGbps > 0 ? Number(((effectiveTrafficGbps / operationalCapacityGbps) * 100).toFixed(1)) : 100;
 
   // Determine health status
-  let healthStatus = 'OPTIMAL';
+  let healthStatus = overrideInvalid || activeMembers === 0 ? 'CRITICAL LOAD' : 'OPTIMAL';
   let badgeClass = 'badge-success';
   let packetLossEstPct = 0.0;
 
@@ -232,17 +272,17 @@ export function calculateTrunkLacpMetrics(trunk, overrides = {}) {
 
   // Member link distributions
   const memberLinks = [];
-  const trafficPerLink = effectiveTrafficGbps / activeMembers;
+  const trafficPerLink = activeMembers > 0 ? effectiveTrafficGbps / activeMembers : 0;
   for (let i = 1; i <= totalMembers; i++) {
     const isFailed = i > activeMembers;
     memberLinks.push({
       portNumber: i,
       portName: `xe-0/0/${i - 1}`,
-      speedGbps: trunk.memberSpeedGbps,
+      speedGbps: _sNum(trunk.memberSpeedGbps),
       isActive: !isFailed,
       statusText: isFailed ? 'DOWN (LACP Inactive)' : 'FORWARDING (LACP Active)',
       trafficLoadGbps: isFailed ? 0.0 : Number(trafficPerLink.toFixed(2)),
-      utilizationPct: isFailed ? 0.0 : Number(((trafficPerLink / trunk.memberSpeedGbps) * 100).toFixed(1))
+      utilizationPct: isFailed ? 0.0 : Number(((trafficPerLink / _sNum(trunk.memberSpeedGbps)) * 100).toFixed(1))
     });
   }
 
@@ -260,7 +300,8 @@ export function calculateTrunkLacpMetrics(trunk, overrides = {}) {
     packetLossEstPct,
     hashAlgorithm,
     memberLinks,
-    isSelected
+    isSelected,
+    invalid: overrideInvalid || activeMembers === 0
   };
 }
 
@@ -268,7 +309,13 @@ export function calculateTrunkLacpMetrics(trunk, overrides = {}) {
  * Calculates aggregate Metro Ethernet QinQ & LACP metrics combined with Shahdara ledger state
  */
 export function calculateQinqMetrics(state, options = {}) {
+  options = options && typeof options === 'object' ? options : {};
   const selectedId = options.selectedTrunkId || currentSelectedTrunkId;
+  const trunkKnown = SHAHDARA_QINQ_TRUNKS.some(t => t.id === selectedId);
+  const optionsInvalid = !trunkKnown
+    || (options.trafficSurgeGbps !== undefined && (_sNum(options.trafficSurgeGbps) === null || _sNum(options.trafficSurgeGbps) < 0))
+    || (options.failedMembersCount !== undefined && (_sNum(options.failedMembersCount) === null || _sNum(options.failedMembersCount) < 0))
+    || (options.hashAlgorithm !== undefined && !Object.values(QINQ_CONSTANTS.HASH_ALGORITHMS).includes(options.hashAlgorithm));
   const customers = (state && Array.isArray(state.customers)) ? state.customers : [];
   const bills = (state && Array.isArray(state.bills)) ? state.bills : [];
   const payments = (state && Array.isArray(state.payments)) ? state.payments : [];
@@ -281,31 +328,33 @@ export function calculateQinqMetrics(state, options = {}) {
       hashAlgorithm: options.hashAlgorithm
     });
 
-    // Match customers mapped to primary & alias areas
-    const matchingCustomers = customers.filter(c => {
-      const custArea = (c.area || '').trim().toLowerCase();
-      return trunk.aliasAreas.some(alias => custArea === alias.toLowerCase());
-    });
-
-    const activeCustomers = matchingCustomers.filter(c => !c.archived && c.status !== 'Inactive');
-    const offlineCustomers = matchingCustomers.filter(c => !c.archived && c.status === 'Offline');
-
+    const led = _ledger(customers, trunk.aliasAreas, c => _areaKey(c.status) === 'active' || _areaKey(c.serviceStatus) === 'active');
+    const matchingCustomers = led.linked;
+    const activeCustomers = matchingCustomers.filter(c => _areaKey(c.status) === 'active' || _areaKey(c.serviceStatus) === 'active');
+    const offlineCustomers = matchingCustomers.filter(c => _areaKey(c.status) === 'offline');
     let totalBilledRevenue = 0;
-    let totalOutstandingDues = 0;
+    for (const cust of matchingCustomers) {
+      const pkg = _sNum(cust.packagePrice) ?? _sNum(cust.monthlyFee) ?? _sNum(cust.monthlySellingAmount);
+      if (pkg !== null && pkg > 0) totalBilledRevenue += pkg;
+    }
+    // Global bills/payments fallback only when customer carries no bills,
+    // with the same strict-money / voided / duplicate guards.
+    let totalOutstandingDues = led.dues;
+    const noBillCust = matchingCustomers.filter(c => !(Array.isArray(c.bills) && c.bills.length > 0));
+    if (noBillCust.length) {
+      const seenB = new Set();
+      for (const cust of noBillCust) {
+        let billed = 0, paid = 0;
+        for (const b of bills) { if (!b || typeof b !== 'object' || b.customerId !== cust.id || _void(b)) continue;
+          const bid = _txt(b.id); if (bid && seenB.has(bid)) continue; if (bid) seenB.add(bid);
+          const due = _sNum(b.dueAmount) ?? _sNum(b.amount); if (due !== null && due > 0) billed += due; }
+        for (const p of payments) { if (!p || typeof p !== 'object' || p.customerId !== cust.id) continue;
+          const a = _sNum(p.amount); if (a !== null && a > 0) paid += a; }
+        totalOutstandingDues += Math.max(0, billed - Math.min(paid, billed));
+      }
+    }
 
-    matchingCustomers.forEach(cust => {
-      const custBills = Array.isArray(cust.bills) && cust.bills.length > 0 ? cust.bills : bills.filter(b => b.customerId === cust.id);
-      const custPayments = payments.filter(p => p.customerId === cust.id);
-      const billedSum = custBills.reduce((sum, b) => sum + (Number(b.dueAmount) || Number(b.amount) || 0), 0);
-      const paidSum = custPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      const balance = Math.max(0, billedSum - paidSum);
-
-      const pkgPrice = Number(cust.packagePrice) || Number(cust.monthlyFee) || Number(cust.monthlySellingAmount) || 0;
-      totalBilledRevenue += pkgPrice;
-      totalOutstandingDues += balance;
-    });
-
-    const isAtRisk = trunkData.saturationPct >= QINQ_CONSTANTS.WARNING_SATURATION_PCT || trunkData.failedCount > 0;
+    const isAtRisk = trunkData.invalid || trunkData.saturationPct >= QINQ_CONSTANTS.WARNING_SATURATION_PCT || trunkData.failedCount > 0;
     const revenueAtRisk = isAtRisk ? totalBilledRevenue : 0;
     const duesAtRisk = isAtRisk ? totalOutstandingDues : 0;
 
@@ -326,18 +375,20 @@ export function calculateQinqMetrics(state, options = {}) {
   const totalTrunks = allTrunks.length;
   const totalCarrierCapacityGbps = allTrunks.reduce((sum, t) => sum + t.operationalCapacityGbps, 0);
   const totalLiveTrafficGbps = Number(allTrunks.reduce((sum, t) => sum + t.effectiveTrafficGbps, 0).toFixed(1));
-  const avgSaturationPct = Number(((totalLiveTrafficGbps / totalCarrierCapacityGbps) * 100).toFixed(1));
+  const avgSaturationPct = totalCarrierCapacityGbps > 0 ? Number(((totalLiveTrafficGbps / totalCarrierCapacityGbps) * 100).toFixed(1)) : 100;
 
   const optimalCount = allTrunks.filter(t => t.saturationPct < QINQ_CONSTANTS.WARNING_SATURATION_PCT && t.failedCount === 0).length;
   const warningCount = allTrunks.filter(t => t.saturationPct >= QINQ_CONSTANTS.WARNING_SATURATION_PCT && t.saturationPct < QINQ_CONSTANTS.CRITICAL_SATURATION_PCT).length;
   const criticalCount = allTrunks.filter(t => t.saturationPct >= QINQ_CONSTANTS.CRITICAL_SATURATION_PCT).length;
 
-  const totalRevenueAtRisk = allTrunks.reduce((sum, t) => sum + t.revenueAtRisk, 0);
+  const totalRevenueAtRisk = optionsInvalid ? allTrunks.reduce((sum, t) => sum + t.totalBilledRevenue, 0) : allTrunks.reduce((sum, t) => sum + t.revenueAtRisk, 0);
   const totalDuesAtRisk = allTrunks.reduce((sum, t) => sum + t.duesAtRisk, 0);
   const totalSubscribersMonitored = allTrunks.reduce((sum, t) => sum + t.activeCount, 0);
 
   let overallHealth = 'OPTIMAL';
-  if (criticalCount > 0) {
+  if (optionsInvalid || allTrunks.some(t => t.invalid)) {
+    overallHealth = 'CRITICAL';
+  } else if (criticalCount > 0) {
     overallHealth = 'CRITICAL';
   } else if (warningCount > 0) {
     overallHealth = 'WARNING';
@@ -364,8 +415,23 @@ export function calculateQinqMetrics(state, options = {}) {
  * Pure SVG Offline Metro Ethernet QinQ & LACP Visualization Generator
  */
 export function renderQinqTrunkSvg(metrics, options = {}) {
+  options = options && typeof options === 'object' ? options : {};
   const isCompact = !!options.compact;
-  const trunk = metrics.selectedTrunk;
+  const _t = metrics && typeof metrics === 'object' ? metrics.selectedTrunk : null;
+  const trunk = _t && typeof _t === 'object' ? { ..._t,
+    name: _esc(_txt(_t.name, 'Trunk')), stagVlan: _fin(_t.stagVlan), switchPlatform: _esc(_txt(_t.switchPlatform, 'Switch')),
+    hashAlgorithm: _esc(_txt(_t.hashAlgorithm, 'L3+L4')), healthStatus: _esc(_txt(_t.healthStatus, 'CRITICAL LOAD')),
+    operationalCapacityGbps: _fin(_t.operationalCapacityGbps), effectiveTrafficGbps: _fin(_t.effectiveTrafficGbps),
+    saturationPct: Math.min(999, Math.max(0, _fin(_t.saturationPct))), activeMembers: _fin(_t.activeMembers),
+    totalMembers: Math.max(1, _fin(_t.totalMembers), Array.isArray(_t.memberLinks) ? _t.memberLinks.length : 0), failedCount: _fin(_t.failedCount), matchingCount: _fin(_t.matchingCount), activeCount: _fin(_t.activeCount), totalBilledRevenue: _fin(_t.totalBilledRevenue), revenueAtRisk: _fin(_t.revenueAtRisk), serviceType: _esc(_txt(_t.serviceType, 'Transport')),
+    primaryArea: _esc(_txt(_t.primaryArea, 'Sector')), transceiverType: _esc(_txt(_t.transceiverType, 'SFP+')),
+    nominalCapacityGbps: _fin(_t.nominalCapacityGbps), packetLossEstPct: _fin(_t.packetLossEstPct),
+    memberLinks: (Array.isArray(_t.memberLinks) ? _t.memberLinks : []).map(l => ({ portNumber: _fin(l && l.portNumber),
+      portName: _esc(_txt(l && l.portName, 'xe')), statusText: _esc(_txt(l && l.statusText, 'DOWN')),
+      trafficLoadGbps: _fin(l && l.trafficLoadGbps), utilizationPct: Math.min(100, Math.max(0, _fin(l && l.utilizationPct))), speedGbps: _fin(l && l.speedGbps), isActive: !!(l && l.isActive) })),
+    customerVlans: (Array.isArray(_t.customerVlans) ? _t.customerVlans : []).map(v => ({ ctag: _fin(v && v.ctag),
+      name: _esc(_txt(v && v.name, 'VLAN')), protocol: _esc(_txt(v && v.protocol, 'IPoE')), subscribersEst: _fin(v && v.subscribersEst) }))
+  } : null;
   if (!trunk) {
     return `<svg class="${isCompact ? 'qinq-compact-svg' : 'qinq-expanded-svg'}" viewBox="0 0 600 210"><text x="300" y="105" text-anchor="middle" fill="currentColor">No Metro Ethernet Trunk Data</text></svg>`;
   }
@@ -389,7 +455,7 @@ export function renderQinqTrunkSvg(metrics, options = {}) {
 
       <!-- Top Title Bar -->
       <g transform="translate(18, 28)">
-        <text x="0" y="0" font-size="13" font-weight="700" fill="var(--text-color, #0f172a)">${trunk.name}</text>
+        <text x="0" y="0" font-size="13" font-weight="700" fill="var(--text-color, #0f172a)" textLength="380" lengthAdjust="spacingAndGlyphs">${trunk.name}</text>
         <text x="0" y="18" font-size="11" fill="var(--text-muted, #64748b)">S-Tag VLAN: ${trunk.stagVlan} (0x88A8) · ${trunk.switchPlatform} · ${trunk.hashAlgorithm}</text>
         
         <!-- Status Pill -->
@@ -454,8 +520,8 @@ export function renderQinqTrunkSvg(metrics, options = {}) {
 
     <!-- SECTION 1: IEEE 802.1ad QinQ Double-Tag Ethernet Frame Header Structure (Top) -->
     <g transform="translate(24, 20)">
-      <text x="0" y="14" font-size="12" font-weight="700" fill="var(--text-color, #0f172a)">IEEE 802.1ad PROVIDER BRIDGING (Q-IN-Q) FRAME STRUCTURE</text>
-      <text x="852" y="14" font-size="11" fill="var(--text-muted, #64748b)" text-anchor="end">Trunk Service: ${trunk.serviceType}</text>
+      <text x="0" y="14" font-size="12" font-weight="700" textLength="460" lengthAdjust="spacingAndGlyphs" fill="var(--text-color, #0f172a)">IEEE 802.1ad PROVIDER BRIDGING (Q-IN-Q) FRAME STRUCTURE</text>
+      <text x="852" y="14" font-size="11" textLength="340" lengthAdjust="spacingAndGlyphs" fill="var(--text-muted, #64748b)" text-anchor="end">Trunk Service: ${trunk.serviceType}</text>
       
       <!-- Frame Diagram Blocks -->
       <g transform="translate(0, 26)">
@@ -564,7 +630,31 @@ export function renderQinqTrunkSvg(metrics, options = {}) {
  * Generates plain text executive briefing audit report
  */
 export function generateQinqReport(metrics, options = {}) {
-  const trunk = metrics.selectedTrunk;
+  options = options && typeof options === 'object' ? options : {};
+  if (!metrics || typeof metrics !== 'object' || !metrics.selectedTrunk || typeof metrics.selectedTrunk !== 'object') {
+    return 'No Metro Ethernet QinQ trunk metrics available.';
+  }
+  const _t = metrics.selectedTrunk;
+  const trunk = { ..._t, name: _txt(_t.name, 'Trunk'), stagVlan: _fin(_t.stagVlan), serviceType: _txt(_t.serviceType, 'Transport'),
+    switchPlatform: _txt(_t.switchPlatform, 'Switch'), primaryArea: _txt(_t.primaryArea, 'Sector'),
+    hashAlgorithm: _txt(_t.hashAlgorithm, 'L3+L4'), transceiverType: _txt(_t.transceiverType, 'SFP+'),
+    totalMembers: _fin(_t.totalMembers), activeMembers: _fin(_t.activeMembers), failedCount: _fin(_t.failedCount),
+    nominalCapacityGbps: _fin(_t.nominalCapacityGbps), operationalCapacityGbps: _fin(_t.operationalCapacityGbps),
+    effectiveTrafficGbps: _fin(_t.effectiveTrafficGbps), saturationPct: _fin(_t.saturationPct),
+    packetLossEstPct: _fin(_t.packetLossEstPct), healthStatus: _txt(_t.healthStatus, 'CRITICAL LOAD'),
+    matchingCount: _fin(_t.matchingCount), activeCount: _fin(_t.activeCount), offlineCount: _fin(_t.offlineCount),
+    totalBilledRevenue: _fin(_t.totalBilledRevenue), totalOutstandingDues: _fin(_t.totalOutstandingDues), revenueAtRisk: _fin(_t.revenueAtRisk),
+    memberLinks: (Array.isArray(_t.memberLinks) ? _t.memberLinks : []).map(l => ({ portNumber: _fin(l && l.portNumber),
+      portName: _txt(l && l.portName, 'xe'), statusText: _txt(l && l.statusText, 'DOWN'),
+      trafficLoadGbps: _fin(l && l.trafficLoadGbps), utilizationPct: _fin(l && l.utilizationPct) })),
+    customerVlans: (Array.isArray(_t.customerVlans) ? _t.customerVlans : []).map(v => ({ ctag: _fin(v && v.ctag),
+      name: _txt(v && v.name, 'VLAN'), protocol: _txt(v && v.protocol, 'IPoE'), subscribersEst: _fin(v && v.subscribersEst) })) };
+  metrics = { ...metrics, totalTrunks: _fin(metrics.totalTrunks), totalCarrierCapacityGbps: _fin(metrics.totalCarrierCapacityGbps),
+    totalLiveTrafficGbps: _fin(metrics.totalLiveTrafficGbps), avgSaturationPct: _fin(metrics.avgSaturationPct),
+    overallHealth: _txt(metrics.overallHealth, 'CRITICAL'), optimalCount: _fin(metrics.optimalCount),
+    warningCount: _fin(metrics.warningCount), criticalCount: _fin(metrics.criticalCount),
+    totalSubscribersMonitored: _fin(metrics.totalSubscribersMonitored), totalRevenueAtRisk: _fin(metrics.totalRevenueAtRisk),
+    totalDuesAtRisk: _fin(metrics.totalDuesAtRisk) };
   const refDate = options.referenceDate ? new Date(options.referenceDate).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
 
   return `======================================================================

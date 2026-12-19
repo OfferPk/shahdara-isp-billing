@@ -1,4 +1,40 @@
 import { formatPKR } from './core.js';
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+function strictFlag(v, fallback = false) {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (['true', 'yes', '1'].includes(s)) return true;
+    if (['false', 'no', '0', ''].includes(s)) return false;
+  }
+  if (v === 1) return true;
+  if (v === 0) return false;
+  return fallback;
+}
+function canonKey(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .trim().replace(/\s+/g, ' ').toLowerCase();
+}
+function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function nonNeg(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : Math.max(0, n); }
+function safeText(v, fallback = '') {
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = String(v).replace(/[\r\n]+/g, ' ').trim();
+  return s || fallback;
+}
+
 
 /**
  * Edge DNS Authoritative Cache Resolver Recursive Response Latency & DNSSEC Validation Failure Matrix
@@ -190,10 +226,9 @@ export function getDnsSelectedResolver() {
 }
 
 export function setDnsSelectedResolver(resolverId) {
-  const found = SHAHDARA_DNS_RESOLVERS.find(r => r.id === resolverId);
-  if (found) {
-    simSelectedResolverId = resolverId;
-  }
+  const id = typeof resolverId === 'string' ? resolverId.trim() : '';
+  const found = SHAHDARA_DNS_RESOLVERS.find(r => r.id === id);
+  if (found) simSelectedResolverId = found.id;
   return simSelectedResolverId;
 }
 
@@ -205,7 +240,8 @@ export function setDnsCacheHitRatio(ratio) {
   if (ratio === null) {
     simCacheHitRatioPct = null;
   } else {
-    simCacheHitRatioPct = Math.max(40, Math.min(99, Number(ratio) || 85));
+    const n = strictNum(ratio);
+    if (n !== null) simCacheHitRatioPct = Math.max(40, Math.min(99, n));
   }
   return simCacheHitRatioPct;
 }
@@ -218,10 +254,9 @@ export function setDnsUpstreamForwarder(fwdId) {
   if (fwdId === null) {
     simForwarderId = null;
   } else {
-    const found = UPSTREAM_FORWARDERS.find(f => f.id === fwdId);
-    if (found) {
-      simForwarderId = fwdId;
-    }
+    const id = typeof fwdId === 'string' ? fwdId.trim() : '';
+    const found = UPSTREAM_FORWARDERS.find(f => f.id === id);
+    if (found) simForwarderId = found.id;
   }
   return simForwarderId;
 }
@@ -231,9 +266,8 @@ export function getDnssecMode() {
 }
 
 export function setDnssecMode(mode) {
-  if (['strict', 'permissive', 'disabled'].includes(mode)) {
-    simDnssecMode = mode;
-  }
+  const m = typeof mode === 'string' ? mode.trim().toLowerCase() : '';
+  if (['strict', 'permissive', 'disabled'].includes(m)) simDnssecMode = m;
   return simDnssecMode;
 }
 
@@ -245,7 +279,8 @@ export function setDnsClockDriftMs(driftMs) {
   if (driftMs === null) {
     simClockDriftMs = null;
   } else {
-    simClockDriftMs = Math.max(-600000, Math.min(600000, Number(driftMs) || 0));
+    const n = strictNum(driftMs);
+    if (n !== null) simClockDriftMs = Math.max(-600000, Math.min(600000, n));
   }
   return simClockDriftMs;
 }
@@ -262,15 +297,18 @@ export function resetDnsSimState() {
  * Calculates weighted recursive response latency based on cache hit ratio and upstream RTT.
  */
 export function calculateDnsLatency(cacheHitRatioPct, forwarderRttMs, options = {}) {
-  const hitRatio = Math.max(0, Math.min(100, Number(cacheHitRatioPct) || 85)) / 100;
+  const opts = plainObj(options) ? options : {};
+  const hitRaw = strictNum(cacheHitRatioPct);
+  const hitRatio = Math.max(0, Math.min(100, hitRaw === null ? 85 : hitRaw)) / 100;
   const authRatio = 0.04; // 4% local authoritative ISP zones
   const forwardRatio = Math.max(0, (1 - hitRatio - authRatio) * 0.92); // 92% of cache misses hit forwarder
   const iterativeRatio = Math.max(0, 1 - hitRatio - authRatio - forwardRatio); // 8% of misses require root/TLD iterative lookup
 
-  const cacheLat = options.cacheLatencyMs || DNS_CONSTANTS.CACHE_HIT_LATENCY_MS;
-  const authLat = options.authLatencyMs || DNS_CONSTANTS.LOCAL_AUTH_LATENCY_MS;
-  const fwdLat = (Number(forwarderRttMs) || 12.0) + 1.8; // Forwarder RTT plus recursor overhead
-  const iterLat = options.iterativeLatencyMs || DNS_CONSTANTS.ITERATIVE_ROOT_LATENCY_MS;
+  const cacheLat = nonNeg(opts.cacheLatencyMs, DNS_CONSTANTS.CACHE_HIT_LATENCY_MS) || DNS_CONSTANTS.CACHE_HIT_LATENCY_MS;
+  const authLat = nonNeg(opts.authLatencyMs, DNS_CONSTANTS.LOCAL_AUTH_LATENCY_MS) || DNS_CONSTANTS.LOCAL_AUTH_LATENCY_MS;
+  const fwdRaw = strictNum(forwarderRttMs);
+  const fwdLat = (fwdRaw === null || fwdRaw < 0 ? 12.0 : fwdRaw) + 1.8; // Forwarder RTT plus recursor overhead
+  const iterLat = nonNeg(opts.iterativeLatencyMs, DNS_CONSTANTS.ITERATIVE_ROOT_LATENCY_MS) || DNS_CONSTANTS.ITERATIVE_ROOT_LATENCY_MS;
 
   const weightedLatencyMs = (hitRatio * cacheLat) + (authRatio * authLat) + (forwardRatio * fwdLat) + (iterativeRatio * iterLat);
 
@@ -292,8 +330,10 @@ export function calculateDnsLatency(cacheHitRatioPct, forwarderRttMs, options = 
  * RFC 4034 RRSIG inception/expiration validity window check against server clock drift.
  */
 export function calculateDnssecValidation(dnssecMode, clockDriftMs, options = {}) {
-  const mode = dnssecMode || 'strict';
-  const drift = Number(clockDriftMs) || 0;
+  const modeRaw = typeof dnssecMode === 'string' ? dnssecMode.trim().toLowerCase() : '';
+  const mode = ['strict', 'permissive', 'disabled'].includes(modeRaw) ? modeRaw : 'strict';
+  const driftRaw = strictNum(clockDriftMs);
+  const drift = driftRaw === null ? 0 : driftRaw;
   const absDrift = Math.abs(drift);
 
   let bogusRatePct = 0.4; // Base 0.4% internet-wide DNSSEC misconfiguration
@@ -354,10 +394,21 @@ export function calculateDnssecValidation(dnssecMode, clockDriftMs, options = {}
  * Calculates comprehensive DNS metrics across Shahdara customer base and edge resolvers.
  */
 export function calculateDnsMetrics(state, options = {}) {
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const selectedId = options.selectedResolverId || simSelectedResolverId;
-  const activeForwarderId = options.forwarderId || simForwarderId;
-  const activeDnssecMode = options.dnssecMode || simDnssecMode;
+  const opts = plainObj(options) ? options : {};
+  const seenCust = new Set();
+  const customers = (Array.isArray(state?.customers) ? state.customers : []).filter(c => {
+    if (!plainObj(c)) return false;
+    const key = canonKey(c.id);
+    if (key && seenCust.has(key)) return false;
+    if (key) seenCust.add(key);
+    return true;
+  });
+  const selRaw = typeof opts.selectedResolverId === 'string' ? opts.selectedResolverId.trim() : '';
+  const selectedId = SHAHDARA_DNS_RESOLVERS.some(r => r.id === selRaw) ? selRaw : simSelectedResolverId;
+  const fwdRaw = typeof opts.forwarderId === 'string' ? opts.forwarderId.trim() : '';
+  const activeForwarderId = UPSTREAM_FORWARDERS.some(f => f.id === fwdRaw) ? fwdRaw : simForwarderId;
+  const modeRaw = typeof opts.dnssecMode === 'string' ? opts.dnssecMode.trim().toLowerCase() : '';
+  const activeDnssecMode = ['strict', 'permissive', 'disabled'].includes(modeRaw) ? modeRaw : simDnssecMode;
 
   const resolvers = SHAHDARA_DNS_RESOLVERS.map(res => {
     const isSelected = res.id === selectedId;
@@ -368,33 +419,35 @@ export function calculateDnsMetrics(state, options = {}) {
     const clockDrift = (isSelected && simClockDriftMs !== null) ? simClockDriftMs : res.baseClockDriftMs;
     const mode = (isSelected && activeDnssecMode) ? activeDnssecMode : 'strict';
 
-    const latMetrics = calculateDnsLatency(cacheHitRatio, forwarder.rttMs, options);
-    const dnssecMetrics = calculateDnssecValidation(mode, clockDrift, options);
+    const latMetrics = calculateDnsLatency(cacheHitRatio, forwarder.rttMs, opts);
+    const dnssecMetrics = calculateDnssecValidation(mode, clockDrift, opts);
 
     // Linked subscribers matching resolver primary & alias areas
-    const areaSet = new Set([res.primaryArea, ...(res.aliasAreas || [])].map(a => a.toLowerCase().trim()));
+    const areaSet = new Set([res.primaryArea, ...(res.aliasAreas || [])].map(a => canonKey(a)).filter(Boolean));
     let linkedSubscribers = 0;
     let activeSubscribers = 0;
     let monthlyRevenue = 0;
     let duesAtRisk = 0;
 
     for (const c of customers) {
-      if (c.archived) continue;
-      const cArea = (c.area || '').toLowerCase().trim();
-      const match = areaSet.has(cArea) || Array.from(areaSet).some(a => cArea.includes(a) || a.includes(cArea));
-      if (match) {
+      if (strictFlag(c.archived ?? c.isArchived, false)) continue;
+      const cArea = canonKey(c.area);
+      if (cArea && areaSet.has(cArea)) {
         linkedSubscribers++;
-        const isActive = c.status === 'Active' || !c.status;
+        const isActive = canonKey(c.status) === 'active' || !c.status;
         if (isActive) activeSubscribers++;
-
+        const seenBills = new Set();
         const bills = Array.isArray(c.bills) ? c.bills : [];
         for (const b of bills) {
-          const amt = Number(b.dueAmount) || Number(b.amount) || 0;
-          duesAtRisk += amt;
+          if (!plainObj(b)) continue;
+          const bKey = canonKey(b.id);
+          if (bKey && seenBills.has(bKey)) continue;
+          if (bKey) seenBills.add(bKey);
+          if (['voided', 'void', 'cancelled', 'canceled'].includes(canonKey(b.status))) continue;
+          duesAtRisk += nonNeg(b.dueAmount ?? b.amount);
         }
-
-        const pkgPrice = Number(c.packagePrice) || Number(c.monthlyFee) || 1500;
-        monthlyRevenue += pkgPrice;
+        const pkgRaw = strictNum(c.packagePrice ?? c.monthlyFee);
+        monthlyRevenue += pkgRaw === null || pkgRaw < 0 ? 1500 : pkgRaw;
       }
     }
 

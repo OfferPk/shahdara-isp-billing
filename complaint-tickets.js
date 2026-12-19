@@ -187,16 +187,62 @@ function cleanText(value) {
  */
 function checkTicketSignalDbm(value) {
   if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
+  const number = strictNumber(value);
   if (!Number.isFinite(number) || number < -60 || number > 10) throw new Error('Optical RX signal must be between -60 and 10 dBm.');
   return Math.round(number * 10) / 10;
 }
 
 function sanitizeTicketSignalDbm(value) {
   if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
+  const number = strictNumber(value);
   if (!Number.isFinite(number) || number < -60 || number > 10) return null;
   return Math.round(number * 10) / 10;
+}
+
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not set', 'not recorded', 'unassigned']);
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xff10 ? c - 0xff10 : c >= 0x06f0 ? c - 0x06f0 : c - 0x0660);
+  });
+}
+function forgeText(value) {
+  return cleanText(value).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function fieldText(value) {
+  const out = forgeText(value);
+  return PLACEHOLDERS.has(out.toLocaleLowerCase()) ? '' : out;
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return fieldText(value);
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const str = foldDigits(value).trim().replace(/[,\u066c]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(str) ? Number(str) : NaN;
+}
+function canonPrefixedId(value, prefix) {
+  const m = foldDigits(forgeText(value)).match(new RegExp(`^${prefix}-(\\d+)$`, 'i'));
+  if (!m) return '';
+  const n = Number(m[1]);
+  return Number.isSafeInteger(n) && n > 0 ? `${prefix}-${n}` : '';
+}
+function canonEnum(value, allowed) {
+  const key = forgeText(value).toLocaleLowerCase().replace(/[\s_-]+/g, ' ');
+  return allowed.find((a) => a.toLocaleLowerCase().replace(/[\s_-]+/g, ' ') === key) || '';
+}
+function validDateTime(value) {
+  const str = foldDigits(forgeText(value));
+  if (!DATE_TIME_RE.test(str) || str.startsWith('0000-')) return '';
+  const [date, time] = str.split('T');
+  const [y, mo, d] = date.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  if (h > 23 || mi > 59) return '';
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? str : '';
 }
 
 function escapeHtml(str) {
@@ -239,15 +285,15 @@ export function nextTicketId(existing) {
   let max = 100;
   for (const entry of (Array.isArray(existing) ? existing : [])) {
     if (!entry || typeof entry !== 'object') continue;
-    const match = String(entry.id || '').match(ID_RE);
-    if (match) max = Math.max(max, Number(match[1]));
+    const canon = canonPrefixedId(entry.id, 'TKT');
+    if (canon) max = Math.max(max, Number(canon.slice(4)));
   }
   return `TKT-${max + 1}`;
 }
 
 function ticketNumberOf(value) {
-  const match = String(value || '').match(ID_RE);
-  return match ? Number(match[1]) : 0;
+  const canon = canonPrefixedId(value, 'TKT');
+  return canon ? Number(canon.slice(4)) : 0;
 }
 
 function maxTicketNumber(list) {
@@ -270,7 +316,7 @@ export function readTicketCounter(storage) {
   try {
     const store = defaultTicketStorage(storage);
     if (!store) return null;
-    const n = Number(store.getItem(TICKETS_NEXT_ID_KEY));
+    const n = strictNumber(store.getItem(TICKETS_NEXT_ID_KEY));
     return Number.isInteger(n) && n > 0 ? n : null;
   } catch {
     return null;
@@ -286,7 +332,8 @@ export function writeTicketCounter(storage, nextNumber) {
   try {
     const store = defaultTicketStorage(storage);
     if (!store) return null;
-    const n = Math.floor(Number(nextNumber));
+    const raw = strictNumber(nextNumber);
+    const n = Math.floor(raw);
     if (!Number.isFinite(n) || n <= 0) return readTicketCounter(store);
     const kept = Math.max(readTicketCounter(store) ?? 0, n);
     store.setItem(TICKETS_NEXT_ID_KEY, String(kept));
@@ -354,12 +401,13 @@ function round2(n) {
  */
 export function sanitizeTicketMaterial(value) {
   if (!value || typeof value !== 'object') return null;
-  const material = TICKET_MATERIAL_BY_KEY[cleanText(value.key)];
+  const key = forgeText(value.key).toLocaleLowerCase().replace(/[\s_]+/g, '-');
+  const material = TICKET_MATERIAL_BY_KEY[key];
   if (!material) return null;
-  const qty = Number(value.qty);
+  const qty = strictNumber(value.qty);
   if (!Number.isFinite(qty) || qty <= 0) return null;
   if (!material.allowDecimal && !Number.isInteger(qty)) return null;
-  const amount = Number(value.amount);
+  const amount = strictNumber(value.amount);
   return {
     key: material.key,
     qty: round2(qty),
@@ -389,50 +437,47 @@ export function sanitizeTicketsWithReport(value) {
   if (!Array.isArray(value)) return { list: [], dropped: [] };
   const list = [];
   const dropped = [];
+  const seenIds = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') { dropped.push({ raw: entry === undefined ? null : entry, reason: 'not a record' }); continue; }
-    const id = cleanText(entry.id);
-    if (!ID_RE.test(id)) { dropped.push({ raw: entry, reason: 'invalid ticket id' }); continue; }
-    const customerId = cleanText(entry.customerId);
+    const id = canonPrefixedId(entry.id, 'TKT');
+    if (!id) { dropped.push({ raw: entry, reason: 'invalid ticket id' }); continue; }
+    if (seenIds.has(id)) { dropped.push({ raw: entry, reason: 'duplicate ticket id' }); continue; }
+    seenIds.add(id);
+    const customerId = idText(entry.customerId);
     if (!customerId) { dropped.push({ raw: entry, reason: 'missing customer' }); continue; }
-    const preset = cleanText(entry.faultPreset);
-    const status = TICKET_STATUSES.includes(entry.status) ? entry.status : 'Open';
-    const resolvedAt = status === 'Resolved' && DATE_TIME_RE.test(String(entry.resolvedAt || ''))
-      ? String(entry.resolvedAt)
-      : '';
+    const preset = canonEnum(entry.faultPreset, TICKET_PRESETS);
+    const status = canonEnum(entry.status, TICKET_STATUSES) || 'Open';
+    const resolvedAt = status === 'Resolved' ? validDateTime(entry.resolvedAt) : '';
     const materialsUsed = sanitizeTicketMaterials(entry.materialsUsed);
     const billingType = entry.billingType === 'billed' ? 'billed' : 'free';
     list.push({
       id,
       customerId,
-      customerName: cleanText(entry.customerName),
-      complaintId: COMPLAINT_ID_RE.test(String(entry.complaintId || '')) ? String(entry.complaintId) : '',
-      faultPreset: TICKET_PRESETS.includes(preset) ? preset : '',
-      customFault: cleanText(entry.customFault),
-      technician: cleanText(entry.technician),
-      priority: TICKET_PRIORITIES.includes(entry.priority) ? entry.priority : 'Normal',
+      customerName: fieldText(entry.customerName),
+      complaintId: canonPrefixedId(entry.complaintId, 'CMP'),
+      faultPreset: preset,
+      customFault: fieldText(entry.customFault),
+      technician: fieldText(entry.technician),
+      priority: canonEnum(entry.priority, TICKET_PRIORITIES) || 'Normal',
       status,
-      createdAt: DATE_TIME_RE.test(String(entry.createdAt || '')) ? String(entry.createdAt) : '',
+      createdAt: validDateTime(entry.createdAt),
       resolvedAt,
-      note: cleanText(entry.note),
+      note: fieldText(entry.note),
       materialsUsed,
       billingType,
       billedAmount: billingType === 'billed'
         ? round2(materialsUsed.reduce((sum, line) => sum + line.amount, 0))
         : 0,
       chargePaid: entry.chargePaid === true,
-      chargePaidAt: entry.chargePaid === true && DATE_TIME_RE.test(String(entry.chargePaidAt || ''))
-        ? String(entry.chargePaidAt)
-        : '',
+      chargePaidAt: entry.chargePaid === true ? validDateTime(entry.chargePaidAt) : '',
       // SISP-43: id of the ledger payment whose receipt settled this
       // charge ('' for the manual mark-paid toggle), so voiding or
       // undoing exactly that payment reopens exactly this charge.
-      chargePaymentId: entry.chargePaid === true && typeof entry.chargePaymentId === 'string'
-        ? entry.chargePaymentId.slice(0, 80)
-        : '',
+      chargePaymentId: entry.chargePaid === true ? fieldText(entry.chargePaymentId).slice(0, 80) : '',
       // SISP-44: set only while this ticket's Resolved state was
       // produced by the complaint sync from that register complaint.
-      resolvedViaComplaintId: COMPLAINT_ID_RE.test(String(entry.resolvedViaComplaintId || '')) ? String(entry.resolvedViaComplaintId) : '',
+      resolvedViaComplaintId: canonPrefixedId(entry.resolvedViaComplaintId, 'CMP'),
       // OWNER-SIGNAL: before/after RX readings (null = not recorded).
       signalBeforeDbm: sanitizeTicketSignalDbm(entry.signalBeforeDbm),
       signalAfterDbm: sanitizeTicketSignalDbm(entry.signalAfterDbm),
@@ -442,7 +487,7 @@ export function sanitizeTicketsWithReport(value) {
       // sourced from the lineman's field bag; absent means the Main
       // Store (the SISP-42 default), so legacy tickets sanitize
       // byte-identically.
-      ...(entry.stockSource === 'bag' ? { stockSource: 'bag' } : {})
+      ...(forgeText(entry.stockSource).toLocaleLowerCase() === 'bag' ? { stockSource: 'bag' } : {})
     });
   }
   return { list, dropped };
@@ -554,17 +599,17 @@ export function ticketCustomerLabel(ticket) {
 /** Create a ticket. Technician is required; preset or a custom fault is required. */
 export function createTicket(input, existing, referenceDate = new Date(), storage) {
   const list = Array.isArray(existing) ? existing : [];
-  const customerId = cleanText(input?.customerId);
+  const customerId = idText(input?.customerId);
   if (!customerId) throw new Error('Select a customer first.');
-  const technician = cleanText(input?.technician);
+  const technician = fieldText(input?.technician);
   if (!technician) throw new Error('Assign a lineman / technician first.');
-  const preset = cleanText(input?.faultPreset);
-  const customFault = cleanText(input?.customFault);
-  if (!TICKET_PRESETS.includes(preset) && !customFault) {
+  const preset = canonEnum(input?.faultPreset, TICKET_PRESETS);
+  const customFault = fieldText(input?.customFault);
+  if (!preset && !customFault) {
     throw new Error('Pick a fault preset or describe the fault.');
   }
-  const complaintId = cleanText(input?.complaintId);
-  if (complaintId && !COMPLAINT_ID_RE.test(complaintId)) {
+  const complaintId = canonPrefixedId(input?.complaintId, 'CMP');
+  if (forgeText(input?.complaintId) && !complaintId) {
     throw new Error('Linked complaint id must look like CMP-101.');
   }
   // OWNER-SIGNAL: the "signal right now" reading is optional; when one
@@ -583,16 +628,16 @@ export function createTicket(input, existing, referenceDate = new Date(), storag
   return {
     id: `TKT-${next}`,
     customerId,
-    customerName: cleanText(input?.customerName),
+    customerName: fieldText(input?.customerName),
     complaintId,
-    faultPreset: TICKET_PRESETS.includes(preset) ? preset : '',
-    customFault: TICKET_PRESETS.includes(preset) ? '' : customFault,
+    faultPreset: preset,
+    customFault: preset ? '' : customFault,
     technician,
-    priority: TICKET_PRIORITIES.includes(input?.priority) ? input.priority : 'Normal',
+    priority: canonEnum(input?.priority, TICKET_PRIORITIES) || 'Normal',
     status: 'Open',
     createdAt: pakistanTicketDateTimeNow(referenceDate),
     resolvedAt: '',
-    note: cleanText(input?.note),
+    note: fieldText(input?.note),
     materialsUsed: [],
     billingType: 'free',
     billedAmount: 0,
@@ -610,7 +655,7 @@ export function createTicket(input, existing, referenceDate = new Date(), storag
 /** Start / reopen a ticket. Resolving goes through resolveTicket (materials). */
 export function setTicketStatus(list, id, status) {
   const clean = sanitizeTickets(list);
-  const idx = clean.findIndex((t) => t.id === id);
+  const idx = clean.findIndex((t) => t.id === canonPrefixedId(id, 'TKT'));
   if (idx < 0) throw new Error('Ticket not found.');
   if (status === 'Resolved') {
     throw new Error('Resolve a ticket with materials via resolveTicket.');
@@ -669,7 +714,7 @@ function stockDeductionsCovered(oldLines, newLines) {
  */
 export function resolveTicket(list, id, options = {}) {
   const clean = sanitizeTickets(list);
-  const idx = clean.findIndex((t) => t.id === id);
+  const idx = clean.findIndex((t) => t.id === canonPrefixedId(id, 'TKT'));
   if (idx < 0) throw new Error('Ticket not found.');
   const ticket = clean[idx];
   if (ticket.status === 'Resolved') throw new Error('Ticket is already resolved.');
@@ -697,14 +742,12 @@ export function resolveTicket(list, id, options = {}) {
   delete baseTicket.stockSource;
   const resolved = {
     ...baseTicket,
-    ...(options.stockSource === 'bag' ? { stockSource: 'bag' } : {}),
+    ...(forgeText(options.stockSource).toLocaleLowerCase() === 'bag' ? { stockSource: 'bag' } : {}),
     status: 'Resolved',
     // SISP-44: a caller that already knows the resolution time (the
     // complaint sync, mirroring a register resolution) stamps it
     // verbatim; otherwise the resolution time is now in Pakistan time.
-    resolvedAt: DATE_TIME_RE.test(String(options.resolvedAt || ''))
-      ? String(options.resolvedAt)
-      : pakistanTicketDateTimeNow(options.referenceDate),
+    resolvedAt: validDateTime(options.resolvedAt) || pakistanTicketDateTimeNow(options.referenceDate),
     materialsUsed,
     billingType,
     billedAmount: newBilledAmount,
@@ -746,16 +789,16 @@ export function resolveTicket(list, id, options = {}) {
 /** Edit note / technician / priority only — never status or materials. */
 export function updateTicket(list, id, patch) {
   const clean = sanitizeTickets(list);
-  const idx = clean.findIndex((t) => t.id === id);
+  const idx = clean.findIndex((t) => t.id === canonPrefixedId(id, 'TKT'));
   if (idx < 0) throw new Error('Ticket not found.');
   const ticket = clean[idx];
-  const technician = patch?.technician === undefined ? ticket.technician : cleanText(patch.technician);
+  const technician = patch?.technician === undefined ? ticket.technician : fieldText(patch.technician);
   if (!technician) throw new Error('Assign a lineman / technician first.');
   clean[idx] = {
     ...ticket,
     technician,
-    priority: TICKET_PRIORITIES.includes(patch?.priority) ? patch.priority : ticket.priority,
-    note: patch?.note === undefined ? ticket.note : cleanText(patch.note)
+    priority: canonEnum(patch?.priority, TICKET_PRIORITIES) || ticket.priority,
+    note: patch?.note === undefined ? ticket.note : fieldText(patch.note)
   };
   return clean;
 }
@@ -763,7 +806,7 @@ export function updateTicket(list, id, patch) {
 /** Mark a billed ticket's charge paid (or unpaid again). Only billed tickets. */
 export function markTicketChargePaid(list, id, paid, referenceDate = new Date()) {
   const clean = sanitizeTickets(list);
-  const idx = clean.findIndex((t) => t.id === id);
+  const idx = clean.findIndex((t) => t.id === canonPrefixedId(id, 'TKT'));
   if (idx < 0) throw new Error('Ticket not found.');
   const ticket = clean[idx];
   if (ticket.billingType !== 'billed' || ticket.status !== 'Resolved') {

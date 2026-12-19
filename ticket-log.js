@@ -93,6 +93,30 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not set', 'not recorded', 'unassigned']);
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xff10 ? c - 0xff10 : c >= 0x06f0 ? c - 0x06f0 : c - 0x0660);
+  });
+}
+function cleanText(value) {
+  return text(value).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function fieldText(value) {
+  const out = cleanText(value);
+  return PLACEHOLDERS.has(out.toLocaleLowerCase()) ? '' : out;
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return fieldText(value);
+}
+function enumValue(value, allowed) {
+  const key = cleanText(value).toLocaleLowerCase().replace(/[\s-]+/g, '_');
+  return allowed.includes(key) ? key : '';
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -100,15 +124,16 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  let str = String(value ?? '').replace(/\r/g, ' ');
+  if (/^\s*[=+\-@|]/.test(str)) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function validTicketDate(value) {
-  const str = text(value);
-  if (!DATE_RE.test(str)) return null;
+  const str = foldDigits(text(value));
+  if (!DATE_RE.test(str) || str.startsWith('0000-')) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -129,24 +154,24 @@ export function wholeDaysBetweenTicketDates(dateA, dateB) {
 // object is fresh; the input is never mutated.
 export function normalizeTicket(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const customerId = text(entry.customerId);
+  const customerId = idText(entry.customerId);
   if (!customerId) return null;
-  const category = text(entry.category);
-  if (!TICKET_CATEGORIES.includes(category)) return null;
-  const priority = TICKET_PRIORITIES.includes(text(entry.priority)) ? text(entry.priority) : 'medium';
-  const status = TICKET_STATUSES.includes(text(entry.status)) ? text(entry.status) : 'open';
+  const category = enumValue(entry.category, TICKET_CATEGORIES);
+  if (!category) return null;
+  const priority = enumValue(entry.priority, TICKET_PRIORITIES) || 'medium';
+  const status = enumValue(entry.status, TICKET_STATUSES) || 'open';
   return {
-    id: text(entry.id),
+    id: idText(entry.id),
     customerId,
-    customerName: text(entry.customerName),
-    mohalla: text(entry.mohalla),
-    mohallaKey: text(entry.mohallaKey),
+    customerName: fieldText(entry.customerName),
+    mohalla: fieldText(entry.mohalla),
+    mohallaKey: cleanText(entry.mohallaKey),
     category,
     priority,
     status,
     reportedDate: validTicketDate(entry.reportedDate),
-    assignee: text(entry.assignee),
-    note: text(entry.note),
+    assignee: fieldText(entry.assignee),
+    note: fieldText(entry.note),
   };
 }
 
@@ -163,9 +188,14 @@ export function createTicket(input) {
 export function normalizeTicketList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of list) {
     const ticket = normalizeTicket(entry);
-    if (ticket) out.push(ticket);
+    if (!ticket) continue;
+    const key = ticket.id.toLocaleLowerCase();
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push(ticket);
   }
   return out;
 }
@@ -177,13 +207,14 @@ export function normalizeTicketList(list) {
 // or customer-status field to change.
 export function updateTicketStatus(list, id, status) {
   const clean = normalizeTicketList(list);
-  if (!TICKET_STATUSES.includes(text(status))) return clean;
-  const wanted = text(id);
+  const nextStatus = enumValue(status, TICKET_STATUSES);
+  if (!nextStatus) return clean;
+  const wanted = idText(id).toLocaleLowerCase();
   let changed = false;
   const out = clean.map((ticket) => {
-    if (ticket.id !== wanted) return ticket;
+    if (ticket.id.toLocaleLowerCase() !== wanted) return ticket;
     changed = true;
-    return { ...ticket, status: text(status) };
+    return { ...ticket, status: nextStatus };
   });
   return changed ? out : clean;
 }
@@ -197,12 +228,12 @@ export function closeTicket(list, id) {
 // every ticket unchanged. Setting an owner never changes status.
 export function updateTicketAssignee(list, id, assignee) {
   const clean = normalizeTicketList(list);
-  const wanted = text(id);
+  const wanted = idText(id).toLocaleLowerCase();
   let changed = false;
   const out = clean.map((ticket) => {
-    if (ticket.id !== wanted) return ticket;
+    if (ticket.id.toLocaleLowerCase() !== wanted) return ticket;
     changed = true;
-    return { ...ticket, assignee: text(assignee) };
+    return { ...ticket, assignee: fieldText(assignee) };
   });
   return changed ? out : clean;
 }
@@ -222,7 +253,7 @@ function normalizedMohallaLabel(value) {
 // label. An empty filter matches every ticket. The label
 // "Unassigned" matches only tickets with no mohalla.
 export function ticketMatchesMohalla(ticket, mohallaFilter, mohallaKeyFilter) {
-  const keyFilter = text(mohallaKeyFilter);
+  const keyFilter = cleanText(mohallaKeyFilter);
   if (keyFilter) {
     if (ticket.mohallaKey) return ticket.mohallaKey === keyFilter;
     return normalizedMohallaLabel(ticket.mohalla) === keyFilter;
@@ -237,8 +268,8 @@ export function ticketMatchesMohalla(ticket, mohallaFilter, mohallaKeyFilter) {
 // matches everything. openOnly restricts to the open-ticket list.
 export function filterTicketList(list, filters = {}) {
   const clean = normalizeTicketList(list);
-  const status = text(filters.status);
-  const category = text(filters.category);
+  const status = enumValue(filters.status, TICKET_STATUSES);
+  const category = enumValue(filters.category, TICKET_CATEGORIES);
   const openOnly = filters.openOnly === true;
   return clean.filter((ticket) => {
     if (openOnly && !TICKET_OPEN_STATUSES.includes(ticket.status)) return false;
@@ -294,8 +325,9 @@ export function ticketSummary(list) {
 
 export function ticketSummaryText(summary) {
   if (!summary || typeof summary !== 'object') return 'No tickets';
-  const open = summary.open ?? 0;
-  const total = summary.total ?? 0;
+  const count = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const open = count(summary.open);
+  const total = count(summary.total);
   return `${open} open of ${total} tickets`;
 }
 

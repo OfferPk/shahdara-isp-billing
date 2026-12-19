@@ -102,10 +102,34 @@ import {
 } from './complaint-tickets.js';
 import { linemanNameKey } from './lineman-scorecard.js';
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not set', 'not recorded', 'unassigned']);
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xff10 ? c - 0xff10 : c >= 0x06f0 ? c - 0x06f0 : c - 0x0660);
+  });
+}
+function forgeText(value) {
+  return (typeof value === 'string' ? value : '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function fieldText(value) {
+  const out = forgeText(value);
+  return PLACEHOLDERS.has(out.toLocaleLowerCase()) ? '' : out;
+}
+function canonPrefixedId(value, prefix) {
+  const m = foldDigits(forgeText(value)).match(new RegExp(`^${prefix}-(\\d+)$`, 'i'));
+  if (!m) return '';
+  const n = Number(m[1]);
+  return Number.isSafeInteger(n) && n > 0 ? `${prefix}-${n}` : '';
+}
+
 /** All tickets linked to one complaint, oldest first. */
 export function linkedTicketsForComplaint(tickets, complaintId) {
+  const wanted = canonPrefixedId(complaintId, 'CMP');
+  if (!wanted) return [];
   return sanitizeTickets(tickets)
-    .filter((ticket) => ticket.complaintId && ticket.complaintId === complaintId);
+    .filter((ticket) => ticket.complaintId === wanted);
 }
 
 /**
@@ -116,7 +140,7 @@ export function linkedTicketsForComplaint(tickets, complaintId) {
  */
 function materialBadgeForTicket(ticket) {
   if (!ticket || ticket.status !== 'Resolved' || ticket.stockDeducted !== true) return null;
-  const items = sanitizeTicketMaterials(ticket.materialsUsed).map(materialLineLabel).filter(Boolean);
+  const items = [...new Set(sanitizeTicketMaterials(ticket.materialsUsed).map(materialLineLabel).filter(Boolean))];
   if (!items.length) return null;
   return { ticketId: ticket.id, items };
 }
@@ -147,7 +171,7 @@ export function linkedTicketSummary(tickets, complaintId) {
 export function assignTicketForComplaint(complaints, tickets, complaintId, options = {}) {
   const cleanComplaints = sanitizeComplaints(complaints);
   const cleanTickets = sanitizeTickets(tickets);
-  const complaint = cleanComplaints.find((entry) => entry.id === complaintId);
+  const complaint = cleanComplaints.find((entry) => entry.id === canonPrefixedId(complaintId, 'CMP'));
   if (!complaint) throw new Error('Complaint not found.');
   const existing = linkedTicketsForComplaint(cleanTickets, complaint.id)
     .filter((ticket) => ticket.status !== 'Resolved')
@@ -212,8 +236,22 @@ export function bulkAssignTicketsForComplaints(complaints, tickets, technician, 
   const targets = openUnlinkedComplaints(complaints, tickets);
   let nextComplaints = sanitizeComplaints(complaints);
   let nextTickets = sanitizeTickets(tickets);
+  // Variant provenance stamps (tkt-0101 / cmp-0101 / lowercase guard)
+  // are canonicalised back onto the sanitized rows so a hand-edited
+  // stamp still ties its pair instead of being silently dropped.
+  const rawComplaints = Array.isArray(complaints) ? complaints : [];
+  for (const entry of nextComplaints) {
+    const raw = rawComplaints.find((r) => r && canonPrefixedId(r.id, 'CMP') === entry.id);
+    if (!raw) continue;
+    if (!entry.resolvedViaTicketId) entry.resolvedViaTicketId = canonPrefixedId(raw.resolvedViaTicketId, 'TKT');
+    if (!entry.syncReopenGuard) {
+      const g = foldDigits(forgeText(raw.syncReopenGuard));
+      const gm = g.match(/^tkt-(\d+)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/i);
+      if (gm) entry.syncReopenGuard = `TKT-${Number(gm[1])}@${gm[2]}`;
+    }
+  }
   if (!targets.length) return { complaints: nextComplaints, tickets: nextTickets, assigned: [] };
-  const name = typeof technician === 'string' ? technician.trim() : '';
+  const name = fieldText(technician);
   if (!name) throw new Error('Assign a lineman / technician first.');
   const assigned = [];
   for (const target of targets) {
@@ -241,7 +279,9 @@ export function collectTechnicianNames(tickets) {
   for (const ticket of sanitizeTickets(tickets)) {
     const key = linemanNameKey(ticket.technician);
     if (!key || byKey.has(key)) continue;
-    byKey.set(key, ticket.technician.replace(/\s+/g, ' '));
+    const display = fieldText(ticket.technician);
+    if (!display) continue;
+    byKey.set(key, display);
   }
   return [...byKey.values()].sort((a, b) => a.localeCompare(b));
 }
@@ -255,11 +295,26 @@ export function collectTechnicianNames(tickets) {
  * diagnostics. Running it on its own output yields zero actions.
  */
 export function syncComplaintTicketLinks(complaints, tickets, options = {}) {
-  const trigger = options && ['ticket', 'complaint'].includes(options.trigger) ? options.trigger : 'both';
+  const triggerRaw = forgeText(options?.trigger).toLocaleLowerCase();
+  const trigger = ['ticket', 'complaint'].includes(triggerRaw) ? triggerRaw : 'both';
   const fromTicket = trigger !== 'complaint';
   const fromComplaint = trigger !== 'ticket';
   let nextComplaints = sanitizeComplaints(complaints);
   let nextTickets = sanitizeTickets(tickets);
+  // Variant provenance stamps (tkt-0101 / cmp-0101 / lowercase guard)
+  // are canonicalised back onto the sanitized rows so a hand-edited
+  // stamp still ties its pair instead of being silently dropped.
+  const rawComplaints = Array.isArray(complaints) ? complaints : [];
+  for (const entry of nextComplaints) {
+    const raw = rawComplaints.find((r) => r && canonPrefixedId(r.id, 'CMP') === entry.id);
+    if (!raw) continue;
+    if (!entry.resolvedViaTicketId) entry.resolvedViaTicketId = canonPrefixedId(raw.resolvedViaTicketId, 'TKT');
+    if (!entry.syncReopenGuard) {
+      const g = foldDigits(forgeText(raw.syncReopenGuard));
+      const gm = g.match(/^tkt-(\d+)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/i);
+      if (gm) entry.syncReopenGuard = `TKT-${Number(gm[1])}@${gm[2]}`;
+    }
+  }
   const beforeComplaints = JSON.stringify(nextComplaints);
   const beforeTickets = JSON.stringify(nextTickets);
   const actions = [];

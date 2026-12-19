@@ -671,8 +671,8 @@ export const SW_UPDATE_FROZEN_VERSION = '1.11.0';
 export function swUpdateVersionFromCacheName(cacheName) {
   const raw = String(cacheName ?? '').trim();
   if (!raw) return '';
-  const match = raw.match(/-([0-9a-fA-F]{10})$/);
-  return match ? `swu-${match[1].toLowerCase()}` : '';
+  const match = raw.match(/-([0-9a-f]{10})$/);
+  return match ? `swu-${match[1]}` : '';
 }
 
 /**

@@ -51,9 +51,9 @@ test('5 update-check throttle strict now/count/last and record shape', () => {
   assert.equal(readSwUpdateCheckRecord({ getItem: () => '[]' }), null);
   assert.equal(readSwUpdateCheckRecord({ getItem: () => '{"day":1,"count":"x","last":"y"}' }), null);
 });
-test('6 version identity malformed/uppercase/whitespace', () => {
+test('6 version identity malformed/uppercase-refused/whitespace', () => {
   assert.notEqual(swUpdateVersionFromScriptUrl('./sw.js?v=%E0%A4%A'), undefined);
-  assert.equal(swUpdateVersionFromCacheName('shahdara-isp-billing-v37-ABCDEF0123'), 'swu-abcdef0123');
+  assert.equal(swUpdateVersionFromCacheName('shahdara-isp-billing-v37-ABCDEF0123'), '');
   assert.equal(decideSwUpdatePrompt({ waitingVersion: '  ' }), false);
   assert.equal(decideSwUpdatePrompt({ waitingVersion: ' 2.0.0 ', dismissedVersion: '2.0.0' }), false);
 });

@@ -54,6 +54,54 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits fold to ASCII so a month, date or amount
+// typed on an Urdu keyboard reads the same as its English twin.
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'none', 'undefined', '?']);
+
+// A display/id field: placeholder spellings are empty, a numeric id
+// is its canonical string form, anything else non-text is empty.
+function cleanField(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  const cleaned = foldDigits(text(value));
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
+// A money value as a number, or null: blank/placeholder text is not
+// zero, booleans and arrays are not money, grouped and Urdu-digit
+// spellings read at face value.
+function moneyNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (PLACEHOLDERS.has(cleaned.toLowerCase())) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Voided in any stored spelling; the written word 'false' is live.
+function isVoidedMark(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', 'voided', 'void'].includes(value.trim().toLowerCase());
+}
+
+function normMonth(value) {
+  const month = foldDigits(text(value));
+  return MONTH_RE.test(month) ? month : '';
+}
+
+function normDate(value) {
+  const date = foldDigits(text(value));
+  return isValidStatementDate(date) ? date : '';
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -63,25 +111,27 @@ function escapeHtml(value) {
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function isValidStatementDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
+  if (typeof value !== 'string') return false;
+  value = foldDigits(value.trim());
+  if (!DATE_RE.test(value)) return false;
   const [y, m, d] = value.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
 export function isValidStatementMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+  return typeof value === 'string' && MONTH_RE.test(foldDigits(value.trim()));
 }
 
 export function normalizeStatementVariant(value) {
-  return value === STATEMENT_DRAFT_VARIANTS.URDU
+  return text(value).toLowerCase() === STATEMENT_DRAFT_VARIANTS.URDU
     ? STATEMENT_DRAFT_VARIANTS.URDU
     : STATEMENT_DRAFT_VARIANTS.ROMAN;
 }
 
 export function formatStatementAmount(value) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return '';
+  const amount = moneyNumber(value);
+  if (amount === null) return '';
   const formatter = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2,
@@ -90,13 +140,15 @@ export function formatStatementAmount(value) {
 }
 
 export function formatStatementMonth(value) {
-  if (!isValidStatementMonth(value)) return '';
+  value = normMonth(value);
+  if (!value) return '';
   const [y, m] = value.split('-').map(Number);
   return `${MONTH_NAMES[m - 1]} ${y}`;
 }
 
 export function formatStatementDate(value) {
-  if (!isValidStatementDate(value)) return '';
+  value = normDate(value);
+  if (!value) return '';
   const [y, m, d] = value.split('-').map(Number);
   return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
@@ -104,8 +156,8 @@ export function formatStatementDate(value) {
 // Cents of a money value: non-finite and negative amounts are not
 // money and count as zero here, never as a guessed figure.
 function centsOf(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+  const n = moneyNumber(value);
+  return n !== null && n > 0 ? Math.round(n * 100) : 0;
 }
 
 function rupeesOf(centsValue) {
@@ -118,10 +170,10 @@ function rupeesOf(centsValue) {
 // Plan P displays for that bill month.
 function normalizeStatementBill(bill) {
   if (!bill || typeof bill !== 'object' || Array.isArray(bill)) return null;
-  const month = text(bill.month);
-  if (!isValidStatementMonth(month)) return null;
-  const due = Number(bill.dueAmount);
-  if (!Number.isFinite(due) || due < 0) return null;
+  const month = normMonth(bill.month);
+  if (!month) return null;
+  const due = moneyNumber(bill.dueAmount);
+  if (due === null || due < 0) return null;
   return {
     month,
     dueCents: Math.round(due * 100),
@@ -135,15 +187,15 @@ function normalizeStatementBill(bill) {
 // and never counted toward any total — voided is history, not money.
 function normalizeStatementPayment(payment) {
   if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return null;
-  const date = text(payment.date);
-  if (!isValidStatementDate(date)) return null;
-  const amount = Number(payment.amount);
+  const date = normDate(payment.date);
+  if (!date) return null;
+  const amount = moneyNumber(payment.amount);
   return {
     month: date.slice(0, 7),
     date,
-    amountCents: Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : 0,
-    voided: payment.voided === true,
-    method: text(payment.method),
+    amountCents: amount !== null && amount > 0 ? Math.round(amount * 100) : 0,
+    voided: isVoidedMark(payment.voided),
+    method: cleanField(payment.method),
   };
 }
 
@@ -161,8 +213,9 @@ function normalizeStatementPayment(payment) {
 // draft says so) — a customer with only prior balance still deserves
 // one clear page; hasBill tells the caller whether a bill exists.
 export function buildMonthlyStatement({ customerId, customerName, month, bills, payments } = {}) {
-  const id = text(customerId);
-  if (!id || !isValidStatementMonth(month)) return null;
+  const id = cleanField(customerId);
+  month = normMonth(month);
+  if (!id || !month) return null;
   const billRows = (Array.isArray(bills) ? bills : [])
     .map(normalizeStatementBill)
     .filter(Boolean);
@@ -216,7 +269,7 @@ export function buildMonthlyStatement({ customerId, customerName, month, bills, 
   const closingCents = openingCents + chargesCents - paymentsReceivedCents;
   return {
     customerId: id,
-    customerName: text(customerName) || '—',
+    customerName: cleanField(customerName) || '—',
     month,
     hasBill,
     openingBalance: rupeesOf(openingCents),
@@ -253,7 +306,13 @@ function closingLine(balance, variant) {
 // draft may be made (no statement). The draft carries the statement
 // figures verbatim — it never rounds, re-allocates, or re-prices.
 export function buildStatementDraftText(statement, variant = STATEMENT_DRAFT_VARIANTS.ROMAN) {
-  if (!statement || typeof statement !== 'object') return null;
+  if (!statement || typeof statement !== 'object' || Array.isArray(statement)) return null;
+  const month = normMonth(statement.month);
+  const figures = [statement.openingBalance, statement.charges, statement.paymentsReceived, statement.closingBalance]
+    .map(moneyNumber);
+  if (!month || figures.some((figure) => figure === null)) return null;
+  statement = { ...statement, month, customerName: cleanField(statement.customerName) || '—',
+    openingBalance: figures[0], charges: figures[1], paymentsReceived: figures[2], closingBalance: figures[3] };
   const useVariant = normalizeStatementVariant(variant);
   const monthLabel = formatStatementMonth(statement.month) || statement.month;
   const closing = closingLine(statement.closingBalance, useVariant);
@@ -327,30 +386,38 @@ function stmtFill(template, params) {
 // never touches a payment, bill, Waada, or lifecycle record.
 export function logStatementSent(log, { customerId, month, sentAt, channel, variant } = {}) {
   const list = Array.isArray(log) ? [...log] : [];
-  const id = text(customerId);
-  const time = text(sentAt);
-  if (!id || !isValidStatementMonth(month) || !time) return list;
-  list.push({
+  const id = cleanField(customerId);
+  month = normMonth(month);
+  const time = foldDigits(text(sentAt));
+  if (!id || !month || !normDate(time.slice(0, 10))) return list;
+  const entry = {
     customerId: id,
     month,
     sentAt: time,
-    channel: text(channel) || 'whatsapp',
+    channel: cleanField(channel) || 'whatsapp',
     variant: normalizeStatementVariant(variant),
-  });
+  };
+  const duplicate = list.some((row) => row && cleanField(row.customerId) === id
+    && normMonth(row.month) === month && foldDigits(text(row.sentAt)) === time
+    && (cleanField(row.channel) || 'whatsapp') === entry.channel);
+  if (!duplicate) list.push(entry);
   return list;
 }
 
 export function findStatementSends(log, customerId, month) {
-  const id = text(customerId);
-  if (!id || !isValidStatementMonth(month) || !Array.isArray(log)) return [];
-  return log.filter((entry) => text(entry?.customerId) === id && entry?.month === month);
+  const id = cleanField(customerId);
+  month = normMonth(month);
+  if (!id || !month || !Array.isArray(log)) return [];
+  return log.filter((entry) => entry && cleanField(entry.customerId) === id && normMonth(entry.month) === month);
 }
 
 export function statementSentText(sends, labels = DEFAULT_STATEMENT_DRAFT_LABELS) {
-  const list = Array.isArray(sends) ? sends : [];
+  const list = (Array.isArray(sends) ? sends : [])
+    .filter((entry) => entry && normDate(foldDigits(text(entry.sentAt)).slice(0, 10)))
+    .sort((a, b) => foldDigits(text(a.sentAt)).localeCompare(foldDigits(text(b.sentAt))));
   if (list.length === 0) return stmtLabel(labels, 'notSent');
   const first = list[0];
-  const datePart = text(first?.sentAt).slice(0, 10);
+  const datePart = foldDigits(text(first?.sentAt)).slice(0, 10);
   const shown = formatStatementDate(datePart) || datePart;
   if (list.length === 1) return stmtFill(stmtLabel(labels, 'sent1'), { date: shown });
   if (list.length - 1 === 1) return stmtFill(stmtLabel(labels, 'sentN1'), { date: shown });

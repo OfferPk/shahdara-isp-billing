@@ -90,8 +90,43 @@ const MOHALLA_ALIASES = {
 };
 
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+// Urdu/Arabic-Indic digits fold to ASCII (date and arrears typed on
+// an Urdu keyboard read the same as their English twin).
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'none', 'undefined', '?', 'unassigned']);
+
+// Placeholder spellings are empty, never a name, id or reference.
+function cleanField(value) {
+  const cleaned = foldDigits(text(value));
+  return PLACEHOLDERS.has(cleaned.toLowerCase().replace(/[\s_]+/g, '')) ? '' : cleaned;
+}
+
+// A money value as a number, or null: blank/placeholder is not zero,
+// booleans and arrays are not money, grouped/Urdu spellings at face.
+function moneyNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (PLACEHOLDERS.has(cleaned.toLowerCase())) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+// A stored tick in any spelling; the written word 'false' is unticked.
+function isTicked(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', 'done'].includes(value.trim().toLowerCase());
 }
 
 function escapeHtml(value) {
@@ -99,18 +134,25 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const raw = text(value);
-  if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
+  let raw = text(value);
+  // Spreadsheet formula guard: a name starting = + - @ (or tab/CR)
+  // must open as text, never as a formula.
+  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
+  if (/[",\n\r]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validSuspensionDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
+  // A bare date, or an ISO datetime after a T/space separator —
+  // trailing junk glued to the date is not a date.
+  if (!/^\d{4}-\d{2}-\d{2}([T ].*)?$/.test(raw)) return null;
   const datePart = raw.slice(0, 10);
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
@@ -120,32 +162,34 @@ export function validSuspensionDate(value) {
 }
 
 export function suspensionMohallaKey(value) {
-  const raw = text(value);
+  const raw = cleanField(value);
   if (!raw) return null;
   const stripped = raw.replace(/^mohalla\s+/i, '').trim();
-  if (!stripped) return null;
+  if (!stripped || !cleanField(stripped)) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
-  const aliased = MOHALLA_ALIASES[folded.replace(/\s+/g, '')] ?? MOHALLA_ALIASES[folded];
+  const compact = folded.replace(/\s+/g, '');
+  const aliased = (Object.hasOwn(MOHALLA_ALIASES, compact) ? MOHALLA_ALIASES[compact] : undefined)
+    ?? (Object.hasOwn(MOHALLA_ALIASES, folded) ? MOHALLA_ALIASES[folded] : undefined);
   if (aliased) return aliased;
   return stripped.toUpperCase();
 }
 
 function suspensionMohallaLabel(value) {
-  const raw = text(value);
+  const raw = cleanField(value);
   if (!raw) return '';
-  return raw.replace(/^mohalla\s+/i, '').trim();
+  const label = raw.replace(/^mohalla\s+/i, '').trim();
+  return cleanField(label) ? label : '';
 }
 
 function centsField(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number) || !Number.isInteger(number)) return null;
+  const number = moneyNumber(value);
+  if (number === null || !Number.isInteger(number)) return null;
   return number;
 }
 
 function rupeesToCents(value) {
-  if (value === null || value === undefined || text(value) === '') return null;
-  const number = Number(value);
-  if (!Number.isFinite(number)) return null;
+  const number = moneyNumber(value);
+  if (number === null) return null;
   return Math.round(number * 100);
 }
 
@@ -160,7 +204,7 @@ function normalizeChecklist(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const checklist = {};
   for (const item of CHECKLIST_ITEMS) {
-    checklist[item] = source[item] === true;
+    checklist[item] = isTicked(source[item]);
   }
   return checklist;
 }
@@ -171,11 +215,11 @@ function checklistIsComplete(checklist) {
 
 export function normalizeSuspension(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customerId = text(raw.customerId);
+  const id = cleanField(raw.id);
+  const customerId = cleanField(raw.customerId);
   const suspensionDate = validSuspensionDate(raw.suspensionDate);
-  const reason = text(raw.reason);
-  const status = text(raw.status);
+  const reason = text(raw.reason).toLowerCase();
+  const status = text(raw.status).toLowerCase();
   if (!id || !customerId) return null;
   if (!suspensionDate) return null;
   if (!SUSPENSION_REASONS.includes(reason)) return null;
@@ -187,7 +231,7 @@ export function normalizeSuspension(raw) {
   const arrearsCents = toCents(raw);
   if (arrearsCents === null || arrearsCents < 0) return null;
   const checklist = normalizeChecklist(raw.checklist);
-  const checklistComplete = raw.checklistComplete === true && checklistIsComplete(checklist);
+  const checklistComplete = isTicked(raw.checklistComplete) && checklistIsComplete(checklist);
   // A closed suspension needs a real reconnection date on or
   // after the suspension date, and a complete checklist: the
   // checklist is what must happen before the service comes
@@ -201,15 +245,15 @@ export function normalizeSuspension(raw) {
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
+    customerName: cleanField(raw.customerName),
     suspensionDate,
     reason,
     arrearsCents,
     checklist,
     checklistComplete,
     reconnectionDate,
-    feeReference: text(raw.feeReference),
-    note: text(raw.note),
+    feeReference: cleanField(raw.feeReference),
+    note: cleanField(raw.note),
     status,
     mohalla: suspensionMohallaLabel(raw.mohalla),
     mohallaKey: suspensionMohallaKey(raw.mohalla),
@@ -259,7 +303,7 @@ export function setChecklistItem(list, id, item, value) {
   if (!CHECKLIST_ITEMS.includes(text(item))) return entries;
   const moved = normalizeSuspension({
     ...current,
-    checklist: { ...current.checklist, [text(item)]: value === true },
+    checklist: { ...current.checklist, [text(item)]: isTicked(value) },
     checklistComplete: false,
   });
   if (!moved) return entries;
@@ -339,9 +383,10 @@ function byDateThenId(a, b) {
 
 export function suspensionsFiltered(list, filters = {}) {
   const entries = normalizeSuspensionList(list);
-  const status = text(filters.status);
-  const reason = text(filters.reason);
-  const mohalla = text(filters.mohalla);
+  const safe = filters && typeof filters === 'object' && !Array.isArray(filters) ? filters : {};
+  const status = text(safe.status).toLowerCase();
+  const reason = text(safe.reason).toLowerCase();
+  const mohalla = cleanField(safe.mohalla) || (text(safe.mohalla).toLowerCase().replace(/[\s_]+/g, '') === 'unassigned' ? 'unassigned' : '');
   // The mohalla filter placeholder invites the word "Unassigned":
   // accept it (any case, underscores optional, a leading "Mohalla"
   // stripped) as the sentinel for suspensions with no mohalla,
@@ -386,7 +431,7 @@ export function buildSuspensionSummary(list) {
 }
 
 function formatSuspensionAmount(cents) {
-  if (cents === null || cents === undefined) return '—';
+  if (cents === null || cents === undefined || !Number.isFinite(Number(cents))) return '—';
   // More Tab Operational Registries polish: the app-wide money
   // shape is "PKR 0" for zero (min-0 decimals, thousands grouped),
   // not "Rs. 0.00." — local mirror of formatPKR (this module stays
@@ -396,8 +441,13 @@ function formatSuspensionAmount(cents) {
 }
 
 export function suspensionSummaryText(summary) {
-  if (!summary) return 'No suspensions recorded.';
-  return `${summary.total} suspension${summary.total === 1 ? '' : 's'} recorded — ${summary.open} open, ${summary.closed} closed; open arrears at suspension total ${formatSuspensionAmount(summary.openArrearsTotalCents)}.`;
+  if (!summary || typeof summary !== 'object') return 'No suspensions recorded.';
+  const count = (value) => {
+    const n = moneyNumber(value);
+    return n === null || n < 0 ? 0 : Math.trunc(n);
+  };
+  const total = count(summary.total);
+  return `${total} suspension${total === 1 ? '' : 's'} recorded — ${count(summary.open)} open, ${count(summary.closed)} closed; open arrears at suspension total ${formatSuspensionAmount(moneyNumber(summary.openArrearsTotalCents))}.`;
 }
 
 function checklistText(entry) {

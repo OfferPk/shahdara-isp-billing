@@ -38,8 +38,29 @@
 //   - Inputs are never mutated: every function returns new
 //     records.
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const PLACEHOLDERS = new Set([
+  '', 'n/a', 'na', 'none', 'unknown', '-', '--', 'not set', 'not-set',
+  'null', 'undefined', 'tbd',
+]);
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
 }
 
 function escapeHtml(value) {
@@ -47,11 +68,14 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  if (/^[=+\-@\t\r]/.test(cell) && !/^-\d+(\.\d+)?$/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -61,9 +85,10 @@ function isLeapYear(year) {
 }
 
 function normalizeDate(value) {
-  const date = text(value);
+  const date = foldDigits(text(value));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const year = Number(date.slice(0, 4));
+  if (year < 1) return null;
   const month = Number(date.slice(5, 7));
   const day = Number(date.slice(8, 10));
   if (month < 1 || month > 12) return null;
@@ -73,9 +98,9 @@ function normalizeDate(value) {
 }
 
 function normalizeVersion(value) {
-  const version = text(value);
+  const version = foldDigits(text(value));
   if (!/^\d+(\.\d+){1,2}$/.test(version)) return null;
-  return version;
+  return version.split('.').map((part) => String(Number(part))).join('.');
 }
 
 // Technical filler words: whole-word matches only, so "price" is
@@ -83,20 +108,32 @@ function normalizeVersion(value) {
 // is never flagged.
 const TECHNICAL_WORDS = [
   'commit',
+  'commits',
   'merge',
+  'merges',
   'merged',
   'deploy',
+  'deploys',
   'deployed',
   'pr',
+  'prs',
   'api',
+  'apis',
   'endpoint',
+  'endpoints',
   'refactor',
+  'refactors',
   'refactored',
   'hotfix',
+  'hotfixes',
   'pull request',
+  'pull requests',
   'codebase',
+  'codebases',
   'backend',
+  'backends',
   'frontend',
+  'frontends',
 ];
 
 function hasTechnicalFiller(line) {
@@ -123,18 +160,19 @@ function normalizeChanges(value) {
 }
 
 function normalizeVersionEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const version = normalizeVersion(raw.version);
   const date = normalizeDate(raw.date);
   const changes = normalizeChanges(raw.changes);
-  if (!id || !version || !date || !changes || changes.length === 0) return null;
+  if (isPlaceholder(id) || !version || !date || !changes || changes.length === 0) return null;
+  const rawShopNote = text(raw.shopNote);
   return {
     id,
     version,
     date,
     changes,
-    shopNote: text(raw.shopNote),
+    shopNote: isPlaceholder(rawShopNote) ? '' : rawShopNote,
   };
 }
 
@@ -145,31 +183,31 @@ function normalizeVersionList(raw) {
   for (const entry of raw) {
     const clean = normalizeVersionEntry(entry);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (seen.has(clean.id.toLowerCase())) continue;
+    seen.add(clean.id.toLowerCase());
     out.push(clean);
   }
   return out;
 }
 
 function findVersionEntry(list, id) {
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return null;
-  return normalizeVersionList(list).find((entry) => entry.id === wanted) || null;
+  return normalizeVersionList(list).find((entry) => entry.id.toLowerCase() === wanted) || null;
 }
 
 function recordVersionEntry(list, raw) {
   const entries = normalizeVersionList(list);
   const entry = normalizeVersionEntry(raw);
   if (!entry) return entries;
-  if (entries.some((item) => item.id === entry.id)) return entries;
+  if (entries.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return entries;
   return [...entries, entry];
 }
 
 function removeVersionEntry(list, id) {
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return normalizeVersionList(list);
-  return normalizeVersionList(list).filter((entry) => entry.id !== wanted);
+  return normalizeVersionList(list).filter((entry) => entry.id.toLowerCase() !== wanted);
 }
 
 function versionsSorted(list) {

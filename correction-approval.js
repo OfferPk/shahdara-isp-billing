@@ -38,9 +38,26 @@
 // civil dates checked against a days-in-month table, so no clock and
 // no timezone can move a date.
 
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'unknown', 'none', 'null', 'undefined', 'not recorded', 'unassigned']);
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  const clean = value.normalize('NFKC').trim();
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+function parseMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldDigits(value).normalize('NFKC').trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
+  if (!clean || !/^-?\d+(?:\.\d+)?$/.test(clean)) return null;
+  const num = Number(clean);
+  return Number.isFinite(num) ? num : null;
 }
 
 function escapeHtml(value) {
@@ -52,14 +69,15 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function formatMoney(cents) {
   if (cents === null || cents === undefined) return 'Amount not recorded';
   const sign = cents < 0 ? '-' : '';
-  return `${sign}PKR ${Math.abs(cents / 100).toLocaleString('en-US')}`;
+  return `${sign}PKR ${Math.abs(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -70,22 +88,22 @@ function isLeapYear(year) {
 
 /** Strict calendar date: YYYY-MM-DD that really exists. */
 export function validApprovalDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
+  if (typeof value !== 'string') return false;
+  const clean = foldDigits(value).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return false;
+  const [year, month, day] = clean.split('-').map(Number);
   if (month < 1 || month > 12 || day < 1) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day <= limit;
 }
 
 function moneyToCents(centsValue, rupeesValue) {
-  if (Number.isInteger(centsValue)) return centsValue;
-  if (typeof rupeesValue === 'number' && Number.isFinite(rupeesValue)) {
-    return Math.round(rupeesValue * 100);
-  }
-  if (typeof centsValue === 'number' && Number.isFinite(centsValue)) {
-    return Math.round(centsValue * 100);
-  }
-  return null;
+  // A *Cents figure is already cents: a fractional one rounds to the
+  // nearest cent, it never converts again (that inflated it 100x).
+  const cents = parseMoney(centsValue);
+  if (cents !== null) return Math.round(cents);
+  const rupees = parseMoney(rupeesValue);
+  return rupees === null ? null : Math.round(rupees * 100);
 }
 
 /**
@@ -98,16 +116,19 @@ export function normalizeCorrectionApproval(input) {
   const id = cleanText(input.id);
   const correctionRef = cleanText(input.correctionRef);
   const approver = cleanText(input.approver);
-  const date = cleanText(input.date);
+  const date = foldDigits(cleanText(input.date));
   if (!id || !correctionRef || !approver) return null;
   if (!validApprovalDate(date)) return null;
+  // The same person cannot be their own second approver.
+  const second = cleanText(input.secondApprover);
+  const secondApprover = second.toLowerCase() === approver.toLowerCase() ? '' : second;
   const amountCents = moneyToCents(input.amountCents, input.amount);
   if (amountCents !== null && amountCents < 0) return null;
   return {
     id,
     correctionRef,
     approver,
-    secondApprover: cleanText(input.secondApprover),
+    secondApprover,
     date,
     amountCents,
   };
@@ -171,9 +192,10 @@ export function approvalsSorted(list) {
  * Approvals inside a period, inclusive at both ends. Either bound
  * may be empty (open-ended); an empty or reversed range yields [].
  */
-export function approvalsForPeriod(list, { from = '', to = '' } = {}) {
-  const fromDate = cleanText(from);
-  const toDate = cleanText(to);
+export function approvalsForPeriod(list, bounds = {}) {
+  const { from = '', to = '' } = bounds && typeof bounds === 'object' ? bounds : {};
+  const fromDate = foldDigits(cleanText(from));
+  const toDate = foldDigits(cleanText(to));
   if (fromDate && !validApprovalDate(fromDate)) return [];
   if (toDate && !validApprovalDate(toDate)) return [];
   if (fromDate && toDate && fromDate > toDate) return [];

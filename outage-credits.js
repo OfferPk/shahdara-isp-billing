@@ -81,8 +81,20 @@ export const OUTAGE_CREDIT_STATUS_LABELS = Object.freeze({
 /** Hours in the standard month used when no usable month is recorded. */
 export const OUTAGE_CREDIT_STANDARD_MONTH_HOURS = 720;
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown', 'mohalla']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase());
+}
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
+}
+function fieldText(value) {
+  const cleaned = text(value);
+  return isPlaceholder(cleaned) ? '' : cleaned;
 }
 
 function escapeHtml(value) {
@@ -92,40 +104,50 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (/^[\t\r ]*[=+@-]/.test(str) && !/^-\d+(\.\d+)?$/.test(str.trim())) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
+function numeric(value) {
+  if (typeof value === 'boolean' || value == null) return NaN;
+  if (typeof value === 'string') {
+    if (isPlaceholder(value)) return NaN;
+    return Number(foldDigits(value).trim());
+  }
+  return Number(value);
+}
 function positiveNumber(value) {
-  const n = Number(value);
+  const n = numeric(value);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 function centsFrom(value) {
-  const n = Number(value);
+  const n = numeric(value);
   if (!Number.isFinite(n) || n <= 0) return null;
   return Math.round(n);
 }
 
 function rupeesToCents(value) {
-  const n = Number(value);
+  const n = numeric(value);
   if (!Number.isFinite(n) || n <= 0) return null;
   return Math.round(n * 100);
 }
 
 export function canonicalCreditMohalla(raw) {
+  if (isPlaceholder(raw)) return null;
   const cleaned = text(raw).replace(/^mohalla\s+/i, '').trim().toLowerCase();
-  if (!cleaned) return null;
+  if (!cleaned || isPlaceholder(cleaned)) return null;
   const key = MOHALLA_ALIASES[cleaned] ? MOHALLA_ALIASES[cleaned].toLowerCase() : cleaned;
   return { key, label: text(raw) };
 }
 
 export function isValidCreditMonth(value) {
-  return DATE_MONTH_PATTERN.test(text(value));
+  return DATE_MONTH_PATTERN.test(foldDigits(text(value)));
 }
 
 function daysInMonth(month) {
-  const match = DATE_MONTH_PATTERN.exec(text(month));
+  const match = DATE_MONTH_PATTERN.exec(foldDigits(text(month)));
   if (!match) return null;
   const year = Number(match[1]);
   const monthIndex = Number(match[2]);
@@ -147,7 +169,7 @@ export function creditForPrice(monthlyPriceCents, downtimeHours, monthHours) {
 }
 
 export function outageCreditFormulaText(record) {
-  const month = isValidCreditMonth(record?.month) ? record.month : null;
+  const month = isValidCreditMonth(record?.month) ? foldDigits(text(record.month)) : null;
   const hours = month === null
     ? `${OUTAGE_CREDIT_STANDARD_MONTH_HOURS} hours (standard month)`
     : `${monthHoursFor(month)} hours (${month})`;
@@ -156,16 +178,15 @@ export function outageCreditFormulaText(record) {
 
 function normalizeCustomerRow(raw, affectedKeys, monthHours, downtimeHours) {
   if (!raw || typeof raw !== 'object') return null;
-  const customerId = text(raw.customerId ?? raw.id);
+  const customerId = fieldText(raw.customerId ?? raw.id);
   if (!customerId) return null;
-  const mohalla = text(raw.mohalla ?? raw.area);
+  const mohalla = fieldText(raw.mohalla ?? raw.area);
   const canon = canonicalCreditMohalla(mohalla);
-  const monthlyPriceCents = Number.isFinite(Number(raw.monthlyPriceCents)) && Number(raw.monthlyPriceCents) > 0
-    ? Math.round(Number(raw.monthlyPriceCents))
-    : rupeesToCents(raw.monthlyPrice ?? raw.monthlySellingAmount);
+  const monthlyPriceCents = centsFrom(raw.monthlyPriceCents)
+    ?? rupeesToCents(raw.monthlyPrice ?? raw.monthlySellingAmount);
   const base = {
     customerId,
-    customerName: text(raw.customerName ?? raw.name),
+    customerName: fieldText(raw.customerName ?? raw.name),
     mohalla,
     monthlyPriceCents,
   };
@@ -192,19 +213,19 @@ function normalizeCustomerRow(raw, affectedKeys, monthHours, downtimeHours) {
 // object is fresh; the input is never mutated.
 export function normalizeOutageCredit(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const outageId = text(raw.outageId);
+  const id = fieldText(raw.id);
+  const outageId = fieldText(raw.outageId);
   if (!id || !outageId) return null;
   const downtimeHours = positiveNumber(raw.downtimeHours);
   const thresholdHours = positiveNumber(raw.thresholdHours);
   if (downtimeHours === null || thresholdHours === null) return null;
-  const affectedMohallas = (Array.isArray(raw.affectedMohallas) ? raw.affectedMohallas : [])
-    .map((m) => text(m)).filter(Boolean);
+  const affectedMohallas = [...new Set((Array.isArray(raw.affectedMohallas) ? raw.affectedMohallas : [])
+    .map((m) => fieldText(m)).filter((m) => m && canonicalCreditMohalla(m)))];
   if (affectedMohallas.length === 0) return null;
-  const maintenanceWindowId = text(raw.maintenanceWindowId);
-  const maintenanceIncludeReason = text(raw.maintenanceIncludeReason);
+  const maintenanceWindowId = fieldText(raw.maintenanceWindowId);
+  const maintenanceIncludeReason = fieldText(raw.maintenanceIncludeReason);
   if (maintenanceWindowId && !maintenanceIncludeReason) return null;
-  const month = isValidCreditMonth(raw.month) ? text(raw.month) : '';
+  const month = isValidCreditMonth(raw.month) ? foldDigits(text(raw.month)) : '';
   const monthHours = monthHoursFor(month);
   const qualifies = downtimeHours >= thresholdHours;
   const affectedKeys = new Set(
@@ -217,49 +238,75 @@ export function normalizeOutageCredit(raw) {
   // reference — instead of being rebuilt from a `customers` array
   // it no longer carries. Only a fresh build (with `customers`)
   // computes rows from scratch.
+  const seenCustomers = new Set();
   if (Array.isArray(raw.credits) || Array.isArray(raw.excluded)) {
     for (const row of Array.isArray(raw.credits) ? raw.credits : []) {
       if (!row || typeof row !== 'object') continue;
-      const customerId = text(row.customerId);
+      const customerId = fieldText(row.customerId);
       const monthlyPriceCents = centsFrom(row.monthlyPriceCents);
-      const creditCents = centsFrom(row.creditCents);
-      if (!customerId || monthlyPriceCents === null || creditCents === null) continue;
-      const status = OUTAGE_CREDIT_STATUSES.includes(text(row.status)) ? text(row.status) : 'planned';
+      if (!customerId || monthlyPriceCents === null || seenCustomers.has(customerId)) continue;
+      seenCustomers.add(customerId);
+      const mohalla = fieldText(row.mohalla);
+      const canon = canonicalCreditMohalla(mohalla);
+      // A stored credit figure is reconciled to the stated formula
+      // (never dropped, so a backup conflict still surfaces), and a
+      // customer outside the affected mohallas is excluded, however
+      // the stored row was tampered with.
+      const creditCents = creditForPrice(monthlyPriceCents, downtimeHours, monthHours);
+      const rawStatus = text(row.status).toLowerCase();
+      const ref = fieldText(row.concessionRef);
+      const status = rawStatus === 'applied' && ref ? 'applied' : 'planned';
       if (!qualifies) {
         excluded.push({
           customerId,
-          customerName: text(row.customerName),
-          mohalla: text(row.mohalla),
+          customerName: fieldText(row.customerName),
+          mohalla,
           reason: 'downtime below qualifying threshold',
+        });
+      } else if (!canon || !affectedKeys.has(canon.key)) {
+        excluded.push({
+          customerId,
+          customerName: fieldText(row.customerName),
+          mohalla,
+          reason: 'outside affected mohallas',
+        });
+      } else if (creditCents === null) {
+        excluded.push({
+          customerId,
+          customerName: fieldText(row.customerName),
+          mohalla,
+          reason: 'credit could not be computed',
         });
       } else {
         credits.push({
           customerId,
-          customerName: text(row.customerName),
-          mohalla: text(row.mohalla),
+          customerName: fieldText(row.customerName),
+          mohalla,
           monthlyPriceCents,
           excluded: false,
           creditCents,
           status,
-          concessionRef: status === 'applied' ? text(row.concessionRef) || null : null,
+          concessionRef: status === 'applied' ? ref : null,
         });
       }
     }
     for (const row of Array.isArray(raw.excluded) ? raw.excluded : []) {
       if (!row || typeof row !== 'object') continue;
-      const customerId = text(row.customerId);
-      if (!customerId) continue;
+      const customerId = fieldText(row.customerId);
+      if (!customerId || seenCustomers.has(customerId)) continue;
+      seenCustomers.add(customerId);
       excluded.push({
         customerId,
-        customerName: text(row.customerName),
-        mohalla: text(row.mohalla),
-        reason: text(row.reason) || 'excluded',
+        customerName: fieldText(row.customerName),
+        mohalla: fieldText(row.mohalla),
+        reason: fieldText(row.reason) || 'excluded',
       });
     }
   } else {
     for (const rawCustomer of Array.isArray(raw.customers) ? raw.customers : []) {
       const row = normalizeCustomerRow(rawCustomer, affectedKeys, monthHours, downtimeHours);
-      if (!row) continue;
+      if (!row || seenCustomers.has(row.customerId)) continue;
+      seenCustomers.add(row.customerId);
       if (row.excluded || !qualifies) {
         excluded.push({
           customerId: row.customerId,
@@ -293,9 +340,13 @@ export function normalizeOutageCredit(raw) {
 export function normalizeOutageCreditList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of list) {
     const record = normalizeOutageCredit(entry);
-    if (record) out.push(record);
+    if (record && !seen.has(record.id)) {
+      seen.add(record.id);
+      out.push(record);
+    }
   }
   return out;
 }
@@ -328,7 +379,7 @@ export function findOutageCredit(list, id) {
 // record, or an already-applied row leaves everything unchanged.
 export function markCreditApplied(list, creditId, customerId, concessionRef) {
   const clean = normalizeOutageCreditList(list);
-  const ref = text(concessionRef);
+  const ref = fieldText(concessionRef);
   if (!ref) return clean;
   const wantedCredit = text(creditId);
   const wantedCustomer = text(customerId);
@@ -366,8 +417,9 @@ export function reopenCredit(list, creditId, customerId) {
 
 export function filterOutageCredits(list, filters = {}) {
   const clean = normalizeOutageCreditList(list);
-  const outageId = text(filters.outageId);
-  const mohalla = canonicalCreditMohalla(filters.mohalla);
+  const safeFilters = filters && typeof filters === 'object' ? filters : {};
+  const outageId = fieldText(safeFilters.outageId);
+  const mohalla = canonicalCreditMohalla(safeFilters.mohalla);
   return clean.filter((entry) => {
     if (outageId && entry.outageId !== outageId) return false;
     if (mohalla) {
@@ -471,6 +523,14 @@ export function outageCreditCsv(list) {
 }
 
 export function outageCreditFilename(today) {
-  const stamp = /^\d{4}-\d{2}-\d{2}$/.test(text(today)) ? text(today) : 'outage-credits';
+  const folded = foldDigits(text(today));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  let stamp = 'outage-credits';
+  if (match) {
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    if (date.getUTCFullYear() === Number(match[1])
+      && date.getUTCMonth() === Number(match[2]) - 1
+      && date.getUTCDate() === Number(match[3])) stamp = folded;
+  }
   return `outage-credits-${stamp}.csv`;
 }

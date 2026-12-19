@@ -39,9 +39,42 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+// Imported/pasted values fold to one reading: Urdu/Arabic-Indic/fullwidth
+// digits, invisible bidi marks, and case/space variants of a status or id
+// are the same value; a placeholder (dash, n/a, null) is no value at all.
+function foldWarningText(value) {
+  return String(value)
+    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
+}
+
+const WARNING_PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'undefined', 'not set']);
+
+function warningIdKey(value) {
+  if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'object') return '';
+  const key = foldWarningText(value).trim().toLowerCase();
+  return WARNING_PLACEHOLDERS.has(key) ? '' : key;
+}
+
+function warningFlagOn(value) {
+  if (value === true) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', '1', 'deleted', 'archived'].includes(foldWarningText(value).trim().toLowerCase());
+}
+
+function normalizeWarningDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = foldWarningText(value).trim();
+  return isStrictSuspendedWarningDate(text) ? text : '';
+}
+
 function labelOr(labels, key, fallback) {
-  const value = labels?.[key];
-  return typeof value === 'string' && value ? value : fallback;
+  const value = labels && typeof labels === 'object' ? labels[key] : undefined;
+  if (typeof value !== 'string') return fallback;
+  const clean = foldWarningText(value).replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return clean && !WARNING_PLACEHOLDERS.has(clean.toLowerCase()) ? clean : fallback;
 }
 
 /**
@@ -51,12 +84,12 @@ function labelOr(labels, key, fallback) {
  */
 export function isStrictSuspendedWarningDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldWarningText(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = SUSPENDED_WARNING_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isSuspendedWarningLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -73,13 +106,14 @@ export function isStrictSuspendedWarningDate(value) {
  */
 export function openSuspensionFor(records, customerId) {
   if (!Array.isArray(records)) return null;
-  if (customerId === null || customerId === undefined || customerId === '') return null;
-  const wanted = String(customerId);
+  const wanted = warningIdKey(customerId);
+  if (!wanted) return null;
   for (const record of records) {
-    if (!record || typeof record !== 'object') continue;
-    if (record.status !== 'open') continue;
-    if (record.customerId === null || record.customerId === undefined || record.customerId === '') continue;
-    if (String(record.customerId) !== wanted) continue;
+    if (!record || typeof record !== 'object' || Array.isArray(record)) continue;
+    if (warningFlagOn(record.deleted) || warningFlagOn(record.archived)) continue;
+    const status = typeof record.status === 'string' ? foldWarningText(record.status).trim().toLowerCase() : '';
+    if (status !== 'open') continue;
+    if (warningIdKey(record.customerId) !== wanted) continue;
     return record;
   }
   return null;
@@ -97,7 +131,8 @@ export function suspendedWarningLineText(record, labels = {}) {
   if (!record || typeof record !== 'object') return '';
   const suspended = labelOr(labels, 'suspended', 'Service suspended');
   const reconnection = labelOr(labels, 'reconnection', 'payment recorded, reconnection needs its own step');
-  const date = isStrictSuspendedWarningDate(record.date) ? ` since ${record.date}` : '';
+  const shown = normalizeWarningDate(record.date);
+  const date = shown ? ` since ${shown}` : '';
   return `${suspended}${date} — ${reconnection}`;
 }
 

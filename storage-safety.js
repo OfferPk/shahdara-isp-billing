@@ -26,6 +26,25 @@
 
 import { verifyBackupChecksum } from './backup-health.js?v=1.11.0';
 
+
+const foldDigits = (v) => String(v ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) % 16));
+const PLACEHOLDER_WORDS = new Set(['name','customer','customer name','device','label','id','date','version','format','kind','type','unknown','n/a','-','null','undefined','false','true','yes','no']);
+const isPlaceholder = (v) => typeof v === 'string' && PLACEHOLDER_WORDS.has(v.trim().toLowerCase());
+function numFold(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v !== 'string' || isPlaceholder(v)) return NaN;
+  const t = foldDigits(v).trim().replace(/[,\u066C\s]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+function dateKeyFold(v) {
+  if (typeof v !== 'string') return null;
+  const t = foldDigits(v).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m || Number(m[1]) < 1900) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+}
+
 export const SAFETY_SNAPSHOT_KIND = 'safety';
 export const MAX_SAFETY_SNAPSHOTS = 5;
 // Conservative localStorage warning threshold. Browsers commonly allow
@@ -42,13 +61,13 @@ export const SAVE_FALLBACK_RECORD_ID = 'latest-failed-save';
 // the optional navigator.storage.estimate() result ({quota, usage}); when it
 // is absent only the conservative byte threshold applies.
 export function assessSaveSize(byteLength, estimate = null) {
-  const bytes = Number(byteLength);
-  if (!Number.isFinite(bytes) || bytes < 0) return { warn: false, reason: 'unknown', bytes };
+  const bytes = numFold(byteLength);
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return { warn: false, reason: 'unknown', bytes };
   if (bytes >= SAVE_SIZE_WARN_BYTES) {
     return { warn: true, reason: 'ledger-size', bytes, threshold: SAVE_SIZE_WARN_BYTES };
   }
-  const quota = Number(estimate?.quota);
-  const usage = Number(estimate?.usage);
+  const quota = numFold(estimate?.quota);
+  const usage = numFold(estimate?.usage);
   if (Number.isFinite(quota) && quota > 0 && Number.isFinite(usage) && usage >= 0) {
     const freeBytes = Math.max(0, quota - usage);
     if (freeBytes < bytes * 2 + 256 * 1024) {
@@ -60,8 +79,10 @@ export function assessSaveSize(byteLength, estimate = null) {
 
 export function isQuotaError(error) {
   if (!error) return false;
-  if (error.name === 'QuotaExceededError') return true;
-  if (error.code === 22 || error.code === 1014) return true;
+  const name = typeof error.name === 'string' ? error.name.trim().toLowerCase() : '';
+  if (name === 'quotaexceedederror' || name === 'ns_error_dom_quota_reached' || name.includes('quota')) return true;
+  const code = numFold(error.code);
+  if (code === 22 || code === 1014) return true;
   return /quota|exceeded/i.test(String(error.message || ''));
 }
 
@@ -71,9 +92,21 @@ export function isQuotaError(error) {
 // must delete. Other kinds are never touched, and the list order is never
 // trusted: sort defensively by createdAt descending first.
 export function selectSafetySnapshotsToRotate(backups, keep = MAX_SAFETY_SNAPSHOTS) {
-  const safety = (backups ?? []).filter(backup => backup?.kind === SAFETY_SNAPSHOT_KIND);
-  const sorted = [...safety].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
-  return sorted.slice(keep).map(backup => backup.id).filter(Boolean);
+  const keepFolded = numFold(keep);
+  if (!Number.isSafeInteger(keepFolded) || keepFolded < 0) return [];
+  const safety = (Array.isArray(backups) ? backups : []).filter(
+    backup => typeof backup?.kind === 'string' && backup.kind.trim().toLowerCase() === SAFETY_SNAPSHOT_KIND);
+  const stamp = (b) => foldDigits(String(b?.createdAt ?? '')).trim();
+  const sorted = [...safety].sort((a, b) => stamp(b).localeCompare(stamp(a)));
+  const seen = new Set();
+  const ids = [];
+  for (const backup of sorted.slice(keepFolded)) {
+    const id = typeof backup.id === 'string' ? backup.id.trim() : backup.id;
+    if (!id || isPlaceholder(String(id)) || seen.has(String(id))) continue;
+    seen.add(String(id));
+    ids.push(id);
+  }
+  return ids;
 }
 
 // Pure: counts for snapshot metadata, from the live state object.
@@ -81,7 +114,8 @@ export function countLedgerRecords(state) {
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   let paymentCount = 0;
   for (const customer of customers) {
-    for (const bill of customer?.bills ?? []) paymentCount += (bill?.payments ?? []).length;
+    if (!Array.isArray(customer?.bills)) continue;
+    for (const bill of customer.bills) if (Array.isArray(bill?.payments)) paymentCount += bill.payments.length;
   }
   return { customerCount: customers.length, paymentCount };
 }
@@ -95,13 +129,17 @@ export function countLedgerRecords(state) {
 // checksum verification belongs to backup/snapshot candidates below.
 export function verifyLiveLedger(rawText) {
   if (rawText === null || rawText === undefined) return { status: 'empty', checksum: 'none' };
+  if (typeof rawText !== 'string') return { status: 'corrupt', checksum: 'none', reason: 'malformed' };
+  let text = rawText;
+  while (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  if (!text.trim()) return { status: 'empty', checksum: 'none' };
   let parsed;
-  try { parsed = JSON.parse(rawText); }
+  try { parsed = JSON.parse(text); }
   catch { return { status: 'corrupt', checksum: 'none', reason: 'malformed' }; }
-  if (parsed?.version !== 1 || !Array.isArray(parsed.customers)) {
+  if (numFold(parsed?.version) !== 1 || !Array.isArray(parsed.customers)) {
     return { status: 'corrupt', checksum: 'none', reason: 'structure' };
   }
-  if (!parsed.customers.every(customer => customer && typeof customer === 'object' && typeof customer.name === 'string' && customer.name.trim())) {
+  if (!parsed.customers.every(customer => customer && typeof customer === 'object' && typeof customer.name === 'string' && customer.name.trim() && !isPlaceholder(customer.name))) {
     return { status: 'corrupt', checksum: 'none', reason: 'customer' };
   }
   return { status: 'healthy', checksum: 'none' };
@@ -119,7 +157,15 @@ export function rankRecoveryCandidates(candidates) {
     if (verdict.status === 'verified') ranked.push({ ...candidate, checksumStatus: 'verified', rank: 0 });
     else if (verdict.status === 'unverified') ranked.push({ ...candidate, checksumStatus: 'unverified', rank: 1 });
   }
-  return ranked.sort((a, b) => (a.rank - b.rank) || String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
+  ranked.sort((a, b) => (a.rank - b.rank)
+    || foldDigits(String(b.createdAt ?? '')).localeCompare(foldDigits(String(a.createdAt ?? ''))));
+  const seenId = new Set();
+  return ranked.filter((candidate) => {
+    const idKey2 = candidate.id === undefined || candidate.id === null ? null : String(candidate.id).trim();
+    if (idKey2 && seenId.has(idKey2)) return false;
+    if (idKey2) seenId.add(idKey2);
+    return true;
+  });
 }
 
 // ------------------------------------------------- Layer B fallback storage --

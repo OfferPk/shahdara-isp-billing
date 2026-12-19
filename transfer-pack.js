@@ -50,6 +50,43 @@ export const TRANSFER_FORMAT_TAG = 'shahdara-isp-billing-backup';
 export const TRANSFER_FORMAT_VERSION = 1;
 export const TRANSFER_KIND = 'device-transfer';
 
+
+const foldDigits = (v) => String(v ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) % 16));
+const PLACEHOLDER_WORDS = new Set(['name','customer','customer name','device','label','id','date','version','format','kind','type','unknown','n/a','-','null','undefined','false','true','yes','no']);
+const isPlaceholder = (v) => typeof v === 'string' && PLACEHOLDER_WORDS.has(v.trim().toLowerCase());
+function numFold(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v !== 'string' || isPlaceholder(v)) return NaN;
+  const t = foldDigits(v).trim().replace(/[,\u066C\s]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+function dateKeyFold(v) {
+  if (typeof v !== 'string') return null;
+  const t = foldDigits(v).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m || Number(m[1]) < 1900) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+}
+
+const monthKeyFold = (v) => {
+  if (typeof v !== 'string') return null;
+  const t = foldDigits(v).trim();
+  const m = /^(\d{4})-(\d{2})$/.exec(t);
+  return m && Number(m[1]) >= 1900 && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? t : null;
+};
+const stampFold = (v) => {
+  if (typeof v !== 'string' || isPlaceholder(v)) return null;
+  const t = foldDigits(v).trim();
+  const day = dateKeyFold(t.slice(0, 10));
+  return day && (t.length === 10 || /^[T ]\d{2}:\d{2}/.test(t.slice(10))) ? t : null;
+};
+const idKey = (v) => {
+  if (v === undefined || v === null) return null;
+  const t = foldDigits(String(v)).trim();
+  if (!t || isPlaceholder(t)) return null;
+  return /^\d+$/.test(t) ? String(Number(t)) : t;
+};
 export const MAX_TRANSFER_CHARACTERS = 25 * 1024 * 1024;
 
 function cloneJson(value) {
@@ -80,23 +117,43 @@ export function countTransferLedger(customers) {
   for (const customer of list) {
     for (const bill of billsOf(customer)) {
       bills++;
-      if (typeof bill.month === 'string' && bill.month) months.add(bill.month);
+      const mk = monthKeyFold(bill.month);
+      if (mk) months.add(mk);
       for (const payment of paymentsOf(bill)) {
         payments++;
-        if (Number.isFinite(payment?.amount)) amount += payment.amount;
+        const amt = numFold(payment?.amount);
+        if (Number.isFinite(amt)) amount += amt;
       }
     }
   }
   return { customers: list.length, bills, payments, amount, months: [...months].sort() };
 }
 
+function normalizeCounts(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  const out = {};
+  for (const k of ['customers', 'bills', 'payments']) {
+    const v = numFold(c[k]);
+    if (!Number.isSafeInteger(v) || v < 0) return null;
+    out[k] = v;
+  }
+  const amount = numFold(c.amount);
+  if (!Number.isFinite(amount)) return null;
+  out.amount = amount;
+  if (!Array.isArray(c.months)) return null;
+  const months = [];
+  for (const m of c.months) { const mk = monthKeyFold(m); if (!mk) return null; if (!months.includes(mk)) months.push(mk); }
+  out.months = months.sort();
+  return out;
+}
 function sameCounts(a, b) {
-  return !!a && !!b
-    && a.customers === b.customers
-    && a.bills === b.bills
-    && a.payments === b.payments
-    && a.amount === b.amount
-    && JSON.stringify(a.months ?? []) === JSON.stringify(b.months ?? []);
+  const nb = normalizeCounts(b);
+  return !!a && !!nb
+    && a.customers === nb.customers
+    && a.bills === nb.bills
+    && a.payments === nb.payments
+    && a.amount === nb.amount
+    && JSON.stringify(a.months ?? []) === JSON.stringify(nb.months);
 }
 
 function countsText(counts) {
@@ -113,10 +170,10 @@ export function buildTransferPack(customers, options = {}) {
   const pack = {
     format: TRANSFER_FORMAT_TAG,
     formatVersion: TRANSFER_FORMAT_VERSION,
-    exportedAt: typeof options.exportedAt === 'string' && options.exportedAt ? options.exportedAt : null,
+    exportedAt: stampFold(options.exportedAt),
     transfer: {
       kind: TRANSFER_KIND,
-      deviceLabel: typeof options.deviceLabel === 'string' && options.deviceLabel.trim()
+      deviceLabel: typeof options.deviceLabel === 'string' && options.deviceLabel.trim() && !isPlaceholder(options.deviceLabel)
         ? options.deviceLabel.trim()
         : null,
       counts,
@@ -132,9 +189,8 @@ export function transferPackText(pack) {
 }
 
 export function transferPackFilename(exportedAt) {
-  const stamp = typeof exportedAt === 'string' && exportedAt
-    ? exportedAt.replace(/[^0-9T]/g, '-')
-    : 'undated';
+  const valid = stampFold(exportedAt);
+  const stamp = valid ? valid.replace(/[^0-9T]/g, '-') : 'undated';
   return `shahdara-transfer-pack-${stamp}.json`;
 }
 
@@ -156,18 +212,36 @@ export function verifyTransferPack(packText) {
   if (!document || typeof document !== 'object' || Array.isArray(document)) {
     return refused('This pack is not valid JSON — it may be truncated or incomplete. It cannot be applied.');
   }
-  if (document.format !== TRANSFER_FORMAT_TAG) {
+  if (typeof document.format !== 'string' || document.format.trim().toLowerCase() !== TRANSFER_FORMAT_TAG) {
     return refused('This is not a Shahdara ISP Billing transfer pack.');
   }
-  const formatVersion = Number(document.formatVersion);
-  if (Number.isFinite(formatVersion) && formatVersion > TRANSFER_FORMAT_VERSION) {
-    return refused('This pack was made by a newer version of the app and cannot be applied here.');
+  if (Object.hasOwn(document, 'formatVersion')) {
+    const formatVersion = numFold(document.formatVersion);
+    if (!Number.isSafeInteger(formatVersion) || formatVersion < 1) {
+      return refused('This pack has an invalid format version and cannot be applied here.');
+    }
+    if (formatVersion > TRANSFER_FORMAT_VERSION) {
+      return refused('This pack was made by a newer version of the app and cannot be applied here.');
+    }
+  }
+  const kind = document.transfer && typeof document.transfer === 'object' && !Array.isArray(document.transfer)
+    ? document.transfer.kind : null;
+  if (typeof kind !== 'string' || kind.trim().toLowerCase() !== TRANSFER_KIND) {
+    return refused('This pack is not marked as a device transfer pack. It cannot be applied.');
   }
   if (!document.state || typeof document.state !== 'object' || !Array.isArray(document.state.customers)) {
     return refused('This pack has no customer ledger in it. It cannot be applied.');
   }
   if (document.state.customers.some((customer) => !customer || typeof customer !== 'object' || Array.isArray(customer))) {
     return refused('This pack contains a malformed customer record. It cannot be applied.');
+  }
+  const seenIds = new Set();
+  for (const customer of document.state.customers) {
+    const key = idKey(customer.id);
+    if (key && seenIds.has(key)) {
+      return refused('This pack contains a duplicate customer record. It cannot be applied.');
+    }
+    if (key) seenIds.add(key);
   }
   const checksumStatus = verifyBackupChecksum(packText).status;
   if (checksumStatus === 'mismatch') {
@@ -198,7 +272,7 @@ export function verifyTransferPack(packText) {
     checksumStatus,
     counts,
     statedCounts: stated,
-    exportedAt: typeof document.exportedAt === 'string' ? document.exportedAt : null,
+    exportedAt: stampFold(document.exportedAt),
     customers: cloneJson(document.state.customers),
   };
 }
@@ -244,7 +318,8 @@ export function spotCheckTransfer(sourceCustomers, receivedCustomers) {
   const received = asCustomers(receivedCustomers);
   const receivedById = new Map();
   for (const customer of received) {
-    if (customer && customer.id !== undefined && customer.id !== null) receivedById.set(customer.id, customer);
+    const key = customer ? idKey(customer.id) : null;
+    if (key && !receivedById.has(key)) receivedById.set(key, customer);
   }
   const mismatches = [];
   const perCustomer = (customer) => {
@@ -252,9 +327,8 @@ export function spotCheckTransfer(sourceCustomers, receivedCustomers) {
     return { bills: counts.bills, payments: counts.payments, amount: counts.amount };
   };
   for (const customer of source) {
-    const other = customer && customer.id !== undefined && customer.id !== null
-      ? receivedById.get(customer.id)
-      : undefined;
+    const key = customer ? idKey(customer.id) : null;
+    const other = key ? receivedById.get(key) : undefined;
     if (!other) {
       mismatches.push({ id: customer?.id ?? null, name: customer?.name ?? null, problem: 'missing on receiving device' });
       continue;
@@ -269,8 +343,8 @@ export function spotCheckTransfer(sourceCustomers, receivedCustomers) {
     }
   }
   for (const customer of received) {
-    const found = customer && customer.id !== undefined && customer.id !== null
-      && source.some((item) => item && item.id === customer.id);
+    const key = customer ? idKey(customer.id) : null;
+    const found = !!key && source.some((item) => item && idKey(item.id) === key);
     if (!found) {
       mismatches.push({ id: customer?.id ?? null, name: customer?.name ?? null, problem: 'extra on receiving device' });
     }

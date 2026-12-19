@@ -24,8 +24,26 @@ const HISTORY_MONTH_NAMES = Object.freeze([
   'July', 'August', 'September', 'October', 'November', 'December',
 ]);
 
+function foldMonthlyGroupingDigits(value) {
+  // Urdu/Arabic-Indic digits fold to ASCII so a month or figure typed
+  // on an Urdu keyboard reads the same as its ASCII spelling.
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
 function cleanMonthlyGroupingKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string') return '';
+  return foldMonthlyGroupingDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function isMonthlyGroupingVoided(entry) {
+  const v = entry.voided;
+  if (v === true || v === 1) return true;
+  const key = cleanMonthlyGroupingKey(v);
+  return key === 'true' || key === 'yes' || key === 'voided';
 }
 
 function cleanMonthlyGroupingText(value) {
@@ -38,10 +56,18 @@ function finiteMonthlyGroupingCents(value) {
   // a subtotal out of nothing.
   if (value === null || value === undefined) return null;
   if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string') {
+    const text = foldMonthlyGroupingDigits(value.normalize('NFKC')).trim();
+    // Only a plain decimal figure is money: hex (0x10) and exponent
+    // (1e5) spellings must not invent a subtotal.
+    if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+    const parsed = Number(text);
+    if (!Number.isFinite(parsed) || Math.abs(parsed) > 999999999999999) return null;
+    return Math.round(parsed);
+  }
+  if (!Number.isFinite(value) || Math.abs(value) > 999999999999999) return null;
+  return Math.round(value);
 }
 
 export function isStrictMonthlyGroupingMonth(value) {
@@ -56,19 +82,25 @@ function isStrictMonthlyGroupingDate(value) {
   if (typeof value !== 'string') return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
+  const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth;
 }
 
 // The month an entry belongs to: the entry's own month when it is a
 // strict YYYY-MM month, else the month of its strict date, else no
 // month at all. A month-only date (YYYY-MM) is its own month.
 export function historyMonthlyGroupingMonthOf(entry) {
-  if (!entry || typeof entry !== 'object') return '';
-  if (isStrictMonthlyGroupingMonth(entry.month)) return entry.month;
-  if (isStrictMonthlyGroupingDate(entry.date)) return entry.date.slice(0, 7);
-  if (isStrictMonthlyGroupingMonth(entry.date)) return entry.date;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
+  const month = typeof entry.month === 'string' ? foldMonthlyGroupingDigits(entry.month.normalize('NFKC')).trim() : '';
+  const date = typeof entry.date === 'string' ? foldMonthlyGroupingDigits(entry.date.normalize('NFKC')).trim() : '';
+  if (isStrictMonthlyGroupingMonth(month)) return month;
+  if (isStrictMonthlyGroupingDate(date)) return date.slice(0, 7);
+  if (isStrictMonthlyGroupingMonth(date)) return date;
   return '';
 }
 
@@ -82,10 +114,12 @@ export function historyMonthlyGroupingMonthOf(entry) {
 // non-finite amount is not a number, never zero-filled into a
 // movement: it moves nothing.
 export function historyMonthlyGroupingDelta(entry) {
-  if (!entry || typeof entry !== 'object') return 0;
-  if (entry.voided === true) return 0;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return 0;
+  if (isMonthlyGroupingVoided(entry)) return 0;
   const amountCents = finiteMonthlyGroupingCents(entry.amountCents);
-  if (amountCents === null) return 0;
+  // A negative figure would flip sides (a negative charge counted
+  // as paid); a damaged sign moves nothing.
+  if (amountCents === null || amountCents <= 0) return 0;
   const type = cleanMonthlyGroupingKey(entry.type);
   if (type === 'charge' || type === 'refund') return amountCents;
   if (type === 'payment' || type === 'advance' || type === 'adjustment') return -amountCents;
@@ -179,7 +213,12 @@ export function historyMonthlyGroupingGroups(entries) {
     const firstIndex = monthlyGroupingMonthIndex(months[0]);
     const lastIndex = monthlyGroupingMonthIndex(months[months.length - 1]);
     let carriedBalanceCents = 0;
+    // A damaged far-future month must not mint tens of thousands of
+    // empty rows and freeze the phone: past fifty years of span only
+    // the months that carry entries are listed.
+    const fillEmpty = lastIndex - firstIndex <= 600;
     for (let index = firstIndex; index <= lastIndex; index += 1) {
+      if (!fillEmpty && !byMonth.has(monthlyGroupingMonthFromIndex(index))) continue;
       const month = monthlyGroupingMonthFromIndex(index);
       const group = monthlyGroupingGroup(month, byMonth.get(month) ?? [], carriedBalanceCents);
       carriedBalanceCents = group.closingBalanceCents;
@@ -220,7 +259,7 @@ export function historyMonthlyGroupingTotals(entries) {
     billedCents,
     paidCents,
     stillOwedCents: billedCents - paidCents,
-    finalBalanceCents: final === null ? 0 : final,
+    finalBalanceCents: final === null ? billedCents - paidCents : final,
   };
 }
 
@@ -279,15 +318,25 @@ function monthlyGroupingOwedLineText(cents) {
 }
 
 export function historyMonthlyGroupingGroupText(group) {
-  if (!group || typeof group !== 'object') return '';
-  const label = group.label || historyMonthlyGroupingMonthLabel(group.month || '');
-  const billed = formatMonthlyGroupingAmount(group.billedCents);
-  const paid = formatMonthlyGroupingAmount(group.paidCents);
-  const owed = monthlyGroupingOwedLineText(group.stillOwedCents);
-  if (group.entryCount === 0) {
+  if (!group || typeof group !== 'object' || Array.isArray(group)) return '';
+  // The label is re-derived from the month, never trusted from the
+  // group, so a forged label cannot inject its own line.
+  const label = historyMonthlyGroupingMonthLabel(group.month || '');
+  const billedCents = finiteMonthlyGroupingCents(group.billedCents) ?? 0;
+  const paidCents = finiteMonthlyGroupingCents(group.paidCents) ?? 0;
+  const billed = formatMonthlyGroupingAmount(billedCents);
+  const paid = formatMonthlyGroupingAmount(paidCents);
+  const owed = monthlyGroupingOwedLineText(billedCents - paidCents);
+  const rawCount = typeof group.entryCount === 'number' && Number.isFinite(group.entryCount)
+    ? Math.floor(group.entryCount)
+    : null;
+  const entryCount = rawCount === null || rawCount < 0
+    ? (Array.isArray(group.entries) ? group.entries.length : 0)
+    : rawCount;
+  if (entryCount === 0) {
     return `${label} · No transactions · Billed ${billed} · Paid ${paid} · ${owed}`;
   }
-  const count = group.entryCount === 1 ? '1 entry' : `${group.entryCount} entries`;
+  const count = entryCount === 1 ? '1 entry' : `${entryCount} entries`;
   return `${label} · ${count} · Billed ${billed} · Paid ${paid} · ${owed}`;
 }
 
@@ -300,7 +349,8 @@ export function historyMonthlyGroupingSummaryText(shownEntries, allEntries) {
   const months = groups.length === 1 ? '1 month' : `${groups.length} months`;
   const line = `${months} · Billed ${formatMonthlyGroupingAmount(totals.billedCents)} · Paid ${formatMonthlyGroupingAmount(totals.paidCents)} · ${monthlyGroupingOwedLineText(totals.stillOwedCents)}`;
   const full = Array.isArray(allEntries) ? allEntries : shownEntries;
-  if (full.length === shownEntries.length) return line;
+  const fullCheck = historyMonthlyGroupingTotals(full);
+  if (fullCheck.billedCents === totals.billedCents && fullCheck.paidCents === totals.paidCents) return line;
   const fullTotals = historyMonthlyGroupingTotals(full);
   return `${line} · Full history: Billed ${formatMonthlyGroupingAmount(fullTotals.billedCents)} · Paid ${formatMonthlyGroupingAmount(fullTotals.paidCents)} · ${monthlyGroupingOwedLineText(fullTotals.stillOwedCents)}`;
 }
@@ -337,7 +387,8 @@ export function historyMonthlyGroupingHtml(shownEntries, allEntries) {
   const totalsOwedClass = totals.stillOwedCents > 0 ? 'is-due' : 'is-settled';
   let footer = `<tr><td colspan="2"><strong>Totals</strong></td><td class="col-num"><strong>${escapeMonthlyGroupingHtml(formatMonthlyGroupingAmount(totals.billedCents))}</strong></td><td class="col-num"><strong>${escapeMonthlyGroupingHtml(formatMonthlyGroupingAmount(totals.paidCents))}</strong></td><td class="col-num balance-num ${totalsOwedClass}"><strong>${escapeMonthlyGroupingHtml(monthlyGroupingOwedCellText(totals.stillOwedCents))}</strong></td></tr>`;
   const full = Array.isArray(allEntries) ? allEntries : shownEntries;
-  if (full.length !== shownEntries.length) {
+  const fullCheck = historyMonthlyGroupingTotals(full);
+  if (fullCheck.billedCents !== totals.billedCents || fullCheck.paidCents !== totals.paidCents) {
     const fullTotals = historyMonthlyGroupingTotals(full);
     const fullOwedClass = fullTotals.stillOwedCents > 0 ? 'is-due' : 'is-settled';
     footer += `<tr><td colspan="2"><strong>Full history</strong></td><td class="col-num"><strong>${escapeMonthlyGroupingHtml(formatMonthlyGroupingAmount(fullTotals.billedCents))}</strong></td><td class="col-num"><strong>${escapeMonthlyGroupingHtml(formatMonthlyGroupingAmount(fullTotals.paidCents))}</strong></td><td class="col-num balance-num ${fullOwedClass}"><strong>${escapeMonthlyGroupingHtml(monthlyGroupingOwedCellText(fullTotals.stillOwedCents))}</strong></td></tr>`;

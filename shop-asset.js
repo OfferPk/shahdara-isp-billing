@@ -38,11 +38,30 @@
 //     removed — never silently rewritten.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return typeof value === 'string' ? value.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim() : '';
 }
 
 function lower(value) {
   return text(value).toLowerCase();
+}
+
+
+const INVISIBLE_RE = /[\u00ad\u200b-\u200f\ufeff]/g;
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '?', '.']);
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function isPlaceholder(value) { return PLACEHOLDERS.has(lower(value)); }
+function csvGuard(value) {
+  const s = String(value);
+  if (/^[=+\-@]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) return `'${s}`;
+  return s;
 }
 
 function escapeHtml(value) {
@@ -50,11 +69,12 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${csvGuard(value).replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -65,9 +85,10 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -79,12 +100,13 @@ function normalizeShopAsset(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const item = text(raw.item);
-  const purchaseDate = text(raw.purchaseDate);
-  if (!id || !item) return null;
+  const purchaseDate = foldDigits(text(raw.purchaseDate));
+  if (!id || !item || isPlaceholder(id) || isPlaceholder(item)) return null;
   if (!isStrictDate(purchaseDate)) return null;
-  const status = text(raw.status) === 'disposed' ? 'disposed' : 'active';
-  const disposedDate = text(raw.disposedDate);
+  const status = lower(raw.status) === 'disposed' ? 'disposed' : 'active';
+  const disposedDate = foldDigits(text(raw.disposedDate));
   if (disposedDate && !isStrictDate(disposedDate)) return null;
+  if (status === 'disposed' && disposedDate && disposedDate < purchaseDate) return null;
   return {
     id,
     item,
@@ -105,8 +127,8 @@ function normalizeShopAssetList(raw) {
   for (const item of raw) {
     const asset = normalizeShopAsset(item);
     if (!asset) continue;
-    if (seenIds.has(asset.id)) continue;
-    seenIds.add(asset.id);
+    if (seenIds.has(lower(asset.id))) continue;
+    seenIds.add(lower(asset.id));
     out.push(asset);
   }
   return out;
@@ -114,28 +136,29 @@ function normalizeShopAssetList(raw) {
 
 function findShopAsset(list, id) {
   const assets = normalizeShopAssetList(list);
-  return assets.find((asset) => asset.id === text(id)) || null;
+  return assets.find((asset) => lower(asset.id) === lower(id)) || null;
 }
 
 function recordShopAsset(list, raw) {
   const assets = normalizeShopAssetList(list);
   const asset = normalizeShopAsset(raw);
   if (!asset) return assets;
-  if (assets.some((entry) => entry.id === asset.id)) return assets;
+  if (assets.some((entry) => lower(entry.id) === lower(asset.id))) return assets;
   return [...assets, asset];
 }
 
 function removeShopAsset(list, id) {
   const assets = normalizeShopAssetList(list);
-  return assets.filter((asset) => asset.id !== text(id));
+  return assets.filter((asset) => lower(asset.id) !== lower(id));
 }
 
 function markShopAssetDisposed(list, id, disposedDate) {
   const assets = normalizeShopAssetList(list);
-  const date = text(disposedDate);
+  const date = foldDigits(text(disposedDate));
   if (date && !isStrictDate(date)) return assets;
   return assets.map((asset) => {
-    if (asset.id !== text(id)) return asset;
+    if (lower(asset.id) !== lower(id)) return asset;
+    if (date && date < asset.purchaseDate) return asset;
     if (asset.status === 'disposed') return asset;
     return { ...asset, status: 'disposed', disposedDate: date };
   });
@@ -186,10 +209,11 @@ function shopAssetLocations(list) {
 }
 
 function shopAssetsByLocation(list) {
+  const sorted = shopAssetsSorted(list);
   return shopAssetLocations(list).map((location) => ({
     location,
-    assets: shopAssetsSorted(list).filter((asset) =>
-      (asset.location || 'No location given') === location),
+    assets: sorted.filter((asset) =>
+      lower(asset.location || 'No location given') === lower(location)),
   }));
 }
 

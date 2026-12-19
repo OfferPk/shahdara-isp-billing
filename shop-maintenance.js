@@ -38,12 +38,31 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return typeof value === 'string' ? value.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim() : '';
 }
 
 function lower(value) {
   return text(value).toLowerCase();
 }
+
+const INVISIBLE_RE = /[\u00ad\u200b-\u200f\ufeff]/g;
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '?', '.']);
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function isPlaceholder(value) { return PLACEHOLDERS.has(lower(value)); }
+function csvGuard(value) {
+  const s = String(value);
+  if (/^[=+\-@]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) return `'${s}`;
+  return s;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -52,9 +71,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validShopMaintenanceDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -73,18 +93,18 @@ export function validShopMaintenanceDay(value) {
 export function normalizeShopMaintenanceNote(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const item = text(raw.item);
   const fault = text(raw.fault);
   const action = text(raw.action);
   const cost = text(raw.cost);
   const doneBy = text(raw.doneBy);
-  if (!id) return null;
+  if (!id || isPlaceholder(id)) return null;
   if (!validShopMaintenanceDay(date)) return null;
-  if (!item) return null;
-  if (!fault) return null;
-  if (!action) return null;
-  if (!doneBy) return null;
+  if (!item || isPlaceholder(item)) return null;
+  if (!fault || isPlaceholder(fault)) return null;
+  if (!action || isPlaceholder(action)) return null;
+  if (!doneBy || isPlaceholder(doneBy)) return null;
   return {
     id,
     date,
@@ -104,8 +124,8 @@ export function normalizeShopMaintenanceNoteList(list) {
   for (const raw of list) {
     const note = normalizeShopMaintenanceNote(raw);
     if (!note) continue;
-    if (seenIds.has(note.id)) continue;
-    seenIds.add(note.id);
+    if (seenIds.has(lower(note.id))) continue;
+    seenIds.add(lower(note.id));
     out.push(note);
   }
   return out;
@@ -115,7 +135,7 @@ export function findShopMaintenanceNote(list, id) {
   const clean = normalizeShopMaintenanceNoteList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((note) => note.id === wanted) ?? null;
+  return clean.find((note) => lower(note.id) === lower(wanted)) ?? null;
 }
 
 /**
@@ -126,7 +146,7 @@ export function recordShopMaintenanceNote(list, raw) {
   const clean = normalizeShopMaintenanceNoteList(list);
   const note = normalizeShopMaintenanceNote(raw);
   if (!note) return clean;
-  if (clean.some((item) => item.id === note.id)) return clean;
+  if (clean.some((item) => lower(item.id) === lower(note.id))) return clean;
   return [...clean, note];
 }
 
@@ -134,7 +154,7 @@ export function removeShopMaintenanceNote(list, id) {
   const clean = normalizeShopMaintenanceNoteList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((note) => note.id !== wanted);
+  return clean.filter((note) => lower(note.id) !== lower(wanted));
 }
 
 /** Notes by date, then item A-Z, then id, so the same list always reads the same way. */
@@ -210,7 +230,7 @@ export function shopMaintenanceNotesForItemHtml(list, item) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${csvGuard(value).replace(/"/g, '""')}"`;
 }
 
 export function shopMaintenanceNoteCsv(list) {

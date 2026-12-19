@@ -24,7 +24,7 @@ test('G14j2-1: census — danger ink closes, distinct falls by one', () => {
 
 test('G14j2-2: every danger ink site rides its name', () => {
   assert.equal(styles.split('var(--color-danger-ink-deep)').length - 1, 14);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7169 /* QC payable CSS batch token reads +8 on synced main */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7181 /* CSS finisher batch token reads +12 */ /* QC payable CSS batch token reads +8 on synced main */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

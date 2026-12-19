@@ -14708,6 +14708,8 @@ dialog.help-guide-modal.billing-modal {
 .target-control-item {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: var(--space-2);
 }
 
@@ -14723,11 +14725,15 @@ dialog.help-guide-modal.billing-modal {
 
 .target-input-wrapper {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 6px;
   align-items: center;
 }
 
 .target-input-wrapper input {
+  flex: 1 1 110px;
+  min-width: 0;
   width: 130px;
   padding: 6px var(--space-2-5);
   border-radius: 6px;
@@ -21858,7 +21864,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
 /* (B) the Pending strip's customer count is a compact 1-line nowrap
  * subtitle under the bold amount — the strip split was
  * overflow-wrap:anywhere on the strong in a ~80px column. */
-.recovery-summary-customers{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ds-muted);white-space:nowrap}
+.recovery-summary-customers{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ds-muted);white-space:normal;overflow-wrap:anywhere;line-height:1.3}
 /* (B/G) Reports Status help-tips: 28px (i) — the FOURTH named F4
  * exception (sharafat-96-touch-targets.test.js), matching the
  * Month-end close and Saad payroll 28px standards. (F's search
@@ -22498,3 +22504,22 @@ dialog {
 .hk-bar{height:7px;border:1px solid;border-radius:99px;overflow:hidden;margin:3px 0 9px}
 .hk-bar span{display:block;height:100%;background:currentColor;border-radius:99px}
 }
+
+/* CSS finisher batch 2026-12-19 (css-bug-log): scoped fixes, token-only. */
+/* Expenses sort indicator vanished in dark (accent does not flip). */
+[data-theme="dark"] #expensesView .sort-indicator { color: var(--color-emerald-light); }
+/* QC Advance/Split toggle labels were ~20px tap targets. */
+#quickCollectModal label.qc-label:has(> input[type="checkbox"]) { min-height: var(--btn-min-h); }
+/* Expenses required star fell to its own grid row. */
+#expensesView .phase3-form label { display: block; }
+#expensesView .phase3-form label > :is(input, select, textarea, .expense-picker-trigger) { display: block; width: 100%; margin-top: 6px; }
+/* Primary summary label vanished in dark (summary rule beat dk-bg rule). */
+[data-theme="dark"] .registry-create-details > summary.primary-button { color: var(--dk-bg); }
+/* QA verdict banners had no success/danger tone. */
+.verdict-banner.badge-success { background: var(--ds-success-bg); color: var(--ds-success); border: 1px solid var(--ds-success-border); }
+.verdict-banner.badge-danger { background: var(--ds-danger-bg); color: var(--ds-danger); border: 1px solid var(--ds-danger-border); }
+/* Dues-aging phone link was unstyled (dark blue on dark). */
+.table-link { color: var(--green); font-weight: 600; text-decoration: underline; display: inline-block; padding-block: var(--space-1); margin-block: calc(var(--space-1) * -1); }
+/* Share/Digest and Receipt summaries were ~21-28px tap targets. */
+.home-share-menu > summary.home-share-menu-summary { min-height: 44px; }
+.recent-payment-actions-menu > summary { min-height: 44px; }

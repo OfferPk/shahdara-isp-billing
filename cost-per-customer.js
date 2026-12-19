@@ -66,7 +66,25 @@ function text(value) {
 function foldDigits(value) {
   return String(value ?? '')
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
-    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0));
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+}
+
+const COST_PLACEHOLDERS = new Set([
+  'n/a', 'na', 'unknown', 'none', 'null', 'undefined', '-', '\u2014', '\u2013',
+]);
+
+function isCostPlaceholder(value) {
+  return COST_PLACEHOLDERS.has(text(value).toLowerCase().replace(/[.!?,;:]+$/, ''));
+}
+
+function canonicalCostMonth(value) {
+  const match = /^(\d{4})[-/](\d{1,2})$/.exec(foldDigits(text(value)));
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (year < 1900 || year > 2199 || month < 1 || month > 12) return '';
+  return `${match[1]}-${String(month).padStart(2, '0')}`;
 }
 
 // A money/count value as a number: a real number, or a string with
@@ -75,8 +93,11 @@ function foldDigits(value) {
 function parseNumeric(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value).replace(/[,\s]/g, '');
-  return /^-?\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : null;
+  const raw = foldDigits(value).trim();
+  const grouped = /^[+-]?\d{1,3}(?:[, ]\d{3})+(?:\.\d+)?$/.test(raw);
+  const plain = /^[+-]?\d+(?:\.\d+)?$/.test(raw);
+  if (!grouped && !plain) return null;
+  return Number(raw.replace(/[, ]/g, ''));
 }
 
 function escapeHtml(value) {
@@ -110,6 +131,8 @@ function formatAmount(value) {
 
 // A real calendar month only: 2026-13 is rejected, never repaired.
 export function isValidCostMonth(value) {
+  // The validator stays strict YYYY-MM (plan44 pin); only the view
+  // builder and filename canonicalise slash/short spellings.
   const match = MONTH_PATTERN.exec(foldDigits(text(value)));
   return Boolean(match) && Number(match[1]) >= 1900 && Number(match[1]) <= 2199;
 }
@@ -119,13 +142,17 @@ export function isValidCostDate(value) {
   // A datetime keeps its real date part; an impossible time is
   // rejected outright, never repaired.
   const raw = foldDigits(text(value));
-  const timeMatch = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(raw);
+  const timeMatch = /^(\d{4}[-/]\d{1,2}[-/]\d{1,2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(raw);
   if (timeMatch) {
     if (Number(timeMatch[2]) > 23 || Number(timeMatch[3]) > 59 || Number(timeMatch[4] ?? 0) > 59) return null;
   } else if (raw.includes('T') || raw.includes(' ')) {
     return null;
   }
-  const match = DATE_PATTERN.exec(timeMatch ? timeMatch[1] : raw);
+  const datePart = (timeMatch ? timeMatch[1] : raw).replace(/\//g, '-');
+  const loose = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(datePart);
+  const match = loose
+    ? [loose[0], loose[1], loose[2].padStart(2, '0'), loose[3].padStart(2, '0')]
+    : DATE_PATTERN.exec(datePart);
   if (!match) return null;
   if (Number(match[1]) < 1900 || Number(match[1]) > 2199) return null;
   const year = Number(match[1]);
@@ -151,7 +178,7 @@ export function parseCapitalCategories(value) {
   const out = [];
   for (const item of raw) {
     const name = text(item);
-    if (!name) continue;
+    if (!name || isCostPlaceholder(name)) continue;
     const key = name.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -164,9 +191,9 @@ export function parseCapitalCategories(value) {
 // non-positive price becomes null ("price not set"), never a guessed
 // price. A row with no name is rejected outright.
 export function normalizeCostPackage(value) {
-  if (!value || typeof value !== 'object') return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const name = text(value.name ?? value.label);
-  if (!name) return null;
+  if (!name || isCostPlaceholder(name)) return null;
   const price = parseNumeric(value.price);
   return {
     name,
@@ -194,7 +221,7 @@ export function normalizeCostPackages(list) {
 //   activeCustomerCount: number of active (non-archived) customers
 //   packages: [{ name, price }]
 export function buildCostPerCustomer(input) {
-  const month = foldDigits(text(input?.month));
+  const month = canonicalCostMonth(input?.month);
   if (!isValidCostMonth(month)) {
     return {
       valid: false, month: '', recurringTotal: 0, capitalTotal: 0,
@@ -215,12 +242,15 @@ export function buildCostPerCustomer(input) {
   let entries = 0;
   let excluded = 0;
   for (const row of Array.isArray(input?.expenses) ? input.expenses : []) {
-    if (!row || typeof row !== 'object') { excluded += 1; continue; }
+    if (!row || typeof row !== 'object' || Array.isArray(row)) { excluded += 1; continue; }
     // A deleted/cancelled/opted-out expense row is not a cost; it is
     // excluded and counted, never totalled.
-    const rowStatus = text(row.status).toLowerCase();
-    if (row.deleted === true || row.optOut === true
-      || rowStatus === 'deleted' || rowStatus === 'cancelled' || rowStatus === 'canceled') {
+    const rowStatus = text(row.status).toLowerCase().replace(/[.!?,;:]+$/, '');
+    const flagOn = (v) => v === true
+      || (typeof v === 'string' && ['true', 'yes', '1'].includes(text(v).toLowerCase()));
+    if (flagOn(row.deleted) || flagOn(row.optOut)
+      || rowStatus === 'deleted' || rowStatus === 'cancelled' || rowStatus === 'canceled'
+      || rowStatus === 'opt-out' || rowStatus === 'opted out' || rowStatus === 'optout') {
       excluded += 1;
       continue;
     }
@@ -238,7 +268,9 @@ export function buildCostPerCustomer(input) {
       excluded += 1;
       continue;
     }
-    const category = text(row.category) || OTHER_EXPENSES;
+    const rawCategory = text(row.category);
+    const category = (!rawCategory || isCostPlaceholder(rawCategory))
+      ? OTHER_EXPENSES : rawCategory;
     const cents = toCents(amount);
     const bucket = capitalKeys.has(category.toLowerCase()) ? capitalByCategory : recurringByCategory;
     // Case/spacing variants of one category are one bucket, labelled
@@ -353,5 +385,6 @@ export function costPerCustomerCsv(view) {
 }
 
 export function costPerCustomerFilename(month) {
-  return isValidCostMonth(text(month)) ? `cost-per-customer-${text(month)}.csv` : 'cost-per-customer.csv';
+  const canonical = canonicalCostMonth(month);
+  return canonical ? `cost-per-customer-${canonical}.csv` : 'cost-per-customer.csv';
 }

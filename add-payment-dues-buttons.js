@@ -51,10 +51,15 @@ function finitePositiveRupees(value) {
     const cleaned = foldDuesDigits(value)
       .replace(/[\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
       .replace(/\u066c/g, ',')
+      .replace(/\uff0c/g, ',')
       .replace(/\u066b/g, '.')
-      .trim();
-    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(cleaned)) return null;
-    amount = Number(cleaned.replace(/,/g, ''));
+      .trim()
+      .replace(/^(?:rs\.?|pkr)\s*/i, '')
+      .replace(/\s*\/-$/, '')
+      .replace(/^\+/, '')
+      .replace(/\.$/, '');
+    if (!/^(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.\d+)?$/.test(cleaned)) return null;
+    amount = Number(cleaned.replace(/[, ]/g, ''));
   } else {
     return null;
   }

@@ -77,7 +77,7 @@ function foldPickerDigits(text) {
 
 function cleanPickerText(value) {
   return foldPickerDigits(String(value))
-    .replace(/[\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[\u200b\ufeff\u202a-\u202e\u2066-\u2069\u0640]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -93,7 +93,7 @@ function normalizePickerLabels(labels) {
   const out = [];
   for (const label of labels) {
     if (typeof label !== 'string') continue;
-    const cleaned = cleanPickerText(label);
+    const cleaned = cleanPickerText(label).replace(/[.!?,;:]+$/, '').trim();
     if (!cleaned) continue;
     const key = cleaned.toLowerCase();
     if (PICKER_PLACEHOLDER_LABELS.has(key) || seen.has(key)) continue;
@@ -110,16 +110,32 @@ function normalizePickerId(value) {
   if (raw === null) return null;
   const display = cleanPickerText(raw).replace(/\s+/g, '');
   if (!display) return null;
-  return { display, key: display.toLowerCase() };
+  if (PICKER_PLACEHOLDER_LABELS.has(display.toLowerCase())) return null;
+  const key = /^\d+$/.test(display)
+    ? (display.replace(/^0+/, '') || '0')
+    : display.toLowerCase();
+  return { display, key };
+}
+
+function pickerFlagOn(value) {
+  if (value === true) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1'].includes(
+    cleanPickerText(value).toLowerCase().replace(/[.!?,;:]+$/, ''));
 }
 
 function pickerCustomerInactive(customer) {
-  if (customer.archived === true || customer.deleted === true) return true;
-  if (customer.isArchived === true || customer.isDeleted === true) return true;
-  if (typeof customer.deletedAt === 'string' && customer.deletedAt.trim()) return true;
+  if (pickerFlagOn(customer.archived) || pickerFlagOn(customer.deleted)) return true;
+  if (pickerFlagOn(customer.isArchived) || pickerFlagOn(customer.isDeleted)) return true;
+  if (typeof customer.deletedAt === 'string') {
+    const deletedAt = cleanPickerText(customer.deletedAt).toLowerCase();
+    if (deletedAt && !PICKER_PLACEHOLDER_LABELS.has(deletedAt)
+      && !['false', 'no', '0'].includes(deletedAt)) return true;
+  }
   const status = typeof customer.status === 'string'
-    ? cleanPickerText(customer.status).toLowerCase() : '';
-  return status === 'deleted' || status === 'archived' || status === 'cancelled';
+    ? cleanPickerText(customer.status).toLowerCase().replace(/[.!?,;:]+$/, '') : '';
+  return status === 'deleted' || status === 'archived'
+    || status === 'cancelled' || status === 'canceled';
 }
 
 function pickerCustomerIndex(customers) {

@@ -53,9 +53,27 @@ const MOHALLA_ALIASES = {
   jabbiyaaa: 'JABBIYAA',
 };
 
+const PLACEHOLDER_TEXT = new Set(['undefined', 'null', 'n/a', 'na', '-', '--', 'unknown', 'none', 'nil']);
+const FORGE_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  return typeof value === 'string'
+    ? value.replace(FORGE_CHARS, '').replace(/\s+/g, ' ').trim() : '';
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_TEXT.has(text(value).toLowerCase());
+}
+
+function foldFullwidth(value) {
+  return text(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+
+function foldDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function escapeHtml(value) {
@@ -67,17 +85,19 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const raw = text(value);
-  if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
+  let raw = text(value);
+  if (/^[=+@\t\r-]/.test(raw)) raw = `'${raw}`;
+  if (/[",\n\r]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validLoanDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  if (!DATE_RE.test(datePart)) return null;
+  if (!DATE_RE.test(raw)) return null;
+  const datePart = raw;
   const [year, month, day] = datePart.split('-').map(Number);
+  if (year < 1) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -97,11 +117,13 @@ function daysBetween(earlier, later) {
 // Anything else keeps its own folded label, never rewritten.
 export function loanMohallaKey(value) {
   const raw = text(value);
-  if (!raw) return null;
+  if (!raw || isPlaceholder(raw)) return null;
   const stripped = raw.replace(/^mohalla\s+/i, '').trim();
   if (!stripped) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
-  const aliased = MOHALLA_ALIASES[folded.replace(/\s+/g, '')] ?? MOHALLA_ALIASES[folded];
+  const compact = folded.replace(/\s+/g, '');
+  const aliased = (Object.hasOwn(MOHALLA_ALIASES, compact) ? MOHALLA_ALIASES[compact] : undefined)
+    ?? (Object.hasOwn(MOHALLA_ALIASES, folded) ? MOHALLA_ALIASES[folded] : undefined);
   if (aliased) return aliased;
   return stripped.toUpperCase();
 }
@@ -116,12 +138,13 @@ export function normalizeLoan(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const customerId = text(raw.customerId);
-  const deviceType = text(raw.deviceType);
+  const deviceType = foldFullwidth(raw.deviceType).toLowerCase();
   const loanSerial = text(raw.loanSerial);
   const dateIssued = validLoanDate(raw.dateIssued);
   const expectedReturnDate = validLoanDate(raw.expectedReturnDate);
-  const status = text(raw.status);
+  const status = foldFullwidth(raw.status).toLowerCase();
   if (!id || !customerId) return null;
+  if (isPlaceholder(id) || isPlaceholder(customerId) || isPlaceholder(raw.loanSerial)) return null;
   if (!LOAN_DEVICE_TYPES.includes(deviceType)) return null;
   if (!loanSerial) return null;
   if (!dateIssued) return null;
@@ -130,8 +153,9 @@ export function normalizeLoan(raw) {
   const note = text(raw.note);
   // A loan converted to permanent must carry the operator's
   // note saying so; anything else is half-formed and refused.
-  if (status === 'converted' && !note) return null;
+  if (status === 'converted' && (!note || isPlaceholder(note))) return null;
   const returnDate = validLoanDate(raw.returnDate);
+  if (status === 'returned' && returnDate && returnDate < dateIssued) return null;
   return {
     id,
     customerId,
@@ -153,12 +177,21 @@ export function normalizeLoan(raw) {
 
 export function normalizeLoanList(list) {
   if (!Array.isArray(list)) return [];
-  const byId = new Map();
+  const out = [];
+  const seenIds = new Set();
+  const outSerials = new Map();
   for (const row of list) {
     const entry = normalizeLoan(row);
-    if (entry) byId.set(entry.id, entry);
+    if (!entry || seenIds.has(entry.id)) continue;
+    // One physical unit cannot be out on loan to two customers.
+    const serialKey = entry.loanSerial.toLowerCase();
+    if (entry.status === 'out' && outSerials.has(serialKey)
+      && outSerials.get(serialKey) !== entry.customerId) continue;
+    seenIds.add(entry.id);
+    if (entry.status === 'out') outSerials.set(serialKey, entry.customerId);
+    out.push(entry);
   }
-  return [...byId.values()];
+  return out;
 }
 
 export function findLoan(list, id) {
@@ -171,8 +204,12 @@ export function upsertLoan(list, record) {
   if (!entry) return Array.isArray(list) ? normalizeLoanList(list) : [];
   const entries = normalizeLoanList(list);
   const at = entries.findIndex((row) => row.id === entry.id);
-  if (at >= 0) entries[at] = entry;
-  else entries.push(entry);
+  if (at >= 0) {
+    // A terminal loan is never resurrected or re-closed by upsert;
+    // reopenLoan is the deliberate path back to out.
+    if (entries[at].status !== 'out' && entry.status !== entries[at].status) return entries;
+    entries[at] = entry;
+  } else entries.push(entry);
   return entries;
 }
 
@@ -197,7 +234,11 @@ function moveLoan(list, id, next) {
 // it; the original device's repair or warranty record is not
 // held here, so nothing about it can change.
 export function markLoanReturned(list, id, returnDate) {
-  return moveLoan(list, id, { status: 'returned', returnDate: returnDate ?? '', note: '' });
+  const entries = normalizeLoanList(list);
+  const current = entries.find((entry) => entry.id === text(id));
+  const when = validLoanDate(returnDate);
+  if (!current || !when || when < current.dateIssued) return entries;
+  return moveLoan(list, id, { status: 'returned', returnDate: when, note: '' });
 }
 
 // Only a loan still out can be converted to permanent, and only
@@ -229,9 +270,10 @@ function byDateThenId(a, b) {
 
 export function loansFiltered(list, filters = {}) {
   const entries = normalizeLoanList(list);
-  const status = text(filters.status);
-  const deviceType = text(filters.deviceType);
-  const mohalla = text(filters.mohalla);
+  const safe = filters && typeof filters === 'object' ? filters : {};
+  const status = foldFullwidth(safe.status).toLowerCase();
+  const deviceType = foldFullwidth(safe.deviceType).toLowerCase();
+  const mohalla = text(safe.mohalla);
   // Annual Owner Summary cleanup (2026-11-13): the filter
   // placeholder now reads "Filter by mohalla (or Unassigned)", so
   // the folded word must match the same no-mohalla rows as the

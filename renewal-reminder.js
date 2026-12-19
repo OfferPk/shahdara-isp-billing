@@ -34,8 +34,43 @@
 //     never mutates the caller's list.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').trim() : '';
 }
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
+function idKey(value) {
+  return idText(value).replace(/\s+/g, ' ').toLowerCase();
+}
+
+const PLACEHOLDER_NAMES = new Set(['-', '--', 'n/a', 'na', 'unknown', 'none', 'null', 'undefined', 'test', 'نامعلوم']);
+function isPlaceholder(value) {
+  return PLACEHOLDER_NAMES.has(text(value).replace(/\s+/g, ' ').toLowerCase());
+}
+
+function foldStatus(value) {
+  return text(value).toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+function cleanDaysUntil(value, status) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) return null;
+  if (status === 'overdue' && value >= 0) return null;
+  if (status === 'upcoming' && value < 0) return null;
+  return value;
+}
+
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    return String(code - 0xff10);
+  });
+}
+
 
 function lower(value) {
   return text(value).toLowerCase();
@@ -50,7 +85,9 @@ function escapeHtml(value) {
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let str = String(value);
+  if (/^[=+@\t\r]/.test(str) || /^-[^0-9]/.test(str)) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -61,9 +98,10 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1000) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -72,24 +110,26 @@ function isStrictDate(value) {
 }
 
 function dateParts(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
 
 function normalizeTrackerEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  const id = idText(raw.id);
   const toolName = text(raw.toolName);
-  const renewalDate = text(raw.renewalDate);
-  if (!id || !toolName) return null;
+  const renewalDate = foldDigits(text(raw.renewalDate));
+  if (!id || isPlaceholder(id) || !toolName || isPlaceholder(toolName)) return null;
   if (!isStrictDate(renewalDate)) return null;
-  const status = text(raw.status) === 'renewed' ? 'renewed' : 'active';
-  const renewedDate = text(raw.renewedDate);
+  const foldedStatus = foldStatus(raw.status);
+  if (['deleted', 'cancelled', 'canceled', 'archived', 'removed'].includes(foldedStatus)) return null;
+  const status = foldedStatus === 'renewed' ? 'renewed' : 'active';
+  const renewedDate = foldDigits(text(raw.renewedDate));
   if (renewedDate && !isStrictDate(renewedDate)) return null;
   return {
     id,
     toolName,
-    provider: text(raw.provider),
+    provider: isPlaceholder(raw.provider) ? '' : text(raw.provider),
     renewalDate,
     status,
     renewedDate: status === 'renewed' ? renewedDate : '',
@@ -103,8 +143,8 @@ function normalizeTrackerEntryList(raw) {
   for (const item of raw) {
     const entry = normalizeTrackerEntry(item);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    seenIds.add(entry.id);
+    if (seenIds.has(idKey(entry.id))) continue;
+    seenIds.add(idKey(entry.id));
     out.push(entry);
   }
   return out;
@@ -112,7 +152,7 @@ function normalizeTrackerEntryList(raw) {
 
 function reminderStatus(entry, today) {
   const item = normalizeTrackerEntry(entry);
-  const ref = text(today);
+  const ref = foldDigits(text(today));
   if (!item || !isStrictDate(ref)) return '';
   if (item.status === 'renewed') return 'renewed';
   return item.renewalDate < ref ? 'overdue' : 'upcoming';
@@ -120,7 +160,7 @@ function reminderStatus(entry, today) {
 
 function daysUntilRenewal(entry, today) {
   const item = normalizeTrackerEntry(entry);
-  const ref = text(today);
+  const ref = foldDigits(text(today));
   if (!item || !isStrictDate(ref)) return null;
   const [ry, rm, rd] = dateParts(item.renewalDate);
   const [ty, tm, td] = dateParts(ref);
@@ -135,21 +175,21 @@ function normalizeSeenList(raw) {
   const seen = new Set();
   for (const item of raw) {
     const id = text(item);
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
+    if (!id || isPlaceholder(id) || seen.has(idKey(id))) continue;
+    seen.add(idKey(id));
     out.push(id);
   }
   return out;
 }
 
 function isReminderSeen(seenIds, licenceId) {
-  return normalizeSeenList(seenIds).includes(text(licenceId));
+  return normalizeSeenList(seenIds).some((id) => idKey(id) === idKey(licenceId));
 }
 
 function markReminderSeen(seenIds, licenceId) {
   const seen = normalizeSeenList(seenIds);
-  const id = text(licenceId);
-  if (!id || seen.includes(id)) return seen;
+  const id = idText(licenceId);
+  if (!id || isPlaceholder(id) || seen.some((item) => idKey(item) === idKey(id))) return seen;
   return [...seen, id];
 }
 
@@ -198,35 +238,36 @@ function overdueReminders(list, today, seenIds) {
 
 function unseenReminders(queue) {
   if (!Array.isArray(queue)) return [];
-  return queue.filter((reminder) => reminder && reminder.seen === false);
+  return queue.filter((reminder) => reminder && typeof reminder === 'object' && reminder.seen !== true);
 }
 
 function renewalReminderText(reminder) {
   if (!reminder || typeof reminder !== 'object') return '';
-  const licenceId = text(reminder.licenceId);
+  const licenceId = idText(reminder.licenceId);
   const toolName = text(reminder.toolName);
-  const renewalDate = text(reminder.renewalDate);
-  const status = text(reminder.status);
-  if (!licenceId || !toolName || !isStrictDate(renewalDate)) return '';
+  const renewalDate = foldDigits(text(reminder.renewalDate));
+  const status = foldStatus(reminder.status);
+  if (!licenceId || isPlaceholder(licenceId) || !toolName || isPlaceholder(toolName) || !isStrictDate(renewalDate)) return '';
   if (status !== 'upcoming' && status !== 'overdue' && status !== 'renewed') return '';
   const parts = [
     toolName,
-    reminder.provider ? `provider ${text(reminder.provider)}` : '',
+    reminder.provider && !isPlaceholder(reminder.provider) ? `provider ${text(reminder.provider)}` : '',
     `renews ${renewalDate}`,
   ];
+  const daysUntil = cleanDaysUntil(reminder.daysUntil, status);
   if (status === 'renewed') parts.push('renewed');
-  else if (status === 'overdue') parts.push(typeof reminder.daysUntil === 'number' ? `OVERDUE by ${-reminder.daysUntil} day${-reminder.daysUntil === 1 ? '' : 's'}` : 'OVERDUE');
-  else parts.push(typeof reminder.daysUntil === 'number' ? (reminder.daysUntil === 0 ? 'due today' : `due in ${reminder.daysUntil} day${reminder.daysUntil === 1 ? '' : 's'}`) : 'upcoming');
-  parts.push(reminder.seen ? 'seen' : 'unseen');
+  else if (status === 'overdue') parts.push(daysUntil !== null ? `OVERDUE by ${-daysUntil} day${-daysUntil === 1 ? '' : 's'}` : 'OVERDUE');
+  else parts.push(daysUntil !== null ? (daysUntil === 0 ? 'due today' : `due in ${daysUntil} day${daysUntil === 1 ? '' : 's'}`) : 'upcoming');
+  parts.push(reminder.seen === true ? 'seen' : 'unseen');
   return parts.filter(Boolean).join(' — ');
 }
 
 function renewalReminderSummaryText(queue) {
   const reminders = Array.isArray(queue) ? queue.filter((reminder) => reminder && typeof reminder === 'object') : [];
-  const overdue = reminders.filter((reminder) => reminder.status === 'overdue').length;
-  const upcoming = reminders.filter((reminder) => reminder.status === 'upcoming').length;
-  const renewed = reminders.filter((reminder) => reminder.status === 'renewed').length;
-  const unseen = reminders.filter((reminder) => reminder.seen === false).length;
+  const overdue = reminders.filter((reminder) => foldStatus(reminder.status) === 'overdue').length;
+  const upcoming = reminders.filter((reminder) => foldStatus(reminder.status) === 'upcoming').length;
+  const renewed = reminders.filter((reminder) => foldStatus(reminder.status) === 'renewed').length;
+  const unseen = reminders.filter((reminder) => reminder.seen !== true).length;
   return `${reminders.length} renewal${reminders.length === 1 ? '' : 's'} in queue: ${overdue} overdue, ${upcoming} upcoming, ${renewed} renewed, ${unseen} unseen`;
 }
 
@@ -234,7 +275,9 @@ function renewalReminderHtml(reminder) {
   if (!reminder || typeof reminder !== 'object') return '';
   const textLine = renewalReminderText(reminder);
   if (!textLine) return '';
-  return `<p><strong>${escapeHtml(text(reminder.toolName))}</strong>${reminder.provider ? ` — provider ${escapeHtml(text(reminder.provider))}` : ''}; renews ${escapeHtml(text(reminder.renewalDate))}; ${escapeHtml(text(reminder.status))}${text(reminder.status) === 'overdue' && typeof reminder.daysUntil === 'number' ? ` by ${-reminder.daysUntil} day${-reminder.daysUntil === 1 ? '' : 's'}` : ''}${text(reminder.status) === 'upcoming' && typeof reminder.daysUntil === 'number' ? (reminder.daysUntil === 0 ? ' today' : ` in ${reminder.daysUntil} day${reminder.daysUntil === 1 ? '' : 's'}`) : ''}; ${reminder.seen ? 'seen' : 'unseen'}. Tracker entry ${escapeHtml(text(reminder.licenceId))}.</p>`;
+  const status = foldStatus(reminder.status);
+  const daysUntil = cleanDaysUntil(reminder.daysUntil, status);
+  return `<p><strong>${escapeHtml(text(reminder.toolName))}</strong>${reminder.provider && !isPlaceholder(reminder.provider) ? ` — provider ${escapeHtml(text(reminder.provider))}` : ''}; renews ${escapeHtml(foldDigits(text(reminder.renewalDate)))}; ${escapeHtml(status)}${status === 'overdue' && daysUntil !== null ? ` by ${-daysUntil} day${-daysUntil === 1 ? '' : 's'}` : ''}${status === 'upcoming' && daysUntil !== null ? (daysUntil === 0 ? ' today' : ` in ${daysUntil} day${daysUntil === 1 ? '' : 's'}`) : ''}; ${reminder.seen === true ? 'seen' : 'unseen'}. Tracker entry ${escapeHtml(idText(reminder.licenceId))}.</p>`;
 }
 
 function renewalReminderQueueHtml(queue) {
@@ -247,14 +290,16 @@ function renewalReminderCsv(queue) {
   const reminders = Array.isArray(queue) ? queue : [];
   for (const reminder of reminders) {
     if (!reminder || typeof reminder !== 'object') continue;
+    const status = foldStatus(reminder.status);
+    const daysUntil = cleanDaysUntil(reminder.daysUntil, status);
     rows.push([
-      text(reminder.licenceId),
+      idText(reminder.licenceId),
       text(reminder.toolName),
-      text(reminder.provider),
-      text(reminder.renewalDate),
-      text(reminder.status),
-      typeof reminder.daysUntil === 'number' ? String(reminder.daysUntil) : '',
-      reminder.seen ? 'yes' : 'no',
+      isPlaceholder(reminder.provider) ? '' : text(reminder.provider),
+      foldDigits(text(reminder.renewalDate)),
+      status,
+      daysUntil !== null ? String(daysUntil) : '',
+      reminder.seen === true ? 'yes' : 'no',
     ]);
   }
   return rows.map((row) => row.map(escapeCsv).join(',')).join('\n');

@@ -19,8 +19,15 @@
 
 export const URDU_NOTE_MAX_LENGTH = 200;
 
+const PLACEHOLDER_NOTES = new Set(['-', '--', 'n/a', 'na', 'unknown', 'none', 'null', 'undefined', 'test', 'نامعلوم']);
+
 function cleanUrduNoteText(value) {
-  return typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+  if (typeof value !== 'string') return '';
+  const clean = value
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  return PLACEHOLDER_NOTES.has(clean.toLowerCase()) ? '' : clean;
 }
 
 /**
@@ -29,7 +36,7 @@ function cleanUrduNoteText(value) {
  * note is kept to its first 200 characters, never stored raw.
  */
 export function normalizeUrduNote(value) {
-  return cleanUrduNoteText(value).slice(0, URDU_NOTE_MAX_LENGTH);
+  return Array.from(cleanUrduNoteText(value)).slice(0, URDU_NOTE_MAX_LENGTH).join('');
 }
 
 /**

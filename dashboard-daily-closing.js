@@ -25,6 +25,60 @@ import { buildDenominationCount, denominationCountSummaryText } from './denomina
 
 export const DAILY_CASH_HANDOVERS_KEY = 'shahdara_daily_cash_handovers_v1';
 
+// Damaged-record guards (QC hisaab batch): strict money, flag spelling,
+// placeholder-as-empty and CSV formula safety, kept local per module.
+function foldDigitText(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+}
+function strictMoneyValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigitText(value.trim()).replace(/[,٬]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+function isTrueMarkValue(value) {
+  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+function cleanLabelValue(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const key = cleaned.toLowerCase();
+  if (['', 'n/a', 'na', 'not set', 'not-set', 'notset', '-', '--', 'none', 'null', 'undefined'].includes(key)) return '';
+  return cleaned;
+}
+function cleanDateValue(value) {
+  if (typeof value !== 'string') return '';
+  return foldDigitText(value.trim()).slice(0, 10);
+}
+function validYmdValue(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value && value.slice(0, 4) !== '0000';
+}
+function validMonthValue(value) {
+  return typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value.slice(0, 4) !== '0000';
+}
+function csvFormulaSafeValue(value) {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trimStart();
+  if (/^[=+\-@|%]/.test(trimmed) && !/^-\d+(\.\d+)?$/.test(trimmed)) return `'${value}`;
+  return value;
+}
+function recordIdKey(value) {
+  if (typeof value === 'string' && cleanLabelValue(value)) return `s:${value.trim()}`;
+  if (typeof value === 'number' && Number.isFinite(value)) return `n:${value}`;
+  return '';
+}
+function isRecordValue(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+
 
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -68,8 +122,9 @@ export function formatDateYmd(date = new Date()) {
  * @returns {boolean}
  */
 export function isPhysicalCashMethod(method) {
-  if (!method) return true; // Default fallback is physical cash
-  const m = String(method).trim().toLowerCase();
+  const cleaned = cleanLabelValue(method);
+  if (!cleaned) return true; // Default fallback is physical cash
+  const m = cleaned.toLowerCase();
   if (
     m.includes('jazzcash') ||
     m.includes('easypaisa') ||
@@ -90,8 +145,8 @@ export function isPhysicalCashMethod(method) {
  * @returns {string}
  */
 export function resolveShopLocation(method, paidBy = '') {
-  const m = String(method || '').toLowerCase();
-  const p = String(paidBy || '').toLowerCase();
+  const m = cleanLabelValue(method).toLowerCase();
+  const p = cleanLabelValue(paidBy).toLowerCase();
 
   if (m.includes('waseem') || p.includes('waseem')) {
     return 'Waseem Abbasi Shop';
@@ -115,10 +170,11 @@ export function resolveShopLocation(method, paidBy = '') {
  * @returns {string}
  */
 export function resolveCollectorName(method, paidBy = '') {
-  if (paidBy && String(paidBy).trim()) {
-    return String(paidBy).trim();
+  const cleanedPaidBy = cleanLabelValue(paidBy);
+  if (cleanedPaidBy) {
+    return cleanedPaidBy;
   }
-  const m = String(method || '').toLowerCase();
+  const m = cleanLabelValue(method).toLowerCase();
   if (m.includes('waseem')) return 'Waseem Abbasi';
   // OWNER-CASH-SHOP: the collector behind both legacy shop methods is
   // the same person — Hassan (of the famous Balla shop).
@@ -138,9 +194,10 @@ export function resolveCollectorName(method, paidBy = '') {
  * @returns {Object} Comprehensive daily closing summary
  */
 export function calculateDailyClosingSummary(state = {}, referenceDate = new Date(), options = {}) {
-  const todayStr = (options.selectedDate && typeof options.selectedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(options.selectedDate))
-    ? options.selectedDate
-    : (referenceDate instanceof Date ? referenceDate.toISOString().slice(0, 10) : formatDateYmd(referenceDate));
+  const selected = cleanDateValue(options?.selectedDate);
+  const todayStr = validYmdValue(selected)
+    ? selected
+    : (formatDateYmd(referenceDate) || formatDateYmd(new Date()));
 
   const currentMonth = todayStr.slice(0, 7);
   const [yearStr, monthNumStr] = currentMonth.split('-');
@@ -150,12 +207,20 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
 
   // Calculate month billed revenue to derive daily target benchmark
   let monthBilledCents = 0;
-  for (const customer of (state.customers ?? [])) {
-    if (customer.archived) continue;
+  const billedCustomerIds = new Set();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!isRecordValue(customer) || isTrueMarkValue(customer.archived)) continue;
+    const custKey = recordIdKey(customer.id);
+    if (custKey) {
+      if (billedCustomerIds.has(custKey)) continue;
+      billedCustomerIds.add(custKey);
+    }
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
-      if (bill.month === currentMonth && bill.dueAmount !== null && bill.dueAmount !== undefined) {
-        monthBilledCents += Math.round(Number(bill.dueAmount) * 100);
+      if (!isRecordValue(bill)) continue;
+      const due = strictMoneyValue(bill.dueAmount);
+      if (cleanDateValue(bill.month).slice(0, 7) === currentMonth && due !== null && due > 0) {
+        monthBilledCents += Math.round(due * 100);
       }
     }
   }
@@ -173,24 +238,29 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   const collectorMap = new Map();
   const receipts = [];
 
-  for (const customer of (state.customers ?? [])) {
-    if (customer.archived) continue;
+  const seenPaymentIds = new Set();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!isRecordValue(customer) || isTrueMarkValue(customer.archived)) continue;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
+      if (!isRecordValue(bill)) continue;
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
+        if (!isRecordValue(p)) continue;
         // FU4: SISP-34 voided receipts are history, not collected cash —
         // they stay out of the day's totals, method/shop/collector splits
         // and receipt list alike.
-        if (p?.voided === true) continue;
-        if (p.date === todayStr) {
-          const amt = Number(p.amount) || 0;
-          if (amt > 0) {
+        if (isTrueMarkValue(p.voided)) continue;
+        if (cleanDateValue(p.date) === todayStr) {
+          const amt = strictMoneyValue(p.amount);
+          const payKey = recordIdKey(p.id);
+          if (amt !== null && amt > 0 && !(payKey && seenPaymentIds.has(payKey))) {
+            if (payKey) seenPaymentIds.add(payKey);
             const amtCents = Math.round(amt * 100);
             todayCollectedCents += amtCents;
             todayCount++;
 
-            const method = (p.method && String(p.method).trim()) ? String(p.method).trim() : 'Cash';
+            const method = cleanLabelValue(p.method) || 'Cash';
             methodMap.set(method, (methodMap.get(method) || 0) + amt);
             methodCountMap.set(method, (methodCountMap.get(method) || 0) + 1);
 
@@ -220,12 +290,12 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
               id: p.id,
               customerId: customer.id,
               customerNumber: customer.customerNumber,
-              customerName: customer.name,
-              mohalla: customer.mohalla || customer.zone || 'Shahdara',
+              customerName: cleanLabelValue(customer.name) || 'Subscriber',
+              mohalla: cleanLabelValue(customer.mohalla) || cleanLabelValue(customer.zone) || 'Shahdara',
               billMonth: bill.month,
               amount: amt,
               method,
-              paidBy: p.paidBy || '',
+              paidBy: cleanLabelValue(p.paidBy),
               date: p.date,
               isCash,
               shopName,
@@ -240,16 +310,20 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   // Fallback to state.billing if state.customers has no receipts for today
   if (receipts.length === 0 && Array.isArray(state?.billing) && state.billing.length > 0) {
     for (const b of state.billing) {
-      const bPayments = Array.isArray(b.payments) ? b.payments : (b.amount && b.date === todayStr ? [b] : []);
+      if (!isRecordValue(b)) continue;
+      const bPayments = Array.isArray(b.payments) ? b.payments : (b.amount && cleanDateValue(b.date) === todayStr ? [b] : []);
       for (const p of bPayments) {
-        if (p.date === todayStr) {
-          const amt = Number(p.amount) || 0;
-          if (amt > 0) {
+        if (!isRecordValue(p) || isTrueMarkValue(p.voided)) continue;
+        if (cleanDateValue(p.date) === todayStr) {
+          const amt = strictMoneyValue(p.amount);
+          const payKey = recordIdKey(p.id || b.id);
+          if (amt !== null && amt > 0 && !(payKey && seenPaymentIds.has(payKey))) {
+            if (payKey) seenPaymentIds.add(payKey);
             const amtCents = Math.round(amt * 100);
             todayCollectedCents += amtCents;
             todayCount++;
 
-            const method = (p.method || p.paymentMethod || b.paymentMethod || 'Cash').trim();
+            const method = cleanLabelValue(p.method) || cleanLabelValue(p.paymentMethod) || cleanLabelValue(b.paymentMethod) || 'Cash';
             methodMap.set(method, (methodMap.get(method) || 0) + amt);
             methodCountMap.set(method, (methodCountMap.get(method) || 0) + 1);
 
@@ -260,7 +334,7 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
               digitalCollectedCents += amtCents;
             }
 
-            const paidBy = p.paidBy || p.collector || p.collectorName || b.collectorName || '';
+            const paidBy = cleanLabelValue(p.paidBy) || cleanLabelValue(p.collector) || cleanLabelValue(p.collectorName) || cleanLabelValue(b.collectorName);
             const shopName = resolveShopLocation(method, paidBy);
             const prevShop = shopMap.get(shopName) || { amount: 0, count: 0, isCash };
             shopMap.set(shopName, {
@@ -280,8 +354,8 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
               id: p.id || b.id,
               customerId: b.customerId || p.customerId || '',
               customerNumber: b.customerNumber || p.customerNumber || '',
-              customerName: b.customerName || p.customerName || 'Subscriber',
-              mohalla: b.mohalla || 'Shahdara',
+              customerName: cleanLabelValue(b.customerName) || cleanLabelValue(p.customerName) || 'Subscriber',
+              mohalla: cleanLabelValue(b.mohalla) || 'Shahdara',
               billMonth: b.month || currentMonth,
               amount: amt,
               method,
@@ -335,18 +409,22 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   const expenseCategoryMap = new Map();
   const expensesList = [];
 
-  for (const exp of (state.expenses ?? [])) {
-    if (exp.date === todayStr) {
-      const expAmt = Number(exp.amount) || 0;
-      if (expAmt > 0) {
+  const seenExpenseIds = new Set();
+  for (const exp of (Array.isArray(state?.expenses) ? state.expenses : [])) {
+    if (!isRecordValue(exp)) continue;
+    if (cleanDateValue(exp.date) === todayStr) {
+      const expAmt = strictMoneyValue(exp.amount);
+      const expKey = recordIdKey(exp.id);
+      if (expAmt !== null && expAmt > 0 && !(expKey && seenExpenseIds.has(expKey))) {
+        if (expKey) seenExpenseIds.add(expKey);
         todayExpensesCents += Math.round(expAmt * 100);
-        const cat = exp.category || 'General';
+        const cat = cleanLabelValue(exp.category) || 'General';
         expenseCategoryMap.set(cat, (expenseCategoryMap.get(cat) || 0) + expAmt);
         expensesList.push({
           id: exp.id,
           category: cat,
           amount: expAmt,
-          notes: exp.notes || '',
+          notes: cleanLabelValue(exp.notes),
           date: exp.date
         });
       }
@@ -530,7 +608,7 @@ export function generateDailyClosingWhatsApp(state, referenceDate = new Date(), 
 export function generateDailyClosingCsv(summary) {
   function escapeCsvCell(val) {
     if (val === null || val === undefined) return '""';
-    const s = String(val).replace(/"/g, '""');
+    const s = String(csvFormulaSafeValue(val)).replace(/"/g, '""');
     return `"${s}"`;
   }
 

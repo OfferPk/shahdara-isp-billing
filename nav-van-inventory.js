@@ -189,11 +189,13 @@ export function getVehicleInventoryStore(storage = null) {
         if (seen.has(tr.id)) continue;
         const qty = strictNum(tr.quantity);
         if (qty === null || qty < 1) continue;
-        if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === tr.sourceVehicleId)) continue;
-        if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === tr.destVehicleId)) continue;
+        const sourceVehicleId = tr.sourceVehicleId === undefined || tr.sourceVehicleId === null || tr.sourceVehicleId === '' ? 'warehouse' : tr.sourceVehicleId;
+        const destVehicleId = tr.destVehicleId === undefined || tr.destVehicleId === null || tr.destVehicleId === '' ? 'van-01' : tr.destVehicleId;
+        if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === sourceVehicleId)) continue;
+        if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === destVehicleId)) continue;
         if (!SHAHDARA_STANDARD_HARDWARE.some(h => h.id === tr.itemId)) continue;
         seen.add(tr.id);
-        transfers.push({ ...tr, quantity: Math.floor(qty) });
+        transfers.push({ ...tr, sourceVehicleId, destVehicleId, quantity: Math.floor(qty) });
       }
     }
     const overrides = {};

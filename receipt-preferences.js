@@ -31,22 +31,55 @@
  * core.js itself can use the sanitizers without an import cycle.
  */
 
-export const RECEIPT_LANGS = ['urdu', 'roman', 'english'];
-export const RECEIPT_CHANNELS = ['wa_text', 'wa_png', 'sms', 'thermal_58'];
+export const RECEIPT_LANGS = Object.freeze(['urdu', 'roman', 'english']);
+export const RECEIPT_CHANNELS = Object.freeze(['wa_text', 'wa_png', 'sms', 'thermal_58']);
+
+// A stored value may carry stray spaces or invisible bidi/zero-width
+// marks from an import or a paste; those are not part of the choice.
+// Case is NOT folded: 'URDU' stays corrupt, exactly as pinned.
+function cleanStored(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim();
+}
+
+// Short language codes an imported record may carry.
+const LANG_CODES = Object.freeze({ ur: 'urdu', en: 'english' });
 
 /** Stored language preference, or null when unset/corrupt. */
 export function sanitizeReceiptLang(value) {
-  return RECEIPT_LANGS.includes(value) ? value : null;
+  const clean = cleanStored(value);
+  if (RECEIPT_LANGS.includes(clean)) return clean;
+  return Object.prototype.hasOwnProperty.call(LANG_CODES, clean) ? LANG_CODES[clean] : null;
 }
 
 /** Stored channel preference, or null when unset/corrupt. */
 export function sanitizeReceiptChannel(value) {
-  return RECEIPT_CHANNELS.includes(value) ? value : null;
+  // Separator spellings ('wa-png', 'wa text', 'thermal-58', 'thermal58')
+  // name the same channel; anything else stays corrupt.
+  const clean = cleanStored(value).replace(/[\s.-]+/g, '_').replace(/^thermal58$/, 'thermal_58');
+  return RECEIPT_CHANNELS.includes(clean) ? clean : null;
+}
+
+// A damaged record may throw on read; a preference read never crashes
+// the counter — it reads as unset.
+function readField(customer, field) {
+  try {
+    return customer && typeof customer === 'object' ? customer[field] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Legacy flag spellings from imports: true, 1, 'true', 'yes' mean yes;
+// a written 'false'/'no'/0 never does.
+function flagIsYes(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase());
 }
 
 /** The customer's saved receipt language ('urdu'|'roman'|'english'|null). */
 export function receiptLangPreference(customer) {
-  return sanitizeReceiptLang(customer?.preferredReceiptLang);
+  return sanitizeReceiptLang(readField(customer, 'preferredReceiptLang'));
 }
 
 /**
@@ -55,9 +88,9 @@ export function receiptLangPreference(customer) {
  * else null (no preference; callers keep their default order).
  */
 export function receiptChannelPreference(customer) {
-  const channel = sanitizeReceiptChannel(customer?.preferredReceiptChannel);
+  const channel = sanitizeReceiptChannel(readField(customer, 'preferredReceiptChannel'));
   if (channel) return channel;
-  return customer?.prefersSms === true ? 'sms' : null;
+  return flagIsYes(readField(customer, 'prefersSms')) ? 'sms' : null;
 }
 
 /**
@@ -69,5 +102,5 @@ export function receiptChannelPreference(customer) {
 export function prefersSmsForChannel(channel, fallbackPrefersSms = false) {
   const clean = sanitizeReceiptChannel(channel);
   if (clean) return clean === 'sms';
-  return fallbackPrefersSms === true;
+  return flagIsYes(fallbackPrefersSms);
 }

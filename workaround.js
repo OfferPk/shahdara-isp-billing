@@ -63,22 +63,34 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 1 || month < 1 || month > 12) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   if (day < 1 || day > limit) return null;
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'none', 'null', 'not set', 'tbd', 'unknown']);
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? value
+    : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+  return raw.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
 }
 
 function compareText(a, b) {
@@ -94,8 +106,10 @@ export function normalizeWorkaround(record) {
   const description = cleanText(record.description);
   const plannedRemovalDate = strictDate(record.plannedRemovalDate);
   if (!id || !link || !fittedDate || !description || !plannedRemovalDate) return null;
+  if ([id, link, description].some(isPlaceholder)) return null;
   let removalDate = '';
-  if (record.removalDate !== undefined && record.removalDate !== null && String(record.removalDate).trim() !== '') {
+  if (record.removalDate !== undefined && record.removalDate !== null && String(record.removalDate).trim() !== ''
+    && !isPlaceholder(cleanText(record.removalDate))) {
     removalDate = strictDate(record.removalDate);
     if (!removalDate) return null;
     if (removalDate < fittedDate) return null;
@@ -107,9 +121,14 @@ export function normalizeWorkaround(record) {
 export function normalizeWorkaroundList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const record of list) {
     const clean = normalizeWorkaround(record);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const key = clean.id.toLowerCase();
+    if (seenIds.has(key)) continue;
+    seenIds.add(key);
+    out.push(clean);
   }
   return out;
 }
@@ -118,7 +137,7 @@ export function normalizeWorkaroundList(list) {
 export function findWorkaround(list, id) {
   const clean = normalizeWorkaroundList(list);
   const want = cleanText(id);
-  return clean.find((item) => item.id === want) || null;
+  return clean.find((item) => item.id.toLowerCase() === want.toLowerCase()) || null;
 }
 
 /**
@@ -130,7 +149,7 @@ export function upsertWorkaround(list, record) {
   const clean = normalizeWorkaroundList(list);
   const next = normalizeWorkaround(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id === next.id);
+  const existing = clean.find((item) => item.id.toLowerCase() === next.id.toLowerCase());
   if (existing) {
     const same = existing.link === next.link
       && existing.fittedDate === next.fittedDate
@@ -146,7 +165,7 @@ export function upsertWorkaround(list, record) {
 export function removeWorkaround(list, id) {
   const clean = normalizeWorkaroundList(list);
   const want = cleanText(id);
-  return clean.filter((item) => item.id !== want);
+  return clean.filter((item) => item.id.toLowerCase() !== want.toLowerCase());
 }
 
 /**
@@ -160,10 +179,10 @@ export function recordWorkaroundRemoval(list, id, removalDate) {
   const want = cleanText(id);
   const date = strictDate(removalDate);
   if (!date) return clean;
-  const target = clean.find((item) => item.id === want);
+  const target = clean.find((item) => item.id.toLowerCase() === want.toLowerCase());
   if (!target || target.removalDate) return clean;
   if (date < target.fittedDate) return clean;
-  return clean.map((item) => (item.id === want ? { ...item, removalDate: date } : item));
+  return clean.map((item) => (item.id.toLowerCase() === want.toLowerCase() ? { ...item, removalDate: date } : item));
 }
 
 /** Open workarounds (no removal recorded), planned removal date first. */
@@ -234,8 +253,9 @@ export function workaroundOverdueHtml(list, referenceDate) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@]/.test(text.trim()) && !/^-\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of workaround records. */

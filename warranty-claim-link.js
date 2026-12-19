@@ -42,8 +42,20 @@ export const WARRANTY_CLAIM_LINK_FILENAME = 'warranty-claim-links.csv';
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'none', 'null', 'not set', 'tbd', 'unknown']);
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? value
+    : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+  return raw.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function isLeapYear(year) {
@@ -52,12 +64,12 @@ function isLeapYear(year) {
 
 export function validWarrantyClaimLinkDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -69,13 +81,17 @@ function normalizeEntry(raw) {
   const jobRef = text(raw.jobRef);
   const partRef = text(raw.partRef);
   const claimRef = text(raw.claimRef);
-  const claimDate = text(raw.claimDate);
+  const claimDate = foldDigits(text(raw.claimDate));
   const claimStatus = text(raw.claimStatus);
   if (!id || !jobRef || !partRef || !claimRef || !claimStatus) return null;
+  if ([id, jobRef, partRef, claimRef].some(isPlaceholder)) return null;
+  if (isPlaceholder(claimStatus) && claimStatus.toLowerCase() !== 'unknown') return null;
   if (!validWarrantyClaimLinkDate(claimDate)) return null;
   const supersededBy = text(raw.supersededBy);
-  const supersededDate = text(raw.supersededDate);
+  const supersededDate = foldDigits(text(raw.supersededDate));
   if (supersededBy && !validWarrantyClaimLinkDate(supersededDate)) return null;
+  if (supersededBy && (isPlaceholder(supersededBy) || supersededBy.toLowerCase() === id.toLowerCase())) return null;
+  if (supersededBy && supersededDate < claimDate) return null;
   return {
     id,
     jobRef,
@@ -96,13 +112,13 @@ export function normalizeWarrantyClaimLinkList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
+    if (seenIds.has(entry.id.toLowerCase())) continue;
     if (!entry.supersededBy) {
       const key = entry.partRef.toLowerCase();
       if (seenCurrentParts.has(key)) continue;
       seenCurrentParts.add(key);
     }
-    seenIds.add(entry.id);
+    seenIds.add(entry.id.toLowerCase());
     out.push(entry);
   }
   return out;
@@ -112,7 +128,7 @@ export function recordWarrantyClaimLink(list, raw) {
   const clean = normalizeWarrantyClaimLinkList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   if (!entry.supersededBy && clean.some((item) => !item.supersededBy && item.partRef.toLowerCase() === entry.partRef.toLowerCase())) return clean;
   return [...clean, entry];
 }
@@ -121,14 +137,14 @@ export function removeWarrantyClaimLink(list, id) {
   const clean = normalizeWarrantyClaimLinkList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => item.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 export function findWarrantyClaimLink(list, id) {
   const clean = normalizeWarrantyClaimLinkList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => item.id.toLowerCase() === wanted.toLowerCase()) || null;
 }
 
 // Supersede a link with a dated newer link for the same fitted
@@ -141,12 +157,12 @@ export function supersedeWarrantyClaimLink(list, oldId, raw) {
   const clean = normalizeWarrantyClaimLinkList(list);
   const wanted = text(oldId);
   if (!wanted) return clean;
-  const old = clean.find((item) => item.id === wanted);
+  const old = clean.find((item) => item.id.toLowerCase() === wanted.toLowerCase());
   if (!old || old.supersededBy) return clean;
   const next = normalizeEntry(raw);
   if (!next || next.supersededBy) return clean;
   if (next.partRef.toLowerCase() !== old.partRef.toLowerCase()) return clean;
-  if (clean.some((item) => item.id === next.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return clean;
   if (next.claimDate < old.claimDate) return clean;
   return clean.map((item) => {
     if (item.id === old.id) {
@@ -220,7 +236,7 @@ export function claimsWithoutLinkedPart(list, claimRefs) {
   const out = [];
   for (const raw of claimRefs) {
     const claimRef = text(raw);
-    if (!claimRef) continue;
+    if (!claimRef || isPlaceholder(claimRef)) continue;
     const key = claimRef.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -269,7 +285,9 @@ export function warrantyClaimLinkAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let cell = String(value ?? '');
+  if (/^[=+\-@]/.test(cell.trim()) && !/^-\d+(\.\d+)?$/.test(cell.trim())) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function warrantyClaimLinkCsv(list) {

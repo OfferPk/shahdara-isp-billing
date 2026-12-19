@@ -35,13 +35,24 @@
 //     grow a bill, payment, customer, or staff field.
 //   - A duplicate id is never rewritten: the first note stays.
 
+const PLACEHOLDER_RE = /^(n\/?a|na|none|null|unknown|-|—|–|\.)$/i;
+const BIDI_RE = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g;
+const INVISIBLE_RE = /[\u200B-\u200D\u2060\uFEFF]/g;
+
 function text(value) {
   if (typeof value !== 'string') return '';
-  return value
-    .normalize('NFC')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const cleaned = value.normalize('NFC')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(BIDI_RE, '').replace(INVISIBLE_RE, '')
+    .replace(/\s+/g, ' ').trim();
+  return PLACEHOLDER_RE.test(cleaned) ? '' : cleaned;
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
 }
 
 function lower(value) {
@@ -82,16 +93,16 @@ export function normalizeStaffPerformanceNote(raw) {
 export function normalizeStaffPerformanceNoteList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
-  const seenStaffPeriods = new Set();
+  const seenStaffPeriod = new Set();
   const out = [];
   for (const raw of list) {
     const note = normalizeStaffPerformanceNote(raw);
     if (!note) continue;
     if (seenIds.has(note.id)) continue;
-    const staffPeriod = `${lower(note.staff)}\u0000${lower(note.period)}`;
-    if (seenStaffPeriods.has(staffPeriod)) continue;
+    const staffPeriod = `${lower(note.staff)}|${foldDigits(note.period).toLowerCase()}`;
+    if (seenStaffPeriod.has(staffPeriod)) continue;
     seenIds.add(note.id);
-    seenStaffPeriods.add(staffPeriod);
+    seenStaffPeriod.add(staffPeriod);
     out.push(note);
   }
   return out;
@@ -174,7 +185,7 @@ export function staffPerformanceNoteSummaryText(list) {
   if (clean.length === 0) return 'No staff performance notes recorded.';
   const word = clean.length === 1 ? 'note' : 'notes';
   const sorted = staffPerformanceNotesSorted(clean);
-  const latest = sorted.reduce((best, note) => (comparePeriod(note.period, best.period) >= 0 ? note : best), sorted[0]);
+  const latest = sorted.reduce((best, note) => (comparePeriod(foldDigits(note.period), foldDigits(best.period)) >= 0 ? note : best), sorted[0]);
   return `${clean.length} staff performance ${word} recorded. Latest: ${latest.staff}, ${latest.period}, reviewed by ${latest.reviewer}.`;
 }
 
@@ -182,7 +193,8 @@ export function staffPerformanceNoteSummaryText(list) {
 export function staffPerformanceNoteEntryText(note) {
   const clean = normalizeStaffPerformanceNote(note);
   if (!clean) return 'No staff performance note recorded.';
-  return `${clean.staff} — ${clean.period}: Strengths: ${clean.strengths}. Areas to improve: ${clean.areasToImprove}. Reviewed by ${clean.reviewer}.`;
+  const sentence = (value) => (/[.!?۔]$/.test(value) ? value : `${value}.`);
+  return `${clean.staff} — ${clean.period}: Strengths: ${sentence(clean.strengths)} Areas to improve: ${sentence(clean.areasToImprove)} Reviewed by ${clean.reviewer}.`;
 }
 
 function escapeHtml(value) {

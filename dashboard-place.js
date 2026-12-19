@@ -15,18 +15,27 @@
 
 export const DASHBOARD_PLACE_KEY = 'shahdara_dashboard_place_v1';
 
+const MAX_SCROLL_Y = 1000000;
+const SECTION_ID_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
+function cleanSectionId(value) {
+  if (typeof value !== 'string') return null;
+  const cleaned = value.trim();
+  return SECTION_ID_RE.test(cleaned) && cleaned.length <= 120 ? cleaned : null;
+}
+
 function isUsablePlace(place) {
   if (!place || typeof place !== 'object' || Array.isArray(place)) return false;
   if (typeof place.scrollY !== 'number' || !Number.isFinite(place.scrollY)) return false;
-  if (place.openSectionId !== null && place.openSectionId !== undefined && typeof place.openSectionId !== 'string') return false;
-  if (typeof place.openSectionId === 'string' && place.openSectionId.trim().length === 0) return false;
+  if (place.scrollY > MAX_SCROLL_Y) return false;
+  if (place.openSectionId !== null && place.openSectionId !== undefined && cleanSectionId(place.openSectionId) === null) return false;
   return true;
 }
 
 function normalizePlace(place) {
   return {
-    scrollY: Math.max(0, Math.floor(place.scrollY)),
-    openSectionId: typeof place.openSectionId === 'string' && place.openSectionId.trim().length > 0 ? place.openSectionId.trim() : null
+    scrollY: Math.min(MAX_SCROLL_Y, Math.max(0, Math.floor(place.scrollY))),
+    openSectionId: cleanSectionId(place.openSectionId)
   };
 }
 
@@ -42,24 +51,21 @@ function normalizePlace(place) {
  *   collapsible section on the dashboard, or null
  */
 export function collectDashboardPlace(doc, viewport) {
-  const rawScroll = viewport?.scrollY;
-  const scrollY = typeof rawScroll === 'number' && Number.isFinite(rawScroll)
-    ? Math.max(0, Math.floor(rawScroll))
-    : 0;
+  const rawScroll = viewport && typeof viewport.scrollY === 'number' && Number.isFinite(viewport.scrollY)
+    ? viewport.scrollY : 0;
+  const scrollY = Math.min(MAX_SCROLL_Y, Math.max(0, Math.floor(rawScroll)));
   let openSectionId = null;
   try {
     const dashboard = doc?.getElementById ? doc.getElementById('billingDashboard') : null;
-    const found = dashboard?.querySelectorAll ? dashboard.querySelectorAll('details[open]') : [];
-    const openSections = found && typeof found[Symbol.iterator] === 'function' ? found : [];
-    for (const section of openSections) {
-      if (section && typeof section.id === 'string' && section.id.trim().length > 0) {
-        openSectionId = section.id.trim();
+    const openSections = dashboard?.querySelectorAll ? dashboard.querySelectorAll('details[open]') : [];
+    for (const section of openSections || []) {
+      const cleaned = cleanSectionId(section?.id);
+      if (cleaned) {
+        openSectionId = cleaned;
         break;
       }
     }
-  } catch {
-    openSectionId = null;
-  }
+  } catch { /* a broken page shape reads as no open section */ }
   return { scrollY, openSectionId };
 }
 
@@ -150,24 +156,19 @@ export function clearDashboardPlace(storage) {
 export function restoreDashboardPlace(doc, viewport, storage, activateSectionTab) {
   const place = loadDashboardPlace(storage);
   if (place && place.openSectionId) {
-    let section = null;
     try {
-      section = doc?.getElementById ? doc.getElementById(place.openSectionId) : null;
-    } catch {
-      section = null;
-    }
-    if (section) {
-      try {
-        if (typeof activateSectionTab === 'function') activateSectionTab(place.openSectionId);
-      } catch { /* tab activation must not block reopening */ }
-      try { section.open = true; } catch { /* frozen section: scroll still happens */ }
-    }
+      const section = doc?.getElementById ? doc.getElementById(place.openSectionId) : null;
+      if (section) {
+        if (typeof activateSectionTab === 'function') {
+          try { activateSectionTab(place.openSectionId); } catch { /* tab hook must not block restore */ }
+        }
+        try { section.open = true; } catch { /* read-only section shape */ }
+      }
+    } catch { /* a broken page shape must not block the scroll restore */ }
   }
-  try {
-    if (viewport && typeof viewport.scrollTo === 'function') {
-      viewport.scrollTo(0, place ? place.scrollY : 0);
-    }
-  } catch { /* a damaged viewport must not break the return */ }
+  if (viewport && typeof viewport.scrollTo === 'function') {
+    try { viewport.scrollTo(0, place ? place.scrollY : 0); } catch { /* viewport refused */ }
+  }
   return place;
 }
 
@@ -207,37 +208,23 @@ export function bindDashboardPlaceKeeping(viewport, doc, storage) {
       saveNow();
     }
   };
-  try {
-    viewport.addEventListener('scroll', onScroll, { passive: true });
-    viewport.addEventListener('beforeunload', saveNow);
-  } catch {
-    return noop;
-  }
+  try { viewport.addEventListener('scroll', onScroll, { passive: true }); } catch { return noop; }
+  try { viewport.addEventListener('beforeunload', saveNow); } catch { /* scroll keeping still works */ }
   const onVisibility = () => {
     try {
       if (doc && doc.hidden) saveNow();
     } catch { /* damaged page flag */ }
   };
-  try {
-    if (doc && typeof doc.addEventListener === 'function') {
-      doc.addEventListener('visibilitychange', onVisibility);
-    }
-  } catch { /* keeping still works on scroll */ }
+  if (doc && typeof doc.addEventListener === 'function') {
+    try { doc.addEventListener('visibilitychange', onVisibility); } catch { /* optional */ }
+  }
   return () => {
-    try {
-      if (typeof viewport.removeEventListener === 'function') {
-        viewport.removeEventListener('scroll', onScroll);
-      }
-    } catch { /* teardown never throws */ }
-    try {
-      if (typeof viewport.removeEventListener === 'function') {
-        viewport.removeEventListener('beforeunload', saveNow);
-      }
-    } catch { /* teardown never throws */ }
-    try {
-      if (doc && typeof doc.removeEventListener === 'function') {
-        doc.removeEventListener('visibilitychange', onVisibility);
-      }
-    } catch { /* teardown never throws */ }
+    if (typeof viewport.removeEventListener === 'function') {
+      try { viewport.removeEventListener('scroll', onScroll); } catch { /* teardown guard */ }
+      try { viewport.removeEventListener('beforeunload', saveNow); } catch { /* teardown guard */ }
+    }
+    if (doc && typeof doc.removeEventListener === 'function') {
+      try { doc.removeEventListener('visibilitychange', onVisibility); } catch { /* teardown guard */ }
+    }
   };
 }

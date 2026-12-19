@@ -38,8 +38,8 @@ test('waada filter keys: exact EN/UR values, emoji kept, parity split pin', () =
     assert.equal(TRANSLATIONS.ur[key], UR[key], `${key} UR`);
     assert.ok(/[؀-ۿ]/.test(UR[key]), `${key} UR carries Urdu script`);
   }
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '88'));
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '88'));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '91'));
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '91'));
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(), Object.keys(TRANSLATIONS.ur).sort());
 });
 
@@ -122,5 +122,7 @@ test('CSV revoke delayed; customerNumber/rank escaped; en-PK locale everywhere',
     assert.ok(dash.includes(frag), frag);
   }
   assert.ok(!dash.includes('.toLocaleString()'), 'no bare locale left');
-  assert.ok(dash.split(".toLocaleString('en-PK')").length - 1 >= 21, 'en-PK at every figure');
+  // Residual batch routed print/briefing/WA figures through pkrText()
+  // (same en-PK formatting + damaged guard), so count both spellings.
+  assert.ok((dash.split(".toLocaleString('en-PK')").length - 1) + (dash.split('pkrText(').length - 1) >= 21, 'en-PK at every figure');
 });

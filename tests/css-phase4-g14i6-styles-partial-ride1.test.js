@@ -28,7 +28,7 @@ test('G14i6-2: eight rules ride each partial name coherently', () => {
   assert.equal(styles.split('var(--color-partial-ink)').length - 1, 25) /* G14i8 ride3 close */;
   assert.equal(styles.split('var(--color-partial-border)').length - 1, 24) /* G14i8 ride3 close */;
   assert.equal(styles.split('var(--color-partial-bg)').length - 1, 23) /* G14i8 ride3 close */;
-  assert.equal((styles.match(/var\(--/g) || []).length, 7147 /* QC payable CSS batch token reads */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7169 /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

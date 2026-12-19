@@ -48,19 +48,33 @@ export const DIGEST_PERIOD_LABELS = Object.freeze({
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function num(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+function foldDigits(value) {
+  return value.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
 }
-
+function num(value) {
+  let n = NaN;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(foldDigits(value.trim()))) n = Number(foldDigits(value.trim()));
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
 function count(value) {
-  const n = Number(value);
+  let n = NaN;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) n = Number(foldDigits(value.trim()));
   if (!Number.isFinite(n) || n <= 0) return 0;
   return Math.floor(n);
 }
-
+const PLACEHOLDERS = new Set(['-', '–', '—', 'null', 'undefined', 'n/a', 'na', 'none']);
 function str(value) {
-  return value == null ? '' : String(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  const clean = value.trim();
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
 }
 
 function escapeHtml(value) {
@@ -118,9 +132,26 @@ export function weeklyDigestRange(dateStr) {
   return { valid: true, startDate, endDate: shiftDays(startDate, 6) };
 }
 
+function isVoided(item) {
+  const raw = item.voided ?? item.isVoided;
+  if (raw === true || raw === 1) return true;
+  return typeof raw === 'string' && ['true', 'yes', 'void', 'voided'].includes(raw.trim().toLowerCase());
+}
 function normalizeItems(items) {
   if (!Array.isArray(items)) return [];
-  return items.map((item) => ({ ...(item ?? {}) }));
+  const out = [];
+  const seen = new Set();
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || isVoided(item)) continue;
+    const clean = { ...item, amount: num(item.amount) };
+    if ('customerName' in clean) clean.customerName = str(clean.customerName);
+    if ('suspenseId' in clean) clean.suspenseId = str(clean.suspenseId);
+    const key = [clean.suspenseId || clean.id || '', clean.customerName || '', str(clean.promiseDate), clean.amount].join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
 }
 
 function itemsTotal(items) {
@@ -151,7 +182,8 @@ function normalizeSection(section, defaults) {
  * a daily digest covers one day, never a week smuggled in as a day.
  */
 export function buildOwnerDigest(input = {}) {
-  const period = str(input.period);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) input = {};
+  const period = str(input.period).toLowerCase();
   const startDate = str(input.startDate);
   const endDate = str(input.endDate);
   const invalid = {
@@ -164,6 +196,10 @@ export function buildOwnerDigest(input = {}) {
   if (!isValidDigestDate(startDate) || !isValidDigestDate(endDate)) return invalid;
   if (startDate > endDate) return invalid;
   if (period === DIGEST_PERIODS.DAILY && startDate !== endDate) return invalid;
+  if (period === DIGEST_PERIODS.WEEKLY) {
+    const range = weeklyDigestRange(startDate);
+    if (!range.valid || range.startDate !== startDate || range.endDate !== endDate) return invalid;
+  }
 
   const collectionsIn = normalizeSection(input.collections, {});
   const duesIn = normalizeSection(input.dues, {});
@@ -192,7 +228,7 @@ export function buildOwnerDigest(input = {}) {
     itemsTotal: waadaItemsTotal,
     // No list supplied means nothing to check against; a list that
     // disagrees is reported, never corrected.
-    consistent: waadaItems.length === 0 || waadaItemsTotal === num(waadaIn.amount),
+    consistent: waadaItems.length === 0 || (waadaItemsTotal === num(waadaIn.amount) && count(waadaIn.count) === waadaItems.length),
     sourceScreen: str(waadaIn.sourceScreen) || 'Waada queue',
   };
   const suspenseUnclaimed = {
@@ -200,7 +236,7 @@ export function buildOwnerDigest(input = {}) {
     amount: num(suspenseIn.amount),
     items: suspenseItems,
     itemsTotal: suspenseItemsTotal,
-    consistent: suspenseItems.length === 0 || suspenseItemsTotal === num(suspenseIn.amount),
+    consistent: suspenseItems.length === 0 || (suspenseItemsTotal === num(suspenseIn.amount) && count(suspenseIn.count) === suspenseItems.length),
     sourceScreen: str(suspenseIn.sourceScreen) || 'Suspense register',
   };
 
@@ -227,24 +263,35 @@ export function buildOwnerDigest(input = {}) {
   return digest;
 }
 
+function digestShapeOk(digest) {
+  return Boolean(digest && digest.valid
+    && digest.collections && typeof digest.collections === 'object'
+    && digest.dues && typeof digest.dues === 'object'
+    && digest.waadaBroken && typeof digest.waadaBroken === 'object'
+    && digest.suspenseUnclaimed && typeof digest.suspenseUnclaimed === 'object');
+}
 /** One-line plain-text summary of a valid digest ('' when invalid). */
 export function digestSummary(digest) {
-  if (!digest || !digest.valid) return '';
+  if (!digestShapeOk(digest)) return '';
   return `${digest.periodLabel} ${digest.dateRangeLabel}: collected ${formatAmount(digest.collections.amount)} (${digest.collections.count} payments) · dues ${formatAmount(digest.dues.amount)} · Waada broken ${digest.waadaBroken.count} · suspense unclaimed ${formatAmount(digest.suspenseUnclaimed.amount)} (${digest.suspenseUnclaimed.count} items).`;
 }
 
 /** File name for a digest export, e.g. owner-digest-daily-2026-11-03.csv. */
 export function digestFilename(digest) {
-  if (!digest || !digest.valid) return 'owner-digest.csv';
+  if (!digest || !digest.valid || ![DIGEST_PERIODS.DAILY, DIGEST_PERIODS.WEEKLY].includes(digest.period) || !isValidDigestDate(digest.startDate)) return 'owner-digest.csv';
   return `owner-digest-${digest.period}-${digest.startDate}.csv`;
 }
 
 const MAX_HTML_ITEMS = 10;
 
 function itemRowsHtml(items, detailKey, detailLabel) {
+  items = (Array.isArray(items) ? items : []).filter((item) => item && typeof item === 'object');
   if (items.length === 0) return '<p><span>No items listed.</span></p>';
   const shown = items.slice(0, MAX_HTML_ITEMS);
-  const rows = shown.map((item) => `<p><span>${escapeHtml(str(item.customerName ?? item.suspenseId ?? '—'))}${item[detailKey] != null ? ` · ${escapeHtml(detailLabel)} ${escapeHtml(str(item[detailKey]))}` : ''}</span><strong>${escapeHtml(formatAmount(item.amount))}</strong></p>`).join('');
+  const rows = shown.map((item) => {
+    const detail = detailKey === 'promiseDate' ? waadaItemDetail(item).replace(/^promised /, '') : suspenseItemDetail(item).replace(/^age | days$/g, '');
+    return `<p><span>${escapeHtml(str(item.customerName) || str(item.suspenseId) || '—')}${detail ? ` · ${escapeHtml(detailLabel)} ${escapeHtml(detail)}` : ''}</span><strong>${escapeHtml(formatAmount(item.amount))}</strong></p>`;
+  }).join('');
   const more = items.length > shown.length
     ? `<p class="owner-digest-footnote">Plus ${items.length - shown.length} more item(s) — see the CSV export for the full list.</p>`
     : '';
@@ -258,7 +305,7 @@ function itemRowsHtml(items, detailKey, detailLabel) {
  * are capped at 10 rows in print; the CSV export carries the full list.
  */
 export function digestHtml(digest) {
-  if (!digest || !digest.valid) return '';
+  if (!digestShapeOk(digest)) return '';
   const { collections, dues, waadaBroken, suspenseUnclaimed } = digest;
   return `<article class="owner-digest" role="region" aria-label="${escapeHtml(digest.periodLabel)}">
   <h3>${escapeHtml(digest.periodLabel)} · ${escapeHtml(digest.dateRangeLabel)}</h3>
@@ -268,12 +315,13 @@ export function digestHtml(digest) {
   ${itemRowsHtml(waadaBroken.items, 'promiseDate', 'promised')}
   <p><span>Suspense unclaimed</span><strong>${escapeHtml(formatAmount(suspenseUnclaimed.amount))}</strong><small> · ${suspenseUnclaimed.count} items · Source: ${escapeHtml(suspenseUnclaimed.sourceScreen)}${suspenseUnclaimed.consistent ? '' : ' · Note: listed items do not sum to the stated total.'}</small></p>
   ${itemRowsHtml(suspenseUnclaimed.items, 'ageDays', 'age')}
-  <p class="owner-digest-footnote">Read-only digest: it assembles existing figures and changes no record. Sources: ${escapeHtml(digest.sources.join(', '))}.</p>
+  <p class="owner-digest-footnote">Read-only digest: it assembles existing figures and changes no record. Sources: ${escapeHtml((Array.isArray(digest.sources) ? digest.sources : []).join(', '))}.</p>
 </article>`;
 }
 
 function csvCell(value) {
-  const text = str(value);
+  let text = typeof value === 'number' && Number.isFinite(value) ? String(value) : str(value);
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -288,7 +336,10 @@ function csvRow(...cells) {
  * item to its amount.
  */
 export function digestCsv(digest) {
-  if (!digest || !digest.valid) return '';
+  if (!digestShapeOk(digest)) return '';
+  digest = { ...digest,
+    waadaBroken: { ...digest.waadaBroken, items: (Array.isArray(digest.waadaBroken.items) ? digest.waadaBroken.items : []).filter((i) => i && typeof i === 'object') },
+    suspenseUnclaimed: { ...digest.suspenseUnclaimed, items: (Array.isArray(digest.suspenseUnclaimed.items) ? digest.suspenseUnclaimed.items : []).filter((i) => i && typeof i === 'object') } };
   const lines = [
     csvRow('Owner digest', digest.periodLabel, digest.dateRangeLabel),
     csvRow('Section', 'Figure', 'Value', 'Source'),
@@ -307,9 +358,12 @@ export function digestCsv(digest) {
 }
 
 function waadaItemDetail(item) {
-  return item?.promiseDate != null ? `promised ${item.promiseDate}` : '';
+  return isValidDigestDate(str(item?.promiseDate)) ? `promised ${str(item.promiseDate)}` : '';
 }
 
 function suspenseItemDetail(item) {
-  return item?.ageDays != null ? `age ${item.ageDays} days` : '';
+  const age = item?.ageDays;
+  const ok = (typeof age === 'number' && Number.isInteger(age) && age >= 0)
+    || (typeof age === 'string' && /^\d+$/.test(age.trim()));
+  return ok ? `age ${count(age)} days` : '';
 }

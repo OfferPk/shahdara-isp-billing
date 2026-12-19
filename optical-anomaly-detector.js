@@ -54,6 +54,24 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Archived flag spellings from stored/imported rows: only an explicit
+// true/'true'/1/'1' archives; 'false'/0 stay active sibling evidence.
+function isArchivedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1'].includes(value.trim().toLowerCase()));
+}
+
+function idKey(value) {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+function boxKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -70,16 +88,24 @@ function escapeHtml(str) {
  * their stale readings are not sibling evidence.
  */
 export function activeBoxMembers(customers, boxId) {
-  const cleanBoxId = cleanText(boxId);
+  const cleanBoxId = boxKey(boxId);
   if (!cleanBoxId) return [];
   const members = [];
+  const seen = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
-    if (!customer || typeof customer !== 'object' || customer.archived) continue;
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    if (isArchivedFlag(customer.archived)) continue;
     const optical = normalizeOpticalFields(customer);
     if (!optical.splitterBoxId || optical.splitterBoxId !== cleanBoxId) continue;
+    // One house recorded twice is one sibling, never two weak ports.
+    const key = idKey(customer.id);
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     members.push({
-      customerId: customer.id ?? null,
-      customerName: customer.name ?? '',
+      customerId: key ? customer.id : null,
+      customerName: typeof customer.name === 'string' ? customer.name : '',
       splitterPort: optical.splitterPort,
       lastRxDbm: optical.lastRxDbm,
       signalStatus: rxSignalStatus(optical.lastRxDbm)
@@ -99,9 +125,21 @@ function kindForDegradedCount(degradedCount) {
  * kind is null while no active port on the box is weak.
  */
 export function classifySplitterBoxFault(customers, boxId) {
-  const cleanBoxId = cleanText(boxId);
+  const cleanBoxId = boxKey(boxId);
   const members = activeBoxMembers(customers, cleanBoxId);
-  const degradedMembers = members.filter((m) => m.signalStatus === 'weak');
+  // Degraded evidence counts physical ports: two records on the same
+  // splitter port are one weak port, not a splitter-wide fault.
+  const degradedMembers = [];
+  const seenPorts = new Set();
+  for (const member of members) {
+    if (member.signalStatus !== 'weak') continue;
+    const portKey = member.splitterPort !== null
+      ? `port:${member.splitterPort}`
+      : `id:${idKey(member.customerId) || degradedMembers.length}`;
+    if (seenPorts.has(portKey)) continue;
+    seenPorts.add(portKey);
+    degradedMembers.push(member);
+  }
   return {
     kind: kindForDegradedCount(degradedMembers.length),
     boxId: cleanBoxId,
@@ -119,8 +157,11 @@ export function classifySplitterBoxFault(customers, boxId) {
  */
 export function classifyCustomerOpticalFault(customers, customerId) {
   const list = Array.isArray(customers) ? customers : [];
-  const customer = list.find((c) => c && String(c.id) === String(customerId));
-  if (!customer || customer.archived) return null;
+  const wanted = idKey(customerId);
+  if (!wanted) return null;
+  const customer = list.find((c) => c && typeof c === 'object' && !Array.isArray(c)
+    && !isArchivedFlag(c.archived) && idKey(c.id) === wanted);
+  if (!customer) return null;
   const optical = normalizeOpticalFields(customer);
   if (!optical.splitterBoxId) return null;
   if (rxSignalStatus(optical.lastRxDbm) !== 'weak') return null;
@@ -134,23 +175,37 @@ export function classifyCustomerOpticalFault(customers, customerId) {
     memberCount: box.memberCount,
     readingsCount: box.readingsCount,
     degradedCount: box.degradedCount,
-    degradedPeers: box.degradedMembers.filter((m) => String(m.customerId) !== String(customer.id))
+    degradedPeers: box.degradedMembers.filter((m) => idKey(m.customerId) !== wanted)
   };
 }
 
 /** Short translated badge label for a classification ('' when null). */
+// A classification label is bound to its degraded-port evidence: a
+// forged kind with a contradicting count is re-derived, and a kind or
+// count that cannot be read renders nothing at all.
+function evidenceKind(classification) {
+  if (!classification || typeof classification !== 'object') return null;
+  if (classification.kind !== ISOLATED_DROP_FAULT
+    && classification.kind !== SPLITTER_WIDE_FAULT) return null;
+  const count = classification.degradedCount;
+  if (!Number.isInteger(count) || count < 1) return null;
+  return kindForDegradedCount(count);
+}
+
 export function opticalFaultLabel(classification) {
-  if (!classification || !classification.kind) return '';
-  return classification.kind === SPLITTER_WIDE_FAULT
+  const kind = evidenceKind(classification);
+  if (!kind) return '';
+  return kind === SPLITTER_WIDE_FAULT
     ? t('optcls_wide_badge')
     : t('optcls_isolated_badge');
 }
 
 /** Translated guidance line for a classification ('' when null). */
 export function opticalFaultHintText(classification) {
-  if (!classification || !classification.kind) return '';
-  const params = { box: classification.boxId || '', count: classification.degradedCount ?? 0 };
-  return classification.kind === SPLITTER_WIDE_FAULT
+  const kind = evidenceKind(classification);
+  if (!kind) return '';
+  const params = { box: boxKey(classification.boxId), count: classification.degradedCount };
+  return kind === SPLITTER_WIDE_FAULT
     ? t('optcls_wide_hint', null, params)
     : t('optcls_isolated_hint', null, params);
 }
@@ -164,7 +219,7 @@ export function opticalFaultHintText(classification) {
 export function opticalFaultBadgeHtml(classification) {
   const label = opticalFaultLabel(classification);
   if (!label) return '';
-  const tone = classification.kind === SPLITTER_WIDE_FAULT ? 'badge-danger' : 'badge-warning';
+  const tone = evidenceKind(classification) === SPLITTER_WIDE_FAULT ? 'badge-danger' : 'badge-warning';
   return `<span class="safety-badge ${tone} optical-fault-badge">${escapeHtml(label)}</span>`;
 }
 

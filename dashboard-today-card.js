@@ -19,8 +19,87 @@ import { calculateDailyClosingSummary, formatDateYmd } from './dashboard-daily-c
 import { calculatePaymentAllocations, formatPKR } from './core.js';
 import { t } from './nav-language.js';
 
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
+function moneyNumber(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  const text = typeof value === 'string' ? foldDigits(value).trim().replace(/,/g, '') : value;
+  if (text === '') return null;
+  if (typeof text === 'string') {
+    const match = /^-?\d+(\.\d+)?/.exec(text);
+    if (!match || match[0] !== text) return null;
+  }
+  const number = Number(text);
+  if (!Number.isFinite(number) || Math.abs(number) > 90071992547409) return null;
+  return number;
+}
+
 function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+  const number = moneyNumber(amount);
+  return number === null ? 0 : Math.round(number * 100);
+}
+
+function guardCents(value) {
+  const number = moneyNumber(value);
+  return number === null ? 0 : Math.round(number);
+}
+
+function isArchived(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
+}
+
+// A damaged stored row must never crash the glance figures or count
+// twice: the helpers below read a sanitised copy (the caller's state
+// is never mutated) with duplicate customers, bills and payments
+// kept once, archived read canonically ('false' is a live customer),
+// and Urdu-digit due dates and amounts folded to plain figures.
+function cleanState(state) {
+  const source = state && typeof state === 'object' ? state : {};
+  const rows = Array.isArray(source.customers) ? source.customers : [];
+  const seenCustomers = new Set();
+  const customers = [];
+  for (const customer of rows) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    const idKey = customer.id === null || customer.id === undefined ? '' : String(customer.id);
+    if (idKey && seenCustomers.has(idKey)) continue;
+    if (idKey) seenCustomers.add(idKey);
+    const seenBills = new Set();
+    const bills = [];
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+      const billKey = bill.id !== null && bill.id !== undefined && String(bill.id).trim() !== ''
+        ? 'id:' + String(bill.id)
+        : (bill.month ? 'month:' + foldDigits(bill.month).trim() : '');
+      if (billKey && seenBills.has(billKey)) continue;
+      if (billKey) seenBills.add(billKey);
+      const seenPayments = new Set();
+      const payments = [];
+      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        const payKey = payment.id === null || payment.id === undefined ? '' : String(payment.id);
+        if (payKey && seenPayments.has(payKey)) continue;
+        if (payKey) seenPayments.add(payKey);
+        payments.push(payment);
+      }
+      bills.push({
+        ...bill,
+        dueDate: typeof bill.dueDate === 'string' ? foldDigits(bill.dueDate).trim() : bill.dueDate,
+        dueAmount: bill.dueAmount === null || bill.dueAmount === undefined ? bill.dueAmount : moneyNumber(bill.dueAmount),
+        payments
+      });
+    }
+    customers.push({ ...customer, archived: isArchived(customer.archived), bills });
+  }
+  return { ...source, customers };
 }
 
 /**
@@ -33,7 +112,8 @@ function toCents(amount) {
  *   duesDueTodayCents, duesDueTodayCount } — money in integer cents
  */
 export function calculateDashboardTodayCard(state, referenceDate) {
-  const today = formatDateYmd(referenceDate);
+  const today = referenceDate instanceof Date && Number.isFinite(referenceDate.getTime())
+    ? formatDateYmd(referenceDate) : '';
   const summary = {
     today,
     todayCollectedCents: 0,
@@ -47,21 +127,22 @@ export function calculateDashboardTodayCard(state, referenceDate) {
   // so the count and the amount below always agree on which day is
   // "today". Its receipts carry the exact amounts, so the collected
   // figure keeps paisa precision.
-  const daily = calculateDailyClosingSummary(state ?? {}, referenceDate, { selectedDate: today });
+  const clean = cleanState(state);
+  const daily = calculateDailyClosingSummary(clean, referenceDate, { selectedDate: today });
   const receipts = Array.isArray(daily.receipts) ? daily.receipts : [];
   summary.todayCollectedCents = receipts.reduce((sum, receipt) => sum + toCents(receipt?.amount), 0);
-  summary.todayPaymentCount = Number(daily.todayCount) || 0;
+  summary.todayPaymentCount = Math.max(0, Math.floor(moneyNumber(daily.todayCount) ?? 0));
 
-  const allocations = calculatePaymentAllocations(state ?? {});
-  for (const customer of (state?.customers ?? [])) {
+  const allocations = calculatePaymentAllocations(clean);
+  for (const customer of clean.customers) {
     if (customer.archived) continue;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
       if (bill.dueDate !== today) continue;
-      const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount))) continue;
+      const amount = moneyNumber(bill.dueAmount);
+      if (amount === null) continue;
       const allocation = allocations.forMonth(customer.id, bill.month);
-      const balanceCents = allocation?.balanceDueCents ?? toCents(amount);
+      const balanceCents = guardCents(allocation?.balanceDueCents ?? toCents(amount));
       if (balanceCents > 0) {
         summary.duesDueTodayCents += balanceCents;
         summary.duesDueTodayCount += 1;
@@ -80,11 +161,11 @@ export function calculateDashboardTodayCard(state, referenceDate) {
 export function renderDashboardTodayCard(doc, summary) {
   if (!doc || !summary) return;
   const collectedEl = doc.getElementById('dtcTodayCollected');
-  if (collectedEl) collectedEl.textContent = formatPKR((summary.todayCollectedCents ?? 0) / 100);
+  if (collectedEl) collectedEl.textContent = formatPKR(guardCents(summary.todayCollectedCents) / 100);
   const countEl = doc.getElementById('dtcTodayCount');
-  if (countEl) countEl.textContent = String(summary.todayPaymentCount ?? 0);
+  if (countEl) countEl.textContent = String(Math.max(0, Math.floor(moneyNumber(summary.todayPaymentCount) ?? 0)));
   const dueEl = doc.getElementById('dtcDuesDueToday');
-  if (dueEl) dueEl.textContent = formatPKR((summary.duesDueTodayCents ?? 0) / 100);
+  if (dueEl) dueEl.textContent = formatPKR(guardCents(summary.duesDueTodayCents) / 100);
   const periodEl = doc.getElementById('dtcTodayPeriod');
   if (periodEl) periodEl.textContent = t('dash_todaycard_period', null, { date: summary.today ?? '' });
 }

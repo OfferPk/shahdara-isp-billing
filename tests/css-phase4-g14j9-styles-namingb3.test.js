@@ -31,7 +31,7 @@ test('G14j9-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-label-ink)').length - 1, 7);
   assert.equal(styles.split('var(--color-ink-deep-green)').length - 1, 7);
   assert.equal(styles.split('var(--color-success-border-green)').length - 1, 7);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7147 /* QC payable CSS batch token reads */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7169 /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

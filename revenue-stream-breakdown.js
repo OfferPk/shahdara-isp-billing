@@ -78,8 +78,33 @@ import { fifoAllocationForPayment } from './billing-cycle.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { t } from './nav-language.js';
 
-const centsOf = (value) => Math.round(Number(value || 0) * 100);
+// Type-strict money: boolean true is never Rs. 1, blank/placeholder is
+// unset (0 here, never a fake amount), and Urdu/Arabic-Indic digits plus
+// comma grouping are readable money, never NaN poisoning the partition.
+const foldDigits = (text) => text.replace(/[۰-۹٠-٩]/g, (ch) => String(ch.charCodeAt(0) - (ch >= '۰' && ch <= '۹' ? 0x06f0 : 0x0660)));
+const moneyOf = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value === 'string') {
+    const cleaned = foldDigits(value).trim().replace(/,/g, '');
+    if (!cleaned || ['not set', 'n/a', 'na', '-', '—', 'none', 'null', 'undefined'].includes(cleaned.toLowerCase())) return 0;
+    const number = Number(cleaned);
+    return Number.isFinite(number) ? number : 0;
+  }
+  return 0;
+};
+const centsOf = (value) => Math.round(moneyOf(value) * 100);
 const rupeesOf = (cents) => cents / 100;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const normalizeMonth = (value) => {
+  if (typeof value !== 'string') return '';
+  const cleaned = foldDigits(value).trim();
+  return MONTH_RE.test(cleaned) && !cleaned.startsWith('0000-') ? cleaned : '';
+};
+const isRealDateKey = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
 
 function emptyStreams() {
   return { currentCents: 0, arrearsCents: 0, kistCents: 0, shiftingCents: 0, connectionCents: 0, otherCents: 0 };
@@ -95,7 +120,8 @@ function emptyStreams() {
  */
 function splitPaymentCash({ customerView, billView, payment, ledger, month, shiftingLeftCents }) {
   const cashCents = centsOf(payment.amount);
-  const ticketCents = ledger ? Number(ledger.ticketChargeCents || 0) : 0;
+  // Ticket portion can never exceed (or go below) the cash actually taken.
+  const ticketCents = ledger ? Math.min(cashCents, Math.max(0, Math.round(moneyOf(ledger.ticketChargeCents)))) : 0;
   const billCashCents = Math.max(0, cashCents - ticketCents);
   const parts = { currentCents: 0, arrearsCents: 0, kistCents: 0, shiftingCents: 0, otherCents: ticketCents };
 
@@ -142,22 +168,43 @@ const sharePct = (partCents, totalCents) => (totalCents > 0 ? Math.round((partCe
  * The 4-stream breakdown for one month ('YYYY-MM').
  * Pure: state is read, never mutated.
  */
-export function buildRevenueStreamBreakdown(state, month) {
+export function buildRevenueStreamBreakdown(state, monthInput) {
   const totals = emptyStreams();
   let paymentCount = 0;
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  // A duplicated customer record (same non-empty id) is canonical once —
+  // its fee, bills and payments must never enter the partition twice.
+  const seenCustomerIds = new Set();
+  const customers = (Array.isArray(state?.customers) ? state.customers : []).filter((customer) => {
+    const customerId = customer && (typeof customer.id === 'string' || typeof customer.id === 'number') ? String(customer.id) : '';
+    if (!customerId) return true;
+    if (seenCustomerIds.has(customerId)) return false;
+    seenCustomerIds.add(customerId);
+    return true;
+  });
+  // An impossible month ('2026-13') is honest zeros, never a partition
+  // of payments whose dates merely share the same impossible prefix.
+  const month = normalizeMonth(monthInput);
+  if (!month) {
+    return {
+      month: monthInput, currentCents: 0, arrearsCents: 0, kistCents: 0, feesCents: 0,
+      shiftingCents: 0, connectionCents: 0, otherCents: 0, collectionsCents: 0,
+      totalCents: 0, paymentCount: 0,
+      shares: { current: 0, arrears: 0, kist: 0, fees: 0, other: 0 }
+    };
+  }
 
   // Stream 4 (recorded fees): connection fees are customer records,
   // not payments — they join the partition in the customer's join
   // month, and the partition base grows by the same amount.
   for (const customer of customers) {
-    const fee = Number(customer?.connectionFee);
-    if (Number.isFinite(fee) && fee > 0 && customerJoinMonth(customer) === month) {
-      totals.connectionCents += centsOf(fee);
+    const feeCents = centsOf(customer?.connectionFee);
+    if (feeCents > 0 && customerJoinMonth(customer) === month) {
+      totals.connectionCents += feeCents;
     }
   }
 
   const allocations = calculatePaymentAllocations(state ?? { customers: [] });
+  const seenPaymentIds = new Set();
 
   for (const customer of customers) {
     const bills = Array.isArray(customer?.bills) ? customer.bills : [];
@@ -174,13 +221,22 @@ export function buildRevenueStreamBreakdown(state, month) {
       if (!bill.payments.length) continue;
       // An unpriced bill carries no attributable shifting fee in the
       // engine (its summary reports none) — its cash is all credit.
-      const priced = Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0;
-      let shiftingLeftCents = priced ? centsOf(bill.shiftingFee || 0) : 0;
+      const priced = moneyOf(bill.dueAmount) > 0;
+      let shiftingLeftCents = priced ? Math.max(0, centsOf(bill.shiftingFee)) : 0;
       for (const payment of bill.payments) {
+        // Duplicate payment id is canonical once; a non-positive or
+        // impossible-dated row is not collected cash and must not eat
+        // FIFO/shifting room or enter any stream.
+        const paymentId = payment && (typeof payment.id === 'string' || typeof payment.id === 'number') ? String(payment.id) : '';
+        if (paymentId) {
+          if (seenPaymentIds.has(paymentId)) continue;
+          seenPaymentIds.add(paymentId);
+        }
+        if (centsOf(payment.amount) <= 0 || !isRealDateKey(payment.date)) continue;
         const ledger = allocations.byPaymentId.get(payment.id) ?? null;
         const parts = splitPaymentCash({ customerView, billView: bill, payment, ledger, month, shiftingLeftCents });
         shiftingLeftCents -= parts.shiftingCents;
-        if (typeof payment.date === 'string' && payment.date.slice(0, 7) === month) {
+        if (payment.date.slice(0, 7) === month) {
           totals.currentCents += parts.currentCents;
           totals.arrearsCents += parts.arrearsCents;
           totals.kistCents += parts.kistCents;

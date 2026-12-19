@@ -216,7 +216,7 @@ test('(6) the action buttons are solid fills', () => {
   assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*background:\s*var\(--color-info\)/, 'Call must be solid --color-info');
   assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*color:\s*var\(--color-neutral-0\)/, 'Call text must be white');
   assert.match(styles, /\.qc3-action-btn--location\s*\{[^}]*background:\s*#c2410c/, 'Location must be solid #c2410c');
-  assert.match(styles, /\.qc3-collect\s*\{[^}]*background:\s*linear-gradient\(180deg, var\(--qc-collect-from\), var\(--ds-success\)\)/, 'Collect must be the emerald gradient');
+  assert.match(styles, /\.qc3-collect\s*\{[^}]*background:\s*linear-gradient\(180deg, var\(--color-emerald-dark\), var\(--ds-success\)\)/, 'Collect must be the deep emerald gradient (white label AA in light)');
   assert.match(styles, /\.qc3-collect\s*\{[^}]*box-shadow:\s*0 4px 12px rgba\(22, 163, 74, 0.25\)/, 'Collect must carry its shadow');
   assert.match(styles, /\.qc3-collect:active\s*\{[^}]*transform:\s*scale\(0.98\)/, 'Collect must press in');
   assert.match(styles, /\.qc3-collect\s*\{[^}]*border-radius:\s*var\(--radius-sm\)/, 'Collect radius must be 10px');
@@ -414,7 +414,7 @@ test('(13) the one-screen keys are 42–44px with tighter gaps and the save bar 
   assert.match(styles, /#quickCollectStepOneScreen \.kpd-keypad\s*\{[^}]*gap:\s*6px/, 'one-screen keypad gaps must be tighter');
   assert.match(styles, /#quickCollectStepOneScreen \.kpd-key\s*\{[^}]*min-height:\s*44px/, 'one-screen keys must be 44px');
   assert.match(styles, /\.qos-save-bar\s*\{[^}]*position:\s*sticky/, 'save bar must be pinned at the bottom');
-  assert.match(styles, /\.qc-one-screen-save\s*\{[^}]*background:\s*linear-gradient\(180deg, var\(--qc-collect-from\), var\(--ds-success\)\)/, 'save CTA must be the emerald gradient');
+  assert.match(styles, /\.qc-one-screen-save\s*\{[^}]*background:\s*linear-gradient\(180deg, var\(--color-emerald-dark\), var\(--ds-success\)\)/, 'save CTA must be the deep emerald gradient (white label AA in light)');
 });
 
 // --- (14) Info-modal routing bug ---------------------------------------

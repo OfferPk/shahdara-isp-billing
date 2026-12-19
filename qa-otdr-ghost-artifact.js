@@ -5,6 +5,14 @@
  * Area: agent3 (shahdara-forms-qa) - Tables, Forms, Receipts, QA & Metrology Certification
  */
 
+
+const _oNum=v=>{if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='string'){v=v.trim().replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x0660));if(!v)return NaN;}const n=Number(v);return Number.isFinite(n)?n:NaN;};
+const _oFin=(v,f=0)=>{const n=_oNum(v);return Number.isFinite(n)?n:f;};
+const _oTxt=(v,f)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(n\/a|na|null|undefined|-|\u2014)$/i.test(s)?s:f;};
+const _oEsc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _oCsv=v=>{if(typeof v==='number'&&Number.isFinite(v))return String(v);let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+const _oClean=(arr,key)=>{const seen=new Set();return (Array.isArray(arr)?arr:[]).filter(r=>r&&typeof r==='object'&&r[key]!=null&&r[key]!==''&&!seen.has(String(r[key]))&&seen.add(String(r[key])));};
+
 export const OTDR_GHOST_ARTIFACT_STORAGE_KEY = 'shahdara_otdr_ghost_artifact_certs_v1';
 
 export const GHOST_OTDR_WAVELENGTHS = {
@@ -187,8 +195,10 @@ export const SHAH_OTDR_GHOST_PRESETS = {
  * Calculates theoretical double bounce and multi-cavity ghost reflection coordinates
  */
 export function calculateGhostDistanceMatches(primaryDistanceKm, candidateDistanceKm) {
-  const d1 = Math.max(0.01, Number(primaryDistanceKm) || 0);
-  const dc = Math.max(0.01, Number(candidateDistanceKm) || 0);
+  const _p=_oNum(primaryDistanceKm), _c=_oNum(candidateDistanceKm);
+  const invalidInput=!Number.isFinite(_p)||_p<=0||_p>500||!Number.isFinite(_c)||_c<=0||_c>500;
+  const d1 = Number.isFinite(_p)&&_p>0?Math.min(500,_p):0.01;
+  const dc = Number.isFinite(_c)&&_c>0?Math.min(500,_c):0.01;
 
   const doubleBounceKm = d1 * 2.0;
   const tripleBounceKm = d1 * 3.0;
@@ -196,12 +206,13 @@ export function calculateGhostDistanceMatches(primaryDistanceKm, candidateDistan
   const doubleDiffKm = Math.abs(dc - doubleBounceKm);
   const tripleDiffKm = Math.abs(dc - tripleBounceKm);
 
-  const isDoubleMatch = doubleDiffKm <= 0.08;
-  const isTripleMatch = tripleDiffKm <= 0.12;
+  const isDoubleMatch = !invalidInput && doubleDiffKm <= 0.08;
+  const isTripleMatch = !invalidInput && tripleDiffKm <= 0.12;
 
   const ratio = Math.round((dc / d1) * 100) / 100;
 
   return {
+    invalidInput,
     primaryDistanceKm: d1,
     candidateDistanceKm: dc,
     doubleBounceKm: Math.round(doubleBounceKm * 1000) / 1000,
@@ -226,9 +237,12 @@ export function evaluateOtdrGhostArtifact({
   candidateStepLossDb = 0.01,
   wavelengthId = 'W1310'
 }) {
+  const _span=_oNum(spanLengthKm), _prim=_oNum(primaryEventDistanceKm), _cand=_oNum(candidateEventDistanceKm);
+  const _pRefl=_oNum(primaryReflectanceDb), _cRefl=_oNum(candidateReflectanceDb), _stepRaw=_oNum(candidateStepLossDb);
+  const invalidInput=!GHOST_OTDR_WAVELENGTHS[wavelengthId]||!Number.isFinite(_span)||_span<=0||_span>500||!Number.isFinite(_prim)||_prim<=0||_prim>_span||!Number.isFinite(_cand)||_cand<=_prim||_cand>_span||!Number.isFinite(_pRefl)||_pRefl>0||_pRefl<-100||!Number.isFinite(_cRefl)||_cRefl>0||_cRefl<-100||!Number.isFinite(_stepRaw)||_stepRaw<0||_stepRaw>50;
   const wavelength = GHOST_OTDR_WAVELENGTHS[wavelengthId] || GHOST_OTDR_WAVELENGTHS['W1310'];
   const distMatches = calculateGhostDistanceMatches(primaryEventDistanceKm, candidateEventDistanceKm);
-  const stepLoss = Math.max(0, Number(candidateStepLossDb) || 0);
+  const stepLoss = Number.isFinite(_stepRaw)?Math.max(0,_stepRaw):0;
 
   // Ghost Rule: Step loss must be near zero (< 0.035 dB) and distance must correlate with primary event
   const isCollinearZeroLoss = stepLoss <= 0.035;
@@ -236,7 +250,9 @@ export function evaluateOtdrGhostArtifact({
 
   let verdictKey = 'GENUINE_FAULT';
 
-  if (distMatches.isDistanceCorrelated && isCollinearZeroLoss) {
+  if (invalidInput) {
+    verdictKey = 'SUSPECT_AMBIGUOUS';
+  } else if (distMatches.isDistanceCorrelated && isCollinearZeroLoss) {
     verdictKey = 'VERIFIED_GHOST';
   } else if (distMatches.isDistanceCorrelated && stepLoss <= 0.08) {
     verdictKey = 'SUSPECT_AMBIGUOUS';
@@ -247,14 +263,15 @@ export function evaluateOtdrGhostArtifact({
   const verdict = GHOST_QA_VERDICTS[verdictKey];
 
   // Secondary cavity bounce reflectance attenuation model: R_ghost ≈ R_primary + 10*log10(Rayleigh/Reflection) - 2*alpha*d
-  const theoreticalGhostReflectanceDb = Math.round((primaryReflectanceDb - (2 * wavelength.attenuationDbKm * primaryEventDistanceKm) - 12.0) * 10) / 10;
+  const theoreticalGhostReflectanceDb = Math.round((_oFin(primaryReflectanceDb,-28) - (2 * wavelength.attenuationDbKm * _oFin(primaryEventDistanceKm,0)) - 12.0) * 10) / 10;
 
   return {
-    spanLengthKm: Number(spanLengthKm),
+    invalidInput,
+    spanLengthKm: _oFin(spanLengthKm,0),
     primaryEventDistanceKm: distMatches.primaryDistanceKm,
-    primaryReflectanceDb: Number(primaryReflectanceDb),
+    primaryReflectanceDb: _oFin(primaryReflectanceDb,0),
     candidateEventDistanceKm: distMatches.candidateDistanceKm,
-    candidateReflectanceDb: Number(candidateReflectanceDb),
+    candidateReflectanceDb: _oFin(candidateReflectanceDb,0),
     candidateStepLossDb: stepLoss,
     theoreticalGhostReflectanceDb,
     wavelength,
@@ -264,7 +281,7 @@ export function evaluateOtdrGhostArtifact({
     verdict,
     isGhostConfirmed: verdict.isGhostConfirmed,
     cancelTruckRoll: verdict.isGhostConfirmed,
-    dispatchSplicer: !verdict.isGhostConfirmed && stepLoss >= 0.05
+    dispatchSplicer: !invalidInput && !verdict.isGhostConfirmed && stepLoss >= 0.05
   };
 }
 
@@ -442,23 +459,23 @@ export function validateOtdrGhostInput({
 }) {
   const errors = [];
 
-  const span = Number(spanLengthKm);
-  if (isNaN(span) || span <= 0 || span > 200) {
+  const span = _oNum(spanLengthKm);
+  if (!Number.isFinite(span) || span <= 0 || span > 200) {
     errors.push('Fiber span length must be between 0.1 km and 200.0 km.');
   }
 
-  const pDist = Number(primaryEventDistanceKm);
-  if (isNaN(pDist) || pDist <= 0 || (span && pDist > span)) {
+  const pDist = _oNum(primaryEventDistanceKm);
+  if (!Number.isFinite(pDist) || pDist <= 0 || (Number.isFinite(span) && pDist > span)) {
     errors.push('Primary reflection distance must be greater than 0 and less than total span length.');
   }
 
-  const cDist = Number(candidateEventDistanceKm);
-  if (isNaN(cDist) || cDist <= 0 || (span && cDist > span)) {
+  const cDist = _oNum(candidateEventDistanceKm);
+  if (!Number.isFinite(cDist) || cDist <= 0 || (Number.isFinite(span) && cDist <= pDist) || (Number.isFinite(span) && cDist > span)) {
     errors.push('Candidate event distance must be greater than 0 and within total span length.');
   }
 
-  const loss = Number(candidateStepLossDb);
-  if (isNaN(loss) || loss < 0 || loss > 50) {
+  const loss = _oNum(candidateStepLossDb);
+  if (!Number.isFinite(loss) || loss < 0 || loss > 50) {
     errors.push('Candidate step loss must be a non-negative number in dB.');
   }
 
@@ -485,7 +502,8 @@ export function buildOtdrGhostRecord({
   notes = '',
   timestamp = null
 }) {
-  const now = timestamp ? new Date(timestamp) : new Date();
+  const _ts=timestamp?Date.parse(timestamp):NaN;
+  const now = Number.isFinite(_ts) ? new Date(_ts) : new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
   const certId = `GHO-${yearMonth}-${randomSuffix}`;
@@ -505,15 +523,15 @@ export function buildOtdrGhostRecord({
     timestamp: now.toISOString(),
     dateStr: now.toISOString().slice(0, 10),
     customerId: customer?.id || null,
-    customerName: customer?.name || 'Shahdara Trunk Route',
+    customerName: _oTxt(customer?.name,'Shahdara Trunk Route'),
     customerMohalla: customer?.mohalla || customer?.zone || 'Shahdara OSP',
     customerPhone: customer?.phone || '—',
-    spanLengthKm: Number(spanLengthKm),
-    primaryEventDistanceKm: Number(primaryEventDistanceKm),
-    primaryReflectanceDb: Number(primaryReflectanceDb),
-    candidateEventDistanceKm: Number(candidateEventDistanceKm),
-    candidateReflectanceDb: Number(candidateReflectanceDb),
-    candidateStepLossDb: Number(candidateStepLossDb),
+    spanLengthKm: _oFin(spanLengthKm,0),
+    primaryEventDistanceKm: _oFin(primaryEventDistanceKm,0),
+    primaryReflectanceDb: _oFin(primaryReflectanceDb,0),
+    candidateEventDistanceKm: _oFin(candidateEventDistanceKm,0),
+    candidateReflectanceDb: _oFin(candidateReflectanceDb,0),
+    candidateStepLossDb: analysis.candidateStepLossDb,
     wavelengthId,
     wavelengthName: analysis.wavelength.name,
     distanceRatio: analysis.distMatches.ratio,
@@ -522,7 +540,7 @@ export function buildOtdrGhostRecord({
     verdictLabel: analysis.verdict.label,
     isGhostConfirmed: analysis.isGhostConfirmed,
     cancelTruckRoll: analysis.cancelTruckRoll,
-    technicianName: technicianName || 'Certified Lead Splicer',
+    technicianName: _oTxt(technicianName,'Certified Lead Splicer'),
     location: location || 'OSP Enclosure',
     notes: notes || ''
   };
@@ -538,7 +556,7 @@ export function getSavedOtdrGhostCerts(storage = null) {
     const raw = store.getItem(OTDR_GHOST_ARTIFACT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return _oClean(parsed,'id');
   } catch (err) {
     console.error('Failed to load saved OTDR ghost certs:', err);
     return [];
@@ -574,6 +592,7 @@ export function clearOtdrGhostCerts(storage = null) {
  * Aggregates summary KPI metrics across saved OTDR Ghost certificates
  */
 export function calculateOtdrGhostMetrics(records = []) {
+  records=_oClean(records,'id');
   const total = records.length;
   if (!total) {
     return {
@@ -590,9 +609,9 @@ export function calculateOtdrGhostMetrics(records = []) {
   let cancelled = 0;
 
   records.forEach(r => {
-    if (r.isGhostConfirmed) ghosts++;
+    if (r.isGhostConfirmed===true) ghosts++;
     else genuine++;
-    if (r.cancelTruckRoll) cancelled++;
+    if (r.cancelTruckRoll===true) cancelled++;
   });
 
   return {
@@ -848,7 +867,11 @@ export function generateOtdrGhostArtifactCertHtml(record, { format = 'A4' } = {}
  * Formats bilingual Urdu & English WhatsApp technician dispatch notice
  */
 export function formatOtdrGhostArtifactCertWhatsApp(record) {
-  const isGhost = record.isGhostConfirmed;
+  record=(record&&typeof record==='object')?record:{};
+  const _step=_oFin(record.candidateStepLossDb,99);
+  const isGhost = record.isGhostConfirmed===true && _step<=0.035;
+  if(!isGhost&&record.isGhostConfirmed===true)record={...record,verdictLabel:GHOST_QA_VERDICTS.GENUINE_FAULT.label};
+  record={...record,primaryEventDistanceKm:_oFin(record.primaryEventDistanceKm,0),candidateEventDistanceKm:_oFin(record.candidateEventDistanceKm,0),candidateStepLossDb:_step};
   const statusEmoji = isGhost ? '⚠️' : '🟢';
 
   return `*SHAHDARA FIBER NETWORK — OTDR GHOST ECHO AUDIT* 📉
@@ -903,13 +926,8 @@ export function generateOtdrGhostArtifactCertsCsv(records = []) {
     'Notes'
   ];
 
-  const escapeCsv = (val) => {
-    if (val == null) return '""';
-    const s = String(val).replace(/"/g, '""');
-    return `"${s}"`;
-  };
-
-  const rows = records.map(r => [
+  const escapeCsv = _oCsv;
+  const rows = _oClean(records,'id').map(r => [
     escapeCsv(r.id),
     escapeCsv(r.dateStr),
     escapeCsv(r.customerId),
@@ -928,8 +946,8 @@ export function generateOtdrGhostArtifactCertsCsv(records = []) {
     escapeCsv(r.matchType),
     escapeCsv(r.verdictCode),
     escapeCsv(r.verdictLabel),
-    escapeCsv(r.isGhostConfirmed ? 'YES' : 'NO'),
-    escapeCsv(r.cancelTruckRoll ? 'YES' : 'NO'),
+    escapeCsv(r.isGhostConfirmed===true&&_oFin(r.candidateStepLossDb,99)<=0.035 ? 'YES' : 'NO'),
+    escapeCsv(r.cancelTruckRoll===true&&_oFin(r.candidateStepLossDb,99)<=0.035 ? 'YES' : 'NO'),
     escapeCsv(r.notes)
   ].join(','));
 

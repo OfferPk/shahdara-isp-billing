@@ -46,11 +46,37 @@ import { loadRoznamchaDays } from './roznamcha.js';
 import { loadCharityReserveSettings } from './charity-reserve.js';
 import { t } from './nav-language.js';
 
-const MONTH_RE = /^\d{4}-\d{2}$/;
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const PLACEHOLDERS = new Set(['-', '–', '—', 'null', 'undefined', 'n/a', 'na', 'none']);
 
+function foldDigits(value) {
+  return value.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function validMonthKey(value) {
+  if (typeof value !== 'string') return '';
+  const clean = foldDigits(value.trim());
+  const match = MONTH_RE.exec(clean);
+  return match && Number(match[1]) >= 1000 ? clean : '';
+}
+function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.trim().replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+function strictCount(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+function strictMoney(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
 function wholeRupees(value) {
-  const n = Number(value || 0);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  const rounded = Math.round(strictMoney(value));
+  return rounded === 0 ? 0 : rounded;
 }
 
 function previousMonth(month) {
@@ -62,7 +88,7 @@ function previousMonth(month) {
 }
 
 function monthLabel(month) {
-  if (!MONTH_RE.test(String(month || ''))) return '—';
+  if (!validMonthKey(month)) return '—';
   try {
     return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
       .format(new Date(`${month}-01T00:00:00Z`));
@@ -77,8 +103,11 @@ function monthLabel(month) {
  * yields a zeroed report (same convention as buildOwnerKhataReport).
  * Never mutates its inputs.
  */
-export function buildOwnerMonthReport(state, month, inputs = {}) {
-  const validMonth = MONTH_RE.test(String(month || '')) ? String(month) : '';
+export function buildOwnerMonthReport(rawState, month, rawInputs = {}) {
+  const state = rawState && typeof rawState === 'object' && !Array.isArray(rawState)
+    ? rawState : { customers: [], expenses: [] };
+  const inputs = rawInputs && typeof rawInputs === 'object' && !Array.isArray(rawInputs) ? rawInputs : {};
+  const validMonth = validMonthKey(month);
   if (!validMonth) {
     return {
       month: '', validMonth: false, collected: 0, receiptCount: 0,
@@ -88,10 +117,11 @@ export function buildOwnerMonthReport(state, month, inputs = {}) {
       topDefaulters: [], newConnections: 0
     };
   }
-  const referenceDate = inputs.referenceDate instanceof Date ? inputs.referenceDate : new Date();
+  const referenceDate = inputs.referenceDate instanceof Date && !Number.isNaN(inputs.referenceDate.getTime())
+    ? inputs.referenceDate : new Date();
 
   // Collections, expenses, profit and shares — Owner Khata verbatim.
-  const khata = buildOwnerKhataReport(state, validMonth, inputs);
+  const khata = buildOwnerKhataReport(state, validMonth, { ...inputs, referenceDate });
 
   // Arrears movement — the month-end outstanding builder at both ends
   // of the month. The closing total is the Owner Khata figure itself;
@@ -104,19 +134,25 @@ export function buildOwnerMonthReport(state, month, inputs = {}) {
   const closingArrears = wholeRupees(khata.pendingArrears);
 
   const names = new Map();
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customers = Array.isArray(state.customers) ? state.customers : [];
   for (const customer of customers) {
-    if (customer && customer.id != null && !names.has(customer.id)) {
-      names.set(customer.id, String(customer.name || customer.id));
-    }
+    if (!customer || typeof customer !== 'object' || customer.id == null) continue;
+    const key = String(customer.id).trim();
+    if (!key || names.has(key)) continue;
+    const name = cleanName(customer.name);
+    if (name) names.set(key, name);
   }
-  const topDefaulters = [...(closingDetail.byCustomer?.entries() ?? [])]
-    .map(([customerId, amount]) => ({
-      customerId,
-      name: names.get(customerId) ?? String(customerId),
-      amount: Number(amount || 0)
-    }))
-    .filter((row) => row.amount > 0)
+  const merged = new Map();
+  for (const [customerId, amount] of closingDetail.byCustomer?.entries() ?? []) {
+    const value = strictMoney(amount);
+    if (!(value > 0)) continue;
+    const key = String(customerId).trim();
+    if (!key) continue;
+    const existing = merged.get(key);
+    if (existing) existing.amount += value;
+    else merged.set(key, { customerId, name: names.get(key) ?? key, amount: value });
+  }
+  const topDefaulters = [...merged.values()]
     .sort((a, b) => b.amount - a.amount
       || a.name.localeCompare(b.name)
       || String(a.customerId).localeCompare(String(b.customerId)))
@@ -124,10 +160,10 @@ export function buildOwnerMonthReport(state, month, inputs = {}) {
 
   // New connections — the dashboard KPI's own count for this month.
   let newConnections = 0;
-  if (Array.isArray(state?.customers)) {
+  if (Array.isArray(state.customers)) {
     const midMonth = new Date(`${validMonth}-15T12:00:00Z`);
     if (!Number.isNaN(midMonth.getTime())) {
-      newConnections = Number(calculateDashboardKpis(state, midMonth).newConnectionsCount || 0);
+      newConnections = strictCount(calculateDashboardKpis(state, midMonth).newConnectionsCount);
     }
   }
 
@@ -154,17 +190,20 @@ export function buildOwnerMonthReport(state, month, inputs = {}) {
 }
 
 /** Standalone single-page printable A4 report HTML. Pure. */
-export function buildOwnerMonthReportPrintHtml(report, { lang = null } = {}) {
-  if (!report || !report.validMonth) {
+export function buildOwnerMonthReportPrintHtml(report, rawOptions = {}) {
+  const { lang = null } = rawOptions && typeof rawOptions === 'object' && !Array.isArray(rawOptions) ? rawOptions : {};
+  if (!report || typeof report !== 'object' || !report.validMonth || !validMonthKey(report.month)) {
     return '<!doctype html><html><body><p>No month selected.</p></body></html>';
   }
   const L = (key, params) => t(key, lang, params);
-  const channelRows = (Array.isArray(report.collectionChannels) ? report.collectionChannels : []).map((row) =>
-    `<tr><td>${escapeHtml(row.kind === 'cash' ? L('khata2_channel_direct_cash') : row.channel)}</td><td>${escapeHtml(String(row.count))}</td><td>${escapeHtml(formatPKR(row.amount))}</td></tr>`).join('');
-  const categoryRows = (Array.isArray(report.expenseCategories) ? report.expenseCategories : []).map((row) =>
-    `<tr><td>${escapeHtml(row.category)}</td><td>${escapeHtml(String(row.count))}</td><td>${escapeHtml(formatPKR(row.amount))}</td></tr>`).join('');
-  const defaulterRows = (Array.isArray(report.topDefaulters) ? report.topDefaulters : []).map((row, index) =>
-    `<tr><td>${escapeHtml(String(index + 1))}</td><td>${escapeHtml(row.name)}</td><td>${escapeHtml(formatPKR(row.amount))}</td></tr>`).join('');
+  const safeRows = (rows) => (Array.isArray(rows) ? rows : [])
+    .filter((row) => row && typeof row === 'object' && !Array.isArray(row));
+  const channelRows = safeRows(report.collectionChannels).map((row) =>
+    `<tr><td>${escapeHtml(row.kind === 'cash' ? L('khata2_channel_direct_cash') : (cleanName(row.channel) || '—'))}</td><td>${escapeHtml(String(strictCount(row.count)))}</td><td>${escapeHtml(formatPKR(strictMoney(row.amount)))}</td></tr>`).join('');
+  const categoryRows = safeRows(report.expenseCategories).map((row) =>
+    `<tr><td>${escapeHtml(cleanName(row.category) || '—')}</td><td>${escapeHtml(String(strictCount(row.count)))}</td><td>${escapeHtml(formatPKR(strictMoney(row.amount)))}</td></tr>`).join('');
+  const defaulterRows = safeRows(report.topDefaulters).map((row, index) =>
+    `<tr><td>${escapeHtml(String(index + 1))}</td><td>${escapeHtml(cleanName(row.name) || String(row.customerId ?? '—'))}</td><td>${escapeHtml(formatPKR(strictMoney(row.amount)))}</td></tr>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(L('omr_title'))} — ${escapeHtml(monthLabel(report.month))}</title><style>
     body{font-family:system-ui,Arial,sans-serif;color:#111;max-width:720px;margin:24px auto;padding:0 16px}
     h1{font-size:20px}h2{font-size:16px;margin-top:24px;border-bottom:1px solid #ccc;padding-bottom:4px}
@@ -175,23 +214,23 @@ export function buildOwnerMonthReportPrintHtml(report, { lang = null } = {}) {
   <h1>📊 ${escapeHtml(L('omr_title'))}</h1>
   <p><strong>Shahdara ISP</strong> · ${escapeHtml(monthLabel(report.month))}</p>
   <h2>${escapeHtml(L('omr_collections'))}</h2>
-  <div class="pair"><span>${escapeHtml(L('omr_collected'))} (${escapeHtml(String(report.receiptCount))})</span><strong>${escapeHtml(formatPKR(report.collected))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_collected'))} (${escapeHtml(String(strictCount(report.receiptCount)))})</span><strong>${escapeHtml(formatPKR(strictMoney(report.collected)))}</strong></div>
   ${channelRows ? `<table><tr><th>${escapeHtml(L('omr_channels'))}</th><th></th><th></th></tr>${channelRows}</table>` : ''}
   <h2>${escapeHtml(L('omr_expenses'))}</h2>
-  <div class="pair"><span>${escapeHtml(L('omr_expenses'))} (${escapeHtml(String(report.expenseCount))})</span><strong>${escapeHtml(formatPKR(report.expenses))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_expenses'))} (${escapeHtml(String(strictCount(report.expenseCount)))})</span><strong>${escapeHtml(formatPKR(strictMoney(report.expenses)))}</strong></div>
   ${categoryRows ? `<table><tr><th>${escapeHtml(L('omr_expenses'))}</th><th></th><th></th></tr>${categoryRows}</table>` : ''}
   <h2>${escapeHtml(L('omr_shares'))}</h2>
-  <div class="pair"><span>${escapeHtml(L('omr_profit'))}${report.isLoss ? escapeHtml(L('omr_loss_suffix')) : ''}</span><strong>${escapeHtml(formatPKR(report.profit))}</strong></div>
-  <div class="pair"><span>${escapeHtml(L('omr_nasir_share'))}</span><strong>${escapeHtml(formatPKR(report.nasirShare))}</strong></div>
-  <div class="pair"><span>${escapeHtml(L('omr_aqib_share'))}</span><strong>${escapeHtml(formatPKR(report.aqibShare))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_profit'))}${report.isLoss ? escapeHtml(L('omr_loss_suffix')) : ''}</span><strong>${escapeHtml(formatPKR(strictMoney(report.profit)))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_nasir_share'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.nasirShare)))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_aqib_share'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.aqibShare)))}</strong></div>
   <h2>${escapeHtml(L('omr_arrears'))}</h2>
-  <div class="pair"><span>${escapeHtml(L('omr_opening'))}</span><strong>${escapeHtml(formatPKR(report.openingArrears))}</strong></div>
-  <div class="pair"><span>${escapeHtml(L('omr_closing'))}</span><strong>${escapeHtml(formatPKR(report.closingArrears))}</strong></div>
-  <div class="pair"><span>${escapeHtml(L('omr_change'))}</span><strong>${escapeHtml(formatPKR(report.arrearsChange))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_opening'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.openingArrears)))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_closing'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.closingArrears)))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_change'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.arrearsChange)))}</strong></div>
   <h2>${escapeHtml(L('omr_defaulters'))}</h2>
   ${defaulterRows ? `<table><tr><th>#</th><th></th><th></th></tr>${defaulterRows}</table>` : `<p>${escapeHtml(L('omr_no_defaulters'))}</p>`}
   <h2>${escapeHtml(L('omr_new_connections'))}</h2>
-  <div class="pair"><span>${escapeHtml(L('omr_new_connections'))}</span><strong>${escapeHtml(String(report.newConnections))}</strong></div>
+  <div class="pair"><span>${escapeHtml(L('omr_new_connections'))}</span><strong>${escapeHtml(String(strictCount(report.newConnections)))}</strong></div>
   <p class="foot">${escapeHtml(L('omr_foot'))}</p>
   </body></html>`;
 }
@@ -213,8 +252,10 @@ export function setupOwnerMonthReport(getState, { onToast } = {}) {
   let lastReport = null;
 
   function currentReport() {
-    const state = getState();
-    const savedSnapshot = (state.monthlyClosings ?? []).find((row) => row.month === month) ?? null;
+    const rawState = getState();
+    const state = rawState && typeof rawState === 'object' && !Array.isArray(rawState) ? rawState : {};
+    const savedSnapshot = (Array.isArray(state.monthlyClosings) ? state.monthlyClosings : [])
+      .find((row) => row && typeof row === 'object' && row.month === month) ?? null;
     return buildOwnerMonthReport(state, month, {
       complaints: loadComplaints(),
       settlements: loadShopSettlements(),
@@ -251,23 +292,23 @@ export function setupOwnerMonthReport(getState, { onToast } = {}) {
         : `<p><span>${escapeHtml(t('omr_no_defaulters'))}</span></p>`;
       bodyEl.innerHTML = `
         <article class="owner-month-report-section"><h3>${escapeHtml(t('omr_collections'))}</h3>
-          <p><span>${escapeHtml(t('omr_collected'))}</span><strong>${escapeHtml(formatPKR(report.collected))}</strong><small> · ${escapeHtml(t(report.receiptCount === 1 ? 'khata2_receipt_sing' : 'khata2_receipt_plur', null, { count: report.receiptCount }))}</small></p>
+          <p><span>${escapeHtml(t('omr_collected'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.collected)))}</strong><small> · ${escapeHtml(t(report.receiptCount === 1 ? 'khata2_receipt_sing' : 'khata2_receipt_plur', null, { count: report.receiptCount }))}</small></p>
           ${channelLines}
         </article>
         <article class="owner-month-report-section"><h3>${escapeHtml(t('omr_expenses'))}</h3>
-          <p><span>${escapeHtml(t('omr_expenses'))}</span><strong>${escapeHtml(formatPKR(report.expenses))}</strong><small> · ${escapeHtml(t(report.expenseCount === 1 ? 'omr_entry_sing' : 'omr_entry_plur', null, { count: report.expenseCount }))}</small></p>
+          <p><span>${escapeHtml(t('omr_expenses'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.expenses)))}</strong><small> · ${escapeHtml(t(report.expenseCount === 1 ? 'omr_entry_sing' : 'omr_entry_plur', null, { count: report.expenseCount }))}</small></p>
           ${categoryLines}
         </article>
         <article class="owner-month-report-section"><h3>${escapeHtml(t('omr_shares'))}</h3>
-          <p><span>${escapeHtml(t('omr_profit'))}${report.isLoss ? escapeHtml(t('omr_loss_suffix')) : ''}</span><strong>${escapeHtml(formatPKR(report.profit))}</strong></p>
-          <p><span>${escapeHtml(t('omr_nasir_share'))}</span><strong>${escapeHtml(formatPKR(report.nasirShare))}</strong></p>
-          <p><span>${escapeHtml(t('omr_aqib_share'))}</span><strong>${escapeHtml(formatPKR(report.aqibShare))}</strong></p>
+          <p><span>${escapeHtml(t('omr_profit'))}${report.isLoss ? escapeHtml(t('omr_loss_suffix')) : ''}</span><strong>${escapeHtml(formatPKR(strictMoney(report.profit)))}</strong></p>
+          <p><span>${escapeHtml(t('omr_nasir_share'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.nasirShare)))}</strong></p>
+          <p><span>${escapeHtml(t('omr_aqib_share'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.aqibShare)))}</strong></p>
         </article>
         <article class="owner-month-report-section"><h3>${escapeHtml(t('omr_arrears'))}</h3>
-          <p><span>${escapeHtml(t('omr_opening'))}</span><strong>${escapeHtml(formatPKR(report.openingArrears))}</strong></p>
-          <p><span>${escapeHtml(t('omr_closing'))}</span><strong>${escapeHtml(formatPKR(report.closingArrears))}</strong></p>
-          <p><span>${escapeHtml(t('omr_change'))}</span><strong>${escapeHtml(formatPKR(report.arrearsChange))}</strong></p>
-          <p><span>${escapeHtml(t('omr_new_connections'))}</span><strong>${escapeHtml(String(report.newConnections))}</strong></p>
+          <p><span>${escapeHtml(t('omr_opening'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.openingArrears)))}</strong></p>
+          <p><span>${escapeHtml(t('omr_closing'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.closingArrears)))}</strong></p>
+          <p><span>${escapeHtml(t('omr_change'))}</span><strong>${escapeHtml(formatPKR(strictMoney(report.arrearsChange)))}</strong></p>
+          <p><span>${escapeHtml(t('omr_new_connections'))}</span><strong>${escapeHtml(String(strictCount(report.newConnections)))}</strong></p>
         </article>
         <article class="owner-month-report-section"><h3>${escapeHtml(t('omr_defaulters'))}</h3>
           ${defaulterLines}
@@ -281,7 +322,7 @@ export function setupOwnerMonthReport(getState, { onToast } = {}) {
     // Start from the month the owner is already viewing in Owner
     // Khata, so the two surfaces open on the same month.
     const khataMonth = typeof document !== 'undefined' ? document.getElementById('ownerKhataMonth') : null;
-    if (khataMonth && MONTH_RE.test(String(khataMonth.value || ''))) month = String(khataMonth.value);
+    if (khataMonth && validMonthKey(khataMonth.value)) month = validMonthKey(khataMonth.value);
     const monthInput = $('ownerMonthReportMonth');
     if (monthInput) monthInput.value = month;
     if (typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
@@ -293,7 +334,7 @@ export function setupOwnerMonthReport(getState, { onToast } = {}) {
   if (monthInput) {
     monthInput.value = month;
     monthInput.addEventListener('change', () => {
-      month = monthInput.value || pakistanMonthNow();
+      month = validMonthKey(monthInput.value) || pakistanMonthNow();
       render();
     });
   }

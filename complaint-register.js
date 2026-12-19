@@ -168,6 +168,69 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Damaged-record guards (Customers next20): Urdu/Arabic digits fold to
+// ASCII, bidi marks never make a second identity, and placeholder text
+// ('N/A', 'not set', ...) is empty — never a customer, zone, or note.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripBidi(value) {
+  return String(value).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none',
+  'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function nameKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value).normalize('NFKC')))
+    .replace(/\u200B/g, ' ').replace(/[\u200C\u200D]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function cleanField(value) {
+  if (typeof value !== 'string') return '';
+  const clean = stripBidi(value).replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function idKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value))).replace(/\u200B/g, '').trim().toUpperCase();
+}
+
+function canonicalFrom(list, value) {
+  const key = nameKey(value);
+  if (!key) return null;
+  return list.find((item) => nameKey(item) === key) ?? null;
+}
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** Canonical 'YYYY-MM-DDTHH:MM' for a real date/time, else ''. */
+function validDateTime(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(stripBidi(value)).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(folded);
+  if (!match) return '';
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  if (month < 1 || month > 12 || hour > 23 || minute > 59) return '';
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const limit = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1];
+  return day >= 1 && day <= limit ? folded : '';
+}
+/** Strict number: a finite number or numeric string (Urdu digits fold);
+ *  null/''/true/[] are missing, never a fake 0 or 1. */
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(stripBidi(value)).trim();
+  if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : null;
+}
+function cleanCustomerId(value) {
+  if (idKey(value) === AREA_OUTAGE_CUSTOMER_ID) return AREA_OUTAGE_CUSTOMER_ID;
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const clean = stripBidi(String(value)).trim();
+  return clean && !PLACEHOLDERS.has(nameKey(clean)) ? clean : null;
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -212,17 +275,18 @@ export function pakistanMonthNow(referenceDate = new Date()) {
  * endpoint is missing/invalid, 0 when resolved precedes reported.
  */
 export function computeDowntimeHours(reportedAt, resolvedAt) {
-  if (!DATE_TIME_RE.test(String(reportedAt || '')) || !DATE_TIME_RE.test(String(resolvedAt || ''))) return null;
-  const start = new Date(String(reportedAt)).getTime();
-  const end = new Date(String(resolvedAt)).getTime();
+  const from = validDateTime(reportedAt);
+  const to = validDateTime(resolvedAt);
+  if (!from || !to) return null;
+  const start = new Date(from).getTime();
+  const end = new Date(to).getTime();
   if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
   return Math.max(0, Math.round(((end - start) / 3600000) * 100) / 100);
 }
 
 export function formatDowntimeHours(hours) {
-  if (hours === null || hours === undefined || hours === '') return 'Not resolved yet';
-  const n = Number(hours);
-  if (!Number.isFinite(n)) return 'Not resolved yet';
+  const n = strictNumber(hours);
+  if (n === null || n < 0) return 'Not resolved yet';
   return `${n} h`;
 }
 
@@ -231,14 +295,14 @@ export function nextComplaintId(existing) {
   let max = 100;
   for (const entry of (Array.isArray(existing) ? existing : [])) {
     if (!entry || typeof entry !== 'object') continue;
-    const match = String(entry.id || '').match(ID_RE);
+    const match = idKey(entry.id).match(ID_RE);
     if (match) max = Math.max(max, Number(match[1]));
   }
   return `CMP-${max + 1}`;
 }
 
 function complaintNumberOf(value) {
-  const match = String(value || '').match(ID_RE);
+  const match = idKey(value).match(ID_RE);
   return match ? Number(match[1]) : 0;
 }
 
@@ -262,7 +326,7 @@ export function readComplaintCounter(storage) {
   try {
     const store = defaultComplaintStorage(storage);
     if (!store) return null;
-    const n = Number(store.getItem(COMPLAINTS_NEXT_ID_KEY));
+    const n = strictNumber(store.getItem(COMPLAINTS_NEXT_ID_KEY));
     return Number.isInteger(n) && n > 0 ? n : null;
   } catch {
     return null;
@@ -278,7 +342,8 @@ export function writeComplaintCounter(storage, nextNumber) {
   try {
     const store = defaultComplaintStorage(storage);
     if (!store) return null;
-    const n = Math.floor(Number(nextNumber));
+    const parsed = strictNumber(nextNumber);
+    const n = parsed === null ? NaN : Math.floor(parsed);
     if (!Number.isFinite(n) || n <= 0) return readComplaintCounter(store);
     const kept = Math.max(readComplaintCounter(store) ?? 0, n);
     store.setItem(COMPLAINTS_NEXT_ID_KEY, String(kept));
@@ -310,13 +375,13 @@ export function computeComplaintSeed(complaints, tickets, followups, reopenNotes
   let max = Math.max(maxComplaintNumber(complaints), 100);
   for (const ticket of (Array.isArray(tickets) ? tickets : [])) {
     if (!ticket || typeof ticket !== 'object') continue;
-    max = Math.max(max, complaintNumberOf(String(ticket.complaintId || '').toUpperCase()));
-    max = Math.max(max, complaintNumberOf(String(ticket.resolvedViaComplaintId || '').toUpperCase()));
+    max = Math.max(max, complaintNumberOf(ticket.complaintId));
+    max = Math.max(max, complaintNumberOf(ticket.resolvedViaComplaintId));
   }
   for (const notes of [followups, reopenNotes, escalationNotes]) {
     for (const note of (Array.isArray(notes) ? notes : [])) {
       if (!note || typeof note !== 'object') continue;
-      max = Math.max(max, complaintNumberOf(String(note.complaintRef || '').toUpperCase()));
+      max = Math.max(max, complaintNumberOf(note.complaintRef));
     }
   }
   return max + 1;
@@ -351,47 +416,63 @@ export function sanitizeComplaintsWithReport(value) {
   if (!Array.isArray(value)) return { list: [], dropped: [] };
   const list = [];
   const dropped = [];
+  const seenIds = new Map();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') { dropped.push({ raw: entry === undefined ? null : entry, reason: 'not a record' }); continue; }
-    const id = cleanText(entry.id);
-    if (!id) { dropped.push({ raw: entry, reason: 'missing complaint id' }); continue; }
-    const status = COMPLAINT_STATUSES.includes(entry.status) ? entry.status : 'Open';
-    const reportedAt = DATE_TIME_RE.test(String(entry.reportedAt || '')) ? String(entry.reportedAt) : '';
-    const resolvedAt = DATE_TIME_RE.test(String(entry.resolvedAt || '')) ? String(entry.resolvedAt) : '';
-    const downtime = Number(entry.downtimeHours);
-    list.push({
+    const id = stripBidi(cleanText(entry.id)).trim();
+    if (!id || PLACEHOLDERS.has(nameKey(id))) { dropped.push({ raw: entry, reason: 'missing complaint id' }); continue; }
+    // Conflicting duplicate ids: first row stays. Byte-identical
+    // duplicates pass through so backup delta-merge can count them as
+    // skippedDuplicates itself (SISP-102 pin).
+    const status = canonicalFrom(COMPLAINT_STATUSES, entry.status) ?? 'Open';
+    const reportedAt = validDateTime(entry.reportedAt);
+    const resolvedAt = validDateTime(entry.resolvedAt);
+    const downtime = strictNumber(entry.downtimeHours);
+    const ticketMatch = /^TKT-(\d+)$/.exec(idKey(entry.resolvedViaTicketId));
+    const ticketStamp = ticketMatch ? `TKT-${Number(ticketMatch[1])}` : '';
+    const guardMatch = /^TKT-(\d+)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/.exec(idKey(entry.syncReopenGuard));
+    const guardStamp = guardMatch && validDateTime(guardMatch[2]) ? `TKT-${Number(guardMatch[1])}@${guardMatch[2]}` : '';
+    const row = {
       id,
-      customerId: entry.customerId === AREA_OUTAGE_CUSTOMER_ID ? AREA_OUTAGE_CUSTOMER_ID : (entry.customerId ?? null),
-      customerName: cleanText(entry.customerName),
-      zone: cleanText(entry.zone),
-      issueCategory: COMPLAINT_CATEGORIES.includes(entry.issueCategory) ? entry.issueCategory : 'Other',
+      customerId: cleanCustomerId(entry.customerId),
+      customerName: cleanField(entry.customerName),
+      zone: cleanField(entry.zone),
+      issueCategory: canonicalFrom(COMPLAINT_CATEGORIES, entry.issueCategory) ?? 'Other',
       reportedAt,
       resolvedAt,
-      downtimeHours: Number.isFinite(downtime) && downtime >= 0 ? downtime : null,
-      downtimeManual: entry.downtimeManual === true,
+      downtimeHours: downtime !== null && downtime >= 0 ? downtime : null,
+      downtimeManual: entry.downtimeManual === true || entry.downtimeManual === 1
+        || nameKey(entry.downtimeManual) === 'true',
       // SISP-84: stored priority — set to 'Urgent' at creation for
       // commercial_vip customers; legacy records load as 'Normal' (the
       // live SLA derivation can still raise an open VIP complaint).
-      priority: entry.priority === 'Urgent' ? 'Urgent' : 'Normal',
+      priority: nameKey(entry.priority) === 'urgent' ? 'Urgent' : 'Normal',
       status,
-      resolutionNote: cleanText(entry.resolutionNote),
+      resolutionNote: cleanField(entry.resolutionNote),
       // SISP-173: who resolved a ticket-less complaint directly
       // (free text; empty = not recorded). Inert when a SISP-12 ticket
       // links to this complaint — attribution then flows via the ticket.
-      resolvedByLineman: cleanText(entry.resolvedByLineman),
+      resolvedByLineman: cleanField(entry.resolvedByLineman),
       // SISP-44: set only while this complaint's Resolved state was
       // produced by the ticket sync from that ticket (see header).
-      resolvedViaTicketId: TICKET_ID_RE.test(String(entry.resolvedViaTicketId || '')) ? String(entry.resolvedViaTicketId) : '',
+      resolvedViaTicketId: TICKET_ID_RE.test(ticketStamp) ? ticketStamp : '',
       // SISP-44: "TKT-NNN@<resolvedAt>" while this complaint stands
       // deliberately reopened against that exact ticket resolution —
       // the sync must not slam it shut again (see sync module header).
-      syncReopenGuard: /^TKT-\d+@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(entry.syncReopenGuard || '')) ? String(entry.syncReopenGuard) : '',
+      syncReopenGuard: guardStamp,
       // SISP-104: post-repair check-in stamp ("YYYY-MM-DDTHH:MM" PKT)
       // or null when no check-in has been sent yet. Never erased by
       // status changes — see the header note.
-      followUpSentAt: DATE_TIME_RE.test(String(entry.followUpSentAt || '')) ? String(entry.followUpSentAt) : null,
+      followUpSentAt: validDateTime(entry.followUpSentAt) || null,
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
-    });
+    };
+    const seenRow = seenIds.get(idKey(id));
+    if (seenRow !== undefined && seenRow !== JSON.stringify(row)) {
+      dropped.push({ raw: entry, reason: 'duplicate complaint id' });
+      continue;
+    }
+    seenIds.set(idKey(id), JSON.stringify(row));
+    list.push(row);
   }
   return { list, dropped };
 }
@@ -512,14 +593,12 @@ export function saveComplaints(complaints, storage) {
  * Throws on a missing category or an area outage without a zone.
  */
 export function createComplaint(input, existing, referenceDate = new Date(), storage) {
-  const category = COMPLAINT_CATEGORIES.includes(input?.issueCategory) ? input.issueCategory : null;
+  const category = canonicalFrom(COMPLAINT_CATEGORIES, input?.issueCategory);
   if (!category) throw new Error('Pick an issue category for the complaint.');
-  const isAreaOutage = input?.customerId === AREA_OUTAGE_CUSTOMER_ID || input?.areaOutage === true;
-  const zone = cleanText(input?.zone);
+  const isAreaOutage = idKey(input?.customerId) === AREA_OUTAGE_CUSTOMER_ID || input?.areaOutage === true;
+  const zone = cleanField(input?.zone);
   if (isAreaOutage && !zone) throw new Error('An area outage needs a zone.');
-  const reportedAt = DATE_TIME_RE.test(String(input?.reportedAt || ''))
-    ? String(input.reportedAt)
-    : pakistanDateTimeNow(referenceDate);
+  const reportedAt = validDateTime(input?.reportedAt) || pakistanDateTimeNow(referenceDate);
   // Sharafat 67: the id comes from the monotonic counter, not from
   // max-over-list — so a deleted (or sanitize-dropped) max id is never
   // re-issued. The counter is bumped here, at create time, before the
@@ -532,8 +611,8 @@ export function createComplaint(input, existing, referenceDate = new Date(), sto
   if (store) writeComplaintCounter(store, next + 1);
   return {
     id: `CMP-${next}`,
-    customerId: isAreaOutage ? AREA_OUTAGE_CUSTOMER_ID : (input?.customerId ?? null),
-    customerName: isAreaOutage ? AREA_OUTAGE_CUSTOMER_ID : cleanText(input?.customerName),
+    customerId: isAreaOutage ? AREA_OUTAGE_CUSTOMER_ID : cleanCustomerId(input?.customerId),
+    customerName: isAreaOutage ? AREA_OUTAGE_CUSTOMER_ID : cleanField(input?.customerName),
     zone,
     issueCategory: category,
     reportedAt,
@@ -543,9 +622,9 @@ export function createComplaint(input, existing, referenceDate = new Date(), sto
     // SISP-84: the register modal passes priorityForNewQueueItem's
     // verdict, so a commercial_vip customer's complaint is born
     // 'Urgent'; any other explicit 'Urgent' request is honoured too.
-    priority: input?.priority === 'Urgent' ? 'Urgent' : 'Normal',
+    priority: nameKey(input?.priority) === 'urgent' ? 'Urgent' : 'Normal',
     status: 'Open',
-    resolutionNote: cleanText(input?.resolutionNote),
+    resolutionNote: cleanField(input?.resolutionNote),
     resolvedByLineman: '',
     resolvedViaTicketId: '',
     syncReopenGuard: '',
@@ -557,10 +636,11 @@ export function createComplaint(input, existing, referenceDate = new Date(), sto
 /** Display label for a complaint's customer: "Area outage · <zone>" for zone-wide faults. */
 export function complaintCustomerLabel(complaint) {
   if (!complaint || typeof complaint !== 'object') return '';
-  if (complaint.customerId === AREA_OUTAGE_CUSTOMER_ID) {
-    return complaint.zone ? `Area outage · ${complaint.zone}` : 'Area outage';
+  if (idKey(complaint.customerId) === AREA_OUTAGE_CUSTOMER_ID) {
+    const zone = cleanField(complaint.zone);
+    return zone ? `Area outage · ${zone}` : 'Area outage';
   }
-  return complaint.customerName || 'Unknown customer';
+  return cleanField(complaint.customerName) || 'Unknown customer';
 }
 
 /**
@@ -576,9 +656,9 @@ export function complaintCustomerLabel(complaint) {
  */
 export function complaintDaisyChainAlert(customers, complaint) {
   if (!complaint || typeof complaint !== 'object') return null;
-  if (complaint.status === 'Resolved') return null;
-  if (!complaint.customerId || complaint.customerId === AREA_OUTAGE_CUSTOMER_ID) return null;
-  return buildDaisyChainAlert(customers, complaint.customerId);
+  if (canonicalFrom(COMPLAINT_STATUSES, complaint.status) === 'Resolved') return null;
+  if (!cleanCustomerId(complaint.customerId) || idKey(complaint.customerId) === AREA_OUTAGE_CUSTOMER_ID) return null;
+  return buildDaisyChainAlert(customers, cleanCustomerId(complaint.customerId));
 }
 
 /**
@@ -595,9 +675,9 @@ export function complaintDaisyChainAlert(customers, complaint) {
  */
 export function complaintUpstreamChainAlert(customers, complaint, extras = {}) {
   if (!complaint || typeof complaint !== 'object') return null;
-  if (complaint.status === 'Resolved') return null;
-  if (!complaint.customerId || complaint.customerId === AREA_OUTAGE_CUSTOMER_ID) return null;
-  const check = buildUpstreamChainCheck(customers, complaint.customerId, extras);
+  if (canonicalFrom(COMPLAINT_STATUSES, complaint.status) === 'Resolved') return null;
+  if (!cleanCustomerId(complaint.customerId) || idKey(complaint.customerId) === AREA_OUTAGE_CUSTOMER_ID) return null;
+  const check = buildUpstreamChainCheck(customers, cleanCustomerId(complaint.customerId), extras);
   if (!check || check.count === 0) return null;
   return check;
 }
@@ -609,9 +689,12 @@ export function complaintUpstreamChainAlert(customers, complaint, extras = {}) {
  * the resolution note is kept as history. Returns a NEW list.
  */
 export function setComplaintStatus(list, id, status, options = {}) {
-  if (!COMPLAINT_STATUSES.includes(status)) throw new Error(`Unknown complaint status: ${status}.`);
+  const canonicalStatus = canonicalFrom(COMPLAINT_STATUSES, status);
+  if (!canonicalStatus) throw new Error(`Unknown complaint status: ${status}.`);
+  status = canonicalStatus;
+  if (!options || typeof options !== 'object') options = {};
   const next = clone(Array.isArray(list) ? list : []);
-  const entry = next.find((c) => c && c.id === id);
+  const entry = next.find((c) => c && idKey(c.id) === idKey(id) && idKey(id));
   if (!entry) throw new Error(`Complaint not found: ${id}.`);
   entry.status = status;
   if (status === 'Resolved') {
@@ -620,14 +703,14 @@ export function setComplaintStatus(list, id, status, options = {}) {
     // immediately after its own setComplaintStatus calls.
     entry.resolvedViaTicketId = '';
     entry.syncReopenGuard = '';
-    if (DATE_TIME_RE.test(String(options.resolvedAt || ''))) entry.resolvedAt = String(options.resolvedAt);
+    if (validDateTime(options.resolvedAt)) entry.resolvedAt = validDateTime(options.resolvedAt);
     else if (!entry.resolvedAt) entry.resolvedAt = pakistanDateTimeNow(options.referenceDate);
-    if (typeof options.resolutionNote === 'string') entry.resolutionNote = cleanText(options.resolutionNote);
+    if (typeof options.resolutionNote === 'string') entry.resolutionNote = cleanField(options.resolutionNote);
     // SISP-173: the resolver's name can ride the resolve call (the
     // register card passes its inline "Resolved by" input). Ticket-sync
     // resolutions never pass it — a linked complaint attributes via the
     // ticket, so this field stays whatever it was (inert either way).
-    if (typeof options.resolvedByLineman === 'string') entry.resolvedByLineman = cleanText(options.resolvedByLineman);
+    if (typeof options.resolvedByLineman === 'string') entry.resolvedByLineman = cleanField(options.resolvedByLineman);
     if (!entry.downtimeManual) {
       const computed = computeDowntimeHours(entry.reportedAt, entry.resolvedAt);
       if (computed !== null) entry.downtimeHours = computed;
@@ -661,18 +744,19 @@ export function setComplaintStatus(list, id, status, options = {}) {
  */
 export function updateComplaint(list, id, patch) {
   const next = clone(Array.isArray(list) ? list : []);
-  const entry = next.find((c) => c && c.id === id);
+  const entry = next.find((c) => c && idKey(c.id) === idKey(id) && idKey(id));
   if (!entry) throw new Error(`Complaint not found: ${id}.`);
-  if (typeof patch !== 'object' || patch === null) return next;
-  if (typeof patch.reportedAt === 'string' && DATE_TIME_RE.test(patch.reportedAt)) entry.reportedAt = patch.reportedAt;
-  if (typeof patch.resolvedAt === 'string' && DATE_TIME_RE.test(patch.resolvedAt)) entry.resolvedAt = patch.resolvedAt;
-  if (typeof patch.resolutionNote === 'string') entry.resolutionNote = cleanText(patch.resolutionNote);
-  if (typeof patch.resolvedByLineman === 'string') entry.resolvedByLineman = cleanText(patch.resolvedByLineman);
-  if (typeof patch.zone === 'string') entry.zone = cleanText(patch.zone);
-  if (COMPLAINT_CATEGORIES.includes(patch.issueCategory)) entry.issueCategory = patch.issueCategory;
+  if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return next;
+  if (validDateTime(patch.reportedAt)) entry.reportedAt = validDateTime(patch.reportedAt);
+  if (validDateTime(patch.resolvedAt)) entry.resolvedAt = validDateTime(patch.resolvedAt);
+  if (typeof patch.resolutionNote === 'string') entry.resolutionNote = cleanField(patch.resolutionNote);
+  if (typeof patch.resolvedByLineman === 'string') entry.resolvedByLineman = cleanField(patch.resolvedByLineman);
+  if (typeof patch.zone === 'string') entry.zone = cleanField(patch.zone);
+  const patchedCategory = canonicalFrom(COMPLAINT_CATEGORIES, patch.issueCategory);
+  if (patchedCategory) entry.issueCategory = patchedCategory;
   if (patch.downtimeHours !== undefined && patch.downtimeHours !== null && patch.downtimeHours !== '') {
-    const n = Number(patch.downtimeHours);
-    if (Number.isFinite(n) && n >= 0) {
+    const n = strictNumber(patch.downtimeHours);
+    if (n !== null && n >= 0) {
       entry.downtimeHours = Math.round(n * 100) / 100;
       entry.downtimeManual = true;
     }
@@ -705,28 +789,33 @@ function zoneMatchKey(value) {
 }
 
 export function filterComplaints(list, filters = {}) {
-  const month = MONTH_RE.test(String(filters.month || '')) ? String(filters.month) : '';
-  const status = COMPLAINT_STATUSES.includes(filters.status) ? filters.status : '';
-  const customer = cleanText(filters.customer);
-  const zone = cleanText(filters.zone);
-  const category = COMPLAINT_CATEGORIES.includes(filters.category) ? filters.category : '';
+  if (!filters || typeof filters !== 'object' || Array.isArray(filters)) filters = {};
+  const monthRaw = foldDigits(stripBidi(String(filters.month || ''))).trim();
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(monthRaw);
+  const month = monthMatch && Number(monthMatch[2]) >= 1 && Number(monthMatch[2]) <= 12 ? monthRaw : '';
+  const status = canonicalFrom(COMPLAINT_STATUSES, filters.status) ?? '';
+  const customer = cleanField(filters.customer);
+  const zone = cleanField(filters.zone);
+  const category = canonicalFrom(COMPLAINT_CATEGORIES, filters.category) ?? '';
   return (Array.isArray(list) ? list : []).filter((c) => {
     if (!c || typeof c !== 'object') return false;
-    if (month && String(c.reportedAt || '').slice(0, 7) !== month) return false;
-    if (status && c.status !== status) return false;
-    if (customer && String(c.customerId ?? '') !== customer && !String(c.customerName || '').toLowerCase().includes(customer.toLowerCase())) return false;
-    if (zone && zoneMatchKey(c.zone) !== zoneMatchKey(zone)) return false;
-    if (category && c.issueCategory !== category) return false;
+    if (month && validDateTime(c.reportedAt).slice(0, 7) !== month) return false;
+    if (status && canonicalFrom(COMPLAINT_STATUSES, c.status) !== status) return false;
+    if (customer && idKey(c.customerId) !== idKey(customer) && !nameKey(c.customerName).includes(nameKey(customer))) return false;
+    if (zone && zoneMatchKey(cleanField(c.zone)) !== zoneMatchKey(zone)) return false;
+    if (category && canonicalFrom(COMPLAINT_CATEGORIES, c.issueCategory) !== category) return false;
     return true;
   });
 }
 
 /** Dashboard summary: open/in-progress/resolved counts + downtime totals. */
 export function buildComplaintSummary(list, referenceDate = new Date()) {
-  const all = Array.isArray(list) ? list : [];
+  const seenSummaryIds = new Set();
+  const all = sanitizeComplaints(Array.isArray(list) ? list : [])
+    .filter((c) => (seenSummaryIds.has(idKey(c.id)) ? false : seenSummaryIds.add(idKey(c.id))));
   const month = pakistanMonthNow(referenceDate);
-  const thisMonth = all.filter((c) => String(c.reportedAt || '').slice(0, 7) === month);
-  const sumDowntime = (rows) => rows.reduce((sum, c) => sum + (Number.isFinite(Number(c.downtimeHours)) ? Number(c.downtimeHours) : 0), 0);
+  const thisMonth = all.filter((c) => c.reportedAt.slice(0, 7) === month);
+  const sumDowntime = (rows) => rows.reduce((sum, c) => sum + (c.downtimeHours ?? 0), 0);
   return {
     month,
     total: all.length,
@@ -759,7 +848,7 @@ export function collectComplaintZones(state, complaints = []) {
     byKey.set(row.number, canonicalMohalla(row.label)?.label ?? row.label);
   }
   const addZone = (raw) => {
-    const zone = cleanText(raw);
+    const zone = cleanField(raw);
     if (!zone) return;
     const key = zoneMatchKey(zone);
     if (!byKey.has(key)) byKey.set(key, canonicalMohalla(zone)?.label ?? zone);

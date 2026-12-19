@@ -86,6 +86,13 @@
 // combined measured 1,428,133 (main alone 1,427,381 after
 // Installation Batch B, batch +752), cap 1428000 -> 1429000,
 // headroom 867. Gzip 240,427 under 241000 unmoved.
+// Add Customer F7 re-synced on main 59741b8b (Customers E merged):
+// combined fresh-measured 1,432,192 min / 241,172 gzip, cap
+// 1432000 -> 1433000 headroom 808, gzip cap 242000 unmoved.
+// Add Customer F7 install-details on main b3a31b8f: main alone
+// 1,430,421/240,873, batch +656/+113 = 1,431,077/240,986, cap
+// 1431000 -> 1432000, gzip cap 241000 -> 242000, conscious bump
+// 2026-12-19 (disclosure summary/badge/actions scoped CSS).
 // Raising a cap is a conscious decision: update build.mjs, this file's
 // Customers compact+stack batch synced on main b8f56bae:
 // main measured about 1,424,799, batch about +1,537,

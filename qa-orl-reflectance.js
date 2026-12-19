@@ -4,6 +4,18 @@
  * Area: Shahdara ISP Fiber Distribution & Subscriber Demarcation
  */
 
+
+const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/٫/g,'.').replace(/−/g,'-');if(!s)return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;};
+const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
+const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
+const _str=(v,f='')=>typeof v==='string'&&v.trim()?v.trim():(typeof v==='number'&&Number.isFinite(v)?String(v):f);
+const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=_str(v,'');if(/^[=+\-@\t\r]/.test(s.trimStart()))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const _rows=list=>{if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r of list){if(!_isObj(r))continue;const id=_str(r.id,'');if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;};
+const _id=(v,cat)=>{if(typeof v!=='string')return null;const k=v.trim().toUpperCase().replace(/[\s/-]+/g,'_');return Object.prototype.hasOwnProperty.call(cat,k)?k:null;};
+const _date=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?null:d;};
+
 export const ORL_CERT_STORAGE_KEY = 'shahdara_orl_certs_v1';
 
 export const ORL_CONNECTOR_POLISHES = {
@@ -184,20 +196,14 @@ export const ORL_VERDICTS = {
  * Power fraction = 10^(-ORL / 10)
  */
 export function calculateReflectanceFromOrl(orlDb = 0) {
-  const val = Number(orlDb);
-  const clampedOrl = isNaN(val) ? 0 : Math.max(0, val);
+  const val = _num(orlDb);
+  const invalidInput = !Number.isFinite(val) || val < 0;
+  const clampedOrl = invalidInput ? 0 : Math.min(75, val);
   const reflectanceDb = -clampedOrl;
   const powerFraction = Math.pow(10, -clampedOrl / 10);
   const reflectancePpm = Math.round(powerFraction * 1000000);
   const opticalPowerReturnedPercent = Number((powerFraction * 100).toFixed(6));
-
-  return {
-    orlDb: clampedOrl,
-    reflectanceDb,
-    powerFraction,
-    reflectancePpm,
-    opticalPowerReturnedPercent
-  };
+  return { orlDb: clampedOrl, reflectanceDb, powerFraction, reflectancePpm, opticalPowerReturnedPercent, invalidInput };
 }
 
 /**
@@ -205,31 +211,35 @@ export function calculateReflectanceFromOrl(orlDb = 0) {
  * ORL = -Reflectance (dB)
  */
 export function calculateOrlFromReflectance(reflectanceDb = 0) {
-  const val = Number(reflectanceDb);
-  if (isNaN(val)) return 0;
-  return Math.max(0, -val);
+  const val = _num(reflectanceDb);
+  if (!Number.isFinite(val) || val > 0) return 0;
+  return Math.min(75, Math.max(0, -val));
 }
 
 /**
  * Calculates optical return loss (ORL), reflection fraction, and compliance grade.
  */
-export function evaluateOrlReflectance({
-  polishType,
-  defectType,
-  measuredOrlDb = 58.0,
-  wavelengthNm = 1490,
-  polish,
-  defect,
-  defects
-} = {}) {
-  const pType = polishType || polish || 'SC_APC';
-  const dType = defectType || defect || (Array.isArray(defects) && defects[0]) || 'NONE';
-  const polishObj = ORL_CONNECTOR_POLISHES[pType] || ORL_CONNECTOR_POLISHES.SC_APC;
-  const defectObj = ORL_DEFECT_TYPES[dType] || ORL_DEFECT_TYPES.NONE;
-
-  const rawOrl = Number(measuredOrlDb);
-  const baseOrl = isNaN(rawOrl) ? polishObj.standardReturnLossDb : Math.max(10, Math.min(75, rawOrl));
-  const effectiveOrl = Math.max(10, Math.min(75, baseOrl - defectObj.penaltyDb));
+export function evaluateOrlReflectance(input = {}) {
+  const src = _isObj(input) ? input : {};
+  const { polishType, defectType, measuredOrlDb = 58.0, wavelengthNm = 1490, polish, defect, defects } = src;
+  const invalidFields = [];
+  const polishRaw = polishType ?? polish ?? 'SC_APC';
+  const polishId = _id(polishRaw, ORL_CONNECTOR_POLISHES);
+  if (!polishId) invalidFields.push('polishType');
+  const defectList = Array.isArray(defects) ? defects : (defects !== undefined ? [defects] : []);
+  const defectRaw = defectType ?? defect ?? defectList[0] ?? 'NONE';
+  const defectIds = [defectRaw, ...defectList.slice(defectType ?? defect ? 0 : 1)].map(x => _id(x, ORL_DEFECT_TYPES));
+  if (defectIds.some(x => !x)) invalidFields.push('defectType');
+  const severityRank = { NORMAL:0, WARNING:1, CRITICAL:2 };
+  const chosenDefectId = defectIds.filter(Boolean).sort((a,b) => (severityRank[ORL_DEFECT_TYPES[b].severity]||0) - (severityRank[ORL_DEFECT_TYPES[a].severity]||0) || ORL_DEFECT_TYPES[b].penaltyDb - ORL_DEFECT_TYPES[a].penaltyDb)[0] || 'NONE';
+  const polishObj = ORL_CONNECTOR_POLISHES[polishId] || ORL_CONNECTOR_POLISHES.SC_APC;
+  const defectObj = ORL_DEFECT_TYPES[chosenDefectId] || ORL_DEFECT_TYPES.NONE;
+  const rawOrl = _num(measuredOrlDb);
+  if (!Number.isFinite(rawOrl) || rawOrl < 0 || rawOrl > 75) invalidFields.push('measuredOrlDb');
+  const wave = _num(wavelengthNm);
+  if (![850,1310,1490,1550,1577,1625].includes(wave)) invalidFields.push('wavelengthNm');
+  const baseOrl = Number.isFinite(rawOrl) ? Math.max(10, Math.min(75, rawOrl)) : 10;
+  const effectiveOrl = invalidFields.length ? 10 : Math.max(10, Math.min(75, baseOrl - defectObj.penaltyDb));
 
   // Optical reflectance R_dB = -ORL
   const opticalReflectanceDb = -effectiveOrl;
@@ -239,7 +249,9 @@ export function evaluateOrlReflectance({
   const reflectionPpm = Math.round(reflectionFraction * 1000000);
 
   let verdict = ORL_VERDICTS.ACCEPTABLE_PASS;
-  if (defectObj.id === 'CORE_SCRATCH' || defectObj.id === 'CHIPPED_EDGE' || defectObj.id === 'SCRATCH_ZONE_A' || effectiveOrl < 35.0) {
+  if (invalidFields.length) {
+    verdict = ORL_VERDICTS.CRITICAL_REPLACE_FERRULE;
+  } else if (defectObj.id === 'CORE_SCRATCH' || defectObj.id === 'CHIPPED_EDGE' || defectObj.id === 'SCRATCH_ZONE_A' || effectiveOrl < 35.0) {
     verdict = ORL_VERDICTS.CRITICAL_REPLACE_FERRULE;
   } else if (defectObj.requiresCleaning || effectiveOrl < 45.0) {
     verdict = ORL_VERDICTS.CONDITIONAL_CLEANING_REQUIRED;
@@ -273,7 +285,9 @@ export function evaluateOrlReflectance({
     opticalReflectanceDb: Number(opticalReflectanceDb.toFixed(2)),
     reflectionFraction,
     reflectionPpm,
-    wavelengthNm: Number(wavelengthNm) || 1490,
+    wavelengthNm: [850,1310,1490,1550,1577,1625].includes(wave) ? wave : 1490,
+    invalidInput: invalidFields.length > 0,
+    invalidFields,
     verdict,
     laserStabilityRisk,
     laserRiskNotes,
@@ -292,7 +306,7 @@ export function evaluateOrlReflectance({
 export function generateOrlCertId(existingCount = 0) {
   const now = new Date();
   const yearMo = now.toISOString().slice(0, 7).replace('-', '');
-  const seq = String(existingCount + 1).padStart(4, '0');
+  const count = _num(existingCount); const seq = String((Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0) + 1).padStart(4, '0');
   return `ORL-${yearMo}-${seq}`;
 }
 
@@ -300,36 +314,18 @@ export function generateOrlCertId(existingCount = 0) {
  * Validates form submission for Optical Return Loss QA certification.
  */
 export function validateOrlCertification(formData = {}) {
-  const errors = [];
-  const errorsObj = {};
-
-  const custName = formData.customerName || formData.customerId;
-  if (!custName || typeof custName !== 'string' || !custName.trim()) {
-    errors.push('Customer name is required.');
-    errorsObj.customerName = 'Customer name is required.';
-  }
-
-  if (!formData.technicianName || typeof formData.technicianName !== 'string' || formData.technicianName.trim().length < 2) {
-    errors.push('Technician name is required (min 2 characters).');
-    errorsObj.technicianName = 'Technician name is required (min 2 characters).';
-  }
-
-  if (formData.connectorPolish && !ORL_CONNECTOR_POLISHES[formData.connectorPolish]) {
-    errors.push('Valid connector polish standard must be selected.');
-    errorsObj.connectorPolish = 'Valid connector polish standard must be selected.';
-  }
-
-  const orl = Number(formData.measuredOrlDb);
-  if (isNaN(orl) || orl < 0 || orl > 75) {
-    errors.push('Measured ORL must be between 0 and 75 dB.');
-    errorsObj.measuredOrlDb = 'Measured ORL must be between 0 and 75 dB.';
-  }
-
-  return {
-    valid: errors.length === 0,
-    errors,
-    errorsObj
-  };
+  const src = _isObj(formData) ? formData : {};
+  const errors = [], errorsObj = {};
+  const custName = _str(src.customerName,'') || _str(src.customerId,'');
+  if (!custName) { errors.push('Customer name is required.'); errorsObj.customerName = 'Customer name is required.'; }
+  if (_str(src.technicianName,'').length < 2) { errors.push('Technician name is required (min 2 characters).'); errorsObj.technicianName = 'Technician name is required (min 2 characters).'; }
+  const polishRaw = src.connectorPolish ?? src.polish;
+  if (polishRaw !== undefined && !_id(polishRaw, ORL_CONNECTOR_POLISHES)) { errors.push('Valid connector polish standard must be selected.'); errorsObj.connectorPolish = 'Valid connector polish standard must be selected.'; }
+  const defectRaw = src.defectType ?? src.defect ?? (Array.isArray(src.defects) ? src.defects[0] : src.defects);
+  if (defectRaw !== undefined && !_id(defectRaw, ORL_DEFECT_TYPES)) { errors.push('Valid endface defect type must be selected.'); errorsObj.defectType = 'Valid endface defect type must be selected.'; }
+  const orl = _num(src.measuredOrlDb);
+  if (!Number.isFinite(orl) || orl < 0 || orl > 75) { errors.push('Measured ORL must be between 0 and 75 dB.'); errorsObj.measuredOrlDb = 'Measured ORL must be between 0 and 75 dB.'; }
+  return { valid: errors.length === 0, errors, errorsObj };
 }
 
 export const validateOrlCertInput = validateOrlCertification;
@@ -337,32 +333,33 @@ export const validateOrlCertInput = validateOrlCertification;
 /**
  * Builds sequential certification record.
  */
-export function buildOrlCertRecord(formData = {}, existingCount = 0) {
+export function buildOrlCertRecord(input = {}, existingCount = 0) {
+  const formData = _isObj(input) ? input : {};
   const now = new Date();
   const id = generateOrlCertId(existingCount);
-
   const evalResult = evaluateOrlReflectance({
-    polishType: formData.connectorPolish || formData.polish || 'SC_APC',
-    defectType: formData.defectType || (Array.isArray(formData.defects) ? formData.defects[0] : formData.defects) || 'NONE',
-    measuredOrlDb: Number(formData.measuredOrlDb) || 58.0,
-    wavelengthNm: Number(formData.wavelengthNm) || 1490
+    polishType: formData.connectorPolish ?? formData.polish ?? 'SC_APC',
+    defectType: formData.defectType ?? formData.defect,
+    defects: formData.defects,
+    measuredOrlDb: !_isObj(input) ? 'invalid' : (formData.measuredOrlDb === undefined ? 58.0 : formData.measuredOrlDb),
+    wavelengthNm: formData.wavelengthNm === undefined ? 1490 : formData.wavelengthNm
   });
 
   return {
     id,
     inspectionDate: now.toISOString().slice(0, 10),
     timestamp: now.toISOString(),
-    customerId: formData.customerId || '',
-    customerName: formData.customerName || 'Subscriber',
-    customerPhone: formData.customerPhone || '',
-    customerArea: formData.customerArea || 'Shahdara Town',
-    technicianName: formData.technicianName || 'Lineman Bilal',
+    customerId: _str(formData.customerId,''),
+    customerName: _str(formData.customerName,'Subscriber'),
+    customerPhone: _str(formData.customerPhone,''),
+    customerArea: _str(formData.customerArea,'Shahdara Town'),
+    technicianName: _str(formData.technicianName,'Lineman Bilal'),
     polish: evalResult.polish.id,
     connectorPolish: evalResult.polish.id,
     polishName: evalResult.polish.name,
     defectType: evalResult.defect.id,
     defectLabel: evalResult.defect.label,
-    measuredOrlDb: Number(formData.measuredOrlDb) || 58.0,
+    measuredOrlDb: evalResult.invalidFields.includes('measuredOrlDb') ? 0 : _fin(formData.measuredOrlDb,58.0),
     effectiveOrlDb: evalResult.effectiveOrlDb,
     opticalReflectanceDb: evalResult.opticalReflectanceDb,
     reflectionPpm: evalResult.reflectionPpm,
@@ -376,11 +373,12 @@ export function buildOrlCertRecord(formData = {}, existingCount = 0) {
     laserStabilityRisk: evalResult.laserStabilityRisk,
     laserRiskNotes: evalResult.laserRiskNotes,
     overallPass: evalResult.overallPass,
+    invalidInput: evalResult.invalidInput,
     qualityGrade: evalResult.qualityGrade,
     status: evalResult.overallPass ? 'CERTIFIED_PASS' : 'ACTION_REQUIRED',
     evaluation: evalResult,
     isoStandard: 'IEC 61300-3-35 & ITU-T G.984 Optical Return Loss Certification',
-    notes: (formData.notes || '').trim()
+    notes: _str(formData.notes,'')
   };
 }
 
@@ -393,18 +391,16 @@ export function getSavedOrlCerts(storage = null, customerId = null) {
   try {
     const raw = store.getItem(ORL_CERT_STORAGE_KEY);
     const list = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(list)) return [];
-    if (customerId) {
-      return list.filter(r => r.customerId === customerId);
-    }
-    return list;
+    const rows = _rows(list);
+    if (customerId) return rows.filter(r => r.customerId === customerId);
+    return rows;
   } catch (_) {
     return [];
   }
 }
 
 export function saveOrlCert(storage = null, cert = null) {
-  if (!cert) return false;
+  if (!_isObj(cert) || !_str(cert.id,'')) return false;
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!store) return false;
   try {
@@ -429,6 +425,7 @@ export function updateOrlCertStatus(storage = null, certId = '', newVerdictId = 
     const list = getSavedOrlCerts(store);
     const item = list.find(r => r.id === certId);
     if (!item) return null;
+    if (!['CLEANED_RETEST_PASS','CERTIFIED_PASS',...Object.keys(ORL_VERDICTS)].includes(newVerdictId)) return null;
     if (newVerdictId === 'CLEANED_RETEST_PASS' || newVerdictId === 'CERTIFIED_PASS') {
       item.status = newVerdictId;
       item.overallPass = true;
@@ -447,9 +444,12 @@ export function updateOrlCertStatus(storage = null, certId = '', newVerdictId = 
         item.verdictColor = v.color;
         item.verdictBadgeClass = v.badgeClass;
         item.actionRequired = v.actionRequired;
+        item.overallPass = v.id === 'CERTIFIED_PRISTINE' || v.id === 'ACCEPTABLE_PASS';
+        item.qualityGrade = v.id === 'CERTIFIED_PRISTINE' ? 'GRADE_A' : v.id === 'ACCEPTABLE_PASS' ? 'GRADE_B' : v.id === 'CONDITIONAL_CLEANING_REQUIRED' ? 'GRADE_C' : 'GRADE_D';
+        item.status = item.overallPass ? 'CERTIFIED_PASS' : 'ACTION_REQUIRED';
       }
     }
-    if (notes) item.notes = notes;
+    if (notes) item.notes = _str(notes,'');
     store.setItem(ORL_CERT_STORAGE_KEY, JSON.stringify(list));
     return item;
   } catch (_) {
@@ -472,24 +472,20 @@ export function clearOrlCerts(storage = null) {
  * Calculates aggregate summary metrics.
  */
 export function calculateOrlCertMetrics(records = [], filterOptions = {}) {
-  let filtered = Array.isArray(records) ? [...records] : [];
+  const opts = _isObj(filterOptions) ? filterOptions : {}; let filtered = _rows(records);
 
-  if (filterOptions.customerId) {
-    filtered = filtered.filter(r => r.customerId === filterOptions.customerId);
+  if (opts.customerId) {
+    filtered = filtered.filter(r => r.customerId === opts.customerId);
   }
-  if (filterOptions.verdictId) {
-    filtered = filtered.filter(r => r.verdictId === filterOptions.verdictId);
+  if (opts.verdictId) {
+    filtered = filtered.filter(r => r.verdictId === opts.verdictId);
   }
-  if (filterOptions.polishType) {
-    filtered = filtered.filter(r => (r.connectorPolish === filterOptions.polishType || r.polish === filterOptions.polishType));
+  if (opts.polishType) {
+    filtered = filtered.filter(r => (r.connectorPolish === opts.polishType || r.polish === opts.polishType));
   }
-  if (filterOptions.query) {
-    const q = filterOptions.query.toLowerCase().trim();
-    filtered = filtered.filter(r =>
-      r.id.toLowerCase().includes(q) ||
-      (r.customerName && r.customerName.toLowerCase().includes(q)) ||
-      (r.technicianName && r.technicianName.toLowerCase().includes(q))
-    );
+  if (opts.query) {
+    const q = _str(opts.query,'').toLowerCase();
+    filtered = filtered.filter(r => _str(r.id,'').toLowerCase().includes(q) || _str(r.customerName,'').toLowerCase().includes(q) || _str(r.technicianName,'').toLowerCase().includes(q));
   }
 
   const total = filtered.length;
@@ -507,14 +503,14 @@ export function calculateOrlCertMetrics(records = [], filterOptions = {}) {
     };
   }
 
-  const pristineCount = filtered.filter(r => r.verdictId === 'CERTIFIED_PRISTINE' || r.qualityGrade === 'GRADE_A').length;
-  const acceptableCount = filtered.filter(r => r.verdictId === 'ACCEPTABLE_PASS' || r.qualityGrade === 'GRADE_B').length;
-  const totalPass = filtered.filter(r => r.overallPass === true || r.verdictId === 'CERTIFIED_PRISTINE' || r.verdictId === 'ACCEPTABLE_PASS').length;
+  const pristineCount = filtered.filter(r => r.verdictId === 'CERTIFIED_PRISTINE' && r.invalidInput !== true).length;
+  const acceptableCount = filtered.filter(r => r.verdictId === 'ACCEPTABLE_PASS' && r.invalidInput !== true).length;
+  const totalPass = filtered.filter(r => r.invalidInput !== true && (r.verdictId === 'CERTIFIED_PRISTINE' || r.verdictId === 'ACCEPTABLE_PASS')).length;
   const failCount = total - totalPass;
   const cleaningRequiredCount = filtered.filter(r => r.verdictId === 'CONDITIONAL_CLEANING_REQUIRED').length;
   const criticalReplaceCount = filtered.filter(r => r.verdictId === 'CRITICAL_REPLACE_FERRULE').length;
 
-  const totalOrl = filtered.reduce((acc, r) => acc + (Number(r.effectiveOrlDb || r.measuredOrlDb) || 0), 0);
+  const totalOrl = filtered.reduce((acc, r) => acc + _clamp(r.effectiveOrlDb ?? r.measuredOrlDb, 0, 75, 0), 0);
   const averageOrlDb = Number((totalOrl / total).toFixed(1));
   const passRatePercent = Number(((totalPass / total) * 100).toFixed(1));
 
@@ -534,8 +530,29 @@ export function calculateOrlCertMetrics(records = [], filterOptions = {}) {
 /**
  * Generates WhatsApp dispatch report for technicians.
  */
-export function formatOrlCertWhatsApp(cert = {}) {
-  const dateStr = cert.inspectionDate || new Date().toISOString().slice(0, 10);
+
+function _safeOrlCert(input) {
+  const cert = _isObj(input) ? input : {};
+  const verdict = ORL_VERDICTS[_id(cert.verdictId, ORL_VERDICTS)] || ORL_VERDICTS.CRITICAL_REPLACE_FERRULE;
+  const eff = _num(cert.effectiveOrlDb), meas = _num(cert.measuredOrlDb);
+  const effectiveOrlDb = Number.isFinite(eff) ? _clamp(eff,0,75,0) : (Number.isFinite(meas) ? _clamp(meas,0,75,0) : 0);
+  const polishId = _id(cert.connectorPolish ?? cert.polish, ORL_CONNECTOR_POLISHES);
+  const defectId = _id(cert.defectType, ORL_DEFECT_TYPES);
+  return { ...cert,
+    id:_str(cert.id,'ORL-PENDING'), customerName:_str(cert.customerName,'Subscriber'), customerArea:_str(cert.customerArea,'Shahdara Town'),
+    customerId:_str(cert.customerId,''), customerPhone:_str(cert.customerPhone,''), technicianName:_str(cert.technicianName,'Lineman Bilal'),
+    inspectionDate:_str(cert.inspectionDate,new Date().toISOString().slice(0,10)),
+    polishName: polishId ? ORL_CONNECTOR_POLISHES[polishId].name : _str(cert.polishName,'SC/APC (Green Angled 8°)'),
+    defectType: defectId || 'NONE', defectLabel: defectId ? ORL_DEFECT_TYPES[defectId].label : _str(cert.defectLabel,'Pristine Clean (Zero Contamination)'),
+    wavelengthNm:[850,1310,1490,1550,1577,1625].includes(_num(cert.wavelengthNm)) ? _num(cert.wavelengthNm) : 1490,
+    effectiveOrlDb, opticalReflectanceDb:-effectiveOrlDb, reflectionPpm:Math.round(Math.pow(10,-effectiveOrlDb/10)*1000000),
+    verdictId:verdict.id, verdictLabel:verdict.label, verdictLabelUrdu:verdict.labelUrdu, verdictColor:verdict.color, verdictBadgeClass:verdict.badgeClass,
+    actionRequired:verdict.actionRequired, laserStabilityRisk:_str(cert.laserStabilityRisk, verdict.id==='CRITICAL_REPLACE_FERRULE'?'CRITICAL':'LOW'), notes:_str(cert.notes,'') };
+}
+
+export function formatOrlCertWhatsApp(input = {}) {
+  const cert = _safeOrlCert(input);
+  const dateStr = cert.inspectionDate;
   return `🔬 *SHAHDARA ISP - OPTICAL RETURN LOSS & ENDFACE QA CERTIFICATE*
 📜 Certificate ID: *${cert.id}*
 📅 Date: ${dateStr}
@@ -560,8 +577,9 @@ Certified by Shahdara ISP Quality Assurance Engineering Laboratory.`;
 /**
  * Generates printable HTML representation for A4 or thermal slip.
  */
-export function generateOrlCertHtml(cert = {}, options = { format: 'a4' }) {
-  const format = options.format || 'a4';
+export function generateOrlCertHtml(input = {}, options = { format: 'a4' }) {
+  const cert = _safeOrlCert(input);
+  const format = _isObj(options) ? (options.format || 'a4') : 'a4';
   const escape = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
   if (format === 'slip') {
@@ -721,76 +739,30 @@ export function generateOrlCertHtml(cert = {}, options = { format: 'a4' }) {
  * Generates RFC-4180 CSV export with UTF-8 BOM.
  */
 export function generateOrlCertsCsv(records = []) {
-  const headers = [
-    'Certificate ID',
-    'Date',
-    'Customer ID',
-    'Customer Name',
-    'Customer Phone',
-    'Customer Area',
-    'Technician',
-    'Connector Polish',
-    'Wavelength (nm)',
-    'Measured ORL (dB)',
-    'Effective ORL (dB)',
-    'Reflectance (dB)',
-    'Reflection (ppm)',
-    'Endface Defect',
-    'Verdict ID',
-    'Verdict Label',
-    'Laser Stability Risk',
-    'Notes'
-  ];
-
-  const escapeCell = (str) => {
-    const s = String(str ?? '');
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
-
+  const headers = ['Certificate ID','Date','Customer ID','Customer Name','Customer Phone','Customer Area','Technician','Connector Polish','Wavelength (nm)','Measured ORL (dB)','Effective ORL (dB)','Reflectance (dB)','Reflection (ppm)','Endface Defect','Verdict ID','Verdict Label','Laser Stability Risk','Notes'];
   const rows = [headers.join(',')];
-  for (const r of records) {
-    const row = [
-      r.id,
-      r.inspectionDate,
-      r.customerId,
-      r.customerName,
-      r.customerPhone,
-      r.customerArea,
-      r.technicianName,
-      r.polishName || r.connectorPolish,
-      r.wavelengthNm,
-      r.measuredOrlDb,
-      r.effectiveOrlDb,
-      r.opticalReflectanceDb,
-      r.reflectionPpm,
-      r.defectLabel,
-      r.verdictId,
-      r.verdictLabel,
-      r.laserStabilityRisk,
-      r.notes
-    ];
-    rows.push(row.map(escapeCell).join(','));
+  for (const raw of _rows(records)) {
+    const r = _safeOrlCert(raw);
+    rows.push([r.id,r.inspectionDate,r.customerId,r.customerName,r.customerPhone,r.customerArea,r.technicianName,r.polishName,r.wavelengthNm,_fin(raw.measuredOrlDb,r.effectiveOrlDb),r.effectiveOrlDb,r.opticalReflectanceDb,r.reflectionPpm,r.defectLabel,r.verdictId,r.verdictLabel,r.laserStabilityRisk,r.notes].map(_csv).join(','));
   }
-
   return '\uFEFF' + rows.join('\r\n');
 }
 
-/**
- * Renders pure SVG Microscopic Ferrule Endface & Reflectance Vector Visualization.
- */
 export function renderFerruleEndfaceSvg(evaluation = {}, options = {}) {
-  const evalResult = evaluation.effectiveOrlDb !== undefined
-    ? evaluation
-    : evaluateOrlReflectance(evaluation);
-
-  const defectId = evalResult.defect?.id || 'NONE';
-  const orlDb = evalResult.effectiveOrlDb || 58.0;
+  const src = _isObj(evaluation) ? evaluation : {};
+  let evalResult;
+  if (src.effectiveOrlDb !== undefined || src.verdict !== undefined) {
+    const verdict = ORL_VERDICTS[_id(src.verdict?.id ?? src.verdictId, ORL_VERDICTS)] || ORL_VERDICTS.CRITICAL_REPLACE_FERRULE;
+    const polishId = _id(src.polish?.id ?? src.polishType ?? src.polish, ORL_CONNECTOR_POLISHES) || 'SC_APC';
+    const defectId = _id(src.defect?.id ?? src.defectType, ORL_DEFECT_TYPES) || 'NONE';
+    const orl = _clamp(src.effectiveOrlDb,0,75,0);
+    evalResult = { polish:ORL_CONNECTOR_POLISHES[polishId], defect:ORL_DEFECT_TYPES[defectId], effectiveOrlDb:orl, opticalReflectanceDb:-orl, reflectionPpm:Math.round(Math.pow(10,-orl/10)*1000000), wavelengthNm:[850,1310,1490,1550,1577,1625].includes(_num(src.wavelengthNm))?_num(src.wavelengthNm):1490, verdict, laserStabilityRisk:_str(src.laserStabilityRisk, verdict.id==='CRITICAL_REPLACE_FERRULE'?'CRITICAL':'LOW') };
+  } else {
+    evalResult = evaluateOrlReflectance(src);
+  }
+  const defectId = evalResult.defect.id;
+  const orlDb = _clamp(evalResult.effectiveOrlDb,0,75,0);
   const isPass = evalResult.verdict.id === 'CERTIFIED_PRISTINE' || evalResult.verdict.id === 'ACCEPTABLE_PASS';
-
-  // Needle angle for ORL scale: 0 dB -> -90 deg, 70 dB -> +90 deg
   const needleDeg = Math.max(-90, Math.min(90, ((orlDb - 35) / 35) * 90));
 
   return `<svg class="ferrule-endface-svg" viewBox="0 0 540 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Microscopic Optical Ferrule Endface Diagram">

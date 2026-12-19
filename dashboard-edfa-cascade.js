@@ -132,6 +132,35 @@ export const SHAHDARA_EDFA_LINKS = [
   }
 ];
 
+
+// Strict finite number: real numbers and plain digit strings (Urdu/Arabic
+// digits folded) only. Booleans, hex/scientific strings, Infinity, NaN and
+// garbage are invalid (null) so a safety verdict can fail closed instead of
+// silently substituting a healthy default.
+function strictNum(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const s = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\u066B/g, '.');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Stored booleans arrive as true/false or 'true'/'false' strings; anything
+// else is unknown and must not be read as truthy.
+function strictBool(value, fallback) {
+  if (value === true || value === false) return value;
+  if (typeof value === 'string') {
+    const s = value.trim().toLowerCase();
+    if (s === 'true') return true;
+    if (s === 'false') return false;
+  }
+  return fallback;
+}
+
 // Interactive state variables
 let currentSelectedLinkId = EDFA_CASCADE_CONSTANTS.DEFAULT_LINK_ID;
 let currentChannelsOverride = null;
@@ -154,12 +183,10 @@ export function getEdfaChannelsOverride() {
 }
 
 export function setEdfaChannelsOverride(ch) {
-  const num = parseInt(ch, 10);
-  if (!Number.isNaN(num) && num > 0) {
-    currentChannelsOverride = num;
-  } else {
-    currentChannelsOverride = null;
-  }
+  const num = strictNum(ch);
+  // Whole C-band channels only, capped at the 96-channel grid: '12abc',
+  // booleans and absurd counts clear the override instead of inflating power.
+  currentChannelsOverride = (num !== null && Number.isInteger(num) && num > 0 && num <= 96) ? num : null;
 }
 
 export function getEdfaDgeEnabled() {
@@ -167,7 +194,7 @@ export function getEdfaDgeEnabled() {
 }
 
 export function setEdfaDgeEnabled(enabled) {
-  currentDgeEnabled = !!enabled;
+  currentDgeEnabled = strictBool(enabled, currentDgeEnabled);
 }
 
 export function getEdfaAgcModeCode() {
@@ -175,7 +202,8 @@ export function getEdfaAgcModeCode() {
 }
 
 export function setEdfaAgcModeCode(mode) {
-  if (EDFA_CASCADE_CONSTANTS.AGC_MODES[mode]) {
+  // Own-property only: 'constructor'/'toString' are inherited, not AGC modes.
+  if (typeof mode === 'string' && Object.prototype.hasOwnProperty.call(EDFA_CASCADE_CONSTANTS.AGC_MODES, mode)) {
     currentAgcModeCode = mode;
   }
 }
@@ -185,7 +213,7 @@ export function getEdfaSimulatedChannelDrop() {
 }
 
 export function setEdfaSimulatedChannelDrop(dropped) {
-  currentSimulatedChannelDrop = !!dropped;
+  currentSimulatedChannelDrop = strictBool(dropped, currentSimulatedChannelDrop);
 }
 
 export function resetEdfaSimState() {
@@ -201,10 +229,23 @@ export function resetEdfaSimState() {
  * Formulation: OSNR (dB) = Pin(dBm) - SpanLoss(dB) - NF(dB) - 10*log10(N_spans) + 58
  */
 export function calculateCascadedOsnr(launchPowerDbm, spanLossDb, noiseFigureDb, spansCount) {
-  const pin = parseFloat(launchPowerDbm) || 0;
-  const loss = Math.max(1, parseFloat(spanLossDb) || 1);
-  const nf = Math.max(3, parseFloat(noiseFigureDb) || 5);
-  const n = Math.max(1, parseInt(spansCount, 10) || 1);
+  const pin = strictNum(launchPowerDbm);
+  const loss = strictNum(spanLossDb);
+  const nf = strictNum(noiseFigureDb);
+  const spansRaw = strictNum(spansCount);
+  const n = spansRaw === null ? null : Math.round(spansRaw);
+  // Garbage/Infinity/negative evidence is not FEC-compliant: fail closed
+  // with finite figures instead of minimum-loss / default-NF best cases.
+  if (pin === null || loss === null || loss < 0 || nf === null || nf < 0 ||
+      n === null || n < 1 || n > 1000) {
+    return {
+      osnrDb: -99,
+      sdFecMargin: Math.round((-99 - EDFA_CASCADE_CONSTANTS.SD_FEC_OSNR_THRESHOLD_DB) * 10) / 10,
+      hdFecMargin: Math.round((-99 - EDFA_CASCADE_CONSTANTS.HD_FEC_OSNR_THRESHOLD_DB) * 10) / 10,
+      isSdFecCompliant: false,
+      isHdFecCompliant: false
+    };
+  }
 
   // Optical Signal-to-Noise Ratio for N identical cascaded spans referred to 0.1nm bandwidth
   const osnrDb = pin - loss - nf - (10 * Math.log10(n)) + 58.0;
@@ -225,8 +266,17 @@ export function calculateCascadedOsnr(launchPowerDbm, spanLossDb, noiseFigureDb,
  * Calculates spectral gain ripple accumulation with or without Dynamic Gain Equalization (DGE).
  */
 export function calculateGainRipple(spansCount, dgeEnabled = true) {
-  const n = Math.max(1, parseInt(spansCount, 10) || 1);
-  if (dgeEnabled) {
+  const spansRaw = strictNum(spansCount);
+  const n = spansRaw === null ? null : Math.round(spansRaw);
+  if (n === null || n < 1 || n > 1000) {
+    return {
+      peakRippleDb: 99,
+      rippleStatus: 'critical',
+      description: 'Invalid span count: spectral gain ripple unknown, treated as critical'
+    };
+  }
+  // A stored 'false' string means DGE is off, never truthy-nominal.
+  if (strictBool(dgeEnabled, false)) {
     return {
       peakRippleDb: EDFA_CASCADE_CONSTANTS.EQUALIZED_DGE_RIPPLE_DB,
       rippleStatus: 'nominal',
@@ -247,8 +297,13 @@ export function calculateGainRipple(spansCount, dgeEnabled = true) {
  * Calculates optical power transient surge during channel add/drop events.
  */
 export function calculateTransientSurge(agcModeCode, isChannelDropped = false) {
-  const mode = EDFA_CASCADE_CONSTANTS.AGC_MODES[agcModeCode] || EDFA_CASCADE_CONSTANTS.AGC_MODES.FAST_HARDWARE;
-  if (!isChannelDropped) {
+  // Unknown or inherited-prototype modes get the worst-case slow AGC, never
+  // the best-case fast clamp.
+  const mode = (typeof agcModeCode === 'string' &&
+    Object.prototype.hasOwnProperty.call(EDFA_CASCADE_CONSTANTS.AGC_MODES, agcModeCode))
+    ? EDFA_CASCADE_CONSTANTS.AGC_MODES[agcModeCode]
+    : EDFA_CASCADE_CONSTANTS.AGC_MODES.LEGACY_SLOW;
+  if (!strictBool(isChannelDropped, false)) {
     return {
       transientSurgeDb: 0.0,
       responseTimeUs: mode.responseUs,
@@ -274,13 +329,16 @@ export function calculateTransientSurge(agcModeCode, isChannelDropped = false) {
  */
 export function calculateEdfaCascadeDynamics(state = {}, options = {}) {
   const selectedId = options.linkId || currentSelectedLinkId;
-  const dge = (options.dgeEnabled !== undefined) ? options.dgeEnabled : currentDgeEnabled;
+  const dge = (options.dgeEnabled !== undefined) ? strictBool(options.dgeEnabled, currentDgeEnabled) : currentDgeEnabled;
   const agcCode = options.agcMode || currentAgcModeCode;
-  const channelDrop = (options.channelDrop !== undefined) ? options.channelDrop : currentSimulatedChannelDrop;
+  const channelDrop = (options.channelDrop !== undefined) ? strictBool(options.channelDrop, currentSimulatedChannelDrop) : currentSimulatedChannelDrop;
 
   const baseLink = SHAHDARA_EDFA_LINKS.find(l => l.id === selectedId) || SHAHDARA_EDFA_LINKS[0];
 
-  const activeChannels = channelDrop ? 4 : (options.channels || currentChannelsOverride || baseLink.configuredChannels);
+  const channelsRaw = strictNum(options.channels);
+  const requestedChannels = (channelsRaw !== null && Number.isInteger(channelsRaw) && channelsRaw > 0 && channelsRaw <= 96)
+    ? channelsRaw : null;
+  const activeChannels = channelDrop ? 4 : (requestedChannels || currentChannelsOverride || baseLink.configuredChannels);
 
   // Compute average span loss
   const avgSpanLengthKm = baseLink.totalDistanceKm / baseLink.spansCount;
@@ -343,7 +401,10 @@ export function calculateEdfaCascadeDynamics(state = {}, options = {}) {
       avgSpanLengthKm: Math.round(avgSpanLengthKm * 10) / 10
     },
     dgeEnabled: dge,
-    agcMode: EDFA_CASCADE_CONSTANTS.AGC_MODES[agcCode] || EDFA_CASCADE_CONSTANTS.AGC_MODES.FAST_HARDWARE,
+    agcMode: (typeof agcCode === 'string' &&
+      Object.prototype.hasOwnProperty.call(EDFA_CASCADE_CONSTANTS.AGC_MODES, agcCode))
+      ? EDFA_CASCADE_CONSTANTS.AGC_MODES[agcCode]
+      : EDFA_CASCADE_CONSTANTS.AGC_MODES.LEGACY_SLOW,
     isChannelDropSimulated: channelDrop,
     osnr: osnrCalc,
     ripple: rippleCalc,

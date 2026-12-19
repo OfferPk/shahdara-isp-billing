@@ -44,7 +44,34 @@ import {
 import { brandHeaderContentHtml } from './document-branding.js';
 import { pakistanMonthNow } from './complaint-register.js';
 
-const MONTH_RE = /^\d{4}-\d{2}$/;
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const PLACEHOLDERS = new Set(['-', '–', '—', 'null', 'undefined', 'n/a', 'na', 'none']);
+function foldDigits(value) {
+  return value.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function validMonthKey(value) {
+  if (typeof value !== 'string') return '';
+  const clean = foldDigits(value.trim());
+  const match = MONTH_RE.exec(clean);
+  return match && Number(match[1]) >= 1000 ? clean : '';
+}
+function cleanLabel(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.trim().replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+function strictNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+function safeRows(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((row) => row && typeof row === 'object' && !Array.isArray(row));
+}
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -58,7 +85,7 @@ function shiftMonth(month, delta) {
 }
 
 function monthLabel(month) {
-  if (!MONTH_RE.test(String(month || ''))) return '—';
+  if (!validMonthKey(month)) return '—';
   try {
     return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
       .format(new Date(`${month}-01T00:00:00Z`));
@@ -75,7 +102,9 @@ function lastDayOfMonth(month) {
 
 /** Default reference date for a pack month: the 5th of the next month. */
 export function packReferenceDate(month) {
-  const next = shiftMonth(month, 1);
+  const clean = validMonthKey(month);
+  if (!clean) return null;
+  const next = shiftMonth(clean, 1);
   const year = Number(next.slice(0, 4));
   const mon = Number(next.slice(5, 7));
   return new Date(Date.UTC(year, mon - 1, 5, 12, 0, 0));
@@ -90,18 +119,21 @@ export function packReferenceDate(month) {
  * reason is recorded on the pack instead of throwing.
  * Never mutates its inputs.
  */
-export function buildOwnerReportPack(state, month, options = {}) {
-  const validMonth = MONTH_RE.test(String(month || '')) ? String(month) : '';
+export function buildOwnerReportPack(rawState, month, rawOptions = {}) {
+  const state = rawState && typeof rawState === 'object' && !Array.isArray(rawState)
+    ? rawState : { customers: [], expenses: [] };
+  const options = rawOptions && typeof rawOptions === 'object' && !Array.isArray(rawOptions) ? rawOptions : {};
+  const validMonth = validMonthKey(month);
   if (!validMonth) {
     return {
-      validMonth: false, month: String(month || ''), previousMonth: '',
+      validMonth: false, month: typeof month === 'string' ? month : '', previousMonth: '',
       generatedOn: '', dateRange: null, monthFacts: null, areas: null,
       health: null, insights: null, comparisonAvailable: false,
       comparisonUnavailableReason: 'No month selected.',
       sources: []
     };
   }
-  const referenceDate = options.referenceDate instanceof Date
+  const referenceDate = options.referenceDate instanceof Date && !Number.isNaN(options.referenceDate.getTime())
     ? options.referenceDate
     : packReferenceDate(validMonth);
   const allocations = options.allocations ?? calculatePaymentAllocations(state);
@@ -112,7 +144,7 @@ export function buildOwnerReportPack(state, month, options = {}) {
   try {
     comparison = buildMonthToMonthComparison(state, previousMonth, validMonth, referenceDate, allocations);
   } catch (error) {
-    comparisonUnavailableReason = error?.message ?? 'Comparison unavailable.';
+    comparisonUnavailableReason = cleanLabel(error?.message) || 'Comparison unavailable.';
   }
 
   const areas = buildAreaBreakdowns(state, referenceDate, allocations);
@@ -135,41 +167,54 @@ export function buildOwnerReportPack(state, month, options = {}) {
     insights,
     sources: [
       { section: 'month', builder: 'buildMonthToMonthComparison', note: 'Pack-month facts are comparison.monthB, verbatim.' },
-      { section: 'areas', builder: 'buildAreaBreakdowns', note: `Cumulative priced bills through ${areas.currentMonth}; totals are the source totals.` },
-      { section: 'health', builder: 'buildBusinessHealthScore', note: `Window ${health.window.startMonth}–${health.window.endMonth}; coverage wording carried unchanged.` },
-      { section: 'insights', builder: 'buildIspInsights', note: `Collection last month is the pack month (${insights.lastMonth}); trend months are the source months.` }
+      { section: 'areas', builder: 'buildAreaBreakdowns', note: `Cumulative priced bills through ${areas?.currentMonth ?? ''}; totals are the source totals.` },
+      { section: 'health', builder: 'buildBusinessHealthScore', note: `Window ${health?.window?.startMonth ?? ''}–${health?.window?.endMonth ?? ''}; coverage wording carried unchanged.` },
+      { section: 'insights', builder: 'buildIspInsights', note: `Collection last month is the pack month (${insights?.lastMonth ?? ''}); trend months are the source months.` }
     ]
   };
 }
 
 const money = (value) => {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return 'Not available';
-  return `PKR ${new Intl.NumberFormat('en-PK').format(Number(value))}`;
+  const amount = strictNumber(value);
+  if (amount === null) return 'Not available';
+  return `PKR ${new Intl.NumberFormat('en-PK').format(amount)}`;
 };
-const num = (value) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? 'Not available' : String(value));
-const pct = (value) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? 'Not available' : `${value}%`);
+const num = (value) => {
+  const amount = strictNumber(value);
+  return amount === null ? 'Not available' : String(amount);
+};
+const pct = (value) => {
+  const amount = strictNumber(value);
+  return amount === null ? 'Not available' : `${amount}%`;
+};
 const pair = (label, value) => `<div class="pair"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
 const row = (cells) => `<tr>${cells.map((cell) => `<td>${escapeHtml(String(cell))}</td>`).join('')}</tr>`;
 
 /** Printable A4 HTML for a pack. One header, one date range, all sections. */
-export function buildOwnerReportPackPrintHtml(pack, { brand = {} } = {}) {
-  if (!pack || !pack.validMonth) {
+export function buildOwnerReportPackPrintHtml(pack, rawOptions = {}) {
+  const options = rawOptions && typeof rawOptions === 'object' && !Array.isArray(rawOptions) ? rawOptions : {};
+  const brand = options.brand && typeof options.brand === 'object' && !Array.isArray(options.brand) ? options.brand : {};
+  if (!pack || typeof pack !== 'object' || !pack.validMonth || !validMonthKey(pack.month)) {
     return '<!doctype html><html><body><p>No month selected.</p></body></html>';
   }
-  const facts = pack.monthFacts;
-  const areaRows = (pack.areas?.areas ?? []).map((area) => row([
-    area.name, area.customers, money(area.billed), money(area.collected),
-    money(area.outstanding), pct(area.collectionRate), area.overdueBills
+  const facts = pack.monthFacts && typeof pack.monthFacts === 'object' && !Array.isArray(pack.monthFacts)
+    ? pack.monthFacts : null;
+  const dateRange = pack.dateRange && typeof pack.dateRange === 'object' && !Array.isArray(pack.dateRange)
+    ? pack.dateRange : { start: `${pack.month}-01`, end: `${pack.month}-${String(lastDayOfMonth(pack.month)).padStart(2, '0')}` };
+  const areaRows = safeRows(pack.areas?.areas).map((area) => row([
+    cleanLabel(area.name) || 'Area not recorded', num(area.customers), money(area.billed), money(area.collected),
+    money(area.outstanding), pct(area.collectionRate), num(area.overdueBills)
   ])).join('');
-  const factorRows = (pack.health?.factors ?? []).map((factor) => row([
-    factor.label, pct(factor.value), pct(factor.quality), factor.available ? 'Available' : 'Not available'
+  const factorRows = safeRows(pack.health?.factors).map((factor) => row([
+    cleanLabel(factor.label) || '—', pct(factor.value), pct(factor.quality), factor.available ? 'Available' : 'Not available'
   ])).join('');
-  const trendRows = (pack.insights?.overdueTrend ?? []).map((trend) => row([
-    trend.month, money(trend.outstanding)
+  const trendRows = safeRows(pack.insights?.overdueTrend).map((trend) => row([
+    validMonthKey(trend.month) || '—', money(trend.outstanding)
   ])).join('');
-  const coverage = pack.health?.coverage;
+  const coverage = pack.health?.coverage && typeof pack.health.coverage === 'object' && !Array.isArray(pack.health.coverage)
+    ? pack.health.coverage : null;
   const coverageLine = coverage
-    ? `${coverage.pricedBillCount} priced bill(s) and ${coverage.receiptCount} receipt(s) in the health window; ${coverage.datedProfiles} of ${coverage.totalProfiles} profile(s) dated${coverage.datedSubsetUsed ? `; dated subset used, ${coverage.undatedProfiles} undated profile(s) excluded from the dated factors, not counted as zero and not counted as added` : '.'}`
+    ? `${num(coverage.pricedBillCount)} priced bill(s) and ${num(coverage.receiptCount)} receipt(s) in the health window; ${num(coverage.datedProfiles)} of ${num(coverage.totalProfiles)} profile(s) dated${coverage.datedSubsetUsed ? `; dated subset used, ${num(coverage.undatedProfiles)} undated profile(s) excluded from the dated factors, not counted as zero and not counted as added` : '.'}`
     : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Owner Report Pack — ${escapeHtml(monthLabel(pack.month))}</title><style>
     body{font-family:system-ui,Arial,sans-serif;color:#111;max-width:720px;margin:24px auto;padding:0 16px}
@@ -179,7 +224,7 @@ export function buildOwnerReportPackPrintHtml(pack, { brand = {} } = {}) {
     .foot{color:#555;font-size:12px;margin-top:24px}
   </style></head><body>
   ${brandHeaderContentHtml(brand, { variant: 'a4', titleEn: 'Owner Report Pack', titleUr: 'مالک رپورٹ پیک', documentNumber: pack.month, documentNumberLabel: 'Month:' })}
-  <p><strong>${escapeHtml(monthLabel(pack.month))}</strong> · ${escapeHtml(pack.dateRange.start)} to ${escapeHtml(pack.dateRange.end)} · Generated ${escapeHtml(pack.generatedOn)}</p>
+  <p><strong>${escapeHtml(monthLabel(pack.month))}</strong> · ${escapeHtml(cleanLabel(dateRange.start) || '—')} to ${escapeHtml(cleanLabel(dateRange.end) || '—')} · Generated ${escapeHtml(cleanLabel(pack.generatedOn) || '—')}</p>
   <h2>Month — collections</h2>
   ${facts ? `${pair('Billed', money(facts.billedAmount))}${pair('Collected', money(facts.collection))}${pair('Collection rate', pct(facts.collectionRate))}${pair('Outstanding', money(facts.outstanding))}${pair('Expenses', money(facts.expenses))}${pair('Cash profit', money(facts.cashProfit))}${pair('Priced bills', num(facts.pricedBillCount))}${pair('Receipts', num(facts.collectionReceiptCount))}<p class="foot">Source: month comparison, ${escapeHtml(facts.source ?? '')}.</p>` : `<p>Comparison unavailable: ${escapeHtml(pack.comparisonUnavailableReason)}</p>`}
   <h2>Area performance</h2>
@@ -187,14 +232,14 @@ export function buildOwnerReportPackPrintHtml(pack, { brand = {} } = {}) {
   ${areaRows ? `<table><tr><th>Area</th><th>Customers</th><th>Billed</th><th>Collected</th><th>Outstanding</th><th>Rate</th><th>Overdue bills</th></tr>${areaRows}</table>` : '<p>No priced bills are recorded yet.</p>'}
   ${pair('Area totals — billed', money(pack.areas?.totals?.billed))}${pair('Area totals — collected', money(pack.areas?.totals?.collected))}${pair('Area totals — outstanding', money(pack.areas?.totals?.outstanding))}${pair('Area totals — overdue bills', num(pack.areas?.totals?.overdueBills))}
   <h2>Business health</h2>
-  ${pair('Health score', pack.health?.score === null || pack.health?.score === undefined ? 'Not available' : String(pack.health.score))}${pair('Category', pack.health?.category ?? 'Not available')}
+  ${pair('Health score', num(pack.health?.score))}${pair('Category', cleanLabel(pack.health?.category) || 'Not available')}
   ${factorRows ? `<table><tr><th>Factor</th><th>Value</th><th>Quality</th><th>Status</th></tr>${factorRows}</table>` : ''}
   ${pack.health?.openingBasis ? `<p class="foot">${escapeHtml(pack.health.openingBasis)}</p>` : ''}
   ${coverageLine ? `<p class="foot">${escapeHtml(coverageLine)}</p>` : ''}
   <h2>Insights — collection trend</h2>
   ${pair('Collection, pack month', pack.insights?.collection?.lastMonth ? `${money(pack.insights.collection.lastMonth.collected ?? pack.insights.collection.lastMonth.billed)} · rate ${pct(pack.insights.collection.lastMonth.rate)}` : 'Not available')}
   ${pair('Collection, following month', pack.insights?.collection?.thisMonth ? `${money(pack.insights.collection.thisMonth.collected ?? pack.insights.collection.thisMonth.billed)} · rate ${pct(pack.insights.collection.thisMonth.rate)}` : 'Not available')}
-  ${pair('Change (points)', pack.insights?.collection?.deltaPoints === null || pack.insights?.collection?.deltaPoints === undefined ? 'Not available' : String(pack.insights.collection.deltaPoints))}
+  ${pair('Change (points)', num(pack.insights?.collection?.deltaPoints))}
   ${trendRows ? `<table><tr><th>Month</th><th>Outstanding</th></tr>${trendRows}</table>` : ''}
   <p class="foot">This pack only assembles existing reports; it changes no record. Sources: month comparison, area breakdowns, business health score, ISP insights.</p>
   </body></html>`;
@@ -202,11 +247,16 @@ export function buildOwnerReportPackPrintHtml(pack, { brand = {} } = {}) {
 
 function csvCell(value) {
   if (value === null || value === undefined) return '';
-  const text = String(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  let text = value;
+  if (/^[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 function csvRow(section, metric, value, source) {
-  return [section, metric, value, source].map(csvCell).join(',');
+  const cleanValue = typeof value === 'string'
+    && (!cleanLabel(value) || /^[+-]?(\d|0[xX])/.test(value.trim())) ? '' : value;
+  return [section, metric, cleanValue, source].map(csvCell).join(',');
 }
 
 /**
@@ -214,9 +264,9 @@ function csvRow(section, metric, value, source) {
  * written as zero), every row naming its source builder.
  */
 export function buildOwnerReportPackCsv(pack) {
-  if (!pack || !pack.validMonth) return 'section,metric,value,source\n';
+  if (!pack || typeof pack !== 'object' || !pack.validMonth || !validMonthKey(pack.month)) return 'section,metric,value,source\n';
   const lines = ['section,metric,value,source'];
-  const facts = pack.monthFacts;
+  const facts = pack.monthFacts && typeof pack.monthFacts === 'object' && !Array.isArray(pack.monthFacts) ? pack.monthFacts : null;
   if (facts) {
     lines.push(csvRow('month', 'billed_amount', facts.billedAmount, 'buildMonthToMonthComparison'));
     lines.push(csvRow('month', 'collection', facts.collection, 'buildMonthToMonthComparison'));
@@ -233,22 +283,22 @@ export function buildOwnerReportPackCsv(pack) {
     lines.push(csvRow('areas', 'total_outstanding', pack.areas.totals.outstanding, 'buildAreaBreakdowns'));
     lines.push(csvRow('areas', 'total_overdue_bills', pack.areas.totals.overdueBills, 'buildAreaBreakdowns'));
   }
-  for (const area of pack.areas?.areas ?? []) {
-    lines.push(csvRow(`area:${area.name}`, 'billed', area.billed, 'buildAreaBreakdowns'));
-    lines.push(csvRow(`area:${area.name}`, 'collected', area.collected, 'buildAreaBreakdowns'));
-    lines.push(csvRow(`area:${area.name}`, 'outstanding', area.outstanding, 'buildAreaBreakdowns'));
-    lines.push(csvRow(`area:${area.name}`, 'customers', area.customers, 'buildAreaBreakdowns'));
-    lines.push(csvRow(`area:${area.name}`, 'collection_rate_pct', area.collectionRate, 'buildAreaBreakdowns'));
-    lines.push(csvRow(`area:${area.name}`, 'overdue_bills', area.overdueBills, 'buildAreaBreakdowns'));
+  for (const area of safeRows(pack.areas?.areas)) {
+    lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'billed', area.billed, 'buildAreaBreakdowns'));
+    lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'collected', area.collected, 'buildAreaBreakdowns'));
+    lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'outstanding', area.outstanding, 'buildAreaBreakdowns'));
+    lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'customers', area.customers, 'buildAreaBreakdowns'));
+    lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'collection_rate_pct', area.collectionRate, 'buildAreaBreakdowns'));
+    lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'overdue_bills', area.overdueBills, 'buildAreaBreakdowns'));
   }
   if (pack.health) {
     lines.push(csvRow('health', 'score', pack.health.score, 'buildBusinessHealthScore'));
     lines.push(csvRow('health', 'category', pack.health.category, 'buildBusinessHealthScore'));
     lines.push(csvRow('health', 'available_factor_count', pack.health.availableFactorCount, 'buildBusinessHealthScore'));
     lines.push(csvRow('health', 'total_factor_count', pack.health.totalFactorCount, 'buildBusinessHealthScore'));
-    for (const factor of pack.health.factors ?? []) {
-      lines.push(csvRow(`health_factor:${factor.id}`, 'value', factor.value, 'buildBusinessHealthScore'));
-      lines.push(csvRow(`health_factor:${factor.id}`, 'quality', factor.quality, 'buildBusinessHealthScore'));
+    for (const factor of safeRows(pack.health.factors)) {
+      lines.push(csvRow(`health_factor:${cleanLabel(factor.id) || 'unknown'}`, 'value', factor.value, 'buildBusinessHealthScore'));
+      lines.push(csvRow(`health_factor:${cleanLabel(factor.id) || 'unknown'}`, 'quality', factor.quality, 'buildBusinessHealthScore'));
     }
   }
   if (pack.insights?.collection) {
@@ -256,8 +306,8 @@ export function buildOwnerReportPackCsv(pack) {
     lines.push(csvRow('insights', 'collection_this_month_rate_pct', pack.insights.collection.thisMonth?.rate ?? null, 'buildIspInsights'));
     lines.push(csvRow('insights', 'collection_delta_points', pack.insights.collection.deltaPoints, 'buildIspInsights'));
   }
-  for (const trend of pack.insights?.overdueTrend ?? []) {
-    lines.push(csvRow(`overdue_trend:${trend.month}`, 'outstanding', trend.outstanding, 'buildIspInsights'));
+  for (const trend of safeRows(pack.insights?.overdueTrend)) {
+    lines.push(csvRow(`overdue_trend:${validMonthKey(trend.month) || 'unknown'}`, 'outstanding', trend.outstanding, 'buildIspInsights'));
   }
   return `${lines.join('\n')}\n`;
 }
@@ -330,7 +380,7 @@ export function setupOwnerReportPack(getState, { onToast } = {}) {
   if (monthInput) {
     monthInput.value = month;
     monthInput.addEventListener('change', () => {
-      month = monthInput.value || shiftMonth(pakistanMonthNow(), -1);
+      month = validMonthKey(monthInput.value) || shiftMonth(pakistanMonthNow(), -1);
       render();
     });
   }

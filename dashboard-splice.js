@@ -141,14 +141,29 @@ function escapeXml(str) {
   })[c]);
 }
 
+
+// Strict numeric parse: Urdu/Arabic digit fold, comma groups; bool/array/object/empty/Infinity -> null.
+function strictNum(v){
+  if(typeof v==='number') return Number.isFinite(v)?v:null;
+  if(typeof v!=='string') return null;
+  const t=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g,'');
+  if(!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return null;
+  const n=Number(t); return Number.isFinite(n)?n:null;
+}
+function isArchived(v){return v===true||v===1||(typeof v==='string'&&['true','1','yes'].includes(v.trim().toLowerCase()));}
+
 /**
  * Calculates optical micro-bend and macro-bend attenuation based on fiber type,
  * bend radius, and tray overcrowding saturation.
  */
 export function calculateBendAttenuation({ fiberStandardKey = 'g652d', bendRadiusMm = 30, trayUtilizationPct = 75 } = {}) {
+  const knownFiber = fiberStandardKey === 'g652d' || fiberStandardKey === 'g657a1';
   const isBendInsensitive = fiberStandardKey === 'g657a1';
   const criticalRadiusMm = isBendInsensitive ? 15 : 30;
-  const radius = Math.max(10, Math.min(60, Number(bendRadiusMm) || criticalRadiusMm));
+  const radiusParsed = strictNum(bendRadiusMm);
+  const radius = radiusParsed === null || radiusParsed <= 0 ? 10 : Math.max(10, Math.min(60, radiusParsed));
+  const trayParsed = strictNum(trayUtilizationPct);
+  trayUtilizationPct = trayParsed === null ? 100 : Math.max(0, Math.min(200, trayParsed));
 
   // Base fusion splice insertion loss: nominal 0.035 dB per splice in good conditions
   const baseSpliceLossDb = 0.035;
@@ -185,6 +200,7 @@ export function calculateBendAttenuation({ fiberStandardKey = 'g652d', bendRadiu
     crowdPenaltyDb = Math.round((excess * 0.012) * 1000) / 1000;
   }
 
+  if (!knownFiber) bendLoss1550Db = Math.max(bendLoss1550Db, 0.6);
   const totalLoss1550Db = Math.round((baseSpliceLossDb + bendLoss1550Db + crowdPenaltyDb) * 1000) / 1000;
   const totalLoss1310Db = Math.round((baseSpliceLossDb + bendLoss1310Db + (crowdPenaltyDb * 0.6)) * 1000) / 1000;
   const differentialDeltaDb = Math.round(Math.max(0, totalLoss1550Db - totalLoss1310Db) * 1000) / 1000;
@@ -199,7 +215,9 @@ export function calculateBendAttenuation({ fiberStandardKey = 'g652d', bendRadiu
     crowdPenaltyDb,
     totalLoss1550Db,
     totalLoss1310Db,
-    differentialDeltaDb
+    differentialDeltaDb,
+    invalidFiber: !knownFiber,
+    invalidRadius: radiusParsed === null || radiusParsed <= 0
   };
 }
 
@@ -217,10 +235,10 @@ export function calculateSpliceClosureMetrics(state, options = {}) {
 
   const closures = SHAHDARA_SPLICE_CLOSURES;
   let targetClosure = closures[0];
-
+  let unknownClosure = false;
   if (closureId) {
     const found = closures.find(c => c.id === closureId);
-    if (found) targetClosure = found;
+    if (found) targetClosure = found; else unknownClosure = true;
   }
 
   const customers = Array.isArray(state?.customers) ? state.customers : [];
@@ -239,7 +257,8 @@ export function calculateSpliceClosureMetrics(state, options = {}) {
 
   const evaluatedClosures = closures.map(closure => {
     const isTarget = closure.id === targetClosure.id;
-    const effectiveAddedTrays = isTarget ? Math.max(0, Number(addedTrays) || 0) : 0;
+    const addedParsed = strictNum(addedTrays);
+    const effectiveAddedTrays = isTarget && addedParsed !== null ? Math.max(0, Math.floor(addedParsed)) : 0;
     const installedTrays = Math.min(closure.maxTrays, closure.traysInstalled + effectiveAddedTrays);
     const installedCapacity = installedTrays * closure.trayCapacity;
     const maxCapacity = closure.maxTrays * closure.trayCapacity;
@@ -248,9 +267,12 @@ export function calculateSpliceClosureMetrics(state, options = {}) {
     const maxEnclosureUtilizationPct = Math.round((closure.fusedSplices / maxCapacity) * 1000) / 10;
     const freeTraySlots = Math.max(0, closure.maxTrays - installedTrays);
 
-    const radius = (isTarget && bendRadiusOverride !== null && bendRadiusOverride !== undefined)
-      ? Number(bendRadiusOverride)
-      : closure.nominalTrayBendRadiusMm;
+    const radiusOverrideParsed = (isTarget && bendRadiusOverride !== null && bendRadiusOverride !== undefined)
+      ? strictNum(bendRadiusOverride) : undefined;
+    const invalidRadiusOverride = radiusOverrideParsed === null || (radiusOverrideParsed !== undefined && radiusOverrideParsed <= 0);
+    const radius = radiusOverrideParsed !== undefined && !invalidRadiusOverride
+      ? radiusOverrideParsed
+      : (invalidRadiusOverride ? 10 : closure.nominalTrayBendRadiusMm);
 
     const optLoss = calculateBendAttenuation({
       fiberStandardKey: closure.fiberStandardKey,
@@ -273,6 +295,11 @@ export function calculateSpliceClosureMetrics(state, options = {}) {
       statusLabel = 'Moderate Slack Strain';
       badgeClass = 'badge-warning';
       fleetCautionCount++;
+    } else if ((isTarget && (unknownClosure || invalidRadiusOverride))) {
+      statusTier = 'CAUTION';
+      statusLabel = 'Unverified Input — Not Certified Optimal';
+      badgeClass = 'badge-warning';
+      fleetCautionCount++;
     } else {
       fleetOptimalCount++;
     }
@@ -286,8 +313,15 @@ export function calculateSpliceClosureMetrics(state, options = {}) {
     let offlineSubscribers = 0;
     let monthlyRevenue = 0;
 
+    const seenCustIds = new Set();
     for (const cust of customers) {
-      if (cust.archived) continue;
+      if (!cust || typeof cust !== 'object' || isArchived(cust.archived)) continue;
+      const cid = cust.id ?? cust.customerId;
+      if (cid !== undefined && cid !== null && cid !== '') {
+        const key = String(cid);
+        if (seenCustIds.has(key)) continue;
+        seenCustIds.add(key);
+      }
       const cArea = String(cust.area || '').trim().toLowerCase();
       const match = cArea === areaLower || aliasLowers.includes(cArea);
       if (match) {
@@ -297,10 +331,9 @@ export function calculateSpliceClosureMetrics(state, options = {}) {
         else if (sStatus === 'offline') offlineSubscribers++;
 
         const bills = Array.isArray(cust.bills) ? cust.bills : [];
-        const curBill = bills.find(b => b.month === currentMonthStr) || bills[bills.length - 1];
-        if (curBill && typeof curBill.amount === 'number' && !isNaN(curBill.amount)) {
-          monthlyRevenue += curBill.amount;
-        }
+        const curBill = bills.find(b => b && b.month === currentMonthStr);
+        const amt = curBill ? strictNum(curBill.amount) : null;
+        if (amt !== null && amt > 0) monthlyRevenue += amt;
       }
     }
 
@@ -669,7 +702,9 @@ export function getSpliceBendRadius() {
 }
 
 export function setSpliceBendRadius(radius) {
-  simulatedBendRadiusMm = radius !== null && radius !== undefined ? Number(radius) : null;
+  if (radius === null || radius === undefined) { simulatedBendRadiusMm = null; return; }
+  const n = strictNum(radius);
+  if (n !== null && n > 0) simulatedBendRadiusMm = n;
 }
 
 export function getSpliceAddedTrays() {
@@ -677,7 +712,8 @@ export function getSpliceAddedTrays() {
 }
 
 export function setSpliceAddedTrays(count) {
-  simulatedAddedTrays = Math.max(0, Math.min(3, Number(count) || 0));
+  const n = strictNum(count);
+  if (n !== null) simulatedAddedTrays = Math.max(0, Math.min(3, Math.floor(n)));
 }
 
 /**

@@ -388,6 +388,19 @@ body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #s
 .customer-profile-card > .profile-bill-first { margin: var(--space-3) 0 14px; overflow-wrap: anywhere; }
 /* Add Customer: the submit bar stays visible at the bottom of the dialog on every screen size. */
 #addCustomerDialog { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+/* Add Customer install-details disclosure: the twelve optional tech
+   fields sit behind one closed summary so the daily form stays short.
+   The summary reuses the bulk-tools/stack card pattern (chevron and
+   marker rules shared, logical margins keep RTL correct); only the
+   taller tap row, the filled-count badge and the inner field grid
+   are scoped here. Token colours only. */
+#addCustomerDialog .add-install-summary { min-height: 52px; font-size: var(--text-sm); flex-wrap: wrap; scroll-margin-top: var(--space-3); }
+#addCustomerDialog .add-install-note { min-width: 0; }
+#addCustomerDialog .add-install-badge { flex: none; padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--ds-brand); color: var(--white); font-size: var(--text-xs); font-weight: 700; }
+#addCustomerDialog .add-install-fields { display: grid; gap: 7px; padding-top: var(--space-2); min-width: 0; }
+.add-install-fields > * { min-width: 0; }
+.add-customer-actions > button { flex: 1 1 0; font-size: var(--text-sm); white-space: normal; }
+.add-customer-actions > button:last-child { flex: 1.6 1 0; }
 #addCustomerDialog .add-customer-actions {
   position: sticky; bottom: 0; z-index: var(--z-2);
   margin: var(--space-3) calc(-1 * var(--space-1)) 0; padding: var(--space-2-5) var(--space-1) calc(var(--space-2-5) + env(safe-area-inset-bottom, 0px));
@@ -446,4 +459,12 @@ body {
    brand-600 token (under 2:1 on the dark card); the dk-accent twin
    reads clearly in dark. Light rule untouched. */
 [data-theme="dark"] .backdated-payment-link { color: var(--dk-accent); }
+/* Customers E health: long health label held flex-none, so at 360px
+   tenure ellipsised and Delete left the card edge. Health shrinks
+   and wraps inside its pill; tenure never clips. */
+.customer-card-pill-row--spread .customer-card-health-pill{flex-shrink:1;min-width:0;white-space:normal}
+.customer-card-pill-row--spread .customer-card-tenure-pill{flex:none}
+.search-help-summary{display:flex;align-items:center;min-height:var(--btn-min-h);overflow-wrap:anywhere}
+.filter-help .help-icon{width:var(--btn-min-h);height:var(--btn-min-h)}
+
 }

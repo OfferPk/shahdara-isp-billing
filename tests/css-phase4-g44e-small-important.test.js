@@ -53,7 +53,7 @@ test('G44e: dark-contrast important census drops by the demoted slice', () => {
   assert.equal(DEMOTED.length, 25);
   // G44f demoted the next 45-flag slice on top of this one;
   // G44g demoted 34 more on top of that; G44h demoted 27 more.
-  assert.equal(declCount('dark-contrast.css'), 30 /* G44j: ds-chip borders demoted */);
+  assert.equal(declCount('dark-contrast.css'), 33 /* Dashboard/Expenses batch: +3 load-bearing flags (roznamcha pill, photo-hisaab amber) */);
 });
 
 test('G44e: demoted families carry no flag but keep their values', () => {

@@ -80,14 +80,57 @@ import { isZeroPricedBill, paymentAddonChargeCents, paymentManualBaqayaCents, pa
 
 export const KHATA_DOCTOR_VERSION = 1;
 
-const cents = (value) => Math.round(Number(value || 0) * 100);
+// Damaged-row guards (dues khata/revenue/notes batch): money may be
+// stored as Urdu/Arabic digits or with thousands commas, a placeholder
+// ('Not set') is the unset marker rather than corrupt money, and a
+// boolean is never a rupee amount. Urdu joining marks are untouched.
+const foldDigits = (value) => String(value)
+  .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+  .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+const PLACEHOLDER_RE = /^(not set|n\/a|none|null|undefined|-+)$/i;
+function moneyNumber(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return NaN;
+  if (typeof value === 'string') {
+    const clean = foldDigits(value).replace(/[,\u066C\s]/g, '');
+    if (!clean || PLACEHOLDER_RE.test(clean)) return NaN;
+    return Number(clean);
+  }
+  return Number(value);
+}
+const cents = (value) => {
+  const amount = moneyNumber(value);
+  return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
+};
+const centsNonNeg = (value) => Math.max(0, cents(value));
 const rupees = (value) => Math.round((Number(value) || 0) * 100) / 100;
+const canonicalId = (value) => {
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  const clean = foldDigits(value).trim();
+  return clean && !PLACEHOLDER_RE.test(clean) ? clean : null;
+};
+// Voided in every stored spelling; 'false'/'no'/'0' stay live.
+const isVoidedPayment = (payment) => payment?.voided === true || payment?.voided === 1
+  || (typeof payment?.voided === 'string' && /^(true|yes|voided|1)$/i.test(payment.voided.trim()));
+const billsOfCustomer = (customer) => (Array.isArray(customer?.bills) ? customer.bills : []).filter(Boolean);
+const paymentsOfBill = (bill) => (Array.isArray(bill?.payments) ? bill.payments : []).filter(Boolean);
+const counterNumber = (value) => (typeof value === 'boolean' ? NaN : moneyNumber(value));
+function planRangeBroken(plan) {
+  const totalMonths = counterNumber(plan?.totalMonths);
+  const monthsBilled = counterNumber(plan?.monthsBilled);
+  const monthsPaid = counterNumber(plan?.monthsPaid);
+  return !Number.isFinite(totalMonths) || totalMonths < 1
+    || !Number.isFinite(monthsBilled) || !Number.isFinite(monthsPaid)
+    || !Number.isInteger(totalMonths) || !Number.isInteger(monthsBilled) || !Number.isInteger(monthsPaid)
+    || monthsPaid < 0 || monthsBilled < 0 || monthsPaid > monthsBilled || monthsBilled > totalMonths;
+}
 
 // A stored money field is "corrupt" when it carries a value that is
-// neither empty (the legitimate unset marker) nor a finite number.
+// neither empty/placeholder (the legitimate unset marker) nor a finite
+// number. Urdu-digit and comma amounts are readable money, not corrupt.
 function isCorruptMoney(value) {
-  if (value === null || value === undefined || value === '') return false;
-  return !Number.isFinite(Number(value));
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string' && (!value.trim() || PLACEHOLDER_RE.test(value.trim()))) return false;
+  return !Number.isFinite(moneyNumber(value));
 }
 
 function isPricedBill(bill) {
@@ -95,12 +138,12 @@ function isPricedBill(bill) {
   // so the Doctor's ledger balance agrees with the allocation engine
   // (its payments settle the bill instead of floating as credit).
   if (isZeroPricedBill(bill)) return true;
-  const amount = bill?.dueAmount;
-  return !(amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) <= 0);
+  const amount = moneyNumber(bill?.dueAmount);
+  return Number.isFinite(amount) && amount > 0;
 }
 
-const validPaymentsOf = (bill) => [...(bill?.payments ?? [])]
-  .filter((payment) => payment && payment.voided !== true)
+const validPaymentsOf = (bill) => paymentsOfBill(bill)
+  .filter((payment) => !isVoidedPayment(payment))
   .sort((a, b) => String(a?.date ?? '').localeCompare(String(b?.date ?? '')) || String(a?.id ?? '').localeCompare(String(b?.id ?? '')));
 
 /**
@@ -109,7 +152,8 @@ const validPaymentsOf = (bill) => [...(bill?.payments ?? [])]
  * Also returns the component sums so the report can show its working.
  */
 export function computeLedgerBalance(customer) {
-  const bills = [...(customer?.bills ?? [])].filter(Boolean).sort((a, b) => String(a.month).localeCompare(String(b.month)));
+  const bills = billsOfCustomer(customer).sort((a, b) => foldDigits(a.month ?? '').localeCompare(foldDigits(b.month ?? '')));
+  const seenPaymentIds = new Set();
   let balanceCents = 0;
   let chargesCents = 0;
   let paymentsCents = 0;
@@ -130,14 +174,22 @@ export function computeLedgerBalance(customer) {
   // the pool never goes negative on edited data.
   const applyTransferOutStamps = (bill) => {
     const stamped = (Array.isArray(bill?.creditTransferOut) ? bill.creditTransferOut : [])
-      .reduce((sum, item) => sum + cents(item?.amount || 0), 0);
+      .reduce((sum, item) => sum + centsNonNeg(item?.amount || 0), 0);
     if (!(stamped > 0)) return;
     const applied = Math.min(stamped, creditCents);
     creditTransfersOutCents += applied;
     creditCents -= applied;
   };
   for (const bill of bills) {
-    const payments = validPaymentsOf(bill);
+    // A payment id stored twice (same bill or across months) is one
+    // receipt, counted once at its first occurrence.
+    const payments = validPaymentsOf(bill).filter((payment) => {
+      const id = canonicalId(payment?.id);
+      if (!id) return true;
+      if (seenPaymentIds.has(id)) return false;
+      seenPaymentIds.add(id);
+      return true;
+    });
     if (!isPricedBill(bill)) {
       // Unpriced bill: nothing can be applied yet, so every valid receipt
       // is unused credit carried forward (core.js allocation rule) —
@@ -146,13 +198,13 @@ export function computeLedgerBalance(customer) {
       // SISP-61: a prepay's upfront discount is coverage, not a
       // discount on any bill — on an unpriced bill it is unused credit
       // in full, exactly like the engine's rule.
-      creditCents += payments.reduce((sum, payment) => sum + Math.max(0, cents(payment.amount) - paymentTicketChargeCents(payment) - paymentAddonChargeCents(payment) - paymentManualBaqayaCents(payment)) + (prepayTermsOf(payment) ? cents(payment.discount || 0) : 0), 0);
+      creditCents += payments.reduce((sum, payment) => sum + Math.max(0, centsNonNeg(payment.amount) - paymentTicketChargeCents(payment) - paymentAddonChargeCents(payment) - paymentManualBaqayaCents(payment)) + (prepayTermsOf(payment) ? centsNonNeg(payment.discount || 0) : 0), 0);
       applyTransferOutStamps(bill);
 
       continue;
     }
-    const chargeCents = cents(bill.dueAmount) + cents(bill.lateFee || 0) + cents(bill.shiftingFee || 0);
-    const concessionCents = cents(bill.concessionAmount || 0);
+    const chargeCents = centsNonNeg(bill.dueAmount) + centsNonNeg(bill.lateFee || 0) + centsNonNeg(bill.shiftingFee || 0);
+    const concessionCents = Math.min(centsNonNeg(bill.concessionAmount || 0), chargeCents);
     chargesCents += chargeCents;
     concessionsCents += concessionCents;
     let dueCents = Math.max(0, chargeCents - concessionCents);
@@ -161,7 +213,7 @@ export function computeLedgerBalance(customer) {
     // without rewriting dueAmount, and the allocation engine subtracts
     // it — capped here at the post-concession due so stacked waivers
     // can never take the bill below zero.
-    const referralCreditCents = Math.min(cents(bill.referralCreditAmount || 0), dueCents);
+    const referralCreditCents = Math.min(centsNonNeg(bill.referralCreditAmount || 0), dueCents);
     referralCreditsCents += referralCreditCents;
     dueCents -= referralCreditCents;
     // SISP-97 (folded into the FU1b merge): a feeder-host bijli credit
@@ -170,26 +222,26 @@ export function computeLedgerBalance(customer) {
     // and the allocation engine subtracts it — capped here at the
     // remaining due so stacked waivers can never take the bill below
     // zero.
-    const feederHostCreditCents = Math.min(cents(bill.feederHostCreditAmount || 0), dueCents);
+    const feederHostCreditCents = Math.min(centsNonNeg(bill.feederHostCreditAmount || 0), dueCents);
     feederHostCreditsCents += feederHostCreditCents;
     dueCents -= feederHostCreditCents;
     // SISP-50: a disconnection deposit offset waives part of the bill
     // exactly like a concession (clamped so it can never take the bill
     // below zero after the concession).
-    const depositOffsetCents = Math.min(cents(bill.depositOffsetAmount || 0), dueCents);
+    const depositOffsetCents = Math.min(centsNonNeg(bill.depositOffsetAmount || 0), dueCents);
     depositOffsetsCents += depositOffsetCents;
     dueCents -= depositOffsetCents;
     // SISP-111: a cross-customer credit transfer stamped on this bill
     // satisfies part of the due exactly like a deposit offset
     // (clamped so it can never take the bill below zero after the
     // offset) — the engine's allocation rule, mirrored.
-    const creditTransferInCents = Math.min(cents(bill.creditTransferInAmount || 0), dueCents);
+    const creditTransferInCents = Math.min(centsNonNeg(bill.creditTransferInAmount || 0), dueCents);
     creditTransfersInCents += creditTransferInCents;
     dueCents -= creditTransferInCents;
     // SISP-64: a bad-debt write-off waives what is left of the bill
     // exactly like a deposit offset (clamped so it can never take the
     // bill below zero after the offset above).
-    const badDebtCents = Math.min(cents(bill.badDebtWriteOffAmount || 0), dueCents);
+    const badDebtCents = Math.min(centsNonNeg(bill.badDebtWriteOffAmount || 0), dueCents);
     badDebtWriteOffsCents += badDebtCents;
     dueCents -= badDebtCents;
     const appliedCreditCents = Math.min(creditCents, dueCents);
@@ -202,20 +254,20 @@ export function computeLedgerBalance(customer) {
       // in full (after the cash below, mirroring the engine's order;
       // totals are identical either way).
       const isPrepay = prepayTermsOf(payment) !== null;
-      const discountCents = isPrepay ? 0 : Math.min(cents(payment.discount || 0), dueCents);
+      const discountCents = isPrepay ? 0 : Math.min(centsNonNeg(payment.discount || 0), dueCents);
       if (discountCents > 0) { discountsCents += discountCents; dueCents -= discountCents; }
       // SISP-43: only the bill portion of a receipt applies to the bill
       // or becomes credit — the ticket-charge portion settled field
       // work. paymentsCents still reports the full valid cash received.
       // SISP-106: the boost-charge portion is excluded identically.
-      const billPortionCents = Math.max(0, cents(payment.amount) - paymentTicketChargeCents(payment) - paymentAddonChargeCents(payment) - paymentManualBaqayaCents(payment));
+      const billPortionCents = Math.max(0, centsNonNeg(payment.amount) - paymentTicketChargeCents(payment) - paymentAddonChargeCents(payment) - paymentManualBaqayaCents(payment));
 
       const appliedCents = Math.min(billPortionCents, dueCents);
-      paymentsCents += cents(payment.amount);
+      paymentsCents += centsNonNeg(payment.amount);
       dueCents -= appliedCents;
       const excessCents = billPortionCents - appliedCents;
       if (excessCents > 0) creditCents += excessCents;
-      if (isPrepay) creditCents += cents(payment.discount || 0);
+      if (isPrepay) creditCents += centsNonNeg(payment.discount || 0);
     }
     applyTransferOutStamps(bill);
     balanceCents += dueCents;
@@ -231,20 +283,21 @@ export function computeLedgerBalance(customer) {
  * so storage order alone never changes the fingerprint.
  */
 export function ledgerFingerprint(customer) {
-  const bills = [...(customer?.bills ?? [])].filter(Boolean)
-    .sort((a, b) => String(a.month).localeCompare(String(b.month)))
+  const bills = billsOfCustomer(customer)
+    .sort((a, b) => foldDigits(a.month ?? '').localeCompare(foldDigits(b.month ?? '')))
     .map((bill) => ({
       ...bill,
-      payments: [...(bill?.payments ?? [])].sort((a, b) => String(a?.id ?? '').localeCompare(String(b?.id ?? '')))
+      payments: paymentsOfBill(bill).sort((a, b) => String(a?.id ?? '').localeCompare(String(b?.id ?? '')))
     }));
-  const plans = [...(customer?.installmentPlans ?? [])].sort((a, b) => String(a?.id ?? '').localeCompare(String(b?.id ?? '')));
+  const plans = (Array.isArray(customer?.installmentPlans) ? customer.installmentPlans : [])
+    .sort((a, b) => String(a?.id ?? '').localeCompare(String(b?.id ?? '')));
   return crc32Hex(canonicalize({ bills, plans }));
 }
 
 /** Build the cache object Auto-Repair persists (exact ledger-derived values). */
 export function buildKhataDoctorCache(state, now = new Date()) {
   const balances = {};
-  for (const customer of state?.customers ?? []) {
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!customer?.id) continue;
     balances[customer.id] = {
       balanceCents: computeLedgerBalance(customer).balanceCents,
@@ -253,7 +306,7 @@ export function buildKhataDoctorCache(state, now = new Date()) {
   }
   return {
     version: KHATA_DOCTOR_VERSION,
-    updatedAt: (now instanceof Date ? now : new Date(now)).toISOString(),
+    updatedAt: (() => { const stamp = now instanceof Date ? now : new Date(now); return Number.isNaN(stamp.getTime()) ? new Date().toISOString() : stamp.toISOString(); })(),
     balances
   };
 }
@@ -264,19 +317,21 @@ function issue(code, severity, message, repairable, details = {}) {
 
 function checkCustomer(customer, { settlementIds, cacheEntry }) {
   const issues = [];
-  const bills = (customer?.bills ?? []).filter(Boolean);
+  const bills = billsOfCustomer(customer);
   const plans = Array.isArray(customer?.installmentPlans) ? customer.installmentPlans : [];
-  const planIds = new Set(plans.map((plan) => plan?.id).filter(Boolean));
+  const planIds = new Set(plans.map((plan) => canonicalId(plan?.id)).filter(Boolean));
 
   // Duplicate bill months / payment ids corrupt every derivation.
   const seenMonths = new Set();
+  const seenPaymentIds = new Set();
   for (const bill of bills) {
-    if (seenMonths.has(bill.month)) issues.push(issue('duplicate-bill-month', 'error', `Two bills stored for ${bill.month}.`, false, { month: bill.month }));
-    seenMonths.add(bill.month);
-    const seenPaymentIds = new Set();
-    for (const payment of bill.payments ?? []) {
-      if (payment?.id && seenPaymentIds.has(payment.id)) issues.push(issue('duplicate-payment-id', 'error', `Payment ${payment.id} appears twice in ${bill.month}.`, false, { month: bill.month, paymentId: payment.id }));
-      if (payment?.id) seenPaymentIds.add(payment.id);
+    const monthKey = foldDigits(bill.month ?? '').trim();
+    if (monthKey && seenMonths.has(monthKey)) issues.push(issue('duplicate-bill-month', 'error', `Two bills stored for ${bill.month}.`, false, { month: bill.month }));
+    if (monthKey) seenMonths.add(monthKey);
+    for (const payment of paymentsOfBill(bill)) {
+      const paymentId = canonicalId(payment?.id);
+      if (paymentId && seenPaymentIds.has(paymentId)) issues.push(issue('duplicate-payment-id', 'error', `Payment ${payment.id} appears twice (again in ${bill.month}).`, false, { month: bill.month, paymentId: payment.id }));
+      if (paymentId) seenPaymentIds.add(paymentId);
     }
   }
 
@@ -287,29 +342,30 @@ function checkCustomer(customer, { settlementIds, cacheEntry }) {
         issues.push(issue('nan-value', 'error', `Bill ${bill.month} has an unreadable ${field} value.`, true, { month: bill.month, field }));
       }
     }
-    for (const payment of bill.payments ?? []) {
+    for (const payment of paymentsOfBill(bill)) {
       for (const field of ['amount', 'discount']) {
         if (isCorruptMoney(payment?.[field])) {
           issues.push(issue('nan-value', 'error', `Payment ${payment?.id ?? ''} in ${bill.month} has an unreadable ${field} value.`, true, { month: bill.month, paymentId: payment?.id ?? null, field }));
         }
       }
       // Settlement references must resolve against the settlement book.
-      const refs = Array.isArray(payment?.settlementIds) ? payment.settlementIds : [];
+      const refs = [...new Set((Array.isArray(payment?.settlementIds) ? payment.settlementIds : []).map(canonicalId).filter(Boolean))];
       for (const ref of refs) {
         if (!settlementIds.has(ref)) {
           issues.push(issue('settlement-ref-missing', 'error', `Payment ${payment?.id ?? ''} in ${bill.month} references settlement ${ref}, which is not in the settlement book.`, false, { month: bill.month, paymentId: payment?.id ?? null, settlementId: ref }));
         }
       }
-      const settled = Number(payment?.shopSettledAmount || 0);
-      if (Number.isFinite(settled) && Number.isFinite(Number(payment?.amount)) && settled > Number(payment.amount)) {
+      const settled = moneyNumber(payment?.shopSettledAmount ?? 0);
+      const paymentAmount = moneyNumber(payment?.amount);
+      if (Number.isFinite(settled) && Number.isFinite(paymentAmount) && settled > paymentAmount) {
         issues.push(issue('settlement-over-amount', 'error', `Payment ${payment?.id ?? ''} in ${bill.month} shows more cash settled than the payment itself.`, false, { month: bill.month, paymentId: payment?.id ?? null }));
       }
     }
     // Bill provenance: priceSnapshot + manual corrections + kist must
     // reproduce dueAmount exactly for priced, snapshot-carrying bills.
-    if (isPricedBill(bill) && Number.isFinite(Number(bill.priceSnapshot)) && Number(bill.priceSnapshot) > 0) {
-      const deltas = (bill.amountHistory ?? [])
-        .filter((entry) => entry?.source === 'manual correction' && Number.isFinite(Number(entry.previousAmount)) && Number.isFinite(Number(entry.newAmount)))
+    if (isPricedBill(bill) && Number.isFinite(moneyNumber(bill.priceSnapshot)) && moneyNumber(bill.priceSnapshot) > 0) {
+      const deltas = (Array.isArray(bill.amountHistory) ? bill.amountHistory : [])
+        .filter((entry) => String(entry?.source ?? '').trim().toLowerCase() === 'manual correction' && Number.isFinite(moneyNumber(entry.previousAmount)) && Number.isFinite(moneyNumber(entry.newAmount)))
         .reduce((sum, entry) => sum + (cents(entry.newAmount) - cents(entry.previousAmount)), 0);
       const expectedCents = cents(bill.priceSnapshot) + deltas + cents(billKistTotal(bill));
       if (expectedCents !== cents(bill.dueAmount)) {
@@ -317,8 +373,8 @@ function checkCustomer(customer, { settlementIds, cacheEntry }) {
       }
     }
     // Kist lines must reference a plan that exists on this customer.
-    for (const line of bill.kistLines ?? []) {
-      if (line?.planId && !planIds.has(line.planId)) {
+    for (const line of (Array.isArray(bill.kistLines) ? bill.kistLines : [])) {
+      if (canonicalId(line?.planId) && !planIds.has(canonicalId(line.planId))) {
         issues.push(issue('kist-line-orphan', 'error', `Bill ${bill.month} carries a kist line for plan ${line.planId}, which is not on this customer.`, false, { month: bill.month, planId: line.planId }));
       }
     }
@@ -326,13 +382,7 @@ function checkCustomer(customer, { settlementIds, cacheEntry }) {
 
   // Kist plan counters: 0 <= monthsPaid <= monthsBilled <= totalMonths.
   for (const plan of plans) {
-    const totalMonths = Number(plan?.totalMonths);
-    const monthsBilled = Number(plan?.monthsBilled);
-    const monthsPaid = Number(plan?.monthsPaid);
-    const rangeBroken = !Number.isFinite(totalMonths) || totalMonths < 1
-      || !Number.isFinite(monthsBilled) || !Number.isFinite(monthsPaid)
-      || monthsPaid < 0 || monthsBilled < 0 || monthsPaid > monthsBilled || monthsBilled > totalMonths;
-    if (rangeBroken) {
+    if (planRangeBroken(plan)) {
       const repairable = sanitizeInstallmentPlan(plan) !== null;
       issues.push(issue('plan-range', 'error', `Kist plan "${plan?.itemTitle ?? plan?.id ?? ''}" has counters outside 0 <= paid <= billed <= total (paid ${plan?.monthsPaid}, billed ${plan?.monthsBilled}, total ${plan?.totalMonths}).`, repairable, { planId: plan?.id ?? null }));
     }
@@ -350,8 +400,9 @@ function checkCustomer(customer, { settlementIds, cacheEntry }) {
     cacheStale = true;
     issues.push(issue('balance-stale', 'info', 'Ledger changed since the last verified balance — Auto-Repair re-baselines it.', true));
   } else {
-    cachedBalanceCents = cacheEntry.balanceCents;
-    if (cacheEntry.balanceCents !== ledger.balanceCents) {
+    const cachedNumber = moneyNumber(cacheEntry.balanceCents);
+    cachedBalanceCents = Number.isFinite(cachedNumber) ? Math.round(cachedNumber) : cacheEntry.balanceCents;
+    if (cachedBalanceCents !== ledger.balanceCents) {
       issues.push(issue('balance-mismatch', 'warning', `Cached balance Rs. ${rupees(cacheEntry.balanceCents)} does not match the ledger-derived balance Rs. ${rupees(ledger.balanceCents)}.`, true, { cachedBalanceCents: cacheEntry.balanceCents, ledgerBalanceCents: ledger.balanceCents }));
     }
   }
@@ -377,30 +428,32 @@ function checkCustomer(customer, { settlementIds, cacheEntry }) {
  * @param cache       sanitized doctor cache from backup-store.js (or null)
  */
 export function runKhataDoctor(state, { settlements = [], voidPayments = [], cache = null } = {}) {
-  const settlementIds = new Set((settlements ?? []).map((record) => record?.id).filter(Boolean));
+  const settlementIds = new Set((Array.isArray(settlements) ? settlements : []).map((record) => canonicalId(record?.id)).filter(Boolean));
   const cacheBalances = cache?.balances && typeof cache.balances === 'object' ? cache.balances : {};
   const customers = [];
   const globalIssues = [];
 
+  const cacheByCanonicalId = new Map(Object.entries(cacheBalances).map(([id, entry]) => [canonicalId(id) ?? id, entry]));
   const voidedPaymentIds = new Set();
-  for (const customer of state?.customers ?? []) {
-    customers.push(checkCustomer(customer, { settlementIds, cacheEntry: cacheBalances[customer?.id] ?? null }));
-    for (const bill of customer?.bills ?? []) {
-      for (const payment of bill?.payments ?? []) {
-        if (payment?.voided === true && payment?.id) voidedPaymentIds.add(payment.id);
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    customers.push(checkCustomer(customer, { settlementIds, cacheEntry: cacheByCanonicalId.get(canonicalId(customer?.id)) ?? cacheBalances[customer?.id] ?? null }));
+    for (const bill of billsOfCustomer(customer)) {
+      for (const payment of paymentsOfBill(bill)) {
+        const paymentId = canonicalId(payment?.id);
+        if (isVoidedPayment(payment) && paymentId) voidedPaymentIds.add(paymentId);
       }
     }
   }
 
   // Void log cross-check, both directions.
-  const loggedVoidIds = new Set((voidPayments ?? []).map((record) => record?.paymentId).filter(Boolean));
+  const loggedVoidIds = new Set((Array.isArray(voidPayments) ? voidPayments : []).map((record) => canonicalId(record?.paymentId)).filter(Boolean));
   for (const paymentId of voidedPaymentIds) {
     if (!loggedVoidIds.has(paymentId)) {
       globalIssues.push(issue('void-log-missing', 'warning', `Payment ${paymentId} is marked voided but has no record in the void log.`, false, { paymentId }));
     }
   }
-  for (const record of voidPayments ?? []) {
-    if (record?.paymentId && !voidedPaymentIds.has(record.paymentId)) {
+  for (const record of (Array.isArray(voidPayments) ? voidPayments : [])) {
+    if (canonicalId(record?.paymentId) && !voidedPaymentIds.has(canonicalId(record.paymentId))) {
       globalIssues.push(issue('void-log-orphan', 'warning', `Void log record for payment ${record.paymentId} does not match any voided payment.`, false, { paymentId: record.paymentId }));
     }
   }
@@ -441,29 +494,23 @@ const clone = (value) => (typeof structuredClone === 'function' ? structuredClon
  */
 export function repairKhataDoctor(state, { settlements = [], voidPayments = [], cache = null, now = new Date() } = {}) {
   const next = clone(state ?? { customers: [] });
+  if (!Array.isArray(next.customers)) next.customers = [];
   const fixes = [];
-  for (const customer of next.customers ?? []) {
-    for (const bill of customer?.bills ?? []) {
+  for (const customer of next.customers) {
+    for (const bill of billsOfCustomer(customer)) {
       if (!bill) continue;
       for (const field of ['lateFee', 'shiftingFee', 'concessionAmount', 'referralCreditAmount', 'feederHostCreditAmount', 'depositOffsetAmount', 'badDebtWriteOffAmount', 'creditTransferInAmount']) {
         if (isCorruptMoney(bill[field])) { bill[field] = 0; fixes.push(`Zeroed unreadable ${field} on ${customer.name ?? customer.id} bill ${bill.month}.`); }
       }
       if (isCorruptMoney(bill.dueAmount)) { bill.dueAmount = null; fixes.push(`Marked ${customer.name ?? customer.id} bill ${bill.month} unpriced — its amount was unreadable.`); }
-      for (const payment of bill.payments ?? []) {
-        if (!payment) continue;
+      for (const payment of paymentsOfBill(bill)) {
         if (isCorruptMoney(payment.amount)) { payment.amount = 0; fixes.push(`Zeroed unreadable amount on payment ${payment.id ?? ''} (${customer.name ?? customer.id}, ${bill.month}).`); }
         if (isCorruptMoney(payment.discount)) { payment.discount = 0; fixes.push(`Zeroed unreadable discount on payment ${payment.id ?? ''} (${customer.name ?? customer.id}, ${bill.month}).`); }
       }
     }
     if (Array.isArray(customer?.installmentPlans)) {
       customer.installmentPlans = customer.installmentPlans.map((plan) => {
-        const totalMonths = Number(plan?.totalMonths);
-        const monthsBilled = Number(plan?.monthsBilled);
-        const monthsPaid = Number(plan?.monthsPaid);
-        const rangeBroken = !Number.isFinite(totalMonths) || totalMonths < 1
-          || !Number.isFinite(monthsBilled) || !Number.isFinite(monthsPaid)
-          || monthsPaid < 0 || monthsBilled < 0 || monthsPaid > monthsBilled || monthsBilled > totalMonths;
-        if (!rangeBroken) return plan;
+        if (!planRangeBroken(plan)) return plan;
         const sanitized = sanitizeInstallmentPlan(plan);
         if (!sanitized) return plan;
         fixes.push(`Clamped kist counters for "${plan.itemTitle ?? plan.id}" to paid ${sanitized.monthsPaid} / billed ${sanitized.monthsBilled} / total ${sanitized.totalMonths}.`);
@@ -474,7 +521,7 @@ export function repairKhataDoctor(state, { settlements = [], voidPayments = [], 
   const rebuiltCache = buildKhataDoctorCache(next, now);
   const previousBalances = cache?.balances ?? {};
   let baselined = 0;
-  for (const customer of next.customers ?? []) {
+  for (const customer of next.customers) {
     const entry = rebuiltCache.balances[customer?.id];
     const previous = previousBalances[customer?.id];
     if (entry && (!previous || previous.balanceCents !== entry.balanceCents || previous.fingerprint !== entry.fingerprint)) baselined += 1;

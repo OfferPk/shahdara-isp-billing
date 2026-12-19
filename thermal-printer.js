@@ -44,8 +44,30 @@ function textBytes(str) {
   return new TextEncoder().encode(str);
 }
 
+// QC JS batch: a receipt field is untrusted text on a printer that
+// obeys ESC/GS control bytes. Strip control/bidi characters from every
+// printed field so a name can never inject printer commands, and read
+// figures strictly (boolean/hex/Infinity are not money). Normal slips
+// are byte-identical: clean fields pass through unchanged.
+function cleanPrintText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value)
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function strictFigure(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim()
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text)) return null;
+  const num = Number(text.replace(/,/g, ''));
+  return Number.isFinite(num) ? num : null;
+}
+
 function wrapText(text, width) {
-  const words = String(text ?? '').split(/\s+/).filter(Boolean);
+  const words = cleanPrintText(text).split(/\s+/).filter(Boolean);
   const lines = [];
   let line = '';
   for (const word of words) {
@@ -63,17 +85,23 @@ function wrapText(text, width) {
 }
 
 function center(text, width) {
-  const t = String(text ?? '').slice(0, width);
+  const t = cleanPrintText(text).slice(0, width);
   const pad = Math.max(0, Math.floor((width - t.length) / 2));
   return ' '.repeat(pad) + t;
 }
 
 function rowLine(label, value, width) {
-  const l = String(label ?? '');
-  const v = String(value ?? '');
+  const l = cleanPrintText(label);
+  const v = cleanPrintText(value);
   if (l.length + 1 + v.length <= width) return l + ' '.repeat(width - l.length - v.length) + v;
-  const keep = Math.max(0, width - v.length - 1);
-  return l.slice(0, keep) + ' ' + v;
+  if (v.length < width) {
+    const keep = Math.max(0, width - v.length - 1);
+    return l.slice(0, keep) + ' ' + v;
+  }
+  // A value longer than the roll wraps under its label instead of
+  // overflowing the line (the builder's width contract).
+  const wrapped = wrapText(v, width);
+  return [l.slice(0, width), ...wrapped].join('\n');
 }
 
 /**
@@ -92,9 +120,12 @@ function rowLine(label, value, width) {
  * @returns {{ bytes: Uint8Array, text: string, lines: string[] }}
  */
 export function buildEscPosReceipt(fields = {}, { widthChars = THERMAL_WIDTH_CHARS } = {}) {
-  const width = Math.max(16, Math.floor(widthChars) || THERMAL_WIDTH_CHARS);
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) fields = {};
+  const width = Number.isFinite(widthChars)
+    ? Math.min(64, Math.max(16, Math.floor(widthChars) || THERMAL_WIDTH_CHARS))
+    : THERMAL_WIDTH_CHARS;
   const lines = [];
-  const push = (s) => lines.push(s);
+  const push = (s) => { for (const part of String(s).split('\n')) lines.push(part); };
   const divider = '-'.repeat(width);
 
   if (fields.businessName) for (const l of wrapText(fields.businessName, width)) push(center(l, width));
@@ -111,7 +142,7 @@ export function buildEscPosReceipt(fields = {}, { widthChars = THERMAL_WIDTH_CHA
   // Placed after the first divider, never at line 0: the byte stream
   // prints the business name separately and takes the body as
   // lines.slice(headerLines).
-  if (fields.statusLabel === 'VOID') {
+  if (cleanPrintText(fields.statusLabel).toUpperCase() === 'VOID') {
     push(center('*** VOID ***', width));
     push(center('THIS PAYMENT WAS VOIDED', width));
     push(divider);
@@ -129,7 +160,7 @@ export function buildEscPosReceipt(fields = {}, { widthChars = THERMAL_WIDTH_CHA
   // rowLine row; it wraps only when a measured area value exceeds
   // 27 chars (no real mohalla name does — the longest is 11).
   if (fields.area) {
-    if (String(fields.area).length > 27) for (const l of wrapText(`Area: ${fields.area}`, width)) push(l);
+    if (cleanPrintText(fields.area).length > 27) for (const l of wrapText(`Area: ${cleanPrintText(fields.area)}`, width)) push(l);
     else push(rowLine('Area', fields.area, width));
   }
   push(divider);
@@ -230,12 +261,12 @@ export function buildEscPosReceipt(fields = {}, { widthChars = THERMAL_WIDTH_CHA
   raw(ESC, 0x61, 0x01); // center
   raw(ESC, 0x45, 0x01); // bold on
   raw(GS, 0x21, 0x11); // double width+height
-  txt((fields.businessName || 'RECEIPT') + '\n');
+  txt((cleanPrintText(fields.businessName) || 'RECEIPT') + '\n');
   raw(GS, 0x21, 0x00); // normal size
   raw(ESC, 0x45, 0x00); // bold off
   raw(ESC, 0x61, 0x00); // left align
   // Body: every layout line after the business-name header lines.
-  const headerLines = fields.businessName ? wrapText(fields.businessName, width).length : 0;
+  const headerLines = cleanPrintText(fields.businessName) ? wrapText(fields.businessName, width).length : 0;
   const body = lines.slice(headerLines).join('\n');
   txt(body + '\n');
   raw(ESC, 0x64, 0x03); // feed 3 lines
@@ -250,16 +281,22 @@ export function buildEscPosReceipt(fields = {}, { widthChars = THERMAL_WIDTH_CHA
 
 /** Adapts a receipt.js buildPaymentReceipt() result to builder fields. */
 export function escPosFieldsFromPaymentReceipt(receipt, { businessName = 'Shahdara ISP', businessPhone = '', receiptFooter = null } = {}) {
-  if (!receipt) return {};
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return {};
   // Plan 555: the shared receipt figure (receipt-money.js) — en-PK
   // min-0/max-2, so 292.5 prints as PKR 292.50 everywhere. The
   // ''-for-null contract stays: a missing figure omits the row on the
   // thermal slip (guarded call sites + .filter(Boolean) history rows),
   // it never prints a dash or an invented PKR 0.
-  const money = (v) => (v === null || v === undefined || v === '' ? '' : `PKR ${formatReceiptMoneyFigure(v)}`);
-  const balance = receipt.balanceDueCents === null || receipt.balanceDueCents === undefined
-    ? ''
-    : money(receipt.balanceDueCents / 100);
+  const money = (v) => {
+    const figure = strictFigure(v);
+    return figure === null ? '' : `PKR ${formatReceiptMoneyFigure(figure)}`;
+  };
+  const positiveMoney = (v) => {
+    const figure = strictFigure(v);
+    return figure !== null && figure > 0 ? money(figure) : '';
+  };
+  const balanceCents = strictFigure(receipt.balanceDueCents);
+  const balance = balanceCents === null ? '' : money(balanceCents / 100);
   return {
     businessName,
     businessPhone,
@@ -268,32 +305,33 @@ export function escPosFieldsFromPaymentReceipt(receipt, { businessName = 'Shahda
     // the badge and the HTML slip show. The VER below still derives
     // from the receipt's own (REC-) fields, never from this.
     receiptNumber: formatReceiptDisplayNumber(receipt) || '',
-    customerName: receipt.customerName || '',
-    customerNumber: receipt.customerId || '',
-    monthLabel: receipt.packageDate ? receipt.packageDate.slice(0, 7) : '',
-    packageLabel: receipt.package || '',
-    dateTimeLabel: receipt.paymentDate || '',
+    customerName: cleanPrintText(receipt.customerName),
+    customerNumber: cleanPrintText(receipt.customerId),
+    monthLabel: /^\d{4}-(?:0[1-9]|1[0-2])(?:-\d{2})?/.test(cleanPrintText(receipt.packageDate))
+      ? cleanPrintText(receipt.packageDate).slice(0, 7) : '',
+    packageLabel: cleanPrintText(receipt.package),
+    dateTimeLabel: cleanPrintText(receipt.paymentDate),
     amount: money(receipt.paidAmount),
-    method: receipt.paymentMethod || '',
-    reference: receipt.transactionId || '',
-    discount: receipt.discount ? money(receipt.discount) : '',
+    method: cleanPrintText(receipt.paymentMethod),
+    reference: cleanPrintText(receipt.transactionId),
+    discount: positiveMoney(receipt.discount),
     // SISP-30: concession line + net arrears balance (the SISP-2 breakdown
     // stays gross, so subtract here for display; balanceDue above already
     // comes from the net balanceDueCents computed by buildPaymentReceipt).
-    concession: receipt.concessionAmount ? money(receipt.concessionAmount) : '',
+    concession: positiveMoney(receipt.concessionAmount),
     // SISP-101: the late fee this payment waived at collect time,
     // printed next to the concession (the balance above already nets
     // it — the bill's lateFee was zeroed by the waiver).
-    lateFeeWaived: receipt.waivedAmount ? money(receipt.waivedAmount) : '',
+    lateFeeWaived: positiveMoney(receipt.waivedAmount),
     // SISP-40: hamsaya referral credit line, printed next to the concession.
-    referralCredit: receipt.referralCreditAmount ? money(receipt.referralCreditAmount) : '',
+    referralCredit: positiveMoney(receipt.referralCreditAmount),
     // SISP-194: advance-credit pair from the receipt model (present
     // only when the receipt involves advance money; 'PKR 0' is a real
     // figure here, so presence rides the model field, not the amount).
     advanceApplied: receipt.advanceCredit ? money(receipt.advanceCredit.applied) : '',
     advanceRemaining: receipt.advanceCredit ? money(receipt.advanceCredit.remaining) : '',
     // SISP-97: feeder-host bijli credit line, printed next to the referral credit.
-    feederHostCredit: receipt.feederHostCreditAmount ? money(receipt.feederHostCreditAmount) : '',
+    feederHostCredit: positiveMoney(receipt.feederHostCreditAmount),
     // SISP-43: billed ticket charges settled by this payment (short
     // label — the 32-char slip cannot fit the full receipt wording).
     // Owner feature (2026-10-29): manual baqaya settled by this payment
@@ -321,20 +359,20 @@ export function escPosFieldsFromPaymentReceipt(receipt, { businessName = 'Shahda
     area: receipt.area ? String(receipt.area) : '',
     salesTax: (typeof receipt.salesTaxCents === 'number' && Number.isFinite(receipt.salesTaxCents) && receipt.salesTaxCents > 0) ? money(receipt.salesTaxCents / 100) : '',
     verificationCode: verificationStampText(receipt.verificationCode || receiptCodeForReceipt(receipt)),
-    lateFee: receipt.lateFee > 0 ? money(receipt.lateFee) : '',
-    depositOffset: receipt.depositOffsetAmount > 0 ? money(receipt.depositOffsetAmount) : '',
-    creditTransfer: receipt.creditTransferInAmount > 0 ? money(receipt.creditTransferInAmount) : '',
-    prepayCoverage: receipt.prepay && receipt.prepay.gross > 0 ? money(receipt.prepay.gross) : '',
-    prepayDiscount: receipt.prepay && receipt.prepay.discount > 0 ? money(receipt.prepay.discount) : '',
-    looseChange: receipt.looseChangeCredit > 0 ? money(receipt.looseChangeCredit) : '',
+    lateFee: positiveMoney(receipt.lateFee),
+    depositOffset: positiveMoney(receipt.depositOffsetAmount),
+    creditTransfer: positiveMoney(receipt.creditTransferInAmount),
+    prepayCoverage: receipt.prepay && typeof receipt.prepay === 'object' ? positiveMoney(receipt.prepay.gross) : '',
+    prepayDiscount: receipt.prepay && typeof receipt.prepay === 'object' ? positiveMoney(receipt.prepay.discount) : '',
+    looseChange: positiveMoney(receipt.looseChangeCredit),
 
     balanceDue: balance,
-    statusLabel: receipt.status || '',
+    statusLabel: cleanPrintText(receipt.status),
     // SISP-128: "Last 3 Payments" mini-history rows (derived by receipt.js
     // into the snapshot; empty for a first payment, block omitted).
     historyHeading: (Array.isArray(receipt.previousPayments) && receipt.previousPayments.length) ? 'Last 3 Payments' : '',
     historyLines: (Array.isArray(receipt.previousPayments) ? receipt.previousPayments : [])
-      .map((row) => [row?.date, money(row?.amount), row?.method, row?.receiptLabel].filter(Boolean).join(' | ')),
+      .map((row) => [cleanPrintText(row?.date), money(row?.amount), cleanPrintText(row?.method), cleanPrintText(row?.receiptLabel)].filter(Boolean).join(' | ')),
     // SISP-126: the remainder waada set with this payment, when the
     // receipt snapshot carries one (receipt.js validates the stamp).
     remainderWaadaLine: (receipt.remainderWaada && receipt.remainderWaada.promiseDate)
@@ -344,7 +382,7 @@ export function escPosFieldsFromPaymentReceipt(receipt, { businessName = 'Shahda
     // object built by buildPaymentReceipt); rendered below by buildEscPosReceipt.
     arrearsPackage: receipt.arrearsBreakdown ? money(receipt.arrearsBreakdown.packageAmount) : '',
     // SISP-4: kist on this bill month (blank when none, like the other rows).
-    arrearsKist: receipt.arrearsBreakdown && receipt.arrearsBreakdown.kistAmount > 0 ? money(receipt.arrearsBreakdown.kistAmount) : '',
+    arrearsKist: receipt.arrearsBreakdown && typeof receipt.arrearsBreakdown === 'object' ? positiveMoney(receipt.arrearsBreakdown.kistAmount) : '',
     arrearsPrevious: receipt.arrearsBreakdown ? money(receipt.arrearsBreakdown.previousArrears) : '',
     arrearsTotal: receipt.arrearsBreakdown ? money(receipt.arrearsBreakdown.totalDue) : '',
     arrearsPaid: receipt.arrearsBreakdown ? money(receipt.arrearsBreakdown.paidAmount) : '',
@@ -381,7 +419,11 @@ export function createThermalPrinter(deps = {}) {
   function remembered() {
     try {
       const raw = storage?.getItem(PRINTER_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        && (typeof parsed.id === 'string' || typeof parsed.name === 'string')
+        ? { id: cleanPrintText(parsed.id), name: cleanPrintText(parsed.name) || 'Bluetooth printer' }
+        : null;
     } catch { return null; }
   }
 
@@ -430,6 +472,9 @@ export function createThermalPrinter(deps = {}) {
   }
 
   async function print(bytes) {
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
+      throw new Error('Nothing to print: receipt bytes are empty.');
+    }
     if (!device || !characteristic) throw new Error('Printer is not connected.');
     if (!device.gatt?.connected) {
       const server = await device.gatt.connect();

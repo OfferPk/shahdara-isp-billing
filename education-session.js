@@ -33,10 +33,23 @@
 export const EDUCATION_SESSION_STORE = 'shahdara_education_sessions_v1';
 export const EDUCATION_SESSION_FILENAME = 'education-sessions.csv';
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function isLeapYear(year) {
@@ -45,12 +58,12 @@ function isLeapYear(year) {
 
 export function validEducationSessionDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -58,7 +71,7 @@ export function validEducationSessionDate(value) {
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const note = text(raw.note);
   if (!validEducationSessionDate(date) || !note) return null;
   return { date, note };
@@ -67,7 +80,7 @@ function cleanFollowup(raw) {
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const mohalla = text(raw.mohalla);
   const customer = text(raw.customer);
   const topic = text(raw.topic);
@@ -76,21 +89,32 @@ function normalizeEntry(raw) {
   if (!mohalla && !customer) return null;
   const operator = text(raw.operator);
   const note = text(raw.note);
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+  const seenFollowups = new Set();
+  const followups = (Array.isArray(raw.followups) ? raw.followups : [])
+    .map(cleanFollowup)
+    .filter((item) => {
+      if (!item || item.date < date) return false;
+      const key = `${item.date}|${item.note.toLowerCase()}`;
+      if (seenFollowups.has(key)) return false;
+      seenFollowups.add(key);
+      return true;
+    });
   return { id, date, mohalla, customer, topic, operator, note, followups };
 }
 
 export function normalizeEducationSessionList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
+  const seenSessions = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
     if (seenIds.has(entry.id)) continue;
+    const sessionKey = [entry.date, entry.topic.toLowerCase(), entry.mohalla.toLowerCase(), entry.customer.toLowerCase()].join('|');
+    if (seenSessions.has(sessionKey)) continue;
     seenIds.add(entry.id);
+    seenSessions.add(sessionKey);
     out.push(entry);
   }
   return out;
@@ -126,6 +150,8 @@ export function addEducationSessionNote(list, id, date, note) {
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
+    if (followup.date < item.date) return item;
+    if (item.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -229,7 +255,9 @@ export function educationSessionAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
 }
 
 export function educationSessionCsv(list) {

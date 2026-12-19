@@ -24,6 +24,7 @@
 function normalizeOcrText(text) {
   if (!text || typeof text !== 'string') return '';
   return String(text)
+    .replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .normalize('NFKC')
     .replace(/[٠-٩۰-۹]/g, digit => {
       const code = digit.codePointAt(0);
@@ -44,9 +45,38 @@ export const VOICE_MAX_AMOUNT = 100000;
 // is never taken from speech.
 // ---------------------------------------------------------------------------
 export function pakistanToday(date = new Date()) {
+  const safe = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(date);
+  }).format(safe);
+}
+
+const VOICE_BIDI_RE = /[\u202a-\u202e\u2066-\u2069\ufeff]/g;
+function voiceCleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(VOICE_BIDI_RE, '').replace(/\s+/g, ' ').trim() : '';
+}
+function voiceIsArchived(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'archived'].includes(value.trim().toLowerCase());
+}
+function voiceIsPlaceholderId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return true;
+  const id = String(value).trim().toLowerCase();
+  return !id || ['null', 'undefined', 'unknown', '-', '—'].includes(id)
+    || id.startsWith('placeholder');
+}
+function voiceValidMonth(value) {
+  return typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
+    && Number(value.slice(0, 4)) >= 1;
+}
+function voiceValidDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return y >= 1 && dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1
+    && dt.getUTCDate() === d;
 }
 
 export function pakistanCurrentMonth(date = new Date()) {
@@ -121,15 +151,17 @@ export const VOICE_NUMBER_WORDS = Object.freeze({
 
 /** Parse a maximal run of number-word tokens starting at index i. */
 export function parseNumberWordRun(tokens, i) {
+  if (!Array.isArray(tokens) || !Number.isInteger(i) || i < 0) return null;
   let total = 0;
   let current = 0;
   let consumed = 0;
   let j = i;
   while (j < tokens.length) {
-    const word = tokens[j].text;
+    const word = tokens[j] && typeof tokens[j].text === 'string' ? tokens[j].text : '';
     // 'so' is the English word "so" as often as it is sau (100) — only a
     // continuation of a run may read it as 100, never a run start.
-    let value = VOICE_NUMBER_WORDS[word];
+    let value = Object.hasOwn(VOICE_NUMBER_WORDS, word)
+      ? VOICE_NUMBER_WORDS[word] : undefined;
     if (value === undefined && word === 'so' && consumed > 0) value = 100;
     if (value === undefined) break;
     consumed += 1;
@@ -176,8 +208,9 @@ const LAST_MONTH_WORDS = new Set([
 ]);
 
 function monthForWord(word, currentMonth) {
-  const monthNum = VOICE_MONTH_WORDS[word];
-  if (!monthNum) return null;
+  const monthNum = Object.hasOwn(VOICE_MONTH_WORDS, word)
+    ? VOICE_MONTH_WORDS[word] : undefined;
+  if (!monthNum || !voiceValidMonth(currentMonth)) return null;
   const [year, month] = currentMonth.split('-').map(Number);
   // A month later in the year than today must be last year's bill.
   const useYear = monthNum > month ? year - 1 : year;
@@ -271,7 +304,7 @@ const URDU_DIGRAPHS = Object.freeze({
 /** Urdu-script text -> rough Latin (for skeleton matching). */
 export function transliterateUrduToLatin(text) {
   let out = '';
-  for (const ch of String(text)) {
+  for (const ch of voiceCleanText(text)) {
     if (/[\u064b-\u0652\u0670]/.test(ch)) continue; // diacritics
     out += URDU_TO_LATIN[ch] !== undefined ? URDU_TO_LATIN[ch] : ch;
   }
@@ -280,7 +313,7 @@ export function transliterateUrduToLatin(text) {
 
 /** Latin roster name -> Urdu-script form (consonant skeleton + final ہ). */
 export function urduFormOfName(name) {
-  const lower = String(name).toLowerCase().replace(/[^a-z ]/g, ' ');
+  const lower = voiceCleanText(name).toLowerCase().replace(/[^a-z ]/g, ' ');
   return lower.split(/\s+/).filter(Boolean).map((word) => {
     let out = '';
     let i = 0;
@@ -324,10 +357,12 @@ export function urduFormVariants(name) {
 
 /** Consonant skeleton: strip vowels, collapse doubles. */
 export function consonantSkeleton(word) {
-  return String(word).toLowerCase().replace(/[aeiou]/g, '').replace(/(.)\1+/g, '$1');
+  return voiceCleanText(word).toLowerCase().replace(/[aeiou]/g, '').replace(/(.)\1+/g, '$1');
 }
 
 export function editDistance(a, b) {
+  a = typeof a === 'string' ? a : '';
+  b = typeof b === 'string' ? b : '';
   const m = a.length;
   const n = b.length;
   if (!m) return n;
@@ -409,18 +444,27 @@ function dropMethodNameHits(hits) {
  * candidates: at most 5 {id, name, mohalla, totalDuesCents} when ambiguous.
  */
 function matchName(tokens, normalized, roster) {
-  const active = (roster || []).filter((c) => c && !c.archived && c.name);
-  const archived = (roster || []).filter((c) => c && c.archived && c.name);
+  const seenIds = new Set();
+  const cleanRoster = (Array.isArray(roster) ? roster : []).filter((c) => {
+    if (!c || typeof c !== 'object' || voiceIsPlaceholderId(c.id)
+      || !voiceCleanText(c.name)) return false;
+    const key = String(c.id);
+    if (seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  });
+  const active = cleanRoster.filter((c) => !voiceIsArchived(c.archived));
+  const archived = cleanRoster.filter((c) => voiceIsArchived(c.archived));
   if ((!active.length && !archived.length) || !tokens.length) {
     return { customerId: null, candidates: [], nameMatch: 'none', nameSpan: null };
   }
-  const padded = ` ${normalized} `;
+  const padded = ` ${String(normalized).replace(/\s+/g, ' ')} `;
   const transliterated = transliterateUrduToLatin(normalized);
 
   // Level 1: full-name substring, Latin or Urdu form (either ا/ع variant).
   let strong = [];
   for (const customer of active) {
-    const nameLower = String(customer.name).toLowerCase().trim();
+    const nameLower = voiceCleanText(customer.name).toLowerCase();
     let span = null;
     const latinIdx = padded.indexOf(` ${nameLower} `);
     if (latinIdx >= 0) span = { start: latinIdx, end: latinIdx + nameLower.length };
@@ -450,7 +494,7 @@ function matchName(tokens, normalized, roster) {
   // over. Single-token archived names do not block: the token may belong
   // to an active customer too.
   for (const customer of archived) {
-    const nameLower = String(customer.name).toLowerCase().trim();
+    const nameLower = voiceCleanText(customer.name).toLowerCase();
     if (nameLower.split(/\s+/).length < 2) continue;
     let span = null;
     const latinIdx = padded.indexOf(` ${nameLower} `);
@@ -467,7 +511,7 @@ function matchName(tokens, normalized, roster) {
   // Level 2: a distinctive token (>= 4 chars) as a whole word, either script.
   let tokenHits = [];
   for (const customer of active) {
-    const nameLower = String(customer.name).toLowerCase().trim();
+    const nameLower = voiceCleanText(customer.name).toLowerCase();
     const latinTokens = nameLower.split(/\s+/).filter((t) => t.length >= 4);
     const urduTokens = urduFormVariants(nameLower)
       .flatMap((form) => form.split(/\s+/)).filter((t) => t.length >= 2);
@@ -499,7 +543,7 @@ function matchName(tokens, normalized, roster) {
   const skeletonHits = [];
   const translitTokens = tokenizeWithSpans(transliterated);
   for (const customer of active) {
-    const nameLower = String(customer.name).toLowerCase().trim();
+    const nameLower = voiceCleanText(customer.name).toLowerCase();
     const skeletons = nameLower.split(/\s+/).map(consonantSkeleton).filter((s) => s.length >= 4);
     if (!skeletons.length) continue;
     let hit = null;
@@ -527,7 +571,7 @@ function matchName(tokens, normalized, roster) {
   // Level 4: fuzzy — edit distance <= 2 on Latin tokens >= 4 chars.
   const fuzzyHits = [];
   for (const customer of active) {
-    const nameLower = String(customer.name).toLowerCase().trim();
+    const nameLower = voiceCleanText(customer.name).toLowerCase();
     const latinTokens = nameLower.split(/\s+/).filter((t) => t.length >= 4);
     let hit = null;
     for (const token of tokens) {
@@ -646,11 +690,14 @@ function findRemainingFigure(tokens, figures) {
 // ---------------------------------------------------------------------------
 export function parseTranscript(transcript, roster, opts = {}) {
   const warnings = [];
+  const safeOpts = opts && typeof opts === 'object' ? opts : {};
   const rawTranscript = typeof transcript === 'string' ? transcript : '';
   const normalized = normalizeOcrText(rawTranscript).toLowerCase();
-  const now = opts.now instanceof Date ? opts.now : new Date();
-  const today = opts.today || pakistanToday(now);
-  const currentMonth = opts.currentMonth || today.slice(0, 7);
+  const now = safeOpts.now instanceof Date && !Number.isNaN(safeOpts.now.getTime())
+    ? safeOpts.now : new Date();
+  const today = voiceValidDate(safeOpts.today) ? safeOpts.today : pakistanToday(now);
+  const currentMonth = voiceValidMonth(safeOpts.currentMonth)
+    ? safeOpts.currentMonth : today.slice(0, 7);
   const result = {
     transcript: normalized,
     rawTranscript,
@@ -716,6 +763,10 @@ export function parseTranscript(transcript, roster, opts = {}) {
       result.remainingCents = 0;
     }
   }
+  if (amountCandidates.length > 1
+    && amountCandidates.filter((x) => x.rsPrefixed).length !== 1) {
+    warnings.push('multiple-amounts');
+  }
   if (amountFigure) {
     if (amountFigure.hadDecimal) warnings.push('amount-decimal-dropped');
     if (amountFigure.value < VOICE_MIN_AMOUNT || amountFigure.value > VOICE_MAX_AMOUNT) {
@@ -741,6 +792,33 @@ export function parseTranscript(transcript, roster, opts = {}) {
   result.method = method.method;
   result.methodAmbiguous = !!method.ambiguous;
   if (method.ambiguous) warnings.push(`method-ambiguous-${method.ambiguousWord || 'unknown'}`);
+  // Two distinct spoken methods ("cash jazzcash") must not silently pick
+  // one by rule order. Phrase-scan consumes longest phrases first; a bare
+  // Cash beside a shop-cash phrase is the same cash, not a conflict.
+  {
+    const restToks = tokenizeWithSpans(rest).map((t) => t.text);
+    const used = new Array(restToks.length).fill(false);
+    const found = new Set();
+    const phrases = VOICE_METHOD_RULES
+      .flatMap((r) => r.words.map((w) => ({ words: w.split(' '), method: r.method })))
+      .sort((a, b) => b.words.length - a.words.length);
+    for (const ph of phrases) {
+      for (let i = 0; i + ph.words.length <= restToks.length; i += 1) {
+        if (ph.words.every((w, k) => !used[i + k] && restToks[i + k] === w)) {
+          ph.words.forEach((w, k) => { used[i + k] = true; });
+          found.add(ph.method);
+        }
+      }
+    }
+    if (found.has('Cash') && [...found].some((m) => m.startsWith('Cash at '))) {
+      found.delete('Cash');
+    }
+    if (found.size > 1) {
+      result.method = null;
+      result.methodAmbiguous = true;
+      warnings.push('method-ambiguous-multiple');
+    }
+  }
 
   // 4. Month (on the name-excised text). "is mahine" -> current month.
   const restTokens = tokenizeWithSpans(rest);
@@ -782,13 +860,39 @@ export function parseTranscript(transcript, roster, opts = {}) {
 // ---------------------------------------------------------------------------
 export function voiceSaveDecision(parsed, ctx = {}) {
   const reasons = [];
-  const totalDuesCents = typeof ctx.totalDuesCents === 'number' ? ctx.totalDuesCents : null;
-  const openMonths = Array.isArray(ctx.openMonths) ? ctx.openMonths : [];
-  const currentMonth = ctx.currentMonth || null;
-  const largeCashThresholdCents = typeof ctx.largeCashThresholdCents === 'number'
-    ? ctx.largeCashThresholdCents : 1000000; // PKR 10,000 default
+  const safeCtx = ctx && typeof ctx === 'object' ? ctx : {};
+  const totalDuesCents = Number.isInteger(safeCtx.totalDuesCents)
+    && safeCtx.totalDuesCents >= 0 ? safeCtx.totalDuesCents : null;
+  const openMonths = Array.isArray(safeCtx.openMonths)
+    ? safeCtx.openMonths.filter(voiceValidMonth) : [];
+  const currentMonth = voiceValidMonth(safeCtx.currentMonth)
+    ? safeCtx.currentMonth : null;
+  const largeCashThresholdCents = safeCtx.largeCashThresholdCents === undefined
+    ? 1000000 // PKR 10,000 default
+    : (Number.isInteger(safeCtx.largeCashThresholdCents)
+      && safeCtx.largeCashThresholdCents > 0
+      ? safeCtx.largeCashThresholdCents : null);
+  if (largeCashThresholdCents === null) reasons.push('damaged-context');
 
   if (!parsed || typeof parsed !== 'object') return { decision: 'sheet', reasons: ['no-parse'] };
+  if (parsed.customerId && voiceIsPlaceholderId(parsed.customerId)) {
+    reasons.push('placeholder-customer');
+  }
+  if (Array.isArray(parsed.warnings) && parsed.warnings.includes('multiple-amounts')) {
+    reasons.push('multiple-amounts');
+  }
+  const amountSane = Number.isInteger(parsed.amount)
+    && parsed.amount >= VOICE_MIN_AMOUNT && parsed.amount <= VOICE_MAX_AMOUNT
+    && parsed.amountCents === parsed.amount * 100;
+  if (parsed.amount != null && !amountSane) reasons.push('damaged-amount');
+  const remainingSane = parsed.remaining == null
+    || (Number.isInteger(parsed.remaining) && parsed.remaining >= 0
+      && parsed.remaining <= VOICE_MAX_AMOUNT
+      && parsed.remainingCents === parsed.remaining * 100);
+  if (!remainingSane) reasons.push('damaged-remaining');
+  if (parsed.method && !PAYMENT_METHODS.includes(parsed.method)) {
+    reasons.push('unknown-method');
+  }
   if (!parsed.customerId && parsed.candidates && parsed.candidates.length > 1) {
     reasons.push('ambiguous-name');
   } else if (!parsed.customerId) {
@@ -814,7 +918,9 @@ export function voiceSaveDecision(parsed, ctx = {}) {
       reasons.push('dues-mismatch');
     }
   }
-  if (parsed.method === 'Cash' && parsed.amountCents != null && parsed.amountCents > largeCashThresholdCents) {
+  if (parsed.method === 'Cash' && parsed.amountCents != null
+    && largeCashThresholdCents !== null
+    && parsed.amountCents > largeCashThresholdCents) {
     reasons.push('large-cash-needs-approval');
   }
   if (parsed.month && currentMonth && !openMonths.includes(parsed.month) && parsed.month !== currentMonth) {

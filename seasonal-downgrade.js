@@ -36,19 +36,44 @@
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-export function isValidSeasonalMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+const foldDigits = (v) => v.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+
+// A month key as stored/typed: surrounding space and Urdu/Arabic/
+// fullwidth digits normalize to plain YYYY-MM, anything else is null.
+function normalizeSeasonalMonth(value) {
+  if (typeof value !== 'string') return null;
+  const clean = foldDigits(value.trim());
+  return MONTH_RE.test(clean) ? clean : null;
 }
 
-const isEmpty = (value) => value === null || value === undefined || value === '';
+export function isValidSeasonalMonth(value) {
+  return normalizeSeasonalMonth(value) !== null;
+}
+
+const isEmpty = (value) => value === null || value === undefined
+  || (typeof value === 'string' && value.trim() === '');
 
 // A seasonal money field: a finite number above zero, rounded to
 // paisa. Anything else (zero, negative, text, NaN) is not a rate.
+// Strict parse: booleans/arrays/hex/scientific strings are never a
+// rate, Urdu digits and well-formed comma grouping fold, and a
+// sub-paisa amount that rounds to Rs 0 is not a rate either.
+const MAX_MONEY_PKR = 10000000;
 function seasonalMoneyOrNull(value) {
   if (isEmpty(value)) return null;
-  const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0) return null;
-  return Math.round(number * 100) / 100;
+  let number;
+  if (typeof value === 'number') {
+    number = Number.isFinite(value) ? value : NaN;
+  } else if (typeof value === 'string') {
+    const raw = foldDigits(value.trim());
+    if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(raw) && !/^\.\d+$/.test(raw)) return null;
+    number = Number(raw.replace(/,/g, ''));
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(number) || number <= 0 || number > MAX_MONEY_PKR) return null;
+  const rounded = Math.round(number * 100) / 100;
+  return rounded > 0 ? rounded : null;
 }
 
 // Normalize the three seasonal fields from any stored shape. A partial
@@ -57,7 +82,7 @@ function seasonalMoneyOrNull(value) {
 export function sanitizeSeasonalFields(source) {
   const record = source && typeof source === 'object' ? source : {};
   const seasonalRatePKR = seasonalMoneyOrNull(record.seasonalRatePKR);
-  const seasonalUntilMonth = isValidSeasonalMonth(record.seasonalUntilMonth) ? record.seasonalUntilMonth : null;
+  const seasonalUntilMonth = normalizeSeasonalMonth(record.seasonalUntilMonth);
   const restorePackageRatePKR = seasonalMoneyOrNull(record.restorePackageRatePKR);
   if (seasonalRatePKR === null || seasonalUntilMonth === null || restorePackageRatePKR === null) {
     return { seasonalRatePKR: null, seasonalUntilMonth: null, restorePackageRatePKR: null };
@@ -91,18 +116,20 @@ export function validateSeasonalFields(fields) {
 // the customer carries no valid triple (or the month is unreadable) —
 // null means "not seasonal business: use the price schedule".
 export function seasonalPriceFor(customer, month) {
-  if (!isValidSeasonalMonth(month)) return null;
+  const cleanMonth = normalizeSeasonalMonth(month);
+  if (cleanMonth === null) return null;
   const { seasonalRatePKR, seasonalUntilMonth, restorePackageRatePKR } = sanitizeSeasonalFields(customer);
   if (seasonalRatePKR === null) return null;
-  return month <= seasonalUntilMonth ? seasonalRatePKR : restorePackageRatePKR;
+  return cleanMonth <= seasonalUntilMonth ? seasonalRatePKR : restorePackageRatePKR;
 }
 
 // Window state of a valid triple for one month: 'active' while the
 // month is inside the seasonal window, 'expired' after it. Null when
 // there is no valid triple or the month is unreadable.
 export function seasonalStateForMonth(customer, month) {
-  if (!isValidSeasonalMonth(month)) return null;
+  const cleanMonth = normalizeSeasonalMonth(month);
+  if (cleanMonth === null) return null;
   const { seasonalRatePKR, seasonalUntilMonth } = sanitizeSeasonalFields(customer);
   if (seasonalRatePKR === null) return null;
-  return month <= seasonalUntilMonth ? 'active' : 'expired';
+  return cleanMonth <= seasonalUntilMonth ? 'active' : 'expired';
 }

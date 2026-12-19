@@ -120,6 +120,17 @@ export const SHAHDARA_OPTICAL_EVM_LINKS = [
   }
 ];
 
+
+// Strict numeric parse: Urdu/Arabic digit fold, comma groups; bool/array/object/empty/Infinity -> null.
+function strictNum(v){
+  if(typeof v==='number') return Number.isFinite(v)?v:null;
+  if(typeof v!=='string') return null;
+  const t=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g,'');
+  if(!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return null;
+  const n=Number(t); return Number.isFinite(n)?n:null;
+}
+function isArchived(v){return v===true||v===1||(typeof v==='string'&&['true','1','yes'].includes(v.trim().toLowerCase()));}
+
 // In-memory simulation state
 let selectedLinkId = OPTICAL_EVM_CONSTANTS.DEFAULT_LINK_ID;
 let simDcmCompPsPerNm = 250.0;
@@ -145,7 +156,8 @@ export function getOpticalEvmDcmCompPsPerNm() {
 }
 
 export function setOpticalEvmDcmCompPsPerNm(val) {
-  simDcmCompPsPerNm = Math.max(0, Math.min(500, Number(val) || 0));
+  const n = strictNum(val);
+  if (n !== null) simDcmCompPsPerNm = Math.max(0, Math.min(500, n));
 }
 
 export function getOpticalEvmLaunchPowerDbm() {
@@ -153,7 +165,8 @@ export function getOpticalEvmLaunchPowerDbm() {
 }
 
 export function setOpticalEvmLaunchPowerDbm(val) {
-  simLaunchPowerDbm = Math.max(-5, Math.min(8, Number(val) || 0));
+  const n = strictNum(val);
+  if (n !== null) simLaunchPowerDbm = Math.max(-5, Math.min(8, n));
 }
 
 export function getOpticalEvmCustomFormat() {
@@ -161,9 +174,9 @@ export function getOpticalEvmCustomFormat() {
 }
 
 export function setOpticalEvmCustomFormat(fmt) {
-  if (!fmt || Object.keys(OPTICAL_EVM_CONSTANTS.FORMATS).includes(fmt)) {
-    simCustomFormat = fmt || null;
-  }
+  if (!fmt) { simCustomFormat = null; return; }
+  const canon = Object.keys(OPTICAL_EVM_CONSTANTS.FORMATS).find(k => k.toLowerCase() === String(fmt).trim().toLowerCase());
+  if (canon) simCustomFormat = canon;
 }
 
 export function resetOpticalEvmSimState() {
@@ -178,20 +191,29 @@ export function resetOpticalEvmSimState() {
  * Calculate accumulated fiber chromatic dispersion (ps/nm).
  */
 export function calculateAccumulatedDispersion(distanceKm, dispersionCoeffPsPerNmKm) {
-  return Number(((Number(distanceKm) || 0) * (Number(dispersionCoeffPsPerNmKm) || 0)).toFixed(2));
+  const d = strictNum(distanceKm), c = strictNum(dispersionCoeffPsPerNmKm);
+  if (d === null || c === null || d < 0 || c < 0) return NaN;
+  return Number((d * c).toFixed(2));
 }
 
 /**
  * Calculate residual uncompensated chromatic dispersion (ps/nm).
  */
 export function calculateResidualDispersion(accumulatedPsPerNm, compensatedPsPerNm) {
-  return Number(((Number(accumulatedPsPerNm) || 0) - (Number(compensatedPsPerNm) || 0)).toFixed(2));
+  const a = strictNum(accumulatedPsPerNm), c = strictNum(compensatedPsPerNm);
+  if (a === null || c === null) return NaN;
+  return Number((a - c).toFixed(2));
 }
 
 /**
  * Calculate dynamic EVM RMS percentage based on residual dispersion and optical launch power.
  */
 export function calculateEvmFromDispersion(baselineEvm = 7.2, residualDispersion = 0, launchPowerDbm = 2.0) {
+  const bN = strictNum(baselineEvm), rN = strictNum(residualDispersion), pN = strictNum(launchPowerDbm);
+  if (bN === null || rN === null || pN === null || bN <= 0) {
+    return { baselineEvm: bN, cdPenalty: 99, nlPenalty: 0, asePenalty: 0, evmRmsPct: 99, evmDb: Number((20 * Math.log10(0.99)).toFixed(2)), invalid: true };
+  }
+  baselineEvm = bN; residualDispersion = rN; launchPowerDbm = pN;
   // Dispersion phase eye closure penalty
   const absRes = Math.abs(residualDispersion);
   const cdPenalty = Number((0.012 * Math.pow(absRes / 10, 1.15)).toFixed(2));
@@ -241,6 +263,9 @@ function approxErfc(x) {
  * Estimate Pre-FEC Bit Error Rate (BER) from EVM RMS.
  */
 export function estimatePreFecBer(evmRmsPct = 7.2, format = 'DP_QPSK') {
+  const evmN = strictNum(evmRmsPct);
+  if (evmN === null || evmN <= 0 || !Object.hasOwn(OPTICAL_EVM_CONSTANTS.FORMATS, format)) return 0.5;
+  evmRmsPct = evmN;
   const evmFraction = Math.max(0.01, evmRmsPct / 100);
   // Linear effective Signal-to-Noise Ratio (SNR)
   const snr = 1.0 / (evmFraction * evmFraction);
@@ -259,6 +284,9 @@ export function estimatePreFecBer(evmRmsPct = 7.2, format = 'DP_QPSK') {
  * Calculate Post-FEC Safety Margin in dB relative to SD-FEC threshold (2.0e-2).
  */
 export function calculateFecMargin(preFecBer = 1.2e-7, sdFecLimit = OPTICAL_EVM_CONSTANTS.FEC_LIMITS.SD_FEC_BER) {
+  const berN = strictNum(preFecBer), limN = strictNum(sdFecLimit);
+  if (berN === null || limN === null || berN <= 0 || limN <= 0) return 0;
+  preFecBer = berN; sdFecLimit = limN;
   if (preFecBer >= sdFecLimit) return 0;
   // Ratio of distance to FEC threshold in logarithmic dB scale
   const ratio = sdFecLimit / Math.max(1e-12, preFecBer);
@@ -271,9 +299,13 @@ export function calculateFecMargin(preFecBer = 1.2e-7, sdFecLimit = OPTICAL_EVM_
  */
 export function calculateOpticalEvmDynamics(link, options = {}) {
   const selectedLink = link || SHAHDARA_OPTICAL_EVM_LINKS.find(l => l.id === selectedLinkId) || SHAHDARA_OPTICAL_EVM_LINKS[0];
-  const dcmCompPsPerNm = options.dcmCompPsPerNm !== undefined ? Number(options.dcmCompPsPerNm) : simDcmCompPsPerNm;
-  const launchPowerDbm = options.launchPowerDbm !== undefined ? Number(options.launchPowerDbm) : simLaunchPowerDbm;
-  const format = options.format || simCustomFormat || selectedLink.format;
+  const dcmParsed = options.dcmCompPsPerNm !== undefined ? strictNum(options.dcmCompPsPerNm) : simDcmCompPsPerNm;
+  const launchParsed = options.launchPowerDbm !== undefined ? strictNum(options.launchPowerDbm) : simLaunchPowerDbm;
+  const dcmCompPsPerNm = dcmParsed === null ? NaN : dcmParsed;
+  const launchPowerDbm = launchParsed === null ? NaN : launchParsed;
+  const rawFormat = options.format || simCustomFormat || selectedLink.format;
+  const format = Object.keys(OPTICAL_EVM_CONSTANTS.FORMATS).find(k => k.toLowerCase() === String(rawFormat).trim().toLowerCase()) || rawFormat;
+  const invalidDynamics = dcmParsed === null || launchParsed === null || !Object.hasOwn(OPTICAL_EVM_CONSTANTS.FORMATS, format);
 
   const accumulatedDispersion = calculateAccumulatedDispersion(
     selectedLink.distanceKm,
@@ -295,7 +327,7 @@ export function calculateOpticalEvmDynamics(link, options = {}) {
   let status = OPTICAL_EVM_CONSTANTS.STATUS.OPTIMAL_POST_FEC_CLEAR;
   let statusClass = 'optimal';
 
-  if (evmData.evmRmsPct > OPTICAL_EVM_CONSTANTS.FEC_LIMITS.SD_FEC_EVM) {
+  if (invalidDynamics || evmData.invalid || evmData.evmRmsPct > OPTICAL_EVM_CONSTANTS.FEC_LIMITS.SD_FEC_EVM) {
     status = OPTICAL_EVM_CONSTANTS.STATUS.FEC_UNRESOLVABLE_OUTAGE;
     statusClass = 'critical';
   } else if (evmData.evmRmsPct > OPTICAL_EVM_CONSTANTS.FEC_LIMITS.HD_FEC_EVM) {
@@ -581,10 +613,15 @@ export function exportOpticalEvmCsv(dynamics) {
     'MonthlyRevenuePkr'
   ];
 
+  const csvCell = v => {
+    let s = String(v ?? '').replace(/[\r\n]+/g, ' ');
+    if (/^[=+\-@]/.test(s.trim())) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
   const row = [
-    `"${l.id}"`,
-    `"${l.name}"`,
-    `"${d.format}"`,
+    csvCell(l.id),
+    csvCell(l.name),
+    csvCell(d.format),
     l.distanceKm,
     d.launchPowerDbm,
     d.accumulatedDispersion,
@@ -593,7 +630,7 @@ export function exportOpticalEvmCsv(dynamics) {
     d.preFecBer,
     d.fecMarginDb,
     l.capacityGbps,
-    `"${d.status}"`,
+    csvCell(d.status),
     l.monthlyRevenuePkr
   ];
 

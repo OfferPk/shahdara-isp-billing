@@ -6,6 +6,40 @@
  */
 
 export const FAST_CONNECTOR_QA_STORAGE_KEY = 'shahdara_fast_connector_qa_v1';
+// Guard helpers: explicit invalid/unknown never certifies; Urdu digits parse;
+// placeholder text is not a name; damaged rows never crash or double-count.
+const _num = (v) => {
+  if (typeof v === 'boolean' || v === null || v === undefined || typeof v === 'object') return NaN;
+  if (typeof v === 'string') {
+    v = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) % 16)).replace(/\u066B/g, '.');
+    if (!v) return NaN;
+  }
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+};
+const _ph = (v) => {
+  if (typeof v !== 'string') return true;
+  const s = v.replace(/[\u200B-\u200F\u202A-\u202E]/g, '').trim().toLowerCase();
+  return !s || ['n/a', 'na', 'not set', 'notset', 'unknown', 'none', 'null', 'undefined', '-', '--', 'tbd'].includes(s);
+};
+const _txt = (v, fb) => (_ph(v) ? fb : v.trim());
+const _csv = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+  const s = String(v === null || v === undefined ? '' : v);
+  const g = /^\s*[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  return '"' + g.replace(/"/g, '""') + '"';
+};
+const _clean = (list, idKey) => {
+  const seen = new Set(); const out = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!r || typeof r !== 'object') continue;
+    const id = r[idKey];
+    if (typeof id === 'string' && id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(r);
+  }
+  return out;
+};
+
 
 export const POLISH_TYPES = {
   'SC_APC': {
@@ -272,9 +306,8 @@ export const SHAH_FAST_CONNECTOR_PRESETS = {
  * Return Loss = -10 * log10(R) + APC_tilt_bonus + gelPenalty
  */
 export function calculateFresnelReturnLoss(nFiber = 1.467, nGel = 1.467, isApc = true, gelConditionPenaltyDb = 0.0) {
-  const n1 = Math.max(1.0, parseFloat(nFiber) || 1.467);
-  const n2 = Math.max(1.0, parseFloat(nGel) || 1.467);
-  const penalty = parseFloat(gelConditionPenaltyDb) || 0.0;
+  const n1 = _num(nFiber); const n2 = _num(nGel); const penalty = _num(gelConditionPenaltyDb);
+  if (!(n1 >= 1.0) || !(n2 >= 1.0) || Number.isNaN(penalty)) return 25.0;
 
   let baseRl = 0.0;
   if (Math.abs(n1 - n2) < 0.001) {
@@ -297,10 +330,9 @@ export function calculateFresnelReturnLoss(nFiber = 1.467, nGel = 1.467, isApc =
  * Formula: IL = baseline + gapLoss + angularLoss + gelPenalty
  */
 export function calculateMechanicalSpliceLoss(gapUm = 1.0, angularMismatchDeg = 0.4, gelPenaltyDb = 0.0, baselineModelLossDb = 0.20) {
-  const gap = Math.max(0, parseFloat(gapUm) || 0.0);
-  const ang = Math.max(0, parseFloat(angularMismatchDeg) || 0.0);
-  const gelPen = Math.max(0, parseFloat(gelPenaltyDb) || 0.0);
-  const base = Math.max(0.05, parseFloat(baselineModelLossDb) || 0.20);
+  const gap = _num(gapUm); const ang = _num(angularMismatchDeg);
+  const gelPen = _num(gelPenaltyDb); const base = _num(baselineModelLossDb);
+  if (!(gap >= 0) || !(ang >= 0) || !(gelPen >= 0) || !(base > 0)) return 9.99;
 
   // Longitudinal gap loss: ~0.045 dB per µm of separation in gel
   const gapLoss = gap * 0.045;
@@ -316,19 +348,27 @@ export function calculateMechanicalSpliceLoss(gapUm = 1.0, angularMismatchDeg = 
  * Evaluates comprehensive Fast Connector mechanical splice & tensile retention QA analysis
  */
 export function evaluateFastConnectorQa(params = {}) {
-  const modelId = params.connectorModelId || 'HUAWEI_FAST_SC';
-  const model = FAST_CONNECTOR_MODELS[modelId] || FAST_CONNECTOR_MODELS['HUAWEI_FAST_SC'];
-  const polishId = params.polishTypeId || 'SC_APC';
-  const polish = POLISH_TYPES[polishId] || POLISH_TYPES['SC_APC'];
+  if (!params || typeof params !== 'object') params = {};
+  let invalidInput = false;
+  const pick = (id, table, dflt) => {
+    if (id === undefined || id === null || id === '') return table[dflt];
+    if (!Object.hasOwn(table, id)) { invalidInput = true; return table[dflt]; }
+    return table[id];
+  };
+  const model = pick(params.connectorModelId, FAST_CONNECTOR_MODELS, 'HUAWEI_FAST_SC');
+  const polish = pick(params.polishTypeId, POLISH_TYPES, 'SC_APC');
   const isApc = polish.angleDeg > 0;
-
-  const gelId = params.gelConditionId || 'PRISTINE_FRESH';
-  const gel = INDEX_GEL_CONDITIONS[gelId] || INDEX_GEL_CONDITIONS['PRISTINE_FRESH'];
-
-  const gapUm = parseFloat(params.fiberGapUm) !== undefined && !isNaN(parseFloat(params.fiberGapUm)) ? parseFloat(params.fiberGapUm) : 1.0;
-  const angularMismatchDeg = parseFloat(params.angularMismatchDeg) !== undefined && !isNaN(parseFloat(params.angularMismatchDeg)) ? parseFloat(params.angularMismatchDeg) : 0.4;
-  const tensileLoadN = parseFloat(params.tensileLoadN) !== undefined && !isNaN(parseFloat(params.tensileLoadN)) ? parseFloat(params.tensileLoadN) : model.ratedTensileProofN;
-  const slippageMm = parseFloat(params.slippageMm) !== undefined && !isNaN(parseFloat(params.slippageMm)) ? parseFloat(params.slippageMm) : 0.0;
+  const gel = pick(params.gelConditionId, INDEX_GEL_CONDITIONS, 'PRISTINE_FRESH');
+  const meas = (v, dflt, max) => {
+    if (v === undefined || v === null || v === '') return dflt;
+    const n = _num(v);
+    if (!(n >= 0) || n > max) { invalidInput = true; return dflt; }
+    return n;
+  };
+  const gapUm = meas(params.fiberGapUm, 1.0, 25.0);
+  const angularMismatchDeg = meas(params.angularMismatchDeg, 0.4, 10.0);
+  const tensileLoadN = meas(params.tensileLoadN, model.ratedTensileProofN, 150.0);
+  const slippageMm = meas(params.slippageMm, 0.0, 10.0);
 
   // Compute Optical Insertion Loss
   const insertionLossDb = calculateMechanicalSpliceLoss(gapUm, angularMismatchDeg, gel.insertionLossPenaltyDb, model.typicalInsertionLossDb);
@@ -342,7 +382,9 @@ export function evaluateFastConnectorQa(params = {}) {
 
   // Verdict Evaluation
   let verdictKey = 'STANDARD_PASS';
-  if (insertionLossDb <= 0.35 && returnLossDb >= (isApc ? 58.0 : 50.0) && tensileLoadN >= 40.0 && slippageMm <= 0.05) {
+  if (invalidInput) {
+    verdictKey = 'RE_TERMINATE_MANDATED';
+  } else if (insertionLossDb <= 0.35 && returnLossDb >= (isApc ? 58.0 : 50.0) && tensileLoadN >= 40.0 && slippageMm <= 0.05) {
     verdictKey = 'CERTIFIED_PASS';
   } else if (insertionLossDb <= 0.50 && returnLossDb >= (isApc ? 48.0 : 42.0) && tensileLoadN >= 30.0 && slippageMm <= 0.15) {
     verdictKey = 'STANDARD_PASS';
@@ -363,6 +405,7 @@ export function evaluateFastConnectorQa(params = {}) {
     tensileLoadN: Math.round(tensileLoadN * 10) / 10,
     slippageMm: Math.round(slippageMm * 100) / 100,
     isSlippageDetected,
+    invalidInput,
     tensileRatio,
     insertionLossDb,
     returnLossDb,
@@ -374,39 +417,28 @@ export function evaluateFastConnectorQa(params = {}) {
  * Validates fast connector certification input parameters
  */
 export function validateFastConnectorInput(data = {}) {
+  if (!data || typeof data !== 'object') data = {};
   const errors = [];
-
-  if (!data.customerName || typeof data.customerName !== 'string' || data.customerName.trim().length < 2) {
+  if (_ph(data.customerName) || data.customerName.trim().length < 2) {
     errors.push('Subscriber name is required (min 2 chars).');
   }
-
-  if (!data.route || typeof data.route !== 'string' || data.route.trim().length < 3) {
+  if (_ph(data.route) || data.route.trim().length < 3) {
     errors.push('Route or FAT port location is required (min 3 chars).');
   }
-
-  if (!data.technicianName || typeof data.technicianName !== 'string' || data.technicianName.trim().length < 2) {
+  if (_ph(data.technicianName) || data.technicianName.trim().length < 2) {
     errors.push('Technician name is required (min 2 chars).');
   }
-
-  const gap = parseFloat(data.fiberGapUm);
-  if (isNaN(gap) || gap < 0 || gap > 25.0) {
-    errors.push('Fiber gap spacing must be between 0.0 and 25.0 µm.');
-  }
-
-  const ang = parseFloat(data.angularMismatchDeg);
-  if (isNaN(ang) || ang < 0 || ang > 10.0) {
-    errors.push('Cleave angular mismatch must be between 0.0° and 10.0°.');
-  }
-
-  const tensile = parseFloat(data.tensileLoadN);
-  if (isNaN(tensile) || tensile < 0 || tensile > 150.0) {
-    errors.push('Tensile proof load must be between 0.0 and 150.0 N.');
-  }
-
-  const slip = parseFloat(data.slippageMm);
-  if (isNaN(slip) || slip < 0 || slip > 10.0) {
-    errors.push('Slippage displacement must be between 0.0 and 10.0 mm.');
-  }
+  if (data.connectorModelId && !Object.hasOwn(FAST_CONNECTOR_MODELS, data.connectorModelId)) errors.push('Unknown connector model.');
+  if (data.polishTypeId && !Object.hasOwn(POLISH_TYPES, data.polishTypeId)) errors.push('Unknown polish type.');
+  if (data.gelConditionId && !Object.hasOwn(INDEX_GEL_CONDITIONS, data.gelConditionId)) errors.push('Unknown gel condition.');
+  const gap = _num(data.fiberGapUm);
+  if (!(gap >= 0) || gap > 25.0) errors.push('Fiber gap spacing must be between 0.0 and 25.0 µm.');
+  const ang = _num(data.angularMismatchDeg);
+  if (!(ang >= 0) || ang > 10.0) errors.push('Cleave angular mismatch must be between 0.0° and 10.0°.');
+  const tensile = _num(data.tensileLoadN);
+  if (!(tensile >= 0) || tensile > 150.0) errors.push('Tensile proof load must be between 0.0 and 150.0 N.');
+  const slip = _num(data.slippageMm);
+  if (!(slip >= 0) || slip > 10.0) errors.push('Slippage displacement must be between 0.0 and 10.0 mm.');
 
   return {
     isValid: errors.length === 0,
@@ -429,17 +461,17 @@ export function buildFastConnectorRecord(data = {}, state = {}) {
 
   // Sequence ID: FST-YYYYMM-XXXX
   const existingCerts = getSavedFastConnectorCerts(state);
-  const sequenceNum = existingCerts.length + 1;
+  const sequenceNum = existingCerts.reduce((m, c) => { const s = /-(\d{4})$/.exec(String(c && c.id || '')); return s ? Math.max(m, Number(s[1])) : m; }, 0) + 1;
   const certId = `FST-${year}${month}-${String(sequenceNum).padStart(4, '0')}`;
 
   const analysis = evaluateFastConnectorQa({
     connectorModelId: data.connectorModelId || 'HUAWEI_FAST_SC',
     polishTypeId: data.polishTypeId || 'SC_APC',
     gelConditionId: data.gelConditionId || 'PRISTINE_FRESH',
-    fiberGapUm: data.fiberGapUm || 1.0,
-    angularMismatchDeg: data.angularMismatchDeg || 0.4,
-    tensileLoadN: data.tensileLoadN || 45.0,
-    slippageMm: data.slippageMm || 0.0
+    fiberGapUm: data.fiberGapUm,
+    angularMismatchDeg: data.angularMismatchDeg,
+    tensileLoadN: data.tensileLoadN,
+    slippageMm: data.slippageMm
   });
 
   return {
@@ -454,7 +486,7 @@ export function buildFastConnectorRecord(data = {}, state = {}) {
     polishTypeName: analysis.polish.name,
     gelConditionId: analysis.gel.id,
     gelConditionName: analysis.gel.name,
-    notes: data.notes ? data.notes.trim() : '',
+    notes: typeof data.notes === 'string' ? data.notes.trim() : '',
     analysis,
     status: analysis.verdict.id
   };
@@ -484,7 +516,7 @@ export function getSavedFastConnectorCerts(state = {}) {
 export function saveFastConnectorCert(cert, state = {}) {
   if (!cert || !cert.id) throw new Error('Invalid fast connector certificate record.');
   const existing = getSavedFastConnectorCerts(state);
-  const updated = [cert, ...existing.filter(c => c.id !== cert.id)];
+  const updated = [cert, ...existing.filter(c => c && c.id !== cert.id)];
 
   if (state && typeof state === 'object') {
     state.fastConnectorCerts = updated;
@@ -502,7 +534,7 @@ export function saveFastConnectorCert(cert, state = {}) {
 export function updateFastConnectorCertStatus(certId, newStatus, state = {}) {
   const existing = getSavedFastConnectorCerts(state);
   const updated = existing.map(c => {
-    if (c.id === certId) {
+    if (c && c.id === certId) {
       return { ...c, status: newStatus, updatedAt: new Date().toISOString() };
     }
     return c;
@@ -538,18 +570,15 @@ export function clearFastConnectorCerts(state = {}) {
  * Aggregates high-level Fast Connector QA KPIs
  */
 export function calculateFastConnectorMetrics(certs = [], filterOptions = {}) {
-  let filtered = Array.isArray(certs) ? certs : [];
-
+  let filtered = _clean(certs, 'id');
+  if (!filterOptions || typeof filterOptions !== 'object') filterOptions = {};
   if (filterOptions.status) {
     filtered = filtered.filter(c => c.status === filterOptions.status);
   }
   if (filterOptions.searchQuery) {
-    const q = filterOptions.searchQuery.toLowerCase().trim();
-    filtered = filtered.filter(c => 
-      c.id.toLowerCase().includes(q) ||
-      c.customerName.toLowerCase().includes(q) ||
-      c.route.toLowerCase().includes(q) ||
-      c.technicianName.toLowerCase().includes(q)
+    const q = String(filterOptions.searchQuery).toLowerCase().trim();
+    filtered = filtered.filter(c =>
+      [c.id, c.customerName, c.route, c.technicianName].some(v => String(v || '').toLowerCase().includes(q))
     );
   }
 
@@ -561,21 +590,23 @@ export function calculateFastConnectorMetrics(certs = [], filterOptions = {}) {
   let sumInsertionLoss = 0.0;
   let sumReturnLoss = 0.0;
 
+  let lossCount = 0;
   filtered.forEach(c => {
-    if (c.status === 'CERTIFIED_PASS') certifiedPass++;
-    else if (c.status === 'STANDARD_PASS') standardPass++;
-    else if (c.status === 'CONDITIONAL_PASS') conditionalPass++;
-    else if (c.status === 'RE_TERMINATE_MANDATED') reTerminateMandated++;
-
-    if (c.analysis) {
-      sumInsertionLoss += c.analysis.insertionLossDb || 0;
-      sumReturnLoss += c.analysis.returnLossDb || 0;
-    }
+    const a = c.analysis && typeof c.analysis === 'object' ? c.analysis : null;
+    const il = a ? _num(a.insertionLossDb) : NaN;
+    const rl = a ? _num(a.returnLossDb) : NaN;
+    let st = c.status;
+    if (a && (!(il >= 0) || !(rl >= 0) || il > 0.75)) st = 'RE_TERMINATE_MANDATED';
+    if (st === 'CERTIFIED_PASS') certifiedPass++;
+    else if (st === 'STANDARD_PASS') standardPass++;
+    else if (st === 'CONDITIONAL_PASS') conditionalPass++;
+    else if (st === 'RE_TERMINATE_MANDATED') reTerminateMandated++;
+    if (il >= 0 && rl >= 0) { sumInsertionLoss += il; sumReturnLoss += rl; lossCount++; }
   });
 
-  const avgInsertionLossDb = total > 0 ? Math.round((sumInsertionLoss / total) * 1000) / 1000 : 0.00;
-  const avgReturnLossDb = total > 0 ? Math.round((sumReturnLoss / total) * 10) / 10 : 0.0;
-  const passRatePercent = total > 0 ? Math.round(((certifiedPass + standardPass) / total) * 1000) / 10 : 100.0;
+  const avgInsertionLossDb = lossCount > 0 ? Math.round((sumInsertionLoss / lossCount) * 1000) / 1000 : 0.00;
+  const avgReturnLossDb = lossCount > 0 ? Math.round((sumReturnLoss / lossCount) * 10) / 10 : 0.0;
+  const passRatePercent = total > 0 ? Math.round(((certifiedPass + standardPass) / total) * 1000) / 10 : 0.0;
 
   return {
     total,
@@ -840,9 +871,20 @@ export function generateFastConnectorCertHtml(cert, options = {}) {
  * Formats bilingual WhatsApp notification
  */
 export function formatFastConnectorCertWhatsApp(cert) {
-  if (!cert || !cert.analysis) return '';
+  if (!cert || typeof cert !== 'object' || !cert.analysis || typeof cert.analysis !== 'object') return '';
   const a = cert.analysis;
-  const v = a.verdict;
+  const il = _num(a.insertionLossDb); const rl = _num(a.returnLossDb);
+  const tn = _num(a.tensileLoadN); const sl = _num(a.slippageMm);
+  let vk = 'RE_TERMINATE_MANDATED';
+  if (il >= 0 && rl >= 0 && tn >= 0 && sl >= 0) {
+    if (il <= 0.35 && rl >= 58.0 && tn >= 40.0 && sl <= 0.05) vk = 'CERTIFIED_PASS';
+    else if (il <= 0.50 && rl >= 48.0 && tn >= 30.0 && sl <= 0.15) vk = 'STANDARD_PASS';
+    else if (il <= 0.75 && rl >= 38.0 && tn >= 20.0 && sl <= 0.30) vk = 'CONDITIONAL_PASS';
+  }
+  const v = FAST_CONNECTOR_VERDICTS[vk];
+  const f3 = (n) => (n >= 0 ? n.toFixed(3) : 'invalid');
+  const f1 = (n) => (n >= 0 ? n.toFixed(1) : 'invalid');
+  const f2 = (n) => (n >= 0 ? n.toFixed(2) : 'invalid');
 
   return `🔌 *SHAHDARA FIBER NETWORKS — FIELD FAST CONNECTOR QA CERTIFICATE*\n` +
     `📋 *Certificate ID:* ${cert.id}\n` +
@@ -851,10 +893,10 @@ export function formatFastConnectorCertWhatsApp(cert) {
     `🔧 *Model:* ${cert.connectorModelName} (${cert.polishTypeName})\n` +
     `👷 *Technician:* ${cert.technicianName}\n` +
     `--------------------------------------\n` +
-    `📉 *Insertion Loss:* ${a.insertionLossDb.toFixed(3)} dB (Max 0.50 dB)\n` +
-    `📈 *Return Loss:* ${a.returnLossDb.toFixed(1)} dB (Target ≥ ${a.polish.minReturnLossDb} dB)\n` +
-    `🧪 *Index Gel:* ${a.gel.name}\n` +
-    `💪 *Tensile Retention:* ${a.tensileLoadN.toFixed(1)} N (Slip: ${a.slippageMm.toFixed(2)} mm)\n` +
+    `📉 *Insertion Loss:* ${f3(il)} dB (Max 0.50 dB)\n` +
+    `📈 *Return Loss:* ${f1(rl)} dB (Target ≥ ${a.polish && a.polish.minReturnLossDb} dB)\n` +
+    `🧪 *Index Gel:* ${a.gel && a.gel.name}\n` +
+    `💪 *Tensile Retention:* ${f1(tn)} N (Slip: ${f2(sl)} mm)\n` +
     `--------------------------------------\n` +
     `🏁 *Verdict:* ${v.code}\n` +
     `📢 *Directive:* ${v.actionRequired}\n` +
@@ -866,7 +908,7 @@ export function formatFastConnectorCertWhatsApp(cert) {
  * Generates RFC-4180 CSV export with UTF-8 BOM
  */
 export function generateFastConnectorCertsCsv(certs = []) {
-  const records = Array.isArray(certs) ? certs : [];
+  const records = _clean(certs, 'id');
   const header = [
     'CertificateID',
     'CreatedAt',
@@ -884,11 +926,7 @@ export function generateFastConnectorCertsCsv(certs = []) {
     'ActionRequired'
   ];
 
-  const escapeCsv = (val) => {
-    if (val === null || val === undefined) return '""';
-    const str = String(val).replace(/"/g, '""');
-    return `"${str}"`;
-  };
+  const escapeCsv = _csv;
 
   const rows = records.map(c => {
     const a = c.analysis || {};
@@ -902,10 +940,10 @@ export function generateFastConnectorCertsCsv(certs = []) {
       escapeCsv(c.connectorModelName),
       escapeCsv(c.polishTypeName),
       escapeCsv(c.gelConditionName),
-      a.insertionLossDb !== undefined ? a.insertionLossDb.toFixed(3) : '',
-      a.returnLossDb !== undefined ? a.returnLossDb.toFixed(1) : '',
-      a.tensileLoadN !== undefined ? a.tensileLoadN.toFixed(1) : '',
-      a.slippageMm !== undefined ? a.slippageMm.toFixed(2) : '',
+      _num(a.insertionLossDb) >= 0 ? _num(a.insertionLossDb).toFixed(3) : '',
+      _num(a.returnLossDb) >= 0 ? _num(a.returnLossDb).toFixed(1) : '',
+      _num(a.tensileLoadN) >= 0 ? _num(a.tensileLoadN).toFixed(1) : '',
+      _num(a.slippageMm) >= 0 ? _num(a.slippageMm).toFixed(2) : '',
       escapeCsv(c.technicianName),
       escapeCsv(v.code || c.status),
       escapeCsv(v.actionRequired || '')

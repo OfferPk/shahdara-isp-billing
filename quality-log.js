@@ -38,14 +38,41 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+
+// Urdu/Arabic-Indic digits fold to ASCII so a date or figure typed on
+// an Urdu keyboard is the same record, not a refused one.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Placeholder ids ("unknown", "-", "n/a"...) name nobody: strangers
+// must never share one record through them.
+const PLACEHOLDER_IDS = new Set(['', '-', '--', '?', 'unknown', 'n/a', 'na', 'null', 'none', 'nil', 'not recorded', 'not set']);
+function isPlaceholder(value) {
+  return PLACEHOLDER_IDS.has(String(value ?? '').trim().toLowerCase());
+}
+
+// An id may arrive as a number from one store and a string from
+// another; both spellings are the same id, one group.
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
 function csvCell(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  if (/^[\s\t]*[=+\-@]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 function isRealDate(value) {
-  if (typeof value !== 'string' || !DATE_PATTERN.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
+  if (typeof value !== 'string') return false;
+  const folded = foldDigits(value.trim());
+  if (!DATE_PATTERN.test(folded) || folded.startsWith('0000-')) return false;
+  const [y, m, d] = folded.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
@@ -55,9 +82,18 @@ export function isValidQualityDate(value) {
 }
 
 function toSpeed(value) {
-  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
-  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return null;
-  return Math.round(n * 100) / 100;
+  // Strict decimal only: hex ("0x10"), scientific ("1e3") and unit
+  // strings are damaged figures, never a measured speed. Urdu digits
+  // fold first. A figure past any real package speed is damage too.
+  let n = value;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    if (!/^\+?\d+(\.\d+)?$/.test(folded)) return null;
+    n = Number(folded);
+  }
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 100000) return null;
+  const rounded = Math.round(n * 100) / 100;
+  return Number.isFinite(rounded) ? rounded : null;
 }
 
 // Where the measurement was taken. The two plan-named spots get a
@@ -65,7 +101,7 @@ function toSpeed(value) {
 // note, so an operator's own wording is never rewritten.
 export function normalizeQualityLocation(value) {
   const raw = text(value);
-  if (!raw) return null;
+  if (!raw || isPlaceholder(raw)) return null;
   const key = raw.toLowerCase().replace(/[\s_-]+/g, ' ');
   if (key === 'near router' || key === 'near the router' || key === 'router') return 'Near router';
   if (key === 'far room' || key === 'far' || key === 'far end') return 'Far room';
@@ -74,16 +110,18 @@ export function normalizeQualityLocation(value) {
 
 export function normalizeQualityEntry(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
-  const customerId = text(entry.customerId);
-  const date = text(entry.date);
+  const customerId = idText(entry.customerId);
+  const date = foldDigits(text(entry.date));
   const downloadMbps = toSpeed(entry.downloadMbps);
   const uploadMbps = toSpeed(entry.uploadMbps);
   const location = normalizeQualityLocation(entry.location);
-  if (!customerId || !isRealDate(date) || downloadMbps === null || uploadMbps === null || !location) return null;
+  if (!customerId || isPlaceholder(customerId) || !isRealDate(date) || downloadMbps === null || uploadMbps === null || !location) return null;
   const note = text(entry.note);
-  const linkedTicketId = text(entry.linkedTicketId);
+  const linkedRaw = idText(entry.linkedTicketId);
+  const linkedTicketId = linkedRaw && !isPlaceholder(linkedRaw) ? linkedRaw : '';
+  const idRaw = idText(entry.id);
   return {
-    id: text(entry.id) || null,
+    id: idRaw && !isPlaceholder(idRaw) ? idRaw : null,
     customerId,
     date,
     downloadMbps,
@@ -99,7 +137,14 @@ function normalizeQualityEntries(list) {
   const out = [];
   for (const entry of list) {
     const normalized = normalizeQualityEntry(entry);
-    if (normalized) out.push(normalized);
+    if (!normalized) continue;
+    // Duplicate id in a damaged stored list: last recording wins
+    // (recordQualityEntry semantics), never counted twice.
+    if (normalized.id) {
+      const earlier = out.findIndex((row) => row.id === normalized.id);
+      if (earlier >= 0) out.splice(earlier, 1);
+    }
+    out.push(normalized);
   }
   return out;
 }
@@ -130,16 +175,16 @@ export function recordQualityEntry(list, entry) {
 }
 
 export function entriesForCustomer(list, customerId) {
-  const id = text(customerId);
-  if (!id) return [];
+  const id = idText(customerId);
+  if (!id || isPlaceholder(id)) return [];
   return normalizeQualityEntries(list)
     .filter((entry) => entry.customerId === id)
     .sort(compareEntries);
 }
 
 export function entriesForTicket(list, ticketId) {
-  const id = text(ticketId);
-  if (!id) return [];
+  const id = idText(ticketId);
+  if (!id || isPlaceholder(id)) return [];
   return normalizeQualityEntries(list)
     .filter((entry) => entry.linkedTicketId === id)
     .sort(compareEntries);
@@ -149,7 +194,10 @@ export function entriesForTicket(list, ticketId) {
 // supplies the package speed (Mbps) — the module never reads a
 // package record, so it can never re-price or re-derive one.
 export function qualityEntriesWithComparison(entries, packageSpeedMbps) {
-  const target = toSpeed(packageSpeedMbps);
+  const parsedTarget = toSpeed(packageSpeedMbps);
+  // A package speed of zero is "not set", never a real target every
+  // measurement beats.
+  const target = parsedTarget === 0 ? null : parsedTarget;
   return normalizeQualityEntries(entries).sort(compareEntries).map((entry) => {
     let comparison = 'unknown';
     if (target !== null) {
@@ -265,6 +313,6 @@ export function qualityLogCsv(entries, packageSpeedMbps) {
 }
 
 export function qualityLogFilename(customerId) {
-  const safe = text(customerId).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'customer';
+  const safe = idText(customerId).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'customer';
   return `quality-log-${safe}.csv`;
 }

@@ -52,6 +52,14 @@ import {
 } from './partner-settlement.js';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+// Urdu/Arabic-Indic digits and stray spaces in a month key are readable,
+// never a silent fall-back to a different closing month.
+const foldDigits = (text) => text.replace(/[۰-۹٠-٩]/g, (ch) => String(ch.charCodeAt(0) - (ch >= '۰' && ch <= '۹' ? 0x06f0 : 0x0660)));
+const normalizeMonthKey = (value) => {
+  if (typeof value !== 'string') return '';
+  const cleaned = foldDigits(value).trim();
+  return MONTH_RE.test(cleaned) && !cleaned.startsWith('0000-') ? cleaned : '';
+};
 
 const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -59,10 +67,12 @@ const escapeHtml = (value) => String(value ?? '')
 
 /** 'YYYY-MM' → the month before it (invalid input → ''). */
 export function previousMonthKey(month) {
-  if (!MONTH_RE.test(String(month || ''))) return '';
-  const [year, mon] = String(month).split('-').map(Number);
+  const normalized = normalizeMonthKey(month);
+  if (!normalized) return '';
+  const [year, mon] = normalized.split('-').map(Number);
+  if (year === 1 && mon === 1) return ''; // no year-zero billing month
   const date = new Date(Date.UTC(year, mon - 2, 1));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+  return `${String(date.getUTCFullYear()).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
 /**
@@ -76,15 +86,25 @@ export function closingMonthFor(referenceDate = new Date()) {
 
 /** Last calendar day of a 'YYYY-MM' month as 'YYYY-MM-DD' ('' if invalid). */
 export function monthLastDayKey(month) {
-  if (!MONTH_RE.test(String(month || ''))) return '';
-  const [year, mon] = String(month).split('-').map(Number);
+  const normalized = normalizeMonthKey(month);
+  if (!normalized) return '';
+  const [year, mon] = normalized.split('-').map(Number);
   const last = new Date(Date.UTC(year, mon, 0));
-  return `${month}-${String(last.getUTCDate()).padStart(2, '0')}`;
+  return `${normalized}-${String(last.getUTCDate()).padStart(2, '0')}`;
 }
 
 /** PKT calendar date ('YYYY-MM-DD') of an ISO instant; null when invalid. */
 export function pktDateKeyOfInstant(iso) {
+  // Accept an ISO string or a finite epoch-ms number (older backup records).
+  if (typeof iso === 'number' && Number.isFinite(iso) && iso > 0) iso = new Date(iso).toISOString();
   if (typeof iso !== 'string' || !iso) return null;
+  // An impossible calendar date ('2026-02-30') must not roll over into a
+  // real export date that falsely passes the backup gate.
+  const datePart = foldDigits(iso).trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+    const parsed = new Date(`${datePart}T00:00:00Z`);
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== datePart) return null;
+  }
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
   try {
@@ -112,7 +132,7 @@ export function buildMonthEndPreflight({
   month,
   referenceDate = new Date()
 } = {}) {
-  const closingMonth = MONTH_RE.test(String(month || '')) ? String(month) : closingMonthFor(referenceDate);
+  const closingMonth = normalizeMonthKey(month) || closingMonthFor(referenceDate);
 
   // Gate 1 — shop cash: buildShopSummaries already treats SISP-68 partner
   // pickups as handed over; a shop exists here only because recorded
@@ -186,7 +206,8 @@ export function buildMonthEndPreflight({
   }
 
   // Gate 4 — backup evidence: the backup-health record's lastExportAt.
-  const lastExportAt = backupRecord && typeof backupRecord.lastExportAt === 'string' ? backupRecord.lastExportAt : null;
+  const lastExportAt = backupRecord && (typeof backupRecord.lastExportAt === 'string' || typeof backupRecord.lastExportAt === 'number')
+    ? backupRecord.lastExportAt : null;
   const exportDate = lastExportAt ? pktDateKeyOfInstant(lastExportAt) : null;
   const monthEnd = monthLastDayKey(closingMonth);
   let backupGate;
@@ -210,11 +231,13 @@ export function buildMonthEndPreflight({
 }
 
 function stepShell(step, titleKey, bodyHtml, actionHtml) {
-  const statusLabel = step.status === 'pass' ? t('mew_status_pass') : t('mew_status_warn');
-  return `<section class="month-end-wizard-step month-end-wizard-step--${step.status}">
+  // Status is a whitelist, never raw interpolation into class attributes.
+  const status = step.status === 'pass' ? 'pass' : 'warn';
+  const statusLabel = status === 'pass' ? t('mew_status_pass') : t('mew_status_warn');
+  return `<section class="month-end-wizard-step month-end-wizard-step--${status}">
     <header class="month-end-wizard-step-head">
       <strong>${escapeHtml(t(titleKey))}</strong>
-      <span class="month-end-wizard-status month-end-wizard-status--${step.status}">${escapeHtml(statusLabel)}</span>
+      <span class="month-end-wizard-status month-end-wizard-status--${status}">${escapeHtml(statusLabel)}</span>
     </header>
     <div class="month-end-wizard-step-body">${bodyHtml}</div>
     ${actionHtml || ''}

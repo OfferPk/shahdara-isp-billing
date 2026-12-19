@@ -42,12 +42,32 @@
 // or rewritten here — the caller supplies the history rows, and
 // this module only composes drafts from them and logs sends.
 
+// Urdu/Arabic digits fold to ASCII so a figure or date typed on an
+// Urdu keyboard reads the same as the ASCII one; bidi and
+// zero-width marks never carry meaning in these fields.
+function foldNoticeDigits(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function stripNoticeMarks(value) {
+  return value.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+}
+
+const NOTICE_PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'notset', 'none', 'null', 'unknown', '-', '--', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+function isNoticePlaceholder(text) {
+  return NOTICE_PLACEHOLDERS.has(text.trim().toLowerCase());
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validNoticeDate(value) {
   if (typeof value !== 'string') return null;
+  value = foldNoticeDigits(stripNoticeMarks(value));
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return null;
   const year = Number(match[1]);
@@ -59,19 +79,34 @@ export function validNoticeDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripNoticeMarks(value).trim() : '';
+}
+
+// A usable operator text: placeholder words are empty, never a
+// package, a reason, or a label worth printing.
+function usableText(value) {
+  const text = cleanText(value);
+  return isNoticePlaceholder(text) ? '' : text;
+}
+
+// Canonical id: a numeric id and its string spelling are one id;
+// a placeholder is no id at all.
+function cleanNoticeId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  const text = cleanText(value);
+  return isNoticePlaceholder(text) ? '' : text;
 }
 
 export function normalizeNoticePackageKey(value) {
-  const text = cleanText(value);
+  const text = usableText(value);
   if (!text) return '';
-  return text.replace(/\s+/g, ' ').toLowerCase();
+  return foldNoticeDigits(text).replace(/\s+/g, ' ').toLowerCase();
 }
 
 function finiteNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string' && value.trim() !== '') {
-    const amount = Number(value);
+    const amount = Number(foldNoticeDigits(value).replace(/[,\u066c\s]/g, ''));
     return Number.isFinite(amount) ? amount : null;
   }
   return null;
@@ -111,7 +146,7 @@ export const PRICE_NOTICE_CHANNEL_LABELS = Object.freeze({
 // a separate shape and may carry an empty reason.
 export function normalizePriceNotice(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const id = cleanText(input.id);
+  const id = cleanNoticeId(input.id);
   if (!id) return null;
   const packageKey = normalizeNoticePackageKey(input.packageKey ?? input.packageId ?? input.package);
   if (!packageKey) return null;
@@ -121,13 +156,13 @@ export function normalizePriceNotice(input) {
   const newCents = toCents(input.newCents, input.newAmount ?? input.newPrice);
   if (oldCents === null || newCents === null) return null;
   if (oldCents === newCents) return null;
-  const reason = cleanText(input.reason);
+  const reason = usableText(input.reason);
   if (!reason) return null;
-  const status = input.status === 'sent' ? 'sent' : 'draft';
+  const status = cleanText(input.status).toLowerCase() === 'sent' ? 'sent' : 'draft';
   return {
     id,
     packageKey,
-    packageLabel: cleanText(input.packageLabel ?? input.label ?? input.packageKey ?? input.packageId),
+    packageLabel: usableText(input.packageLabel) || usableText(input.label) || packageKey,
     oldCents,
     newCents,
     effectiveDate,
@@ -138,11 +173,15 @@ export function normalizePriceNotice(input) {
 
 export function normalizePriceNoticeList(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  // One notice per id: a duplicated stored row is the same notice
+  // read twice, never two notices in the summary. Last wins, the
+  // same replacement upsert performs.
+  const byId = new Map();
   for (const item of list) {
     const notice = normalizePriceNotice(item);
-    if (notice) out.push(notice);
+    if (notice) byId.set(notice.id, notice);
   }
+  const out = [...byId.values()];
   out.sort((a, b) => (
     a.effectiveDate.localeCompare(b.effectiveDate)
     || a.packageKey.localeCompare(b.packageKey)
@@ -159,13 +198,14 @@ export function upsertPriceNotice(list, notice) {
 }
 
 export function removePriceNotice(list, id) {
-  return normalizePriceNoticeList(list).filter((item) => item.id !== cleanText(id));
+  return normalizePriceNoticeList(list).filter((item) => item.id !== cleanNoticeId(id));
 }
 
 export function filterPriceNotices(list, filters = {}) {
   const clean = normalizePriceNoticeList(list);
-  const packageKey = normalizeNoticePackageKey(filters.packageKey ?? '');
-  const status = cleanText(filters.status ?? '');
+  const safeFilters = filters && typeof filters === 'object' ? filters : {};
+  const packageKey = normalizeNoticePackageKey(safeFilters.packageKey ?? '');
+  const status = cleanText(safeFilters.status ?? '').toLowerCase();
   return clean.filter((item) => (
     (!packageKey || item.packageKey === packageKey)
     && (!status || item.status === status)
@@ -198,11 +238,22 @@ export function buildNoticeDrafts(history, baselines = [], reasons = {}) {
     if (!key || !effectiveDate || newCents === null) continue;
     rows.push({
       packageKey: key,
-      packageLabel: cleanText(row.packageLabel ?? row.label ?? row.packageKey ?? row.packageId),
+      packageLabel: usableText(row.packageLabel) || usableText(row.label) || key,
       effectiveDate,
       newCents,
     });
   }
+  // The same recorded revision read twice is one change, never
+  // two drafts carrying the same id.
+  const seenRows = new Set();
+  const uniqueRows = rows.filter((row) => {
+    const rowKey = `${row.packageKey}|${row.effectiveDate}|${row.newCents}`;
+    if (seenRows.has(rowKey)) return false;
+    seenRows.add(rowKey);
+    return true;
+  });
+  rows.length = 0;
+  rows.push(...uniqueRows);
   rows.sort((a, b) => (
     a.effectiveDate.localeCompare(b.effectiveDate)
     || a.packageKey.localeCompare(b.packageKey)
@@ -215,7 +266,8 @@ export function buildNoticeDrafts(history, baselines = [], reasons = {}) {
     lastByKey.set(row.packageKey, row.newCents);
     if (previous !== null && previous === row.newCents) continue;
     const reasonKey = `${row.packageKey}|${row.effectiveDate}`;
-    const reason = cleanText(reasons[reasonKey] ?? reasons[row.packageKey] ?? '');
+    const safeReasons = reasons && typeof reasons === 'object' && !Array.isArray(reasons) ? reasons : {};
+    const reason = usableText(safeReasons[reasonKey]) || usableText(safeReasons[row.packageKey]);
     drafts.push({
       id: `${row.packageKey}@${row.effectiveDate}`,
       packageKey: row.packageKey,
@@ -241,10 +293,15 @@ function escapeHtml(value) {
 // said plainly in both variants.
 export function buildNoticeText(draft, variant = 'roman') {
   if (!draft || typeof draft !== 'object') return '';
-  const label = draft.packageLabel || draft.packageKey || '';
-  const oldText = draft.oldCents === null || draft.oldCents === undefined ? null : formatNoticeCents(draft.oldCents);
+  // A damaged draft is refused, never sent with a blank figure or
+  // an undefined date: the customer reads this text as the bill.
+  const effectiveDate = validNoticeDate(draft.effectiveDate);
   const newText = formatNoticeCents(draft.newCents);
-  const reason = cleanText(draft.reason);
+  if (!effectiveDate || !newText) return '';
+  if (draft.oldCents !== null && draft.oldCents !== undefined && !formatNoticeCents(draft.oldCents)) return '';
+  const label = usableText(draft.packageLabel) || usableText(draft.packageKey);
+  const oldText = draft.oldCents === null || draft.oldCents === undefined ? null : formatNoticeCents(draft.oldCents);
+  const reason = usableText(draft.reason);
   if (variant === 'urdu') {
     const lines = [
       'السلام علیکم!',
@@ -252,7 +309,7 @@ export function buildNoticeText(draft, variant = 'roman') {
       oldText
         ? `اس کی قیمت ${oldText} سے بدل کر ${newText} ہو جائے گی۔`
         : `اس کی نئی قیمت ${newText} ہو گی۔`,
-      `یہ نئی قیمت ${draft.effectiveDate} سے لاگو ہو گی۔`,
+      `یہ نئی قیمت ${effectiveDate} سے لاگو ہو گی۔`,
       reason ? `وجہ: ${reason}` : 'وجہ درج نہیں ہے۔',
       oldText ? '' : 'پرانی قیمت درج نہیں ہے، اس لیے صرف نئی قیمت بتائی جا رہی ہے۔',
       'شکریہ — شاہدرہ فائبر نیٹ',
@@ -265,7 +322,7 @@ export function buildNoticeText(draft, variant = 'roman') {
     oldText
       ? `Iski qeemat ${oldText} se badal kar ${newText} ho jayegi.`
       : `Iski nayi qeemat ${newText} hogi.`,
-    `Yeh nayi qeemat ${draft.effectiveDate} se laagu hogi.`,
+    `Yeh nayi qeemat ${effectiveDate} se laagu hogi.`,
     reason ? `Wajah: ${reason}` : 'Wajah darj nahi hai.',
     oldText ? '' : 'Purani qeemat darj nahi hai, is liye sirf nayi qeemat batayi ja rahi hai.',
     'Shukriya — Shahdara Fiber Net',
@@ -292,19 +349,25 @@ export function priceNoticeHtml(notices) {
 }
 
 export function priceNoticeDraftHtml(drafts) {
-  if (!Array.isArray(drafts) || drafts.length === 0) return '<p class="chart-caption">No recorded price changes to announce yet.</p>';
-  const rows = drafts.map((item) => (
-    `<tr><td>${escapeHtml(item.packageLabel || item.packageKey)}</td>`
-    + `<td>${item.oldCents === null ? 'Not recorded' : escapeHtml(formatNoticeCents(item.oldCents))}</td>`
-    + `<td>${escapeHtml(formatNoticeCents(item.newCents))}</td><td>${escapeHtml(item.effectiveDate)}</td>`
-    + `<td>${escapeHtml(item.reason || 'Reason not recorded yet')}</td></tr>`
+  const usable = (Array.isArray(drafts) ? drafts : [])
+    .filter((item) => item && typeof item === 'object' && formatNoticeCents(item.newCents));
+  if (usable.length === 0) return '<p class="chart-caption">No recorded price changes to announce yet.</p>';
+  const rows = usable.map((item) => (
+    `<tr><td>${escapeHtml(usableText(item.packageLabel) || usableText(item.packageKey))}</td>`
+    + `<td>${formatNoticeCents(item.oldCents) ? escapeHtml(formatNoticeCents(item.oldCents)) : 'Not recorded'}</td>`
+    + `<td>${escapeHtml(formatNoticeCents(item.newCents))}</td><td>${escapeHtml(validNoticeDate(item.effectiveDate) || '')}</td>`
+    + `<td>${escapeHtml(usableText(item.reason) || 'Reason not recorded yet')}</td></tr>`
   )).join('');
   return '<table class="data-table"><thead><tr><th>Package</th><th>Old price</th><th>New price</th><th>Effective</th><th>Reason</th></tr></thead>'
     + `<tbody>${rows}</tbody></table>`;
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  // Formula guard on string cells only: a reason or label starting
+  // with = + - @ must never run as a spreadsheet formula. Numeric
+  // amount cells are formatted figures and stay untouched.
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -331,21 +394,29 @@ export function priceNoticeFilename(date = '') {
 // price, a bill, or a customer record.
 export function normalizePriceNoticeSend(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const noticeId = cleanText(input.noticeId ?? input.id);
+  const noticeId = cleanNoticeId(input.noticeId ?? input.id);
   if (!noticeId) return null;
   const date = validNoticeDate(input.date ?? input.sentDate);
   if (!date) return null;
-  const channel = PRICE_NOTICE_CHANNELS.includes(input.channel) ? input.channel : null;
+  const channelText = cleanText(input.channel).toLowerCase();
+  const channel = PRICE_NOTICE_CHANNELS.includes(channelText) ? channelText : null;
   if (!channel) return null;
-  return { noticeId, date, channel, sentBy: cleanText(input.sentBy ?? input.by) };
+  return { noticeId, date, channel, sentBy: usableText(input.sentBy) || usableText(input.by) };
 }
 
 export function normalizePriceNoticeSendList(list) {
   if (!Array.isArray(list)) return [];
+  // The exact same send read twice is one send; a genuine re-send
+  // differs by date, channel, or sender and stays a second entry.
+  const seenSends = new Set();
   const out = [];
   for (const item of list) {
     const send = normalizePriceNoticeSend(item);
-    if (send) out.push(send);
+    if (!send) continue;
+    const sendKey = `${send.noticeId}|${send.date}|${send.channel}|${send.sentBy}`;
+    if (seenSends.has(sendKey)) continue;
+    seenSends.add(sendKey);
+    out.push(send);
   }
   out.sort((a, b) => (a.date.localeCompare(b.date) || a.noticeId.localeCompare(b.noticeId)));
   return out;
@@ -359,5 +430,5 @@ export function logPriceNoticeSent(list, entry) {
 }
 
 export function findPriceNoticeSends(list, noticeId) {
-  return normalizePriceNoticeSendList(list).filter((item) => item.noticeId === cleanText(noticeId));
+  return normalizePriceNoticeSendList(list).filter((item) => item.noticeId === cleanNoticeId(noticeId));
 }

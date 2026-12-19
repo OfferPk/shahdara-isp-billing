@@ -25,14 +25,82 @@ import {
   pktMonth
 } from './phase3.js';
 
+
+const SP_BIDI_RE = /[\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const SP_MAX_MONEY = 10000000;
+function spFoldDigits(value) {
+  return String(value).normalize('NFKC')
+    .replace(/[٠-٩۰-۹]/g, (d) => String(d.codePointAt(0) - (d.codePointAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+}
+function spCleanText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return typeof value === 'string'
+    ? value.replace(SP_BIDI_RE, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+}
+function spFlag(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'archived', 'voided'].includes(value.trim().toLowerCase());
+}
+function spPlaceholder(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return true;
+  const t = String(value).trim().toLowerCase();
+  return !t || ['null', 'undefined', 'unknown', '-', '—'].includes(t)
+    || t.startsWith('placeholder');
+}
+function spMoney(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const t = spFoldDigits(value).trim().replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+    n = Number(t);
+  } else return null;
+  return Number.isFinite(n) && n >= 0 && n <= SP_MAX_MONEY ? n : null;
+}
+function spCount(value) {
+  const n = typeof value === 'string' ? Number(spFoldDigits(value).trim()) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n > 0
+    ? Math.min(Math.floor(n), 1000000) : 0;
+}
+function spPct(value) {
+  const n = typeof value === 'string' ? Number(spFoldDigits(value).trim()) : value;
+  return typeof n === 'number' && Number.isFinite(n)
+    ? Math.max(0, Math.min(100, n)) : 0;
+}
+function spValidYmd(value) {
+  if (typeof value !== 'string') return null;
+  const t = spFoldDigits(value).trim();
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return y >= 1 && dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1
+    && dt.getUTCDate() === d ? t : null;
+}
+function spValidMonth(value) {
+  if (typeof value !== 'string') return null;
+  const t = spFoldDigits(value).trim();
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(t) && Number(t.slice(0, 4)) >= 1 ? t : null;
+}
+function spCsvCell(value) {
+  let t = spCleanText(value);
+  if (/^[=+\-@]/.test(t)) t = `'${t}`;
+  return `"${t.replace(/"/g, '""')}"`;
+}
+function spRows(value) {
+  return (Array.isArray(value) ? value : []).filter((r) => r && typeof r === 'object');
+}
+function spWordIn(text, word) {
+  return new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text);
+}
+
 export function monthName(month) {
-  if (!month) return '';
-  try {
-    return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-      .format(new Date(`${month}-01T00:00:00Z`));
-  } catch {
-    return String(month);
-  }
+  const valid = spValidMonth(month);
+  if (!valid) return '';
+  return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${valid}-01T00:00:00Z`));
 }
 
 
@@ -56,7 +124,7 @@ export function escapeXml(str) {
  * @returns {string}
  */
 export function formatDateYmd(date = new Date()) {
-  if (!date || isNaN(date.getTime())) return '';
+  if (!(date instanceof Date) || isNaN(date.getTime())) return '';
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Karachi',
     year: 'numeric',
@@ -76,7 +144,7 @@ export function formatDateYmd(date = new Date()) {
  */
 export function isPhysicalCashMethod(method) {
   if (!method) return true;
-  const m = String(method).trim().toLowerCase();
+  const m = spCleanText(method).toLowerCase();
   if (
     m.includes('jazzcash') ||
     m.includes('easypaisa') ||
@@ -86,7 +154,7 @@ export function isPhysicalCashMethod(method) {
   ) {
     return false;
   }
-  return m.includes('cash') || m === '';
+  return spWordIn(m, 'cash') || m === '';
 }
 
 /**
@@ -114,14 +182,15 @@ export const STAFF_PERFORMANCE_CONSTANTS = Object.freeze({
  * @returns {string}
  */
 export function resolveCollectorName(method, paidBy = '') {
-  if (paidBy && String(paidBy).trim()) {
-    return String(paidBy).trim();
+  const cleanPaidBy = spCleanText(paidBy);
+  if (cleanPaidBy && !spPlaceholder(cleanPaidBy)) {
+    return cleanPaidBy;
   }
-  const m = String(method || '').toLowerCase();
-  if (m.includes('waseem')) return 'Waseem Abbasi';
+  const m = spCleanText(method).toLowerCase();
+  if (spWordIn(m, 'waseem')) return 'Waseem Abbasi';
   // OWNER-CASH-SHOP: both legacy shop methods belong to the same
   // collector — Hassan (of the famous Balla shop) — one person, one row.
-  if (m.includes('hassan') || m.includes('balla')) return 'Hassan';
+  if (spWordIn(m, 'hassan') || spWordIn(m, 'balla')) return 'Hassan';
   if (isPhysicalCashMethod(method)) return 'Direct / Counter Till';
   return 'Online / Digital Settlement';
 }
@@ -133,10 +202,10 @@ export function resolveCollectorName(method, paidBy = '') {
  * @returns {string}
  */
 export function resolveCollectorCategory(collectorName, method) {
-  const name = String(collectorName || '').toLowerCase();
-  const m = String(method || '').toLowerCase();
+  const name = spCleanText(collectorName).toLowerCase();
+  const m = spCleanText(method).toLowerCase();
 
-  if (name.includes('waseem') || name.includes('hassan') || name.includes('balla') || m.includes('waseem') || m.includes('hassan') || m.includes('balla')) {
+  if (spWordIn(name, 'waseem') || spWordIn(name, 'hassan') || spWordIn(name, 'balla') || spWordIn(m, 'waseem') || spWordIn(m, 'hassan') || spWordIn(m, 'balla')) {
     return STAFF_PERFORMANCE_CONSTANTS.CATEGORIES.SHOP;
   }
   if (name === 'direct / counter till' || (isPhysicalCashMethod(method) && !name)) {
@@ -155,6 +224,8 @@ export function resolveCollectorCategory(collectorName, method) {
  */
 export function resolveCollectorTier(sharePct) {
   const { STAR, HIGH, STEADY, DEVELOPING } = STAFF_PERFORMANCE_CONSTANTS.TIERS;
+  if (typeof sharePct !== 'number' || !Number.isFinite(sharePct)
+    || sharePct < 0 || sharePct > 100) return DEVELOPING;
   if (sharePct >= STAR.minPct) return STAR;
   if (sharePct >= HIGH.minPct) return HIGH;
   if (sharePct >= STEADY.minPct) return STEADY;
@@ -175,29 +246,38 @@ export function resolveCollectorTier(sharePct) {
  * @param {Date} [options.referenceDate=new Date()] - Reference date
  * @returns {Object} Comprehensive staff performance analytics
  */
-export function calculateStaffPerformance(state = {}, {
-  selectedMonth,
-  selectedDay,
-  channelFilter = 'all',
-  collectorSearch = '',
-  sortBy = 'collections',
-  sortOrder = 'desc',
-  referenceDate = new Date()
-} = {}) {
-  const currentMonth = pktMonth(referenceDate);
-  const customers = Array.isArray(state.customers) ? state.customers : [];
+export function calculateStaffPerformance(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' ? state : {};
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const {
+    selectedMonth,
+    selectedDay,
+    channelFilter = 'all',
+    collectorSearch = '',
+    sortBy = 'collections',
+    sortOrder = 'desc',
+    referenceDate = new Date()
+  } = safeOptions;
+  const safeRef = referenceDate instanceof Date
+    && !Number.isNaN(referenceDate.getTime()) ? referenceDate : new Date();
+  const currentMonth = spValidMonth(pktMonth(safeRef)) || formatDateYmd(safeRef).slice(0, 7);
+  const customers = Array.isArray(safeState.customers) ? safeState.customers : [];
 
   // Extract all historical months available in recorded receipts
   const availableMonthsSet = new Set();
   for (const customer of customers) {
+    if (!customer || typeof customer !== 'object') continue;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
+      if (!bill || typeof bill !== 'object') continue;
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
-        if (p.date && typeof p.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.date)) {
-          availableMonthsSet.add(p.date.slice(0, 7));
-        } else if (bill.month && typeof bill.month === 'string') {
-          availableMonthsSet.add(bill.month);
+        if (!p || typeof p !== 'object') continue;
+        const pDate = spValidYmd(p.date);
+        if (pDate) {
+          availableMonthsSet.add(pDate.slice(0, 7));
+        } else if (spValidMonth(bill.month)) {
+          availableMonthsSet.add(spValidMonth(bill.month));
         }
       }
     }
@@ -208,13 +288,10 @@ export function calculateStaffPerformance(state = {}, {
     availableMonths.unshift(currentMonth);
   }
 
-  const activeMonth = (selectedMonth && (selectedMonth === 'all' || /^\d{4}-\d{2}$/.test(selectedMonth)))
-    ? selectedMonth
-    : (availableMonths[0] || currentMonth);
+  const activeMonth = selectedMonth === 'all' ? 'all'
+    : (spValidMonth(selectedMonth) || availableMonths[0] || currentMonth);
 
-  const activeDay = (selectedDay && typeof selectedDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(selectedDay))
-    ? selectedDay
-    : null;
+  const activeDay = spValidYmd(selectedDay);
 
   // Process all matching payments
   let totalCollectedCents = 0;
@@ -237,27 +314,37 @@ export function calculateStaffPerformance(state = {}, {
    * }>} */
   const collectorMap = new Map();
 
+  const seenPaymentIds = new Set();
   for (const customer of customers) {
-    if (customer.archived) continue;
-    const customerId = customer.id || '';
-    const customerName = customer.name || 'Unnamed Customer';
-    const customerNumber = customer.customerNumber || '';
-    const customerArea = customer.mohalla || customer.area || 'Shahdara Central';
+    if (!customer || typeof customer !== 'object') continue;
+    if (spFlag(customer.archived)) continue;
+    const customerId = spPlaceholder(customer.id) ? '' : String(customer.id);
+    const customerName = spCleanText(customer.name) || 'Unnamed Customer';
+    const customerNumber = spCleanText(customer.customerNumber);
+    const customerArea = spCleanText(customer.mohalla)
+      || spCleanText(customer.area) || 'Shahdara Central';
 
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
+      if (!bill || typeof bill !== 'object') continue;
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
-        if (p?.voided === true) continue; // FU4: SISP-34 voided receipts are not collected cash.
-        const pDate = p.date || '';
-        const pMonth = pDate.slice(0, 7) || bill.month;
+        if (!p || typeof p !== 'object') continue;
+        if (spFlag(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        if (!spPlaceholder(p.id)) {
+          const payKey = String(p.id);
+          if (seenPaymentIds.has(payKey)) continue;
+          seenPaymentIds.add(payKey);
+        }
+        const pDate = spValidYmd(p.date) || '';
+        const pMonth = pDate.slice(0, 7) || spValidMonth(bill.month) || '';
 
         // Apply month and optional day filters
         if (activeMonth !== 'all' && pMonth !== activeMonth) continue;
         if (activeDay && pDate !== activeDay) continue;
 
-        const amt = Number(p.amount) || 0;
-        if (amt <= 0) continue;
+        const amt = spMoney(p.amount);
+        if (amt === null || amt <= 0) continue;
         const amtCents = Math.round(amt * 100);
 
         const isCash = isPhysicalCashMethod(p.method);
@@ -268,7 +355,7 @@ export function calculateStaffPerformance(state = {}, {
 
         totalCollectedCents += amtCents;
         totalReceipts += 1;
-        uniqueCustomersSet.add(customerId);
+        if (customerId) uniqueCustomersSet.add(customerId);
 
         if (isCash) {
           cashCollectedCents += amtCents;
@@ -297,7 +384,7 @@ export function calculateStaffPerformance(state = {}, {
         const cData = collectorMap.get(collectorName);
         cData.totalCents += amtCents;
         cData.receiptsCount += 1;
-        cData.customerIds.add(customerId);
+        if (customerId) cData.customerIds.add(customerId);
 
         if (isCash) {
           cData.cashCents += amtCents;
@@ -333,10 +420,10 @@ export function calculateStaffPerformance(state = {}, {
           area: customerArea,
           amount: amt,
           amountCents: amtCents,
-          method: p.method || 'Cash',
-          paidBy: p.paidBy || '',
-          discount: Number(p.discount) || 0,
-          discountReason: p.discountReason || ''
+          method: spCleanText(p.method) || 'Cash',
+          paidBy: spCleanText(p.paidBy),
+          discount: spMoney(p.discount) ?? 0,
+          discountReason: spCleanText(p.discountReason)
         });
       }
     }
@@ -460,22 +547,22 @@ export function calculateStaffPerformance(state = {}, {
  * @returns {Array<Object>}
  */
 export function filterStaffCollectors(collectors = [], searchQuery = '', channel = 'all') {
-  let list = Array.isArray(collectors) ? [...collectors] : [];
-  const q = String(searchQuery || '').trim().toLowerCase();
+  let list = spRows(collectors);
+  const q = spCleanText(searchQuery).toLowerCase();
 
   if (q) {
     list = list.filter(c => {
-      const name = (c.collectorName || '').toLowerCase();
-      const area = (c.topArea || '').toLowerCase();
-      const cat = (c.category || '').toLowerCase();
+      const name = spCleanText(c.collectorName).toLowerCase();
+      const area = spCleanText(c.topArea).toLowerCase();
+      const cat = spCleanText(c.category).toLowerCase();
       return name.includes(q) || area.includes(q) || cat.includes(q);
     });
   }
 
   if (channel === 'cash') {
-    list = list.filter(c => c.cashAmount > 0);
+    list = list.filter(c => (spMoney(c.cashAmount) ?? 0) > 0);
   } else if (channel === 'digital') {
-    list = list.filter(c => c.digitalAmount > 0);
+    list = list.filter(c => (spMoney(c.digitalAmount) ?? 0) > 0);
   }
 
   return list;
@@ -490,34 +577,38 @@ export function filterStaffCollectors(collectors = [], searchQuery = '', channel
  * @returns {Array<Object>}
  */
 export function sortStaffCollectors(collectors = [], sortBy = 'collections', sortOrder = 'desc') {
-  const list = Array.isArray(collectors) ? [...collectors] : [];
+  const list = spRows(collectors);
   const isDesc = sortOrder !== 'asc';
+  const num = (v) => spMoney(v) ?? spCount(v);
 
   list.sort((a, b) => {
     let comp = 0;
     switch (sortBy) {
       case 'collector':
-        comp = (a.collectorName || '').localeCompare(b.collectorName || '');
+        comp = spCleanText(a.collectorName).localeCompare(spCleanText(b.collectorName));
         break;
       case 'receipts':
-        comp = a.receiptsCount - b.receiptsCount;
+        comp = spCount(a.receiptsCount) - spCount(b.receiptsCount);
         break;
       case 'customers':
-        comp = a.uniqueCustomersCount - b.uniqueCustomersCount;
+        comp = spCount(a.uniqueCustomersCount) - spCount(b.uniqueCustomersCount);
         break;
       case 'avgTicket':
-        comp = a.averageTicket - b.averageTicket;
+        comp = num(a.averageTicket) - num(b.averageTicket);
         break;
       case 'cash':
-        comp = a.cashAmount - b.cashAmount;
+        comp = num(a.cashAmount) - num(b.cashAmount);
         break;
       case 'digital':
-        comp = a.digitalAmount - b.digitalAmount;
+        comp = num(a.digitalAmount) - num(b.digitalAmount);
         break;
       case 'collections':
       default:
-        comp = a.totalCollected - b.totalCollected;
+        comp = num(a.totalCollected) - num(b.totalCollected);
         break;
+    }
+    if (comp === 0) {
+      return spCleanText(a.collectorName).localeCompare(spCleanText(b.collectorName));
     }
     return isDesc ? -comp : comp;
   });
@@ -533,8 +624,9 @@ export function sortStaffCollectors(collectors = [], sortBy = 'collections', sor
  * @returns {string} Pure vector SVG markup
  */
 export function renderStaffPerformanceSvg(data = {}, options = {}) {
-  const collectors = Array.isArray(data.collectors) ? data.collectors : [];
-  const totalColl = data.totalCollected || 0;
+  const safeData = data && typeof data === 'object' ? data : {};
+  const collectors = spRows(safeData.collectors);
+  const totalColl = spMoney(safeData.totalCollected) ?? 0;
   const width = 800;
 
   if (collectors.length === 0) {
@@ -550,7 +642,7 @@ export function renderStaffPerformanceSvg(data = {}, options = {}) {
   }
 
   const topCollectors = collectors.slice(0, 8);
-  const maxVolume = Math.max(...topCollectors.map(c => c.totalCollected), 1);
+  const maxVolume = Math.max(...topCollectors.map(c => spMoney(c.totalCollected) ?? 0), 1);
   const rowHeight = 44;
   const startY = 85;
   const height = startY + (topCollectors.length * rowHeight) + 35;
@@ -560,20 +652,21 @@ export function renderStaffPerformanceSvg(data = {}, options = {}) {
   let barsSvg = '';
   topCollectors.forEach((c, idx) => {
     const y = startY + (idx * rowHeight);
-    const barWidth = Math.max(Math.round((c.totalCollected / maxVolume) * barMaxWidth), 6);
+    const barWidth = Math.max(6, Math.min(barMaxWidth, Math.round(((spMoney(c.totalCollected) ?? 0) / maxVolume) * barMaxWidth)));
     const rank = idx + 1;
     const isStar = rank === 1;
-    const barFill = isStar ? 'url(#staffStarGrad)' : (c.cashSharePct > 70 ? 'url(#staffCashGrad)' : 'url(#staffMixGrad)');
+    const collectorName = spCleanText(c.collectorName) || 'Collector';
+    const barFill = isStar ? 'url(#staffStarGrad)' : (spPct(c.cashSharePct) > 70 ? 'url(#staffCashGrad)' : 'url(#staffMixGrad)');
 
     barsSvg += `
-      <g class="staff-perf-row" data-collector="${escapeXml(c.collectorName)}">
+      <g class="staff-perf-row" data-collector="${escapeXml(collectorName)}">
         <!-- Rank pill -->
         <rect x="24" y="${y + 6}" width="22" height="22" rx="4" fill="${isStar ? '#f59e0b' : 'rgba(100, 116, 139, 0.15)'}" />
         <text x="35" y="${y + 21}" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="${isStar ? '#ffffff' : 'var(--text-muted, #64748b)'}">${rank}</text>
 
         <!-- Collector Name & Category -->
-        <text x="56" y="${y + 18}" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="var(--text-primary, #0f172a)">${escapeXml(c.collectorName.length > 20 ? c.collectorName.slice(0, 19) + '…' : c.collectorName)}</text>
-        <text x="56" y="${y + 32}" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="var(--text-muted, #64748b)">${escapeXml(c.category)} · ${c.receiptsCount} rcpts</text>
+        <text x="56" y="${y + 18}" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="var(--text-primary, #0f172a)">${escapeXml(collectorName.length > 20 ? collectorName.slice(0, 19) + '…' : collectorName)}</text>
+        <text x="56" y="${y + 32}" font-family="system-ui, sans-serif" font-size="10" font-weight="600" fill="var(--text-muted, #64748b)">${escapeXml(spCleanText(c.category))} · ${spCount(c.receiptsCount)} rcpts</text>
 
         <!-- Background Track -->
         <rect x="${barStartX}" y="${y + 10}" width="${barMaxWidth}" height="18" rx="4" fill="rgba(203, 213, 225, 0.25)" />
@@ -582,8 +675,8 @@ export function renderStaffPerformanceSvg(data = {}, options = {}) {
         <rect x="${barStartX}" y="${y + 10}" width="${barWidth}" height="18" rx="4" fill="${barFill}" />
 
         <!-- Value Label -->
-        <text x="${barStartX + barWidth + 10}" y="${y + 24}" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="var(--text-primary, #0f172a)">${formatPKR(c.totalCollected)}</text>
-        <text x="${barStartX + barWidth + 85}" y="${y + 24}" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">(${c.portfolioSharePct}%)</text>
+        <text x="${barStartX + barWidth + 10}" y="${y + 24}" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="var(--text-primary, #0f172a)">${formatPKR(spMoney(c.totalCollected) ?? 0)}</text>
+        <text x="${barStartX + barWidth + 85}" y="${y + 24}" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">(${spPct(c.portfolioSharePct)}%)</text>
       </g>
     `;
   });
@@ -615,13 +708,13 @@ export function renderStaffPerformanceSvg(data = {}, options = {}) {
         <text x="120" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="var(--text-primary, #0f172a)">${formatPKR(totalColl)}</text>
 
         <text x="270" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#0e5b4d" letter-spacing="0.05em">ACTIVE CREW</text>
-        <text x="365" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="var(--text-primary, #0f172a)">${data.activeCollectorsCount || 0}</text>
+        <text x="365" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="var(--text-primary, #0f172a)">${spCount(safeData.activeCollectorsCount)}</text>
 
         <text x="440" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#0e5b4d" letter-spacing="0.05em">AVG TICKET</text>
-        <text x="525" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="var(--text-primary, #0f172a)">${formatPKR(data.overallAverageTicket || 0)}</text>
+        <text x="525" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="var(--text-primary, #0f172a)">${formatPKR(spMoney(safeData.overallAverageTicket) ?? 0)}</text>
 
         <text x="615" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#0e5b4d" letter-spacing="0.05em">CASH SPLIT</text>
-        <text x="695" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="var(--text-primary, #0f172a)">${data.cashRatioPct || 0}%</text>
+        <text x="695" font-family="system-ui, sans-serif" font-size="15" font-weight="800" fill="var(--text-primary, #0f172a)">${spPct(safeData.cashRatioPct)}%</text>
       </g>
 
       <!-- Collector Rows -->
@@ -637,7 +730,8 @@ export function renderStaffPerformanceSvg(data = {}, options = {}) {
  * @returns {string} CSV text
  */
 export function generateStaffPerformanceCsv(data = {}) {
-  const collectors = Array.isArray(data.collectors) ? data.collectors : [];
+  const safeData = data && typeof data === 'object' ? data : {};
+  const collectors = spRows(safeData.collectors);
   const lines = [];
 
   // UTF-8 BOM for Microsoft Excel compatibility
@@ -661,22 +755,21 @@ export function generateStaffPerformanceCsv(data = {}) {
   ].map(h => `"${h.replace(/"/g, '""')}"`).join(','));
 
   for (const c of collectors) {
-    const row = [
-      c.collectorName,
-      c.category,
-      c.totalCollected,
-      c.receiptsCount,
-      c.uniqueCustomersCount,
-      c.averageTicket,
-      c.cashAmount,
-      c.digitalAmount,
-      c.cashSharePct,
-      c.digitalSharePct,
-      c.portfolioSharePct,
-      c.topArea,
-      c.busiestDate
-    ];
-    lines.push(row.map(val => `"${String(val ?? '').replace(/"/g, '""')}"`).join(','));
+    lines.push([
+      spCsvCell(c.collectorName),
+      spCsvCell(c.category),
+      spMoney(c.totalCollected) ?? 0,
+      spCount(c.receiptsCount),
+      spCount(c.uniqueCustomersCount),
+      spMoney(c.averageTicket) ?? 0,
+      spMoney(c.cashAmount) ?? 0,
+      spMoney(c.digitalAmount) ?? 0,
+      spPct(c.cashSharePct),
+      spPct(c.digitalSharePct),
+      spPct(c.portfolioSharePct),
+      spCsvCell(c.topArea),
+      spCsvCell(spValidYmd(c.busiestDate) || '')
+    ].join(','));
   }
 
   return BOM + lines.join('\r\n');
@@ -690,10 +783,12 @@ export function generateStaffPerformanceCsv(data = {}) {
  * @returns {string} Printable HTML
  */
 export function generateStaffPerformancePrintHtml(data = {}, options = {}) {
-  const format = options.format === 'thermal' ? 'thermal' : 'a4';
-  const monthLabel = data.selectedMonthLabel || 'All Periods';
-  const totalColl = data.totalCollected || 0;
-  const collectors = Array.isArray(data.collectors) ? data.collectors : [];
+  const safeData = data && typeof data === 'object' ? data : {};
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const format = safeOptions.format === 'thermal' ? 'thermal' : 'a4';
+  const monthLabel = spCleanText(safeData.selectedMonthLabel) || 'All Periods';
+  const totalColl = spMoney(safeData.totalCollected) ?? 0;
+  const collectors = spRows(safeData.collectors);
   const generatedAt = formatDateYmd(new Date());
 
   if (format === 'thermal') {
@@ -701,8 +796,8 @@ export function generateStaffPerformancePrintHtml(data = {}, options = {}) {
     collectors.forEach((c, i) => {
       rowsHtml += `
         <tr>
-          <td style="padding: 3px 0; border-bottom: 1px dashed #cbd5e1;">${i + 1}. ${escapeHtml(c.collectorName)}<br><small style="color:#64748b;">${c.category} · ${c.receiptsCount} bills</small></td>
-          <td style="padding: 3px 0; text-align: right; border-bottom: 1px dashed #cbd5e1; font-weight: bold;">${formatPKR(c.totalCollected)}<br><small style="color:#64748b;">Avg ${formatPKR(c.averageTicket)}</small></td>
+          <td style="padding: 3px 0; border-bottom: 1px dashed #cbd5e1;">${i + 1}. ${escapeHtml(spCleanText(c.collectorName))}<br><small style="color:#64748b;">${escapeHtml(spCleanText(c.category))} · ${spCount(c.receiptsCount)} bills</small></td>
+          <td style="padding: 3px 0; text-align: right; border-bottom: 1px dashed #cbd5e1; font-weight: bold;">${formatPKR(spMoney(c.totalCollected) ?? 0)}<br><small style="color:#64748b;">Avg ${formatPKR(spMoney(c.averageTicket) ?? 0)}</small></td>
         </tr>
       `;
     });
@@ -718,9 +813,9 @@ export function generateStaffPerformancePrintHtml(data = {}, options = {}) {
         <div style="margin-bottom: 8px; font-size: 11px;">
           <div>Generated: ${generatedAt} PKT</div>
           <div>Total Collection: <strong>${formatPKR(totalColl)}</strong></div>
-          <div>Receipts Count: <strong>${data.totalReceipts || 0}</strong></div>
-          <div>Avg Ticket: <strong>${formatPKR(data.overallAverageTicket || 0)}</strong></div>
-          <div>Cash / Digital: ${data.cashRatioPct || 0}% / ${data.digitalRatioPct || 0}%</div>
+          <div>Receipts Count: <strong>${spCount(safeData.totalReceipts)}</strong></div>
+          <div>Avg Ticket: <strong>${formatPKR(spMoney(safeData.overallAverageTicket) ?? 0)}</strong></div>
+          <div>Cash / Digital: ${spPct(safeData.cashRatioPct)}% / ${data.digitalRatioPct || 0}%</div>
         </div>
 
         <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 12px;">
@@ -748,16 +843,16 @@ export function generateStaffPerformancePrintHtml(data = {}, options = {}) {
   collectors.forEach((c, idx) => {
     tableRows += `
       <tr style="border-bottom: 1px solid #e2e8f0; font-size: 12px;">
-        <td style="padding: 8px; font-weight: 600;">${idx + 1}. ${escapeHtml(c.collectorName)}</td>
-        <td style="padding: 8px; color: #475569;">${escapeHtml(c.category)}</td>
-        <td style="padding: 8px; text-align: right; font-weight: 700; color: #0e5b4d;">${formatPKR(c.totalCollected)}</td>
-        <td class="dash-cell-pad text-center">${c.receiptsCount}</td>
-        <td class="dash-cell-pad text-center">${c.uniqueCustomersCount}</td>
-        <td class="dash-cell-pad text-right">${formatPKR(c.averageTicket)}</td>
-        <td class="dash-cell-pad text-right">${formatPKR(c.cashAmount)} (${c.cashSharePct}%)</td>
-        <td class="dash-cell-pad text-right">${formatPKR(c.digitalAmount)} (${c.digitalSharePct}%)</td>
-        <td style="padding: 8px; text-align: center; font-weight: 600;">${c.portfolioSharePct}%</td>
-        <td style="padding: 8px;">${escapeHtml(c.topArea)}</td>
+        <td style="padding: 8px; font-weight: 600;">${idx + 1}. ${escapeHtml(spCleanText(c.collectorName))}</td>
+        <td style="padding: 8px; color: #475569;">${escapeHtml(spCleanText(c.category))}</td>
+        <td style="padding: 8px; text-align: right; font-weight: 700; color: #0e5b4d;">${formatPKR(spMoney(c.totalCollected) ?? 0)}</td>
+        <td class="dash-cell-pad text-center">${spCount(c.receiptsCount)}</td>
+        <td class="dash-cell-pad text-center">${spCount(c.uniqueCustomersCount)}</td>
+        <td class="dash-cell-pad text-right">${formatPKR(spMoney(c.averageTicket) ?? 0)}</td>
+        <td class="dash-cell-pad text-right">${formatPKR(spMoney(c.cashAmount) ?? 0)} (${spPct(c.cashSharePct)}%)</td>
+        <td class="dash-cell-pad text-right">${formatPKR(spMoney(c.digitalAmount) ?? 0)} (${spPct(c.digitalSharePct)}%)</td>
+        <td style="padding: 8px; text-align: center; font-weight: 600;">${spPct(c.portfolioSharePct)}%</td>
+        <td style="padding: 8px;">${escapeHtml(spCleanText(c.topArea))}</td>
       </tr>
     `;
   });
@@ -783,15 +878,15 @@ export function generateStaffPerformancePrintHtml(data = {}, options = {}) {
         </div>
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px;">
           <div style="font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase;">Total Receipts</div>
-          <div style="font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px;">${data.totalReceipts || 0} bills</div>
+          <div style="font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px;">${spCount(safeData.totalReceipts)} bills</div>
         </div>
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px;">
           <div style="font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase;">Average Ticket</div>
-          <div style="font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px;">${formatPKR(data.overallAverageTicket || 0)}</div>
+          <div style="font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px;">${formatPKR(spMoney(safeData.overallAverageTicket) ?? 0)}</div>
         </div>
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px;">
           <div style="font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase;">Cash / Digital Ratio</div>
-          <div style="font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px;">${data.cashRatioPct || 0}% / ${data.digitalRatioPct || 0}%</div>
+          <div style="font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px;">${spPct(safeData.cashRatioPct)}% / ${data.digitalRatioPct || 0}%</div>
         </div>
       </div>
 
@@ -838,12 +933,13 @@ export function generateStaffPerformancePrintHtml(data = {}, options = {}) {
  * @returns {string} Plain text WhatsApp message
  */
 export function generateStaffPerformanceBriefing(data = {}) {
-  const monthLabel = data.selectedMonthLabel || 'All Periods';
-  const totalColl = data.totalCollected || 0;
-  const receipts = data.totalReceipts || 0;
-  const customers = data.uniqueCustomers || 0;
-  const avgTicket = data.overallAverageTicket || 0;
-  const collectors = Array.isArray(data.collectors) ? data.collectors : [];
+  const safeData = data && typeof data === 'object' ? data : {};
+  const monthLabel = spCleanText(safeData.selectedMonthLabel) || 'All Periods';
+  const totalColl = spMoney(safeData.totalCollected) ?? 0;
+  const receipts = spCount(safeData.totalReceipts);
+  const customers = spCount(safeData.uniqueCustomers);
+  const avgTicket = spMoney(safeData.overallAverageTicket) ?? 0;
+  const collectors = spRows(safeData.collectors);
 
   const lines = [
     `📡 *SHAHDARA ISP — COLLECTOR & STAFF PERFORMANCE*`,
@@ -852,23 +948,23 @@ export function generateStaffPerformanceBriefing(data = {}) {
     `💰 *Total Collected:* ${formatPKR(totalColl)}`,
     `🧾 *Receipts:* ${receipts} bills from ${customers} customers`,
     `🎯 *Average Ticket:* ${formatPKR(avgTicket)}`,
-    `💵 *Cash / Digital:* ${data.cashRatioPct || 0}% Cash · ${data.digitalRatioPct || 0}% Digital`,
-    `👥 *Active Collectors:* ${data.activeCollectorsCount || 0}`,
+    `💵 *Cash / Digital:* ${spPct(safeData.cashRatioPct)}% Cash · ${data.digitalRatioPct || 0}% Digital`,
+    `👥 *Active Collectors:* ${spCount(safeData.activeCollectorsCount)}`,
     `-----------------------------------------`,
     `🏆 *COLLECTOR BREAKDOWN:*`
   ];
 
   collectors.slice(0, 6).forEach((c, idx) => {
-    lines.push(`${idx + 1}. *${c.collectorName}* (${c.category})`);
-    lines.push(`   • Total: ${formatPKR(c.totalCollected)} (${c.portfolioSharePct}%) · ${c.receiptsCount} bills`);
-    lines.push(`   • Avg: ${formatPKR(c.averageTicket)} · Cash: ${c.cashSharePct}% · Area: ${c.topArea}`);
+    lines.push(`${idx + 1}. *${spCleanText(c.collectorName)}* (${spCleanText(c.category)})`);
+    lines.push(`   • Total: ${formatPKR(spMoney(c.totalCollected) ?? 0)} (${spPct(c.portfolioSharePct)}%) · ${c.receiptsCount} bills`);
+    lines.push(`   • Avg: ${formatPKR(spMoney(c.averageTicket) ?? 0)} · Cash: ${c.cashSharePct}% · Area: ${c.topArea}`);
   });
 
   lines.push(`-----------------------------------------`);
   lines.push(`🇵🇰 *اردو خلاصہ (Urdu Briefing):*`);
   lines.push(`شاہدرہ انٹرنیٹ نیٹ ورک: ریکوری عملہ اور دکانوں کا کلوزنگ خلاصہ۔`);
   lines.push(`کل ریکوری: ${formatPKR(totalColl)} بمطابق ${receipts} بلات۔`);
-  lines.push(`ٹاپ کلکٹر: ${data.topCollector ? data.topCollector.collectorName + ' (' + formatPKR(data.topCollector.totalCollected) + ')' : 'کوئی نہیں'}`);
+  lines.push(`ٹاپ کلکٹر: ${safeData.topCollector && typeof safeData.topCollector === 'object' ? spCleanText(safeData.topCollector.collectorName) + ' (' + formatPKR(spMoney(safeData.topCollector.totalCollected) ?? 0) + ')' : 'کوئی نہیں'}`);
   lines.push(`-----------------------------------------`);
   lines.push(`Generated: ${formatDateYmd(new Date())} PKT · Offline Local Ledger`);
 
@@ -948,14 +1044,14 @@ export function setupStaffPerformanceModal(stateInput = {}, options = {}) {
               <span class="collector-rank-tag">${i + 1}</span>
               ${escapeHtml(c.collectorName)}
             </td>
-            <td><span class="collector-role-badge ${c.category.toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(c.category)}</span></td>
-            <td style="text-align: right; font-weight: 800; color: var(--accent, #0e5b4d);">${formatPKR(c.totalCollected)}</td>
+            <td><span class="collector-role-badge ${c.category.toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(spCleanText(c.category))}</span></td>
+            <td style="text-align: right; font-weight: 800; color: var(--accent, #0e5b4d);">${formatPKR(spMoney(c.totalCollected) ?? 0)}</td>
             <td class="text-center">${c.receiptsCount}</td>
             <td class="text-center">${c.uniqueCustomersCount}</td>
-            <td style="text-align: right; font-weight: 600;">${formatPKR(c.averageTicket)}</td>
+            <td style="text-align: right; font-weight: 600;">${formatPKR(spMoney(c.averageTicket) ?? 0)}</td>
             <td class="text-right"><span class="cash-stat">${formatPKR(c.cashAmount)}</span> <small class="text-muted">(${c.cashSharePct}%)</small></td>
             <td class="text-right"><span class="digital-stat">${formatPKR(c.digitalAmount)}</span> <small class="text-muted">(${c.digitalSharePct}%)</small></td>
-            <td style="text-align: left; font-size: 11px;">${escapeHtml(c.topArea)}</td>
+            <td style="text-align: left; font-size: 11px;">${escapeHtml(spCleanText(c.topArea))}</td>
           </tr>
         `).join('');
       }

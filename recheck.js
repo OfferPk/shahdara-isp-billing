@@ -59,9 +59,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 1) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return null;
@@ -72,8 +73,20 @@ function strictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
+
+const PLACEHOLDER_TEXTS = new Set(['-', '--', 'n/a', 'na', 'n.a.', 'unknown', 'not set', 'not-set', 'none', 'null', 'undefined', 'tbd', '?']);
+function isPlaceholderText(value) {
+  return PLACEHOLDER_TEXTS.has(value.trim().toLowerCase());
+}
+function foldDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 
 function compareText(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -86,18 +99,29 @@ export function normalizeRecheck(record) {
   const ticketId = cleanText(record.ticketId);
   const recheckDate = strictDate(record.recheckDate);
   const result = cleanText(record.result).toLowerCase();
+  // A placeholder id or ticket link names nobody: refused, so
+  // unrelated tickets never share one follow-up entry.
   if (!id || !ticketId || !recheckDate) return null;
+  if (isPlaceholderText(id) || isPlaceholderText(ticketId)) return null;
   if (result !== 'holding' && result !== 'failed') return null;
-  return { id, ticketId, recheckDate, result, note: cleanText(record.note) };
+  const note = cleanText(record.note);
+  return { id, ticketId, recheckDate, result, note: isPlaceholderText(note) ? '' : note };
 }
 
-/** Normalize a list: half-formed records dropped, order kept. */
+/** Normalize a list: half-formed records dropped, order kept.
+ * A duplicate id (any case spelling) is one record, counted once
+ * in summaries and on the failed follow-up list. */
 export function normalizeRecheckList(list) {
   if (!Array.isArray(list)) return [];
+  const seen = new Set();
   const out = [];
   for (const record of list) {
     const clean = normalizeRecheck(record);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const key = clean.id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
   }
   return out;
 }
@@ -105,8 +129,9 @@ export function normalizeRecheckList(list) {
 /** Find one re-check record by id, or null. */
 export function findRecheck(list, id) {
   const clean = normalizeRecheckList(list);
-  const want = cleanText(id);
-  return clean.find((item) => item.id === want) || null;
+  const want = cleanText(id).toLowerCase();
+  if (!want) return null;
+  return clean.find((item) => item.id.toLowerCase() === want) || null;
 }
 
 /**
@@ -118,7 +143,7 @@ export function upsertRecheck(list, record) {
   const clean = normalizeRecheckList(list);
   const next = normalizeRecheck(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id === next.id);
+  const existing = clean.find((item) => item.id.toLowerCase() === next.id.toLowerCase());
   if (existing) {
     const same = existing.ticketId === next.ticketId
       && existing.recheckDate === next.recheckDate
@@ -132,15 +157,16 @@ export function upsertRecheck(list, record) {
 /** Remove a re-check record by id; unknown ids leave the list unchanged. */
 export function removeRecheck(list, id) {
   const clean = normalizeRecheckList(list);
-  const want = cleanText(id);
-  return clean.filter((item) => item.id !== want);
+  const want = cleanText(id).toLowerCase();
+  if (!want) return clean;
+  return clean.filter((item) => item.id.toLowerCase() !== want);
 }
 
 /** Re-checks for one ticket, newest first, then id A-Z. */
 export function ticketRechecks(list, ticketId) {
-  const want = cleanText(ticketId);
+  const want = cleanText(ticketId).toLowerCase();
   if (!want) return [];
-  const clean = normalizeRecheckList(list).filter((item) => item.ticketId === want);
+  const clean = normalizeRecheckList(list).filter((item) => item.ticketId.toLowerCase() === want);
   clean.sort((a, b) => compareText(b.recheckDate, a.recheckDate) || compareText(a.id, b.id));
   return clean;
 }
@@ -148,9 +174,12 @@ export function ticketRechecks(list, ticketId) {
 /** Every ticket id present, A-Z. */
 export function recheckTickets(list) {
   const clean = normalizeRecheckList(list);
-  const seen = new Set();
-  for (const item of clean) seen.add(item.ticketId);
-  return [...seen].sort(compareText);
+  const seen = new Map();
+  for (const item of clean) {
+    const key = item.ticketId.toLowerCase();
+    if (!seen.has(key)) seen.set(key, item.ticketId);
+  }
+  return [...seen.values()].sort((a, b) => compareText(a.toLowerCase(), b.toLowerCase()) || compareText(a, b));
 }
 
 /**
@@ -165,10 +194,11 @@ export function failedFollowUp(list) {
   const byTicket = new Map();
   for (const item of clean) {
     if (item.result !== 'failed') continue;
-    const entry = byTicket.get(item.ticketId) || { ticketId: item.ticketId, failedCount: 0, latestFailedDate: item.recheckDate };
+    const key = item.ticketId.toLowerCase();
+    const entry = byTicket.get(key) || { ticketId: item.ticketId, failedCount: 0, latestFailedDate: item.recheckDate };
     entry.failedCount += 1;
     if (compareText(item.recheckDate, entry.latestFailedDate) > 0) entry.latestFailedDate = item.recheckDate;
-    byTicket.set(item.ticketId, entry);
+    byTicket.set(key, entry);
   }
   const out = [...byTicket.values()];
   out.sort((a, b) => compareText(b.latestFailedDate, a.latestFailedDate) || compareText(a.ticketId, b.ticketId));
@@ -188,7 +218,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function recheckRowHtml(item) {
@@ -217,7 +248,7 @@ export function recheckAllHtml(list) {
 export function recheckTicketHtml(list, ticketId) {
   const records = ticketRechecks(list, ticketId);
   if (records.length === 0) return '<p>No re-checks for this ticket yet.</p>';
-  return recheckTableHtml(records, `Re-checks for ticket ${esc(ticketId)}, newest first. Failed re-checks put this ticket on the follow-up list.`);
+  return recheckTableHtml(records, `Re-checks for ticket ${esc(cleanText(ticketId))}, newest first. Failed re-checks put this ticket on the follow-up list.`);
 }
 
 /** The failed follow-up list as HTML. */
@@ -231,8 +262,11 @@ export function recheckFollowUpHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const raw = String(value ?? '');
+  // A formula-leading cell runs in a spreadsheet even when quoted,
+  // and a carriage return breaks the row: guard and quote both.
+  const text = /^\s*[=+\-@\t\r|%]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(text) || text !== raw ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** All re-check records as CSV text. */

@@ -11,6 +11,22 @@
 // The module never reads storage, the clock, the network, or the page.
 // Inputs are never mutated.
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanLine(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
 export const STANDING_INSTRUCTION_STORE_KEY = 'shahdara_sin_notes_v1';
 export const STANDING_INSTRUCTION_METHOD_MAX_LENGTH = 60;
 export const STANDING_INSTRUCTION_BY_MAX_LENGTH = 60;
@@ -19,7 +35,7 @@ export const STANDING_INSTRUCTION_AMOUNT_MAX_CENTS = 100000000;
 const STANDING_INSTRUCTION_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanStandingInstructionText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanLine(value);
 }
 
 function cleanStandingInstructionKey(value) {
@@ -33,12 +49,12 @@ function isStandingInstructionLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictStandingInstructionDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = STANDING_INSTRUCTION_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isStandingInstructionLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -49,8 +65,12 @@ function cleanStandingInstructionAmountCents(value) {
     if (!Number.isInteger(value)) return null;
     return value;
   }
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    return Number(value.trim());
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim().replace(/,/g, '');
+    if (/^\d+$/.test(folded)) {
+      const num = Number(folded);
+      return Number.isSafeInteger(num) ? num : null;
+    }
   }
   return null;
 }
@@ -60,8 +80,9 @@ function cleanStandingInstructionDay(value) {
     if (!Number.isInteger(value)) return null;
     return value;
   }
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    return Number(value.trim());
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim();
+    if (/^\d{1,2}$/.test(folded)) return Number(folded);
   }
   return null;
 }
@@ -84,7 +105,7 @@ export function normalizeStandingInstruction(raw) {
   const dayOfMonth = cleanStandingInstructionDay(raw.dayOfMonth);
   const method = cleanStandingInstructionText(raw.method).slice(0, STANDING_INSTRUCTION_METHOD_MAX_LENGTH);
   const recordedBy = cleanStandingInstructionText(raw.recordedBy).slice(0, STANDING_INSTRUCTION_BY_MAX_LENGTH);
-  const recordedDate = cleanStandingInstructionText(raw.recordedDate);
+  const recordedDate = foldDigits(cleanStandingInstructionText(raw.recordedDate));
   if (!id || !customerId) return null;
   if (amountCents === null || amountCents <= 0 || amountCents > STANDING_INSTRUCTION_AMOUNT_MAX_CENTS) return null;
   if (dayOfMonth === null || dayOfMonth < 1 || dayOfMonth > 31) return null;
@@ -121,6 +142,8 @@ export function recordStandingInstruction(list, note) {
   const normalized = normalizeStandingInstructionList(list);
   const fresh = normalizeStandingInstruction(note);
   if (!fresh) return normalized;
+  const idHolder = normalized.find(existing => cleanStandingInstructionKey(existing.id) === cleanStandingInstructionKey(fresh.id));
+  if (idHolder && cleanStandingInstructionKey(idHolder.customerId) !== cleanStandingInstructionKey(fresh.customerId)) return normalized;
   const customerKey = cleanStandingInstructionKey(fresh.customerId);
   let replaced = false;
   const out = normalized.map(existing => {
@@ -167,7 +190,7 @@ export function standingInstructionDayLabel(dayOfMonth) {
  */
 export function formatStandingInstructionAmount(amountCents) {
   const cents = cleanStandingInstructionAmountCents(amountCents);
-  if (cents === null || cents <= 0) return '';
+  if (cents === null || cents <= 0 || cents > STANDING_INSTRUCTION_AMOUNT_MAX_CENTS) return '';
   const rupees = cents / 100;
   const shown = Number.isInteger(rupees)
     ? rupees.toLocaleString('en-US')
@@ -186,6 +209,7 @@ export function formatStandingInstructionAmount(amountCents) {
  * no template is supplied, so existing callers are unchanged.
  */
 export function standingInstructionLineText(note, labels = {}) {
+  if (!labels || typeof labels !== 'object') labels = {};
   const clean = normalizeStandingInstruction(note);
   if (!clean) return '';
   const amount = formatStandingInstructionAmount(clean.amountCents);
@@ -219,6 +243,7 @@ export function standingInstructionLineText(note, labels = {}) {
  * shows nothing extra.
  */
 export function standingInstructionLineHtml(note, labels = {}) {
+  if (!labels || typeof labels !== 'object') labels = {};
   const line = standingInstructionLineText(note, labels);
   if (!line) return '';
   const heading = cleanStandingInstructionText(labels.heading) || 'Standing instruction';
@@ -226,6 +251,7 @@ export function standingInstructionLineHtml(note, labels = {}) {
 }
 
 export function standingInstructionSectionHtml(customer, list, labels = {}) {
+  if (!labels || typeof labels !== 'object') labels = {};
   if (!customer || typeof customer !== 'object') return '';
   const note = standingInstructionForCustomer(list, customer.id);
   const heading = cleanStandingInstructionText(labels.heading) || 'Standing instruction';

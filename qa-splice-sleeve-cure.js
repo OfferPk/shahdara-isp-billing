@@ -6,6 +6,13 @@
  */
 
 export const SPLICE_SLEEVE_CURE_STORAGE_KEY = 'shahdara_splice_sleeve_cure_certs_v1';
+const _num=(v)=>{if(typeof v==='boolean'||v===null||v===undefined)return NaN;if(typeof v==='string'){const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>'\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)).replace(/[\u0660-\u0669]/g,d=>'\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)).replace(/\u066B/g,'.').replace(/\u066C/g,'');return s===''?NaN:Number(s);}return Number(v);};
+const _txt=(v,fb)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(placeholder|test|dummy|n\/a|unknown|walk-in)/i.test(s)?s:fb;};
+const _phone=(v)=>{const s=typeof v==='string'?v.trim():'';const d=s.replace(/\D/g,'');return s&&d&&!/^0+$/.test(d)&&!/0{6,}/.test(d)?s:'Not recorded';};
+const _csv=(v)=>{const s=String(v??'');const g=/^[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s)?"'"+s:s;return /[",\n]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;};
+const _fmt=(v,d)=>Number.isFinite(_num(v))?_num(v).toFixed(d):'';
+const _rows=(records)=>{if(!Array.isArray(records))return[];const seen=new Set();return records.filter(r=>{if(!r||typeof r!=='object')return false;if(r.id){if(seen.has(r.id))return false;seen.add(r.id);}return true;});};
+
 
 export const SLEEVE_TYPES = {
   'SLEEVE_60MM_STANDARD': {
@@ -151,9 +158,9 @@ export const SLEEVE_QA_VERDICTS = {
  * @returns {number} Thermal cure energy ratio (1.0 = perfect target)
  */
 export function calculateCureThermalEnergy(ovenTempC, cureTimeSec, ambientTempC, sleeve, adhesive) {
-  const tOven = Math.max(100, Number(ovenTempC) || 200);
-  const tSec = Math.max(5, Number(cureTimeSec) || 28);
-  const tAmb = Number(ambientTempC) || 25;
+  const tOven = _num(ovenTempC), tSec = _num(cureTimeSec), tAmb = _num(ambientTempC);
+  if (![tOven, tSec, tAmb].every(Number.isFinite) || tOven <= 0 || tSec <= 0
+    || !sleeve || !adhesive || !Number.isFinite(_num(sleeve.targetCureTempC)) || !Number.isFinite(_num(sleeve.targetCureTimeSec)) || !Number.isFinite(_num(adhesive.nominalMeltingPointC))) return 0;
 
   const tMelt = adhesive.nominalMeltingPointC;
   const tTarget = sleeve.targetCureTempC;
@@ -178,8 +185,8 @@ export function calculateCureThermalEnergy(ovenTempC, cureTimeSec, ambientTempC,
  * @returns {number} Induced micro-bend attenuation in dB
  */
 export function calculateVoidMicroBendPenalty(bubbleDiameterMm, distanceFromSpliceMm) {
-  const d = Math.max(0, Number(bubbleDiameterMm) || 0);
-  const dist = Math.max(0, Number(distanceFromSpliceMm) || 0);
+  const d = _num(bubbleDiameterMm), dist = _num(distanceFromSpliceMm);
+  if (!Number.isFinite(d) || !Number.isFinite(dist) || d < 0 || dist < 0) return 9.99;
   if (d === 0) return 0;
 
   // Maximum risk when bubble is directly over splice (dist == 0)
@@ -199,7 +206,10 @@ export function calculateVoidMicroBendPenalty(bubbleDiameterMm, distanceFromSpli
  * @returns {number} Retention force in Newtons
  */
 export function calculateAxialTensileRetention(sleeve, thermalEnergyRatio, hasMeniscusSeal, outerTubeConditionScore = 5) {
-  let baseRetentionN = sleeve.ratedTensileRetentionN;
+  const _ratio = _num(thermalEnergyRatio), _score = _num(outerTubeConditionScore);
+  if (!sleeve || !Number.isFinite(_num(sleeve.ratedTensileRetentionN)) || !Number.isFinite(_ratio) || _ratio < 0) return 30;
+  thermalEnergyRatio = _ratio;
+  let baseRetentionN = _num(sleeve.ratedTensileRetentionN);
 
   // Under-curing weakens adhesive bond
   if (thermalEnergyRatio < 0.85) {
@@ -210,12 +220,12 @@ export function calculateAxialTensileRetention(sleeve, thermalEnergyRatio, hasMe
   }
 
   // Meniscus seal confirms full tube end-to-end wet-out
-  if (!hasMeniscusSeal) {
+  if (hasMeniscusSeal !== true) {
     baseRetentionN -= 18;
   }
 
   // Tube degradation
-  if (outerTubeConditionScore <= 2) {
+  if (!Number.isFinite(_score) || _score <= 2) {
     baseRetentionN -= 25;
   }
 
@@ -245,23 +255,28 @@ export function evaluateSleeveCureQa({
   const adhesive = HOT_MELT_ADHESIVES[adhesiveType] || HOT_MELT_ADHESIVES.EVA_STANDARD;
   const tubeCond = TUBE_CONDITIONS[outerTubeCondition] || TUBE_CONDITIONS.PRISTINE_CRYSTALLINE;
 
-  const energyRatio = calculateCureThermalEnergy(ovenTempC, cureTimeSec, ambientTempC, sleeve, adhesive);
-  const effectiveDistance = isBubbleOverSplice ? 0 : Number(distanceFromSpliceMm);
-  const microBendLossDb = calculateVoidMicroBendPenalty(maxBubbleDiamMm, effectiveDistance);
-  const tensileRetentionN = calculateAxialTensileRetention(sleeve, energyRatio, hasMeniscusSeal, tubeCond.score);
-
-  // Rod parallelism penalty
-  const rodTilt = Math.max(0, Number(rodAngleDeg) || 0);
+  const _oven = _num(ovenTempC), _cure = _num(cureTimeSec), _amb = _num(ambientTempC), _bc = _num(bubbleCount),
+    _bd = _num(maxBubbleDiamMm), _dist = _num(distanceFromSpliceMm), _rod = _num(rodAngleDeg);
+  const invalidInput = !SLEEVE_TYPES[sleeveType] || !HOT_MELT_ADHESIVES[adhesiveType] || !TUBE_CONDITIONS[outerTubeCondition]
+    || ![_oven, _cure, _amb, _bc, _bd, _dist, _rod].every(Number.isFinite)
+    || _oven <= 0 || _cure <= 0 || _bc < 0 || !Number.isInteger(_bc) || _bd < 0 || _dist < 0 || _rod < 0
+    || typeof isBubbleOverSplice !== 'boolean' || typeof hasMeniscusSeal !== 'boolean'
+    || (_bc === 0 && _bd > 0) || (_bc > 0 && _bd === 0);
+  const energyRatio = invalidInput ? 0 : calculateCureThermalEnergy(_oven, _cure, _amb, sleeve, adhesive);
+  const effectiveDistance = isBubbleOverSplice ? 0 : (Number.isFinite(_dist) && _dist >= 0 ? _dist : 0);
+  const microBendLossDb = invalidInput ? 9.99 : calculateVoidMicroBendPenalty(_bd, effectiveDistance);
+  const tensileRetentionN = invalidInput ? 30 : calculateAxialTensileRetention(sleeve, energyRatio, hasMeniscusSeal, tubeCond.score);
+  const rodTilt = Number.isFinite(_rod) && _rod >= 0 ? _rod : 0;
 
   // Determine QA Verdict
   let verdict = SLEEVE_QA_VERDICTS.OPTIMAL_CERTIFIED;
 
   // Reject conditions
-  if (outerTubeCondition === 'CHARRED_EMBRITTLED' || energyRatio > 1.45 || (isBubbleOverSplice && maxBubbleDiamMm > 0.6)) {
+  if (invalidInput || outerTubeCondition === 'CHARRED_EMBRITTLED' || energyRatio > 1.45 || (isBubbleOverSplice && _bd > 0.6)) {
     verdict = SLEEVE_QA_VERDICTS.REJECT_RE_SLEEVE;
-  } else if (energyRatio < 0.75 || !hasMeniscusSeal || (isBubbleOverSplice && maxBubbleDiamMm > 0.25)) {
+  } else if (energyRatio < 0.75 || !hasMeniscusSeal || (isBubbleOverSplice && _bd > 0.25)) {
     verdict = SLEEVE_QA_VERDICTS.CONDITIONAL_REHEAT;
-  } else if (tensileRetentionN < sleeve.telcordiaMinTensileN || rodTilt > 1.2 || maxBubbleDiamMm > 0.5) {
+  } else if (tensileRetentionN < sleeve.telcordiaMinTensileN || rodTilt > 1.2 || _bd > 0.5) {
     verdict = SLEEVE_QA_VERDICTS.COMPLIANT_STANDARD;
   }
 
@@ -269,20 +284,21 @@ export function evaluateSleeveCureQa({
     sleeve,
     adhesive,
     tubeCond,
-    ovenTempC: Number(ovenTempC),
-    cureTimeSec: Number(cureTimeSec),
-    ambientTempC: Number(ambientTempC),
+    ovenTempC: Number.isFinite(_oven) ? _oven : 0,
+    cureTimeSec: Number.isFinite(_cure) ? _cure : 0,
+    ambientTempC: Number.isFinite(_amb) ? _amb : 0,
     energyRatio,
-    bubbleCount: Number(bubbleCount) || 0,
-    maxBubbleDiamMm: Number(maxBubbleDiamMm) || 0,
+    bubbleCount: Number.isFinite(_bc) ? _bc : 0,
+    maxBubbleDiamMm: Number.isFinite(_bd) ? _bd : 0,
     distanceFromSpliceMm: effectiveDistance,
-    isBubbleOverSplice: Boolean(isBubbleOverSplice),
-    hasMeniscusSeal: Boolean(hasMeniscusSeal),
+    isBubbleOverSplice: isBubbleOverSplice === true,
+    hasMeniscusSeal: hasMeniscusSeal === true,
     rodAngleDeg: rodTilt,
     microBendLossDb,
     tensileRetentionN,
+    invalidInput,
     verdict,
-    isTelcordiaCompliant: tensileRetentionN >= sleeve.telcordiaMinTensileN && microBendLossDb <= 0.03
+    isTelcordiaCompliant: !invalidInput && (verdict.code === 'OPTIMAL' || verdict.code === 'COMPLIANT') && tensileRetentionN >= sleeve.telcordiaMinTensileN && microBendLossDb <= 0.03
   };
 }
 
@@ -556,21 +572,36 @@ export function validateSpliceSleeveCure(formData = {}) {
     errors.sleeveType = 'Valid optical splice protection sleeve standard is required.';
   }
 
-  const temp = Number(formData.ovenTempC);
-  if (isNaN(temp) || temp < 140 || temp > 260) {
+  if (formData.adhesiveType !== undefined && !HOT_MELT_ADHESIVES[formData.adhesiveType]) {
+    errors.adhesiveType = 'Valid hot-melt adhesive is required.';
+  }
+  if (formData.outerTubeCondition !== undefined && !TUBE_CONDITIONS[formData.outerTubeCondition]) {
+    errors.outerTubeCondition = 'Valid outer tube condition is required.';
+  }
+  const temp = _num(formData.ovenTempC);
+  if (!Number.isFinite(temp) || temp < 140 || temp > 260) {
     errors.ovenTempC = 'Oven temperature must be between 140°C and 260°C.';
   }
 
-  const timeSec = Number(formData.cureTimeSec);
-  if (isNaN(timeSec) || timeSec < 5 || timeSec > 90) {
+  const timeSec = _num(formData.cureTimeSec);
+  if (!Number.isFinite(timeSec) || timeSec < 5 || timeSec > 90) {
     errors.cureTimeSec = 'Cure heating duration must be between 5 and 90 seconds.';
   }
 
-  const bubbleDiam = Number(formData.maxBubbleDiamMm);
-  if (formData.maxBubbleDiamMm !== undefined && (isNaN(bubbleDiam) || bubbleDiam < 0 || bubbleDiam > 5)) {
+  const bubbleDiam = _num(formData.maxBubbleDiamMm);
+  if (formData.maxBubbleDiamMm !== undefined && (!Number.isFinite(bubbleDiam) || bubbleDiam < 0 || bubbleDiam > 5)) {
     errors.maxBubbleDiamMm = 'Bubble diameter must be between 0.0 and 5.0 mm.';
   }
 
+  if (formData.ambientTempC !== undefined && !Number.isFinite(_num(formData.ambientTempC))) {
+    errors.ambientTempC = 'Ambient temperature must be a finite number.';
+  }
+  if (formData.rodAngleDeg !== undefined && (!Number.isFinite(_num(formData.rodAngleDeg)) || _num(formData.rodAngleDeg) < 0)) {
+    errors.rodAngleDeg = 'Rod angle must be a finite non-negative number.';
+  }
+  if (formData.bubbleCount !== undefined && (!Number.isInteger(_num(formData.bubbleCount)) || _num(formData.bubbleCount) < 0)) {
+    errors.bubbleCount = 'Bubble count must be a non-negative whole number.';
+  }
   return {
     isValid: Object.keys(errors).length === 0,
     errors
@@ -624,17 +655,17 @@ export function buildSpliceSleeveCureRecord({
   return {
     id: certId,
     createdAt: now.toISOString(),
-    customer: customer ? {
-      id: customer.id,
-      name: customer.name || 'Walk-in Subscriber',
-      phone: customer.phone || '0300-0000000',
-      address: customer.address || 'Shahdara Town',
-      zone: customer.zone || customer.mohalla || 'General Zone'
+    customer: customer && typeof customer === 'object' ? {
+      id: customer.id || null,
+      name: _txt(customer.name, 'General Subscriber'),
+      phone: _phone(customer.phone),
+      address: _txt(customer.address, 'Shahdara Town'),
+      zone: _txt(customer.zone || customer.mohalla, 'General Zone')
     } : null,
-    location,
-    technicianName,
-    notes,
-    status: status || (analysis.verdict.code === 'RE_SLEEVE' ? 'REJECTED' : 'CERTIFIED_PASS'),
+    location: _txt(location, 'Outside Plant Joint Closure'),
+    technicianName: _txt(technicianName, 'Shahdara Field Specialist'),
+    notes: typeof notes === 'string' ? notes.trim() : '',
+    status: analysis.verdict.code === 'RE_SLEEVE' || analysis.invalidInput ? 'REJECTED' : analysis.verdict.code === 'REHEAT_DUE' ? 'ACTION_REQUIRED' : 'CERTIFIED_PASS',
     sleeveType,
     adhesiveType,
     ovenTempC: analysis.ovenTempC,
@@ -712,6 +743,7 @@ export function clearSpliceSleeveCureCerts(storage = (typeof localStorage !== 'u
  * @returns {object} Summary KPI object
  */
 export function calculateSpliceSleeveCureMetrics(records = []) {
+  records = _rows(records);
   const total = records.length;
   if (!total) {
     return {
@@ -733,10 +765,13 @@ export function calculateSpliceSleeveCureMetrics(records = []) {
   let sumTensile = 0;
   let sumMicroBend = 0;
 
+  let tensileCount = 0, microCount = 0;
   for (const r of records) {
-    sumTensile += Number(r.tensileRetentionN) || 0;
-    sumMicroBend += Number(r.microBendLossDb) || 0;
-    const v = r.verdict?.code || '';
+    const _t = _num(r.tensileRetentionN), _m = _num(r.microBendLossDb), _e = _num(r.energyRatio);
+    if (Number.isFinite(_t)) { sumTensile += _t; tensileCount++; }
+    if (Number.isFinite(_m)) { sumMicroBend += _m; microCount++; }
+    const _bad = !Number.isFinite(_t) || _t < 100 || !Number.isFinite(_m) || _m > 0.03 || (Number.isFinite(_e) && _e > 1.45);
+    const v = _bad ? 'RE_SLEEVE' : (r.verdict?.code || '');
     if (v === 'OPTIMAL') opt++;
     else if (v === 'COMPLIANT') comp++;
     else if (v === 'REHEAT_DUE') reheat++;
@@ -753,8 +788,8 @@ export function calculateSpliceSleeveCureMetrics(records = []) {
     reheatCount: reheat,
     rejectCount: reject,
     passRatePercent: Number(passRate.toFixed(1)),
-    avgTensileN: Number((sumTensile / total).toFixed(1)),
-    avgMicroBendDb: Number((sumMicroBend / total).toFixed(4))
+    avgTensileN: tensileCount ? Number((sumTensile / tensileCount).toFixed(1)) : 0,
+    avgMicroBendDb: microCount ? Number((sumMicroBend / microCount).toFixed(4)) : 0
   };
 }
 
@@ -1006,29 +1041,33 @@ export function generateSpliceSleeveCureCertHtml(record, { format = 'A4' } = {})
  * @returns {string} Plain text WhatsApp message
  */
 export function formatSpliceSleeveCureCertWhatsApp(record) {
-  if (!record) return '';
-  const dateStr = record.createdAt ? new Date(record.createdAt).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi' }) : 'Today';
+  if (!record || typeof record !== 'object') return '';
+  const dateStr = record.createdAt && !isNaN(new Date(record.createdAt)) ? new Date(record.createdAt).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi' }) : 'Today';
   const sleeve = SLEEVE_TYPES[record.sleeveType] || SLEEVE_TYPES.SLEEVE_60MM_STANDARD;
+  const _t = _num(record.tensileRetentionN), _m = _num(record.microBendLossDb), _e = _num(record.energyRatio);
+  const _bad = !Number.isFinite(_t) || _t < sleeve.telcordiaMinTensileN || !Number.isFinite(_m) || _m > 0.03 || (Number.isFinite(_e) && _e > 1.45);
+  const _known = Object.values(SLEEVE_QA_VERDICTS).find(v => v.code === record.verdict?.code);
+  const verdict = _bad ? SLEEVE_QA_VERDICTS.REJECT_RE_SLEEVE : (_known || SLEEVE_QA_VERDICTS.REJECT_RE_SLEEVE);
+  const _ok = verdict.code === 'OPTIMAL' || verdict.code === 'COMPLIANT';
+  return `\ud83d\udd2c *SHAHDARA FIBER NET - SPLICE SLEEVE CURE QA CERTIFICATE*
+\ud83d\udcdc *Cert No:* ${record.id || ''}
+\ud83d\udcc5 *Date:* ${dateStr}
+\ud83d\udccd *Location:* ${record.location || ''}
+\ud83d\udc77 *Technician:* ${record.technicianName || ''}
+${record.customer ? `\ud83d\udc64 *Subscriber:* ${record.customer.name || ''} (${record.customer.zone || ''})\n` : ''}
+\ud83d\udee1\ufe0f *Sleeve Spec:* ${sleeve.name} (${sleeve.nominalLengthMm}mm)
+\ud83d\udd25 *Oven Profile:* ${_fmt(record.ovenTempC, 0)}\u00b0C (${_fmt(record.cureTimeSec, 0)}s, Index: ${Number.isFinite(_e) ? (_e * 100).toFixed(0) : ''}%)
 
-  return `🔬 *SHAHDARA FIBER NET - SPLICE SLEEVE CURE QA CERTIFICATE*
-📜 *Cert No:* ${record.id}
-📅 *Date:* ${dateStr}
-📍 *Location:* ${record.location}
-👷 *Technician:* ${record.technicianName}
-${record.customer ? `👤 *Subscriber:* ${record.customer.name} (${record.customer.zone})\n` : ''}
-🛡️ *Sleeve Spec:* ${sleeve.name} (${sleeve.nominalLengthMm}mm)
-🔥 *Oven Profile:* ${record.ovenTempC}°C (${record.cureTimeSec}s, Index: ${(record.energyRatio * 100).toFixed(0)}%)
+\ud83d\udcca *Quality Assessment:*
+\u2022 Meniscus Seal: ${record.hasMeniscusSeal === true ? '\u2705 Hermetic Flow OK' : '\u26a0\ufe0f Seal Missing / Flat'}
+\u2022 Air Void: ${_fmt(record.maxBubbleDiamMm, 2)} mm (${record.isBubbleOverSplice ? 'OVER CORE' : 'Peripheral'})
+\u2022 Micro-Bend Loss: ${_fmt(record.microBendLossDb, 4)} dB
+\u2022 Tensile Hold: ${_fmt(record.tensileRetentionN, 0)} N (Standard: \u2265100 N)
+\ud83c\udfaf *Verdict:* ${verdict.code} - ${verdict.label}
+\ud83c\uddf5\ud83c\uddf0 *\u0627\u0631\u062f\u0648 \u0631\u0632\u0644\u0679:* ${verdict.labelUrdu}
 
-📊 *Quality Assessment:*
-• Meniscus Seal: ${record.hasMeniscusSeal ? '✅ Hermetic Flow OK' : '⚠️ Seal Missing / Flat'}
-• Air Void: ${record.maxBubbleDiamMm.toFixed(2)} mm (${record.isBubbleOverSplice ? 'OVER CORE' : 'Peripheral'})
-• Micro-Bend Loss: ${record.microBendLossDb.toFixed(4)} dB
-• Tensile Hold: ${record.tensileRetentionN.toFixed(0)} N (Standard: ≥100 N)
-🎯 *Verdict:* ${record.verdict?.code} - ${record.verdict?.label}
-🇵🇰 *اردو رزلٹ:* ${record.verdict?.labelUrdu}
-
-${record.tensileRetentionN >= 100 ? '✅ *Approved for Outside Plant Splicing Tray Closing.*' : '⚠️ *Action Required! Re-heat or replace protector sleeve under Telcordia GR-1380.*'}
-📞 *Shahdara NOC Metrology:* 042-37900000`;
+${_ok ? '\u2705 *Approved for Outside Plant Splicing Tray Closing.*' : '\u26a0\ufe0f *Action Required! Re-heat or replace protector sleeve under Telcordia GR-1380.*'}
+\ud83d\udcde *Shahdara NOC Metrology:* 042-37900000`;
 }
 
 /**
@@ -1056,32 +1095,26 @@ export function generateSpliceSleeveCureCertsCsv(records = []) {
     'Status'
   ];
 
-  const rows = records.map(r => [
+  const rows = _rows(records).map(r => [
     r.id,
-    r.createdAt ? r.createdAt.slice(0, 19).replace('T', ' ') : '',
+    typeof r.createdAt === 'string' ? r.createdAt.slice(0, 19).replace('T', ' ') : '',
     r.customer?.name || 'N/A',
     r.location || '',
     r.technicianName || '',
     r.sleeveType,
     r.ovenTempC,
     r.cureTimeSec,
-    r.energyRatio?.toFixed(2) || '1.00',
-    r.hasMeniscusSeal ? 'YES' : 'NO',
-    r.maxBubbleDiamMm?.toFixed(2) || '0.00',
+    _fmt(r.energyRatio, 2),
+    r.hasMeniscusSeal === true ? 'YES' : 'NO',
+    _fmt(r.maxBubbleDiamMm, 2),
     r.isBubbleOverSplice ? 'YES' : 'NO',
-    r.microBendLossDb?.toFixed(4) || '0.0000',
-    r.tensileRetentionN?.toFixed(1) || '0.0',
-    r.verdict?.code || '',
+    _fmt(r.microBendLossDb, 4),
+    _fmt(r.tensileRetentionN, 1),
+    (!Number.isFinite(_num(r.tensileRetentionN)) || _num(r.tensileRetentionN) < 100 || !Number.isFinite(_num(r.microBendLossDb)) || _num(r.microBendLossDb) > 0.03) ? 'RE_SLEEVE' : (r.verdict?.code || 'RE_SLEEVE'),
     r.status || ''
   ]);
 
-  const escapeCell = (c) => {
-    const s = String(c ?? '');
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
+  const escapeCell = _csv;
 
   const csvBody = [headers, ...rows].map(row => row.map(escapeCell).join(',')).join('\r\n');
   return '\uFEFF' + csvBody;

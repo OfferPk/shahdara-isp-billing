@@ -59,9 +59,17 @@ export const DOCUMENT_TITLES = Object.freeze({
   'deposit-offset': Object.freeze({ en: 'Security Deposit Offset Receipt', ur: 'سیکیورٹی ڈپازٹ تصفیہ رسید' })
 });
 
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+const foldDigits = (value) => String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+  const code = ch.codePointAt(0);
+  if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+  if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+  return String(code - 0xff10);
+});
 const cleanText = (value, fallback) => {
-  const text = typeof value === 'string' ? value.trim() : '';
-  return text || fallback;
+  if (typeof value !== 'string') return fallback;
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? fallback : cleaned;
 };
 
 function escapeHtml(str) {
@@ -85,7 +93,7 @@ export function sanitizeBrand(input = {}) {
   const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   return {
     businessName: cleanText(source.businessName, BRAND_DEFAULTS.businessName),
-    businessPhone: cleanText(source.businessPhone, BRAND_DEFAULTS.businessPhone),
+    businessPhone: foldDigits(cleanText(source.businessPhone, BRAND_DEFAULTS.businessPhone)),
     areaName: cleanText(source.areaName, BRAND_DEFAULTS.areaName)
   };
 }
@@ -109,7 +117,9 @@ export function brandMetaLine(brandInput = {}) {
  * @returns {{en: string, ur: string}}
  */
 export function resolveDocumentTitle(options = {}) {
-  const fromMap = DOCUMENT_TITLES[options.document] || null;
+  const opts = options && typeof options === 'object' ? options : {};
+  const fromMap = Object.hasOwn(DOCUMENT_TITLES, opts.document) ? DOCUMENT_TITLES[opts.document] : null;
+  options = opts;
   return {
     en: cleanText(options.titleEn, fromMap ? fromMap.en : ''),
     ur: cleanText(options.titleUr, fromMap ? fromMap.ur : '')
@@ -123,8 +133,9 @@ export function resolveDocumentTitle(options = {}) {
  * @returns {string}
  */
 export function brandTitleLine(title = {}) {
-  const en = typeof title.en === 'string' ? title.en.trim() : '';
-  const ur = typeof title.ur === 'string' ? title.ur.trim() : '';
+  const source = title && typeof title === 'object' ? title : {};
+  const en = cleanText(source.en, '');
+  const ur = cleanText(source.ur, '');
   if (en && ur) return `${en} / ${ur}`;
   return en || ur;
 }
@@ -151,14 +162,19 @@ export function brandTitleLine(title = {}) {
  * @returns {string}
  */
 export function brandHeaderContentHtml(brandInput = {}, options = {}) {
+  options = options && typeof options === 'object' ? options : {};
   const brand = sanitizeBrand(brandInput);
   const title = brandTitleLine(resolveDocumentTitle(options));
-  const meta = options.metaPrefix
-    ? `${String(options.metaPrefix).trim()} · ${brandMetaLine(brand)}`
+  const metaPrefix = cleanText(options.metaPrefix, '');
+  const meta = metaPrefix
+    ? `${metaPrefix} · ${brandMetaLine(brand)}`
     : brandMetaLine(brand);
-  const number = typeof options.documentNumber === 'string' ? options.documentNumber.trim() : '';
-  const numberLabel = typeof options.documentNumberLabel === 'string' ? options.documentNumberLabel.trim() : '';
-  const numberSuffix = typeof options.documentNumberSuffix === 'string' ? options.documentNumberSuffix : '';
+  const number = foldDigits(cleanText(options.documentNumber, ''));
+  const numberLabel = cleanText(options.documentNumberLabel, '');
+  const rawSuffix = typeof options.documentNumberSuffix === 'string'
+    ? options.documentNumberSuffix.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    : '';
+  const numberSuffix = PLACEHOLDERS.has(rawSuffix.trim().toLowerCase()) ? '' : rawSuffix;
   const numberLine = number
     ? { thermal: `<div class="receipt-num">${escapeHtml(numberLabel)} <strong>${escapeHtml(number)}</strong>${escapeHtml(numberSuffix)}</div>`,
         a4: `<div class="receipt-num-badge">${escapeHtml(numberLabel)} <strong>${escapeHtml(number)}</strong>${escapeHtml(numberSuffix)}</div>` }[options.variant === 'a4' ? 'a4' : 'thermal']
@@ -202,8 +218,9 @@ export function brandHeaderHtml(brandInput = {}, options = {}) {
  * @returns {string}
  */
 export function documentFooterHtml(footer, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
   const studio = buildReceiptFooterHtml(footer);
-  const thankYou = typeof options.thankYou === 'string' ? options.thankYou.trim() : '';
+  const thankYou = cleanText(opts.thankYou, '');
   const thankYouLine = thankYou ? `<p class="receipt-footer-text">${escapeHtml(thankYou)}</p>` : '';
   if (!thankYouLine && !studio) return '';
   return `${thankYouLine}${studio ? `\n    ${studio}` : ''}`;

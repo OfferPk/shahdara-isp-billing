@@ -37,7 +37,7 @@ test('G13j0: ui-feedback uses the text tokens', () => {
   // text-xs includes two sites converted before this slice.
   assert.deepEqual(['--text-xs', '--text-tab', '--text-sm',
     '--text-card-name', '--text-md', '--text-lg'].map(count),
-  [5, 6, 9, 0, 2, 1]); // G13n4: shorthand 13/14/16px sites ride the scale tokens
+  [6, 6, 11, 0, 2, 1]); // F7 summary/badge/actions text // G13n4: shorthand 13/14/16px sites ride the scale tokens
 });
 
 test('G13j0: only off-token font sizes left in ui-feedback', () => {

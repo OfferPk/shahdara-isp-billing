@@ -56,14 +56,30 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t]/.test(str.trimStart())) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'null', 'undefined', 'n/a', 'na', 'none', 'missing']);
+function cleanFigureName(value) {
+  return text(value).replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').replace(/\s+/gu, ' ').trim();
+}
+function validView(view) {
+  return Boolean(view && typeof view === 'object' && Array.isArray(view.years)
+    && Array.isArray(view.rows) && Array.isArray(view.missingYears)
+    && view.rows.every((row) => row && typeof row === 'object' && row.values && typeof row.values === 'object'));
 }
 
 /** A valid calendar year (four digits), or '' when invalid. */
 export function validComparisonYear(value) {
-  const year = text(value);
-  return YEAR_RE.test(year) ? year : '';
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 1000 && value <= 9999 ? String(value) : '';
+  }
+  const year = foldDigits(text(value));
+  return YEAR_RE.test(year) && year !== '0000' ? year : '';
 }
 
 /**
@@ -73,8 +89,9 @@ export function validComparisonYear(value) {
  * neighbouring period).
  */
 export function validComparisonPeriod(value) {
-  const raw = text(value).toLowerCase();
-  if (raw === 'year' || raw === 'full-year' || raw === 'full year') return 'year';
+  const raw = foldDigits(text(value)).toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  if (raw === 'year' || raw === 'full year') return 'year';
+  if (/^[1-9]$/.test(raw)) return `0${raw}`;
   return MONTH_RE.test(raw) ? raw : '';
 }
 
@@ -95,7 +112,7 @@ function usableFigureValue(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string') {
     const clean = value.trim();
-    return clean ? clean : null;
+    return clean && !PLACEHOLDERS.has(clean.toLowerCase()) ? clean : null;
   }
   return null;
 }
@@ -118,12 +135,14 @@ export function normalizeYearRecord(raw) {
   const source = raw.figures && typeof raw.figures === 'object' && !Array.isArray(raw.figures)
     ? raw.figures : {};
   for (const [name, value] of Object.entries(source)) {
-    const cleanName = text(name);
-    if (!cleanName) continue;
+    const cleanName = cleanFigureName(name);
+    if (!cleanName || PLACEHOLDERS.has(cleanName.toLowerCase())) continue;
     const key = cleanName.toLowerCase();
     if (seen.has(key)) continue;
     seen.set(key, cleanName);
-    figures[cleanName] = usableFigureValue(value);
+    Object.defineProperty(figures, cleanName, {
+      value: usableFigureValue(value), enumerable: true, writable: true, configurable: true,
+    });
   }
   return { year, period, figures };
 }
@@ -215,7 +234,7 @@ export function buildYearComparison({ period, records = [] } = {}) {
 
 /** Plain-words summary of one comparison view. */
 export function yearComparisonText(view) {
-  if (!view) return '';
+  if (!validView(view)) return '';
   const lines = [`Year comparison — ${view.periodLabel} (${view.years.join(', ')})`];
   if (view.missingYears.length) {
     lines.push(`No record for this period in: ${view.missingYears.join(', ')} (shown as Missing).`);
@@ -232,7 +251,7 @@ export function yearComparisonText(view) {
 
 /** HTML table for one comparison view (Missing cells marked plainly). */
 export function yearComparisonHtml(view) {
-  if (!view) return '';
+  if (!validView(view)) return '';
   const head = `<tr><th>Figure</th>${view.years.map((year) => `<th>${escapeHtml(year)}</th>`).join('')}</tr>`;
   const body = view.rows.map((row) => {
     const cells = view.years.map((year) => {
@@ -249,7 +268,7 @@ export function yearComparisonHtml(view) {
 
 /** CSV for one comparison view (Missing cells marked plainly). */
 export function yearComparisonCsv(view) {
-  if (!view) return '';
+  if (!validView(view)) return '';
   const lines = [[ 'Figure', ...view.years ].map(csvCell).join(',')];
   for (const row of view.rows) {
     lines.push([row.figure, ...view.years.map((year) => {

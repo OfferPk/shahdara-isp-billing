@@ -39,7 +39,7 @@ test('G42o: dark background and ink hex are gone from the whole sheet', () => {
 
 test('G42o: every migrated site rides the dk tokens', () => {
   assert.equal((raw.match(/background:\s*var\(--dk-bg\)/g) || []).length, 37);
-  assert.equal((raw.match(/color:\s*var\(--dk-ink\)/g) || []).length, 31);
+  assert.equal((raw.match(/color:\s*var\(--dk-ink\)/g) || []).length, 32); // QC CSS batch 2026-12-19: receipt preview values in dark
 });
 
 test('G42o: dk tokens hold the literal values in both dark blocks', () => {

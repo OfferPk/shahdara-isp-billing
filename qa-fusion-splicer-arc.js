@@ -6,6 +6,13 @@
  */
 
 export const FUSION_ARC_QA_STORAGE_KEY = 'shahdara_fusion_arc_qa_certs_v1';
+const _num=(v)=>{if(typeof v==='boolean'||v===null||v===undefined)return NaN;if(typeof v==='string'){const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>'\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)).replace(/[\u0660-\u0669]/g,d=>'\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)).replace(/\u066B/g,'.').replace(/\u066C/g,'');return s===''?NaN:Number(s);}return Number(v);};
+const _txt=(v,fb)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(placeholder|test|dummy|n\/a|unknown|walk-in)/i.test(s)?s:fb;};
+const _phone=(v)=>{const s=typeof v==='string'?v.trim():'';const d=s.replace(/\D/g,'');return s&&d&&!/^0+$/.test(d)&&!/0{6,}/.test(d)?s:'Not recorded';};
+const _csv=(v)=>{const s=String(v??'');const g=/^[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s)?"'"+s:s;return /[",\n]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;};
+const _fmt=(v,d)=>Number.isFinite(_num(v))?_num(v).toFixed(d):'';
+const _rows=(records)=>{if(!Array.isArray(records))return[];const seen=new Set();return records.filter(r=>{if(!r||typeof r!=='object')return false;if(r.id){if(seen.has(r.id))return false;seen.add(r.id);}return true;});};
+
 
 export const SPLICER_MODELS = {
   'FUJIKURA_90S': {
@@ -308,8 +315,10 @@ export const FUSION_ARC_PRESETS = {
  * @returns {Object}
  */
 export function calculateElectrodeLife(dischargeCount = 0, maxCycles = 5000) {
-  const safeCycles = Math.max(1, Number(maxCycles) || 5000);
-  const count = Math.max(0, Number(dischargeCount) || 0);
+  const _dc = _num(dischargeCount), _mc = _num(maxCycles);
+  const invalidInput = !Number.isFinite(_dc) || !Number.isFinite(_mc) || _dc < 0 || _mc <= 0;
+  const safeCycles = invalidInput ? 5000 : Math.max(1, _mc);
+  const count = invalidInput ? safeCycles + 1 : Math.max(0, _dc);
   const remainingDischarges = Math.max(0, safeCycles - count);
   const remainingPercent = Math.min(100, Math.max(0, (remainingDischarges / safeCycles) * 100));
   const usagePercent = Math.min(100, Math.max(0, (count / safeCycles) * 100));
@@ -346,6 +355,7 @@ export function calculateElectrodeLife(dischargeCount = 0, maxCycles = 5000) {
     remainingPercent: Math.round(remainingPercent * 10) / 10,
     usagePercent: Math.round(usagePercent * 10) / 10,
     estimatedTipRadiusUm,
+    invalidInput,
     status,
     statusLabel,
     badgeClass,
@@ -363,10 +373,12 @@ export function calculateElectrodeLife(dischargeCount = 0, maxCycles = 5000) {
  * @returns {Object}
  */
 export function calculateArcCompensation(ambientTempC = 20, pressureHpa = 1013.25, humidityRh = 50, baseArcPower = 100) {
-  const temp = Number(ambientTempC) || 20;
-  const press = Number(pressureHpa) || 1013.25;
-  const rh = Math.max(0, Math.min(100, Number(humidityRh) || 50));
-  const base = Number(baseArcPower) || 100;
+  const _t = _num(ambientTempC), _p = _num(pressureHpa), _rh = _num(humidityRh), _b = _num(baseArcPower);
+  const invalidInput = ![_t, _p, _rh, _b].every(Number.isFinite) || _t < -60 || _t > 80 || _p <= 0 || _p > 1200 || _rh < 0 || _rh > 100 || _b <= 0;
+  const temp = invalidInput ? 20 : _t;
+  const press = invalidInput ? 1013.25 : _p;
+  const rh = invalidInput ? 50 : _rh;
+  const base = invalidInput ? 100 : _b;
 
   // Temperature delta: hotter air lowers resistance, require lower drive current (-0.04 mA per °C)
   const deltaTemp = -0.04 * (temp - 20.0);
@@ -382,7 +394,10 @@ export function calculateArcCompensation(ambientTempC = 20, pressureHpa = 1013.2
 
   let condition = 'BALANCED_STABLE';
   let advice = 'Arc discharge impedance is perfectly within stable fusion melting parameters.';
-  if (calibratedArcPower > base + 12) {
+  if (invalidInput) {
+    condition = 'INVALID_INPUT';
+    advice = 'Invalid atmospheric input - arc compensation cannot be certified.';
+  } else if (calibratedArcPower > base + 12) {
     condition = 'HIGH_POWER_COMPENSATION';
     advice = 'Barometric drop/high moisture requires significant arc energy boost.';
   } else if (calibratedArcPower < base - 12) {
@@ -398,6 +413,7 @@ export function calculateArcCompensation(ambientTempC = 20, pressureHpa = 1013.2
     totalDeltaCurrentMa,
     arcPowerStepAdjustment,
     calibratedArcPower,
+    invalidInput,
     condition,
     advice
   };
@@ -418,12 +434,13 @@ export function calculateSpliceLoss({
   bubblePenaltyDb = 0.000
 } = {}) {
   const fiber = FIBER_TYPES[fiberTypeId] || FIBER_TYPES.G652D;
-  const offsetX = Math.abs(Number(coreOffsetXUm) || 0);
-  const offsetY = Math.abs(Number(coreOffsetYUm) || 0);
+  const invalidInput = !FIBER_TYPES[fiberTypeId] || ![coreOffsetXUm, coreOffsetYUm, cleaveAngleLeftDeg, cleaveAngleRightDeg, bubblePenaltyDb].every(v => Number.isFinite(_num(v))) || _num(bubblePenaltyDb) < 0;
+  const offsetX = invalidInput ? 0 : Math.abs(_num(coreOffsetXUm));
+  const offsetY = invalidInput ? 0 : Math.abs(_num(coreOffsetYUm));
   const netCoreOffsetUm = Math.round(Math.sqrt(offsetX * offsetX + offsetY * offsetY) * 1000) / 1000;
 
-  const cleaveLeft = Math.abs(Number(cleaveAngleLeftDeg) || 0);
-  const cleaveRight = Math.abs(Number(cleaveAngleRightDeg) || 0);
+  const cleaveLeft = invalidInput ? 0 : Math.abs(_num(cleaveAngleLeftDeg));
+  const cleaveRight = invalidInput ? 0 : Math.abs(_num(cleaveAngleRightDeg));
   // Net angular tilt across cleavage plane:
   const netTiltAngleDeg = Math.round(Math.abs(cleaveLeft - cleaveRight) * 100) / 100;
   const maxCleaveAngleDeg = Math.max(cleaveLeft, cleaveRight);
@@ -443,12 +460,12 @@ export function calculateSpliceLoss({
   const tiltLossDb = Math.round((4.343 * tiltTerm * tiltTerm) * 1000) / 1000;
 
   // Additional defect penalty (bubble, necking, core distortion)
-  const defectLossDb = Math.max(0, Math.round((Number(bubblePenaltyDb) || 0) * 1000) / 1000);
+  const defectLossDb = invalidInput ? 0 : Math.max(0, Math.round(_num(bubblePenaltyDb) * 1000) / 1000);
 
   // Baseline intrinsic fusion joint diffusion loss (typically 0.010 dB)
   const intrinsicLossDb = 0.010;
 
-  const totalSpliceLossDb = Math.round((intrinsicLossDb + offsetLossDb + tiltLossDb + defectLossDb) * 1000) / 1000;
+  const totalSpliceLossDb = invalidInput ? 9.99 : Math.round((intrinsicLossDb + offsetLossDb + tiltLossDb + defectLossDb) * 1000) / 1000;
 
   return {
     fiberTypeId: fiber.id,
@@ -465,6 +482,7 @@ export function calculateSpliceLoss({
     offsetLossDb,
     tiltLossDb,
     defectLossDb,
+    invalidInput,
     totalSpliceLossDb
   };
 }
@@ -505,8 +523,12 @@ export function evaluateFusionSpliceQa({
     bubblePenaltyDb
   });
 
-  const tensionN = Math.max(0, Number(proofTensionN) || 0);
-  const pStatus = PROOF_TEST_STATUSES[proofStatus] || PROOF_TEST_STATUSES.PASSED_TENSILE_VERIFIED;
+  const _tension = _num(proofTensionN);
+  const tensionN = Number.isFinite(_tension) && _tension >= 0 ? _tension : 0;
+  const pStatus = PROOF_TEST_STATUSES[proofStatus] || PROOF_TEST_STATUSES.SKIPPED_UNVERIFIED;
+  const invalidInput = !SPLICER_MODELS[splicerModelId] || !FIBER_TYPES[fiberTypeId] || !PROOF_TEST_STATUSES[proofStatus]
+    || !Number.isFinite(_tension) || _tension < 0 || electrodeLife.invalidInput || arcComp.invalidInput || spliceLoss.invalidInput;
+  const proofOutOfBand = pStatus.id === 'PASSED_TENSILE_VERIFIED' && (tensionN < splicer.minProofTensionN || tensionN > splicer.maxProofTensionN);
 
   // Silica fiber tensile stress: Area = pi * (62.5um)^2 ~ 1.227e-8 m^2
   // Stress (MPa) = tensionN / (1.227e-8) / 1e6 ~ tensionN * 81.49 MPa
@@ -517,7 +539,7 @@ export function evaluateFusionSpliceQa({
   let verdict = QA_VERDICTS.COMMERCIAL_PASS;
   const loss = spliceLoss.totalSpliceLossDb;
 
-  if (pStatus.id === 'FAILED_TENSILE_FRACTURE' || loss > 0.150 || spliceLoss.maxCleaveAngleDeg > 2.0 || electrodeLife.status === 'EXPIRED_REPLACE_MANDATORY') {
+  if (invalidInput || proofOutOfBand || pStatus.id !== 'PASSED_TENSILE_VERIFIED' || loss > 0.150 || spliceLoss.maxCleaveAngleDeg > 2.0 || electrodeLife.status === 'EXPIRED_REPLACE_MANDATORY') {
     verdict = QA_VERDICTS.REJECT_RESPLICE_MANDATED;
   } else if (loss <= 0.030 && pStatus.id === 'PASSED_TENSILE_VERIFIED' && electrodeLife.remainingPercent >= 30 && spliceLoss.maxCleaveAngleDeg <= 1.0) {
     verdict = QA_VERDICTS.TELCORDIA_GRADE_A;
@@ -530,8 +552,8 @@ export function evaluateFusionSpliceQa({
   return {
     splicer,
     fiber,
-    splicerSerialNumber: String(splicerSerialNumber || 'UNSPECIFIED').trim(),
-    spliceLocation: String(spliceLocation || 'Shahdara Network Joint').trim(),
+    splicerSerialNumber: _txt(splicerSerialNumber, 'UNSPECIFIED'),
+    spliceLocation: _txt(spliceLocation, 'Shahdara Network Joint'),
     electrodeLife,
     arcComp,
     spliceLoss,
@@ -539,8 +561,9 @@ export function evaluateFusionSpliceQa({
     proofStressMpa,
     proofStressKpsi,
     proofStatus: pStatus,
+    invalidInput,
     verdict,
-    isApproved: verdict.isCompliant
+    isApproved: verdict.isCompliant && !invalidInput
   };
 }
 
@@ -770,25 +793,27 @@ export function buildFusionArcQaRecord({
     spliceLocation
   });
 
-  const timestamp = createdAt || new Date().toISOString();
-  const certId = id || generateFusionArcQaCertId(timestamp);
+  const _ts = typeof createdAt === 'string' && !isNaN(new Date(createdAt)) ? createdAt : new Date().toISOString();
+  const timestamp = _ts;
+  const certId = _txt(id, '') || generateFusionArcQaCertId(timestamp);
 
   return {
     id: certId,
-    customerId: customer ? (customer.id || customer.customerNumber) : null,
-    customerName: customer?.name || 'Shahdara Network Trunk / General Subscriber',
-    customerPhone: customer?.phone || 'Not recorded',
-    customerArea: [customer?.mohalla, customer?.zone].filter(Boolean).join(', ') || 'Shahdara Sector',
+    customerId: customer && typeof customer === 'object' ? (customer.id || customer.customerNumber || null) : null,
+    customerName: _txt(customer?.name, 'Shahdara Network Trunk / General Subscriber'),
+    customerPhone: _phone(customer?.phone),
+    customerArea: [customer?.mohalla, customer?.zone].filter(v => typeof v === 'string' && v.trim()).join(', ') || 'Shahdara Sector',
     evaluation: evalResult,
-    technicianName: String(technicianName || 'Shahdara Fiber Lineman').trim(),
-    notes: String(notes || '').trim(),
+    technicianName: _txt(technicianName, 'Shahdara Fiber Lineman'),
+    notes: typeof notes === 'string' ? notes.trim() : '',
     createdAt: timestamp,
     status: evalResult.verdict.isCompliant ? 'ACTIVE_CERTIFIED' : 'ACTION_REQUIRED'
   };
 }
 
 export function generateFusionArcQaCertId(isoString = new Date().toISOString()) {
-  const date = new Date(isoString);
+  const _d = new Date(isoString);
+  const date = isNaN(_d) ? new Date() : _d;
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const rand = Math.floor(1000 + Math.random() * 9000);
@@ -1037,36 +1062,39 @@ export function generateFusionArcQaCertHtml(record, { format = 'standard' } = {}
  * @returns {string}
  */
 export function formatFusionArcQaCertWhatsApp(record) {
-  if (!record || !record.evaluation) return '';
+  if (!record || !record.evaluation || typeof record.evaluation !== 'object') return '';
   const { evaluation } = record;
-  const { splicer, fiber, electrodeLife, arcComp, spliceLoss, proofTensionN, proofStatus, verdict } = evaluation;
-
+  const splicer = evaluation.splicer || {}, electrodeLife = evaluation.electrodeLife || {}, arcComp = evaluation.arcComp || {}, spliceLoss = evaluation.spliceLoss || {}, proofStatus = evaluation.proofStatus || {};
+  const _loss = _num(spliceLoss.totalSpliceLossDb);
+  const _bad = !Number.isFinite(_loss) || _loss > 0.150 || proofStatus.id !== 'PASSED_TENSILE_VERIFIED' || electrodeLife.status === 'EXPIRED_REPLACE_MANDATORY' || evaluation.invalidInput;
+  const verdict = _bad ? QA_VERDICTS.REJECT_RESPLICE_MANDATED : (QA_VERDICTS[evaluation.verdict?.id] || QA_VERDICTS.REJECT_RESPLICE_MANDATED);
+  const _date = typeof record.createdAt === 'string' ? record.createdAt.slice(0, 10) : '';
   return [
-    `*SHAHDARA ISP · FUSION SPLICER ARC QA CERTIFICATE*`,
-    `آپٹیکل فائبر فیوژن ویلڈنگ و کوالٹی رپورٹ`,
+    `*SHAHDARA ISP \u00b7 FUSION SPLICER ARC QA CERTIFICATE*`,
+    `\u0622\u067e\u0679\u06cc\u06a9\u0644 \u0641\u0627\u0626\u0628\u0631 \u0641\u06cc\u0648\u0698\u0646 \u0648\u06cc\u0644\u0688\u0646\u06af \u0648 \u06a9\u0648\u0627\u0644\u0679\u06cc \u0631\u067e\u0648\u0631\u0679`,
     `----------------------------------------`,
-    `📄 *سرٹیفکیٹ نمبر:* ${record.id}`,
-    `📅 *تاریخ:* ${record.createdAt.slice(0, 10)}`,
-    `📍 *مقام:* ${record.evaluation.spliceLocation}`,
-    `🔧 *فیوژن مشین:* ${splicer.brand} ${splicer.model}`,
-    `🔢 *سریل نمبر:* ${record.evaluation.splicerSerialNumber}`,
-    `👨‍🔧 *ٹیکنیشن:* ${record.technicianName}`,
+    `\ud83d\udcc4 *\u0633\u0631\u0679\u06cc\u0641\u06a9\u06cc\u0679 \u0646\u0645\u0628\u0631:* ${record.id || ''}`,
+    `\ud83d\udcc5 *\u062a\u0627\u0631\u06cc\u062e:* ${_date}`,
+    `\ud83d\udccd *\u0645\u0642\u0627\u0645:* ${evaluation.spliceLocation || ''}`,
+    `\ud83d\udd27 *\u0641\u06cc\u0648\u0698\u0646 \u0645\u0634\u06cc\u0646:* ${splicer.brand || ''} ${splicer.model || ''}`,
+    `\ud83d\udd22 *\u0633\u0631\u06cc\u0644 \u0646\u0645\u0628\u0631:* ${evaluation.splicerSerialNumber || ''}`,
+    `\ud83d\udc68\u200d\ud83d\udd27 *\u0679\u06cc\u06a9\u0646\u06cc\u0634\u0646:* ${record.technicianName || ''}`,
     `----------------------------------------`,
-    `*کیلیبریشن و ویلڈنگ پیمائش (Telemetry):*`,
-    `• جوائنٹ لاس (Insertion Loss): *${spliceLoss.totalSpliceLossDb.toFixed(3)} dB*`,
-    `• کلیرو اینگلز: Left ${spliceLoss.cleaveAngleLeftDeg}° | Right ${spliceLoss.cleaveAngleRightDeg}°`,
-    `• کور آفسیٹ (Core Offset): ${spliceLoss.netCoreOffsetUm} µm`,
-    `• ٹینسائل ٹیسٹ (Proof Pull): *${proofTensionN} N (${proofEvaluationLabel(proofStatus)})*`,
-    `• الیکٹروڈ سائیکل: ${electrodeLife.dischargeCount} / ${electrodeLife.maxCycles} (${electrodeLife.remainingPercent}% باقی)`,
-    `• خودکار آرک ایڈجسٹمنٹ: انڈیکس ${arcComp.calibratedArcPower} (step ${arcComp.arcPowerStepAdjustment >= 0 ? '+' : ''}${arcComp.arcPowerStepAdjustment})`,
+    `*\u06a9\u06cc\u0644\u06cc\u0628\u0631\u06cc\u0634\u0646 \u0648 \u0648\u06cc\u0644\u0688\u0646\u06af \u067e\u06cc\u0645\u0627\u0626\u0634 (Telemetry):*`,
+    `\u2022 \u062c\u0648\u0627\u0626\u0646\u0679 \u0644\u0627\u0633 (Insertion Loss): *${_fmt(spliceLoss.totalSpliceLossDb, 3)} dB*`,
+    `\u2022 \u06a9\u0644\u06cc\u0631\u0648 \u0627\u06cc\u0646\u06af\u0644\u0632: Left ${_fmt(spliceLoss.cleaveAngleLeftDeg, 2)}\u00b0 | Right ${_fmt(spliceLoss.cleaveAngleRightDeg, 2)}\u00b0`,
+    `\u2022 \u06a9\u0648\u0631 \u0622\u0641\u0633\u06cc\u0679 (Core Offset): ${_fmt(spliceLoss.netCoreOffsetUm, 3)} \u00b5m`,
+    `\u2022 \u0679\u06cc\u0646\u0633\u0627\u0626\u0644 \u0679\u06cc\u0633\u0679 (Proof Pull): *${_fmt(evaluation.proofTensionN, 2)} N (${proofEvaluationLabel(proofStatus)})*`,
+    `\u2022 \u0627\u0644\u06cc\u06a9\u0679\u0631\u0648\u0688 \u0633\u0627\u0626\u06cc\u06a9\u0644: ${electrodeLife.dischargeCount ?? ''} / ${electrodeLife.maxCycles ?? ''} (${_fmt(electrodeLife.remainingPercent, 1)}% \u0628\u0627\u0642\u06cc)`,
+    `\u2022 \u062e\u0648\u062f\u06a9\u0627\u0631 \u0622\u0631\u06a9 \u0627\u06cc\u0688\u062c\u0633\u0679\u0645\u0646\u0679: \u0627\u0646\u0688\u06cc\u06a9\u0633 ${arcComp.calibratedArcPower ?? ''} (step ${_num(arcComp.arcPowerStepAdjustment) >= 0 ? '+' : ''}${arcComp.arcPowerStepAdjustment ?? ''})`,
     `----------------------------------------`,
-    `*حتمی نتیجہ (QA Verdict):*`,
-    `${verdict.isCompliant ? '✅' : '❌'} *${verdict.label}*`,
+    `*\u062d\u062a\u0645\u06cc \u0646\u062a\u06cc\u062c\u06c1 (QA Verdict):*`,
+    `${verdict.isCompliant ? '\u2705' : '\u274c'} *${verdict.label}*`,
     verdict.isCompliant
-      ? `سروس کیلئے تصدیق شدہ ہے۔ ہیٹ شرنک سلیو لگائیں اور ٹرے میں محفوظ کریں۔`
-      : `⚠️ جوائنٹ مسترد کر دیا گیا ہے۔ فائبر دوبارہ کاٹ کر نیا ویلڈ کریں۔`,
+      ? `\u0633\u0631\u0648\u0633 \u06a9\u06cc\u0644\u0626\u06d2 \u062a\u0635\u062f\u06cc\u0642 \u0634\u062f\u06c1 \u06c1\u06d2\u06d4 \u06c1\u06cc\u0679 \u0634\u0631\u0646\u06a9 \u0633\u0644\u06cc\u0648 \u0644\u06af\u0627\u0626\u06cc\u06ba \u0627\u0648\u0631 \u0679\u0631\u06d2 \u0645\u06cc\u06ba \u0645\u062d\u0641\u0648\u0638 \u06a9\u0631\u06cc\u06ba\u06d4`
+      : `\u26a0\ufe0f \u062c\u0648\u0627\u0626\u0646\u0679 \u0645\u0633\u062a\u0631\u062f \u06a9\u0631 \u062f\u06cc\u0627 \u06af\u06cc\u0627 \u06c1\u06d2\u06d4 \u0641\u0627\u0626\u0628\u0631 \u062f\u0648\u0628\u0627\u0631\u06c1 \u06a9\u0627\u0679 \u06a9\u0631 \u0646\u06cc\u0627 \u0648\u06cc\u0644\u0688 \u06a9\u0631\u06cc\u06ba\u06d4`,
     `----------------------------------------`,
-    `شاہدرہ انٹرنیٹ سروسز · آپٹیکل نیٹ ورک آپریشنز`
+    `\u0634\u0627\u06c1\u062f\u0631\u06c1 \u0627\u0646\u0679\u0631\u0646\u06cc\u0679 \u0633\u0631\u0648\u0633\u0632 \u00b7 \u0622\u067e\u0679\u06cc\u06a9\u0644 \u0646\u06cc\u0679\u0648\u0631\u06a9 \u0622\u067e\u0631\u06cc\u0634\u0646\u0632`
   ].join('\n');
 }
 
@@ -1106,15 +1134,8 @@ export function generateFusionArcQaCertsCsv(records = []) {
     'Notes'
   ];
 
-  const escapeCsv = (val) => {
-    const s = String(val ?? '');
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
-
-  const rows = records.map(r => {
+  const escapeCsv = _csv;
+  const rows = _rows(records).map(r => {
     const ev = r.evaluation || {};
     const sp = ev.splicer || {};
     const fb = ev.fiber || {};
@@ -1122,7 +1143,9 @@ export function generateFusionArcQaCertsCsv(records = []) {
     const ac = ev.arcComp || {};
     const sl = ev.spliceLoss || {};
     const ps = ev.proofStatus || {};
-    const vd = ev.verdict || {};
+    const _loss = _num(sl.totalSpliceLossDb);
+    const _bad = !Number.isFinite(_loss) || _loss > 0.150 || ps.id !== 'PASSED_TENSILE_VERIFIED' || el.status === 'EXPIRED_REPLACE_MANDATORY' || ev.invalidInput;
+    const vd = _bad ? QA_VERDICTS.REJECT_RESPLICE_MANDATED : (QA_VERDICTS[ev.verdict?.id] || QA_VERDICTS.REJECT_RESPLICE_MANDATED);
 
     return [
       escapeCsv(r.id),
@@ -1223,7 +1246,8 @@ export function clearFusionArcQaCerts(storage = (typeof localStorage !== 'undefi
  * @returns {Object}
  */
 export function calculateFusionArcQaMetrics(records = []) {
-  if (!Array.isArray(records) || records.length === 0) {
+  records = _rows(records);
+  if (records.length === 0) {
     return {
       totalInspections: 0,
       gradeACount: 0,
@@ -1247,10 +1271,12 @@ export function calculateFusionArcQaMetrics(records = []) {
   let fractureCount = 0;
   let maintenanceDueCount = 0;
 
+  let lossCount = 0;
   records.forEach(r => {
     const ev = r.evaluation || {};
-    const loss = Number(ev.spliceLoss?.totalSpliceLossDb ?? 0);
-    totalLoss += loss;
+    const loss = _num(ev.spliceLoss?.totalSpliceLossDb);
+    if (Number.isFinite(loss)) { totalLoss += loss; lossCount++; }
+    const _bad = !Number.isFinite(loss) || loss > 0.150 || ev.proofStatus?.id !== 'PASSED_TENSILE_VERIFIED' || ev.electrodeLife?.status === 'EXPIRED_REPLACE_MANDATORY' || ev.invalidInput;
 
     if (ev.proofStatus?.id === 'FAILED_TENSILE_FRACTURE') {
       fractureCount++;
@@ -1260,11 +1286,13 @@ export function calculateFusionArcQaMetrics(records = []) {
       maintenanceDueCount++;
     }
 
-    if (ev.verdict?.isCompliant) {
+    if (!_bad && ev.verdict?.isCompliant) {
       compliantCount++;
     }
 
-    if (ev.verdict?.id === 'TELCORDIA_GRADE_A') {
+    if (_bad) {
+      rejectedCount++;
+    } else if (ev.verdict?.id === 'TELCORDIA_GRADE_A') {
       gradeACount++;
     } else if (ev.verdict?.id === 'COMMERCIAL_PASS') {
       commercialPassCount++;
@@ -1284,7 +1312,7 @@ export function calculateFusionArcQaMetrics(records = []) {
     rejectedCount,
     compliantCount,
     complianceRatePercent: Math.round((compliantCount / total) * 1000) / 10,
-    averageLossDb: Math.round((totalLoss / total) * 1000) / 1000,
+    averageLossDb: lossCount ? Math.round((totalLoss / lossCount) * 1000) / 1000 : 0,
     fractureCount,
     maintenanceDueCount
   };

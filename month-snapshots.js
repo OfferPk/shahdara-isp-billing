@@ -52,6 +52,7 @@ export function validSnapshotDate(value) {
   const match = DATE_RE.exec(value);
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -61,7 +62,7 @@ export function validSnapshotDate(value) {
 
 /** Strict YYYY-MM month key, or false. */
 export function validSnapshotMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+  return typeof value === 'string' && MONTH_RE.test(value) && Number(value.slice(0, 4)) >= 1;
 }
 
 /**
@@ -73,14 +74,34 @@ export function validSnapshotMonth(value) {
  * in the roll-forward, not a negative snapshot figure).
  */
 export function toSnapshotCents(value) {
-  if (value === null || value === undefined || typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return null;
-  return Math.round(n * 100);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return null;
+    const cents = Math.round(value * 100);
+    if (!Number.isSafeInteger(cents)) return null;
+    // A positive sub-paisa figure must never freeze as Rs 0.
+    if (value > 0 && cents === 0) return null;
+    return cents;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.trim()).replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const n = Number(text);
+  const cents = Math.round(n * 100);
+  if (!Number.isSafeInteger(cents)) return null;
+  if (n > 0 && cents === 0) return null;
+  return cents;
 }
 
 const cleanText = (value) => (typeof value === 'string' ? value.trim() : '');
+const PLACEHOLDER_TEXT = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'not set', 'not recorded', 'none', 'nil', 'tbd', 'pending']);
+const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase());
+const cleanRealText = (value) => (isPlaceholderText(value) ? '' : cleanText(value));
+const foldDigits = (text) => text.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+  const code = ch.charCodeAt(0);
+  if (code >= 0xFF10) return String(code - 0xFF10);
+  if (code >= 0x06F0) return String(code - 0x06F0);
+  return String(code - 0x0660);
+});
 const rupeesOf = (cents) => (cents === null ? null : cents / 100);
 
 /**
@@ -91,15 +112,15 @@ const rupeesOf = (cents) => (cents === null ? null : cents / 100);
  */
 export function normalizeSnapshotRow(row) {
   if (!row || typeof row !== 'object') return null;
-  const customerId = cleanText(row.customerId);
-  const customerName = cleanText(row.customerName);
+  const customerId = cleanRealText(row.customerId);
+  const customerName = cleanRealText(row.customerName);
   if (!customerId || !customerName) return null;
   const closingCents = toSnapshotCents(row.closing);
   if (closingCents === null) return null;
   return {
     customerId,
     customerName,
-    mohalla: cleanText(row.mohalla),
+    mohalla: cleanRealText(row.mohalla),
     closing: rupeesOf(closingCents),
     closingCents,
   };
@@ -119,6 +140,7 @@ export function normalizeSnapshot(raw) {
   if (!validSnapshotMonth(month)) return null;
   const closeDate = cleanText(raw.closeDate);
   if (!validSnapshotDate(closeDate)) return null;
+  if (closeDate.slice(0, 7) < month) return null;
   if (!Array.isArray(raw.customers) || raw.customers.length === 0) return null;
   const seen = new Set();
   const customers = [];
@@ -136,7 +158,7 @@ export function normalizeSnapshot(raw) {
   return {
     month,
     closeDate,
-    closedBy: cleanText(raw.closedBy),
+    closedBy: cleanRealText(raw.closedBy),
     customers,
     customerCount: customers.length,
     totalOutstanding: rupeesOf(totalOutstandingCents),
@@ -151,7 +173,13 @@ export function normalizeSnapshot(raw) {
 /** Normalise a list of snapshots, dropping half-formed rows. */
 export function normalizeSnapshotList(list) {
   if (!Array.isArray(list)) return [];
+  const seenMonths = new Set();
   return list.map((row) => normalizeSnapshot(row)).filter(Boolean)
+    .filter((row) => {
+      if (seenMonths.has(row.month)) return false;
+      seenMonths.add(row.month);
+      return true;
+    })
     .sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
 }
 
@@ -173,7 +201,9 @@ export function findSnapshot(list, month) {
  */
 export function takeSnapshot(list, { month, closeDate, closedBy, customers, collections, expenses, monthClose } = {}) {
   const base = Array.isArray(list) ? list : [];
-  if (!monthClose || typeof monthClose !== 'object' || monthClose.status !== 'closed') return base;
+  if (!monthClose || typeof monthClose !== 'object'
+    || typeof monthClose.status !== 'string'
+    || monthClose.status.trim().toLowerCase() !== 'closed') return base;
   if (cleanText(monthClose.month) !== cleanText(month)) return base;
   if (findSnapshot(base, month)) return base;
   const snapshot = normalizeSnapshot({ month, closeDate, closedBy, customers, collections, expenses });
@@ -202,7 +232,8 @@ const escapeHtml = (value) => String(value ?? '')
 const moneyCell = (cents) => (cents === null ? 'Not recorded' : `Rs. ${(cents / 100).toFixed(2)}`);
 
 const csvCell = (value) => {
-  const text = String(value ?? '');
+  const raw = String(value ?? '');
+  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
@@ -260,7 +291,7 @@ export function snapshotExportRows(list) {
 export function compareSnapshots(earlier, later) {
   const a = normalizeSnapshot(earlier);
   const b = normalizeSnapshot(later);
-  if (!a || !b) return null;
+  if (!a || !b || a.month > b.month) return null;
   const byId = new Map();
   for (const row of a.customers) byId.set(row.customerId, { earlier: row, later: null });
   for (const row of b.customers) {
@@ -305,7 +336,9 @@ export function compareSnapshots(earlier, later) {
 
 /** Plain-words summary of a comparison. */
 export function compareSnapshotsSummaryText(comparison) {
-  if (!comparison || typeof comparison !== 'object') return '';
+  if (!comparison || typeof comparison !== 'object' || !Array.isArray(comparison.perCustomer)) return '';
+  if (![comparison.totalOutstandingChangeCents, comparison.collectionsChangeCents, comparison.expensesChangeCents]
+    .every((cents) => Number.isFinite(cents))) return '';
   const money = (cents) => (cents === null ? 'not recorded' : `Rs. ${(cents / 100).toFixed(2)}`);
   const signed = (cents) => `${cents < 0 ? '−' : '+'}${money(Math.abs(cents))}`;
   const changed = comparison.perCustomer.filter((row) => row.status === 'changed').length;

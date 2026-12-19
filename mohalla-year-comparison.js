@@ -55,7 +55,17 @@ export const MOHALLA_YEAR_FIGURES = [
 const FIGURE_KEYS = MOHALLA_YEAR_FIGURES.map((figure) => figure.key);
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim() : '';
+}
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) % 16));
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'unknown', 'not set', 'none', 'null', 'undefined', 'tbd']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim().toLowerCase());
+}
+function mohallaKey(value) {
+  return text(value).toLowerCase().replace(/\s+/g, ' ');
 }
 
 /** A year is a whole calendar year, 1900-2100, given as a number or a plain digit string. */
@@ -64,7 +74,7 @@ export function validMohallaYearComparisonYear(value) {
     return Number.isInteger(value) && value >= 1900 && value <= 2100 ? value : null;
   }
   if (typeof value === 'string') {
-    const trimmed = value.trim();
+    const trimmed = foldDigits(value.trim());
     if (!/^\d+$/.test(trimmed)) return null;
     const year = Number(trimmed);
     return year >= 1900 && year <= 2100 ? year : null;
@@ -83,12 +93,14 @@ export function validMohallaYearComparisonYear(value) {
 export function normalizeMohallaYearFigure(value) {
   if (value === null || value === undefined) return null;
   if (typeof value === 'number') {
-    return Number.isInteger(value) && value >= 0 ? value : undefined;
+    return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
   }
   if (typeof value === 'string') {
-    const trimmed = value.trim();
+    const trimmed = foldDigits(value.trim());
     if (trimmed === '') return null;
-    return /^\d+$/.test(trimmed) ? Number(trimmed) : undefined;
+    if (!/^\d+$/.test(trimmed)) return undefined;
+    const figure = Number(trimmed);
+    return Number.isSafeInteger(figure) ? figure : undefined;
   }
   return undefined;
 }
@@ -124,7 +136,7 @@ export function normalizeMohallaYearFigureRecord(raw) {
   const id = text(raw.id);
   const mohalla = text(raw.mohalla);
   const year = validMohallaYearComparisonYear(raw.year);
-  if (!id || !mohalla || year === null) return null;
+  if (!id || !mohalla || isPlaceholder(id) || isPlaceholder(mohalla) || year === null) return null;
   const checked = normalizeFigures(raw.figures);
   if (!checked || checked.present === 0) return null;
   return { id, mohalla, year, figures: checked.figures };
@@ -138,7 +150,7 @@ export function normalizeMohallaYearFigureRecordList(list) {
     const record = normalizeMohallaYearFigureRecord(raw);
     if (!record) continue;
     if (clean.some((kept) => kept.id === record.id)) continue;
-    if (clean.some((kept) => kept.mohalla === record.mohalla && kept.year === record.year)) continue;
+    if (clean.some((kept) => mohallaKey(kept.mohalla) === mohallaKey(record.mohalla) && kept.year === record.year)) continue;
     clean.push(record);
   }
   return clean;
@@ -149,7 +161,7 @@ export function findMohallaYearFigureRecord(list, mohalla, year) {
   const clean = normalizeMohallaYearFigureRecordList(list);
   const wantedYear = validMohallaYearComparisonYear(year);
   if (!text(mohalla) || wantedYear === null) return null;
-  return clean.find((record) => record.mohalla === text(mohalla) && record.year === wantedYear) ?? null;
+  return clean.find((record) => mohallaKey(record.mohalla) === mohallaKey(mohalla) && record.year === wantedYear) ?? null;
 }
 
 /**
@@ -162,7 +174,7 @@ export function recordMohallaYearFigure(list, record) {
   const next = normalizeMohallaYearFigureRecord(record);
   if (!next) return clean;
   if (clean.some((kept) => kept.id === next.id)) return clean;
-  if (clean.some((kept) => kept.mohalla === next.mohalla && kept.year === next.year)) return clean;
+  if (clean.some((kept) => mohallaKey(kept.mohalla) === mohallaKey(next.mohalla) && kept.year === next.year)) return clean;
   return [...clean, next];
 }
 
@@ -177,7 +189,7 @@ export function mohallaYearFigureMohallas(list) {
   const clean = normalizeMohallaYearFigureRecordList(list);
   const names = [];
   for (const record of clean) {
-    if (!names.includes(record.mohalla)) names.push(record.mohalla);
+    if (!names.some((name) => mohallaKey(name) === mohallaKey(record.mohalla))) names.push(record.mohalla);
   }
   return names;
 }
@@ -287,11 +299,11 @@ export function buildMohallaYearComparison(perMohallaList, shopWideList) {
   const mohallas = mohallaYearFigureMohallas(perMohalla);
   const shopWideByYear = {};
   for (const figure of shopWide) shopWideByYear[figure.year] = { ...figure.figures };
-  const figuresByMohalla = {};
+  const figuresByMohalla = Object.create(null);
   for (const mohalla of mohallas) {
     figuresByMohalla[mohalla] = {};
     for (const year of years) {
-      const record = perMohalla.find((item) => item.mohalla === mohalla && item.year === year);
+      const record = perMohalla.find((item) => mohallaKey(item.mohalla) === mohallaKey(mohalla) && item.year === year);
       figuresByMohalla[mohalla][year] = record ? { ...record.figures } : emptyFigures();
     }
   }
@@ -371,8 +383,15 @@ export function mohallaYearComparisonMismatches(view) {
  * null when either year has no figure for that mohalla, so a missing
  * year never produces a guessed change.
  */
+function resolveViewMohalla(view, mohalla) {
+  if (!view || !view.perMohalla || typeof view.perMohalla !== 'object') return null;
+  if (Object.hasOwn(view.perMohalla, mohalla)) return mohalla;
+  return Object.keys(view.perMohalla).find((name) => mohallaKey(name) === mohallaKey(mohalla)) ?? null;
+}
+
 export function mohallaYearComparisonChange(view, mohalla, figureKey, year) {
-  if (!view || !view.perMohalla || !view.perMohalla[mohalla]) return null;
+  mohalla = resolveViewMohalla(view, mohalla);
+  if (!mohalla) return null;
   if (!FIGURE_KEYS.includes(figureKey)) return null;
   const wantedYear = validMohallaYearComparisonYear(year);
   if (wantedYear === null) return null;
@@ -390,8 +409,9 @@ export function mohallaYearComparisonChange(view, mohalla, figureKey, year) {
 export function mohallaYearFigureText(figureKey, value) {
   const def = mohallaYearFigureDef(figureKey);
   if (!def) return 'No figure for this year';
-  if (value === null || value === undefined) return 'No figure for this year';
-  return def.unit === 'PKR' ? `Rs ${value}` : `${value} ${def.unit}`;
+  const figure = normalizeMohallaYearFigure(value);
+  if (figure === null || figure === undefined) return 'No figure for this year';
+  return def.unit === 'PKR' ? `Rs ${figure}` : `${figure} ${def.unit}`;
 }
 
 /** Plain-words summary of a composed view: years, mohallas, reconciliation, and missing figures. */
@@ -403,7 +423,7 @@ export function mohallaYearComparisonSummaryText(view) {
   const reconciled = years.filter((year) => view.reconciles?.[year]);
   const missing = mohallaYearComparisonMissing(view);
   const parts = [
-    `${view.mohallas.length} mohalla${view.mohallas.length === 1 ? '' : 's'} compared across ${years.length} year${years.length === 1 ? '' : 's'} (${years.join(', ')}).`,
+    `${(Array.isArray(view.mohallas) ? view.mohallas : []).length} mohalla${(Array.isArray(view.mohallas) ? view.mohallas : []).length === 1 ? '' : 's'} compared across ${years.length} year${years.length === 1 ? '' : 's'} (${years.join(', ')}).`,
     reconciled.length === years.length
       ? 'Every year reconciles: the mohalla figures sum exactly to the shop-wide yearly figure.'
       : `${reconciled.length} of ${years.length} years reconcile with the shop-wide yearly figure.`,
@@ -425,7 +445,8 @@ function escapeHtml(value) {
 
 /** One mohalla as a table: one row per year, one column per figure, with the change from the previous year shown beside each figure. */
 export function mohallaYearComparisonForMohallaHtml(view, mohalla) {
-  if (!view || !view.perMohalla || !view.perMohalla[mohalla]) return '<p>No figure for this mohalla.</p>';
+  mohalla = resolveViewMohalla(view, mohalla);
+  if (!mohalla) return '<p>No figure for this mohalla.</p>';
   const years = mohallaYearComparisonYears(view);
   const rows = years.map((year) => {
     const figures = view.perMohalla[mohalla][year] ?? emptyFigures();
@@ -465,7 +486,8 @@ export function mohallaYearComparisonAllHtml(view) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  if (typeof value === 'string' && /^\s*["']?\s*[=+\-@]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

@@ -53,13 +53,29 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const PLACEHOLDER_TEXT = new Set(['-', '--', '—', '?', '.', 'unknown', 'n/a', 'na', 'none', 'null', 'nil', 'tbd', 'not recorded', 'not available']);
+function realText(value) {
+  const text = cleanText(value);
+  return PLACEHOLDER_TEXT.has(text.toLowerCase()) ? '' : text;
+}
+function foldDigits(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    : value;
+}
+function strictCount(value) {
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 0 ? value : 0;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) return Number(foldDigits(value.trim()));
+  return 0;
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validPatternDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -85,17 +101,17 @@ export function normalizePatternEvent(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const kind = cleanText(raw.kind).toLowerCase();
   if (!KIND_LABELS.has(kind)) return null;
-  const date = cleanText(raw.date);
+  const date = foldDigits(cleanText(raw.date));
   if (!validPatternDate(date)) return null;
-  const customerId = cleanText(raw.customerId);
+  const customerId = realText(raw.customerId);
   if (!customerId) return null;
   return {
     date,
     kind,
     customerId,
-    customerName: cleanText(raw.customerName) || customerId,
-    mohalla: cleanText(raw.mohalla),
-    by: cleanText(raw.by),
+    customerName: realText(raw.customerName) || customerId,
+    mohalla: realText(raw.mohalla),
+    by: realText(raw.by),
   };
 }
 
@@ -128,7 +144,8 @@ export function groupPatternCounts(events) {
     const groups = new Map();
     for (const event of rows) {
       const key = groupKey(dimension, event);
-      let group = groups.get(key);
+      const mapKey = dimension === 'operator' ? key.toLowerCase() : key;
+      let group = groups.get(mapKey);
       if (!group) {
         group = {
           dimension,
@@ -141,7 +158,14 @@ export function groupPatternCounts(events) {
           corrections: 0,
           total: 0,
         };
-        groups.set(key, group);
+        groups.set(mapKey, group);
+      }
+      if (dimension === 'customer') {
+        if (group.customerName === group.customerId && event.customerName !== event.customerId) {
+          group.customerName = event.customerName;
+          group.label = event.customerName;
+        }
+        if (!group.mohalla && event.mohalla) group.mohalla = event.mohalla;
       }
       if (event.kind === 'void') group.voids += 1;
       else group.corrections += 1;
@@ -159,8 +183,8 @@ export function normalizePatternSettings(raw) {
   const settings = { ...PATTERN_DEFAULTS };
   if (raw && typeof raw === 'object') {
     for (const key of ['dayThreshold', 'operatorThreshold', 'customerThreshold']) {
-      const value = Number(raw[key]);
-      if (Number.isFinite(value) && Number.isInteger(value) && value > 0) settings[key] = value;
+      const value = strictCount(raw[key]);
+      if (value > 0) settings[key] = value;
     }
   }
   return settings;
@@ -213,7 +237,8 @@ export function filterReviewItems(items, { dimension = '', mohalla = '' } = {}) 
   const wantedMohalla = patternMohallaKey(mohalla);
   const filterMohalla = cleanText(mohalla) !== '';
   return list.filter((item) => {
-    if (wantedDimension && item.dimension !== wantedDimension) return false;
+    if (!item || typeof item !== 'object') return false;
+    if (wantedDimension && cleanText(item.dimension).toLowerCase() !== wantedDimension.toLowerCase()) return false;
     if (filterMohalla && patternMohallaKey(item.mohalla) !== wantedMohalla) return false;
     return true;
   });
@@ -233,36 +258,44 @@ export function buildPatternSummary(events) {
 }
 
 export function patternSummaryText(summary) {
-  if (!summary) return 'No void or correction events recorded.';
-  return `${summary.events} event${summary.events === 1 ? '' : 's'} (${summary.voids} void${summary.voids === 1 ? '' : 's'}, ${summary.corrections} correction${summary.corrections === 1 ? '' : 's'}) across ${summary.dayGroups} day${summary.dayGroups === 1 ? '' : 's'}, ${summary.operatorGroups} operator${summary.operatorGroups === 1 ? '' : 's'}, ${summary.customerGroups} customer${summary.customerGroups === 1 ? '' : 's'}.`;
+  if (!summary || typeof summary !== 'object') return 'No void or correction events recorded.';
+  const events = strictCount(summary.events);
+  const voids = strictCount(summary.voids);
+  const corrections = strictCount(summary.corrections);
+  const dayGroups = strictCount(summary.dayGroups);
+  const operatorGroups = strictCount(summary.operatorGroups);
+  const customerGroups = strictCount(summary.customerGroups);
+  return `${events} event${events === 1 ? '' : 's'} (${voids} void${voids === 1 ? '' : 's'}, ${corrections} correction${corrections === 1 ? '' : 's'}) across ${dayGroups} day${dayGroups === 1 ? '' : 's'}, ${operatorGroups} operator${operatorGroups === 1 ? '' : 's'}, ${customerGroups} customer${customerGroups === 1 ? '' : 's'}.`;
 }
 
 export function normalizeReviewList(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  const byKey = new Map();
   for (const raw of list) {
     if (!raw || typeof raw !== 'object') continue;
     const key = cleanText(raw.key);
-    const reviewedBy = cleanText(raw.reviewedBy);
     const outcome = cleanText(raw.outcome);
     if (!key || !outcome) continue;
-    out.push({
+    const voids = strictCount(raw.voids);
+    const corrections = strictCount(raw.corrections);
+    byKey.delete(key);
+    byKey.set(key, {
       key,
       dimension: cleanText(raw.dimension),
       label: cleanText(raw.label),
       customerId: cleanText(raw.customerId),
       customerName: cleanText(raw.customerName),
-      mohalla: cleanText(raw.mohalla),
-      voids: Number.isFinite(Number(raw.voids)) ? Number(raw.voids) : 0,
-      corrections: Number.isFinite(Number(raw.corrections)) ? Number(raw.corrections) : 0,
-      total: Number.isFinite(Number(raw.total)) ? Number(raw.total) : 0,
-      threshold: Number.isFinite(Number(raw.threshold)) ? Number(raw.threshold) : 0,
-      reviewedBy: reviewedBy === '' ? 'Owner' : reviewedBy,
+      mohalla: realText(raw.mohalla),
+      voids,
+      corrections,
+      total: voids + corrections > 0 ? voids + corrections : strictCount(raw.total),
+      threshold: strictCount(raw.threshold),
+      reviewedBy: realText(raw.reviewedBy) || 'Owner',
       outcome,
-      reviewedAt: cleanText(raw.reviewedAt),
+      reviewedAt: foldDigits(cleanText(raw.reviewedAt)),
     });
   }
-  return out;
+  return [...byKey.values()];
 }
 
 // Reviewing records the outcome only; the underlying void, correction,
@@ -281,11 +314,13 @@ export function markReviewed(list, item, { reviewedBy = '', outcome = '', review
     customerId: cleanText(item.customerId),
     customerName: cleanText(item.customerName),
     mohalla: cleanText(item.mohalla),
-    voids: Number.isFinite(Number(item.voids)) ? Number(item.voids) : 0,
-    corrections: Number.isFinite(Number(item.corrections)) ? Number(item.corrections) : 0,
-    total: Number.isFinite(Number(item.total)) ? Number(item.total) : 0,
-    threshold: Number.isFinite(Number(item.threshold)) ? Number(item.threshold) : 0,
-    reviewedBy: cleanText(reviewedBy) === '' ? 'Owner' : cleanText(reviewedBy),
+    voids: strictCount(item.voids),
+    corrections: strictCount(item.corrections),
+    total: strictCount(item.voids) + strictCount(item.corrections) > 0
+      ? strictCount(item.voids) + strictCount(item.corrections)
+      : strictCount(item.total),
+    threshold: strictCount(item.threshold),
+    reviewedBy: realText(reviewedBy) || 'Owner',
     outcome: cleanOutcome,
     reviewedAt: cleanText(reviewedAt),
   };
@@ -308,7 +343,7 @@ function escapeHtmlText(value) {
 }
 
 export function reviewHtml(items) {
-  const list = Array.isArray(items) ? items : [];
+  const list = (Array.isArray(items) ? items : []).filter((item) => item && typeof item === 'object');
   if (list.length === 0) return '<p class="empty-state">No unusual concentration found — single voids and corrections never appear here.</p>';
   return `<ul>${list.map((item) => `<li class="pattern-item"><span><strong>${escapeHtmlText(item.dimensionLabel)}: ${escapeHtmlText(item.label)}</strong> — ${escapeHtmlText(item.total)} events (${escapeHtmlText(item.voids)} voids, ${escapeHtmlText(item.corrections)} corrections), threshold ${escapeHtmlText(item.threshold)}${item.mohalla ? ` · ${escapeHtmlText(item.mohalla)}` : ''}</span> <button type="button" class="secondary-button btn-sm pattern-review-btn" data-pattern-key="${escapeHtmlText(item.key)}">Mark reviewed</button></li>`).join('')}</ul>`;
 }
@@ -320,7 +355,8 @@ export function reviewedHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

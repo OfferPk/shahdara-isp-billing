@@ -125,7 +125,7 @@ export function getVflTestLogsStore(storage = null) {
     const raw = store.getItem(VFL_TEST_LOGS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object' && !Array.isArray(r)) : [];
+    const rows=Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object' && !Array.isArray(r)) : [];const seen=new Set();return rows.filter(r=>{const id=_txt(r.id);if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});
   } catch (_) {
     return [];
   }
@@ -139,7 +139,7 @@ export function saveVflTestLogsStore(logs, storage = null) {
   if (!store) return false;
   try {
     if (!Array.isArray(logs)) return false;
-    store.setItem(VFL_TEST_LOGS_STORAGE_KEY, JSON.stringify(logs.filter(r => r && typeof r === 'object' && !Array.isArray(r)).slice(0, 50)));
+    const seen=new Set();const rows=logs.filter(r => r && typeof r === 'object' && !Array.isArray(r)).filter(r=>{const id=_txt(r.id);if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});store.setItem(VFL_TEST_LOGS_STORAGE_KEY, JSON.stringify(rows.slice(0, 50)));
     return true;
   } catch (_) {
     return false;
@@ -152,24 +152,28 @@ export function saveVflTestLogsStore(logs, storage = null) {
 export function recordVflTestLog(reading, storage = null) {
   const r = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
   const logs = getVflTestLogsStore(storage);
-  const fault = _fault(r.faultCondition);
+  let fault = _fault(r.faultCondition);
   const resolved = Number.isFinite(_num(r.coreNumber)) ? resolveFiberCoreFromNumber(r.coreNumber, r.totalCores) : null;
   const powerRaw = _num(r.powerMw);
+  if (fault.id==='CONTINUITY_OK' && !(Number.isFinite(powerRaw)&&powerRaw>0)) fault=_fault('UNKNOWN');
+  const cabinet = SHAHDARA_OSP_CABINETS.find(c=>c.id===_txt(r.cabinetId)) || null;
   const newEntry = {
     id: `vfl-log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
     coreNumber: resolved ? resolved.coreNumber : null,
     tubeNumber: resolved ? resolved.tubeNumber : null,
-    tubeColorName: _color(r.tubeColor || r.tubeColorName, resolved?.tubeColor).name,
-    fiberColorName: _color(r.fiberColor || r.fiberColorName, resolved?.fiberColor).name,
+    tubeColorName: resolved ? resolved.tubeColor.name : _color(r.tubeColor || r.tubeColorName).name,
+    fiberColorName: resolved ? resolved.fiberColor.name : _color(r.fiberColor || r.fiberColorName).name,
     laserMode: VFL_LASER_MODES[_txt(r.laserMode).toUpperCase()] ? _txt(r.laserMode).toUpperCase() : 'CW',
     powerMw: Number.isFinite(powerRaw) && powerRaw > 0 ? Math.min(30, powerRaw) : 0,
     faultCondition: fault.id,
     faultLabel: fault.label,
-    cabinetId: _txt(r.cabinetId),
-    cabinetName: _txt(r.cabinetName),
+    cabinetId: cabinet ? cabinet.id : '',
+    cabinetName: cabinet ? cabinet.name : '',
     linemanNotes: _txt(r.linemanNotes)
   };
+  const dupe = logs.find(x=>x.coreNumber===newEntry.coreNumber&&x.faultCondition===newEntry.faultCondition&&x.powerMw===newEntry.powerMw&&x.cabinetId===newEntry.cabinetId&&x.laserMode===newEntry.laserMode);
+  if (dupe) return dupe;
   logs.unshift(newEntry);
   saveVflTestLogsStore(logs, storage);
   return newEntry;
@@ -193,6 +197,7 @@ export function clearVflTestLogsStore(storage = null) {
  * Generates plain text WhatsApp dispatch report for linemen.
  */
 export function generateVflFieldReport(reading, options = {}) {
+  options=(options&&typeof options==='object')?options:{};
   const r = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
   const dateStr = new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
   const resolved = Number.isFinite(_num(r.coreNumber)) ? resolveFiberCoreFromNumber(r.coreNumber, r.totalCores) : null;
@@ -231,6 +236,7 @@ Field verification performed via Shahdara Mobile Navigation Suite.`;
  * Pure SVG Offline Visual Fault Locator (VFL) Laser Beam & Fiber Core Visualizer
  */
 export function renderMobileVflLaserSvg(reading, options = {}) {
+  options=(options&&typeof options==='object')?options:{};
   const r0 = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
   const resolved = Number.isFinite(_num(r0.coreNumber)) ? resolveFiberCoreFromNumber(r0.coreNumber, r0.totalCores) : null;
   const powerRaw = _num(r0.powerMw);

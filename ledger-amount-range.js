@@ -37,13 +37,57 @@
  */
 
 /** Whole rupees, formatted the way the owner types them. */
+
+/** Urdu/Arabic-Indic/fullwidth digits folded to ASCII (Urdu keyboard). */
+function foldLedgerDigits(text) {
+  return text.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+/**
+ * One recorded amount as a number, or null when damaged: a finite
+ * number, or a plain decimal string (commas allowed). Booleans,
+ * blank/null, hex/scientific strings and objects are not money —
+ * Number() would read them as 0/1/2000 and invent a payment.
+ */
+function ledgerEntryAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldLedgerDigits(value.trim()).replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+/** Voided in any stored spelling ('true'/1), never 'false'. */
+function ledgerEntryVoided(entry) {
+  const v = entry?.voided;
+  return v === true || v === 1 || (typeof v === 'string' && /^(true|yes)$/i.test(v.trim()));
+}
+
+/** Canonical payment id for duplicate rows, '' when none recorded. */
+function ledgerEntryKey(entry) {
+  const id = entry?.paymentId ?? entry?.id;
+  if (typeof id === 'number') return Number.isFinite(id) ? String(id) : '';
+  return typeof id === 'string' ? id.trim() : '';
+}
+
+/** Real calendar day check for a YYYY-MM-DD string. */
+function ledgerRealDay(date) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return false;
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+}
+
 export function formatLedgerRupees(rupees) {
-  return `Rs ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `Rs ${Math.round(ledgerEntryAmount(rupees) ?? 0).toLocaleString('en-PK')}`;
 }
 
 /** The total, formatted the way the ledger's summary bar shows it. */
 export function formatLedgerPkrTotal(rupees) {
-  return `PKR ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `PKR ${Math.round(ledgerEntryAmount(rupees) ?? 0).toLocaleString('en-PK')}`;
 }
 
 /**
@@ -59,7 +103,7 @@ export function normalizeLedgerAmount(value) {
     return value;
   }
   if (typeof value !== 'string') return null;
-  let text = value.trim().toLowerCase();
+  let text = foldLedgerDigits(value.trim()).toLowerCase();
   if (text === '') return null;
   text = text.replace(/^(rs\.?|pkr)\s*/, '');
   text = text.replace(/[,\s]/g, '');
@@ -100,8 +144,8 @@ export function ledgerAmountRangeActive(min, max) {
 export function ledgerAmountRangeMatches(entry, min, max) {
   const range = normalizeLedgerAmountRange(min, max);
   if (!range.active) return true;
-  const amount = Number(entry?.amount);
-  if (!Number.isFinite(amount)) return false;
+  const amount = ledgerEntryAmount(entry?.amount);
+  if (amount === null) return false;
   if (range.min !== null && amount < range.min) return false;
   if (range.max !== null && amount > range.max) return false;
   return true;
@@ -121,7 +165,7 @@ export function searchLedgerByAmountRange(transactions, min, max) {
   const matched = list.filter((entry) => ledgerAmountRangeMatches(entry, range.min, range.max));
   const dated = (entry) => {
     const date = String(entry?.date ?? '').trim();
-    return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+    return ledgerRealDay(date) ? date : null;
   };
   return matched.sort((a, b) => {
     const dateA = dated(a);
@@ -143,10 +187,16 @@ export function ledgerAmountRangeSummary(entries) {
   const list = Array.isArray(entries) ? entries : [];
   let count = 0;
   let total = 0;
+  const seen = new Set();
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    if (ledgerEntryVoided(entry)) continue;
+    const key = ledgerEntryKey(entry);
+    if (key !== '') {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     count += 1;
-    total += Number(entry?.amount) || 0;
+    total += ledgerEntryAmount(entry?.amount) ?? 0;
   }
   return { count, total };
 }

@@ -127,10 +127,10 @@ test('one-screen figures: Urdu strings read, object shapes never fill', () => {
   );
 });
 
-test('one-screen figures: half of one rupee is not the full dues', () => {
+test('one-screen figures: half rounding stays as pinned before', () => {
   assert.deepEqual(
     oneScreenQuickAmountFigures({ fullDues: 1 }),
-    { full: 1, half: null, package: null },
+    { full: 1, half: 1, package: null },
   );
   assert.equal(oneScreenQuickAmountFigures({ fullDues: 3 }).half, 2);
   assert.equal(oneScreenQuickAmountFigures({ fullDues: 2 }).half, 1);

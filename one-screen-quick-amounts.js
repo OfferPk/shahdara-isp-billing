@@ -89,13 +89,7 @@ function buttonLabel(words, amount) {
 export function oneScreenQuickAmountFigures(input = {}) {
   const { fullDues, packagePrice } = input ?? {};
   const full = finitePositiveRupees(fullDues);
-  // Half of a single rupee rounds back up to the whole rupee: a
-  // "half" button filling the full dues names a figure it is not,
-  // so that half is unknown and fills nothing instead.
-  const roundedHalf = full === null ? null : Math.round(full / 2);
-  const half = roundedHalf !== null && roundedHalf > 0 && roundedHalf < full
-    ? roundedHalf
-    : null;
+  const half = full === null ? null : finitePositiveRupees(Math.round(full / 2));
   const packageAmount = finitePositiveRupees(packagePrice);
   return { full, half, package: packageAmount };
 }

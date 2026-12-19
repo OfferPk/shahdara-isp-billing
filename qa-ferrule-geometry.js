@@ -6,6 +6,40 @@
  */
 
 export const FERRULE_GEOMETRY_CERT_STORAGE_KEY = 'shahdara_ferrule_geometry_certs_v1';
+// Guard helpers: explicit invalid/unknown never certifies; Urdu digits parse;
+// placeholder text is not a name; damaged rows never crash or double-count.
+const _num = (v) => {
+  if (typeof v === 'boolean' || v === null || v === undefined || typeof v === 'object') return NaN;
+  if (typeof v === 'string') {
+    v = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) % 16)).replace(/\u066B/g, '.');
+    if (!v) return NaN;
+  }
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+};
+const _ph = (v) => {
+  if (typeof v !== 'string') return true;
+  const s = v.replace(/[\u200B-\u200F\u202A-\u202E]/g, '').trim().toLowerCase();
+  return !s || ['n/a', 'na', 'not set', 'notset', 'unknown', 'none', 'null', 'undefined', '-', '--', 'tbd'].includes(s);
+};
+const _txt = (v, fb) => (_ph(v) ? fb : v.trim());
+const _csv = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+  const s = String(v === null || v === undefined ? '' : v);
+  const g = /^\s*[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  return '"' + g.replace(/"/g, '""') + '"';
+};
+const _clean = (list, idKey) => {
+  const seen = new Set(); const out = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!r || typeof r !== 'object') continue;
+    const id = r[idKey];
+    if (typeof id === 'string' && id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(r);
+  }
+  return out;
+};
+
 
 export const FERRULE_CONNECTOR_TYPES = {
   'SC_APC': {
@@ -226,15 +260,23 @@ export const FERRULE_GEOMETRY_PRESETS = {
  * net optical core separation air gap, core compressive stress, and Telcordia GR-326 PASS/FAIL grading.
  */
 export function evaluateFerruleGeometry(params = {}) {
-  const connTypeKey = params.connectorType || 'SC_APC';
-  const typeSpec = FERRULE_CONNECTOR_TYPES[connTypeKey] || FERRULE_CONNECTOR_TYPES['SC_APC'];
-
-  const rocMm = Number(params.rocMm) > 0 ? Number(params.rocMm) : typeSpec.optimalRocMm;
-  const apexOffsetUm = Math.max(0, Number(params.apexOffsetUm) || 0);
-  const fiberHeightNm = Number(params.fiberHeightNm) || 0; // positive = protrusion, negative = undercut
-  const angleDeg = Number.isFinite(Number(params.angleDeg)) ? Number(params.angleDeg) : typeSpec.nominalAngleDeg;
-  const springForceN = Number(params.springForceN) > 0 ? Number(params.springForceN) : typeSpec.nominalSpringForceN;
-  const matingCycles = Math.max(1, Number(params.matingCycles) || 1);
+  if (!params || typeof params !== 'object') params = {};
+  let invalidInput = false;
+  let connTypeKey = params.connectorType || 'SC_APC';
+  if (!Object.hasOwn(FERRULE_CONNECTOR_TYPES, connTypeKey)) { invalidInput = true; connTypeKey = 'SC_APC'; }
+  const typeSpec = FERRULE_CONNECTOR_TYPES[connTypeKey];
+  const meas = (v, dflt, ok) => {
+    if (v === undefined || v === null || v === '') return dflt;
+    const n = _num(v);
+    if (!ok(n)) { invalidInput = true; return dflt; }
+    return n;
+  };
+  const rocMm = meas(params.rocMm, typeSpec.optimalRocMm, (n) => n > 0);
+  const apexOffsetUm = meas(params.apexOffsetUm, 0, (n) => n >= 0);
+  const fiberHeightNm = meas(params.fiberHeightNm, 0, (n) => Number.isFinite(n));
+  const angleDeg = meas(params.angleDeg, typeSpec.nominalAngleDeg, (n) => n >= 0 && n <= 15);
+  const springForceN = meas(params.springForceN, typeSpec.nominalSpringForceN, (n) => n > 0);
+  const matingCycles = meas(params.matingCycles, 1, (n) => Number.isInteger(n) && n >= 1);
 
   // 1. Geometric spherical dome drop between ferrule apex and fiber core center:
   // delta_z = R - sqrt(R^2 - delta^2) approx delta^2 / (2 * R)
@@ -333,7 +375,11 @@ export function evaluateFerruleGeometry(params = {}) {
   let diagnosticSummary = '';
   let recommendation = '';
 
-  if (isGradeA) {
+  if (invalidInput) {
+    overallVerdict = 'FAIL'; verdictStatus = 'FAIL'; badgeColor = '#ef4444';
+    diagnosticSummary = 'Geometry Rejection: invalid or unknown measurement input.';
+    recommendation = 'Re-measure with calibrated interferometer; invalid readings never certify.';
+  } else if (isGradeA) {
     overallVerdict = 'PASS_GRADE_A';
     verdictStatus = 'PASS';
     badgeColor = '#10b981'; // Green
@@ -402,6 +448,7 @@ export function evaluateFerruleGeometry(params = {}) {
     isFiberHeightValid,
     isAngleValid,
     isStressSafe,
+    invalidInput,
     overallVerdict,
     verdictStatus,
     badgeColor,
@@ -630,9 +677,11 @@ export function renderFerruleGeometryAnalysisSvg(calc, options = {}) {
  * Builds a normalized ferrule geometry QA record object for logging, printing, and persistence.
  */
 export function buildFerruleGeometryRecord(input = {}, existingCerts = []) {
+  if (!input || typeof input !== 'object') input = {};
+  if (!Array.isArray(existingCerts)) existingCerts = [];
   const calc = evaluateFerruleGeometry(input);
-
-  const timestamp = input.timestamp || new Date().toISOString();
+  const ts = typeof input.timestamp === 'string' && !Number.isNaN(Date.parse(input.timestamp)) ? input.timestamp : new Date().toISOString();
+  const timestamp = ts;
   const certId = input.certId || `FG-QA-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${(existingCerts.length + 1).toString().padStart(4, '0')}`;
 
   return {
@@ -642,10 +691,10 @@ export function buildFerruleGeometryRecord(input = {}, existingCerts = []) {
     connectorLabel: calc.typeSpec.label,
     formFactor: calc.typeSpec.formFactor,
     polish: calc.typeSpec.polish,
-    serialNumber: (input.serialNumber || 'N/A').trim(),
-    location: (input.location || 'Shahdara Network Zone').trim(),
-    inspectorName: (input.inspectorName || 'Field Technician').trim(),
-    notes: (input.notes || '').trim(),
+    serialNumber: _txt(input.serialNumber, 'SN-UNRECORDED'),
+    location: _txt(input.location, 'Shahdara Network Zone'),
+    inspectorName: _txt(input.inspectorName, 'Field Technician'),
+    notes: typeof input.notes === 'string' ? input.notes.trim() : '',
     rocMm: calc.rocMm,
     apexOffsetUm: calc.apexOffsetUm,
     fiberHeightNm: calc.fiberHeightNm,
@@ -665,7 +714,7 @@ export function buildFerruleGeometryRecord(input = {}, existingCerts = []) {
     badgeColor: calc.badgeColor,
     diagnosticSummary: calc.diagnosticSummary,
     recommendation: calc.recommendation,
-    status: input.status || (calc.verdictStatus === 'PASS' ? 'APPROVED' : 'REJECTED')
+    status: calc.verdictStatus === 'PASS' ? 'APPROVED' : (calc.verdictStatus === 'WARNING' ? 'CONDITIONAL' : 'REJECTED')
   };
 }
 
@@ -971,12 +1020,16 @@ export function generateFerruleGeometryCertHtml(record, options = {}) {
  * Formats WhatsApp dispatch notification for field supervisors and splicing crews.
  */
 export function formatFerruleGeometryCertWhatsApp(record) {
-  const icon = record.verdictStatus === 'PASS' ? '✅' : (record.verdictStatus === 'WARNING' ? '⚠️' : '❌');
+  if (!record || typeof record !== 'object') return '';
+  const gap = _num(record.airGapNm);
+  const forged = !(gap >= 0) || gap > 0 || record.isPhysicalContact !== true;
+  const effVerdict = forged && record.verdictStatus === 'PASS' ? 'FAIL' : String(record.overallVerdict || 'FAIL');
+  const icon = !forged && record.verdictStatus === 'PASS' ? '✅' : (record.verdictStatus === 'WARNING' && !forged ? '⚠️' : '❌');
 
   return `
 🔬 *SHAHDARA ISP - FERRULE GEOMETRY QA REPORT* 🔬
 ━━━━━━━━━━━━━━━━━━━━━━━
-${icon} *VERDICT:* *${record.overallVerdict.replace(/_/g, ' ')}*
+${icon} *VERDICT:* *${effVerdict.replace(/_/g, ' ')}*
 🆔 *Cert ID:* \`${record.certId}\`
 📅 *Date:* ${new Date(record.timestamp).toLocaleString()}
 📍 *Location:* ${record.location}
@@ -1029,12 +1082,8 @@ export function generateFerruleGeometryCertsCsv(certs = []) {
     'Recommendation'
   ];
 
-  const escapeCsv = (str) => {
-    const val = String(str || '').replace(/"/g, '""');
-    return `"${val}"`;
-  };
-
-  const rows = certs.map(c => [
+  const escapeCsv = _csv;
+  const rows = _clean(certs, 'certId').map(c => [
     escapeCsv(c.certId),
     escapeCsv(c.timestamp),
     escapeCsv(c.connectorType),
@@ -1120,7 +1169,8 @@ export function clearFerruleGeometryCerts(storage = null) {
 }
 
 export function calculateFerruleGeometryMetrics(certs = []) {
-  if (!Array.isArray(certs) || certs.length === 0) {
+  certs = _clean(certs, 'certId');
+  if (certs.length === 0) {
     return {
       total: 0,
       passCount: 0,
@@ -1133,17 +1183,15 @@ export function calculateFerruleGeometryMetrics(certs = []) {
   }
 
   const total = certs.length;
-  const passCount = certs.filter(c => c.verdictStatus === 'PASS' || c.overallVerdict?.startsWith('PASS')).length;
+  const passCount = certs.filter(c => c.verdictStatus === 'PASS' && c.isPhysicalContact === true && _num(c.airGapNm) === 0).length;
   const failCount = total - passCount;
   const passRatePercent = Number(((passCount / total) * 100).toFixed(1));
 
-  const totalApex = certs.reduce((acc, c) => acc + (Number(c.apexOffsetUm) || 0), 0);
-  const avgApexOffsetUm = Number((totalApex / total).toFixed(1));
-
-  const totalAirGap = certs.reduce((acc, c) => acc + (Number(c.airGapNm) || 0), 0);
-  const avgAirGapNm = Number((totalAirGap / total).toFixed(1));
-
-  const contactCount = certs.filter(c => c.isPhysicalContact).length;
+  const apexVals = certs.map(c => _num(c.apexOffsetUm)).filter(n => n >= 0);
+  const avgApexOffsetUm = apexVals.length ? Number((apexVals.reduce((a, b) => a + b, 0) / apexVals.length).toFixed(1)) : 0;
+  const gapVals = certs.map(c => _num(c.airGapNm)).filter(n => n >= 0);
+  const avgAirGapNm = gapVals.length ? Number((gapVals.reduce((a, b) => a + b, 0) / gapVals.length).toFixed(1)) : 0;
+  const contactCount = certs.filter(c => c.isPhysicalContact === true).length;
   const physicalContactPercent = Number(((contactCount / total) * 100).toFixed(1));
 
   return {

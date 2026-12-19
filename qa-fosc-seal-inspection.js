@@ -6,6 +6,40 @@
  */
 
 export const FOSC_SEAL_CERT_STORAGE_KEY = 'shahdara_fosc_seal_certs_v1';
+// Guard helpers: explicit invalid/unknown never certifies; Urdu digits parse;
+// placeholder text is not a name; damaged rows never crash or double-count.
+const _num = (v) => {
+  if (typeof v === 'boolean' || v === null || v === undefined || typeof v === 'object') return NaN;
+  if (typeof v === 'string') {
+    v = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) % 16)).replace(/\u066B/g, '.');
+    if (!v) return NaN;
+  }
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+};
+const _ph = (v) => {
+  if (typeof v !== 'string') return true;
+  const s = v.replace(/[\u200B-\u200F\u202A-\u202E]/g, '').trim().toLowerCase();
+  return !s || ['n/a', 'na', 'not set', 'notset', 'unknown', 'none', 'null', 'undefined', '-', '--', 'tbd'].includes(s);
+};
+const _txt = (v, fb) => (_ph(v) ? fb : v.trim());
+const _csv = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+  const s = String(v === null || v === undefined ? '' : v);
+  const g = /^\s*[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  return '"' + g.replace(/"/g, '""') + '"';
+};
+const _clean = (list, idKey) => {
+  const seen = new Set(); const out = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!r || typeof r !== 'object') continue;
+    const id = r[idKey];
+    if (typeof id === 'string' && id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(r);
+  }
+  return out;
+};
+
 
 export const FOSC_ENCLOSURE_TYPES = {
   'DOME_FOSC_400_A4': {
@@ -317,19 +351,32 @@ export const SHAHDARA_FOSC_PRESETS = [
  * @returns {Object} Comprehensive physics and QA audit analysis
  */
 export function calculateFoscSealPhysics(params = {}) {
-  const enclosureType = FOSC_ENCLOSURE_TYPES[params.enclosureTypeId] || FOSC_ENCLOSURE_TYPES['DOME_FOSC_400_A4'];
-  const sealingTech = SEALING_TECHNOLOGY_TYPES[params.sealingTechId] || SEALING_TECHNOLOGY_TYPES['COLD_SILICONE_GEL_BLOCK'];
-  const environment = DEPLOYMENT_ENVIRONMENTS[params.environmentId] || DEPLOYMENT_ENVIRONMENTS['SUBMERGED_MANHOLE_SUMP'];
-  const cableType = PORT_CLAMPING_CABLE_TYPES[params.cableTypeId] || PORT_CLAMPING_CABLE_TYPES['FEEDER_ARMORED_CST'];
-
-  const waterHeadMeters = Number(params.waterHeadMeters !== undefined ? params.waterHeadMeters : environment.waterHeadMeters);
-  const initialPressureKpa = Math.max(10, Number(params.initialPressureKpa || enclosureType.defaultTestPressureKpa));
-  const finalPressureKpa = Math.max(0, Number(params.finalPressureKpa || initialPressureKpa));
-  const testDurationHours = Math.max(0.25, Number(params.testDurationHours || 12.0));
-  const tempInitialC = Number(params.tempInitialC !== undefined ? params.tempInitialC : 25);
-  const tempFinalC = Number(params.tempFinalC !== undefined ? params.tempFinalC : 25);
-  const reentryCount = Math.max(1, parseInt(params.reentryCount || 1, 10));
-  const measuredClampRetentionN = Math.max(0, Number(params.measuredClampRetentionN || cableType.requiredRetentionN * 1.3));
+  if (!params || typeof params !== 'object') params = {};
+  let invalidInput = false;
+  const pick = (id, table, dflt) => {
+    if (id === undefined || id === null || id === '') return table[dflt];
+    if (!Object.hasOwn(table, id)) { invalidInput = true; return table[dflt]; }
+    return table[id];
+  };
+  const enclosureType = pick(params.enclosureTypeId, FOSC_ENCLOSURE_TYPES, 'DOME_FOSC_400_A4');
+  const sealingTech = pick(params.sealingTechId, SEALING_TECHNOLOGY_TYPES, 'COLD_SILICONE_GEL_BLOCK');
+  const environment = pick(params.environmentId, DEPLOYMENT_ENVIRONMENTS, 'SUBMERGED_MANHOLE_SUMP');
+  const cableType = pick(params.cableTypeId, PORT_CLAMPING_CABLE_TYPES, 'FEEDER_ARMORED_CST');
+  const meas = (v, dflt, ok) => {
+    if (v === undefined || v === null || v === '') return dflt;
+    const n = _num(v);
+    if (!ok(n)) { invalidInput = true; return dflt; }
+    return n;
+  };
+  const waterHeadMeters = meas(params.waterHeadMeters, environment.waterHeadMeters, (n) => n >= 0 && n <= 30);
+  const initialPressureKpa = meas(params.initialPressureKpa, enclosureType.defaultTestPressureKpa, (n) => n >= 10 && n <= 200);
+  const finalPressureKpa = meas(params.finalPressureKpa, initialPressureKpa, (n) => n >= 0 && n <= 200);
+  if (params.finalPressureKpa !== undefined && params.finalPressureKpa !== null && params.finalPressureKpa !== '' && _num(params.finalPressureKpa) > initialPressureKpa) invalidInput = true;
+  const testDurationHours = meas(params.testDurationHours, 12.0, (n) => n >= 0.25 && n <= 72);
+  const tempInitialC = meas(params.tempInitialC, 25, (n) => n >= -40 && n <= 80);
+  const tempFinalC = meas(params.tempFinalC, 25, (n) => n >= -40 && n <= 80);
+  const reentryCount = meas(params.reentryCount, 1, (n) => Number.isInteger(n) && n >= 1 && n <= 50);
+  const measuredClampRetentionN = meas(params.measuredClampRetentionN, cableType.requiredRetentionN * 1.3, (n) => n >= 0 && n <= 3000);
 
   // Temperature compensation using Ideal Gas Law P1/T1 = P2/T2 (Kelvin)
   const t0K = tempInitialC + 273.15;
@@ -366,7 +413,9 @@ export function calculateFoscSealPhysics(params = {}) {
   // IEC 60529 IP68: Ingress margin > 40 kPa
   // IEC 60794-1-21 Method E1: Clamp SF >= 1.25
   let verdictKey = 'CERTIFIED_IP68_HERMETIC_PASS';
-  if (hourlyLeakRateKpaHr > 0.25 || clampRetentionSafetyFactor < 1.0 || netIngressSafetyMarginKpa < 10) {
+  if (invalidInput) {
+    verdictKey = 'FAILED_SEAL_BREACH_HAZARD';
+  } else if (hourlyLeakRateKpaHr > 0.25 || clampRetentionSafetyFactor < 1.0 || netIngressSafetyMarginKpa < 10) {
     verdictKey = 'FAILED_SEAL_BREACH_HAZARD';
   } else if (hourlyLeakRateKpaHr > 0.065 || netIngressSafetyMarginKpa < 35 || clampRetentionSafetyFactor < 1.2) {
     verdictKey = 'CONDITIONAL_PASS_AERIAL_ONLY';
@@ -398,6 +447,7 @@ export function calculateFoscSealPhysics(params = {}) {
     netIngressSafetyMarginKpa: Number(netIngressSafetyMarginKpa.toFixed(1)),
     measuredClampRetentionN,
     clampRetentionSafetyFactor: Number(clampRetentionSafetyFactor.toFixed(2)),
+    invalidInput,
     verdict
   };
 }
@@ -408,36 +458,24 @@ export function calculateFoscSealPhysics(params = {}) {
  * @returns {Object} { isValid: boolean, errors: string[] }
  */
 export function validateFoscSealInput(input = {}) {
+  if (!input || typeof input !== 'object') input = {};
   const errors = [];
-
-  if (!input.subscriberName || !String(input.subscriberName).trim()) {
-    errors.push('Subscriber link name or enclosure reference is required.');
-  }
-
-  if (input.waterHeadMeters === undefined || isNaN(Number(input.waterHeadMeters)) || Number(input.waterHeadMeters) < 0 || Number(input.waterHeadMeters) > 30) {
-    errors.push('Water submersion depth head must be between 0 and 30 meters.');
-  }
-
-  if (input.initialPressureKpa === undefined || isNaN(Number(input.initialPressureKpa)) || Number(input.initialPressureKpa) < 10 || Number(input.initialPressureKpa) > 200) {
-    errors.push('Initial test pressure must be between 10 and 200 kPa.');
-  }
-
-  if (input.finalPressureKpa === undefined || isNaN(Number(input.finalPressureKpa)) || Number(input.finalPressureKpa) < 0 || Number(input.finalPressureKpa) > 200) {
-    errors.push('Final test pressure must be between 0 and 200 kPa.');
-  }
-
-  if (input.testDurationHours === undefined || isNaN(Number(input.testDurationHours)) || Number(input.testDurationHours) < 0.25 || Number(input.testDurationHours) > 72) {
-    errors.push('Pneumatic test duration must be between 0.25 and 72 hours.');
-  }
-
-  if (input.measuredClampRetentionN === undefined || isNaN(Number(input.measuredClampRetentionN)) || Number(input.measuredClampRetentionN) < 0 || Number(input.measuredClampRetentionN) > 3000) {
-    errors.push('Measured cable clamp retention force must be between 0 and 3,000 N.');
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors
-  };
+  if (_ph(input.subscriberName)) errors.push('Subscriber link name or enclosure reference is required.');
+  if (input.enclosureTypeId && !Object.hasOwn(FOSC_ENCLOSURE_TYPES, input.enclosureTypeId)) errors.push('Unknown enclosure type.');
+  if (input.sealingTechId && !Object.hasOwn(SEALING_TECHNOLOGY_TYPES, input.sealingTechId)) errors.push('Unknown sealing technology.');
+  if (input.environmentId && !Object.hasOwn(DEPLOYMENT_ENVIRONMENTS, input.environmentId)) errors.push('Unknown deployment environment.');
+  if (input.cableTypeId && !Object.hasOwn(PORT_CLAMPING_CABLE_TYPES, input.cableTypeId)) errors.push('Unknown cable type.');
+  const wh = _num(input.waterHeadMeters);
+  if (!(wh >= 0) || wh > 30) errors.push('Water submersion depth head must be between 0 and 30 meters.');
+  const ip = _num(input.initialPressureKpa);
+  if (!(ip >= 10) || ip > 200) errors.push('Initial test pressure must be between 10 and 200 kPa.');
+  const fp = _num(input.finalPressureKpa);
+  if (!(fp >= 0) || fp > 200 || fp > ip) errors.push('Final test pressure must be between 0 and 200 kPa and not above initial.');
+  const dur = _num(input.testDurationHours);
+  if (!(dur >= 0.25) || dur > 72) errors.push('Pneumatic test duration must be between 0.25 and 72 hours.');
+  const clamp = _num(input.measuredClampRetentionN);
+  if (!(clamp >= 0) || clamp > 3000) errors.push('Measured cable clamp retention force must be between 0 and 3,000 N.');
+  return { isValid: errors.length === 0, errors };
 }
 
 /**
@@ -446,18 +484,19 @@ export function validateFoscSealInput(input = {}) {
  * @returns {Object}
  */
 export function buildFoscSealCertRecord(input = {}) {
+  if (!input || typeof input !== 'object') input = {};
   const now = new Date();
   const yearMonth = now.toISOString().slice(0, 7).replace('-', '');
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const id = input.id || `FOSC-${yearMonth}-${randomSuffix}`;
+  const id = _ph(input.id) ? `FOSC-${yearMonth}-${randomSuffix}` : input.id.trim();
 
   const analysis = calculateFoscSealPhysics(input);
 
   return {
     id,
-    createdAt: input.createdAt || now.toISOString(),
-    subscriberName: String(input.subscriberName || 'Shahdara Outside Plant Enclosure').trim(),
-    routeDescription: String(input.routeDescription || 'Feeder Trunk to Distribution Route').trim(),
+    createdAt: typeof input.createdAt === 'string' && !Number.isNaN(Date.parse(input.createdAt)) ? input.createdAt : now.toISOString(),
+    subscriberName: _txt(input.subscriberName, 'Shahdara Outside Plant Enclosure'),
+    routeDescription: _txt(input.routeDescription, 'Feeder Trunk to Distribution Route'),
     enclosureTypeId: input.enclosureTypeId || 'DOME_FOSC_400_A4',
     sealingTechId: input.sealingTechId || 'COLD_SILICONE_GEL_BLOCK',
     environmentId: input.environmentId || 'SUBMERGED_MANHOLE_SUMP',
@@ -470,9 +509,9 @@ export function buildFoscSealCertRecord(input = {}) {
     tempFinalC: analysis.tempFinalC,
     reentryCount: analysis.reentryCount,
     measuredClampRetentionN: analysis.measuredClampRetentionN,
-    technicianName: String(input.technicianName || 'Shahdara OSP Lineman Crew').trim(),
-    notes: String(input.notes || '').trim(),
-    status: input.status || 'VERIFIED_AUDIT',
+    technicianName: _txt(input.technicianName, 'Shahdara OSP Lineman Crew'),
+    notes: typeof input.notes === 'string' ? input.notes.trim() : '',
+    status: analysis.verdict.id,
     analysis
   };
 }
@@ -510,7 +549,7 @@ export function saveFoscSealCert(record, storage) {
   if (!record || !record.id) return false;
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const existing = getSavedFoscSealCerts(store);
-  const filtered = existing.filter(c => c.id !== record.id);
+  const filtered = existing.filter(c => c && c.id !== record.id);
   filtered.unshift(record);
   const bounded = filtered.slice(0, 100);
 
@@ -536,7 +575,7 @@ export function updateFoscSealCertStatus(certId, newStatus, storage) {
   if (!certId) return false;
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const certs = getSavedFoscSealCerts(store);
-  const target = certs.find(c => c.id === certId);
+  const target = certs.find(c => c && c.id === certId);
   if (!target) return false;
   target.status = newStatus;
 
@@ -574,7 +613,8 @@ export function clearFoscSealCerts(storage) {
  * @returns {Object}
  */
 export function calculateFoscSealMetrics(records = []) {
-  if (!Array.isArray(records) || records.length === 0) {
+  records = _clean(records, 'id');
+  if (records.length === 0) {
     return {
       totalCertificates: 0,
       passedCertificates: 0,
@@ -592,20 +632,24 @@ export function calculateFoscSealMetrics(records = []) {
   let totalLeakRate = 0;
   let totalClampSf = 0;
 
+  let leakCount = 0; let sfCount = 0;
   for (const r of records) {
-    const verdictId = r.analysis?.verdict?.id;
-    if (verdictId === 'CERTIFIED_IP68_HERMETIC_PASS') passed++;
-    else if (verdictId === 'CONDITIONAL_PASS_AERIAL_ONLY') conditional++;
+    const a = r.analysis && typeof r.analysis === 'object' ? r.analysis : {};
+    const verdictId = a.verdict && a.verdict.id;
+    const leak = _num(a.hourlyLeakRateKpaHr);
+    const sf = _num(a.clampRetentionSafetyFactor);
+    const margin = _num(a.netIngressSafetyMarginKpa);
+    if (verdictId === 'CERTIFIED_IP68_HERMETIC_PASS' && leak >= 0 && leak <= 0.065 && sf >= 1.2 && margin >= 35) passed++;
+    else if (verdictId === 'CONDITIONAL_PASS_AERIAL_ONLY' && leak >= 0 && leak <= 0.25 && sf >= 1.0) conditional++;
     else failed++;
-
-    totalLeakRate += (r.analysis?.hourlyLeakRateKpaHr || 0);
-    totalClampSf += (r.analysis?.clampRetentionSafetyFactor || 0);
+    if (leak >= 0) { totalLeakRate += leak; leakCount++; }
+    if (sf >= 0) { totalClampSf += sf; sfCount++; }
   }
 
   const count = records.length;
   const passRatePercent = count > 0 ? Number(((passed / count) * 100).toFixed(1)) : 0;
-  const avgHourlyLeakRate = count > 0 ? Number((totalLeakRate / count).toFixed(4)) : 0;
-  const avgClampSafetyFactor = count > 0 ? Number((totalClampSf / count).toFixed(2)) : 0;
+  const avgHourlyLeakRate = leakCount > 0 ? Number((totalLeakRate / leakCount).toFixed(4)) : 0;
+  const avgClampSafetyFactor = sfCount > 0 ? Number((totalClampSf / sfCount).toFixed(2)) : 0;
 
   return {
     totalCertificates: count,
@@ -994,11 +1038,18 @@ export function generateFoscSealCertHtml(record, { format = 'A4' } = {}) {
  * @returns {string} WhatsApp text message
  */
 export function formatFoscSealCertWhatsApp(record) {
-  if (!record || !record.analysis) return '';
-
+  if (!record || typeof record !== 'object' || !record.analysis || typeof record.analysis !== 'object') return '';
   const a = record.analysis;
-  const isPass = a.verdict.id === 'CERTIFIED_IP68_HERMETIC_PASS';
-  const icon = isPass ? '✅' : (a.verdict.id === 'CONDITIONAL_PASS_AERIAL_ONLY' ? '⚠️' : '🚨');
+  const leak = _num(a.hourlyLeakRateKpaHr); const sf = _num(a.clampRetentionSafetyFactor); const margin = _num(a.netIngressSafetyMarginKpa);
+  let vk = 'FAILED_SEAL_BREACH_HAZARD';
+  if (leak >= 0 && sf >= 0 && Number.isFinite(margin)) {
+    if (leak > 0.25 || sf < 1.0 || margin < 10) vk = 'FAILED_SEAL_BREACH_HAZARD';
+    else if (leak > 0.065 || margin < 35 || sf < 1.2) vk = 'CONDITIONAL_PASS_AERIAL_ONLY';
+    else vk = 'CERTIFIED_IP68_HERMETIC_PASS';
+  }
+  const verdict = FOSC_QA_VERDICTS[vk];
+  const isPass = vk === 'CERTIFIED_IP68_HERMETIC_PASS';
+  const icon = isPass ? '✅' : (vk === 'CONDITIONAL_PASS_AERIAL_ONLY' ? '⚠️' : '🚨');
 
   return [
     `*SHAHDARA ISP NETWORK - FOSC INGRESS & PRESSURE SEAL QA*`,
@@ -1019,8 +1070,8 @@ export function formatFoscSealCertWhatsApp(record) {
     `• واٹر پروفنگ مارجن: +${a.netIngressSafetyMarginKpa} kPa`,
     `• کیبل کلیمپ کھچاؤ مزاحمت: ${a.measuredClampRetentionN} N (${a.clampRetentionSafetyFactor}x)`,
     `----------------------------------------`,
-    `*حتمی نتیجہ (Verdict):* ${icon} *${a.verdict.name}*`,
-    `کیفیت: ${a.verdict.description}`,
+    `*حتمی نتیجہ (Verdict):* ${icon} *${verdict.name}*`,
+    `کیفیت: ${verdict.description}`,
     `----------------------------------------`,
     `ٹیکنیشن: *${record.technicianName}* | شاہدرہ او ایس پی آپریشنز`
   ].join('\n');
@@ -1056,21 +1107,13 @@ export function generateFoscSealCertsCsv(records = []) {
     'Notes'
   ];
 
-  const escapeCsv = (val) => {
-    const s = String(val === undefined || val === null ? '' : val);
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
-
+  const escapeCsv = _csv;
   const rows = [headers.join(',')];
-
-  for (const r of records) {
+  for (const r of _clean(records, 'id')) {
     const a = r.analysis || {};
     const row = [
       r.id || '',
-      r.createdAt ? r.createdAt.slice(0, 10) : '',
+      typeof r.createdAt === 'string' ? r.createdAt.slice(0, 10) : '',
       r.subscriberName || '',
       r.routeDescription || '',
       a.enclosureType?.name || '',

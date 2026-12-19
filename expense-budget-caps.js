@@ -70,6 +70,57 @@ const LEVEL_META = Object.freeze({
   none: { emoji: '', labelKey: '' },
 });
 
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+      const c = ch.codePointAt(0);
+      if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+      if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+      return String(c - 0xff10);
+    })
+    .replace(/٬/g, ',')
+    .replace(/٫/g, '.');
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const s = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+function truthyFlag(value) {
+  if (value === true) return true;
+  if (typeof value === 'number') return value === 1;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', '1', 'voided', 'archived', 'ہاں'].includes(foldDigits(value).trim().toLowerCase());
+}
+function isVoidedRow(row) {
+  if (truthyFlag(row.voided) || truthyFlag(row.archived) || truthyFlag(row.isVoided) || truthyFlag(row.isArchived)) return true;
+  const status = typeof row.status === 'string' ? row.status.trim().toLowerCase() : '';
+  return ['void', 'voided', 'archived', 'cancelled', 'canceled'].includes(status);
+}
+
+function cleanCategory(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function realDate(value) {
+  if (typeof value !== 'string') return null;
+  const s = foldDigits(value).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return s;
+}
+function foldMonth(value) {
+  return typeof value === 'string' ? foldDigits(value).trim() : '';
+}
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -82,14 +133,14 @@ function escapeHtml(str) {
 
 /** Whole rupees grouped, e.g. 6500 -> "PKR 6,500"; paise shown only when nonzero. */
 export function formatBudgetPKR(value) {
-  const number = Number(value) || 0;
+  const number = strictNumber(value) ?? 0;
   const fraction = Number.isInteger(number) ? 0 : 2;
   return `PKR ${number.toLocaleString('en-PK', { minimumFractionDigits: fraction, maximumFractionDigits: fraction })}`;
 }
 
 function validCap(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0) return null;
+  const number = strictNumber(value);
+  if (number === null || number <= 0) return null;
   const whole = Math.round(number);
   return whole > 0 ? whole : null;
 }
@@ -138,11 +189,14 @@ export function saveExpenseBudgets(caps, storage) {
  * category or a non-positive amount that is not a clear request. The
  * input object is never mutated.
  */
-export function setExpenseBudgetCap(caps, category, amount) {
+export function setExpenseBudgetCap(caps, rawCategory, amount) {
+  const category = cleanCategory(rawCategory);
   if (!EXPENSE_CATEGORIES.includes(category)) {
-    throw new Error(`"${category}" is not a valid expense category.`);
+    throw new Error(`"${rawCategory}" is not a valid expense category.`);
   }
-  const isClear = amount === null || amount === undefined || amount === '' || Number(amount) === 0;
+  const isClear = amount === null || amount === undefined
+    || (typeof amount === 'string' && amount.trim() === '')
+    || strictNumber(amount) === 0;
   if (isClear) {
     const next = sanitizeExpenseBudgets(caps);
     delete next[category];
@@ -160,18 +214,34 @@ export function setExpenseBudgetCap(caps, category, amount) {
  * category string, or 'Other expenses' when blank; the amount is
  * Number(amount) || 0. Returns { [category]: spentPKR }.
  */
-export function aggregateMonthlyCategorySpend(expenses, month) {
+export function aggregateMonthlyCategorySpend(expenses, rawMonth) {
   const totals = new Map();
-  if (!Array.isArray(expenses) || typeof month !== 'string' || !MONTH_RE.test(month)) return {};
+  const month = foldMonth(rawMonth);
+  if (!Array.isArray(expenses) || !MONTH_RE.test(month)) return {};
+  const seenIds = new Set();
   for (const exp of expenses) {
-    if (!exp || typeof exp.date !== 'string' || exp.date.slice(0, 7) !== month) continue;
-    const category = (typeof exp.category === 'string' && exp.category.trim())
-      ? exp.category.trim()
-      : 'Other expenses';
-    totals.set(category, (totals.get(category) || 0) + (Number(exp.amount) || 0));
+    if (!exp || typeof exp !== 'object' || Array.isArray(exp)) continue;
+    const date = realDate(exp.date);
+    if (!date || date.slice(0, 7) !== month) continue;
+    if (isVoidedRow(exp)) continue;
+    const rawId = (typeof exp.id === 'string' || typeof exp.id === 'number')
+      ? foldDigits(exp.id).trim() : '';
+    if (rawId) {
+      if (seenIds.has(rawId)) continue;
+      seenIds.add(rawId);
+    }
+    const amount = strictNumber(exp.amount);
+    if (amount === null) continue;
+    if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) continue;
+    const category = cleanCategory(exp.category) || 'Other expenses';
+    totals.set(category, (totals.get(category) || 0) + amount);
   }
   const spend = {};
-  for (const [category, amount] of totals) spend[category] = Number(amount.toFixed(2));
+  for (const [category, amount] of totals) {
+    Object.defineProperty(spend, category, {
+      value: Number(amount.toFixed(2)), enumerable: true, writable: true, configurable: true,
+    });
+  }
   return spend;
 }
 
@@ -190,7 +260,8 @@ export function buildCategoryBudgetStatus(state, caps, month) {
     ? state
     : (state && Array.isArray(state.expenses) ? state.expenses : []);
   const cleanCaps = sanitizeExpenseBudgets(caps);
-  const validMonth = typeof month === 'string' && MONTH_RE.test(month) ? month : '';
+  const foldedMonth = foldMonth(month);
+  const validMonth = MONTH_RE.test(foldedMonth) ? foldedMonth : '';
   const spend = validMonth ? aggregateMonthlyCategorySpend(expenses, validMonth) : {};
 
   const ordered = [];
@@ -228,21 +299,32 @@ export function buildCategoryBudgetStatus(state, caps, month) {
 
 /** Emoji + translated word label for a budget level (spec 🟢/🟡/🔴). */
 export function budgetLevelMeta(level) {
-  return LEVEL_META[level] ?? LEVEL_META.none;
+  return (typeof level === 'string' && Object.hasOwn(LEVEL_META, level))
+    ? LEVEL_META[level] : LEVEL_META.none;
+}
+function safeLevel(level) {
+  return ['ok', 'warn', 'over', 'none'].includes(level) ? level : 'none';
+}
+function safePct(pct) {
+  const n = strictNumber(pct);
+  return n === null ? 0 : Math.min(100, Math.max(0, n));
 }
 
 function budgetBarRowHtml(row) {
-  const meta = budgetLevelMeta(row.level);
-  const width = row.pct === null ? 0 : Math.min(100, Math.max(0, row.pct));
-  return `<div class="expense-budget-row" data-budget-level="${row.level}">
+  const level = safeLevel(row && row.level);
+  const meta = budgetLevelMeta(level);
+  const pct = strictNumber(row && row.pct);
+  const width = pct === null ? 0 : safePct(pct);
+  const category = cleanCategory(row && row.category);
+  return `<div class="expense-budget-row" data-budget-level="${level}">
     <div class="expense-budget-row-head">
-      <span class="expense-budget-name">${meta.emoji} ${escapeHtml(row.category)}</span>
-      <span class="expense-budget-figures">${escapeHtml(formatBudgetPKR(row.spent))} / ${escapeHtml(formatBudgetPKR(row.cap))} · ${escapeHtml(t('ebud_pct_used', null, { pct: row.pct }))}</span>
+      <span class="expense-budget-name">${meta.emoji} ${escapeHtml(category)}</span>
+      <span class="expense-budget-figures">${escapeHtml(formatBudgetPKR(row && row.spent))} / ${escapeHtml(formatBudgetPKR(row && row.cap))} · ${escapeHtml(t('ebud_pct_used', null, { pct: pct ?? 0 }))}</span>
     </div>
-    <div class="expense-budget-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${width}" aria-label="${escapeHtml(row.category)}">
-      <div class="expense-budget-fill expense-budget-fill--${row.level}" style="width: ${width}%;"></div>
+    <div class="expense-budget-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${width}" aria-label="${escapeHtml(category)}">
+      <div class="expense-budget-fill expense-budget-fill--${level}" style="width: ${width}%;"></div>
     </div>
-    <span class="expense-budget-level expense-budget-level--${row.level}">${escapeHtml(t(meta.labelKey))}</span>
+    <span class="expense-budget-level expense-budget-level--${level}">${escapeHtml(t(meta.labelKey))}</span>
   </div>`;
 }
 
@@ -265,8 +347,10 @@ export function renderBudgetSectionHtml(status) {
 export function renderBudgetAlertsHtml(status) {
   if (!status || !Array.isArray(status.alerts) || status.alerts.length === 0) return '';
   const lines = status.alerts.map(row => {
-    const meta = budgetLevelMeta(row.level);
-    return `<p class="expense-budget-alert-line">${meta.emoji} <strong>${escapeHtml(row.category)}</strong> — ${escapeHtml(formatBudgetPKR(row.spent))} / ${escapeHtml(formatBudgetPKR(row.cap))} (${row.pct}%) · ${escapeHtml(t(meta.labelKey))}</p>`;
+    const level = safeLevel(row && row.level);
+    const meta = budgetLevelMeta(level);
+    const pct = strictNumber(row && row.pct) ?? 0;
+    return `<p class="expense-budget-alert-line">${meta.emoji} <strong>${escapeHtml(cleanCategory(row && row.category))}</strong> — ${escapeHtml(formatBudgetPKR(row && row.spent))} / ${escapeHtml(formatBudgetPKR(row && row.cap))} (${pct}%) · ${escapeHtml(t(meta.labelKey))}</p>`;
   }).join('');
   return `<div class="expense-budget-alerts" role="note"><h3 class="expense-budget-alerts-title">${escapeHtml(t('ebud_alert_title'))}</h3>${lines}</div>`;
 }
@@ -300,9 +384,11 @@ export function renderBudgetEditorHtml(caps) {
 export function collectBudgetCapsFromEditor(root) {
   const caps = {};
   if (!root || typeof root.querySelectorAll !== 'function') return caps;
+  const seen = new Set();
   root.querySelectorAll('[data-budget-cap]').forEach(input => {
-    const category = input.getAttribute('data-budget-cap');
-    if (!EXPENSE_CATEGORIES.includes(category)) return;
+    const category = cleanCategory(input.getAttribute('data-budget-cap'));
+    if (!EXPENSE_CATEGORIES.includes(category) || seen.has(category)) return;
+    seen.add(category);
     const cap = validCap(input.value);
     if (cap !== null) caps[category] = cap;
   });

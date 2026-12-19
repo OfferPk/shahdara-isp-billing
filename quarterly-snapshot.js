@@ -50,9 +50,30 @@ const QUARTERS = [
   { quarter: 'Q4', months: [10, 11, 12] },
 ];
 
+const PLACEHOLDERS = new Set(['-', '–', '—', 'null', 'undefined', 'n/a', 'na', 'none']);
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  const clean = value.trim();
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+function foldDigits(value) {
+  return value.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function validYear(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 1000 && value <= 9999 ? value : 0;
+  }
+  if (typeof value === 'string' && /^\d{4}$/.test(value.trim())) {
+    const year = Number(value.trim());
+    return year >= 1000 ? year : 0;
+  }
+  return 0;
 }
 
 function escapeHtml(value) {
@@ -62,12 +83,14 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  let str = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 function money(value) {
-  return `Rs ${Number(value).toLocaleString('en-PK')}`;
+  const num = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  return `Rs ${num.toLocaleString('en-PK')}`;
 }
 
 function monthNumber(month) {
@@ -85,7 +108,7 @@ function padMonth(num) {
 /** A valid month 'YYYY-MM', or '' when invalid. */
 export function validQuarterlySnapshotMonth(value) {
   const clean = text(value);
-  return MONTH_RE.test(clean) ? clean : '';
+  return MONTH_RE.test(clean) && !clean.startsWith('0000-') ? clean : '';
 }
 
 /** Plain-words label for a month, for example "November 2026". */
@@ -109,17 +132,17 @@ export function quarterForMonth(month) {
 
 /** Plain-words label for a quarter, for example "Q1 2026". */
 export function quarterlySnapshotQuarterLabel(year, quarter) {
-  const cleanYear = Number(year);
+  const cleanYear = validYear(year);
   const entry = QUARTERS.find((item) => item.quarter === quarter);
-  if (!Number.isInteger(cleanYear) || cleanYear < 1 || !entry) return '';
+  if (!cleanYear || !entry) return '';
   return `${quarter} ${cleanYear}`;
 }
 
 /** The three months of a quarter, in order, or [] when invalid. */
 export function quarterlySnapshotQuarterMonths(year, quarter) {
-  const cleanYear = Number(year);
+  const cleanYear = validYear(year);
   const entry = QUARTERS.find((item) => item.quarter === quarter);
-  if (!Number.isInteger(cleanYear) || cleanYear < 1 || !entry) return [];
+  if (!cleanYear || !entry) return [];
   return entry.months.map((num) => `${cleanYear}-${padMonth(num)}`);
 }
 
@@ -130,10 +153,10 @@ export function quarterlySnapshotQuarterMonths(year, quarter) {
  */
 export function normalizeQuarterlySnapshotFigure(value) {
   if (typeof value === 'number') {
-    return Number.isInteger(value) && value >= 0 ? value : null;
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
   if (typeof value === 'string') {
-    const clean = value.trim();
+    const clean = foldDigits(value.trim());
     if (!/^\d+$/.test(clean)) return null;
     const num = Number(clean);
     return Number.isSafeInteger(num) ? num : null;
@@ -147,11 +170,11 @@ export function normalizeQuarterlySnapshotFigure(value) {
  * openFaults, dues } } with every figure a whole number >= 0.
  */
 export function normalizeQuarterlyMonthlyFigure(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const month = validQuarterlySnapshotMonth(raw.month);
   if (!id || !month) return null;
-  const figures = raw.figures && typeof raw.figures === 'object' ? raw.figures : null;
+  const figures = raw.figures && typeof raw.figures === 'object' && !Array.isArray(raw.figures) ? raw.figures : null;
   if (!figures) return null;
   const collections = normalizeQuarterlySnapshotFigure(figures.collections);
   const gained = normalizeQuarterlySnapshotFigure(figures.gained);
@@ -169,9 +192,14 @@ export function normalizeQuarterlyMonthlyFigure(raw) {
 export function normalizeQuarterlyMonthlyFigureList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenMonths = new Set();
   for (const raw of list) {
     const record = normalizeQuarterlyMonthlyFigure(raw);
-    if (record) out.push(record);
+    if (!record || seenIds.has(record.id) || seenMonths.has(record.month)) continue;
+    seenIds.add(record.id);
+    seenMonths.add(record.month);
+    out.push(record);
   }
   return out;
 }
@@ -230,7 +258,7 @@ export function buildQuarterlySnapshot(list, year, quarter) {
   const latest = present.length ? present[present.length - 1] : '';
   const latestRecord = latest ? records.find((record) => record.month === latest) : null;
   return {
-    year: Number(year),
+    year: validYear(year),
     quarter,
     label: quarterlySnapshotQuarterLabel(year, quarter),
     months,
@@ -278,27 +306,30 @@ export function quarterlySnapshotReconciles(snapshot, list) {
   if (!snapshot || typeof snapshot !== 'object') return false;
   const rebuilt = buildQuarterlySnapshot(list, snapshot.year, snapshot.quarter);
   if (!rebuilt) return false;
-  return JSON.stringify(rebuilt) === JSON.stringify(snapshot);
+  return Object.keys(rebuilt).every((key) => JSON.stringify(rebuilt[key]) === JSON.stringify(snapshot[key]));
 }
 
 /** Plain-words summary of one snapshot. */
 export function quarterlySnapshotSummaryText(snapshot) {
-  if (!snapshot || typeof snapshot !== 'object') return 'No quarterly snapshot.';
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return 'No quarterly snapshot.';
+  const missing = Array.isArray(snapshot.missingMonths) ? snapshot.missingMonths : [];
   const parts = [
-    `${snapshot.label}: collections ${money(snapshot.collections)}, ${snapshot.gained} customers gained, ${snapshot.lost} lost (net ${snapshot.netChange}), `,
+    `${text(snapshot.label) || 'Quarter'}: collections ${money(snapshot.collections)}, ${snapshot.gained ?? 0} customers gained, ${snapshot.lost ?? 0} lost (net ${snapshot.netChange ?? 0}), `,
   ];
-  if (snapshot.openFaults === null) {
-    parts.push('open faults not recorded, dues not recorded');
-  } else {
-    parts.push(`open faults ${snapshot.openFaults} and dues ${money(snapshot.dues)} as of ${quarterlySnapshotMonthLabel(snapshot.openFaultsMonth)}`);
-  }
-  parts.push(snapshot.complete ? '. Complete.' : `. Incomplete — missing ${snapshot.missingMonths.map((month) => quarterlySnapshotMonthLabel(month)).join(', ')}.`);
+  const faults = snapshot.openFaults === null || snapshot.openFaults === undefined
+    ? 'open faults not recorded'
+    : `open faults ${snapshot.openFaults} as of ${quarterlySnapshotMonthLabel(snapshot.openFaultsMonth)}`;
+  const dues = snapshot.dues === null || snapshot.dues === undefined
+    ? 'dues not recorded'
+    : `dues ${money(snapshot.dues)} as of ${quarterlySnapshotMonthLabel(snapshot.duesMonth)}`;
+  parts.push(`${faults}, ${dues}`);
+  parts.push(snapshot.complete ? '. Complete.' : `. Incomplete — missing ${missing.map((month) => quarterlySnapshotMonthLabel(month)).join(', ')}.`);
   return parts.join('');
 }
 
 /** Plain-words summary of a list of snapshots. */
 export function quarterlySnapshotsSummaryText(snapshots) {
-  const list = Array.isArray(snapshots) ? snapshots : [];
+  const list = (Array.isArray(snapshots) ? snapshots : []).filter((s) => s && typeof s === 'object');
   if (!list.length) return 'No quarterly snapshots.';
   const complete = list.filter((snapshot) => snapshot.complete).length;
   return `${list.length} quarterly snapshot${list.length === 1 ? '' : 's'} (${complete} complete, ${list.length - complete} incomplete).`;
@@ -306,30 +337,32 @@ export function quarterlySnapshotsSummaryText(snapshots) {
 
 /** Escaped HTML for one snapshot. */
 export function quarterlySnapshotHtml(snapshot) {
-  if (!snapshot || typeof snapshot !== 'object') return '<p>No quarterly snapshot.</p>';
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return '<p>No quarterly snapshot.</p>';
+  const months = Array.isArray(snapshot.months) ? snapshot.months : [];
+  const missing = Array.isArray(snapshot.missingMonths) ? snapshot.missingMonths : [];
   const rows = [
     ['Collections', money(snapshot.collections)],
-    ['Customers gained', String(snapshot.gained)],
-    ['Customers lost', String(snapshot.lost)],
-    ['Net change', String(snapshot.netChange)],
-    ['Open faults', snapshot.openFaults === null ? 'Not recorded' : `${snapshot.openFaults} (as of ${escapeHtml(quarterlySnapshotMonthLabel(snapshot.openFaultsMonth))})`],
-    ['Dues outstanding', snapshot.dues === null ? 'Not recorded' : `${money(snapshot.dues)} (as of ${escapeHtml(quarterlySnapshotMonthLabel(snapshot.duesMonth))})`],
-    ['Months', snapshot.months.map((month) => escapeHtml(quarterlySnapshotMonthLabel(month))).join(', ')],
-    ['Status', snapshot.complete ? 'Complete' : `Incomplete — missing ${snapshot.missingMonths.map((month) => escapeHtml(quarterlySnapshotMonthLabel(month))).join(', ')}`],
+    ['Customers gained', String(snapshot.gained ?? 0)],
+    ['Customers lost', String(snapshot.lost ?? 0)],
+    ['Net change', String(snapshot.netChange ?? 0)],
+    ['Open faults', snapshot.openFaults === null || snapshot.openFaults === undefined ? 'Not recorded' : `${snapshot.openFaults} (as of ${escapeHtml(quarterlySnapshotMonthLabel(snapshot.openFaultsMonth))})`],
+    ['Dues outstanding', snapshot.dues === null || snapshot.dues === undefined ? 'Not recorded' : `${money(snapshot.dues)} (as of ${escapeHtml(quarterlySnapshotMonthLabel(snapshot.duesMonth))})`],
+    ['Months', months.map((month) => escapeHtml(quarterlySnapshotMonthLabel(month))).join(', ')],
+    ['Status', snapshot.complete ? 'Complete' : `Incomplete — missing ${missing.map((month) => escapeHtml(quarterlySnapshotMonthLabel(month))).join(', ')}`],
   ];
   return `<h4>${escapeHtml(snapshot.label)}</h4><p>${escapeHtml(quarterlySnapshotSummaryText(snapshot))}</p><table><tbody>${rows.map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${value}</td></tr>`).join('')}</tbody></table>`;
 }
 
 /** Escaped HTML for a list of snapshots, newest first. */
 export function quarterlySnapshotAllHtml(snapshots) {
-  const list = Array.isArray(snapshots) ? snapshots : [];
+  const list = (Array.isArray(snapshots) ? snapshots : []).filter((s) => s && typeof s === 'object');
   if (!list.length) return '<p>No quarterly snapshots recorded.</p>';
   return list.map((snapshot) => quarterlySnapshotHtml(snapshot)).join('');
 }
 
 /** CSV for a list of snapshots. */
 export function quarterlySnapshotCsv(snapshots) {
-  const list = Array.isArray(snapshots) ? snapshots : [];
+  const list = (Array.isArray(snapshots) ? snapshots : []).filter((s) => s && typeof s === 'object');
   const header = ['Quarter', 'Collections (Rs)', 'Gained', 'Lost', 'Net change', 'Open faults', 'Open faults as of', 'Dues (Rs)', 'Dues as of', 'Complete', 'Missing months'];
   const lines = [header.map(csvCell).join(',')];
   for (const snapshot of list) {
@@ -339,12 +372,12 @@ export function quarterlySnapshotCsv(snapshots) {
       snapshot.gained,
       snapshot.lost,
       snapshot.netChange,
-      snapshot.openFaults === null ? '' : snapshot.openFaults,
+      snapshot.openFaults === null || snapshot.openFaults === undefined ? '' : snapshot.openFaults,
       snapshot.openFaultsMonth ? quarterlySnapshotMonthLabel(snapshot.openFaultsMonth) : '',
-      snapshot.dues === null ? '' : snapshot.dues,
+      snapshot.dues === null || snapshot.dues === undefined ? '' : snapshot.dues,
       snapshot.duesMonth ? quarterlySnapshotMonthLabel(snapshot.duesMonth) : '',
       snapshot.complete ? 'yes' : 'no',
-      snapshot.missingMonths.map((month) => quarterlySnapshotMonthLabel(month)).join('; '),
+      (Array.isArray(snapshot.missingMonths) ? snapshot.missingMonths : []).map((month) => quarterlySnapshotMonthLabel(month)).join('; '),
     ].map(csvCell).join(','));
   }
   return `${lines.join('\n')}\n`;

@@ -64,9 +64,30 @@ const QUARTERS = [
   { quarter: 'Q4', months: [10, 11, 12] },
 ];
 
+const PLACEHOLDERS = new Set(['-', '–', '—', 'null', 'undefined', 'n/a', 'na', 'none']);
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  const clean = value.trim();
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+function foldDigits(value) {
+  return value.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function validYear(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 1000 && value <= 9999 ? value : 0;
+  }
+  if (typeof value === 'string' && /^\d{4}$/.test(value.trim())) {
+    const year = Number(value.trim());
+    return year >= 1000 ? year : 0;
+  }
+  return 0;
 }
 
 function escapeHtml(value) {
@@ -76,12 +97,14 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  let str = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) str = `'${str}`;
   return /[\",\n]/.test(str) ? `\"${str.replace(/\"/g, '\"\"')}\"` : str;
 }
 
 function money(value) {
-  return `Rs ${Number(value).toLocaleString('en-PK')}`;
+  const num = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  return `Rs ${num.toLocaleString('en-PK')}`;
 }
 
 function monthNumber(month) {
@@ -95,7 +118,7 @@ function yearNumber(month) {
 /** A valid month 'YYYY-MM', or '' when invalid. */
 export function validSeasonalComparisonMonth(value) {
   const clean = text(value);
-  return MONTH_RE.test(clean) ? clean : '';
+  return MONTH_RE.test(clean) && !clean.startsWith('0000-') ? clean : '';
 }
 
 /** Plain-words label for a month, for example "November 2026". */
@@ -112,10 +135,10 @@ export function seasonalComparisonMonthLabel(month) {
  */
 export function normalizeSeasonalMonthlyFigure(value) {
   if (typeof value === 'number') {
-    return Number.isInteger(value) && value >= 0 ? value : null;
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
   if (typeof value === 'string') {
-    const clean = value.trim();
+    const clean = foldDigits(value.trim());
     if (!/^\d+$/.test(clean)) return null;
     const num = Number(clean);
     return Number.isSafeInteger(num) ? num : null;
@@ -164,16 +187,18 @@ export function quarterForMonth(month) {
 /** Label for one season bucket, for example "Winter 2025-26" or "Summer 2026". */
 export function seasonalComparisonSeasonLabel(season, seasonYear) {
   const found = SEASONS.find((entry) => entry.season === season);
-  if (!found || !Number.isInteger(seasonYear)) return '';
-  if (season === 'Winter') return `Winter ${seasonYear - 1}-${String(seasonYear).slice(2)}`;
-  return `${season} ${seasonYear}`;
+  const year = validYear(seasonYear);
+  if (!found || !year) return '';
+  if (season === 'Winter') return `Winter ${year - 1}-${String(year).slice(2)}`;
+  return `${season} ${year}`;
 }
 
 /** Label for one quarter bucket, for example "Q1 2026". */
 export function seasonalComparisonQuarterLabel(quarter, quarterYear) {
   const found = QUARTERS.find((entry) => entry.quarter === quarter);
-  if (!found || !Number.isInteger(quarterYear)) return '';
-  return `${quarter} ${quarterYear}`;
+  const year = validYear(quarterYear);
+  if (!found || !year) return '';
+  return `${quarter} ${year}`;
 }
 
 function emptyTotals() {
@@ -211,9 +236,14 @@ export function normalizeSeasonalMonthlyFigureRecord(raw) {
 export function normalizeSeasonalMonthlyFigureRecordList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenMonths = new Set();
   for (const raw of list) {
     const record = normalizeSeasonalMonthlyFigureRecord(raw);
-    if (record) out.push(record);
+    if (!record || seenIds.has(record.id) || seenMonths.has(record.month)) continue;
+    seenIds.add(record.id);
+    seenMonths.add(record.month);
+    out.push(record);
   }
   return out;
 }
@@ -359,7 +389,7 @@ export function buildSeasonalComparison(list, grouping) {
     const name = group.season ?? group.quarter;
     const previous = groups.find((other) => (other.season ?? other.quarter) === name
       && (other.seasonYear ?? other.quarterYear) === year - 1);
-    if (!previous) continue;
+    if (!previous || !group.complete || !previous.complete) continue;
     group.previousTotals = { ...previous.totals };
     group.change = {
       collections: group.totals.collections - previous.totals.collections,
@@ -375,7 +405,7 @@ export function buildSeasonalComparison(list, grouping) {
 /** Groups in the view whose season or quarter is missing months. */
 export function seasonalComparisonIncomplete(view) {
   if (!view || !Array.isArray(view.groups)) return [];
-  return view.groups.filter((group) => !group.complete);
+  return view.groups.filter((group) => group && typeof group === 'object' && !group.complete);
 }
 
 /**
@@ -395,6 +425,7 @@ export function seasonalComparisonReconciles(view, list) {
     || view.totals.exits !== expected.exits) return false;
   const byMonth = new Map(clean.map((entry) => [entry.month, entry.figures]));
   for (const group of view.groups) {
+    if (!group || typeof group !== 'object' || !group.totals || typeof group.totals !== 'object') return false;
     const groupExpected = emptyTotals();
     for (const month of group.months || []) {
       const figures = byMonth.get(month);
@@ -417,17 +448,18 @@ function changeWords(change, unit) {
 
 /** Plain-words line for one season or quarter group. */
 export function seasonalComparisonGroupText(group) {
-  if (!group || !group.label) return '';
+  if (!group || typeof group !== 'object' || !text(group.label)) return '';
+  group = { ...group, totals: group.totals && typeof group.totals === 'object' ? group.totals : { collections: 0, faults: 0, exits: 0 } };
   const parts = [
-    `${group.label}: collections ${money(group.totals.collections)}, faults ${group.totals.faults}, exits ${group.totals.exits}`,
+    `${group.label}: collections ${money(group.totals.collections)}, faults ${group.totals.faults ?? 0}, exits ${group.totals.exits ?? 0}`,
   ];
   if (group.complete) {
     parts.push('complete');
   } else {
     parts.push(`incomplete — missing ${(group.missingMonths || []).map(seasonalComparisonMonthLabel).join(', ')}`);
   }
-  if (group.change) {
-    parts.push(`collections ${changeWords(group.change.collections, 'Rs')}, faults ${changeWords(group.change.faults, '')}, exits ${changeWords(group.change.exits, '')}`);
+  if (group.change && typeof group.change === 'object') {
+    parts.push(`collections ${changeWords(group.change.collections ?? 0, 'Rs')}, faults ${changeWords(group.change.faults ?? 0, '')}, exits ${changeWords(group.change.exits ?? 0, '')}`);
   }
   return parts.join('; ');
 }
@@ -438,7 +470,8 @@ export function seasonalComparisonSummaryText(view) {
     return 'No seasonal figures yet.';
   }
   const incomplete = seasonalComparisonIncomplete(view);
-  const base = `${view.groups.length} ${view.grouping === 'quarter' ? 'quarters' : 'seasons'} from ${view.monthsSupplied} months; collections ${money(view.totals.collections)}, faults ${view.totals.faults}, exits ${view.totals.exits}`;
+  const totals = view.totals && typeof view.totals === 'object' ? view.totals : { collections: 0, faults: 0, exits: 0 };
+  const base = `${view.groups.length} ${view.grouping === 'quarter' ? 'quarters' : 'seasons'} from ${view.monthsSupplied ?? 0} months; collections ${money(totals.collections)}, faults ${totals.faults ?? 0}, exits ${totals.exits ?? 0}`;
   if (incomplete.length === 0) return `${base}; all complete.`;
   return `${base}; ${incomplete.length} incomplete (${incomplete.map((group) => group.label).join(', ')}).`;
 }
@@ -450,13 +483,14 @@ export function seasonalComparisonText(view) {
 }
 
 function groupRowHtml(group) {
+  group = { ...group, totals: group.totals && typeof group.totals === 'object' ? group.totals : { collections: 0, faults: 0, exits: 0 } };
   const missing = group.complete
     ? 'Complete'
     : `Incomplete — missing ${(group.missingMonths || []).map(seasonalComparisonMonthLabel).join(', ')}`;
-  const change = group.change
+  const change = group.change && typeof group.change === 'object'
     ? `${group.change.collections >= 0 ? '+' : ''}${group.change.collections} Rs; ${group.change.faults >= 0 ? '+' : ''}${group.change.faults} faults; ${group.change.exits >= 0 ? '+' : ''}${group.change.exits} exits`
     : 'No previous year to compare';
-  return `<tr><th>${escapeHtml(group.label)}</th><td>${escapeHtml(money(group.totals.collections))}</td><td>${escapeHtml(group.totals.faults)}</td><td>${escapeHtml(group.totals.exits)}</td><td>${escapeHtml(missing)}</td><td>${escapeHtml(change)}</td></tr>`;
+  return `<tr><th>${escapeHtml(group.label)}</th><td>${escapeHtml(money(group.totals.collections))}</td><td>${escapeHtml(group.totals.faults ?? 0)}</td><td>${escapeHtml(group.totals.exits ?? 0)}</td><td>${escapeHtml(missing)}</td><td>${escapeHtml(change)}</td></tr>`;
 }
 
 /** HTML table for the whole view; missing months are named, never zeroed. */
@@ -477,6 +511,7 @@ export function seasonalComparisonGroupHtml(group) {
 /** CSV for the whole view, one row per season or quarter. */
 export function seasonalComparisonCsv(view) {
   if (!view || !Array.isArray(view.groups)) return '';
+  view = { ...view, groups: view.groups.filter((g) => g && typeof g === 'object').map((g) => ({ ...g, totals: g.totals && typeof g.totals === 'object' ? g.totals : { collections: 0, faults: 0, exits: 0 } })) };
   const heading = view.grouping === 'quarter' ? 'Quarter' : 'Season';
   const lines = [[heading, 'Collections (Rs)', 'Faults', 'Exits', 'Status', 'Missing months', 'Change collections (Rs)', 'Change faults', 'Change exits'].map(csvCell).join(',')];
   for (const group of view.groups) {
@@ -487,9 +522,9 @@ export function seasonalComparisonCsv(view) {
       group.totals.exits,
       group.complete ? 'Complete' : 'Incomplete',
       (group.missingMonths || []).join('; '),
-      group.change ? group.change.collections : '',
-      group.change ? group.change.faults : '',
-      group.change ? group.change.exits : '',
+      group.change && typeof group.change === 'object' ? group.change.collections : '',
+      group.change && typeof group.change === 'object' ? group.change.faults : '',
+      group.change && typeof group.change === 'object' ? group.change.exits : '',
     ].map(csvCell).join(','));
   }
   return lines.join('\n');

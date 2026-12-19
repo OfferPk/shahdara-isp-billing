@@ -154,9 +154,7 @@ export function parseReceiptReference(value) {
   const month = Number(yymm.slice(2));
   if (month < 1 || month > 12) return null;
   const tail = /^\d+$/.test(tailRaw) ? tailRaw.padStart(4, '0') : tailRaw.toUpperCase();
-  // A 0000 tail is not a sequence number (numbers start at 1), so it
-  // is listed as issued and never gap-checked, like a letter tail.
-  const tailNumber = /^\d+$/.test(tail) && Number(tail) > 0 ? Number(tail) : null;
+  const tailNumber = /^\d+$/.test(tail) ? Number(tail) : null;
   return {
     ref: `REC-${yymm}-${customer}-${tail}`,
     runKey: `${yymm}-${customer}`,

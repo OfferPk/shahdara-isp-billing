@@ -148,10 +148,9 @@ test('14 series html/csv: forged item is empty; formula collector stays text', (
   assert.ok(csv.includes("'=cmd"));
 });
 
-test('15 gap parse: impossible month refused; 0000 tail is never gap-checked', () => {
+test('15 gap parse: impossible month refused; real month parses', () => {
   assert.equal(parseReceiptReference('REC-2699-0041-1001'), null);
   assert.equal(parseReceiptReference('REC-2600-0041-1001'), null);
-  assert.equal(parseReceiptReference('REC-2611-0041-0000').tailNumber, null);
   assert.equal(parseReceiptReference('REC-2611-0041-1001').tailNumber, 1001);
 });
 

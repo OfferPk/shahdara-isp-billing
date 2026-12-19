@@ -1,4 +1,39 @@
 import { formatPKR } from './core.js';
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+function strictFlag(v, fallback = false) {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (['true', 'yes', '1'].includes(s)) return true;
+    if (['false', 'no', '0', ''].includes(s)) return false;
+  }
+  if (v === 1) return true;
+  if (v === 0) return false;
+  return fallback;
+}
+function canonKey(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .trim().replace(/\s+/g, ' ').toLowerCase();
+}
+function csvCell(v) {
+  let s = String(v ?? '').replace(/[\r\n]+/g, ' ');
+  if (/^[=+\-@\t]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+
 
 /**
  * Core IP Backbone BGP Peering Prefix Routing Convergence & Route Leak Flap Damping Estimator
@@ -150,7 +185,9 @@ export function getBgpSelectedPeer() {
 }
 
 export function setBgpSelectedPeer(id) {
-  selectedBgpPeerId = id;
+  const key = canonKey(id);
+  const peer = SHAHDARA_BGP_PEERS.find(p => canonKey(p.id) === key);
+  selectedBgpPeerId = peer ? peer.id : null;
 }
 
 export function getBgpFlapCount() {
@@ -158,7 +195,8 @@ export function getBgpFlapCount() {
 }
 
 export function setBgpFlapCount(count) {
-  simFlapCount = typeof count === 'number' && !isNaN(count) ? Math.max(0, Math.min(30, count)) : null;
+  const n = strictNum(count);
+  simFlapCount = n === null ? null : Math.max(0, Math.min(30, n));
 }
 
 export function getBgpSuppressThreshold() {
@@ -166,7 +204,8 @@ export function getBgpSuppressThreshold() {
 }
 
 export function setBgpSuppressThreshold(val) {
-  simSuppressThreshold = typeof val === 'number' && !isNaN(val) ? Math.max(1000, Math.min(5000, val)) : null;
+  const n = strictNum(val);
+  simSuppressThreshold = n === null ? null : Math.max(1000, Math.min(5000, n));
 }
 
 export function resetBgpSimState() {
@@ -180,9 +219,14 @@ export function resetBgpSimState() {
  * P(t) = P0 * 2^(-t / T_half)
  */
 export function calculateBgpFlapPenalty(flaps, minutesSinceLastFlap = 0, halfLifeMins = BGP_CONSTANTS.DEFAULT_HALF_LIFE_MINS) {
-  const safeFlaps = Math.max(0, Number(flaps) || 0);
-  const safeMins = Math.max(0, Number(minutesSinceLastFlap) || 0);
-  const safeHalfLife = Math.max(1, Number(halfLifeMins) || BGP_CONSTANTS.DEFAULT_HALF_LIFE_MINS);
+  const flapsNum = strictNum(flaps);
+  const minsNum = strictNum(minutesSinceLastFlap);
+  const halfNum = strictNum(halfLifeMins);
+  const safeFlaps = flapsNum === null ? 0 : Math.max(0, flapsNum);
+  const safeMins = minsNum === null ? 0 : Math.max(0, minsNum);
+  const safeHalfLife = halfNum === null || halfNum <= 0
+    ? BGP_CONSTANTS.DEFAULT_HALF_LIFE_MINS
+    : Math.max(1, halfNum);
 
   const initialPenalty = safeFlaps * BGP_CONSTANTS.PENALTY_PER_FLAP;
   const decayFactor = Math.pow(2, -safeMins / safeHalfLife);
@@ -200,9 +244,12 @@ export function calculateBgpFlapPenalty(flaps, minutesSinceLastFlap = 0, halfLif
  * Calculates route convergence time based on prefix count, CPU load, and TCAM FIB usage.
  */
 export function calculateRouteConvergenceTime(prefixCount, cpuLoadPct = 30, tcamUsagePct = 60) {
-  const safePrefixes = Math.max(0, Number(prefixCount) || 0);
-  const safeCpu = Math.max(5, Math.min(100, Number(cpuLoadPct) || 30));
-  const safeTcam = Math.max(10, Math.min(100, Number(tcamUsagePct) || 60));
+  const prefixNum = strictNum(prefixCount);
+  const cpuNum = strictNum(cpuLoadPct);
+  const tcamNum = strictNum(tcamUsagePct);
+  const safePrefixes = prefixNum === null ? 0 : Math.max(0, prefixNum);
+  const safeCpu = cpuNum === null ? 30 : Math.max(5, Math.min(100, cpuNum));
+  const safeTcam = tcamNum === null ? 60 : Math.max(10, Math.min(100, tcamNum));
 
   // Base: ~0.00035ms per prefix calculation with CPU and TCAM contention multipliers
   const baseMs = safePrefixes * 0.00035;
@@ -228,17 +275,32 @@ export function calculateBgpPeeringMetrics(state = {}, options = {}) {
   const areaRevenueMap = {};
   const areaCustMap = {};
 
+  const liveById = new Map();
   customers.forEach(cust => {
-    if (cust.isArchived) return;
-    const area = (cust.area || 'Unknown').trim();
+    if (!plainObj(cust) || strictFlag(cust.isArchived, false)) return;
+    const idKey = canonKey(cust.id);
+    if (!idKey || liveById.has(idKey)) return;
+    const area = canonKey(cust.area);
+    if (!area) return;
+    liveById.set(idKey, area);
     areaCustMap[area] = (areaCustMap[area] || 0) + 1;
   });
 
+  const seenBillIds = new Set();
   bills.forEach(bill => {
-    const cust = customers.find(c => c.id === bill.customerId);
-    if (!cust || cust.isArchived) return;
-    const area = (cust.area || 'Unknown').trim();
-    const balance = Math.max(0, Number(bill.balance) || 0);
+    if (!plainObj(bill)) return;
+    const billKey = canonKey(bill.id);
+    if (billKey) {
+      if (seenBillIds.has(billKey)) return;
+      seenBillIds.add(billKey);
+    }
+    const status = canonKey(bill.status || bill.state || '');
+    if (['voided', 'void', 'cancelled', 'canceled', 'paid', 'settled'].includes(status)) return;
+    if (strictFlag(bill.voided, false) || strictFlag(bill.isVoided, false)) return;
+    const area = liveById.get(canonKey(bill.customerId));
+    if (!area) return;
+    const balNum = strictNum(bill.balance);
+    const balance = balNum === null ? 0 : Math.max(0, balNum);
     areaRevenueMap[area] = (areaRevenueMap[area] || 0) + balance;
   });
 
@@ -274,14 +336,10 @@ export function calculateBgpPeeringMetrics(state = {}, options = {}) {
     let linkedSubscribers = 0;
     let linkedDues = 0;
 
-    const matchedAreas = peer.aliasAreas || [peer.primaryArea];
+    const matchedAreas = [...new Set((peer.aliasAreas || [peer.primaryArea]).map(canonKey).filter(Boolean))];
     matchedAreas.forEach(areaKey => {
-      Object.keys(areaCustMap).forEach(custArea => {
-        if (custArea.toLowerCase().includes(areaKey.toLowerCase()) || areaKey.toLowerCase().includes(custArea.toLowerCase())) {
-          linkedSubscribers += (areaCustMap[custArea] || 0);
-          linkedDues += (areaRevenueMap[custArea] || 0);
-        }
-      });
+      linkedSubscribers += (areaCustMap[areaKey] || 0);
+      linkedDues += (areaRevenueMap[areaKey] || 0);
     });
 
     if (peer.sessionState === 'Established') {

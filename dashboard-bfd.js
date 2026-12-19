@@ -1,4 +1,39 @@
 import { formatPKR } from './core.js';
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+function strictFlag(v, fallback = false) {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (['true', 'yes', '1'].includes(s)) return true;
+    if (['false', 'no', '0', ''].includes(s)) return false;
+  }
+  if (v === 1) return true;
+  if (v === 0) return false;
+  return fallback;
+}
+function canonKey(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .trim().replace(/\s+/g, ' ').toLowerCase();
+}
+function csvCell(v) {
+  let s = String(v ?? '').replace(/[\r\n]+/g, ' ');
+  if (/^[=+\-@\t]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+
 
 /**
  * Carrier BFD (Bidirectional Forwarding Detection - RFC 5880 / RFC 5881 / RFC 7130) Matrix
@@ -145,30 +180,44 @@ export const SHAHDARA_BFD_SESSIONS = [
  * @returns {Object} Calculated dynamics
  */
 export function calculateBfdDynamics(sessionConfig, options = {}) {
-  const s = sessionConfig || SHAHDARA_BFD_SESSIONS[0];
+  const raw = plainObj(sessionConfig) ? sessionConfig : SHAHDARA_BFD_SESSIONS[0];
+  const opts = plainObj(options) ? options : {};
+  const posOr = (v, dflt, lo, hi) => {
+    const n = strictNum(v);
+    return n === null || n <= 0 ? dflt : Math.max(lo, Math.min(hi, n));
+  };
+  const moneyOr0 = v => { const n = strictNum(v); return n === null || n < 0 ? 0 : n; };
+  const s = {
+    ...raw,
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : 'bfd-session',
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'BFD session',
+    interface: typeof raw.interface === 'string' ? raw.interface : '',
+    rfcProfile: typeof raw.rfcProfile === 'string' ? raw.rfcProfile : '',
+    clientProtocol: typeof raw.clientProtocol === 'string' ? raw.clientProtocol : '',
+    primaryArea: typeof raw.primaryArea === 'string' ? raw.primaryArea : '',
+    secondaryAreas: Array.isArray(raw.secondaryAreas) ? raw.secondaryAreas.filter(a => typeof a === 'string') : [],
+    baselineTxIntervalMs: posOr(raw.baselineTxIntervalMs, BFD_CONSTANTS.DEFAULT_DESIRED_MIN_TX_MS, 5, 1000),
+    baselineRxIntervalMs: posOr(raw.baselineRxIntervalMs, BFD_CONSTANTS.DEFAULT_REQUIRED_MIN_RX_MS, 5, 1000),
+    baselineMultiplier: Math.round(posOr(raw.baselineMultiplier, BFD_CONSTANTS.DEFAULT_DETECT_MULTIPLIER, 2, 10)),
+    echoSupported: strictFlag(raw.echoSupported, false),
+    baselineEchoRxMs: posOr(raw.baselineEchoRxMs, 0, 0, 1000),
+    hardwareOffload: strictFlag(raw.hardwareOffload, false),
+    igpDeadTimeMs: posOr(raw.igpDeadTimeMs, 40000, 1, 3600000),
+    monthlyRevenuePkr: moneyOr0(raw.monthlyRevenuePkr),
+    subscribersCount: Math.floor(moneyOr0(raw.subscribersCount))
+  };
 
-  const desiredMinTxMs = typeof options.desiredMinTxMs === 'number'
-    ? Math.max(5, Math.min(1000, options.desiredMinTxMs))
-    : s.baselineTxIntervalMs;
-
-  const requiredMinRxMs = typeof options.requiredMinRxMs === 'number'
-    ? Math.max(5, Math.min(1000, options.requiredMinRxMs))
-    : s.baselineRxIntervalMs;
-
-  const detectMultiplier = typeof options.detectMultiplier === 'number'
-    ? Math.max(2, Math.min(10, Math.round(options.detectMultiplier)))
-    : s.baselineMultiplier;
-
-  const echoEnabled = typeof options.echoEnabled === 'boolean'
-    ? (options.echoEnabled && s.echoSupported)
-    : false;
-
-  const simulatedPacketDropPct = typeof options.simulatedPacketDropPct === 'number'
-    ? Math.max(0, Math.min(30, options.simulatedPacketDropPct))
-    : BFD_CONSTANTS.DEFAULT_PACKET_DROP_PCT;
-
-  const diagCode = typeof options.diagCode === 'number' && BFD_CONSTANTS.DIAG_CODES[options.diagCode]
-    ? options.diagCode
+  const desiredMinTxMs = posOr(opts.desiredMinTxMs, s.baselineTxIntervalMs, 5, 1000);
+  const requiredMinRxMs = posOr(opts.requiredMinRxMs, s.baselineRxIntervalMs, 5, 1000);
+  const detectMultiplier = Math.round(posOr(opts.detectMultiplier, s.baselineMultiplier, 2, 10));
+  const echoEnabled = strictFlag(opts.echoEnabled, false) && s.echoSupported;
+  const dropNum = strictNum(opts.simulatedPacketDropPct);
+  const simulatedPacketDropPct = dropNum === null
+    ? BFD_CONSTANTS.DEFAULT_PACKET_DROP_PCT
+    : Math.max(0, Math.min(30, dropNum));
+  const diagNum = strictNum(opts.diagCode);
+  const diagCode = diagNum !== null && Number.isInteger(diagNum) && BFD_CONSTANTS.DIAG_CODES[diagNum]
+    ? diagNum
     : 0;
 
   // 1. Negotiated Transmit & Receive Intervals (RFC 5880 Section 6.8.3)
@@ -183,7 +232,7 @@ export function calculateBfdDynamics(sessionConfig, options = {}) {
   // Echo Mode Detection Time (RFC 5880 Section 6.8.9)
   let echoIntervalMs = 0;
   if (echoEnabled) {
-    echoIntervalMs = s.baselineEchoRxMs || Math.round(desiredMinTxMs / 2);
+    echoIntervalMs = s.baselineEchoRxMs > 0 ? s.baselineEchoRxMs : Math.max(1, Math.round(desiredMinTxMs / 2));
     detectionTimeMs = detectMultiplier * echoIntervalMs;
   }
 
@@ -294,7 +343,15 @@ export function calculateBfdDynamics(sessionConfig, options = {}) {
  * @returns {Object} Rollup metrics
  */
 export function calculateBfdMetrics(sessions = SHAHDARA_BFD_SESSIONS, state = null, options = {}) {
-  const sessionList = Array.isArray(sessions) && sessions.length > 0 ? sessions : SHAHDARA_BFD_SESSIONS;
+  const seenIds = new Set();
+  const deduped = (Array.isArray(sessions) ? sessions : []).filter((s, i) => {
+    if (!plainObj(s)) return false;
+    const key = canonKey(s.id) || ('row-' + i);
+    if (seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  });
+  const sessionList = deduped.length > 0 ? deduped : SHAHDARA_BFD_SESSIONS;
 
   let totalSessions = sessionList.length;
   let hardwareOffloadCount = 0;
@@ -308,11 +365,11 @@ export function calculateBfdMetrics(sessions = SHAHDARA_BFD_SESSIONS, state = nu
 
   const analyzedSessions = sessionList.map(s => {
     const dynamics = calculateBfdDynamics(s, options);
-    if (s.hardwareOffload) hardwareOffloadCount++;
+    if (dynamics.session.hardwareOffload) hardwareOffloadCount++;
     if (dynamics.timing.detectionTimeMs <= 50) sub50msSessionsCount++;
     if (dynamics.timing.detectionTimeMs <= 150) sub150msSessionsCount++;
-    totalRevenuePkr += s.monthlyRevenuePkr || 0;
-    totalSubscribers += s.subscribersCount || 0;
+    totalRevenuePkr += dynamics.session.monthlyRevenuePkr;
+    totalSubscribers += dynamics.session.subscribersCount;
     sumDetectionTimeMs += dynamics.timing.detectionTimeMs;
     if (dynamics.performance.failoverSpeedupFactor > maxSpeedup) {
       maxSpeedup = dynamics.performance.failoverSpeedupFactor;
@@ -669,12 +726,12 @@ export function exportBfdCsv(dynamics, allMetrics = null) {
     const r = d.reliability;
     const p = d.performance;
     return [
-      `"${s.id}"`,
-      `"${s.name.replace(/"/g, '""')}"`,
-      `"${s.interface}"`,
-      `"${s.clientProtocol}"`,
-      `"${s.primaryArea}"`,
-      `"${d.state}"`,
+      csvCell(s.id),
+      csvCell(s.name),
+      csvCell(s.interface),
+      csvCell(s.clientProtocol),
+      csvCell(s.primaryArea),
+      csvCell(d.state),
       t.detectionTimeMs,
       t.negotiatedTxIntervalMs,
       t.negotiatedRxIntervalMs,
@@ -685,7 +742,7 @@ export function exportBfdCsv(dynamics, allMetrics = null) {
       r.hardwareOffload ? 'TRUE' : 'FALSE',
       s.monthlyRevenuePkr,
       s.subscribersCount,
-      `"${d.status}"`,
+      csvCell(d.status),
       d.penaltyPkr
     ].join(',');
   });

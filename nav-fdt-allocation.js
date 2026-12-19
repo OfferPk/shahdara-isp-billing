@@ -9,6 +9,31 @@
  */
 
 export const FDT_ALLOCATIONS_STORAGE_KEY = 'shahdara_fdt_allocations_v1';
+// --- strict input helpers (invalid/unknown always fail-side, never best-case) ---
+function _normDigits(v) {
+  return String(v).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c))
+    .replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))
+    .replace(/−/g, '-').replace(/٫/g, '.');
+}
+function _strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v !== 'string') return NaN;
+  const s = _normDigits(v).trim();
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+function _esc(v) {
+  return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function _cleanText(v, fallback = '') {
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = String(v).replace(/[\r\n*`]+/g, ' ').trim();
+  return s || fallback;
+}
+function _isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+
 
 export const PORT_STATUSES = {
   ACTIVE: { id: 'ACTIVE', label: 'Active Connected', color: '#10b981', badgeClass: 'badge-active' },
@@ -189,22 +214,32 @@ export function calculateFatCapacitySummary(enclosure) {
     };
   }
 
-  const totalPorts = enclosure.totalPorts || enclosure.ports.length;
   let activePorts = 0;
   let reservedPorts = 0;
   let faultyPorts = 0;
   let sparePorts = 0;
+  const seen = new Set();
+  let counted = 0;
 
   for (const port of enclosure.ports) {
-    const status = (port.status || 'SPARE').toUpperCase();
+    if (!_isObj(port)) { faultyPorts++; counted++; continue; }
+    const pn = _strictNum(port.portNumber);
+    if (Number.isInteger(pn) && pn > 0) {
+      if (seen.has(pn)) continue; // duplicate port row never double-counts
+      seen.add(pn);
+    }
+    counted++;
+    const status = String(port.status || '').trim().toUpperCase();
     if (status === 'ACTIVE') activePorts++;
     else if (status === 'RESERVED') reservedPorts++;
-    else if (status === 'FAULTY') faultyPorts++;
-    else sparePorts++;
+    else if (status === 'SPARE') sparePorts++;
+    else faultyPorts++; // FAULTY and unknown status are never spare/available
   }
 
+  const declared = _strictNum(enclosure.totalPorts);
+  const totalPorts = Math.max(Number.isInteger(declared) && declared > 0 ? declared : 0, counted);
   const occupiedPorts = activePorts + reservedPorts;
-  const utilizationPercent = totalPorts > 0 ? Math.round(((occupiedPorts) / totalPorts) * 1000) / 10 : 0;
+  const utilizationPercent = totalPorts > 0 ? Math.min(100, Math.round((occupiedPorts / totalPorts) * 1000) / 10) : 0;
 
   let saturationStatus = 'NORMAL';
   let saturationLabel = 'Normal Capacity';
@@ -235,8 +270,8 @@ export function calculateFatCapacitySummary(enclosure) {
  * @returns {Object} Optical standard status and quality classification.
  */
 export function evaluatePortOpticalHealth(rxDbm) {
-  const val = Number(rxDbm);
-  if (isNaN(val) || val === 0) {
+  const val = _strictNum(rxDbm);
+  if (Number.isNaN(val) || val === 0) {
     return OPTICAL_POWER_STANDARDS.NO_LIGHT;
   }
   if (val > -8.0) {
@@ -245,7 +280,7 @@ export function evaluatePortOpticalHealth(rxDbm) {
   if (val >= -24.0 && val <= -14.0) {
     return OPTICAL_POWER_STANDARDS.OPTIMAL;
   }
-  if ((val >= -13.9 && val <= -8.0) || (val < -24.0 && val >= -27.0)) {
+  if ((val > -14.0 && val <= -8.0) || (val < -24.0 && val >= -27.0)) {
     return OPTICAL_POWER_STANDARDS.ACCEPTABLE;
   }
   if (val < -27.0 && val >= -28.5) {
@@ -260,7 +295,10 @@ export function evaluatePortOpticalHealth(rxDbm) {
  * @returns {Object} Span rating, color and notes.
  */
 export function evaluateDropCableSpan(meters) {
-  const m = Number(meters) || 0;
+  const m = _strictNum(meters);
+  if (Number.isNaN(m) || m <= 0) {
+    return DROP_SPAN_LIMITS.LONG_SPAN; // invalid/zero span is never "excellent"
+  }
   if (m <= DROP_SPAN_LIMITS.EXCELLENT.maxMeters) {
     return DROP_SPAN_LIMITS.EXCELLENT;
   }
@@ -290,7 +328,8 @@ export function getFatAllocationsStore(storage = (typeof localStorage !== 'undef
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return JSON.parse(JSON.stringify(DEFAULT_SHAHDARA_FAT_ENCLOSURES));
     }
-    return parsed;
+    const valid = parsed.filter(e => _isObj(e) && typeof e.id === 'string' && e.id.trim() && Array.isArray(e.ports));
+    return valid.length ? valid : JSON.parse(JSON.stringify(DEFAULT_SHAHDARA_FAT_ENCLOSURES));
   } catch (err) {
     return JSON.parse(JSON.stringify(DEFAULT_SHAHDARA_FAT_ENCLOSURES));
   }
@@ -304,8 +343,10 @@ export function getFatAllocationsStore(storage = (typeof localStorage !== 'undef
  */
 export function saveFatAllocationsStore(enclosures, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage || !Array.isArray(enclosures)) return false;
+  const valid = enclosures.filter(e => _isObj(e) && typeof e.id === 'string' && e.id.trim() && Array.isArray(e.ports));
+  if (!valid.length) return false;
   try {
-    storage.setItem(FDT_ALLOCATIONS_STORAGE_KEY, JSON.stringify(enclosures));
+    storage.setItem(FDT_ALLOCATIONS_STORAGE_KEY, JSON.stringify(valid));
     return true;
   } catch (err) {
     return false;
@@ -321,21 +362,49 @@ export function saveFatAllocationsStore(enclosures, storage = (typeof localStora
  * @returns {Object|null} The updated enclosure, or null if not found.
  */
 export function updatePortAllocation(enclosureId, portNumber, allocationData, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  if (!_isObj(allocationData)) return null;
   const enclosures = getFatAllocationsStore(storage);
   const enc = enclosures.find(e => e.id === enclosureId);
-  if (!enc) return null;
+  if (!enc || !Array.isArray(enc.ports)) return null;
 
-  const port = enc.ports.find(p => p.portNumber === Number(portNumber));
+  const pn = _strictNum(portNumber);
+  const port = enc.ports.find(p => _isObj(p) && _strictNum(p.portNumber) === pn);
   if (!port) return null;
 
-  if (allocationData.status !== undefined) port.status = allocationData.status;
-  if (allocationData.customerName !== undefined) port.customerName = String(allocationData.customerName).trim();
-  if (allocationData.subscriberId !== undefined) port.subscriberId = String(allocationData.subscriberId).trim();
-  if (allocationData.address !== undefined) port.address = String(allocationData.address).trim();
-  if (allocationData.dropLengthMeters !== undefined) port.dropLengthMeters = Number(allocationData.dropLengthMeters) || 0;
-  if (allocationData.rxPowerDbm !== undefined) port.rxPowerDbm = Number(allocationData.rxPowerDbm) || 0;
-  if (allocationData.connectorPolish !== undefined) port.connectorPolish = allocationData.connectorPolish;
-  if (allocationData.notes !== undefined) port.notes = String(allocationData.notes).trim();
+  const next = {};
+  if (allocationData.status !== undefined) {
+    const s = String(allocationData.status).trim().toUpperCase();
+    if (!PORT_STATUSES[s]) return null;
+    next.status = s;
+  }
+  for (const field of ['customerName', 'subscriberId', 'address', 'notes']) {
+    if (allocationData[field] !== undefined) {
+      if (typeof allocationData[field] !== 'string' && typeof allocationData[field] !== 'number') return null;
+      next[field] = String(allocationData[field]).trim();
+    }
+  }
+  if (allocationData.dropLengthMeters !== undefined) {
+    const v = _strictNum(allocationData.dropLengthMeters);
+    if (Number.isNaN(v) || v < 0) return null;
+    next.dropLengthMeters = v;
+  }
+  if (allocationData.rxPowerDbm !== undefined) {
+    const v = _strictNum(allocationData.rxPowerDbm);
+    if (Number.isNaN(v)) return null;
+    next.rxPowerDbm = v;
+  }
+  if (allocationData.connectorPolish !== undefined) {
+    const s = String(allocationData.connectorPolish).trim().toUpperCase().replace('/', '_');
+    if (!FDT_CONNECTOR_POLISH_TYPES[s]) return null;
+    next.connectorPolish = s;
+  }
+  if (next.subscriberId) {
+    const dup = enc.ports.some(p => p !== port && _isObj(p)
+      && String(p.subscriberId || '').trim().toUpperCase() === next.subscriberId.toUpperCase()
+      && ['ACTIVE', 'RESERVED'].includes(String(p.status || '').trim().toUpperCase()));
+    if (dup) return null; // one subscriber, one live port
+  }
+  Object.assign(port, next);
   port.updatedAt = new Date().toISOString();
 
   saveFatAllocationsStore(enclosures, storage);
@@ -389,12 +458,13 @@ export function renderMobileFdtMatrixSvg(enclosure, selectedPortNumber = 1) {
   if (!enclosure) return '<svg viewBox="0 0 720 380" class="fdt-svg-empty"><text x="360" y="190" text-anchor="middle" fill="#94a3b8">No Enclosure Selected</text></svg>';
 
   const capacity = calculateFatCapacitySummary(enclosure);
-  const ports = enclosure.ports || [];
-  const total = enclosure.totalPorts || ports.length;
+  const ports = (Array.isArray(enclosure.ports) ? enclosure.ports : []).filter(_isObj);
+  const total = capacity.totalPorts || ports.length;
   const is16Port = total >= 16;
 
   const cols = is16Port ? 8 : 4;
-  const rows = Math.ceil(total / cols);
+  const rows = Math.max(1, Math.ceil(Math.max(total, ports.length) / cols));
+  const svgHeight = Math.max(380, 160 + rows * 82 + 56);
 
   // Layout bounds inside enclosure chamber
   const startX = 65;
@@ -412,23 +482,26 @@ export function renderMobileFdtMatrixSvg(enclosure, selectedPortNumber = 1) {
     const px = startX + colIdx * (portW + gapX);
     const py = startY + rowIdx * (portH + gapY);
 
-    const isSelected = p.portNumber === Number(selectedPortNumber);
-    const statusMeta = PORT_STATUSES[p.status] || PORT_STATUSES.SPARE;
-    const isApc = (p.connectorPolish || 'SC_APC') === 'SC_APC';
+    const isSelected = _strictNum(p.portNumber) === _strictNum(selectedPortNumber);
+    const statusKey = String(p.status || '').trim().toUpperCase();
+    const statusMeta = PORT_STATUSES[statusKey] || PORT_STATUSES.FAULTY;
+    const isApc = String(p.connectorPolish || 'SC_APC').trim().toUpperCase().replace('/', '_') === 'SC_APC';
     const adapterColor = isApc ? '#15803d' : '#1d4ed8'; // Green SC/APC vs Blue SC/UPC
 
-    const portBorder = isSelected ? '#38bdf8' : (p.status === 'FAULTY' ? '#ef4444' : '#475569');
+    const portBorder = isSelected ? '#38bdf8' : (statusKey === 'FAULTY' || !PORT_STATUSES[statusKey] ? '#ef4444' : '#475569');
     const portStrokeWidth = isSelected ? '2.5' : '1.5';
     const ledColor = statusMeta.color;
 
-    const optHealth = p.status === 'ACTIVE' && p.rxPowerDbm ? evaluatePortOpticalHealth(p.rxPowerDbm) : null;
-    const optLabel = p.status === 'ACTIVE' && p.rxPowerDbm ? `${p.rxPowerDbm} dBm` : (p.status === 'SPARE' ? 'SPARE' : p.status);
+    const rxVal = _strictNum(p.rxPowerDbm);
+    const optHealth = statusKey === 'ACTIVE' && !Number.isNaN(rxVal) && rxVal !== 0 ? evaluatePortOpticalHealth(rxVal) : null;
+    const optLabel = optHealth ? `${rxVal} dBm` : (statusKey === 'SPARE' ? 'SPARE' : (PORT_STATUSES[statusKey] ? statusKey : 'FAULTY'));
 
-    const displayName = p.customerName ? (p.customerName.length > 8 ? p.customerName.slice(0, 7) + '…' : p.customerName) : '';
+    const rawName = typeof p.customerName === 'string' ? p.customerName : '';
+    const displayName = rawName ? _esc(rawName.length > 8 ? rawName.slice(0, 7) + '…' : rawName) : '';
 
     portsSvg += `
       <!-- Port ${p.portNumber} -->
-      <g class="fdt-port-node ${isSelected ? 'is-selected' : ''}" data-port="${p.portNumber}" cursor="pointer">
+      <g class="fdt-port-node ${isSelected ? 'is-selected' : ''}" data-port="${_esc(p.portNumber)}" cursor="pointer">
         <!-- Port Adapter Housing -->
         <rect x="${px}" y="${py}" width="${portW}" height="${portH}" rx="6" fill="#1e293b" stroke="${portBorder}" stroke-width="${portStrokeWidth}" />
         
@@ -441,17 +514,17 @@ export function renderMobileFdtMatrixSvg(enclosure, selectedPortNumber = 1) {
 
         <!-- Port Number Label -->
         <rect x="${px + 4}" y="${py + 4}" width="18" height="14" rx="3" fill="#0f172a" opacity="0.8" />
-        <text x="${px + 13}" y="${py + 14}" fill="#f8fafc" font-size="9" font-weight="700" text-anchor="middle" font-family="monospace">P${p.portNumber}</text>
+        <text x="${px + 13}" y="${py + 14}" fill="#f8fafc" font-size="9" font-weight="700" text-anchor="middle" font-family="monospace">P${_esc(p.portNumber)}</text>
 
         <!-- Status LED Indicator -->
         <circle cx="${px + 58}" cy="${py + 11}" r="4" fill="${ledColor}" />
         <circle cx="${px + 58}" cy="${py + 11}" r="6" fill="none" stroke="${ledColor}" stroke-width="1" opacity="0.6" />
 
         <!-- Port Subtext: Customer Name / Status -->
-        <text x="${px + 34}" y="${py + 46}" fill="#cbd5e1" font-size="8.5" font-weight="600" text-anchor="middle" font-family="system-ui, sans-serif">${displayName || statusMeta.label.split(' ')[0]}</text>
+        <text x="${px + 34}" y="${py + 46}" fill="#cbd5e1" font-size="8.5" font-weight="600" text-anchor="middle" font-family="system-ui, sans-serif">${displayName || _esc(statusMeta.label.split(' ')[0])}</text>
         
         <!-- Optical Power / Detail -->
-        <text x="${px + 34}" y="${py + 58}" fill="${optHealth ? optHealth.color : '#94a3b8'}" font-size="8" font-family="monospace" text-anchor="middle">${optLabel}</text>
+        <text x="${px + 34}" y="${py + 58}" fill="${optHealth ? optHealth.color : '#94a3b8'}" font-size="8" font-family="monospace" text-anchor="middle">${_esc(optLabel)}</text>
       </g>
     `;
   }
@@ -462,7 +535,7 @@ export function renderMobileFdtMatrixSvg(enclosure, selectedPortNumber = 1) {
   const barColor = capacity.saturationStatus === 'CRITICAL_FULL' ? '#ef4444' : (capacity.saturationStatus === 'HIGH' ? '#f59e0b' : '#10b981');
 
   return `
-    <svg viewBox="0 0 720 380" class="fdt-enclosure-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FAT Optical Enclosure Matrix">
+    <svg viewBox="0 0 720 ${svgHeight}" class="fdt-enclosure-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FAT Optical Enclosure Matrix">
       <defs>
         <linearGradient id="fatCasingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="#0f172a" />
@@ -479,10 +552,10 @@ export function renderMobileFdtMatrixSvg(enclosure, selectedPortNumber = 1) {
       </defs>
 
       <!-- Outdoor Enclosure Outer IP65 Waterproof Shell -->
-      <rect x="20" y="15" width="680" height="345" rx="16" fill="url(#fatCasingGrad)" stroke="#334155" stroke-width="3" />
+      <rect x="20" y="15" width="680" height="${svgHeight - 35}" rx="16" fill="url(#fatCasingGrad)" stroke="#334155" stroke-width="3" />
       
       <!-- Weatherproof Rubber Gasket Inset -->
-      <rect x="28" y="23" width="664" height="329" rx="12" fill="none" stroke="#475569" stroke-dasharray="8 4" stroke-width="1.5" />
+      <rect x="28" y="23" width="664" height="${svgHeight - 51}" rx="12" fill="none" stroke="#475569" stroke-dasharray="8 4" stroke-width="1.5" />
       
       <!-- Top Cable Glands & Splice Tray Header -->
       <g class="fdt-enclosure-header">
@@ -490,17 +563,17 @@ export function renderMobileFdtMatrixSvg(enclosure, selectedPortNumber = 1) {
         <rect x="45" y="32" width="130" height="32" rx="6" fill="#1e293b" stroke="#3b82f6" stroke-width="1.5" />
         <circle cx="58" cy="48" r="6" fill="#3b82f6" />
         <text x="70" y="52" fill="#93c5fd" font-size="10" font-weight="700" font-family="system-ui, sans-serif">INBOUND FEEDER</text>
-        <text x="45" y="76" fill="#64748b" font-size="8.5" font-family="monospace">${enclosure.feederCore || 'Feeder Core'}</text>
+        <text x="45" y="76" fill="#64748b" font-size="8.5" font-family="monospace">${_esc(enclosure.feederCore || 'Feeder Core')}</text>
 
         <!-- Internal PLC Splitter Module Cassette (Center) -->
         <rect x="210" y="32" width="230" height="34" rx="6" fill="url(#splitterGrad)" stroke="#64748b" stroke-width="1.5" />
-        <text x="325" y="47" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle" font-family="system-ui, sans-serif">${enclosure.splitterType || 'PLC Optical Splitter'}</text>
+        <text x="325" y="47" fill="#f8fafc" font-size="11" font-weight="700" text-anchor="middle" font-family="system-ui, sans-serif">${_esc(enclosure.splitterType || 'PLC Optical Splitter')}</text>
         <text x="325" y="60" fill="#cbd5e1" font-size="9" text-anchor="middle" font-family="monospace">1 Inbound Core ➔ ${total} Port Outputs</text>
 
         <!-- Enclosure Details & Capacity Gauge (Right) -->
         <rect x="475" y="30" width="210" height="78" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1" />
-        <text x="485" y="46" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="system-ui, sans-serif">${enclosure.id}</text>
-        <text x="485" y="58" fill="#94a3b8" font-size="8.5" font-family="system-ui, sans-serif">${enclosure.poleNumber || 'Pole'} • ${enclosure.area || 'Shahdara'}</text>
+        <text x="485" y="46" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="system-ui, sans-serif">${_esc(enclosure.id)}</text>
+        <text x="485" y="58" fill="#94a3b8" font-size="8.5" font-family="system-ui, sans-serif">${_esc(enclosure.poleNumber || 'Pole')} • ${_esc(enclosure.area || 'Shahdara')}</text>
         
         <!-- Utilization Bar -->
         <rect x="485" y="68" width="${barW}" height="10" rx="5" fill="#334155" />
@@ -522,24 +595,24 @@ export function renderMobileFdtMatrixSvg(enclosure, selectedPortNumber = 1) {
 
       <!-- Bottom Outbound Drop Cable Entry Glands & Legend -->
       <g class="fdt-enclosure-footer">
-        <line x1="45" y1="335" x2="675" y2="335" stroke="#334155" stroke-width="1" />
-        <circle cx="55" cy="348" r="4" fill="#10b981" />
-        <text x="65" y="352" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">Active (${capacity.activePorts})</text>
+        <line x1="45" y1="${svgHeight - 45}" x2="675" y2="${svgHeight - 45}" stroke="#334155" stroke-width="1" />
+        <circle cx="55" cy="${svgHeight - 32}" r="4" fill="#10b981" />
+        <text x="65" y="${svgHeight - 28}" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">Active (${capacity.activePorts})</text>
 
-        <circle cx="155" cy="348" r="4" fill="#f59e0b" />
-        <text x="165" y="352" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">Reserved (${capacity.reservedPorts})</text>
+        <circle cx="155" cy="${svgHeight - 32}" r="4" fill="#f59e0b" />
+        <text x="165" y="${svgHeight - 28}" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">Reserved (${capacity.reservedPorts})</text>
 
-        <circle cx="270" cy="348" r="4" fill="#ef4444" />
-        <text x="280" y="352" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">Faulty (${capacity.faultyPorts})</text>
+        <circle cx="270" cy="${svgHeight - 32}" r="4" fill="#ef4444" />
+        <text x="280" y="${svgHeight - 28}" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">Faulty (${capacity.faultyPorts})</text>
 
-        <circle cx="375" cy="348" r="4" fill="#94a3b8" />
-        <text x="385" y="352" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">Spare (${capacity.sparePorts})</text>
+        <circle cx="375" cy="${svgHeight - 32}" r="4" fill="#94a3b8" />
+        <text x="385" y="${svgHeight - 28}" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">Spare (${capacity.sparePorts})</text>
 
-        <rect x="480" y="343" width="10" height="10" rx="2" fill="#15803d" />
-        <text x="495" y="352" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">SC/APC Green</text>
+        <rect x="480" y="${svgHeight - 37}" width="10" height="10" rx="2" fill="#15803d" />
+        <text x="495" y="${svgHeight - 28}" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">SC/APC Green</text>
 
-        <rect x="585" y="343" width="10" height="10" rx="2" fill="#2563eb" />
-        <text x="600" y="352" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">SC/UPC Blue</text>
+        <rect x="585" y="${svgHeight - 37}" width="10" height="10" rx="2" fill="#2563eb" />
+        <text x="600" y="${svgHeight - 28}" fill="#94a3b8" font-size="9" font-family="system-ui, sans-serif">SC/UPC Blue</text>
       </g>
     </svg>
   `;
@@ -553,29 +626,39 @@ export function renderMobileFdtMatrixSvg(enclosure, selectedPortNumber = 1) {
  * @returns {string} Text dispatch report.
  */
 export function generateFdtAllocationWhatsAppReport(enclosure, portNumber, meta = {}) {
-  if (!enclosure) return '';
-  const port = (enclosure.ports || []).find(p => p.portNumber === Number(portNumber)) || {};
+  if (!_isObj(enclosure) || !Array.isArray(enclosure.ports)) {
+    return 'NOT VERIFIED: FAT enclosure not found. Do not allocate a port from this report.';
+  }
+  const pn = _strictNum(portNumber);
+  const port = enclosure.ports.find(p => _isObj(p) && _strictNum(p.portNumber) === pn);
+  if (!port) {
+    return `NOT VERIFIED: Port #${_cleanText(portNumber, '?')} not found in ${_cleanText(enclosure.id, 'FAT')}. Do not allocate a port from this report.`;
+  }
   const capacity = calculateFatCapacitySummary(enclosure);
   const opticalHealth = evaluatePortOpticalHealth(port.rxPowerDbm);
   const spanRating = evaluateDropCableSpan(port.dropLengthMeters);
+  const status = String(port.status || '').trim().toUpperCase();
+  const knownStatus = PORT_STATUSES[status] ? status : 'FAULTY';
+  const rxVal = _strictNum(port.rxPowerDbm);
+  const dropVal = _strictNum(port.dropLengthMeters);
 
   const lines = [
     `*⚡ SHAHDARA FIBER NET - FAT PORT DISPATCH REPORT*`,
     `----------------------------------------`,
-    `*FAT Enclosure:* ${enclosure.id} (${enclosure.name || ''})`,
-    `*Area & Pole:* ${enclosure.area || ''} • Pole ${enclosure.poleNumber || 'N/A'}`,
-    `*GPS Location:* ${enclosure.gpsCoords || 'Shahdara, Islamabad'}`,
-    `*Feeder Core:* ${enclosure.feederCore || 'Feeder Trunk'} (${enclosure.splitterType || '1:16 PLC'})`,
+    `*FAT Enclosure:* ${_cleanText(enclosure.id)} (${_cleanText(enclosure.name)})`,
+    `*Area & Pole:* ${_cleanText(enclosure.area)} • Pole ${_cleanText(enclosure.poleNumber, 'N/A')}`,
+    `*GPS Location:* ${_cleanText(enclosure.gpsCoords, 'Shahdara, Islamabad')}`,
+    `*Feeder Core:* ${_cleanText(enclosure.feederCore, 'Feeder Trunk')} (${_cleanText(enclosure.splitterType, '1:16 PLC')})`,
     `----------------------------------------`,
     `*PORT ALLOCATION DETAILS:*`,
-    `*Port Number:* Port #${port.portNumber || portNumber} [${port.connectorPolish || 'SC_APC'}]`,
-    `*Current Status:* ${port.status || 'SPARE'}`,
-    `*Subscriber Name:* ${port.customerName || 'None (Spare Port)'}`,
-    `*Subscriber ID:* ${port.subscriberId || 'N/A'}`,
-    `*Address:* ${port.address || 'N/A'}`,
-    `*Drop Cable Length:* ${port.dropLengthMeters || 0} meters (${spanRating.label})`,
-    `*Measured Optical RX:* ${port.rxPowerDbm || 0} dBm (${opticalHealth.label})`,
-    `*Notes / Condition:* ${port.notes || 'Normal'}`,
+    `*Port Number:* Port #${port.portNumber} [${_cleanText(port.connectorPolish, 'SC_APC')}]`,
+    `*Current Status:* ${knownStatus}`,
+    `*Subscriber Name:* ${_cleanText(port.customerName, 'None (Spare Port)')}`,
+    `*Subscriber ID:* ${_cleanText(port.subscriberId, 'N/A')}`,
+    `*Address:* ${_cleanText(port.address, 'N/A')}`,
+    `*Drop Cable Length:* ${Number.isNaN(dropVal) ? 0 : dropVal} meters (${spanRating.label})`,
+    `*Measured Optical RX:* ${Number.isNaN(rxVal) ? 0 : rxVal} dBm (${opticalHealth.label})`,
+    `*Notes / Condition:* ${_cleanText(port.notes, 'Normal')}`,
     `----------------------------------------`,
     `*ENCLOSURE CAPACITY STATUS:*`,
     `*Total Ports:* ${capacity.totalPorts} | *Active:* ${capacity.activePorts} | *Reserved:* ${capacity.reservedPorts}`,
@@ -583,11 +666,11 @@ export function generateFdtAllocationWhatsAppReport(enclosure, portNumber, meta 
     `*Utilization Rate:* ${capacity.utilizationPercent}% (${capacity.saturationLabel})`,
     `----------------------------------------`,
     `*Lineman Field Action:*`,
-    port.status === 'FAULTY'
+    knownStatus === 'FAULTY'
       ? `🚨 INSPECT CONNECTOR FERRULE WITH FIBER CLEANING PEN & CASSETTE CLEANER.`
-      : (port.status === 'RESERVED'
+      : (knownStatus === 'RESERVED'
         ? `🔧 PROCEED WITH DROP CABLE TERMINATION & ONU PROVISIONING.`
-        : (port.status === 'SPARE'
+        : (knownStatus === 'SPARE'
           ? `✅ PORT READY FOR NEW CUSTOMER ONBOARDING.`
           : `📶 SUBSCRIBER ACTIVE. VERIFY DROP TENSION CLAMPS.`)),
     `_Generated by Shahdara Mobile Tech Assistant • ${new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })}_`

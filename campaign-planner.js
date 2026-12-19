@@ -73,6 +73,23 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'null', 'undefined', 'n/a', 'na', 'none']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLocaleLowerCase('en'));
+}
+function cleanId(value) {
+  const id = foldDigits(text(value));
+  return isPlaceholder(id) ? '' : id;
+}
+function isDeadFlag(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLocaleLowerCase('en'));
+}
+
 function normalizedText(value) {
   return String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
 }
@@ -101,7 +118,7 @@ function readableLabel(value) {
 // Returns { key, label, stored } or null when blank.
 export function canonicalCampaignMohalla(value) {
   const raw = text(value);
-  if (!raw) return null;
+  if (!raw || isPlaceholder(raw)) return null;
   const stripped = stripMohallaPrefix(raw);
   const key = comparisonKey(stripped);
   const canonical = DEFAULT_MOHALLAS.find((name) => comparisonKey(stripMohallaPrefix(name)) === key) ?? MOHALLA_ALIASES[key];
@@ -112,15 +129,21 @@ export function canonicalCampaignMohalla(value) {
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function validCampaignDate(value) {
-  const str = text(value);
-  if (!DATE_RE.test(str)) return null;
+  const str = foldDigits(text(value));
+  if (!DATE_RE.test(str) || str.startsWith('0000-')) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
 }
 
 function money(value) {
-  const amount = Number(value);
+  let amount;
+  if (typeof value === 'number') amount = value;
+  else if (typeof value === 'string') {
+    const clean = foldDigits(value).replace(/[\s,]/g, '');
+    if (!/^[+-]?\d+(\.\d+)?$/.test(clean)) return 0;
+    amount = Number(clean);
+  } else return 0;
   return Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
 }
 
@@ -168,8 +191,8 @@ export function campaignMohallaLabels(mohallas) {
 // campaign: blank id, blank name, or an invalid window.
 export function normalizeCampaign(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const name = text(raw.name);
+  const id = cleanId(raw.id);
+  const name = isPlaceholder(raw.name) ? '' : text(raw.name);
   if (!id || !name) return null;
   const window = normalizeCampaignWindow(raw.startDate, raw.endDate);
   if (!window.valid) return null;
@@ -190,7 +213,7 @@ export function buildCampaign({ id, name, startDate, endDate, mohallas, note } =
 }
 
 export function findCampaign(campaigns, id) {
-  const wanted = text(id);
+  const wanted = cleanId(id);
   if (!wanted) return null;
   for (const row of Array.isArray(campaigns) ? campaigns : []) {
     const campaign = normalizeCampaign(row);
@@ -215,7 +238,7 @@ export function upsertCampaign(campaigns, raw) {
 }
 
 export function removeCampaign(campaigns, id) {
-  const wanted = text(id);
+  const wanted = cleanId(id);
   return (Array.isArray(campaigns) ? campaigns : [])
     .map((row) => normalizeCampaign(row))
     .filter((campaign) => campaign && campaign.id !== wanted);
@@ -236,6 +259,7 @@ export function buildCampaignTargets({ campaign, dues } = {}) {
     excludedOtherMohalla: 0,
     excludedNoMohalla: 0,
     excludedInvalid: 0,
+    excludedArchived: 0,
   };
   if (!norm) {
     return { valid: false, campaign: null, targets: [], totalStartingDues: 0, targetCount: 0, counts };
@@ -244,8 +268,9 @@ export function buildCampaignTargets({ campaign, dues } = {}) {
   const byCustomer = new Map();
   for (const due of Array.isArray(dues) ? dues : []) {
     counts.totalDues += 1;
-    const customerId = text(due?.customerId);
+    const customerId = cleanId(due?.customerId);
     if (!customerId) { counts.excludedInvalid += 1; continue; }
+    if (isDeadFlag(due?.archived) || isDeadFlag(due?.deleted)) { counts.excludedArchived += 1; continue; }
     const balanceDue = money(due?.balanceDue);
     if (!(balanceDue > 0)) { counts.excludedZeroBalance += 1; continue; }
     const canon = canonicalCampaignMohalla(due?.mohalla);
@@ -256,7 +281,7 @@ export function buildCampaignTargets({ campaign, dues } = {}) {
     if (!row) {
       row = {
         customerId,
-        customerName: text(due?.customerName) || '—',
+        customerName: isPlaceholder(due?.customerName) ? '—' : text(due?.customerName),
         mohalla: canon.label,
         mohallaKey: canon.key,
         startingDues: 0,
@@ -290,24 +315,29 @@ export function attributeCampaignCollections({ campaign, targets, payments } = {
     excludedOutsideWindow: 0,
     excludedNonTarget: 0,
     excludedInvalid: 0,
+    excludedDuplicate: 0,
   };
   const targetIds = new Set();
   for (const row of Array.isArray(targets) ? targets : []) {
-    if (text(row?.customerId)) targetIds.add(text(row.customerId));
+    if (cleanId(row?.customerId)) targetIds.add(cleanId(row.customerId));
   }
   if (!norm) {
     return { valid: false, campaign: null, perTarget: [], collected: 0, counts };
   }
   const collectedBy = new Map();
+  const seenPaymentIds = new Set();
   for (const payment of Array.isArray(payments) ? payments : []) {
     counts.totalPayments += 1;
-    const customerId = text(payment?.customerId);
+    const paymentId = cleanId(payment?.id);
+    if (paymentId && seenPaymentIds.has(paymentId)) { counts.excludedDuplicate += 1; continue; }
+    if (paymentId) seenPaymentIds.add(paymentId);
+    const customerId = cleanId(payment?.customerId);
     if (!customerId || !targetIds.has(customerId)) {
       if (!customerId) counts.excludedInvalid += 1;
       else counts.excludedNonTarget += 1;
       continue;
     }
-    if (payment?.voided === true) { counts.excludedVoided += 1; continue; }
+    if (isDeadFlag(payment?.voided)) { counts.excludedVoided += 1; continue; }
     const amount = money(payment?.amount);
     if (!(amount > 0)) { counts.excludedZeroBalance += 1; continue; }
     const date = validCampaignDate(payment?.date);
@@ -319,7 +349,7 @@ export function attributeCampaignCollections({ campaign, targets, payments } = {
     collectedBy.set(customerId, entry);
   }
   const perTarget = (Array.isArray(targets) ? targets : []).map((row) => {
-    const entry = collectedBy.get(row.customerId);
+    const entry = collectedBy.get(cleanId(row.customerId));
     const collected = entry ? entry.collected : 0;
     return {
       ...row,
@@ -344,7 +374,7 @@ export function buildCampaignSummary({ campaign, dues, payments } = {}) {
       valid: false, campaign: null, targets: [], targetCount: 0,
       startingDues: 0, collected: 0, stillOutstanding: 0, overCollected: 0,
       collectionRatePercent: null, targetCounts: targetResult.counts,
-      paymentCounts: { totalPayments: 0, attributedPayments: 0, excludedVoided: 0, excludedZeroBalance: 0, excludedOutsideWindow: 0, excludedNonTarget: 0, excludedInvalid: 0 },
+      paymentCounts: { totalPayments: 0, attributedPayments: 0, excludedVoided: 0, excludedZeroBalance: 0, excludedOutsideWindow: 0, excludedNonTarget: 0, excludedInvalid: 0, excludedDuplicate: 0 },
     };
   }
   const attribution = attributeCampaignCollections({ campaign: targetResult.campaign, targets: targetResult.targets, payments });
@@ -380,8 +410,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t]/.test(str.trimStart())) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 export function campaignHtml(summary) {

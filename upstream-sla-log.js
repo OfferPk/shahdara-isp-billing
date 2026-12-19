@@ -80,6 +80,49 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic/fullwidth digits are readable values, never NaN.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+// Strict hours/money: bool/array/hex/scientific/valueOf never become a
+// fake figure; plain digit strings (Urdu folded) still read.
+function strictHours(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldDigits(value).trim();
+  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
+  const parsed = Number(clean);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function foldCategory(value) {
+  return cleanText(value).replace(/\s+/g, ' ').toLowerCase();
+}
+
+function foldMonth(value) {
+  const clean = foldDigits(cleanText(value));
+  if (!MONTH_RE.test(clean) || clean.startsWith('0000-')) return '';
+  return clean;
+}
+
+function validReportedAt(value) {
+  const clean = foldDigits(cleanText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(clean);
+  if (!match || match[1] === '0000') return '';
+  const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return '';
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day > lastDay) return '';
+  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59)) return '';
+  return clean;
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -96,8 +139,9 @@ function round2(value) {
 
 /** Real calendar hours in a YYYY-MM month (days × 24); null when invalid. */
 export function monthHoursFor(month) {
-  if (!MONTH_RE.test(String(month || ''))) return null;
-  const [year, monthNumber] = String(month).split('-').map(Number);
+  const cleanMonth = foldMonth(month);
+  if (!cleanMonth) return null;
+  const [year, monthNumber] = cleanMonth.split('-').map(Number);
   const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
   return days * 24;
 }
@@ -108,13 +152,15 @@ export function monthHoursFor(month) {
  * (no recorded resolution yet) — never an invented number.
  */
 export function upstreamIncidentDurationHours(complaint) {
-  const raw = complaint?.downtimeHours;
-  if (raw !== null && raw !== undefined && raw !== '') {
-    const stored = Number(raw);
-    if (Number.isFinite(stored) && stored >= 0) return round2(stored);
-  }
-  if (complaint?.status === 'Resolved') {
-    return computeDowntimeHours(complaint?.reportedAt, complaint?.resolvedAt);
+  const status = cleanText(complaint?.status).toLowerCase();
+  const resolved = status === 'resolved';
+  // Header rule: no recorded resolution = unmeasured, even when a
+  // stale stored figure rides along on an Open incident.
+  if (status && !resolved) return null;
+  const stored = strictHours(complaint?.downtimeHours);
+  if (stored !== null) return round2(stored);
+  if (resolved) {
+    return computeDowntimeHours(validReportedAt(complaint?.reportedAt), validReportedAt(complaint?.resolvedAt));
   }
   return null;
 }
@@ -142,13 +188,22 @@ export function resolveUpstreamBandwidthBill(overheadsData, state, month) {
  * one) and mutates none of them.
  */
 export function buildUpstreamSlaLog(complaints, overheadsData, state, month) {
-  const validMonth = MONTH_RE.test(String(month || '')) ? String(month) : '';
+  const validMonth = foldMonth(month);
   const monthHours = validMonth ? monthHoursFor(validMonth) : null;
+  const seenIds = new Set();
   const incidents = (Array.isArray(complaints) ? complaints : [])
-    .filter((c) => c && typeof c === 'object'
-      && validMonth
-      && c.issueCategory === UPSTREAM_SLA_CATEGORY
-      && String(c.reportedAt || '').slice(0, 7) === validMonth)
+    .filter((c) => {
+      if (!c || typeof c !== 'object' || !validMonth) return false;
+      if (foldCategory(c.issueCategory) !== foldCategory(UPSTREAM_SLA_CATEGORY)) return false;
+      const reported = validReportedAt(c.reportedAt);
+      if (!reported || reported.slice(0, 7) !== validMonth) return false;
+      const idKey = cleanText(c.id).toLowerCase();
+      if (idKey) {
+        if (seenIds.has(idKey)) return false;
+        seenIds.add(idKey);
+      }
+      return true;
+    })
     .map((c) => {
       const durationHours = upstreamIncidentDurationHours(c);
       return {
@@ -156,8 +211,8 @@ export function buildUpstreamSlaLog(complaints, overheadsData, state, month) {
         customerLabel: complaintCustomerLabel(c),
         zone: cleanText(c.zone),
         status: cleanText(c.status),
-        reportedAt: cleanText(c.reportedAt),
-        resolvedAt: cleanText(c.resolvedAt),
+        reportedAt: validReportedAt(c.reportedAt),
+        resolvedAt: validReportedAt(c.resolvedAt),
         durationHours,
         measured: durationHours !== null,
         resolutionNote: cleanText(c.resolutionNote)
@@ -175,7 +230,7 @@ export function buildUpstreamSlaLog(complaints, overheadsData, state, month) {
     ? resolveUpstreamBandwidthBill(overheadsData, state, validMonth)
     : { amount: null, source: null, posting: null };
   const suggestedRebate = bandwidthBill.amount !== null && monthHours
-    ? Math.round((bandwidthBill.amount * totalDowntimeHours) / monthHours)
+    ? Math.min(bandwidthBill.amount, Math.round((bandwidthBill.amount * totalDowntimeHours) / monthHours))
     : null;
   return {
     month: validMonth,
@@ -208,17 +263,24 @@ export const UPSTREAM_SLA_CSV_HEADERS = [
   { key: 'resolutionNote', label: 'Resolution Note' }
 ];
 
+function csvSafeText(value) {
+  const text = String(value ?? '');
+  // Spreadsheet formula guard; a plain negative number stays plain.
+  if (/^[=+@\t\r]/.test(text) || (text.startsWith('-') && !/^\-\d+(\.\d+)?$/.test(text))) return `'${text}`;
+  return text;
+}
+
 export function upstreamSlaCsvRows(claim) {
   return (claim?.incidents ?? []).map((row) => ({
-    id: row.id,
-    customer: row.customerLabel,
-    zone: row.zone,
+    id: csvSafeText(row.id),
+    customer: csvSafeText(row.customerLabel),
+    zone: csvSafeText(row.zone),
     category: claim?.category ?? UPSTREAM_SLA_CATEGORY,
     reportedAt: row.reportedAt,
     resolvedAt: row.resolvedAt,
     durationHours: row.measured ? row.durationHours : '',
-    status: row.status,
-    resolutionNote: row.resolutionNote
+    status: csvSafeText(row.status),
+    resolutionNote: csvSafeText(row.resolutionNote)
   }));
 }
 
@@ -233,7 +295,7 @@ export function upstreamSlaCsvNote(claim) {
 }
 
 export function upstreamSlaCsvFilename(claim) {
-  return `upstream-sla-claim-${claim?.month || 'month'}_filtered.csv`;
+  return `upstream-sla-claim-${foldMonth(claim?.month) || 'month'}_filtered.csv`;
 }
 
 /** Full CSV text for a claim: NOTE row first, then one row per incident. */

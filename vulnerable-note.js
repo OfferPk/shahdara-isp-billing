@@ -42,12 +42,25 @@
 //     dropped, never stored, so a note can never smuggle in a
 //     diagnosis or a personal detail through a label.
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', '?', '.']);
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function idText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
 }
 
 function cleanKey(value) {
-  return cleanText(value).toLowerCase();
+  return idText(value).toLowerCase();
+}
+
+function optText(value) {
+  const clean = cleanText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
 }
 
 function escapeHtml(value) {
@@ -60,7 +73,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[=+@]/.test(text) && !/^\+?\d[\d\s-]*$/.test(text)) text = `'${text}`;
+  else if (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -84,11 +99,11 @@ function cleanNeeds(value) {
   const raw = Array.isArray(value)
     ? value
     : typeof value === 'string'
-      ? value.split(',')
+      ? value.split(/[,;|]/)
       : [];
   const out = [];
   for (const item of raw) {
-    const key = cleanKey(item);
+    const key = cleanText(item).toLowerCase().replace(/[-_]+/g, '-').replace(/\s+/g, '-');
     if (VULNERABLE_NEED_LABELS.includes(key) && !out.includes(key)) out.push(key);
   }
   return out;
@@ -96,38 +111,43 @@ function cleanNeeds(value) {
 
 export function normalizeVulnerableNote(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = cleanText(value.id);
-  const customerId = cleanText(value.customerId);
+  const id = idText(value.id);
+  const customerId = idText(value.customerId);
   if (!id || !customerId) return null;
   return {
     id,
     customerId,
     needs: cleanNeeds(value.needs),
-    note: cleanText(value.note),
+    note: optText(value.note),
   };
 }
 
 export function normalizeVulnerableNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenCustomers = new Set();
   for (const item of list) {
     const note = normalizeVulnerableNote(item);
-    if (note) out.push(note);
+    if (!note || seenIds.has(cleanKey(note.id)) || seenCustomers.has(cleanKey(note.customerId))) continue;
+    seenIds.add(cleanKey(note.id));
+    seenCustomers.add(cleanKey(note.customerId));
+    out.push(note);
   }
   return out;
 }
 
 export function findVulnerableNote(list, id) {
   const notes = normalizeVulnerableNoteList(list);
-  const key = cleanText(id);
-  return notes.find((note) => note.id === key) ?? null;
+  const key = cleanKey(id);
+  return key ? notes.find((note) => cleanKey(note.id) === key) ?? null : null;
 }
 
 export function recordVulnerableNote(list, note) {
   const notes = normalizeVulnerableNoteList(list);
   const next = normalizeVulnerableNote(note);
   if (!next) return notes;
-  if (notes.some((item) => item.id === next.id)) return notes;
+  if (notes.some((item) => cleanKey(item.id) === cleanKey(next.id))) return notes;
   if (notes.some((item) => cleanKey(item.customerId) === cleanKey(next.customerId))) return notes;
   return [...notes, next];
 }
@@ -137,21 +157,21 @@ export function recordVulnerableNote(list, note) {
 // note at a different customer or merge two customers' notes.
 export function updateVulnerableNote(list, id, patch) {
   const notes = normalizeVulnerableNoteList(list);
-  const key = cleanText(id);
+  const key = cleanKey(id);
   if (!patch || typeof patch !== 'object') return notes;
   return notes.map((note) => {
-    if (note.id !== key) return note;
+    if (!key || cleanKey(note.id) !== key) return note;
     const updated = { ...note };
     if (patch.needs !== undefined) updated.needs = cleanNeeds(patch.needs);
-    if (patch.note !== undefined) updated.note = cleanText(patch.note);
+    if (patch.note !== undefined) updated.note = optText(patch.note);
     return updated;
   });
 }
 
 export function removeVulnerableNote(list, id) {
   const notes = normalizeVulnerableNoteList(list);
-  const key = cleanText(id);
-  return notes.filter((note) => note.id !== key);
+  const key = cleanKey(id);
+  return notes.filter((note) => !key || cleanKey(note.id) !== key);
 }
 
 // The visit-view lookup: the note for one customer, matched
@@ -160,7 +180,7 @@ export function removeVulnerableNote(list, id) {
 export function vulnerableNoteForCustomer(list, customerId) {
   const notes = normalizeVulnerableNoteList(list);
   const key = cleanKey(customerId);
-  return notes.find((note) => cleanKey(note.customerId) === key) ?? null;
+  return key ? notes.find((note) => cleanKey(note.customerId) === key) ?? null : null;
 }
 
 export function vulnerableCustomers(list) {

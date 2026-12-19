@@ -52,8 +52,27 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', '?', '.']);
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function idText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function idKey(value) { return idText(value).toLowerCase(); }
+
+function optText(value) {
+  const clean = text(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function isLeapYear(year) {
@@ -63,12 +82,12 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validAccessibilityNoteDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
@@ -82,11 +101,11 @@ export function validAccessibilityNoteDay(value) {
  */
 export function normalizeAccessibilityNote(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const screen = text(raw.screen);
-  const issue = text(raw.issue);
-  const workaround = text(raw.workaround);
-  const date = text(raw.date);
+  const id = idText(raw.id);
+  const screen = optText(raw.screen);
+  const issue = optText(raw.issue);
+  const workaround = optText(raw.workaround);
+  const date = foldDigits(text(raw.date));
   if (!id) return null;
   if (!screen) return null;
   if (!issue) return null;
@@ -98,11 +117,15 @@ export function normalizeAccessibilityNote(raw) {
 export function normalizeAccessibilityNoteList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenExact = new Set();
   const out = [];
   for (const raw of list) {
     const note = normalizeAccessibilityNote(raw);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (!note || seen.has(idKey(note.id))) continue;
+    const exact = JSON.stringify([note.screen.toLowerCase(), note.issue.toLowerCase(), note.date]);
+    if (seenExact.has(exact)) continue;
+    seen.add(idKey(note.id));
+    seenExact.add(exact);
     out.push(note);
   }
   return out;
@@ -110,9 +133,9 @@ export function normalizeAccessibilityNoteList(list) {
 
 export function findAccessibilityNote(list, id) {
   const clean = normalizeAccessibilityNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((note) => note.id === wanted) ?? null;
+  return clean.find((note) => idKey(note.id) === wanted) ?? null;
 }
 
 /**
@@ -124,15 +147,15 @@ export function recordAccessibilityNote(list, raw) {
   const clean = normalizeAccessibilityNoteList(list);
   const note = normalizeAccessibilityNote(raw);
   if (!note) return clean;
-  if (clean.some((item) => item.id === note.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(note.id))) return clean;
   return [...clean, note];
 }
 
 export function removeAccessibilityNote(list, id) {
   const clean = normalizeAccessibilityNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((note) => note.id !== wanted);
+  return clean.filter((note) => idKey(note.id) !== wanted);
 }
 
 function byDateThenId(a, b) {
@@ -149,7 +172,7 @@ function byScreenThenDate(a, b) {
 
 /** Every note for one screen, in date order; the match is case-insensitive. */
 export function accessibilityNotesForScreen(list, screen) {
-  const wanted = text(screen).toLowerCase();
+  const wanted = optText(screen).toLowerCase();
   if (!wanted) return [];
   return normalizeAccessibilityNoteList(list)
     .filter((note) => note.screen.toLowerCase() === wanted)
@@ -198,7 +221,7 @@ export function accessibilityNoteScreenStatus(list, screens) {
   for (const group of groups) counts.set(group.screen.toLowerCase(), group.items.length);
   const seen = new Map();
   for (const raw of screens) {
-    const name = text(raw);
+    const name = optText(raw);
     if (!name) continue;
     const key = name.toLowerCase();
     if (!seen.has(key)) seen.set(key, name);
@@ -285,7 +308,9 @@ export function accessibilityNoteScreenStatusHtml(list, screens) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  if (/^[=+@]/.test(cell) && !/^\+?\d[\d\s-]*$/.test(cell)) cell = `'${cell}`;
+  else if (/^-/.test(cell) && !/^-\d+(\.\d+)?$/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

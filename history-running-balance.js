@@ -26,23 +26,31 @@ export const HISTORY_RUNNING_BALANCE_TYPE_LABELS = Object.freeze({
 });
 
 function cleanRunningBalanceKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function cleanRunningBalanceText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (typeof value === 'number' && Number.isSafeInteger(value)) value = String(value);
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+    : '';
+}
+function isVoidedFlag(value) {
+  return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
 }
 
 function finiteRunningBalanceCents(value) {
   // A missing, boolean or blank figure is not a number, never zero:
   // Number(null) is 0 and Number(true) is 1, and both would invent a
   // movement or a dues figure out of nothing.
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  if (typeof value === 'string') {
+    const raw = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+    if (!/^-?\d+$/.test(raw)) return null;
+    value = Number(raw);
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isSafeInteger(Math.round(value))) return null;
+  if (Math.abs(value - Math.round(value)) > 1e-6) return null;
+  return Math.round(value);
 }
 
 // The signed movement of one entry, in cents. Charges and refunds
@@ -57,9 +65,9 @@ function finiteRunningBalanceCents(value) {
 // into a movement: it moves nothing.
 export function historyRunningBalanceExpectedDelta(entry) {
   if (!entry || typeof entry !== 'object') return 0;
-  if (entry.voided === true) return 0;
+  if (isVoidedFlag(entry.voided)) return 0;
   const amountCents = finiteRunningBalanceCents(entry.amountCents);
-  if (amountCents === null) return 0;
+  if (amountCents === null || amountCents < 0) return 0;
   const type = cleanRunningBalanceKey(entry.type);
   if (type === 'info') return 0;
   if (type === 'charge' || type === 'refund') return amountCents;
@@ -93,7 +101,7 @@ export function historyRunningBalanceRows(entries) {
       deltaCents,
       previousBalanceCents: balanceAfterCents - deltaCents,
       balanceAfterCents,
-      voided: safe.voided === true,
+      voided: isVoidedFlag(safe.voided),
       ref: cleanRunningBalanceText(safe.ref),
     };
     previousBalanceCents = balanceAfterCents;
@@ -166,14 +174,18 @@ export function historyRunningBalanceNote(balanceCents) {
 // itself, it only shows whether the two agree.
 export function historyRunningBalanceFinal(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return 0;
-  const last = entries[entries.length - 1];
-  const balance = last && typeof last === 'object' ? finiteRunningBalanceCents(last.runningBalanceCents) : null;
-  return balance === null ? 0 : balance;
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const entry = entries[i];
+    const balance = entry && typeof entry === 'object' ? finiteRunningBalanceCents(entry.runningBalanceCents) : null;
+    if (balance !== null) return balance;
+  }
+  return 0;
 }
 
 export function historyRunningBalanceMatchesDues(entries, currentDuesCents) {
   const finalCents = historyRunningBalanceFinal(entries);
-  const dues = finiteRunningBalanceCents(currentDuesCents);
+  const rawDues = finiteRunningBalanceCents(currentDuesCents);
+  const dues = rawDues === null || rawDues < 0 ? null : rawDues;
   if (dues === null) {
     return {
       finalCents,
@@ -204,12 +216,12 @@ export function historyRunningBalanceMatchesDues(entries, currentDuesCents) {
 
 export function historyRunningBalanceLineText(row) {
   if (!row || typeof row !== 'object') return '';
-  const date = row.date ? row.date : 'date not recorded';
+  const date = cleanRunningBalanceText(row.date) || 'date not recorded';
   const amount = formatRunningBalanceAmount(row.amountCents);
   const after = formatRunningBalanceAmount(row.balanceAfterCents);
   const before = formatRunningBalanceAmount(row.previousBalanceCents);
-  const voided = row.voided ? ' · VOID' : '';
-  return `${date} · ${row.label || 'Payment'}${voided} · ${amount} · Balance after ${after} (was ${before})`;
+  const voided = isVoidedFlag(row.voided) ? ' · VOID' : '';
+  return `${date} · ${cleanRunningBalanceText(row.label) || 'Payment'}${voided} · ${amount} · Balance after ${after} (was ${before})`;
 }
 
 export function historyRunningBalanceSummaryText(entries) {

@@ -44,8 +44,20 @@ const asciiDigits = (value) => String(value ?? '')
 export function normalizeCustomerIdQuery(query) {
   return asciiDigits(String(query ?? '').normalize('NFKC')
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ''))
-    .trim().replace(/^#+\s*/, '').trim().toLocaleLowerCase();
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .trim().replace(/^#+\s*/, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
+
+const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__']);
+const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(normalizeCustomerIdQuery(value));
+const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+const truthyFlag = (value) => value === true || value === 1
+  || (typeof value === 'string'
+    && ['true', '1', 'yes', 'archived', 'deleted', 'on'].includes(value.trim().toLowerCase()));
+const isArchivedRecord = (customer) => truthyFlag(customer?.archived)
+  || truthyFlag(customer?.deleted) || truthyFlag(customer?.isDeleted)
+  || ['deleted', 'cancelled', 'canceled', 'archived']
+    .includes(String(customer?.status ?? '').trim().toLowerCase().replace(/[\s.]+$/, ''));
 
 /** A query that is only digits, after the "#" is stripped, is a
  *  connection-ID query: the customer number it names. */
@@ -63,7 +75,7 @@ export function customerIdLookupIsConnectionId(query) {
  */
 export function customerIdLookupMatches(customer, query) {
   const needle = normalizeCustomerIdQuery(query);
-  if (!needle || !customer || typeof customer !== 'object') return false;
+  if (!needle || isPlaceholderText(needle) || !isRecord(customer)) return false;
   if (/^\d+$/.test(needle)) {
     const stored = asciiDigits(customer.customerNumber).trim();
     if (!/^\d+$/.test(stored)) return false;
@@ -71,10 +83,8 @@ export function customerIdLookupMatches(customer, query) {
     // a neighbouring connection ID.
     return stored.replace(/^0+(?=\d)/, '') === needle.replace(/^0+(?=\d)/, '');
   }
-  const storedId = asciiDigits(String(customer.id ?? '').normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ''))
-    .trim().replace(/^#+\s*/, '').trim().toLocaleLowerCase();
-  return storedId !== '' && storedId === needle;
+  const storedId = normalizeCustomerIdQuery(customer.id);
+  return storedId !== '' && !isPlaceholderText(storedId) && storedId === needle;
 }
 
 /**
@@ -85,7 +95,7 @@ export function customerIdLookupMatches(customer, query) {
 export function findCustomerById(customers, query) {
   const list = Array.isArray(customers) ? customers : [];
   if (!normalizeCustomerIdQuery(query)) return null;
-  return list.find((customer) => customer?.archived !== true && customer?.deleted !== true
+  return list.find((customer) => isRecord(customer) && !isArchivedRecord(customer)
     && customerIdLookupMatches(customer, query)) ?? null;
 }
 
@@ -125,5 +135,6 @@ export function customerIdLookupUnknownText(query) {
  */
 export function customerIdLookupOpensProfileDirectly(query, results) {
   if (!Array.isArray(results) || results.length !== 1) return false;
-  return customerIdLookupMatches(results[0], query);
+  return isRecord(results[0]) && !isArchivedRecord(results[0])
+    && customerIdLookupMatches(results[0], query);
 }

@@ -73,9 +73,24 @@ const asciiDigits = (value) => String(value ?? '')
   .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 // One bill month however it was typed: Urdu digits and stray spaces
 // fold to the canonical 'YYYY-MM' the allocation engine is keyed by.
-const canonicalMonth = (value) => asciiDigits(stripInvisible(value)).trim();
+const canonicalMonth = (value) => {
+  const text = asciiDigits(stripInvisible(value)).trim();
+  const match = /^(\d{4})[-/](\d{1,2})$/.exec(text) || /^(\d{4})(\d{2})$/.exec(text);
+  if (!match || match[1] === '0000') return '';
+  const monthNumber = Number(match[2]);
+  if (monthNumber < 1 || monthNumber > 12) return '';
+  return `${match[1]}-${String(monthNumber).padStart(2, '0')}`;
+};
+const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__']);
+const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
+  stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' '));
+const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+const safeSummary = (allocations, id, month) => {
+  try { return allocations?.forMonth?.(id, month) ?? null; } catch { return null; }
+};
 const canonicalCustomerId = (raw) => {
-  if (raw === null || raw === undefined || typeof raw === 'boolean') return '';
+  if (raw === null || raw === undefined || typeof raw === 'boolean'
+    || isPlaceholderText(raw)) return '';
   return asciiDigits(stripInvisible(raw)).normalize('NFKC').trim().toLocaleLowerCase();
 };
 
@@ -98,16 +113,16 @@ export function customerStatusFilterLabel(filter) {
  * nothing, exactly as the sheet computes it today.
  */
 export function customerStatusDuesCents(customer, allocations) {
-  if (!customer || typeof customer !== 'object') return 0;
+  if (!isRecord(customer)) return 0;
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
   let total = 0;
   const seenMonths = new Set();
   for (const bill of bills) {
     if (!bill) continue;
     const billMonth = canonicalMonth(bill.month);
-    if (seenMonths.has(billMonth)) continue;
+    if (!billMonth || seenMonths.has(billMonth)) continue;
     seenMonths.add(billMonth);
-    const summary = allocations?.forMonth?.(customer.id, billMonth);
+    const summary = safeSummary(allocations, customer.id, billMonth);
     const balance = summary?.balanceDueCents;
     if (Number.isFinite(balance) && balance > 0) total += balance;
   }
@@ -120,7 +135,7 @@ export function customerStatusDuesCents(customer, allocations) {
  * from the dues-aging module — never re-derived here.
  */
 export function customerHasOverdueBill(customer, allocations, referenceDate) {
-  if (!customer || typeof customer !== 'object') return false;
+  if (!isRecord(customer)) return false;
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
   const seenMonths = new Set();
   // Urdu-digit months, due dates and reference dates fold to ASCII
@@ -130,9 +145,9 @@ export function customerHasOverdueBill(customer, allocations, referenceDate) {
   for (const bill of bills) {
     if (!bill) continue;
     const billMonth = canonicalMonth(bill.month);
-    if (seenMonths.has(billMonth)) continue;
+    if (!billMonth || seenMonths.has(billMonth)) continue;
     seenMonths.add(billMonth);
-    const summary = allocations?.forMonth?.(customer.id, billMonth);
+    const summary = safeSummary(allocations, customer.id, billMonth);
     const balance = summary?.balanceDueCents;
     if (!Number.isFinite(balance) || balance <= 0) continue;
     const foldedBill = {
@@ -153,7 +168,7 @@ export function customerHasOverdueBill(customer, allocations, referenceDate) {
  * nobody is suspended. Closed suspensions never reach this module.
  */
 export function customerIsSuspended(customer, suspendedCustomerIds) {
-  if (!customer || typeof customer !== 'object') return false;
+  if (!isRecord(customer)) return false;
   const wanted = canonicalCustomerId(customer.id);
   if (!wanted) return false;
   if (Array.isArray(suspendedCustomerIds)) {
@@ -171,9 +186,9 @@ export function customerIsSuspended(customer, suspendedCustomerIds) {
  * given as 'YYYY-MM'. A record with no usable addedOn is never new.
  */
 export function customerIsNew(customer, currentMonth) {
-  if (!customer || typeof customer !== 'object') return false;
-  const month = canonicalMonth(currentMonth).replace(/\//g, '-');
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month.startsWith('0000-')) return false;
+  if (!isRecord(customer)) return false;
+  const month = canonicalMonth(currentMonth);
+  if (!month) return false;
   const addedOn = asciiDigits(stripInvisible(customer.addedOn)).trim()
     .replace(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/, '$1-$2-$3');
   const match = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
@@ -202,7 +217,7 @@ export function customerIsNew(customer, currentMonth) {
 export function customerStatusFilterMatches(customer, filter, context = {}) {
   const wanted = normalizeCustomerStatusFilter(filter);
   if (wanted === 'all') return true;
-  if (!customer || typeof customer !== 'object') return false;
+  if (!isRecord(customer)) return false;
   const allocations = context?.allocations ?? null;
   const referenceDate = context?.referenceDate;
   if (wanted === 'suspended') return customerIsSuspended(customer, context?.suspendedCustomerIds);
@@ -220,7 +235,7 @@ export function filterCustomersByStatus(customers, filter, context = {}) {
   const list = Array.isArray(customers) ? customers : [];
   const wanted = normalizeCustomerStatusFilter(filter);
   const matched = wanted === 'all'
-    ? list.filter((c) => c && typeof c === 'object')
+    ? list.filter(isRecord)
     : list.filter((customer) => customerStatusFilterMatches(customer, wanted, context));
   // One row per customer id; records with no usable id are kept.
   const seen = new Set();

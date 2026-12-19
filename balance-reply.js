@@ -43,7 +43,13 @@ export const BALANCE_REPLY_VARIANTS = Object.freeze({
 });
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isSafeInteger(value)) value = String(value);
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+    : '';
+}
+function foldDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function escapeHtml(value) {
@@ -59,11 +65,15 @@ function escapeHtml(value) {
 // unusable. Zero is a real figure; a blank, a boolean, a
 // non-finite value, or a negative amount is not a figure at all.
 function toLedgerCents(amount) {
-  if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  if (typeof amount === 'string' && amount.trim() === '') return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return Math.round(num * 100);
+  if (typeof amount === 'string') {
+    const raw = foldDigits(amount.trim());
+    if (!/^\d+(\.\d{1,2})?$/.test(raw)) return null;
+    amount = Number(raw);
+  }
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return null;
+  const cents = amount * 100;
+  if (Math.abs(cents - Math.round(cents)) > 1e-6) return null;
+  return Math.round(cents);
 }
 
 function fromCents(cents) {
@@ -80,6 +90,7 @@ export function normalizeBalanceReplyVariant(value) {
 export function validBalanceReplyDate(value) {
   const raw = text(value);
   if (!raw) return null;
+  if (!/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(raw)) return null;
   const datePart = raw.slice(0, 10);
   const match = DATE_RE.exec(datePart);
   if (!match) return null;
@@ -93,7 +104,8 @@ export function validBalanceReplyDate(value) {
 }
 
 function formatAmount(value) {
-  return value === null || value === undefined ? null : `Rs. ${value}`;
+  const cents = toLedgerCents(value);
+  return cents === null ? 'Rs. 0' : `Rs. ${fromCents(cents)}`;
 }
 
 // The last payment, or null: both a usable positive amount and a
@@ -115,15 +127,21 @@ function disputeTotal(openDisputes) {
   const list = Array.isArray(openDisputes) ? openDisputes : [];
   let disputedCents = 0;
   let unusableDisputes = 0;
+  let count = 0;
+  const seen = new Set();
   for (const entry of list) {
+    const entryId = text(entry?.id ?? entry?.caseId);
+    if (entryId && seen.has(entryId)) continue;
+    if (entryId) seen.add(entryId);
+    count += 1;
     const cents = toLedgerCents(entry?.disputedAmount);
-    if (cents === null) {
+    if (cents === null || cents <= 0) {
       unusableDisputes += 1;
     } else {
       disputedCents += cents;
     }
   }
-  return { disputedCents, unusableDisputes, count: list.length };
+  return { disputedCents, unusableDisputes, count };
 }
 
 function buildBalanceReplyText(reply) {
@@ -213,7 +231,7 @@ export function buildBalanceReply({
   if (outstandingCents === null) return null;
   const id = text(customerId);
   const dispute = disputeTotal(openDisputes);
-  const hasOpenDispute = dispute.count > 0;
+  const hasOpenDispute = dispute.disputedCents > 0;
   const undisputedCents = Math.max(0, outstandingCents - dispute.disputedCents);
   const excessCents = Math.max(0, dispute.disputedCents - outstandingCents);
   const balanceKind = outstandingCents === 0 ? 'none' : (hasOpenDispute ? 'undisputed' : 'due');
@@ -293,11 +311,13 @@ export function logBalanceReplySent(log, { customerId, sentAt, channel, variant 
   const list = Array.isArray(log) ? [...log] : [];
   const customer = text(customerId);
   const time = text(sentAt);
-  if (!customer || !time) return list;
+  if (!customer || !validBalanceReplyDate(time)) return list;
+  const cleanChannel = text(channel) || 'whatsapp';
+  if (list.some((e) => text(e?.customerId) === customer && text(e?.sentAt) === time && (text(e?.channel) || 'whatsapp') === cleanChannel)) return list;
   list.push({
     customerId: customer,
     sentAt: time,
-    channel: text(channel) || 'whatsapp',
+    channel: cleanChannel,
     variant: normalizeBalanceReplyVariant(variant),
   });
   return list;
@@ -314,7 +334,7 @@ export function balanceReplySentText(sends, labels = DEFAULT_BALANCE_REPLY_LABEL
   if (list.length === 0) return balLabel(labels, 'notSent');
   const first = list[0];
   const datePart = text(first?.sentAt).slice(0, 10);
-  const shown = validBalanceReplyDate(datePart) || datePart;
+  const shown = validBalanceReplyDate(text(first?.sentAt)) || 'date not recorded';
   if (list.length === 1) return balFill(balLabel(labels, 'sent1'), { date: shown });
   if (list.length - 1 === 1) return balFill(balLabel(labels, 'sentN1'), { date: shown });
   return balFill(balLabel(labels, 'sentN'), { date: shown, count: list.length - 1 });

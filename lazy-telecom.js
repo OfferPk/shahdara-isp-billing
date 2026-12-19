@@ -38,12 +38,25 @@ const CHARTS_REGION_SELECTOR = '.diagnostics-lab-region';
 let telecomPromise = null;
 let telecomLoaded = false;
 let latestArgs = null;
+let pendingObserver = null;
+let attemptSeq = 0;
+
+function plainOptions(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function disconnectPendingObserver() {
+  if (!pendingObserver) return;
+  try { if (typeof pendingObserver.disconnect === 'function') pendingObserver.disconnect(); } catch { /* decorative */ }
+  pendingObserver = null;
+}
 
 /** Test-only reset (the loader cache is module state). */
 export function resetTelecomLoaderForTests() {
   telecomPromise = null;
   telecomLoaded = false;
   latestArgs = null;
+  disconnectPendingObserver();
 }
 
 export function isTelecomChartsLoaded() { return telecomLoaded; }
@@ -66,7 +79,14 @@ export function loadTelecomCharts(importer = realImporter) {
 /** Load (if needed) and render the telecom charts immediately. */
 export async function renderTelecomChartsNow(state, referenceDate, options = {}, importer) {
   const mod = await loadTelecomCharts(importer);
-  return mod.renderTelecomCharts(state, referenceDate, options);
+  if (!mod || typeof mod.renderTelecomCharts !== 'function') {
+    // A damaged chunk is not "loaded": clear the cache so the next
+    // call re-imports instead of failing on the same broken module.
+    telecomPromise = null;
+    telecomLoaded = false;
+    throw new Error('Telecom charts module is damaged');
+  }
+  return mod.renderTelecomCharts(state, referenceDate, plainOptions(options));
 }
 
 function globalOf(name) {
@@ -88,7 +108,12 @@ export function showLazySkeleton(container, label = 'Loading…') {
     if (!container || typeof container.querySelector !== 'function') return null;
     const doc = container.ownerDocument ?? globalOf('document');
     if (!doc || typeof doc.createElement !== 'function') return null;
+    const cleanLabel = typeof label === 'string' && label.trim() ? label.trim() : 'Loading…';
     let node = container.querySelector(':scope > .lazy-skeleton');
+    if (node) {
+      const sr = typeof node.querySelector === 'function' ? node.querySelector('.sr-only') : node.children?.[0];
+      if (sr) sr.textContent = cleanLabel;
+    }
     if (!node) {
       node = doc.createElement('div');
       node.className = 'lazy-skeleton';
@@ -96,7 +121,7 @@ export function showLazySkeleton(container, label = 'Loading…') {
       node.style.cssText = 'display:grid;gap:var(--space-2);grid-column:1/-1;';
       const sr = doc.createElement('span');
       sr.className = 'sr-only';
-      sr.textContent = label;
+      sr.textContent = cleanLabel;
       node.appendChild(sr);
       for (let i = 0; i < 3; i++) {
         const bar = doc.createElement('div');
@@ -117,9 +142,18 @@ export function showLazySkeleton(container, label = 'Loading…') {
 export function clearLazySkeleton(container) {
   try {
     if (!container) return;
-    if (typeof container.querySelector === 'function') {
+    let nodes = [];
+    if (typeof container.querySelectorAll === 'function') {
+      nodes = [...container.querySelectorAll(':scope > .lazy-skeleton')];
+    } else if (typeof container.querySelector === 'function') {
       const node = container.querySelector(':scope > .lazy-skeleton');
-      if (node && typeof node.remove === 'function') node.remove();
+      if (node) nodes = [node];
+    }
+    for (const node of nodes) {
+      if (!node) continue;
+      if (typeof node.remove === 'function') node.remove();
+      else if (node.parentNode && typeof node.parentNode.removeChild === 'function') node.parentNode.removeChild(node);
+      else if (typeof container.removeChild === 'function') container.removeChild(node);
     }
     if (typeof container.removeAttribute === 'function') container.removeAttribute('aria-busy');
   } catch {
@@ -133,6 +167,7 @@ export function setLazyBusy(element, busy) {
     if (!element) return;
     if (busy) element.setAttribute('aria-busy', 'true');
     else if (typeof element.removeAttribute === 'function') element.removeAttribute('aria-busy');
+    else if (typeof element.setAttribute === 'function') element.setAttribute('aria-busy', 'false');
   } catch {
     // Decorative state only.
   }
@@ -156,10 +191,13 @@ export function setLazyBusy(element, busy) {
  */
 export function queueTelecomCharts(state, referenceDate, options = {}, env = {}) {
   try {
+    options = plainOptions(options);
+    env = plainOptions(env);
     latestArgs = { state, referenceDate, options };
     const doc = env.document ?? globalOf('document');
 
     const attempt = () => {
+      const seq = ++attemptSeq;
       // SK2: skeleton + aria-busy on the Lab region while the chunk is in
       // flight; cleared on success AND failure so it can never pulse
       // forever. Already-loaded re-renders skip it (no flash).
@@ -168,14 +206,23 @@ export function queueTelecomCharts(state, referenceDate, options = {}, env = {})
         : null;
       if (region) showLazySkeleton(region);
       loadTelecomCharts(env.importer).then(mod => {
+        if (!mod || typeof mod.renderTelecomCharts !== 'function') {
+          telecomPromise = null;
+          telecomLoaded = false;
+          throw new Error('Telecom charts module is damaged');
+        }
+        if (seq !== attemptSeq) return undefined;
         const args = latestArgs;
+        if (!args) return undefined;
         return mod.renderTelecomCharts(args.state, args.referenceDate, args.options);
       }).then(() => {
         if (region) clearLazySkeleton(region);
       }).catch(() => {
+        if (seq !== attemptSeq) return;
         if (region) clearLazySkeleton(region);
-        if (options && typeof options.onToast === 'function') {
-          try { options.onToast('Telecom charts load nahi ho sakay — dobara try karein'); } catch { /* never break core render */ }
+        const toast = latestArgs?.options?.onToast;
+        if (typeof toast === 'function') {
+          try { toast('Telecom charts load nahi ho sakay — dobara try karein'); } catch { /* never break core render */ }
         }
       });
     };
@@ -183,24 +230,47 @@ export function queueTelecomCharts(state, referenceDate, options = {}, env = {})
     if (telecomLoaded) { attempt(); return; }
     if (!doc || typeof doc.querySelector !== 'function') return; // fake document: nothing to observe
 
+    const schedule = () => {
+      const ric = env.requestIdleCallback ?? globalOf('requestIdleCallback');
+      const timer = env.setTimeout ?? globalOf('setTimeout');
+      try {
+        if (typeof ric === 'function') { ric(() => attempt()); return; }
+        throw new Error('no idle callback');
+      } catch {
+        try {
+          if (typeof timer === 'function') { timer(() => attempt(), 0); return; }
+          throw new Error('no timer');
+        } catch {
+          attempt();
+        }
+      }
+    };
+
     const IO = env.IntersectionObserver ?? globalOf('IntersectionObserver');
     const region = doc.querySelector(CHARTS_REGION_SELECTOR);
     if (IO && region) {
+      disconnectPendingObserver();
       const observer = new IO(entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
+        if (pendingObserver !== observer) return;
+        const list = Array.isArray(entries) ? entries : [];
+        if (list.some(entry => entry && entry.isIntersecting)) {
+          if (pendingObserver === observer) pendingObserver = null;
           if (typeof observer.disconnect === 'function') observer.disconnect();
           attempt();
         }
       });
-      observer.observe(region);
-      return;
+      pendingObserver = observer;
+      try {
+        observer.observe(region);
+        return;
+      } catch {
+        if (pendingObserver === observer) pendingObserver = null;
+        schedule();
+        return;
+      }
     }
 
-    const ric = env.requestIdleCallback ?? globalOf('requestIdleCallback');
-    const timer = env.setTimeout ?? globalOf('setTimeout');
-    if (typeof ric === 'function') ric(() => attempt());
-    else if (typeof timer === 'function') timer(() => attempt(), 0);
-    else attempt();
+    schedule();
   } catch {
     // Never let lazy loading break the core dashboard render.
   }

@@ -82,9 +82,32 @@ export const MOHALLA_AGEING_BUCKET_KEYS = Object.freeze(
 
 // Sharafat 14: amounts are integer cents — Math.round here is only
 // the guard against non-integer input, never a rupee rounding.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '?', 'unassigned']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(str(value).trim().replace(/\s+/g, ' ').toLowerCase());
+}
 function num(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  // Urdu/Arabic-Indic digit strings read as figures; a boolean or a
+  // blank string is missing data, never a fake 1 or a measured zero
+  // dressed as money, and a tampered negative amount clamps to 0.
+  if (typeof value === 'boolean' || value == null) return 0;
+  const text = typeof value === 'string' ? foldDigits(value).replace(/[,\s]/g, '') : value;
+  if (text === '') return 0;
+  const n = Number(text);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+function validMonth(value) {
+  const text = foldDigits(str(value).trim());
+  const match = /^(\d{4})-(\d{2})$/.exec(text);
+  if (!match) return '';
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12 ? text : '';
 }
 
 function str(value) {
@@ -101,7 +124,10 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = str(value);
+  let text = str(value);
+  // Spreadsheet-formula guard: a mohalla/note starting with = + - @
+  // must open as text, never as a formula.
+  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -129,16 +155,17 @@ function formatCsvAmount(cents) {
  * folds to Chamyaa.
  */
 export function mohallaAgeingKey(raw) {
-  const text = str(raw).trim().replace(/\s+/g, ' ');
-  if (!text) return 'UNASSIGNED';
+  const text = foldDigits(str(raw)).trim().replace(/\s+/g, ' ');
+  if (!text || isPlaceholder(text)) return 'UNASSIGNED';
   const upper = text.toUpperCase();
-  const stripped = upper.startsWith('MOHALLA ') ? upper.slice('MOHALLA '.length) : upper;
+  const stripped = upper.replace(/^(?:MOHALLA|MOHALAA) /, '');
+  if (!stripped || isPlaceholder(stripped)) return 'UNASSIGNED';
   return stripped === 'JABBIYAAA' ? 'JABBIYAA' : stripped;
 }
 
 export function mohallaAgeingLabel(raw, lang = null) {
-  const text = str(raw).trim().replace(/\s+/g, ' ');
-  if (!text) return t('ageing_unassigned', lang);
+  const text = foldDigits(str(raw)).trim().replace(/\s+/g, ' ');
+  if (!text || isPlaceholder(text)) return t('ageing_unassigned', lang);
   // Owner 5-part fix: display label in consistent Title Case, so a
   // stored 'CHARYAA' and a stored 'Charyaa' read the same; the folded
   // JABBIYAAA spelling reads as its canonical 'Jabbiyaa'.
@@ -158,7 +185,7 @@ export function mohallaAgeingLabel(raw, lang = null) {
 function emptySummary(valid, asOfMonth) {
   return {
     valid,
-    asOfMonth: str(asOfMonth).trim(),
+    asOfMonth: validMonth(asOfMonth),
     rows: [],
     mohallaCount: 0,
     mohallasWithDues: 0,
@@ -194,16 +221,24 @@ function compareRows(a, b, compareAreas = null) {
  * must not render an invalid summary.
  */
 export function buildMohallaAgeing(view, mohallas, compareAreas = null) {
-  if (!view || !view.valid) return emptySummary(false, view ? view.asOfMonth : '');
-  const asOfMonth = str(view.asOfMonth).trim();
+  if (!view || view.valid !== true) return emptySummary(false, view ? view.asOfMonth : '');
+  const asOfMonth = validMonth(view.asOfMonth);
   const rowsByKey = new Map();
 
-  const ensureRow = (key, label) => {
-    let row = rowsByKey.get(key);
+  // Rows merge on the canonical key, so a known { key: 'bani' } and a
+  // view row keyed 'BANI' are one mohalla, never two; the first
+  // supplied key spelling is kept for display/order callers.
+  const MERGE_ALIASES = { BANI: 'BANII', KISHTI: 'KISHTII', CHAMYAA: 'CHAMYAAA' };
+  const ensureRow = (rawKey, label) => {
+    // Known-alias spellings (Bani/Banii) are one mohalla even though
+    // the public key keeps the Plan 7 spelling for compatibility.
+    const canonKey = MERGE_ALIASES[mohallaAgeingKey(rawKey)] ?? mohallaAgeingKey(rawKey);
+    let row = rowsByKey.get(canonKey);
+    if (row && isPlaceholder(row.label) && !isPlaceholder(label)) row.label = label;
     if (!row) {
       row = {
-        key,
-        label,
+        key: str(rawKey).trim() && !isPlaceholder(rawKey) ? str(rawKey).trim() : canonKey,
+        label: isPlaceholder(label) ? mohallaAgeingLabel(rawKey) : label,
         byBucket: { current: 0, one: 0, two: 0, threePlus: 0 },
         unaged: 0,
         bandsTotal: 0,
@@ -212,22 +247,22 @@ export function buildMohallaAgeing(view, mohallas, compareAreas = null) {
         hasDues: false,
         note: '',
       };
-      rowsByKey.set(key, row);
+      rowsByKey.set(canonKey, row);
     }
     return row;
   };
 
   for (const known of Array.isArray(mohallas) ? mohallas : []) {
     if (known == null) continue;
-    const key = str(known.key) || mohallaAgeingKey(known);
-    const label = str(known.label) || mohallaAgeingLabel(known);
+    const key = (typeof known === 'object' ? str(known.key) : '') || mohallaAgeingKey(typeof known === 'object' ? known.label : known);
+    const label = (typeof known === 'object' ? str(known.label) : '') || mohallaAgeingLabel(typeof known === 'object' ? known.key : known);
     ensureRow(key, label);
   }
 
   for (const item of Array.isArray(view.mohallaTotals) ? view.mohallaTotals : []) {
     if (!item) continue;
-    const key = str(item.key) || mohallaAgeingKey(item.label);
-    const row = ensureRow(key, str(item.label) || mohallaAgeingLabel(item.key));
+    const key = str(item.key) && !isPlaceholder(item.key) ? str(item.key) : mohallaAgeingKey(item.label);
+    const row = ensureRow(key, str(item.label) && !isPlaceholder(item.label) ? str(item.label) : mohallaAgeingLabel(key));
     for (const bucketKey of MOHALLA_AGEING_BUCKET_KEYS) {
       row.byBucket[bucketKey] += num(item.byBucket ? item.byBucket[bucketKey] : 0);
     }
@@ -237,8 +272,8 @@ export function buildMohallaAgeing(view, mohallas, compareAreas = null) {
 
   for (const item of Array.isArray(view.unaged) ? view.unaged : []) {
     if (!item) continue;
-    const key = str(item.mohallaKey) || mohallaAgeingKey(item.mohallaLabel);
-    const row = ensureRow(key, str(item.mohallaLabel) || mohallaAgeingLabel(item.mohallaKey));
+    const key = str(item.mohallaKey) && !isPlaceholder(item.mohallaKey) ? str(item.mohallaKey) : mohallaAgeingKey(item.mohallaLabel);
+    const row = ensureRow(key, str(item.mohallaLabel) && !isPlaceholder(item.mohallaLabel) ? str(item.mohallaLabel) : mohallaAgeingLabel(key));
     row.unaged += num(item.amount);
   }
 
@@ -275,15 +310,17 @@ export function buildMohallaAgeing(view, mohallas, compareAreas = null) {
 
 /** One-line headline for a summary. */
 export function mohallaAgeingSummaryText(summary, lang = null) {
-  if (!summary || !summary.valid) return '';
-  const dues = summary.mohallasWithDues;
-  const empty = summary.mohallasWithoutDues;
+  if (!summary || summary.valid !== true) return '';
+  const rows = Array.isArray(summary.rows) ? summary.rows : [];
+  const dues = num(summary.mohallasWithDues ?? rows.filter((row) => row && row.hasDues).length);
+  const empty = num(summary.mohallasWithoutDues ?? rows.filter((row) => row && !row.hasDues).length);
+  const count = num(summary.mohallaCount ?? rows.length);
   const params = {
-    count: summary.mohallaCount,
-    mohallaWord: t(summary.mohallaCount === 1 ? 'ageing_word_mohalla' : 'ageing_word_mohallas', lang),
+    count,
+    mohallaWord: t(count === 1 ? 'ageing_word_mohalla' : 'ageing_word_mohallas', lang),
     dues,
     total: formatAmount(summary.businessTotal),
-    asOf: summary.asOfMonth,
+    asOf: validMonth(summary.asOfMonth),
   };
   if (empty > 0) {
     return t('ageing_summary_with_empty', lang, {
@@ -297,30 +334,33 @@ export function mohallaAgeingSummaryText(summary, lang = null) {
 
 /** Plain-words text for one row. */
 export function mohallaAgeingRowText(row, lang = null) {
-  if (!row) return '';
-  if (!row.hasDues) return `${row.label}: ${t('ageing_no_dues', lang)}`;
-  const unagedPart = row.unaged > 0 ? t('ageing_row_unaged_part', lang, { amount: formatAmount(row.unaged) }) : '';
+  if (!row || typeof row !== 'object') return '';
+  const label = isPlaceholder(row.label) ? mohallaAgeingLabel(row.key, lang) : str(row.label);
+  if (!row.hasDues) return `${label}: ${t('ageing_no_dues', lang)}`;
+  const byBucket = row.byBucket && typeof row.byBucket === 'object' ? row.byBucket : {};
+  const unagedPart = num(row.unaged) > 0 ? t('ageing_row_unaged_part', lang, { amount: formatAmount(row.unaged) }) : '';
   return t('ageing_row_with_dues', lang, {
-    label: row.label,
+    label,
     total: formatAmount(row.total),
     currentLabel: ageingBucketLabel('current', lang),
-    current: formatAmount(row.byBucket.current),
+    current: formatAmount(byBucket.current),
     oneLabel: ageingBucketLabel('one', lang),
-    one: formatAmount(row.byBucket.one),
+    one: formatAmount(byBucket.one),
     twoLabel: ageingBucketLabel('two', lang),
-    two: formatAmount(row.byBucket.two),
+    two: formatAmount(byBucket.two),
     threePlusLabel: ageingBucketLabel('threePlus', lang),
-    threePlus: formatAmount(row.byBucket.threePlus),
+    threePlus: formatAmount(byBucket.threePlus),
     unagedPart,
   });
 }
 
 /** Printable HTML for a summary: one row per mohalla, totals row. */
 export function mohallaAgeingHtml(summary, lang = null) {
-  if (!summary || !summary.valid) return '';
-  const rows = summary.rows.map((row) => `<tr><td>${escapeHtml(row.label)}</td><td>${formatAmount(row.byBucket.current)}</td><td>${formatAmount(row.byBucket.one)}</td><td>${formatAmount(row.byBucket.two)}</td><td>${formatAmount(row.byBucket.threePlus)}</td><td>${formatAmount(row.unaged)}</td><td>${formatAmount(row.total)}</td><td>${row.billCount}</td><td>${escapeHtml(row.hasDues ? row.note : t('ageing_no_dues', lang))}</td></tr>`).join('')
+  if (!summary || summary.valid !== true) return '';
+  const safeRows = (Array.isArray(summary.rows) ? summary.rows : []).filter((row) => row && typeof row === 'object');
+  const rows = safeRows.map((row) => { const byBucket = row.byBucket && typeof row.byBucket === 'object' ? row.byBucket : {}; return `<tr><td>${escapeHtml(isPlaceholder(row.label) ? mohallaAgeingLabel(row.key, lang) : row.label)}</td><td>${formatAmount(byBucket.current)}</td><td>${formatAmount(byBucket.one)}</td><td>${formatAmount(byBucket.two)}</td><td>${formatAmount(byBucket.threePlus)}</td><td>${formatAmount(row.unaged)}</td><td>${formatAmount(row.total)}</td><td>${num(row.billCount)}</td><td>${escapeHtml(row.hasDues && !isPlaceholder(row.note) ? row.note : row.hasDues ? '' : t('ageing_no_dues', lang))}</td></tr>`; }).join('')
     || `<tr><td colspan="9">${escapeHtml(t('ageing_empty_no_mohallas', lang))}</td></tr>`;
-  return `<p>${escapeHtml(t('ageing_intro_mohalla', lang, { asOf: summary.asOfMonth, summary: mohallaAgeingSummaryText(summary, lang) }))}</p>`
+  return `<p>${escapeHtml(t('ageing_intro_mohalla', lang, { asOf: validMonth(summary.asOfMonth), summary: mohallaAgeingSummaryText(summary, lang) }))}</p>`
     // Owner 5-part fix: the nine-column table scrolls inside its own
     // card on a phone instead of clipping the right-side columns.
     + `<div class="table-scroll"><table><thead><tr><th>${escapeHtml(t('ageing_col_mohalla', lang))}</th><th>${escapeHtml(ageingBucketLabel('current', lang))}</th><th>${escapeHtml(ageingBucketLabel('one', lang))}</th><th>${escapeHtml(ageingBucketLabel('two', lang))}</th><th>${escapeHtml(ageingBucketLabel('threePlus', lang))}</th><th>${escapeHtml(t('ageing_col_bill_month_unreadable', lang))}</th><th>${escapeHtml(t('ageing_col_total', lang))}</th><th>${escapeHtml(t('ageing_col_bills', lang))}</th><th>${escapeHtml(t('ageing_col_note', lang))}</th></tr></thead><tbody>${rows}</tbody>`
@@ -329,19 +369,21 @@ export function mohallaAgeingHtml(summary, lang = null) {
 
 /** CSV export: one row per mohalla, then the business total. */
 export function mohallaAgeingCsv(summary, lang = null) {
-  if (!summary || !summary.valid) return '';
+  if (!summary || summary.valid !== true) return '';
   const lines = [[t('ageing_csv_mohalla', lang), ageingCsvBucketLabel('current', lang), ageingCsvBucketLabel('one', lang), ageingCsvBucketLabel('two', lang), ageingCsvBucketLabel('threePlus', lang), t('ageing_csv_bill_month_unreadable', lang), t('ageing_csv_total', lang), t('ageing_csv_bills', lang), t('ageing_csv_note', lang)].join(',')];
-  for (const row of summary.rows) {
+  for (const row of (Array.isArray(summary.rows) ? summary.rows : [])) {
+    if (!row || typeof row !== 'object') continue;
+    const byBucket = row.byBucket && typeof row.byBucket === 'object' ? row.byBucket : {};
     lines.push([
-      csvCell(row.label),
-      csvCell(formatCsvAmount(row.byBucket.current)),
-      csvCell(formatCsvAmount(row.byBucket.one)),
-      csvCell(formatCsvAmount(row.byBucket.two)),
-      csvCell(formatCsvAmount(row.byBucket.threePlus)),
+      csvCell(isPlaceholder(row.label) ? mohallaAgeingLabel(row.key, lang) : row.label),
+      csvCell(formatCsvAmount(byBucket.current)),
+      csvCell(formatCsvAmount(byBucket.one)),
+      csvCell(formatCsvAmount(byBucket.two)),
+      csvCell(formatCsvAmount(byBucket.threePlus)),
       csvCell(formatCsvAmount(row.unaged)),
       csvCell(formatCsvAmount(row.total)),
-      csvCell(row.billCount),
-      csvCell(row.hasDues ? row.note : t('ageing_no_dues', lang)),
+      csvCell(num(row.billCount)),
+      csvCell(row.hasDues && !isPlaceholder(row.note) ? row.note : row.hasDues ? '' : t('ageing_no_dues', lang)),
     ].join(','));
   }
   lines.push([t('ageing_business_total', lang), '', '', '', '', '', csvCell(formatCsvAmount(summary.businessTotal)), '', ''].join(','));
@@ -349,5 +391,6 @@ export function mohallaAgeingCsv(summary, lang = null) {
 }
 
 export function mohallaAgeingFilename(summary) {
-  return `mohalla-ageing-${summary && summary.asOfMonth ? summary.asOfMonth : 'unknown'}.csv`;
+  const month = summary ? validMonth(summary.asOfMonth) : '';
+  return `mohalla-ageing-${month || 'unknown'}.csv`;
 }

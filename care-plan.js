@@ -39,8 +39,29 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', '?', '.']);
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function idText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function optText(value) {
+  const clean = text(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function dateText(value) {
+  return foldDigits(text(value));
 }
 
 function isLeapYear(year) {
@@ -54,7 +75,7 @@ export function validCarePlanDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -62,33 +83,49 @@ export function validCarePlanDate(value) {
 
 function cleanActions(raw) {
   if (!Array.isArray(raw)) return null;
-  const actions = raw.map(text).filter(Boolean);
+  const seen = new Set();
+  const actions = [];
+  for (const item of raw) {
+    const action = optText(item);
+    if (!action || seen.has(action.toLowerCase())) continue;
+    seen.add(action.toLowerCase());
+    actions.push(action);
+  }
   return actions.length ? actions : null;
 }
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
-  const note = text(raw.note);
+  const date = dateText(raw.date);
+  const note = optText(raw.note);
   if (!validCarePlanDate(date) || !note) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customer = text(raw.customer);
-  const reviewDate = text(raw.reviewDate);
-  const note = text(raw.note);
+  const id = idText(raw.id);
+  const customer = optText(raw.customer);
+  const reviewDate = dateText(raw.reviewDate);
+  const note = optText(raw.note);
   if (!id || !customer || !note) return null;
   if (!validCarePlanDate(reviewDate)) return null;
   const actions = cleanActions(raw.actions);
   if (!actions) return null;
-  const lastReviewedDate = text(raw.lastReviewedDate);
+  const lastReviewedDate = foldDigits(optText(raw.lastReviewedDate));
   if (lastReviewedDate && !validCarePlanDate(lastReviewedDate)) return null;
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+  const seenFollowups = new Set();
+  const followups = [];
+  if (Array.isArray(raw.followups)) {
+    for (const item of raw.followups) {
+      const followup = cleanFollowup(item);
+      if (!followup) continue;
+      const key = `${followup.date}|${followup.note.toLowerCase()}`;
+      if (seenFollowups.has(key)) continue;
+      seenFollowups.add(key);
+      followups.push(followup);
+    }
+  }
   return { id, customer, actions, reviewDate, note, lastReviewedDate, followups };
 }
 
@@ -100,10 +137,10 @@ export function normalizeCarePlanList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
+    if (seenIds.has(entry.id.toLowerCase())) continue;
     const key = entry.customer.toLowerCase();
     if (seenCustomers.has(key)) continue;
-    seenIds.add(entry.id);
+    seenIds.add(entry.id.toLowerCase());
     seenCustomers.add(key);
     out.push(entry);
   }
@@ -114,33 +151,34 @@ export function recordCarePlan(list, raw) {
   const clean = normalizeCarePlanList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   if (clean.some((item) => item.customer.toLowerCase() === entry.customer.toLowerCase())) return clean;
   return [...clean, entry];
 }
 
 export function removeCarePlan(list, id) {
   const clean = normalizeCarePlanList(list);
-  const wanted = text(id);
+  const wanted = idText(id).toLowerCase();
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => item.id.toLowerCase() !== wanted);
 }
 
 export function findCarePlan(list, id) {
   const clean = normalizeCarePlanList(list);
-  const wanted = text(id);
+  const wanted = idText(id).toLowerCase();
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => item.id.toLowerCase() === wanted) || null;
 }
 
 export function addCarePlanNote(list, id, date, note) {
   const clean = normalizeCarePlanList(list);
-  const wanted = text(id);
+  const wanted = idText(id).toLowerCase();
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (item.id.toLowerCase() !== wanted) return item;
+    if (item.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -149,14 +187,16 @@ export function addCarePlanNote(list, id, date, note) {
 
 export function reviewCarePlan(list, id, date, note) {
   const clean = normalizeCarePlanList(list);
-  const wanted = text(id);
+  const wanted = idText(id).toLowerCase();
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (item.id.toLowerCase() !== wanted) return item;
+    if (item.lastReviewedDate && followup.date < item.lastReviewedDate) return item;
     changed = true;
-    return { ...item, lastReviewedDate: followup.date, followups: [...item.followups, followup] };
+    const dup = item.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase());
+    return { ...item, lastReviewedDate: followup.date, followups: dup ? item.followups : [...item.followups, followup] };
   });
   return changed ? out : clean;
 }
@@ -173,14 +213,16 @@ export function carePlanSorted(list) {
 }
 
 export function carePlansForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  const wanted = optText(customer).toLowerCase();
   if (!wanted) return [];
   return carePlanSorted(list).filter((item) => item.customer.toLowerCase() === wanted);
 }
 
 export function overdueCarePlans(list, asOf) {
-  if (!validCarePlanDate(asOf)) return [];
-  return carePlanSorted(list).filter((item) => item.reviewDate < asOf);
+  const day = dateText(asOf);
+  if (!validCarePlanDate(day)) return [];
+  return carePlanSorted(list).filter((item) =>
+    item.reviewDate < day && !(item.lastReviewedDate && item.lastReviewedDate >= item.reviewDate));
 }
 
 export function carePlanCustomers(list) {
@@ -234,7 +276,10 @@ export function carePlanAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let str = String(value ?? '');
+  if (/^[=+@]/.test(str) && !/^\+?\d[\d\s-]*$/.test(str)) str = `'${str}`;
+  else if (/^-/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export function carePlanCsv(list) {

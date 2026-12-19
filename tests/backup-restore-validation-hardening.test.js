@@ -113,13 +113,25 @@ test('hardening: junk formatVersion throws clearly on both restore paths; legacy
     assert.match(gate.error, /Backup format version is invalid\./);
   }
 
-  for (const newer of [2, 1.5, '2']) {
+  // 1.5 is not a version any app wrote: the Dues transfer/backup batch
+  // classifies non-integer versions as invalid (not newer), so it sits
+  // with the junk values above in spirit; only whole newer versions
+  // keep the newer verdict.
+  for (const newer of [2, '2']) {
     const text = mutated(backupText, (document) => { document.formatVersion = newer; });
     assert.throws(
       () => previewJsonBackupMerge(createInitialState(), text, {}),
       /Backup format version is newer than supported by this app\./);
     assert.match(verifyDeltaMergeBackup(text).error, /newer than supported/);
   }
+
+  const fractional = mutated(backupText, (document) => {
+    document.formatVersion = 1.5; delete document.checksum;
+  });
+  assert.throws(
+    () => previewJsonBackupMerge(createInitialState(), fractional, {}),
+    /Backup format version is invalid\. No local data has changed\./);
+  assert.match(verifyDeltaMergeBackup(fractional).error, /invalid/);
 
   // Missing (legacy), numeric 1 and string "1" all keep importing.
   // The checksum is dropped for the mutated copies so the version
@@ -162,10 +174,13 @@ test('hardening: one leading UTF-8 BOM does not turn a valid backup into "not va
     'encrypted-envelope detection accepts the BOM envelope');
   assert.equal(inspectBackupFileHeader(`\uFEFF${encryptedText}`).encrypted, true);
 
-  // Two BOMs are not an encoding marker any more: still invalid JSON.
-  assert.throws(
-    () => previewJsonBackupMerge(createInitialState(), `\uFEFF${bomText}`, {}),
-    /Backup is not valid JSON\. No local data has changed\./);
+  // Two BOMs: some editors/transfer tools stack encoding markers, so
+  // the Dues transfer/backup batch strips every leading BOM in
+  // stripBackupBom and the double-BOM backup imports like the single.
+  const doubleBomPreview = previewJsonBackupMerge(
+    createInitialState(), `\uFEFF${bomText}`, {});
+  assert.equal(doubleBomPreview.checksumStatus, 'verified');
+  assert.equal(doubleBomPreview.canApply, true);
 });
 
 test('hardening: partial and corrupt files keep their clear no-change errors', () => {

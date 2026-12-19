@@ -35,7 +35,28 @@ import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\uFEFF]/g, '')
+    .replace(/[\u200B\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function foldReprintDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const base = code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660;
+    return String(code - base);
+  });
+}
+
+function canonicalReceiptNumber(value) {
+  return foldReprintDigits(text(value));
+}
+
+function capReprintText(value, max) {
+  return [...text(value)].slice(0, max).join('').trim();
 }
 
 function isLeapYear(year) {
@@ -47,7 +68,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validReprintDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(value.trim());
+  const m = DATE_RE.exec(foldReprintDigits(value.trim()));
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -78,12 +99,14 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 // Normalise one reprint record, or null when half-formed. Unknown
@@ -93,8 +116,8 @@ function csvCell(value) {
 // mandatory, because a reprint without them proves nothing.
 export function normalizeReceiptReprint(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const receiptNumber = text(raw.receiptNumber);
+  const id = capReprintText(raw.id, 80);
+  const receiptNumber = capReprintText(canonicalReceiptNumber(raw.receiptNumber), 80);
   const reprintDate = validReprintDate(raw.reprintDate ?? raw.date);
   if (!id || !receiptNumber || !reprintDate) return null;
   const amountCents = moneyCents(raw, 'amount');
@@ -104,8 +127,8 @@ export function normalizeReceiptReprint(raw) {
     receiptNumber,
     amountCents,
     reprintDate,
-    operator: text(raw.operator),
-    note: text(raw.note),
+    operator: capReprintText(raw.operator, 80),
+    note: capReprintText(raw.note, 200),
   });
 }
 
@@ -146,14 +169,16 @@ export function addReceiptReprint(list, raw) {
 }
 
 export function findReceiptReprint(list, id) {
-  return normalizeReceiptReprintList(list).find((item) => item.id === id) ?? null;
+  const wanted = typeof id === 'number' && Number.isFinite(id) ? String(id) : text(id);
+  if (!wanted) return null;
+  return normalizeReceiptReprintList(list).find((item) => item.id === wanted) ?? null;
 }
 
 // All reprints for one receipt number, oldest first. The number
 // is matched exactly after trimming, never guessed or normalised
 // into a different number.
 export function reprintsForReceipt(list, receiptNumber) {
-  const number = text(receiptNumber);
+  const number = canonicalReceiptNumber(receiptNumber);
   if (!number) return [];
   return normalizeReceiptReprintList(list)
     .filter((item) => item.receiptNumber === number)
@@ -169,7 +194,7 @@ export function reprintCountForReceipt(list, receiptNumber) {
 // a view can never be built on a guessed number or amount.
 export function normalizeOriginalReceipt(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const receiptNumber = text(raw.receiptNumber);
+  const receiptNumber = capReprintText(canonicalReceiptNumber(raw.receiptNumber), 80);
   if (!receiptNumber) return null;
   const amountCents = moneyCents(raw, 'amount');
   if (amountCents === null || amountCents <= 0) return null;
@@ -237,15 +262,23 @@ export function receiptReprintHtml(reprint) {
 }
 
 export function originalReceiptHtml(view) {
-  if (!view) return '';
-  const rows = view.reprints.map((item) => receiptReprintHtml(item)).join('');
+  if (!view || typeof view !== 'object') return '';
+  const clean = normalizeOriginalReceipt({
+    receiptNumber: view.receiptNumber, amountCents: view.amountCents,
+  });
+  if (!clean) return '';
+  const reprints = Array.isArray(view.reprints) ? view.reprints : [];
+  const rows = reprints.map((item) => receiptReprintHtml(item)).join('');
+  const count = Number.isInteger(view.reprintCount) && view.reprintCount >= 0
+    ? view.reprintCount : reprints.length;
+  const lastDate = validReprintDate(view.lastReprintDate);
   // Display only, same as receiptReprintHtml above: the formatter is
   // a no-op for a view without a sequence (stored string), and the
   // register key stays on the stored string.
   return `<div class="receipt-original-row">Original receipt ` +
-    `${escapeHtml(formatReceiptDisplayNumber(view) || view.receiptNumber)} — ${formatReceiptMoney(view.amountCents / 100)} — ` +
-    `${view.reprintCount} reprint(s)` +
-    `${view.lastReprintDate ? `, last reprinted ${escapeHtml(view.lastReprintDate)}` : ', never reprinted'}</div>${rows}`;
+    `${escapeHtml(formatReceiptDisplayNumber(view) || clean.receiptNumber)} — ${formatReceiptMoney(clean.amountCents / 100)} — ` +
+    `${count} reprint(s)` +
+    `${lastDate ? `, last reprinted ${escapeHtml(lastDate)}` : ', never reprinted'}</div>${rows}`;
 }
 
 export function receiptReprintCsv(list) {

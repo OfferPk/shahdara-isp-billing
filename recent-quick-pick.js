@@ -48,7 +48,7 @@ function isLeapYear(year) {
  */
 export function isStrictRecentQuickPickDate(value) {
   if (typeof value !== 'string') return false;
-  const match = STRICT_QUICK_PICK_DATE.exec(value);
+  const match = STRICT_QUICK_PICK_DATE.exec(foldRecentQuickPickDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -58,16 +58,71 @@ export function isStrictRecentQuickPickDate(value) {
   return day >= 1 && day <= daysInMonth;
 }
 
+function foldRecentQuickPickDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const base = code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660;
+    return String(code - base);
+  });
+}
+
 function cleanRecentQuickPickText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\uFEFF]/g, '')
+    .replace(/[\u200B\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const RECENT_QUICK_PICK_PLACEHOLDERS = new Set([
+  'n/a', 'na', 'not set', 'not-set', 'unknown', 'none', 'null', '-', '--', 'unassigned',
+]);
+
+function isRecentQuickPickPlaceholder(value) {
+  return RECENT_QUICK_PICK_PLACEHOLDERS.has(cleanRecentQuickPickText(value).toLowerCase());
+}
+
+function recentQuickPickFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') {
+    return ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+  }
+  return false;
+}
+
+function isRecentQuickPickArchived(customer) {
+  return recentQuickPickFlag(customer.archived)
+    || recentQuickPickFlag(customer.deleted)
+    || cleanRecentQuickPickText(customer.status).toLowerCase() === 'archived';
+}
+
+function isRecentQuickPickVoided(row) {
+  const status = cleanRecentQuickPickText(row.status).toLowerCase();
+  return recentQuickPickFlag(row.voided) || status === 'voided' || status === 'void';
+}
+
+function recentQuickPickId(value) {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+function recentQuickPickCustomerNumber(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const folded = foldRecentQuickPickDigits(value.trim());
+    if (/^\d+$/.test(folded)) return Number(folded);
+  }
+  return null;
 }
 
 export function recentQuickPickMohalla(customer) {
   if (!customer || typeof customer !== 'object') return RECENT_QUICK_PICK_UNASSIGNED_TEXT;
   const mohalla = cleanRecentQuickPickText(customer.mohalla);
-  if (mohalla) return mohalla;
+  if (mohalla && !isRecentQuickPickPlaceholder(mohalla)) return mohalla;
   const area = cleanRecentQuickPickText(customer.area);
-  if (area) return area;
+  if (area && !isRecentQuickPickPlaceholder(area)) return area;
   return RECENT_QUICK_PICK_UNASSIGNED_TEXT;
 }
 
@@ -91,11 +146,17 @@ export function formatRecentQuickPickAmount(cents) {
 // recorded-at stamp for same-day payments, then the payment id —
 // all plain strings, latest wins, so the order is deterministic
 // whatever order the rows arrive in.
+function recentQuickPickRecordedAt(value) {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
 function recentQuickPickRankKey(row) {
   return [
-    row.date,
-    String(row.recordedAt ?? ''),
-    String(row.paymentId ?? row.id ?? ''),
+    foldRecentQuickPickDigits(String(row.date).trim()),
+    recentQuickPickRecordedAt(row.recordedAt),
+    recentQuickPickId(row.paymentId ?? row.id),
   ];
 }
 
@@ -122,7 +183,7 @@ function recentQuickPickDuesCents(duesCentsById, customerId) {
 // shows no amount line on the row (the module's own missing-figure
 // rule). A genuine finite 0 is a real figure and may show PKR 0.
 function recentQuickPickAmountCents(rupees) {
-  if (typeof rupees !== 'number' || !Number.isFinite(rupees)) return null;
+  if (typeof rupees !== 'number' || !Number.isFinite(rupees) || rupees < 0) return null;
   return Math.round(rupees * 100);
 }
 
@@ -141,10 +202,10 @@ function recentQuickPickCollectedCents(transactions, latest) {
   let legs = 0;
   for (const row of transactions) {
     if (!row || typeof row !== 'object') continue;
-    if (row.voided === true) continue;
-    if (row.customerId !== latest.customerId) continue;
-    if (row.date !== latest.date) continue;
-    if (cleanRecentQuickPickText(row.splitGroupId) !== latest.splitGroupId) continue;
+    if (isRecentQuickPickVoided(row)) continue;
+    if (recentQuickPickId(row.customerId) !== latest.customerId) continue;
+    if (foldRecentQuickPickDigits(String(row.date ?? '').trim()) !== latest.date) continue;
+    if (recentQuickPickId(row.splitGroupId) !== latest.splitGroupId) continue;
     const cents = recentQuickPickAmountCents(row.amount);
     if (cents === null) return null;
     total += cents;
@@ -176,8 +237,15 @@ export function recentQuickPickEntries(customers, transactions, duesCentsById) {
   const byId = new Map();
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    if (typeof customer.id !== 'string' || !customer.id) continue;
-    if (!byId.has(customer.id)) byId.set(customer.id, customer);
+    const id = recentQuickPickId(customer.id);
+    if (!id) continue;
+    const usable = !isRecentQuickPickArchived(customer)
+      && cleanRecentQuickPickText(customer.name)
+      && !isRecentQuickPickPlaceholder(customer.name);
+    const current = byId.get(id);
+    if (!current || (usable && !current.usable)) {
+      byId.set(id, { customer, usable });
+    }
   }
   // Latest payment per customer. A voided payment never counts as
   // collected-from, and a payment with no strict date cannot be
@@ -188,32 +256,32 @@ export function recentQuickPickEntries(customers, transactions, duesCentsById) {
   const latestByCustomer = new Map();
   for (const row of transactions) {
     if (!row || typeof row !== 'object') continue;
-    if (row.voided === true) continue;
-    if (typeof row.customerId !== 'string' || !row.customerId) continue;
+    if (isRecentQuickPickVoided(row)) continue;
+    const customerId = recentQuickPickId(row.customerId);
+    if (!customerId) continue;
     if (!isStrictRecentQuickPickDate(row.date)) continue;
     const key = recentQuickPickRankKey(row);
-    const current = latestByCustomer.get(row.customerId);
+    const current = latestByCustomer.get(customerId);
     if (!current || compareRecentQuickPickRankKeys(current.key, key) < 0) {
-      latestByCustomer.set(row.customerId, {
-        customerId: row.customerId,
-        date: row.date,
-        recordedAt: String(row.recordedAt ?? ''),
+      latestByCustomer.set(customerId, {
+        customerId,
+        date: foldRecentQuickPickDigits(row.date.trim()),
+        recordedAt: recentQuickPickRecordedAt(row.recordedAt),
         amountCents: recentQuickPickAmountCents(row.amount),
-        splitGroupId: cleanRecentQuickPickText(row.splitGroupId),
+        splitGroupId: recentQuickPickId(row.splitGroupId),
         key,
       });
     }
   }
   const entries = [];
   for (const latest of latestByCustomer.values()) {
-    const customer = byId.get(latest.customerId);
-    if (!customer) continue;
-    if (customer.archived) continue;
-    if (typeof customer.name !== 'string' || !customer.name.trim()) continue;
+    const found = byId.get(latest.customerId);
+    if (!found || !found.usable) continue;
+    const customer = found.customer;
     entries.push({
-      id: customer.id,
-      customerNumber: customer.customerNumber ?? null,
-      name: customer.name.trim(),
+      id: latest.customerId,
+      customerNumber: recentQuickPickCustomerNumber(customer.customerNumber),
+      name: cleanRecentQuickPickText(customer.name),
       mohalla: recentQuickPickMohalla(customer),
       duesCents: recentQuickPickDuesCents(duesCentsById, latest.customerId),
       collectedCents: recentQuickPickCollectedCents(transactions, latest),
@@ -259,12 +327,15 @@ const RECENT_QUICK_PICK_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul
 
 export function formatRecentQuickPickShortDate(value) {
   if (!isStrictRecentQuickPickDate(value)) return null;
-  const match = STRICT_QUICK_PICK_DATE.exec(value);
+  const match = STRICT_QUICK_PICK_DATE.exec(foldRecentQuickPickDigits(value.trim()));
   return `${Number(match[3])} ${RECENT_QUICK_PICK_MONTHS[Number(match[2]) - 1]}`;
 }
 
-export function recentQuickPickHtml(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return '';
+export function recentQuickPickHtml(rawEntries) {
+  const entries = Array.isArray(rawEntries)
+    ? rawEntries.filter((entry) => entry && typeof entry === 'object')
+    : [];
+  if (entries.length === 0) return '';
   // QC Cash Modal Overhaul: Recent collapses into an accordion —
   // one summary line ("Recent: N collected (latest: #N Name) ▾")
   // with the rows hidden until the operator taps it, so the nine

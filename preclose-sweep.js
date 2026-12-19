@@ -63,8 +63,28 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+}
+
+// Urdu/Arabic-Indic digits fold to ASCII on both sides (amount, age,
+// month, date), so ۵۰۰ and 500 are the same figure.
+function foldDigits(value) {
+  return text(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
+    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+}
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '.']);
+function cleanLabel(value) {
+  const label = text(value);
+  return PLACEHOLDERS.has(label.toLowerCase()) ? '' : label;
+}
+// Closed/recorded flags arrive in many spellings from stored rows:
+// true, 'true', 'yes', 1 all mean done; the written 'false'/'no'/0
+// stay live (never dropped as if closed).
+function flagIsTrue(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', 'y', '1'].includes(text(value).toLowerCase());
 }
 
 function isLeapYear(year) {
@@ -73,7 +93,7 @@ function isLeapYear(year) {
 
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validSweepDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(value);
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
   if (!DATE_RE.test(datePart)) return null;
@@ -85,14 +105,20 @@ export function validSweepDate(value) {
 
 /** Strict YYYY-MM month key, or false. */
 export function validSweepMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+  return typeof value === 'string' && MONTH_RE.test(foldDigits(value));
 }
 
 /** PKR figure to integer cents, or null when unusable (never 0 for a missing figure). */
 function toCents(amount) {
   if (typeof amount === 'boolean' || amount === null || amount === undefined || amount === '') return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num <= 0) return null;
+  // '1,500', 'Rs. 1500', '۵۰۰' are the same figure; a measured zero is
+  // a real zero (usable), only blank/negative/non-finite is unusable.
+  const cleaned = typeof amount === 'string'
+    ? foldDigits(amount).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '').trim()
+    : amount;
+  if (cleaned === '') return null;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num < 0) return null;
   return Math.round(num * 100);
 }
 
@@ -107,7 +133,7 @@ function formatAmount(value) {
 
 function ageDaysOf(row) {
   if (row.ageDays === null || row.ageDays === undefined || row.ageDays === '') return null;
-  const num = Number(row.ageDays);
+  const num = Number(foldDigits(row.ageDays));
   if (!Number.isFinite(num) || num < 0) return null;
   return Math.floor(num);
 }
@@ -127,7 +153,7 @@ function normalizeSweepItem(groupId, raw, amountRequired) {
     return {
       group: groupId,
       id,
-      label: text(raw.label) || id,
+      label: cleanLabel(raw.label) || id,
       detail: text(raw.detail),
       date: validSweepDate(raw.date),
       ageDays: ageDaysOf(raw),
@@ -142,7 +168,7 @@ function normalizeSweepItem(groupId, raw, amountRequired) {
     return {
       group: groupId,
       id,
-      label: text(raw.label) || id,
+      label: cleanLabel(raw.label) || id,
       detail: text(raw.detail),
       date: validSweepDate(raw.date),
       ageDays: ageDaysOf(raw),
@@ -155,7 +181,7 @@ function normalizeSweepItem(groupId, raw, amountRequired) {
   return {
     group: groupId,
     id,
-    label: text(raw.label) || id,
+    label: cleanLabel(raw.label) || id,
     detail: text(raw.detail),
     date: validSweepDate(raw.date),
     ageDays: ageDaysOf(raw),
@@ -198,8 +224,8 @@ function buildGroup(groupId, items) {
 // month matches and whose status is closed counts as closed.
 function closedMonthRecord(monthClose, month) {
   if (!monthClose || typeof monthClose !== 'object') return null;
-  if (text(monthClose.month) !== month) return null;
-  if (text(monthClose.status) !== 'closed') return null;
+  if (foldDigits(monthClose.month) !== month) return null;
+  if (text(monthClose.status).toLowerCase() !== 'closed') return null;
   return {
     month,
     closedDate: validSweepDate(monthClose.closedDate) || '',
@@ -220,7 +246,7 @@ function closedMonthRecord(monthClose, month) {
  * @returns {object|null} null when a supplied month is not a valid YYYY-MM.
  */
 export function buildPrecloseSweep(input = {}) {
-  const month = text(input.month);
+  const month = foldDigits(input.month);
   if (month && !validSweepMonth(month)) return null;
 
   const suspenseItems = [];
@@ -232,7 +258,8 @@ export function buildPrecloseSweep(input = {}) {
   const walletItems = [];
   for (const raw of Array.isArray(input.walletItems) ? input.walletItems : []) {
     if (!raw || typeof raw !== 'object') continue;
-    if (text(raw.bucket) !== 'unmatched' && text(raw.bucket) !== 'disputed') continue;
+    const bucket = text(raw.bucket).toLowerCase();
+    if (bucket !== 'unmatched' && bucket !== 'disputed') continue;
     const item = normalizeSweepItem('wallet', raw, true);
     if (item) walletItems.push(item);
   }
@@ -240,7 +267,7 @@ export function buildPrecloseSweep(input = {}) {
   const claimItems = [];
   for (const raw of Array.isArray(input.claims) ? input.claims : []) {
     if (!raw || typeof raw !== 'object') continue;
-    if (raw.closed === true) continue;
+    if (flagIsTrue(raw.closed)) continue;
     const item = normalizeSweepItem('claims', raw, true);
     if (item) claimItems.push(item);
   }
@@ -248,18 +275,23 @@ export function buildPrecloseSweep(input = {}) {
   const handoverItems = [];
   for (const raw of Array.isArray(input.handovers) ? input.handovers : []) {
     if (!raw || typeof raw !== 'object') continue;
-    if (raw.handoverRecorded === true) continue;
+    if (flagIsTrue(raw.handoverRecorded)) continue;
     // A day is identified by its date; a row with neither an id nor
     // a date is still half-formed and is dropped.
     const item = normalizeSweepItem('handovers', { ...raw, id: text(raw.id) || text(raw.date) }, false);
     if (item) handoverItems.push(item);
   }
 
+  // The same row listed twice (merged lists) is one item, counted once.
+  const dedupe = (items) => {
+    const seen = new Set();
+    return items.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+  };
   const groups = [
-    buildGroup('suspense', suspenseItems),
-    buildGroup('wallet', walletItems),
-    buildGroup('claims', claimItems),
-    buildGroup('handovers', handoverItems),
+    buildGroup('suspense', dedupe(suspenseItems)),
+    buildGroup('wallet', dedupe(walletItems)),
+    buildGroup('claims', dedupe(claimItems)),
+    buildGroup('handovers', dedupe(handoverItems)),
   ];
   const totalCount = groups.reduce((sum, group) => sum + group.count, 0);
   const unusableCount = groups.reduce((sum, group) => sum + group.unusableCount, 0);
@@ -353,5 +385,5 @@ export function precloseSweepCsv(sweep) {
 }
 
 export function precloseSweepFilename(month) {
-  return validSweepMonth(month) ? `preclose-sweep-${month}.csv` : 'preclose-sweep.csv';
+  return validSweepMonth(month) ? `preclose-sweep-${foldDigits(month)}.csv` : 'preclose-sweep.csv';
 }

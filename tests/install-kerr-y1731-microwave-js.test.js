@@ -21,7 +21,7 @@ const checks = [
  return d.status==='Critical'&&fin(d)&&!!d.fiber&&d.fiber.effectiveAreaUm2>0}],
 ['k3 dynamics out-of-range clamp+critical',()=>{const d=k.calculateKerrDynamics({lengthKm:-5,launchPowerDbm:999,channels:999,gridGhz:999});
  const d2=k.calculateKerrDynamics({lengthKm:28.5,launchPowerDbm:'۳',channels:'۱۶',gridGhz:'۱۰۰'});
- return d.status==='Critical'&&d.channels<=48&&d.launchPowerDbm<=12&&fin(d)&&d2.channels===16&&d2.gridGhz===100&&d2.launchPowerDbm===3}],
+ return d.status==='Critical'&&d.channels<=48&&d.launchPowerDbm<=30&&fin(d)&&d2.channels===16&&d2.gridGhz===100&&d2.launchPowerDbm===3}],
 ['k4 metrics ledger dup/archived/null/area',()=>{const cust={id:'c1',area:' Ravi Siphon ',serviceStatus:' Active ',archived:'false',bills:[{id:'b1',dueAmount:6000}]};
  const r=k.calculateKerrMetrics({customers:[null,cust,{...cust},{id:'c2',area:'\u202eRavi Siphon',serviceStatus:'active',bills:[{id:'b2',dueAmount:3000}]},{id:'c3',area:'Ravi Siphon',serviceStatus:'active',archived:'true',bills:[{id:'b3',dueAmount:9000}]},{id:'c4',area:'n/a',serviceStatus:'active',bills:[]}]},{});
  return r.totalLinkedSubscribers===2&&r.activeLinkedSubscribers===2&&r.monthlyRecurringRevenuePkr===9000}],

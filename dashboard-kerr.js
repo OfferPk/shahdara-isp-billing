@@ -263,8 +263,8 @@ export function calculateKerrDynamics(params = {}) {
   const fiberKey = _own(FIBER_PROFILES, params.fiberKey) ? params.fiberKey : KERR_CONSTANTS.DEFAULT_FIBER_KEY;
   const fiber = FIBER_PROFILES[fiberKey];
   const _powRaw = _strictNum(params.launchPowerDbm ?? KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM);
-  if (_powRaw === null || _powRaw < -5 || _powRaw > 12) _invalid = true;
-  const launchPowerDbm = Math.min(12, Math.max(-5, _powRaw ?? KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM));
+  if (_powRaw === null || _powRaw < -20 || _powRaw > 30) _invalid = true;
+  const launchPowerDbm = Math.min(30, Math.max(-20, _powRaw ?? KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM));
   const _chRaw = _strictNum(params.channels ?? KERR_CONSTANTS.DEFAULT_CHANNEL_COUNT);
   if (_chRaw === null || !Number.isInteger(_chRaw) || _chRaw < 1 || _chRaw > 48) _invalid = true;
   const channels = Math.min(48, Math.max(1, Math.round(_chRaw ?? KERR_CONSTANTS.DEFAULT_CHANNEL_COUNT)));
@@ -385,7 +385,7 @@ export function calculateKerrDynamics(params = {}) {
     } else {
       statusReason = `Critical nonlinear OSNR penalty (${osnrPenaltyDb.toFixed(2)} dB) causing optical transponder bit-error floor.`;
     }
-  } else if (phiSpmRad >= KERR_CONSTANTS.SPM_OPTIMAL_PHASE_RAD || fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_WARNING_DBC || osnrPenaltyDb >= KERR_CONSTANTS.OSNR_PENALTY_WARNING_DB) {
+  } else if (!_invalid && (phiSpmRad >= KERR_CONSTANTS.SPM_OPTIMAL_PHASE_RAD || fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_WARNING_DBC || osnrPenaltyDb >= KERR_CONSTANTS.OSNR_PENALTY_WARNING_DB)) {
     status = KERR_CONSTANTS.STATUS.WARNING;
     if (fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_WARNING_DBC) {
       statusReason = `FWM intermodulation crosstalk (${fwmCrosstalkDbc.toFixed(1)} dBc) approaching design limit. Consider 100 GHz grid or launch power reduction.`;

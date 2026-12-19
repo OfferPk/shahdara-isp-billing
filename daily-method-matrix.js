@@ -101,7 +101,7 @@ export function classifyDailyMatrixPayment(payment) {
   if (!payment || typeof payment !== 'object') return { bucket: 'digital' };
   const shop = resolveShopCollector(payment.method, payment.paidBy);
   if (shop) return { bucket: 'shop', shop };
-  if (payment.method === 'Cash') return { bucket: 'direct' };
+  if (String(payment.method ?? '').trim().toLowerCase() === 'cash') return { bucket: 'direct' };
   return { bucket: 'digital' };
 }
 
@@ -138,8 +138,14 @@ export function buildDailyMethodMatrix(state, month) {
       for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
         if (!payment || typeof payment !== 'object') continue;
         if (isVoidedPayment(payment)) continue;
-        const date = typeof payment.date === 'string' ? payment.date : '';
+        const date = typeof payment.date === 'string' ? payment.date.trim() : '';
         if (!DATE_RE.test(date) || date.slice(0, 7) !== matrixMonth) continue;
+        // Impossible days (2026-10-32) and non-positive / unreadable
+        // amounts are not collections: counting them inflates the
+        // receipt count and can drag a day total below the cash taken.
+        const dayNumber = Number(date.slice(8, 10));
+        if (!(dayNumber >= 1 && dayNumber <= dayCount)) continue;
+        if (!(centsOf(payment.amount) > 0)) continue;
         counted.push({
           date,
           day: Number(date.slice(8, 10)),
@@ -244,7 +250,9 @@ export function dailyMatrixCsvHeaders(matrix) {
   return [
     { key: 'day', label: 'Day' },
     { key: 'directCash', label: 'Direct Cash' },
-    ...shops.map((name, index) => ({ key: `shop${index}`, label: name })),
+    // A shop name starting with =/+/-/@ is a spreadsheet formula when
+    // the CSV opens; quote-prefix it so it stays a label.
+    ...shops.map((name, index) => ({ key: `shop${index}`, label: /^[=+\-@]/.test(String(name)) ? `'${name}` : name })),
     { key: 'digital', label: 'Digital (JazzCash/Easypaisa/Bank)' },
     { key: 'receipts', label: 'Receipts' },
     { key: 'total', label: 'Day Total' }

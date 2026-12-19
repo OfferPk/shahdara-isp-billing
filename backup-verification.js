@@ -59,6 +59,81 @@ export const MAX_BACKUP_CHARACTERS = 25 * 1024 * 1024;
 
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+const PLACEHOLDER_IDS = new Set(['', 'n/a', 'na', 'n.a.', '-', '--', 'null', 'undefined', 'unknown', 'none', 'nil']);
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+function stripInvisible(value) {
+  return String(value).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0000-\u001f\u007f]/g, '');
+}
+
+// A real record id, canonicalised: numeric and string spellings of the
+// same id match, placeholder spellings are no id at all.
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return null;
+  const id = stripInvisible(foldDigits(value)).trim();
+  return PLACEHOLDER_IDS.has(id.toLowerCase()) ? null : id;
+}
+
+// Strict money: a finite non-negative number, or a plain digit string
+// (Urdu/Arabic/fullwidth digits folded, grouping commas allowed).
+// Booleans, arrays, hex/exponent spellings and negatives are not money.
+function strictMoney(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+function validMonth(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})$/.exec(foldDigits(value).trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (year < 1 || month < 1 || month > 12) return null;
+  return `${match[1]}-${match[2]}`;
+}
+
+// Object customers only, duplicate ids once (first wins); a customer
+// with no real id is kept, it just cannot be matched across devices.
+function dedupeCustomers(customers) {
+  const seen = new Set();
+  const out = [];
+  for (const customer of customers) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    const id = cleanId(customer.id);
+    if (id !== null) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    out.push(customer);
+  }
+  return out;
+}
+
+function paymentIdentity(customer, bill, payment) {
+  const month = validMonth(bill?.month) ?? stripInvisible(foldDigits(String(bill?.month ?? ''))).trim();
+  const paymentId = cleanId(payment?.id);
+  const customerId = cleanId(customer?.id) ?? 'unkeyed-customer';
+  return paymentId !== null
+    ? `${customerId}|${month}|${paymentId}`
+    : `unkeyed|${customerId}|${month}|${JSON.stringify(payment)}`;
+}
+
+
 function asCustomers(state) {
   return state && Array.isArray(state.customers) ? state.customers : [];
 }
@@ -72,21 +147,32 @@ function paymentsOf(bill) {
 }
 
 function countLedger(customers) {
+  const unique = dedupeCustomers(customers);
   let bills = 0;
   let payments = 0;
-  let amount = 0;
+  let amountCents = 0;
   const months = new Set();
-  for (const customer of customers) {
+  const seenPayments = new Set();
+  for (const customer of unique) {
     for (const bill of billsOf(customer)) {
+      if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
       bills++;
-      if (typeof bill?.month === 'string' && bill.month) months.add(bill.month);
+      const month = validMonth(bill.month);
+      if (month) months.add(month);
       for (const payment of paymentsOf(bill)) {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        const identity = paymentIdentity(customer, bill, payment);
+        if (cleanId(payment.id) !== null) {
+          if (seenPayments.has(identity)) continue;
+          seenPayments.add(identity);
+        }
         payments++;
-        if (Number.isFinite(payment?.amount)) amount += payment.amount;
+        const money = strictMoney(payment.amount);
+        if (money !== null) amountCents += Math.round(money * 100);
       }
     }
   }
-  return { customers: customers.length, bills, payments, amount, months: [...months].sort() };
+  return { customers: unique.length, bills, payments, amount: amountCents / 100, months: [...months].sort() };
 }
 
 function paymentKeys(customers) {
@@ -95,13 +181,13 @@ function paymentKeys(customers) {
   // matched across devices, so it is keyed by its JSON shape and
   // counted as unmatched rather than silently treated as new.
   const keys = new Map();
-  for (const customer of customers) {
+  for (const customer of dedupeCustomers(customers)) {
     for (const bill of billsOf(customer)) {
+      if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
       for (const payment of paymentsOf(bill)) {
-        const key = payment?.id
-          ? `${customer?.id}|${bill?.month}|${payment.id}`
-          : `unkeyed|${customer?.id}|${bill?.month}|${JSON.stringify(payment)}`;
-        keys.set(key, payment);
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        const key = paymentIdentity(customer, bill, payment);
+        if (!keys.has(key)) keys.set(key, payment);
       }
     }
   }
@@ -128,9 +214,20 @@ export function summarizeBackup(backupText) {
   if (document.format !== BACKUP_FORMAT_TAG) {
     return { ok: false, reason: 'This is not a supported Shahdara ISP Billing JSON backup.', checksumStatus: 'invalid' };
   }
-  const formatVersion = Number(document.formatVersion);
-  if (Number.isFinite(formatVersion) && formatVersion > 1) {
-    return { ok: false, reason: 'Backup format version is newer than supported by this app.', checksumStatus: 'invalid' };
+  // Strict version: absent means a legacy v1 backup; anything present
+  // must be a plain positive integer (Urdu digits folded). A boolean,
+  // hex/exponent spelling or junk version is refused, never read as v1.
+  let formatVersion = 1;
+  if (document.formatVersion !== undefined && document.formatVersion !== null) {
+    const raw = document.formatVersion;
+    const text = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? foldDigits(raw).trim() : '';
+    if (!/^\d+$/.test(text) || Number(text) < 1) {
+      return { ok: false, reason: 'Backup format version is invalid.', checksumStatus: 'invalid' };
+    }
+    formatVersion = Number(text);
+    if (formatVersion > 1) {
+      return { ok: false, reason: 'Backup format version is newer than supported by this app.', checksumStatus: 'invalid' };
+    }
   }
   if (!document.state || typeof document.state !== 'object' || !Array.isArray(document.state.customers)) {
     return { ok: false, reason: 'Backup ledger is missing or malformed.', checksumStatus: 'invalid' };
@@ -148,7 +245,7 @@ export function summarizeBackup(backupText) {
     reason: null,
     checksumStatus,
     exportedAt: typeof document.exportedAt === 'string' ? document.exportedAt : null,
-    formatVersion: Number.isFinite(formatVersion) && formatVersion >= 1 ? formatVersion : 1,
+    formatVersion,
     ...counts,
     settingsSections,
   };
@@ -181,27 +278,31 @@ export function verifyBackup(backupText, currentState) {
   }
   let backupDocument;
   try { backupDocument = JSON.parse(stripBackupBom(backupText)); } catch { backupDocument = null; }
-  const backupCustomers = asCustomers(backupDocument?.state);
-  const currentCustomers = asCustomers(currentState);
-  const currentIds = new Set(currentCustomers.map(customer => customer?.id));
-  const backupIds = new Set(backupCustomers.map(customer => customer?.id));
+  const backupCustomers = dedupeCustomers(asCustomers(backupDocument?.state));
+  const currentCustomers = dedupeCustomers(asCustomers(currentState));
+  const currentIds = new Set(currentCustomers.map(customer => cleanId(customer.id)).filter(id => id !== null));
+  const backupIds = new Set(backupCustomers.map(customer => cleanId(customer.id)).filter(id => id !== null));
+  // A customer with no real id can never be matched, so it is always
+  // listed on its own side instead of silently matching the other
+  // side's id-less customer.
   const customersOnlyInBackup = backupCustomers
-    .filter(customer => !currentIds.has(customer?.id))
+    .filter(customer => cleanId(customer.id) === null || !currentIds.has(cleanId(customer.id)))
     .map(customer => ({ id: customer?.id, customerNumber: customer?.customerNumber, name: customer?.name }));
   const customersOnlyInCurrent = currentCustomers
-    .filter(customer => !backupIds.has(customer?.id))
+    .filter(customer => cleanId(customer.id) === null || !backupIds.has(cleanId(customer.id)))
     .map(customer => ({ id: customer?.id, customerNumber: customer?.customerNumber, name: customer?.name }));
   const backupPayments = paymentKeys(backupCustomers);
   const currentPayments = paymentKeys(currentCustomers);
   const sumPayments = (keys, map) => {
     let count = 0;
-    let amount = 0;
+    let amountCents = 0;
     for (const key of keys) {
       const payment = map.get(key);
       count++;
-      if (Number.isFinite(payment?.amount)) amount += payment.amount;
+      const money = strictMoney(payment?.amount);
+      if (money !== null) amountCents += Math.round(money * 100);
     }
-    return { count, amount };
+    return { count, amount: amountCents / 100 };
   };
   const onlyInBackupKeys = [...backupPayments.keys()].filter(key => !currentPayments.has(key));
   const onlyInCurrentKeys = [...currentPayments.keys()].filter(key => !backupPayments.has(key));
@@ -229,18 +330,18 @@ export function verifyBackup(backupText, currentState) {
 // merge semantics they are zero, and the report says so
 // explicitly instead of omitting them.
 export function describeRestoreChanges(currentState, mergedState) {
-  const current = asCustomers(currentState);
-  const merged = asCustomers(mergedState);
-  const currentById = new Map(current.map(customer => [customer?.id, customer]));
-  const mergedById = new Map(merged.map(customer => [customer?.id, customer]));
+  const current = dedupeCustomers(asCustomers(currentState));
+  const merged = dedupeCustomers(asCustomers(mergedState));
+  const currentById = new Map(current.filter(c => cleanId(c.id) !== null).map(customer => [cleanId(customer.id), customer]));
+  const mergedById = new Map(merged.filter(c => cleanId(c.id) !== null).map(customer => [cleanId(customer.id), customer]));
   const addedCustomers = merged
-    .filter(customer => !currentById.has(customer?.id))
+    .filter(customer => cleanId(customer.id) === null || !currentById.has(cleanId(customer.id)))
     .map(customer => {
       const counts = countLedger([customer]);
       return { id: customer?.id, customerNumber: customer?.customerNumber, name: customer?.name, bills: counts.bills, payments: counts.payments };
     });
   const removedCustomers = current
-    .filter(customer => !mergedById.has(customer?.id))
+    .filter(customer => cleanId(customer.id) === null || !mergedById.has(cleanId(customer.id)))
     .map(customer => ({ id: customer?.id, customerNumber: customer?.customerNumber, name: customer?.name }));
   const changedCustomers = [];
   let addedBills = 0;
@@ -249,10 +350,21 @@ export function describeRestoreChanges(currentState, mergedState) {
   let removedBills = 0;
   let removedPayments = 0;
   for (const customer of merged) {
-    const before = currentById.get(customer?.id);
+    const before = cleanId(customer.id) === null ? undefined : currentById.get(cleanId(customer.id));
     if (!before) continue;
-    const beforeBillMonths = new Map(billsOf(before).map(bill => [bill?.month, bill]));
-    const afterBillMonths = new Map(billsOf(customer).map(bill => [bill?.month, bill]));
+    const monthKey = (bill) => validMonth(bill?.month) ?? stripInvisible(foldDigits(String(bill?.month ?? ''))).trim();
+    const groupBills = (owner) => {
+      const grouped = new Map();
+      for (const bill of billsOf(owner)) {
+        if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+        const key = monthKey(bill);
+        if (!grouped.has(key)) grouped.set(key, { month: bill.month, payments: [] });
+        grouped.get(key).payments.push(...paymentsOf(bill).filter(p => p && typeof p === 'object' && !Array.isArray(p)));
+      }
+      return grouped;
+    };
+    const beforeBillMonths = groupBills(before);
+    const afterBillMonths = groupBills(customer);
     const changedFields = [];
     for (const key of Object.keys(customer)) {
       if (key === 'bills' || key === 'incidents') continue;
@@ -266,18 +378,30 @@ export function describeRestoreChanges(currentState, mergedState) {
       if (!beforeBill) {
         addedBills++;
         addedPayments += paymentsOf(bill).length;
-        for (const payment of paymentsOf(bill)) if (Number.isFinite(payment?.amount)) addedPaymentsAmount += payment.amount;
+        for (const payment of paymentsOf(bill)) { const money = strictMoney(payment.amount); if (money !== null) addedPaymentsAmount += money; }
         continue;
       }
-      const beforeIds = new Set(paymentsOf(beforeBill).map(payment => payment?.id));
-      const afterIds = new Set(paymentsOf(bill).map(payment => payment?.id));
+      const identityOf = (payment) => cleanId(payment.id) !== null
+        ? `id|${cleanId(payment.id)}`
+        : `unkeyed|${JSON.stringify(payment)}`;
+      const beforeCounts = new Map();
+      for (const payment of paymentsOf(beforeBill)) {
+        const key = identityOf(payment);
+        beforeCounts.set(key, (beforeCounts.get(key) ?? 0) + 1);
+      }
+      const afterCounts = new Map();
       for (const payment of paymentsOf(bill)) {
-        if (!beforeIds.has(payment?.id)) {
+        const key = identityOf(payment);
+        afterCounts.set(key, (afterCounts.get(key) ?? 0) + 1);
+        if ((afterCounts.get(key) ?? 0) > (beforeCounts.get(key) ?? 0)) {
           addedPayments++;
-          if (Number.isFinite(payment?.amount)) addedPaymentsAmount += payment.amount;
+          const money = strictMoney(payment.amount);
+          if (money !== null) addedPaymentsAmount += money;
         }
       }
-      for (const payment of paymentsOf(beforeBill)) if (!afterIds.has(payment?.id)) removedPayments++;
+      for (const [key, count] of beforeCounts) {
+        if (count > (afterCounts.get(key) ?? 0)) removedPayments += count - (afterCounts.get(key) ?? 0);
+      }
     }
     for (const month of beforeBillMonths.keys()) if (!afterBillMonths.has(month)) {
       removedBills++;
@@ -291,9 +415,9 @@ export function describeRestoreChanges(currentState, mergedState) {
   // Amount for payments of wholly-new customers is counted above
   // from their bills; add it here so the total is complete.
   for (const customer of merged) {
-    if (currentById.has(customer?.id)) continue;
+    if (cleanId(customer.id) !== null && currentById.has(cleanId(customer.id))) continue;
     for (const bill of billsOf(customer)) {
-      for (const payment of paymentsOf(bill)) if (Number.isFinite(payment?.amount)) addedPaymentsAmount += payment.amount;
+      for (const payment of paymentsOf(bill)) { const money = strictMoney(payment?.amount); if (money !== null) addedPaymentsAmount += money; }
     }
   }
   return {
@@ -302,7 +426,7 @@ export function describeRestoreChanges(currentState, mergedState) {
     changedCustomers,
     addedBills,
     addedPayments,
-    addedPaymentsAmount,
+    addedPaymentsAmount: Math.round(addedPaymentsAmount * 100) / 100,
     removedBills,
     removedPayments,
     nothingRemoved: removedCustomers.length === 0 && removedBills === 0 && removedPayments === 0,
@@ -363,5 +487,7 @@ export const DESTRUCTIVE_ACTION_CONTRACTS = Object.freeze({
 });
 
 export function destructiveActionContract(action) {
-  return DESTRUCTIVE_ACTION_CONTRACTS[action] ?? null;
+  if (typeof action !== 'string') return null;
+  const key = stripInvisible(action).trim().toLowerCase();
+  return Object.hasOwn(DESTRUCTIVE_ACTION_CONTRACTS, key) ? DESTRUCTIVE_ACTION_CONTRACTS[key] : null;
 }

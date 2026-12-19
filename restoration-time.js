@@ -42,15 +42,49 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits fold to ASCII so a time typed on an
+// Urdu keyboard matches its ASCII twin.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not recorded', '.']);
+
+function displayText(value) {
+  const clean = text(value).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function idText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : displayText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+// Alias key: case and separator spelling never split one ticket or
+// record into two ('TKT-101', 'tkt 101' and 'TKT101' are one).
+function idKey(value) {
+  return idText(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function cleanDate(value) {
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value.trim());
+  return validRestorationTimeDate(folded) ? folded : null;
+}
+
 export function validRestorationTimeDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -63,9 +97,21 @@ export function validRestorationTimeDate(value) {
 // datetime-local input gives. The date half uses the same 12-entry
 // days-in-month table as the strict date above; the time half must
 // be a real clock time, 00:00 to 23:59.
+// Canonical YYYY-MM-DDTHH:MM, or null. A space or lowercase t
+// separator and a trailing :00 seconds (the shape some
+// datetime-local inputs give) fold to the canonical form; real
+// seconds are refused rather than silently truncated.
+function cleanDatetime(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::00)?$/.exec(foldDigits(value.trim()));
+  if (!match) return null;
+  const canonical = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}`;
+  return validRestorationTimeDatetime(canonical) ? canonical : null;
+}
+
 export function validRestorationTimeDatetime(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   if (!validRestorationTimeDate(`${match[1]}-${match[2]}-${match[3]}`)) return false;
   const hour = Number(match[4]);
@@ -87,29 +133,37 @@ function datetimeToMinutes(value) {
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
-  const note = text(raw.note);
-  if (!validRestorationTimeDate(date) || !note) return null;
+  const date = cleanDate(raw.date);
+  const note = displayText(raw.note);
+  if (!date || !note) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const ticketRef = text(raw.ticketRef);
-  const reportedAt = text(raw.reportedAt);
-  const restoredAt = text(raw.restoredAt);
-  const restoredBy = text(raw.restoredBy);
-  const note = text(raw.note);
+  const id = idText(raw.id);
+  const ticketRef = idText(raw.ticketRef);
+  const reportedAt = cleanDatetime(raw.reportedAt);
+  const restoredAt = cleanDatetime(raw.restoredAt);
+  const restoredBy = displayText(raw.restoredBy);
+  const note = displayText(raw.note);
   if (!id || !ticketRef || !restoredBy || !note) return null;
-  if (!validRestorationTimeDatetime(reportedAt)) return null;
-  if (!validRestorationTimeDatetime(restoredAt)) return null;
+  if (!reportedAt || !restoredAt) return null;
   // The restoration time must fall after the reported time: a
   // service cannot come back before the fault was reported.
   if (datetimeToMinutes(restoredAt) <= datetimeToMinutes(reportedAt)) return null;
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+  const followups = [];
+  if (Array.isArray(raw.followups)) {
+    const seenFollowups = new Set();
+    for (const item of raw.followups) {
+      const followup = cleanFollowup(item);
+      if (!followup) continue;
+      const key = `${followup.date}\n${followup.note.toLowerCase()}`;
+      if (seenFollowups.has(key)) continue;
+      seenFollowups.add(key);
+      followups.push(followup);
+    }
+  }
   return { id, ticketRef, reportedAt, restoredAt, restoredBy, note, followups };
 }
 
@@ -121,10 +175,10 @@ export function normalizeRestorationTimeList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    if (seenTickets.has(entry.ticketRef.toLowerCase())) continue;
-    seenIds.add(entry.id);
-    seenTickets.add(entry.ticketRef.toLowerCase());
+    if (seenIds.has(idKey(entry.id))) continue;
+    if (seenTickets.has(idKey(entry.ticketRef))) continue;
+    seenIds.add(idKey(entry.id));
+    seenTickets.add(idKey(entry.ticketRef));
     out.push(entry);
   }
   return out;
@@ -134,33 +188,34 @@ export function recordRestorationTime(list, raw) {
   const clean = normalizeRestorationTimeList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
-  if (clean.some((item) => item.ticketRef.toLowerCase() === entry.ticketRef.toLowerCase())) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(entry.id))) return clean;
+  if (clean.some((item) => idKey(item.ticketRef) === idKey(entry.ticketRef))) return clean;
   return [...clean, entry];
 }
 
 export function removeRestorationTime(list, id) {
   const clean = normalizeRestorationTimeList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => idKey(item.id) !== wanted);
 }
 
 export function findRestorationTime(list, id) {
   const clean = normalizeRestorationTimeList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => idKey(item.id) === wanted) || null;
 }
 
 export function addRestorationTimeFollowup(list, id, date, note) {
   const clean = normalizeRestorationTimeList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (idKey(item.id) !== wanted) return item;
+    if (item.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -179,16 +234,16 @@ export function restorationTimeSorted(list) {
 }
 
 export function restorationTimesForTicket(list, ticketRef) {
-  const wanted = text(ticketRef).toLowerCase();
+  const wanted = idKey(ticketRef);
   if (!wanted) return [];
-  return restorationTimeSorted(list).filter((item) => item.ticketRef.toLowerCase() === wanted);
+  return restorationTimeSorted(list).filter((item) => idKey(item.ticketRef) === wanted);
 }
 
 export function restorationTimeTickets(list) {
   const seen = new Set();
   const out = [];
   for (const item of restorationTimeSorted(list)) {
-    const key = item.ticketRef.toLowerCase();
+    const key = idKey(item.ticketRef);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.ticketRef);
@@ -222,14 +277,14 @@ export function restorationDurationText(entry) {
 export function ticketsWithoutRestorationTime(closedTickets, list) {
   if (!Array.isArray(closedTickets)) return [];
   const covered = new Set(
-    normalizeRestorationTimeList(list).map((item) => item.ticketRef.toLowerCase()),
+    normalizeRestorationTimeList(list).map((item) => idKey(item.ticketRef)),
   );
   const seen = new Set();
   const out = [];
   for (const raw of closedTickets) {
-    const ref = typeof raw === 'string' ? text(raw) : text(raw && raw.ticketRef);
+    const ref = raw && typeof raw === 'object' ? idText(raw.ticketRef ?? raw.id) : idText(raw);
     if (!ref) continue;
-    const key = ref.toLowerCase();
+    const key = idKey(ref);
     if (seen.has(key) || covered.has(key)) continue;
     seen.add(key);
     out.push(ref);
@@ -254,7 +309,7 @@ export function restorationTimeText(entry) {
 }
 
 function escapeHtml(value) {
-  return String(value)
+  return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -278,7 +333,10 @@ export function restorationTimeAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let str = String(value ?? '');
+  // A quoted formula still executes in a spreadsheet; guard it.
+  if (typeof value !== 'number' && /^[=+\-@\t\r]/.test(str.trimStart())) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export function restorationTimeCsv(list) {

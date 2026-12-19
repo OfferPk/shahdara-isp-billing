@@ -48,13 +48,27 @@ export const normName = s => String(s ?? '').normalize('NFKC').toLocaleLowerCase
 export function normPhone(s) {
   const d = normalizeDigits(s).replace(/\D/g, '');
   if (!d) return '';
-  if (d.startsWith('0092')) return `0${d.slice(4)}`;
-  if (d.startsWith('92') && d.length === 12) return `0${d.slice(2)}`;
+  // Only a real mobile shape folds to local form: a short 0092 number or
+  // a 92 landline must not mint a plausible-looking mobile.
+  if (d.startsWith('0092') && d.length === 14 && d[4] === '3') return `0${d.slice(4)}`;
+  if (d.startsWith('92') && d.length === 12 && d[2] === '3') return `0${d.slice(2)}`;
   if (d.length === 10 && d.startsWith('3')) return `0${d}`;
   return d;
 }
+const isArchivedFlag = v => v === true || v === 1
+  || (typeof v === 'string' && ['true', 'yes', '1', 'archived'].includes(v.trim().toLowerCase()));
+const strictFee = v => {
+  if (typeof v === 'number') return Number.isFinite(v) && Math.round(v) >= 1 && Math.round(v) <= MAX_IMPORT_FEE ? Math.round(v) : null;
+  if (typeof v !== 'string') return null;
+  const raw = normalizeDigits(v).trim().replace(/,/g, '');
+  if (!/^\d+(\.\d+)?$/.test(raw)) return null;
+  const rounded = Math.round(Number(raw));
+  return rounded >= 1 && rounded <= MAX_IMPORT_FEE ? rounded : null;
+};
 const toAmount = s => {
   const raw = normalizeDigits(s).trim();
+  // Scientific/hex spellings ("1e5", "0x5dc") are typed errors, never fees.
+  if (!/^\d[\d,]*(\.\d+)?$/.test(raw)) return null;
   // Semicolon-CSV decimal comma ("3000,50") is 3000.50, never 300050.
   const n = /^\d+,\d{1,2}$/.test(raw) ? Number(raw.replace(',', '.')) : Number(raw.replace(/,/g, ''));
   // Fees are whole rupees (the preview fee box steps by 1): round, never
@@ -130,6 +144,9 @@ export function splitRecords(text) {
 
 /** Package for a speed/data/fee combination, or a custom label (speed text) when nothing matches. */
 export function matchPackage({ speed = null, dataGb = null, unlimited = false, fee = null, raw = '' } = {}) {
+  const foldNum = v => (typeof v === 'number' && Number.isFinite(v) ? v
+    : typeof v === 'string' && /^\d+(\.\d+)?$/.test(normalizeDigits(v).trim()) ? Number(normalizeDigits(v).trim()) : null);
+  speed = foldNum(speed); dataGb = foldNum(dataGb); fee = fee == null ? null : strictFee(fee);
   const byLabel = raw ? billPackageByLabel(raw) : null;
   if (byLabel) return { packageId: byLabel.id, packageLabel: byLabel.label, fee: fee ?? byLabel.price, feeFromPackage: fee == null };
   if (!(speed > 0)) return { packageId: null, packageLabel: /^\s*0\s*(mbps|mb\/s|mbs|mb|mbit)\b/i.test(raw) ? '' : tidy(raw), fee, feeFromPackage: false };
@@ -269,6 +286,7 @@ export function parseCustomerList(text) {
 
 /** Re-derive package id/fee after the user edits a row's package text. */
 export function updateRowPackage(row, label) {
+  if (!row || typeof row !== 'object') return null;
   const plan = billPackageByLabel(label);
   // A fee that came from the old package follows the new package; a fee
   // the operator typed (feeFromPackage false) is kept as typed.
@@ -290,9 +308,11 @@ export const ROW_STATUS = {
  * than OK are skipped unless the user ticks them (error rows can never be added).
  */
 export function computeStatuses(rows, customers = []) {
-  const existing = customers.filter(c => !c.archived).map(c => ({ c, n: normName(c.name), p: normPhone(c.phone) }));
+  const existing = (Array.isArray(customers) ? customers : [])
+    .filter(c => c && typeof c === 'object' && !isArchivedFlag(c.archived))
+    .map(c => ({ c, n: normName(c.name), p: normPhone(c.phone) }));
   const seen = [];
-  return rows.map(row => {
+  return (Array.isArray(rows) ? rows : []).filter(row => row && typeof row === 'object').map(row => {
     const n = normName(row.name);
     const p = normPhone(row.phone);
     const nameCheck = validateCustomerName(row.name ?? '');
@@ -320,8 +340,9 @@ export function computeStatuses(rows, customers = []) {
 }
 
 export function summarizeRows(rows) {
-  const ready = rows.filter(r => r.included).length;
-  return { total: rows.length, ready, skipped: rows.length - ready, attention: rows.filter(r => r.status !== 'ok').length };
+  const list = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r === 'object');
+  const ready = list.filter(r => r.included).length;
+  return { total: list.length, ready, skipped: list.length - ready, attention: list.filter(r => r.status !== 'ok').length };
 }
 
 /**
@@ -337,15 +358,15 @@ export function importCustomers(state, statusRows, { referenceDate = new Date(),
   // reported in `failed`, the rest still import, and nothing is
   // committed until the caller calls commitState.
   const failed = [];
-  for (const row of statusRows) {
-    if (!row.included) continue;
+  for (const row of (Array.isArray(statusRows) ? statusRows : [])) {
+    if (!row || typeof row !== 'object' || !row.included) continue;
     try {
       if (looksLikeFormula(row.name)) throw new Error('Name looks like a spreadsheet formula.');
-      if (row.fee != null && !(Math.round(Number(row.fee)) >= 1 && Math.round(Number(row.fee)) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
+      if (row.fee != null && strictFee(row.fee) == null) throw new Error('Fee looks wrong.');
       next = addCustomer(next, row.name, referenceDate, { phone: normPhone(row.phone) || '', mohalla: row.area || '', allowDuplicateName: true });
       const id = next.customers.at(-1).id;
       addedIds.push(id);
-      const fee = row.fee == null ? null : Math.round(Number(row.fee));
+      const fee = row.fee == null ? null : strictFee(row.fee);
       if (fee > 0) {
         const plan = { packageLabel: row.packageLabel || '', fee, connectionDate };
         const res = applyCustomerPlan(next, id, plan, referenceDate);
@@ -356,17 +377,19 @@ export function importCustomers(state, statusRows, { referenceDate = new Date(),
       failed.push({ line: row.line, name: row.name, error: err.message });
     }
   }
-  return { nextState: next, addedIds, added: addedIds.length, skipped: statusRows.length - addedIds.length, billed, failed };
+  return { nextState: next, addedIds, added: addedIds.length, skipped: (Array.isArray(statusRows) ? statusRows.length : 0) - addedIds.length, billed, failed };
 }
 
 /** Undo a batch: remove the added customers that have no payments yet. */
 export function undoImport(state, addedIds) {
-  const ids = new Set(addedIds);
-  const hasPayments = c => (c.bills ?? []).some(b => (b.payments ?? []).length);
-  const removed = state.customers.filter(c => ids.has(c.id) && !hasPayments(c));
-  const kept = state.customers.filter(c => ids.has(c.id) && hasPayments(c));
+  const ids = new Set(Array.isArray(addedIds) ? addedIds : []);
+  const roster = Array.isArray(state?.customers) ? state.customers : [];
+  const hasPayments = c => (Array.isArray(c?.bills) ? c.bills : [])
+    .some(b => Array.isArray(b?.payments) && b.payments.length);
+  const removed = roster.filter(c => c && ids.has(c.id) && !hasPayments(c));
+  const kept = roster.filter(c => c && ids.has(c.id) && hasPayments(c));
   const removedIds = new Set(removed.map(c => c.id));
-  const customers = state.customers.filter(c => !removedIds.has(c.id));
+  const customers = roster.filter(c => !(c && removedIds.has(c.id)));
   let nextCustomerNumber = state.nextCustomerNumber;
   const removedNumbers = removed.map(c => c.customerNumber).filter(Number.isFinite);
   if (removedNumbers.length) {

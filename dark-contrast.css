@@ -808,4 +808,51 @@
 [data-theme="dark"] :is(.qc-tag-num, .qc-override-summary) { color: var(--color-info-strong); }
 [data-theme="dark"] #quickCollectModal .quick-collect-filter-chip.is-active { color: var(--dk-bg); }
 
+/* Slot4 Dues dark surfaces (css bug log 2026-12-18 19:09/20:27,
+   2026-12-19 06:01/06:47/07:52/08:32/10:42 + fresh-main audit):
+   the Smart dues recovery summary/card/search/mohalla/whatsapp/
+   phone/priority surfaces and the Wada banner/quick-form/history
+   controls kept the light neutral-0 background in dark while their
+   ink/muted tokens flipped light (summary rakam 1.14:1). The
+   surface/ink/line tokens flip with the theme, so one grouped rule
+   fixes each surface; the selected priority pill is excluded here
+   because its bright-green fill rides the dk-bg rule above.
+   Token-only, no hex, no weight-800, no important flag. */
+[data-theme="dark"] :is(#areaAnalyticsModule .mohalla-card-collect--primary,
+  .recovery-priority-pills button[aria-pressed="true"]) { color: var(--dk-bg); }
+[data-theme="dark"] :is(.recovery-summary-stat, .recovery-customer-card,
+  .recovery-search input, .recovery-mohalla select,
+  .recovery-whatsapp-row select, .recovery-phone-editor input,
+  .recovery-priority-pills button:not([aria-pressed="true"]),
+  .profile-wada-banner, .wada-quick-form input,
+  .wada-banner-actions button, .wada-history-remove,
+  .recovery-filter-row, .wada-history li) {
+  background: var(--surface); color: var(--ink); border-color: var(--line);
+}
+/* Top Defaulters "Hide contacted today" toggled is-active with no
+   style at all (ON state invisible in light, excluded from the dark
+   secondary sweep above); the mint tokens flip per theme. */
+#topDefaultersHideContactedBtn.is-active {
+  background: var(--qc-mint-bg); color: var(--qc-mint-strong-text);
+  border-color: var(--qc-mint-border);
+}
+/* Waada date chips: the nowrap scroll row hid the 30th/31st chip
+   off-screen at 360px; wrapping shows every chip (chips already
+   flex 1 1 30% at this width). */
+@media (max-width: 480px) {
+  .waada-chip-row { flex-wrap: wrap; overflow-x: visible; }
+}
+/* Zone sheet Waada checkbox was stretched 18x44 by the global input
+   min-height floor; the label stays the 44px tap target. */
+.zone-sheet-waada input[type="checkbox"] { min-height: 18px; flex: none; }
+/* Dues Aging phone link had no rule anywhere (UA blue, 1.72:1 on
+   dark); the green token flips per theme. */
+.table-link {
+  color: var(--green); font-weight: 600; text-decoration: underline;
+  display: inline-block; padding-block: var(--space-1);
+}
+/* Recovery card actions: the fourth Bill Reminder button sat alone
+   in the 3-column grid with its label clipped; span the full row. */
+.recovery-customer-actions .bill-reminder-btn { grid-column: 1 / -1; }
+
 }

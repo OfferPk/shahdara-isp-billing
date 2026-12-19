@@ -23,14 +23,51 @@
 //
 // Money is rupees throughout, PKR only, never converted. Inputs
 // are never mutated.
+// Typed figures arrive from whichever keyboard the operator last
+// used: Urdu digits (U+06F0..), Arabic-Indic digits (U+0660..) and
+// full-width digits all name the same rupees as ASCII digits, and
+// the Urdu decimal separator (U+066B) is the same dot. Invisible
+// joiner/space characters ride along on pasted figures and name
+// nothing, so they are dropped. Grouping commas and inner spaces
+// stay rejected exactly as before: a grouped figure is not the
+// plain typed amount these helpers read.
+function foldTypedDigits(text) {
+  return text
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, '.');
+}
+
+// A usable rupee figure: a finite number greater than zero, or a
+// plain typed decimal string naming one. Anything else is "not a
+// number", never a figure: null, undefined, blank, boolean, and
+// every object shape (an array wrapping a figure, a date whose
+// timestamp is a huge positive number, a symbol that would throw
+// on conversion) resolve to null instead of filling the field.
+// Hex, exponent and signed strings are not plain typed amounts
+// either, so they never fill a figure they do not name.
 function finitePositiveRupees(value) {
-  if (value === null || value === undefined || typeof value === 'boolean' || value === '') return null;
-  const amount = Number(value);
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldTypedDigits(value).trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
+  const amount = Number(text);
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
+// A package name matches its catalogue entry by its letters and
+// digits alone: case, spacing and the separator the operator
+// happened to type ("5 Mbps - 200 GB", "5 Mbps, 200GB", the label's
+// own slash, the id's hyphen) name the same package, and Urdu
+// digits in the speed name the same figure as ASCII digits.
 function normalizeKey(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  return foldTypedDigits(String(value ?? ''))
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
 /**
@@ -62,10 +99,13 @@ export function packagePriceForCustomer(customer, catalogue) {
  * amount field untouched.
  */
 export function resolveQuickAmount(type, figures = {}) {
-  if (type === 'full') return finitePositiveRupees(figures.fullDues);
-  if (type === 'package') return finitePositiveRupees(figures.packagePrice);
+  const safeFigures = figures && typeof figures === 'object' ? figures : {};
+  if (typeof type === 'number') return finitePositiveRupees(type);
   if (typeof type !== 'string' || type.trim() === '') return null;
-  return finitePositiveRupees(Number(type));
+  const named = foldTypedDigits(type).trim().toLowerCase();
+  if (named === 'full') return finitePositiveRupees(safeFigures.fullDues);
+  if (named === 'package') return finitePositiveRupees(safeFigures.packagePrice);
+  return finitePositiveRupees(type);
 }
 
 /**
@@ -95,8 +135,10 @@ export function packageChipLabel(packagePrice) {
 export function dedupeQuickAmountChips(entries = []) {
   const seen = new Set();
   return (Array.isArray(entries) ? entries : []).filter((entry) => {
-    const value = entry && typeof entry.value === 'number'
-      && Number.isFinite(entry.value) && entry.value > 0 ? entry.value : null;
+    // A chip value may arrive as a typed string ("1000", Urdu
+    // digits) from the row builder; it names the same rupees as
+    // the numeric chip, so the two still dedupe to one.
+    const value = entry ? finitePositiveRupees(entry.value) : null;
     if (value === null) return true;
     if (seen.has(value)) return false;
     seen.add(value);

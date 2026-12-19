@@ -24,16 +24,69 @@ export const SAVED_SEARCH_FILTER_NAME_MAX = 60;
 const BILLING_FILTERS = ['all', 'pending', 'partial', 'paid'];
 const ACCOUNT_FILTERS = ['all', 'paid-up', 'due', 'overdue', 'suspended', 'new'];
 
-function cleanSavedFilterText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+const SAVED_FILTER_TEXT_MAX = 120;
+const SAVED_FILTER_MOHALLA_MAX = 80;
+
+// Invisible and direction-flipping marks never carry meaning in a
+// search: left in, they make an empty-looking chip, split one name
+// into two buttons, or forge a second line in a title. The zero
+// width space reads as a word break; the joiner marks only trim
+// from the edges, so a word that truly uses one keeps it inside.
+function stripSavedFilterInvisible(value) {
+  return value
+    .replace(/[\u200B\uFEFF]/g, ' ')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '');
+}
+
+// Urdu and Arabic-Indic digits fold to ASCII, so a phone number
+// typed either way is the same search and runs the same way.
+function foldSavedFilterDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch =>
+    String(ch.codePointAt(0) - (ch.codePointAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+}
+
+// Cap without splitting a character in half or leaving a dangling
+// space where the cut fell.
+function capSavedFilterText(value, max) {
+  if (value.length <= max) return value;
+  let cut = value.slice(0, max);
+  const last = cut.charCodeAt(cut.length - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) cut = cut.slice(0, -1);
+  return cut.trimEnd();
+}
+
+function cleanSavedFilterText(value, max = SAVED_FILTER_TEXT_MAX) {
+  if (typeof value !== 'string') return '';
+  const cleaned = foldSavedFilterDigits(stripSavedFilterInvisible(value.normalize('NFKC')))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[\u200C\u200D]+|[\u200C\u200D]+$/g, '');
+  return capSavedFilterText(cleaned, max);
 }
 
 function cleanSavedFilterName(value) {
-  return cleanSavedFilterText(value).slice(0, SAVED_SEARCH_FILTER_NAME_MAX);
+  return cleanSavedFilterText(value, SAVED_SEARCH_FILTER_NAME_MAX);
 }
 
+// A stored spelling of a known filter (paid_up, "paid up", fullwidth
+// letters, the label's own words) folds to the filter it names
+// instead of silently widening to the full list; a truly unknown
+// value still reads as no filter.
+const SAVED_FILTER_ALIASES = {
+  'pending-dues': 'pending',
+  'partial-paid': 'partial',
+  settled: 'paid',
+  'over-due': 'overdue',
+  paidup: 'paid-up',
+};
+
 function foldSavedFilterValue(value, allowed) {
-  const text = cleanSavedFilterText(value).toLowerCase();
+  if (typeof value !== 'string') return 'all';
+  let text = stripSavedFilterInvisible(value.normalize('NFKC'))
+    .trim().toLowerCase().replace(/[_\s]+/g, '-').replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (SAVED_FILTER_ALIASES[text]) text = SAVED_FILTER_ALIASES[text];
+  if (text === 'paid-up' && allowed === BILLING_FILTERS) text = 'paid';
   return allowed.includes(text) ? text : 'all';
 }
 
@@ -50,7 +103,7 @@ export function normalizeSavedSearchFilter(raw) {
     text: cleanSavedFilterText(raw.text),
     statusFilter: foldSavedFilterValue(raw.statusFilter, BILLING_FILTERS),
     customerStatus: foldSavedFilterValue(raw.customerStatus, ACCOUNT_FILTERS),
-    mohalla: cleanSavedFilterText(raw.mohalla),
+    mohalla: cleanSavedFilterText(raw.mohalla, SAVED_FILTER_MOHALLA_MAX),
   };
   // A name with nothing behind it is not a filter worth keeping —
   // saving it would fill the list with buttons that only show the

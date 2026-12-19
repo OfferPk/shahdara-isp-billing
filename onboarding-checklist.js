@@ -47,7 +47,30 @@ export const ONBOARDING_STEP_IDS = Object.freeze(
 );
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? value
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function foldDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function keyOf(value) { return text(value).toLowerCase(); }
+
+function isGone(record) {
+  if (!record || typeof record !== 'object') return false;
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+  if (flag(record.deleted) || flag(record.archived) || flag(record.cancelled)
+    || flag(record.canceled) || flag(record.void) || flag(record.optOut)
+    || flag(record.optedOut) || flag(record.opt_out)) return true;
+  const status = keyOf(record.status ?? record.state).replace(/[\s-]+/g, '_');
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'opt_out', 'opted_out'].includes(status);
 }
 
 // Plan 601 — labels object: the app passes t('prv_ob_*') values; every
@@ -92,7 +115,14 @@ const fill = (template, params = {}) =>
   );
 
 function resolveLabels(labels) {
-  return { ...DEFAULT_LABELS, ...(labels ?? {}) };
+  const out = { ...DEFAULT_LABELS };
+  if (labels && typeof labels === 'object') {
+    for (const [key, value] of Object.entries(labels)) {
+      const clean = typeof value === 'string' ? text(value) : '';
+      if (clean) out[key] = clean;
+    }
+  }
+  return out;
 }
 
 function stepLabel(stepId, fallback, labels) {
@@ -110,17 +140,22 @@ export function onboardingStepLabel(stepId, labels) {
 }
 
 function isCompleted(value) {
-  return value === true || value === 'true' || value === 1;
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1'].includes(value.trim().toLowerCase()));
+}
+
+function foldStepId(value) {
+  return keyOf(value).replace(/[\s-]+/g, '_');
 }
 
 function isOnboardingStepId(value) {
-  return ONBOARDING_STEP_IDS.includes(value);
+  return ONBOARDING_STEP_IDS.includes(foldStepId(value));
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 function validDate(value) {
-  const str = text(value);
+  const str = foldDigits(text(value));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
@@ -134,15 +169,44 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[\",\n]/.test(str) ? `"${str.replace(/\"/g, '\"\"')}"` : str;
+  const raw = String(value ?? '');
+  const str = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
+// Re-derive a checklist from whatever shape was stored/passed (ticks,
+// steps, or a pending entry wrapping one); stored done/complete/
+// percent flags are never trusted over the steps themselves.
+function rederiveChecklist(entry) {
+  if (!entry || typeof entry !== 'object' || isGone(entry)) return null;
+  const inner = entry.checklist && typeof entry.checklist === 'object' ? entry.checklist : entry;
+  if (isGone(inner)) return null;
+  const customerId = text(inner.customerId ?? inner.id ?? entry.customerId ?? entry.id);
+  const ticks = Array.isArray(inner.ticks) ? inner.ticks
+    : Array.isArray(inner.steps) ? inner.steps
+    : Array.isArray(entry.ticks) ? entry.ticks : [];
+  return buildOnboardingChecklist(customerId, ticks);
+}
+
+function dedupeChecklists(checklists) {
+  const seen = new Set();
+  const out = [];
+  for (const entry of Array.isArray(checklists) ? checklists : []) {
+    const checklist = rederiveChecklist(entry);
+    if (!checklist || !checklist.customerId) continue;
+    const key = keyOf(checklist.customerId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ entry, checklist });
+  }
+  return out;
 }
 
 // One normalised tick, or null when the row names no real step.
 // A tick may carry completed=false: that is a real, recorded
 // unticked state, kept so an explicit untick is not lost.
 export function normalizeOnboardingTick(tick) {
-  const stepId = text(tick?.stepId ?? tick?.step ?? tick?.id);
+  const stepId = foldStepId(tick?.stepId ?? tick?.step ?? tick?.id);
   if (!isOnboardingStepId(stepId)) return null;
   return {
     stepId,
@@ -198,9 +262,11 @@ export function buildOnboardingChecklist(customerId, ticks) {
 // the input is never mutated. An unknown step returns the input
 // unchanged, never inventing a step.
 export function tickOnboardingStep(checklist, stepId, details) {
-  const id = text(stepId);
+  const id = foldStepId(stepId);
   if (!isOnboardingStepId(id)) return checklist;
-  const ticks = checklist.steps.map((step) => (step.stepId === id
+  const base = rederiveChecklist(checklist);
+  if (!base) return checklist;
+  const ticks = base.steps.map((step) => (step.stepId === id
     ? {
       stepId: step.stepId,
       completed: true,
@@ -213,15 +279,17 @@ export function tickOnboardingStep(checklist, stepId, details) {
       date: step.date,
       by: step.by,
     }));
-  return buildOnboardingChecklist(checklist.customerId, ticks);
+  return buildOnboardingChecklist(base.customerId, ticks);
 }
 
 // Clear one step's tick (date/by cleared with it). Returns a NEW
 // checklist; an unknown step returns the input unchanged.
 export function untickOnboardingStep(checklist, stepId) {
-  const id = text(stepId);
+  const id = foldStepId(stepId);
   if (!isOnboardingStepId(id)) return checklist;
-  const ticks = checklist.steps.map((step) => (step.stepId === id
+  const base = rederiveChecklist(checklist);
+  if (!base) return checklist;
+  const ticks = base.steps.map((step) => (step.stepId === id
     ? { stepId: step.stepId, completed: false, date: null, by: null }
     : {
       stepId: step.stepId,
@@ -229,17 +297,17 @@ export function untickOnboardingStep(checklist, stepId) {
       date: step.date,
       by: step.by,
     }));
-  return buildOnboardingChecklist(checklist.customerId, ticks);
+  return buildOnboardingChecklist(base.customerId, ticks);
 }
 
 // Stored ticks for one customer, or [] when none were recorded.
 // Stored rows carry customerId; customer records carry id — both
 // spellings mean the same customer, so lookups accept either.
 export function findOnboardingTicks(checklists, customerId) {
-  const id = text(customerId);
+  const id = keyOf(customerId);
   if (!id) return [];
   const row = (Array.isArray(checklists) ? checklists : [])
-    .find((entry) => text(entry?.customerId ?? entry?.id) === id);
+    .find((entry) => !isGone(entry) && keyOf(entry?.customerId ?? entry?.id) === id);
   if (!row) return [];
   return normalizeOnboardingTicks(row.ticks ?? row.steps ?? []);
 }
@@ -247,18 +315,20 @@ export function findOnboardingTicks(checklists, customerId) {
 // Replace (or add) one customer's stored ticks. Returns a NEW list.
 export function upsertOnboardingChecklist(checklists, customerId, ticks) {
   const id = text(customerId);
+  if (!id) return Array.isArray(checklists) ? checklists.slice() : [];
   const normalised = normalizeOnboardingTicks(ticks);
   const list = (Array.isArray(checklists) ? checklists : [])
-    .filter((entry) => text(entry?.customerId ?? entry?.id) !== id);
+    .filter((entry) => keyOf(entry?.customerId ?? entry?.id) !== keyOf(id));
   list.push({ customerId: id, ticks: normalised });
   return list;
 }
 
 // Remove one customer's stored ticks. Returns a NEW list.
 export function removeOnboardingChecklist(checklists, customerId) {
-  const id = text(customerId);
+  const id = keyOf(customerId);
+  if (!id) return Array.isArray(checklists) ? checklists.slice() : [];
   return (Array.isArray(checklists) ? checklists : [])
-    .filter((entry) => text(entry?.customerId ?? entry?.id) !== id);
+    .filter((entry) => keyOf(entry?.customerId ?? entry?.id) !== id);
 }
 
 // One pending-list entry: a customer plus their checklist. Mohalla
@@ -270,7 +340,7 @@ export function buildOnboardingEntry(customer, ticks) {
   return {
     customerId: checklist.customerId,
     customerName: text(customer?.name ?? customer?.customerName) || checklist.customerId,
-    mohalla: text(customer?.area ?? customer?.mohalla),
+    mohalla: text(customer?.area) || text(customer?.mohalla),
     checklist,
   };
 }
@@ -280,9 +350,24 @@ export function buildOnboardingEntry(customer, ticks) {
 // never appear here. This is the list Plan 20 reuses as its pending
 // installations view — no second list is built.
 export function pendingOnboardingList(entries) {
-  return (Array.isArray(entries) ? entries : [])
-    .filter((entry) => entry?.checklist && !entry.checklist.complete)
-    .slice()
+  const seen = new Set();
+  const normalised = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!entry || typeof entry !== 'object' || isGone(entry)) continue;
+    const checklist = rederiveChecklist(entry);
+    if (!checklist || checklist.complete) continue;
+    const key = keyOf(checklist.customerId) || keyOf(entry.customerName ?? entry.name);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    normalised.push({
+      ...entry,
+      customerId: checklist.customerId,
+      customerName: text(entry.customerName ?? entry.name) || checklist.customerId,
+      mohalla: text(entry.mohalla) || text(entry.area),
+      checklist,
+    });
+  }
+  return normalised
     .sort((a, b) => {
       const byName = (a.customerName || '').localeCompare(b.customerName || '', undefined, { sensitivity: 'base' });
       return byName !== 0 ? byName : (a.customerId || '').localeCompare(b.customerId || '');
@@ -291,12 +376,7 @@ export function pendingOnboardingList(entries) {
 
 export function onboardingSummaryText(checklists, labels) {
   const L = resolveLabels(labels);
-  const list = (Array.isArray(checklists) ? checklists : [])
-    .map((entry) => (entry?.steps ? entry
-      : entry?.checklist?.steps ? entry.checklist
-      : buildOnboardingChecklist(
-        entry?.customerId ?? entry?.id, entry?.ticks ?? entry?.steps ?? [],
-      )));
+  const list = dedupeChecklists(checklists).map(({ checklist }) => checklist);
   const complete = list.filter((entry) => entry.complete).length;
   const pending = list.length - complete;
   if (list.length === 0) return L.noChecklists;
@@ -305,7 +385,9 @@ export function onboardingSummaryText(checklists, labels) {
 
 export function onboardingChecklistHtml(checklist, customerName, labels) {
   const L = resolveLabels(labels);
-  if (!checklist) return `<p class="empty-state">${escapeHtml(L.noChecklist)}</p>`;
+  const derived = rederiveChecklist(checklist);
+  if (!derived) return `<p class="empty-state">${escapeHtml(L.noChecklist)}</p>`;
+  checklist = derived;
   const name = text(customerName) || checklist.customerId;
   // Profile Polish F: the li carries a done/pending class so the CSS can
   // pill completed steps green and pending steps neutral — a styling hook
@@ -349,12 +431,7 @@ export function onboardingPendingHtml(entries, labels) {
 export function onboardingChecklistCsv(checklists) {
   const header = 'customerId,customerName,step,completed,date,by';
   const rows = [];
-  for (const entry of Array.isArray(checklists) ? checklists : []) {
-    const checklist = entry?.steps ? entry
-      : entry?.checklist?.steps ? entry.checklist
-      : buildOnboardingChecklist(
-        entry?.customerId ?? entry?.id, entry?.ticks ?? entry?.steps ?? [],
-      );
+  for (const { entry, checklist } of dedupeChecklists(checklists)) {
     const name = text(entry?.customerName ?? entry?.name) || checklist.customerId;
     for (const step of checklist.steps) {
       rows.push([

@@ -36,13 +36,26 @@ export function isExcessCashPurpose(value) {
   return EXCESS_CASH_PURPOSES.includes(foldExcessCashPurpose(value));
 }
 
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 function finiteCents(value) {
-  // Number(null), Number('') and Number(false) are all 0 — none of
-  // those is a dues or amount figure, so they count as "not a
-  // number" here instead of zero dues.
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
-  const cents = Number(value);
-  return Number.isFinite(cents) ? Math.round(cents) : null;
+  // Integer cents only: a boolean, array, hex/exponent figure,
+  // fractional cent or unsafe overflow is not a cents figure, and
+  // no rounding guess is made. Urdu/Arabic-Indic digit strings read
+  // as the figure typed.
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.trim());
+  if (!/^-?\d+$/.test(text)) return null;
+  const cents = Number(text);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 /**
@@ -53,8 +66,9 @@ function finiteCents(value) {
 export function excessCashExtraCents(duesCents, amountCents) {
   const dues = finiteCents(duesCents);
   const amount = finiteCents(amountCents);
-  if (dues === null || amount === null) return 0;
-  return Math.max(0, amount - dues);
+  if (dues === null || amount === null || dues < 0 || amount < 0) return 0;
+  const extra = amount - dues;
+  return Number.isSafeInteger(extra) ? Math.max(0, extra) : 0;
 }
 
 /**
@@ -64,11 +78,11 @@ export function excessCashExtraCents(duesCents, amountCents) {
  */
 export function excessCashNoteOf(payment) {
   const raw = payment?.excessCashNote;
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const purpose = foldExcessCashPurpose(raw.purpose);
   if (!EXCESS_CASH_PURPOSES.includes(purpose)) return null;
-  const extraCents = Number(raw.extraCents);
-  if (!Number.isFinite(extraCents) || !Number.isInteger(extraCents) || extraCents <= 0) return null;
+  const extraCents = finiteCents(raw.extraCents);
+  if (extraCents === null || extraCents <= 0) return null;
   return { purpose, extraCents };
 }
 
@@ -103,13 +117,10 @@ const EXCESS_CASH_NOTE_LABELS_DEFAULT = {
   change: 'change to return',
 };
 
-function excessCashNoteLabels(labels = {}) {
-  return {
-    extra: String(labels.extra ?? EXCESS_CASH_NOTE_LABELS_DEFAULT.extra),
-    advance: String(labels.advance ?? EXCESS_CASH_NOTE_LABELS_DEFAULT.advance),
-    credit: String(labels.credit ?? EXCESS_CASH_NOTE_LABELS_DEFAULT.credit),
-    change: String(labels.change ?? EXCESS_CASH_NOTE_LABELS_DEFAULT.change),
-  };
+function excessCashNoteLabels(labels) {
+  const safe = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
+  const pick = (key) => (typeof safe[key] === 'string' && safe[key].trim() ? safe[key].trim() : EXCESS_CASH_NOTE_LABELS_DEFAULT[key]);
+  return { extra: pick('extra'), advance: pick('advance'), credit: pick('credit'), change: pick('change') };
 }
 
 function formatExcessCashAmountDefault(cents) {
@@ -126,6 +137,7 @@ function formatExcessCashAmountDefault(cents) {
 export function excessCashNoteLineText(note, labels = {}, formatAmount = formatExcessCashAmountDefault) {
   const normalized = excessCashNoteOf({ excessCashNote: note });
   if (!normalized) return '';
+  if (typeof formatAmount !== 'function') formatAmount = formatExcessCashAmountDefault;
   const merged = excessCashNoteLabels(labels);
   if (normalized.purpose === 'change') return `${merged.extra} ${formatAmount(normalized.extraCents)} — ${merged.change}`;
   const how = normalized.purpose === 'advance' ? merged.advance : merged.credit;

@@ -12,6 +12,8 @@
 // Easypaisa / JazzCash marks are canvas vector drawing — no emoji,
 // no internet asset, so colours are identical on every phone.
 import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
+import { packageReminderCount, packageReminderCountBadgeHtml, recordPackageReminderSent, setPackageReminderCount } from './package-reminder-counter.js';
+export { sanitizePackageReminders, packageReminderCount, recordPackageReminderSent, setPackageReminderCount, packageReminderCountBadgeHtml } from './package-reminder-counter.js';
 
 export const PACKAGE_REMINDER_WIDTH = 1080;
 export const PACKAGE_REMINDER_HEIGHT = 1620;
@@ -22,7 +24,12 @@ export const PACKAGE_REMINDER_URDU_LINES = Object.freeze([
 ]);
 export const PACKAGE_REMINDER_PAY_URDU = 'پیمنٹ ایزی پیسہ یا جیز کیش سے بھیج دیں';
 
-const text = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+// Numeric settings/names coerce instead of silently falling back
+// to a different account; bidi controls are stripped so a pasted
+// name/number cannot visually reorder on the shared picture.
+const text = (v) => (typeof v === 'string' || typeof v === 'number')
+  ? String(v).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim() : '';
+const idText = (v) => (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : '';
 const FONT_LATIN = 'system-ui, sans-serif';
 const FONT_URDU = `'Noto Nastaliq Urdu', 'Noto Naskh Arabic', system-ui, sans-serif`;
 // Canvas brand palette (picture drawing only; no CSS hex is added).
@@ -63,11 +70,17 @@ export function packageReminderButtonMarkup(customer, className = 'secondary-but
   // The 44px/full-row rule lives on .package-reminder-btn: guarantee
   // that class on every surface, whatever class the caller passed,
   // so the button can never render unstyled/tang on one card type.
-  const classes = String(className || '').split(/\s+/).filter(Boolean);
+  const classes = [...new Set(String(className || '').split(/\s+/).filter(Boolean))];
   if (!classes.includes('package-reminder-btn')) classes.push('package-reminder-btn');
-  const who = text(customer.name) || (customer.customerNumber != null && customer.customerNumber !== '' ? `#${customer.customerNumber}` : '');
-  const label = who ? `Package Reminder — ${who}` : 'Package Reminder';
-  return `<button type="button" class="${escapeHtml(classes.join(' '))}" data-package-reminder="${escapeHtml(id)}" aria-label="${escapeHtml(label)}" title="HD Package Reminder picture — single tap WhatsApp share"><span aria-hidden="true">🔔</span> Package Reminder</button>`;
+  const who = text(customer.name) || (idText(customer.customerNumber) ? `#${idText(customer.customerNumber)}` : '');
+  const count = packageReminderCount(customer);
+  const label = (who ? `Package Reminder — ${who}` : 'Package Reminder')
+    + (count ? ` — ${count} baar bheja gaya / sent ${count} time${count === 1 ? '' : 's'}` : '');
+  const badge = packageReminderCountBadgeHtml(customer);
+  // Owner correction sits beside the button only once a count
+  // exists: tap it to type the right number (0 resets the badge).
+  const fix = count ? `<button type="button" class="package-reminder-count-fix" data-package-reminder-count-fix="${escapeHtml(id)}" aria-label="Package Reminder ginti theek karein / fix the sent count (${count})" title="Ginti theek karein / fix count — 0 = reset">↺</button>` : '';
+  return `<button type="button" class="${escapeHtml(classes.join(' '))}" data-package-reminder="${escapeHtml(id)}" aria-label="${escapeHtml(label)}" title="HD Package Reminder picture — single tap WhatsApp share"><span aria-hidden="true">🔔</span> <span class="package-reminder-label">Package Reminder</span>${badge}</button>${fix}`;
 }
 
 /**
@@ -77,14 +90,14 @@ export function packageReminderButtonMarkup(customer, className = 'secondary-but
  * the account box. Customer fields are this customer's only.
  */
 export function buildPackageReminderModel(customer, { settings = null, amount = 0 } = {}) {
-  const resolved = settings && typeof settings === 'object' ? settings : getDigitalPaymentsSettings();
+  const resolved = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : getDigitalPaymentsSettings();
   const fallback = getDigitalPaymentsSettings(null);
   const accountName = text(resolved.packageReminderAccountName) || fallback.packageReminderAccountName;
   const accountNumber = text(resolved.packageReminderAccountNumber) || fallback.packageReminderAccountNumber;
   const dueRaw = Number(amount);
   const due = Number.isFinite(dueRaw) ? Math.max(0, Math.round(dueRaw)) : 0;
   const customerLine = [
-    customer?.customerNumber != null && customer.customerNumber !== '' ? `#${customer.customerNumber}` : '',
+    idText(customer?.customerNumber) ? `#${idText(customer.customerNumber)}` : '',
     text(customer?.name),
     text(customer?.packageSpeed) || text(customer?.package) || text(customer?.packageName),
     due > 0 ? `Due PKR ${due.toLocaleString('en-PK')}` : ''
@@ -93,7 +106,7 @@ export function buildPackageReminderModel(customer, { settings = null, amount = 
     accountName,
     accountNumber,
     customerLine,
-    filename: `Package-Reminder-${String(customer?.customerNumber ?? 'customer').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'customer'}.png`
+    filename: `Package-Reminder-${idText(customer?.customerNumber).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '') || 'customer'}.png`
   };
 }
 
@@ -164,6 +177,8 @@ function roundRectPath(ctx, x, y, w, h, r) {
 
 /** Execute layout commands on any 2D context (real or stubbed). */
 export function renderPackageReminder(ctx, layout) {
+  if (!ctx) throw new Error('canvas 2d context unavailable');
+  if (!layout || !Array.isArray(layout.commands)) layout = computePackageReminderLayout({});
   const C = PACKAGE_REMINDER_COLORS;
   ctx.fillStyle = C.paper;
   ctx.fillRect(0, 0, layout.width, layout.height);
@@ -201,12 +216,16 @@ export function renderPackageReminder(ctx, layout) {
       let size = c.size;
       ctx.direction = c.rtl ? 'rtl' : 'ltr';
       ctx.font = `${c.weight} ${size}px ${c.family}`;
-      while (size > c.minSize && ctx.measureText(c.text).width > c.maxWidth) {
+      const measure = () => (typeof ctx.measureText === 'function' ? ctx.measureText(c.text).width : 0);
+      while (size > c.minSize && measure() > c.maxWidth) {
         size -= 2;
         ctx.font = `${c.weight} ${size}px ${c.family}`;
       }
       ctx.fillStyle = c.fill; ctx.textAlign = c.align;
-      ctx.fillText(c.text, c.x, c.y);
+      // Final guard: even at minSize a very long account/customer
+      // line condenses inside maxWidth instead of overflowing the
+      // box or running off the canvas edge.
+      ctx.fillText(c.text, c.x, c.y, c.maxWidth);
       ctx.direction = 'ltr';
     } else if (c.type === 'fiberMotif') {
       ctx.save(); ctx.strokeStyle = c.stroke; ctx.fillStyle = c.stroke; ctx.globalAlpha = 0.55; ctx.lineWidth = 2;
@@ -325,17 +344,22 @@ export function renderPackageReminder(ctx, layout) {
 
 /** Browser entry: model -> HD PNG { blob, dataUrl, width, height, filename }. */
 export async function generatePackageReminderPNG(model, { documentRef = globalThis.document, fonts = globalThis.document?.fonts } = {}) {
+  if (!model || typeof model !== 'object') model = buildPackageReminderModel(null);
   const layout = computePackageReminderLayout(model);
   try { await fonts?.load?.(`700 72px 'Noto Nastaliq Urdu'`); await fonts?.ready; } catch { /* fallback stack still renders */ }
+  if (!documentRef?.createElement) throw new Error('canvas unavailable');
   const canvas = documentRef.createElement('canvas');
   canvas.width = layout.width;
   canvas.height = layout.height;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext?.('2d');
   if (!ctx) throw new Error('canvas 2d context unavailable');
   renderPackageReminder(ctx, layout);
+  if (typeof canvas.toBlob !== 'function') throw new Error('canvas PNG blob unavailable');
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, PACKAGE_REMINDER_MIME));
   if (!blob) throw new Error('canvas PNG blob unavailable');
-  return { blob, dataUrl: canvas.toDataURL(PACKAGE_REMINDER_MIME), width: layout.width, height: layout.height, filename: model.filename, canvas };
+  let dataUrl = '';
+  try { dataUrl = canvas.toDataURL(PACKAGE_REMINDER_MIME); } catch { /* blob is still shareable */ }
+  return { blob, dataUrl, width: layout.width, height: layout.height, filename: model.filename || 'Package-Reminder.png', canvas };
 }
 
 /**
@@ -345,9 +369,10 @@ export async function generatePackageReminderPNG(model, { documentRef = globalTh
  */
 export async function shareOrDownloadPackageReminder({ blob, filename } = {}, { navigatorRef = globalThis.navigator, documentRef = globalThis.document, urlRef = globalThis.URL } = {}) {
   if (!blob) return 'error';
-  const safeName = String(filename || 'Package-Reminder.png').replace(/[\\/:*?"<>|]+/g, '-');
-  filename = safeName;
-  const file = typeof File === 'function' ? new File([blob], filename, { type: PACKAGE_REMINDER_MIME }) : null;
+  filename = String(filename || 'Package-Reminder.png').replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+/, '').slice(0, 120) || 'Package-Reminder.png';
+  if (!/\.png$/i.test(filename)) filename += '.png';
+  let file = null;
+  try { file = typeof File === 'function' ? new File([blob], filename, { type: PACKAGE_REMINDER_MIME }) : null; } catch { file = null; }
   let canShareFiles = false;
   try { canShareFiles = Boolean(file && navigatorRef?.canShare?.({ files: [file] })); } catch { canShareFiles = false; }
   if (file && canShareFiles && typeof navigatorRef.share === 'function') {
@@ -359,18 +384,28 @@ export async function shareOrDownloadPackageReminder({ blob, filename } = {}, { 
       // fall through to download
     }
   }
-  const href = urlRef.createObjectURL(blob);
-  const a = documentRef.createElement('a');
-  a.href = href; a.download = filename;
-  documentRef.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => urlRef.revokeObjectURL(href), 4000);
+  let href = '';
+  try {
+    href = urlRef.createObjectURL(blob);
+    const a = documentRef.createElement('a');
+    a.href = href; a.download = filename;
+    (documentRef.body || documentRef.documentElement).appendChild(a);
+    a.click(); a.remove?.();
+  } catch {
+    if (href) { try { urlRef.revokeObjectURL(href); } catch { /* already gone */ } }
+    return 'error';
+  }
+  setTimeout(() => { try { urlRef.revokeObjectURL(href); } catch { /* already gone */ } }, 4000);
   return 'downloaded';
 }
 
 const BUTTON_CSS = `
-.package-reminder-row{display:flex}
-.package-reminder-btn{flex:1 1 auto;min-width:0;box-sizing:border-box;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--qc-purple-border,var(--border-color));background:var(--qc-purple-bg,var(--surface-muted));color:var(--qc-purple-text,var(--text-main));font-family:inherit;font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.package-reminder-btn:focus-visible{outline:2px solid var(--qc-purple-text,var(--text-main));outline-offset:2px}
+.package-reminder-row{display:flex;gap:6px;align-items:stretch}
+.package-reminder-btn{position:relative;flex:1 1 auto;min-width:0;box-sizing:border-box;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--qc-purple-border,var(--border-color));background:var(--qc-purple-bg,var(--surface-muted));color:var(--qc-purple-text,var(--text-main));font-family:inherit;font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap}
+.package-reminder-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.package-reminder-count{position:absolute;top:-8px;inset-inline-end:-6px;min-width:22px;height:22px;box-sizing:border-box;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:2px solid var(--surface-main,var(--surface-muted));background:var(--qc-purple-text,var(--text-main));color:var(--surface-main,var(--surface-muted));font-size:.78rem;font-weight:800;line-height:1;pointer-events:none}
+.package-reminder-count-fix{flex:0 0 44px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--qc-purple-border,var(--border-color));background:var(--qc-purple-bg,var(--surface-muted));color:var(--qc-purple-text,var(--text-main));font-family:inherit;font-size:1.05rem;font-weight:700;cursor:pointer}
+.package-reminder-btn:focus-visible,.package-reminder-count-fix:focus-visible{outline:2px solid var(--qc-purple-text,var(--text-main));outline-offset:2px}
 .package-reminder-btn:disabled{opacity:.6;cursor:wait}
 `;
 
@@ -380,10 +415,36 @@ const BUTTON_CSS = `
  * sheet, no modal in between. Host callbacks: getState(),
  * onToast(msg), dueAmount(state, customer) optional.
  */
+// Keep every surface's badge (Quick Collect, Dues/Top Defaulters,
+// Customers) showing the same count without waiting for re-render.
+function syncPackageReminderBadges(customer) {
+  if (typeof document === 'undefined' || !customer) return;
+  const count = packageReminderCount(customer);
+  const id = String(customer.id ?? '');
+  document.querySelectorAll?.('[data-package-reminder]').forEach((btn) => {
+    if (btn.dataset?.packageReminder !== id) return;
+    let badge = btn.querySelector?.('.package-reminder-count');
+    if (!count) { badge?.remove?.(); return; }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'package-reminder-count';
+      btn.appendChild(badge);
+    }
+    badge.textContent = String(count);
+    badge.setAttribute?.('data-package-reminder-count', String(count));
+    badge.setAttribute?.('aria-label', `Package Reminder sent ${count} time${count === 1 ? '' : 's'}`);
+  });
+  if (!count) {
+    document.querySelectorAll?.('[data-package-reminder-count-fix]').forEach((fixBtn) => {
+      if (fixBtn.dataset?.packageReminderCountFix === id) fixBtn.remove?.();
+    });
+  }
+}
 let packageReminderWired = false;
 let packageReminderActiveSend = null;
+let packageReminderActiveFix = null;
 const packageReminderInFlight = new Set();
-export function setupPackageReminder({ getState, onToast, dueAmount } = {}) {
+export function setupPackageReminder({ getState, onToast, dueAmount, onPersist, onAfterChange } = {}) {
   if (typeof document === 'undefined') return null;
   const toast = (msg) => { try { onToast?.(msg); } catch { /* host toast must not break the share flow */ } };
   if (!document.getElementById('packageReminderStyles')) {
@@ -400,16 +461,28 @@ export function setupPackageReminder({ getState, onToast, dueAmount } = {}) {
     if (btn) { btn.disabled = true; btn.setAttribute?.('aria-busy', 'true'); }
     try {
       const state = typeof getState === 'function' ? getState() : null;
-      const customer = state?.customers?.find((c) => String(c.id) === key);
+      const customer = Array.isArray(state?.customers)
+        ? state.customers.find((c) => String(c.id) === key) : null;
       if (!customer || customer.archived) { toast('Customer not found.'); return 'missing'; }
       const amount = typeof dueAmount === 'function' ? dueAmount(state, customer) : 0;
       const model = buildPackageReminderModel(customer, { amount });
       const png = await generatePackageReminderPNG(model);
       const result = await shareOrDownloadPackageReminder(png);
-      toast(result === 'shared' ? 'Package Reminder shared.'
+      // Counter (owner 2026-12-19): a completed send counts +1 and
+      // the badge updates at once; cancel/error never counts. This
+      // is the Package counter only — Bill Reminder count untouched.
+      let sentCount = packageReminderCount(customer);
+      if (result === 'shared' || result === 'downloaded') {
+        const updated = recordPackageReminderSent(customer);
+        sentCount = packageReminderCount(updated);
+        try { onPersist?.(updated); } catch { /* host persist must not break the share flow */ }
+        syncPackageReminderBadges(updated);
+        try { onAfterChange?.(updated); } catch { /* re-render is host-side */ }
+      }
+      toast(result === 'shared' ? `Package Reminder shared. (${sentCount} baar bheja gaya)`
         : result === 'cancelled' ? 'Share cancelled.'
         : result === 'error' ? 'Could not generate the Package Reminder image.'
-        : 'Package Reminder image downloaded.');
+        : `Package Reminder image downloaded. (${sentCount} baar bheja gaya)`);
       return result;
     } catch {
       toast('Could not generate the Package Reminder image.');
@@ -421,13 +494,38 @@ export function setupPackageReminder({ getState, onToast, dueAmount } = {}) {
   };
   // Wire delegation once: a second setup call must not stack a
   // second listener and double-share on a single tap.
+  // Owner correction: type the right count (0 resets). Kept on the
+  // active handler so a re-setup never stacks a second prompt.
+  const fixCount = (customerId) => {
+    const state = typeof getState === 'function' ? getState() : null;
+    const customer = Array.isArray(state?.customers)
+      ? state.customers.find((c) => String(c.id) === String(customerId ?? '')) : null;
+    if (!customer || customer.archived) { toast('Customer not found.'); return 'missing'; }
+    const current = packageReminderCount(customer);
+    const typed = typeof window !== 'undefined' && typeof window.prompt === 'function'
+      ? window.prompt(`Package Reminder kitni baar bheja gaya? / How many times sent? (0 = reset)`, String(current))
+      : null;
+    if (typed === null) return 'cancelled';
+    const updated = setPackageReminderCount(customer, typed);
+    if (!updated) { toast('Ginti sirf number likhein / type a whole number.'); return 'invalid'; }
+    try { onPersist?.(updated); } catch { /* host persist must not break correction */ }
+    syncPackageReminderBadges(updated);
+    try { onAfterChange?.(updated); } catch { /* re-render is host-side */ }
+    toast(packageReminderCount(updated)
+      ? `Package Reminder ginti ${packageReminderCount(updated)} kar di.`
+      : 'Package Reminder ginti reset kar di.');
+    return 'fixed';
+  };
   packageReminderActiveSend = send;
+  packageReminderActiveFix = fixCount;
   if (!packageReminderWired) {
     packageReminderWired = true;
     document.addEventListener('click', (event) => {
+      const fixBtn = event.target.closest?.('[data-package-reminder-count-fix]');
+      if (fixBtn && !fixBtn.disabled) { event.preventDefault(); packageReminderActiveFix?.(fixBtn.dataset.packageReminderCountFix); return; }
       const btn = event.target.closest?.('[data-package-reminder]');
       if (btn && !btn.disabled) { event.preventDefault(); packageReminderActiveSend?.(btn.dataset.packageReminder, btn); }
     });
   }
-  return { send };
+  return { send, fixCount };
 }

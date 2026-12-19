@@ -37,8 +37,42 @@ export const RECEIPT_FINDER_RECENT_LIMIT = 10;
 /** How many matching receipts a search shows at most. */
 export const RECEIPT_FINDER_SEARCH_LIMIT = 20;
 
-const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
-const digitsOnly = (value) => String(value ?? '').replace(/\D/g, '');
+// Urdu/Arabic-Indic digits fold to ASCII; Arabic letter variants
+// (ي ك ة ى) fold to the Urdu spellings (ی ک ہ ی) and joiner/diacritic
+// marks drop, so a name typed either way finds the same customer.
+const foldDigits = (value) => value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+const safeText = (value) => (typeof value === 'string' ? value
+  : typeof value === 'number' && Number.isFinite(value) ? String(value)
+  : typeof value === 'bigint' ? String(value) : '');
+const field = (row, key) => { try { return row?.[key]; } catch { return undefined; } };
+const normalizedText = (value) => foldDigits(safeText(value).normalize('NFKC'))
+  .replace(/\u064a/g, '\u06cc').replace(/\u0649/g, '\u06cc')
+  .replace(/\u0643/g, '\u06a9').replace(/\u0629/g, '\u06c1')
+  .replace(/[\u0640\u064b-\u0652\u0670\u200c\u200d]/g, '')
+  .replace(/\s+/g, '')
+  .toLocaleLowerCase();
+const digitsOnly = (value) => foldDigits(safeText(value)).replace(/\D/g, '');
+
+// A plain figure only (grouped / Urdu digits read; wrapped, hex,
+// exponent and trailing-junk shapes do not). Null when not a figure.
+const strictAmount = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  const amount = Number(cleaned.replace(/,/g, ''));
+  return Number.isFinite(amount) ? amount : null;
+};
+const validMonth = (value) => {
+  const month = foldDigits(safeText(value).trim());
+  return /^\d{4}-(?:0[1-9]|1[0-2])$/.test(month) ? month : '';
+};
+const validDate = (value) => {
+  const match = foldDigits(safeText(value).trim()).match(/^(\d{4}-\d{2}-\d{2})(?:[T ].*)?$/);
+  if (!match) return '';
+  const parsed = new Date(`${match[1]}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== match[1] ? '' : match[1];
+};
 
 /**
  * The typed finder search as { query, active }: the query is the
@@ -47,8 +81,14 @@ const digitsOnly = (value) => String(value ?? '').replace(/\D/g, '');
  * inactive — the recent list shows.
  */
 export function normalizeReceiptFinderQuery(query) {
-  if (typeof query !== 'string') return { query: '', active: false };
-  const text = query.normalize('NFKC').trim();
+  const raw = typeof query === 'string' ? query
+    : typeof query === 'number' && Number.isFinite(query) ? String(query) : null;
+  if (raw === null) return { query: '', active: false };
+  const text = raw.normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
   if (text.length < RECEIPT_FINDER_MIN_CHARS) return { query: '', active: false };
   return { query: text, active: true };
 }
@@ -59,10 +99,25 @@ export function receiptFinderQueryActive(query) {
 }
 
 /** Newest first: payment date, then the recorded-at stamp; input order breaks ties (stable sort). */
+// A damaged date ('2026-99-99') never outranks a real one, and the
+// recorded stamp compares by time of day whether it was stored as
+// 'HH:MM', an ISO stamp or epoch milliseconds.
+function recordedKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(11, 19);
+  }
+  const text = foldDigits(safeText(value).trim());
+  const iso = text.match(/T(\d{2}:\d{2}(?::\d{2})?)/);
+  if (iso) return iso[1].length === 5 ? `${iso[1]}:00` : iso[1];
+  const clock = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (clock) return `${clock[1].padStart(2, '0')}:${clock[2]}:${clock[3] ?? '00'}`;
+  return '';
+}
 function byRecency(a, b) {
-  const date = String(b?.date ?? '').localeCompare(String(a?.date ?? ''));
+  const date = validDate(field(b, 'date')).localeCompare(validDate(field(a, 'date')));
   if (date !== 0) return date;
-  return String(b?.recordedAt ?? '').localeCompare(String(a?.recordedAt ?? ''));
+  return recordedKey(field(b, 'recordedAt')).localeCompare(recordedKey(field(a, 'recordedAt')));
 }
 
 /**
@@ -77,22 +132,24 @@ export function receiptFinderMatches(entry, query, { deriveReceiptNumber } = {})
   if (!search.active) return true;
   if (!entry || typeof entry !== 'object') return false;
   const needle = normalizedText(search.query);
-  const textFields = [
-    entry.customerName,
-    entry.paidBy,
-    entry.customerNumber,
-    `#${entry.customerNumber ?? ''}`,
-    entry.customerId,
-    entry.receiptNumber
-  ];
+  // The customer number is an exact ID, not a fragment: '25' finds
+  // customer 25 (or '#25'), never 125 / 250 by substring. A pure-digit
+  // query likewise skips the stored-id substring ('cust-125' holds
+  // '25'); name, payer and receipt-number fragments still match.
+  const typedNumber = foldDigits(search.query.replace(/^#/, '').trim());
+  if (/^\d+$/.test(typedNumber)) {
+    const own = digitsOnly(field(entry, 'customerNumber')).replace(/^0+(?=\d)/, '');
+    if (own && own === typedNumber.replace(/^0+(?=\d)/, '')) return true;
+  }
+  const textFields = [field(entry, 'customerName'), field(entry, 'paidBy'), field(entry, 'receiptNumber')];
+  if (!/^\d+$/.test(typedNumber)) textFields.push(field(entry, 'customerId'));
   if (textFields.some((value) => normalizedText(value).includes(needle))) return true;
   // A digit fragment matches the digit-stripped phone and the
   // digit-stripped customer number, so "5277" finds the phone and
   // "25" finds customer 25 even when the typed text carries a "#".
   const digits = digitsOnly(search.query);
   if (digits.length >= RECEIPT_FINDER_MIN_CHARS) {
-    if (digitsOnly(entry.customerPhone).includes(digits)) return true;
-    if (digitsOnly(entry.customerNumber).includes(digits)) return true;
+    if (digitsOnly(field(entry, 'customerPhone')).includes(digits)) return true;
   }
   // The receipt-number match is the ledger's own exact finder, so a
   // typed number finds exactly the transaction carrying it — stored
@@ -111,8 +168,14 @@ export function receiptFinderMatches(entry, query, { deriveReceiptNumber } = {})
  * the caller can say how many more a narrower search would show.
  * The input list and its entries are never mutated.
  */
+const saneLimit = (value, fallback) => {
+  const num = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  return typeof num === 'number' && Number.isFinite(num) && num > 0 ? Math.floor(num) : fallback;
+};
 export function findReceipts(entries, query, { recentLimit = RECEIPT_FINDER_RECENT_LIMIT, searchLimit = RECEIPT_FINDER_SEARCH_LIMIT, deriveReceiptNumber } = {}) {
-  const list = Array.isArray(entries) ? entries : [];
+  recentLimit = saneLimit(recentLimit, RECEIPT_FINDER_RECENT_LIMIT);
+  searchLimit = saneLimit(searchLimit, RECEIPT_FINDER_SEARCH_LIMIT);
+  const list = (Array.isArray(entries) ? entries : []).filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry));
   const search = normalizeReceiptFinderQuery(query);
   if (!search.active) {
     const rows = [...list].sort(byRecency).slice(0, recentLimit);
@@ -135,39 +198,76 @@ export function findReceipts(entries, query, { recentLimit = RECEIPT_FINDER_RECE
  * listed and marked, never counted as paid.
  */
 export function customerPaymentHistory(customer, { statusForBill, missingMonthDue = null } = {}) {
-  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
-  const rows = bills
-    .filter((bill) => typeof bill?.month === 'string')
-    .map((bill) => {
-      const derived = typeof statusForBill === 'function' ? statusForBill(bill) : null;
-      const payments = (Array.isArray(bill.payments) ? bill.payments : [])
-        .map((payment) => ({
-          id: payment?.id ?? null,
-          date: payment?.date ?? null,
-          amount: Number.isFinite(Number(payment?.amount)) ? Number(payment.amount) : 0,
-          method: payment?.method ?? null,
-          voided: payment?.voided === true || Boolean(payment?.voidedAt)
-        }))
-        .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
-      return {
-        month: bill.month,
-        billAmount: bill.dueAmount === null || bill.dueAmount === undefined || bill.dueAmount === '' || !Number.isFinite(Number(bill.dueAmount)) ? null : Number(bill.dueAmount),
-        status: derived?.status ?? null,
-        balanceDueCents: Number.isFinite(derived?.balanceDueCents) ? derived.balanceDueCents : null,
-        payments,
-        paidTotal: payments.filter((payment) => !payment.voided).reduce((sum, payment) => sum + payment.amount, 0),
-        missingBill: false
-      };
-    });
-  if (missingMonthDue && typeof missingMonthDue.month === 'string' && missingMonthDue.amountCents > 0) {
-    const existing = rows.find((row) => row.month === missingMonthDue.month);
+  const bills = Array.isArray(field(customer, 'bills')) ? field(customer, 'bills') : [];
+  const byMonth = new Map();
+  for (const bill of bills) {
+    if (!bill || typeof bill !== 'object') continue;
+    const month = validMonth(field(bill, 'month'));
+    if (!month) continue;
+    let derived = null;
+    if (typeof statusForBill === 'function') {
+      try { derived = statusForBill(bill); } catch { derived = null; }
+    }
+    const rawPayments = Array.isArray(field(bill, 'payments')) ? field(bill, 'payments') : [];
+    const payments = rawPayments
+      .filter((payment) => payment && typeof payment === 'object' && !Array.isArray(payment))
+      .map((payment) => {
+        const voidedAt = field(payment, 'voidedAt');
+        const id = field(payment, 'id');
+        return {
+          id: typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id)) ? id : null,
+          date: validDate(field(payment, 'date')) || null,
+          amount: strictAmount(field(payment, 'amount')) ?? 0,
+          method: safeText(field(payment, 'method')).trim() || null,
+          voided: field(payment, 'voided') === true
+            || (typeof voidedAt === 'string' && voidedAt.trim() !== '')
+            || (typeof voidedAt === 'number' && Number.isFinite(voidedAt))
+        };
+      });
+    const row = {
+      month,
+      billAmount: strictAmount(field(bill, 'dueAmount')),
+      status: typeof field(derived, 'status') === 'string' ? derived.status : null,
+      balanceDueCents: Number.isFinite(field(derived, 'balanceDueCents')) ? derived.balanceDueCents : null,
+      payments,
+      paidTotal: 0,
+      missingBill: false
+    };
+    const existing = byMonth.get(month);
     if (existing) {
-      existing.billAmount = missingMonthDue.price ?? existing.billAmount;
+      // A duplicated month in damaged storage is one month: payments
+      // join, bill figures add, the first derived status stands.
+      existing.payments.push(...row.payments);
+      existing.billAmount = existing.billAmount === null ? row.billAmount
+        : row.billAmount === null ? existing.billAmount
+        : Math.round((existing.billAmount + row.billAmount) * 100) / 100;
+      if (existing.status === null) existing.status = row.status;
+      if (existing.balanceDueCents === null) existing.balanceDueCents = row.balanceDueCents;
+    } else {
+      byMonth.set(month, row);
+    }
+  }
+  const rows = [...byMonth.values()];
+  for (const row of rows) {
+    row.payments.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
+    // Cents-exact total: 100.1 + 200.2 is 300.3, never 300.29999…
+    row.paidTotal = row.payments
+      .filter((payment) => !payment.voided)
+      .reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) / 100;
+  }
+  const missingMonth = validMonth(field(missingMonthDue, 'month'));
+  const missingCents = strictAmount(field(missingMonthDue, 'amountCents'));
+  if (missingMonth && missingCents !== null && Number.isSafeInteger(Math.round(missingCents)) && missingCents > 0) {
+    const amountCents = Math.round(missingCents);
+    const price = strictAmount(field(missingMonthDue, 'price'));
+    const existing = rows.find((row) => row.month === missingMonth);
+    if (existing) {
+      existing.billAmount = price ?? existing.billAmount;
       existing.status = 'pending';
-      existing.balanceDueCents = missingMonthDue.amountCents;
+      existing.balanceDueCents = amountCents;
       existing.missingBill = true;
     } else {
-      rows.push({ month: missingMonthDue.month, billAmount: missingMonthDue.price ?? null, status: 'pending', balanceDueCents: missingMonthDue.amountCents, payments: [], paidTotal: 0, missingBill: true });
+      rows.push({ month: missingMonth, billAmount: price, status: 'pending', balanceDueCents: amountCents, payments: [], paidTotal: 0, missingBill: true });
     }
   }
   return rows.sort((a, b) => b.month.localeCompare(a.month));

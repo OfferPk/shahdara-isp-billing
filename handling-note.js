@@ -19,12 +19,33 @@ export const HANDLING_NOTE_BY_MAX_LENGTH = 60;
 
 const HANDLING_NOTE_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', '?', '.']);
+
 function cleanHandlingNoteText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function cleanHandlingNoteKey(value) {
-  return cleanHandlingNoteText(value).toLowerCase();
+  return idHandlingNoteText(value).toLowerCase();
+}
+
+function idHandlingNoteText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanHandlingNoteText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function optHandlingNoteText(value) {
+  const clean = cleanHandlingNoteText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function foldHandlingNoteDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function capHandlingNoteText(value, max) {
+  return [...value].slice(0, max).join('');
 }
 
 function isHandlingNoteLeapYear(year) {
@@ -39,7 +60,7 @@ export function isStrictHandlingNoteDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = HANDLING_NOTE_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isHandlingNoteLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -51,11 +72,11 @@ function escapeHandlingNoteHtml(value) {
 
 export function normalizeHandlingNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanHandlingNoteText(raw.id);
-  const customerId = cleanHandlingNoteText(raw.customerId);
-  const text = cleanHandlingNoteText(raw.text).slice(0, HANDLING_NOTE_TEXT_MAX_LENGTH);
-  const updatedBy = cleanHandlingNoteText(raw.updatedBy).slice(0, HANDLING_NOTE_BY_MAX_LENGTH);
-  const updatedDate = cleanHandlingNoteText(raw.updatedDate);
+  const id = idHandlingNoteText(raw.id);
+  const customerId = idHandlingNoteText(raw.customerId);
+  const text = capHandlingNoteText(optHandlingNoteText(raw.text), HANDLING_NOTE_TEXT_MAX_LENGTH);
+  const updatedBy = capHandlingNoteText(optHandlingNoteText(raw.updatedBy), HANDLING_NOTE_BY_MAX_LENGTH);
+  const updatedDate = foldHandlingNoteDigits(optHandlingNoteText(raw.updatedDate));
   if (!id || !customerId) return null;
   if (!text) return null;
   if (updatedDate && !isStrictHandlingNoteDate(updatedDate)) return null;
@@ -92,6 +113,10 @@ export function recordHandlingNote(list, note) {
   const fresh = normalizeHandlingNote(note);
   if (!fresh) return normalized;
   const customerKey = cleanHandlingNoteKey(fresh.customerId);
+  const idClash = normalized.some(existing =>
+    cleanHandlingNoteKey(existing.id) === cleanHandlingNoteKey(fresh.id) &&
+    cleanHandlingNoteKey(existing.customerId) !== customerKey);
+  if (idClash) return normalized;
   let replaced = false;
   const out = normalized.map(existing => {
     if (cleanHandlingNoteKey(existing.customerId) !== customerKey) return existing;
@@ -128,18 +153,19 @@ export function handlingNoteSummaryText(list) {
 
 export function handlingNoteSectionHtml(customer, list, labels = {}) {
   if (!customer || typeof customer !== 'object') return '';
+  if (!labels || typeof labels !== 'object') labels = {};
   const note = handlingNoteForCustomer(list, customer.id);
-  const heading = cleanHandlingNoteText(labels.heading) || 'Handling note';
-  const placeholder = cleanHandlingNoteText(labels.placeholder) || 'e.g. Collect only from the father';
-  const notedByLabel = cleanHandlingNoteText(labels.notedBy) || 'Noted by';
-  const dateLabel = cleanHandlingNoteText(labels.date) || 'Date';
-  const saveLabel = cleanHandlingNoteText(labels.save) || 'Save';
-  const removeLabel = cleanHandlingNoteText(labels.remove) || 'Remove';
-  const noneText = cleanHandlingNoteText(labels.none) || 'No handling note for this customer.';
-  const addLabel = cleanHandlingNoteText(labels.add) || `Add ${heading}`;
+  const heading = optHandlingNoteText(labels.heading) || 'Handling note';
+  const placeholder = optHandlingNoteText(labels.placeholder) || 'e.g. Collect only from the father';
+  const notedByLabel = optHandlingNoteText(labels.notedBy) || 'Noted by';
+  const dateLabel = optHandlingNoteText(labels.date) || 'Date';
+  const saveLabel = optHandlingNoteText(labels.save) || 'Save';
+  const removeLabel = optHandlingNoteText(labels.remove) || 'Remove';
+  const noneText = optHandlingNoteText(labels.none) || 'No handling note for this customer.';
+  const addLabel = optHandlingNoteText(labels.add) || `Add ${heading}`;
   // Plan 601 — the explainer rides labels.explainer (t('prv_note_handling_explainer'));
   // the English paragraph below is the default when no labels are passed.
-  const explainer = cleanHandlingNoteText(labels.explainer) || 'The one instruction that matters for this household is read before the money moves, not discovered after a mistake at the counter. This note blocks nothing and grants nothing; editing it changes only this note.';
+  const explainer = optHandlingNoteText(labels.explainer) || 'The one instruction that matters for this household is read before the money moves, not discovered after a mistake at the counter. This note blocks nothing and grants nothing; editing it changes only this note.';
   const explainerHtml = `<p>${escapeHandlingNoteHtml(explainer)}</p>`;
   const currentHtml = note
     ? `<p class="chn-current"><strong>${escapeHandlingNoteHtml(note.text)}</strong>${note.updatedBy || note.updatedDate ? `<span class="chn-meta"> — ${escapeHandlingNoteHtml([note.updatedBy, note.updatedDate].filter(Boolean).join(', '))}</span>` : ''}</p>`
@@ -160,8 +186,8 @@ export function handlingNoteSectionHtml(customer, list, labels = {}) {
  * customer without one shows nothing extra.
  */
 export function handlingNoteAlertHtml(text, heading = 'Handling note') {
-  const clean = cleanHandlingNoteText(text);
+  const clean = optHandlingNoteText(text);
   if (!clean) return '';
-  const safeHeading = cleanHandlingNoteText(heading) || 'Handling note';
+  const safeHeading = optHandlingNoteText(heading) || 'Handling note';
   return `<div class="chn-alert" role="alert"><strong>⚠️ ${escapeHandlingNoteHtml(safeHeading)}</strong><p>${escapeHandlingNoteHtml(clean)}</p></div>`;
 }

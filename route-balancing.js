@@ -29,34 +29,72 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+// Urdu/Arabic-Indic digits fold to ASCII so a date or stop count typed
+// on an Urdu keyboard reads the same as ASCII.
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
+  });
+}
+
+function foldedDate(value) {
+  return typeof value === 'string' ? foldDigits(value).trim() : '';
+}
+
 export function validRouteLoadDate(value) {
-  if (typeof value !== 'string') return false;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldedDate(value));
   if (!m) return false;
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1900 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) limit = 29;
   return day <= limit;
 }
 
+// Control/bidi marks strip and whitespace collapses, so one collector
+// or mohalla cannot hide behind a double space or a direction mark.
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value
+        .normalize('NFKC')
+        .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+        .replace(/\s+/gu, ' ')
+        .trim()
+    : '';
 }
 
+function identityKey(value) {
+  return cleanText(value).toLowerCase();
+}
+
+// A stop count is a whole number a collector could walk in a day:
+// numeric and Urdu-digit strings read, booleans/hex/floats and absurd
+// counts (over 100000) are refused, never silently rounded.
 function wholeStops(value) {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null;
-  return value;
+  let n = value;
+  if (typeof value === 'string') {
+    const text = foldDigits(value).trim();
+    if (!/^\d+$/.test(text)) return null;
+    n = Number(text);
+  }
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 100000) return null;
+  return n;
 }
 
 function cleanMohallas(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of value) {
     const name = cleanText(entry);
-    if (name) out.push(name);
+    const key = name.toLowerCase();
+    if (name && !seen.has(key)) {
+      seen.add(key);
+      out.push(name);
+    }
   }
   return out;
 }
@@ -65,7 +103,7 @@ export function normalizeRouteLoadRecord(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
   const id = cleanText(record.id);
   const collector = cleanText(record.collector);
-  const date = typeof record.date === 'string' ? record.date : '';
+  const date = foldedDate(record.date);
   const mohallas = cleanMohallas(record.mohallas);
   const stopsPlanned = wholeStops(record.stopsPlanned);
   if (!id || !collector || !validRouteLoadDate(date) || mohallas.length === 0 || stopsPlanned === null) return null;
@@ -94,7 +132,7 @@ export function normalizeRouteLoadList(list) {
     const record = normalizeRouteLoadRecord(entry);
     if (!record) continue;
     if (seenIds.has(record.id)) continue;
-    const key = `${record.date}|${record.collector.toLowerCase()}`;
+    const key = `${record.date}|${identityKey(record.collector)}`;
     if (seenCollectorDays.has(key)) continue;
     seenIds.add(record.id);
     seenCollectorDays.add(key);
@@ -117,7 +155,7 @@ export function recordRouteLoad(list, record) {
   const base = normalizeRouteLoadList(list);
   if (!normalized) return base;
   if (base.some((entry) => entry.id === normalized.id)) return base;
-  if (base.some((entry) => entry.date === normalized.date && entry.collector.toLowerCase() === normalized.collector.toLowerCase())) return base;
+  if (base.some((entry) => entry.date === normalized.date && identityKey(entry.collector) === identityKey(normalized.collector))) return base;
   return [...base, normalized];
 }
 
@@ -138,7 +176,8 @@ export function routeLoadsSorted(list) {
 
 export function routeLoadsForDate(list, date) {
   if (!validRouteLoadDate(date)) return [];
-  return routeLoadsSorted(list).filter((record) => record.date === date);
+  const day = foldedDate(date);
+  return routeLoadsSorted(list).filter((record) => record.date === day);
 }
 
 export function routeLoadsForCollector(list, collector) {
@@ -197,10 +236,11 @@ export function routeDayImbalanceText(list, date) {
 
 export function routeDaySummaryText(list, date) {
   if (!validRouteLoadDate(date)) return 'Give a real date to view a day\'s route load.';
-  const view = routeDayView(list, date);
-  if (view.length === 0) return `No route load recorded for ${date}.`;
+  const day = foldedDate(date);
+  const view = routeDayView(list, day);
+  if (view.length === 0) return `No route load recorded for ${day}.`;
   const collectors = view.length === 1 ? 'collector' : 'collectors';
-  return `${date}: ${view.length} ${collectors}, ${routeDayTotal(list, date)} planned stops.`;
+  return `${day}: ${view.length} ${collectors}, ${routeDayTotal(list, day)} planned stops.`;
 }
 
 export function routeLoadRecordText(record) {
@@ -216,7 +256,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function routeLoadRecordHtml(record) {
@@ -237,8 +278,11 @@ export function routeLoadDayHtml(list, date) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // A leading = + - @ (or tab/CR before one) is a spreadsheet formula,
+  // never a collector name: neutralise it, and quote CR like LF.
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function routeLoadCsv(list) {

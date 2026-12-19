@@ -43,6 +43,13 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -50,15 +57,21 @@ function isLeapYear(year) {
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validServiceTenureDay(value) {
-  const raw = typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? foldDigits(value.trim()) : '';
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
+  // A datetime contributes its date part only when the time part is
+  // a real clock time; trailing garbage is not a date.
+  const stamp = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!stamp) return null;
+  if (stamp[2] !== undefined
+    && (Number(stamp[2]) > 23 || Number(stamp[3]) > 59 || Number(stamp[4] ?? 0) > 59)) return null;
+  const datePart = stamp[1];
   const match = DATE_RE.exec(datePart);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day > maxDay) return null;
   return datePart;
@@ -68,12 +81,16 @@ function monthIndex(date) {
   return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 }
 
+function labelText(value) {
+  return typeof value === 'string' ? value : '';
+}
+
 function fillTemplate(template, date) {
-  return String(template ?? '').replace('{date}', date ?? '');
+  return labelText(template).replaceAll('{date}', date ?? '');
 }
 
 function fillCount(template, count) {
-  return String(template ?? '').replace('{n}', String(count));
+  return labelText(template).replaceAll('{n}', String(count));
 }
 
 function escapeHtml(value) {
@@ -103,10 +120,15 @@ export function serviceTenureFor(customer, today) {
   }
   const cancellationDate = validServiceTenureDay(customer?.cancellationDate);
   const expiryDate = validServiceTenureDay(customer?.expiryDate);
-  const archiveDate = customer?.archived === true
-    ? validServiceTenureDay(typeof customer.archivedAt === 'string' ? customer.archivedAt.slice(0, 10) : customer.archivedAt)
+  const archivedFlag = customer?.archived === true || customer?.archived === 1
+    || (typeof customer?.archived === 'string'
+      && ['true', 'yes', 'archived'].includes(customer.archived.trim().toLowerCase()))
+    || ['archived', 'cancelled', 'canceled', 'expired'].includes(
+      String(customer?.status ?? customer?.serviceStatus ?? '').trim().toLowerCase());
+  const archiveDate = archivedFlag
+    ? validServiceTenureDay(customer.archivedAt)
     : null;
-  const ended = customer?.archived === true
+  const ended = archivedFlag
     || Boolean(cancellationDate && cancellationDate <= todayDay)
     || Boolean(expiryDate && expiryDate < todayDay);
   const endDate = [
@@ -138,16 +160,19 @@ export function serviceTenureFor(customer, today) {
 // months, notRecorded, notStarted, endUnknown, checkDates }, where
 // `years` and `months` are templates holding a {n} count.
 export function serviceTenureWords(tenure, labels) {
-  if (!tenure || tenure.status === 'not-recorded') return labels?.notRecorded ?? '';
-  if (tenure.status === 'future') return labels?.notStarted ?? '';
-  if (tenure.status === 'end-date-unknown') return labels?.endUnknown ?? '';
-  if (tenure.status === 'date-review') return labels?.checkDates ?? '';
-  const years = tenure.years ?? 0;
-  const months = tenure.months ?? 0;
+  if (!tenure || tenure.status === 'not-recorded') return labelText(labels?.notRecorded);
+  if (tenure.status === 'future') return labelText(labels?.notStarted);
+  if (tenure.status === 'end-date-unknown') return labelText(labels?.endUnknown);
+  if (tenure.status === 'date-review') return labelText(labels?.checkDates);
+  const cleanCount = (value) => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0);
+  let years = cleanCount(tenure.years);
+  let months = cleanCount(tenure.months);
+  years += Math.floor(months / 12);
+  months %= 12;
   const pieces = [];
-  if (years > 0) pieces.push(years === 1 ? (labels?.yearOne ?? '') : fillCount(labels?.years, years));
-  if (months > 0) pieces.push(months === 1 ? (labels?.monthOne ?? '') : fillCount(labels?.months, months));
-  if (!pieces.length) pieces.push(labels?.monthOne ?? '');
+  if (years > 0) pieces.push(years === 1 ? labelText(labels?.yearOne) : fillCount(labels?.years, years));
+  if (months > 0) pieces.push(months === 1 ? labelText(labels?.monthOne) : fillCount(labels?.months, months));
+  if (!pieces.length) pieces.push(labelText(labels?.monthOne));
   return pieces.join(' ');
 }
 
@@ -171,5 +196,5 @@ export function serviceTenureSectionHtml(customer, today, labels) {
   const tenure = serviceTenureFor(customer, today);
   const primary = serviceTenureWords(tenure, labels);
   const detail = serviceTenureDetail(tenure, labels);
-  return `<section class="service-tenure-section stv-section" aria-label="${escapeHtml(labels?.heading ?? '')}"><h4>${escapeHtml(labels?.heading ?? '')}</h4><p class="stv-primary">${escapeHtml(primary)}</p>${detail ? `<p class="stv-detail">${escapeHtml(detail)}</p>` : ''}</section>`;
+  return `<section class="service-tenure-section stv-section" aria-label="${escapeHtml(labelText(labels?.heading))}"><h4>${escapeHtml(labelText(labels?.heading))}</h4><p class="stv-primary">${escapeHtml(primary)}</p>${detail ? `<p class="stv-detail">${escapeHtml(detail)}</p>` : ''}</section>`;
 }

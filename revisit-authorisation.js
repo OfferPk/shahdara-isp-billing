@@ -47,13 +47,33 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function collapsed(value) {
+  return text(value).replace(/\s+/g, ' ');
+}
+
+function asciiDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function idText(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  return text(value);
+}
+
+function dateText(value) {
+  return asciiDigits(text(value));
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validRevisitAuthorisationDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -66,23 +86,28 @@ export function validRevisitAuthorisationDate(value) {
 
 function normalizeNote(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const id = text(entry.id);
-  const jobRef = text(entry.jobRef);
-  const reason = text(entry.reason);
-  const authorisedBy = text(entry.authorisedBy);
-  const dateAuthorised = text(entry.dateAuthorised);
-  const workAllowed = text(entry.workAllowed);
+  if (entry.deleted === true || entry.archived === true) return null;
+  const id = idText(entry.id);
+  const jobRef = collapsed(entry.jobRef);
+  const reason = collapsed(entry.reason);
+  const authorisedBy = collapsed(entry.authorisedBy);
+  const dateAuthorised = dateText(entry.dateAuthorised);
+  const workAllowed = collapsed(entry.workAllowed);
   if (!id || !jobRef || !reason) return null;
   if (!authorisedBy || !validRevisitAuthorisationDate(dateAuthorised)) {
     return null;
   }
   if (!workAllowed) return null;
-  const rawSupersededBy = text(entry.supersededBy);
-  const rawSupersededDate = text(entry.supersededDate);
-  const supersededBy = rawSupersededBy;
+  const rawSupersededBy = idText(entry.supersededBy);
+  const rawSupersededDate = dateText(entry.supersededDate);
+  // A note cannot supersede itself; a supersede date before the
+  // authorisation date is impossible and is dropped, not shown.
+  const supersededBy = rawSupersededBy === id ? '' : rawSupersededBy;
   const supersededDate =
+    supersededBy !== '' &&
     rawSupersededDate !== '' &&
-    validRevisitAuthorisationDate(rawSupersededDate)
+    validRevisitAuthorisationDate(rawSupersededDate) &&
+    rawSupersededDate >= dateAuthorised
       ? rawSupersededDate
       : '';
   return {
@@ -116,17 +141,22 @@ export function recordRevisitAuthorisation(list, entry) {
   if (!clean) return null;
   const base = normalizeRevisitAuthorisationList(list);
   if (base.some((item) => item.id === clean.id)) return base;
+  // Double-submit under a new id is one note, not two.
+  const keyOf = (n) => [n.jobRef.toLowerCase(), n.reason.toLowerCase(),
+    n.authorisedBy.toLowerCase(), n.dateAuthorised,
+    n.workAllowed.toLowerCase()].join('|');
+  if (base.some((item) => keyOf(item) === keyOf(clean))) return base;
   return [...base, clean];
 }
 
 export function removeRevisitAuthorisation(list, id) {
   const base = normalizeRevisitAuthorisationList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => item.id !== idText(id));
 }
 
 export function findRevisitAuthorisation(list, id) {
   const base = normalizeRevisitAuthorisationList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => item.id === idText(id)) || null;
 }
 
 // An authorisation note is never edited, only superseded by a
@@ -141,14 +171,16 @@ export function supersedeRevisitAuthorisation(
   supersededDate,
 ) {
   const base = normalizeRevisitAuthorisationList(list);
-  const target = text(id);
-  const when = text(supersededDate);
+  const target = idText(id);
+  const when = dateText(supersededDate);
   const old = base.find((item) => item.id === target);
   if (!old) return list;
   if (old.supersededBy !== '') return list;
   if (!validRevisitAuthorisationDate(when)) return list;
+  if (when < old.dateAuthorised) return list;
   const next = normalizeNote(supersedingEntry);
   if (!next) return list;
+  if (when < next.dateAuthorised) return list;
   if (next.jobRef.toLowerCase() !== old.jobRef.toLowerCase()) return list;
   if (base.some((item) => item.id === next.id)) return list;
   return base.map((item) =>
@@ -174,9 +206,9 @@ export function revisitAuthorisationSorted(list) {
 
 export function revisitAuthorisationsInPeriod(list, from, to) {
   const fromDate = validRevisitAuthorisationDate(text(from))
-    ? text(from)
+    ? dateText(from)
     : '';
-  const toDate = validRevisitAuthorisationDate(text(to)) ? text(to) : '';
+  const toDate = validRevisitAuthorisationDate(text(to)) ? dateText(to) : '';
   return revisitAuthorisationSorted(list).filter((item) => {
     if (fromDate !== '' && item.dateAuthorised < fromDate) return false;
     if (toDate !== '' && item.dateAuthorised > toDate) return false;
@@ -185,7 +217,7 @@ export function revisitAuthorisationsInPeriod(list, from, to) {
 }
 
 export function revisitAuthorisationsForJob(list, jobRef) {
-  const wanted = text(jobRef).toLowerCase();
+  const wanted = collapsed(jobRef).toLowerCase();
   if (!wanted) return [];
   return revisitAuthorisationSorted(list).filter(
     (item) => item.jobRef.toLowerCase() === wanted,
@@ -217,8 +249,8 @@ export function currentRevisitAuthorisationForJob(list, jobRef) {
 
 function normalizeRevisitRow(row) {
   if (!row || typeof row !== 'object') return null;
-  const jobRef = text(row.jobRef);
-  const date = text(row.date);
+  const jobRef = collapsed(row.jobRef);
+  const date = dateText(row.date);
   if (!jobRef || !validRevisitAuthorisationDate(date)) return null;
   return { jobRef, date };
 }
@@ -231,9 +263,9 @@ function normalizeRevisitRow(row) {
 export function unauthorisedRevisits(revisits, authorisations, from, to) {
   if (!Array.isArray(revisits)) return [];
   const fromDate = validRevisitAuthorisationDate(text(from))
-    ? text(from)
+    ? dateText(from)
     : '';
-  const toDate = validRevisitAuthorisationDate(text(to)) ? text(to) : '';
+  const toDate = validRevisitAuthorisationDate(text(to)) ? dateText(to) : '';
   const notes = normalizeRevisitAuthorisationList(authorisations);
   const seen = new Set();
   const out = [];
@@ -291,7 +323,9 @@ export function revisitAuthorisationText(note) {
   if (!clean) return '';
   const superseded =
     clean.supersededBy !== ''
-      ? ` Superseded by ${clean.supersededBy} on ${clean.supersededDate}.`
+      ? clean.supersededDate !== ''
+        ? ` Superseded by ${clean.supersededBy} on ${clean.supersededDate}.`
+        : ` Superseded by ${clean.supersededBy}.`
       : '';
   return (
     `Revisit ${clean.jobRef} — authorised ${clean.dateAuthorised} by ` +
@@ -321,7 +355,9 @@ export function revisitAuthorisationHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str.trimStart())) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export function revisitAuthorisationCsv(list) {

@@ -59,8 +59,23 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII.
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function flagged(value) {
+  return value === true || value === 1 || value === 'true';
+}
+
+// Strict decimal only: hex ('0x10'), boolean and array coercions never
+// become money; comma-grouped and Urdu-digit typing is accepted.
 function moneyValue(value) {
-  const n = Number(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const cleaned = asciiDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return 0;
+  const n = Number(cleaned);
   return Number.isFinite(n) ? n : 0;
 }
 
@@ -90,7 +105,13 @@ export function fuelMonthNow(referenceDate = new Date()) {
 
 /** A valid YYYY-MM month string, or the current PKT month as fallback. */
 export function normalizeFuelMonth(month, referenceDate = new Date()) {
-  return MONTH_RE.test(String(month || '')) ? String(month) : fuelMonthNow(referenceDate);
+  const cleaned = asciiDigits(String(month || '').trim());
+  const match = /^(\d{4})-(\d{2})$/.exec(cleaned);
+  if (!match) return fuelMonthNow(referenceDate);
+  const monthNumber = Number(match[2]);
+  return Number(match[1]) >= 1 && monthNumber >= 1 && monthNumber <= 12
+    ? cleaned
+    : fuelMonthNow(referenceDate);
 }
 
 /**
@@ -108,14 +129,28 @@ export function formatFuelPKR(value) {
   return formatRoznamchaPKR(value);
 }
 
+// A real calendar date only: '2026-12-99' and '2026-02-30' never count
+// as activity in a month, and Urdu-digit dates fold to ASCII first.
+function realDate(value) {
+  const text = asciiDigits(String(value || '').trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= limit ? text : '';
+}
+
 function monthOfDate(value) {
-  const text = String(value || '');
-  return DATE_RE.test(text) ? text.slice(0, 7) : '';
+  const date = realDate(value);
+  return date ? date.slice(0, 7) : '';
 }
 
 function dateOfDateTime(value) {
-  const text = String(value || '');
-  return DATE_RE.test(text.slice(0, 10)) ? text.slice(0, 10) : '';
+  return realDate(String(value || '').slice(0, 10));
 }
 
 function monthOfDateTime(value) {
@@ -159,14 +194,16 @@ export function buildFuelEfficiency(sources = {}, month, referenceDate = new Dat
   // Petrol: roznamcha outflows in the petrol category, per day + total.
   const petrolByDate = new Map();
   for (const day of days) {
-    if (monthOfDate(day.date) !== targetMonth) continue;
+    const date = realDate(day.date);
+    if (!date || date.slice(0, 7) !== targetMonth) continue;
     let dayPetrol = 0;
     for (const outflow of (day.outflows || [])) {
       if (petrolCategory && outflow.category === petrolCategory) {
         dayPetrol = round2(dayPetrol + moneyValue(outflow.amount));
       }
     }
-    if (dayPetrol > 0) petrolByDate.set(day.date, dayPetrol);
+    // Two records for one date sum; the second never overwrites the first.
+    if (dayPetrol > 0) petrolByDate.set(date, round2((petrolByDate.get(date) || 0) + dayPetrol));
   }
   const petrolDays = [...petrolByDate.entries()]
     .map(([date, amount]) => ({ date, amount }))
@@ -177,27 +214,46 @@ export function buildFuelEfficiency(sources = {}, month, referenceDate = new Dat
   let fieldCollections = 0;
   let fieldCollectionAmount = 0;
   const customers = Array.isArray(state.customers) ? state.customers : [];
+  const seenPayments = new Set();
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
+    if (flagged(customer.archived) || flagged(customer.deleted)) continue;
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
       if (!bill || typeof bill !== 'object') continue;
+      if (flagged(bill.archived) || flagged(bill.deleted)) continue;
       for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
         if (!payment || typeof payment !== 'object') continue;
+        if (flagged(payment.archived) || flagged(payment.deleted)) continue;
         if (isVoidedPayment(payment)) continue;
-        if (monthOfDate(payment.date) !== targetMonth) continue;
+        const date = realDate(payment.date);
+        if (!date || date.slice(0, 7) !== targetMonth) continue;
+        const amount = moneyValue(payment.amount);
+        if (amount <= 0) continue;
+        const paymentId = typeof payment.id === 'string' ? payment.id.trim() : '';
+        if (paymentId) {
+          if (seenPayments.has(paymentId)) continue;
+          seenPayments.add(paymentId);
+        }
         fieldCollections += 1;
-        fieldCollectionAmount = round2(fieldCollectionAmount + moneyValue(payment.amount));
-        markActivity(payment.date, 'collections');
+        fieldCollectionAmount = round2(fieldCollectionAmount + amount);
+        markActivity(date, 'collections');
       }
     }
   }
 
   // Saad Visits: log entries dated in the month.
   let saadVisits = 0;
+  const seenVisits = new Set();
   for (const visit of visits) {
-    if (monthOfDate(visit.date) !== targetMonth) continue;
+    const date = realDate(visit.date);
+    if (!date || date.slice(0, 7) !== targetMonth) continue;
+    const visitId = typeof visit.id === 'string' ? visit.id.trim() : '';
+    if (visitId) {
+      if (seenVisits.has(visitId)) continue;
+      seenVisits.add(visitId);
+    }
     saadVisits += 1;
-    markActivity(visit.date, 'visits');
+    markActivity(date, 'visits');
   }
 
   // Resolved Tickets: union of resolved tickets + resolved register
@@ -260,15 +316,25 @@ export function loadFuelEfficiency(getState, month, referenceDate = new Date()) 
  */
 export function fuelEfficiencyCardHtml(summary, lang = null) {
   const s = summary && typeof summary === 'object' ? summary : {};
+  // A hand-built or stale summary never renders negative or NaN figures.
+  const count = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  };
+  const petrolTotal = Number.isFinite(Number(s.petrolTotal)) && Number(s.petrolTotal) > 0
+    ? Number(s.petrolTotal)
+    : 0;
+  const perJob = Number(s.fuelCostPerJob);
   const rows = [
-    [t('fuel_petrol_total', lang), formatFuelPKR(s.petrolTotal || 0)],
-    [t('fuel_collections', lang), String(s.fieldCollections || 0)],
-    [t('fuel_visits', lang), String(s.saadVisits || 0)],
-    [t('fuel_resolved', lang), String(s.resolvedTickets || 0)],
-    [t('fuel_total_jobs', lang), String(s.totalJobs || 0)],
+    [t('fuel_petrol_total', lang), formatFuelPKR(petrolTotal)],
+    [t('fuel_collections', lang), String(count(s.fieldCollections))],
+    [t('fuel_visits', lang), String(count(s.saadVisits))],
+    [t('fuel_resolved', lang), String(count(s.resolvedTickets))],
+    [t('fuel_total_jobs', lang), String(count(s.totalJobs))],
     [t('fuel_per_job', lang), s.fuelCostPerJob === null || s.fuelCostPerJob === undefined
+      || !Number.isFinite(perJob) || perJob < 0
       ? t('fuel_no_jobs', lang)
-      : formatFuelPKR(s.fuelCostPerJob)]
+      : formatFuelPKR(perJob)]
   ];
   const statsHtml = rows
     .map(([label, value]) => `<p><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></p>`)
@@ -280,7 +346,7 @@ export function fuelEfficiencyCardHtml(summary, lang = null) {
       + '<ul class="fuel-efficiency-unmatched">'
       + unmatched.map((day) => `<li>${escapeHtml(t('fuel_unmatched_row', lang, { date: day.date, amount: formatFuelPKR(day.amount) }))}</li>`).join('')
       + '</ul>';
-  const emptyNote = (s.petrolTotal || 0) <= 0 && (s.totalJobs || 0) <= 0
+  const emptyNote = petrolTotal <= 0 && count(s.totalJobs) <= 0
     ? `<p class="fuel-efficiency-empty">${escapeHtml(t('fuel_empty', lang))}</p>`
     : '';
   return `<div class="fuel-efficiency-stats">${statsHtml}</div>${emptyNote}${unmatchedHtml}`;

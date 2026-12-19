@@ -40,8 +40,26 @@
 // float drift: a pro-rata split's two shares always add up exactly
 // to the estimated total.
 
+// Prices, dates, and months can be typed in Urdu/Arabic/fullwidth
+// digits; fold before reading so the preview is always canonical.
+// A placeholder ('-', 'N/A', 'unknown') records nothing — it is
+// never a package, a customer, or a price of zero — and a numeric
+// id is the same customer as its string form.
+function foldDigits(value) {
+  return value.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - base);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none']);
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? value
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  const cleaned = foldDigits(raw).trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 // Package keys match case-insensitively with collapsed whitespace,
@@ -78,8 +96,15 @@ export function validBillMonth(value) {
 
 function finiteAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const amount = Number(value);
+  if (typeof value === 'string') {
+    // 'Rs 2,500', 'PKR ۲۵۰۰' and '2,500' are the same price; a
+    // blank or placeholder is missing, never a fake zero, and a
+    // boolean is never PKR 1.
+    const cleaned = foldDigits(value).trim()
+      .replace(/^(?:rs\.?|pkr)\s*/i, '')
+      .replace(/,/g, '');
+    if (PLACEHOLDERS.has(cleaned.toLowerCase())) return null;
+    const amount = Number(cleaned);
     return Number.isFinite(amount) ? amount : null;
   }
   return null;
@@ -223,8 +248,13 @@ const DEFAULT_LABELS = {
 const fill = (template, params = {}) =>
   String(template ?? '').replaceAll(
     /\{(\w+)\}/g,
-    (match, name) => (params[name] ?? match),
+    (match, name) => (Object.prototype.hasOwnProperty.call(params, name)
+      ? (params[name] ?? match) : match),
   );
+
+function reasonList(preview) {
+  return Array.isArray(preview?.reasons) ? preview.reasons : [];
+}
 
 function resolveLabels(labels) {
   return { ...DEFAULT_LABELS, ...(labels ?? {}) };
@@ -396,7 +426,7 @@ export function packageChangePreviewSummaryText(preview, labels) {
   if (!preview) return L.noPreview;
   if (preview.status !== 'ready') {
     return fill(L.summaryIncomplete, {
-      reasons: preview.reasons.map((reason) => reasonLabel(reason, L)).join(', ') || L.missingFigures,
+      reasons: reasonList(preview).map((reason) => reasonLabel(reason, L)).join(', ') || L.missingFigures,
     });
   }
   const name = preview.customerName ? `${preview.customerName}: ` : '';
@@ -455,9 +485,9 @@ export function packageChangePreviewHtml(preview, formatAmount, labels) {
     : (amount) => (amount === null || amount === undefined ? '—' : `PKR ${amount}`);
   const money = (amount) => (amount === null || amount === undefined ? '—' : escapeHtml(fmt(amount)));
   if (preview.status !== 'ready') {
-    return `<div class="package-change-preview"><p class="package-change-preview-incomplete" role="alert">${escapeHtml(fill(L.incomplete, { reasons: preview.reasons.map((reason) => reasonLabel(reason, L)).join(', ') }))}</p></div>`;
+    return `<div class="package-change-preview"><p class="package-change-preview-incomplete" role="alert">${escapeHtml(fill(L.incomplete, { reasons: reasonList(preview).map((reason) => reasonLabel(reason, L)).join(', ') || L.missingFigures }))}</p></div>`;
   }
-  const rows = preview.lines.map((line) => `<tr><td>${escapeHtml(line.label)}</td>`
+  const rows = (Array.isArray(preview.lines) ? preview.lines : []).filter((line) => line && typeof line === 'object').map((line) => `<tr><td>${escapeHtml(line.label ?? '')}</td>`
     + `<td>${money(line.amount)}</td>`
     + `<td>${line.note ? escapeHtml(line.note) : ''}</td></tr>`).join('');
   return `<div class="package-change-preview"><p>${escapeHtml(packageChangePreviewSummaryText(preview, labels))}</p>`
@@ -468,8 +498,11 @@ export function packageChangePreviewHtml(preview, formatAmount, labels) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let cell = String(value ?? '');
+  // A cell starting with =, +, - or @ is a spreadsheet formula,
+  // never a customer or package name: defuse it, quote CR too.
+  if (/^[=+\-@\t]/.test(cell.trimStart())) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function packageChangePreviewCsv(preview) {

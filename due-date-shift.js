@@ -27,8 +27,28 @@
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+function foldDigits(s) {
+  return String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
+}
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return foldDigits(String(value));
+  return foldDigits(text(value));
+}
+const PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'نامعلوم']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase()); }
+function isGone(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = (v) => v === true || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()));
+  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted)) return true;
+  const status = text(value.status || value.state).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive'].includes(status);
+}
+function textVal(value) {
+  return (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) ? String(value) : '';
 }
 
 function isLeapYear(year) {
@@ -40,12 +60,16 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validShiftDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(value.trim());
+  const s = foldDigits(text(value));
+  const dt = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(s);
+  if (!dt) return null;
+  if (dt[2] !== undefined && (Number(dt[2]) > 23 || Number(dt[3]) > 59 || Number(dt[4] || 0) > 59)) return null;
+  const m = DATE_RE.exec(dt[1]);
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 1 || month < 1 || month > 12) return null;
   const max = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day < 1 || day > max) return null;
   return `${m[1]}-${m[2]}-${m[3]}`;
@@ -58,7 +82,7 @@ function dateToUtcDays(date) {
 
 function utcDaysToDate(days) {
   const dt = new Date(days * 86400000);
-  const y = dt.getUTCFullYear();
+  const y = String(dt.getUTCFullYear()).padStart(4, '0');
   const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
   const d = String(dt.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
@@ -75,8 +99,10 @@ function normalizeWeekdays(raw) {
   if (!Array.isArray(raw)) return null;
   const out = [];
   const seen = new Set();
+  const NAMES = { sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2, wed: 3, wednesday: 3, thu: 4, thur: 4, thurs: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6 };
   for (const item of raw) {
-    const day = typeof item === 'number' ? item : (typeof item === 'string' && item.trim() !== '' ? Number(item.trim()) : NaN);
+    const dayText = typeof item === 'string' ? foldDigits(text(item)).toLowerCase() : '';
+    const day = typeof item === 'number' ? item : (/^[0-6]$/.test(dayText) ? Number(dayText) : (dayText in NAMES ? NAMES[dayText] : NaN));
     if (!Number.isInteger(day) || day < 0 || day > 6 || seen.has(day)) {
       if (!Number.isInteger(day) || day < 0 || day > 6) return null;
       continue;
@@ -106,23 +132,24 @@ export const SHIFT_DIRECTIONS = ['forward', 'back'];
 
 /** One shift rule, or null when half-formed. Unknown fields are dropped. */
 export function normalizeShiftRule(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const direction = text(raw.direction);
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
+  const id = idText(raw.id);
+  const dirRaw = text(raw.direction).toLowerCase();
+  const direction = ['forward', 'next', 'after'].includes(dirRaw) ? 'forward' : ['back', 'backward', 'previous', 'prev', 'before'].includes(dirRaw) ? 'back' : dirRaw;
   const effectiveDate = validShiftDate(raw.effectiveDate);
-  if (!id || !SHIFT_DIRECTIONS.includes(direction) || !effectiveDate) return null;
+  if (!id || isPlaceholder(id) || !SHIFT_DIRECTIONS.includes(direction) || !effectiveDate) return null;
   const closedWeekdays = normalizeWeekdays(raw.closedWeekdays);
   if (closedWeekdays === null) return null;
   const holidays = normalizeHolidays(raw.holidays);
   if (holidays === null) return null;
   return {
     id,
-    name: text(raw.name),
+    name: isPlaceholder(raw.name) ? '' : text(raw.name),
     direction,
     closedWeekdays,
     holidays,
     effectiveDate,
-    note: text(raw.note),
+    note: isPlaceholder(raw.note) ? '' : text(raw.note),
   };
 }
 
@@ -132,17 +159,17 @@ export function normalizeShiftRuleList(list) {
   const seen = new Set();
   for (const item of list) {
     const rule = normalizeShiftRule(item);
-    if (!rule || seen.has(rule.id)) continue;
-    seen.add(rule.id);
+    if (!rule || seen.has(rule.id.toLowerCase())) continue;
+    seen.add(rule.id.toLowerCase());
     out.push(rule);
   }
   return out;
 }
 
 export function findShiftRule(list, id) {
-  const cleanId = text(id);
+  const cleanId = idText(id).toLowerCase();
   if (!cleanId) return null;
-  return normalizeShiftRuleList(list).find((item) => item.id === cleanId) || null;
+  return normalizeShiftRuleList(list).find((item) => item.id.toLowerCase() === cleanId) || null;
 }
 
 /**
@@ -154,7 +181,7 @@ export function recordShiftRule(list, raw) {
   const clean = normalizeShiftRuleList(list);
   const rule = normalizeShiftRule(raw);
   if (!rule) return clean;
-  if (clean.some((item) => item.id === rule.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === rule.id.toLowerCase())) return clean;
   return [...clean, rule];
 }
 
@@ -272,7 +299,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function shiftRuleHtml(rule) {
@@ -285,14 +313,15 @@ export function shiftRuleHtml(rule) {
 
 export function shiftedBillHtml(bill) {
   if (!bill || typeof bill !== 'object') return '';
-  const original = escapeHtml(bill.originalDueDate ?? bill.dueDate ?? 'not recorded');
-  const shifted = bill.shiftedDueDate ? escapeHtml(bill.shiftedDueDate) : 'not shifted';
-  return `<p><strong>${escapeHtml(bill.id ?? '')}</strong> — ${escapeHtml(bill.customer ?? '')} — original due ${original} — shifted due ${shifted}</p>`;
+  const original = escapeHtml(text(textVal(bill.originalDueDate)) || text(textVal(bill.dueDate)) || 'not recorded');
+  const shifted = text(textVal(bill.shiftedDueDate)) ? escapeHtml(text(textVal(bill.shiftedDueDate))) : 'not shifted';
+  return `<p><strong>${escapeHtml(idText(bill.id))}</strong> — ${escapeHtml(isPlaceholder(bill.customer) ? '' : text(textVal(bill.customer)))} — original due ${original} — shifted due ${shifted}</p>`;
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = String(value ?? '');
+  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function shiftRuleCsv(list) {

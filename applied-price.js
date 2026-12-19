@@ -35,18 +35,26 @@
 //     amount is never stored as zero — the record is rejected
 //     outright.
 
+// Ledger amounts/dates may be typed with Urdu/Arabic/fullwidth digits or
+// thousand commas; only a plain decimal survives (hex/exponent rejected).
+function latinDigits(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validAppliedDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(latinDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth;
 }
@@ -54,19 +62,22 @@ export function validAppliedDate(value) {
 // A bill month (YYYY-MM) counts as its first day; a full date passes
 // through unchanged; anything else is null, never guessed.
 export function billDateForApplied(value) {
-  if (validAppliedDate(value)) return value;
-  if (typeof value === 'string') {
-    const match = /^(\d{4})-(\d{2})$/.exec(value);
-    if (match) {
-      const month = Number(match[2]);
-      if (month >= 1 && month <= 12) return `${match[1]}-${match[2]}-01`;
-    }
+  if (typeof value !== 'string') return null;
+  const text = latinDigits(value).trim();
+  if (validAppliedDate(text)) return text;
+  const match = /^(\d{4})-(\d{2})$/.exec(text);
+  if (match) {
+    const month = Number(match[2]);
+    if (Number(match[1]) >= 1 && month >= 1 && month <= 12) return `${match[1]}-${match[2]}-01`;
   }
   return null;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return value.trim();
+  // Ledger ids are sometimes stored as numbers; keep them as text ids.
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
 
 // Package keys match case-insensitively with collapsed whitespace, so
@@ -80,8 +91,10 @@ export function normalizeAppliedPackageKey(value) {
 
 function finiteAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const amount = Number(value);
+  if (typeof value === 'string') {
+    const text = latinDigits(value).replace(/\u066B/g, '.').replace(/[,\u066C]/g, '').trim();
+    if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+    const amount = Number(text);
     return Number.isFinite(amount) ? amount : null;
   }
   return null;
@@ -99,7 +112,7 @@ export function normalizeAppliedPrice(input) {
   if (!packageKey) return null;
   const priceApplied = finiteAmount(input.priceApplied ?? input.price ?? input.amount);
   if (priceApplied === null || priceApplied < 0) return null;
-  const effectiveDate = cleanText(input.effectiveDate ?? input.date);
+  const effectiveDate = latinDigits(cleanText(input.effectiveDate ?? input.date)).trim();
   if (!validAppliedDate(effectiveDate)) return null;
   const billDate = billDateForApplied(input.billDate ?? input.billMonth ?? input.month);
   if (!billDate) return null;
@@ -197,7 +210,7 @@ function expectedPriceFromHistory(history, packageKey, billDate, baseline) {
       const revisionKey = normalizeAppliedPackageKey(item.packageKey ?? item.packageId ?? item.label ?? item.packageLabel);
       if (revisionKey !== key) continue;
       const amount = finiteAmount(item.amount ?? item.price ?? item.newAmount);
-      const effectiveDate = cleanText(item.effectiveDate ?? item.date);
+      const effectiveDate = latinDigits(cleanText(item.effectiveDate ?? item.date)).trim();
       if (amount === null || amount < 0 || !validAppliedDate(effectiveDate)) continue;
       revisions.push({ amount, effectiveDate });
     }
@@ -224,7 +237,8 @@ export function checkAppliedPrice(record, history, baseline = null) {
   if (!clean) return null;
   const expected = expectedPriceFromHistory(history, clean.packageKey, clean.billDate, baseline);
   if (expected === null) return { record: clean, expected: null, status: 'unverifiable' };
-  return { record: clean, expected, status: expected === clean.priceApplied ? 'matches' : 'disagrees' };
+  const sameCents = Math.round(expected * 100) === Math.round(clean.priceApplied * 100);
+  return { record: clean, expected, status: sameCents ? 'matches' : 'disagrees' };
 }
 
 // Every record whose applied price disagrees with the history for its
@@ -252,7 +266,7 @@ export function appliedPriceText(record, check = null) {
   if (!clean) return '';
   const base = `Customer ${clean.customerId} · bill ${clean.billId} · ${clean.packageLabel || clean.packageKey} · PKR ${clean.priceApplied.toLocaleString()} applied, effective ${clean.effectiveDate}`;
   if (!check) return base;
-  if (check.status === 'disagrees') return `${base} — ⚠ disagrees with price history (history says PKR ${check.expected.toLocaleString()})`;
+  if (check.status === 'disagrees') return `${base} — ⚠ disagrees with price history${typeof check.expected === 'number' ? ` (history says PKR ${check.expected.toLocaleString()})` : ''}`;
   if (check.status === 'unverifiable') return `${base} — history does not cover this package on this date`;
   return `${base} — matches price history`;
 }
@@ -281,7 +295,7 @@ export function appliedPriceHtml(list, history = null, baselines = null) {
   if (records.length === 0) return '<p>No applied prices recorded yet. Record the price applied to a bill, with the date that price took effect — recording it never changes the bill itself.</p>';
   const rows = records.map((record) => {
     const check = history === null && baselines === null ? null : checkAppliedPrice(record, history, checkBaseline(baselines, record.packageKey));
-    const checkCell = !check ? '—' : check.status === 'matches' ? 'Matches history' : check.status === 'disagrees' ? `⚠ Disagrees — history says PKR ${escapeHtmlText(check.expected.toLocaleString())}` : 'Not covered by history';
+    const checkCell = !check ? '—' : check.status === 'matches' ? 'Matches history' : check.status === 'disagrees' ? `⚠ Disagrees${typeof check.expected === 'number' ? ` — history says PKR ${escapeHtmlText(check.expected.toLocaleString())}` : ''}` : 'Not covered by history';
     return `<tr><td>${escapeHtmlText(record.customerId)}</td><td>${escapeHtmlText(record.billId)}</td><td>${escapeHtmlText(record.packageLabel || record.packageKey)}</td><td>PKR ${escapeHtmlText(record.priceApplied.toLocaleString())}</td><td>${escapeHtmlText(record.effectiveDate)}</td><td>${checkCell}</td></tr>`;
   }).join('');
   return `<table><thead><tr><th>Customer</th><th>Bill</th><th>Package</th><th>Price applied</th><th>Effective date</th><th>History check</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -296,8 +310,11 @@ function checkBaseline(baselines, packageKey) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // Spreadsheet formula injection: a leading = + - @ (or tab/CR before one)
+  // must open as text, never as a formula, in Excel/Sheets.
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function appliedPriceCsv(list) {

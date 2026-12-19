@@ -13,6 +13,26 @@
 
 export const FIBER_IDENTIFIER_STORAGE_KEY = 'shahdara_fiber_identifier_audits_v1';
 
+const _isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const _clean = v => String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+const _text = (v, f = '') => { const s = _clean(typeof v === 'string' || typeof v === 'number' ? v : '').trim(); return s || f; };
+const _esc = v => _clean(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+const _num = (v, f, inv = f) => {
+  if (v === null || v === undefined || v === '') return f;
+  if (typeof v === 'boolean' || typeof v === 'object') return inv;
+  const s = String(v).trim()
+    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/٫/g, '.').replace(/٬/g, '').replace(/−/g, '-').replace(/\s+/g, '');
+  const n = Number(s);
+  return Number.isFinite(n) ? n : inv;
+};
+const _key = v => typeof v === 'string' ? v.trim().toUpperCase().replace(/[\s/-]+/g, '_') : '';
+const _csv = v => { let s = _clean(typeof v === 'string' || typeof v === 'number' ? v : ''); if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s.trimStart(); return '"' + s.replace(/"/g, '""') + '"'; };
+const _color = (v, f) => /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? v : f;
+const _clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+
 export const CLAMP_ADAPTER_HEADS = {
   HEAD_250UM: {
     id: 'HEAD_250UM',
@@ -181,20 +201,22 @@ export const IDENTIFIER_PRESETS = {
 /**
  * Evaluate Optical Live Fiber Detection Dynamics
  */
-export function evaluateLiveFiberDetection({
-  opticalPowerDbm = -18.5,
-  signalModeId = 'CW_TRAFFIC',
-  directionId = 'LEFT_TO_RIGHT',
-  headId = 'HEAD_900UM',
-  wavelengthNm = 1310
-} = {}) {
-  const power = Number(opticalPowerDbm) || -50.0;
-  const head = CLAMP_ADAPTER_HEADS[headId] || CLAMP_ADAPTER_HEADS.HEAD_900UM;
-  const mode = DETECTED_SIGNAL_MODES[signalModeId] || DETECTED_SIGNAL_MODES.CW_TRAFFIC;
-  const dir = TRAFFIC_DIRECTIONS[directionId] || TRAFFIC_DIRECTIONS.LEFT_TO_RIGHT;
+export function evaluateLiveFiberDetection(rawInput = {}) {
+  const input = _isObj(rawInput) ? rawInput : {};
+  const { opticalPowerDbm = -18.5, signalModeId = 'CW_TRAFFIC', directionId = 'LEFT_TO_RIGHT', headId = 'HEAD_900UM', wavelengthNm = 1310 } = input;
+  // A measured 0 dBm is live traffic; missing/invalid power falls back to a
+  // live-traffic reading, never to a dark/safe value.
+  const power = _clamp(_num(opticalPowerDbm, -18.5, -18.5), -99, 30);
+  const head = CLAMP_ADAPTER_HEADS[_key(headId)] || CLAMP_ADAPTER_HEADS.HEAD_900UM;
+  const mode = DETECTED_SIGNAL_MODES[_key(signalModeId)] || DETECTED_SIGNAL_MODES.CW_TRAFFIC;
+  const dir = TRAFFIC_DIRECTIONS[_key(directionId)] || TRAFFIC_DIRECTIONS.LEFT_TO_RIGHT;
+  const waveRaw = Math.round(_num(wavelengthNm, 1310, 1310));
+  const wave = waveRaw > 0 && waveRaw <= 10000 ? waveRaw : 1310;
 
-  // Interlock logic: Dark fiber vs Live active traffic
-  const isActuallyDark = power <= -45.0 || signalModeId === 'DARK';
+  // Safety interlock: safe to cut only on an explicit DARK mode AND a
+  // measured power at/below the detection floor. A live reading or a
+  // tracing tone can never be overridden into "safe".
+  const isActuallyDark = power <= -45.0 && mode.id === 'DARK';
   const safeToCut = isActuallyDark;
 
   let statusText = 'ACTIVE TRAFFIC DETECTED';
@@ -209,7 +231,7 @@ export function evaluateLiveFiberDetection({
     statusColor = '#10b981';
     audioBeepCadence = 'Silent (No Tone)';
     advisoryUrdu = '✅ تسلی بخش: فائبر ڈارک ہے۔ یہ کور کٹنگ، ری راؤٹنگ اور سپلائسنگ کے لیے محفوظ ہے۔';
-  } else if (signalModeId.startsWith('TONE_')) {
+  } else if (mode.id.startsWith('TONE_')) {
     statusText = `TEST TONE DETECTED (${mode.toneFreqHz} Hz)`;
     badgeClass = 'badge-warning';
     statusColor = '#f59e0b';
@@ -224,8 +246,10 @@ export function evaluateLiveFiberDetection({
   if (isActuallyDark) {
     diagnostics.push(`Optical power is below detection floor (${power.toFixed(1)} dBm). Core is safe for maintenance.`);
   } else {
-    diagnostics.push(`Live signal detected at ${power.toFixed(1)} dBm (${wavelengthNm} nm). Clamping induced ~${clampInducedLossDb} dB macro-bend loss.`);
-    if (signalModeId === 'CW_TRAFFIC') {
+    diagnostics.push(`Live signal detected at ${power.toFixed(1)} dBm (${wave} nm). Clamping induced ~${clampInducedLossDb} dB macro-bend loss.`);
+    if (mode.id === 'DARK') {
+      diagnostics.push('Mode says DARK but measured power is above the detection floor; treating the core as live. Do not cut.');
+    } else if (mode.id === 'CW_TRAFFIC') {
       diagnostics.push(`Continuous wave transmission indicates operational data carrying customer payload in direction: ${dir.symbol}.`);
     } else {
       diagnostics.push(`Modulated signal frequency: ${mode.toneFreqHz} Hz. Core confirmed matched to remote generator.`);
@@ -245,22 +269,22 @@ export function evaluateLiveFiberDetection({
     clampInducedLossDb,
     diagnostics,
     advisoryUrdu,
-    wavelengthNm: parseInt(wavelengthNm, 10) || 1310
+    wavelengthNm: wave
   };
 }
 
 /**
  * Render Vector SVG Clamp-on Mandrel and LCD Gauge Schematic
  */
-export function renderFiberIdentifierSvg({
-  opticalPowerDbm = -18.5,
-  signalModeId = 'CW_TRAFFIC',
-  directionId = 'LEFT_TO_RIGHT',
-  headName = '900 µm Tight Buffer',
-  safeToCut = false,
-  statusColor = '#ef4444',
-  coreName = 'Shahdara Fiber Core'
-} = {}) {
+export function renderFiberIdentifierSvg(rawInput = {}) {
+  const input = _isObj(rawInput) ? rawInput : {};
+  const opticalPowerDbm = _clamp(_num(input.opticalPowerDbm, -18.5, -18.5), -99, 30);
+  const signalModeId = DETECTED_SIGNAL_MODES[_key(input.signalModeId)] ? _key(input.signalModeId) : 'CW_TRAFFIC';
+  const directionId = TRAFFIC_DIRECTIONS[_key(input.directionId)] ? _key(input.directionId) : 'LEFT_TO_RIGHT';
+  const headName = _text(input.headName, '900 µm Tight Buffer');
+  const safeToCut = input.safeToCut === true;
+  const statusColor = _color(input.statusColor, safeToCut ? '#10b981' : '#ef4444');
+  const coreName = _text(input.coreName, 'Shahdara Fiber Core');
   const isDark = safeToCut;
   const isLeftToRight = directionId === 'LEFT_TO_RIGHT';
   const isRightToLeft = directionId === 'RIGHT_TO_LEFT';
@@ -385,35 +409,45 @@ export function renderFiberIdentifierSvg({
 /**
  * Generate Comprehensive Engineering Audit Report
  */
-export function generateFiberIdentifierReport(data = {}) {
-  const dateStr = data.timestamp ? new Date(data.timestamp).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString();
+export function generateFiberIdentifierReport(rawData = {}) {
+  const data = _isObj(rawData) ? rawData : {};
+  const ts = data.timestamp ? new Date(data.timestamp) : null;
+  const dateStr = ts && !Number.isNaN(ts.getTime())
+    ? ts.toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })
+    : new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
+  const power = (data.opticalPowerDbm === null || data.opticalPowerDbm === undefined || data.opticalPowerDbm === '')
+    ? null : _num(data.opticalPowerDbm, null, null);
+  const waveRaw = Math.round(_num(data.wavelengthNm, 1310, 1310));
+  const wave = waveRaw > 0 && waveRaw <= 10000 ? waveRaw : 1310;
+  const diagnostics = (Array.isArray(data.diagnostics) ? data.diagnostics : (typeof data.diagnostics === 'string' && data.diagnostics ? [data.diagnostics] : []))
+    .map(d => _text(d)).filter(Boolean);
   return `
 ======================================================================
 SHAHDARA ISP - OPTICAL LIVE FIBER IDENTIFIER AUDIT
 Standard: ITU-T L.40 / Telcordia GR-765-CORE
 ======================================================================
 Report Generated  : ${dateStr} PKT
-Fiber Core Name   : ${data.coreName || 'Shahdara Optical Core'}
-Technician Name   : ${data.technician || 'Lineman'}
-Location / Cabinet: ${data.location || 'Shahdara, Islamabad'}
-Clamp Head Model  : ${data.headName || '900 µm Tight Buffer'}
+Fiber Core Name   : ${_text(data.coreName, 'Shahdara Optical Core')}
+Technician Name   : ${_text(data.technician, 'Lineman')}
+Location / Cabinet: ${_text(data.location, 'Shahdara, Islamabad')}
+Clamp Head Model  : ${_text(data.headName, '900 µm Tight Buffer')}
 
 MEASUREMENT RESULTS:
-- Detected Power  : ${data.opticalPowerDbm != null ? `${data.opticalPowerDbm > 0 ? '+' : ''}${data.opticalPowerDbm.toFixed(1)} dBm` : 'N/A'}
-- Signal Mode     : ${data.signalMode || 'CW Traffic'}
-- Traffic Flow    : ${data.direction || 'Left-to-Right'}
-- Test Wavelength : ${data.wavelengthNm || 1310} nm
-- Clamp Macro-Loss: ~${data.clampInducedLossDb || 0.5} dB
+- Detected Power  : ${power != null ? `${power > 0 ? '+' : ''}${power.toFixed(1)} dBm` : 'N/A'}
+- Signal Mode     : ${_text(data.signalMode, 'CW Traffic')}
+- Traffic Flow    : ${_text(data.direction, 'Left-to-Right')}
+- Test Wavelength : ${wave} nm
+- Clamp Macro-Loss: ~${_num(data.clampInducedLossDb, 0.5, 0.5)} dB
 
 SAFETY INTERLOCK:
-- Status Rating   : [ ${data.statusText || 'ACTIVE TRAFFIC'} ]
-- Safe to Cut?    : ${data.safeToCut ? 'YES (DARK FIBER)' : 'NO - DANGER (ACTIVE TRAFFIC)'}
+- Status Rating   : [ ${_text(data.statusText, 'ACTIVE TRAFFIC')} ]
+- Safe to Cut?    : ${data.safeToCut === true ? 'YES (DARK FIBER)' : 'NO - DANGER (ACTIVE TRAFFIC)'}
 
 DIAGNOSTIC ADVISORY:
-${(data.diagnostics || []).map(d => `* ${d}`).join('\n')}
+${diagnostics.map(d => `* ${d}`).join('\n')}
 
 Urdu Safety Warning:
-${data.advisoryUrdu || ''}
+${_text(data.advisoryUrdu)}
 ======================================================================
 `.trim();
 }
@@ -421,22 +455,27 @@ ${data.advisoryUrdu || ''}
 /**
  * Generate WhatsApp Field Dispatch Message
  */
-export function generateFiberIdentifierWhatsAppDispatch(data = {}) {
-  const emoji = data.safeToCut ? '✅' : '🚨';
+export function generateFiberIdentifierWhatsAppDispatch(rawData = {}) {
+  const data = _isObj(rawData) ? rawData : {};
+  const emoji = data.safeToCut === true ? '✅' : '🚨';
+  const power = (data.opticalPowerDbm === null || data.opticalPowerDbm === undefined || data.opticalPowerDbm === '')
+    ? null : _num(data.opticalPowerDbm, null, null);
+  const waveRaw = Math.round(_num(data.wavelengthNm, 1310, 1310));
+  const wave = waveRaw > 0 && waveRaw <= 10000 ? waveRaw : 1310;
   return `*SHAHDARA ISP - LIVE FIBER IDENTIFIER AUDIT* ${emoji}
 ----------------------------------------
-📍 *Core:* ${data.coreName || 'Fiber Span'}
-👷 *Tech:* ${data.technician || 'Lineman'} (${data.location || 'Shahdara'})
-🔧 *Head:* ${data.headName || '900 µm'} | 🌊 *Wave:* ${data.wavelengthNm || 1310}nm
+📍 *Core:* ${_text(data.coreName, 'Fiber Span')}
+👷 *Tech:* ${_text(data.technician, 'Lineman')} (${_text(data.location, 'Shahdara')})
+🔧 *Head:* ${_text(data.headName, '900 µm')} | 🌊 *Wave:* ${wave}nm
 
 📊 *DETECTION RESULTS:*
-• Power Reading: *${data.opticalPowerDbm != null ? `${data.opticalPowerDbm > 0 ? '+' : ''}${data.opticalPowerDbm.toFixed(1)} dBm` : 'N/A'}*
-• Signal Mode: *${data.signalMode || 'CW Traffic'}*
-• Direction: *${data.direction || 'L ➔ R'}*
-• Safe to Cut: *${data.safeToCut ? 'YES (DARK CORE)' : 'NO - ACTIVE TRAFFIC'}*
+• Power Reading: *${power != null ? `${power > 0 ? '+' : ''}${power.toFixed(1)} dBm` : 'N/A'}*
+• Signal Mode: *${_text(data.signalMode, 'CW Traffic')}*
+• Direction: *${_text(data.direction, 'L ➔ R')}*
+• Safe to Cut: *${data.safeToCut === true ? 'YES (DARK CORE)' : 'NO - ACTIVE TRAFFIC'}*
 
 📋 *Safety Warning:*
-${data.advisoryUrdu || ''}
+${_text(data.advisoryUrdu)}
 ----------------------------------------
 _Verified via Shahdara Mobile ISP Field Assistant (ITU-T L.40)_`.trim();
 }
@@ -451,7 +490,7 @@ export function loadFiberIdentifierAuditLog(storage = null) {
     const raw = s.getItem(FIBER_IDENTIFIER_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(_isObj) : [];
   } catch (e) {
     console.error('Failed to load Fiber Identifier audit log:', e);
     return [];
@@ -463,6 +502,7 @@ export function saveFiberIdentifierAuditLog(record, storage = null) {
     const s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
     if (!s) return [];
     const list = loadFiberIdentifierAuditLog(s);
+    if (!_isObj(record)) return list;
     const newRecord = {
       id: 'IDENT_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
       timestamp: new Date().toISOString(),
@@ -498,19 +538,23 @@ export function exportFiberIdentifierAuditsCsv(records = []) {
     'Safe To Cut', 'Status'
   ];
 
-  const rows = records.map(r => [
-    r.id,
-    r.timestamp,
-    `"${(r.coreName || '').replace(/"/g, '""')}"`,
-    `"${(r.technician || '').replace(/"/g, '""')}"`,
-    `"${(r.location || '').replace(/"/g, '""')}"`,
-    `"${(r.headName || '').replace(/"/g, '""')}"`,
-    r.opticalPowerDbm,
-    r.signalMode,
-    r.direction,
-    r.safeToCut ? 'YES' : 'NO',
-    r.statusText
-  ]);
+  const rows = (Array.isArray(records) ? records : []).map(rawR => {
+    const r = _isObj(rawR) ? rawR : {};
+    const power = (r.opticalPowerDbm === null || r.opticalPowerDbm === undefined || r.opticalPowerDbm === '')
+      ? '' : _num(r.opticalPowerDbm, '', '');
+    return [
+    _csv(r.id),
+    _csv(r.timestamp),
+    _csv(r.coreName),
+    _csv(r.technician),
+    _csv(r.location),
+    _csv(r.headName),
+    power,
+    _csv(r.signalMode),
+    _csv(r.direction),
+    r.safeToCut === true ? 'YES' : 'NO',
+    _csv(r.statusText)
+  ]; });
 
   return [headers.join(','), ...rows.map(row => row.join(','))].join('\r\n');
 }
@@ -519,62 +563,60 @@ export function exportFiberIdentifierAuditsCsv(records = []) {
  * Helper to escape HTML/XML characters
  */
 function escapeXml(unsafe) {
-  return String(unsafe || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+  return _esc(typeof unsafe === 'string' || typeof unsafe === 'number' ? unsafe : '');
 }
 
 /**
  * Setup and initialize Mobile Fiber Identifier Modal
  */
-export function setupMobileFiberIdentifierModal(state = {}, options = {}) {
+export function setupMobileFiberIdentifierModal(state = {}, rawOptions = {}) {
+  const options = _isObj(rawOptions) ? rawOptions : {};
   const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const onToast = options.onToast || ((msg) => console.log(msg));
+  const doc = options.document || (typeof document !== 'undefined' ? document : null);
+  if (!doc) return null;
 
-  const modal = document.getElementById('mobileFiberIdentifierModal');
-  const openBtn = document.getElementById('mobileMoreFiberIdentifierBtn');
-  const closeBtn = document.getElementById('mobileFiberIdentifierModalCloseBtn');
+  const modal = doc.getElementById('mobileFiberIdentifierModal');
+  const openBtn = doc.getElementById('mobileMoreFiberIdentifierBtn');
+  const closeBtn = doc.getElementById('mobileFiberIdentifierModalCloseBtn');
 
   if (!modal) return null;
 
   // Form input elements
-  const presetSelect = document.getElementById('identPresetSelect');
-  const coreNameInput = document.getElementById('identCoreName');
-  const techInput = document.getElementById('identTechnician');
-  const locationInput = document.getElementById('identLocation');
-  const headSelect = document.getElementById('identHeadSelect');
-  const powerInput = document.getElementById('identPowerDbm');
-  const modeSelect = document.getElementById('identModeSelect');
-  const dirSelect = document.getElementById('identDirSelect');
-  const waveSelect = document.getElementById('identWaveSelect');
+  const presetSelect = doc.getElementById('identPresetSelect');
+  const coreNameInput = doc.getElementById('identCoreName');
+  const techInput = doc.getElementById('identTechnician');
+  const locationInput = doc.getElementById('identLocation');
+  const headSelect = doc.getElementById('identHeadSelect');
+  const powerInput = doc.getElementById('identPowerDbm');
+  const modeSelect = doc.getElementById('identModeSelect');
+  const dirSelect = doc.getElementById('identDirSelect');
+  const waveSelect = doc.getElementById('identWaveSelect');
 
   // Display elements
-  const svgContainer = document.getElementById('identSvgContainer');
-  const statusBadge = document.getElementById('identStatusBadge');
-  const powerDisplay = document.getElementById('identPowerDisplay');
-  const modeDisplay = document.getElementById('identModeDisplay');
-  const dirDisplay = document.getElementById('identDirDisplay');
-  const beepDisplay = document.getElementById('identBeepDisplay');
-  const urduAdvisory = document.getElementById('identUrduAdvisory');
-  const diagnosticsList = document.getElementById('identDiagnosticsList');
+  const svgContainer = doc.getElementById('identSvgContainer');
+  const statusBadge = doc.getElementById('identStatusBadge');
+  const powerDisplay = doc.getElementById('identPowerDisplay');
+  const modeDisplay = doc.getElementById('identModeDisplay');
+  const dirDisplay = doc.getElementById('identDirDisplay');
+  const beepDisplay = doc.getElementById('identBeepDisplay');
+  const urduAdvisory = doc.getElementById('identUrduAdvisory');
+  const diagnosticsList = doc.getElementById('identDiagnosticsList');
 
   // Action buttons
-  const saveBtn = document.getElementById('identSaveAuditBtn');
-  const whatsappBtn = document.getElementById('identWhatsappBtn');
-  const copyReportBtn = document.getElementById('identCopyReportBtn');
-  const exportCsvBtn = document.getElementById('identExportCsvBtn');
-  const clearHistoryBtn = document.getElementById('identClearHistoryBtn');
-  const historyTbody = document.getElementById('identHistoryTbody');
+  const saveBtn = doc.getElementById('identSaveAuditBtn');
+  const whatsappBtn = doc.getElementById('identWhatsappBtn');
+  const copyReportBtn = doc.getElementById('identCopyReportBtn');
+  const exportCsvBtn = doc.getElementById('identExportCsvBtn');
+  const clearHistoryBtn = doc.getElementById('identClearHistoryBtn');
+  const historyTbody = doc.getElementById('identHistoryTbody');
 
   function calculateCurrent() {
-    const opticalPowerDbm = parseFloat(powerInput?.value) || -18.5;
+    const opticalPowerDbm = powerInput?.value; // raw: evaluate parses Urdu digits and preserves a measured 0
     const signalModeId = modeSelect?.value || 'CW_TRAFFIC';
     const directionId = dirSelect?.value || 'LEFT_TO_RIGHT';
     const headId = headSelect?.value || 'HEAD_900UM';
-    const wavelengthNm = parseInt(waveSelect?.value, 10) || 1310;
+    const wavelengthNm = waveSelect?.value;
 
     const evalData = evaluateLiveFiberDetection({
       opticalPowerDbm,
@@ -619,7 +661,7 @@ export function setupMobileFiberIdentifierModal(state = {}, options = {}) {
     if (diagnosticsList) {
       diagnosticsList.innerHTML = '';
       current.diagnostics.forEach(diag => {
-        const li = document.createElement('li');
+        const li = doc.createElement('li');
         li.textContent = diag;
         diagnosticsList.appendChild(li);
       });
@@ -644,25 +686,26 @@ export function setupMobileFiberIdentifierModal(state = {}, options = {}) {
     historyTbody.innerHTML = '';
 
     if (history.length === 0) {
-      const tr = document.createElement('tr');
+      const tr = doc.createElement('tr');
       tr.innerHTML = '<td colspan="6" class="empty-table-cell">No fiber identification audits recorded yet.</td>';
       historyTbody.appendChild(tr);
       return;
     }
 
     history.forEach(item => {
-      const tr = document.createElement('tr');
-      const timeStr = item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const tr = doc.createElement('tr');
+      const _ts = item.timestamp ? new Date(item.timestamp) : null;
+      const timeStr = _ts && !Number.isNaN(_ts.getTime()) ? _ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       const color = item.safeToCut ? '#10b981' : '#ef4444';
 
       tr.innerHTML = `
         <td>${escapeXml(item.coreName || '')}</td>
         <td>${escapeXml(timeStr)}</td>
-        <td>${item.opticalPowerDbm != null ? `${item.opticalPowerDbm > 0 ? '+' : ''}${Number(item.opticalPowerDbm).toFixed(1)} dBm` : 'N/A'}</td>
+        <td>${_num(item.opticalPowerDbm, null, null) != null ? `${_num(item.opticalPowerDbm, 0, 0) > 0 ? '+' : ''}${_num(item.opticalPowerDbm, 0, 0).toFixed(1)} dBm` : 'N/A'}</td>
         <td>${escapeXml(item.signalMode || '')}</td>
         <td><span style="color: ${color}; font-weight: bold;">${item.safeToCut ? 'SAFE TO CUT' : 'DO NOT CUT'}</span></td>
         <td>
-          <button type="button" class="btn-table-action" data-action="whatsapp" data-id="${item.id}" title="Send WhatsApp">WA</button>
+          <button type="button" class="btn-table-action" data-action="whatsapp" data-id="${escapeXml(item.id)}" title="Send WhatsApp">WA</button>
         </td>
       `;
       historyTbody.appendChild(tr);
@@ -743,7 +786,7 @@ export function setupMobileFiberIdentifierModal(state = {}, options = {}) {
     const csv = exportFiberIdentifierAuditsCsv(history);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = doc.createElement('a');
     a.href = url;
     a.download = `shahdara_fiber_identifier_audits_${Date.now()}.csv`;
     a.click();

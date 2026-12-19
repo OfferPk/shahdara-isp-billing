@@ -33,6 +33,22 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Ids and references typed as plain numbers read as typed; a
+// boolean, array, or object is never an id.
+function idText(value) {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+// Urdu (۰-۹) and Arabic (٠-٩) digits read as typed on a phone.
+function asciiDigits(value) {
+  return value.replace(/[۰-۹٠-٩]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -42,9 +58,10 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validCreditDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(value.trim());
+  const m = DATE_RE.exec(asciiDigits(value.trim()));
   if (!m) return null;
   const year = Number(m[1]);
+  if (year < 1) return null;
   const month = Number(m[2]);
   const day = Number(m[3]);
   if (month < 1 || month > 12) return null;
@@ -53,19 +70,56 @@ export function validCreditDate(value) {
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
-function isFiniteNumber(value) {
-  return typeof value === 'number' && Number.isFinite(value);
+// Strict decimal rupees text (Urdu/Arabic digits and grouped
+// thousands read as typed) to exact integer cents. Hex,
+// exponent, boolean, array, object, and bad grouping never
+// become money, and paisa converts from the decimal text
+// itself so 1.005 is 101 cents, never a float guess.
+function decimalCents(value) {
+  let s;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    s = String(value);
+  } else if (typeof value === 'string') {
+    s = asciiDigits(value.trim());
+  } else {
+    return null;
+  }
+  const m = /^(-?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) return null;
+  const whole = BigInt(m[2].replace(/,/g, ''));
+  const frac = m[3] ?? '';
+  let cents = whole * 100n + BigInt((frac + '00').slice(0, 2));
+  if (frac.length > 2 && frac[2] >= '5') cents += 1n;
+  if (cents > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(m[1] === '-' ? -cents : cents);
+}
+
+// A *Cents figure is a whole number of cents, as a number or
+// strict integer text; a fractional or unsafe figure is
+// damaged, never truncated into money.
+function integerCents(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const s = asciiDigits(value.trim());
+  if (!/^-?(\d{1,3}(?:,\d{3})+|\d+)$/.test(s)) return null;
+  const cents = BigInt(s.replace(/,/g, ''));
+  if (cents > BigInt(Number.MAX_SAFE_INTEGER) || cents < -BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(cents);
 }
 
 // Money is integer cents throughout. A plain rupees figure
 // converts exactly once; a *Cents figure passes through as-is,
-// so re-normalising never inflates an amount.
+// so re-normalising never inflates an amount. A damaged
+// *Cents figure refuses the record instead of falling back.
 function moneyCents(raw, key) {
   const centsValue = raw[`${key}Cents`];
-  if (Number.isInteger(centsValue)) return centsValue;
-  const plain = raw[key];
-  if (isFiniteNumber(plain)) return Math.round(plain * 100);
-  return null;
+  if (centsValue !== undefined && centsValue !== null && centsValue !== '') {
+    return integerCents(centsValue);
+  }
+  return decimalCents(raw[key]);
 }
 
 function escapeHtml(value) {
@@ -73,16 +127,19 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = String(value ?? '');
+  // A stored reference must never run as a spreadsheet formula.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function formatCreditRs(cents) {
-  if (!Number.isInteger(cents)) return 'not recorded';
+  if (!Number.isSafeInteger(cents)) return 'not recorded';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
@@ -94,17 +151,22 @@ export const CREDIT_STATUSES = ['unmatched', 'matched', 'explained'];
 // order, blanks dropped. A candidate is never a match by itself.
 function candidateList(raw) {
   const input = raw.candidates ?? raw.candidateCustomers;
-  if (!Array.isArray(input)) return [];
+  const entries = Array.isArray(input) ? input : [input];
   const out = [];
   const seen = new Set();
-  for (const entry of input) {
-    const name = text(entry);
-    if (name && !seen.has(name)) {
-      seen.add(name);
+  for (const entry of entries) {
+    const name = idText(entry);
+    const key = name.toLowerCase();
+    if (name && !seen.has(key)) {
+      seen.add(key);
       out.push(name);
     }
   }
   return out;
+}
+
+function fieldPresent(value) {
+  return value !== undefined && value !== null && idText(value) !== '';
 }
 
 // Normalise one bank credit, or null when half-formed.
@@ -114,14 +176,16 @@ function candidateList(raw) {
 // its explanation and date; an unmatched credit carries neither.
 export function normalizeBankCredit(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
+  const id = idText(raw.id);
   const date = validCreditDate(raw.date);
   const amountCents = moneyCents(raw, 'amount');
-  const status = text(raw.status) || 'unmatched';
+  const status = raw.status === undefined || raw.status === null || raw.status === ''
+    ? 'unmatched'
+    : text(raw.status).toLowerCase();
   if (!id || !date) return null;
   if (!Number.isInteger(amountCents) || amountCents <= 0) return null;
   if (!CREDIT_STATUSES.includes(status)) return null;
-  const reference = text(raw.reference);
+  const reference = idText(raw.reference);
   const candidates = candidateList(raw);
   let matchedPaymentId = null;
   let matchedCustomer = null;
@@ -129,21 +193,22 @@ export function normalizeBankCredit(raw) {
   let explanation = null;
   let explanationDate = null;
   if (status === 'matched') {
-    matchedPaymentId = text(raw.matchedPaymentId);
+    if (fieldPresent(raw.explanation) || fieldPresent(raw.explanationDate)) return null;
+    matchedPaymentId = idText(raw.matchedPaymentId);
     matchedCustomer = text(raw.matchedCustomer);
-    matchedDate = raw.matchedDate !== undefined && raw.matchedDate !== null && text(raw.matchedDate) !== ''
-      ? validCreditDate(raw.matchedDate)
-      : null;
-    if (!matchedPaymentId || !matchedCustomer || !matchedDate) return null;
+    matchedDate = fieldPresent(raw.matchedDate) ? validCreditDate(raw.matchedDate) : null;
+    // A match cannot predate the credit arriving in the bank.
+    if (!matchedPaymentId || !matchedCustomer || !matchedDate || matchedDate < date) return null;
   }
   if (status === 'explained') {
+    if (fieldPresent(raw.matchedPaymentId) || fieldPresent(raw.matchedCustomer) || fieldPresent(raw.matchedDate)) return null;
     explanation = text(raw.explanation);
-    explanationDate = raw.explanationDate !== undefined && raw.explanationDate !== null && text(raw.explanationDate) !== ''
-      ? validCreditDate(raw.explanationDate)
-      : null;
-    if (!explanation || !explanationDate) return null;
+    explanationDate = fieldPresent(raw.explanationDate) ? validCreditDate(raw.explanationDate) : null;
+    if (!explanation || !explanationDate || explanationDate < date) return null;
   }
-  if (status === 'unmatched' && (raw.matchedPaymentId || raw.explanation)) {
+  if (status === 'unmatched'
+    && (fieldPresent(raw.matchedPaymentId) || fieldPresent(raw.matchedCustomer) || fieldPresent(raw.matchedDate)
+      || fieldPresent(raw.explanation) || fieldPresent(raw.explanationDate))) {
     // An unmatched credit carries no match and no explanation.
     return null;
   }
@@ -166,25 +231,36 @@ export function normalizeBankCreditList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   const seen = new Set();
+  const seenPayments = new Set();
   for (const raw of list) {
     const record = normalizeBankCredit(raw);
-    if (record && !seen.has(record.id)) {
-      seen.add(record.id);
-      out.push(record);
+    if (!record) continue;
+    const idKey = record.id.toLowerCase();
+    if (seen.has(idKey)) continue;
+    // One payment is matched to at most one credit, even in a
+    // damaged stored list: the first match stands.
+    if (record.matchedPaymentId) {
+      const paymentKey = record.matchedPaymentId.toLowerCase();
+      if (seenPayments.has(paymentKey)) continue;
+      seenPayments.add(paymentKey);
     }
+    seen.add(idKey);
+    out.push(record);
   }
   return out;
 }
 
 export function findBankCredit(list, id) {
-  const clean = normalizeBankCreditList(list);
-  return clean.find((item) => item.id === id) ?? null;
+  const wanted = idText(id).toLowerCase();
+  if (!wanted) return null;
+  return normalizeBankCreditList(list).find((item) => item.id.toLowerCase() === wanted) ?? null;
 }
 
 export function bankCreditForPayment(list, paymentId) {
-  const id = text(paymentId);
+  const id = idText(paymentId).toLowerCase();
   if (!id) return null;
-  return normalizeBankCreditList(list).find((item) => item.matchedPaymentId === id) ?? null;
+  return normalizeBankCreditList(list)
+    .find((item) => item.matchedPaymentId?.toLowerCase() === id) ?? null;
 }
 
 // Record a bank credit, or return the list unchanged when
@@ -195,7 +271,7 @@ export function recordBankCredit(list, raw) {
   const clean = normalizeBankCreditList(list);
   const record = normalizeBankCredit(raw);
   if (!record) return clean;
-  if (clean.some((item) => item.id === record.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === record.id.toLowerCase())) return clean;
   return [...clean, record];
 }
 
@@ -207,14 +283,15 @@ export function recordBankCredit(list, raw) {
 // no bill or payment total changes here.
 export function matchBankCredit(list, creditId, paymentId, customer, matchDate) {
   const clean = normalizeBankCreditList(list);
-  const pid = text(paymentId);
+  const pid = idText(paymentId);
   const cust = text(customer);
   const date = validCreditDate(matchDate);
   if (!pid || !cust || !date) return clean;
-  const index = clean.findIndex((item) => item.id === text(creditId));
+  const index = clean.findIndex((item) => item.id.toLowerCase() === idText(creditId).toLowerCase());
   if (index < 0) return clean;
   if (clean[index].status !== 'unmatched') return clean;
-  if (clean.some((item) => item.matchedPaymentId === pid)) return clean;
+  if (date < clean[index].date) return clean;
+  if (clean.some((item) => item.matchedPaymentId?.toLowerCase() === pid.toLowerCase())) return clean;
   const next = [...clean];
   next[index] = Object.freeze({
     ...clean[index],
@@ -236,9 +313,10 @@ export function explainBankCredit(list, creditId, explanation, explanationDate) 
   const reason = text(explanation);
   const date = validCreditDate(explanationDate);
   if (!reason || !date) return clean;
-  const index = clean.findIndex((item) => item.id === text(creditId));
+  const index = clean.findIndex((item) => item.id.toLowerCase() === idText(creditId).toLowerCase());
   if (index < 0) return clean;
   if (clean[index].status !== 'unmatched') return clean;
+  if (date < clean[index].date) return clean;
   const next = [...clean];
   next[index] = Object.freeze({
     ...clean[index],
@@ -278,7 +356,9 @@ export function bankCreditSummaryText(list) {
   return `${clean.length} bank credits, ${unmatched} still unmatched (${formatCreditRs(unmatchedBankCreditTotalCents(list))}), ${matched} matched, ${explained} explained.`;
 }
 
-export function bankCreditHtml(item) {
+export function bankCreditHtml(rawItem) {
+  const item = normalizeBankCredit(rawItem);
+  if (!item) return '';
   const ref = item.reference ? ` — ref ${escapeHtml(item.reference)}` : ' — ref not recorded';
   const candidates = item.candidates.length > 0 ? ` — candidates: ${escapeHtml(item.candidates.join(', '))}` : '';
   const matched = item.status === 'matched'

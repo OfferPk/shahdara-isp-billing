@@ -57,7 +57,50 @@ import { t } from './nav-language.js';
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const centsOf = value => Math.round(Number(value || 0) * 100);
+// Amount guards (dues-forecast batch): cash is a plain decimal only
+// — Urdu/Arabic digits and grouped commas read as written, while a
+// boolean (Number(true) is PKR 1), a hex/exponent string, a negative
+// amount, Infinity or an absurd figure never enters a bucket.
+const MAX_AMOUNT_RUPEES = 99999999;
+const foldDigits = text => String(text)
+  .replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0)
+  .replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660);
+function plainAmountCents(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 && value <= MAX_AMOUNT_RUPEES
+      ? Math.round(value * 100) : 0;
+  }
+  if (typeof value !== 'string') return 0;
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(text)) return 0;
+  const amount = Number(text.replace(/,/g, ''));
+  return amount <= MAX_AMOUNT_RUPEES ? Math.round(amount * 100) : 0;
+}
+const centsOf = plainAmountCents;
+// 'YYYY-MM' as written by a person: surrounding space and Urdu/Arabic
+// digits normalise; anything else is the zero model, never a guess.
+function normalizeMonth(value) {
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  return MONTH_RE.test(text) ? text : '';
+}
+// A payment date must be a real calendar day (2026-02-30 and
+// 2026-04-31 collect nothing), written with Latin or Urdu digits.
+function normalizeDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  if (!DATE_RE.test(text)) return '';
+  const year = Number(text.slice(0, 4));
+  const month = Number(text.slice(5, 7));
+  const day = Number(text.slice(8, 10));
+  if (month < 1 || month > 12 || day < 1) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth ? text : '';
+}
+// Render guards: only a finite number may print; a corrupt bucket
+// figure reads as the same dash a zero month already shows.
+const finiteOrNull = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const rupeesOf = cents => Number((cents / 100).toFixed(2));
 
 function escapeHtml(str) {
@@ -103,24 +146,35 @@ const pctOf = (partCents, totalCents) => (totalCents > 0
  *   amountCents: number, pct: number|null }>}}
  */
 export function buildCollectionVelocity(state, month) {
-  const validMonth = typeof month === 'string' && MONTH_RE.test(month) ? month : '';
+  const validMonth = normalizeMonth(month);
   const amounts = COLLECTION_VELOCITY_BUCKETS.map(() => 0);
   if (validMonth) {
-    for (const { payment } of paymentEntries(state ?? {})) {
+    // A duplicated payment row (same id on the same customer) is one
+    // receipt, never double cash; id-less rows each count as written.
+    const seenPayments = new Set();
+    const customerIndex = new Map();
+    for (const { customer, payment } of paymentEntries(state ?? {})) {
       if (!payment || typeof payment !== 'object') continue;
       if (isVoidedPayment(payment)) continue;
-      const date = typeof payment.date === 'string' ? payment.date : '';
-      if (!DATE_RE.test(date) || date.slice(0, 7) !== validMonth) continue;
+      const date = normalizeDate(payment.date);
+      if (!date || date.slice(0, 7) !== validMonth) continue;
+      const paymentId = (typeof payment.id === 'string' || typeof payment.id === 'number')
+        ? String(payment.id).trim() : '';
+      if (paymentId) {
+        if (!customerIndex.has(customer)) customerIndex.set(customer, customerIndex.size);
+        const key = `${customerIndex.get(customer)}|${paymentId}`;
+        if (seenPayments.has(key)) continue;
+        seenPayments.add(key);
+      }
       const day = Number(date.slice(8, 10));
       const index = bucketIndexForDay(day);
       if (index < 0) continue;
-      const amountCents = centsOf(payment.amount);
-      if (Number.isFinite(amountCents)) amounts[index] += amountCents;
+      amounts[index] += centsOf(payment.amount);
     }
   }
   const totalCents = amounts.reduce((sum, value) => sum + value, 0);
   return {
-    month: typeof month === 'string' ? month : '',
+    month: validMonth || (typeof month === 'string' ? month : ''),
     totalCents,
     buckets: COLLECTION_VELOCITY_BUCKETS.map((bucket, index) => ({
       ...bucket,
@@ -142,7 +196,7 @@ export function buildCollectionVelocity(state, month) {
  */
 export function buildCollectionVelocityComparison(state, month) {
   const current = buildCollectionVelocity(state, month);
-  const validMonth = typeof month === 'string' && MONTH_RE.test(month) ? month : '';
+  const validMonth = normalizeMonth(month);
   const previousMonth = validMonth ? addMonths(validMonth, -1) : '';
   const previous = buildCollectionVelocity(state, previousMonth);
   return {
@@ -166,13 +220,21 @@ export function buildCollectionVelocityComparison(state, month) {
 }
 
 const signedMoney = cents => {
-  const value = rupeesOf(cents);
+  const safe = finiteOrNull(cents);
+  if (safe === null) return '—';
+  const value = rupeesOf(safe);
   return `${value > 0 ? '+' : ''}${formatPKR(value)}`;
 };
 
-const signedPp = pp => `${pp > 0 ? '+' : ''}${pp.toFixed(1)} pp`;
+const signedPp = pp => {
+  const safe = finiteOrNull(pp);
+  return safe === null ? '—' : `${safe > 0 ? '+' : ''}${safe.toFixed(1)} pp`;
+};
 
-const deltaClass = cents => (cents > 0 ? 'vel-delta-up' : cents < 0 ? 'vel-delta-down' : 'vel-delta-flat');
+const deltaClass = cents => {
+  const safe = finiteOrNull(cents) ?? 0;
+  return safe > 0 ? 'vel-delta-up' : safe < 0 ? 'vel-delta-down' : 'vel-delta-flat';
+};
 
 /**
  * Render the card body rows (one per bucket) for the Dashboard
@@ -186,14 +248,20 @@ const deltaClass = cents => (cents > 0 ? 'vel-delta-up' : cents < 0 ? 'vel-delta
  */
 export function renderCollectionVelocityRowsHtml(comparison, lang = null) {
   const buckets = Array.isArray(comparison?.buckets) ? comparison.buckets : [];
-  const rows = buckets.map(bucket => {
-    const pctText = bucket.pct === null || bucket.pct === undefined ? '—' : `${bucket.pct.toFixed(1)}%`;
-    const barWidth = bucket.pct === null || bucket.pct === undefined ? 0 : Math.min(100, Math.max(0, bucket.pct));
-    const deltaText = `${signedMoney(bucket.deltaCents ?? 0)} · ${bucket.shareDeltaPp === null || bucket.shareDeltaPp === undefined ? '—' : signedPp(bucket.shareDeltaPp)}`;
+  const rows = buckets.map(rawBucket => {
+    // A corrupt bucket (null row, NaN/Infinity/boolean figures, a
+    // non-text label key) renders dashes, never NaN% or a crash.
+    const bucket = rawBucket && typeof rawBucket === 'object' ? rawBucket : {};
+    const pct = finiteOrNull(bucket.pct);
+    const amountCents = finiteOrNull(bucket.amountCents);
+    const pctText = pct === null ? '—' : `${pct.toFixed(1)}%`;
+    const barWidth = pct === null ? 0 : Math.min(100, Math.max(0, pct));
+    const deltaText = `${signedMoney(bucket.deltaCents)} · ${signedPp(bucket.shareDeltaPp)}`;
+    const labelKey = typeof bucket.labelKey === 'string' ? bucket.labelKey : '';
     return `<div class="vel-row">
-      <span class="vel-row-label">${escapeHtml(t(bucket.labelKey, lang))}</span>
+      <span class="vel-row-label">${escapeHtml(labelKey ? t(labelKey, lang) : '')}</span>
       <span class="vel-row-bar" aria-hidden="true"><span class="vel-row-bar-fill" style="width:${barWidth.toFixed(1)}%"></span></span>
-      <strong class="vel-row-amount">${escapeHtml(formatPKR(rupeesOf(bucket.amountCents ?? 0)))}</strong>
+      <strong class="vel-row-amount">${escapeHtml(amountCents === null ? '—' : formatPKR(rupeesOf(amountCents)))}</strong>
       <span class="vel-row-pct">${escapeHtml(pctText)}</span>
       <span class="vel-row-delta ${deltaClass(bucket.deltaCents ?? 0)}" title="${escapeHtml(t('vel_vs_prev', lang))}">${escapeHtml(deltaText)}</span>
     </div>`;

@@ -97,12 +97,24 @@ export function formatWadaDate(dateStr) {
   return `${parts.day} ${MONTH_NAMES[parts.month - 1]} ${parts.year} — ${weekday}`;
 }
 
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 function cleanText(value) {
-  return String(value ?? '').trim();
+  return foldDigits(value).trim();
 }
 
 function cleanKey(value) {
   return cleanText(value).toLowerCase();
+}
+
+const PLACEHOLDERS = new Set(['-', '--', '\u2014', '\u2013', 'null', 'undefined', 'n/a', 'na', 'none']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanKey(value));
 }
 
 function escapeHtml(value) {
@@ -115,7 +127,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -126,16 +139,24 @@ function csvCell(value) {
  */
 function cleanWholeRupees(value) {
   if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'boolean') return undefined;
+  if (typeof value === 'string') {
+    const text = foldDigits(value).trim().replace(/\u066C/g, ',');
+    if (!text || isPlaceholder(text)) return null;
+    if (!/^\d{1,3}(,\d{3})*$|^\d+$/.test(text)) return undefined;
+    const amount = Number(text.replace(/,/g, ''));
+    return Number.isSafeInteger(amount) && amount > 0 ? amount : undefined;
+  }
   const amount = Number(value);
-  if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0) return undefined;
+  if (!Number.isSafeInteger(amount) || amount <= 0) return undefined;
   return amount;
 }
 
 function cleanStatus(value) {
-  const status = cleanText(value);
-  if (status === WADA_STATUSES.KEPT) return WADA_STATUSES.KEPT;
-  if (status === WADA_STATUSES.KEPT_LATE) return WADA_STATUSES.KEPT_LATE;
-  if (status === WADA_STATUSES.BROKEN) return WADA_STATUSES.BROKEN;
+  const status = cleanKey(value).replace(/[\s_-]+/g, '');
+  if (status === 'kept') return WADA_STATUSES.KEPT;
+  if (status === 'keptlate') return WADA_STATUSES.KEPT_LATE;
+  if (status === 'broken') return WADA_STATUSES.BROKEN;
   return WADA_STATUSES.PENDING;
 }
 
@@ -144,7 +165,7 @@ export function normalizeWadaRecord(record) {
   const id = cleanText(record.id);
   const customer = cleanText(record.customer);
   const promisedDate = cleanText(record.promisedDate);
-  if (!id || !customer || !isStrictWadaDate(promisedDate)) return null;
+  if (!id || !customer || isPlaceholder(id) || isPlaceholder(customer) || !isStrictWadaDate(promisedDate)) return null;
   const amountPromised = cleanWholeRupees(record.amountPromised);
   if (amountPromised === undefined) return null;
   const status = cleanStatus(record.status);
@@ -152,13 +173,16 @@ export function normalizeWadaRecord(record) {
   const closedDate = closedRaw && isStrictWadaDate(closedRaw) ? closedRaw : '';
   if (status !== WADA_STATUSES.PENDING && !closedDate) return null;
   if (status === WADA_STATUSES.PENDING && closedDate) return null;
+  const reconciledStatus = status === WADA_STATUSES.KEPT || status === WADA_STATUSES.KEPT_LATE
+    ? (closedDate <= promisedDate ? WADA_STATUSES.KEPT : WADA_STATUSES.KEPT_LATE)
+    : status;
   return {
     id,
     customer,
     promisedDate,
     amountPromised,
-    note: cleanText(record.note),
-    status,
+    note: String(record.note ?? '').trim(),
+    status: reconciledStatus,
     closedDate
   };
 }
@@ -270,7 +294,14 @@ const fill = (template, params = {}) =>
   );
 
 function resolveLabels(labels) {
-  return { ...DEFAULT_LABELS, ...(labels ?? {}) };
+  const out = { ...DEFAULT_LABELS };
+  if (labels && typeof labels === 'object' && !Array.isArray(labels)) {
+    for (const [key, value] of Object.entries(labels)) {
+      if (key === 'formatMoney') { if (typeof value === 'function') out.formatMoney = value; }
+      else if (typeof value === 'string' && value) out[key] = value;
+    }
+  }
+  return out;
 }
 
 // Plan 604 — one shared amount part: `PKR 3,000 ` in production (via
@@ -383,9 +414,8 @@ export function wadaRecordHtml(record, today, labels) {
  */
 export function wadaBannerHtml(records, today, labels) {
   const L = resolveLabels(labels);
-  const active = (Array.isArray(records) ? records : [])
-    .map((record) => normalizeWadaRecord(record))
-    .filter((record) => record && record.status === WADA_STATUSES.PENDING)
+  const active = normalizeWadaRecordList(records)
+    .filter((record) => record.status === WADA_STATUSES.PENDING)
     .sort(byPromisedThenId);
   return active.map((record) => {
     const state = wadaRecordBannerState(record, today);
@@ -400,9 +430,8 @@ export function wadaBannerHtml(records, today, labels) {
 /** History rows for a customer's closed wadas, with each outcome named. */
 export function wadaHistoryHtml(records, today, labels) {
   const L = resolveLabels(labels);
-  const closed = (Array.isArray(records) ? records : [])
-    .map((record) => normalizeWadaRecord(record))
-    .filter((record) => record && record.status !== WADA_STATUSES.PENDING)
+  const closed = normalizeWadaRecordList(records)
+    .filter((record) => record.status !== WADA_STATUSES.PENDING)
     .sort(byPromisedThenId);
   if (!closed.length) return '';
   return `<ul class="wada-history">${closed.map((record) => `<li>${escapeHtml(wadaRecordText(record, today, labels))} <button type="button" class="wada-history-remove" data-wada-remove="${escapeHtml(record.id)}">${escapeHtml(L.remove)}</button></li>`).join('')}</ul>`;

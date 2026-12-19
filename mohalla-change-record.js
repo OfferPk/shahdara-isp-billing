@@ -16,8 +16,20 @@ export const MOHALLA_CHANGE_ANNOTATION_MAX_LENGTH = 200;
 
 const MOHALLA_CHANGE_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const MOHALLA_CHANGE_PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+
+function foldMohallaChangeDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 function cleanMohallaChangeText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? foldMohallaChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function isMohallaChangePlaceholder(value) {
+  return MOHALLA_CHANGE_PLACEHOLDERS.has(cleanMohallaChangeKey(value));
 }
 
 function cleanMohallaChangeKey(value) {
@@ -31,7 +43,7 @@ function isMohallaChangeLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictMohallaChangeDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldMohallaChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -47,29 +59,39 @@ function escapeMohallaChangeHtml(value) {
 }
 
 function normalizeMohallaChangeAnnotation(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const text = cleanMohallaChangeText(raw.text).slice(0, MOHALLA_CHANGE_ANNOTATION_MAX_LENGTH);
   const date = cleanMohallaChangeText(raw.date);
-  if (!text) return null;
+  if (!text || isMohallaChangePlaceholder(text)) return null;
   if (!isStrictMohallaChangeDate(date)) return null;
   return { text, date };
 }
 
 export function normalizeMohallaChangeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanMohallaChangeText(raw.id);
   const customerId = cleanMohallaChangeText(raw.customerId);
   const oldMohalla = cleanMohallaChangeText(raw.oldMohalla).slice(0, MOHALLA_CHANGE_MOHALLA_MAX_LENGTH);
   const newMohalla = cleanMohallaChangeText(raw.newMohalla).slice(0, MOHALLA_CHANGE_MOHALLA_MAX_LENGTH);
   const changeDate = cleanMohallaChangeText(raw.changeDate);
-  const recordedBy = cleanMohallaChangeText(raw.recordedBy).slice(0, MOHALLA_CHANGE_RECORDED_BY_MAX_LENGTH);
-  if (!id || !customerId) return null;
-  if (!oldMohalla || !newMohalla) return null;
+  const recordedRaw = cleanMohallaChangeText(raw.recordedBy);
+  const recordedBy = isMohallaChangePlaceholder(recordedRaw) ? '' : recordedRaw.slice(0, MOHALLA_CHANGE_RECORDED_BY_MAX_LENGTH);
+  if (!id || !customerId || isMohallaChangePlaceholder(id) || isMohallaChangePlaceholder(customerId)) return null;
+  if (!oldMohalla || !newMohalla || isMohallaChangePlaceholder(oldMohalla) || isMohallaChangePlaceholder(newMohalla)) return null;
   if (cleanMohallaChangeKey(oldMohalla) === cleanMohallaChangeKey(newMohalla)) return null;
   if (!isStrictMohallaChangeDate(changeDate)) return null;
-  const annotations = Array.isArray(raw.annotations)
-    ? raw.annotations.map(normalizeMohallaChangeAnnotation).filter(Boolean)
-    : [];
+  const annotations = [];
+  if (Array.isArray(raw.annotations)) {
+    const seenNotes = new Set();
+    for (const rawNote of raw.annotations) {
+      const note = normalizeMohallaChangeAnnotation(rawNote);
+      if (!note) continue;
+      const noteKey = note.text.toLowerCase() + '|' + note.date;
+      if (seenNotes.has(noteKey)) continue;
+      seenNotes.add(noteKey);
+      annotations.push(note);
+    }
+  }
   return { id, customerId, oldMohalla, newMohalla, changeDate, recordedBy, annotations };
 }
 
@@ -108,6 +130,9 @@ export function annotateMohallaChangeEntry(list, id, text, date) {
   if (!note) return list;
   const normalized = normalizeMohallaChangeList(list);
   const idKey = cleanMohallaChangeKey(id);
+  const target = normalized.find(entry => cleanMohallaChangeKey(entry.id) === idKey);
+  if (target && target.annotations.some(existing =>
+    existing.text.toLowerCase() === note.text.toLowerCase() && existing.date === note.date)) return list;
   let changed = false;
   const out = normalized.map(entry => {
     if (cleanMohallaChangeKey(entry.id) !== idKey) return entry;
@@ -141,15 +166,16 @@ export function currentMohallaForCustomer(list, customerId) {
   return changes[0].newMohalla;
 }
 
-export function mohallaChangeRowText(entry) {
-  if (!entry || typeof entry !== 'object') return '';
-  const recorded = cleanMohallaChangeText(entry.recordedBy);
-  const base = `${cleanMohallaChangeText(entry.newMohalla)} — changed ${cleanMohallaChangeText(entry.changeDate)} — from ${cleanMohallaChangeText(entry.oldMohalla)}`;
+export function mohallaChangeRowText(rawEntry) {
+  const entry = normalizeMohallaChangeEntry(rawEntry);
+  if (!entry) return '';
+  const recorded = entry.recordedBy;
+  const base = `${entry.newMohalla} — changed ${entry.changeDate} — from ${entry.oldMohalla}`;
   return recorded ? `${base} — recorded by ${recorded}` : base;
 }
 
 export function mohallaChangeSummaryText(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = normalizeMohallaChangeList(entries);
   if (list.length === 0) return 'No mohalla change recorded yet.';
   if (list.length === 1) return '1 mohalla change recorded.';
   return `${list.length} mohalla changes recorded.`;
@@ -172,8 +198,14 @@ const MOHALLA_CHANGE_DEFAULT_LABELS = {
 };
 
 export function mohallaChangeRecordSectionHtml(customer, entries, labels = {}) {
-  if (!customer || typeof customer !== 'object') return '';
-  const text = { ...MOHALLA_CHANGE_DEFAULT_LABELS, ...labels };
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return '';
+  const text = { ...MOHALLA_CHANGE_DEFAULT_LABELS };
+  if (labels && typeof labels === 'object' && !Array.isArray(labels)) {
+    for (const labelKey of Object.keys(MOHALLA_CHANGE_DEFAULT_LABELS)) {
+      const labelValue = cleanMohallaChangeText(labels[labelKey]);
+      if (labelValue) text[labelKey] = labelValue;
+    }
+  }
   const changes = mohallaChangesForCustomer(entries, customer.id);
   const current = currentMohallaForCustomer(entries, customer.id);
   const currentLine = changes.length

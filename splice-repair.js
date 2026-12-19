@@ -55,24 +55,41 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validSpliceRepairDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return null;
+  const folded = value
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (!match || Number(match[1]) < 1) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 const REPAIR_TYPES = ['re-splice', 're-terminate', 'closure-replaced', 'other'];
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function keyOf(value) {
+  return cleanText(value).toLowerCase();
+}
+
+function isGone(raw) {
+  return raw.deleted === true || raw.archived === true || raw.isDeleted === true
+    || ['deleted', 'archived', 'cancelled', 'canceled'].includes(keyOf(raw.status));
 }
 
 function cleanRepairType(value) {
-  const type = cleanText(value);
+  const type = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
   return REPAIR_TYPES.includes(type) ? type : 'other';
 }
 
@@ -82,7 +99,7 @@ function compareText(a, b) {
 
 /** Normalize one splice/joint repair record, or null when half-formed. */
 export function normalizeSpliceRepairRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = cleanText(raw.id);
   const segment = cleanText(raw.segment);
   const joint = cleanText(raw.joint);
@@ -105,8 +122,8 @@ export function normalizeSpliceRepairList(list) {
   const out = [];
   for (const raw of list) {
     const record = normalizeSpliceRepairRecord(raw);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(keyOf(record.id))) continue;
+    seen.add(keyOf(record.id));
     out.push(record);
   }
   return out;
@@ -116,7 +133,7 @@ export function normalizeSpliceRepairList(list) {
 export function findSpliceRepairRecord(list, id) {
   const clean = cleanText(id);
   if (!clean) return null;
-  return normalizeSpliceRepairList(list).find((item) => item.id === clean) || null;
+  return normalizeSpliceRepairList(list).find((item) => keyOf(item.id) === keyOf(clean)) || null;
 }
 
 /**
@@ -127,7 +144,7 @@ export function upsertSpliceRepairRecord(list, raw) {
   const clean = normalizeSpliceRepairList(list);
   const record = normalizeSpliceRepairRecord(raw);
   if (!record) return clean;
-  const existing = clean.find((item) => item.id === record.id);
+  const existing = clean.find((item) => keyOf(item.id) === keyOf(record.id));
   if (existing) return clean;
   return [...clean, record];
 }
@@ -136,7 +153,7 @@ export function upsertSpliceRepairRecord(list, raw) {
 export function removeSpliceRepairRecord(list, id) {
   const clean = cleanText(id);
   if (!clean) return normalizeSpliceRepairList(list);
-  return normalizeSpliceRepairList(list).filter((item) => item.id !== clean);
+  return normalizeSpliceRepairList(list).filter((item) => keyOf(item.id) !== keyOf(clean));
 }
 
 function matchesPair(item, segment, joint) {
@@ -194,7 +211,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function repairRowHtml(item) {
@@ -218,8 +236,9 @@ export function spliceRepairHtml(list, segment, joint) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of splice/joint repair records. */

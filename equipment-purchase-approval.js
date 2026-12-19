@@ -51,11 +51,35 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function asciiDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function idValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
+  return text(value);
+}
+
+function idKey(value) {
+  const id = idValue(value);
+  return id === '' ? '' : asciiDigits(String(id)).toLowerCase();
+}
+
+function foldKey(value) {
+  return text(value).replace(/\u200c/g, '').toLowerCase();
 }
 
 function lower(value) {
-  return text(value).toLowerCase();
+  return foldKey(value);
 }
 
 function isLeapYear(year) {
@@ -65,12 +89,12 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validPurchaseApprovalDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day < 1 || day > limit) return false;
   return true;
@@ -78,9 +102,13 @@ export function validPurchaseApprovalDay(value) {
 
 /** Whole rupees: an integer number, or a digit string, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
-  return null;
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const plain = asciiDigits(text(value));
+  const grouped = /^\d{1,3}(,\d{3})+$/.test(plain) || /^\d{1,2}(,\d{2})+,\d{3}$/.test(plain);
+  if (!/^\d+$/.test(plain) && !grouped) return null;
+  const amount = Number(plain.replace(/,/g, ''));
+  return Number.isSafeInteger(amount) ? amount : null;
 }
 
 /**
@@ -89,7 +117,9 @@ function wholeRupees(value) {
  * decided yet is still only pending.
  */
 export function foldPurchaseApprovalStatus(value) {
-  const word = lower(value);
+  const raw = typeof value === 'number' && Number.isInteger(value) ? String(value) : text(value);
+  const word = asciiDigits(raw).toLowerCase().replace(/[.\s]+$/, '');
+  if (['cancelled', 'canceled', 'cancel', 'archived', 'archive', 'void', 'voided', 'withdrawn'].includes(word)) return 'cancelled';
   if (['approved', 'approve', 'accepted', 'sanctioned', 'agreed', '1'].includes(word)) return 'approved';
   if (['declined', 'decline', 'rejected', 'reject', 'refused', 'denied', '2'].includes(word)) return 'declined';
   if (['requested', 'request', 'asked', 'proposed', 'submitted', '3'].includes(word)) return 'requested';
@@ -107,14 +137,15 @@ export function foldPurchaseApprovalStatus(value) {
  */
 export function normalizePurchaseApproval(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
+  const id = idValue(raw.id);
   const item = text(raw.item);
   const reason = text(raw.reason);
   const amount = wholeRupees(raw.amount);
   const approver = text(raw.approver);
-  const date = text(raw.date);
+  const date = asciiDigits(text(raw.date));
   const status = foldPurchaseApprovalStatus(raw.status);
-  if (!id) return null;
+  if (status === 'cancelled') return null;
+  if (id === '') return null;
   if (!item) return null;
   if (!reason) return null;
   if (amount === null || amount < 1) return null;
@@ -139,8 +170,8 @@ export function normalizePurchaseApprovalList(list) {
   for (const raw of list) {
     const approval = normalizePurchaseApproval(raw);
     if (!approval) continue;
-    if (seenIds.has(approval.id)) continue;
-    seenIds.add(approval.id);
+    if (seenIds.has(idKey(approval.id))) continue;
+    seenIds.add(idKey(approval.id));
     out.push(approval);
   }
   return out;
@@ -148,9 +179,9 @@ export function normalizePurchaseApprovalList(list) {
 
 export function findPurchaseApproval(list, id) {
   const clean = normalizePurchaseApprovalList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((approval) => approval.id === wanted) ?? null;
+  return clean.find((approval) => idKey(approval.id) === wanted) ?? null;
 }
 
 /**
@@ -162,15 +193,15 @@ export function recordPurchaseApproval(list, raw) {
   const clean = normalizePurchaseApprovalList(list);
   const approval = normalizePurchaseApproval(raw);
   if (!approval) return clean;
-  if (clean.some((item) => item.id === approval.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(approval.id))) return clean;
   return [...clean, approval];
 }
 
 export function removePurchaseApproval(list, id) {
   const clean = normalizePurchaseApprovalList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((approval) => approval.id !== wanted);
+  return clean.filter((approval) => idKey(approval.id) !== wanted);
 }
 
 /** Approvals by date, then item A-Z, then id, so the same list always reads the same way. */
@@ -179,7 +210,9 @@ export function purchaseApprovalsSorted(list) {
   return [...clean].sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
     if (lower(a.item) !== lower(b.item)) return lower(a.item) < lower(b.item) ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    const idA = String(a.id);
+    const idB = String(b.id);
+    return idA < idB ? -1 : idA > idB ? 1 : 0;
   });
 }
 
@@ -277,7 +310,9 @@ export function purchaseApprovalsForItemHtml(list, item) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value ?? '').replace(/\r/g, ' ');
+  if (/^\s*[=+\-@\t]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function purchaseApprovalCsv(list) {

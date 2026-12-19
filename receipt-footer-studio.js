@@ -36,16 +36,42 @@ const SHOPS_TEXT_MAX_LINES = 8;
 const ACCOUNT_NUMBER_MAX = 34;
 const HELPLINE_MAX = 24;
 
-const cleanTextBlock = (value, maxChars, maxLines) => {
+const BIDI_RE = /[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', '-', '--', 'null', 'undefined']);
+
+const foldDigits = (value) => value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+
+// Bounding must never leave half a surrogate pair on the receipt.
+const boundChars = (value, maxChars) => value.slice(0, maxChars).replace(/[\uD800-\uDBFF]$/, '');
+
+const cleanTextBlock = (value, maxChars, maxLines, dropPlaceholders = false) => {
   if (typeof value !== 'string') return '';
+  const seen = new Set();
   const lines = value
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
-  return lines.slice(0, maxLines).join('\n').slice(0, maxChars);
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.replace(BIDI_RE, '').trim())
+    // A line of invisibles alone is a blank line, not owner text.
+    .filter((line) => line.replace(/[\s\u200B-\u200D\u2060]/g, '') !== '')
+    .filter((line) => !dropPlaceholders || !PLACEHOLDERS.has(line.toLowerCase()))
+    .filter((line) => {
+      if (!dropPlaceholders) return true;
+      const key = line.replace(/\s+/g, ' ').toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  return boundChars(lines.slice(0, maxLines).join('\n'), maxChars);
 };
 
-const cleanLine = (value, maxChars) => (typeof value === 'string' ? value.trim().slice(0, maxChars) : '');
+// Account/helpline numbers: a stored number keeps its digits,
+// Urdu digits canonicalise to ASCII, placeholders render nothing.
+const cleanLine = (value, maxChars) => {
+  const raw = typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? String(value)
+    : (typeof value === 'string' ? value : '');
+  const line = foldDigits(raw.replace(BIDI_RE, '')).replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(line.toLowerCase()) ? '' : boundChars(line, maxChars);
+};
 
 /**
  * Returns the factory (empty) receipt footer settings. Pure.
@@ -77,7 +103,7 @@ export function sanitizeReceiptFooter(input = {}) {
     easypaisaNumber: cleanLine(source.easypaisaNumber, ACCOUNT_NUMBER_MAX),
     nayapayNumber: cleanLine(source.nayapayNumber, ACCOUNT_NUMBER_MAX),
     helplineWhatsapp: cleanLine(source.helplineWhatsapp, HELPLINE_MAX),
-    shopsText: cleanTextBlock(source.shopsText, SHOPS_TEXT_MAX, SHOPS_TEXT_MAX_LINES)
+    shopsText: cleanTextBlock(source.shopsText, SHOPS_TEXT_MAX, SHOPS_TEXT_MAX_LINES, true)
   };
 }
 
@@ -206,6 +232,7 @@ export function buildReceiptFooterHtml(footer) {
  * @returns {Object|null} Controller with open, close, and populate methods
  */
 export function initReceiptFooterStudioModal(options = {}) {
+  if (!options || typeof options !== 'object' || typeof document === 'undefined') return null;
   const modal = document.getElementById(options.modalId || 'receiptFooterStudioModal');
   if (!modal) return null;
 

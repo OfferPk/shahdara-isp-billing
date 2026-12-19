@@ -55,9 +55,32 @@
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+// Typed figures may carry Urdu/Arabic/fullwidth digits or thousand
+// commas; only a plain decimal survives (hex/boolean/placeholder text
+// is not a figure, never a fake zero or one).
+function foldDigits(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).replace(/\u066B/g, '.').replace(/[,\u066C]/g, '').trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : null;
+}
+const PLACEHOLDER_TEXT = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined']);
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase());
+}
+
+
 export function validReconnectionFeeDate(value) {
   if (typeof value !== 'string') return false;
-  const match = DATE_RE.exec(value);
+  const match = DATE_RE.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -70,8 +93,9 @@ export function validReconnectionFeeDate(value) {
 }
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  const text = String(value).normalize('NFKC').trim();
+  return PLACEHOLDER_TEXT.has(text.toLowerCase()) ? '' : text;
 }
 
 function escapeHtml(value) {
@@ -83,7 +107,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  const raw = String(value ?? '');
+  // Formula guard: = + - @ leading text opens as text, never a formula.
+  const text = /^[=+\-@\t\r]/.test(raw.trimStart()) ? `'${raw}` : raw;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -93,16 +119,8 @@ function formatMoney(cents) {
 }
 
 function toCents(value) {
-  if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return null;
-    return Math.round(value * 100);
-  }
-  const text = cleanText(value);
-  if (text === '') return null;
-  const num = Number(text);
-  if (!Number.isFinite(num)) return null;
-  return Math.round(num * 100);
+  const num = plainNumber(value);
+  return num === null ? null : Math.round(num * 100);
 }
 
 // A *Cents field wins when present; otherwise a plain rupees
@@ -110,8 +128,8 @@ function toCents(value) {
 // integer cents, so re-normalising never inflates it.
 function moneyCents(record) {
   if (record.feeCents !== null && record.feeCents !== undefined && record.feeCents !== '') {
-    const cents = Number(record.feeCents);
-    if (!Number.isFinite(cents)) return null;
+    const cents = plainNumber(record.feeCents);
+    if (cents === null) return null;
     return Math.round(cents);
   }
   return toCents(record.feeAmount);
@@ -126,7 +144,7 @@ export function normalizeReconnectionFee(record) {
   if (!id || !customerId || !suspensionId || !billId) return null;
   const feeCents = moneyCents(record);
   if (feeCents === null || feeCents <= 0) return null;
-  const dateCharged = cleanText(record.dateCharged);
+  const dateCharged = foldDigits(cleanText(record.dateCharged));
   if (dateCharged && !validReconnectionFeeDate(dateCharged)) return null;
   return {
     id,
@@ -203,7 +221,7 @@ export function normalizeReconnectionFeeWaiver(record) {
   const approvalId = cleanText(record.approvalId);
   const reason = cleanText(record.reason);
   if (!id || !feeId || !approvalId || !reason) return null;
-  const date = cleanText(record.date);
+  const date = foldDigits(cleanText(record.date));
   if (date && !validReconnectionFeeDate(date)) return null;
   return { id, feeId, approvalId, reason, date };
 }
@@ -231,6 +249,9 @@ export function addReconnectionFeeWaiver(fees, waivers, record) {
   if (!waiver) return cleanWaivers;
   if (!cleanFees.some((fee) => fee.id === waiver.feeId)) return cleanWaivers;
   if (cleanWaivers.some((entry) => entry.feeId === waiver.feeId)) return cleanWaivers;
+  // A reused waiver id would be silently dropped on the next read
+  // (list normalisation dedupes by id), so refuse it up front.
+  if (cleanWaivers.some((entry) => entry.id === waiver.id)) return cleanWaivers;
   return [...cleanWaivers, waiver];
 }
 
@@ -268,7 +289,7 @@ export function reconnectionFeeHtml(fee, waived = false) {
   const when = clean.dateCharged ? ` · charged ${escapeHtml(clean.dateCharged)}` : '';
   const reason = clean.reason ? ` · reason: ${escapeHtml(clean.reason)}` : '';
   const line = clean.billLine ? ` · bill line: ${escapeHtml(clean.billLine)}` : '';
-  const waivedMark = waived ? ' · <strong>WAIVED</strong>' : '';
+  const waivedMark = flagOn(waived) ? ' · <strong>WAIVED</strong>' : '';
   return `<div>${escapeHtml(clean.customerName || clean.customerId)} · suspension ${escapeHtml(clean.suspensionId)} · bill ${escapeHtml(clean.billId)}${line} · ${formatMoney(clean.feeCents)}${when}${reason}${waivedMark}</div>`;
 }
 

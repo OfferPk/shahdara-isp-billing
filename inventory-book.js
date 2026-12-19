@@ -41,11 +41,40 @@ export const INVENTORY_ITEMS = [
 
 export const INVENTORY_ITEM_IDS = INVENTORY_ITEMS.map((item) => item.id);
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MOVEMENT_ID_RE = /^STK-(\d+)$/;
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return value.trim();
+  // Numeric ids / names from imported data are real values, not blanks.
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+// Strict decimal quantity: booleans, arrays, hex ('0x10') and
+// exponent ('1e3') spellings must not invent stock figures. The
+// form supplies a plain decimal string; that stays accepted.
+function parseQty(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(value.trim())) {
+    return Number(value.trim());
+  }
+  return NaN;
+}
+
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+// A real calendar date: 2026-02-99 matches the shape but is not a day.
+function validMovementDate(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1];
+  return day <= limit ? text : '';
 }
 
 function escapeHtml(str) {
@@ -69,9 +98,10 @@ function isMeterItem(itemId) {
 
 /** Quantity rule: positive; unit items must be whole, meter items may be fractional. */
 export function isValidMovementQty(itemId, qty) {
-  const n = Number(qty);
-  if (!Number.isFinite(n) || n <= 0) return false;
-  if (!isMeterItem(itemId) && !Number.isInteger(n)) return false;
+  const n = parseQty(qty);
+  // Magnitude cap: two 1e308 receipts made totals Infinity.
+  if (!Number.isFinite(n) || n <= 0 || n > Number.MAX_SAFE_INTEGER) return false;
+  if (!isMeterItem(itemId) && !Number.isSafeInteger(n)) return false;
   return true;
 }
 
@@ -86,13 +116,16 @@ export function sanitizeInventory(value) {
     const kind = entry.kind === 'in' || entry.kind === 'out' ? entry.kind : null;
     if (!kind) continue;
     if (!isValidMovementQty(itemId, entry.qty)) continue;
-    const date = DATE_RE.test(String(entry.date || '')) ? String(entry.date) : '';
+    const date = validMovementDate(entry.date);
     if (!date) continue;
+    // A duplicated movement id is one movement, never double stock.
+    const id = cleanText(entry.id);
+    if (id && out.some((m) => m.id === id)) continue;
     out.push({
-      id: cleanText(entry.id),
+      id,
       itemId,
       kind,
-      qty: Number(entry.qty),
+      qty: parseQty(entry.qty),
       date,
       customerName: cleanText(entry.customerName),
       note: cleanText(entry.note),
@@ -174,24 +207,34 @@ export function availableFor(movements, itemId) {
  */
 export function addMovement(movements, movement) {
   const clean = sanitizeInventory(movements);
-  const itemId = cleanText(movement.itemId);
+  const input = movement && typeof movement === 'object' ? movement : {};
+  const itemId = cleanText(input.itemId);
   if (!INVENTORY_ITEM_IDS.includes(itemId)) throw new Error('Unknown stock item.');
-  if (!isValidMovementQty(itemId, movement.qty)) throw new Error('Quantity must be positive (whole units for unit items).');
-  const date = DATE_RE.test(String(movement.date || '')) ? String(movement.date) : '';
+  if (!isValidMovementQty(itemId, input.qty)) throw new Error('Quantity must be positive (whole units for unit items).');
+  const date = validMovementDate(input.date);
   if (!date) throw new Error('A valid date is required.');
-  const qty = Number(movement.qty);
-  if (movement.kind === 'out' && qty > availableFor(clean, itemId)) {
-    throw new Error('Stock out exceeds available stock.');
+  const qty = parseQty(input.qty);
+  if (input.kind === 'out') {
+    // Compare against the unrounded balance: rounding available to
+    // 2dp first let 10.01 m out against 10.006 m actually in.
+    let rawAvailable = 0;
+    for (const m of clean) {
+      if (m.itemId !== itemId) continue;
+      rawAvailable += m.kind === 'in' ? m.qty : -m.qty;
+    }
+    if (qty > rawAvailable + 1e-9) {
+      throw new Error('Stock out exceeds available stock.');
+    }
   }
-  if (movement.kind !== 'in' && movement.kind !== 'out') throw new Error('Movement must be stock in or stock out.');
+  if (input.kind !== 'in' && input.kind !== 'out') throw new Error('Movement must be stock in or stock out.');
   const record = {
     id: nextMovementId(clean),
     itemId,
-    kind: movement.kind,
+    kind: input.kind,
     qty,
     date,
-    customerName: cleanText(movement.customerName),
-    note: cleanText(movement.note),
+    customerName: cleanText(input.customerName),
+    note: cleanText(input.note),
     createdAt: new Date().toISOString()
   };
   return [...clean, record];

@@ -26,17 +26,39 @@
 // from the counter: the same field list and the same filled rule.
 //
 // Filled rule (identical to the counter's rule, stated plainly so the
-// two can never disagree): a string counts when it is non-blank and
-// not literally "Not set" (case-insensitive); a finite number counts
-// (0 is a recorded figure, not a blank); a boolean counts only when
-// true; an array counts when any entry counts; null, undefined, NaN
-// and anything else do not count.
+// two can never disagree): a string counts when, after invisible /
+// bidi forge marks are stripped and spacing is collapsed, it is not
+// one of the placeholder spellings ("Not set" in any spacing or
+// separator, "-", en/em dash, "null", "undefined", "n/a", with any
+// trailing dots); a finite number counts (0 is a recorded figure,
+// not a blank); a boolean counts only when true; an array counts
+// when any entry counts; null, undefined, NaN and anything else do
+// not count. The counter widened its placeholder set after this
+// module was written and the two drifted apart — a field holding
+// "N/A" counted unfilled in the counter yet never appeared on this
+// checklist, so missing + filled no longer equalled the total.
+// The rule is restated here in full (this module imports nothing)
+// and must be kept in step with the counter's.
+
+const MISSING_PLACEHOLDERS = new Set([
+  '', 'not set', 'not-set', 'not_set', 'notset', '-', '\u2013', '\u2014',
+  'null', 'undefined', 'n/a',
+]);
+
+// Invisible / bidi forge marks never make a value (or a label) real.
+function stripMissingForge(text) {
+  return text.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+}
 
 // A value counts as filled under the counter's rule.
 function isProfileFieldFilledValue(value) {
   if (typeof value === 'string') {
-    const trimmed = value.trim();
-    return trimmed !== '' && trimmed.toLowerCase() !== 'not set';
+    const cleaned = stripMissingForge(value)
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase()
+      .replace(/\.+$/, '');
+    return !MISSING_PLACEHOLDERS.has(cleaned);
   }
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value === 'boolean') return value === true;
@@ -58,11 +80,16 @@ export function isProfileFieldMissing(value) {
 export function missingProfileFields(record, fields) {
   const list = Array.isArray(fields) ? fields : [];
   const missing = [];
+  const seenControls = new Set();
   for (const field of list) {
-    const controlId = field?.controlId;
-    const fieldKey = field?.fieldKey;
-    if (typeof controlId !== 'string' || controlId === '') continue;
-    if (typeof fieldKey !== 'string' || fieldKey === '') continue;
+    // A jump target is an element id: surrounding spacing or forge
+    // marks would never match the control, so both are stripped,
+    // and a control listed twice yields one jump row, not two.
+    const controlId = typeof field?.controlId === 'string' ? stripMissingForge(field.controlId).trim() : '';
+    const fieldKey = typeof field?.fieldKey === 'string' ? stripMissingForge(field.fieldKey).trim() : '';
+    if (controlId === '' || fieldKey === '') continue;
+    if (seenControls.has(controlId)) continue;
+    seenControls.add(controlId);
     if (isProfileFieldMissing(record?.[fieldKey])) missing.push({ controlId, fieldKey });
   }
   return missing;
@@ -87,19 +114,57 @@ function escapeMissingFieldsHtml(value) {
 // The old count pill + red/yellow missing-share bar are gone: the
 // tone bands made a valid profile look broken. This module still
 // scores nothing — the percent arrives precomputed from the caller.
+// Display text from the caller: only a real string counts (an
+// object/array/boolean label must fall back, never render as
+// "[object Object]"), forge marks and line breaks are stripped so
+// a label can never forge a second line or flip the bar's text.
+function missingDisplayText(value) {
+  if (typeof value !== 'string') return '';
+  return stripMissingForge(value).replace(/\s+/g, ' ').trim();
+}
+
+// The caller's percent: a finite number, or a digit string in
+// Latin, Urdu or Arabic digits with an optional trailing %.
+// Booleans and objects are refused (true used to render as 1%).
+function missingPercent(value) {
+  let raw = NaN;
+  if (typeof value === 'number') raw = value;
+  else if (typeof value === 'string') {
+    const folded = value.trim().replace(/%$/, '').trim()
+      .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+        const code = ch.charCodeAt(0);
+        const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+        return String(code - base);
+      });
+    if (/^\d+(\.\d+)?$/.test(folded)) raw = Number(folded);
+  }
+  return Number.isFinite(raw) ? Math.min(100, Math.max(0, Math.round(raw))) : 0;
+}
+
 export function missingFieldsChecklistHtml(missing, labels, texts) {
-  const items = Array.isArray(missing) ? missing : [];
-  const names = labels && typeof labels === 'object' ? labels : {};
-  const title = texts?.title || texts?.heading || 'Profile Details';
-  const showMissing = texts?.showMissing || '';
-  const allFilled = texts?.allFilled || 'All fields filled';
-  const rawPercent = Number(texts?.percent);
-  const percent = Number.isFinite(rawPercent) ? Math.min(100, Math.max(0, Math.round(rawPercent))) : 0;
+  // Malformed rows (null, non-object, no usable control id) are
+  // dropped instead of crashing the whole profile bar, and a
+  // control listed twice renders one jump button.
+  const seenControls = new Set();
+  const items = (Array.isArray(missing) ? missing : []).filter((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const controlId = typeof item.controlId === 'string' ? stripMissingForge(item.controlId).trim() : '';
+    if (controlId === '' || seenControls.has(controlId)) return false;
+    seenControls.add(controlId);
+    item = { ...item, controlId };
+    return true;
+  }).map((item) => ({ ...item, controlId: stripMissingForge(item.controlId).trim() }));
+  const names = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
+  const title = missingDisplayText(texts?.title) || missingDisplayText(texts?.heading) || 'Profile Details';
+  const showMissing = missingDisplayText(texts?.showMissing);
+  const allFilled = missingDisplayText(texts?.allFilled) || 'All fields filled';
+  const percent = missingPercent(texts?.percent);
   if (items.length === 0) {
     return `<details class="profile-completion-details mfc-checklist" aria-label="${escapeMissingFieldsHtml(title)}"><summary class="profile-details-summary"><span class="profile-details-row"><span class="ds-action-icon" data-ds-icon="ClipboardList" aria-hidden="true"></span><span class="profile-details-title">${escapeMissingFieldsHtml(title)}</span></span><span class="profile-details-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeMissingFieldsHtml(title)}"><span class="profile-details-fill" style="width:${percent}%"></span></span></summary><p class="mfc-all-filled">${escapeMissingFieldsHtml(allFilled)}</p></details>`;
   }
   const rows = items.map((item) => {
-    const name = names[item.controlId] || item.fieldKey;
+    const name = missingDisplayText(names[item.controlId])
+      || missingDisplayText(item.fieldKey) || item.controlId;
     return `<li><button type="button" class="mfc-jump" data-missing-field="${escapeMissingFieldsHtml(item.controlId)}">${escapeMissingFieldsHtml(name)}</button></li>`;
   }).join('');
   // The summary carries the title, the show-missing label and the
@@ -111,5 +176,5 @@ export function missingFieldsChecklistHtml(missing, labels, texts) {
   // Customer information card polish (2026-11-22): the summary is one
   // title/toggle row with the bar as a full-width block beneath it —
   // the trailing '•' separator is gone with the old inline 120px bar.
-  return `<details class="profile-completion-details mfc-checklist" aria-label="${escapeMissingFieldsHtml(title)}"><summary class="profile-details-summary"><span class="profile-details-row"><span class="ds-action-icon" data-ds-icon="ClipboardList" aria-hidden="true"></span><span class="profile-details-title">${escapeMissingFieldsHtml(title)}</span><span class="profile-details-toggle-text">${escapeMissingFieldsHtml(showMissing)} ▾</span></span><span class="profile-details-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeMissingFieldsHtml(title)}"><span class="profile-details-fill" style="width:${percent}%"></span></span></summary><ul class="mfc-list">${rows}</ul></details>`;
+  return `<details class="profile-completion-details mfc-checklist" aria-label="${escapeMissingFieldsHtml(title)}"><summary class="profile-details-summary"><span class="profile-details-row"><span class="ds-action-icon" data-ds-icon="ClipboardList" aria-hidden="true"></span><span class="profile-details-title">${escapeMissingFieldsHtml(title)}</span><span class="profile-details-toggle-text">${showMissing ? `${escapeMissingFieldsHtml(showMissing)} ▾` : ''}</span></span><span class="profile-details-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeMissingFieldsHtml(title)}"><span class="profile-details-fill" style="width:${percent}%"></span></span></summary><ul class="mfc-list">${rows}</ul></details>`;
 }

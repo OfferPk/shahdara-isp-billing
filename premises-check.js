@@ -52,7 +52,11 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validPremisesCheckDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const cleaned = value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -61,7 +65,7 @@ export function validPremisesCheckDate(value) {
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   if (day > limit) return null;
-  return value;
+  return cleaned;
 }
 
 /** Condition: good, watch, or poor; anything else becomes watch. */
@@ -71,14 +75,20 @@ export function cleanPremisesCondition(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()
+    : '';
+}
+
+function collapseName(value) {
+  return cleanText(value).replace(/\s+/g, ' ');
 }
 
 /** Normalize one raw check, or null when it is half-formed. */
 export function normalizePremisesCheckRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = cleanText(raw.id);
-  const customer = cleanText(raw.customer);
+  const customer = collapseName(raw.customer);
   const date = validPremisesCheckDate(raw.date);
   if (!id || !customer || !date) return null;
   return {
@@ -109,7 +119,7 @@ export function normalizePremisesCheckList(list) {
 /** Find one check by id, or null. */
 export function findPremisesCheckRecord(list, id) {
   const clean = normalizePremisesCheckList(list);
-  return clean.find((row) => row.id === id) ?? null;
+  return clean.find((row) => row.id === cleanText(id)) ?? null;
 }
 
 /**
@@ -128,12 +138,12 @@ export function upsertPremisesCheckRecord(list, raw) {
 
 /** Remove one check by id. */
 export function removePremisesCheckRecord(list, id) {
-  return normalizePremisesCheckList(list).filter((row) => row.id !== id);
+  return normalizePremisesCheckList(list).filter((row) => row.id !== cleanText(id));
 }
 
 /** Checks for one customer, newest first, then id A-Z. */
 export function checksForPremisesCustomer(list, customer) {
-  const name = cleanText(customer);
+  const name = collapseName(customer);
   if (!name) return [];
   return normalizePremisesCheckList(list)
     .filter((row) => row.customer.toLowerCase() === name.toLowerCase())
@@ -167,7 +177,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function checkRowHtml(row) {
@@ -191,7 +202,7 @@ function checkTableHtml(rows) {
  * poor item flagged. A customer with no check says so plainly.
  */
 export function premisesCustomerChecksHtml(list, customer) {
-  const name = cleanText(customer);
+  const name = collapseName(customer);
   if (!name) return '<p>Pick a customer to see their premises checks.</p>';
   const rows = checksForPremisesCustomer(list, name);
   if (rows.length === 0) return `<p>No premises check recorded for ${esc(name)} yet.</p>`;
@@ -200,8 +211,9 @@ export function premisesCustomerChecksHtml(list, customer) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of checks. */

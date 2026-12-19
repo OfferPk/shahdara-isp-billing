@@ -23,9 +23,23 @@
 // as-is, while a plain rupees figure converts to cents exactly once
 // on the way in.
 
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  // Only real text (or a finite number, e.g. a numeric id) reads;
+  // a boolean/object/array never becomes "true"/"[object Object]".
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function idKey(value) {
+  return cleanText(value).toLowerCase();
 }
 
 function escapeHtml(value) {
@@ -33,41 +47,81 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // A leading =, +, -, @, tab or CR is a spreadsheet formula, not text.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function formatMoney(cents) {
-  const sign = cents < 0 ? '-' : '';
-  return `${sign}PKR ${Math.abs(cents / 100).toLocaleString('en-US')}`;
+  const value = Number.isSafeInteger(cents) ? cents : 0;
+  const sign = value < 0 ? '-' : '';
+  const abs = Math.abs(value);
+  const rupees = Math.floor(abs / 100).toLocaleString('en-US');
+  return `${sign}PKR ${rupees}.${String(abs % 100).padStart(2, '0')}`;
 }
 
+/** Strict integer cents: Urdu/grouped text reads; no coercion games. */
+function parseCents(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.trim());
+  if (!/^-?(\d{1,3}(,\d{3})+|\d+)$/.test(text)) return null;
+  const cents = Number(text.replace(/,/g, ''));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+/** Plain rupees to exact paisa; hex/exponent/bad grouping refused. */
 function toCents(value) {
   if (value === null || value === undefined || value === '') return null;
+  let text;
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return null;
-    return Math.round(value * 100);
+    text = String(value);
+  } else if (typeof value === 'string') {
+    text = foldDigits(value.trim());
+  } else {
+    return null;
   }
-  const text = cleanText(value);
-  if (text === '') return null;
-  const num = Number(text);
-  if (!Number.isFinite(num)) return null;
-  return Math.round(num * 100);
+  const match = /^(-?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) return null;
+  const whole = Number(match[2].replace(/,/g, ''));
+  const frac = match[3] || '';
+  let cents = whole * 100 + Number((frac + '00').slice(0, 2));
+  if (frac.length > 2 && frac[2] >= '5') cents += 1;
+  if (!Number.isSafeInteger(cents)) return null;
+  return match[1] === '-' ? -cents : cents;
+}
+
+/** A *Cents figure as-is, else plain rupees once; never both guessed. */
+function amountFrom(raw, centsKey, plainKey) {
+  if (raw[centsKey] !== undefined && raw[centsKey] !== null && raw[centsKey] !== '') {
+    return parseCents(raw[centsKey]);
+  }
+  if (raw[plainKey] !== undefined && raw[plainKey] !== null && raw[plainKey] !== '') {
+    return toCents(raw[plainKey]);
+  }
+  return null;
+}
+
+function cleanDate(value) {
+  return typeof value === 'string' ? foldDigits(value.trim()) : '';
 }
 
 /** A strict YYYY-MM-DD date that really exists on the calendar. */
 export function validApprovalDate(value) {
-  const text = cleanText(value);
+  const text = cleanDate(value);
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (month === 2) {
     const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -88,18 +142,12 @@ export const APPROVAL_KIND_LABELS = {
 
 /** One approval tier: who may approve, up to what amount. */
 export function normalizeTier(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanText(raw.id);
   const role = cleanText(raw.role);
   if (!id || !role) return null;
-  // A *Cents figure is used as-is; a plain rupees figure converts once.
-  const upToCents =
-    raw.upToCents !== undefined && raw.upToCents !== null && raw.upToCents !== ''
-      ? Math.round(Number(raw.upToCents))
-      : raw.upTo !== undefined && raw.upTo !== null && raw.upTo !== ''
-        ? toCents(raw.upTo)
-        : null;
-  if (upToCents === null || !Number.isFinite(upToCents) || upToCents <= 0) return null;
+  const upToCents = amountFrom(raw, 'upToCents', 'upTo');
+  if (upToCents === null || upToCents <= 0) return null;
   return { id, role, upToCents };
 }
 
@@ -109,11 +157,11 @@ export function normalizeTierList(raw) {
   const out = [];
   for (const item of raw) {
     const tier = normalizeTier(item);
-    if (!tier || seen.has(tier.id)) continue;
-    seen.add(tier.id);
+    if (!tier || seen.has(idKey(tier.id))) continue;
+    seen.add(idKey(tier.id));
     out.push(tier);
   }
-  return out.sort((a, b) => a.upToCents - b.upToCents);
+  return out.sort((a, b) => a.upToCents - b.upToCents || (idKey(a.id) < idKey(b.id) ? -1 : 1));
 }
 
 /** Add a tier; a duplicate id leaves the list exactly unchanged. */
@@ -121,16 +169,16 @@ export function upsertTier(list, raw) {
   const tiers = normalizeTierList(list);
   const tier = normalizeTier(raw);
   if (!tier) return tiers;
-  if (tiers.some((item) => item.id === tier.id)) return tiers;
+  if (tiers.some((item) => idKey(item.id) === idKey(tier.id))) return tiers;
   return normalizeTierList([...tiers, tier]);
 }
 
 export function removeTier(list, id) {
-  return normalizeTierList(list).filter((item) => item.id !== cleanText(id));
+  return normalizeTierList(list).filter((item) => idKey(item.id) !== idKey(id));
 }
 
 export function findTier(list, id) {
-  return normalizeTierList(list).find((item) => item.id === cleanText(id)) || null;
+  return normalizeTierList(list).find((item) => idKey(item.id) === idKey(id)) || null;
 }
 
 /**
@@ -140,32 +188,26 @@ export function findTier(list, id) {
  */
 export function tierForAmount(list, amountCents) {
   const tiers = normalizeTierList(list);
-  const amount = typeof amountCents === 'number' ? amountCents : toCents(amountCents);
+  const amount = parseCents(amountCents);
   if (amount === null || amount <= 0) return null;
   return tiers.find((tier) => amount <= tier.upToCents) || null;
 }
 
 /** One recorded approval: tier, approver, and reason are mandatory. */
 export function normalizeApproval(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanText(raw.id);
   const customerId = cleanText(raw.customerId);
-  const kind = cleanText(raw.kind);
+  const kind = cleanText(raw.kind).toLowerCase();
   const tierId = cleanText(raw.tierId);
   const approver = cleanText(raw.approver);
   const reason = cleanText(raw.reason);
   if (!id || !customerId || !APPROVAL_KINDS.includes(kind)) return null;
   if (!tierId || !approver || !reason) return null;
-  // A *Cents figure is used as-is; a plain rupees figure converts once.
-  const amountCents =
-    raw.amountCents !== undefined && raw.amountCents !== null && raw.amountCents !== ''
-      ? Math.round(Number(raw.amountCents))
-      : raw.amount !== undefined && raw.amount !== null && raw.amount !== ''
-        ? toCents(raw.amount)
-        : null;
-  if (amountCents === null || !Number.isFinite(amountCents) || amountCents <= 0) return null;
-  const date = cleanText(raw.date);
-  const expiresDate = cleanText(raw.expiresDate);
+  const amountCents = amountFrom(raw, 'amountCents', 'amount');
+  if (amountCents === null || amountCents <= 0) return null;
+  const date = cleanDate(raw.date);
+  const expiresDate = cleanDate(raw.expiresDate);
   if (!validApprovalDate(date) || !validApprovalDate(expiresDate)) return null;
   if (expiresDate < date) return null;
   return {
@@ -188,11 +230,11 @@ export function normalizeApprovalList(raw) {
   const out = [];
   for (const item of raw) {
     const approval = normalizeApproval(item);
-    if (!approval || seen.has(approval.id)) continue;
-    seen.add(approval.id);
+    if (!approval || seen.has(idKey(approval.id))) continue;
+    seen.add(idKey(approval.id));
     out.push(approval);
   }
-  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : idKey(a.id) < idKey(b.id) ? -1 : 1));
 }
 
 /**
@@ -203,23 +245,23 @@ export function addApproval(list, raw) {
   const approvals = normalizeApprovalList(list);
   const approval = normalizeApproval(raw);
   if (!approval) return null;
-  if (approvals.some((item) => item.id === approval.id)) return null;
+  if (approvals.some((item) => idKey(item.id) === idKey(approval.id))) return null;
   return normalizeApprovalList([...approvals, approval]);
 }
 
 export function findApproval(list, id) {
-  return normalizeApprovalList(list).find((item) => item.id === cleanText(id)) || null;
+  return normalizeApprovalList(list).find((item) => idKey(item.id) === idKey(id)) || null;
 }
 
 export function approvalsForCustomer(list, customerId) {
-  return normalizeApprovalList(list).filter((item) => item.customerId === cleanText(customerId));
+  return normalizeApprovalList(list).filter((item) => idKey(item.customerId) === idKey(customerId));
 }
 
 /** An approval is expired the day after its expiry date, not on it. */
 export function approvalExpired(approval, onDate) {
   const item = normalizeApproval(approval);
   if (!item) return true;
-  const date = cleanText(onDate);
+  const date = cleanDate(onDate);
   if (!validApprovalDate(date)) return true;
   return date > item.expiresDate;
 }
@@ -230,8 +272,8 @@ export function approvalExpired(approval, onDate) {
  */
 export function approvalsForReview(list, { customerId = '', kind = '', onDate = '' } = {}) {
   let rows = normalizeApprovalList(list);
-  if (customerId) rows = rows.filter((item) => item.customerId === cleanText(customerId));
-  if (kind) rows = rows.filter((item) => item.kind === cleanText(kind));
+  if (customerId) rows = rows.filter((item) => idKey(item.customerId) === idKey(customerId));
+  if (kind) rows = rows.filter((item) => item.kind === cleanText(kind).toLowerCase());
   return rows.map((item) => ({ ...item, expired: approvalExpired(item, onDate) }));
 }
 
@@ -244,10 +286,10 @@ export function approvalsForReview(list, { customerId = '', kind = '', onDate = 
  * Anything else is refused, and nothing is written anywhere: this
  * function only answers allowed/refused with the reason why.
  */
-export function checkPosting({ tiers = [], operatorTierId = '', amountCents = null, kind = '', reason = '', approvals = [], date = '' } = {}) {
+export function checkPosting({ tiers = [], operatorTierId = '', amountCents = null, kind = '', reason = '', approvals = [], date = '', customerId = '' } = {}) {
   const tierList = normalizeTierList(tiers);
-  const amount = typeof amountCents === 'number' ? amountCents : toCents(amountCents);
-  const cleanKind = cleanText(kind);
+  const amount = parseCents(amountCents);
+  const cleanKind = cleanText(kind).toLowerCase();
   const cleanReason = cleanText(reason);
   if (amount === null || amount <= 0) {
     return { allowed: false, tier: null, refusal: 'Amount must be a positive figure.' };
@@ -268,8 +310,11 @@ export function checkPosting({ tiers = [], operatorTierId = '', amountCents = nu
   if (amount <= operatorTier.upToCents) {
     return { allowed: true, tier: operatorTier, refusal: '' };
   }
+  const postingDate = cleanDate(date);
   const covering = normalizeApprovalList(approvals).find((item) => {
     if (item.kind !== cleanKind) return false;
+    if (customerId && idKey(item.customerId) !== idKey(customerId)) return false;
+    if (postingDate < item.date) return false;
     if (item.amountCents < amount) return false;
     const approvalTier = findTier(tierList, item.tierId);
     if (!approvalTier || amount > approvalTier.upToCents) return false;

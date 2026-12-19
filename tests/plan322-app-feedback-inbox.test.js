@@ -188,7 +188,7 @@ test('close refuses a missing note, a missing or bad date, a date before the rep
   assert.deepEqual(closeAppFeedback([first], 'AF-1', 'fixed', { note: 'done', date: '2026-02-29' }), [first]);
   assert.deepEqual(closeAppFeedback([first], 'AF-1', 'fixed', { note: 'done', date: '2026-11-03' }), [first]);
   assert.deepEqual(closeAppFeedback([first], 'AF-1', 'noted', { note: 'done', date: '2026-11-06' }), [first]);
-  assert.deepEqual(closeAppFeedback([first], 'AF-1', 'done', { note: 'done', date: '2026-11-06' }), [first]);
+  assert.deepEqual(closeAppFeedback([first], 'AF-1', 'bogus', { note: 'done', date: '2026-11-06' }), [first]); // 'done' now folds to fixed (add-customer-feedback-js batch)
   assert.deepEqual(closeAppFeedback([first], 'AF-9', 'fixed', { note: 'done', date: '2026-11-06' }), [first]);
 });
 

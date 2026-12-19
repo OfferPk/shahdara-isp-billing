@@ -39,8 +39,37 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'none', 'null', 'undefined', 'not set', 'not-set', 'unknown', '.']);
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
+    .replace(/\u200B/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return text(value).replace(/\s+/g, '');
+}
+
+function idKey(value) {
+  return idText(value).toLowerCase();
+}
+
+function isPlaceholder(value) {
+  if (typeof value === 'number') return false;
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+
+function foldDigits(value) {
+  return text(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16));
+}
+
+function receiptKey(entry) {
+  return JSON.stringify([entry.customer.toLowerCase(), entry.documentType.toLowerCase(), entry.dateReceived]);
 }
 
 function isLeapYear(year) {
@@ -49,9 +78,10 @@ function isLeapYear(year) {
 
 export function validDocumentReceiptDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -61,12 +91,13 @@ export function validDocumentReceiptDate(value) {
 
 export function normalizeDocumentReceipt(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  const id = idText(raw.id);
   const customer = text(raw.customer);
   const documentType = text(raw.documentType);
-  const dateReceived = text(raw.dateReceived);
+  const dateReceived = foldDigits(raw.dateReceived);
   const receivedBy = text(raw.receivedBy);
   if (!id || !customer || !documentType) return null;
+  if ([raw.id, customer, documentType, receivedBy].some(isPlaceholder)) return null;
   if (!validDocumentReceiptDate(dateReceived)) return null;
   if (!receivedBy) return null;
   return {
@@ -81,11 +112,13 @@ export function normalizeDocumentReceipt(raw) {
 export function normalizeDocumentReceiptList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenReceipts = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeDocumentReceipt(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(idKey(entry.id)) || seenReceipts.has(receiptKey(entry))) continue;
+    seen.add(idKey(entry.id));
+    seenReceipts.add(receiptKey(entry));
     out.push(entry);
   }
   return out;
@@ -93,24 +126,24 @@ export function normalizeDocumentReceiptList(list) {
 
 export function findDocumentReceipt(list, id) {
   const clean = normalizeDocumentReceiptList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => idKey(entry.id) === wanted) ?? null;
 }
 
 export function recordDocumentReceipt(list, raw) {
   const clean = normalizeDocumentReceiptList(list);
   const entry = normalizeDocumentReceipt(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(entry.id) || receiptKey(item) === receiptKey(entry))) return clean;
   return [...clean, entry];
 }
 
 export function removeDocumentReceipt(list, id) {
   const clean = normalizeDocumentReceiptList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => idKey(entry.id) !== wanted);
 }
 
 export function documentReceiptSorted(list) {
@@ -176,7 +209,10 @@ export function documentReceiptAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value ?? '');
+  const trimmed = cell.trimStart();
+  if (/^[=+@]/.test(trimmed) || (/^-/.test(trimmed) && !/^-\d+(\.\d+)?$/.test(trimmed))) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function documentReceiptCsv(list) {

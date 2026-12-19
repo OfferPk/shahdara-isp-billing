@@ -29,6 +29,36 @@
 export const CALLBACK_QUEUE_STORE = 'shahdara_callback_queue_v1';
 export const CALLBACK_QUEUE_FILENAME = 'callback-queue.csv';
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'not set', 'not-set',
+  'unknown', 'none', 'null', 'undefined', 'tbd', '-', '--']);
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
+    .replace(/[\u200B-\u200D]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function isPlaceholder(value) {
+  const key = cleanText(value).toLowerCase();
+  return PLACEHOLDERS.has(key) || /^[-\u2014\u2013?.\s]+$/.test(key);
+}
+function foldDigits(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    : value;
+}
+function idText(value) {
+  const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF\u200B-\u200D]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return isPlaceholder(cleaned) ? '' : cleaned;
+}
+function idKey(value) { return idText(value).toLowerCase(); }
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 const STATUS_WORDS = {
@@ -46,7 +76,7 @@ const STATUS_WORDS = {
 };
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function isLeapYear(year) {
@@ -55,9 +85,10 @@ function isLeapYear(year) {
 
 export function validCallbackQueueDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -68,30 +99,36 @@ export function validCallbackQueueDate(value) {
 
 export function validCallbackQueueTime(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  const match = /^(\d{2}):(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
   return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
 }
 
+const DEAD_STATUSES = new Set(['cancelled', 'canceled', 'archived', 'deleted', 'void', 'voided']);
 function foldStatus(value) {
   const key = text(value).toLowerCase();
   if (!key) return 'pending';
+  if (DEAD_STATUSES.has(key)) return null;
   return STATUS_WORDS[key] || 'pending';
 }
+function canonicalDate(value) { return foldDigits(text(value)); }
+function canonicalTime(value) { return foldDigits(text(value)); }
 
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = idText(raw.id);
   const customer = text(raw.customer);
-  const requestedDate = text(raw.requestedDate);
-  const requestedTime = text(raw.requestedTime);
+  const requestedDate = canonicalDate(raw.requestedDate);
+  const requestedTime = canonicalTime(raw.requestedTime);
   const reason = text(raw.reason);
-  if (!id || !customer || !reason) return null;
+  if (!id || !customer || isPlaceholder(customer) || !reason || isPlaceholder(reason)) return null;
   if (!validCallbackQueueDate(requestedDate)) return null;
   if (!validCallbackQueueTime(requestedTime)) return null;
-  return { id, customer, requestedDate, requestedTime, reason, status: foldStatus(raw.status) };
+  const status = foldStatus(raw.status);
+  if (!status) return null;
+  return { id, customer, requestedDate, requestedTime, reason, status };
 }
 
 export function normalizeCallbackQueueList(list) {
@@ -101,8 +138,8 @@ export function normalizeCallbackQueueList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    seenIds.add(entry.id);
+    if (seenIds.has(entry.id.toLowerCase())) continue;
+    seenIds.add(entry.id.toLowerCase());
     out.push(entry);
   }
   return out;
@@ -112,35 +149,36 @@ export function recordCallback(list, raw) {
   const clean = normalizeCallbackQueueList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   return [...clean, entry];
 }
 
 export function removeCallback(list, id) {
   const clean = normalizeCallbackQueueList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => item.id.toLowerCase() !== wanted);
 }
 
 export function findCallback(list, id) {
   const clean = normalizeCallbackQueueList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => item.id.toLowerCase() === wanted) || null;
 }
 
 function setStatus(list, id, status) {
   const clean = normalizeCallbackQueueList(list);
-  const wanted = text(id);
-  if (!wanted) return clean;
+  const wanted = idKey(id);
+  if (!wanted) return Array.isArray(list) ? list : clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted || item.status === status) return item;
+    if (item.id.toLowerCase() !== wanted || item.status === status) return item;
+    if (item.status === 'done') return item;
     changed = true;
     return { ...item, status };
   });
-  return changed ? out : clean;
+  return changed ? out : (Array.isArray(list) ? list : clean);
 }
 
 // Marking a callback done only moves its status; the customer, the
@@ -160,17 +198,17 @@ export function markCallbackMissed(list, id) {
 // reason are never rewritten.
 export function rebookCallback(list, id, requestedDate, requestedTime) {
   const clean = normalizeCallbackQueueList(list);
-  const wanted = text(id);
-  const date = text(requestedDate);
-  const time = text(requestedTime);
-  if (!wanted || !validCallbackQueueDate(date) || !validCallbackQueueTime(time)) return clean;
+  const wanted = idKey(id);
+  const date = canonicalDate(requestedDate);
+  const time = canonicalTime(requestedTime);
+  if (!wanted || !validCallbackQueueDate(date) || !validCallbackQueueTime(time)) return Array.isArray(list) ? list : clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (item.id.toLowerCase() !== wanted || item.status === 'done') return item;
     changed = true;
     return { ...item, requestedDate: date, requestedTime: time, status: 'pending' };
   });
-  return changed ? out : clean;
+  return changed ? out : (Array.isArray(list) ? list : clean);
 }
 
 function compareEntries(a, b) {
@@ -199,8 +237,8 @@ export function missedCallbacks(list) {
 // caller-supplied as-of date and time. This only lists them; it
 // never changes any status by itself.
 export function overdueCallbacks(list, asOfDate, asOfTime) {
-  const date = text(asOfDate);
-  const time = text(asOfTime);
+  const date = canonicalDate(asOfDate);
+  const time = canonicalTime(asOfTime);
   if (!validCallbackQueueDate(date) || !validCallbackQueueTime(time)) return [];
   return pendingCallbackQueue(list).filter((item) => {
     if (item.requestedDate < date) return true;
@@ -211,7 +249,7 @@ export function overdueCallbacks(list, asOfDate, asOfTime) {
 
 export function callbacksForCustomer(list, customer) {
   const wanted = text(customer).toLowerCase();
-  if (!wanted) return [];
+  if (!wanted || isPlaceholder(wanted)) return [];
   return callbackQueueSorted(list).filter((item) => item.customer.toLowerCase() === wanted);
 }
 
@@ -264,7 +302,9 @@ export function callbackQueueAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell.trimStart()) && !/^-\d+(\.\d+)?$/.test(cell.trim())) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function callbackQueueCsv(list) {

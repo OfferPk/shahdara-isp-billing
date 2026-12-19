@@ -39,23 +39,36 @@ export const HISTORY_REFUNDS_INLINE_DATE_NOT_RECORDED_TEXT = 'date not recorded'
 export const HISTORY_REFUNDS_INLINE_BALANCE_NOT_RECORDED_TEXT = 'not recorded';
 
 function cleanRefundsInlineKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  if (text === '' || /\s/.test(text) || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(text)) return '';
+  return text.toLowerCase();
 }
 
 function cleanRefundsInlineText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function cleanRefundsInlineDate(value) {
+  const text = cleanRefundsInlineText(value);
+  const month = /^(\d{4})-(\d{2})$/.exec(text);
+  if (month) return Number(month[2]) >= 1 && Number(month[2]) <= 12 ? text : '';
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!day) return '';
+  const y = Number(day[1]); const m = Number(day[2]); const d = Number(day[3]);
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  return days && d >= 1 && d <= days ? text : '';
 }
 
 function finiteRefundsInlineCents(value) {
-  // A missing, boolean or blank figure is not a number, never zero:
-  // Number(null) is 0 and Number(true) is 1, and both would invent
-  // a refund out of nothing.
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? Math.round(amount) : null;
 }
 
 // Whether one entry is a refund line for this display: typed
@@ -97,7 +110,7 @@ export function historyRefundsInlineEntries(entries) {
     const balanceAfterCents = finiteRefundsInlineCents(entry.runningBalanceCents);
     const delta = historyRefundsInlineDelta(entry);
     refunds.push({
-      date: cleanRefundsInlineText(entry.date),
+      date: cleanRefundsInlineDate(entry.date),
       reason: cleanRefundsInlineText(entry.note),
       method: cleanRefundsInlineText(entry.method),
       amountCents,
@@ -148,8 +161,8 @@ export function historyRefundsInlineBalanceNote(balanceCents) {
 
 export function historyRefundsInlineLineText(refund) {
   if (!refund || typeof refund !== 'object') return '';
-  const date = refund.date ? refund.date : HISTORY_REFUNDS_INLINE_DATE_NOT_RECORDED_TEXT;
-  const reason = refund.reason ? refund.reason : HISTORY_REFUNDS_INLINE_REASON_NOT_RECORDED_TEXT;
+  const date = cleanRefundsInlineDate(refund.date) || HISTORY_REFUNDS_INLINE_DATE_NOT_RECORDED_TEXT;
+  const reason = cleanRefundsInlineText(refund.reason) || HISTORY_REFUNDS_INLINE_REASON_NOT_RECORDED_TEXT;
   const amount = formatRefundsInlineAmount(refund.amountCents);
   const note = historyRefundsInlineBalanceNote(refund.balanceAfterCents);
   const voided = refund.voided === true ? ' · VOID' : '';
@@ -167,10 +180,10 @@ export function historyRefundsInlineSummaryText(shownEntries, allEntries) {
   const count = refunds.length === 1 ? '1 refund' : `${refunds.length} refunds`;
   const line = `${count} · ${formatRefundsInlineAmount(total)} returned · Balance ${historyRefundsInlineBalanceNote(last.balanceAfterCents)}`;
   const full = Array.isArray(allEntries) ? allEntries : shownEntries;
-  if (full.length === shownEntries.length) return line;
   const fullRefunds = historyRefundsInlineEntries(full);
   if (fullRefunds.length === 0) return line;
   const fullTotal = historyRefundsInlineTotalCents(fullRefunds);
+  if (fullRefunds.length === refunds.length && fullTotal === total) return line;
   const fullCount = fullRefunds.length === 1 ? '1 refund' : `${fullRefunds.length} refunds`;
   return `${line} · Full history: ${fullCount} · ${formatRefundsInlineAmount(fullTotal)} returned`;
 }
@@ -225,9 +238,11 @@ export function historyRefundsInlineHtml(shownEntries, allEntries) {
     : `<td class="col-num balance-num ${finalOwedClass}"><strong>${escapeRefundsInlineHtml(formatRefundsInlineAmount(last.balanceAfterCents))}</strong></td>`;
   let footer = `<tr><td><strong>Totals · ${escapeRefundsInlineHtml(count)}</strong></td><td></td><td class="col-num"><strong>${escapeRefundsInlineHtml(formatRefundsInlineAmount(total))}</strong></td>${refundsInlineBalanceCell(first.balanceBeforeCents)}${finalBalance}</tr>`;
   const full = Array.isArray(allEntries) ? allEntries : shownEntries;
-  if (full.length !== shownEntries.length) {
+  {
     const fullRefunds = historyRefundsInlineEntries(full);
-    if (fullRefunds.length > 0) {
+    if (fullRefunds.length > 0
+      && (fullRefunds.length !== refunds.length
+        || historyRefundsInlineTotalCents(fullRefunds) !== total)) {
       const fullTotal = historyRefundsInlineTotalCents(fullRefunds);
       const fullFirst = fullRefunds[0];
       const fullLast = fullRefunds[fullRefunds.length - 1];

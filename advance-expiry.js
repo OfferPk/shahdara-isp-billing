@@ -31,7 +31,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export function validExpiryDate(value) {
   if (typeof value !== 'string') return false;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!m) return false;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -42,9 +42,18 @@ export function validExpiryDate(value) {
   return day <= limit;
 }
 
+const foldDigits = (value) => value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g,
+  (d) => String(d.charCodeAt(0) % 16));
+// Collapse newlines/bidi/control so operator text cannot forge a
+// second review line; numeric ids/amounts typed as numbers survive.
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
 }
+const PLACEHOLDERS = new Set(['n/a', 'na', 'null', 'undefined', '-', '--', 'none', 'nil']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(value.toLowerCase());
 
 // Pure civil-date arithmetic (no clock, no timezone): day numbers count
 // days since 1970-01-01, converted with the standard era algorithm.
@@ -68,8 +77,9 @@ export function normalizeExpiryNote(raw) {
   const id = cleanText(raw.id);
   const advanceRef = cleanText(raw.advanceRef);
   const remainingAmount = cleanText(raw.remainingAmount);
-  const termDate = cleanText(raw.termDate);
+  const termDate = foldDigits(cleanText(raw.termDate));
   if (!id || !advanceRef || !remainingAmount || !validExpiryDate(termDate)) return null;
+  if (isPlaceholder(id) || isPlaceholder(advanceRef) || isPlaceholder(remainingAmount)) return null;
   return {
     id,
     advanceRef,
@@ -85,8 +95,8 @@ export function normalizeExpiryList(list) {
   const out = [];
   for (const raw of list) {
     const note = normalizeExpiryNote(raw);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (!note || seen.has(note.id.toLowerCase())) continue;
+    seen.add(note.id.toLowerCase());
     out.push(note);
   }
   return out;
@@ -95,21 +105,21 @@ export function normalizeExpiryList(list) {
 export function findExpiryNote(list, id) {
   const clean = cleanText(id);
   if (!clean) return null;
-  return normalizeExpiryList(list).find((note) => note.id === clean) ?? null;
+  return normalizeExpiryList(list).find((note) => note.id.toLowerCase() === clean.toLowerCase()) ?? null;
 }
 
 export function recordExpiryNote(list, note) {
   const clean = normalizeExpiryList(list);
   const next = normalizeExpiryNote(note);
   if (!next) return clean;
-  if (clean.some((item) => item.id === next.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return clean;
   return [...clean, next];
 }
 
 export function removeExpiryNote(list, id) {
   const clean = cleanText(id);
   if (!clean) return normalizeExpiryList(list);
-  return normalizeExpiryList(list).filter((note) => note.id !== clean);
+  return normalizeExpiryList(list).filter((note) => note.id.toLowerCase() !== clean.toLowerCase());
 }
 
 export function expiryNotesSorted(list) {
@@ -134,10 +144,13 @@ export function expiryNotesForAdvance(list, advanceRef) {
 // are not "nearing" — they are overdue, and expiryNotesOverdue lists
 // them separately so neither group hides inside the other.
 export function expiryNotesNearing(list, referenceDate, withinDays = 30) {
-  const ref = cleanText(referenceDate);
+  const ref = foldDigits(cleanText(referenceDate));
   if (!validExpiryDate(ref)) return [];
-  const span = Number.isFinite(Number(withinDays))
-    ? Math.max(1, Math.min(365, Math.trunc(Number(withinDays))))
+  const spanRaw = typeof withinDays === 'string'
+    ? Number(foldDigits(withinDays).trim())
+    : (typeof withinDays === 'number' ? withinDays : NaN);
+  const span = Number.isFinite(spanRaw)
+    ? Math.max(1, Math.min(365, Math.trunc(spanRaw)))
     : 30;
   const refDay = dayNumber(ref);
   const lastDay = refDay + span;
@@ -148,7 +161,7 @@ export function expiryNotesNearing(list, referenceDate, withinDays = 30) {
 }
 
 export function expiryNotesOverdue(list, referenceDate) {
-  const ref = cleanText(referenceDate);
+  const ref = foldDigits(cleanText(referenceDate));
   if (!validExpiryDate(ref)) return [];
   const refDay = dayNumber(ref);
   return expiryNotesSorted(list).filter((note) => dayNumber(note.termDate) < refDay);
@@ -157,7 +170,7 @@ export function expiryNotesOverdue(list, referenceDate) {
 // Days from the reference date to the term: negative when overdue.
 export function expiryDaysLeft(note, referenceDate) {
   const clean = normalizeExpiryNote(note);
-  const ref = cleanText(referenceDate);
+  const ref = foldDigits(cleanText(referenceDate));
   if (!clean || !validExpiryDate(ref)) return null;
   return dayNumber(clean.termDate) - dayNumber(ref);
 }
@@ -177,7 +190,7 @@ export function expirySummaryText(list) {
 }
 
 export function expiryReviewText(list, referenceDate, withinDays = 30) {
-  const ref = cleanText(referenceDate);
+  const ref = foldDigits(cleanText(referenceDate));
   if (!validExpiryDate(ref)) return '';
   const nearing = expiryNotesNearing(list, ref, withinDays);
   const overdue = expiryNotesOverdue(list, ref);
@@ -212,8 +225,10 @@ export function expiryAllHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = String(value ?? '');
+  // Spreadsheet formula guard: =/+/@/- leading non-numeric cells.
+  if (/^[=+@-]/.test(text) && !/^-?\d/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function expiryCsv(list) {

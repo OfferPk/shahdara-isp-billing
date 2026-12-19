@@ -26,7 +26,21 @@ export const PROMISE_PAYMENT_LINK_PROMISE_ID_MAX_LENGTH = 64;
 const PROMISE_LINK_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanPromiseLinkText(value) {
-  return typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+  // Control, bidi and zero-width marks fold away with line breaks, so
+  // an id can never hide characters or break the one-line display.
+  return typeof value === 'string'
+    ? value.replace(/[\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+// Strict money read: a boolean, array, hex or exponent string is
+// never an amount; a plain decimal string (Urdu digits included)
+// still reads, because form fields hand numbers over as text.
+function strictPromiseAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return /^-?\d+(\.\d+)?$/.test(text) ? Math.round(Number(text) * 100) / 100 : NaN;
 }
 
 function isPromiseLinkLeapYear(year) {
@@ -97,13 +111,13 @@ function cleanPromiseRecord(record) {
   const customer = cleanPromiseLinkText(record.customer);
   const promisedDate = cleanPromiseLinkText(record.promisedDate);
   if (!id || !customer || !isStrictPromisePaymentLinkDate(promisedDate)) return null;
-  const amount = record.amountPromised;
-  const amountPromised = (amount === null || amount === undefined || amount === '')
-    ? null
-    : Number(amount);
-  if (amountPromised === null || !Number.isFinite(amountPromised) || amountPromised <= 0) return null;
+  const amountPromised = strictPromiseAmount(record.amountPromised);
+  if (!Number.isFinite(amountPromised) || amountPromised <= 0) return null;
   const paidDateRaw = cleanPromiseLinkText(record.paidDate);
-  const paidDate = paidDateRaw && isStrictPromisePaymentLinkDate(paidDateRaw) ? paidDateRaw : '';
+  // A paid date that is present but damaged means the promise may
+  // already be paid: refuse the record instead of offering it again.
+  if (paidDateRaw && !isStrictPromisePaymentLinkDate(paidDateRaw)) return null;
+  const paidDate = paidDateRaw;
   return { id, customer, amountPromised, promisedDate, paidDate };
 }
 
@@ -141,7 +155,13 @@ export function openPromisesForCustomer(promises, customer) {
     if (clean.paidDate) continue;
     out.push(clean);
   }
-  return out.sort(byPromisedThenId);
+  // One promise id is one promise, even when storage repeats the row.
+  const seen = new Set();
+  return out.sort(byPromisedThenId).filter((row) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
 }
 
 /**
@@ -153,12 +173,22 @@ export function openPromisesForCustomer(promises, customer) {
  */
 export function promisePaymentLinkSelectOptions(promises, selectedId) {
   const wanted = cleanPromiseLinkText(selectedId);
-  const blank = `<option value=""${wanted ? '' : ' selected'}>No promise</option>`;
-  const options = (Array.isArray(promises) ? promises : []).map((record) => {
+  const seen = new Set();
+  const open = [];
+  for (const record of (Array.isArray(promises) ? promises : [])) {
     const clean = cleanPromiseRecord(record);
-    if (!clean) return '';
-    const label = `Rs ${clean.amountPromised} promised by ${clean.promisedDate} (${clean.id})`;
-    return `<option value="${escapePromiseLinkHtml(clean.id)}"${clean.id === wanted ? ' selected' : ''}>${escapePromiseLinkHtml(label)}</option>`;
+    // The picker offers unpaid promises only, once each — a paid or
+    // duplicated row is never offered for a second fulfilment.
+    if (!clean || clean.paidDate || seen.has(clean.id)) continue;
+    seen.add(clean.id);
+    open.push(clean);
+  }
+  const selected = open.some((row) => row.id === wanted) ? wanted : '';
+  const blank = `<option value=""${selected ? '' : ' selected'}>No promise</option>`;
+  const options = open.map((clean) => {
+    const amountText = Number.isInteger(clean.amountPromised) ? String(clean.amountPromised) : clean.amountPromised.toFixed(2);
+    const label = `Rs ${amountText} promised by ${clean.promisedDate} (${clean.id})`;
+    return `<option value="${escapePromiseLinkHtml(clean.id)}"${clean.id === selected ? ' selected' : ''}>${escapePromiseLinkHtml(label)}</option>`;
   }).join('');
   return blank + options;
 }
@@ -182,15 +212,23 @@ export function paymentFulfillingPromise(promiseId, rows) {
   if (!wanted || !Array.isArray(rows)) return null;
   let found = null;
   for (const row of rows) {
-    if (!row || typeof row !== 'object' || row.voided === true) continue;
+    if (!row || typeof row !== 'object') continue;
+    // Voided in any stored spelling never counts as fulfilment.
+    const status = cleanPromiseLinkText(row.status).toLowerCase();
+    if (row.voided === true || row.voided === 'true' || row.voided === 1
+      || cleanPromiseLinkText(row.voidedAt) || status === 'void' || status === 'voided') continue;
     const link = promisePaymentLinkOf(row);
     if (!link || link.promiseId !== wanted) continue;
     if (!found) { found = row; continue; }
-    const rowDate = cleanPromiseLinkText(row.date);
-    const foundDate = cleanPromiseLinkText(found.date);
+    const rowDate = isStrictPromisePaymentLinkDate(cleanPromiseLinkText(row.date)) ? cleanPromiseLinkText(row.date) : '';
+    const foundDate = isStrictPromisePaymentLinkDate(cleanPromiseLinkText(found.date)) ? cleanPromiseLinkText(found.date) : '';
+    // A strict-dated payment always beats a damaged-date row; among
+    // strict dates the earliest wins, then the lowest payment id.
+    if (rowDate && !foundDate) { found = row; continue; }
     if (rowDate && foundDate && rowDate !== foundDate) {
       if (rowDate < foundDate) found = row;
-    } else if (String(row.paymentId ?? row.id ?? '') < String(found.paymentId ?? found.id ?? '')) {
+    } else if (Boolean(rowDate) === Boolean(foundDate)
+      && cleanPromiseLinkText(row.paymentId ?? row.id) < cleanPromiseLinkText(found.paymentId ?? found.id)) {
       found = row;
     }
   }
@@ -209,10 +247,10 @@ export function promisePaymentLinkLineText(link, payment) {
   if (!normalized) return '';
   let text = `Fulfils promise ${normalized.promiseId}`;
   if (payment && typeof payment === 'object') {
-    const amount = Number(payment.amount);
+    const amount = strictPromiseAmount(payment.amount);
     const date = cleanPromiseLinkText(payment.date);
-    if (Number.isFinite(amount)) text += ` — Rs ${amount}`;
-    if (date) text += ` on ${date}`;
+    if (Number.isFinite(amount) && amount > 0) text += ` — Rs ${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
+    if (isStrictPromisePaymentLinkDate(date)) text += ` on ${date}`;
   }
   return text;
 }
@@ -236,7 +274,10 @@ export function promisePaymentLinkMarkup(payment) {
  * fabricated — a payment carrying neither yields ''.
  */
 export function promiseLinkReceiptRef(payment) {
-  return String(payment?.receiptNumber ?? payment?.permanentReceiptNumber ?? '').trim();
+  // An empty stored number falls through to the permanent one; a
+  // non-string value is never printed as [object Object].
+  return cleanPromiseLinkText(payment?.receiptNumber).slice(0, 64)
+    || cleanPromiseLinkText(payment?.permanentReceiptNumber).slice(0, 64);
 }
 
 /**
@@ -256,12 +297,12 @@ export function promiseFulfilmentLineHtml(promise, rows, formatAmount) {
   const payment = paymentFulfillingPromise(clean.id, rows);
   if (!payment) return '';
   const fmt = typeof formatAmount === 'function' ? formatAmount : (amount) => `Rs ${amount}`;
-  const amount = Number(payment.amount);
+  const amount = strictPromiseAmount(payment.amount);
   const date = cleanPromiseLinkText(payment.date);
   const ref = promiseLinkReceiptRef(payment);
   let text = 'Linked payment:';
-  if (Number.isFinite(amount)) text += ` ${escapePromiseLinkHtml(fmt(amount))}`;
-  if (date) text += ` on ${escapePromiseLinkHtml(date)}`;
+  if (Number.isFinite(amount) && amount > 0) text += ` ${escapePromiseLinkHtml(fmt(amount))}`;
+  if (isStrictPromisePaymentLinkDate(date)) text += ` on ${escapePromiseLinkHtml(date)}`;
   if (ref) text += ` (receipt ${escapePromiseLinkHtml(ref)})`;
   return `<p>${text}.</p>`;
 }

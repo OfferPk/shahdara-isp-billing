@@ -41,8 +41,36 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export const SPLITTER_OCCUPANCY_STORE = 'shahdara_splitter_occupancy_v1';
 export const SPLITTER_OCCUPANCY_FILENAME = 'splitter-occupancy.csv';
 
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
+const PLACEHOLDER_TEXT = new Set(['-', '--', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10));
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE_RE, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function realText(value) {
+  const s = text(value);
+  return PLACEHOLDER_TEXT.has(s.toLowerCase()) ? '' : s;
+}
+
+function idKey(value) {
+  return text(value).toLowerCase();
+}
+
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ].*)?$/.exec(foldDigits(value).trim());
+  if (!m || !validSplitterOccupancyDate(m[1])) return '';
+  return m[1];
 }
 
 function isLeapYear(year) {
@@ -51,9 +79,10 @@ function isLeapYear(year) {
 
 export function validSplitterOccupancyDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -64,17 +93,18 @@ export function validSplitterOccupancyDate(value) {
 
 function cleanStatus(value) {
   const status = text(value).toLowerCase();
-  if (status === 'free' || status === 'occupied') return status;
+  if (status === 'free' || status === '\u062E\u0627\u0644\u06CC') return 'free';
+  if (status === 'occupied' || status === '\u0645\u0635\u0631\u0648\u0641') return 'occupied';
   return '';
 }
 
 function cleanPort(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 128) {
     return value;
   }
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    const num = Number(value.trim());
-    if (Number.isInteger(num) && num > 0) return num;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) {
+    const num = Number(foldDigits(value).trim());
+    if (Number.isInteger(num) && num > 0 && num <= 128) return num;
   }
   return 0;
 }
@@ -84,27 +114,35 @@ function cleanUpdates(value) {
   const out = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
+    const date = canonicalDate(item.date);
     const status = cleanStatus(item.status);
-    if (!validSplitterOccupancyDate(date) || !status) continue;
-    const customer = status === 'occupied' ? text(item.customer) : '';
+    if (!date || !status) continue;
+    const customer = status === 'occupied' ? realText(item.customer) : '';
     if (status === 'occupied' && !customer) continue;
     out.push({ date, status, customer });
   }
-  return out;
+  const seen = new Set();
+  return out
+    .filter((u) => {
+      const key = `${u.date}|${u.status}|${u.customer.toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.status.localeCompare(b.status));
 }
 
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const id = text(entry.id);
-  const splitter = text(entry.splitter);
-  const segment = text(entry.segment);
+  const id = realText(entry.id);
+  const splitter = realText(entry.splitter);
+  const segment = realText(entry.segment);
   const port = cleanPort(entry.port);
   const status = cleanStatus(entry.status);
-  const date = text(entry.date);
+  const date = canonicalDate(entry.date);
   if (!id || !splitter || !segment || !port || !status) return null;
-  if (!validSplitterOccupancyDate(date)) return null;
-  const customer = status === 'occupied' ? text(entry.customer) : '';
+  if (!date) return null;
+  const customer = status === 'occupied' ? realText(entry.customer) : '';
   if (status === 'occupied' && !customer) return null;
   return {
     id,
@@ -126,10 +164,10 @@ export function normalizeSplitterOccupancyList(list) {
   for (const entry of list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
-    if (seenIds.has(clean.id)) continue;
-    const portKey = `${clean.splitter.toLowerCase()}#${clean.port}`;
+    if (seenIds.has(idKey(clean.id))) continue;
+    const portKey = `${idKey(clean.splitter)}#${clean.port}`;
     if (seenPorts.has(portKey)) continue;
-    seenIds.add(clean.id);
+    seenIds.add(idKey(clean.id));
     seenPorts.add(portKey);
     out.push(clean);
   }
@@ -142,11 +180,11 @@ export function recordSplitterPort(list, entry) {
   const clean = normalizeEntry(entry);
   if (!clean) return null;
   const base = normalizeSplitterOccupancyList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => idKey(item.id) === idKey(clean.id))) return base;
   if (
     base.some(
       (item) =>
-        item.splitter.toLowerCase() === clean.splitter.toLowerCase() &&
+        idKey(item.splitter) === idKey(clean.splitter) &&
         item.port === clean.port,
     )
   ) {
@@ -157,12 +195,12 @@ export function recordSplitterPort(list, entry) {
 
 export function removeSplitterPort(list, id) {
   const base = normalizeSplitterOccupancyList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => idKey(item.id) !== idKey(id));
 }
 
 export function findSplitterPort(list, id) {
   const base = normalizeSplitterOccupancyList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => idKey(item.id) === idKey(id)) || null;
 }
 
 // An occupancy change is a dated entry, never a silent overwrite:
@@ -170,22 +208,23 @@ export function findSplitterPort(list, id) {
 // status, customer, and date move forward with it.
 export function updateSplitterPort(list, id, update) {
   const base = normalizeSplitterOccupancyList(list);
-  const target = text(id);
+  const target = idKey(id);
   if (!update || typeof update !== 'object') return list;
-  const date = text(update.date);
+  const date = canonicalDate(update.date);
   const status = cleanStatus(update.status);
-  if (!validSplitterOccupancyDate(date) || !status) return list;
-  const customer = status === 'occupied' ? text(update.customer) : '';
+  if (!date || !status) return list;
+  const customer = status === 'occupied' ? realText(update.customer) : '';
   if (status === 'occupied' && !customer) return list;
-  if (!base.some((item) => item.id === target)) return list;
+  const current = base.find((item) => idKey(item.id) === target);
+  if (!current || date < current.date) return list;
   return base.map((item) =>
-    item.id === target
+    idKey(item.id) === target
       ? {
           ...item,
           status,
           customer,
           date,
-          updates: [...item.updates, { date, status, customer }],
+          updates: cleanUpdates([...item.updates, { date, status, customer }]),
         }
       : item,
   );
@@ -204,10 +243,10 @@ export function splitterOccupancySorted(list) {
 }
 
 export function splitterPortsForSplitter(list, splitter) {
-  const wanted = text(splitter).toLowerCase();
+  const wanted = idKey(splitter);
   if (!wanted) return [];
   return splitterOccupancySorted(list).filter(
-    (item) => item.splitter.toLowerCase() === wanted,
+    (item) => idKey(item.splitter) === wanted,
   );
 }
 
@@ -215,7 +254,7 @@ export function splitterOccupancySplitters(list) {
   const base = normalizeSplitterOccupancyList(list);
   const found = new Map();
   for (const item of base) {
-    const key = item.splitter.toLowerCase();
+    const key = idKey(item.splitter);
     if (!found.has(key)) found.set(key, item.splitter);
   }
   return [...found.values()].sort((a, b) =>
@@ -307,7 +346,9 @@ export function splitterOccupancyHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let str = String(value).replace(/\r/g, ' ').replace(INVISIBLE_RE, '');
+  if (/^[=+\-@\t]/.test(str.trimStart())) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export function splitterOccupancyCsv(list) {

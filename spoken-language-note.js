@@ -17,12 +17,29 @@ export const SPOKEN_LANGUAGE_NOTE_BY_MAX_LENGTH = 60;
 
 const SPOKEN_LANGUAGE_NOTE_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', '?', '.']);
+
 function cleanSpokenLanguageNoteText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function spokenLanguageNoteIdText(value) {
+  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanSpokenLanguageNoteText(value);
+  return SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
 }
 
 function cleanSpokenLanguageNoteKey(value) {
-  return cleanSpokenLanguageNoteText(value).toLowerCase();
+  return spokenLanguageNoteIdText(value).toLowerCase();
+}
+
+function foldSpokenLanguageNoteDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function capSpokenLanguageNoteText(value, max) {
+  const capped = value.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(capped) ? capped.slice(0, -1) : capped;
 }
 
 function isSpokenLanguageNoteLeapYear(year) {
@@ -32,12 +49,12 @@ function isSpokenLanguageNoteLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictSpokenLanguageNoteDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldSpokenLanguageNoteDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = SPOKEN_LANGUAGE_NOTE_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isSpokenLanguageNoteLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -49,13 +66,14 @@ function escapeSpokenLanguageNoteHtml(value) {
 
 export function normalizeSpokenLanguageNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanSpokenLanguageNoteText(raw.id);
-  const customerId = cleanSpokenLanguageNoteText(raw.customerId);
-  const language = cleanSpokenLanguageNoteText(raw.language).slice(0, SPOKEN_LANGUAGE_NOTE_LANGUAGE_MAX_LENGTH);
-  const notedBy = cleanSpokenLanguageNoteText(raw.notedBy).slice(0, SPOKEN_LANGUAGE_NOTE_BY_MAX_LENGTH);
-  const notedDate = cleanSpokenLanguageNoteText(raw.notedDate);
+  const id = spokenLanguageNoteIdText(raw.id);
+  const customerId = spokenLanguageNoteIdText(raw.customerId);
+  const language = capSpokenLanguageNoteText(cleanSpokenLanguageNoteText(raw.language), SPOKEN_LANGUAGE_NOTE_LANGUAGE_MAX_LENGTH);
+  const notedByRaw = cleanSpokenLanguageNoteText(raw.notedBy);
+  const notedBy = SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS.has(notedByRaw.toLowerCase()) ? '' : capSpokenLanguageNoteText(notedByRaw, SPOKEN_LANGUAGE_NOTE_BY_MAX_LENGTH);
+  const notedDate = foldSpokenLanguageNoteDigits(cleanSpokenLanguageNoteText(raw.notedDate));
   if (!id || !customerId) return null;
-  if (!language) return null;
+  if (!language || SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS.has(language.toLowerCase())) return null;
   if (notedDate && !isStrictSpokenLanguageNoteDate(notedDate)) return null;
   return { id, customerId, language, notedBy, notedDate };
 }
@@ -90,6 +108,9 @@ export function recordSpokenLanguageNote(list, note) {
   const fresh = normalizeSpokenLanguageNote(note);
   if (!fresh) return normalized;
   const customerKey = cleanSpokenLanguageNoteKey(fresh.customerId);
+  const idKey = cleanSpokenLanguageNoteKey(fresh.id);
+  if (normalized.some((existing) => cleanSpokenLanguageNoteKey(existing.id) === idKey
+    && cleanSpokenLanguageNoteKey(existing.customerId) !== customerKey)) return normalized;
   let replaced = false;
   const out = normalized.map(existing => {
     if (cleanSpokenLanguageNoteKey(existing.customerId) !== customerKey) return existing;
@@ -126,6 +147,7 @@ export function spokenLanguageNoteSummaryText(list) {
 
 export function spokenLanguageNoteSectionHtml(customer, list, labels = {}) {
   if (!customer || typeof customer !== 'object') return '';
+  if (!labels || typeof labels !== 'object') labels = {};
   const note = spokenLanguageNoteForCustomer(list, customer.id);
   const heading = cleanSpokenLanguageNoteText(labels.heading) || 'Spoken language';
   const placeholder = cleanSpokenLanguageNoteText(labels.placeholder) || 'e.g. Urdu, Punjabi';

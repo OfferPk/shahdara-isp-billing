@@ -44,6 +44,20 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/g;
+const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--', 'unknown']);
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripInvisible(value) { return value.replace(INVISIBLE, ''); }
+function isPlaceholder(text) { return PLACEHOLDERS.has(text.trim().toLowerCase()); }
+
+function cleanDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(stripInvisible(value).trim());
+  return isStrictDate(text) ? text : '';
+}
+
 function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
@@ -62,7 +76,9 @@ function isStrictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const text = stripInvisible(value).trim();
+  return isPlaceholder(text) ? '' : text;
 }
 
 function cleanKey(value) {
@@ -72,9 +88,11 @@ function cleanKey(value) {
 function cleanUnchanged(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const item of value) {
     const text = cleanText(item);
-    if (text) out.push(text);
+    const key = text.toLowerCase();
+    if (text && !seen.has(key)) { seen.add(key); out.push(text); }
   }
   return out;
 }
@@ -97,20 +115,23 @@ export function normalizeChangeConfirmation(draft) {
   const customerId = cleanText(draft.customerId);
   const agreedChange = cleanText(draft.agreedChange);
   if (!id || !customerId || !agreedChange) return null;
-  if (!isStrictDate(draft.changeDate)) return null;
-  if (!isStrictDate(draft.appliesFrom)) return null;
+  const changeDate = cleanDate(draft.changeDate);
+  const appliesFrom = cleanDate(draft.appliesFrom);
+  if (!changeDate || !appliesFrom) return null;
   const sent = draft.sent === true;
   let sentDate = '';
   if (draft.sentDate !== undefined && draft.sentDate !== null && draft.sentDate !== '') {
-    if (!isStrictDate(draft.sentDate)) return null;
-    sentDate = draft.sentDate;
+    sentDate = cleanDate(draft.sentDate);
+    if (!sentDate) return null;
+    if (sentDate < changeDate) return null;
+    if (!sent) sentDate = '';
   }
   return {
     id,
     customerId,
-    changeDate: draft.changeDate,
+    changeDate,
     agreedChange,
-    appliesFrom: draft.appliesFrom,
+    appliesFrom,
     unchanged: cleanUnchanged(draft.unchanged),
     sent,
     sentDate,
@@ -161,8 +182,10 @@ export function markChangeConfirmationSent(list, id, sentDate) {
   if (!target) return clean;
   let date = '';
   if (sentDate !== undefined && sentDate !== null && sentDate !== '') {
-    if (!isStrictDate(sentDate)) return clean;
-    date = sentDate;
+    date = cleanDate(sentDate);
+    if (!date) return clean;
+    const existing = clean.find((item) => item.id === target);
+    if (existing && date < existing.changeDate) return clean;
   }
   return clean.map((item) => (item.id === target
     ? { ...item, sent: true, sentDate: date }
@@ -228,7 +251,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function changeConfirmationHtml(record) {
@@ -253,7 +277,8 @@ export function changeConfirmationCustomerHtml(list, customerId) {
 }
 
 function csvCell(value) {
-  const text = String(value);
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

@@ -36,11 +36,31 @@ export const PASSWORD_PLACEHOLDER = 'CHANGE-ME';
  * RouterOS: backslash escapes itself and the quote; a newline would end
  * the command, so CR/LF are flattened to spaces first.
  */
+const foldDigits = value => String(value ?? '')
+  .replace(/[\u06f0-\u06f9]/g, ch => String(ch.charCodeAt(0) - 0x06f0))
+  .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+  .replace(/[\uff10-\uff19]/g, ch => String(ch.charCodeAt(0) - 0xff10));
+
+/** Flatten a value for a `#` comment line: a newline here would turn the
+ * rest of a stored name/id into a live RouterOS command when pasted. */
+const oneLine = value => String(value ?? '')
+  .replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const displayName = customer => oneLine(typeof customer?.name === 'string' ? customer.name : '');
+
+const isGone = customer => customer?.deleted === true || customer?.archived === true
+  || ['deleted', 'archived', 'cancelled'].includes(String(customer?.status ?? '').trim().toLowerCase());
+
 export function escapeRouterOs(value) {
   return String(value ?? '')
-    .replace(/\r\n?|\n/g, ' ')
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, ' ')
     .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"');
+    .replace(/"/g, '\\"')
+    // RouterOS interpolates $variables inside double quotes, so a stored
+    // password/username containing $ must never reach the terminal raw.
+    .replace(/\$/g, '\\$');
 }
 
 export function routerOsQuoted(value) {
@@ -49,10 +69,14 @@ export function routerOsQuoted(value) {
 
 /** Queue / secret name derived from the customer — stable across runs. */
 export function derivePppoeUsername(customer) {
-  const stored = String(customer?.pppoeUsername ?? '').trim();
+  const raw = typeof customer?.pppoeUsername === 'string' ? customer.pppoeUsername : '';
+  const stored = oneLine(raw).replace(/\s+/g, '-').slice(0, 64);
   if (stored) return stored;
-  const num = customer?.customerNumber;
-  if (Number.isSafeInteger(num)) return `cust-${num}`;
+  const numText = foldDigits(customer?.customerNumber).trim();
+  if (/^\d+$/.test(numText)) {
+    const num = Number(numText);
+    if (Number.isSafeInteger(num) && num > 0) return `cust-${num}`;
+  }
   return 'cust-unknown';
 }
 
@@ -62,35 +86,40 @@ export function queueNameFor(customer) {
 
 /** "3Mbps / 100GB" -> 3; "10 Mbps" -> 10; anything else -> null. */
 export function resolvePackageSpeedMbps(customer) {
-  const label = String(customer?.packageSpeed ?? '').trim();
+  const label = foldDigits(typeof customer?.packageSpeed === 'string' ? customer.packageSpeed : '').trim();
   if (!label) return null;
   const preset = billPackageByLabel(label);
   if (preset && Number.isFinite(preset.speedMbps)) return preset.speedMbps;
-  const match = label.match(/(\d+(?:\.\d+)?)\s*(?:mbps|mb)\b/i);
+  // The number must not be the tail of a negative, exponent, grouped or
+  // decimal-junk token ("-5 Mbps", "1e3 Mbps", "1,000 Mbps" are not speeds).
+  const match = label.match(/(?<![\d.,eE+-])(\d+(?:\.\d+)?)\s*(?:mbps|mb)\b/i);
   if (match) {
     const mbps = Number(match[1]);
-    if (Number.isFinite(mbps) && mbps > 0) return mbps;
+    if (Number.isFinite(mbps) && mbps > 0 && mbps <= 10000) return mbps;
   }
   return null;
 }
 
 /** 3 -> "3M"; 2.5 -> "2.5M" (RouterOS accepts decimal rates). */
 export function formatRateLimitMbps(mbps) {
-  const n = Number(mbps);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  const text = Number.isInteger(n) ? String(n) : String(n).replace(/0+$/, '').replace(/\.$/, '');
+  const text0 = typeof mbps === 'number' ? String(mbps)
+    : typeof mbps === 'string' ? foldDigits(mbps).trim() : '';
+  if (!/^\d+(?:\.\d+)?$/.test(text0)) return null;
+  const n = Number(text0);
+  if (!Number.isFinite(n) || n < 0.001 || n > 10000) return null;
+  const text = n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
   return `${text}M`;
 }
 
 /** Strict YYYY-MM-DD calendar validation (leap-aware), no Date parsing. */
 export function isValidYmd(dateStr) {
   if (typeof dateStr !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(dateStr).trim());
   if (!match) return false;
   const y = Number(match[1]);
   const m = Number(match[2]);
   const d = Number(match[3]);
-  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  if (y < 1000 || m < 1 || m > 12 || d < 1 || d > 31) return false;
   const daysInMonth = [31, (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
   return d <= daysInMonth;
 }
@@ -102,19 +131,48 @@ export function isValidYmd(dateStr) {
  * promise on full payment, so a present future date means still unpaid.
  */
 export function hasFutureWaada(customer, todayStr) {
-  const promiseDate = typeof customer?.promiseDate === 'string' ? customer.promiseDate.trim() : '';
+  const promiseDate = typeof customer?.promiseDate === 'string' ? foldDigits(customer.promiseDate).trim() : '';
   if (!promiseDate || !isValidYmd(promiseDate)) return false;
   if (!isValidYmd(todayStr)) return false;
-  return promiseDate > todayStr.trim();
+  return promiseDate > foldDigits(todayStr).trim();
 }
 
 function customerComment(customer) {
-  const name = String(customer?.name ?? '').trim();
-  const num = customer?.customerNumber;
-  const parts = [`customerId: ${customer?.id ?? 'unknown'}`];
+  const name = displayName(customer);
+  const id = oneLine(typeof customer?.id === 'string' || typeof customer?.id === 'number' ? customer.id : '');
+  const numText = foldDigits(customer?.customerNumber).trim();
+  const parts = [`customerId: ${id || 'unknown'}`];
   if (name) parts.push(name);
-  if (Number.isSafeInteger(num)) parts.push(`#${num}`);
+  if (/^\d+$/.test(numText) && Number(numText) > 0) parts.push(`#${Number(numText)}`);
   return parts.join(' ');
+}
+
+/** Strict dotted-quad IPv4, or '' — the value is pasted unquoted. */
+function validStaticIp(value) {
+  const text = foldDigits(typeof value === 'string' ? value : '').trim();
+  const parts = text.split('.');
+  if (parts.length !== 4) return '';
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part) || (part.length > 1 && part.startsWith('0')) || Number(part) > 255) return '';
+  }
+  return text;
+}
+
+/** Canonical AA:BB:CC:DD:EE:FF MAC (colon/hyphen/dot input), or ''. */
+function validMac(value) {
+  const text = (typeof value === 'string' ? value : '').trim();
+  const hex = text.replace(/[:\-.]/g, '');
+  if (!/^[0-9a-fA-F]{12}$/.test(hex)) return '';
+  return hex.toUpperCase().match(/.{2}/g).join(':');
+}
+
+/** Strict admin port: integer or plain (Urdu/fullwidth-folded) digits. */
+function validAdminPort(value) {
+  const text = typeof value === 'number' ? String(value)
+    : typeof value === 'string' ? foldDigits(value).trim() : '';
+  if (!/^\d+$/.test(text)) return null;
+  const port = Number(text);
+  return port >= 1 && port <= 65535 ? port : null;
 }
 
 /**
@@ -125,21 +183,29 @@ function customerComment(customer) {
 export function buildCustomerMikrotikSnippet(customer) {
   const c = customer ?? {};
   const username = derivePppoeUsername(c);
-  const password = String(c.pppoePassword ?? '').trim();
-  const staticIp = String(c.staticIp ?? '').trim();
-  const mac = String(c.macAddress ?? '').trim();
+  const password = typeof c.pppoePassword === 'string' ? c.pppoePassword.trim() : '';
+  const rawStaticIp = typeof c.staticIp === 'string' ? c.staticIp.trim() : '';
+  const rawMac = typeof c.macAddress === 'string' ? c.macAddress.trim() : '';
+  const staticIp = validStaticIp(c.staticIp);
+  const mac = validMac(c.macAddress);
   const mbps = resolvePackageSpeedMbps(c);
   const rate = mbps === null ? null : formatRateLimitMbps(mbps);
   const comment = customerComment(c);
 
   const lines = [];
-  lines.push(`# MikroTik RouterOS — ${String(c.name ?? '').trim() || 'Unnamed subscriber'} (${comment})`);
+  lines.push(`# MikroTik RouterOS — ${displayName(c) || 'Unnamed subscriber'} (${comment})`);
   lines.push('# Generated by Shahdara ISP billing. Review before pasting into WinBox Terminal.');
   lines.push('# This script never changes bills, payments, or customer records.');
-  if (!password) {
+  if (!password || password === PASSWORD_PLACEHOLDER) {
     lines.push(`# TODO: no PPPoE password is stored for this customer — replace ${PASSWORD_PLACEHOLDER} below.`);
   }
-  if (!String(c.pppoeUsername ?? '').trim()) {
+  if (rawStaticIp && !staticIp) {
+    lines.push('# TODO: the stored static IP is not a valid IPv4 address — fix it in the profile; the queue/ARP lines are omitted until then.');
+  }
+  if (rawMac && !mac) {
+    lines.push('# TODO: the stored MAC address is not a valid MAC — fix it in the profile; the ARP line is omitted until then.');
+  }
+  if (!(typeof c.pppoeUsername === 'string' && c.pppoeUsername.trim())) {
     lines.push(`# NOTE: no PPPoE username is stored — using derived username ${username}. Save one in the profile to use it instead.`);
   }
   // SISP-94: the customer's own router (CPE) remote-admin port rides as
@@ -147,17 +213,19 @@ export function buildCustomerMikrotikSnippet(customer) {
   // the CPE web admin when servicing this connection. The router ADMIN
   // PASSWORD is never emitted here: this snippet is copied and pasted
   // around, so the vault secret stays in the profile only.
-  const adminPort = Number(c.routerAdminPort);
-  if (Number.isInteger(adminPort) && adminPort >= 1 && adminPort <= 65535) {
+  const adminPort = validAdminPort(c.routerAdminPort);
+  if (adminPort !== null) {
     lines.push(`# NOTE: customer router remote admin port ${adminPort} is recorded in the profile vault — for the CPE web admin, not used by this RouterOS script.`);
   }
   lines.push(`/ppp secret add name=${routerOsQuoted(username)} password=${routerOsQuoted(password || PASSWORD_PLACEHOLDER)} service=pppoe profile=${ACTIVE_PROFILE} comment=${routerOsQuoted(comment)}`);
   if (rate && staticIp) {
     lines.push(`/queue simple add name=${routerOsQuoted(queueNameFor(c))} target=${staticIp}/32 max-limit=${rate}/${rate} comment=${routerOsQuoted(comment)}`);
-  } else if (!rate && !staticIp) {
+  } else if (!rate && !staticIp && !rawStaticIp) {
     lines.push('# TODO: package speed not recognized and no static IP stored — set both in the profile, then regenerate for the /queue simple line.');
   } else if (!rate) {
     lines.push('# TODO: package speed not recognized — set a 3/5/15 Mbps package (or "<number> Mbps" text) in the profile, then regenerate for the /queue simple line.');
+  } else if (rawStaticIp) {
+    // Invalid-IP TODO above already explains the omitted queue line.
   } else {
     lines.push(`# TODO: no static IP stored — set one in the profile, then add: /queue simple add name=${routerOsQuoted(queueNameFor(c))} target=<static-ip>/32 max-limit=${rate}/${rate} comment=${routerOsQuoted(comment)}`);
   }
@@ -169,7 +237,7 @@ export function buildCustomerMikrotikSnippet(customer) {
   }
   if (staticIp && mac) {
     lines.push(`/ip arp add address=${staticIp} mac-address=${mac} comment=${routerOsQuoted(comment)}`);
-  } else if (staticIp || mac) {
+  } else if ((staticIp || mac) && !(rawStaticIp && !staticIp) && !(rawMac && !mac)) {
     lines.push('# NOTE: ARP/MAC binding omitted — both a static IP and a MAC address are needed.');
   }
   return lines.join('\n');
@@ -189,7 +257,7 @@ export function buildVacationHoldDisableSnippet(customer, { todayStr = '' } = {}
   const { pauseStartDate, autoResumeDate } = sanitizePauseFields(c);
   const state = vacationHoldState(c, todayStr);
   const lines = [];
-  lines.push(`# MikroTik RouterOS — Vacation hold DISABLE for ${String(c.name ?? '').trim() || 'Unnamed subscriber'} (${comment})`);
+  lines.push(`# MikroTik RouterOS — Vacation hold DISABLE for ${displayName(c) || 'Unnamed subscriber'} (${comment})`);
   lines.push('# Generated by Shahdara ISP billing (SISP-47). Review before pasting into WinBox Terminal.');
   lines.push('# Vacation hold only — NOT a defaulter lock: no lock profile, no queue cap. Billing is paused by the hold in the app.');
   if (state === 'active') {
@@ -218,7 +286,7 @@ export function buildVacationHoldEnableSnippet(customer, { todayStr = '' } = {})
   const { pauseStartDate, autoResumeDate } = sanitizePauseFields(c);
   const state = vacationHoldState(c, todayStr);
   const lines = [];
-  lines.push(`# MikroTik RouterOS — Vacation hold ENABLE (resume) for ${String(c.name ?? '').trim() || 'Unnamed subscriber'} (${comment})`);
+  lines.push(`# MikroTik RouterOS — Vacation hold ENABLE (resume) for ${displayName(c) || 'Unnamed subscriber'} (${comment})`);
   lines.push('# Generated by Shahdara ISP billing (SISP-47). Review before pasting into WinBox Terminal.');
   lines.push('# Run this only when the vacation hold is over — it switches the PPPoE secret back on. Nothing in the app changes the router by itself.');
   if (state === 'expired') {
@@ -245,8 +313,12 @@ export function buildExpiredHoldResumeScript(customers, { todayStr = '' } = {}) 
   const list = Array.isArray(customers) ? customers : [];
   const resumed = [];
   const skipped = [];
+  const seenResume = new Set();
   for (const c of list) {
-    if (vacationHoldState(c, todayStr) === 'expired') resumed.push(c);
+    const key = oneLine(c?.id) || derivePppoeUsername(c);
+    if (seenResume.has(key)) { skipped.push(c); continue; }
+    seenResume.add(key);
+    if (!isGone(c) && vacationHoldState(c, todayStr) === 'expired') resumed.push(c);
     else skipped.push(c);
   }
   const lines = [];
@@ -254,7 +326,7 @@ export function buildExpiredHoldResumeScript(customers, { todayStr = '' } = {}) 
   lines.push('# Generated by Shahdara ISP billing (SISP-186) from the Dashboard Expired Vacation Holds queue.');
   lines.push('# Review before pasting into WinBox Terminal. One block per resumed customer, in queue order.');
   if (skipped.length) {
-    lines.push(`# Skipped (hold not expired — resume via the profile instead): ${skipped.map((c) => `${String(c?.name ?? '').trim() || 'Unnamed'} (${customerComment(c)})`).join('; ')}`);
+    lines.push(`# Skipped (hold not expired — resume via the profile instead): ${skipped.map((c) => `${displayName(c) || 'Unnamed'} (${customerComment(c)})`).join('; ')}`);
   }
   if (!resumed.length) {
     lines.push('# No expired vacation holds selected — nothing to enable.');
@@ -293,7 +365,16 @@ export function buildDefaulterLockScript(customers, { todayStr = '' } = {}) {
   lines.push('# MikroTik RouterOS — Defaulter lock / walled-garden script');
   lines.push('# Generated by Shahdara ISP billing from the visible Top Defaulters list.');
   lines.push('# Review before pasting into WinBox Terminal. Customers with an active future Waada or a vacation hold are excluded below.');
+  const skippedDeleted = [];
+  const seenLock = new Set();
   for (const c of list) {
+    const key = oneLine(c?.id) || derivePppoeUsername(c);
+    if (seenLock.has(key)) continue;
+    seenLock.add(key);
+    if (isGone(c)) {
+      skippedDeleted.push(c);
+      continue;
+    }
     if (vacationHoldState(c, todayStr) !== 'none') {
       skippedPaused.push(c);
       continue;
@@ -308,14 +389,17 @@ export function buildDefaulterLockScript(customers, { todayStr = '' } = {}) {
     }
     locked.push(c);
   }
+  if (skippedDeleted.length) {
+    lines.push(`# Excluded (deleted/archived record — never locked): ${skippedDeleted.map((c) => `${displayName(c) || 'Unnamed'} (${customerComment(c)})`).join('; ')}`);
+  }
   if (skippedWaada.length) {
-    lines.push(`# Excluded (active future Waada): ${skippedWaada.map((c) => `${String(c?.name ?? '').trim() || 'Unnamed'} (${customerComment(c)})`).join('; ')}`);
+    lines.push(`# Excluded (active future Waada): ${skippedWaada.map((c) => `${displayName(c) || 'Unnamed'} (${customerComment(c)})`).join('; ')}`);
   }
   if (skippedPaused.length) {
-    lines.push(`# Excluded (vacation hold — resume or hold via the profile, never this lock script): ${skippedPaused.map((c) => `${String(c?.name ?? '').trim() || 'Unnamed'} (${customerComment(c)})`).join('; ')}`);
+    lines.push(`# Excluded (vacation hold — resume or hold via the profile, never this lock script): ${skippedPaused.map((c) => `${displayName(c) || 'Unnamed'} (${customerComment(c)})`).join('; ')}`);
   }
   if (skippedShielded.length) {
-    lines.push(`# Excluded (do-not-suspend shield — exams / emergency / owner approved, never this lock script): ${skippedShielded.map((c) => `${String(c?.name ?? '').trim() || 'Unnamed'} (${customerComment(c)}) until ${sanitizeShieldFields(c).doNotSuspendUntil}`).join('; ')}`);
+    lines.push(`# Excluded (do-not-suspend shield — exams / emergency / owner approved, never this lock script): ${skippedShielded.map((c) => `${displayName(c) || 'Unnamed'} (${customerComment(c)}) until ${sanitizeShieldFields(c).doNotSuspendUntil}`).join('; ')}`);
   }
   if (!locked.length) {
     if (skippedShielded.length && skippedPaused.length && skippedWaada.length) {
@@ -330,19 +414,21 @@ export function buildDefaulterLockScript(customers, { todayStr = '' } = {}) {
       lines.push('# No customers to lock — every visible defaulter is excluded (active future Waada or vacation hold).');
     } else if (skippedPaused.length) {
       lines.push('# No customers to lock — every visible defaulter is on a vacation hold.');
+    } else if (skippedDeleted.length && !skippedWaada.length) {
+      lines.push('# No customers to lock — every visible defaulter is a deleted/archived record.');
     } else {
       lines.push('# No customers to lock — every visible defaulter has an active future Waada.');
     }
-    return { script: lines.join('\n'), locked, skippedWaada, skippedPaused, skippedShielded };
+    return { script: lines.join('\n'), locked, skippedWaada, skippedPaused, skippedShielded, skippedDeleted };
   }
   for (const c of locked) {
     const username = derivePppoeUsername(c);
     const comment = customerComment(c);
-    lines.push(`# Lock: ${String(c?.name ?? '').trim() || 'Unnamed'} (${comment})`);
+    lines.push(`# Lock: ${displayName(c) || 'Unnamed'} (${comment})`);
     lines.push(`/ppp secret set [find name=${routerOsQuoted(username)}] profile=${DEFAULTER_PROFILE} comment=${routerOsQuoted(`${comment} locked`)}`);
     lines.push(`/queue simple set [find name=${routerOsQuoted(queueNameFor(c))}] max-limit=${DEFAULTER_RATE_LIMIT} comment=${routerOsQuoted(`${comment} locked`)}`);
   }
-  return { script: lines.join('\n'), locked, skippedWaada, skippedPaused, skippedShielded };
+  return { script: lines.join('\n'), locked, skippedWaada, skippedPaused, skippedShielded, skippedDeleted };
 }
 
 /**
@@ -356,7 +442,7 @@ export function buildDefaulterLockScript(customers, { todayStr = '' } = {}) {
  * (skippedShielded). Only the header differs from the general lock script.
  */
 export function buildLockDueSuspensionScript(customers, { todayStr = '' } = {}) {
-  const { script, locked, skippedWaada, skippedPaused, skippedShielded } = buildDefaulterLockScript(customers, { todayStr });
+  const { script, locked, skippedWaada, skippedPaused, skippedShielded, skippedDeleted } = buildDefaulterLockScript(customers, { todayStr });
   const header = script
     .replace(
       '# MikroTik RouterOS — Defaulter lock / walled-garden script',
@@ -366,7 +452,7 @@ export function buildLockDueSuspensionScript(customers, { todayStr = '' } = {}) 
       '# Generated by Shahdara ISP billing from the visible Top Defaulters list.',
       '# Generated by Shahdara ISP billing from the Lock Due (15th+) filter (SISP-38).'
     );
-  return { script: header, locked, skippedWaada, skippedPaused, skippedShielded };
+  return { script: header, locked, skippedWaada, skippedPaused, skippedShielded, skippedDeleted };
 }
 
 /**
@@ -382,16 +468,23 @@ export function buildDefaulterRestoreScript(customers) {
   const lines = [];
   lines.push('# MikroTik RouterOS — Restore active speed script');
   lines.push('# Generated by Shahdara ISP billing. Paste after the customer has paid in full.');
-  if (!list.length) {
+  const seenRestore = new Set();
+  const restoreList = list.filter((c) => {
+    const key = oneLine(c?.id) || derivePppoeUsername(c);
+    if (seenRestore.has(key) || isGone(c)) return false;
+    seenRestore.add(key);
+    return true;
+  });
+  if (!restoreList.length) {
     lines.push('# No customers selected.');
     return { script: lines.join('\n'), restored: [] };
   }
-  for (const c of list) {
+  for (const c of restoreList) {
     const username = derivePppoeUsername(c);
     const comment = customerComment(c);
     const mbps = resolvePackageSpeedMbps(c);
     const rate = mbps === null ? null : formatRateLimitMbps(mbps);
-    lines.push(`# Restore: ${String(c?.name ?? '').trim() || 'Unnamed'} (${comment})`);
+    lines.push(`# Restore: ${displayName(c) || 'Unnamed'} (${comment})`);
     lines.push(`/ppp secret set [find name=${routerOsQuoted(username)}] profile=${ACTIVE_PROFILE} comment=${routerOsQuoted(comment)}`);
     if (rate) {
       lines.push(`/queue simple set [find name=${routerOsQuoted(queueNameFor(c))}] max-limit=${rate}/${rate} comment=${routerOsQuoted(comment)}`);
@@ -399,7 +492,7 @@ export function buildDefaulterRestoreScript(customers) {
       lines.push(`# TODO: package speed not recognized for this customer — set the queue max-limit by hand after restoring the profile.`);
     }
   }
-  return { script: lines.join('\n'), restored: list };
+  return { script: lines.join('\n'), restored: restoreList };
 }
 
 /**
@@ -415,19 +508,22 @@ export function buildDefaulterRestoreScript(customers) {
 export function buildSpeedBoostSnippet(customer, boost) {
   const c = customer ?? {};
   const comment = customerComment(c);
-  const rate = boost && Number.isFinite(Number(boost.boostMbps)) && Number(boost.boostMbps) > 0
-    ? formatRateLimitMbps(Number(boost.boostMbps))
-    : null;
+  const rate = boost ? formatRateLimitMbps(boost.boostMbps) : null;
+  const boostDays = boost && /^\d+$/.test(foldDigits(boost.durationDays).trim())
+    ? Number(foldDigits(boost.durationDays).trim()) : 0;
+  const boostStart = boost && typeof boost.startDate === 'string' ? foldDigits(boost.startDate).trim() : '';
+  const boostExpiry = boost && typeof boost.expiryDate === 'string' ? foldDigits(boost.expiryDate).trim() : '';
+  const boostDatesOk = isValidYmd(boostStart) && isValidYmd(boostExpiry) && boostExpiry >= boostStart;
   const lines = [];
-  lines.push(`# MikroTik RouterOS — Speed boost for ${String(c.name ?? '').trim() || 'Unnamed subscriber'} (${comment})`);
+  lines.push(`# MikroTik RouterOS — Speed boost for ${displayName(c) || 'Unnamed subscriber'} (${comment})`);
   lines.push('# Generated by Shahdara ISP billing (SISP-106). Review before pasting into WinBox Terminal.');
-  if (!boost || !rate) {
+  if (!boost || !rate || boostDays <= 0 || !boostDatesOk) {
     lines.push('# TODO: no valid boost speed is recorded for this customer — log the boost in the profile first, then regenerate.');
     return lines.join('\n');
   }
-  lines.push(`# Boost: ${boost.boostMbps} Mbps for ${boost.durationDays} days from ${boost.startDate} · runs through ${boost.expiryDate}. Paste the boost RESTORE snippet after ${boost.expiryDate} to return to the package rate.`);
+  lines.push(`# Boost: ${rate.replace(/M$/, '')} Mbps for ${boostDays} days from ${boostStart} · runs through ${boostExpiry}. Paste the boost RESTORE snippet after ${boostExpiry} to return to the package rate.`);
   lines.push('# Queue-only change: the PPPoE profile and the base package stay untouched. If the queue does not exist yet, generate the customer snippet first — a set whose find matches nothing errors only on that line.');
-  lines.push(`/queue simple set [find name=${routerOsQuoted(queueNameFor(c))}] max-limit=${rate}/${rate} comment=${routerOsQuoted(`${comment} boost ${boost.boostMbps}Mbps until ${boost.expiryDate}`)}`);
+  lines.push(`/queue simple set [find name=${routerOsQuoted(queueNameFor(c))}] max-limit=${rate}/${rate} comment=${routerOsQuoted(`${comment} boost ${rate} until ${boostExpiry}`)}`);
   return lines.join('\n');
 }
 
@@ -443,9 +539,9 @@ export function buildSpeedBoostRestoreSnippet(customer) {
   const mbps = resolvePackageSpeedMbps(c);
   const rate = mbps === null ? null : formatRateLimitMbps(mbps);
   const lines = [];
-  lines.push(`# MikroTik RouterOS — Speed boost RESTORE for ${String(c.name ?? '').trim() || 'Unnamed subscriber'} (${comment})`);
+  lines.push(`# MikroTik RouterOS — Speed boost RESTORE for ${displayName(c) || 'Unnamed subscriber'} (${comment})`);
   lines.push('# Generated by Shahdara ISP billing (SISP-106). Paste after the boost expiry date to return the queue to the base package rate.');
-  lines.push(`# Restore: ${String(c.name ?? '').trim() || 'Unnamed subscriber'} (${comment})`);
+  lines.push(`# Restore: ${displayName(c) || 'Unnamed subscriber'} (${comment})`);
   if (rate) {
     lines.push(`/queue simple set [find name=${routerOsQuoted(queueNameFor(c))}] max-limit=${rate}/${rate} comment=${routerOsQuoted(comment)}`);
   } else {

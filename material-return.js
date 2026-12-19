@@ -38,7 +38,9 @@ export const MATERIAL_RETURN_FILENAME = 'material-returns.csv';
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
 
 function isLeapYear(year) {
@@ -59,9 +61,13 @@ export function validMaterialReturnDate(value) {
 }
 
 function quantity(value) {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string' && value.trim() !== '') return Number(value);
-  return NaN;
+  // Strict decimal only: '0x10' / '1e3' must not invent a returned
+  // quantity, and the magnitude cap keeps totals finite (two
+  // 1e308 returns summed to Infinity in the summary).
+  let n = NaN;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(value.trim())) n = Number(value.trim());
+  return Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER ? n : NaN;
 }
 
 function cleanFollowup(raw) {
@@ -84,9 +90,15 @@ function normalizeEntry(raw) {
   if (!id || !jobRef || !item || !condition || !receivedBy) return null;
   if (!validMaterialReturnDate(date)) return null;
   if (!Number.isFinite(returned) || returned <= 0) return null;
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+  const followups = [];
+  if (Array.isArray(raw.followups)) {
+    for (const item of raw.followups) {
+      const clean = cleanFollowup(item);
+      if (clean && !followups.some((f) => f.date === clean.date && f.note === clean.note)) {
+        followups.push(clean);
+      }
+    }
+  }
   return { id, jobRef, item, quantityReturned: returned, condition, dateReturned: date, receivedBy, followups };
 }
 
@@ -133,6 +145,8 @@ export function addMaterialReturnFollowup(list, id, date, note) {
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
+    // Double tap: the exact same follow-up is recorded once.
+    if (item.followups.some((f) => f.date === followup.date && f.note === followup.note)) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -257,7 +271,11 @@ export function materialReturnAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  // Formula neutralisation: a job/item starting with = + - @ must
+  // open as text in a spreadsheet, never as a live formula.
+  const raw = String(value ?? '');
+  const safe = typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function materialReturnCsv(list) {

@@ -23,6 +23,9 @@ import {
   karyanaRateHistory,
   karyanaShopChoices,
   karyanaShopComparison,
+  karyanaRateList,
+  karyanaQuickRateEntry,
+  searchKaryanaRateList,
   summarizeHomeMonth,
 } from './home-karyana.js';
 import { HOME_INCOME_CATEGORY, KARYANA_CATEGORY } from './home-budget.js';
@@ -34,6 +37,11 @@ const state = {
   form: { item: '', customName: '', customGroup: 'food', qty: '', unit: '', rate: '', date: '', shopName: '' },
   cityInput: null,
   incomeInput: null,
+  rateSearch: '',
+  quickKey: null,
+  quickRate: '',
+  undoId: null,
+  undoName: '',
 };
 let helpers = null;
 
@@ -62,7 +70,7 @@ function labels() {
     copiedSaved: 'اشیاء محفوظ ہو گئیں۔', noLast: 'پچھلے مہینے کا کوئی کریانہ نہیں ملا۔',
     purchases: 'خریداریاں', shop: 'دکان (اختیاری)', cheapestShop: 'سب سے سستی دکان',
     saving: 'بچت', avgRate: 'اوسط نرخ', market: 'مارکیٹ حوالہ', city: 'شہر (خود منتخب کریں)',
-    citySave: 'شہر محفوظ کریں', marketNone: 'مارکیٹ ریٹ نہیں ملا۔ پاکستان میں کریانہ کے روزانہ نرخ کا کوئی سرکاری مفت ذریعہ نہیں، اس لیے جھوٹا یا پرانا نرخ نہیں دکھایا جاتا۔ اصل بچت اوپر اپنی دکانوں کے موازنے سے دیکھیں۔',
+    citySave: 'شہر محفوظ کریں', rateList: 'نرخ کی فہرست', rateSearch: 'چیز تلاش کریں…', lastRate: 'آخری نرخ', noRate: 'نرخ نہیں لکھا', tapRate: 'نیا نرخ لکھنے کے لیے نرخ دبائیں', newRate: 'نیا نرخ', undo: 'واپس لیں', undone: 'واپس ہو گیا۔', needsFix: 'ٹھیک کرنے والی چیزیں', duplicate: 'دو دفعہ درج ہے', rateSaved: 'نیا نرخ محفوظ ہو گیا۔', noMatch: 'کوئی چیز نہیں ملی۔', marketNone: 'مارکیٹ ریٹ نہیں ملا۔ پاکستان میں کریانہ کے روزانہ نرخ کا کوئی سرکاری مفت ذریعہ نہیں، اس لیے جھوٹا یا پرانا نرخ نہیں دکھایا جاتا۔ اصل بچت اوپر اپنی دکانوں کے موازنے سے دیکھیں۔',
   } : {
     title: 'Karyana & mehngai', eyebrow: 'GROCERY · PER-UNIT RATE',
     month: 'Month', karyanaTotal: 'Karyana this month', food: 'Khana peena',
@@ -83,7 +91,7 @@ function labels() {
     copiedSaved: 'items saved.', noLast: 'No karyana found last month.',
     purchases: 'purchases', shop: 'Shop (optional)', cheapestShop: 'Cheapest shop',
     saving: 'saving', avgRate: 'Average rate', market: 'Market reference', city: 'City (you choose)',
-    citySave: 'Save city', marketNone: 'Market rate not found. Pakistan has no official free daily karyana price source, so no stale or guessed price is shown. See your own shop comparison above for real saving.',
+    citySave: 'Save city', rateList: 'Rate list', rateSearch: 'Search item…', lastRate: 'Last rate', noRate: 'No rate yet', tapRate: 'Tap the rate to write a new one', newRate: 'New rate', undo: 'Undo', undone: 'Undone.', needsFix: 'Items to fix', duplicate: 'Recorded twice', rateSaved: 'New rate saved.', noMatch: 'No item found.', marketNone: 'Market rate not found. Pakistan has no official free daily karyana price source, so no stale or guessed price is shown. See your own shop comparison above for real saving.',
   };
 }
 
@@ -108,7 +116,31 @@ function badgeHtml(item, L, esc) {
   return `<span class="ds-chip ds-chip--pending">= ${esc(L.same)}</span>`;
 }
 
+
+function ensureRateStyle() {
+  if (typeof document === 'undefined' || document.getElementById('hkRateStyle')) return;
+  const style = document.createElement('style');
+  style.id = 'hkRateStyle';
+  style.textContent = '.hk-rate-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}'
+    + '.hk-rate-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--ds-radius,12px);background:var(--surface)}'
+    + '.hk-rate-main{flex:1 1 140px;min-width:0;display:grid;gap:2px}'
+    + '.hk-rate-name{font-size:17px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}'
+    + '.hk-rate-date{color:var(--muted);font-size:12.5px}'
+    + '.hk-rate-btn{min-height:48px;min-width:104px;display:grid;place-items:center;gap:0;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);cursor:pointer}'
+    + '.hk-rate-btn strong{font-size:18px;font-variant-numeric:tabular-nums}'
+    + '.hk-rate-btn small{color:var(--muted)}'
+    + '.hk-rate-hist{min-height:44px}'
+    + '.hk-quick{display:flex;gap:6px;align-items:center}'
+    + '.hk-quick input{width:104px;min-height:48px;font-size:16px;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}'
+    + '.hk-quick-ok{min-width:48px;min-height:48px;font-size:18px}'
+    + '.hk-fixbox{border:1px dashed var(--line);border-radius:var(--ds-radius,12px);padding:10px;margin:8px 0}'
+    + '.hk-rate-history{flex:1 1 100%}'
+    + '.hk-undo{align-items:center}';
+  document.head.appendChild(style);
+}
+
 export function renderHomeKaryana(injected) {
+  ensureRateStyle();
   helpers = injected;
   const view = document.getElementById('homeBudgetView');
   if (!view || !helpers) return;
@@ -181,6 +213,38 @@ export function renderHomeKaryana(injected) {
       </div>
     </div>`;
 
+
+  const rateRowsAll = karyanaRateList(entries);
+  const rateRows = searchKaryanaRateList(rateRowsAll, state.rateSearch);
+  const fixRows = rateRowsAll.filter(row => row.needsFix);
+  const rateRowHtml = row => {
+    const display = row.urdu ? (isUrdu() ? `${row.urdu} · ${row.name}` : `${row.name} · ${row.urdu}`) : row.name;
+    const pct = row.percent === null ? '' : ` <span class="${row.percent > 0 ? 'ds-chip ds-chip--danger' : row.percent < 0 ? 'ds-chip ds-chip--success' : ''}">${row.percent > 0 ? '▲' : row.percent < 0 ? '▼' : '='} ${Math.abs(row.percent)}%</span>`;
+    const rateBtn = state.quickKey === row.key
+      ? `<span class="hk-quick"><input id="hkQuickRate" type="number" min="0" step="any" inputmode="decimal" value="${esc(state.quickRate)}" placeholder="${esc(L.newRate)}" aria-label="${esc(L.newRate)} ${esc(row.name)}"><button type="button" class="primary-button hk-quick-ok" data-hk-quick-save="${esc(row.key)}" aria-label="${esc(L.save)}">✓</button><button type="button" class="secondary-button hk-quick-ok" data-hk-quick-cancel>${esc(L.cancel)}</button></span>`
+      : `<button type="button" class="hk-rate-btn" data-hk-quick="${esc(row.key)}" aria-label="${esc(L.tapRate)}: ${esc(row.name)}"><strong>${row.rate === null ? esc(L.noRate) : esc(formatAmount(row.rate))}</strong><small>${esc(L.perUnit)} ${esc(unitLabel(row.unit))}</small></button>`;
+    return `<li class="hk-rate-row">
+      <div class="hk-rate-main"><span class="hk-rate-name">${esc(display)}${pct}</span>
+      <small class="hk-rate-date">${row.lastDate ? `${esc(L.lastRate)}: ${esc(row.lastDate)}${row.lastShop ? ` · ${esc(row.lastShop)}` : ''}` : esc(L.noRate)}${row.needsFix === 'duplicate' ? ` · ${esc(L.duplicate)}` : ''}</small></div>
+      ${rateBtn}
+      <button type="button" class="secondary-button hk-rate-hist" data-hk-rate-history="${esc(row.key)}" aria-expanded="${state.expandedKey === row.key}">${esc(L.history)}</button>
+      ${state.expandedKey === row.key ? rateHistoryHtml(row) : ''}
+    </li>`;
+  };
+  const rateHistoryHtml = row => {
+    const history = karyanaRateHistory(entries, row.name, row.unit);
+    const rows = history.rows.map(h => `<li><div class="hk-line"><span>${esc(monthName(h.month))} · ${h.qty} ${esc(unitLabel(row.unit))}</span><strong>${esc(formatAmount(h.rate))}/${esc(unitLabel(row.unit))}</strong></div><div class="hk-bar"><span style="width:${h.barPercent}%"></span></div></li>`).join('');
+    const purchases = karyanaPurchases(entries, row.name, row.unit).map(pr => `<li class="hk-line"><span>${esc(pr.date)} · ${pr.qty} ${esc(unitLabel(row.unit))}${pr.shopName ? ` · ${esc(pr.shopName)}` : ''}</span><strong>${pr.rate === null ? esc(formatAmount(pr.total)) : `${esc(formatAmount(pr.rate))}/${esc(unitLabel(row.unit))}`}</strong></li>`).join('');
+    return `<div class="hk-history hk-rate-history"><ul>${rows}</ul><ul>${purchases}</ul></div>`;
+  };
+  const rateListHtml = `
+    <h4>${esc(L.rateList)}</h4>
+    <div class="phase3-form"><label class="form-wide"><input id="hkRateSearch" type="search" autocomplete="off" value="${esc(state.rateSearch)}" placeholder="${esc(L.rateSearch)}" aria-label="${esc(L.rateSearch)}"></label></div>
+    ${state.undoId ? `<p class="hk-line hk-undo"><span>${esc(L.rateSaved)} ${esc(state.undoName)}</span><button type="button" class="secondary-button" id="hkUndo">${esc(L.undo)}</button></p>` : ''}
+    ${(() => { const mainRows = state.rateSearch ? rateRows : rateRows.filter(row => !row.needsFix);
+      return mainRows.length ? `<ul class="hk-rate-list">${mainRows.map(rateRowHtml).join('')}</ul>` : (state.rateSearch ? `<p class="empty-state">${esc(L.noMatch)}</p>` : ''); })()}
+    ${fixRows.length && !state.rateSearch ? `<div class="hk-fixbox"><p class="phase3-note"><strong>${esc(L.needsFix)} (${fixRows.length})</strong></p><ul class="hk-rate-list">${fixRows.map(rateRowHtml).join('')}</ul></div>` : ''}`;
+
   let card = document.getElementById('homeKaryanaCard');
   if (!card) {
     card = document.createElement('section');
@@ -192,6 +256,7 @@ export function renderHomeKaryana(injected) {
   }
   card.innerHTML = `
     <div class="table-heading"><div><p class="eyebrow">${esc(L.eyebrow)}</p><h3>${esc(L.title)}</h3></div></div>
+    ${rateListHtml}
     <div class="phase3-form"><label>${esc(L.month)}
       <select id="hkMonth">${months.map(m => `<option value="${esc(m)}"${m === state.month ? ' selected' : ''}>${esc(monthName(m))}</option>`).join('')}</select>
     </label></div>
@@ -232,13 +297,67 @@ export function renderHomeKaryana(injected) {
     <p class="phase3-note">${KARYANA_MARKET_REFERENCE.available ? esc(`${KARYANA_MARKET_REFERENCE.source} · ${KARYANA_MARKET_REFERENCE.date}`) : esc(L.marketNone)}</p>
     ${summary.items.length ? `<ul class="home-budget-list">${itemRows}</ul>` : `<p class="empty-state">${esc(L.empty)}</p>`}`;
 
-  bind(card, summary, choices, choiceByKey, L);
+  bind(card, summary, choices, choiceByKey, L, rateRowsAll);
 }
 
-function bind(card, summary, choices, choiceByKey, L) {
+function bind(card, summary, choices, choiceByKey, L, rateRowsAll) {
   const { load, save, addExpense, deleteExpense, updateExpense, toast, appConfirm, rerender } = helpers;
   const $ = id => card.querySelector(`#${id}`);
 
+
+  $('hkRateSearch')?.addEventListener('input', e => {
+    state.rateSearch = e.currentTarget.value;
+    const pos = e.currentTarget.selectionStart;
+    rerender();
+    const input = document.getElementById('hkRateSearch');
+    if (input) { input.focus(); try { input.setSelectionRange(pos, pos); } catch { /* search inputs may refuse */ } }
+  });
+  card.querySelectorAll('[data-hk-quick]').forEach(button => button.addEventListener('click', e => {
+    const row = (rateRowsAll || []).find(r => r.key === e.currentTarget.dataset.hkQuick);
+    state.quickKey = e.currentTarget.dataset.hkQuick;
+    state.quickRate = row && row.rate !== null ? String(row.rate) : '';
+    rerender();
+    document.getElementById('hkQuickRate')?.focus();
+    document.getElementById('hkQuickRate')?.select?.();
+  }));
+  card.querySelectorAll('[data-hk-quick-cancel]').forEach(button => button.addEventListener('click', () => {
+    state.quickKey = null; state.quickRate = ''; rerender();
+  }));
+  $('hkQuickRate')?.addEventListener('input', e => { state.quickRate = e.currentTarget.value; });
+  $('hkQuickRate')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') card.querySelector('[data-hk-quick-save]')?.click();
+    if (e.key === 'Escape') { state.quickKey = null; state.quickRate = ''; rerender(); }
+  });
+  card.querySelectorAll('[data-hk-quick-save]').forEach(button => button.addEventListener('click', e => {
+    const row = (rateRowsAll || []).find(r => r.key === e.currentTarget.dataset.hkQuickSave);
+    const entry = karyanaQuickRateEntry(row, state.quickRate, helpers.today());
+    if (!entry) { toast(L.fillAll); return; }
+    try {
+      const before = load();
+      const after = addExpense(before, entry);
+      const added = after.find(en => !before.some(b => b.id === en.id));
+      save(after);
+      state.undoId = added ? added.id : null;
+      state.undoName = row.name;
+      state.quickKey = null; state.quickRate = '';
+      toast(L.rateSaved);
+      rerender();
+    } catch (error) { toast(error.message); }
+  }));
+  $('hkUndo')?.addEventListener('click', () => {
+    if (!state.undoId) return;
+    try {
+      save(deleteExpense(load(), state.undoId));
+      state.undoId = null; state.undoName = '';
+      toast(L.undone);
+      rerender();
+    } catch (error) { toast(error.message); }
+  });
+  card.querySelectorAll('[data-hk-rate-history]').forEach(button => button.addEventListener('click', e => {
+    const key = e.currentTarget.dataset.hkRateHistory;
+    state.expandedKey = state.expandedKey === key ? null : key;
+    rerender();
+  }));
   $('hkMonth')?.addEventListener('change', event => {
     state.month = event.currentTarget.value;
     state.draft = null;

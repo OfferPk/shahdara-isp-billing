@@ -23,6 +23,29 @@ export const PRORATA_EVENT_LABELS = {
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+// Typed figures may carry Urdu/Arabic/fullwidth digits or thousand
+// commas; only a plain decimal survives (hex/boolean/placeholder text
+// is not a figure, never a fake zero or one).
+function foldDigits(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).replace(/\u066B/g, '.').replace(/[,\u066C]/g, '').trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : null;
+}
+const PLACEHOLDER_TEXT = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined']);
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase());
+}
+
+
 export function daysInMonthFor(year, month) {
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return null;
   if (month === 2 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) return 29;
@@ -31,7 +54,7 @@ export function daysInMonthFor(year, month) {
 
 export function validProrataMonth(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const month = Number(match[2]);
   return month >= 1 && month <= 12;
@@ -39,7 +62,7 @@ export function validProrataMonth(value) {
 
 export function validProrataDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -51,20 +74,20 @@ export function validProrataDate(value) {
 }
 
 function toCents(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
-  return null;
+  const num = plainNumber(value);
+  return num !== null && Number.isInteger(num) && num >= 0 ? num : null;
 }
 
 // A plain rupees figure converts to cents exactly once; an explicit
 // integer-cents figure is used as-is. The two paths never mix: a rupees
 // figure is never mistaken for cents.
 export function prorataPriceCents(raw) {
-  if (raw == null) return null;
-  if (typeof raw.monthlyPriceCents === 'number') return toCents(raw.monthlyPriceCents);
-  if (typeof raw.monthlyPrice === 'number' && Number.isFinite(raw.monthlyPrice) && raw.monthlyPrice > 0) {
-    return Math.round(raw.monthlyPrice * 100);
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.monthlyPriceCents !== null && raw.monthlyPriceCents !== undefined && raw.monthlyPriceCents !== '') {
+    return toCents(raw.monthlyPriceCents);
   }
-  return null;
+  const rupees = plainNumber(raw.monthlyPrice);
+  return rupees !== null && rupees > 0 ? Math.round(rupees * 100) : null;
 }
 
 export function prorataAmountCents(monthlyPriceCents, daysCharged, daysInMonth) {
@@ -79,6 +102,9 @@ export function prorataAmountCents(monthlyPriceCents, daysCharged, daysInMonth) 
 // inclusive; leaving charges from month-start to the event day inclusive.
 // A package change's old-price leg is a second sheet of its own.
 export function deriveDaysCharged(eventType, eventDate, billMonth) {
+  eventType = typeof eventType === 'string' ? eventType.trim().toLowerCase() : eventType;
+  eventDate = typeof eventDate === 'string' ? foldDigits(eventDate).trim() : eventDate;
+  billMonth = typeof billMonth === 'string' ? foldDigits(billMonth).trim() : billMonth;
   if (!PRORATA_EVENT_TYPES.includes(eventType)) return null;
   if (!validProrataDate(eventDate) || !validProrataMonth(billMonth)) return null;
   if (eventDate.slice(0, 7) !== billMonth) return null;
@@ -96,7 +122,9 @@ export function formatProrataRs(cents) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  const text = String(value).trim();
+  return PLACEHOLDER_TEXT.has(text.toLowerCase()) ? '' : text;
 }
 
 // Normalisation keeps exactly the sheet's own keys and nothing else, so a
@@ -107,9 +135,9 @@ export function normalizeProrataSheet(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = cleanText(raw.id);
   const customerId = cleanText(raw.customerId);
-  const eventType = cleanText(raw.eventType);
-  const eventDate = cleanText(raw.eventDate);
-  const billMonth = cleanText(raw.billMonth);
+  const eventType = cleanText(raw.eventType).toLowerCase();
+  const eventDate = foldDigits(cleanText(raw.eventDate));
+  const billMonth = foldDigits(cleanText(raw.billMonth));
   if (!id || !customerId) return null;
   if (!PRORATA_EVENT_TYPES.includes(eventType)) return null;
   if (!validProrataDate(eventDate) || !validProrataMonth(billMonth)) return null;
@@ -120,15 +148,14 @@ export function normalizeProrataSheet(raw) {
   const month = Number(billMonth.slice(5, 7));
   const daysInMonth = daysInMonthFor(year, month);
   let daysCharged = null;
-  if (raw.daysCharged !== '' && raw.daysCharged !== null && raw.daysCharged !== undefined) {
-    const n = typeof raw.daysCharged === 'number' ? raw.daysCharged : Number(raw.daysCharged);
-    if (Number.isInteger(n)) daysCharged = n;
-  }
+  const parsedDays = plainNumber(raw.daysCharged);
+  if (parsedDays !== null && Number.isInteger(parsedDays)) daysCharged = parsedDays;
   if (daysCharged === null) daysCharged = deriveDaysCharged(eventType, eventDate, billMonth);
   if (daysCharged === null || daysCharged < 1 || daysCharged > daysInMonth) return null;
-  let amountCents = null;
-  if (typeof raw.amountCents === 'number' && Number.isInteger(raw.amountCents) && raw.amountCents >= 0) {
-    amountCents = raw.amountCents;
+  let amountCents = toCents(raw.amountCents);
+  if (amountCents !== null) {
+    // A stored amount (even typed as text) stays recorded, so a
+    // mismatch against the inputs remains visible, never recomputed away.
   } else {
     amountCents = prorataAmountCents(monthlyPriceCents, daysCharged, daysInMonth);
   }
@@ -144,8 +171,8 @@ export function normalizeProrataSheet(raw) {
     daysCharged,
     amountCents,
     note: cleanText(raw.note),
-    locked: raw.locked === true,
-    billId: raw.locked === true ? cleanText(raw.billId) : '',
+    locked: flagOn(raw.locked),
+    billId: flagOn(raw.locked) ? cleanText(raw.billId) : '',
   };
 }
 
@@ -246,7 +273,12 @@ export function prorataSheetHtml(sheet) {
 
 export function prorataSheetCsv(list) {
   const sheets = normalizeProrataSheetList(list);
-  const cell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  // Formula guard: a name/note starting = + - @ must open as text in a
+  // spreadsheet, never as a live formula.
+  const cell = (value) => {
+    const text = String(value ?? '');
+    return `"${(/^[=+\-@\t\r]/.test(text.trimStart()) ? `'${text}` : text).replace(/"/g, '""')}"`;
+  };
   const lines = ['id,customerId,customerName,eventType,eventDate,billMonth,monthlyPriceCents,daysInMonth,daysCharged,amountCents,locked,billId,note'];
   for (const sheet of sheets) {
     lines.push([sheet.id, sheet.customerId, sheet.customerName, sheet.eventType, sheet.eventDate, sheet.billMonth, sheet.monthlyPriceCents, sheet.daysInMonth, sheet.daysCharged, sheet.amountCents, sheet.locked ? 'yes' : 'no', sheet.billId, sheet.note].map(cell).join(','));

@@ -67,7 +67,11 @@ export function secondConnectionAmountCents(value) {
     return Math.round(value.amount * 100);
   }
   if (typeof value.amount === 'string' && value.amount.trim() !== '') {
-    const parsed = Number(value.amount.trim());
+    const text = value.amount.trim()
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+    if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+    const parsed = Number(text);
     if (Number.isFinite(parsed)) return Math.round(parsed * 100);
   }
   return null;
@@ -114,8 +118,8 @@ export function secondConnectionActiveLink(links, customerId) {
     if (cleanSecondConnectionText(raw.dateUnlinked) !== '') continue;
     const primary = cappedSecondConnectionText(raw.primaryConnection, SECOND_CONNECTION_NAME_CAP);
     const linked = cappedSecondConnectionText(raw.linkedConnection, SECOND_CONNECTION_NAME_CAP);
-    if (!primary || !linked) return null;
-    if (foldSecondConnectionId(primary) === foldSecondConnectionId(linked)) return null;
+    if (!primary || !linked) continue;
+    if (foldSecondConnectionId(primary) === foldSecondConnectionId(linked)) continue;
     return { customer: cleanSecondConnectionText(raw.customer), primaryConnection: primary, linkedConnection: linked };
   }
   return null;
@@ -155,6 +159,11 @@ export function secondConnectionStep({ links, customerId, firstPayment, remainin
     } else if (firstConnectionName === foldSecondConnectionId(link.linkedConnection)) {
       firstConnection = link.linkedConnection;
       secondConnection = link.primaryConnection;
+    } else {
+      // A named connection that is neither side of the link is not
+      // guessed into the primary: offering the wrong second
+      // connection would record against the wrong place.
+      return null;
     }
   }
   return {
@@ -162,7 +171,7 @@ export function secondConnectionStep({ links, customerId, firstPayment, remainin
     firstConnection,
     secondConnection,
     firstPaymentCents: firstCents,
-    suggestedCents: Math.round(remaining),
+    suggestedCents: Math.max(1, Math.floor(remaining)),
     method: cappedSecondConnectionText(firstPayment?.method, SECOND_CONNECTION_METHOD_CAP),
   };
 }
@@ -175,7 +184,7 @@ export function secondConnectionStep({ links, customerId, firstPayment, remainin
 export function secondConnectionTotalCents(firstPaymentCents, secondAmountCents) {
   const first = secondConnectionFigure(firstPaymentCents);
   const second = secondConnectionFigure(secondAmountCents);
-  if (first === null || second === null) return null;
+  if (first === null || second === null || first <= 0 || second <= 0) return null;
   return Math.round(first) + Math.round(second);
 }
 

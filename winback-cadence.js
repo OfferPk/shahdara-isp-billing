@@ -50,9 +50,17 @@ function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
+function foldDigits(value) {
+  if (typeof value !== 'string') return value;
+  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
+  });
+}
+
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -97,7 +105,16 @@ function addDays(dateStr, days) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? foldDigits(value.trim()) : '';
+}
+
+function formulaSafe(cell) {
+  return /^[=+\-@]/.test(cell.replace(/^\s+/, '')) ? `'${cell}` : cell;
+}
+
+function cleanStep(value) {
+  if (typeof value === 'boolean') return NaN;
+  return Number(foldDigits(String(value ?? '')).trim());
 }
 
 function cleanKey(value) {
@@ -114,8 +131,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const text = formulaSafe(String(value ?? ''));
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export const WINBACK_CADENCE_STEPS = [
@@ -137,22 +154,24 @@ export const WINBACK_CADENCE_STEPS = [
 ];
 
 export function winbackCadenceStepLabel(step) {
-  const found = WINBACK_CADENCE_STEPS.find((item) => item.step === step);
+  const found = WINBACK_CADENCE_STEPS.find((item) => item.step === cleanStep(step));
   return found ? found.label : '';
 }
 
 export function winbackCadenceDraftText(step) {
-  const found = WINBACK_CADENCE_STEPS.find((item) => item.step === step);
+  const found = WINBACK_CADENCE_STEPS.find((item) => item.step === cleanStep(step));
   return found ? found.draft : '';
 }
 
 export const DEFAULT_CADENCE_SETTINGS = { firstGapDays: 7, secondGapDays: 14 };
 
 function cleanGapDays(value, fallback) {
-  const number = Number(value);
+  if (typeof value === 'boolean' || value === null || typeof value === 'object') return fallback;
+  const number = Number(foldDigits(String(value)).trim());
   if (!Number.isFinite(number)) return fallback;
   const days = Math.floor(number);
-  return days >= 1 ? days : fallback;
+  if (days < 1) return fallback;
+  return Math.min(days, 3650);
 }
 
 export function normalizeCadenceSettings(value) {
@@ -171,15 +190,16 @@ export function normalizeWinbackCadence(value) {
   const customerId = cleanText(value.customerId);
   const startDate = cleanText(value.startDate);
   if (!id || !customerId || !isStrictDate(startDate)) return null;
-  const step = Number(value.step);
-  const status = CADENCE_STATUSES.includes(value.status) ? value.status : 'active';
+  const step = cleanStep(value.step);
+  const rawStatus = cleanText(value.status).toLowerCase().replace(/[\s_]+/g, '-');
+  const status = CADENCE_STATUSES.includes(rawStatus) ? rawStatus : 'active';
   const lastStepDate = cleanText(value.lastStepDate);
   return {
     id,
     customerId,
     step: step === 2 || step === 3 ? step : 1,
     startDate,
-    lastStepDate: isStrictDate(lastStepDate) ? lastStepDate : '',
+    lastStepDate: isStrictDate(lastStepDate) && lastStepDate >= startDate ? lastStepDate : '',
     status,
   };
 }
@@ -187,9 +207,16 @@ export function normalizeWinbackCadence(value) {
 export function normalizeWinbackCadenceList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenCustomers = new Set();
   for (const item of list) {
     const record = normalizeWinbackCadence(item);
-    if (record) out.push(record);
+    if (!record) continue;
+    const customerKey = cleanKey(record.customerId);
+    if (seenIds.has(record.id) || seenCustomers.has(customerKey)) continue;
+    seenIds.add(record.id);
+    seenCustomers.add(customerKey);
+    out.push(record);
   }
   return out;
 }
@@ -217,13 +244,15 @@ export function removeWinbackCadence(list, id) {
 
 export function completeWinbackStep(list, id, completedDate) {
   if (!isStrictDate(completedDate)) return normalizeWinbackCadenceList(list);
+  const doneDate = foldDigits(completedDate.trim());
   const records = normalizeWinbackCadenceList(list);
   const key = cleanText(id);
   return records.map((record) => {
     if (record.id !== key || record.status !== 'active') return record;
-    if (record.step === 1) return { ...record, step: 2, lastStepDate: completedDate };
-    if (record.step === 2) return { ...record, step: 3, lastStepDate: completedDate };
-    return { ...record, status: 'completed', lastStepDate: completedDate };
+    if (doneDate < record.startDate || (record.lastStepDate && doneDate < record.lastStepDate)) return record;
+    if (record.step === 1) return { ...record, step: 2, lastStepDate: doneDate };
+    if (record.step === 2) return { ...record, step: 3, lastStepDate: doneDate };
+    return { ...record, status: 'completed', lastStepDate: doneDate };
   });
 }
 
@@ -260,7 +289,7 @@ export function winbackCadenceNext(list, customerId, settings, today) {
     stepLabel: winbackCadenceStepLabel(record.step),
     draftText: winbackCadenceDraftText(record.step),
     dueDate,
-    overdue: isStrictDate(today) && dueDate !== null && dueDate < today,
+    overdue: isStrictDate(today) && dueDate !== null && dueDate < foldDigits(today.trim()),
   };
 }
 
@@ -270,7 +299,8 @@ function compareCadence(a, b, settings) {
   if (dueA && dueB && dueA !== dueB) return dueA < dueB ? -1 : 1;
   if (dueA && !dueB) return -1;
   if (!dueA && dueB) return 1;
-  return cleanKey(a.customerId) < cleanKey(b.customerId) ? -1 : 1;
+  if (cleanKey(a.customerId) !== cleanKey(b.customerId)) return cleanKey(a.customerId) < cleanKey(b.customerId) ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 export function winbackCadenceActive(list, settings) {
@@ -280,9 +310,10 @@ export function winbackCadenceActive(list, settings) {
 
 export function winbackCadenceOverdue(list, settings, today) {
   if (!isStrictDate(today)) return [];
+  const cleanToday = foldDigits(today.trim());
   return winbackCadenceActive(list, settings).filter((record) => {
     const due = winbackCadenceDueDate(record, settings);
-    return due !== null && due < today;
+    return due !== null && due < cleanToday;
   });
 }
 
@@ -309,7 +340,7 @@ export function winbackCadenceAllHtml(list, settings, today) {
   if (active.length === 0) return '<p>No customers in the winback cadence.</p>';
   return active.map((record) => {
     const due = winbackCadenceDueDate(record, settings);
-    const overdue = isStrictDate(today) && due !== null && due < today;
+    const overdue = isStrictDate(today) && due !== null && due < foldDigits(today.trim());
     return `<p><strong>${escapeHtml(record.customerId)}</strong> · ${escapeHtml(winbackCadenceStepLabel(record.step))} · due ${escapeHtml(due ?? '')}${overdue ? ' · overdue' : ''} <small>(${escapeHtml(record.id)})</small></p>`;
   }).join('');
 }

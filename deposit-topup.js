@@ -44,9 +44,19 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+// Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII
+// before any date, period, or amount check, so the same value
+// written either way is one value, never a refused record.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 export function validDepositTopUpDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -57,8 +67,13 @@ export function validDepositTopUpDate(value) {
 }
 
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  // Only real text (or a plain finite number) is text: an object
+  // must never stringify into a fake id like "[object Object]".
+  // Bidi control marks are stripped so a name cannot display as a
+  // different record than the one stored.
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
 }
 
 // An amount added is held money in integer cents. A field named
@@ -68,13 +83,22 @@ function text(value) {
 function toCents(raw) {
   if (raw.amountAddedCents !== undefined && raw.amountAddedCents !== null && text(raw.amountAddedCents) !== '') {
     if (typeof raw.amountAddedCents === 'boolean') return null;
-    const num = Number(raw.amountAddedCents);
+    // Cents typed as text (Urdu digits included) are still cents,
+    // but only as a plain integer: exponent or hex text is never
+    // a money figure a person typed.
+    if (typeof raw.amountAddedCents === 'string'
+      && !/^\+?\d+$/.test(foldDigits(raw.amountAddedCents.trim()))) return null;
+    const num = Number(typeof raw.amountAddedCents === 'string'
+      ? foldDigits(raw.amountAddedCents.trim()) : raw.amountAddedCents);
     if (!Number.isFinite(num) || num <= 0 || !Number.isInteger(num)) return null;
     return num;
   }
   if (raw.amountAdded === undefined || raw.amountAdded === null || typeof raw.amountAdded === 'boolean') return null;
   if (typeof raw.amountAdded === 'string' && raw.amountAdded.trim() === '') return null;
-  const num = Number(raw.amountAdded);
+  if (typeof raw.amountAdded === 'string'
+    && !/^\+?(\d+(\.\d+)?|\.\d+)$/.test(foldDigits(raw.amountAdded.trim()))) return null;
+  const num = Number(typeof raw.amountAdded === 'string'
+    ? foldDigits(raw.amountAdded.trim()) : raw.amountAdded);
   if (!Number.isFinite(num) || num <= 0) return null;
   const cents = Math.round(num * 100);
   if (!Number.isFinite(cents) || cents <= 0) return null;
@@ -86,7 +110,7 @@ export function normalizeDepositTopUp(raw) {
   const id = text(raw.id);
   const depositRef = text(raw.depositRef);
   const amountAddedCents = toCents(raw);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const reason = text(raw.reason);
   const source = text(raw.source);
   if (!id || !depositRef) return null;
@@ -167,6 +191,9 @@ export function depositTopUpTotalCents(list, depositRef) {
 // when any figure is unusable, never a zero-filled balance.
 export function depositRegisterBalance(originalCents, topUpCents, notesCents) {
   if (!Number.isInteger(originalCents) || !Number.isInteger(topUpCents) || !Number.isInteger(notesCents)) return null;
+  // Held money and added money cannot be negative (notes may be:
+  // a partial return reduces what is owed back).
+  if (originalCents < 0 || topUpCents < 0) return null;
   return {
     originalCents,
     topUpCents,
@@ -176,6 +203,9 @@ export function depositRegisterBalance(originalCents, topUpCents, notesCents) {
 }
 
 export function depositWithTopUpsBalance(list, depositRef, originalCents, notesCents) {
+  // No deposit named, no balance stated: a blank reference must
+  // not produce a balance for nobody.
+  if (!text(depositRef)) return null;
   const topUpCents = depositTopUpTotalCents(list, depositRef);
   const balance = depositRegisterBalance(originalCents, topUpCents, notesCents);
   if (!balance) return null;
@@ -187,7 +217,7 @@ export function depositWithTopUpsBalance(list, depositRef, originalCents, notesC
 }
 
 export function formatDepositTopUpAmount(cents) {
-  if (!Number.isFinite(cents)) return 'not recorded';
+  if (!Number.isInteger(cents) || cents < 0) return 'not recorded';
   return `Rs. ${(cents / 100).toFixed(2)}`;
 }
 
@@ -227,7 +257,10 @@ export function depositTopUpAllHtml(rows) {
 }
 
 function csvCell(value) {
-  const raw = text(value);
+  let raw = text(value);
+  // A cell starting = + - or @ can run as a spreadsheet formula
+  // on open; a plain signed number is not one.
+  if (/^[=+\-@]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw)) raw = `'${raw}`;
   if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }

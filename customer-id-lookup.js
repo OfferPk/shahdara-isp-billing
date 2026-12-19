@@ -38,8 +38,13 @@
 // Plan 451: one leading "#" (with optional spaces after it) is the
 // way the app itself writes a connection ID, so "#102" and "102"
 // mean the same lookup.
+const asciiDigits = (value) => String(value ?? '')
+  .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+
 export function normalizeCustomerIdQuery(query) {
-  return String(query ?? '').normalize('NFKC').trim().replace(/^#\s*/, '').trim().toLocaleLowerCase();
+  return asciiDigits(String(query ?? '').normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ''))
+    .trim().replace(/^#+\s*/, '').trim().toLocaleLowerCase();
 }
 
 /** A query that is only digits, after the "#" is stripped, is a
@@ -60,11 +65,15 @@ export function customerIdLookupMatches(customer, query) {
   const needle = normalizeCustomerIdQuery(query);
   if (!needle || !customer || typeof customer !== 'object') return false;
   if (/^\d+$/.test(needle)) {
-    const stored = customer.customerNumber;
-    if (stored === null || stored === undefined || String(stored).trim() === '') return false;
-    return Number(stored) === Number(needle);
+    const stored = asciiDigits(customer.customerNumber).trim();
+    if (!/^\d+$/.test(stored)) return false;
+    // Digit-string compare: Number() rounds past 2^53 and would match
+    // a neighbouring connection ID.
+    return stored.replace(/^0+(?=\d)/, '') === needle.replace(/^0+(?=\d)/, '');
   }
-  const storedId = String(customer.id ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+  const storedId = asciiDigits(String(customer.id ?? '').normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ''))
+    .trim().replace(/^#+\s*/, '').trim().toLocaleLowerCase();
   return storedId !== '' && storedId === needle;
 }
 
@@ -76,7 +85,8 @@ export function customerIdLookupMatches(customer, query) {
 export function findCustomerById(customers, query) {
   const list = Array.isArray(customers) ? customers : [];
   if (!normalizeCustomerIdQuery(query)) return null;
-  return list.find((customer) => customerIdLookupMatches(customer, query)) ?? null;
+  return list.find((customer) => customer?.archived !== true && customer?.deleted !== true
+    && customerIdLookupMatches(customer, query)) ?? null;
 }
 
 /**
@@ -95,14 +105,16 @@ export function customerIdLookupIsIdQuery(query) {
   // too, so it is not caught by this guard.
   const compact = needle.replace(/[\s()+-]/g, '');
   if (/^\d+$/.test(compact) && compact.length >= 10) return false;
-  return needle.length >= 4 && needle.includes('-') && /\d/.test(needle) && /^[0-9a-z-]+$/.test(needle);
+  return needle.length >= 4 && /[-_]/.test(needle) && /\d/.test(needle) && /^[0-9a-z_-]+$/.test(needle);
 }
 
 /** The plain message for an unknown ID: the ID as typed, with the
  *  "#" the app itself uses for a connection ID. */
 export function customerIdLookupUnknownText(query) {
   const needle = normalizeCustomerIdQuery(query);
-  const display = /^\d+$/.test(needle) ? `#${needle}` : needle;
+  if (!needle) return 'No customer with that ID found. Check the ID and try again.';
+  const shown = needle.length > 40 ? `${needle.slice(0, 40)}…` : needle;
+  const display = /^\d+$/.test(needle) ? `#${shown}` : shown;
   return `No customer with ID ${display} found. Check the ID and try again.`;
 }
 

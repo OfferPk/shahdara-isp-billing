@@ -30,12 +30,39 @@
 //     a payment, or a total.
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  // Fix 8: only text (or a finite number id) is text — a bool/object/
+  // array must never stringify into a fake id or customer key.
+  if (typeof value === 'string') return value.normalize('NFKC').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
 
 function isIntegerCents(value) {
-  return Number.isInteger(value) && value > 0;
+  // Fix 7: cents must stay exactly representable — an unsafe integer
+  // silently loses rupees in every sum built on it.
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+// Fix 6: plain-decimal money only. Urdu/Arabic-Indic digits are folded
+// to ASCII first (the operator may type them on a phone keypad);
+// hex, exponent, bool and array forms are refused, never coerced by
+// Number(), and more than two decimal places is refused instead of
+// being rounded into money nobody paid.
+function parsePlainMoney(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return null;
+    const cents = Math.round(value * 100);
+    if (!Number.isSafeInteger(cents) || cents < 1) return null;
+    if (Math.abs(value * 100 - cents) > 1e-6) return null;
+    return cents;
+  }
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const cents = Math.round(Number(folded) * 100);
+  return Number.isSafeInteger(cents) && cents >= 1 ? cents : null;
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists. */
@@ -51,7 +78,8 @@ export function validAdvanceDate(value) {
 export function validAdvanceMonth(value) {
   if (typeof value !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return false;
   const month = Number(value.slice(5, 7));
-  return month >= 1 && month <= 12;
+  // Fix 11: year 0000 is not a billing month anyone can owe.
+  return Number(value.slice(0, 4)) >= 1 && month >= 1 && month <= 12;
 }
 
 /**
@@ -64,10 +92,7 @@ function toCents(record) {
   if (record.amountCents !== undefined && record.amountCents !== null) {
     return isIntegerCents(record.amountCents) ? record.amountCents : null;
   }
-  if (typeof record.amount === 'number' && Number.isFinite(record.amount) && record.amount > 0) {
-    return Math.round(record.amount * 100);
-  }
-  return null;
+  return parsePlainMoney(record.amount);
 }
 
 function normaliseMonths(value) {
@@ -114,9 +139,13 @@ export function normalizeAdvanceAllocation(record) {
 export function normalizeAdvanceAllocationList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const record of list) {
     const row = normalizeAdvanceAllocation(record);
-    if (row) out.push(row);
+    // Fix 1: a duplicated record (double submit / double import) is
+    // one advance — keeping both double-counts paid and remaining in
+    // every summary, table and export built on this list.
+    if (row && !seen.has(row.id)) { seen.add(row.id); out.push(row); }
   }
   return out;
 }
@@ -145,15 +174,27 @@ export function findAdvanceAllocation(list, id) {
  * paid. A bill with `paid: true` (or status 'paid') is already paid
  * and is never allocated to, whatever its amount.
  */
+function billIsPaid(bill) {
+  // Fix 5: paid flags arrive from storage/imports in more shapes than
+  // boolean true — 'true', 'paid', 1 and a paid status all mean the
+  // bill is settled, and a voided bill must never take advance money.
+  if (!bill || typeof bill !== 'object') return false;
+  if (bill.voided === true) return true;
+  if (bill.paid === true || bill.paid === 1) return true;
+  const flag = cleanText(bill.paid).toLowerCase();
+  if (flag === 'true' || flag === 'paid' || flag === 'yes') return true;
+  return cleanText(bill.status).toLowerCase() === 'paid';
+}
+
 export function normalizeAllocationBill(bill) {
   if (!bill || typeof bill !== 'object') return null;
   const month = cleanText(bill.month);
   if (!validAdvanceMonth(month)) return null;
   const amountCents = toCents(bill);
   if (!isIntegerCents(amountCents)) return null;
-  const paid = bill.paid === true || cleanText(bill.status).toLowerCase() === 'paid';
-  if (paid) return null;
-  return { id: cleanText(bill.id) || month, month, amountCents };
+  if (billIsPaid(bill)) return null;
+  const customer = cleanText(bill.customer ?? bill.customerId);
+  return { id: cleanText(bill.id) || month, month, amountCents, ...(customer ? { customer } : {}) };
 }
 
 /**
@@ -171,9 +212,19 @@ export function allocateAdvance(advance, bills) {
   if (!row) return empty;
   const order = new Map(row.monthsCovered.map((month, index) => [month, index]));
   const usable = [];
+  const seenBillIds = new Set();
   for (const bill of Array.isArray(bills) ? bills : []) {
     const clean = normalizeAllocationBill(bill);
-    if (clean && order.has(clean.month)) usable.push(clean);
+    if (!clean || !order.has(clean.month)) continue;
+    // Fix 4: a bill that names a different customer never receives
+    // this customer's advance money.
+    if (clean.customer && clean.customer !== row.customer) continue;
+    // Fix 2: the same bill listed twice (double submit / merged
+    // lists) is allocated once — twice would consume the advance
+    // against one bill two times.
+    if (seenBillIds.has(clean.id)) continue;
+    seenBillIds.add(clean.id);
+    usable.push(clean);
   }
   usable.sort((a, b) => (order.get(a.month) - order.get(b.month)) || 0);
   let remaining = row.amountCents;
@@ -216,22 +267,62 @@ export function advancesForCustomer(list, customer) {
  */
 export function billsMarkedCovered(advance, bills) {
   const allocation = allocateAdvance(advance, bills);
-  const covered = new Map(allocation.allocations.map((row) => [row.billId, row]));
+  // Fix 3: cover is consumed row by row, keyed by bill id AND month —
+  // a duplicated bill row, or the same id reused in another month,
+  // must not each display the full covered amount.
+  const covered = new Map();
+  for (const row of allocation.allocations) {
+    const key = `${row.billId}\u0000${row.month}`;
+    if (!covered.has(key)) covered.set(key, []);
+    covered.get(key).push(row);
+  }
   const out = [];
   for (const bill of Array.isArray(bills) ? bills : []) {
     const view = { ...(typeof bill === 'object' && bill !== null ? bill : {}), coveredByAdvance: false, coveredAmountCents: 0, coverStatus: 'open' };
-    if (bill && typeof bill === 'object' && (bill.paid === true || cleanText(bill.status).toLowerCase() === 'paid')) {
+    if (billIsPaid(bill)) {
       view.coverStatus = 'paid';
       out.push(view);
       continue;
     }
-    const row = covered.get(cleanText(bill?.id) || cleanText(bill?.month));
+    const queue = covered.get(`${cleanText(bill?.id) || cleanText(bill?.month)}\u0000${cleanText(bill?.month)}`);
+    const row = queue && queue.length > 0 ? queue.shift() : null;
     if (row) {
       view.coveredByAdvance = true;
       view.coveredAmountCents = row.amountCents;
       view.coverStatus = row.fullyCovered ? 'covered' : 'partial';
     }
     out.push(view);
+  }
+  return out;
+}
+
+// Fix 9: summary/table/export figures are rebuilt from safe cents —
+// a negative, fractional, NaN or over-consumed view can never print
+// NaN or negative money, consumed+remaining always equals paid, and
+// a duplicated advance view is counted once.
+function cleanViews(views) {
+  const out = [];
+  const seen = new Set();
+  for (const view of Array.isArray(views) ? views : []) {
+    if (!view || typeof view !== 'object' || !isIntegerCents(view.amountCents)) continue;
+    const key = cleanText(view.advanceId ?? view.id);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    const consumedRaw = Number.isSafeInteger(view.consumedCents) ? view.consumedCents : 0;
+    const consumedCents = Math.max(0, Math.min(view.amountCents, consumedRaw));
+    const allocations = (Array.isArray(view.allocations) ? view.allocations : [])
+      .filter((row) => row && validAdvanceMonth(cleanText(row.month)) && isIntegerCents(row.amountCents))
+      .map((row) => ({ month: cleanText(row.month), amountCents: row.amountCents, fullyCovered: row.fullyCovered === true }));
+    out.push({
+      ...view,
+      customer: cleanText(view.customer),
+      customerName: cleanText(view.customerName),
+      date: cleanText(view.date),
+      consumedCents,
+      remainingCents: view.amountCents - consumedCents,
+      monthsCovered: (Array.isArray(view.monthsCovered) ? view.monthsCovered : []).map(cleanText).filter(validAdvanceMonth),
+      allocations,
+    });
   }
   return out;
 }
@@ -246,7 +337,7 @@ function escapeHtml(value) {
 
 /** Summary line over advances already paired with their allocations. */
 export function advanceSummaryText(views) {
-  const rows = (Array.isArray(views) ? views : []).filter((view) => view && Number.isInteger(view.amountCents));
+  const rows = cleanViews(views);
   const paid = rows.reduce((sum, view) => sum + view.amountCents, 0);
   const consumed = rows.reduce((sum, view) => sum + (view.consumedCents ?? 0), 0);
   const remaining = rows.reduce((sum, view) => sum + (view.remainingCents ?? 0), 0);
@@ -255,7 +346,7 @@ export function advanceSummaryText(views) {
 
 /** HTML table of advances with their paid / consumed / remaining figures. */
 export function advanceHtml(views) {
-  const rows = (Array.isArray(views) ? views : []).filter((view) => view && Number.isInteger(view.amountCents));
+  const rows = cleanViews(views);
   if (rows.length === 0) return '<p class="ds-note-text ds-note-text--md">No advances recorded yet.</p>';
   const body = rows.map((view) => {
     const months = (view.monthsCovered ?? []).join(', ');
@@ -266,13 +357,17 @@ export function advanceHtml(views) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // Fix 10: a name starting with = + - @ (or tab/CR before one) is a
+  // spreadsheet formula when the export is opened — neutralise it,
+  // and quote carriage returns like newlines.
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV export of advances with their paid / consumed / remaining figures. */
 export function advanceCsv(views) {
-  const rows = (Array.isArray(views) ? views : []).filter((view) => view && Number.isInteger(view.amountCents));
+  const rows = cleanViews(views);
   const lines = ['Customer,Date paid,Months covered,Paid (PKR),Consumed (PKR),Remaining (PKR),Allocated to'];
   for (const view of rows) {
     const covered = (view.allocations ?? []).map((row) => `${row.month} (${(row.amountCents / 100).toFixed(2)}${row.fullyCovered ? '' : ', partial'})`).join('; ');

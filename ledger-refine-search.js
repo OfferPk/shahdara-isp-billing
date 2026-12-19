@@ -41,12 +41,34 @@ import { ledgerMethodGroup, LEDGER_METHOD_LABELS } from './ledger-payment-method
 /** The refine goes live at three typed characters. */
 export const LEDGER_REFINE_MIN_CHARS = 3;
 
+const PLACEHOLDERS = new Set(['n/a', 'na', '-', '--', '---', 'unknown', 'null', 'none', 'not set', '.']);
+
+function safeGet(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
 /** The total, formatted the way the ledger's summary bar shows it. */
 function formatLedgerRefinePkrTotal(rupees) {
-  return `PKR ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  const value = typeof rupees === 'number' && Number.isFinite(rupees) ? rupees : 0;
+  return `PKR ${Math.round(value).toLocaleString('en-PK')}`;
 }
 
-const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+const normalizedText = (value) => {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(value)
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLocaleLowerCase();
+  return PLACEHOLDERS.has(folded) ? '' : folded;
+};
 
 /**
  * The typed refine term as { query, active }: the query is the
@@ -56,8 +78,9 @@ const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().t
  */
 export function normalizeLedgerRefine(term) {
   if (typeof term !== 'string') return { query: '', active: false };
-  const text = term.normalize('NFKC').trim();
+  const text = foldDigits(term).normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
   if (text.length < LEDGER_REFINE_MIN_CHARS) return { query: '', active: false };
+  if (!/[\p{L}\p{N}]/u.test(text)) return { query: '', active: false };
   return { query: text, active: true };
 }
 
@@ -77,28 +100,38 @@ export function ledgerRefineActive(term) {
 export function ledgerRefineMatches(entry, term) {
   const refine = normalizeLedgerRefine(term);
   if (!refine.active) return true;
-  if (!entry || typeof entry !== 'object') return false;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   const needle = normalizedText(refine.query);
+  if (!needle) return false;
   // A name word: the customer name or the payer name, substring or
   // phonetic variant — the same matchers the ledger's own live
   // search already uses for names.
-  if (normalizedText(entry.customerName).includes(needle)) return true;
-  if (normalizedText(entry.paidBy).includes(needle)) return true;
-  if (fuzzyCustomerNameMatches({ name: entry.customerName }, refine.query)) return true;
-  if (entry.paidBy && fuzzyCustomerNameMatches({ name: entry.paidBy }, refine.query)) return true;
+  const customerName = safeGet(entry, 'customerName');
+  const paidBy = safeGet(entry, 'paidBy');
+  if (normalizedText(customerName) && normalizedText(customerName).includes(needle)) return true;
+  if (normalizedText(paidBy) && normalizedText(paidBy).includes(needle)) return true;
+  try {
+    if (normalizedText(customerName) && fuzzyCustomerNameMatches({ name: customerName }, refine.query)) return true;
+  } catch { /* damaged name never breaks the refine */ }
+  try {
+    if (normalizedText(paidBy) && fuzzyCustomerNameMatches({ name: paidBy }, refine.query)) return true;
+  } catch { /* damaged payer never breaks the refine */ }
   // A mohalla: the mohalla the payment was collected in.
-  if (normalizedText(entry.collectionMohalla).includes(needle)) return true;
+  const mohalla = normalizedText(safeGet(entry, 'collectionMohalla'));
+  if (mohalla && mohalla.includes(needle)) return true;
   // A method: whole words of the recorded label ("Raast", "Cash
   // at Ahmed shop") or the folded group label ("Bank Transfer",
   // "Cash"). Word-prefix matching, so "cash" finds Cash and "Cash
   // at … shop" but never JazzCash, and "bank" finds both a Bank
   // Transfer and a Raast entry. Every word of a multi-word term
   // must match a word of the label.
-  const methodWords = normalizedText(entry.method).split(/[^a-z0-9]+/).filter(Boolean);
-  const groupLabel = LEDGER_METHOD_LABELS[ledgerMethodGroup(entry.method)] ?? '';
+  const method = safeGet(entry, 'method');
+  const methodWords = normalizedText(method).split(/[^a-z0-9]+/).filter(Boolean);
+  let groupLabel = '';
+  try { groupLabel = LEDGER_METHOD_LABELS[ledgerMethodGroup(method)] ?? ''; } catch { groupLabel = ''; }
   const groupWords = normalizedText(groupLabel).split(/[^a-z0-9]+/).filter(Boolean);
   const methodTokens = [...methodWords, ...groupWords];
-  const termWords = needle.split(/\s+/).filter(Boolean);
+  const termWords = needle.split(/[^a-z0-9]+/).filter(Boolean);
   if (termWords.length > 0 && termWords.every((word) => methodTokens.some((token) => token.startsWith(word)))) return true;
   return false;
 }
@@ -117,6 +150,22 @@ export function searchLedgerByRefine(transactions, term) {
   return list.filter((entry) => ledgerRefineMatches(entry, refine.query));
 }
 
+function isVoidedMark(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', 'voided'].includes(value.trim().toLowerCase());
+}
+function strictCents(amount) {
+  if (typeof amount === 'number') {
+    return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : 0;
+  }
+  if (typeof amount !== 'string') return 0;
+  const cleaned = foldDigits(amount).trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return 0;
+  const cents = Math.round(Number(cleaned) * 100);
+  return cents > 0 ? cents : 0;
+}
+
 /**
  * Count and total of the matched entries, following the ledger's own
  * rule: voided rows are history, not collected cash, so they count
@@ -126,13 +175,14 @@ export function searchLedgerByRefine(transactions, term) {
 export function ledgerRefineSummary(entries) {
   const list = Array.isArray(entries) ? entries : [];
   let count = 0;
-  let total = 0;
+  let totalCents = 0;
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    if (isVoidedMark(safeGet(entry, 'voided'))) continue;
     count += 1;
-    total += Number(entry?.amount) || 0;
+    totalCents += strictCents(safeGet(entry, 'amount'));
   }
-  return { count, total };
+  return { count, total: totalCents / 100 };
 }
 
 /**

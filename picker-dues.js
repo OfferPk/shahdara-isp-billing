@@ -59,9 +59,106 @@ function escapePickerDuesHtml(value) {
 // figure is "not a number", never zero — a missing dues figure must
 // never be printed as PKR 0 by this helper; the enrichment below
 // always carries a real figure, so a row never has to guess.
+
+// Damaged-record guards (Dues picker JS batch, 20 fixes): labels and
+// ids arriving from imported/restored records may carry duplicate,
+// placeholder, control-character, zero-width, bidi, Urdu-digit, or
+// numeric forms. They are folded to one plain form here so a picker
+// row never prints a forged second line, a repeated status, or a
+// guessed figure, and a match still finds its own customer.
+function foldPickerDigits(text) {
+  return text.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+function cleanPickerText(value) {
+  return foldPickerDigits(String(value))
+    .replace(/[\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const PICKER_PLACEHOLDER_LABELS = new Set([
+  'n/a', 'na', 'unknown', 'none', 'null', 'undefined', '-', '\u2014', '\u2013',
+]);
+
+function normalizePickerLabels(labels) {
+  if (!Array.isArray(labels)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const label of labels) {
+    if (typeof label !== 'string') continue;
+    const cleaned = cleanPickerText(label);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (PICKER_PLACEHOLDER_LABELS.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+function normalizePickerId(value) {
+  let raw = null;
+  if (typeof value === 'number' && Number.isFinite(value)) raw = String(value);
+  else if (typeof value === 'string') raw = value;
+  if (raw === null) return null;
+  const display = cleanPickerText(raw).replace(/\s+/g, '');
+  if (!display) return null;
+  return { display, key: display.toLowerCase() };
+}
+
+function pickerCustomerInactive(customer) {
+  if (customer.archived === true || customer.deleted === true) return true;
+  if (customer.isArchived === true || customer.isDeleted === true) return true;
+  if (typeof customer.deletedAt === 'string' && customer.deletedAt.trim()) return true;
+  const status = typeof customer.status === 'string'
+    ? cleanPickerText(customer.status).toLowerCase() : '';
+  return status === 'deleted' || status === 'archived' || status === 'cancelled';
+}
+
+function pickerCustomerIndex(customers) {
+  const byId = new Map();
+  for (const customer of (Array.isArray(customers) ? customers : [])) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    if (pickerCustomerInactive(customer)) continue;
+    const id = normalizePickerId(customer.id);
+    if (!id || byId.has(id.key)) continue;
+    byId.set(id.key, customer);
+  }
+  return byId;
+}
+
+function pickerMatchEntries(customers, matches) {
+  const byId = pickerCustomerIndex(customers);
+  const seen = new Set();
+  const entries = [];
+  for (const match of (Array.isArray(matches) ? matches : [])) {
+    const rawId = (match && typeof match === 'object' && !Array.isArray(match))
+      ? match.id : match;
+    const id = normalizePickerId(rawId);
+    if (!id || seen.has(id.key)) continue;
+    const customer = byId.get(id.key);
+    if (!customer) continue;
+    seen.add(id.key);
+    entries.push({ displayId: id.display, customer });
+  }
+  return entries;
+}
+
 export function finitePickerDuesCents(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  return Math.round(value);
+  if (Math.abs(value) > Number.MAX_SAFE_INTEGER) return null;
+  const rounded = Math.round(value);
+  // Negative cents are a credit, never bill dues; a sub-cent negative
+  // rounds to a plain zero, never a printed minus zero.
+  if (rounded < 0) return null;
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function formatPickerDuesAmount(cents) {
@@ -78,10 +175,15 @@ export function formatPickerDuesAmount(cents) {
  * shows for this customer, so the two surfaces never disagree.
  */
 export function pickerDuesEnrichment(customer, context = {}) {
-  const enrichment = searchResultEnrichment(customer, context);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) {
+    return { duesCents: 0, statusLabels: [] };
+  }
+  const safeContext = (context && typeof context === 'object' && !Array.isArray(context))
+    ? context : {};
+  const enrichment = searchResultEnrichment(customer, safeContext);
   return {
-    duesCents: enrichment.duesCents,
-    statusLabels: enrichment.statusLabels,
+    duesCents: finitePickerDuesCents(enrichment?.duesCents) ?? 0,
+    statusLabels: normalizePickerLabels(enrichment?.statusLabels),
   };
 }
 
@@ -99,9 +201,7 @@ export function pickerDuesText(enrichment) {
   const amount = formatPickerDuesAmount(enrichment?.duesCents);
   const shown = amount === null ? 'PKR 0' : amount;
   const shownBillDues = `${shown} bill dues`;
-  const labels = Array.isArray(enrichment?.statusLabels)
-    ? enrichment.statusLabels.map((label) => String(label ?? '').trim()).filter(Boolean)
-    : [];
+  const labels = normalizePickerLabels(enrichment?.statusLabels);
   if (labels.length === 0) return shownBillDues;
   return `${shownBillDues} · ${labels.join(' · ')}`;
 }
@@ -113,7 +213,7 @@ export function pickerDuesText(enrichment) {
  * renders nothing rather than a guessed figure.
  */
 export function pickerDuesLineHtml(enrichment) {
-  if (!enrichment || typeof enrichment !== 'object') return '';
+  if (!enrichment || typeof enrichment !== 'object' || Array.isArray(enrichment)) return '';
   const text = pickerDuesText(enrichment);
   return `<span class="qc-cust-meta">${escapePickerDuesHtml(text)}</span>`;
 }
@@ -127,19 +227,9 @@ export function pickerDuesLineHtml(enrichment) {
  * figure. The input lists are never mutated.
  */
 export function pickerDuesTextForMatches(customers, matches, context = {}) {
-  const byId = new Map();
-  for (const customer of (Array.isArray(customers) ? customers : [])) {
-    if (!customer || typeof customer !== 'object') continue;
-    if (typeof customer.id !== 'string' || !customer.id) continue;
-    if (!byId.has(customer.id)) byId.set(customer.id, customer);
-  }
   const lines = new Map();
-  for (const match of (Array.isArray(matches) ? matches : [])) {
-    const id = String(match?.id ?? '').trim();
-    if (!id || lines.has(id)) continue;
-    const customer = byId.get(id);
-    if (!customer) continue;
-    lines.set(id, pickerDuesText(pickerDuesEnrichment(customer, context)));
+  for (const { displayId, customer } of pickerMatchEntries(customers, matches)) {
+    lines.set(displayId, pickerDuesText(pickerDuesEnrichment(customer, context)));
   }
   return lines;
 }
@@ -157,20 +247,9 @@ export function pickerDuesTextForMatches(customers, matches, context = {}) {
  * mutated.
  */
 export function pickerRowStatusForMatches(customers, matches, context = {}) {
-  const byId = new Map();
-  for (const customer of (Array.isArray(customers) ? customers : [])) {
-    if (!customer || typeof customer !== 'object') continue;
-    if (typeof customer.id !== 'string' || !customer.id) continue;
-    if (!byId.has(customer.id)) byId.set(customer.id, customer);
-  }
   const labelsById = new Map();
-  for (const match of (Array.isArray(matches) ? matches : [])) {
-    const id = String(match?.id ?? '').trim();
-    if (!id || labelsById.has(id)) continue;
-    const customer = byId.get(id);
-    if (!customer) continue;
-    const labels = pickerDuesEnrichment(customer, context).statusLabels;
-    labelsById.set(id, Array.isArray(labels) ? [...labels] : []);
+  for (const { displayId, customer } of pickerMatchEntries(customers, matches)) {
+    labelsById.set(displayId, [...pickerDuesEnrichment(customer, context).statusLabels]);
   }
   return labelsById;
 }

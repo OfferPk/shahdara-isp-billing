@@ -51,8 +51,32 @@ const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const OTHER_EXPENSES = 'Other expenses';
 
+// Clean label text: invisible/bidi forge characters and line breaks
+// never reach a category, package, summary, or CSV row, and internal
+// spacing collapses so "Nayatel  bill" and "Nayatel bill" are one.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+      .replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+// Urdu/Arabic digits fold to ASCII, so a month, date, amount, price,
+// or customer count typed with Urdu digits reads the same.
+function foldDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0));
+}
+
+// A money/count value as a number: a real number, or a string with
+// Urdu digits and thousand separators ("8,000"). Anything else is
+// null, never guessed.
+function parseNumeric(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).replace(/[,\s]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : null;
 }
 
 function escapeHtml(value) {
@@ -62,7 +86,11 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  // A carriage return would forge a new spreadsheet row; a leading
+  // =, +, -, or @ in a text cell would run as a formula. Numeric
+  // cells (a negative margin) stay numeric.
+  let str = String(value ?? '').replace(/\r/g, ' ');
+  if (typeof value === 'string' && /^[=+\-@\t]/.test(str.trimStart())) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -82,13 +110,24 @@ function formatAmount(value) {
 
 // A real calendar month only: 2026-13 is rejected, never repaired.
 export function isValidCostMonth(value) {
-  return typeof value === 'string' && MONTH_PATTERN.test(value);
+  const match = MONTH_PATTERN.exec(foldDigits(text(value)));
+  return Boolean(match) && Number(match[1]) >= 1900 && Number(match[1]) <= 2199;
 }
 
 // A real calendar date only: 2026-02-30 is rejected, never guessed.
 export function isValidCostDate(value) {
-  const match = DATE_PATTERN.exec(text(value));
+  // A datetime keeps its real date part; an impossible time is
+  // rejected outright, never repaired.
+  const raw = foldDigits(text(value));
+  const timeMatch = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(raw);
+  if (timeMatch) {
+    if (Number(timeMatch[2]) > 23 || Number(timeMatch[3]) > 59 || Number(timeMatch[4] ?? 0) > 59) return null;
+  } else if (raw.includes('T') || raw.includes(' ')) {
+    return null;
+  }
+  const match = DATE_PATTERN.exec(timeMatch ? timeMatch[1] : raw);
   if (!match) return null;
+  if (Number(match[1]) < 1900 || Number(match[1]) > 2199) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
@@ -106,7 +145,7 @@ export function parseCapitalCategories(value) {
   const raw = Array.isArray(value)
     ? value
     : typeof value === 'string'
-      ? value.split(',')
+      ? value.split(/[,;\n]/)
       : [];
   const seen = new Set();
   const out = [];
@@ -128,12 +167,10 @@ export function normalizeCostPackage(value) {
   if (!value || typeof value !== 'object') return null;
   const name = text(value.name ?? value.label);
   if (!name) return null;
-  const price = typeof value.price === 'string' && value.price.trim() !== ''
-    ? Number(value.price)
-    : value.price;
+  const price = parseNumeric(value.price);
   return {
     name,
-    price: typeof price === 'number' && Number.isFinite(price) && price > 0
+    price: price !== null && price > 0
       ? Math.round(price * 100) / 100
       : null,
   };
@@ -157,7 +194,7 @@ export function normalizeCostPackages(list) {
 //   activeCustomerCount: number of active (non-archived) customers
 //   packages: [{ name, price }]
 export function buildCostPerCustomer(input) {
-  const month = text(input?.month);
+  const month = foldDigits(text(input?.month));
   if (!isValidCostMonth(month)) {
     return {
       valid: false, month: '', recurringTotal: 0, capitalTotal: 0,
@@ -168,8 +205,8 @@ export function buildCostPerCustomer(input) {
   }
   const capitalKeys = new Set(parseCapitalCategories(input?.capitalCategories).map((name) => name.toLowerCase()));
   const capitalCategories = parseCapitalCategories(input?.capitalCategories);
-  const count = input?.activeCustomerCount;
-  const activeCustomerCount = typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : null;
+  const count = parseNumeric(input?.activeCustomerCount);
+  const activeCustomerCount = count !== null && Number.isInteger(count) && count >= 0 ? count : null;
 
   const recurringByCategory = new Map();
   const capitalByCategory = new Map();
@@ -179,32 +216,44 @@ export function buildCostPerCustomer(input) {
   let excluded = 0;
   for (const row of Array.isArray(input?.expenses) ? input.expenses : []) {
     if (!row || typeof row !== 'object') { excluded += 1; continue; }
-    if (!isValidCostDate(row.date) || text(row.date).slice(0, 7) !== month) {
-      // A row dated to another month is simply not this month; only
-      // a row that cannot be attributed at all counts as excluded.
-      if (!isValidCostDate(row.date)) excluded += 1;
+    // A deleted/cancelled/opted-out expense row is not a cost; it is
+    // excluded and counted, never totalled.
+    const rowStatus = text(row.status).toLowerCase();
+    if (row.deleted === true || row.optOut === true
+      || rowStatus === 'deleted' || rowStatus === 'cancelled' || rowStatus === 'canceled') {
+      excluded += 1;
       continue;
     }
-    const amount = typeof row.amount === 'string' && row.amount.trim() !== ''
-      ? Number(row.amount)
-      : row.amount;
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
+    const parsedDate = isValidCostDate(row.date);
+    const rowMonth = parsedDate
+      ? `${parsedDate.year}-${String(parsedDate.month).padStart(2, '0')}` : '';
+    if (!parsedDate || rowMonth !== month) {
+      // A row dated to another month is simply not this month; only
+      // a row that cannot be attributed at all counts as excluded.
+      if (!parsedDate) excluded += 1;
+      continue;
+    }
+    const amount = parseNumeric(row.amount);
+    if (amount === null || amount < 0) {
       excluded += 1;
       continue;
     }
     const category = text(row.category) || OTHER_EXPENSES;
     const cents = toCents(amount);
     const bucket = capitalKeys.has(category.toLowerCase()) ? capitalByCategory : recurringByCategory;
-    const current = bucket.get(category) ?? { cents: 0, entries: 0 };
+    // Case/spacing variants of one category are one bucket, labelled
+    // with the first spelling seen.
+    const bucketKey = category.toLowerCase();
+    const current = bucket.get(bucketKey) ?? { category, cents: 0, entries: 0 };
     current.cents += cents;
     current.entries += 1;
-    bucket.set(category, current);
+    bucket.set(bucketKey, current);
     if (bucket === capitalByCategory) capitalCents += cents;
     else recurringCents += cents;
     entries += 1;
   }
-  const byCategory = (map) => [...map.entries()]
-    .map(([category, data]) => ({ category, amount: fromCents(data.cents), entries: data.entries }))
+  const byCategory = (map) => [...map.values()]
+    .map((data) => ({ category: data.category, amount: fromCents(data.cents), entries: data.entries }))
     .sort((a, b) => a.category.localeCompare(b.category));
 
   const recurringTotal = fromCents(recurringCents);
@@ -242,10 +291,10 @@ export function buildCostPerCustomer(input) {
 export function costPerCustomerSummaryText(view) {
   if (!view || !view.valid) return 'Pick a valid month to see the cost per customer.';
   const included = view.recurringByCategory.length
-    ? view.recurringByCategory.map((row) => `${row.category} (${formatAmount(row.amount)})`).join(', ')
+    ? view.recurringByCategory.map((row) => `${text(row.category)} (${formatAmount(row.amount)})`).join(', ')
     : 'no recurring expense recorded this month';
   const excluded = view.capitalByCategory.length
-    ? view.capitalByCategory.map((row) => `${row.category} (${formatAmount(row.amount)})`).join(', ')
+    ? view.capitalByCategory.map((row) => `${text(row.category)} (${formatAmount(row.amount)})`).join(', ')
     : (view.capitalCategories.length
       ? 'none of the marked capital categories had a row this month'
       : 'no category was marked as one-off capital, so every expense in the month counts as recurring');
@@ -256,8 +305,8 @@ export function costPerCustomerSummaryText(view) {
     : `Cost per customer: ${formatAmount(view.costPerCustomer)} (${formatAmount(view.recurringTotal)} recurring ÷ ${view.activeCustomerCount} active customers).`;
   const margins = view.packages.length
     ? ` Margins: ${view.packages.map((pkg) => (pkg.margin === null
-      ? `${pkg.name}: price not set`
-      : `${pkg.name}: ${formatAmount(pkg.margin)}`)).join('; ')}.`
+      ? `${text(pkg.name)}: price not set`
+      : `${text(pkg.name)}: ${formatAmount(pkg.margin)}`)).join('; ')}.`
     : '';
   const tail = view.excluded ? ` ${view.excluded} expense row(s) were excluded (impossible date or bad amount) and counted, never totalled.` : '';
   return `${head} Included in the recurring figure: ${included}. Set aside as one-off capital, never folded into the monthly figure: ${excluded}.${margins}${tail}`;

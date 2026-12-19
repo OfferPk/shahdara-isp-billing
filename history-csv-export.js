@@ -43,28 +43,44 @@ function cleanHistoryCsvKey(value) {
 }
 
 function cleanHistoryCsvText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  // Only real text (or a plain number, as a reference can be) is
+  // exported; an object, boolean or list is damaged data and stays
+  // blank rather than printing as "[object Object]" or "true".
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  return String(value).replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 // A missing, boolean or blank figure is not a number, never zero:
 // Number(null) is 0 and Number(true) is 1, and both would invent
 // an amount out of nothing.
 function finiteHistoryCsvCents(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  // Only a real numeric figure exports: a string figure — plain,
+  // hex or exponent form — is damaged data and stays blank.
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.round(value);
 }
+
+const HISTORY_CSV_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function isStrictHistoryCsvDate(value) {
   if (typeof value !== 'string') return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
+  const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const lastDay = month === 2 && leap ? 29 : HISTORY_CSV_DAYS_IN_MONTH[month - 1];
+  return day <= lastDay;
+}
+
+// A month-only date is shown exactly as recorded, as on screen; a
+// damaged or impossible date falls back to the undated words.
+function historyCsvRowDate(value) {
+  if (isStrictHistoryCsvDate(value)) return value;
+  if (typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return value;
+  return HISTORY_CSV_EXPORT_UNDATED_LABEL;
 }
 
 // Amounts print as plain numbers a spreadsheet can add — whole
@@ -87,7 +103,10 @@ export function formatHistoryCsvAmount(cents) {
 // so the file never hides that the payment was voided. An unknown
 // type reads as a payment, never a guessed type.
 export function historyCsvExportTypeLabel(type, voided) {
-  const label = HISTORY_CSV_EXPORT_TYPE_LABELS[cleanHistoryCsvKey(type)] || 'Payment';
+  const key = cleanHistoryCsvKey(type);
+  const label = Object.prototype.hasOwnProperty.call(HISTORY_CSV_EXPORT_TYPE_LABELS, key)
+    ? HISTORY_CSV_EXPORT_TYPE_LABELS[key]
+    : 'Payment';
   return voided === true ? `${label} (voided)` : label;
 }
 
@@ -100,7 +119,7 @@ export function historyCsvExportRow(entry) {
     return [HISTORY_CSV_EXPORT_UNDATED_LABEL, 'Payment', '', '', '', ''];
   }
   return [
-    entry.date ? cleanHistoryCsvText(entry.date) : HISTORY_CSV_EXPORT_UNDATED_LABEL,
+    historyCsvRowDate(entry.date),
     historyCsvExportTypeLabel(entry.type, entry.voided),
     formatHistoryCsvAmount(entry.amountCents),
     cleanHistoryCsvText(entry.method),
@@ -121,7 +140,13 @@ export function historyCsvExportRows(entries) {
 // line break forces quotes, and a quote inside doubles — the same
 // contract the app's shared CSV helper uses.
 export function historyCsvEscapeCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  // A cell a spreadsheet would run as a formula is quoted as plain
+  // text with a leading apostrophe; a plain negative amount stays
+  // a number the spreadsheet can still add.
+  if (/^[\t ]*[=+\-@|%]/.test(text) && !/^\s*-\d+(\.\d+)?$/.test(text)) {
+    text = `'${text}`;
+  }
   if (text.includes(',') || text.includes('"') || text.includes('\n') || text.includes('\r')) {
     return `"${text.replace(/"/g, '""')}"`;
   }
@@ -140,11 +165,17 @@ export function historyCsvExportText(entries) {
 }
 
 function historyCsvSlug(value) {
-  return String(value ?? '')
+  // Only real text or a plain number names the file; anything else
+  // falls through to the next name, and a very long name is cut so
+  // the file name stays one the phone can save.
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  return String(value)
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
 }
 
 // The file name names the customer and the export date. The name is

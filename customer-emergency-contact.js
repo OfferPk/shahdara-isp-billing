@@ -28,7 +28,72 @@ export const CUSTOMER_EMERGENCY_CONTACT_RELATIONSHIP_MAX_LENGTH = 60;
 export const CUSTOMER_EMERGENCY_CONTACT_PHONE_MAX_LENGTH = 40;
 
 function cleanCustomerEmergencyContactText(value) {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  // Zero-width and bidi-override characters are stripped: an invisible
+  // name must not pass as a named contact, and a bidi override must not
+  // reorder how the name or number reads on the profile.
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ')
+    : '';
+}
+
+function emergencyContactAsciiDigits(value) {
+  return value
+    .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, ch => String(ch.charCodeAt(0) - 0xFF10));
+}
+
+function cleanCustomerEmergencyContactId(value) {
+  // Imported records can carry a numeric id; it is the same customer as
+  // its string spelling, never a missing one. An Urdu-digit spelling
+  // of the same id is that same customer too, everywhere it is read.
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  // A fullwidth spelling of the same id (typed on some keyboards) is
+  // that same customer, not a second one nobody can look up.
+  return emergencyContactAsciiDigits(cleanCustomerEmergencyContactText(value).normalize('NFKC'));
+}
+
+function capCustomerEmergencyContactText(value, maxLength) {
+  // Cap by whole characters, never by halves: a name cut through a
+  // surrogate pair would store a broken character on the profile.
+  return [...value].slice(0, maxLength).join('');
+}
+
+const EMERGENCY_CONTACT_PLACEHOLDERS = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'نامعلوم', 'کوئی نہیں']);
+
+function isEmergencyContactPlaceholder(value) {
+  const key = value.toLowerCase().replace(/[\s./_-]+/g, '');
+  return EMERGENCY_CONTACT_PLACEHOLDERS.has(key);
+}
+
+function cleanCustomerEmergencyContactPhone(value) {
+  // Urdu (Extended Arabic-Indic) and Arabic-Indic digits from an Urdu
+  // keyboard become the ASCII digits the rest of the app dials and
+  // searches by; separators the operator typed are kept as entered.
+  // An imported record can carry the number as a number, and a
+  // fullwidth-digit spelling dials as the same ASCII digits.
+  const raw = typeof value === 'number' && Number.isFinite(value)
+    ? String(value) : cleanCustomerEmergencyContactText(value);
+  const ascii = emergencyContactAsciiDigits(raw);
+  return capCustomerEmergencyContactText(ascii, CUSTOMER_EMERGENCY_CONTACT_PHONE_MAX_LENGTH);
+}
+
+function isUsableCustomerEmergencyContactPhone(phone) {
+  // A callable number only: digits with space/dash/dot/bracket
+  // separators and at most one leading plus. Letters or a handful of
+  // digits saved with a success toast would leave Saad with no one to
+  // call, so they are refused at the record layer.
+  if (!/^\+?(?:\d|\(\d)[\d\s().-]*[\d)]$/.test(phone) && !/^\+?\d+$/.test(phone)) return false;
+  // Unbalanced brackets are a mistyped number, not a callable one:
+  // "(0300 1234567" and "0300) 1234567" must not save as contacts.
+  let depth = 0;
+  for (const ch of phone) {
+    if (ch === '(') depth += 1;
+    if (ch === ')') depth -= 1;
+    if (depth < 0) return false;
+  }
+  if (depth !== 0) return false;
+  return phone.replace(/\D/g, '').length >= 7;
 }
 
 function cleanCustomerEmergencyContactKey(value) {
@@ -41,14 +106,20 @@ function escapeCustomerEmergencyContactHtml(value) {
 
 export function normalizeCustomerEmergencyContact(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanCustomerEmergencyContactText(raw.id);
-  const customerId = cleanCustomerEmergencyContactText(raw.customerId);
-  const name = cleanCustomerEmergencyContactText(raw.name).slice(0, CUSTOMER_EMERGENCY_CONTACT_NAME_MAX_LENGTH);
-  const relationship = cleanCustomerEmergencyContactText(raw.relationship).slice(0, CUSTOMER_EMERGENCY_CONTACT_RELATIONSHIP_MAX_LENGTH);
-  const phone = cleanCustomerEmergencyContactText(raw.phone).slice(0, CUSTOMER_EMERGENCY_CONTACT_PHONE_MAX_LENGTH);
-  if (!id || !customerId) return null;
-  if (!name) return null;
-  if (!phone) return null;
+  const id = cleanCustomerEmergencyContactId(raw.id);
+  const customerId = cleanCustomerEmergencyContactId(raw.customerId);
+  const name = capCustomerEmergencyContactText(
+    cleanCustomerEmergencyContactText(raw.name), CUSTOMER_EMERGENCY_CONTACT_NAME_MAX_LENGTH);
+  const relationshipRaw = capCustomerEmergencyContactText(
+    cleanCustomerEmergencyContactText(raw.relationship), CUSTOMER_EMERGENCY_CONTACT_RELATIONSHIP_MAX_LENGTH);
+  const relationship = isEmergencyContactPlaceholder(relationshipRaw) ? '' : relationshipRaw;
+  const phone = cleanCustomerEmergencyContactPhone(raw.phone);
+  // A placeholder id/customer ("unknown", "null") names nobody: a
+  // contact saved under it could never be found on a real profile.
+  if (!id || !customerId || isEmergencyContactPlaceholder(id) || isEmergencyContactPlaceholder(customerId)) return null;
+  // A placeholder is not a named person Saad can ask for.
+  if (!name || isEmergencyContactPlaceholder(name)) return null;
+  if (!isUsableCustomerEmergencyContactPhone(phone)) return null;
   return { id, customerId, name, relationship, phone };
 }
 
@@ -75,7 +146,17 @@ export function normalizeCustomerEmergencyContactList(list) {
 export function loadCustomerEmergencyContactList(storage) {
   try {
     const raw = storage?.getItem?.(CUSTOMER_EMERGENCY_CONTACT_STORE_KEY);
-    return normalizeCustomerEmergencyContactList(raw ? JSON.parse(raw) : []);
+    if (typeof raw !== 'string' || !raw.trim()) return [];
+    // A BOM/invisible-wrapped stored register, a legacy wrapper
+    // object and a single stored contact all still hold the
+    // household's number; none of them may drop it silently.
+    const parsed = JSON.parse(raw.replace(/^[\s\uFEFF\u200B-\u200F]+/, '').replace(/[\s\uFEFF\u200B-\u200F]+$/, ''));
+    if (Array.isArray(parsed)) return normalizeCustomerEmergencyContactList(parsed);
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.contacts)) {
+      return normalizeCustomerEmergencyContactList(parsed.contacts);
+    }
+    if (parsed && typeof parsed === 'object') return normalizeCustomerEmergencyContactList([parsed]);
+    return [];
   } catch {
     return [];
   }
@@ -93,6 +174,12 @@ export function recordCustomerEmergencyContact(list, contact) {
   const fresh = normalizeCustomerEmergencyContact(contact);
   if (!fresh) return normalized;
   const customerKey = cleanCustomerEmergencyContactKey(fresh.customerId);
+  // An id already held by a different customer must not be reused: the
+  // list would carry duplicate ids and the next load would silently
+  // drop one contact. Refuse and keep the existing list.
+  const idKey = cleanCustomerEmergencyContactKey(fresh.id);
+  if (normalized.some(existing => cleanCustomerEmergencyContactKey(existing.id) === idKey
+    && cleanCustomerEmergencyContactKey(existing.customerId) !== customerKey)) return normalized;
   let replaced = false;
   const out = normalized.map(existing => {
     if (cleanCustomerEmergencyContactKey(existing.customerId) !== customerKey) return existing;
@@ -105,13 +192,13 @@ export function recordCustomerEmergencyContact(list, contact) {
 /** Remove the emergency contact for one customer; nothing else changes. */
 export function removeCustomerEmergencyContact(list, customerId) {
   const normalized = normalizeCustomerEmergencyContactList(list);
-  const customerKey = cleanCustomerEmergencyContactKey(customerId);
+  const customerKey = cleanCustomerEmergencyContactId(customerId).toLowerCase();
   if (!customerKey) return normalized;
   return normalized.filter(contact => cleanCustomerEmergencyContactKey(contact.customerId) !== customerKey);
 }
 
 export function customerEmergencyContactForCustomer(list, customerId) {
-  const key = cleanCustomerEmergencyContactKey(customerId);
+  const key = cleanCustomerEmergencyContactId(customerId).toLowerCase();
   if (!key) return null;
   return normalizeCustomerEmergencyContactList(list).find(contact => cleanCustomerEmergencyContactKey(contact.customerId) === key) ?? null;
 }
@@ -128,7 +215,13 @@ export function customerEmergencyContactSummaryText(list) {
 }
 
 export function customerEmergencyContactSectionHtml(customer, list, labels = {}) {
-  if (!customer || typeof customer !== 'object') return '';
+  // A form for a customer with no usable id could only save a
+  // contact nobody can ever look up again; render nothing.
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)
+    || !cleanCustomerEmergencyContactId(customer.id)
+    || isEmergencyContactPlaceholder(cleanCustomerEmergencyContactId(customer.id))) return '';
+  // A null labels argument must not crash the whole profile render.
+  if (!labels || typeof labels !== 'object') labels = {};
   const contact = customerEmergencyContactForCustomer(list, customer.id);
   const heading = cleanCustomerEmergencyContactText(labels.heading) || 'Emergency contact';
   const nameLabel = cleanCustomerEmergencyContactText(labels.nameLabel) || 'Name';
@@ -146,9 +239,9 @@ export function customerEmergencyContactSectionHtml(customer, list, labels = {})
   const explainer = cleanCustomerEmergencyContactText(labels.explainer) || 'When the account holder is away, Saad can still reach the household through a named family member instead of leaving the collection for another day. This note changes nothing by itself.';
   const explainerHtml = `<p>${escapeCustomerEmergencyContactHtml(explainer)}</p>`;
   const currentHtml = contact
-    ? `<p class="emc-current"><strong>${escapeCustomerEmergencyContactHtml(contact.name)}</strong>${contact.relationship ? ` — ${escapeCustomerEmergencyContactHtml(contact.relationship)}` : ''}<span class="emc-meta"> · ${escapeCustomerEmergencyContactHtml(contact.phone)}</span></p>`
+    ? `<p class="emc-current"><strong>${escapeCustomerEmergencyContactHtml(contact.name)}</strong>${contact.relationship ? ` — ${escapeCustomerEmergencyContactHtml(contact.relationship)}` : ''}<span class="emc-meta" dir="ltr"> · ${escapeCustomerEmergencyContactHtml(contact.phone)}</span></p>`
     : `<p class="emc-none">${escapeCustomerEmergencyContactHtml(noneText)}</p>`;
-  const formHtml = `<form class="emc-form" id="emcForm"><label for="emcName">${escapeCustomerEmergencyContactHtml(nameLabel)}<span class="required-star" aria-hidden="true">*</span> <input id="emcName" type="text" maxlength="60" placeholder="${escapeCustomerEmergencyContactHtml(namePlaceholder)}" value="${contact ? escapeCustomerEmergencyContactHtml(contact.name) : ''}" required></label><label for="emcRelationship">${escapeCustomerEmergencyContactHtml(relationshipLabel)}<input id="emcRelationship" type="text" maxlength="60" placeholder="${escapeCustomerEmergencyContactHtml(relationshipPlaceholder)}" value="${contact ? escapeCustomerEmergencyContactHtml(contact.relationship) : ''}"></label><label for="emcPhone">${escapeCustomerEmergencyContactHtml(phoneLabel)}<span class="required-star" aria-hidden="true">*</span> <input id="emcPhone" type="tel" maxlength="40" placeholder="${escapeCustomerEmergencyContactHtml(phonePlaceholder)}" value="${contact ? escapeCustomerEmergencyContactHtml(contact.phone) : ''}" required></label><button type="submit" class="primary-button" id="emcSaveBtn">${escapeCustomerEmergencyContactHtml(saveLabel)}</button>${contact ? `<button type="button" class="secondary-button" id="emcRemoveBtn">${escapeCustomerEmergencyContactHtml(removeLabel)}</button>` : ''}</form>`;
+  const formHtml = `<form class="emc-form" id="emcForm"><label for="emcName">${escapeCustomerEmergencyContactHtml(nameLabel)}<span class="required-star" aria-hidden="true">*</span> <input id="emcName" type="text" autocomplete="name" maxlength="60" placeholder="${escapeCustomerEmergencyContactHtml(namePlaceholder)}" value="${contact ? escapeCustomerEmergencyContactHtml(contact.name) : ''}" required></label><label for="emcRelationship">${escapeCustomerEmergencyContactHtml(relationshipLabel)}<input id="emcRelationship" type="text" maxlength="60" placeholder="${escapeCustomerEmergencyContactHtml(relationshipPlaceholder)}" value="${contact ? escapeCustomerEmergencyContactHtml(contact.relationship) : ''}"></label><label for="emcPhone">${escapeCustomerEmergencyContactHtml(phoneLabel)}<span class="required-star" aria-hidden="true">*</span> <input id="emcPhone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="40" placeholder="${escapeCustomerEmergencyContactHtml(phonePlaceholder)}" value="${contact ? escapeCustomerEmergencyContactHtml(contact.phone) : ''}" required></label><button type="submit" class="primary-button" id="emcSaveBtn">${escapeCustomerEmergencyContactHtml(saveLabel)}</button>${contact ? `<button type="button" class="secondary-button" id="emcRemoveBtn">${escapeCustomerEmergencyContactHtml(removeLabel)}</button>` : ''}</form>`;
   // Plan 596 — when there is no contact, the explainer + form collapse
   // behind a closed <details class="profile-accordion"> (the in-app
   // accordion precedent); heading + none line stay visible, and the

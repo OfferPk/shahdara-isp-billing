@@ -103,13 +103,28 @@ const MONTH_RE = /^(\d{4})-(\d{2})$/;
 
 // Sharafat 14: amounts are integer cents — Math.round here is only
 // the guard against non-integer input, never a rupee rounding.
+// Urdu/Arabic-Indic digits fold to ASCII so a figure or month typed
+// on an Urdu keyboard is read, not silently dropped to zero/unaged.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown', 'mohalla']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase());
+}
 function num(value) {
-  const n = Number(value);
+  if (typeof value === 'boolean' || value == null) return 0;
+  const n = Number(typeof value === 'string' ? foldDigits(value).trim() : value);
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
 function str(value) {
-  return value == null ? '' : String(value);
+  if (value == null || typeof value === 'boolean' || typeof value === 'object') return '';
+  return String(value);
+}
+function cleanName(value) {
+  const text = str(value).trim().replace(/\s+/g, ' ');
+  return isPlaceholder(text) ? '' : text;
 }
 
 function escapeHtml(value) {
@@ -122,8 +137,11 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = str(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = str(value);
+  // Spreadsheet formula guard: a name starting = + - @ (or tab/CR
+  // before one) must not execute when the CSV is opened.
+  if (/^[\t\r ]*[=+@-]/.test(text) && !/^-\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function formatAmount(value) {
@@ -143,7 +161,7 @@ function formatCsvAmount(cents) {
 /** Strict YYYY-MM validation against the real calendar (month 01-12). */
 export function isValidBillMonth(value) {
   if (typeof value !== 'string') return false;
-  const match = MONTH_RE.exec(value.trim());
+  const match = MONTH_RE.exec(foldDigits(value).trim());
   if (!match) return false;
   const month = Number(match[2]);
   return month >= 1 && month <= 12;
@@ -157,8 +175,8 @@ export function isValidBillMonth(value) {
  */
 export function billAgeMonths(billMonth, asOfMonth) {
   if (!isValidBillMonth(billMonth) || !isValidBillMonth(asOfMonth)) return null;
-  const [billYear, billMon] = billMonth.trim().split('-').map(Number);
-  const [asOfYear, asOfMon] = asOfMonth.trim().split('-').map(Number);
+  const [billYear, billMon] = foldDigits(billMonth).trim().split('-').map(Number);
+  const [asOfYear, asOfMon] = foldDigits(asOfMonth).trim().split('-').map(Number);
   return (asOfYear - billYear) * 12 + (asOfMon - billMon);
 }
 
@@ -167,7 +185,7 @@ export function billAgeMonths(billMonth, asOfMonth) {
  * unknown. Future bills (negative age) count as current.
  */
 export function ageingBucketForMonths(ageMonths) {
-  if (ageMonths === null || ageMonths === undefined || !Number.isFinite(ageMonths)) return null;
+  if (!Number.isInteger(ageMonths)) return null;
   if (ageMonths <= 0) return 'current';
   if (ageMonths === 1) return 'one';
   if (ageMonths === 2) return 'two';
@@ -189,7 +207,7 @@ export function ageingBucketForBill(billMonth, asOfMonth) {
  */
 export function ageingMohallaKey(raw) {
   const text = str(raw).trim().replace(/\s+/g, ' ');
-  if (!text) return 'UNASSIGNED';
+  if (!text || isPlaceholder(text)) return 'UNASSIGNED';
   const upper = text.toUpperCase();
   const stripped = upper.startsWith('MOHALLA ') ? upper.slice('MOHALLA '.length) : upper;
   // Owner-confirmed 2026-11-11: JABBIYAAA is the same mohalla as
@@ -200,7 +218,7 @@ export function ageingMohallaKey(raw) {
 
 export function ageingMohallaLabel(raw, lang = null) {
   const text = str(raw).trim().replace(/\s+/g, ' ');
-  if (!text) return t('ageing_unassigned', lang);
+  if (!text || isPlaceholder(text)) return t('ageing_unassigned', lang);
   // Owner 5-part fix: display label in consistent Title Case, so a
   // stored 'CHARYAA' and a stored 'Charyaa' read the same; the folded
   // JABBIYAAA spelling reads as its canonical 'Jabbiyaa'.
@@ -279,7 +297,7 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
   };
   const empty = (valid) => ({
     valid,
-    asOfMonth: isValidBillMonth(asOfMonth) ? asOfMonth.trim() : '',
+    asOfMonth: isValidBillMonth(asOfMonth) ? foldDigits(asOfMonth).trim() : '',
     buckets: emptyBuckets(),
     mohallaTotals: [],
     bucketTotal: 0,
@@ -293,7 +311,7 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
   });
   if (!isValidBillMonth(asOfMonth)) return empty(false);
 
-  const asOf = asOfMonth.trim();
+  const asOf = foldDigits(asOfMonth).trim();
   const buckets = emptyBuckets();
   const unaged = [];
   const mohallaMap = new Map();
@@ -324,11 +342,13 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
       skippedNonOutstanding += 1;
       continue;
     }
-    const customerId = str(entry.customerId);
-    const customerName = str(entry.customerName);
-    const mohallaKey = str(entry.mohallaKey) || ageingMohallaKey(entry.mohalla);
-    const mohallaLabel = str(entry.mohallaLabel) || ageingMohallaLabel(entry.mohalla);
-    const billMonth = str(entry.billMonth).trim();
+    const customerId = cleanName(entry.customerId);
+    const customerName = cleanName(entry.customerName);
+    const callerKey = str(entry.mohallaKey).trim().replace(/\s+/g, ' ');
+    const callerLabel = str(entry.mohallaLabel).trim().replace(/\s+/g, ' ');
+    const mohallaKey = (callerKey && !isPlaceholder(callerKey) ? callerKey : '') || ageingMohallaKey(entry.mohalla);
+    const mohallaLabel = (callerLabel && !isPlaceholder(callerLabel) ? callerLabel : '') || ageingMohallaLabel(entry.mohalla);
+    const billMonth = foldDigits(str(entry.billMonth)).trim();
     const bucketKey = ageingBucketForBill(billMonth, asOf);
     if (bucketKey === null) {
       unaged.push({ customerId, customerName, mohallaKey, mohallaLabel, billMonth, amount });
@@ -393,7 +413,8 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
 
 /** Headline figures for a view, in bucket order. */
 export function ageingSummary(view) {
-  if (!view || !view.valid) return null;
+  if (!view || !view.valid || !view.buckets) return null;
+  if (AGEING_BUCKETS.some((bucket) => !view.buckets[bucket.key])) return null;
   return {
     asOfMonth: view.asOfMonth,
     totalOutstanding: view.totalOutstanding,
@@ -448,12 +469,16 @@ export function ageingCsv(view, agedEntries, lang = null) {
   const lines = [[t('ageing_csv_bucket', lang), t('ageing_csv_customer', lang), t('ageing_csv_mohalla', lang), t('ageing_csv_bill_month', lang), t('ageing_csv_amount', lang)].join(',')];
   const unagedLines = [];
   for (const entry of Array.isArray(agedEntries) ? agedEntries : []) {
-    const bucketKey = ageingBucketForBill(str(entry.billMonth).trim(), view.asOfMonth);
+    if (!entry || typeof entry !== 'object') continue;
+    // Rows the view skipped as non-outstanding must not reappear in
+    // the CSV, or its row section stops reconciling with totals.
+    if (!(num(entry.amount) > 0)) continue;
+    const bucketKey = ageingBucketForBill(foldDigits(str(entry.billMonth)).trim(), view.asOfMonth);
     const line = [
       csvCell(bucketKey === null ? t('ageing_unaged', lang) : ageingBucketLabel(bucketKey, lang)),
-      csvCell(entry.customerName),
-      csvCell(str(entry.mohallaLabel) || ageingMohallaLabel(entry.mohalla, lang)),
-      csvCell(str(entry.billMonth).trim() || '—'),
+      csvCell(cleanName(entry.customerName) || '—'),
+      csvCell(cleanName(entry.mohallaLabel) || ageingMohallaLabel(entry.mohalla, lang)),
+      csvCell(foldDigits(str(entry.billMonth)).trim() || '—'),
       csvCell(formatCsvAmount(entry.amount)),
     ].join(',');
     if (bucketKey === null) unagedLines.push(line);
@@ -477,5 +502,6 @@ export function ageingCsv(view, agedEntries, lang = null) {
 }
 
 export function ageingFilename(view) {
-  return `receivables-ageing-${view && view.asOfMonth ? view.asOfMonth : 'unknown'}.csv`;
+  const month = view && isValidBillMonth(view.asOfMonth) ? foldDigits(view.asOfMonth).trim() : 'unknown';
+  return `receivables-ageing-${month}.csv`;
 }

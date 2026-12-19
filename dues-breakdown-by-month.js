@@ -67,25 +67,57 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+function foldDigits(s) {
+  return String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
 }
+// Stored labels/months may carry zero-width, bidi or newline forge
+// marks; they collapse to one plain line, never a fake second row.
+function text(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(text(v).toLowerCase()));
+const isGone = (o) => {
+  if (!o || typeof o !== 'object') return false;
+  if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.optOut) || flagOn(o.optedOut) || flagOn(o.isDeleted)) return true;
+  const status = text(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout'].includes(status);
+};
 
 function fromCents(cents) {
   return cents / 100;
 }
 
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// A stored month may be a full date or carry Urdu/fullwidth digits
+// and zero-width marks; year 0000 and impossible days are refused.
 function validMonthKey(value) {
-  const raw = text(value);
-  if (!raw) return null;
-  return MONTH_RE.test(raw) ? raw : null;
+  const raw = foldDigits(text(value));
+  const m = /^(\d{4})-(0[1-9]|1[0-2])(?:-(\d{2}))?$/.exec(raw);
+  if (!m || Number(m[1]) < 1) return null;
+  if (m[3] !== undefined && (Number(m[3]) < 1 || Number(m[3]) > DAYS_IN_MONTH[Number(m[2]) - 1])) return null;
+  return `${m[1]}-${m[2]}`;
 }
 
+// Integer cents only: grouped/Urdu-digit strings are read, booleans
+// and a fraction of a cent are refused (null), never rounded in.
+function parseCents(value) {
+  let n = null;
+  if (typeof value === 'number' && Number.isFinite(value)) n = value;
+  else if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/,/g, ''); if (/^-?\d+$/.test(s)) n = Number(s); }
+  if (n === null || !Number.isInteger(n) || !Number.isSafeInteger(n)) return null;
+  return n;
+}
 function cleanCents(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
-  return Math.max(0, Math.round(value));
+  const cents = parseCents(value);
+  return cents === null ? 0 : Math.max(0, cents);
 }
-
+// A rupee figure (projection) in any digit script, grouped or plain.
+function parseRupees(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/,/g, ''); if (/^-?\d+(\.\d{1,2})?$/.test(s)) return Number(s); }
+  return null;
+}
 // Profile Billing tab M3 (Specs P+Q+R, 2026-11-22) — the module stays
 // import-free, so the month label and the pill amount format locally:
 // the month reads "Sep 2026" (the same shape formatReceiptMonth
@@ -102,8 +134,11 @@ function formatDuesMonth(monthKey) {
 function formatPkrGrouped(value) {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return 'PKR 0';
-  const whole = String(Math.trunc(Math.abs(amount))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `PKR ${amount < 0 ? '-' : ''}${whole}`;
+  const cents = Math.round(Math.abs(amount) * 100);
+  const whole = String(Math.trunc(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const paisa = cents % 100;
+  // Paisa is shown, never truncated away: PKR 1,000.50 stays .50.
+  return `PKR ${amount < 0 ? '-' : ''}${whole}${paisa ? `.${String(paisa).padStart(2, '0')}` : ''}`;
 }
 
 // One dues breakdown for a customer, from the caller's allocation
@@ -117,21 +152,24 @@ function formatPkrGrouped(value) {
 // for the same month still produce one row from that summary, and
 // a month is never counted twice.
 export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 0) {
-  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const bills = (Array.isArray(customer?.bills) ? customer.bills : []).filter((bill) => bill && typeof bill === 'object' && !isGone(bill));
   const months = [...new Set(bills.map((bill) => validMonthKey(bill?.month)).filter((month) => month !== null))].sort();
   const rows = months.map((month) => {
-    const summary = allocations && typeof allocations.forMonth === 'function'
-      ? allocations.forMonth(customer?.id, month)
-      : null;
-    const billedCents = summary && typeof summary.billAmountCents === 'number'
-      ? Math.max(0, Math.round(summary.billAmountCents))
-      : null;
-    if (billedCents === null) {
+    let summary = null;
+    try {
+      summary = allocations && typeof allocations.forMonth === 'function'
+        ? allocations.forMonth(customer?.id, month)
+        : null;
+    } catch { summary = null; }
+    const billedParsed = summary ? parseCents(summary.billAmountCents) : null;
+    const billedCents = billedParsed === null ? null : Math.max(0, billedParsed);
+    const balanceParsed = summary ? parseCents(summary.balanceDueCents) : null;
+    // A priced bill with an unusable balance is not priced — it is
+    // never shown settled on a guessed zero.
+    if (billedCents === null || balanceParsed === null) {
       return { month, billedCents: null, paidCents: null, stillOwedCents: 0, billed: null, paid: null, stillOwed: 0, priced: false, settled: false };
     }
-    const stillOwedCents = summary && typeof summary.balanceDueCents === 'number'
-      ? Math.max(0, Math.round(summary.balanceDueCents))
-      : 0;
+    const stillOwedCents = Math.min(billedCents, Math.max(0, balanceParsed));
     const paidCents = billedCents - stillOwedCents;
     return {
       month,
@@ -148,7 +186,7 @@ export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 
   const totalStillOwedCents = rows.reduce((sum, row) => sum + row.stillOwedCents, 0);
   const manualCents = cleanCents(manualBaqayaCents);
   return {
-    customerId: text(customer?.id),
+    customerId: typeof customer?.id === 'number' && Number.isFinite(customer.id) ? String(customer.id) : foldDigits(text(customer?.id)),
     rows,
     hasRows: rows.length > 0,
     allSettled: rows.length > 0 && rows.every((row) => row.settled),
@@ -174,7 +212,10 @@ export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 
 // no bills reads the none line instead of a blank. Read-only: no form,
 // no button, no binding.
 export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCents = 0, texts = {}, formatAmount = defaultFormatAmount, projection = null) {
-  const format = typeof formatAmount === 'function' ? formatAmount : defaultFormatAmount;
+  const format = (value) => {
+    if (typeof formatAmount !== 'function') return defaultFormatAmount(value);
+    try { return String(formatAmount(value)); } catch { return defaultFormatAmount(value); }
+  };
   const breakdown = duesBreakdownByMonth(customer, allocations, manualBaqayaCents);
   const label = (key, fallback) => {
     const value = text(texts?.[key]);
@@ -198,8 +239,11 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
     ? `<p class="dmb-additional">${escapeHtml(label('additional', 'Additional amount'))} ${escapeHtml(format(breakdown.manualBaqaya))}</p>`
     : '';
   const total = `<p class="dmb-total">${escapeHtml(label('total', 'Total still owed'))} ${escapeHtml(format(breakdown.profileTotal))}</p>`;
-  const projectionFooter = projection && projection.targetMonth && typeof projection.projectedDue === 'number' && projection.status !== 'paused' && projection.status !== 'free'
-    ? `<p class="dmb-projection">${escapeHtml(formatDuesMonth(projection.targetMonth))} Projected: ${escapeHtml(formatPkrGrouped(projection.projectedDue))}</p>`
+  const projectionMonth = projection ? validMonthKey(projection.targetMonth) : null;
+  const projectionDue = projection ? parseRupees(projection.projectedDue) : null;
+  const projectionState = projection ? text(projection.status || projection.state).toLowerCase() : '';
+  const projectionFooter = projectionMonth && projectionDue !== null && projectionDue >= 0 && projectionState !== 'paused' && projectionState !== 'free'
+    ? `<p class="dmb-projection">${escapeHtml(formatDuesMonth(projectionMonth))} Projected: ${escapeHtml(formatPkrGrouped(projectionDue))}</p>`
     : '';
   return `<section class="profile-dues-breakdown" aria-label="${escapeHtml(heading)}"><h4>${escapeHtml(heading)}</h4>${list}${additional}${total}${projectionFooter}</section>`;
 }

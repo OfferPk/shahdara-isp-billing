@@ -48,8 +48,105 @@ import { custodyOwnershipLabel } from './hardware-custody.js';
 
 export const ZONE_NOT_RECORDED = 'Zone not recorded';
 
+const PLACEHOLDERS = new Set([
+  'unknown', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded',
+  'not set', 'tbd', '-', '--', '---', '?', '.',
+]);
+
+// Urdu/Arabic-Indic/fullwidth digits and fullwidth letters fold to
+// plain ASCII; invisible and bidi controls are stripped and every
+// run of whitespace (newlines included) collapses to one space, so
+// a stored field can never forge an extra cheat-sheet line.
+function foldText(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '');
+}
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? foldText(value).replace(/\s+/g, ' ').trim() : '';
+}
+
+// A real field value: not blank, not a placeholder word, and with at
+// least one letter or digit once invisible characters are gone.
+// "unknown" as a pole note is not a mapped pole.
+function realText(value) {
+  const clean = cleanText(value);
+  if (!clean || PLACEHOLDERS.has(clean.toLowerCase())) return '';
+  return /[\p{L}\p{N}]/u.test(clean) ? clean : '';
+}
+
+function flagOn(value) {
+  return value === true || value === 1 ||
+    (typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase()));
+}
+
+// Archived/deleted in any stored shape (boolean, 'true', 1, 'yes')
+// is off the live field list.
+function isOffList(customer) {
+  return !customer || typeof customer !== 'object' ||
+    flagOn(customer.archived) || flagOn(customer.deleted);
+}
+
+function idKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+
+// Live customers only, each id once (first copy wins): a duplicated
+// record must not walk the lineman to the same house twice or
+// inflate the mapped count.
+function liveCustomers(customers) {
+  const list = Array.isArray(customers) ? customers : [];
+  const seen = new Set();
+  const out = [];
+  for (const customer of list) {
+    if (isOffList(customer)) continue;
+    const key = idKey(customer.id);
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push(customer);
+  }
+  return out;
+}
+
+function strictCustomerNumber(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value > 0 ? value : '';
+  }
+  const clean = cleanText(value);
+  if (!/^\d+$/.test(clean)) return '';
+  const num = Number(clean);
+  return Number.isSafeInteger(num) && num > 0 ? num : '';
+}
+
+function cleanPhone(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return realText(value);
+}
+
+function cleanName(value) {
+  return realText(value) || 'Unknown';
+}
+
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function strictDate(value) {
+  const clean = cleanText(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1900 || month < 1 || month > 12 || day < 1) return '';
+  let limit = DAYS_IN_MONTH[month - 1];
+  if (month === 2 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) limit = 29;
+  return day <= limit ? clean : '';
 }
 
 function escapeHtml(str) {
@@ -66,9 +163,9 @@ function escapeHtml(str) {
 export function normalizePoleFields(customer) {
   const source = customer && typeof customer === 'object' ? customer : {};
   return {
-    poleNumber: cleanText(source.poleNumber),
-    boxLocationNote: cleanText(source.boxLocationNote),
-    dropWireCoreColor: cleanText(source.dropWireCoreColor)
+    poleNumber: realText(source.poleNumber),
+    boxLocationNote: realText(source.boxLocationNote),
+    dropWireCoreColor: realText(source.dropWireCoreColor)
   };
 }
 
@@ -84,24 +181,34 @@ export function poleLandmarkDisplay(customer) {
 export function converterStatus(customer) {
   const source = customer && typeof customer === 'object' ? customer : {};
   const label = custodyOwnershipLabel(source.mediaConverterOwnership);
-  const recovered = source.hardwareRecovered && typeof source.hardwareRecovered === 'object'
+  const recoveredRaw = source.hardwareRecovered && typeof source.hardwareRecovered === 'object'
     ? source.hardwareRecovered.mediaConverter
     : null;
+  // Only a real calendar date earns the suffix; garbage or a boolean
+  // flag never prints as "Recovered garbage".
+  const recovered = strictDate(recoveredRaw);
   return recovered ? `${label} · Recovered ${recovered}` : label;
 }
 
 /** SISP-7 feeder link resolved to a house name, or "Direct feed". */
 export function upstreamHouseName(customers, customer) {
-  const list = Array.isArray(customers) ? customers : [];
-  const upstreamId = customer && typeof customer === 'object' ? cleanText(customer.upstreamCustomerId) : '';
+  const upstreamId = customer && typeof customer === 'object' ? idKey(customer.upstreamCustomerId) : '';
   if (!upstreamId) return 'Direct feed';
-  const upstream = list.find((c) => String(c.id) === upstreamId);
-  return upstream && upstream.name ? upstream.name : 'Direct feed';
+  // A house cannot feed itself, and an archived/deleted or
+  // placeholder-named upstream is no feeder house at all.
+  if (customer && idKey(customer.id) === upstreamId) return 'Direct feed';
+  const upstream = liveCustomers(customers).find((c) => idKey(c.id) === upstreamId);
+  const name = upstream ? realText(upstream.name) : '';
+  return name || 'Direct feed';
 }
 
 export function zoneLabel(customer) {
-  const zone = customer && typeof customer === 'object' ? cleanText(customer.zone) : '';
+  const zone = customer && typeof customer === 'object' ? realText(customer.zone) : '';
   return zone || ZONE_NOT_RECORDED;
+}
+
+function zoneKey(zone) {
+  return cleanText(zone).toLowerCase();
 }
 
 function comparePoleThenName(a, b) {
@@ -126,18 +233,20 @@ function comparePoleThenName(a, b) {
  * last; rows sort by pole/landmark, then name.
  */
 export function buildCheatSheet(customers, zoneFilter = 'all') {
-  const list = Array.isArray(customers) ? customers : [];
+  const list = liveCustomers(customers);
+  const wanted = typeof zoneFilter === 'string' ? zoneKey(zoneFilter) : '';
   const byZone = new Map();
   for (const customer of list) {
-    if (!customer || customer.archived === true) continue;
     const zone = zoneLabel(customer);
-    if (zoneFilter !== 'all' && zone !== zoneFilter) continue;
+    // Zone spelling variants (case, double spaces, fullwidth) are
+    // one zone on the street, and the filter matches the same way.
+    if (wanted && wanted !== 'all' && zoneKey(zone) !== wanted) continue;
     const fields = normalizePoleFields(customer);
     const row = {
       customerId: customer.id,
-      customerNumber: customer.customerNumber,
-      name: customer.name || 'Unknown',
-      phone: cleanText(customer.phone) || 'Not set',
+      customerNumber: strictCustomerNumber(customer.customerNumber),
+      name: cleanName(customer.name),
+      phone: cleanPhone(customer.phone) || 'Not set',
       upstreamHouse: upstreamHouseName(list, customer),
       poleNumber: fields.poleNumber,
       boxLocationNote: fields.boxLocationNote,
@@ -145,10 +254,11 @@ export function buildCheatSheet(customers, zoneFilter = 'all') {
       dropWireCoreColor: fields.dropWireCoreColor || 'Not recorded',
       converterStatus: converterStatus(customer)
     };
-    if (!byZone.has(zone)) byZone.set(zone, []);
-    byZone.get(zone).push(row);
+    const key = zoneKey(zone);
+    if (!byZone.has(key)) byZone.set(key, { zone, rows: [] });
+    byZone.get(key).rows.push(row);
   }
-  const groups = [...byZone.entries()].map(([zone, rows]) => ({
+  const groups = [...byZone.values()].map(({ zone, rows }) => ({
     zone,
     rows: rows.sort(comparePoleThenName)
   }));
@@ -162,20 +272,17 @@ export function buildCheatSheet(customers, zoneFilter = 'all') {
 
 /** Sorted zone names present on non-archived customers (for the filter). */
 export function cheatSheetZones(customers) {
-  const list = Array.isArray(customers) ? customers : [];
-  const zones = new Set();
-  for (const customer of list) {
-    if (!customer || customer.archived === true) continue;
-    const zone = cleanText(customer.zone);
-    if (zone) zones.add(zone);
+  const zones = new Map();
+  for (const customer of liveCustomers(customers)) {
+    const zone = realText(customer.zone);
+    if (zone && !zones.has(zoneKey(zone))) zones.set(zoneKey(zone), zone);
   }
-  return [...zones].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'accent' }));
+  return [...zones.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'accent' }));
 }
 
 /** Dashboard card numbers: live customers vs poles actually mapped. */
 export function poleDirectorySummary(customers) {
-  const list = Array.isArray(customers) ? customers : [];
-  const live = list.filter((c) => c && c.archived !== true);
+  const live = liveCustomers(customers);
   const mapped = live.filter((c) => {
     const fields = normalizePoleFields(c);
     return fields.poleNumber !== '' || fields.boxLocationNote !== '';
@@ -191,12 +298,17 @@ export function cheatSheetText(groups) {
     return lines.join('\n');
   }
   for (const group of groups) {
-    lines.push(`Zone: ${group.zone}`);
-    if (group.rows.length === 0) {
+    if (!group || typeof group !== 'object') continue;
+    const rows = (Array.isArray(group.rows) ? group.rows : [])
+      .filter((row) => row && typeof row === 'object');
+    lines.push(`Zone: ${cleanText(group.zone) || ZONE_NOT_RECORDED}`);
+    if (rows.length === 0) {
       lines.push('  (none)');
     } else {
-      group.rows.forEach((row, index) => {
-        lines.push(`${index + 1}. ${row.name} (#${row.customerNumber}) — Phone: ${row.phone} — Upstream house: ${row.upstreamHouse} — Pole/Landmark: ${row.poleLandmark} — Box: ${row.boxLocationNote || 'Not recorded'} — Drop color: ${row.dropWireCoreColor} — Converter: ${row.converterStatus}`);
+      rows.forEach((row, index) => {
+        const number = strictCustomerNumber(row.customerNumber);
+        const namePart = number ? `${cleanName(row.name)} (#${number})` : cleanName(row.name);
+        lines.push(`${index + 1}. ${namePart} — Phone: ${cleanPhone(row.phone) || 'Not set'} — Upstream house: ${realText(row.upstreamHouse) || 'Direct feed'} — Pole/Landmark: ${realText(row.poleLandmark) || 'Not recorded'} — Box: ${realText(row.boxLocationNote) || 'Not recorded'} — Drop color: ${realText(row.dropWireCoreColor) || 'Not recorded'} — Converter: ${cleanText(row.converterStatus) || 'Not recorded'}`);
       });
     }
     lines.push('');
@@ -246,7 +358,7 @@ export function setupPoleLandmarkModal(getState, { onToast } = {}) {
       if (groups.length === 0) {
         listEl.innerHTML = '<p>No customers in this zone.</p>';
       } else {
-        listEl.innerHTML = groups.map((group) => `<h3>Zone: ${escapeHtml(group.zone)}</h3>${group.rows.map((row) => `<article><p><strong>${escapeHtml(row.name)} (#${escapeHtml(String(row.customerNumber))})</strong></p><p>Phone: ${escapeHtml(row.phone)}</p><p>Upstream house: ${escapeHtml(row.upstreamHouse)}</p><p>Pole / landmark: ${escapeHtml(row.poleLandmark)}</p><p>Box location: ${escapeHtml(row.boxLocationNote || 'Not recorded')}</p><p>Drop wire color: ${escapeHtml(row.dropWireCoreColor)}</p><p>Media converter: ${escapeHtml(row.converterStatus)}</p></article>`).join('')}`).join('');
+        listEl.innerHTML = groups.map((group) => `<h3>Zone: ${escapeHtml(group.zone)}</h3>${group.rows.map((row) => `<article><p><strong>${escapeHtml(row.name)}${row.customerNumber ? ` (#${escapeHtml(String(row.customerNumber))})` : ''}</strong></p><p>Phone: ${escapeHtml(row.phone)}</p><p>Upstream house: ${escapeHtml(row.upstreamHouse)}</p><p>Pole / landmark: ${escapeHtml(row.poleLandmark)}</p><p>Box location: ${escapeHtml(row.boxLocationNote || 'Not recorded')}</p><p>Drop wire color: ${escapeHtml(row.dropWireCoreColor)}</p><p>Media converter: ${escapeHtml(row.converterStatus)}</p></article>`).join('')}`).join('');
       }
     }
     const copyBtn = $('poleCheatCopyBtn');

@@ -27,6 +27,43 @@
 // The module is import-free (like nav-collection-rounds.js and
 // field-day-flow.js) so it can be unit-tested in isolation.
 
+
+/** Fold Urdu/Arabic/fullwidth digits + grouping separators. */
+function foldDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/gu, (d) => String(d.codePointAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/gu, (d) => String(d.codePointAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/gu, (d) => String(d.codePointAt(0) - 0xFF10))
+    .replace(/[\u066C,]/gu, '');
+}
+
+function stripInvisible(value) {
+  return String(value ?? '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/gu, '');
+}
+
+/** Plain-decimal amount parse (Urdu/grouped folded); bool/object/
+ *  hex/exponent/absurd values are not money. */
+function parseAmount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 1e9 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim();
+  if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) && Math.abs(parsed) <= 1e9 ? parsed : null;
+}
+
+/** Whole-number paging input: Urdu digits fold, fractions floor,
+ *  bool/garbage fall back. */
+function pageNumber(value, fallback) {
+  if (typeof value === 'boolean') return fallback;
+  const parsed = parseAmount(typeof value === 'string' ? foldDigits(value).trim() : value);
+  if (parsed === null) return fallback;
+  return Math.floor(parsed);
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -36,14 +73,55 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-function isMonthKey(value) {
-  return typeof value === 'string' && /^\d{4}-\d{2}$/.test(value);
+/** Canonical bill month 'YYYY-MM': Urdu digits fold, month must be
+ *  real (01-12) and the year inside the ledger era — '2026-13' and
+ *  '0000-01' are not bill months. */
+function canonicalMonthKey(value) {
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(stripInvisible(value)).trim();
+  const match = text.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  return year >= 1900 && year <= 2199 && month >= 1 && month <= 12 ? text : null;
 }
 
+function isMonthKey(value) {
+  return canonicalMonthKey(value) !== null;
+}
+
+/** Year of a REAL calendar date (Urdu digits fold; 2026-02-30 and
+ *  2025-13-01 have no year). */
 function yearOfDate(value) {
   if (typeof value !== 'string') return null;
-  const match = value.match(/^(\d{4})-\d{2}-\d{2}/);
-  return match ? match[1] : null;
+  const text = foldDigits(stripInvisible(value)).trim();
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth ? match[1] : null;
+}
+
+/** One row per customer identity: duplicated rows (same id, numeric
+ *  or string form) count once; id-less rows are each their own. */
+function dedupeCustomers(list) {
+  const seen = new Set();
+  const out = [];
+  for (const customer of list) {
+    if (!customer || typeof customer !== 'object') continue;
+    const rawId = customer.id;
+    if (rawId !== null && rawId !== undefined && String(rawId).trim() !== '') {
+      const key = foldDigits(stripInvisible(rawId)).trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push(customer);
+  }
+  return out;
 }
 
 /**
@@ -55,7 +133,10 @@ function yearOfDate(value) {
  */
 export function archivedRosterPage(archived, page = 1, pageSize = 15) {
   const list = Array.isArray(archived) ? archived : [];
-  if (pageSize === 'all' || pageSize <= 0) {
+  const sizeText = typeof pageSize === 'string'
+    ? stripInvisible(pageSize).normalize('NFKC').trim().toLowerCase() : '';
+  if (sizeText === 'all' || pageSize === Infinity
+    || (typeof pageSize !== 'boolean' && pageNumber(pageSize, 15) <= 0 && pageSize !== undefined && pageSize !== null && String(pageSize).trim() !== '')) {
     return {
       items: list,
       page: 1,
@@ -66,9 +147,9 @@ export function archivedRosterPage(archived, page = 1, pageSize = 15) {
       endIndex: list.length,
     };
   }
-  const size = Math.max(1, Number(pageSize) || 15);
+  const size = Math.max(1, pageNumber(pageSize, 15));
   const totalPages = Math.max(1, Math.ceil(list.length / size));
-  const currentPage = Math.max(1, Math.min(Number(page) || 1, totalPages));
+  const currentPage = Math.max(1, Math.min(pageNumber(page, 1), totalPages));
   const startIndex = (currentPage - 1) * size;
   const endIndex = Math.min(startIndex + size, list.length);
   return {
@@ -99,7 +180,7 @@ const RETENTION_POLICY =
  * @returns {{ years: Array, totalCustomers: number, totalBillMonths: number, totalPayments: number, oldestMonth: string|null, newestMonth: string|null, policy: string }}
  */
 export function buildRetentionView(customers) {
-  const list = Array.isArray(customers) ? customers : [];
+  const list = dedupeCustomers(Array.isArray(customers) ? customers : []);
   const byYear = new Map();
   const ensureYear = (year) => {
     if (!byYear.has(year)) {
@@ -120,30 +201,37 @@ export function buildRetentionView(customers) {
   let oldestMonth = null;
   let newestMonth = null;
 
+  let anonymous = 0;
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object') continue;
+    const customerKey = customer.id !== null && customer.id !== undefined && String(customer.id).trim() !== ''
+      ? foldDigits(stripInvisible(customer.id)).trim().toLowerCase()
+      : `__noid_${anonymous++}`;
     const archivedYear = yearOfDate(customer.archivedAt);
     if (archivedYear) {
       const row = ensureYear(archivedYear);
-      row.customers.add(customer.id);
+      row.customers.add(customerKey);
       row.archivedCustomers += 1;
     }
+    const seenMonths = new Set();
     for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-      if (!bill || typeof bill !== 'object' || !isMonthKey(bill.month)) continue;
-      const billYear = bill.month.slice(0, 4);
+      if (!bill || typeof bill !== 'object') continue;
+      const billMonth = canonicalMonthKey(bill.month);
+      if (!billMonth || seenMonths.has(billMonth)) continue;
+      seenMonths.add(billMonth);
+      const billYear = billMonth.slice(0, 4);
       const row = ensureYear(billYear);
-      row.customers.add(customer.id);
+      row.customers.add(customerKey);
       row.billMonths += 1;
       totalBillMonths += 1;
-      if (oldestMonth === null || bill.month < oldestMonth) oldestMonth = bill.month;
-      if (newestMonth === null || bill.month > newestMonth) newestMonth = bill.month;
-      if (row.oldestMonth === null || bill.month < row.oldestMonth) row.oldestMonth = bill.month;
-      if (row.newestMonth === null || bill.month > row.newestMonth) row.newestMonth = bill.month;
+      if (oldestMonth === null || billMonth < oldestMonth) oldestMonth = billMonth;
+      if (newestMonth === null || billMonth > newestMonth) newestMonth = billMonth;
+      if (row.oldestMonth === null || billMonth < row.oldestMonth) row.oldestMonth = billMonth;
+      if (row.newestMonth === null || billMonth > row.newestMonth) row.newestMonth = billMonth;
       for (const payment of Array.isArray(bill.payments) ? bill.payments : []) {
         if (!payment || typeof payment !== 'object') continue;
         const paymentYear = yearOfDate(payment.date) || billYear;
         const paymentRow = ensureYear(paymentYear);
-        paymentRow.customers.add(customer.id);
+        paymentRow.customers.add(customerKey);
         paymentRow.payments += 1;
         totalPayments += 1;
       }
@@ -164,7 +252,7 @@ export function buildRetentionView(customers) {
 
   return {
     years,
-    totalCustomers: list.filter((c) => c && typeof c === 'object').length,
+    totalCustomers: list.length,
     totalBillMonths,
     totalPayments,
     oldestMonth,
@@ -174,8 +262,11 @@ export function buildRetentionView(customers) {
 }
 
 function csvCell(value) {
-  const text = value === null || value === undefined ? '' : String(value);
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = value === null || value === undefined ? '' : String(value);
+  // Spreadsheet formula injection: a name/number starting with
+  // = + - @ (or tab/CR) must never execute when the CSV is opened.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 /**
@@ -185,22 +276,28 @@ function csvCell(value) {
  * the caller downloads the returned string.
  */
 export function retentionYearCsv(customers, year) {
-  const list = Array.isArray(customers) ? customers : [];
-  const wanted = String(year ?? '');
+  const list = dedupeCustomers(Array.isArray(customers) ? customers : []);
+  const wanted = foldDigits(stripInvisible(year)).trim();
   const header = 'Customer number,Customer name,Month,Bill amount,Payments,Payments total';
   const rows = [];
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object') continue;
+    const seenMonths = new Set();
     for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-      if (!bill || typeof bill !== 'object' || !isMonthKey(bill.month)) continue;
-      if (bill.month.slice(0, 4) !== wanted) continue;
-      const payments = Array.isArray(bill.payments) ? bill.payments : [];
-      const paymentsTotal = payments.reduce((sum, p) => sum + (Number(p?.amount) || 0), 0);
+      if (!bill || typeof bill !== 'object') continue;
+      const billMonth = canonicalMonthKey(bill.month);
+      if (!billMonth || seenMonths.has(billMonth)) continue;
+      seenMonths.add(billMonth);
+      if (billMonth.slice(0, 4) !== wanted) continue;
+      const payments = Array.isArray(bill.payments)
+        ? bill.payments.filter((p) => p && typeof p === 'object') : [];
+      const paymentsTotal = Math.round(payments.reduce(
+        (sum, p) => sum + (parseAmount(p.amount) ?? 0), 0) * 100) / 100;
+      const dueAmount = parseAmount(bill.dueAmount);
       rows.push([
         customer.customerNumber ?? '',
         customer.name ?? '',
-        bill.month,
-        bill.dueAmount ?? '',
+        billMonth,
+        dueAmount === null ? '' : dueAmount,
         payments.length,
         paymentsTotal,
       ].map(csvCell).join(','));
@@ -215,21 +312,34 @@ export function retentionYearCsv(customers, year) {
  * Every year row carries its own Export CSV button.
  */
 export function retentionViewHtml(view) {
-  const years = Array.isArray(view?.years) ? view.years : [];
+  const seenYears = new Set();
+  const years = (Array.isArray(view?.years) ? view.years : []).filter((row) => {
+    if (!row || typeof row !== 'object') return false;
+    const year = foldDigits(stripInvisible(row.year)).trim();
+    if (!/^\d{4}$/.test(year) || seenYears.has(year)) return false;
+    seenYears.add(year);
+    return true;
+  });
+  const countOf = (value) => {
+    const parsed = parseAmount(value);
+    return parsed === null ? 0 : Math.max(0, Math.floor(parsed));
+  };
+  const policy = typeof view?.policy === 'string' && view.policy.trim() !== ''
+    ? view.policy : RETENTION_POLICY;
   if (years.length === 0) {
     return '<div class="retention-view"><h4>Data retention</h4>' +
       '<p>No dated ledger data yet.</p>' +
-      `<p>${escapeHtml(view?.policy ?? RETENTION_POLICY)}</p></div>`;
+      `<p>${escapeHtml(policy)}</p></div>`;
   }
-  const rows = years.map((row) => `<tr><td>${escapeHtml(row.year)}</td>` +
-    `<td>${escapeHtml(row.customers)}</td>` +
-    `<td>${escapeHtml(row.billMonths)}</td>` +
-    `<td>${escapeHtml(row.payments)}</td>` +
-    `<td>${escapeHtml(row.archivedCustomers)}</td>` +
+  const rows = years.map((row) => `<tr><td>${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}</td>` +
+    `<td>${escapeHtml(countOf(row.customers))}</td>` +
+    `<td>${escapeHtml(countOf(row.billMonths))}</td>` +
+    `<td>${escapeHtml(countOf(row.payments))}</td>` +
+    `<td>${escapeHtml(countOf(row.archivedCustomers))}</td>` +
     `<td>${escapeHtml(row.oldestMonth ?? '—')} – ${escapeHtml(row.newestMonth ?? '—')}</td>` +
-    `<td><button type="button" class="secondary-button" data-retention-export-year="${escapeHtml(row.year)}">Export ${escapeHtml(row.year)} CSV</button></td></tr>`).join('');
+    `<td><button type="button" class="secondary-button" data-retention-export-year="${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}">Export ${escapeHtml(foldDigits(stripInvisible(row.year)).trim())} CSV</button></td></tr>`).join('');
   return '<div class="retention-view"><h4>Data retention — ledger age by year</h4>' +
-    `<p>${escapeHtml(view?.policy ?? RETENTION_POLICY)}</p>` +
+    `<p>${escapeHtml(policy)}</p>` +
     '<table class="retention-table"><thead><tr><th>Year</th><th>Customers</th>' +
     '<th>Bill months</th><th>Payments</th><th>Archived</th><th>Bill months range</th><th>Export</th></tr></thead>' +
     `<tbody>${rows}</tbody></table></div>`;

@@ -40,6 +40,22 @@ function cleanText(value) {
   return String(value).normalize('NFKC').trim();
 }
 
+// Identity and explanation fields must arrive as real text: a
+// numeric or boolean id/name/basis is a forged record, not a
+// policy the collector can explain at the door.
+function strictText(value) {
+  return typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/g, ' ') : '';
+}
+
+// Urdu/Arabic-Indic digits typed on a phone keypad are the same
+// figure, never a silently dropped fee.
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -49,7 +65,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  const raw = String(value ?? '');
+  const text = /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -65,11 +82,9 @@ function toCents(value) {
     if (!Number.isFinite(value)) return null;
     return Math.round(value * 100);
   }
-  const text = cleanText(value);
-  if (text === '') return null;
-  const num = Number(text);
-  if (!Number.isFinite(num)) return null;
-  return Math.round(num * 100);
+  const text = foldDigits(cleanText(value));
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  return Math.round(Number(text) * 100);
 }
 
 function toCentsField(raw, centsRaw) {
@@ -77,9 +92,8 @@ function toCentsField(raw, centsRaw) {
   // rupees figure converts (exactly once) via toCents.
   if (centsRaw !== null && centsRaw !== undefined && centsRaw !== '') {
     if (typeof centsRaw === 'number' && Number.isFinite(centsRaw)) return Math.round(centsRaw);
-    const text = cleanText(centsRaw);
-    const num = Number(text);
-    if (text !== '' && Number.isFinite(num)) return Math.round(num);
+    const text = foldDigits(cleanText(centsRaw));
+    if (/^-?\d+(\.\d+)?$/.test(text)) return Math.round(Number(text));
   }
   return toCents(raw);
 }
@@ -134,14 +148,17 @@ function dedupe(list) {
  */
 export function normalizeLateFeePolicy(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const name = cleanText(raw.name);
-  const basis = cleanText(raw.basis || raw.feeBasis);
-  const effectiveDate = cleanText(raw.effectiveDate);
+  const id = strictText(raw.id);
+  const name = strictText(raw.name);
+  const basis = strictText(raw.basis || raw.feeBasis);
+  const effectiveDate = strictText(raw.effectiveDate);
   if (!id || !name || !basis || !validLateFeeDate(effectiveDate)) return null;
   let graceDays = 0;
   if (raw.graceDays !== null && raw.graceDays !== undefined && raw.graceDays !== '') {
-    const num = Number(raw.graceDays);
+    if (typeof raw.graceDays === 'boolean') return null;
+    const folded = typeof raw.graceDays === 'string' ? foldDigits(raw.graceDays.trim()) : raw.graceDays;
+    if (typeof folded === 'string' && !/^\d+$/.test(folded)) return null;
+    const num = Number(folded);
     if (!Number.isFinite(num) || num < 0 || Math.floor(num) !== num) return null;
     graceDays = num;
   }
@@ -163,10 +180,15 @@ export function normalizeLateFeePolicy(raw) {
 
 export function normalizeLateFeePolicyList(rawList) {
   if (!Array.isArray(rawList)) return [];
+  const seen = new Set();
   const out = [];
   for (const raw of rawList) {
     const policy = normalizeLateFeePolicy(raw);
-    if (policy) out.push(policy);
+    if (!policy) continue;
+    const key = policy.id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(policy);
   }
   return out;
 }
@@ -176,17 +198,17 @@ export function upsertLateFeePolicy(list, raw) {
   const base = normalizeLateFeePolicyList(list);
   const policy = normalizeLateFeePolicy(raw);
   if (!policy) return base;
-  const next = base.filter((p) => p.id !== policy.id);
+  const next = base.filter((p) => p.id.toLowerCase() !== policy.id.toLowerCase());
   next.push(policy);
   return next;
 }
 
 export function removeLateFeePolicy(list, id) {
-  return normalizeLateFeePolicyList(list).filter((p) => p.id !== cleanText(id));
+  return normalizeLateFeePolicyList(list).filter((p) => p.id.toLowerCase() !== cleanText(id).toLowerCase());
 }
 
 export function findLateFeePolicy(list, id) {
-  return normalizeLateFeePolicyList(list).find((p) => p.id === cleanText(id)) ?? null;
+  return normalizeLateFeePolicyList(list).find((p) => p.id.toLowerCase() === cleanText(id).toLowerCase()) ?? null;
 }
 
 /**
@@ -194,6 +216,7 @@ export function findLateFeePolicy(list, id) {
  * before that date. A policy effective after the date never applies.
  */
 export function policyForDate(list, date) {
+  if (!validLateFeeDate(date)) return null;
   const policies = normalizeLateFeePolicyList(list).filter((p) => p.effectiveDate <= cleanText(date));
   if (!policies.length) return null;
   policies.sort((a, b) => (a.effectiveDate < b.effectiveDate ? 1 : a.effectiveDate > b.effectiveDate ? -1 : a.id.localeCompare(b.id)));
@@ -240,7 +263,10 @@ export function lateFeeForBill({ policies, bill, extensions = [], asOfDate }) {
   if (!validLateFeeDate(asOf)) return empty('Assessment date is not a real date.');
   const dueDate = cleanText(bill.dueDate);
   if (!validLateFeeDate(dueDate)) return empty('Bill due date is not a real date.');
-  if (bill.paid === true) return empty('Bill already paid.');
+  const paidMark = typeof bill.paid === 'string' ? bill.paid.trim().toLowerCase() : bill.paid;
+  if (paidMark === true || paidMark === 1 || paidMark === 'true' || paidMark === 'yes' || paidMark === 'paid') {
+    return empty('Bill already paid.');
+  }
   const policy = policyForDate(policies, asOf);
   if (!policy) return empty('No late-fee policy in force on this date.');
   if (dueDate < policy.effectiveDate) {
@@ -248,19 +274,24 @@ export function lateFeeForBill({ policies, bill, extensions = [], asOfDate }) {
   }
   const packages = policy.appliesToPackages;
   const billPackage = cleanText(bill.package);
-  if (packages.length && billPackage && !packages.some((p) => p.toLowerCase() === billPackage.toLowerCase())) {
-    return { ...empty('Policy does not apply to this bill package.'), policyId: policy.id, policyName: policy.name, effectiveDate: policy.effectiveDate };
+  if (packages.length && (!billPackage || !packages.some((p) => p.toLowerCase() === billPackage.toLowerCase()))) {
+    return { ...empty(billPackage ? 'Policy does not apply to this bill package.' : 'Bill package is unknown, so a package-scoped policy cannot charge it.'), policyId: policy.id, policyName: policy.name, effectiveDate: policy.effectiveDate };
   }
   let effectiveDue = dueDate;
-  const extension = (Array.isArray(extensions) ? extensions : []).find((e) => extensionMatches(e, bill));
-  if (extension) {
-    const extended = cleanText(extension.extendedDueDate);
-    if (validLateFeeDate(extended)) {
-      if (asOf <= extended) {
-        return { ...empty('Bill inside a recorded extension.'), policyId: policy.id, policyName: policy.name, effectiveDate: policy.effectiveDate, effectiveDueDate: extended };
-      }
-      effectiveDue = extended;
+  // The latest genuine extension wins; an "extension" ending
+  // before the due date extends nothing and is ignored, so it
+  // can never pull the fee earlier.
+  const extendedDates = (Array.isArray(extensions) ? extensions : [])
+    .filter((e) => extensionMatches(e, bill))
+    .map((e) => cleanText(e.extendedDueDate))
+    .filter((d) => validLateFeeDate(d) && d > dueDate)
+    .sort();
+  const extended = extendedDates[extendedDates.length - 1];
+  if (extended) {
+    if (asOf <= extended) {
+      return { ...empty('Bill inside a recorded extension.'), policyId: policy.id, policyName: policy.name, effectiveDate: policy.effectiveDate, effectiveDueDate: extended };
     }
+    effectiveDue = extended;
   }
   const daysOverdue = daysBetween(effectiveDue, asOf);
   if (daysOverdue <= policy.graceDays) {
@@ -293,12 +324,12 @@ export function lateFeeForBill({ policies, bill, extensions = [], asOfDate }) {
  */
 export function normalizeLateFeeWaiver(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const billId = cleanText(raw.billId ?? raw.billMonth);
-  const customerId = cleanText(raw.customerId);
-  const approvalId = cleanText(raw.approvalId);
-  const reason = cleanText(raw.reason);
-  const date = cleanText(raw.date);
+  const id = strictText(raw.id);
+  const billId = strictText(raw.billId ?? raw.billMonth);
+  const customerId = strictText(raw.customerId);
+  const approvalId = strictText(raw.approvalId);
+  const reason = strictText(raw.reason);
+  const date = strictText(raw.date);
   if (!id || !billId || !customerId || !approvalId || !reason || !validLateFeeDate(date)) return null;
   const feeCents = toCentsField(raw.feeAmount, raw.feeCents);
   if (feeCents === null || feeCents <= 0) return null;
@@ -307,10 +338,15 @@ export function normalizeLateFeeWaiver(raw) {
 
 export function normalizeLateFeeWaiverList(rawList) {
   if (!Array.isArray(rawList)) return [];
+  const seen = new Set();
   const out = [];
   for (const raw of rawList) {
     const waiver = normalizeLateFeeWaiver(raw);
-    if (waiver) out.push(waiver);
+    if (!waiver) continue;
+    const key = waiver.id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(waiver);
   }
   return out;
 }
@@ -320,7 +356,7 @@ export function addLateFeeWaiver(list, raw) {
   const base = normalizeLateFeeWaiverList(list);
   const waiver = normalizeLateFeeWaiver(raw);
   if (!waiver) return base;
-  if (base.some((w) => w.id === waiver.id)) return base;
+  if (base.some((w) => w.id.toLowerCase() === waiver.id.toLowerCase())) return base;
   return [...base, waiver];
 }
 

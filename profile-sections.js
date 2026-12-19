@@ -51,13 +51,41 @@ function escapeProfileSectionHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+const SECTION_PLACEHOLDER_RE = /^(?:[-\u2013\u2014_./\\]+|n\/?a|null|undefined|none|nil|unknown)$/i;
+const SECTION_UNSAFE_ID_RE = /^(?:__proto__|constructor|prototype)$/;
+
+function cleanSectionText(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return SECTION_PLACEHOLDER_RE.test(cleaned) ? '' : cleaned;
+}
+
+function canonicalSectionCustomerId(customerId) {
+  const id = typeof customerId === 'number' && Number.isSafeInteger(customerId)
+    ? String(customerId)
+    : cleanSectionText(customerId);
+  return id && !SECTION_UNSAFE_ID_RE.test(id) ? id : '';
+}
+
+function canonicalSectionKey(key) {
+  if (typeof key !== 'string') return '';
+  const folded = key.trim().toLowerCase();
+  return PROFILE_SECTION_KEYS.includes(folded) ? folded : '';
+}
+
 function normalizeSectionOpenMap(map) {
   if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
   const out = {};
-  for (const [customerId, sections] of Object.entries(map)) {
-    if (typeof customerId !== 'string' || customerId.length === 0) continue;
+  for (const [rawId, sections] of Object.entries(map)) {
+    const customerId = canonicalSectionCustomerId(rawId);
+    if (!customerId) continue;
     if (!sections || typeof sections !== 'object' || Array.isArray(sections)) continue;
-    const kept = {};
+    const kept = { ...(out[customerId] ?? {}) };
     for (const key of PROFILE_SECTION_KEYS) {
       if (typeof sections[key] === 'boolean') kept[key] = sections[key];
     }
@@ -117,8 +145,14 @@ export function saveProfileSectionOpen(storage, map) {
  * when one exists, the Phase A default otherwise. An unknown section
  * key reads closed.
  */
-export function profileSectionOpenFor(customerId, stored, key) {
-  const saved = stored?.[customerId]?.[key];
+export function profileSectionOpenFor(customerId, stored, rawKey) {
+  const key = canonicalSectionKey(rawKey);
+  if (!key) return false;
+  const id = canonicalSectionCustomerId(customerId);
+  const entry = id && stored && typeof stored === 'object' && !Array.isArray(stored)
+    ? stored[id]
+    : null;
+  const saved = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry[key] : undefined;
   if (typeof saved === 'boolean') return saved;
   return PROFILE_SECTION_DEFAULT_OPEN[key] ?? false;
 }
@@ -128,10 +162,14 @@ export function profileSectionOpenFor(customerId, stored, key) {
  * Pure: the input map is never mutated, and unknown section keys are
  * ignored (they would be dropped on the next load anyway).
  */
-export function withProfileSectionOpen(map, customerId, key, isOpen) {
+export function withProfileSectionOpen(map, customerId, rawKey, isOpen) {
   const next = normalizeSectionOpenMap(map);
-  if (!PROFILE_SECTION_KEYS.includes(key)) return next;
-  next[customerId] = { ...(next[customerId] ?? {}), [key]: Boolean(isOpen) };
+  const key = canonicalSectionKey(rawKey);
+  const id = canonicalSectionCustomerId(customerId);
+  if (!key || !id) return next;
+  // Only a real true opens: a stored string 'false' must never read
+  // as open through truthiness.
+  next[id] = { ...(next[id] ?? {}), [key]: isOpen === true };
   return next;
 }
 
@@ -152,10 +190,15 @@ export function withProfileSectionOpen(map, customerId, key, isOpen) {
  * exactly the Phase A output, so sections without a pill are
  * byte-identical.
  */
-export function profileDetailSectionHtml({ key, heading, summary, summaryHtml, body, open, editLabel }) {
-  const edit = editLabel ? `<button type="button" class="profile-section-edit secondary-button" data-profile-section-edit="${escapeProfileSectionHtml(key)}">${escapeProfileSectionHtml(editLabel)}</button>` : '';
-  const summaryInner = (typeof summaryHtml === 'string' && summaryHtml.length > 0)
+export function profileDetailSectionHtml(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return '';
+  const { heading, summary, summaryHtml, body, open, editLabel } = input;
+  const key = canonicalSectionKey(input.key);
+  if (!key) return '';
+  const editText = cleanSectionText(editLabel);
+  const edit = editText ? `<button type="button" class="profile-section-edit secondary-button" data-profile-section-edit="${escapeProfileSectionHtml(key)}">${escapeProfileSectionHtml(editText)}</button>` : '';
+  const summaryInner = (typeof summaryHtml === 'string' && summaryHtml.trim().length > 0)
     ? summaryHtml
-    : escapeProfileSectionHtml(summary);
-  return `<details class="profile-detail-section" data-profile-section="${escapeProfileSectionHtml(key)}"${open ? ' open' : ''}><summary><h3>${escapeProfileSectionHtml(heading)}</h3><span class="profile-section-summary">${summaryInner}</span>${edit}</summary><div class="profile-section-body">${body ?? ''}</div></details>`;
+    : escapeProfileSectionHtml(cleanSectionText(summary));
+  return `<details class="profile-detail-section" data-profile-section="${escapeProfileSectionHtml(key)}"${open === true ? ' open' : ''}><summary><h3>${escapeProfileSectionHtml(cleanSectionText(heading))}</h3><span class="profile-section-summary">${summaryInner}</span>${edit}</summary><div class="profile-section-body">${typeof body === 'string' ? body : ''}</div></details>`;
 }

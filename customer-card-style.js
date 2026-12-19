@@ -27,12 +27,23 @@ export const CUSTOMER_ID_PILL_CLASS_COUNT = 8;
  * 9 -> -0 again. A numeric string counts the same as the number;
  * 0, negatives and non-numbers get no class.
  */
+const foldDigits = (value) => String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,
+  (ch) => String(ch.charCodeAt(0) % 16));
+// Plain decimal only: Urdu/fullwidth digits and grouping commas fold in,
+// bool/array/hex/exponent/fractional/unsafe values are not a number here.
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+}
+
 export function customerIdPillClass(customerNumber) {
-  const number = Number(customerNumber);
-  if (!Number.isFinite(number)) return '';
-  const whole = Math.floor(number);
-  if (whole < 1) return '';
-  return `customer-id-pill-${(whole - 1) % CUSTOMER_ID_PILL_CLASS_COUNT}`;
+  const number = plainNumber(customerNumber);
+  if (number === null || !Number.isSafeInteger(number) || number < 1) return '';
+  return `customer-id-pill-${(number - 1) % CUSTOMER_ID_PILL_CLASS_COUNT}`;
 }
 
 /**
@@ -46,9 +57,8 @@ export function healthScoreBandClass(score) {
   // A null/undefined/empty/boolean score is "no score", never zero —
   // Number(null) is 0, and a missing score must never read as a red
   // low band (the money formatter's finiteCents lesson).
-  if (score === null || score === undefined || score === '' || typeof score === 'boolean') return '';
-  const value = Number(score);
-  if (!Number.isFinite(value)) return '';
+  const value = plainNumber(score);
+  if (value === null || value < 0 || value > 100) return '';
   if (value >= 70) return 'health-score-high';
   if (value >= 40) return 'health-score-mid';
   return 'health-score-low';

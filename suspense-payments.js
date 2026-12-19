@@ -89,6 +89,25 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth (０-９) digits read as
+// the same amount the owner typed on an Urdu keyboard.
+function canonicalDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+// One-line fields (names, TIDs, months) can never forge extra
+// receipt lines: breaks and bidi marks collapse to a space.
+function cleanLine(value) {
+  return cleanText(typeof value === 'string' ? value : '')
+    .replace(/[\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -101,7 +120,10 @@ function escapeHtml(str) {
 
 /** Whole rupees grouped, e.g. 6500 -> "Rs. 6,500"; paise shown only when nonzero. */
 export function formatSuspensePKR(rupees) {
-  const value = Number(rupees) || 0;
+  // A damaged figure formats as Rs. 0, never Infinity or a negative
+  // suspense amount; Urdu-digit strings read as the amount typed.
+  const parsed = rupeesOf(rupees);
+  const value = parsed > 0 ? parsed : 0;
   return `Rs. ${value.toLocaleString('en-PK', {
     minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
     maximumFractionDigits: 2
@@ -109,12 +131,28 @@ export function formatSuspensePKR(rupees) {
 }
 
 function rupeesOf(amount) {
-  const n = Number(amount);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  // Strict rupees: a real number, or a digit string (Urdu digits and
+  // grouping commas included). Hex, exponent, boolean, array and
+  // valueOf tricks are damaged data, not money in a wallet.
+  let n = null;
+  if (typeof amount === 'number') {
+    n = amount;
+  } else if (typeof amount === 'string') {
+    const digits = canonicalDigits(amount).replace(/[,٬\s]/g, '');
+    if (!/^-?\d+(\.\d+)?$/.test(digits)) return 0;
+    n = Number(digits);
+  } else {
+    return 0;
+  }
+  if (!Number.isFinite(n)) return 0;
+  const cents = Math.round(n * 100);
+  return Number.isSafeInteger(cents) ? cents / 100 : 0;
 }
 
 function canonicalWallet(method) {
-  const m = String(method ?? '').trim().toLowerCase();
+  // Separators are spelling, not a different wallet: easy-paisa,
+  // JAZZ_CASH and bank_transfer name the same wallets.
+  const m = String(method ?? '').trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
   if (m === 'easypaisa' || m === 'easy paisa') return 'Easypaisa';
   if (m === 'jazzcash' || m === 'jazz cash') return 'JazzCash';
   if (m === 'nayapay' || m === 'naya pay') return 'NayaPay';
@@ -143,15 +181,27 @@ export function nextSuspenseId(entries) {
 export function sanitizeSuspensePayments(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenTids = new Set();
   for (const entry of value) {
+    try {
     if (!entry || typeof entry !== 'object') continue;
     const amount = rupeesOf(entry.amount);
     if (!(amount > 0)) continue;
     const wallet = canonicalWallet(entry.wallet);
     if (!wallet) continue;
     if (!isValidDateKey(entry.date)) continue;
+    // A damaged register can hold the same entry twice: the first
+    // row for an id, and the first row for a TID, wins — a transfer
+    // is never counted or claimed twice. Empty TIDs never collide.
+    const rawId = ID_RE.test(cleanText(entry.suspenseId)) ? cleanText(entry.suspenseId) : '';
+    if (rawId && seenIds.has(rawId)) continue;
+    const tidKey = normalizeTid(cleanText(entry.tid));
+    if (tidKey && seenTids.has(tidKey)) continue;
+    if (rawId) seenIds.add(rawId);
+    if (tidKey) seenTids.add(tidKey);
     out.push({
-      suspenseId: ID_RE.test(String(entry.suspenseId || '')) ? String(entry.suspenseId) : '',
+      suspenseId: rawId,
       amount,
       wallet,
       senderName: cleanText(entry.senderName).slice(0, 100),
@@ -165,6 +215,10 @@ export function sanitizeSuspensePayments(value) {
       claimedMonth: typeof entry.claimedMonth === 'string' ? entry.claimedMonth : '',
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
     });
+    } catch {
+      // One damaged row never takes the whole register down.
+      continue;
+    }
   }
   // Fill in ids for rows that arrived without one, in stored order.
   let next = 101;
@@ -236,10 +290,11 @@ export function addSuspensePayment(entries, input) {
 /** Removes an UNCLAIMED entry (logged by mistake). Claimed entries are audit history and stay. */
 export function deleteSuspensePayment(entries, suspenseId) {
   const clean = sanitizeSuspensePayments(entries);
-  const target = clean.find((e) => String(e.suspenseId) === String(suspenseId));
+  const wanted = cleanText(suspenseId);
+  const target = clean.find((e) => e.suspenseId === wanted);
   if (!target) throw new Error('Suspense entry not found.');
   if (target.claimed) throw new Error('Claimed entries are kept for audit and cannot be deleted.');
-  return clean.filter((e) => String(e.suspenseId) !== String(suspenseId));
+  return clean.filter((e) => e.suspenseId !== wanted);
 }
 
 export function unclaimedSuspense(entries) {
@@ -313,13 +368,19 @@ export function suggestSuspenseMatches(entry, customers, pendingBalanceOf, limit
   const senderSuffix = lastFourDigits(entry.senderMobile);
   const balanceOf = typeof pendingBalanceOf === 'function' ? pendingBalanceOf : null;
   const ranked = [];
+  const seenCustomers = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || customer.archived) continue;
+    // A suggestion must name a real, claimable customer exactly
+    // once: id-less rows and duplicate rows never become chips.
+    const customerKey = cleanText(typeof customer.id === 'string' || typeof customer.id === 'number' ? String(customer.id) : '');
+    if (!customerKey || seenCustomers.has(customerKey)) continue;
+    seenCustomers.add(customerKey);
     let pendingBalanceCents = null;
     if (balanceOf) {
       try {
         const raw = balanceOf(customer);
-        pendingBalanceCents = Number.isFinite(raw) ? Math.round(raw) : null;
+        pendingBalanceCents = Number.isSafeInteger(Math.round(raw)) && Number.isFinite(raw) ? Math.round(raw) : null;
       } catch {
         pendingBalanceCents = null;
       }
@@ -411,6 +472,14 @@ export function suspenseSummary(entries, todayStr) {
 export function claimSuspensePayment(state, entries, suspenseId, { customerId, month, date, execute } = {}) {
   if (typeof execute !== 'function') throw new Error('A payment executor is required.');
   if (!month) throw new Error('Billing month is required.');
+  // The month and date land on a real customer payment: a garbage
+  // month or an impossible date is refused before anything records.
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(cleanText(month))) {
+    throw new Error('Billing month is required — use a YYYY-MM month.');
+  }
+  if (date && !isValidDateKey(cleanText(date))) {
+    throw new Error('Claim date is not a real calendar date.');
+  }
   const clean = sanitizeSuspensePayments(entries);
   const entry = clean.find((e) => String(e.suspenseId) === String(suspenseId));
   if (!entry) throw new Error('Suspense entry not found.');
@@ -427,7 +496,7 @@ export function claimSuspensePayment(state, entries, suspenseId, { customerId, m
     customerId: customer.id,
     month,
     amount: entry.amount,
-    date: date || entry.date,
+    date: cleanText(date) || entry.date,
     method: entry.wallet,
     paidBy: entry.senderName || entry.senderMobile || 'Suspense claim',
     transactionId: entry.tid || undefined
@@ -440,7 +509,7 @@ export function claimSuspensePayment(state, entries, suspenseId, { customerId, m
     claimedCustomerId: String(customer.id),
     claimedCustomerName: String(customer.name || ''),
     claimedAt,
-    claimedMonth: month
+    claimedMonth: cleanText(month)
   };
   return {
     nextState: result.nextState,
@@ -451,19 +520,25 @@ export function claimSuspensePayment(state, entries, suspenseId, { customerId, m
 }
 
 /** Receipt for a claimed entry: plain thermal/print text + WhatsApp draft. */
-export function buildSuspenseReceipt({ entry, customerName, customerNumber, month, receiptNumber, receiptSequence }) {
+export function buildSuspenseReceipt({ entry, customerName, customerNumber, month, receiptNumber, receiptSequence } = {}) {
   const amountLine = formatSuspensePKR(entry?.amount);
+  const safeName = cleanLine(customerName);
+  const safeMonth = cleanLine(month);
+  const safeTid = cleanLine(entry?.tid);
+  const safeDate = cleanLine(entry?.date);
+  const safeWallet = cleanLine(entry?.wallet);
+  const safeSuspenseId = cleanLine(entry?.suspenseId);
   // The display number: the global sequence as #NNNN when the issued
   // receipt carries one, else the stored number — the same number
   // the badge, the image and the slip show.
   const displayNumber = formatReceiptDisplayNumber({ receiptSequence, receiptNumber });
   const text = [
     'SHAHDARA FIBER NET — Payment Receipt',
-    `Customer: ${customerName} (#${customerNumber})`,
-    `Billing month: ${month}`,
-    `Date: ${entry?.date || ''} · Method: ${entry?.wallet || ''}`,
-    ...(entry?.tid ? [`TID: ${entry.tid}`] : []),
-    `Suspense entry: ${entry?.suspenseId || ''} (claimed & linked)`,
+`Customer: ${safeName} (#${customerNumber})`,
+    `Billing month: ${safeMonth}`,
+    `Date: ${safeDate} · Method: ${safeWallet}`,
+    ...(safeTid ? [`TID: ${safeTid}`] : []),
+    `Suspense entry: ${safeSuspenseId} (claimed & linked)`,
     ...(displayNumber ? [`Receipt: ${displayNumber}`] : []),
     '--------------------------------',
     `TOTAL: ${amountLine}`,
@@ -471,9 +546,9 @@ export function buildSuspenseReceipt({ entry, customerName, customerNumber, mont
   ].join('\n');
   const whatsappText = [
     '🧾 Payment Receipt / رسید',
-    `Customer: ${customerName} (#${customerNumber})`,
-    `Billing month: ${month} · Date: ${entry?.date || ''} · Method: ${entry?.wallet || ''}`,
-    ...(entry?.tid ? [`TID: ${entry.tid}`] : []),
+    `Customer: ${safeName} (#${customerNumber})`,
+    `Billing month: ${safeMonth} · Date: ${safeDate} · Method: ${safeWallet}`,
+    ...(safeTid ? [`TID: ${safeTid}`] : []),
     `رقم / Amount: ${amountLine}`,
     'Shahdara Fiber Net — thank you! / شکریہ!'
   ].join('\n');

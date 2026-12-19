@@ -18,7 +18,7 @@ const MONTH_NAMES = {
   jun: '06', june: '06',
   jul: '07', july: '07',
   aug: '08', august: '08',
-  sep: '09', september: '09',
+  sep: '09', sept: '09', september: '09',
   oct: '10', october: '10',
   nov: '11', november: '11',
   dec: '12', december: '12'
@@ -28,24 +28,29 @@ const MONTH_NAMES = {
  * Normalizes Pakistani mobile phone numbers into standard 11-digit local format: 03XXXXXXXXX.
  * Strips formatting, handles +92 / 92 country codes, and Arabic/Urdu numerals.
  */
+function foldUrduDigits(str) {
+  return String(str).normalize('NFKC').replace(/[٠-٩۰-۹]/g, digit => {
+    const code = digit.codePointAt(0);
+    return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+  });
+}
+
 export function normalizeEasypaisaPhone(value) {
   if (!value) return '';
-  const str = String(value)
-    .normalize('NFKC')
-    .replace(/[٠-٩۰-۹]/g, digit => {
-      const code = digit.codePointAt(0);
-      return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
-    });
-
-  let digits = str.replace(/\D/g, '');
+  // A masked number is absent, never its surviving digits glued together.
+  if (String(value).includes('*')) return '';
+  let digits = foldUrduDigits(value).replace(/\D/g, '');
   if (!digits) return '';
-
-  if (digits.startsWith('92') && digits.length === 12) {
+  if (digits.startsWith('0092') && digits.length === 14) {
+    digits = '0' + digits.slice(4);
+  } else if (digits.startsWith('92') && digits.length === 12) {
     digits = '0' + digits.slice(2);
   } else if (digits.length === 10 && digits.startsWith('3')) {
     digits = '0' + digits;
   }
-  return digits;
+  // Only a real 11-digit 03 mobile is a phone; short/garbled digit
+  // strings are absent so they can never match a customer by accident.
+  return /^03\d{9}$/.test(digits) ? digits : '';
 }
 
 /**
@@ -77,13 +82,19 @@ export function inboxContentHash(text) {
  */
 export function parseEasypaisaAmount(val) {
   if (val === null || val === undefined || val === '') return null;
-  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
-  const cleaned = String(val)
+  if (typeof val === 'number') return Number.isFinite(val) && val >= 0 ? val : null;
+  const cleaned = foldUrduDigits(val)
     .replace(/(?:Rs\.?|PKR)\s*/gi, '')
     .replace(/,/g, '')
+    .trim()
+    .replace(/\/-$/, '')
     .trim();
-  const num = parseFloat(cleaned);
-  return Number.isFinite(num) ? num : null;
+  // Strict money shape only: parseFloat would happily read "5000abc"
+  // and "1.2.3" as money, and a negative transfer amount is a shifted
+  // column, not cash received.
+  if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(cleaned)) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) && num >= 0 ? num : null;
 }
 
 /**
@@ -94,58 +105,42 @@ export function parseEasypaisaAmount(val) {
  * - datetimeIso: 'YYYY-MM-DDTHH:mm:ss+05:00'
  */
 export function parsePakistanDateTime(rawDateStr) {
-  if (!rawDateStr || typeof rawDateStr !== 'string') {
-    return { date: '', time: '', datetimeIso: '' };
-  }
-  const clean = rawDateStr.trim().replace(/\bat\b/gi, ' ').replace(/\s+/g, ' ');
-
-  // Pattern 1: 13-Oct-2026 or 13-October-2026 or 13 Oct 2026 [14:20:38]
-  const patternWordMonth = /^(\d{1,2})[-/ ]([A-Za-z]{3,9})[-/ ](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/;
-  const match1 = clean.match(patternWordMonth);
-  if (match1) {
-    const day = match1[1].padStart(2, '0');
-    const monthKey = match1[2].toLowerCase();
-    const month = MONTH_NAMES[monthKey] || '01';
-    const year = match1[3];
-    const hour = (match1[4] || '00').padStart(2, '0');
-    const min = (match1[5] || '00').padStart(2, '0');
-    const sec = (match1[6] || '00').padStart(2, '0');
-    const date = `${year}-${month}-${day}`;
-    const time = `${hour}:${min}:${sec}`;
+  const empty = { date: '', time: '', datetimeIso: '' };
+  if (!rawDateStr || typeof rawDateStr !== 'string') return empty;
+  const clean = foldUrduDigits(rawDateStr).trim().replace(/\bat\b/gi, ' ').replace(/,/g, ' ').replace(/\s+/g, ' ');
+  const build = (year, month, day, hourRaw, minRaw, secRaw, ampm) => {
+    const y = Number(year); const mo = Number(month); const d = Number(day);
+    let h = hourRaw === undefined ? 0 : Number(hourRaw);
+    const mi = minRaw === undefined ? 0 : Number(minRaw);
+    const se = secRaw === undefined ? 0 : Number(secRaw);
+    if (!(mo >= 1 && mo <= 12)) return empty;
+    // Real calendar day only: 31-Feb / 99-Oct must not mint a date.
+    const probe = new Date(Date.UTC(y, mo - 1, d));
+    if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return empty;
+    if (ampm) {
+      if (!(h >= 1 && h <= 12)) return empty;
+      if (/pm/i.test(ampm) && h !== 12) h += 12;
+      if (/am/i.test(ampm) && h === 12) h = 0;
+    } else if (!(h >= 0 && h <= 23)) return empty;
+    if (!(mi >= 0 && mi <= 59 && se >= 0 && se <= 59)) return empty;
+    const pad = (n) => String(n).padStart(2, '0');
+    const date = `${y}-${pad(mo)}-${pad(d)}`;
+    const time = `${pad(h)}:${pad(mi)}:${pad(se)}`;
     return { date, time, datetimeIso: `${date}T${time}+05:00` };
+  };
+  const timeTail = '(?:\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(AM|PM)?)?';
+  let m = clean.match(new RegExp(`^(\\d{1,2})[-/ ]([A-Za-z]{3,9})[-/ ](\\d{4})${timeTail}`, 'i'));
+  if (m) {
+    const month = MONTH_NAMES[m[2].toLowerCase()];
+    // An unknown month word is not January.
+    if (!month) return empty;
+    return build(m[3], month, m[1], m[4], m[5], m[6], m[7]);
   }
-
-  // Pattern 2: 2026-10-13 or 2026/10/13 [14:20:38]
-  const patternIso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/;
-  const match2 = clean.match(patternIso);
-  if (match2) {
-    const year = match2[1];
-    const month = match2[2].padStart(2, '0');
-    const day = match2[3].padStart(2, '0');
-    const hour = (match2[4] || '00').padStart(2, '0');
-    const min = (match2[5] || '00').padStart(2, '0');
-    const sec = (match2[6] || '00').padStart(2, '0');
-    const date = `${year}-${month}-${day}`;
-    const time = `${hour}:${min}:${sec}`;
-    return { date, time, datetimeIso: `${date}T${time}+05:00` };
-  }
-
-  // Pattern 3: 13-10-2026 or 13/10/2026 [14:20:38]
-  const patternNumeric = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/;
-  const match3 = clean.match(patternNumeric);
-  if (match3) {
-    const day = match3[1].padStart(2, '0');
-    const month = match3[2].padStart(2, '0');
-    const year = match3[3];
-    const hour = (match3[4] || '00').padStart(2, '0');
-    const min = (match3[5] || '00').padStart(2, '0');
-    const sec = (match3[6] || '00').padStart(2, '0');
-    const date = `${year}-${month}-${day}`;
-    const time = `${hour}:${min}:${sec}`;
-    return { date, time, datetimeIso: `${date}T${time}+05:00` };
-  }
-
-  return { date: '', time: '', datetimeIso: '' };
+  m = clean.match(new RegExp(`^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})${timeTail}`, 'i'));
+  if (m) return build(m[1], m[2], m[3], m[4], m[5], m[6], m[7]);
+  m = clean.match(new RegExp(`^(\\d{1,2})[-/](\\d{1,2})[-/](\\d{4})${timeTail}`, 'i'));
+  if (m) return build(m[3], m[2], m[1], m[4], m[5], m[6], m[7]);
+  return empty;
 }
 
 /**
@@ -281,8 +276,11 @@ export function sectionName(sectionText) {
 /** First 03XXXXXXXXX phone in a section, normalised — '' when none (masked accounts have none). */
 export function sectionPhone(sectionText) {
   if (!sectionText) return '';
-  const match = String(sectionText).match(/(?:\+?92|0)?3\d{9}/);
-  return match ? normalizeReceiptPhone(match[0]) : '';
+  // Digit boundaries on both sides: a phone-shaped substring inside a
+  // longer account number is not a phone. +92/0092 forms normalise to
+  // the printed 03 form (normalizeReceiptPhone itself stays strict).
+  const match = String(sectionText).match(/(?<!\d)(?:\+92|0092|92|0)?3\d{9}(?!\d)/);
+  return match ? normalizeEasypaisaPhone(match[0]) : '';
 }
 
 /** First Rs figure on the line whose label is `label`, or null. Phone-shaped values are skipped (a shifted column must never land in the ledger as money). */
@@ -336,9 +334,9 @@ export function looksLikePhone(value) {
 export function findReceiptDate(text) {
   if (!text || typeof text !== 'string') return { date: '', time: '', datetimeIso: '' };
   const patterns = [
-    /\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/,
-    /\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/,
-    /\d{1,2}[-/]\d{1,2}[-/]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/
+    /\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{4}(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)?/i,
+    /\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)?/i,
+    /\d{1,2}[-/]\d{1,2}[-/]\d{4}(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)?/i
   ];
   for (const pattern of patterns) {
     const match = text.match(pattern);
@@ -527,6 +525,7 @@ const KeyValueTemplate = {
     if (amount === null || !Number.isFinite(amount)) {
       return null;
     }
+    const totalMismatch = total !== null && Math.abs(total - (amount + fee)) > 0.01;
 
     // Default direction inferred from text if ownerNumber not matching
     let defaultDir = 'Unknown';
@@ -554,6 +553,7 @@ const KeyValueTemplate = {
       amount,
       fee,
       total,
+      totalMismatch,
       direction,
       rawText
     };
@@ -573,7 +573,7 @@ const SmsReceivedTemplate = {
       (lower.includes('trx id') || lower.includes('transaction id'));
   },
   extract(rawText, options = {}) {
-    const rx = /received\s+(?:rs\.?|pkr)?\s*([\d,.]+)\s+from\s+(.*?)\s*\((03\d{9})\)/i;
+    const rx = /received\s+(?:rs\.?|pkr)?\s*([\d,.]+)\s+from\s+(.*?)\s*\(((?:\+92|0092|92|0)?3\d{9})\)/i;
     const match = rawText.match(rx);
     const txnMatch = rawText.match(/(?:trx\s*id|transaction\s*id|txnid)\s*[:\s]\s*(\w+)/i);
 
@@ -635,13 +635,18 @@ const CsvRowTemplate = {
     if (txnIdx === -1) return null;
 
     const txnId = cols[txnIdx];
-    const rawDatetime = cols.find(c => parsePakistanDateTime(c).date !== '') || '';
+    const dateIdx = cols.findIndex(c => parsePakistanDateTime(c).date !== '');
+    const rawDatetime = dateIdx !== -1 ? cols[dateIdx] : '';
     const parsedDt = parsePakistanDateTime(rawDatetime);
 
-    // Look for amounts
+    // Look for amounts — never the TID, the date column (its day
+    // number parses as money) or a phone column.
     const numericCols = cols
       .map((c, i) => ({ idx: i, val: parseEasypaisaAmount(c) }))
-      .filter(item => item.idx !== txnIdx && item.val !== null && item.val > 0);
+      .filter(item => item.idx !== txnIdx && item.idx !== dateIdx
+        && !looksLikePhone(cols[item.idx])
+        && item.val !== null && item.val >= 0)
+      .filter((item, i, arr) => item.val > 0 || i > 0);
 
     if (!numericCols.length) return null;
     const amount = numericCols[0].val;
@@ -915,6 +920,12 @@ export function parseEasypaisaCsv(csvText, options = {}) {
     let forceReview = false;
     if (phoneShaped(rawAmount) || (amount !== null && amount > MAX_PLAUSIBLE_PKR)) forceReview = true;
     if (phoneShaped(rawTotal) || total > MAX_PLAUSIBLE_PKR) forceReview = true;
+    // Total must reconcile with amount + fee, a negative fee/amount is
+    // a shifted column, and a present-but-impossible date (99-Oct)
+    // must not book money into a month that does not exist.
+    if (rawTotal && amount !== null && Math.abs(total - (amount + fee)) > 0.01) forceReview = true;
+    if (/^\s*-/.test(String(rawAmount)) || /^\s*-/.test(String(rawFee)) || /^\s*-/.test(String(rawTotal))) forceReview = true;
+    if (rawDate && !parsedDt.date) forceReview = true;
     // A date is not a transaction id: using one as the dedupe key would
     // collapse unrelated rows and hide real duplicates.
     // Sharafat 58 (D4): the review key is content-derived from the raw

@@ -44,8 +44,26 @@ const HISTORY_MONTH_COMPARISON_MONTH_NAMES = Object.freeze([
   'July', 'August', 'September', 'October', 'November', 'December',
 ]);
 
+function foldMonthComparisonDigits(value) {
+  // Urdu/Arabic-Indic digits fold to ASCII so a month or figure typed
+  // on an Urdu keyboard reads the same as its ASCII spelling.
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
 function cleanMonthComparisonKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string') return '';
+  return foldMonthComparisonDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function isMonthComparisonVoided(entry) {
+  const v = entry.voided;
+  if (v === true || v === 1) return true;
+  const key = cleanMonthComparisonKey(v);
+  return key === 'true' || key === 'yes' || key === 'voided';
 }
 
 function cleanMonthComparisonText(value) {
@@ -58,10 +76,18 @@ function finiteMonthComparisonCents(value) {
   // a paid total out of nothing.
   if (value === null || value === undefined) return null;
   if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string') {
+    const text = foldMonthComparisonDigits(value.normalize('NFKC')).trim();
+    // Only a plain decimal figure is money: hex (0x10) and exponent
+    // (1e5) spellings must not invent a subtotal.
+    if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+    const parsed = Number(text);
+    if (!Number.isFinite(parsed) || Math.abs(parsed) > 999999999999999) return null;
+    return Math.round(parsed);
+  }
+  if (!Number.isFinite(value) || Math.abs(value) > 999999999999999) return null;
+  return Math.round(value);
 }
 
 export function isStrictMonthComparisonMonth(value) {
@@ -76,9 +102,13 @@ function isStrictMonthComparisonDate(value) {
   if (typeof value !== 'string') return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
+  const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth;
 }
 
 // The calendar month before the month given, in YYYY-MM form.
@@ -88,7 +118,7 @@ export function historyMonthComparisonPreviousMonth(month) {
   if (!isStrictMonthComparisonMonth(month)) return '';
   const year = Number(month.slice(0, 4));
   const monthNumber = Number(month.slice(5, 7));
-  if (monthNumber === 1) return `${year - 1}-12`;
+  if (monthNumber === 1) return year === 0 ? '' : `${year - 1}-12`;
   return `${year}-${String(monthNumber - 1).padStart(2, '0')}`;
 }
 
@@ -98,10 +128,12 @@ export function historyMonthComparisonPreviousMonth(month) {
 // This is the same assignment the monthly grouping uses, so the
 // two views can never disagree about which month a payment fell in.
 export function historyMonthComparisonMonthOf(entry) {
-  if (!entry || typeof entry !== 'object') return '';
-  if (isStrictMonthComparisonMonth(entry.month)) return entry.month;
-  if (isStrictMonthComparisonDate(entry.date)) return entry.date.slice(0, 7);
-  if (isStrictMonthComparisonMonth(entry.date)) return entry.date;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
+  const month = typeof entry.month === 'string' ? foldMonthComparisonDigits(entry.month.normalize('NFKC')).trim() : '';
+  const date = typeof entry.date === 'string' ? foldMonthComparisonDigits(entry.date.normalize('NFKC')).trim() : '';
+  if (isStrictMonthComparisonMonth(month)) return month;
+  if (isStrictMonthComparisonDate(date)) return date.slice(0, 7);
+  if (isStrictMonthComparisonMonth(date)) return date;
   return '';
 }
 
@@ -115,10 +147,12 @@ export function historyMonthComparisonMonthOf(entry) {
 // non-finite amount is not a number, never zero-filled into a
 // movement: it moves nothing.
 export function historyMonthComparisonDelta(entry) {
-  if (!entry || typeof entry !== 'object') return 0;
-  if (entry.voided === true) return 0;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return 0;
+  if (isMonthComparisonVoided(entry)) return 0;
   const amountCents = finiteMonthComparisonCents(entry.amountCents);
-  if (amountCents === null) return 0;
+  // A negative figure would flip sides (a negative charge counted
+  // as paid); a damaged sign moves nothing.
+  if (amountCents === null || amountCents <= 0) return 0;
   const type = cleanMonthComparisonKey(entry.type);
   if (type === 'charge' || type === 'refund') return amountCents;
   if (type === 'payment' || type === 'advance' || type === 'adjustment') return -amountCents;
@@ -145,9 +179,11 @@ export function historyMonthComparisonPaidCents(entries, month) {
 
 // The plain word for the comparison: more, less, or the same.
 export function historyMonthComparisonDirection(thisMonthPaidCents, lastMonthPaidCents) {
-  const thisPaid = finiteMonthComparisonCents(thisMonthPaidCents);
-  const lastPaid = finiteMonthComparisonCents(lastMonthPaidCents);
-  if (thisPaid === null || lastPaid === null) return 'same';
+  const thisRaw = finiteMonthComparisonCents(thisMonthPaidCents);
+  const lastRaw = finiteMonthComparisonCents(lastMonthPaidCents);
+  if (thisRaw === null || lastRaw === null) return 'same';
+  const thisPaid = Math.max(0, thisRaw);
+  const lastPaid = Math.max(0, lastRaw);
   if (thisPaid > lastPaid) return 'more';
   if (thisPaid < lastPaid) return 'less';
   return 'same';
@@ -191,8 +227,11 @@ function monthComparisonLatestMonth(entries) {
 // No comparison can be drawn when neither names a month.
 export function historyMonthComparison(referenceMonth, entries) {
   if (!Array.isArray(entries)) return null;
-  const thisMonth = isStrictMonthComparisonMonth(referenceMonth)
-    ? referenceMonth
+  const foldedReference = typeof referenceMonth === 'string'
+    ? foldMonthComparisonDigits(referenceMonth.normalize('NFKC')).trim()
+    : '';
+  const thisMonth = isStrictMonthComparisonMonth(foldedReference)
+    ? foldedReference
     : monthComparisonLatestMonth(entries);
   if (thisMonth === '') return null;
   const lastMonth = historyMonthComparisonPreviousMonth(thisMonth);

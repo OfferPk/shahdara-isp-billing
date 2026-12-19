@@ -53,18 +53,42 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validToolKitDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\ufeff]/g, '').replace(/[\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  });
+}
+function isPlaceholder(text) {
+  return /^[-\u2014\u2013]+$/.test(text) || /^(n\/?a|none|null|nil)\.?$/i.test(text);
+}
+function isDeletedFlag(raw) {
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && /^(yes|true|1|deleted|archived)$/i.test(v.trim()));
+  return flag(raw.deleted) || flag(raw.archived) || flag(raw.status);
+}
+
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  const t = cleanText(value);
+  return isPlaceholder(t) ? '' : t;
 }
 
 function compareText(a, b) {
@@ -78,10 +102,10 @@ function daysSinceEpoch(date) {
 
 /** Normalize one kit issue record, or null when half-formed. */
 export function normalizeToolKitRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const tool = cleanText(raw.tool);
-  const issuedTo = cleanText(raw.issuedTo);
+  if (!raw || typeof raw !== 'object' || isDeletedFlag(raw)) return null;
+  const id = cleanId(raw.id);
+  const tool = isPlaceholder(cleanText(raw.tool)) ? '' : cleanText(raw.tool);
+  const issuedTo = isPlaceholder(cleanText(raw.issuedTo)) ? '' : cleanText(raw.issuedTo);
   const issueDate = validToolKitDate(raw.issueDate);
   if (!id || !tool || !issuedTo || !issueDate) return null;
   let returnDate = '';
@@ -106,8 +130,8 @@ export function normalizeToolKitList(list) {
   const out = [];
   for (const raw of list) {
     const record = normalizeToolKitRecord(raw);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(record.id.toLowerCase())) continue;
+    seen.add(record.id.toLowerCase());
     out.push(record);
   }
   return out;
@@ -115,9 +139,9 @@ export function normalizeToolKitList(list) {
 
 /** Find one record by id, or null. */
 export function findToolKitRecord(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id).toLowerCase();
   if (!clean) return null;
-  return normalizeToolKitList(list).find((item) => item.id === clean) || null;
+  return normalizeToolKitList(list).find((item) => item.id.toLowerCase() === clean) || null;
 }
 
 /** True when the record is still out (no return date). */
@@ -134,7 +158,7 @@ export function upsertToolKitIssue(list, raw) {
   const clean = normalizeToolKitList(list);
   const record = normalizeToolKitRecord(raw);
   if (!record) return clean;
-  if (clean.some((item) => item.id === record.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === record.id.toLowerCase())) return clean;
   if (record.returnDate === '') {
     const clash = clean.some(
       (item) => item.returnDate === '' && item.tool.toLowerCase() === record.tool.toLowerCase(),
@@ -153,16 +177,16 @@ export function upsertToolKitIssue(list, raw) {
 export function returnToolKitIssue(list, id, returnDate) {
   const clean = normalizeToolKitList(list);
   const date = validToolKitDate(returnDate);
-  const target = clean.find((item) => item.id === cleanText(id));
+  const target = clean.find((item) => item.id.toLowerCase() === cleanId(id).toLowerCase());
   if (!target || target.returnDate !== '' || !date || date < target.issueDate) return clean;
   return clean.map((item) => (item.id === target.id ? { ...item, returnDate: date } : item));
 }
 
 /** Remove one record by id. Returns a new list. */
 export function removeToolKitIssue(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id).toLowerCase();
   if (!clean) return normalizeToolKitList(list);
-  return normalizeToolKitList(list).filter((item) => item.id !== clean);
+  return normalizeToolKitList(list).filter((item) => item.id.toLowerCase() !== clean);
 }
 
 /**
@@ -219,7 +243,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function outstandingRowHtml(item, referenceDate) {
@@ -244,8 +269,9 @@ export function toolKitOutstandingHtml(list, referenceDate, holder) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of kit issue records. */

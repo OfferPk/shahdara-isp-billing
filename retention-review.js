@@ -60,21 +60,70 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic/fullwidth digits fold to ASCII so a date, id, or
+// amount typed on an Urdu keyboard reads the same as ASCII.
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+// One-line clean text: bidi/zero-width/control forge characters are
+// stripped and whitespace (including newlines) collapses to one
+// space, so a name can never forge a second line or flip direction.
+function cleanText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(String(value))
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function idText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return cleanText(value);
+}
+
+// Identity key: case, Urdu digits, separators, and leading zeros in
+// a number run do not make a second customer/review.
+function idKey(value) {
+  return foldDigits(idText(value))
+    .toLowerCase()
+    .replace(/[\s\-_/]+/g, '')
+    .replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
+function compareId(a, b) {
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validRetentionReviewDay(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
+  return canonicalRetentionReviewDay(value) !== '';
+}
+
+// Canonical YYYY-MM-DD or '': Urdu digits fold, slash separators
+// canonicalise, and year 0000 is not a review date.
+function canonicalRetentionReviewDay(value) {
+  if (typeof value !== 'string') return '';
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(foldDigits(value.trim()));
+  if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return '';
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day >= 1 && day <= limit;
+  if (day < 1 || day > limit) return '';
+  return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
 /**
@@ -92,7 +141,7 @@ export function normalizeRetentionReviewSections(value) {
   const out = [];
   const seen = new Set();
   for (const item of raw) {
-    const clean = text(item);
+    const clean = cleanText(item);
     if (!clean) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
@@ -110,12 +159,12 @@ export function normalizeRetentionReviewSections(value) {
  */
 export function normalizeRetentionReviewFinding(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const section = text(raw.section);
-  const finding = text(raw.finding);
-  const followUpDate = text(raw.followUpDate);
+  const section = cleanText(raw.section);
+  const finding = cleanText(raw.finding);
+  const followUpDate = canonicalRetentionReviewDay(text(raw.followUpDate));
   if (!section) return null;
   if (!finding) return null;
-  if (!validRetentionReviewDay(followUpDate)) return null;
+  if (!followUpDate) return null;
   return { section, finding, followUpDate };
 }
 
@@ -123,9 +172,15 @@ export function normalizeRetentionReviewFinding(raw) {
 export function normalizeRetentionReviewFindings(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const raw of value) {
     const clean = normalizeRetentionReviewFinding(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    // The identical finding twice is one finding.
+    const key = `${clean.section.toLowerCase()}|${clean.finding.toLowerCase()}|${clean.followUpDate}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
   }
   return out;
 }
@@ -141,23 +196,22 @@ export function normalizeRetentionReviewFindings(value) {
  */
 export function normalizeRetentionReview(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const reviewDate = text(raw.reviewDate);
-  const reviewer = text(raw.reviewer);
+  const id = idText(raw.id);
+  const reviewDate = canonicalRetentionReviewDay(text(raw.reviewDate));
+  const reviewer = cleanText(raw.reviewer);
   const sectionsChecked = normalizeRetentionReviewSections(raw.sectionsChecked);
   if (!id) return null;
-  if (!validRetentionReviewDay(reviewDate)) return null;
+  if (!reviewDate) return null;
   if (!reviewer) return null;
   if (!sectionsChecked.length) return null;
-  const nextReviewDate = text(raw.nextReviewDate);
   return {
     id,
     reviewDate,
     reviewer,
     sectionsChecked,
     findings: normalizeRetentionReviewFindings(raw.findings),
-    followUpNote: text(raw.followUpNote),
-    nextReviewDate: validRetentionReviewDay(nextReviewDate) ? nextReviewDate : '',
+    followUpNote: cleanText(raw.followUpNote),
+    nextReviewDate: canonicalRetentionReviewDay(text(raw.nextReviewDate)),
   };
 }
 
@@ -169,8 +223,9 @@ export function normalizeRetentionReviewList(list) {
   for (const raw of list) {
     const clean = normalizeRetentionReview(raw);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    const key = idKey(clean.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push(clean);
   }
   return out;
@@ -179,7 +234,9 @@ export function normalizeRetentionReviewList(list) {
 /** Find one review by id, or null. */
 export function findRetentionReview(list, id) {
   const clean = normalizeRetentionReviewList(list);
-  return clean.find((entry) => entry.id === text(id)) ?? null;
+  const wanted = idKey(id);
+  if (!wanted) return null;
+  return clean.find((entry) => idKey(entry.id) === wanted) ?? null;
 }
 
 /** Record one review; a half-formed review or a duplicate id leaves the list unchanged. */
@@ -187,21 +244,21 @@ export function recordRetentionReview(list, raw) {
   const clean = normalizeRetentionReviewList(list);
   const entry = normalizeRetentionReview(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(entry.id))) return clean;
   return [...clean, entry];
 }
 
 /** Remove one review by id; removing a missing id leaves the list unchanged. */
 export function removeRetentionReview(list, id) {
   const clean = normalizeRetentionReviewList(list);
-  const wanted = text(id);
-  if (!clean.some((entry) => entry.id === wanted)) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  const wanted = idKey(id);
+  if (!wanted || !clean.some((entry) => idKey(entry.id) === wanted)) return clean;
+  return clean.filter((entry) => idKey(entry.id) !== wanted);
 }
 
 /** Reviews that checked one policy section, case-insensitive, newest review date first, then id A-Z. */
 export function retentionReviewsForSection(list, section) {
-  const wanted = text(section).toLowerCase();
+  const wanted = cleanText(section).toLowerCase();
   if (!wanted) return [];
   return normalizeRetentionReviewList(list)
     .filter((entry) => entry.sectionsChecked.some((name) => name.toLowerCase() === wanted))
@@ -231,10 +288,11 @@ export function retentionReviewSections(list) {
  * review with no next review date is never overdue.
  */
 export function overdueRetentionReviews(list, asOf) {
-  if (!validRetentionReviewDay(asOf)) return [];
+  const asOfDay = canonicalRetentionReviewDay(asOf);
+  if (!asOfDay) return [];
   return normalizeRetentionReviewList(list)
-    .filter((entry) => entry.nextReviewDate && entry.nextReviewDate < asOf)
-    .sort((a, b) => (a.nextReviewDate < b.nextReviewDate ? -1 : a.nextReviewDate > b.nextReviewDate ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .filter((entry) => entry.nextReviewDate && entry.nextReviewDate < asOfDay)
+    .sort((a, b) => (a.nextReviewDate < b.nextReviewDate ? -1 : a.nextReviewDate > b.nextReviewDate ? 1 : compareId(a.id, b.id)));
 }
 
 /**
@@ -245,11 +303,12 @@ export function overdueRetentionReviews(list, asOf) {
  * an empty list, never a guessed list.
  */
 export function retentionReviewOpenFollowUps(list, asOf) {
-  if (!validRetentionReviewDay(asOf)) return [];
+  const asOfDay = canonicalRetentionReviewDay(asOf);
+  if (!asOfDay) return [];
   const out = [];
   for (const entry of normalizeRetentionReviewList(list)) {
     for (const finding of entry.findings) {
-      if (finding.followUpDate < asOf) {
+      if (finding.followUpDate < asOfDay) {
         out.push({
           reviewId: entry.id,
           reviewDate: entry.reviewDate,
@@ -324,8 +383,9 @@ export function overdueRetentionReviewsHtml(list, asOf) {
 }
 
 function csvCell(value) {
-  const clean = String(value ?? '');
-  return /[",\n]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
+  let clean = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(clean.trimStart())) clean = `'${clean}`;
+  return /[",\n\r]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 
 /** The whole log as CSV text, one row per review. */

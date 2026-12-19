@@ -16,8 +16,20 @@ export const NUMBER_CHANGE_ANNOTATION_MAX_LENGTH = 200;
 
 const NUMBER_CHANGE_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const NUMBER_CHANGE_PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+
+function foldNumberChangeDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 function cleanNumberChangeText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? foldNumberChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function isNumberChangePlaceholder(value) {
+  return NUMBER_CHANGE_PLACEHOLDERS.has(cleanNumberChangeKey(value));
 }
 
 function cleanNumberChangeKey(value) {
@@ -31,7 +43,7 @@ function isNumberChangeLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictNumberChangeDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldNumberChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -50,7 +62,8 @@ export function isStrictNumberChangeDate(value) {
  * cannot be compared this way.
  */
 export function numberChangeDigits(value) {
-  const digits = String(value ?? '').replace(/\D/g, '');
+  if (typeof value !== 'string') return '';
+  const digits = foldNumberChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).replace(/\D/g, '');
   let core = digits;
   if (core.length === 12 && core.startsWith('92')) core = core.slice(2);
   else if (core.length === 11 && core.startsWith('0')) core = core.slice(1);
@@ -62,32 +75,42 @@ function escapeNumberChangeHtml(value) {
 }
 
 function normalizeNumberChangeAnnotation(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const text = cleanNumberChangeText(raw.text).slice(0, NUMBER_CHANGE_ANNOTATION_MAX_LENGTH);
   const date = cleanNumberChangeText(raw.date);
-  if (!text) return null;
+  if (!text || isNumberChangePlaceholder(text)) return null;
   if (!isStrictNumberChangeDate(date)) return null;
   return { text, date };
 }
 
 export function normalizeNumberChangeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanNumberChangeText(raw.id);
   const customerId = cleanNumberChangeText(raw.customerId);
   const oldNumber = cleanNumberChangeText(raw.oldNumber).slice(0, NUMBER_CHANGE_NUMBER_MAX_LENGTH);
   const newNumber = cleanNumberChangeText(raw.newNumber).slice(0, NUMBER_CHANGE_NUMBER_MAX_LENGTH);
   const changeDate = cleanNumberChangeText(raw.changeDate);
-  const recordedBy = cleanNumberChangeText(raw.recordedBy).slice(0, NUMBER_CHANGE_RECORDED_BY_MAX_LENGTH);
-  if (!id || !customerId) return null;
-  if (!oldNumber || !newNumber) return null;
+  const recordedRaw = cleanNumberChangeText(raw.recordedBy);
+  const recordedBy = isNumberChangePlaceholder(recordedRaw) ? '' : recordedRaw.slice(0, NUMBER_CHANGE_RECORDED_BY_MAX_LENGTH);
+  if (!id || !customerId || isNumberChangePlaceholder(id) || isNumberChangePlaceholder(customerId)) return null;
+  if (!oldNumber || !newNumber || isNumberChangePlaceholder(oldNumber) || isNumberChangePlaceholder(newNumber)) return null;
   if (cleanNumberChangeKey(oldNumber) === cleanNumberChangeKey(newNumber)) return null;
   const oldCore = numberChangeDigits(oldNumber);
   const newCore = numberChangeDigits(newNumber);
   if (oldCore && newCore && oldCore === newCore) return null;
   if (!isStrictNumberChangeDate(changeDate)) return null;
-  const annotations = Array.isArray(raw.annotations)
-    ? raw.annotations.map(normalizeNumberChangeAnnotation).filter(Boolean)
-    : [];
+  const annotations = [];
+  if (Array.isArray(raw.annotations)) {
+    const seenNotes = new Set();
+    for (const rawNote of raw.annotations) {
+      const note = normalizeNumberChangeAnnotation(rawNote);
+      if (!note) continue;
+      const noteKey = note.text.toLowerCase() + '|' + note.date;
+      if (seenNotes.has(noteKey)) continue;
+      seenNotes.add(noteKey);
+      annotations.push(note);
+    }
+  }
   return { id, customerId, oldNumber, newNumber, changeDate, recordedBy, annotations };
 }
 
@@ -126,6 +149,9 @@ export function annotateNumberChangeEntry(list, id, text, date) {
   if (!note) return list;
   const normalized = normalizeNumberChangeList(list);
   const idKey = cleanNumberChangeKey(id);
+  const target = normalized.find(entry => cleanNumberChangeKey(entry.id) === idKey);
+  if (target && target.annotations.some(existing =>
+    existing.text.toLowerCase() === note.text.toLowerCase() && existing.date === note.date)) return list;
   let changed = false;
   const out = normalized.map(entry => {
     if (cleanNumberChangeKey(entry.id) !== idKey) return entry;
@@ -173,22 +199,23 @@ export function numberForCustomerOnDate(list, customerId, date) {
   return '';
 }
 
-export function numberChangeRowText(entry) {
-  if (!entry || typeof entry !== 'object') return '';
-  const recorded = cleanNumberChangeText(entry.recordedBy);
-  const base = `${cleanNumberChangeText(entry.newNumber)} — changed ${cleanNumberChangeText(entry.changeDate)} — from ${cleanNumberChangeText(entry.oldNumber)}`;
+export function numberChangeRowText(rawEntry) {
+  const entry = normalizeNumberChangeEntry(rawEntry);
+  if (!entry) return '';
+  const recorded = entry.recordedBy;
+  const base = `${entry.newNumber} — changed ${entry.changeDate} — from ${entry.oldNumber}`;
   return recorded ? `${base} — recorded by ${recorded}` : base;
 }
 
 export function numberChangeSummaryText(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = normalizeNumberChangeList(entries);
   if (list.length === 0) return 'No number change recorded yet.';
   if (list.length === 1) return '1 number change recorded.';
   return `${list.length} number changes recorded.`;
 }
 
 export function numberChangeLogSectionHtml(customer, entries) {
-  if (!customer || typeof customer !== 'object') return '';
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return '';
   const changes = numberChangesForCustomer(entries, customer.id);
   const current = currentNumberForCustomer(entries, customer.id);
   const currentLine = changes.length

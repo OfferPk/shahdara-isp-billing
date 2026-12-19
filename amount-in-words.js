@@ -36,6 +36,24 @@ const AMOUNT_IN_WORDS_SCALES = [
 
 const AMOUNT_IN_WORDS_MAX = 999999999999999;
 
+// Typed figures arrive from whichever keyboard the operator last
+// used: Urdu digits (U+06F0..), Arabic-Indic digits (U+0660..) and
+// full-width digits all name the same rupees as ASCII digits, and
+// the Urdu decimal separator (U+066B) is the same dot. Invisible
+// joiner/space characters ride along on pasted figures and name
+// nothing, so they are dropped. Grouping commas and inner spaces
+// stay rejected exactly as before: a grouped figure is not the
+// plain typed amount these helpers read.
+function foldTypedDigits(text) {
+  return text
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, '.');
+}
+
+
 function amountInWordsTwoDigits(value) {
   if (value < 20) return AMOUNT_IN_WORDS_ONES[value];
   const tens = Math.floor(value / 10);
@@ -92,16 +110,18 @@ export function amountInWords(value) {
     if (!Number.isFinite(value)) return '';
     text = String(value);
   } else if (typeof value === 'string') {
-    text = value.trim();
+    text = foldTypedDigits(value).trim();
   } else {
     return '';
   }
   // A trailing dot with no digits yet (mid-typing) still reads as the
   // whole amount, so the words do not vanish while the operator types
   // the decimal part.
-  const match = /^(\d+)(?:\.(\d*))?$/.exec(text);
-  if (!match) return '';
-  const rupees = Number(match[1]);
+  // A leading dot with paisa after it (".5", mid-typing) reads as
+  // zero rupees and that paisa; a bare dot still has no words.
+  const match = /^(\d*)(?:\.(\d*))?$/.exec(text);
+  if (!match || (match[1] === '' && !match[2])) return '';
+  const rupees = match[1] === '' ? 0 : Number(match[1]);
   if (!Number.isSafeInteger(rupees)) return '';
   const rupeesWords = amountInWordsInteger(rupees);
   if (rupeesWords === '') return '';

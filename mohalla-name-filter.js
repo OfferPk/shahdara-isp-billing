@@ -21,9 +21,29 @@
  */
 
 /** Collapse whitespace and trim, so "  Bani  " and "Bani" compare equal. */
+const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 function cleanText(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return String(value ?? '').replace(INVISIBLE_RE, '').normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/gu, ' ').trim();
 }
+// Urdu/Arabic keyboard variants of one name fold together.
+const foldName = (value) => cleanText(value)
+  .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
+  .replace(/\u0629/g, '\u06c1').replace(/[\u0640\u064b-\u0652\u0670]/g, '')
+  .toLocaleLowerCase();
+const truthyFlag = (value) => value === true || value === 1
+  || (typeof value === 'string'
+    && ['true', '1', 'yes', 'archived', 'deleted', 'on'].includes(value.trim().toLowerCase()));
+const isGoneRecord = (customer) => truthyFlag(customer.archived)
+  || truthyFlag(customer.deleted) || truthyFlag(customer.isDeleted)
+  || truthyFlag(customer.optedOut) || truthyFlag(customer.optOut)
+  || ['deleted', 'cancelled', 'canceled', 'archived']
+    .includes(String(customer.status ?? '').trim().toLowerCase());
+const canonicalCustomerId = (raw) => {
+  if (raw === null || raw === undefined || typeof raw === 'boolean') return '';
+  return cleanText(raw).toLocaleLowerCase()
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+};
 
 /**
  * Comparison key for a mohalla value: cleaned, lowercased, with the
@@ -39,7 +59,10 @@ function cleanText(value) {
 const MOHALLA_KEY_ALIASES = Object.freeze({ bani: 'banii', kishti: 'kishtii', chamyaa: 'chamyaaa' });
 
 export function mohallaNameFilterKey(value) {
-  const text = cleanText(value);
+  // Punctuation between words ('PULL-SIDE', 'Mohalla: Bani') is not
+  // part of a mohalla's identity either.
+  const text = cleanText(value).replace(/[-_:;,.|/\\]+/gu, ' ')
+    .replace(/\s+/gu, ' ').trim();
   if (!text) return '';
   const stripped = text.replace(/^(?:mohalla|mohalaa)\s+/iu, '');
   const key = (stripped || text).toLocaleLowerCase();
@@ -58,7 +81,7 @@ export function resolveMohallaFilter(value, mohallaList) {
   const list = Array.isArray(mohallaList) ? mohallaList : [];
   for (const entry of list) {
     if (typeof entry !== 'string') continue;
-    if (mohallaNameFilterKey(entry) === key) return entry;
+    if (mohallaNameFilterKey(entry) === key) return cleanText(entry);
   }
   return null;
 }
@@ -73,7 +96,8 @@ export function mohallaNameMatches(customer, mohalla) {
   const key = mohallaNameFilterKey(mohalla);
   if (!key) return true;
   if (!customer || typeof customer !== 'object') return false;
-  const stored = customer.mohalla || customer.area;
+  const ownMohalla = typeof customer.mohalla === 'string' ? customer.mohalla.trim() : '';
+  const stored = ownMohalla || (typeof customer.area === 'string' ? customer.area : '');
   return mohallaNameFilterKey(stored) === key;
 }
 
@@ -83,10 +107,19 @@ export function mohallaNameMatches(customer, mohalla) {
  * which case every customer passes.
  */
 export function mohallaNameQueryMatches(customer, nameQuery) {
-  const query = cleanText(nameQuery).toLocaleLowerCase();
+  const query = foldName(nameQuery);
   if (!query) return true;
   if (!customer || typeof customer !== 'object') return false;
-  return cleanText(customer.name).toLocaleLowerCase().includes(query);
+  // The Urdu-script name is searchable too, and typed words may come
+  // in either order ('Raza Ali' finds 'Ali Raza').
+  return [customer.name, customer.nameUrdu].some((value) => {
+    const stored = foldName(value);
+    if (!stored) return false;
+    if (stored.includes(query)) return true;
+    const storedWords = stored.split(' ');
+    return query.split(' ')
+      .every((word) => storedWords.some((storedWord) => storedWord.includes(word)));
+  });
 }
 
 /**
@@ -107,11 +140,20 @@ export function mohallaAndNameMatches(customer, mohalla, nameQuery) {
  */
 export function findCustomersByMohallaAndName(customers, mohalla, nameQuery) {
   const list = Array.isArray(customers) ? customers : [];
+  const seen = new Set();
   return list
-    .filter((customer) => customer && typeof customer === 'object' && !customer.archived
-      && mohallaAndNameMatches(customer, mohalla, nameQuery))
-    .sort((a, b) => cleanText(a.name).toLocaleLowerCase().localeCompare(cleanText(b.name).toLocaleLowerCase())
-      || String(a.id ?? '').localeCompare(String(b.id ?? '')));
+    .filter((customer) => {
+      if (!customer || typeof customer !== 'object' || isGoneRecord(customer)) return false;
+      if (!mohallaAndNameMatches(customer, mohalla, nameQuery)) return false;
+      // One row per customer id; no-id records are kept.
+      const id = canonicalCustomerId(customer.id);
+      if (!id) return true;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    })
+    .sort((a, b) => foldName(a.name).localeCompare(foldName(b.name))
+      || String(a.id ?? '').localeCompare(String(b.id ?? ''), undefined, { numeric: true }));
 }
 
 /** Plain-words summary of a combined mohalla-plus-name search, for
@@ -119,8 +161,8 @@ export function findCustomersByMohallaAndName(customers, mohalla, nameQuery) {
  *  found. The mohalla is shown exactly as the operator chose it. */
 export function mohallaNameFilterSummaryText(matches, mohalla, nameQuery) {
   const count = Array.isArray(matches) ? matches.length : 0;
-  const place = cleanText(mohalla);
-  const name = cleanText(nameQuery);
+  const place = cleanText(mohalla).replace(/"/g, "'");
+  const name = cleanText(nameQuery).replace(/"/g, "'");
   const where = place && name
     ? `in ${place} matching "${name}"`
     : place ? `in ${place}` : name ? `matching "${name}"` : '';
@@ -151,10 +193,17 @@ export function mohallaFilterOptionsHtml(mohallaList, selected) {
   const list = Array.isArray(mohallaList) ? mohallaList : [];
   const selectedKey = mohallaNameFilterKey(selected);
   const options = ['<option value="">All mohallas</option>'];
+  const seenKeys = new Set();
   for (const entry of list) {
-    const value = String(entry ?? '').trim();
+    if (typeof entry !== 'string') continue;
+    const value = cleanText(entry);
     if (!value) continue;
-    const isSelected = selectedKey !== '' && mohallaNameFilterKey(value) === selectedKey;
+    // Variant spellings of one mohalla earn one option, so the
+    // selected state can never land on two rows at once.
+    const entryKey = mohallaNameFilterKey(value);
+    if (seenKeys.has(entryKey)) continue;
+    seenKeys.add(entryKey);
+    const isSelected = selectedKey !== '' && entryKey === selectedKey;
     options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(value)}</option>`);
   }
   return options.join('');

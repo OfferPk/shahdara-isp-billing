@@ -28,27 +28,57 @@
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
+// QC velocity batch: plain-decimal figures only. Urdu/fullwidth digits
+// and thousands separators fold in; booleans, arrays, hex/exponent
+// spellings and other Number() coercions are refused, never guessed.
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function parsePlainAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value.trim()).replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : null;
+}
+function csvFormulaSafe(s) {
+  return /^[=+@]/.test(s) || /^-[^\d]/.test(s) ? `'${s}` : s;
+}
+
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
 export function validTargetMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+  if (typeof value !== 'string') return false;
+  const folded = foldDigits(value.trim());
+  const match = MONTH_RE.exec(folded);
+  return Boolean(match) && Number(match[1]) >= 1;
+}
+function foldedMonth(value) {
+  return typeof value === 'string' ? foldDigits(value.trim()) : '';
+}
+function mohallaKey(value) {
+  return text(value).replace(/\s+/g, ' ').toLowerCase();
 }
 
 function amountToCents(value) {
   if (value == null || value === '') return null;
-  if (typeof value === 'object') return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return null;
+  const n = parsePlainAmount(value);
+  if (n === null || n < 0) return null;
   return Math.round(n * 100);
 }
 
 function centsField(value) {
   if (value == null || value === '') return null;
-  if (typeof value === 'object') return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) return null;
+  const n = parsePlainAmount(value);
+  if (n === null || n < 0 || !Number.isInteger(n)) return null;
   return n;
 }
 
@@ -61,7 +91,7 @@ function normalizeMohallaCollectionTarget(value) {
   if (!value || typeof value !== 'object') return null;
   const id = text(value.id);
   const mohalla = text(value.mohalla);
-  const month = text(value.month);
+  const month = foldedMonth(value.month);
   if (!id || !mohalla || !validTargetMonth(month)) return null;
   let targetCents = null;
   if (value.targetCents != null && value.targetCents !== '') {
@@ -92,7 +122,7 @@ export function normalizeMohallaCollectionTargetList(value) {
     const row = normalizeMohallaCollectionTarget(item);
     if (!row) continue;
     if (seenIds.has(row.id)) continue;
-    const key = `${row.mohalla.toLowerCase()}|${row.month}`;
+    const key = `${mohallaKey(row.mohalla)}|${row.month}`;
     if (seenMohallaMonth.has(key)) continue;
     seenIds.add(row.id);
     seenMohallaMonth.add(key);
@@ -129,7 +159,7 @@ export function recordMohallaCollectionTarget(list, value) {
   if (!row) return null;
   const rows = normalizeMohallaCollectionTargetList(list);
   if (rows.some((item) => item.id === row.id)) return null;
-  if (rows.some((item) => item.mohalla.toLowerCase() === row.mohalla.toLowerCase() && item.month === row.month)) return null;
+  if (rows.some((item) => mohallaKey(item.mohalla) === mohallaKey(row.mohalla) && item.month === row.month)) return null;
   return [...rows, row];
 }
 
@@ -140,7 +170,7 @@ export function removeMohallaCollectionTarget(list, id) {
 }
 
 export function targetsForMonth(list, month) {
-  const wanted = text(month);
+  const wanted = foldedMonth(month);
   if (!validTargetMonth(wanted)) return [];
   return mohallaCollectionTargetsSorted(list).filter((row) => row.month === wanted);
 }
@@ -178,15 +208,19 @@ export function businessDifferenceCents(list, month) {
 // Mohallas with no target for the month, stated plainly. A mohalla
 // with no target never gets an invented zero target.
 export function missingTargetMohallas(knownMohallas, list, month) {
-  const wanted = text(month);
+  const wanted = foldedMonth(month);
   if (!validTargetMonth(wanted)) return [];
   if (!Array.isArray(knownMohallas)) return [];
-  const covered = new Set(targetsForMonth(list, wanted).map((row) => row.mohalla.toLowerCase()));
+  const covered = new Set(targetsForMonth(list, wanted).map((row) => mohallaKey(row.mohalla)));
+  const seen = new Set();
   const out = [];
   for (const name of knownMohallas) {
-    const mohalla = text(name);
+    const mohalla = text(name).replace(/\s+/g, ' ');
     if (!mohalla) continue;
-    if (!covered.has(mohalla.toLowerCase())) out.push(mohalla);
+    const key = mohallaKey(mohalla);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!covered.has(key)) out.push(mohalla);
   }
   return out;
 }
@@ -202,28 +236,35 @@ export function missingTargetText(knownMohallas, list, month) {
 // its ledger collections for that month on the same fixture; every
 // mismatch is reported plainly, never silently fixed.
 export function checkActualAgainstLedger(list, ledger, month) {
-  const wanted = text(month);
+  const wanted = foldedMonth(month);
   if (!validTargetMonth(wanted)) return { matched: [], mismatched: [] };
   const ledgerByMohalla = new Map();
   if (Array.isArray(ledger)) {
     for (const entry of ledger) {
       if (!entry || typeof entry !== 'object') continue;
-      if (text(entry.month) !== wanted) continue;
+      if (foldedMonth(entry.month) !== wanted) continue;
       const mohalla = text(entry.mohalla);
       if (!mohalla) continue;
       const cents = centsField(entry.amountCents);
       if (cents === null) continue;
-      const key = mohalla.toLowerCase();
-      ledgerByMohalla.set(key, (ledgerByMohalla.get(key) || 0) + cents);
+      const key = mohallaKey(mohalla);
+      const prior = ledgerByMohalla.get(key);
+      ledgerByMohalla.set(key, { mohalla: prior?.mohalla || mohalla, cents: (prior?.cents || 0) + cents });
     }
   }
   const matched = [];
   const mismatched = [];
+  const targetKeys = new Set();
   for (const row of targetsForMonth(list, wanted)) {
-    const ledgerActual = ledgerByMohalla.get(row.mohalla.toLowerCase()) || 0;
+    targetKeys.add(mohallaKey(row.mohalla));
+    const ledgerActual = ledgerByMohalla.get(mohallaKey(row.mohalla))?.cents || 0;
     const entry = { mohalla: row.mohalla, month: wanted, targetActualCents: row.actualCents, ledgerActualCents: ledgerActual };
     if (row.actualCents === ledgerActual) matched.push(entry);
     else mismatched.push({ ...entry, differenceCents: row.actualCents - ledgerActual });
+  }
+  for (const [key, ledgerRow] of ledgerByMohalla) {
+    if (targetKeys.has(key) || ledgerRow.cents === 0) continue;
+    mismatched.push({ mohalla: ledgerRow.mohalla, month: wanted, targetActualCents: 0, ledgerActualCents: ledgerRow.cents, differenceCents: -ledgerRow.cents });
   }
   return { matched, mismatched };
 }
@@ -262,7 +303,8 @@ export function mohallaCollectionTargetAllHtml(list) {
 }
 
 export function mohallaCollectionTargetSummaryText(list, month) {
-  const wanted = text(month);
+  const wanted = foldedMonth(month);
+  if (wanted && !validTargetMonth(wanted)) return 'Invalid month for mohalla collection targets.';
   const rows = wanted ? targetsForMonth(list, wanted) : mohallaCollectionTargetsSorted(list);
   if (!rows.length) return 'No mohalla collection targets recorded.';
   const target = rows.reduce((sum, row) => sum + row.targetCents, 0);
@@ -273,8 +315,8 @@ export function mohallaCollectionTargetSummaryText(list, month) {
 }
 
 function csvCell(value) {
-  const s = String(value);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const s = csvFormulaSafe(String(value));
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function mohallaCollectionTargetCsv(list) {

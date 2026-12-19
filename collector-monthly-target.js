@@ -42,8 +42,18 @@
 
 const MONTHS_IN_YEAR = 12;
 
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, ',');
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
 }
 
 function lower(value) {
@@ -53,22 +63,33 @@ function lower(value) {
 /** Strict month: YYYY-MM with a real month, or false. */
 export function validCollectorMonthlyTargetMonth(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const month = Number(match[2]);
-  return month >= 1 && month <= MONTHS_IN_YEAR;
+  return Number(match[1]) >= 1 && month >= 1 && month <= MONTHS_IN_YEAR;
+}
+
+function foldedMonth(value) {
+  return typeof value === 'string' ? foldDigits(value).trim() : '';
 }
 
 /** Whole rupees only: an integer number, or a string of digits, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value === 'string') {
+    const cleaned = foldDigits(value).trim();
+    if (/^(?:\d{1,3}(?:,\d{3})+|\d+)$/.test(cleaned)) {
+      const n = Number(cleaned.replace(/,/g, ''));
+      return Number.isSafeInteger(n) ? n : null;
+    }
+  }
   return null;
 }
 
 /** Whole rupees or nothing: an empty value reads as no achieved figure yet. */
 function optionalWholeRupees(value) {
-  if (value === null || value === undefined || value === '') return null;
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
   return wholeRupees(value);
 }
 
@@ -84,7 +105,7 @@ export function normalizeCollectorMonthlyTarget(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const collector = text(raw.collector);
-  const month = text(raw.month);
+  const month = foldedMonth(raw.month);
   const target = text(raw.target);
   const targetAmount = wholeRupees(raw.targetAmount);
   const achievedAmount = optionalWholeRupees(raw.achievedAmount);
@@ -93,7 +114,9 @@ export function normalizeCollectorMonthlyTarget(raw) {
   if (!validCollectorMonthlyTargetMonth(month)) return null;
   if (!target) return null;
   if (targetAmount === null || targetAmount < 1) return null;
-  if (raw.achievedAmount !== null && raw.achievedAmount !== undefined && raw.achievedAmount !== '' && achievedAmount === null) return null;
+  if (raw.achievedAmount !== null && raw.achievedAmount !== undefined
+    && !(typeof raw.achievedAmount === 'string' && raw.achievedAmount.trim() === '')
+    && achievedAmount === null) return null;
   if (achievedAmount !== null && achievedAmount < 0) return null;
   return {
     id,
@@ -176,7 +199,7 @@ export function collectorMonthlyTargetsForCollector(list, collector) {
 
 /** Targets for one month, collector A-Z. */
 export function collectorMonthlyTargetsForMonth(list, month) {
-  const wanted = text(month);
+  const wanted = foldedMonth(month);
   if (!validCollectorMonthlyTargetMonth(wanted)) return [];
   return collectorMonthlyTargetsSorted(list).filter((record) => record.month === wanted);
 }
@@ -252,7 +275,9 @@ export function collectorMonthlyTargetsForMonthHtml(list, month) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let text = String(value);
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
 }
 
 export function collectorMonthlyTargetCsv(list) {

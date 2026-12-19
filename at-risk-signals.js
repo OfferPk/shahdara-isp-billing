@@ -83,24 +83,49 @@ export const DEFAULT_AT_RISK_THRESHOLDS = Object.freeze({
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function stripBidi(value) {
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// Plain-decimal only: Urdu/Arabic digits and grouped commas read;
+// boolean, hex, exponent, array and absurd figures never become money.
+function plainNumber(value, { negative = false } = {}) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.normalize('NFKC')).trim();
+  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const plain = /^-?\d+(\.\d+)?$/.test(text);
+  if (!grouped && !plain) return null;
+  const n = Number(text.replace(/,/g, ''));
+  return Number.isFinite(n) && Math.abs(n) <= 1e12 && (negative || n >= 0) ? n : null;
+}
+
+
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return typeof value === 'string' ? stripBidi(value.normalize('NFKC')).trim() : '';
 }
 
 function asFiniteNumber(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  return plainNumber(value, { negative: true });
+}
+function cleanDateText(value) {
+  return foldDigits(text(value));
 }
 
 // Strict YYYY-MM-DD calendar-date check (no rollover: 2026-02-30
 // is not a date, and neither is 2026-13-01).
 export function validAtRiskDate(value) {
   if (typeof value !== 'string') return false;
-  const match = DATE_RE.exec(value.trim());
+  const match = DATE_RE.exec(cleanDateText(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -116,7 +141,7 @@ export function validAtRiskDate(value) {
 
 function dateParts(dateStr) {
   if (!validAtRiskDate(dateStr)) return null;
-  const [year, month, day] = dateStr.trim().split('-').map(Number);
+  const [year, month, day] = cleanDateText(dateStr).split('-').map(Number);
   return { year, month, day };
 }
 
@@ -187,7 +212,7 @@ function paymentLateSignal(latenessDays, thresholds) {
 }
 
 function repeatFaultSignal(count) {
-  if (count === null) {
+  if (count === null || !Number.isSafeInteger(count) || count <= 0) {
     return {
       type: AT_RISK_SIGNAL_TYPES.REPEAT_FAULTS,
       label: AT_RISK_SIGNAL_LABELS[AT_RISK_SIGNAL_TYPES.REPEAT_FAULTS],
@@ -216,7 +241,7 @@ function contactGapSignal(lastDate, today, thresholds) {
   return {
     type: AT_RISK_SIGNAL_TYPES.CONTACT_GAP,
     label: AT_RISK_SIGNAL_LABELS[AT_RISK_SIGNAL_TYPES.CONTACT_GAP],
-    detail: `${gap} days since the last recorded payment or ticket activity (${lastDate.trim()})`,
+    detail: `${gap} days since the last recorded payment or ticket activity (${cleanDateText(lastDate)})`,
   };
 }
 
@@ -251,15 +276,17 @@ export function buildAtRiskList({
     if (!isPlainObject(entry)) continue;
     const key = text(entry.customerId);
     if (key === '') continue;
-    const count = asFiniteNumber(entry.count);
-    if (!repeatByCustomer.has(key) || (count !== null && repeatByCustomer.get(key) === null)) {
+    const rawCount = asFiniteNumber(entry.count);
+    const count = rawCount !== null && Number.isSafeInteger(rawCount) && rawCount > 0 ? rawCount : null;
+    const previous = repeatByCustomer.get(key);
+    if (!repeatByCustomer.has(key) || (count !== null && (previous === null || count > previous))) {
       repeatByCustomer.set(key, count);
     }
   }
   const unhappyCustomers = new Set();
   for (const note of Array.isArray(satisfactionNotes) ? satisfactionNotes : []) {
     if (!isPlainObject(note)) continue;
-    if (text(note.rating) !== 'unhappy') continue;
+    if (text(note.rating).toLowerCase() !== 'unhappy') continue;
     const key = text(note.customerId);
     if (key !== '') unhappyCustomers.add(key);
   }
@@ -268,17 +295,21 @@ export function buildAtRiskList({
     if (!isPlainObject(entry)) continue;
     const key = text(entry.customerId);
     if (key === '' || !validAtRiskDate(entry.lastDate)) continue;
+    const clean = cleanDateText(entry.lastDate);
     const previous = activityByCustomer.get(key);
-    if (!previous || entry.lastDate.trim() > previous) {
-      activityByCustomer.set(key, entry.lastDate.trim());
-    }
+    if (!previous || clean > previous) activityByCustomer.set(key, clean);
   }
 
   const rows = [];
+  const seenCustomers = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!isPlainObject(customer)) continue;
     const key = customerKey(customer);
-    if (key === null) continue;
+    if (key === null || seenCustomers.has(key)) continue;
+    seenCustomers.add(key);
+    // Already churned/archived customers are not a drift warning.
+    if (customer.archived === true || customer.archived === 1 ||
+        (typeof customer.archived === 'string' && customer.archived.trim().toLowerCase() === 'true')) continue;
     const signals = [];
     const late = paymentLateSignal(latenessByCustomer.get(key), thresholds);
     if (late) signals.push(late);
@@ -301,13 +332,16 @@ export function buildAtRiskList({
     if (name !== 0) return name;
     return a.customerId.localeCompare(b.customerId);
   });
-  return { thresholds, today: validAtRiskDate(today) ? today.trim() : null, rows };
+  return { thresholds, today: validAtRiskDate(today) ? cleanDateText(today) : null, rows };
 }
 
 export function atRiskSummaryText(view) {
   if (!view || !Array.isArray(view.rows)) return 'No at-risk view.';
   if (view.rows.length === 0) return 'No customer meets an at-risk threshold right now.';
-  const signalTotal = view.rows.reduce((sum, row) => sum + row.signalCount, 0);
+  const signalTotal = view.rows.reduce((sum, row) => {
+    const n = plainNumber(row?.signalCount);
+    return sum + (n !== null && Number.isSafeInteger(n) ? n : (Array.isArray(row?.signals) ? row.signals.length : 0));
+  }, 0);
   return (
     `${view.rows.length} at-risk customer${view.rows.length === 1 ? '' : 's'}, ` +
     `${signalTotal} signal${signalTotal === 1 ? '' : 's'} in total.`
@@ -319,12 +353,23 @@ function escapeAtRiskHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+function safeSignals(row) {
+  return Array.isArray(row?.signals)
+    ? row.signals.filter((s) => s && typeof s === 'object')
+    : [];
+}
+function safeSignalCount(row) {
+  const n = plainNumber(row?.signalCount);
+  return n !== null && Number.isSafeInteger(n) ? n : safeSignals(row).length;
 }
 
 export function atRiskHtml(view) {
@@ -332,14 +377,15 @@ export function atRiskHtml(view) {
     return '<p class="empty-state">No customer meets an at-risk threshold right now.</p>';
   }
   const rowsHtml = view.rows
+    .filter((row) => row && typeof row === 'object')
     .map((row) => {
-      const signalsHtml = row.signals
+      const signalsHtml = safeSignals(row)
         .map((s) => `<li><strong>${escapeAtRiskHtml(s.label)}</strong> — ${escapeAtRiskHtml(s.detail)}</li>`)
         .join('');
       return (
         `<div class="ds-stack-item"><strong>${escapeAtRiskHtml(row.customerName)}</strong>` +
         `${row.mohalla ? ` · ${escapeAtRiskHtml(row.mohalla)}` : ''} ` +
-        `(${row.signalCount} signal${row.signalCount === 1 ? '' : 's'}) ` +
+        `(${safeSignalCount(row)} signal${safeSignalCount(row) === 1 ? '' : 's'}) ` +
         `<button class="secondary-button btn-sm" type="button" data-at-risk-customer-id="${escapeAtRiskHtml(row.customerId)}">Open profile</button>` +
         `<ul class="ds-tight-list">${signalsHtml}</ul></div>`
       );
@@ -354,15 +400,17 @@ export function atRiskHtml(view) {
 export function atRiskCsv(view) {
   const header = 'customerId,customerName,mohalla,signalCount,signals';
   if (!view || !Array.isArray(view.rows)) return header;
-  const lines = view.rows.map((row) =>
-    [
-      csvCell(row.customerId),
-      csvCell(row.customerName),
-      csvCell(row.mohalla),
-      csvCell(row.signalCount),
-      csvCell(row.signals.map((s) => `${s.label}: ${s.detail}`).join('; ')),
-    ].join(',')
-  );
+  const lines = view.rows
+    .filter((row) => row && typeof row === 'object')
+    .map((row) =>
+      [
+        csvCell(row.customerId),
+        csvCell(row.customerName),
+        csvCell(row.mohalla),
+        csvCell(safeSignalCount(row)),
+        csvCell(safeSignals(row).map((s) => `${s.label ?? ''}: ${s.detail ?? ''}`).join('; ')),
+      ].join(',')
+    );
   return [header, ...lines].join('\n');
 }
 

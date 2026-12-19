@@ -29,6 +29,41 @@ import {
   outstandingAtMonthEnd
 } from './phase3.js';
 
+// QC velocity batch: plain-decimal figures only. Urdu/fullwidth digits
+// and thousands separators fold in; booleans, arrays, hex/exponent
+// spellings and other Number() coercions are refused, never guessed.
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function parsePlainAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value.trim()).replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : null;
+}
+function csvFormulaSafe(s) {
+  return /^[=+@]/.test(s) || /^-[^\d]/.test(s) ? `'${s}` : s;
+}
+
+const VALID_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+function validCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+function safeRowAmount(value) {
+  const n = parsePlainAmount(value);
+  return n === null ? 0 : n;
+}
+
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -49,7 +84,7 @@ export function escapeXml(str) {
  * @returns {string}
  */
 export function formatDateYmd(date = new Date()) {
-  if (!date || isNaN(date.getTime())) return '';
+  if (!(date instanceof Date) || isNaN(date.getTime())) return '';
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Karachi',
     year: 'numeric',
@@ -68,11 +103,12 @@ export function formatDateYmd(date = new Date()) {
  * @returns {Object} { area, separateMohalla, zone }
  */
 export function resolveCustomerLocation(customer) {
-  const explicitArea = canonicalMohalla(customer.area);
-  const mohalla = canonicalMohalla(customer.mohalla);
+  const row = customer && typeof customer === 'object' ? customer : {};
+  const explicitArea = canonicalMohalla(row.area);
+  const mohalla = canonicalMohalla(row.mohalla);
   const area = explicitArea ?? mohalla;
   const separateMohalla = explicitArea && mohalla && explicitArea.key !== mohalla.key ? mohalla : null;
-  const zone = canonicalLocation(customer.zone);
+  const zone = canonicalLocation(row.zone);
   return { area, separateMohalla, zone };
 }
 
@@ -159,8 +195,23 @@ export function calculateAreaWiseCollections(state, {
   referenceDate = new Date()
 } = {}) {
   const currentPktMonth = pktMonth(referenceDate);
-  const selectedMonth = (month && /^\d{4}-\d{2}$/.test(month)) ? month : currentPktMonth;
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const foldedMonth = typeof month === 'string' ? foldDigits(month.trim()) : month;
+  const selectedMonth = (typeof foldedMonth === 'string' && VALID_MONTH_RE.test(foldedMonth)) ? foldedMonth : currentPktMonth;
+  const rawCustomers = Array.isArray(state?.customers) ? state.customers : [];
+  const seenCustomerKeys = new Set();
+  const customers = rawCustomers.filter((c, index) => {
+    if (!c || typeof c !== 'object') return false;
+    const key = c.id !== undefined && c.id !== null && String(c.id) !== '' ? `id:${c.id}`
+      : c.customerNumber !== undefined && c.customerNumber !== null ? `number:${c.customerNumber}` : `row:${index}`;
+    if (seenCustomerKeys.has(key)) return false;
+    seenCustomerKeys.add(key);
+    return true;
+  }).map((c) => ({
+    ...c,
+    bills: (Array.isArray(c.bills) ? c.bills : [])
+      .filter((b) => b && typeof b === 'object')
+      .map((b) => ({ ...b, payments: (Array.isArray(b.payments) ? b.payments : []).filter((pay) => pay && typeof pay === 'object') }))
+  }));
   const todayYmd = pktDate(referenceDate);
 
   // Month date range
@@ -173,7 +224,7 @@ export function calculateAreaWiseCollections(state, {
   // Outstanding balances through this month end
   const cutoffDateTime = new Date(`${cutoffDate}T23:59:59+05:00`);
   const outstandingResult = outstandingAtMonthEnd({ customers }, selectedMonth, cutoffDateTime);
-  const allocations = calculatePaymentAllocations(state || { customers: [] });
+  const allocations = calculatePaymentAllocations({ ...(state || {}), customers });
 
   const groupsMap = new Map();
 
@@ -217,15 +268,17 @@ export function calculateAreaWiseCollections(state, {
   }
 
   // Accumulate billed revenue for selected month
+  const seenPaymentKeys = new Set();
   for (const c of customers) {
     if (c.archived) continue;
     const groupIds = customerDescriptorsMap.get(c.id) || [];
     const bills = Array.isArray(c.bills) ? c.bills : [];
 
     for (const bill of bills) {
+      if (!bill || typeof bill !== 'object') continue;
       if (bill.month === selectedMonth) {
-        const amt = Number(bill.dueAmount);
-        const hasPrice = Number.isFinite(amt) && amt > 0;
+        const amt = parsePlainAmount(bill.dueAmount);
+        const hasPrice = amt !== null && amt > 0;
         if (hasPrice) {
           const centsVal = Math.round(amt * 100);
           const status = derivedBillStatus(c, bill, allocations);
@@ -245,9 +298,16 @@ export function calculateAreaWiseCollections(state, {
       // Cash receipts dated within selected month
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
-        if (p?.voided === true) continue; // FU4: SISP-34 voided receipts are not collected cash.
-        if (typeof p.date === 'string' && p.date.startsWith(selectedMonth)) {
-          const pAmt = Number(p.amount) || 0;
+        if (!p || typeof p !== 'object') continue;
+        if (p.voided === true) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        const payDate = typeof p.date === 'string' ? foldDigits(p.date.trim()) : '';
+        if (validCalendarDate(payDate) && payDate.startsWith(selectedMonth) && payDate <= cutoffDate) {
+          if (p.id !== undefined && p.id !== null && String(p.id) !== '') {
+            const payKey = `${c.id ?? ''}|${p.id}`;
+            if (seenPaymentKeys.has(payKey)) continue;
+            seenPaymentKeys.add(payKey);
+          }
+          const pAmt = parsePlainAmount(p.amount) || 0;
           if (pAmt > 0) {
             const pCents = Math.round(pAmt * 100);
             for (const gid of groupIds) {
@@ -384,8 +444,9 @@ export function calculateAreaWiseCollections(state, {
   }
 
   // Filter rows by search term
-  if (search && search.trim()) {
-    const q = search.trim().toLowerCase();
+  const searchText = typeof search === 'string' ? search : '';
+  if (searchText.trim()) {
+    const q = foldDigits(searchText.trim()).toLowerCase();
     filteredRows = filteredRows.filter(r =>
       r.areaName.toLowerCase().includes(q) ||
       (r.parentArea && r.parentArea.toLowerCase().includes(q)) ||
@@ -446,7 +507,7 @@ export function renderAreaCollectionsSvg(collectionsData, {
   const summary = collectionsData?.summary || {};
   const month = collectionsData?.selectedMonth || '';
 
-  const svgWidth = Math.max(500, width);
+  const svgWidth = Math.max(500, parsePlainAmount(width) || 700);
   const startY = 82;
   const areaBlockHeight = 44;
   const barGap = 4;
@@ -469,11 +530,13 @@ export function renderAreaCollectionsSvg(collectionsData, {
     const collectedW = Math.max(4, Math.round((r.collectedAmount / maxVal) * maxBarWidth));
     const outstandingW = Math.max(4, Math.round((r.outstanding / maxVal) * maxBarWidth));
 
-    const rateText = r.collectionRate !== null ? `${r.collectionRate}%` : 'N/A';
-    const safeName = escapeXml(r.areaName.length > 17 ? r.areaName.slice(0, 16) + '…' : r.areaName);
+    const rateText = r.collectionRate !== null && r.collectionRate !== undefined ? `${r.collectionRate}%` : 'N/A';
+    const areaLabel = typeof r.areaName === 'string' ? r.areaName : '';
+    const tierColor = ['#64748b', '#10b981', '#f59e0b', '#ef4444'].includes(r.tierColor) ? r.tierColor : '#64748b';
+    const safeName = escapeXml(areaLabel.length > 17 ? areaLabel.slice(0, 16) + '…' : areaLabel);
 
     return `
-      <g class="area-svg-group" data-area="${escapeXml(r.areaName)}">
+      <g class="area-svg-group" data-area="${escapeXml(areaLabel)}">
         <!-- Area Name & Customer Count -->
         <text x="18" y="${y + 14}" font-family="system-ui, sans-serif" font-size="11" font-weight="600" fill="var(--text-color, #1e293b)">
           ${safeName}
@@ -492,8 +555,8 @@ export function renderAreaCollectionsSvg(collectionsData, {
         <rect x="${labelWidth}" y="${y + 24}" width="${outstandingW}" height="${singleBarHeight}" rx="2" fill="url(#areaOutstandingGrad)"/>
 
         <!-- Collection Rate Badge -->
-        <rect x="${svgWidth - 90}" y="${y + 6}" width="72" height="20" rx="4" fill="${r.tierColor}" fill-opacity="0.15" stroke="${r.tierColor}" stroke-width="1"/>
-        <text x="${svgWidth - 54}" y="${y + 19}" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="${r.tierColor}" text-anchor="middle">
+        <rect x="${svgWidth - 90}" y="${y + 6}" width="72" height="20" rx="4" fill="${tierColor}" fill-opacity="0.15" stroke="${tierColor}" stroke-width="1"/>
+        <text x="${svgWidth - 54}" y="${y + 19}" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="${tierColor}" text-anchor="middle">
           ${rateText}
         </text>
       </g>
@@ -590,8 +653,8 @@ export function generateAreaCollectionsCsv(collectionsData) {
   ];
 
   const escapeCsv = val => {
-    const s = String(val ?? '');
-    return s.includes(',') || s.includes('"') || s.includes('\n')
+    const s = csvFormulaSafe(String(val ?? ''));
+    return s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')
       ? `"${s.replace(/"/g, '""')}"`
       : s;
   };
@@ -599,7 +662,7 @@ export function generateAreaCollectionsCsv(collectionsData) {
   const csvRows = rows.map(r => [
     month,
     r.areaName,
-    r.level.toUpperCase(),
+    String(r.level ?? '').toUpperCase(),
     r.parentArea || 'None',
     r.totalCustomers,
     r.activeCustomers,
@@ -609,7 +672,7 @@ export function generateAreaCollectionsCsv(collectionsData) {
     r.collectedAmount,
     r.receiptCount,
     r.outstanding,
-    r.collectionRate !== null ? `${r.collectionRate}%` : 'N/A',
+    r.collectionRate !== null && r.collectionRate !== undefined ? `${r.collectionRate}%` : 'N/A',
     r.collectionGap,
     r.tierLabel,
     r.arpu
@@ -641,12 +704,12 @@ export function generateAreaCollectionsPrintHtml({
       <div style="border-bottom:1px dashed #444; padding:3px 0; font-size:10px;">
         <div style="display:flex; justify-content:space-between; font-weight:bold;">
           <span>${escapeHtml(r.areaName)}</span>
-          <span>${r.collectionRate !== null ? `${r.collectionRate}%` : '—'}</span>
+          <span>${r.collectionRate !== null && r.collectionRate !== undefined ? `${r.collectionRate}%` : '—'}</span>
         </div>
         <div style="display:flex; justify-content:space-between; font-size:9px; color:#333;">
-          <span>B: PKR ${r.billedAmount.toLocaleString()}</span>
-          <span>C: PKR ${r.collectedAmount.toLocaleString()}</span>
-          <span>Due: PKR ${r.outstanding.toLocaleString()}</span>
+          <span>B: PKR ${safeRowAmount(r.billedAmount).toLocaleString()}</span>
+          <span>C: PKR ${safeRowAmount(r.collectedAmount).toLocaleString()}</span>
+          <span>Due: PKR ${safeRowAmount(r.outstanding).toLocaleString()}</span>
         </div>
       </div>
     `).join('');
@@ -703,15 +766,15 @@ export function generateAreaCollectionsPrintHtml({
           ${r.parentArea ? `<br><small style="color:#64748b;">${escapeHtml(r.parentArea)}</small>` : ''}
         </td>
         <td class="text-center">${r.totalCustomers} (${r.activeCustomers})</td>
-        <td class="text-right">PKR ${r.billedAmount.toLocaleString()}</td>
-        <td style="text-align:right; font-weight:bold; color:#059669;">PKR ${r.collectedAmount.toLocaleString()}</td>
-        <td style="text-align:right; color:#dc2626;">PKR ${r.outstanding.toLocaleString()}</td>
+        <td class="text-right">PKR ${safeRowAmount(r.billedAmount).toLocaleString()}</td>
+        <td style="text-align:right; font-weight:bold; color:#059669;">PKR ${safeRowAmount(r.collectedAmount).toLocaleString()}</td>
+        <td style="text-align:right; color:#dc2626;">PKR ${safeRowAmount(r.outstanding).toLocaleString()}</td>
         <td class="text-center">
           <span style="font-weight:bold; color:${badgeColor}; font-size:12px;">
-            ${r.collectionRate !== null ? `${r.collectionRate}%` : 'N/A'}
+            ${r.collectionRate !== null && r.collectionRate !== undefined ? `${r.collectionRate}%` : 'N/A'}
           </span>
         </td>
-        <td class="text-right">PKR ${r.collectionGap.toLocaleString()}</td>
+        <td class="text-right">PKR ${safeRowAmount(r.collectionGap).toLocaleString()}</td>
       </tr>
     `;
   }).join('');
@@ -816,7 +879,7 @@ export function generateAreaCollectionsBriefing(collectionsData, referenceDate =
     ``,
     `TOP RECOVERY AREAS:`,
     ...rows.slice(0, 5).map(r =>
-      `• ${r.areaName}: Billed PKR ${r.billedAmount.toLocaleString()} | Collected PKR ${r.collectedAmount.toLocaleString()} (${r.collectionRate !== null ? `${r.collectionRate}%` : 'N/A'})`
+      `• ${r.areaName ?? ''}: Billed PKR ${safeRowAmount(r.billedAmount).toLocaleString()} | Collected PKR ${safeRowAmount(r.collectedAmount).toLocaleString()} (${r.collectionRate !== null && r.collectionRate !== undefined ? `${r.collectionRate}%` : 'N/A'})`
     ),
     ``,
     `Action: Field collectors should prioritize lagging collection sectors for recovery visits.`
@@ -956,13 +1019,13 @@ export function setupAreaCollectionsModal(getState, {
               <div style="font-size: 11px; color: var(--text-muted, #64748b);">${r.activeCustomers} active</div>
             </td>
             <td style="text-align: right; font-weight: 500;">
-              PKR ${r.billedAmount.toLocaleString()}
+              PKR ${safeRowAmount(r.billedAmount).toLocaleString()}
             </td>
             <td style="text-align: right; font-weight: 600; color: #10b981;">
-              PKR ${r.collectedAmount.toLocaleString()}
+              PKR ${safeRowAmount(r.collectedAmount).toLocaleString()}
             </td>
             <td style="text-align: right; font-weight: 600; color: #ef4444;">
-              PKR ${r.outstanding.toLocaleString()}
+              PKR ${safeRowAmount(r.outstanding).toLocaleString()}
             </td>
             <td class="text-center">
               <span class="badge ${badgeClass}" style="padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold;">

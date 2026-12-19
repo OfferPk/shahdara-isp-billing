@@ -51,8 +51,33 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '?']);
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? foldDigits(value).replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+function mohallaKey(value) {
+  return text(value).toLowerCase().replace(/^(?:mohalla|mohalaa) /, '');
+}
+function safeCompare(compareAreas, a, b) {
+  if (typeof compareAreas === 'function') {
+    try {
+      const result = compareAreas(a, b);
+      if (typeof result === 'number' && !Number.isNaN(result) && result !== 0) return result;
+      if (result === 0) return 0;
+    } catch { /* fall through to A-Z */ }
+  }
+  return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0;
 }
 
 function isLeapYear(year) {
@@ -62,9 +87,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validMohallaCostEstimateDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -74,8 +100,15 @@ export function validMohallaCostEstimateDay(value) {
 
 /** Whole rupees only: a number that is an integer, or a string of digits, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === 'boolean') return null;
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value === 'string') {
+    const digits = foldDigits(value).replace(/[,\s]/g, '');
+    if (/^\d+$/.test(digits)) {
+      const amount = Number(digits);
+      return Number.isSafeInteger(amount) ? amount : null;
+    }
+  }
   return null;
 }
 
@@ -89,7 +122,7 @@ export function normalizeMohallaCostEstimateItem(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const label = text(raw.label);
   const amount = wholeRupees(raw.amount);
-  if (!label) return null;
+  if (!label || isPlaceholder(label)) return null;
   if (amount === null || amount < 1) return null;
   return { label, amount };
 }
@@ -106,14 +139,14 @@ export function normalizeMohallaCostEstimateSheet(raw) {
   const mohalla = text(raw.mohalla);
   const date = text(raw.date);
   const estimator = text(raw.estimator);
-  if (!id) return null;
-  if (!mohalla) return null;
+  if (!id || isPlaceholder(id)) return null;
+  if (!mohalla || isPlaceholder(mohalla)) return null;
   if (!validMohallaCostEstimateDay(date)) return null;
-  if (!estimator) return null;
+  if (!estimator || isPlaceholder(estimator)) return null;
   if (!Array.isArray(raw.items) || raw.items.length === 0) return null;
   const items = raw.items.map((item) => normalizeMohallaCostEstimateItem(item));
   if (items.some((item) => item === null)) return null;
-  return { id, mohalla, date, estimator, items };
+  return { id, mohalla, date: foldDigits(date), estimator, items };
 }
 
 /** Normalised estimate sheets only; a duplicate id is never rewritten, the first stays. */
@@ -169,9 +202,8 @@ export function mohallaCostEstimateSorted(list, compareAreas = null) {
   const clean = normalizeMohallaCostEstimateList(list);
   return [...clean].sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    if (a.mohalla.toLowerCase() !== b.mohalla.toLowerCase()) {
-      if (typeof compareAreas === 'function') return compareAreas(a.mohalla, b.mohalla);
-      return a.mohalla.toLowerCase() < b.mohalla.toLowerCase() ? -1 : 1;
+    if (mohallaKey(a.mohalla) !== mohallaKey(b.mohalla)) {
+      return safeCompare(compareAreas, a.mohalla, b.mohalla);
     }
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
@@ -179,9 +211,9 @@ export function mohallaCostEstimateSorted(list, compareAreas = null) {
 
 /** Estimate sheets for one mohalla, in date order; the mohalla match is case-insensitive. */
 export function mohallaCostEstimatesForMohalla(list, mohalla, compareAreas = null) {
-  const wanted = text(mohalla).toLowerCase();
-  if (!wanted) return [];
-  return mohallaCostEstimateSorted(list, compareAreas).filter((sheet) => sheet.mohalla.toLowerCase() === wanted);
+  const wanted = mohallaKey(mohalla);
+  if (!wanted || isPlaceholder(mohalla)) return [];
+  return mohallaCostEstimateSorted(list, compareAreas).filter((sheet) => mohallaKey(sheet.mohalla) === wanted);
 }
 
 /**
@@ -193,11 +225,10 @@ export function mohallaCostEstimateMohallas(list, compareAreas = null) {
   const clean = normalizeMohallaCostEstimateList(list);
   const byLower = new Map();
   for (const sheet of clean) {
-    const key = sheet.mohalla.toLowerCase();
+    const key = mohallaKey(sheet.mohalla);
     if (!byLower.has(key)) byLower.set(key, sheet.mohalla);
   }
-  if (typeof compareAreas === 'function') return [...byLower.values()].sort(compareAreas);
-  return [...byLower.values()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
+  return [...byLower.values()].sort((a, b) => safeCompare(compareAreas, a, b));
 }
 
 /** The total estimated across all sheets, by integer arithmetic only. */
@@ -255,7 +286,8 @@ export function mohallaCostEstimatesForMohallaHtml(list, mohalla, compareAreas =
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

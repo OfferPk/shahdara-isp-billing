@@ -47,12 +47,47 @@
 //   atRisk: [{ customerId, monthlyAmount }] — the Plan 56 at-risk
 //     rows joined to their monthly package amounts by the caller.
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MONTH_RE = /^(\d{4})-(\d{2})$/;
-
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
+
+// Urdu/Arabic/fullwidth digits fold to ASCII so a date, id, or
+// amount typed on an Urdu keyboard reads the same as ASCII.
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+// One-line clean text: bidi/zero-width/control forge characters are
+// stripped and whitespace (including newlines) collapses to one
+// space, so a name can never forge a second line or flip direction.
+function cleanText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(String(value))
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function idText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return cleanText(value);
+}
+
+// Identity key: case, Urdu digits, separators, and leading zeros in
+// a number run do not make a second customer/review.
+function idKey(value) {
+  return foldDigits(idText(value))
+    .toLowerCase()
+    .replace(/[\s\-_/]+/g, '')
+    .replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -64,29 +99,38 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  // A leading = + - @ (or tab/CR) is a spreadsheet formula, never a
+  // customer name: neutralise it, and quote CR as well as LF.
+  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validChurnDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  if (!DATE_RE.test(datePart)) return null;
-  const [year, month, day] = datePart.split('-').map(Number);
+  // Padded YYYY-MM-DD (slash separators tolerated), optionally with a
+  // real clock time. A garbage suffix or 99:99 is not a date: the
+  // old slice(0, 10) accepted '2026-12-05garbage' as a join date.
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (year < 1) return null;
+  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
-  return datePart;
+  return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
 export function validChurnMonth(value) {
-  const clean = text(value);
-  if (!MONTH_RE.test(clean)) return null;
-  const [year, month] = clean.split('-').map(Number);
+  const clean = foldDigits(text(value));
+  const match = /^(\d{4})[-\/](\d{2})$/.exec(clean);
+  if (!match) return null;
+  const [year, month] = [Number(match[1]), Number(match[2])];
   if (month < 1 || month > 12 || year < 1) return null;
-  return clean;
+  return `${match[1]}-${match[2]}`;
 }
 
 // First and last calendar day of a month, or null for a bad month.
@@ -108,9 +152,11 @@ function monthOf(dateStr) {
 // count. A missing join date counts the customer as already a
 // customer at month start (named in the assumptions, never hidden);
 // an inconsistent departure (before the join date) is ignored.
+const PLACEHOLDER_NAMES = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer']);
+
 function normalizeChurnCustomer(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id ?? raw.customerId);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = idText(raw.id ?? raw.customerId);
   if (!id) return null;
   const joinedDate = validChurnDate(raw.joinedDate);
   const leftDate = validChurnDate(raw.leftDate);
@@ -122,7 +168,10 @@ function normalizeChurnCustomer(raw) {
   }
   return {
     customerId: id,
-    customerName: text(raw.name ?? raw.customerName) || id,
+    customerName: (() => {
+      const name = cleanText(raw.name ?? raw.customerName);
+      return name && !PLACEHOLDER_NAMES.has(name.toLowerCase()) ? name : id;
+    })(),
     joinedDate,
     leftDate: effectiveLeft,
     joinedUnknown: joinedDate === null,
@@ -133,12 +182,24 @@ function normalizeChurnCustomer(raw) {
 function toCents(amount) {
   // Number(null) is 0 and Number(true) is 1: a missing amount must
   // never become a zero amount, so nullish, blank, and boolean
-  // inputs are unknown, not zero.
-  if (amount === null || amount === undefined || typeof amount === 'boolean') return null;
-  if (typeof amount === 'string' && amount.trim() === '') return null;
-  const n = Number(amount);
+  // inputs are unknown, not zero. Only a plain/grouped decimal (Urdu
+  // digits folded) or a finite number counts: hex, exponent, array,
+  // and object amounts are unknown, as are sub-cent and unsafe sums.
+  let n;
+  if (typeof amount === 'number') {
+    n = amount;
+  } else if (typeof amount === 'string') {
+    const clean = foldDigits(amount).trim();
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(clean)) return null;
+    n = Number(clean.replaceAll(',', ''));
+  } else {
+    return null;
+  }
   if (!Number.isFinite(n) || n < 0) return null;
-  return Math.round(n * 100);
+  const cents = Math.round(n * 100);
+  if (Math.abs(n * 100 - cents) > 1e-6) return null;
+  if (!Number.isSafeInteger(cents)) return null;
+  return cents;
 }
 
 function fromCents(cents) {
@@ -150,9 +211,16 @@ export function buildMonthlyChurnSummary({ month, customers = [], atRisk = [] } 
   if (!cleanMonth) return null;
   const bounds = monthBounds(cleanMonth);
   const rows = [];
+  const seenCustomers = new Set();
   for (const raw of Array.isArray(customers) ? customers : []) {
     const row = normalizeChurnCustomer(raw);
-    if (row) rows.push(row);
+    if (!row) continue;
+    // The same customer twice (case/Urdu-digit/separator variant of
+    // the id) is one customer, never two in the arithmetic.
+    const key = idKey(row.customerId);
+    if (seenCustomers.has(key)) continue;
+    seenCustomers.add(key);
+    rows.push(row);
   }
 
   const startRows = [];
@@ -196,18 +264,22 @@ export function buildMonthlyChurnSummary({ month, customers = [], atRisk = [] } 
   let atRiskUnknownAmount = 0;
   const atRiskIds = new Set();
   for (const entry of Array.isArray(atRisk) ? atRisk : []) {
-    if (!entry || typeof entry !== 'object') continue;
-    const id = text(entry.customerId ?? entry.id);
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const id = idText(entry.customerId ?? entry.id);
     if (!id) continue;
+    // One at-risk customer once, however the id is spelled.
+    const key = idKey(id);
+    if (atRiskIds.has(key)) continue;
     atRiskCount += 1;
-    atRiskIds.add(id);
+    atRiskIds.add(key);
     const cents = toCents(entry.monthlyAmount);
     if (cents === null) atRiskUnknownAmount += 1;
     else revenueAtRiskCents += cents;
   }
 
   const nameSort = (a, b) =>
-    a.customerName.localeCompare(b.customerName) || a.customerId.localeCompare(b.customerId);
+    a.customerName.localeCompare(b.customerName) ||
+    a.customerId.localeCompare(b.customerId, undefined, { numeric: true });
   const newList = [...newRows].sort(nameSort).map((row) => ({
     customerId: row.customerId,
     customerName: row.customerName,
@@ -267,8 +339,51 @@ export function buildMonthlyChurnSummary({ month, customers = [], atRisk = [] } 
   };
 }
 
-export function churnSummaryText(view) {
-  if (!view || typeof view !== 'object') return 'No churn view.';
+// A hand-forged view must never inject markup, NaN, or a second
+// line into text/HTML/CSV: counts coerce to safe integers, the
+// month canonicalises, and list rows are cleaned like real rows.
+function safeCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function safeView(view) {
+  if (!view || typeof view !== 'object' || Array.isArray(view)) return null;
+  const cleanList = (list, dateKey) =>
+    (Array.isArray(list) ? list : [])
+      .filter((row) => row && typeof row === 'object' && !Array.isArray(row))
+      .map((row) => ({
+        customerId: idText(row.customerId ?? row.id),
+        customerName: cleanText(row.customerName ?? row.name) || idText(row.customerId ?? row.id),
+        [dateKey]: validChurnDate(row[dateKey]) || '',
+      }))
+      .filter((row) => row.customerName);
+  const percent = Number(view.churnRatePercent);
+  const revenue = Number(view.revenueAtRisk);
+  const net = Number(view.netChange);
+  return {
+    month: validChurnMonth(view.month) || 'unknown',
+    start: safeCount(view.start),
+    newCustomers: safeCount(view.newCustomers),
+    departed: safeCount(view.departed),
+    stayed: safeCount(view.stayed),
+    end: safeCount(view.end),
+    netChange: Number.isFinite(net) ? Math.trunc(net) : safeCount(view.newCustomers) - safeCount(view.departed),
+    churnRate: view.churnRate === null || !Number.isFinite(percent) ? null : Number(view.churnRate),
+    churnRatePercent: Number.isFinite(percent) ? percent : null,
+    revenueAtRisk: Number.isFinite(revenue) && revenue > 0 ? revenue : 0,
+    atRiskCount: safeCount(view.atRiskCount),
+    reconciles: view.reconciles === true,
+    basis: cleanText(view.basis),
+    assumptions: (Array.isArray(view.assumptions) ? view.assumptions : []).map(cleanText).filter(Boolean),
+    newList: cleanList(view.newList, 'joinedDate'),
+    departedList: cleanList(view.departedList, 'leftDate'),
+  };
+}
+
+export function churnSummaryText(rawView) {
+  const view = safeView(rawView);
+  if (!view) return 'No churn view.';
   const churn = view.churnRate === null
     ? 'churn rate not calculable (no customers at month start)'
     : `churn rate ${view.churnRatePercent}%`;
@@ -287,10 +402,11 @@ function customerListHtml(title, list, dateLabel, dateKey) {
   return `<table><thead><tr><th>${escapeHtml(title)}</th><th>${escapeHtml(dateLabel)}</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
-export function churnHtml(view) {
-  if (!view || typeof view !== 'object') return '<p class="ds-note-text">No churn view for this month.</p>';
+export function churnHtml(rawView) {
+  const view = safeView(rawView);
+  if (!view) return '<p class="ds-note-text">No churn view for this month.</p>';
   const churnCell = view.churnRate === null ? 'Not calculable' : `${view.churnRatePercent}%`;
-  const assumptionsHtml = view.assumptions && view.assumptions.length > 0
+  const assumptionsHtml = view.assumptions.length > 0
     ? `<p class="ds-note-text">Assumptions: ${escapeHtml(view.assumptions.join(' '))}</p>`
     : '';
   return (
@@ -312,8 +428,9 @@ export function churnHtml(view) {
   );
 }
 
-export function churnCsv(view) {
-  if (!view || typeof view !== 'object') return '';
+export function churnCsv(rawView) {
+  const view = safeView(rawView);
+  if (!view) return '';
   const lines = ['measure,value'];
   const rows = [
     ['month', view.month],
@@ -328,10 +445,10 @@ export function churnCsv(view) {
     ['at-risk customers', view.atRiskCount],
   ];
   for (const [measure, value] of rows) lines.push([csvCell(measure), csvCell(value)].join(','));
-  for (const row of view.newList || []) {
+  for (const row of view.newList) {
     lines.push(['new', csvCell(row.customerName), csvCell(row.joinedDate || '')].join(','));
   }
-  for (const row of view.departedList || []) {
+  for (const row of view.departedList) {
     lines.push(['departed', csvCell(row.customerName), csvCell(row.leftDate || '')].join(','));
   }
   return lines.join('\n');

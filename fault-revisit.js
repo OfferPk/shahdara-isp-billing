@@ -18,9 +18,16 @@ function faultRevisitIsLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function faultRevisitAsciiDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 export function validFaultRevisitDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(faultRevisitAsciiDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -32,7 +39,12 @@ export function validFaultRevisitDate(value) {
 }
 
 function faultRevisitText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+function faultRevisitId(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  return faultRevisitText(value);
 }
 
 function faultRevisitCompareText(a, b) {
@@ -55,20 +67,27 @@ export function normalizeFaultRevisitList(list) {
   const out = [];
   for (const row of list) {
     if (!row || typeof row !== 'object') continue;
-    const id = faultRevisitText(row.id);
+    if (row.deleted === true || row.archived === true) continue;
+    const id = faultRevisitId(row.id);
     const segment = faultRevisitText(row.segment);
-    const date = faultRevisitText(row.date);
+    const date = faultRevisitAsciiDigits(faultRevisitText(row.date));
     if (!id || !segment || !validFaultRevisitDate(date)) continue;
     if (seen.has(id)) continue;
+    // Same segment/date/customer under a new id is one fault
+    // (double-submit), not a revisit pattern by itself.
+    const customer = faultRevisitText(row.customer);
+    const contentKey = `${segment.toLowerCase()}|${date}|${customer.toLowerCase()}`;
+    if (seen.has(contentKey)) continue;
     seen.add(id);
-    out.push({ id, segment, date, customer: faultRevisitText(row.customer) });
+    seen.add(contentKey);
+    out.push({ id, segment, date, customer });
   }
   return out;
 }
 
 function faultRevisitPeriodIsGood(from, to) {
   if (!validFaultRevisitDate(from) || !validFaultRevisitDate(to)) return false;
-  return from <= to;
+  return faultRevisitAsciiDigits(from.trim()) <= faultRevisitAsciiDigits(to.trim());
 }
 
 // Fault rows inside a period, inclusive at both ends. A bad or reversed
@@ -76,7 +95,9 @@ function faultRevisitPeriodIsGood(from, to) {
 export function faultRevisitInPeriod(list, from, to) {
   if (!faultRevisitPeriodIsGood(from, to)) return [];
   const clean = normalizeFaultRevisitList(list);
-  return clean.filter((row) => row.date >= from && row.date <= to);
+  const lo = faultRevisitAsciiDigits(from.trim());
+  const hi = faultRevisitAsciiDigits(to.trim());
+  return clean.filter((row) => row.date >= lo && row.date <= hi);
 }
 
 function faultRevisitSortedRows(rows) {
@@ -153,7 +174,21 @@ export function faultRevisitSegments(list) {
   return segments;
 }
 
-export function faultRevisitPatternText(pattern) {
+function faultRevisitCleanPattern(pattern) {
+  if (!pattern || typeof pattern !== 'object') return null;
+  const segment = faultRevisitText(pattern.segment);
+  if (!segment) return null;
+  const dates = Array.isArray(pattern.dates)
+    ? pattern.dates.filter((d) => validFaultRevisitDate(d)) : [];
+  const customers = Array.isArray(pattern.customers)
+    ? pattern.customers.map(faultRevisitText).filter(Boolean) : [];
+  const count = Number.isSafeInteger(pattern.count) && pattern.count >= 0
+    ? pattern.count : dates.length;
+  return { segment, count, dates, customers, repeat: pattern.repeat === true };
+}
+
+export function faultRevisitPatternText(rawPattern) {
+  const pattern = faultRevisitCleanPattern(rawPattern);
   if (!pattern) return 'No pattern to show.';
   const dates = pattern.dates.length ? pattern.dates.join(', ') : 'No fault dates.';
   const customers = pattern.customers.length
@@ -178,22 +213,28 @@ function faultRevisitEscape(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-export function faultRevisitHtml(pattern) {
+export function faultRevisitHtml(rawPattern) {
+  const pattern = faultRevisitCleanPattern(rawPattern);
   if (!pattern) return '<p>No pattern to show.</p>';
   return `<p>Segment ${faultRevisitEscape(pattern.segment)}: ${pattern.count} fault(s) — dates: ${faultRevisitEscape(pattern.dates.join(', ') || 'No fault dates.')} — customers: ${faultRevisitEscape(pattern.customers.join(', ') || 'No customers noted.')}</p>`;
 }
 
 function faultRevisitCsvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str.trimStart())) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export function faultRevisitCsv(patterns) {
   const rows = Array.isArray(patterns) ? patterns : [];
   const lines = ['Segment,Fault count,Dates,Customers affected,Revisit pattern'];
-  for (const pattern of rows) {
+  for (const rawPattern of rows) {
+    const pattern = faultRevisitCleanPattern(rawPattern);
+    if (!pattern) continue;
     lines.push([
       faultRevisitCsvCell(pattern.segment),
       faultRevisitCsvCell(pattern.count),

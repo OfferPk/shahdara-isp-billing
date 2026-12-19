@@ -771,7 +771,7 @@ import { receiptChannelPreference } from './receipt-preferences.js';
 import { BAD_DEBTS_KEY, activeBadDebtFor, badDebtSummary, loadBadDebts, restoreBadDebt, saveBadDebts, writeOffBadDebt } from './bad-debt-ledger.js';
 import { manualBaqayaCardBadgeMarkup, manualBaqayaStatMarkup, manualBaqayaSectionMarkup, additionalPendingControlsMarkup, totalOutstandingFigures } from './manual-baqaya.js';
 import { setupBillReminderModal, billReminderButtonMarkup, billReminderStatusPillHtml, billReminderMonthKey } from './bill-reminder.js';
-import { setupPackageReminder } from './package-reminder.js';
+import { setupPackageReminder, packageReminderButtonMarkup } from './package-reminder.js';
 import { UPS_NODES_KEY, activeOutages, checkUpsNodeDepletions, formatClockTime, loadUpsNodes, powerBackupSummary, saveUpsNodes, setupPowerBackupModal } from './power-backup-monitor.js';
 import { CUSTODY_OWNERSHIP_OPTIONS, custodyOwnershipLabel, disconnectionChecklist, isDisconnected, markAllHardwareRecovered, markHardwareRecovered, normalizeCustodyFields, pendingHardwareRecovery, recoveryStockMovements, applyDepositSettlement, syncDepositRefundRoznamcha } from './hardware-custody.js';
 import { activeDepositOffsetQuote, applyActiveDepositOffset, depositOffsetEntryOf, reverseActiveDepositOffset } from './deposit-to-bill-offset.js';
@@ -4307,11 +4307,13 @@ function renderDashboard() {
     // router schedules inside switchView and would otherwise cancel a smooth
     // scroll), and it is instant because the panel sits ~190,000px down.
     onInstallationDashboard: () => {
-      switchView('analytics');
-      renderAnalytics();
+      // Babar/coordinator 2026-12-19: the Installation tile opens the
+      // Installation list itself, not the Area Analytics ida panel.
+      switchView('installations');
+      renderInstallations();
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          document.getElementById('idaHeading')?.scrollIntoView({ behavior: 'instant', block: 'start' });
+          document.getElementById('installationsHeading')?.scrollIntoView({ behavior: 'instant', block: 'start' });
         });
       });
     },
@@ -4902,7 +4904,7 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // gone from the card — the read-only badge above replaces it and the
   // set control lives in the profile edit form. The live-session line
   // is gone from the card too — it lives in the profile uptime panel.
-  return `<li class="customer-item customer-card${cardAccentClass}${archived ? ' archived-customer-item' : ''}"><button class="customer-select customer-profile-card-open" type="button" data-customer-id="${escapeHtml(customer.id)}" aria-current="${customer.id === selectedCustomerId}" title="${escapeHtml(openLabel)}"><span class="customer-card-heading"><span class="customer-id-pill${idPillClass ? ` ${idPillClass}` : ''}">#${escapeHtml(String(customer.customerNumber))}</span><span class="customer-card-name ${nameStatusClass}" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span>${showCardClearDues ? `<span class="customer-card-clear-dues" role="button" tabindex="0" data-clear-dues-card="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_action_clear_dues'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('prof_action_clear_dues'))}</span>` : `<span class="customer-billing-badge ${billing.className}">${isFeeSet ? escapeHtml(chipText).split(escapeHtml(formatAmount(customer.monthlySellingAmount))).join(`<bdi>${escapeHtml(formatAmount(customer.monthlySellingAmount))}</bdi>`) : escapeHtml(chipText)}</span>`}</span>${badgeStripInner.trim() ? `<span class="customer-card-badge-strip">${badgeStripInner}</span>` : ''}<span class="customer-card-meta-line">${metaLineHtml}</span></button><div class="customer-card-rows" data-customer-id="${escapeHtml(customer.id)}"><span class="customer-card-pill-row customer-card-pill-row--spread"><span class="customer-card-health-pill${healthBandClass ? ` ${healthBandClass}` : ''}${healthCatClass}">${escapeHtml(healthPillText).split(escapeHtml(`${health?.score}/100`)).join(`<bdi>${escapeHtml(`${health?.score}/100`)}</bdi>`)}</span>${tenureRaw.status === 'not-recorded' ? '' : `<span class="customer-card-tenure-pill">${tenureRaw.status === 'current' ? escapeHtml(tenurePillText).replace(escapeHtml(String(tenureRaw.serviceMonths)), `<bdi>${escapeHtml(String(tenureRaw.serviceMonths))}</bdi>`) : escapeHtml(tenurePillText)}</span>`}${additionalButton}${deleteButton}</span>${outstanding.totalCents > 0 ? `<span class="customer-card-row"><span class="customer-card-row-label">${t('cust_card_row_outstanding')}</span><span class="customer-card-row-value"><span class="customer-card-row-amount"><strong><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></strong></span>${outstanding.manualBaqayaCents > 0 ? `<small class="customer-card-row-sub">${escapeHtml(t('addpend_breakdown', null, { bill: '\u0001', additional: '\u0002' })).replace('\u0001', `<bdi>${escapeHtml(formatPKR(outstanding.billDues))}</bdi>`).replace('\u0002', `<bdi>${escapeHtml(formatPKR(outstanding.manualBaqaya))}</bdi>`)}</small>` : ''}</span></span>` : ''}<div class="customer-card-actions">${callHref ? `<a class="customer-card-action-btn customer-card-action-call" href="${escapeHtml(callHref)}" data-card-call="${escapeHtml(customer.id)}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></a>` : `<button type="button" class="customer-card-action-btn customer-card-action-call" data-card-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></button>`}<button type="button" class="customer-card-action-btn customer-card-action-collect" data-card-collect="${escapeHtml(customer.id)}"${archived ? ' disabled aria-disabled="true"' : ''}>${dsIcon('CreditCard', 18)}<span>${escapeHtml(t('qc3_collect'))}</span></button><button type="button" class="customer-card-action-btn customer-card-action-profile" data-card-open-profile="${escapeHtml(customer.id)}">${dsIcon('IdCard', 18)}<span>${escapeHtml(t('cust_card_open_profile'))}</span></button></div></div>${archived ? `<button class="archived-unarchive-button" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}</li>`;
+  return `<li class="customer-item customer-card${cardAccentClass}${archived ? ' archived-customer-item' : ''}"><button class="customer-select customer-profile-card-open" type="button" data-customer-id="${escapeHtml(customer.id)}" aria-current="${customer.id === selectedCustomerId}" title="${escapeHtml(openLabel)}"><span class="customer-card-heading"><span class="customer-id-pill${idPillClass ? ` ${idPillClass}` : ''}">#${escapeHtml(String(customer.customerNumber))}</span><span class="customer-card-name ${nameStatusClass}" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span>${showCardClearDues ? `<span class="customer-card-clear-dues" role="button" tabindex="0" data-clear-dues-card="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_action_clear_dues'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('prof_action_clear_dues'))}</span>` : `<span class="customer-billing-badge ${billing.className}">${isFeeSet ? escapeHtml(chipText).split(escapeHtml(formatAmount(customer.monthlySellingAmount))).join(`<bdi>${escapeHtml(formatAmount(customer.monthlySellingAmount))}</bdi>`) : escapeHtml(chipText)}</span>`}</span>${badgeStripInner.trim() ? `<span class="customer-card-badge-strip">${badgeStripInner}</span>` : ''}<span class="customer-card-meta-line">${metaLineHtml}</span></button><div class="customer-card-rows" data-customer-id="${escapeHtml(customer.id)}"><span class="customer-card-pill-row customer-card-pill-row--spread"><span class="customer-card-health-pill${healthBandClass ? ` ${healthBandClass}` : ''}${healthCatClass}">${escapeHtml(healthPillText).split(escapeHtml(`${health?.score}/100`)).join(`<bdi>${escapeHtml(`${health?.score}/100`)}</bdi>`)}</span>${tenureRaw.status === 'not-recorded' ? '' : `<span class="customer-card-tenure-pill">${tenureRaw.status === 'current' ? escapeHtml(tenurePillText).replace(escapeHtml(String(tenureRaw.serviceMonths)), `<bdi>${escapeHtml(String(tenureRaw.serviceMonths))}</bdi>`) : escapeHtml(tenurePillText)}</span>`}${additionalButton}${deleteButton}</span>${outstanding.totalCents > 0 ? `<span class="customer-card-row"><span class="customer-card-row-label">${t('cust_card_row_outstanding')}</span><span class="customer-card-row-value"><span class="customer-card-row-amount"><strong><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></strong></span>${outstanding.manualBaqayaCents > 0 ? `<small class="customer-card-row-sub">${escapeHtml(t('addpend_breakdown', null, { bill: '\u0001', additional: '\u0002' })).replace('\u0001', `<bdi>${escapeHtml(formatPKR(outstanding.billDues))}</bdi>`).replace('\u0002', `<bdi>${escapeHtml(formatPKR(outstanding.manualBaqaya))}</bdi>`)}</small>` : ''}</span></span>` : ''}<div class="customer-card-actions">${callHref ? `<a class="customer-card-action-btn customer-card-action-call" href="${escapeHtml(callHref)}" data-card-call="${escapeHtml(customer.id)}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></a>` : `<button type="button" class="customer-card-action-btn customer-card-action-call" data-card-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></button>`}<button type="button" class="customer-card-action-btn customer-card-action-collect" data-card-collect="${escapeHtml(customer.id)}"${archived ? ' disabled aria-disabled="true"' : ''}>${dsIcon('CreditCard', 18)}<span>${escapeHtml(t('qc3_collect'))}</span></button><button type="button" class="customer-card-action-btn customer-card-action-profile" data-card-open-profile="${escapeHtml(customer.id)}">${dsIcon('IdCard', 18)}<span>${escapeHtml(t('cust_card_open_profile'))}</span></button></div>${archived || typeof packageReminderButtonMarkup !== 'function' ? '' : `<div class="package-reminder-row">${packageReminderButtonMarkup(customer)}</div>`}</div>${archived ? `<button class="archived-unarchive-button" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}</li>`;
 }
 let customerCurrentPage = 1;
 let customerPageSize = 15;
@@ -17251,6 +17253,11 @@ $('#saveMohallaButton').addEventListener('click', async () => {
     }
     profileEditMode = false;
     save(); renderDetail();
+    if (installEditReturnToList) {
+      installEditReturnToList = false;
+      switchView('installations');
+      renderInstallations();
+    }
     if (splitterMapModalController) splitterMapModalController.refresh();
     if (proRataAdjustment !== null) {
       toast(`Customer profile and mid-month pro-rata adjustment (${proRataAdjustment >= 0 ? formatPKR(proRataAdjustment).replace('PKR ', 'PKR +') : formatPKR(proRataAdjustment)}) saved.`);
@@ -17614,6 +17621,11 @@ $('#cancelProfileEditButton').addEventListener('click', async () => {
     if (!confirmed) return;
   }
   profileEditMode = false; renderDetail();
+  if (installEditReturnToList) {
+    installEditReturnToList = false;
+    switchView('installations');
+    renderInstallations();
+  }
 });
 
 // Profile polish batch: fully-red clickable errors, sticky save bar,
@@ -18333,8 +18345,10 @@ renderStorageWarning();
 if (storageAvailable) {
   try {
     const bootPayments = (state.customers ?? []).flatMap((customer) => (customer?.bills ?? []).flatMap((bill) => Array.isArray(bill?.payments) ? bill.payments : []));
-    seedTicketCounter(localStorage, loadTickets(), loadComplaints(), bootPayments);
-    seedComplaintCounter(localStorage, loadComplaints(), loadTickets(), loadComplaintFollowups(), loadComplaintReopens(), loadComplaintEscalationOwnerNotes());
+    const bootTickets = loadTickets();
+    const bootComplaints = loadComplaints();
+    seedTicketCounter(localStorage, bootTickets, bootComplaints, bootPayments);
+    seedComplaintCounter(localStorage, bootComplaints, bootTickets, loadComplaintFollowups(), loadComplaintReopens(), loadComplaintEscalationOwnerNotes());
   } catch { /* id counters only: a failed seed leaves max-over-list behaviour */ }
 }
 renderDashboard();
@@ -18351,14 +18365,37 @@ if (typeof document !== 'undefined') {
 // Total Installation animated card: viewport-triggered count-up +
 // staggered pop-in + progress-bar fill (once per page load; the
 // section is static HTML, already rendered above).
-setupTotalInstallAnimation();
-renderGlobalSearch();
-renderCustomers();
-renderTransactions();
-renderMonthlyReport();
-renderDetail();
+// Load-speed fix (babar 2026-12-19): the dashboard is rendered and the
+// skeleton dropped above, but these secondary renders ran in the same
+// synchronous task, so the browser could not paint the dashboard until
+// customers/transactions/reports/detail had all rendered too. Defer
+// them to idle (first paint wins); flush immediately on the first
+// pointer/key interaction so a fast tap never sees an empty screen.
+let bootSecondaryDone = false;
+const runBootSecondaryRenders = () => {
+  if (bootSecondaryDone) return;
+  bootSecondaryDone = true;
+  setupTotalInstallAnimation();
+  renderGlobalSearch();
+  renderCustomers();
+  renderTransactions();
+  renderMonthlyReport();
+  renderDetail();
+  void checkAutomaticBackup();
+};
+if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+  window.requestIdleCallback(runBootSecondaryRenders, { timeout: 1500 });
+} else if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+  window.requestAnimationFrame(() => setTimeout(runBootSecondaryRenders, 0));
+} else {
+  runBootSecondaryRenders();
+}
+if (typeof document !== 'undefined') {
+  const flushBootSecondary = () => runBootSecondaryRenders();
+  document.addEventListener('pointerdown', flushBootSecondary, { once: true, capture: true });
+  document.addEventListener('keydown', flushBootSecondary, { once: true, capture: true });
+}
 if (!storageAvailable) toast('Browser storage is unavailable. Entries may not persist.');
-void checkAutomaticBackup();
 
 function initTheme() {
   const toggles = document.querySelectorAll('#themeToggle, #drawerThemeToggleBtn, .theme-toggle');
@@ -46521,6 +46558,7 @@ function wadaSectionBucketHtml(titleKey, list) {
 // The filter defaults to Missing Details (D9) so the operator lands on
 // the back-to-back fill queue; the search narrows by name, #ID or area.
 let installationsFilter = 'missing';
+let installEditReturnToList = false;
 let installationsSearchQuery = '';
 let installationsWired = false;
 
@@ -46529,6 +46567,22 @@ let installationsWired = false;
 // module's own rule, so the pill counts match the Home Total
 // Installation card. A recorded card with missing cost parts carries
 // a Partial badge but stays in Recorded.
+// Card display guards: only a plain decimal is fiber meters (true ->
+// "true m" and 'abc' -> "abc m" were displayed), and only a real
+// number / digit string is a customer number (#true was displayed).
+function installFiberMetersText(customer) {
+  const value = customer?.fiberMeters;
+  const text = typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? String(value)
+    : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value.trim()) ? value.trim() : '';
+  return text === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: text });
+}
+function installCustomerNumberText(customer) {
+  const value = customer?.customerNumber;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return value.trim();
+  return '?';
+}
 function installationsCardHtml(customer) {
   const cost = calculateInstallationCost(customer);
   const breakdown = profileInvestmentBreakdown(customer);
@@ -46536,14 +46590,12 @@ function installationsCardHtml(customer) {
   const netKind = cost.net === null ? '' : cost.net > 0 ? 'surplus' : cost.net < 0 ? 'subsidy' : 'breakeven';
   const netWord = cost.net === null ? '' : cost.net > 0 ? t('inst_net_surplus') : cost.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
   const partial = !missing && (breakdown.missing.length > 0 || cost.fiberCostUnknown);
-  const fiberText = customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === ''
-    ? PROFILE_EMPTY_DASH
-    : t('prof_fiber_meters', null, { meters: customer.fiberMeters });
+  const fiberText = installFiberMetersText(customer);
   const costText = !cost.hasAnyCost
     ? PROFILE_EMPTY_DASH
     : formatAmount(cost.totalCost) + (cost.totalIsPartial ? ` (${t('prof_install_partial')})` : '');
   const netText = cost.net === null ? PROFILE_EMPTY_DASH : formatAmount(cost.net);
-  return `<article class="installations-card" data-installations-customer="${escapeHtml(customer.id)}"><div class="installations-card-head"><span class="installations-card-id">#${escapeHtml(String(customer.customerNumber ?? '?'))}</span><strong class="installations-card-name" dir="auto">${escapeHtml(customer.name || customer.customerName || t('prof_not_set'))}</strong>${customer.mohalla ? `<span class="installations-area-pill">${escapeHtml(customer.mohalla)}</span>` : ''}${partial ? `<span class="installations-partial-badge">${escapeHtml(t('prof_install_partial'))}</span>` : ''}<button type="button" class="secondary-button installations-card-edit" data-installations-edit="${escapeHtml(customer.id)}">${escapeHtml(t('prof_view_edit'))}</button></div><dl class="installations-card-figures"><div><dt>${escapeHtml(t('prof_field_conn_fee'))}</dt><dd>${escapeHtml(profileEmptyMoney(customer.connectionFee))}</dd></div><div><dt>${escapeHtml(t('prof_field_fiber'))}</dt><dd>${escapeHtml(fiberText)}</dd></div><div><dt>${escapeHtml(t('prof_field_install_total'))}</dt><dd>${escapeHtml(costText)}</dd></div><div><dt>${escapeHtml(t('inst_kpi_net'))}</dt><dd><span class="installations-net-badge" data-net-kind="${netKind}">${escapeHtml(netText)}${netWord ? ` · ${escapeHtml(netWord)}` : ''}</span></dd></div></dl></article>`;
+  return `<article class="installations-card" data-installations-customer="${escapeHtml(customer.id)}"><div class="installations-card-head"><span class="installations-card-id">#${escapeHtml(installCustomerNumberText(customer))}</span><strong class="installations-card-name" dir="auto">${escapeHtml(customer.name || customer.customerName || t('prof_not_set'))}</strong>${customer.mohalla ? `<span class="installations-area-pill">${escapeHtml(customer.mohalla)}</span>` : ''}${partial ? `<span class="installations-partial-badge">${escapeHtml(t('prof_install_partial'))}</span>` : ''}<button type="button" class="secondary-button installations-card-edit" data-installations-edit="${escapeHtml(customer.id)}">${escapeHtml(t('prof_view_edit'))}</button></div><dl class="installations-card-figures"><div><dt>${escapeHtml(t('prof_field_conn_fee'))}</dt><dd>${escapeHtml(profileEmptyMoney(customer.connectionFee))}</dd></div><div><dt>${escapeHtml(t('prof_field_fiber'))}</dt><dd>${escapeHtml(fiberText)}</dd></div><div><dt>${escapeHtml(t('prof_field_install_total'))}</dt><dd>${escapeHtml(costText)}</dd></div><div><dt>${escapeHtml(t('inst_kpi_net'))}</dt><dd><span class="installations-net-badge" data-net-kind="${netKind}">${escapeHtml(netText)}${netWord ? ` · ${escapeHtml(netWord)}` : ''}</span></dd></div></dl></article>`;
 }
 
 function renderInstallations() {
@@ -46572,6 +46624,7 @@ function renderInstallations() {
   if (netCard) netCard.dataset.netKind = summary.net > 0 ? 'surplus' : summary.net < 0 ? 'subsidy' : 'breakeven';
   const netSmall = $('#installationsKpiNetSmall');
   if (netSmall) netSmall.textContent = summary.net > 0 ? t('inst_net_surplus') : summary.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
+  if (!['missing', 'recorded', 'all'].includes(installationsFilter)) installationsFilter = 'missing';
   // Pills carry live counts.
   const counts = { missing: feesSummary.notRecordedCount, recorded: feesSummary.recordedCount, all: feesSummary.totalCustomers };
   for (const [key, id] of [['missing', '#installationsCountMissing'], ['recorded', '#installationsCountRecorded'], ['all', '#installationsCountAll']]) {
@@ -46583,15 +46636,36 @@ function renderInstallations() {
   });
   // Cards: roster order, filtered by pill + search (name any part,
   // #ID, or area — the same any-part match the customer search uses).
-  const query = installationsSearchQuery.trim().toLowerCase();
-  const visible = (state.customers ?? []).filter((customer) => {
-    if (!customer || customer.archived) return false;
+  if (!['missing', 'recorded', 'all'].includes(installationsFilter)) installationsFilter = 'missing';
+  // Search fold: Urdu (U+06F0) / Arabic-Indic (U+0660) / fullwidth
+  // digits become ASCII so a #ID typed in Urdu digits matches, and
+  // whitespace + bidi/invisible marks collapse on both sides.
+  const installSearchFold = (value) => String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+  const query = installSearchFold(installationsSearchQuery);
+  // One card per customer id (last row wins), matching the KPI counts;
+  // only a stored boolean true is archived, as in the KPI summaries —
+  // a stray archived:'false' must not hide a counted customer.
+  const seenInstallIds = new Map();
+  for (const customer of (state.customers ?? [])) {
+    if (!customer || typeof customer !== 'object') continue;
+    const key = (typeof customer.id === 'string' || typeof customer.id === 'number')
+      ? String(customer.id).trim() : '';
+    if (key) seenInstallIds.set(key, customer);
+    else seenInstallIds.set(Symbol(), customer);
+  }
+  const visible = [...seenInstallIds.values()].filter((customer) => {
+    if (customer.archived === true) return false;
     const cost = calculateInstallationCost(customer);
     if (installationsFilter === 'missing' && cost.connectionFee !== null) return false;
     if (installationsFilter === 'recorded' && cost.connectionFee === null) return false;
     if (!query) return true;
-    const haystacks = [customer.name, customer.customerName, customer.mohalla, String(customer.customerNumber ?? '')];
-    return haystacks.some((value) => typeof value === 'string' && value.toLowerCase().includes(query));
+    const haystacks = [customer.name, customer.customerName, customer.nameUrdu, customer.mohalla, customer.area, String(customer.customerNumber ?? '')];
+    return haystacks.some((value) => typeof value === 'string' && installSearchFold(value).includes(query));
   });
   cardsEl.innerHTML = visible.map(installationsCardHtml).join('');
   if (emptyEl) emptyEl.hidden = visible.length > 0;
@@ -46623,8 +46697,13 @@ function renderInstallations() {
 // open the full form at the connection section, then refresh the
 // live-calc readout.
 function openCustomerInstallForm(customerId) {
-  if (!state.customers.some(customer => customer.id === customerId)) return;
-  selectCustomer(customerId);
+  // Card dataset id is always a string; a numeric stored id must open.
+  const target = (state.customers ?? []).find(customer =>
+    customer && (typeof customer.id === 'string' || typeof customer.id === 'number')
+    && String(customer.id) === String(customerId));
+  if (!target || target.archived === true) { renderInstallations(); return; }
+  installEditReturnToList = true;
+  selectCustomer(target.id);
   activateProfileTab('info');
   profileEditMode = true;
   $('#customerProfileView').hidden = true;
@@ -46634,7 +46713,11 @@ function openCustomerInstallForm(customerId) {
   const group = form.querySelector('[data-profile-form-section="connection"]');
   const firstField = group?.querySelector('input, select, textarea');
   if (group) group.scrollIntoView({ block: 'start' });
-  if (firstField) firstField.focus({ preventScroll: true });
+  // Never autofocus a date/month/time field: the picker opens at once
+  // and covers the form (F5). Scroll to the section is enough.
+  if (firstField && !['date', 'month', 'time', 'datetime-local'].includes(firstField.type)) {
+    firstField.focus({ preventScroll: true });
+  }
   renderInstallLiveCalc();
 }
 
@@ -50346,7 +50429,13 @@ if (typeof document !== 'undefined') {
       const missing = missingCurrentMonthBillDue(customer, billReminderMonthKey(), allocations);
       return Math.round((figures.totalCents + (missing?.amountCents ?? 0)) / 100);
     },
-    onToast: (msg, opts) => toast(msg, opts)
+    onToast: (msg, opts) => toast(msg, opts),
+    onPersist: (updated) => {
+      const idx = state.customers.findIndex((c) => c.id === updated.id);
+      if (idx >= 0) state.customers[idx] = updated;
+      try { persistState(state, localStorage); } catch {}
+    },
+    onAfterChange: () => { try { renderCustomers(); } catch {} try { topDefaultersModalController?.refresh(); } catch {} }
   });
   topDefaultersModalController = setupTopDefaultersModal(() => state, {
     onFilterCustomer: (customerId) => {

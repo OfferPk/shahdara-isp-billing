@@ -29,8 +29,13 @@
 // converts to cents exactly once on the way in.
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function foldDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function escapeHtml(value) {
@@ -42,13 +47,17 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function formatMoney(cents) {
   const sign = cents < 0 ? '-' : '';
-  return `${sign}PKR ${Math.abs(cents / 100).toLocaleString('en-US')}`;
+  const abs = Math.abs(cents);
+  const rupees = Math.floor(abs / 100).toLocaleString('en-US');
+  const paisa = abs % 100;
+  return paisa ? `${sign}PKR ${rupees}.${String(paisa).padStart(2, '0')}` : `${sign}PKR ${rupees}`;
 }
 
 /** Operator-error kinds, in catalogue order. */
@@ -71,8 +80,14 @@ export function validCorrectionDate(value) {
 }
 
 function moneyToCents(centsValue, rupeesValue) {
-  if (Number.isInteger(centsValue)) return centsValue;
+  if (Number.isSafeInteger(centsValue)) return centsValue;
+  if (typeof rupeesValue === 'string') {
+    const folded = foldDigits(rupeesValue).replace(/,/g, '').trim();
+    if (!/^-?\d+(\.\d{1,2})?$/.test(folded)) return null;
+    rupeesValue = Number(folded);
+  }
   if (typeof rupeesValue === 'number' && Number.isFinite(rupeesValue)) {
+    if (Math.abs(rupeesValue * 100 - Math.round(rupeesValue * 100)) > 1e-6) return null;
     return Math.round(rupeesValue * 100);
   }
   return null;
@@ -91,7 +106,7 @@ export function normalizeBillingCorrection(input) {
   const reason = cleanText(input.reason);
   const approver = cleanText(input.approver);
   const date = cleanText(input.date);
-  const errorKind = cleanText(input.errorKind);
+  const errorKind = cleanText(input.errorKind).toLowerCase().replace(/[\s-]+/g, '_');
   if (!id || !customerId || !originalBillId || !reason || !approver) return null;
   if (!validCorrectionDate(date)) return null;
   if (!CORRECTION_ERROR_KINDS.includes(errorKind)) return null;

@@ -62,10 +62,69 @@ export const RECENT_PAYMENTS_LIMIT = 5;
 export const RECENT_PAYMENTS_FILTER_POOL = 25;
 export const RECENT_PAYMENTS_ALL_FILTER = 'all';
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return foldDigits(value)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Shape alone is not a date: 2026-02-31 must not rank as newest.
+function validDate(value) {
+  const match = DATE_RE.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const limit = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1];
+  return day >= 1 && day <= limit;
+}
+
+// A received payment is a positive figure. Booleans, blanks, arrays,
+// negatives and zero are damaged records, never a Rs 0/1 row; an
+// Urdu-digit string amount is read as the figure it names.
+function strictAmount(value) {
+  let amount = Number.NaN;
+  if (typeof value === 'number') amount = value;
+  else if (typeof value === 'string' && text(value)) amount = Number(text(value));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return Math.round(amount * 100) / 100;
+}
+
+const CANONICAL_METHODS = new Map([
+  ['cash', 'Cash'], ['jazzcash', 'JazzCash'], ['jazz cash', 'JazzCash'],
+  ['easypaisa', 'Easypaisa'], ['easy paisa', 'Easypaisa'],
+  ['nayapay', 'NayaPay'], ['naya pay', 'NayaPay'],
+  ['bank transfer', 'Bank Transfer'], ['raast', 'Raast'],
+]);
+
+function canonicalMethod(value) {
+  const clean = text(value);
+  return CANONICAL_METHODS.get(clean.toLowerCase()) ?? clean;
+}
+
+function idText(value) {
+  if (typeof value === 'string') return text(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  return '';
+}
+
+function customerNumberOf(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
+  const clean = text(value);
+  return /^\d+$/.test(clean) ? Number(clean) : null;
 }
 
 /**
@@ -75,10 +134,12 @@ function text(value) {
  */
 function recordedAtMsOf(payment) {
   const raw = payment.recordedAt;
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
-  if (typeof raw === 'string' && raw.trim()) {
-    const ms = Date.parse(raw);
-    return Number.isFinite(ms) ? ms : null;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
+  // Only the ISO stamp core writes; a loose date string is no stamp.
+  if (typeof raw === 'string'
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?$/.test(raw.trim())) {
+    const ms = Date.parse(raw.trim());
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
   }
   return null;
 }
@@ -116,19 +177,21 @@ export function buildRecentPayments(state, limit = RECENT_PAYMENTS_LIMIT) {
         if (!payment || typeof payment !== 'object') continue;
         if (isVoidedPayment(payment)) continue;
         const date = text(payment.date);
-        if (!DATE_RE.test(date)) continue;
-        const amount = Number(payment.amount);
-        const method = text(payment.method);
+        if (!validDate(date)) continue;
+        const amount = strictAmount(payment.amount);
+        if (amount === null) continue;
+        const method = canonicalMethod(payment.method);
         const paidBy = text(payment.paidBy);
         const shop = resolveShopCollector(method, paidBy);
+        const month = text(bill.month);
         ranked.push({
-          customerId: customer.id ?? '',
-          customerNumber: customer.customerNumber ?? null,
+          customerId: idText(customer.id),
+          customerNumber: customerNumberOf(customer.customerNumber),
           customerName: text(customer.name),
-          paymentId: payment.id ?? '',
-          month: text(bill.month),
+          paymentId: idText(payment.id),
+          month: MONTH_RE.test(month) && Number(month.slice(0, 4)) >= 1 ? month : '',
           date,
-          amount: Number.isFinite(amount) ? amount : 0,
+          amount,
           method,
           paidBy,
           receiptRef: text(payment.receiptNumber) || text(payment.permanentReceiptNumber),
@@ -140,6 +203,19 @@ export function buildRecentPayments(state, limit = RECENT_PAYMENTS_LIMIT) {
       }
     }
   }
+  // The same payment record copied twice is one received payment;
+  // the later ledger position is the surviving copy.
+  const byPaymentId = new Map();
+  const deduped = [];
+  for (const row of ranked) {
+    if (!row.paymentId) { deduped.push(row); continue; }
+    const prior = byPaymentId.get(row.paymentId);
+    if (prior) deduped[deduped.indexOf(prior)] = row;
+    else deduped.push(row);
+    byPaymentId.set(row.paymentId, row);
+  }
+  ranked.length = 0;
+  ranked.push(...deduped);
   ranked.sort((a, b) =>
     b.date.localeCompare(a.date) ||
     (b.recordedAtMs ?? -1) - (a.recordedAtMs ?? -1) ||
@@ -166,7 +242,12 @@ export function buildRecentPaymentPills(rows) {
     if (!key || key === 'method:') continue;
     let pill = byKey.get(key);
     if (!pill) {
-      pill = { key, label: text(row.shop) || text(row.method), count: 0 };
+      pill = {
+        key,
+        label: text(row.shop) || canonicalMethod(row.method)
+          || key.slice(key.indexOf(':') + 1),
+        count: 0,
+      };
       byKey.set(key, pill);
       pills.push(pill);
     }
@@ -189,7 +270,9 @@ export function buildRecentPaymentPills(rows) {
 export function filterRecentPayments(rows, filterKey, limit = RECENT_PAYMENTS_LIMIT) {
   const list = Array.isArray(rows) ? rows : [];
   const cap = Number.isSafeInteger(limit) && limit > 0 ? limit : RECENT_PAYMENTS_LIMIT;
-  const key = text(filterKey);
-  if (!key || key === RECENT_PAYMENTS_ALL_FILTER) return list.slice(0, cap);
+  const key = text(filterKey).replace(/^(shop|method):\s+/i, '$1:');
+  if (!key || key.toLowerCase() === RECENT_PAYMENTS_ALL_FILTER) {
+    return list.slice(0, cap);
+  }
   return list.filter(row => row && row.filterKey === key).slice(0, cap);
 }

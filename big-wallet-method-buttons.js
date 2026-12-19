@@ -33,11 +33,21 @@
 
 export const BIG_WALLET_METHODS = Object.freeze(['Cash', 'JazzCash', 'Easypaisa']);
 
+// QC method JS batch: one folded key for method labels, so a stored
+// or imported spelling (' jazzcash ', 'JAZZ-CASH', 'EasyPaisa') is
+// the same method as the canonical button label, never a stranger
+// that lights Other or vanishes from the big row.
+function bigWalletMethodKey(method) {
+  return typeof method === 'string' ? method.trim().toLowerCase().replace(/[\s-]+/g, '') : '';
+}
+
+const BIG_WALLET_METHOD_KEYS = new Set(BIG_WALLET_METHODS.map(bigWalletMethodKey));
+
 // True exactly for the three big-button methods. Anything else —
 // another method, a blank, a non-string — is not a big-button
 // method, never a guess.
 export function bigWalletMethodIsBigMethod(method) {
-  return typeof method === 'string' && BIG_WALLET_METHODS.includes(method);
+  return BIG_WALLET_METHOD_KEYS.has(bigWalletMethodKey(method));
 }
 
 // The offered methods that are NOT big-button methods, in the
@@ -46,7 +56,20 @@ export function bigWalletMethodIsBigMethod(method) {
 // the list. A non-array offers nothing, never a guessed list.
 export function bigWalletMethodOtherMethods(methods) {
   if (!Array.isArray(methods)) return [];
-  return methods.filter((method) => !bigWalletMethodIsBigMethod(method));
+  // The full list shows each other method once: duplicate spellings
+  // collapse to the first offered label, and blank or non-string
+  // entries (nothing an operator could pick) never reach the list.
+  const seen = new Set();
+  const others = [];
+  for (const method of methods) {
+    if (typeof method !== 'string' || method.trim() === '') continue;
+    if (bigWalletMethodIsBigMethod(method)) continue;
+    const key = method.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    others.push(method.trim());
+  }
+  return others;
 }
 
 // True exactly while the Other button should show as the active
@@ -56,8 +79,40 @@ export function bigWalletMethodOtherMethods(methods) {
 // a string — is never "other": nothing lights and no list is shown
 // for a value that cannot be recorded.
 export function bigWalletMethodIsOtherMethod(method, offeredMethods, isCashFamily) {
-  if (typeof method !== 'string' || method === '') return false;
-  if (!Array.isArray(offeredMethods) || !offeredMethods.includes(method)) return false;
-  if (isCashFamily) return false;
+  if (typeof method !== 'string' || method.trim() === '') return false;
+  if (!Array.isArray(offeredMethods)) return false;
+  // Offered means the same method, not the same spelling: case and
+  // spacing variants of an offered method still light Other.
+  const key = method.trim().toLowerCase().replace(/\s+/g, ' ');
+  const offered = offeredMethods.some((candidate) => typeof candidate === 'string'
+    && candidate.trim().toLowerCase().replace(/\s+/g, ' ') === key);
+  if (!offered) return false;
+  // Only a real true is cash-family; a damaged 'false' string from
+  // storage must not suppress the Other button.
+  if (isCashFamily === true) return false;
   return !bigWalletMethodIsBigMethod(method);
+}
+
+// The pressed state for the whole row, for aria-pressed: exactly
+// one button is pressed for a valid method (a cash-family method
+// keeps Cash pressed, per the shop-chip rule), and none is pressed
+// for a damaged or unoffered value — never two lit at once, and
+// the visual is-active class and aria-pressed can never disagree
+// when both read this one answer.
+export function bigWalletMethodPressedState(method, offeredMethods, isCashFamily) {
+  const state = { Cash: false, JazzCash: false, Easypaisa: false, Other: false };
+  if (typeof method !== 'string' || method.trim() === '') return Object.freeze(state);
+  const big = BIG_WALLET_METHODS.find(
+    (candidate) => bigWalletMethodKey(candidate) === bigWalletMethodKey(method),
+  );
+  if (big) {
+    state[big] = true;
+    return Object.freeze(state);
+  }
+  if (isCashFamily === true) {
+    state.Cash = true;
+    return Object.freeze(state);
+  }
+  state.Other = bigWalletMethodIsOtherMethod(method, offeredMethods, isCashFamily);
+  return Object.freeze(state);
 }

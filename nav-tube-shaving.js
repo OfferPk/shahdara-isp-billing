@@ -18,6 +18,19 @@
 
 export const STORAGE_KEY = 'shahdara_nav_tube_shaving_history';
 let inMemoryRecords = [];
+const _tsNum = (v) => {
+  if (typeof v === 'boolean' || v === null || v === undefined) return NaN;
+  if (typeof v === 'string') {
+    const s = v.trim().replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/−/g, '-');
+    return s ? Number(s) : NaN;
+  }
+  return typeof v === 'number' ? v : NaN;
+};
+const _tsEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const _tsLine = (v) => String(v ?? '').replace(/[\r\n\u202A-\u202E\u2066-\u2069]+/g, ' ').trim();
+const _tsObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const _tsCsv = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+
 
 // Standard Tube Specifications (ITU-T L.100 / Telcordia GR-20-CORE)
 export const TUBE_SPECS = {
@@ -88,20 +101,55 @@ function hasLocalStorage() {
  * Core Calculation: Tube Shaving & Mid-Span Calibration
  */
 export function calculateTubeShavingParameters(input = {}) {
-  const tubeSizeKey = String(input.tubeSize || '2.0');
-  const spec = TUBE_SPECS[tubeSizeKey] || TUBE_SPECS['2.0'];
+  const o = _tsObj(input) ? input : {};
+  let invalidInput = false;
+  let invalidRisk = 0;
+  const markInvalid = (points) => { invalidInput = true; invalidRisk = Math.max(invalidRisk, points); };
+  // Unknown tube size: thinnest wall spec, critical, never Ready.
+  let tubeSizeKey = '2.0';
+  if (o.tubeSize !== undefined && o.tubeSize !== '') {
+    const sizeNum = _tsNum(o.tubeSize);
+    const match = Object.keys(TUBE_SPECS).find(k => Number.isFinite(sizeNum) && Math.abs(Number(k) - sizeNum) < 0.001);
+    if (match) tubeSizeKey = match;
+    else { tubeSizeKey = '1.8'; markInvalid(65); }
+  }
+  const spec = TUBE_SPECS[tubeSizeKey];
 
   const nominalDia = spec.nominalDiameter;
   const wallThickness = spec.wallThickness;
-  const fiberCount = parseInt(input.fiberCount, 10) || spec.defaultFibers;
-  const materialKey = (input.material || 'PBT').toUpperCase();
+  let fiberCount = spec.defaultFibers;
+  if (o.fiberCount !== undefined && o.fiberCount !== '') {
+    const fc = _tsNum(o.fiberCount);
+    if (!Number.isFinite(fc) || fc <= 0) { markInvalid(35); fiberCount = 24; }
+    else fiberCount = Math.min(48, Math.trunc(fc));
+  }
+  const materialKey = typeof o.material === 'string' && o.material.trim() ? o.material.trim().toUpperCase() : (o.material === undefined ? 'PBT' : '');
   const material = TUBE_MATERIALS[materialKey] || TUBE_MATERIALS.PBT;
+  if (!TUBE_MATERIALS[materialKey]) markInvalid(35);
 
-  const ambientTemp = typeof input.ambientTemp === 'number' ? input.ambientTemp : 22;
-  const bladeCycles = parseInt(input.bladeCycles, 10) || 0;
-  const measuredMinor = typeof input.measuredMinor === 'number' && input.measuredMinor > 0 ? input.measuredMinor : nominalDia;
-  const measuredMajor = typeof input.measuredMajor === 'number' && input.measuredMajor > 0 ? input.measuredMajor : nominalDia;
-  const windowLengthCm = typeof input.windowLengthCm === 'number' && input.windowLengthCm > 0 ? input.windowLengthCm : 60;
+  const tempNum = _tsNum(o.ambientTemp === undefined || o.ambientTemp === '' ? 22 : o.ambientTemp);
+  const tempInvalid = !Number.isFinite(tempNum);
+  if (tempInvalid) markInvalid(65);
+  const ambientTemp = tempInvalid ? 0 : tempNum;
+  let bladeCycles = 0;
+  let cyclesInvalid = false;
+  if (o.bladeCycles !== undefined && o.bladeCycles !== '') {
+    const bc = _tsNum(o.bladeCycles);
+    if (!Number.isFinite(bc) || bc < 0) { markInvalid(35); cyclesInvalid = true; bladeCycles = 999; }
+    else bladeCycles = Math.min(999, Math.trunc(bc));
+  }
+  const minorNum = _tsNum(o.measuredMinor);
+  const majorNum = _tsNum(o.measuredMajor);
+  const measuredInvalid = !Number.isFinite(minorNum) || !Number.isFinite(majorNum) || minorNum <= 0 || majorNum <= 0;
+  if (measuredInvalid) markInvalid(65);
+  const measuredMinor = measuredInvalid ? nominalDia : Math.min(minorNum, majorNum);
+  const measuredMajor = measuredInvalid ? nominalDia : Math.max(minorNum, majorNum);
+  let windowLengthCm = 60;
+  if (o.windowLengthCm !== undefined && o.windowLengthCm !== '') {
+    const wl = _tsNum(o.windowLengthCm);
+    if (!Number.isFinite(wl) || wl <= 0) { markInvalid(35); windowLengthCm = 45; }
+    else windowLengthCm = Math.min(500, wl);
+  }
 
   // Ovality calculation: ((D_major - D_minor) / D_nominal) * 100
   let ovalityPercent = 0;
@@ -109,8 +157,9 @@ export function calculateTubeShavingParameters(input = {}) {
     ovalityPercent = Math.max(0, ((measuredMajor - measuredMinor) / nominalDia) * 100);
   }
   ovalityPercent = Math.round(ovalityPercent * 10) / 10;
+  if (measuredInvalid) ovalityPercent = 100;
 
-  let ovalityRating = 'Nominal Circular';
+  let ovalityRating = measuredInvalid ? 'Invalid Measurement' : 'Nominal Circular';
   let ovalityRisk = 'low';
   let ovalityRecommendation = 'Uniform wall thickness. Safe for standard rotary ring-cut & longitudinal slitting.';
 
@@ -167,7 +216,7 @@ export function calculateTubeShavingParameters(input = {}) {
   let bladeAlert = 'Blade within optimal service envelope (< 30 cuts).';
   let bladeRisk = 'low';
 
-  if (bladeCycles > 70) {
+  if (cyclesInvalid || bladeCycles > 70) {
     bladeStatus = 'Dull / Worn Out (> 70 cuts)';
     bladeAlert = 'Dull blade creates ragged burrs, causes tube dragging, and risks buckling the 250µm fibers. Replace blade immediately.';
     bladeRisk = 'critical';
@@ -189,6 +238,7 @@ export function calculateTubeShavingParameters(input = {}) {
   else if (bladeRisk === 'medium') riskScore += 15;
 
   if (fiberCount > 12) riskScore += 10;
+  riskScore += invalidRisk;
   riskScore = Math.min(100, Math.max(0, riskScore));
 
   let overallRating = 'Low Risk - Ready for Shave';
@@ -211,7 +261,7 @@ export function calculateTubeShavingParameters(input = {}) {
     nominalDiameterMm: nominalDia,
     wallThicknessMm: wallThickness,
     fiberCount: fiberCount,
-    material: materialKey,
+    material: TUBE_MATERIALS[materialKey] ? materialKey : 'PBT',
     materialName: material.name,
     ambientTempC: ambientTemp,
     bladeCycles: bladeCycles,
@@ -235,15 +285,33 @@ export function calculateTubeShavingParameters(input = {}) {
     overallRating: overallRating,
     ratingColor: ratingColor,
     minBendRadiusMm: minBendRadiusMm,
-    recommendedTrayLoops: recommendedTrayLoops
+    recommendedTrayLoops: recommendedTrayLoops,
+    invalidInput: invalidInput
   };
 }
 
 /**
  * Render dynamic SVG cross-section of the buffer tube
  */
-export function renderTubeCrossSectionSvg(calc) {
-  if (!calc) return '<svg viewBox="0 0 320 220" width="100%" height="220"></svg>';
+export function renderTubeCrossSectionSvg(calcIn) {
+  if (!_tsObj(calcIn)) return '<svg viewBox="0 0 320 220" width="100%" height="220"></svg>';
+  const fin = (v, def) => { const n = _tsNum(v); return Number.isFinite(n) ? n : def; };
+  const calc = {
+    ...calcIn,
+    wallThicknessMm: Math.max(0.01, fin(calcIn.wallThicknessMm, 0.35)),
+    nominalDiameterMm: Math.max(0.1, fin(calcIn.nominalDiameterMm, 2.0)),
+    maxBladeDepthMm: Math.max(0, fin(calcIn.maxBladeDepthMm, 0)),
+    fiberCount: Math.min(48, Math.max(1, Math.trunc(fin(calcIn.fiberCount, 12)))),
+    riskScore: Math.min(100, Math.max(0, fin(calcIn.riskScore, 100))),
+    tubeSize: _tsLine(calcIn.tubeSize) || '2.0',
+    material: _tsLine(calcIn.material) || 'PBT',
+    ratingColor: [FIBER_COLORS_TIA598[2].hex, FIBER_COLORS_TIA598[1].hex, FIBER_COLORS_TIA598[6].hex].includes(calcIn.ratingColor) ? calcIn.ratingColor : FIBER_COLORS_TIA598[6].hex,
+    bladePenetrationPercent: Math.min(100, Math.max(0, fin(calcIn.bladePenetrationPercent, 100))),
+    effectiveMarginMm: Math.max(0, fin(calcIn.effectiveMarginMm, 0)),
+    ovalityPercent: Math.max(0, fin(calcIn.ovalityPercent, 100)),
+    ambientTempC: fin(calcIn.ambientTempC, 0),
+    bladeCycles: Math.max(0, fin(calcIn.bladeCycles, 999))
+  };
 
   const cx = 140;
   const cy = 110;
@@ -311,7 +379,7 @@ export function renderTubeCrossSectionSvg(calc) {
     '  <g transform="translate(230, 20)">',
     '    <rect x="0" y="0" width="85" height="175" rx="6" fill="#f7fafc" stroke="#e2e8f0" />',
     '    <text x="6" y="16" font-size="10" font-weight="bold" fill="#2d3748">Parameters</text>',
-    `    <text x="6" y="34" font-size="8.5" fill="#4a5568">Dia: ${calc.tubeSize} mm</text>`,
+    `    <text x="6" y="34" font-size="8.5" fill="#4a5568">Dia: ${_tsEsc(calc.tubeSize)} mm</text>`,
     `    <text x="6" y="50" font-size="8.5" fill="#4a5568">Wall: ${calc.wallThicknessMm} mm</text>`,
     `    <text x="6" y="66" font-size="8.5" fill="#2b6cb0">Depth: ${calc.maxBladeDepthMm} mm</text>`,
     `    <text x="6" y="82" font-size="8.5" fill="#2b6cb0">Cut: ${calc.bladePenetrationPercent}%</text>`,
@@ -323,7 +391,7 @@ export function renderTubeCrossSectionSvg(calc) {
     `    <text x="42" y="160" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#fff">Risk: ${calc.riskScore}/100</text>`,
     '  </g>',
     '  <!-- Dimension Annotation -->',
-    `  <text x="${cx}" y="210" text-anchor="middle" font-size="9" fill="#718096">${calc.material} | ${calc.ambientTempC}°C | ${calc.bladeCycles} cuts</text>`,
+    `  <text x="${cx}" y="210" text-anchor="middle" font-size="9" fill="#718096">${_tsEsc(calc.material)} | ${calc.ambientTempC}°C | ${calc.bladeCycles} cuts</text>`,
     '</svg>'
   ].join('\n');
 }
@@ -332,33 +400,36 @@ export function renderTubeCrossSectionSvg(calc) {
  * Persistence: save record to history
  */
 export function saveTubeShavingRecord(record) {
-  if (!record) return null;
+  if (!_tsObj(record)) return null;
+  const numOr = (v, d) => { const n = _tsNum(v); return Number.isFinite(n) ? n : d; };
   const entry = {
     id: `shave_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
     timestamp: new Date().toISOString(),
-    location: record.location || 'Shahdara OSP',
-    tubeSize: record.tubeSize || '2.0',
-    wallThicknessMm: record.wallThicknessMm || 0.35,
-    material: record.material || 'PBT',
-    fiberCount: record.fiberCount || 12,
-    maxBladeDepthMm: record.maxBladeDepthMm || 0.28,
-    effectiveMarginMm: record.effectiveMarginMm || 0.07,
-    ovalityPercent: record.ovalityPercent || 0,
-    riskScore: record.riskScore || 0,
-    overallRating: record.overallRating || 'Low',
-    ambientTempC: record.ambientTempC || 22,
-    bladeCycles: record.bladeCycles || 0,
-    windowLengthCm: record.windowLengthCm || 60,
-    technicianNote: record.technicianNote || ''
+    location: _tsLine(record.location) || 'Shahdara OSP',
+    tubeSize: _tsLine(record.tubeSize) || '2.0',
+    wallThicknessMm: numOr(record.wallThicknessMm, 0.35),
+    material: _tsLine(record.material) || 'PBT',
+    fiberCount: numOr(record.fiberCount, 12),
+    maxBladeDepthMm: numOr(record.maxBladeDepthMm, 0.28),
+    effectiveMarginMm: numOr(record.effectiveMarginMm, 0.07),
+    ovalityPercent: numOr(record.ovalityPercent, 0),
+    riskScore: numOr(record.riskScore, 0),
+    overallRating: _tsLine(record.overallRating) || 'Low',
+    ambientTempC: numOr(record.ambientTempC, 22),
+    bladeCycles: numOr(record.bladeCycles, 0),
+    windowLengthCm: numOr(record.windowLengthCm, 60),
+    technicianNote: _tsLine(record.technicianNote)
   };
 
   inMemoryRecords.unshift(entry);
+  inMemoryRecords = inMemoryRecords.slice(0, 50);
 
   if (hasLocalStorage()) {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       let list = raw ? JSON.parse(raw) : [];
       if (!Array.isArray(list)) list = [];
+      list = list.filter(_tsObj);
       list.unshift(entry);
       if (list.length > 50) list = list.slice(0, 50);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
@@ -380,7 +451,7 @@ export function getTubeShavingHistory() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          return parsed;
+          return parsed.filter(_tsObj).slice(0, 50);
         }
       }
     } catch (e) {
@@ -409,7 +480,7 @@ export function clearTubeShavingHistory() {
  * Export CSV representation of history
  */
 export function exportTubeShavingReportCsv(records) {
-  records = records || getTubeShavingHistory();
+  records = records === undefined || records === null ? getTubeShavingHistory() : (Array.isArray(records) ? records.filter(_tsObj) : []);
   const headers = [
     'Timestamp',
     'Location',
@@ -433,21 +504,21 @@ export function exportTubeShavingReportCsv(records) {
   for (let i = 0; i < records.length; i++) {
     const r = records[i];
     const row = [
-      `"${r.timestamp || ''}"`,
-      `"${(r.location || '').replace(/"/g, '""')}"`,
-      r.tubeSize || '',
-      r.wallThicknessMm || '',
-      `"${r.material || ''}"`,
-      r.fiberCount || '',
-      r.maxBladeDepthMm || '',
-      r.effectiveMarginMm || '',
-      r.ovalityPercent || '',
-      r.ambientTempC || '',
-      r.bladeCycles || '',
-      r.windowLengthCm || '',
-      r.riskScore || '',
-      `"${(r.overallRating || '').replace(/"/g, '""')}"`,
-      `"${(r.technicianNote || '').replace(/"/g, '""')}"`
+      _tsCsv(r.timestamp || ''),
+      _tsCsv(r.location || ''),
+      _tsCsv(r.tubeSize ?? ''),
+      r.wallThicknessMm ?? '',
+      _tsCsv(r.material || ''),
+      r.fiberCount ?? '',
+      r.maxBladeDepthMm ?? '',
+      r.effectiveMarginMm ?? '',
+      r.ovalityPercent ?? '',
+      r.ambientTempC ?? '',
+      r.bladeCycles ?? '',
+      r.windowLengthCm ?? '',
+      r.riskScore ?? '',
+      _tsCsv(r.overallRating || ''),
+      _tsCsv(r.technicianNote || '')
     ];
     rows.push(row.join(','));
   }
@@ -459,7 +530,7 @@ export function exportTubeShavingReportCsv(records) {
  * Summary metrics calculation
  */
 export function generateTubeShavingSummary(records) {
-  records = records || getTubeShavingHistory();
+  records = records === undefined || records === null ? getTubeShavingHistory() : (Array.isArray(records) ? records.filter(_tsObj) : []);
   const total = records.length;
   if (total === 0) {
     return {
@@ -478,11 +549,14 @@ export function generateTubeShavingSummary(records) {
 
   for (let i = 0; i < total; i++) {
     const r = records[i];
-    riskSum += (r.riskScore || 0);
-    if (r.riskScore >= 45) highRiskCount++;
-    if (r.bladeCycles > 70) bladeAlerts++;
+    const rs = _tsNum(r.riskScore);
+    const risk = Number.isFinite(rs) ? Math.min(100, Math.max(0, rs)) : 100;
+    riskSum += risk;
+    if (risk >= 45) highRiskCount++;
+    const bc = _tsNum(r.bladeCycles);
+    if (!Number.isFinite(bc) || bc > 70) bladeAlerts++;
 
-    const sz = r.tubeSize || '2.0';
+    const sz = _tsLine(r.tubeSize) || '2.0';
     sizeCounts[sz] = (sizeCounts[sz] || 0) + 1;
   }
 
@@ -752,14 +826,16 @@ export function setupMobileTubeShavingModal() {
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
       const timeStr = r.timestamp ? new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-';
+      const fin = (v, d = 0) => { const n = _tsNum(v); return Number.isFinite(n) ? n : d; };
+      const risk = Math.min(100, Math.max(0, fin(r.riskScore, 100)));
       html += `<tr>` +
-        `<td>${timeStr}</td>` +
-        `<td>${r.location || 'Shahdara'}</td>` +
-        `<td>${r.tubeSize}mm ${r.material} (${r.fiberCount}F)</td>` +
-        `<td>${r.maxBladeDepthMm.toFixed(3)}mm</td>` +
-        `<td>${r.ovalityPercent}%</td>` +
-        `<td><span style="display:inline-block;padding:2px 6px;border-radius:4px;font-weight:bold;color:#fff;background-color:${r.riskScore >= 75 ? '#d32f2f' : (r.riskScore >= 45 ? '#ff6f00' : '#00873d')}">${r.riskScore}</span></td>` +
-        `<td>${r.technicianNote || '-'}</td>` +
+        `<td>${_tsEsc(timeStr)}</td>` +
+        `<td>${_tsEsc(r.location || 'Shahdara')}</td>` +
+        `<td>${_tsEsc(r.tubeSize || '')}mm ${_tsEsc(r.material || '')} (${fin(r.fiberCount)}F)</td>` +
+        `<td>${fin(r.maxBladeDepthMm).toFixed(3)}mm</td>` +
+        `<td>${fin(r.ovalityPercent)}%</td>` +
+        `<td><span style="display:inline-block;padding:2px 6px;border-radius:4px;font-weight:bold;color:#fff;background-color:${risk >= 75 ? '#d32f2f' : (risk >= 45 ? '#ff6f00' : '#00873d')}">${risk}</span></td>` +
+        `<td>${_tsEsc(r.technicianNote || '-')}</td>` +
         `</tr>`;
     }
     historyTableBody.innerHTML = html;

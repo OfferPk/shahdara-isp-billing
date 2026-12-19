@@ -41,6 +41,12 @@
 //   - Dates are real YYYY-MM-DD calendar dates (2026-02-30 is
 //     rejected, never guessed; 2026-08-31, 2026-10-31 and
 //     2026-12-31 are real and pass).
+//   - Urdu/Arabic-Indic digits fold to ASCII in dates, runtimes,
+//     ids, and unit names, so a figure typed on an Urdu keyboard
+//     reads the same; hex/exponent runtime strings, archived or
+//     deleted records, and an exact duplicate test (same unit,
+//     date, runtime, and note under a new id) are refused, so a
+//     retired unit or a double-save never counts twice.
 //   - A unit's runtimes list newest first, and its latest
 //     runtime is simply the newest record's runtime. A unit
 //     with no runtime record is not hidden, it is reported as
@@ -50,30 +56,81 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-/** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+// Urdu/Arabic-Indic digits (۰-۹, ٠-٩) and the Arabic decimal /
+// thousands separators fold to ASCII, so a date, runtime, id, or
+// unit typed on an Urdu keyboard reads the same figure.
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/\u066b/g, '.')
+    .replace(/\u066c/g, ',');
+}
+
+/**
+ * Strict calendar date: YYYY-MM-DD that really exists, or null.
+ * Urdu digits fold and a single-digit month/day canonicalises
+ * (2026-1-5 -> 2026-01-05); years outside 1900-2199 are refused.
+ */
 export function validBatteryRuntimeDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  if (day > daysInMonth) return null;
+  return `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+// One-line name text: NFC, Urdu digits folded, every whitespace run
+// (space, tab, newline) collapsed to one space, so "Site  A\nUPS"
+// and "Site A UPS" are the same unit, never two units.
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? foldDigits(value.normalize('NFC')).replace(/\s+/g, ' ').trim()
+    : '';
 }
 
+// Id/note text: a plain number is kept as its text (id 123, note
+// 123); booleans, arrays, and objects are not text.
+function cleanScalarText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return cleanText(value);
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+}
+
+// An archived/deleted record is retired: it never counts, never
+// shows, and never blocks a later active record with the same id.
+function archivedRecord(raw) {
+  if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
+    || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
+  const status = cleanText(raw.status).toLowerCase();
+  return status === 'archived' || status === 'deleted';
+}
+
+// Plain-decimal minutes only: hex/binary/exponent/plus-signed
+// strings, booleans, arrays, and blank space are refused, never
+// silently read as a figure (Number('0x10') is 16). Urdu-digit and
+// comma-grouped figures read as the same number, and an unsafe
+// huge figure is refused instead of stored.
 function cleanRuntime(value) {
-  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : null;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  let parsed = null;
+  if (typeof value === 'number') {
+    parsed = Number.isFinite(value) ? value : null;
+  } else if (typeof value === 'string' && value.trim() !== '') {
+    const clean = foldDigits(value).trim().replace(/,/g, '');
+    if (/^\d+(\.\d+)?$/.test(clean)) parsed = Number(clean);
   }
-  return null;
+  if (parsed === null || !Number.isFinite(parsed) || parsed <= 0) return null;
+  return Number.isSafeInteger(Math.round(parsed)) ? parsed : null;
 }
 
 function compareText(a, b) {
@@ -82,8 +139,9 @@ function compareText(a, b) {
 
 /** Normalize one runtime record, or null when half-formed. */
 export function normalizeBatteryRuntimeRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (archivedRecord(raw)) return null;
+  const id = cleanScalarText(raw.id);
   const unit = cleanText(raw.unit);
   const date = validBatteryRuntimeDate(raw.date);
   const runtimeMinutes = cleanRuntime(raw.runtimeMinutes);
@@ -93,19 +151,28 @@ export function normalizeBatteryRuntimeRecord(raw) {
     unit,
     date,
     runtimeMinutes,
-    note: cleanText(raw.note),
+    note: typeof raw.note === 'string' ? raw.note.trim() : cleanScalarText(raw.note),
   };
 }
 
-/** Normalize a list: drop half-formed records and duplicate ids (first wins). */
+/** Normalize a list: drop half-formed/archived records, duplicate
+ * ids (case-insensitive, first wins), and an exact duplicate test
+ * (same unit, date, runtime, and note under a new id). A second
+ * real test of the same unit on the same day still counts. */
 export function normalizeBatteryRuntimeList(list) {
   if (!Array.isArray(list)) return [];
-  const seen = new Set();
+  const seenIds = new Set();
+  const seenTests = new Set();
   const out = [];
   for (const raw of list) {
     const record = normalizeBatteryRuntimeRecord(raw);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record) continue;
+    const idKey = record.id.toLowerCase();
+    const testKey = [record.unit.toLowerCase(), record.date,
+      record.runtimeMinutes, record.note].join('\u0000');
+    if (seenIds.has(idKey) || seenTests.has(testKey)) continue;
+    seenIds.add(idKey);
+    seenTests.add(testKey);
     out.push(record);
   }
   return out;
@@ -113,9 +180,9 @@ export function normalizeBatteryRuntimeList(list) {
 
 /** Find one record by id, or null. */
 export function findBatteryRuntimeRecord(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanScalarText(id).toLowerCase();
   if (!clean) return null;
-  return normalizeBatteryRuntimeList(list).find((item) => item.id === clean) || null;
+  return normalizeBatteryRuntimeList(list).find((item) => item.id.toLowerCase() === clean) || null;
 }
 
 /**
@@ -126,16 +193,18 @@ export function upsertBatteryRuntimeRecord(list, raw) {
   const clean = normalizeBatteryRuntimeList(list);
   const record = normalizeBatteryRuntimeRecord(raw);
   if (!record) return clean;
-  const existing = clean.find((item) => item.id === record.id);
+  const existing = clean.find((item) => item.id.toLowerCase() === record.id.toLowerCase()
+    || (item.unit.toLowerCase() === record.unit.toLowerCase() && item.date === record.date
+      && item.runtimeMinutes === record.runtimeMinutes && item.note === record.note));
   if (existing) return clean;
   return [...clean, record];
 }
 
 /** Remove one record by id. Returns a new list. */
 export function removeBatteryRuntimeRecord(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanScalarText(id).toLowerCase();
   if (!clean) return normalizeBatteryRuntimeList(list);
-  return normalizeBatteryRuntimeList(list).filter((item) => item.id !== clean);
+  return normalizeBatteryRuntimeList(list).filter((item) => item.id.toLowerCase() !== clean);
 }
 
 function matchesUnit(item, unit) {
@@ -164,17 +233,25 @@ export function unitLatestRuntimes(list) {
   const byKey = new Map();
   for (const item of clean) {
     const key = item.unit.toLowerCase();
-    if (!byKey.has(key) || item.date > byKey.get(key).date) {
-      byKey.set(key, { unit: item.unit, date: item.date, runtimeMinutes: item.runtimeMinutes });
+    const held = byKey.get(key);
+    // Same-date tie breaks by id A-Z, exactly as runtimesForUnit /
+    // latestBatteryRuntime order it, so the two never disagree.
+    if (!held || item.date > held.date
+      || (item.date === held.date && item.id.toLowerCase() < held.id.toLowerCase())) {
+      byKey.set(key, { id: item.id, unit: item.unit, date: item.date, runtimeMinutes: item.runtimeMinutes });
     }
   }
-  return [...byKey.values()].sort((a, b) => compareText(a.unit.toLowerCase(), b.unit.toLowerCase()));
+  return [...byKey.values()]
+    .map(({ unit, date, runtimeMinutes }) => ({ unit, date, runtimeMinutes }))
+    .sort((a, b) => compareText(a.unit.toLowerCase(), b.unit.toLowerCase()));
 }
 
 /** Measured minutes as plain text: 45 -> "45 min", 90 -> "1h 30m". */
 export function formatBatteryRuntime(minutes) {
   if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) return '';
   const whole = Math.round(minutes);
+  if (!Number.isSafeInteger(whole)) return '';
+  if (whole === 0) return '<1 min';
   if (whole < 60) return `${whole} min`;
   const hours = Math.floor(whole / 60);
   const rest = whole % 60;
@@ -196,7 +273,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function runtimeRowHtml(item) {
@@ -219,8 +297,12 @@ export function batteryRuntimeHtml(list, unit) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // Spreadsheet formula injection: a leading =, +, -, @, tab, or CR
+  // cell is defused with a leading apostrophe, and CR quotes like LF
+  // so a cell can never split into a second row.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of runtime records. */

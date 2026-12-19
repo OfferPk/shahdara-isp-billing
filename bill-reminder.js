@@ -10,14 +10,32 @@
 // Count rule (spec): the counter increments ONLY on a completed Share
 // or on Done — never on opening the modal, never on Close.
 import { RECEIPT_SUPPORT_LINE } from './receipt-terms.js';
+import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
 import { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml } from './bill-reminder-tracker.js';
 export { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml };
 
-export const BILL_REMINDER_WIDTH = 1080;
+export const BILL_REMINDER_WIDTH = 1600; // receipt jaisi HD (PNG_RECEIPT_WIDTH)
+const BILL_REMINDER_DESIGN_WIDTH = 1080;
+const BILL_REMINDER_SCALE = BILL_REMINDER_WIDTH / BILL_REMINDER_DESIGN_WIDTH;
 export const BILL_REMINDER_MIME = 'image/png';
 // Published support contact lives only in receipt-terms.js (privacy
 // ratchet); derive the number, never re-type it.
 export const BILL_REMINDER_HELPLINE = RECEIPT_SUPPORT_LINE.match(/\+\d[\d ]+\d/)?.[0] ?? '';
+// Owner tasheeh 2026-12-18: do alag hisay — internet kharab ho to
+// Saad (number receipt-terms se), bill ki maloomat/jama karwana ho
+// to Aqib Abbasi (number Digital Payments settings se, default wahi
+// jo Package Reminder par hai; number yahan dobara nahi likha jata,
+// privacy ratchet). Urdu salees aur durust, amla check shuda.
+export const BILL_REMINDER_SUPPORT_LINE = 'انٹرنیٹ خراب ہونے کی صورت میں سعد سے رابطہ کریں';
+export const BILL_REMINDER_BILLING_LINE = 'بل کی معلومات یا بل جمع کروانے کے لیے عاقب عباسی سے رابطہ کریں';
+export const BILL_REMINDER_PAYMENT_LINE = 'ایزی پیسہ یا جیز کیش میں رقم بھیجی جا سکتی ہے';
+export function billReminderBillingNumber(settings = null) {
+  const resolved = settings && typeof settings === 'object' && !Array.isArray(settings)
+    ? settings : getDigitalPaymentsSettings();
+  const fallback = getDigitalPaymentsSettings(null);
+  return String(resolved.packageReminderAccountNumber ?? '').trim()
+    || fallback.packageReminderAccountNumber;
+}
 const formatPKR = (value) => {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return 'Not set';
@@ -32,7 +50,11 @@ const formatPKR = (value) => {
  * usableWhatsAppDigits) and cross-checked in tests.
  */
 export function normalizeBillReminderPhone(value) {
-  const raw = String(value ?? '').trim();
+  // Urdu/Arabic-Indic digits pasted from a chat must resolve the
+  // same as ASCII digits instead of failing as an invalid number.
+  const raw = String(value ?? '').trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
   const digits = raw.replace(/\D/g, '');
   let intlDigits = '';
   if (digits.startsWith('0092') && digits.length === 14) intlDigits = digits.slice(2);
@@ -63,9 +85,11 @@ export function billReminderPhoneState(customer) {
 
 /** wa.me draft URL (never auto-sent) or '' when no usable number. */
 export function billReminderWhatsAppUrl(customer, amount = 0) {
+  if (!customer || customer.archived) return '';
   const state = billReminderPhoneState(customer);
   if (!state.hasPhone) return '';
-  const msg = `اسلام علیکم جناب، برائے مہربانی اپنا بقایا بل ${formatPKR(amount)} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`;
+  const due = Number(amount);
+  const msg = `اسلام علیکم جناب، برائے مہربانی اپنا بقایا بل ${formatPKR(Number.isFinite(due) ? Math.max(0, due) : 0)} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`;
   return `https://wa.me/${state.intlDigits}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -103,9 +127,46 @@ export const BILL_REMINDER_STAGES = Object.freeze({
  * baqaya + missing current month) is injected by app.js so this
  * module stays out of the core import cycle (SISP-190 ratchet). */
 export function billReminderDueAmount(state, customer, month = billReminderMonthKey(), deps = {}) {
-  if (!customer) return 0;
-  if (typeof deps.dueAmount === 'function') return Math.max(0, Math.round(deps.dueAmount(state, customer, month) || 0));
+  if (!customer || customer.archived) return 0;
+  if (typeof deps.dueAmount === 'function') {
+    try {
+      const due = Number(deps.dueAmount(state, customer, month));
+      return Number.isFinite(due) ? Math.max(0, Math.round(due)) : 0;
+    } catch { return 0; }
+  }
   return 0;
+}
+
+/** Waada date `days` ahead in Pakistan time (not the UTC date,
+ *  which is still yesterday in the small hours PKT). */
+export function billReminderWaadaPlusDate(days, now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const get = (t) => Number(parts.find((part) => part.type === t)?.value);
+  const base = Date.UTC(get('year'), get('month') - 1, get('day') + (Number.isFinite(Number(days)) ? Math.trunc(Number(days)) : 0));
+  return new Date(base).toISOString().slice(0, 10);
+}
+
+/** Today in Pakistan time as YYYY-MM-DD (never the UTC date). */
+export function billReminderTodayKey(now = new Date()) {
+  if (typeof now === 'string' && validDateKey(now.trim())) return now.trim();
+  const date = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const get = (t) => parts.find((part) => part.type === t)?.value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+/** Whole days from one YYYY-MM-DD key to another (month/year safe). */
+export function billReminderDaysBetween(fromKey, toKey) {
+  if (!validDateKey(String(fromKey ?? '')) || !validDateKey(String(toKey ?? ''))) return 0;
+  const [fy, fm, fd] = fromKey.split('-').map(Number);
+  const [ty, tm, td] = toKey.split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+}
+
+export function billReminderFormatDateKey(key) {
+  if (!validDateKey(String(key ?? ''))) return '';
+  const [y, m, d] = key.split('-');
+  return `${d}/${m}/${y}`;
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -115,28 +176,66 @@ export function billReminderMonthLabel(month) {
 }
 
 /** Pure card model. Amount/waada/note are the modal's live values. */
-export function buildBillReminderModel(customer, { month = billReminderMonthKey(), stage = 1, amount = 0, waada = '', note = '' } = {}) {
-  const theme = BILL_REMINDER_STAGES[[1, 2, 3].includes(stage) ? stage : 1];
-  const accountNo = customer?.customerNumber ?? '';
+const validDateKey = (value) => {
+  if (!DATE_KEY.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+};
+const safeFilenamePart = (value, fallback) => String(value ?? '')
+  .replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '') || fallback;
+
+export function buildBillReminderModel(customer, { month = billReminderMonthKey(), stage = 1, amount = 0, waada = '', note = '', displayName = '', reminderLabel = '', today = null, billingNumber = '' } = {}) {
+  const theme = BILL_REMINDER_STAGES[[1, 2, 3].includes(Number(stage)) ? Number(stage) : 1];
+  const safeMonth = MONTH_KEY.test(String(month ?? '')) ? String(month) : billReminderMonthKey();
+  const accountNo = (typeof customer?.customerNumber === 'string' || typeof customer?.customerNumber === 'number')
+    ? String(customer.customerNumber).trim() : '';
+  const due = Number(amount);
+  // Owner edit (2026-12-18): naam aur reminder label is reminder ke
+  // liye manually badla ja sakta hai — asal customer record kabhi
+  // nahi badalta, edit sirf is tasaveer/share mein aata hai.
+  const editedName = [...text(displayName)].slice(0, 60).join('');
+  const editedLabel = [...text(reminderLabel)].slice(0, 40).join('');
+  const label = editedLabel || theme.label;
+  const badge = label === theme.label
+    ? theme.badge
+    : `${theme.badge.split(' ')[0]} ${label}`;
+  const dueDateKey = `${safeMonth}-05`;
+  const todayKey = billReminderTodayKey(today ?? new Date());
+  const daysOverdue = Math.max(0, billReminderDaysBetween(dueDateKey, todayKey));
   return {
     stage: theme.stage,
     theme,
-    month,
-    monthLabel: billReminderMonthLabel(month),
-    dueDate: `05/${month.slice(5, 7)}/${month.slice(0, 4)}`,
-    name: text(customer?.name) || 'Subscriber',
+    label,
+    badge,
+    month: safeMonth,
+    monthLabel: billReminderMonthLabel(safeMonth),
+    dueDate: `05/${safeMonth.slice(5, 7)}/${safeMonth.slice(0, 4)}`,
+    dueDateKey,
+    todayKey,
+    todayDate: billReminderFormatDateKey(todayKey),
+    daysOverdue,
+    overdueLabel: daysOverdue > 0 ? `${daysOverdue} دن گزر گئے` : '',
+    name: editedName || text(customer?.name) || 'Subscriber',
+    nameEdited: Boolean(editedName && editedName !== text(customer?.name)),
     accountNo,
     area: text(customer?.mohalla) || text(customer?.area) || 'Shahdara',
     phone: billReminderPhoneState(customer).formattedPhone || text(customer?.phone),
     packageLabel: text(customer?.packageSpeed) || text(customer?.package),
-    amount: Math.max(0, Number(amount) || 0),
-    waada: DATE_KEY.test(text(waada)) ? text(waada) : '',
-    note: text(note).slice(0, 200),
-    filename: `Bill-Reminder-${accountNo}-${month.replace('-', '')}-R${theme.stage}.png`
+    amount: Number.isFinite(due) ? Math.max(0, due) : 0,
+    waada: validDateKey(text(waada)) ? text(waada) : '',
+    note: [...text(note)].slice(0, 200).join(''),
+    billingNumber: String(billingNumber ?? '').trim().slice(0, 30) || billReminderBillingNumber(),
+    filename: `Bill-Reminder-${safeFilenamePart(accountNo, 'customer')}-${safeMonth.replace('-', '')}-R${theme.stage}.png`
   };
 }
 
-const text = (v) => (typeof v === 'string' ? v.trim() : '');
+// Canvas text: collapse newlines/tabs (a raw newline breaks the
+// one-line layout) and strip bidi controls that can visually
+// reorder a name/number on the shared picture. Numeric names and
+// labels coerce instead of silently dropping.
+const text = (v) => (typeof v === 'string' || typeof v === 'number')
+  ? String(v).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim() : '';
 const DATE_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 const FONT_LATIN = 'system-ui, sans-serif';
@@ -149,11 +248,14 @@ const EMERALD = '#0e7a5f';
 
 /**
  * Pure layout: model -> draw commands with absolute coordinates.
- * Width is fixed HD 1080; height grows only for the conditional
+ * Render width is fixed HD 1600 (receipt parity); commands stay in
+ * the 1080 design space and render scales them, so no text reflows
+ * or clips. Height grows only for the conditional
  * waada/note strips (hidden completely when empty).
  */
 export function computeBillReminderLayout(model) {
-  const W = BILL_REMINDER_WIDTH;
+  if (!model || typeof model !== 'object' || !model.theme) model = buildBillReminderModel(null);
+  const W = BILL_REMINDER_DESIGN_WIDTH;
   const pad = 64;
   const cmds = [];
   const push = (c) => cmds.push(c);
@@ -161,33 +263,43 @@ export function computeBillReminderLayout(model) {
   // Header banner (stage gradient) + emerald rule.
   push({ type: 'gradientRect', x: 0, y: 0, w: W, h: 300, from: model.theme.headerFrom, to: model.theme.headerTo });
   push({ type: 'rect', x: 0, y: 300, w: W, h: 10, fill: EMERALD });
-  push({ type: 'text', text: 'SHAHDARA FIBER NETWORK', x: W / 2, y: 92, font: `800 54px ${FONT_LATIN}`, fill: PAPER, align: 'center' });
-  push({ type: 'text', text: 'BILL REMINDER / ماہانہ بل کی یاد دہانی', x: W / 2, y: 168, font: `700 40px ${FONT_URDU}`, fill: PAPER, align: 'center', rtl: true });
-  push({ type: 'pill', text: model.theme.badge, cx: W / 2, y: 205, h: 62, fill: PAPER, color: model.theme.accent, font: `700 34px ${FONT_URDU}` });
+  push({ type: 'text', text: 'SHAHDARA FIBER NETWORK', x: W / 2, y: 92, font: `800 54px ${FONT_LATIN}`, fill: PAPER, align: 'center', maxWidth: W - pad * 2 });
+  push({ type: 'text', text: 'BILL REMINDER / ماہانہ بل کی یاد دہانی', x: W / 2, y: 168, font: `700 40px ${FONT_URDU}`, fill: PAPER, align: 'center', rtl: true, maxWidth: W - pad * 2 });
+  push({ type: 'pill', text: model.badge || model.theme.badge, cx: W / 2, y: 205, h: 62, fill: PAPER, color: model.theme.accent, font: `700 34px ${FONT_URDU}`, maxWidth: W - pad * 2 });
   y = 310;
-  // Meta row.
-  push({ type: 'text', text: `Billing Month: ${model.monthLabel}`, x: pad, y: y + 58, font: `600 34px ${FONT_LATIN}`, fill: INK, align: 'left' });
-  push({ type: 'text', text: `Due Date: ${model.dueDate}`, x: W - pad, y: y + 58, font: `600 34px ${FONT_LATIN}`, fill: INK, align: 'right' });
-  y += 96;
+  // Meta row. Owner spec 2026-12-18: Due Date peelay rang mein taake
+  // foran nazar aaye, us ke neeche Today Date kaale rang mein, aur
+  // due guzar chuki ho to guzray din saaf likhay hon.
+  push({ type: 'text', text: `Billing Month: ${model.monthLabel}`, x: pad, y: y + 58, font: `600 34px ${FONT_LATIN}`, fill: INK, align: 'left', maxWidth: (W - pad * 2) / 2 - 12 });
+  const dueText = `Due Date: ${model.dueDate}`;
+  push({ type: 'roundRect', x: W - pad - 392, y: y + 14, w: 392, h: 60, r: 14, fill: '#fde047', stroke: '#eab308' });
+  push({ type: 'text', text: dueText, x: W - pad - 20, y: y + 57, font: `800 34px ${FONT_LATIN}`, fill: '#111827', align: 'right', maxWidth: 356 });
+  if (model.todayDate) {
+    push({ type: 'text', text: `Today Date: ${model.todayDate}`, x: W - pad, y: y + 122, font: `700 34px ${FONT_LATIN}`, fill: '#000000', align: 'right', maxWidth: (W - pad * 2) / 2 - 12 });
+  }
+  if (model.overdueLabel) {
+    push({ type: 'pill', text: `⚠️ ${model.overdueLabel}`, x: pad, y: y + 82, h: 66, fill: '#fef3c7', color: '#92400e', font: `700 30px ${FONT_URDU}`, align: 'left', maxWidth: (W - pad * 2) / 2 + 40 });
+  }
+  y += 156;
   push({ type: 'line', x1: pad, x2: W - pad, y, stroke: HAIRLINE });
   // Subscriber block.
   push({ type: 'text', text: model.name, x: pad, y: y + 76, font: `800 52px ${FONT_LATIN}`, fill: INK, align: 'left', maxWidth: W - pad * 2 });
-  const meta = [`Account #${model.accountNo}`, model.area, model.phone].filter(Boolean).join(' · ');
+  const meta = [model.accountNo ? `Account #${model.accountNo}` : '', model.area, model.phone].filter(Boolean).join(' · ');
   push({ type: 'text', text: meta, x: pad, y: y + 132, font: `500 34px ${FONT_LATIN}`, fill: MUTED, align: 'left', maxWidth: W - pad * 2 });
   y += 168;
   if (model.packageLabel) {
-    push({ type: 'pill', text: model.packageLabel, x: pad, y, h: 56, fill: '#eef6f3', color: EMERALD, font: `700 32px ${FONT_LATIN}`, align: 'left' });
+    push({ type: 'pill', text: model.packageLabel, x: pad, y, h: 56, fill: '#eef6f3', color: EMERALD, font: `700 32px ${FONT_LATIN}`, align: 'left', maxWidth: W - pad * 2 });
     y += 84;
   }
   // Hero due amount box.
   push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 220, r: 28, fill: model.stage === 3 ? '#fef2f2' : '#f7f5ff', stroke: model.theme.accent });
-  push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: W / 2, y: y + 72, font: `700 38px ${FONT_URDU}`, fill: MUTED, align: 'center', rtl: true });
-  push({ type: 'text', text: formatPKR(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: model.stage === 3 ? '#dc2626' : INK, align: 'center' });
+  push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: W / 2, y: y + 72, font: `700 38px ${FONT_URDU}`, fill: MUTED, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: formatPKR(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: '#dc2626', align: 'center', maxWidth: W - pad * 2 - 48 });
   y += 252;
   // Conditional strips — only when populated.
   if (model.waada) {
     push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 84, r: 42, fill: '#fffbeb', stroke: '#f59e0b' });
-    push({ type: 'text', text: `Last Waada / آخری وعدہ: ${model.waada}`, x: W / 2, y: y + 56, font: `700 36px ${FONT_URDU}`, fill: '#92400e', align: 'center', rtl: true });
+    push({ type: 'text', text: `Last Waada / آخری وعدہ: ${model.waada}`, x: W / 2, y: y + 56, font: `700 36px ${FONT_URDU}`, fill: '#92400e', align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
     y += 108;
   }
   if (model.note) {
@@ -200,27 +312,43 @@ export function computeBillReminderLayout(model) {
   const urduH = 64 + urduLines.length * 88 + 76;
   push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: urduH, r: 24, fill: PAPER, stroke: HAIRLINE });
   urduLines.forEach((line, i) => {
-    push({ type: 'text', text: line, x: W - pad - 36, y: y + 92 + i * 88, font: `700 40px ${FONT_URDU}`, fill: INK, align: 'right', rtl: true });
+    push({ type: 'text', text: line, x: W - pad - 36, y: y + 92 + i * 88, font: `700 40px ${FONT_URDU}`, fill: INK, align: 'right', rtl: true, maxWidth: W - pad * 2 - 72 });
   });
-  push({ type: 'text', text: 'Cash · Easypaisa · JazzCash', x: W / 2, y: y + urduH - 28, font: `700 34px ${FONT_LATIN}`, fill: EMERALD, align: 'center' });
+  push({ type: 'text', text: 'Cash · Easypaisa · JazzCash', x: W / 2, y: y + urduH - 28, font: `700 34px ${FONT_LATIN}`, fill: EMERALD, align: 'center', maxWidth: W - pad * 2 - 72 });
   y += urduH + 28;
-  // Support / helpline box — number on its own unbroken LTR line.
-  push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 196, r: 24, fill: '#eef6f3', stroke: EMERALD });
-  push({ type: 'text', text: 'انٹرنیٹ یا بل کی معلومات کے لیے سعد سے رابطہ کریں:', x: W / 2, y: y + 76, font: `700 38px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true });
-  push({ type: 'text', text: `📞 💬 ${BILL_REMINDER_HELPLINE}`, x: W / 2, y: y + 152, font: `800 46px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true });
-  y += 224;
+  // Support box, do alag hisay (owner tasheeh 2026-12-18):
+  // 1) internet kharab -> Saad, 2) bill maloomat/jama -> Aqib
+  // Abbasi, 3) Easypaisa/JazzCash. Har number apni unbroken LTR
+  // line par, text kata nahi (maxWidth ke andar).
+  push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 436, r: 24, fill: '#eef6f3', stroke: EMERALD });
+  push({ type: 'text', text: BILL_REMINDER_SUPPORT_LINE, x: W / 2, y: y + 72, font: `700 36px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: `📞 💬 ${BILL_REMINDER_HELPLINE}`, x: W / 2, y: y + 140, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'line', x1: pad + 36, x2: W - pad - 36, y: y + 172, stroke: HAIRLINE });
+  push({ type: 'text', text: BILL_REMINDER_BILLING_LINE, x: W / 2, y: y + 240, font: `700 34px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: `📞 💬 ${model.billingNumber || billReminderBillingNumber()}`, x: W / 2, y: y + 308, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: BILL_REMINDER_PAYMENT_LINE, x: W / 2, y: y + 384, font: `700 36px ${FONT_URDU}`, fill: EMERALD, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+  y += 464;
   push({ type: 'text', text: 'Shahdara ISP Billing & NOC Operations · Automated Bill Reminder · Shukriya!', x: W / 2, y: y + 44, font: `500 27px ${FONT_LATIN}`, fill: MUTED, align: 'center', maxWidth: W - pad * 2 });
   y += 84;
-  return { width: W, height: y, commands: cmds };
+  return { width: BILL_REMINDER_WIDTH, height: Math.round(y * BILL_REMINDER_SCALE), designWidth: W, designHeight: y, scale: BILL_REMINDER_SCALE, commands: cmds };
 }
 
 /** Word wrap by character budget (canvas-free, testable). */
 export function wrapReminderText(value, maxChars) {
-  const words = String(value ?? '').split(/\s+/).filter(Boolean);
+  const limit = Number.isFinite(Number(maxChars)) && Number(maxChars) > 0 ? Math.floor(Number(maxChars)) : 44;
+  // A single over-long word must split, or its line overflows the card.
+  const words = String(value ?? '').split(/\s+/).filter(Boolean)
+    .flatMap((word) => {
+      const chars = [...word];
+      if (chars.length <= limit) return [word];
+      const parts = [];
+      for (let i = 0; i < chars.length; i += limit) parts.push(chars.slice(i, i + limit).join(''));
+      return parts;
+    });
   const lines = [];
   let line = '';
   for (const word of words) {
-    if (line && (line + ' ' + word).length > maxChars) { lines.push(line); line = word; }
+    if (line && [...(line + ' ' + word)].length > limit) { lines.push(line); line = word; }
     else line = line ? `${line} ${word}` : word;
   }
   if (line) lines.push(line);
@@ -229,8 +357,14 @@ export function wrapReminderText(value, maxChars) {
 
 /** Execute layout commands on any 2D context (real or stubbed). */
 export function renderBillReminder(ctx, layout) {
+  if (!ctx) throw new Error('canvas 2d context unavailable');
+  if (!layout || !Array.isArray(layout.commands)) layout = computeBillReminderLayout(null);
+  const scale = Number(layout.scale) > 0 ? Number(layout.scale) : 1;
+  const scaled = scale !== 1 && typeof ctx.scale === 'function';
+  if (scaled && typeof ctx.save === 'function') ctx.save();
+  if (scaled) ctx.scale(scale, scale);
   ctx.fillStyle = PAPER;
-  ctx.fillRect(0, 0, layout.width, layout.height);
+  ctx.fillRect(0, 0, scaled ? layout.designWidth : layout.width, scaled ? layout.designHeight : layout.height);
   for (const c of layout.commands) {
     if (c.type === 'rect') { ctx.fillStyle = c.fill; ctx.fillRect(c.x, c.y, c.w, c.h); }
     else if (c.type === 'gradientRect') {
@@ -247,15 +381,25 @@ export function renderBillReminder(ctx, layout) {
       ctx.beginPath(); ctx.moveTo(c.x1, c.y); ctx.lineTo(c.x2, c.y);
       ctx.strokeStyle = c.stroke; ctx.lineWidth = 2; ctx.stroke();
     } else if (c.type === 'pill') {
-      ctx.font = c.font;
-      const w = Math.ceil(ctx.measureText(c.text).width) + 56;
+      // Shrink the pill font until text + padding fits maxWidth,
+      // so a long package label can never run off the card edge.
+      let font = c.font;
+      ctx.font = font;
+      const measure = () => (typeof ctx.measureText === 'function' ? ctx.measureText(c.text).width : String(c.text).length * 10);
+      let size = Number(font.match(/(\d+(?:\.\d+)?)px/)?.[1] || 0);
+      while (c.maxWidth && size > 18 && measure() + 56 > c.maxWidth) {
+        size -= 2;
+        font = font.replace(/(\d+(?:\.\d+)?)px/, `${size}px`);
+        ctx.font = font;
+      }
+      const w = Math.min(c.maxWidth || Infinity, Math.ceil(measure()) + 56);
       const x = c.align === 'left' ? c.x : c.cx - w / 2;
       ctx.beginPath();
       if (typeof ctx.roundRect === 'function') ctx.roundRect(x, c.y, w, c.h, c.h / 2);
       else ctx.rect(x, c.y, w, c.h);
       ctx.fillStyle = c.fill; ctx.fill();
       ctx.fillStyle = c.color; ctx.textAlign = 'center'; ctx.direction = 'rtl';
-      ctx.fillText(c.text, x + w / 2, c.y + c.h / 2 + 13);
+      ctx.fillText(c.text, x + w / 2, c.y + c.h / 2 + 13, Math.max(0, w - 32));
       ctx.direction = 'ltr';
     } else if (c.type === 'text') {
       ctx.font = c.font; ctx.fillStyle = c.fill; ctx.textAlign = c.align;
@@ -265,18 +409,27 @@ export function renderBillReminder(ctx, layout) {
       ctx.direction = 'ltr';
     }
   }
+  if (scaled && typeof ctx.restore === 'function') ctx.restore();
 }
 
 /** Browser entry: model -> HD PNG { blob, dataUrl, width, height, filename }. */
 export async function generateBillReminderPNG(model, { documentRef = globalThis.document, fonts = globalThis.document?.fonts } = {}) {
+  if (!model || typeof model !== 'object' || !model.theme) model = buildBillReminderModel(null);
   const layout = computeBillReminderLayout(model);
   try { await fonts?.load?.(`700 40px 'Noto Nastaliq Urdu'`); await fonts?.ready; } catch { /* fallback stack still renders */ }
+  if (!documentRef?.createElement) throw new Error('canvas unavailable');
   const canvas = documentRef.createElement('canvas');
   canvas.width = layout.width;
   canvas.height = layout.height;
-  renderBillReminder(canvas.getContext('2d'), layout);
+  const ctx = canvas.getContext?.('2d');
+  if (!ctx) throw new Error('canvas 2d context unavailable');
+  renderBillReminder(ctx, layout);
+  if (typeof canvas.toBlob !== 'function') throw new Error('canvas PNG blob unavailable');
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, BILL_REMINDER_MIME));
-  return { blob, dataUrl: canvas.toDataURL(BILL_REMINDER_MIME), width: layout.width, height: layout.height, filename: model.filename, canvas };
+  if (!blob) throw new Error('canvas PNG blob unavailable');
+  let dataUrl = '';
+  try { dataUrl = canvas.toDataURL(BILL_REMINDER_MIME); } catch { /* blob is still shareable */ }
+  return { blob, dataUrl, width: layout.width, height: layout.height, filename: model.filename || 'Bill-Reminder.png', canvas };
 }
 
 /**
@@ -284,23 +437,47 @@ export async function generateBillReminderPNG(model, { documentRef = globalThis.
  * NO url property (spec). Download fallback when share is unavailable.
  * Returns 'shared' | 'downloaded' | 'cancelled'.
  */
-export async function shareOrDownloadBillReminder({ blob, filename }, { navigatorRef = globalThis.navigator, documentRef = globalThis.document, urlRef = globalThis.URL } = {}) {
-  const file = typeof File === 'function' ? new File([blob], filename, { type: BILL_REMINDER_MIME }) : null;
-  if (file && navigatorRef?.canShare?.({ files: [file] }) && typeof navigatorRef.share === 'function') {
+function downloadBillReminderPng(blob, filename, documentRef, urlRef) {
+  let href = '';
+  try {
+    href = urlRef.createObjectURL(blob);
+    const a = documentRef.createElement('a');
+    a.href = href; a.download = filename;
+    (documentRef.body || documentRef.documentElement).appendChild(a);
+    a.click(); a.remove?.();
+  } catch {
+    if (href) { try { urlRef.revokeObjectURL(href); } catch { /* already gone */ } }
+    return false;
+  }
+  setTimeout(() => { try { urlRef.revokeObjectURL(href); } catch { /* already gone */ } }, 4000);
+  return true;
+}
+
+export async function shareOrDownloadBillReminder({ blob, filename } = {}, { navigatorRef = globalThis.navigator, documentRef = globalThis.document, urlRef = globalThis.URL } = {}) {
+  if (!blob) return 'error';
+  filename = String(filename || 'Bill-Reminder.png').replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+/, '').slice(0, 120) || 'Bill-Reminder.png';
+  if (!/\.png$/i.test(filename)) filename += '.png';
+  let file = null;
+  try { file = typeof File === 'function' ? new File([blob], filename, { type: BILL_REMINDER_MIME }) : null; } catch { file = null; }
+  let canShareFiles = false;
+  try { canShareFiles = Boolean(file && navigatorRef?.canShare?.({ files: [file] })); } catch { canShareFiles = false; }
+  if (file && canShareFiles && typeof navigatorRef.share === 'function') {
     try {
       await navigatorRef.share({ files: [file], title: 'Bill Reminder' });
       return 'shared';
     } catch (err) {
       if (err?.name === 'AbortError') return 'cancelled';
-      // fall through to download
+      // Share sheet ne tasaveer qabool nahi ki (masalan browser
+      // ijazat/activation) — download fallback, lekin caller ko
+      // saaf wajah batani hai, khamoshi se text kabhi nahi bhejna.
+      return downloadBillReminderPng(blob, filename, documentRef, urlRef)
+        ? 'downloaded-share-failed' : 'error';
     }
   }
-  const href = urlRef.createObjectURL(blob);
-  const a = documentRef.createElement('a');
-  a.href = href; a.download = filename;
-  documentRef.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => urlRef.revokeObjectURL(href), 4000);
-  return 'downloaded';
+  // Is phone/browser mein file share dastiyab nahi — tasaveer
+  // download hogi taake WhatsApp chat mein attach ho sakay.
+  return downloadBillReminderPng(blob, filename, documentRef, urlRef)
+    ? 'downloaded' : 'error';
 }
 
 const MODAL_CSS = `
@@ -310,7 +487,7 @@ const MODAL_CSS = `
 .bill-reminder-head{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border,#d8dee0)}
 .bill-reminder-head h3{margin:0;font-size:18px;flex:1;min-width:0}
 .bill-reminder-count{background:var(--surface-muted,#eef6f3);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;white-space:nowrap}
-.bill-reminder-close{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f1f5f9);color:inherit;font-size:16px;cursor:pointer}
+.bill-reminder-close{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f1f5f9);color:inherit;font-size:16px;cursor:pointer}
 .bill-reminder-body{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px}
 .bill-reminder-preview{width:100%;height:auto;border:1px solid var(--border,#d8dee0);border-radius:14px;background:#fff}
 .bill-reminder-stages{display:flex;gap:8px}
@@ -319,6 +496,7 @@ const MODAL_CSS = `
 .bill-reminder-stage[data-stage="2"][aria-pressed="true"]{background:#c2410c;border-color:#c2410c}
 .bill-reminder-stage[data-stage="3"][aria-pressed="true"]{background:#dc2626;border-color:#dc2626}
 .bill-reminder-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+.bill-reminder-field input[data-br-amount]{color:var(--ds-danger-strong,#dc2626);font-weight:800}
 .bill-reminder-field input{padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
 .bill-reminder-chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bill-reminder-chip{padding:8px 12px;border-radius:999px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:700;cursor:pointer;min-height:38px}
@@ -335,9 +513,17 @@ dialog.bill-reminder-overlay::backdrop{background:rgba(10,10,20,.55)}
 .bill-reminder-phone-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bill-reminder-phone-row input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
 .bill-reminder-phone-save{padding:11px 16px;border:0;border-radius:12px;background:#0e7a5f;color:#fff;font-weight:800;cursor:pointer;min-height:44px}
-.bill-reminder-wa{padding:11px 16px;border-radius:12px;border:1px solid #0e7a5f;background:transparent;color:#0e7a5f;font-weight:800;cursor:pointer;min-height:44px}
+.bill-reminder-wa{padding:11px 16px;border-radius:12px;border:1px solid #0e7a5f;background:transparent;color:#0e7a5f;font-weight:800;cursor:pointer;min-height:50px;font-size:15px}
+.bill-reminder-wa-image{flex:1;padding:13px 16px;border:0;border-radius:14px;background:#0e7a5f;color:#fff;font-weight:800;cursor:pointer;min-height:54px;font-size:16px}
+.bill-reminder-wa-hint{font-size:13px;font-weight:600;line-height:1.5}
 .bill-reminder-phone-error{color:#b91c1c;font-size:13px;font-weight:600}
 .bill-reminder-phone-ok{font-size:13px;font-weight:700}
+.bill-reminder-edit-row{display:flex;gap:8px;align-items:center;min-width:0}
+.bill-reminder-edit-row .bill-reminder-edit-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:800}
+.bill-reminder-pencil{flex:0 0 auto;width:44px;height:44px;border-radius:12px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-size:18px;cursor:pointer}
+.bill-reminder-edit-row input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
+.bill-reminder-edit-hint{font-size:12px;font-weight:600;opacity:.75}
+[dir="rtl"] .bill-reminder-edit-row{flex-direction:row-reverse}
 `;
 
 /**
@@ -347,8 +533,12 @@ dialog.bill-reminder-overlay::backdrop{background:rgba(10,10,20,.55)}
  * onWaada(customer, date, amount) -> updated customer (optional),
  * onAfterChange() re-render hook (optional).
  */
+let billReminderSetupResult = null;
 export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, onAfterChange, dueAmount } = {}) {
   if (typeof document === 'undefined') return null;
+  // Wire delegation once: a second setup must not stack a second
+  // document listener and open two modals on a single tap.
+  if (billReminderSetupResult) return billReminderSetupResult;
   if (!document.getElementById('billReminderStyles')) {
     const style = document.createElement('style');
     style.id = 'billReminderStyles';
@@ -359,39 +549,65 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
   let current = null;
 
   const close = () => {
+    // While a share is in flight, closing (button, backdrop or Esc)
+    // must not null `current` under the pending commit — that lost
+    // the count and reported a generation error after a good share.
+    if (current?.sending) return;
     if (overlay?.open && typeof overlay.close === 'function') { try { overlay.close(); } catch { /* already closed */ } }
-    overlay?.remove(); overlay = null; current = null;
+    overlay?.remove(); overlay = null; current = null; cachedPng = null;
   };
 
   const currentModel = () => buildBillReminderModel(current.customer, {
     month: current.month, stage: current.stage,
-    amount: current.amount, waada: current.waada, note: current.note
+    amount: current.amount, waada: current.waada, note: current.note,
+    displayName: current.displayName, reminderLabel: current.reminderLabel
   });
 
+  let previewSeq = 0;
+  // Preview canvas se tayyar PNG cache: Share dabane par foran
+  // navigator.share bulaya ja sakta hai, warna fonts/canvas ka
+  // intezaar browser ki tap-ijazat khatam kar deta hai aur share
+  // fail ho kar sirf download/text reh jata hai (babar shikayat
+  // 2026-12-18: reminder lafzon mein gaya, tasaveer nahi gayi).
+  let cachedPng = null;
   const drawPreview = async () => {
     const canvas = overlay?.querySelector('.bill-reminder-preview');
     if (!canvas || !current) return;
+    const seq = ++previewSeq;
+    const forOverlay = overlay;
+    try { await document.fonts?.load?.(`700 40px 'Noto Nastaliq Urdu'`); } catch { /* fallback */ }
+    // A newer input/stage (or a reopen) supersedes this draw; the
+    // stale model must never paint over the fresh preview.
+    if (seq !== previewSeq || overlay !== forOverlay || !current) return;
     const model = currentModel();
     const layout = computeBillReminderLayout(model);
-    try { await document.fonts?.load?.(`700 40px 'Noto Nastaliq Urdu'`); } catch { /* fallback */ }
     canvas.width = layout.width; canvas.height = layout.height;
-    renderBillReminder(canvas.getContext('2d'), layout);
+    const ctx = canvas.getContext?.('2d');
+    if (ctx) {
+      renderBillReminder(ctx, layout);
+      cachedPng = null;
+      canvas.toBlob?.((blob) => {
+        if (blob && seq === previewSeq && overlay === forOverlay) {
+          cachedPng = { blob, filename: model.filename, width: layout.width, height: layout.height };
+        }
+      }, BILL_REMINDER_MIME);
+    }
   };
 
-  const commitSend = () => {
-    let customer = recordBillReminderSent(current.customer, {
-      month: current.month, stage: current.stage,
-      customAmount: current.amount !== current.dueAmount ? current.amount : undefined,
-      note: current.note, lastWaada: current.waada
+  const commitSend = (snap = current) => {
+    let customer = recordBillReminderSent(snap.customer, {
+      month: snap.month, stage: snap.stage,
+      customAmount: snap.amount !== snap.dueAmount ? snap.amount : undefined,
+      note: snap.note, lastWaada: snap.waada
     });
-    if (current.waada && current.saveWaada && typeof onWaada === 'function') {
-      try { customer = onWaada(customer, current.waada, current.amount) ?? customer; } catch { /* waada refusal never blocks the reminder log */ }
+    if (snap.waada && snap.saveWaada && typeof onWaada === 'function') {
+      try { customer = onWaada(customer, snap.waada, snap.amount) ?? customer; } catch { /* waada refusal never blocks the reminder log */ }
     }
-    current.customer = customer;
+    if (current) current.customer = customer;
     onPersist?.(customer);
     onAfterChange?.();
     const countEl = overlay?.querySelector('.bill-reminder-count');
-    if (countEl) countEl.textContent = `Sent this month: ${billReminderCount(customer, current.month)}`;
+    if (countEl) countEl.textContent = `Sent this month: ${billReminderCount(customer, snap.month)}`;
   };
 
   const phoneSectionHtml = () => {
@@ -400,7 +616,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       return `<div class="bill-reminder-phone" data-br-phone-section>
           <span class="bill-reminder-phone-ok">WhatsApp: ${escapeReminderHtml(phone.formattedPhone)}</span>
           <div class="bill-reminder-phone-row">
-            <button type="button" class="bill-reminder-wa" data-br-whatsapp>💬 Open WhatsApp chat</button>
+            <button type="button" class="bill-reminder-wa-image" data-br-whatsapp-image>📷 WhatsApp par tasaveer bhejein / تصویر بھیجیں</button>
+          </div>
+          <span class="bill-reminder-wa-hint">Upar wala button HD tasaveer banata hai — share sheet mein WhatsApp aur customer chunein. Tasaveer waisi hi jayegi jaisi upar nazar aa rahi hai.</span>
+          <div class="bill-reminder-phone-row">
+            <button type="button" class="bill-reminder-wa" data-br-whatsapp-text>💬 Sirf text bhejein (doosra option)</button>
           </div>
         </div>`;
     }
@@ -417,9 +637,13 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
   };
 
   const open = (customerId, stagePreset = null) => {
+    if (current?.sending) return;
     const state = typeof getState === 'function' ? getState() : null;
-    const customer = state?.customers?.find((c) => c.id === customerId);
-    if (!customer) { onToast?.('Customer not found.'); return; }
+    // Entry buttons carry the id as a dataset string; a numeric-id
+    // customer must still be found (same rule as Package Reminder).
+    const customer = Array.isArray(state?.customers)
+      ? state.customers.find((c) => String(c.id) === String(customerId)) : null;
+    if (!customer || customer.archived) { onToast?.('Customer not found.'); return; }
     close();
     const month = billReminderMonthKey();
     const record = billReminderRecord(customer, month);
@@ -430,7 +654,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       amount: record?.customAmount ?? due,
       waada: text(customer.promiseDate) || record?.lastWaada || '',
       note: record?.note ?? '',
-      saveWaada: true
+      saveWaada: true,
+      // Pencil edits live only in this modal/share — the customer
+      // record itself is never renamed from here.
+      displayName: '',
+      reminderLabel: ''
     };
     // Native <dialog> + showModal: entry points live inside other
     // native dialogs (Top Defaulters, Quick Collect), whose top
@@ -447,6 +675,21 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         </div>
         <div class="bill-reminder-body">
           <canvas class="bill-reminder-preview" aria-label="Bill reminder card preview"></canvas>
+          <div class="bill-reminder-field">Customer Name / گاہک کا نام
+            <div class="bill-reminder-edit-row">
+              <span class="bill-reminder-edit-value" data-br-name-value>${escapeReminderHtml(text(customer.name) || 'Subscriber')}</span>
+              <input type="text" maxlength="60" data-br-name-input value="${escapeReminderHtml(text(customer.name))}" aria-label="Customer name for this reminder" hidden>
+              <button type="button" class="bill-reminder-pencil" data-br-name-pencil aria-label="Edit customer name for this reminder">✏️</button>
+            </div>
+            <span class="bill-reminder-edit-hint">Sirf is reminder ke liye — asal record nahi badlega. / صرف اس یاد دہانی کے لیے</span>
+          </div>
+          <div class="bill-reminder-field">Reminder Label / یاد دہانی
+            <div class="bill-reminder-edit-row">
+              <span class="bill-reminder-edit-value" data-br-label-value>${escapeReminderHtml(BILL_REMINDER_STAGES[current.stage].label)}</span>
+              <input type="text" maxlength="40" data-br-label-input value="${escapeReminderHtml(BILL_REMINDER_STAGES[current.stage].label)}" aria-label="Reminder label" hidden>
+              <button type="button" class="bill-reminder-pencil" data-br-label-pencil aria-label="Edit reminder label">✏️</button>
+            </div>
+          </div>
           ${phoneSectionHtml()}
           <div class="bill-reminder-stages" role="group" aria-label="Reminder stage">
             ${[1, 2, 3].map((s) => `<button type="button" class="bill-reminder-stage" data-br-stage="${s}" data-stage="${s}" aria-pressed="${current.stage === s}">${BILL_REMINDER_STAGES[s].label}</button>`).join('')}
@@ -469,7 +712,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
           </label>
         </div>
         <div class="bill-reminder-actions">
-          <button type="button" class="bill-reminder-share" data-br-share>📤 Share</button>
+          <button type="button" class="bill-reminder-share" data-br-share>📤 Tasaveer Share karein</button>
           <button type="button" class="bill-reminder-done" data-br-done>✓ Done</button>
           <button type="button" class="bill-reminder-cancel" data-br-close>Close</button>
         </div>
@@ -482,14 +725,31 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       const stageBtn = event.target.closest('[data-br-stage]');
       if (stageBtn) {
         current.stage = Number(stageBtn.dataset.brStage);
+        // Tayyar choice (1st/2nd/Last) custom label ko reset karti hai.
+        current.reminderLabel = '';
+        const labelValue = overlay.querySelector('[data-br-label-value]');
+        const labelInput = overlay.querySelector('[data-br-label-input]');
+        if (labelValue) labelValue.textContent = BILL_REMINDER_STAGES[current.stage].label;
+        if (labelInput) labelInput.value = BILL_REMINDER_STAGES[current.stage].label;
         overlay.querySelectorAll('[data-br-stage]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.brStage) === current.stage)));
         drawPreview();
         return;
       }
+      if (event.target.closest('[data-br-name-pencil]')) {
+        const input = overlay.querySelector('[data-br-name-input]');
+        const value = overlay.querySelector('[data-br-name-value]');
+        if (input && value) { input.hidden = !input.hidden; value.hidden = !input.hidden; if (!input.hidden) { input.focus(); input.select?.(); } }
+        return;
+      }
+      if (event.target.closest('[data-br-label-pencil]')) {
+        const input = overlay.querySelector('[data-br-label-input]');
+        const value = overlay.querySelector('[data-br-label-value]');
+        if (input && value) { input.hidden = !input.hidden; value.hidden = !input.hidden; if (!input.hidden) { input.focus(); input.select?.(); } }
+        return;
+      }
       const plus = event.target.closest('[data-br-waada-plus]');
       if (plus) {
-        const d = new Date(); d.setDate(d.getDate() + Number(plus.dataset.brWaadaPlus));
-        current.waada = d.toISOString().slice(0, 10);
+        current.waada = billReminderWaadaPlusDate(Number(plus.dataset.brWaadaPlus));
         overlay.querySelector('[data-br-waada]').value = current.waada;
         drawPreview();
         return;
@@ -509,7 +769,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         catch { onToast?.('Copy not available on this device.'); }
         return;
       }
-      if (event.target.closest('[data-br-whatsapp]')) {
+      if (event.target.closest('[data-br-whatsapp-text]')) {
         const url = billReminderWhatsAppUrl(current.customer, current.amount);
         if (url) window.open(url, '_blank', 'noopener,noreferrer');
         else onToast?.('Customer ka WhatsApp number save karein pehle.');
@@ -538,33 +798,63 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       }
       if (event.target.closest('[data-br-close]') || event.target === overlay) { close(); return; }
       if (event.target.closest('[data-br-done]')) {
+        if (current?.sending) return;
         commitSend();
         onToast?.('Bill reminder logged.');
         close();
         return;
       }
-      if (event.target.closest('[data-br-share]')) {
+      if (event.target.closest('[data-br-share],[data-br-whatsapp-image]')) {
         if (!billReminderPhoneState(current.customer).hasPhone) {
           onToast?.('Pehle customer ka WhatsApp number save karein.');
           overlay.querySelector('[data-br-phone-input]')?.focus();
           overlay.querySelector('[data-br-phone-section]')?.scrollIntoView({ block: 'center' });
           return;
         }
-        const btn = event.target.closest('[data-br-share]');
+        if (current?.sending) return;
+        const btn = event.target.closest('[data-br-share],[data-br-whatsapp-image]');
+        // Snapshot what is actually shared: edits during the share
+        // sheet must not change the logged amount/stage/waada, and
+        // Done/Close during the share must not double-count.
+        const snap = { ...current };
+        current.sending = true;
         btn.disabled = true;
+        overlay.querySelectorAll('[data-br-done],[data-br-close]').forEach((b) => { b.disabled = true; });
         try {
-          const png = await generateBillReminderPNG(currentModel());
+          const png = cachedPng ?? await generateBillReminderPNG(buildBillReminderModel(snap.customer, {
+            month: snap.month, stage: snap.stage, amount: snap.amount, waada: snap.waada, note: snap.note,
+            displayName: snap.displayName, reminderLabel: snap.reminderLabel
+          }));
           const result = await shareOrDownloadBillReminder(png);
           if (result === 'cancelled') { onToast?.('Share cancelled — reminder not counted.'); return; }
-          commitSend();
-          onToast?.(result === 'shared' ? 'Bill reminder shared.' : 'Bill reminder image downloaded.');
+          if (result === 'error') { onToast?.('Could not generate the reminder image.'); return; }
+          commitSend(snap);
+          onToast?.(result === 'shared'
+            ? 'Bill reminder tasaveer share ho gayi.'
+            : result === 'downloaded-share-failed'
+              ? 'Share sheet ne tasaveer qabool nahi ki, is liye tasaveer download ho gayi hai — WhatsApp chat mein attach kar dein. Text khud nahi bheja gaya.'
+              : 'Is phone/browser mein tasaveer share dastiyab nahi, tasaveer download ho gayi hai — WhatsApp chat mein attach kar dein. Text khud nahi bheja gaya.');
         } catch {
           onToast?.('Could not generate the reminder image.');
-        } finally { btn.disabled = false; }
+        } finally {
+          if (current) current.sending = false;
+          btn.disabled = false;
+          overlay?.querySelectorAll('[data-br-done],[data-br-close]').forEach((b) => { b.disabled = false; });
+        }
       }
     });
     overlay.addEventListener('input', (event) => {
-      if (event.target.matches('[data-br-amount]')) current.amount = Math.max(0, Number(event.target.value) || 0);
+      if (event.target.matches('[data-br-name-input]')) {
+        current.displayName = event.target.value;
+        const value = overlay.querySelector('[data-br-name-value]');
+        if (value) value.textContent = text(event.target.value) || text(current.customer.name) || 'Subscriber';
+      }
+      else if (event.target.matches('[data-br-label-input]')) {
+        current.reminderLabel = event.target.value;
+        const value = overlay.querySelector('[data-br-label-value]');
+        if (value) value.textContent = text(event.target.value) || BILL_REMINDER_STAGES[current.stage].label;
+      }
+      else if (event.target.matches('[data-br-amount]')) { const v = Number(event.target.value); current.amount = Number.isFinite(v) ? Math.max(0, v) : 0; }
       else if (event.target.matches('[data-br-waada]')) current.waada = event.target.value;
       else if (event.target.matches('[data-br-note]')) current.note = event.target.value;
       else if (event.target.matches('[data-br-save-waada]')) { current.saveWaada = event.target.checked; return; }
@@ -576,7 +866,8 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
 
   document.addEventListener('click', (event) => {
     const btn = event.target.closest?.('[data-bill-reminder]');
-    if (btn) { event.preventDefault(); open(btn.dataset.billReminder, Number(btn.dataset.billReminderStage) || null); }
+    if (btn && !btn.disabled) { event.preventDefault(); open(btn.dataset.billReminder, Number(btn.dataset.billReminderStage) || null); }
   });
-  return { open, close };
+  billReminderSetupResult = { open, close };
+  return billReminderSetupResult;
 }

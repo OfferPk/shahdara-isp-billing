@@ -41,8 +41,42 @@
 import { t } from './nav-language.js';
 import { formatPKR } from './core.js';
 
+const PLACEHOLDER_RE = /^(?:not[\s_-]*set|n\/?a|none|null|undefined|unknown|unassigned|-{1,2}|\u2014)$/i;
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'number' && Number.isFinite(value)
+    ? String(value)
+    : typeof value === 'string'
+      ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim()
+      : '';
+  return PLACEHOLDER_RE.test(raw) ? '' : raw;
+}
+// A real calendar date (2026-02-30 is not one), Urdu/Arabic digits
+// folded; '' for anything else.
+function cleanDate(value) {
+  const raw = foldDigits(cleanText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) return '';
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const built = new Date(Date.UTC(year, month - 1, day));
+  if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return '';
+  return raw;
+}
+function cleanMonth(value) {
+  const raw = foldDigits(cleanText(value));
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : null;
+}
+// Measured number or null when missing/forged: blank text is missing
+// (never a fake zero), boolean/array/object shapes are refused.
+function cleanNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).replace(/,/g, '').trim();
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+  const number = Number(cleaned);
+  return Number.isFinite(number) ? number : null;
 }
 
 function escapeHtml(str) {
@@ -55,7 +89,7 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-const ID_RE = /^REL-(\d+)$/;
+const ID_RE = /^REL-(\d{1,9})$/;
 
 /** Drops malformed rows; keeps clean entries in stored order. */
 export function sanitizeRelocationEntry(entry) {
@@ -63,18 +97,13 @@ export function sanitizeRelocationEntry(entry) {
   const toAddress = cleanText(entry.toAddress);
   const toZone = cleanText(entry.toZone);
   if (!toAddress || !toZone) return null;
-  const shiftedAt = /^\d{4}-\d{2}-\d{2}$/.test(String(entry.shiftedAt ?? '')) ? String(entry.shiftedAt) : '';
+  const shiftedAt = cleanDate(entry.shiftedAt);
   if (!shiftedAt) return null;
-  let extraFiberMeters = null;
-  if (entry.extraFiberMeters !== null && entry.extraFiberMeters !== undefined && entry.extraFiberMeters !== '') {
-    const n = Number(entry.extraFiberMeters);
-    if (Number.isFinite(n) && n >= 0) extraFiberMeters = n;
-  }
-  let shiftingFee = 0;
-  if (entry.shiftingFee !== null && entry.shiftingFee !== undefined && entry.shiftingFee !== '') {
-    const n = Number(entry.shiftingFee);
-    if (Number.isFinite(n) && n >= 0) shiftingFee = Math.round(n * 100) / 100;
-  }
+  const meters = cleanNumber(entry.extraFiberMeters);
+  const extraFiberMeters = meters !== null && meters >= 0 ? meters : null;
+  const fee = cleanNumber(entry.shiftingFee);
+  const shiftingFee = fee !== null && fee >= 0 ? Math.round(fee * 100) / 100 : 0;
+  const feeBillMonth = cleanMonth(entry.feeBillMonth);
   return {
     id: cleanText(entry.id),
     fromAddress: cleanText(entry.fromAddress),
@@ -83,8 +112,10 @@ export function sanitizeRelocationEntry(entry) {
     toZone,
     extraFiberMeters,
     shiftingFee,
-    feeAppliedToBill: entry.feeAppliedToBill === true,
-    feeBillMonth: /^\d{4}-\d{2}$/.test(String(entry.feeBillMonth ?? '')) ? String(entry.feeBillMonth) : null,
+    // Applied-to-bill without its month is a claim with no bill
+    // behind it; keep it as logged-only instead.
+    feeAppliedToBill: entry.feeAppliedToBill === true && feeBillMonth !== null,
+    feeBillMonth,
     shiftedAt,
     recordedAt: typeof entry.recordedAt === 'string' ? entry.recordedAt : ''
   };
@@ -94,9 +125,16 @@ export function sanitizeRelocationEntry(entry) {
 export function sanitizeRelocationLog(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of value) {
     const clean = sanitizeRelocationEntry(entry);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    // Duplicate entry id: first stored record wins.
+    if (clean.id) {
+      if (seen.has(clean.id)) continue;
+      seen.add(clean.id);
+    }
+    out.push(clean);
   }
   return out;
 }
@@ -136,16 +174,20 @@ export function buildRelocationTimeline(customer) {
     });
   }
   for (const change of Array.isArray(customer.packageHistory) ? customer.packageHistory : []) {
-    if (!change || typeof change !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(String(change.date ?? ''))) continue;
-    const ratePart = (change.oldMonthlyRate !== null && change.oldMonthlyRate !== undefined) || (change.newMonthlyRate !== null && change.newMonthlyRate !== undefined)
-      ? t('prof_reloc_rate', null, { old: change.oldMonthlyRate ?? t('prof_reloc_not_set'), new: change.newMonthlyRate ?? t('prof_reloc_not_set') })
+    if (!change || typeof change !== 'object') continue;
+    const date = cleanDate(change.date);
+    if (!date) continue;
+    const oldRate = cleanNumber(change.oldMonthlyRate);
+    const newRate = cleanNumber(change.newMonthlyRate);
+    const ratePart = oldRate !== null || newRate !== null
+      ? t('prof_reloc_rate', null, { old: oldRate ?? t('prof_reloc_not_set'), new: newRate ?? t('prof_reloc_not_set') })
       : '';
     rows.push({
       kind: 'package',
-      date: change.date,
-      sortKey: `${change.date}|${change.recordedAt || ''}`,
-      title: `📦 ${t('prof_reloc_pkg', null, { old: change.oldPackage || t('prof_reloc_not_set'), new: change.newPackage || t('prof_reloc_not_set') })}`,
-      detail: `${t('prof_reloc_changed', null, { date: change.date })}${ratePart}`
+      date,
+      sortKey: `${date}|${typeof change.recordedAt === 'string' ? change.recordedAt : ''}`,
+      title: `📦 ${t('prof_reloc_pkg', null, { old: cleanText(change.oldPackage) || t('prof_reloc_not_set'), new: cleanText(change.newPackage) || t('prof_reloc_not_set') })}`,
+      detail: `${t('prof_reloc_changed', null, { date })}${ratePart}`
     });
   }
   return rows.sort((a, b) => {

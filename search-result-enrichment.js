@@ -75,19 +75,80 @@ export function searchResultDuesCents(customer, allocations) {
  * payment with no usable date, or a zero payment is never the last
  * payment, and a missing record reads as no payment, never a guess.
  */
-export function searchResultLastPaymentDate(customer) {
+// Urdu and Arabic-Indic digits fold to ASCII and invisible marks
+// drop, so a date or amount recorded either way reads the same.
+function foldEnrichmentDigits(value) {
+  return value
+    .replace(/[\t\n\r\f\v\u200B\uFEFF]/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) =>
+      String(ch.codePointAt(0) - (ch.codePointAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+}
+
+// One recorded payment day: the strict day itself, the same day
+// with slashes, or a stamp that starts with the day — each folded
+// and then held to the strict calendar check, so an impossible
+// day never qualifies whatever shape it arrived in.
+function enrichmentPaymentDay(value) {
+  if (typeof value !== 'string') return null;
+  const text = foldEnrichmentDigits(value.normalize('NFKC')).trim();
+  const match = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
+    .exec(text);
+  if (!match) return null;
+  if (match[4] !== undefined
+    && (Number(match[4]) > 23 || Number(match[5]) > 59
+      || (match[6] !== undefined && Number(match[6]) > 59))) return null;
+  return normalizeLedgerDay(
+    `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`);
+}
+
+// A payment that was taken back, however the record spells it:
+// the flag as a word or a number, a deleted or cancelled mark, or
+// the state word itself. Such a payment is never the last payment.
+function enrichmentPaymentTakenBack(payment) {
+  const flag = (value) => value === true || value === 1
+    || (typeof value === 'string'
+      && ['true', 'yes', '1'].includes(
+        foldEnrichmentDigits(value.normalize('NFKC')).trim().toLowerCase()));
+  if (flag(payment.voided) || flag(payment.deleted) || flag(payment.cancelled)) return true;
+  const state = typeof payment.status === 'string'
+    ? foldEnrichmentDigits(payment.status.normalize('NFKC')).trim().toLowerCase()
+      .replace(/[_\s]+/g, '-')
+    : '';
+  return ['voided', 'void', 'deleted', 'cancelled', 'canceled', 'reversed'].includes(state);
+}
+
+// A positive amount as recorded: a plain number, or plain decimal
+// words (grouping commas and Urdu digits folded). A flag, a list,
+// or a hex or infinity spelling is not money and never qualifies.
+function enrichmentPaymentAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldEnrichmentDigits(value.normalize('NFKC'))
+    .replace(/[\s,]/g, '');
+  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+export function searchResultLastPaymentDate(customer, referenceDate) {
   if (!customer || typeof customer !== 'object') return null;
+  // A payment dated after the reference day has not happened yet;
+  // a mistyped future year must not become the last payment. With
+  // no usable reference day, nothing is held back.
+  const reference = enrichmentPaymentDay(referenceDate);
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
   let latest = null;
   for (const bill of bills) {
     const payments = Array.isArray(bill?.payments) ? bill.payments : [];
     for (const payment of payments) {
       if (!payment || typeof payment !== 'object') continue;
-      if (payment.voided === true) continue;
-      const date = normalizeLedgerDay(payment.date);
+      if (enrichmentPaymentTakenBack(payment)) continue;
+      const date = enrichmentPaymentDay(payment.date);
       if (!date) continue;
-      const amount = Number(payment.amount);
-      if (!Number.isFinite(amount) || amount <= 0) continue;
+      if (reference && date > reference) continue;
+      const amount = enrichmentPaymentAmount(payment.amount);
+      if (amount === null || amount <= 0) continue;
       if (!latest || date >= latest) latest = date;
     }
   }
@@ -132,7 +193,7 @@ export function searchResultEnrichment(customer, context = {}) {
   return {
     duesCents: searchResultDuesCents(customer, allocations),
     statusLabels: searchResultAccountStatusLabels(customer, context),
-    lastPaymentDate: searchResultLastPaymentDate(customer),
+    lastPaymentDate: searchResultLastPaymentDate(customer, context?.referenceDate),
   };
 }
 
@@ -145,10 +206,26 @@ export function searchResultEnrichment(customer, context = {}) {
  * nothing rather than a half-empty line.
  */
 export function searchResultEnrichmentHtml(enrichment) {
-  const labels = Array.isArray(enrichment?.statusLabels) ? enrichment.statusLabels : [];
+  const rawLabels = Array.isArray(enrichment?.statusLabels) ? enrichment.statusLabels : [];
+  // Only plain words reach the row: a blank, invisible, repeated,
+  // or non-word label drops out instead of leaving a stray
+  // separator or a forged second line on the result.
+  const seen = new Set();
+  const labels = [];
+  for (const raw of rawLabels) {
+    if (typeof raw !== 'string') continue;
+    const label = foldEnrichmentDigits(raw.normalize('NFKC'))
+      .replace(/\s+/g, ' ').trim()
+      .replace(/^[\u200C\u200D]+|[\u200C\u200D]+$/g, '');
+    if (!label || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    labels.push(label);
+  }
   if (labels.length === 0) return '';
   const status = labels.map((label) => escapeSearchResultEnrichmentHtml(label)).join(' · ');
-  const day = enrichment?.lastPaymentDate ? formatLedgerDay(enrichment.lastPaymentDate) : '';
+  const day = enrichment?.lastPaymentDate
+    ? formatLedgerDay(enrichmentPaymentDay(enrichment.lastPaymentDate) || '')
+    : '';
   const last = day
     ? `Last payment: ${escapeSearchResultEnrichmentHtml(day)}`
     : 'No payment recorded';

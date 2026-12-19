@@ -79,7 +79,7 @@ const renderNewCustomersPanelFn = (src) => {
   return src.slice(at, next === -1 ? undefined : next);
 };
 
-// --- (a) Pagination: one 48px row ------------------------------------------
+// --- (a) Pagination: one 56px row (Customers E 44px per-page select) ------------------------------------------
 
 test('pagination: prev/next are icon-only arrows, page info is compact', () => {
   const navAt = html.indexOf('id="customerPagination"');
@@ -111,15 +111,15 @@ test('pagination: per-page options read "15 / page", values unchanged', () => {
   assert.ok(nav.includes('<span class="sr-only" data-i18n="cust_per_page">Per page</span>'), 'the "Per page" label stays for screen readers only');
 });
 
-test('pagination: one row — 44px tap controls + 6px padding top/bottom', () => {
+test('pagination: one 56px row — 44px per-page select + 6px padding top/bottom (Customers E)', () => {
   const row = ruleBlock(css, '#customerPagination {');
   assert.ok(row.includes('flex-wrap: nowrap'), 'pagination must not wrap');
   assert.ok(row.includes('padding: 6px var(--space-2-5)'), 'pagination padding must be 6px vertical');
   const btn = ruleBlock(css, '#customerPagination .pagination-btn {');
   assert.ok(btn.includes('min-height: 36px'), 'prev/next buttons must be 36px');
   const sel = ruleBlock(css, '#customerPagination #customerPageSize {');
-  assert.ok(sel.includes('min-height: var(--btn-min-h)'), 'per-page select must reach the 44px tap floor');
-  // 44px controls + 6px + 6px padding = the 56px row.
+  assert.ok(sel.includes('min-height: var(--btn-min-h)'), 'per-page select must be 44px (Customers E tap target)');
+  // 44px per-page select + 6px + 6px padding = the 56px row.
   assert.equal(44 + 6 + 6, 56, 'row height arithmetic');
 });
 

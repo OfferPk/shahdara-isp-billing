@@ -64,9 +64,22 @@ export function validDowngradeCreditDate(value) {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase());
+}
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'object') return '';
+  // Bidi/zero-width controls are stripped so a forged id spelling
+  // cannot sit beside the real id as a second credit.
+  return String(value).normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
+}
+function cleanField(value) {
+  const text = cleanText(value);
+  return isPlaceholder(text) ? '' : text;
 }
 
 /**
@@ -79,8 +92,8 @@ export function downgradeCreditAmountCents(record, centsKey, plainKey) {
   if (Number.isInteger(record[centsKey])) return record[centsKey];
   const plain = record[plainKey];
   if (typeof plain === 'number' && Number.isFinite(plain)) return Math.round(plain * 100);
-  if (typeof plain === 'string' && plain.trim() !== '') {
-    const parsed = Number(plain.trim());
+  if (typeof plain === 'string' && plain.trim() !== '' && !isPlaceholder(plain)) {
+    const parsed = Number(foldDigits(plain).trim());
     if (Number.isFinite(parsed)) return Math.round(parsed * 100);
   }
   return null;
@@ -96,12 +109,21 @@ export function computeDowngradeCreditCents(daysUnused, dailyRateCents, paidForU
 
 export function normalizeDowngradeCredit(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customerId = cleanText(record.customerId);
-  const oldPackage = cleanText(record.oldPackage);
-  const newPackage = cleanText(record.newPackage);
+  const id = cleanField(record.id);
+  const customerId = cleanField(record.customerId);
+  const oldPackage = cleanField(record.oldPackage);
+  const newPackage = cleanField(record.newPackage);
   if (!id || !customerId || !oldPackage || !newPackage) return null;
   if (oldPackage.toLowerCase() === newPackage.toLowerCase()) return null;
+  // An upgrade (or same speed in different words) is not a downgrade:
+  // when both packages state a speed, the new one must be slower.
+  const speed = (pkg) => {
+    const m = /(\d+(?:\.\d+)?)\s*mbps/i.exec(foldDigits(pkg));
+    return m ? Number(m[1]) : null;
+  };
+  const oldSpeed = speed(oldPackage);
+  const newSpeed = speed(newPackage);
+  if (oldSpeed !== null && newSpeed !== null && newSpeed >= oldSpeed) return null;
   const downgradeDate = cleanText(record.downgradeDate);
   if (downgradeDate !== '' && !validDowngradeCreditDate(downgradeDate)) return null;
   const daysUnused = record.daysUnused;
@@ -116,11 +138,15 @@ export function normalizeDowngradeCredit(record) {
   // refused, never silently corrected.
   const supplied = downgradeCreditAmountCents(record, 'creditCents', 'creditAmount');
   if (supplied !== null && supplied !== creditCents) return null;
-  const appliedBillId = cleanText(record.appliedBillId);
+  // A placeholder stored figure is still a stored figure that does
+  // not agree with the inputs — refuse, never quietly recompute.
+  if (supplied === null && (isPlaceholder(record.creditAmount) && cleanText(record.creditAmount) !== ''
+    || isPlaceholder(record.creditCents) && cleanText(record.creditCents) !== '')) return null;
+  const appliedBillId = cleanField(record.appliedBillId);
   return {
     id,
     customerId,
-    customerName: cleanText(record.customerName),
+    customerName: cleanField(record.customerName),
     oldPackage,
     newPackage,
     downgradeDate,
@@ -136,9 +162,15 @@ export function normalizeDowngradeCredit(record) {
 export function normalizeDowngradeCreditList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const item of list) {
     const normalized = normalizeDowngradeCredit(item);
-    if (normalized) out.push(normalized);
+    // A duplicated stored row must not double the credit total;
+    // the first record wins, a credit is never quietly rewritten.
+    if (normalized && !seen.has(normalized.id)) {
+      seen.add(normalized.id);
+      out.push(normalized);
+    }
   }
   return out;
 }
@@ -263,8 +295,9 @@ export function downgradeCreditHtml(credit) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[\t\r ]*[=+@-]/.test(text) && !/^-\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function downgradeCreditCsv(list) {

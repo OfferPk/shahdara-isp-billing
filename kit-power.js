@@ -27,30 +27,71 @@
 //     customer, visit, or staff record by itself: the module takes
 //     no bill, payment, customer, visit, or staff object in, edits
 //     none, and returns none. It holds kit power entries only.
+//   - Urdu/Arabic-Indic digits fold to ASCII in dates, ids, and
+//     item names; archived or deleted entries and an exact
+//     duplicate charge (same item, kit, date, visit, condition
+//     under a new id) are refused, so a retired item or a
+//     double-save never counts twice.
 //   - Inputs are never mutated, and the module never reads storage,
 //     the clock, the network, or the page.
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/\u066b/g, '.')
+    .replace(/\u066c/g, ',');
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? foldDigits(value.normalize('NFC')).replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function scalarText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return text(value);
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+}
+
+function archivedEntry(raw) {
+  if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
+    || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
+  const status = text(raw.status).toLowerCase();
+  return status === 'archived' || status === 'deleted';
 }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-export function validKitPowerDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
+// Canonical YYYY-MM-DD or null: Urdu digits fold, a single-digit
+// month/day canonicalises (2026-3-1 -> 2026-03-01), and years
+// outside 1900-2199 are refused.
+function canonicalKitPowerDate(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(foldDigits(value).trim());
+  if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
-  return day <= limit;
+  if (day > limit) return null;
+  return `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function validKitPowerDate(value) {
+  return canonicalKitPowerDate(value) !== null;
 }
 
 // Days from civil date, Howard Hinnant's algorithm: pure integer
@@ -74,20 +115,29 @@ function daysBetween(from, to) {
 }
 
 function cleanEntry(entry) {
-  if (!entry || typeof entry !== 'object') return null;
-  const id = text(entry.id);
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  if (archivedEntry(entry)) return null;
+  const id = scalarText(entry.id);
   const item = text(entry.item);
   const kit = text(entry.kit);
-  const dateCharged = text(entry.dateCharged);
-  if (!id || !item || !kit || !validKitPowerDate(dateCharged)) return null;
+  const dateCharged = canonicalKitPowerDate(entry.dateCharged);
+  if (!id || !item || !kit || !dateCharged) return null;
   return {
     id,
     item,
     kit,
     dateCharged,
-    visit: text(entry.visit),
-    condition: text(entry.condition),
+    visit: typeof entry.visit === 'string' ? entry.visit.trim().replace(/\s+/g, ' ') : scalarText(entry.visit),
+    condition: typeof entry.condition === 'string' ? entry.condition.trim().replace(/\s+/g, ' ') : scalarText(entry.condition),
   };
+}
+
+function sameCharge(a, b) {
+  return a.item.toLowerCase() === b.item.toLowerCase()
+    && a.kit.toLowerCase() === b.kit.toLowerCase()
+    && a.dateCharged === b.dateCharged
+    && a.visit.toLowerCase() === b.visit.toLowerCase()
+    && a.condition.toLowerCase() === b.condition.toLowerCase();
 }
 
 export function normalizeKitPowerList(list) {
@@ -96,8 +146,9 @@ export function normalizeKitPowerList(list) {
   const out = [];
   for (const entry of list) {
     const cleaned = cleanEntry(entry);
-    if (!cleaned || seen.has(cleaned.id)) continue;
-    seen.add(cleaned.id);
+    if (!cleaned || seen.has(cleaned.id.toLowerCase())) continue;
+    if (out.some((row) => sameCharge(row, cleaned))) continue;
+    seen.add(cleaned.id.toLowerCase());
     out.push(cleaned);
   }
   return out;
@@ -107,16 +158,19 @@ export function recordKitPower(list, entry) {
   const cleaned = cleanEntry(entry);
   if (!cleaned) return null;
   const base = normalizeKitPowerList(list);
-  if (base.some((item) => item.id === cleaned.id)) return null;
+  if (base.some((item) => item.id.toLowerCase() === cleaned.id.toLowerCase())) return null;
+  if (base.some((item) => sameCharge(item, cleaned))) return null;
   return [...base, cleaned];
 }
 
 export function removeKitPower(list, id) {
-  return normalizeKitPowerList(list).filter((item) => item.id !== text(id));
+  const key = scalarText(id).toLowerCase();
+  return normalizeKitPowerList(list).filter((item) => item.id.toLowerCase() !== key);
 }
 
 export function findKitPower(list, id) {
-  return normalizeKitPowerList(list).find((item) => item.id === text(id)) ?? null;
+  const key = scalarText(id).toLowerCase();
+  return normalizeKitPowerList(list).find((item) => item.id.toLowerCase() === key) ?? null;
 }
 
 export function kitPowerSorted(list) {
@@ -144,16 +198,28 @@ export function kitPowerItems(list) {
   return out.sort((a, b) => a.localeCompare(b));
 }
 
+// Last-charge/visits for a named item use that exact item when it
+// exists, so 'Power Bank A' never borrows 'Power Bank A2' charges;
+// a partial name still falls back to the search listing.
+function entriesForNamedItem(list, item) {
+  const wanted = text(item).toLowerCase();
+  if (!wanted) return [];
+  const exact = kitPowerSorted(list).filter((entry) => entry.item.toLowerCase() === wanted);
+  return exact.length ? exact : kitPowerForItem(list, item);
+}
+
 export function kitPowerLastCharge(list, item) {
-  const entries = kitPowerForItem(list, item);
+  const entries = entriesForNamedItem(list, item);
   if (!entries.length) return null;
   return entries[entries.length - 1];
 }
 
 export function kitPowerVisits(list, item) {
   const visits = [];
-  for (const entry of kitPowerForItem(list, item)) {
-    if (entry.visit && !visits.includes(entry.visit)) visits.push(entry.visit);
+  const seenVisits = new Set();
+  for (const entry of entriesForNamedItem(list, item)) {
+    const key = entry.visit.toLowerCase();
+    if (entry.visit && !seenVisits.has(key)) { seenVisits.add(key); visits.push(entry.visit); }
   }
   return visits;
 }
@@ -163,14 +229,22 @@ export function kitPowerVisits(list, item) {
 // old is not flagged. A bad as-of date or interval flags nothing,
 // never a guessed list.
 export function kitPowerStale(list, asOf, intervalDays) {
-  if (!validKitPowerDate(asOf)) return [];
-  const interval = Number(intervalDays);
-  if (!Number.isFinite(interval) || interval < 0) return [];
+  const asOfDate = canonicalKitPowerDate(asOf);
+  if (!asOfDate) return [];
+  // Whole days only: Urdu-digit intervals read, hex/boolean/
+  // fractional intervals flag nothing, never a guessed list.
+  let interval = null;
+  if (typeof intervalDays === 'number' && Number.isSafeInteger(intervalDays)) interval = intervalDays;
+  else if (typeof intervalDays === 'string' && /^\d+$/.test(foldDigits(intervalDays).trim())) {
+    const parsed = Number(foldDigits(intervalDays).trim());
+    if (Number.isSafeInteger(parsed)) interval = parsed;
+  }
+  if (interval === null || interval < 0) return [];
   const stale = [];
   for (const item of kitPowerItems(list)) {
     const last = kitPowerLastCharge(list, item);
     if (!last) continue;
-    if (daysBetween(last.dateCharged, text(asOf)) > interval) stale.push(item);
+    if (daysBetween(last.dateCharged, asOfDate) > interval) stale.push(item);
   }
   return stale;
 }
@@ -203,7 +277,8 @@ function escapeHtml(value) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export function kitPowerHtml(entry) {
@@ -213,8 +288,9 @@ export function kitPowerHtml(entry) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (/^[=+\-@]/.test(cell.trimStart())) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 export function kitPowerCsv(list) {

@@ -49,20 +49,48 @@ import { formatPKR } from './core.js';
 import { displayCustomerName } from './urdu-names.js';
 import { t } from './nav-language.js';
 
+function text(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value)
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function strictDateText(value) {
+  const t = text(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? t : '';
+}
+
 function customerIndex(customers) {
   const byId = new Map();
   for (const customer of Array.isArray(customers) ? customers : []) {
-    if (customer && customer.id != null && !byId.has(customer.id)) byId.set(customer.id, customer);
+    if (customer && customer.id != null && !byId.has(String(customer.id))) byId.set(String(customer.id), customer);
   }
   return byId;
 }
 
 function contactFields(customer) {
   return {
-    nameUrdu: String(customer?.nameUrdu ?? ''),
-    mohalla: String(customer?.mohalla ?? ''),
-    phone: String(customer?.phone ?? '')
+    nameUrdu: text(customer?.nameUrdu),
+    mohalla: text(customer?.mohalla),
+    phone: text(customer?.phone)
   };
+}
+
+function dedupeById(rows, key) {
+  const seen = new Set();
+  return rows.filter((row) => {
+    const id = row[key];
+    if (id == null || id === '') return true;
+    const k = String(id);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 /**
@@ -80,51 +108,52 @@ export function buildFieldDaySheet(state = {}, today = new Date(), extras = {}) 
 
   // --- 1. Pending installations (install-tracker status rule) --------------
   const installRequests = Array.isArray(extras?.installRequests) ? extras.installRequests : [];
-  const installs = installRequests
-    .filter((request) => requestStatus(request) === 'Pending')
+  const installs = dedupeById(installRequests
+    .filter((request) => request && typeof request === 'object' && requestStatus(request) === 'Pending')
     .map((request) => {
-      const linked = request.customerId ? byId.get(request.customerId) : undefined;
+      const linked = request.customerId != null ? byId.get(String(request.customerId)) : undefined;
       return {
         requestId: request.id ?? null,
         customerId: request.customerId ?? null,
         customerNumber: request.customerNumber ?? linked?.customerNumber ?? null,
-        name: requestNameLabel(request),
-        nameUrdu: String(linked?.nameUrdu ?? ''),
-        mohalla: String(linked?.mohalla ?? ''),
-        phone: String(request.phone || linked?.phone || ''),
-        requestDate: String(request.requestDate ?? '')
+        name: text(requestNameLabel(request)),
+        nameUrdu: text(linked?.nameUrdu),
+        mohalla: text(linked?.mohalla),
+        phone: text(request.phone) || text(linked?.phone),
+        requestDate: strictDateText(request.requestDate)
       };
-    });
+    }), 'requestId');
 
   // --- 2. Open complaints (buildComplaintSummary's open set) ---------------
   const complaintRows = Array.isArray(extras?.complaints) ? extras.complaints : [];
-  const complaints = complaintRows
-    .filter((complaint) => complaint && (complaint.status === 'Open' || complaint.status === 'In Progress'))
+  const complaints = dedupeById(complaintRows
+    .filter((complaint) => complaint && typeof complaint === 'object'
+      && ['open', 'in progress'].includes(text(complaint.status).toLowerCase()))
     .map((complaint) => {
       const isAreaOutage = complaint.customerId === AREA_OUTAGE_CUSTOMER_ID;
-      const customer = !isAreaOutage && complaint.customerId != null ? byId.get(complaint.customerId) : undefined;
+      const customer = !isAreaOutage && complaint.customerId != null ? byId.get(String(complaint.customerId)) : undefined;
       return {
         complaintId: complaint.id ?? null,
         customerId: complaint.customerId ?? null,
-        name: complaintCustomerLabel(complaint),
-        nameUrdu: String(customer?.nameUrdu ?? ''),
+        name: text(complaintCustomerLabel(complaint)),
+        nameUrdu: text(customer?.nameUrdu),
         isAreaOutage,
-        mohalla: isAreaOutage ? String(complaint.zone ?? '') : String(customer?.mohalla ?? ''),
-        phone: isAreaOutage ? '' : String(customer?.phone ?? ''),
-        status: String(complaint.status ?? ''),
-        issueCategory: String(complaint.issueCategory ?? ''),
-        reportedAt: String(complaint.reportedAt ?? '')
+        mohalla: isAreaOutage ? text(complaint.zone) : text(customer?.mohalla),
+        phone: isAreaOutage ? '' : text(customer?.phone),
+        status: text(complaint.status).toLowerCase() === 'open' ? 'Open' : 'In Progress',
+        issueCategory: text(complaint.issueCategory),
+        reportedAt: text(complaint.reportedAt)
       };
-    });
+    }), 'complaintId');
 
   // --- 3. Waadas due today (the Morning Briefing's own entries) ------------
   const briefing = buildMorningBriefing(safeState, today, extras);
   const waadas = briefing.waadas.entries.map((entry) => {
-    const customer = byId.get(entry.customerId);
+    const customer = entry.customerId != null ? byId.get(String(entry.customerId)) : undefined;
     return {
       customerId: entry.customerId,
       customerNumber: entry.customerNumber ?? null,
-      name: entry.name,
+      name: text(entry.name),
       ...contactFields(customer),
       promiseAmount: entry.promiseAmount ?? null
     };
@@ -134,7 +163,7 @@ export function buildFieldDaySheet(state = {}, today = new Date(), extras = {}) 
   const holds = buildExpiredVacationHoldQueue(customers, dateStr).map((row) => ({
     customerId: row.id,
     customerNumber: row.customerNumber ?? null,
-    name: row.name,
+    name: text(row.name),
     ...contactFields(row.customer),
     pauseStartDate: row.pauseStartDate,
     autoResumeDate: row.autoResumeDate
@@ -157,7 +186,11 @@ export function buildFieldDaySheet(state = {}, today = new Date(), extras = {}) 
 }
 
 function sectionRows(rows, detailOf) {
-  return rows.map((row) => `<tr><td>${escapeHtml(row.displayName)}</td><td>${escapeHtml(row.mohalla || '—')}</td><td>${escapeHtml(row.phone || '—')}</td><td>${escapeHtml(detailOf(row))}</td></tr>`).join('');
+  return rows.map((row) => `<tr><td>${escapeHtml(text(row.displayName) || '—')}</td><td>${escapeHtml(text(row.mohalla) || '—')}</td><td>${escapeHtml(text(row.phone) || '—')}</td><td>${escapeHtml(detailOf(row))}</td></tr>`).join('');
+}
+
+function safeRows(value) {
+  return (Array.isArray(value) ? value : []).filter((row) => row && typeof row === 'object');
 }
 
 /** Standalone single-page printable field sheet HTML. Pure. */
@@ -166,23 +199,23 @@ export function buildFieldDaySheetPrintHtml(sheet, { lang = null } = {}) {
     return '<!doctype html><html><body><p>No field day sheet.</p></body></html>';
   }
   const L = (key, params) => t(key, lang, params);
-  const withDisplayName = (row) => ({ ...row, displayName: displayCustomerName(row, lang) });
+  const withDisplayName = (row) => ({ ...row, name: text(row.name), nameUrdu: text(row.nameUrdu), displayName: text(displayCustomerName({ ...row, name: text(row.name), nameUrdu: text(row.nameUrdu) }, lang)) });
   const sections = [
     {
-      title: L('fds_installs'), rows: (sheet.installs ?? []).map(withDisplayName),
-      detail: (row) => (row.requestDate ? L('fds_requested_on', { date: row.requestDate }) : '—')
+      title: L('fds_installs'), rows: safeRows(sheet.installs).map(withDisplayName),
+      detail: (row) => (strictDateText(row.requestDate) ? L('fds_requested_on', { date: strictDateText(row.requestDate) }) : '—')
     },
     {
-      title: L('fds_complaints'), rows: (sheet.complaints ?? []).map(withDisplayName),
-      detail: (row) => [row.issueCategory, row.status].filter(Boolean).join(' · ') || '—'
+      title: L('fds_complaints'), rows: safeRows(sheet.complaints).map(withDisplayName),
+      detail: (row) => [text(row.issueCategory), text(row.status)].filter(Boolean).join(' · ') || '—'
     },
     {
-      title: L('fds_waadas'), rows: (sheet.waadas ?? []).map(withDisplayName),
-      detail: (row) => (row.promiseAmount !== null && row.promiseAmount !== undefined ? formatPKR(row.promiseAmount) : '—')
+      title: L('fds_waadas'), rows: safeRows(sheet.waadas).map(withDisplayName),
+      detail: (row) => (typeof row.promiseAmount === 'number' && Number.isFinite(row.promiseAmount) && row.promiseAmount >= 0 ? formatPKR(row.promiseAmount) : '—')
     },
     {
-      title: L('fds_holds'), rows: (sheet.holds ?? []).map(withDisplayName),
-      detail: (row) => (row.autoResumeDate ? L('fds_resume_was', { date: row.autoResumeDate }) : '—')
+      title: L('fds_holds'), rows: safeRows(sheet.holds).map(withDisplayName),
+      detail: (row) => (strictDateText(row.autoResumeDate) ? L('fds_resume_was', { date: strictDateText(row.autoResumeDate) }) : '—')
     }
   ];
   const sectionsHtml = sections.map((section) => `
@@ -190,14 +223,14 @@ export function buildFieldDaySheetPrintHtml(sheet, { lang = null } = {}) {
   ${section.rows.length
     ? `<table><tr><th>${escapeHtml(L('fds_col_name'))}</th><th>${escapeHtml(L('fds_col_mohalla'))}</th><th>${escapeHtml(L('fds_col_phone'))}</th><th>${escapeHtml(L('fds_col_detail'))}</th></tr>${sectionRows(section.rows, section.detail)}</table>`
     : `<p>${escapeHtml(L('fds_none'))}</p>`}`).join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(L('fds_title'))} — ${escapeHtml(sheet.dateStr || '')}</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(L('fds_title'))} — ${escapeHtml(strictDateText(sheet.dateStr))}</title><style>
     body{font-family:system-ui,Arial,sans-serif;color:#111;max-width:720px;margin:16px auto;padding:0 12px;font-size:13px}
     h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:18px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}
     table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:4px;border-bottom:1px solid #eee;vertical-align:top}
     .foot{color:#555;font-size:11px;margin-top:20px}
   </style></head><body>
   <h1>🗓️ ${escapeHtml(L('fds_title'))}</h1>
-  <p><strong>Shahdara ISP</strong> · ${escapeHtml(sheet.dateStr || '')}</p>
+  <p><strong>Shahdara ISP</strong> · ${escapeHtml(strictDateText(sheet.dateStr))}</p>
   ${sectionsHtml}
   <p class="foot">${escapeHtml(L('fds_foot'))}</p>
   </body></html>`;

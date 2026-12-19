@@ -25,23 +25,52 @@
 
 // PKR amounts use the app's min-0 decimals: whole rupees print with
 // no decimals, a paisa figure prints only the decimals it has.
+// Only a real, finite, non-negative, safely-representable cent
+// figure prints; a boolean, null, blank, array, negative, or
+// overflow figure is not an amount and prints as ''.
 export function formatCashChangeAmount(cents) {
-  const value = Number(cents);
-  if (!Number.isFinite(value)) return '';
-  return `PKR ${(value / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  if (typeof cents !== 'number' || !Number.isFinite(cents) || cents < 0) return '';
+  if (cents > Number.MAX_SAFE_INTEGER) return '';
+  return `PKR ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
-// A typed figure is usable only as a finite, non-negative number.
-// Null, undefined, blank, boolean, and non-numeric input are "not a
-// number", never zero — a missing figure must never read as no cash
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits, the Arabic decimal
+// separator, and the Arabic thousands separator read as their
+// ASCII equivalents, so a figure typed on an Urdu keyboard works.
+function asciiDigits(text) {
+  return text
+    .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/٬/g, ',');
+}
+
+// A typed figure is usable only as a plain decimal: digits with
+// optional proper comma grouping and an optional fraction. Hex,
+// binary, octal, exponent, array, boolean, null, blank, and
+// non-numeric input are "not a number", never zero and never a
+// different number — a missing figure must never read as no cash
 // or as a free payment (the defensive rule the dues default pins).
+// The fraction converts exactly (half-up at the third decimal),
+// and a figure whose cents exceed the safe-integer range is
+// refused instead of being rounded into a wrong amount.
 export function cashChangeFigureCents(value) {
-  if (value === null || value === undefined || typeof value === 'boolean') return null;
-  const text = String(value).trim().replace(/[,\s]/g, '');
-  if (text === '') return null;
-  const number = Number(text);
-  if (!Number.isFinite(number) || number < 0) return null;
-  return Math.round(number * 100);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return null;
+    value = String(value);
+  }
+  if (typeof value !== 'string') return null;
+  const text = asciiDigits(value).trim().replace(/\s/g, '');
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(text)) return null;
+  const plain = text.replace(/,/g, '');
+  const dot = plain.indexOf('.');
+  const whole = dot === -1 ? plain : plain.slice(0, dot) || '0';
+  const fraction = dot === -1 ? '' : plain.slice(dot + 1);
+  if (whole.length > 14) return null;
+  let cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
+  if (fraction.length > 2 && fraction[2] >= '5') cents += 1;
+  if (!Number.isSafeInteger(cents)) return null;
+  return cents;
 }
 
 // Change due in cents: cash received minus the payment amount. Null

@@ -27,20 +27,23 @@ export const FIELD_VIEW_CLASS = 'field-view-big';
 // the sunlight-readable view is on. Off means the overlay's ordinary
 // sizes — nothing else changes.
 export function fieldViewClassFor(enabled) {
-  return enabled ? FIELD_VIEW_CLASS : '';
+  // Only a real boolean true: a stored 'false' string or 1 must
+  // never switch the sunlight view on by truthiness.
+  return enabled === true ? FIELD_VIEW_CLASS : '';
 }
 
 // Plan 2's six visit outcomes, each with its icon and short labels.
 // The Urdu label is Urdu script (the collector reads it at a glance
 // in the field); the English label is the button's title text.
 export const FIELD_VIEW_OUTCOMES = Object.freeze([
+  // Entries frozen below so no caller can rewrite a label/outcome.
   { outcome: 'paid', icon: '💵', urdu: 'ادا', english: 'Paid' },
   { outcome: 'promised', icon: '🤝', urdu: 'وعدہ', english: 'Promised' },
   { outcome: 'not_home', icon: '🚪', urdu: 'گھر پر نہیں', english: 'Not home' },
   { outcome: 'refused', icon: '✕', urdu: 'انکار', english: 'Refused' },
   { outcome: 'dispute', icon: '⚠️', urdu: 'اختلاف', english: 'Dispute' },
   { outcome: 'no_answer', icon: '🔕', urdu: 'جواب نہیں', english: 'No answer' },
-]);
+].map((entry) => Object.freeze(entry)));
 
 // The route sheet's extra, non-Plan-2 outcome button: a partial payment
 // is a payment-split outcome handled by the payment flow, not a Plan 2
@@ -55,17 +58,29 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+const PLACEHOLDER_IDS = new Set(['-', '--', '—', 'n/a', 'na', 'unknown', 'none', 'null', 'test', '?']);
+function cleanCustomerId(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return id && !PLACEHOLDER_IDS.has(id.toLowerCase()) ? id : '';
+}
+function cleanOutcome(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
 function fieldViewButtonMarkup(button, { customerId, active }) {
-  const isActive = active === button.outcome;
+  const isActive = cleanOutcome(active) === button.outcome;
   return `<button type="button" class="field-view-outcome-btn${isActive ? ' is-active' : ''}" data-set-outcome="${escapeHtml(button.outcome)}" data-customer-id="${escapeHtml(customerId)}" title="${escapeHtml(button.english)}" aria-pressed="${isActive}"><span aria-hidden="true">${escapeHtml(button.icon)}</span> <span lang="ur">${escapeHtml(button.urdu)}</span></button>`;
 }
 
 // One icon-led outcome button, or '' for an unknown outcome (never a
 // button for something the catalogue does not name).
 export function fieldViewOutcomeButton({ outcome, customerId, activeOutcome } = {}) {
-  const button = FIELD_VIEW_OUTCOMES.find((entry) => entry.outcome === outcome);
-  if (!button) return '';
-  return fieldViewButtonMarkup(button, { customerId, active: activeOutcome });
+  const button = FIELD_VIEW_OUTCOMES.find((entry) => entry.outcome === cleanOutcome(outcome));
+  const id = cleanCustomerId(customerId);
+  // No button without a real customer to mark: a tap on it could
+  // only record an outcome against nobody.
+  if (!button || !id) return '';
+  return fieldViewButtonMarkup(button, { customerId: id, active: activeOutcome });
 }
 
 // The route sheet's outcome row: the six Plan 2 outcomes plus the
@@ -76,6 +91,8 @@ export function fieldViewOutcomeButton({ outcome, customerId, activeOutcome } = 
 // handler reads is unchanged, so marking works exactly as before —
 // only the buttons are bigger and carry icon + Urdu label.
 export function fieldViewRouteOutcomeButtons({ activeOutcome, customerId } = {}) {
+  const id = cleanCustomerId(customerId);
+  if (!id) return '';
   const row = [
     FIELD_VIEW_OUTCOMES[0],
     FIELD_VIEW_PARTIAL_BUTTON,
@@ -86,6 +103,6 @@ export function fieldViewRouteOutcomeButtons({ activeOutcome, customerId } = {})
     FIELD_VIEW_OUTCOMES[5],
   ];
   return row
-    .map((button) => fieldViewButtonMarkup(button, { customerId, active: activeOutcome }))
+    .map((button) => fieldViewButtonMarkup(button, { customerId: id, active: activeOutcome }))
     .join('');
 }

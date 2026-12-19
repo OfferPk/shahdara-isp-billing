@@ -22,7 +22,65 @@
 //     customer, or sending field can ever creep into a contact.
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/[\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /[\u200B-\u200D]/.test(cleaned) && !cleaned.replace(/[\u200B-\u200D\s]/g, '')
+    ? '' : cleaned;
+}
+
+// Fold for matching only (display text is kept as entered): case,
+// Urdu/Arabic letter variants, vowel marks, tatweel, Urdu/Arabic
+// digits and punctuation all compare equal.
+function foldKey(value) {
+  return cleanText(value)
+    .toLowerCase()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\u064A/g, '\u06CC')
+    .replace(/\u0643/g, '\u06A9')
+    .replace(/[\u0629\u0647]/g, '\u06C1')
+    .replace(/\u0649/g, '\u06CC')
+    .replace(/[\u0622\u0623\u0625]/g, '\u0627')
+    .replace(/[\u064B-\u0652\u0670\u0640\u200B-\u200D]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function idKey(value) {
+  return cleanText(value).toLowerCase();
+}
+
+// Phone key: digits only, Urdu digits folded, +92 / 0092 / leading 0
+// all the same subscriber number, so 0300-1111111 and +92 300 1111111
+// are one contact, not two. Non-phone reach text folds as words.
+function reachKey(value) {
+  const folded = foldKey(value);
+  const digits = folded.replace(/\D/g, '');
+  if (digits.length >= 7 && digits.length >= folded.replace(/\s/g, '').length - 2) {
+    let d = digits;
+    if (d.startsWith('0092')) d = d.slice(4);
+    else if (d.startsWith('92') && d.length > 10) d = d.slice(2);
+    if (d.startsWith('0')) d = d.slice(1);
+    return `tel:${d}`;
+  }
+  return folded;
+}
+
+function contactKey(contact) {
+  return `${foldKey(contact.organisation)}|${foldKey(contact.contactName)}|${reachKey(contact.phoneOrAddress)}`;
+}
+
+function tokensMatch(haystack, query) {
+  const tokens = foldKey(query).split(' ').filter(Boolean);
+  if (!tokens.length) return true;
+  const hay = foldKey(haystack);
+  return tokens.every((token) => hay.includes(token));
 }
 
 export function normalizeBusinessContact(raw) {
@@ -44,11 +102,14 @@ export function normalizeBusinessContact(raw) {
 export function normalizeBusinessContactList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenContacts = new Set();
   const out = [];
   for (const raw of list) {
     const contact = normalizeBusinessContact(raw);
-    if (!contact || seen.has(contact.id)) continue;
-    seen.add(contact.id);
+    if (!contact || seen.has(idKey(contact.id))) continue;
+    if (seenContacts.has(contactKey(contact))) continue;
+    seen.add(idKey(contact.id));
+    seenContacts.add(contactKey(contact));
     out.push(contact);
   }
   return out;
@@ -57,62 +118,58 @@ export function normalizeBusinessContactList(list) {
 export function findBusinessContact(list, id) {
   const clean = cleanText(id);
   if (!clean) return null;
-  return normalizeBusinessContactList(list).find((contact) => contact.id === clean) ?? null;
+  return normalizeBusinessContactList(list).find((contact) => idKey(contact.id) === idKey(clean)) ?? null;
 }
 
 export function recordBusinessContact(list, contact) {
   const clean = normalizeBusinessContactList(list);
   const next = normalizeBusinessContact(contact);
   if (!next) return clean;
-  if (clean.some((contact) => contact.id === next.id)) return clean;
+  if (clean.some((contact) => idKey(contact.id) === idKey(next.id))) return clean;
+  if (clean.some((contact) => contactKey(contact) === contactKey(next))) return clean;
   return [...clean, next];
 }
 
 export function removeBusinessContact(list, id) {
   const clean = cleanText(id);
   if (!clean) return normalizeBusinessContactList(list);
-  return normalizeBusinessContactList(list).filter((contact) => contact.id !== clean);
+  return normalizeBusinessContactList(list).filter((contact) => idKey(contact.id) !== idKey(clean));
 }
 
 export function businessContactsSorted(list) {
   return normalizeBusinessContactList(list).sort((a, b) => {
-    const oa = a.organisation.toLowerCase();
-    const ob = b.organisation.toLowerCase();
-    if (oa !== ob) return oa < ob ? -1 : 1;
-    const na = a.contactName.toLowerCase();
-    const nb = b.contactName.toLowerCase();
-    if (na !== nb) return na < nb ? -1 : 1;
-    return a.id.localeCompare(b.id);
+    const byOrg = foldKey(a.organisation).localeCompare(foldKey(b.organisation), undefined, { numeric: true });
+    if (byOrg !== 0) return byOrg;
+    const byName = foldKey(a.contactName).localeCompare(foldKey(b.contactName), undefined, { numeric: true });
+    if (byName !== 0) return byName;
+    return a.id.localeCompare(b.id, undefined, { numeric: true });
   });
 }
 
 export function businessContactsByOrganisation(list, organisation) {
-  const want = cleanText(organisation).toLowerCase();
-  if (!want) return businessContactsSorted(list);
+  if (!foldKey(organisation)) return businessContactsSorted(list);
   return businessContactsSorted(list).filter((contact) =>
-    contact.organisation.toLowerCase().includes(want));
+    tokensMatch(contact.organisation, organisation));
 }
 
 export function businessContactsByRole(list, role) {
-  const want = cleanText(role).toLowerCase();
-  if (!want) return businessContactsSorted(list);
+  if (!foldKey(role)) return businessContactsSorted(list);
   return businessContactsSorted(list).filter((contact) =>
-    contact.role.toLowerCase().includes(want));
+    tokensMatch(contact.role, role));
 }
 
 export function businessContactsBySearch(list, query) {
-  const want = cleanText(query).toLowerCase();
-  if (!want) return businessContactsSorted(list);
+  if (!foldKey(query)) return businessContactsSorted(list);
+  const queryReach = reachKey(query);
   return businessContactsSorted(list).filter((contact) =>
-    contact.organisation.toLowerCase().includes(want) ||
-    contact.contactName.toLowerCase().includes(want) ||
-    contact.role.toLowerCase().includes(want));
+    tokensMatch(`${contact.organisation} ${contact.contactName} ${contact.role} ${contact.phoneOrAddress} ${contact.note}`, query) ||
+    (queryReach.startsWith('tel:') && reachKey(contact.phoneOrAddress).includes(queryReach.slice(4))));
 }
 
 export function businessContactSummaryText(list) {
   const clean = normalizeBusinessContactList(list);
   if (!clean.length) return 'No business contacts recorded.';
-  const organisations = new Set(clean.map((contact) => contact.organisation.toLowerCase())).size;
+  const organisations = new Set(clean.map((contact) => foldKey(contact.organisation))).size;
   const orgWord = organisations === 1 ? 'organisation' : 'organisations';
   return `${clean.length} business ${clean.length === 1 ? 'contact' : 'contacts'} across ${organisations} ${orgWord}.`;
 }
@@ -131,7 +188,8 @@ function escapeHtml(value) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export function businessContactHtml(contact) {
@@ -148,8 +206,9 @@ export function businessContactAllHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[ \t]*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function businessContactCsv(list) {

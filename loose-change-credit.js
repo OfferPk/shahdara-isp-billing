@@ -37,11 +37,42 @@
 import { PKR_DENOMINATIONS } from './pkr-notes.js';
 
 /** Round-up steps (PKR) offered by the chip — all real note values. */
-export const LOOSE_CHANGE_STEPS = [100, 500, 1000];
+export const LOOSE_CHANGE_STEPS = Object.freeze([100, 500, 1000]);
 
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Exact decimal PKR -> cents. A boolean, array, hex/exponent or
+// malformed figure is not an amount; Urdu/Arabic-Indic digits read
+// as typed; a fraction past paisa rounds half-up on the exact
+// decimal, never on a float; unsafe overflow is refused.
 function centsOf(amount) {
-  const value = Number(amount);
-  return Number.isFinite(value) ? Math.round(value * 100) : NaN;
+  let text;
+  if (typeof amount === 'number') {
+    if (!Number.isFinite(amount)) return NaN;
+    text = String(amount);
+  } else if (typeof amount === 'string') {
+    text = foldDigits(amount.trim());
+  } else return NaN;
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) return NaN;
+  const frac = match[2] ?? '';
+  let cents = BigInt(match[1]) * 100n + BigInt((frac + '00').slice(0, 2));
+  if (frac.length > 2 && frac[2] >= '5') cents += 1n;
+  return cents <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(cents) : NaN;
+}
+
+function integerCentsOf(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.trim());
+  if (!/^-?\d+$/.test(text)) return null;
+  const cents = Number(text);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 /**
@@ -82,8 +113,8 @@ export function isLooseChangeTender(owedAmount, tenderedAmount) {
  * engine excludes) or the payment settled everything it generated.
  */
 export function looseChangeCreditCents(ledger) {
-  const value = Number(ledger?.unappliedCreditCents);
-  return Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+  const value = integerCentsOf(ledger?.unappliedCreditCents);
+  return value !== null && value > 0 ? value : 0;
 }
 
 function escapeHtml(str) {

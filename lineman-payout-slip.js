@@ -110,8 +110,74 @@ export const LINEMAN_PAYOUT_ID_PREFIX = 'lineman-payout-';
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Sane caps: no single money input or commission line may exceed
+ * PKR 1 trillion, and no count may exceed 1 trillion. Gross/net are
+ * sums of at most four capped lines, so they stay finite safe
+ * integers (<= 4 trillion) and can never become Infinity.
+ */
+const MAX_LINEMAN_PAYOUT_AMOUNT = 1_000_000_000_000;
+const MAX_LINEMAN_PAYOUT_COUNT = 1_000_000_000_000;
+const MAX_LINEMAN_PAYOUT_FORMAT_AMOUNT = MAX_LINEMAN_PAYOUT_AMOUNT * 4;
+
+const PLACEHOLDER_LINEMAN_NAMES = new Set([
+  'undefined', 'null', 'nan', '[object object]', 'n/a', '-', 'unknown', 'not set'
+]);
+
+/**
+ * Fold Urdu (U+06F0–06F9), Arabic-Indic (U+0660–0669) and fullwidth
+ * (U+FF10–FF19) digits — plus their grouping/decimal separators and
+ * fullwidth sign/hyphen — to ASCII, and drop bidi/format marks that
+ * ride along when such text is copied. Shared by the money/count
+ * parser and the month/date parsers.
+ */
+function normalizeLocalizedDigits(value) {
+  return String(value)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+      const code = ch.codePointAt(0);
+      const zero = code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660;
+      return String(code - zero);
+    })
+    .replace(/[\uFF0C\u066C]/g, ',')
+    .replace(/[\uFF0E\u066B]/g, '.')
+    .replace(/[\uFF0D\u2212]/g, '-')
+    .replace(/\uFF0B/g, '+')
+    .replace(/[\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '');
+}
+
+/**
+ * Strip control characters, format (Cf) characters — bidi controls
+ * and zero-width marks included — and truncate by code point so a
+ * surrogate pair is never split. Whitespace controls become a space
+ * (the previous newline behaviour, extended to tabs).
+ */
 function cleanText(value, max = 200) {
-  return typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, max) : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/[\t\r\n\v\f\u2028\u2029]+/g, ' ')
+    .replace(/[\u0000-\u0008\u000E-\u001F\u007F-\u009F\p{Cf}]/gu, '')
+    .trim();
+  return truncateCodePoints(cleaned, max).trimEnd();
+}
+
+/** Truncate to at most `max` code points, never splitting a pair. */
+function truncateCodePoints(value, max) {
+  const points = [...String(value)];
+  return points.length > max ? points.slice(0, max).join('') : String(value);
+}
+
+/**
+ * A usable lineman name, or '' — placeholder strings ('unknown',
+ * 'N/A', '[object Object]', …) and names with no letter or digit
+ * (which would all collapse onto the slug fallback and collide)
+ * are refused.
+ */
+function cleanLinemanName(value, max = 100) {
+  const name = cleanText(value, max);
+  if (!name) return '';
+  const key = name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (PLACEHOLDER_LINEMAN_NAMES.has(key)) return '';
+  return /[\p{L}\p{N}]/u.test(name) ? name : '';
 }
 
 function escapeHtml(str) {
@@ -124,11 +190,95 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function validGrouping(intPart) {
+  const parts = intPart.split(',');
+  const western = parts[0].length >= 1 && parts[0].length <= 3
+    && parts.slice(1).every((part) => part.length === 3);
+  const southAsian = parts.length >= 2
+    && parts[0].length >= 1 && parts[0].length <= 2
+    && parts[parts.length - 1].length === 3
+    && parts.slice(1, -1).every((part) => part.length === 2);
+  return western || southAsian;
+}
+
+/**
+ * The one strict decimal parser behind money and counts. Only a
+ * finite number or a plain decimal string is accepted — Urdu /
+ * Arabic-Indic / fullwidth digits and valid grouping commas (western
+ * or lakh style) included. Booleans, arrays, BigInt, objects, hex,
+ * exponent notation, Infinity/NaN text, underscores and internal
+ * spaces are refused, never coerced through Number(). Returns
+ * { kind: 'blank' | 'invalid' | 'overcap' | 'ok', value, fraction }.
+ */
+function parseStrictDecimal(value) {
+  if (value === null || value === undefined) return { kind: 'blank', value: 0, fraction: null };
+  if (typeof value === 'number') {
+    if (Number.isNaN(value)) return { kind: 'invalid', value: 0, fraction: null };
+    if (!Number.isFinite(value)) {
+      return { kind: value > 0 ? 'overcap' : 'invalid', value, fraction: null };
+    }
+    return { kind: 'ok', value: value === 0 ? 0 : value, fraction: null };
+  }
+  if (typeof value !== 'string') return { kind: 'invalid', value: 0, fraction: null };
+  const text = normalizeLocalizedDigits(value.trim()).trim();
+  if (!text) return { kind: 'blank', value: 0, fraction: null };
+  const match = /^([+-]?)([0-9][0-9,]*)?(?:\.([0-9]*))?$/.exec(text);
+  if (!match) return { kind: 'invalid', value: 0, fraction: null };
+  const intPart = match[2] || '';
+  const fraction = match[3] === undefined ? null : match[3];
+  if (!intPart && !fraction) return { kind: 'invalid', value: 0, fraction: null };
+  if (intPart.includes(',') && !validGrouping(intPart)) {
+    return { kind: 'invalid', value: 0, fraction: null };
+  }
+  const amount = Number(`${match[1]}${intPart.replace(/,/g, '') || '0'}${fraction ? `.${fraction}` : ''}`);
+  if (!Number.isFinite(amount)) {
+    return { kind: amount > 0 ? 'overcap' : 'invalid', value: amount, fraction };
+  }
+  return { kind: 'ok', value: amount === 0 ? 0 : amount, fraction };
+}
+
+/** Strict money field: sub-cent precision and over-cap are refused. */
+function parseMoneyField(value, { allowNegative = false, max = MAX_LINEMAN_PAYOUT_AMOUNT } = {}) {
+  const parsed = parseStrictDecimal(value);
+  if (parsed.kind !== 'ok') return parsed;
+  if (parsed.value < 0 && !allowNegative) return { kind: 'invalid', value: 0, fraction: null };
+  if (Math.abs(parsed.value) > max) return { kind: 'overcap', value: parsed.value, fraction: null };
+  if (parsed.fraction !== null) {
+    if (parsed.fraction.length > 2 && /[1-9]/.test(parsed.fraction.slice(2))) {
+      return { kind: 'invalid', value: 0, fraction: null };
+    }
+  } else {
+    const cents = parsed.value * 100;
+    const tolerance = Math.max(1e-6, Math.abs(cents) * Number.EPSILON * 4);
+    if (Math.abs(cents - Math.round(cents)) > tolerance) {
+      return { kind: 'invalid', value: 0, fraction: null };
+    }
+  }
+  return parsed;
+}
+
+/** Strict count field: fractional and over-cap counts are refused. */
+function parseCountField(value) {
+  const parsed = parseStrictDecimal(value);
+  if (parsed.kind !== 'ok') return parsed;
+  if (parsed.value < 0) return { kind: 'invalid', value: 0, fraction: null };
+  if (parsed.value > MAX_LINEMAN_PAYOUT_COUNT) {
+    return { kind: 'overcap', value: parsed.value, fraction: null };
+  }
+  const fractional = parsed.fraction !== null
+    ? /[1-9]/.test(parsed.fraction)
+    : !Number.isInteger(parsed.value);
+  return fractional ? { kind: 'invalid', value: 0, fraction: null } : parsed;
+}
+
 /** PKR formatting mirroring roznamcha.js (this module never imports core.js). */
 export function formatLinemanPayoutPKR(value) {
-  if (value === null || value === undefined || value === '') return 'Not set';
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return 'Not set';
+  const parsed = parseMoneyField(value, {
+    allowNegative: true,
+    max: MAX_LINEMAN_PAYOUT_FORMAT_AMOUNT
+  });
+  if (parsed.kind !== 'ok') return 'Not set';
+  const amount = parsed.value;
   const formatter = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2
@@ -136,34 +286,47 @@ export function formatLinemanPayoutPKR(value) {
   return `PKR ${formatter.format(amount)}`;
 }
 
-function validDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+/** Normalized YYYY-MM month (string only, localized digits, year >= 1), or ''. */
+function parseMonthValue(value) {
+  if (typeof value !== 'string') return '';
+  const month = normalizeLocalizedDigits(value.trim()).trim();
+  if (!MONTH_RE.test(month) || Number(month.slice(0, 4)) < 1) return '';
+  return month;
+}
+
+/** Normalized YYYY-MM-DD date (string only, localized digits, year >= 1), or ''. */
+function parseDateValue(value) {
+  if (typeof value !== 'string') return '';
+  const date = normalizeLocalizedDigits(value.trim()).trim();
+  if (!DATE_RE.test(date) || Number(date.slice(0, 4)) < 1) return '';
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : '';
 }
 
 /** Last day (YYYY-MM-DD) of a valid YYYY-MM month. */
 export function linemanPayoutMonthEnd(month) {
-  if (!MONTH_RE.test(String(month || ''))) return '';
-  const [year, number] = String(month).split('-').map(Number);
-  return `${month}-${String(new Date(Date.UTC(year, number, 0)).getUTCDate()).padStart(2, '0')}`;
+  const cleanMonth = parseMonthValue(month);
+  if (!cleanMonth) return '';
+  const [year, number] = cleanMonth.split('-').map(Number);
+  return `${cleanMonth}-${String(new Date(Date.UTC(year, number, 0)).getUTCDate()).padStart(2, '0')}`;
 }
 
-/** Whole-PKR figure for storage: finite > 0 rounds, anything else is 0. */
+/** Whole-PKR figure for storage: a strict valid figure rounds, anything else is 0. */
 function wholeRupees(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  const parsed = parseMoneyField(value);
+  return parsed.kind === 'ok' ? Math.round(parsed.value) : 0;
 }
 
-/** Non-negative integer count for storage. */
+/** Non-negative integer count for storage; anything invalid is 0. */
 function wholeCount(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  const parsed = parseCountField(value);
+  return parsed.kind === 'ok' ? parsed.value : 0;
 }
 
 /** URL/record-safe slug of a lineman name (identity for the deterministic id). */
 export function linemanNameSlug(name) {
-  const slug = String(name || '')
+  const raw = typeof name === 'string' ? cleanText(name, 1000) : String(name || '');
+  const slug = raw
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
@@ -173,7 +336,7 @@ export function linemanNameSlug(name) {
 
 /** Deterministic settlement id for one (lineman, month) pair. */
 export function linemanPayoutIdFor(linemanName, month) {
-  return `LP-${linemanNameSlug(linemanName)}-${String(month || '')}`;
+  return `LP-${linemanNameSlug(linemanName)}-${parseMonthValue(month) || String(month || '')}`;
 }
 
 /** Deterministic expense id for a settlement's mirror row. */
@@ -186,20 +349,52 @@ export function syncedLinemanPayoutOutflowId(settlementId) {
   return `${LINEMAN_PAYOUT_ID_PREFIX}${settlementId}`;
 }
 
+function assertPayoutInputs(inputs) {
+  if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
+    throw new Error('Lineman payout inputs are required.');
+  }
+  return inputs;
+}
+
 /**
- * The computed money lines for a set of resolved inputs. Pure: takes
- * the inputs, never reads a store. Every figure is whole PKR.
+ * Shared line computation. Junk/negative/sub-cent/fractional fields
+ * read as 0 (the established tolerance); an over-cap input or
+ * commission product throws — except on the sanitize path, where it
+ * reads as 0 so a stored record can never carry a huge payable.
  */
-export function computeLinemanPayoutLines(inputs = {}) {
-  const baseSalary = wholeRupees(inputs.baseSalary);
-  const installCount = wholeCount(inputs.installCount);
-  const installRate = wholeRupees(inputs.installRate);
-  const visitCount = wholeCount(inputs.visitCount);
-  const visitRate = wholeRupees(inputs.visitRate);
-  const bonuses = wholeRupees(inputs.bonuses);
-  const advances = wholeRupees(inputs.advances);
-  const installCommission = installCount * installRate;
-  const visitCommission = visitCount * visitRate;
+function computePayoutLines(inputs, { sanitize = false } = {}) {
+  assertPayoutInputs(inputs);
+  const money = (value) => {
+    const parsed = parseMoneyField(value);
+    if (parsed.kind === 'overcap' && !sanitize) {
+      throw new Error('Lineman payout amount is too large.');
+    }
+    return parsed.kind === 'ok' ? Math.round(parsed.value) : 0;
+  };
+  const count = (value) => {
+    const parsed = parseCountField(value);
+    if (parsed.kind === 'overcap' && !sanitize) {
+      throw new Error('Lineman payout amount is too large.');
+    }
+    return parsed.kind === 'ok' ? parsed.value : 0;
+  };
+  const commission = (countValue, rate) => {
+    const product = countValue * rate;
+    if (!Number.isSafeInteger(product) || product > MAX_LINEMAN_PAYOUT_AMOUNT) {
+      if (!sanitize) throw new Error('Lineman payout amount is too large.');
+      return 0;
+    }
+    return product;
+  };
+  const baseSalary = money(inputs.baseSalary);
+  const installCount = count(inputs.installCount);
+  const installRate = money(inputs.installRate);
+  const visitCount = count(inputs.visitCount);
+  const visitRate = money(inputs.visitRate);
+  const bonuses = money(inputs.bonuses);
+  const advances = money(inputs.advances);
+  const installCommission = commission(installCount, installRate);
+  const visitCommission = commission(visitCount, visitRate);
   const grossEarnings = baseSalary + installCommission + visitCommission + bonuses;
   const netPayable = Math.max(0, grossEarnings - advances);
   const excessAdvance = Math.max(0, advances - grossEarnings);
@@ -210,17 +405,47 @@ export function computeLinemanPayoutLines(inputs = {}) {
   };
 }
 
+/**
+ * The computed money lines for a set of resolved inputs. Pure: takes
+ * the inputs, never reads a store. Every figure is whole PKR.
+ */
+export function computeLinemanPayoutLines(inputs = {}) {
+  return computePayoutLines(inputs);
+}
+
+function isTruthyFlag(value) {
+  if (typeof value === 'string') {
+    const text = value.trim().toLowerCase();
+    return text !== '' && text !== 'false' && text !== 'no' && text !== '0';
+  }
+  return Boolean(value);
+}
+
+/** Deleted/archived/voided rows never survive sanitizing. */
+function isRemovedPayout(entry) {
+  if (isTruthyFlag(entry.deleted) || isTruthyFlag(entry.archived) || isTruthyFlag(entry.voided)) {
+    return true;
+  }
+  if (isTruthyFlag(entry.deletedAt) || isTruthyFlag(entry.archivedAt) || isTruthyFlag(entry.voidedAt)) {
+    return true;
+  }
+  const status = typeof entry.status === 'string' ? cleanText(entry.status, 50).toLowerCase() : '';
+  return status === 'deleted' || status === 'archived' || status === 'voided';
+}
+
 function sanitizeOnePayout(entry) {
-  if (!entry || typeof entry !== 'object') return null;
-  const linemanName = cleanText(entry.linemanName, 100);
-  const month = MONTH_RE.test(String(entry.month || '')) ? String(entry.month) : '';
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  if (isRemovedPayout(entry)) return null;
+  const linemanName = cleanLinemanName(entry.linemanName, 100);
+  const month = parseMonthValue(entry.month);
   if (!linemanName || !month) return null;
-  const lines = computeLinemanPayoutLines(entry);
+  const lines = computePayoutLines(entry, { sanitize: true });
+  const paidDate = parseDateValue(entry.paidDate);
   return {
     id: linemanPayoutIdFor(linemanName, month),
     linemanName,
     month,
-    paidDate: validDate(entry.paidDate) ? String(entry.paidDate) : linemanPayoutMonthEnd(month),
+    paidDate: paidDate && paidDate.slice(0, 7) === month ? paidDate : linemanPayoutMonthEnd(month),
     ...lines,
     recordedPaymentsTotal: wholeRupees(entry.recordedPaymentsTotal),
     recordedPaymentsCount: wholeCount(entry.recordedPaymentsCount),
@@ -261,8 +486,11 @@ export function loadLinemanPayouts(storage) {
   }
 }
 
-/** Persists settlement records; never throws. */
+/** Persists settlement records; never throws. A non-array is refused
+ * (returns false, storage untouched) so a bad call can never wipe
+ * the stored settlements. */
 export function saveLinemanPayouts(payouts, storage) {
+  if (!Array.isArray(payouts)) return false;
   try {
     const store = storage || (typeof globalThis !== 'undefined' ? globalThis.localStorage : null);
     if (!store) return false;
@@ -280,17 +508,17 @@ export function findLinemanPayout(payouts, linemanName, month) {
 }
 
 function requireMoneyInput(value, label) {
-  if (value === null || value === undefined || value === '') return 0;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) throw new Error(`${label} must be zero or greater.`);
-  return Math.round(n);
+  const parsed = parseMoneyField(value);
+  if (parsed.kind === 'blank') return 0;
+  if (parsed.kind !== 'ok') throw new Error(`${label} must be zero or greater.`);
+  return Math.round(parsed.value);
 }
 
 function requireCountInput(value, label) {
-  if (value === null || value === undefined || value === '') return 0;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) throw new Error(`${label} must be zero or greater.`);
-  return Math.floor(n);
+  const parsed = parseCountField(value);
+  if (parsed.kind === 'blank') return 0;
+  if (parsed.kind !== 'ok') throw new Error(`${label} must be zero or greater.`);
+  return parsed.value;
 }
 
 /**
@@ -300,14 +528,25 @@ function requireCountInput(value, label) {
  * non-finite figure.
  */
 export function buildLinemanPayout(inputs = {}, referenceDate = new Date()) {
-  const linemanName = cleanText(inputs.linemanName, 100);
+  assertPayoutInputs(inputs);
+  const linemanName = cleanLinemanName(inputs.linemanName, 100);
   if (!linemanName) throw new Error('Lineman name is required.');
-  const month = String(inputs.month || '');
-  if (!MONTH_RE.test(month)) throw new Error('Choose a valid settlement month.');
-  let paidDate = pakistanDateToday(referenceDate);
-  if (inputs.paidDate !== null && inputs.paidDate !== undefined && inputs.paidDate !== '') {
-    if (!validDate(inputs.paidDate)) throw new Error('Paid date must be a valid date.');
-    paidDate = String(inputs.paidDate);
+  const month = parseMonthValue(inputs.month);
+  if (!month) throw new Error('Choose a valid settlement month.');
+  let paidDate = '';
+  const paidDateBlank = inputs.paidDate === null || inputs.paidDate === undefined
+    || (typeof inputs.paidDate === 'string'
+      && !normalizeLocalizedDigits(inputs.paidDate.trim()).trim());
+  if (paidDateBlank) {
+    let today = '';
+    try { today = parseDateValue(pakistanDateToday(referenceDate)); } catch { today = ''; }
+    paidDate = today && today.slice(0, 7) === month ? today : linemanPayoutMonthEnd(month);
+  } else {
+    paidDate = parseDateValue(inputs.paidDate);
+    if (!paidDate) throw new Error('Paid date must be a valid date.');
+    if (paidDate.slice(0, 7) !== month) {
+      throw new Error('Paid date must be within the settlement month.');
+    }
   }
   const lines = computeLinemanPayoutLines({
     baseSalary: requireMoneyInput(inputs.baseSalary, 'Base salary'),
@@ -339,6 +578,7 @@ export function buildLinemanPayout(inputs = {}, referenceDate = new Date()) {
  * (which reverses its posting) and settle again.
  */
 export function settleLinemanPayout(payouts, inputs, referenceDate = new Date()) {
+  if (!Array.isArray(payouts)) throw new Error('Lineman payouts must be an array.');
   const clean = sanitizeLinemanPayouts(payouts);
   const settlement = buildLinemanPayout(inputs, referenceDate);
   if (clean.some((row) => row.id === settlement.id)) {
@@ -370,7 +610,7 @@ export function buildLinemanPayoutPrefill({
   month,
   baseSalary = SAAD_BASE_MONTHLY_SALARY
 } = {}) {
-  const cleanMonth = MONTH_RE.test(String(month || '')) ? String(month) : '';
+  const cleanMonth = parseMonthValue(month);
   const cleanVisits = sanitizeSaadVisits(visits);
   const cleanPayments = sanitizeSaadPayments(payments);
   let installCount = 0;
@@ -390,7 +630,7 @@ export function buildLinemanPayoutPrefill({
   const nameCounts = new Map();
   for (const day of Array.isArray(roznamchaDays) ? roznamchaDays : []) {
     for (const outflow of Array.isArray(day?.outflows) ? day.outflows : []) {
-      const name = cleanText(outflow?.lineman, 100);
+      const name = cleanLinemanName(outflow?.lineman, 100);
       if (name) nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
     }
   }
@@ -414,13 +654,13 @@ export function buildLinemanPayoutPrefill({
 /** Notes text for a mirrored expense — keeps the verbatim settlement facts. */
 export function buildLinemanPayoutExpenseNotes(settlement) {
   const head = `Lineman monthly settlement · ${settlement.linemanName} · ${settlement.month}`;
-  return (settlement.note ? `${head} — ${settlement.note}` : head).slice(0, 1000);
+  return truncateCodePoints(settlement.note ? `${head} — ${settlement.note}` : head, 1000);
 }
 
 /** Note text for a mirrored drawer outflow (roznamcha caps notes at 200). */
 export function buildLinemanPayoutOutflowNote(settlement) {
   const head = `Monthly settlement ${settlement.month} · ${settlement.id}`;
-  return (settlement.note ? `${head} — ${settlement.note}` : head).slice(0, 200);
+  return truncateCodePoints(settlement.note ? `${head} — ${settlement.note}` : head, 200);
 }
 
 function syncedLinemanPayoutExpenseRow(settlement, existing, referenceDate) {
@@ -520,21 +760,34 @@ export function syncLinemanPayoutLedgers(expenses, days, payouts, referenceDate 
   let drawerSkippedClosed = 0;
   const writableDays = () => {
     if (nextDays === currentDays) {
-      nextDays = currentDays.map((d) => ({ ...d, outflows: [...(Array.isArray(d?.outflows) ? d.outflows : [])] }));
+      nextDays = currentDays.map((d) => (d && typeof d === 'object'
+        ? { ...d, outflows: [...(Array.isArray(d.outflows) ? d.outflows : [])] }
+        : d));
     }
     return nextDays;
   };
-  // Pass 1: drop or repair existing payout-owned outflows in OPEN days.
+  // Pass 1: drop or repair existing payout-owned outflows in OPEN
+  // days. The first valid occurrence of an id is the keeper (a
+  // closed day's valid occurrence counts as keeper too, so an open
+  // duplicate after it is an extra); every later duplicate in an
+  // open day is removed and counted. Closed days are never mutated,
+  // duplicates there included.
   const present = new Set();
   currentDays.forEach((day, dayIndex) => {
-    if (!day || day.closed === true || !Array.isArray(day.outflows)) return;
+    if (!day || !Array.isArray(day.outflows)) return;
     for (const outflow of day.outflows) {
       const outflowId = typeof outflow?.id === 'string' ? outflow.id : '';
       if (!outflowId.startsWith(LINEMAN_PAYOUT_ID_PREFIX)) continue;
       const want = drawerDesired.get(outflowId);
-      if (!want || want.paidDate !== day.date) {
+      const validHere = Boolean(want) && want.paidDate === day.date;
+      if (day.closed === true) {
+        if (validHere) present.add(outflowId);
+        continue;
+      }
+      if (!validHere || present.has(outflowId)) {
         const target = writableDays()[dayIndex];
-        target.outflows = target.outflows.filter((o) => o.id !== outflowId);
+        const at = target.outflows.indexOf(outflow);
+        if (at >= 0) target.outflows.splice(at, 1);
         drawerRemoved += 1;
         continue;
       }
@@ -542,7 +795,8 @@ export function syncLinemanPayoutLedgers(expenses, days, payouts, referenceDate 
       const clean = syncedLinemanPayoutOutflow(want);
       if (!samePayoutOutflow(outflow, clean)) {
         const target = writableDays()[dayIndex];
-        target.outflows = target.outflows.map((o) => (o.id === outflowId ? clean : o));
+        const at = target.outflows.indexOf(outflow);
+        if (at >= 0) target.outflows[at] = clean;
         drawerUpdated += 1;
       }
     }
@@ -565,7 +819,7 @@ export function syncLinemanPayoutLedgers(expenses, days, payouts, referenceDate 
       target[writableIndex].outflows = [...target[writableIndex].outflows, syncedLinemanPayoutOutflow(want)];
     } else {
       target.push({ date: want.paidDate, outflows: [syncedLinemanPayoutOutflow(want)], closed: false });
-      target.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      target.sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')));
     }
     present.add(outflowId);
     drawerAdded += 1;

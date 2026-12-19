@@ -75,11 +75,87 @@ export const ROSTER_PILL_DEFS = Object.freeze([
 
 /** Unknown or blank pill ids fall back to the unfiltered roster: 'all'. */
 export function normalizeRosterPill(pillId) {
-  const id = String(pillId ?? '').trim().toLowerCase();
+  const id = stripInvisible(pillId).normalize('NFKC').trim().toLowerCase();
   return ROSTER_PILL_IDS.includes(id) ? id : 'all';
 }
 
-const centsOf = (value) => Math.round(Number(value || 0) * 100);
+/** Fold Urdu/Arabic/fullwidth digits + grouping separators so a
+ *  hand-typed amount ('۱٬۵۰۰', '1,500') parses like its ASCII form. */
+const foldDigits = (value) => String(value ?? '')
+  .replace(/[\u06F0-\u06F9]/gu, (d) => String(d.codePointAt(0) - 0x06F0))
+  .replace(/[\u0660-\u0669]/gu, (d) => String(d.codePointAt(0) - 0x0660))
+  .replace(/[\uFF10-\uFF19]/gu, (d) => String(d.codePointAt(0) - 0xFF10))
+  .replace(/[\u066C,]/gu, '');
+
+const stripInvisible = (value) => String(value ?? '')
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/gu, '');
+
+/** Parse a PKR amount: plain decimal only (Urdu/grouped/fullwidth
+ *  folded); bool/object/hex/exponent/absurd values are not money. */
+const parseAmount = (value) => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 1e9 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim();
+  if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) && Math.abs(parsed) <= 1e9 ? parsed : null;
+};
+
+const centsOf = (value) => {
+  const amount = parseAmount(value);
+  return amount === null ? 0 : Math.round(amount * 100);
+};
+
+/** Engine cents guard: numeric (or numeric-string) finite cents,
+ *  rounded; bool/NaN/Infinity/garbage read as null (unpriced). */
+const validCents = (value) => {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  const parsed = typeof value === 'number' ? value : parseAmount(value);
+  if (parsed === null || !Number.isFinite(parsed) || Math.abs(parsed) > 1e11) return null;
+  return Math.round(parsed);
+};
+
+/** Canonical member id: numeric and string forms are one customer. */
+const canonicalId = (value) => {
+  if (value === null || value === undefined) return null;
+  const text = foldDigits(stripInvisible(value)).trim();
+  return text === '' ? null : text;
+};
+
+const truthyFlag = (value) => value === true || value === 1
+  || ['true', 'yes', '1', 'archived', 'deleted'].includes(
+    foldDigits(stripInvisible(value)).trim().toLowerCase());
+
+/** Archived-variant/deleted/merged/cancelled/opted-out rows are not
+ *  on the active roster; archived:'false' still is. */
+const isInactiveCustomer = (customer) => {
+  if (truthyFlag(customer.archived) || truthyFlag(customer.deleted)
+    || truthyFlag(customer.merged) || truthyFlag(customer.optedOut)) return true;
+  if (customer.mergedInto) return true;
+  const status = foldDigits(stripInvisible(customer.status)).trim().toLowerCase();
+  return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'opted-out', 'optedout'].includes(status);
+};
+
+/** Canonical billing month 'YYYY-MM' (Urdu digits folded, real month
+ *  only); anything else is not a bill month. */
+const canonicalMonth = (value) => {
+  const text = foldDigits(stripInvisible(value)).trim();
+  const match = text.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12 ? text : null;
+};
+
+const safeForMonth = (allocations, id, month) => {
+  try {
+    const summary = allocations.forMonth(id, month);
+    return summary && typeof summary === 'object' ? summary : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * One engine pass over a customer list (the roster's currently filtered
@@ -99,10 +175,12 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
   for (const def of ROSTER_PILL_DEFS) {
     pills[def.id] = { count: 0, totalCents: def.hasTotal ? 0 : null, memberIds: new Set() };
   }
-  const summary = { month: month ?? null, pills };
+  const monthKey = canonicalMonth(month);
+  const summary = { month: monthKey, pills };
   const list = Array.isArray(customers) ? customers : [];
   if (!allocations || typeof allocations.forMonth !== 'function') return summary;
-  const today = todayStr ?? getWaadaTodayString();
+  const todayText = foldDigits(stripInvisible(todayStr)).trim();
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(todayText) ? todayText : getWaadaTodayString();
 
   const add = (pillId, customerId, totalCents = 0) => {
     const pill = pills[pillId];
@@ -117,66 +195,92 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
   const creditByCustomer = new Map();
   if (allocations.byPaymentId instanceof Map) {
     for (const ledger of allocations.byPaymentId.values()) {
-      if (ledger && ledger.unappliedCreditCents > 0) {
-        creditByCustomer.set(ledger.customerId, (creditByCustomer.get(ledger.customerId) ?? 0) + ledger.unappliedCreditCents);
+      const credit = ledger ? validCents(ledger.unappliedCreditCents) : null;
+      const owner = ledger ? canonicalId(ledger.customerId) : null;
+      if (owner && credit !== null && credit > 0) {
+        creditByCustomer.set(owner, (creditByCustomer.get(owner) ?? 0) + credit);
       }
     }
   }
 
+  const seenIds = new Set();
   for (const customer of list) {
-    if (!customer || customer.archived) continue;
-    add('all', customer.id);
+    if (!customer || typeof customer !== 'object' || isInactiveCustomer(customer)) continue;
+    const id = canonicalId(customer.id);
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+    add('all', id);
 
-    let totalOutstandingCents = 0;
-    let dueMonthCount = 0;
+    // Distinct due months only: duplicate bill rows for one month
+    // (incl. Urdu-digit spellings) are one month, never arrears.
+    const dueByMonth = new Map();
     for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-      const billSummary = bill ? allocations.forMonth(customer.id, bill.month) : null;
-      // Unpriced bills carry balanceDueCents === null — nothing is owed
-      // on them yet, so they can never make a month "due".
-      if (!billSummary || billSummary.balanceDueCents === null || billSummary.balanceDueCents === undefined) continue;
-      if (billSummary.balanceDueCents > 0) {
-        totalOutstandingCents += billSummary.balanceDueCents;
-        dueMonthCount += 1;
+      const billMonth = bill && typeof bill === 'object' ? canonicalMonth(bill.month) : null;
+      if (!billMonth) continue;
+      const billSummary = safeForMonth(allocations, customer.id, billMonth);
+      const balance = billSummary ? validCents(billSummary.balanceDueCents) : null;
+      if (balance === null) continue;
+      if (balance > 0 && balance > (dueByMonth.get(billMonth) ?? 0)) {
+        dueByMonth.set(billMonth, balance);
+      }
+    }
+    const totalOutstandingCents = [...dueByMonth.values()].reduce((sum, cents) => sum + cents, 0);
+    const dueMonthCount = dueByMonth.size;
+
+    const monthSummary = monthKey ? safeForMonth(allocations, customer.id, monthKey) : null;
+    const billAmountCents = monthSummary ? validCents(monthSummary.billAmountCents) : null;
+    const balanceDueCents = monthSummary ? validCents(monthSummary.balanceDueCents) : null;
+    if (billAmountCents !== null && billAmountCents > 0 && balanceDueCents !== null) {
+      const appliedCents = Math.max(0, validCents(monthSummary.sameMonthAppliedCents) ?? 0)
+        + Math.max(0, validCents(monthSummary.creditAppliedCents) ?? 0)
+        + Math.max(0, validCents(monthSummary.discountAppliedCents) ?? 0);
+      if (balanceDueCents > 0 && appliedCents === 0) {
+        add('unpaid', id, balanceDueCents);
+      }
+      if (balanceDueCents === 0) {
+        add('paid', id, billAmountCents);
       }
     }
 
-    const monthSummary = month ? allocations.forMonth(customer.id, month) : null;
-    if (monthSummary && monthSummary.billAmountCents !== null && monthSummary.billAmountCents !== undefined) {
-      // "Paid toward this bill" = what the engine applied to it:
-      // same-month receipts + carried-forward credit + discounts. A
-      // ticket-charge portion of a receipt is not bill money (SISP-43)
-      // and deposit-offset stamps are not payments, so neither counts.
-      const appliedCents = (monthSummary.sameMonthAppliedCents ?? 0)
-        + (monthSummary.creditAppliedCents ?? 0)
-        + (monthSummary.discountAppliedCents ?? 0);
-      if (monthSummary.balanceDueCents > 0 && appliedCents === 0) {
-        add('unpaid', customer.id, monthSummary.balanceDueCents);
-      }
-      if (monthSummary.balanceDueCents === 0) {
-        add('paid', customer.id, monthSummary.billAmountCents - monthSummary.balanceDueCents);
-      }
+    if (dueMonthCount >= 2) add('arrears', id, totalOutstandingCents);
+
+    let tier = null;
+    try {
+      tier = getWaadaTier(customer, totalOutstandingCents / 100, today);
+    } catch {
+      tier = null;
+    }
+    if (tier === WAADA_TIERS.PROMISED) {
+      const promised = parseAmount(customer.promiseAmount);
+      add('waada', id, promised !== null && promised > 0 ? centsOf(promised) : 0);
     }
 
-    if (dueMonthCount >= 2) add('arrears', customer.id, totalOutstandingCents);
+    const creditCents = creditByCustomer.get(id) ?? 0;
+    if (creditCents > 0) add('credit', id, creditCents);
 
-    // SISP-3: the tier helper gets the customer's total outstanding
-    // balance in PKR, exactly as tierWaadaQueue supplies it. Only the
-    // 'promised' tier is a live waada: 'broken' has lapsed, null means
-    // nothing is owed (settled/cleared), 'active' means no promise.
-    if (getWaadaTier(customer, totalOutstandingCents / 100, today) === WAADA_TIERS.PROMISED) {
-      const promised = Number(customer.promiseAmount);
-      add('waada', customer.id, Number.isFinite(promised) && promised > 0 ? centsOf(promised) : 0);
+    if (monthKey) {
+      let paused = false;
+      try {
+        paused = isBillingPaused(customer, monthKey);
+      } catch {
+        paused = false;
+      }
+      if (paused) add('paused', id);
     }
 
-    const creditCents = creditByCustomer.get(customer.id) ?? 0;
-    if (creditCents > 0) add('credit', customer.id, creditCents);
-
-    if (month && isBillingPaused(customer, month)) add('paused', customer.id);
-
-    const kistRemainingCents = buildKistProgress(customer, allocations).plans
-      .filter((plan) => plan.status === 'active' && plan.remainingAmount > 0)
-      .reduce((sum, plan) => sum + centsOf(plan.remainingAmount), 0);
-    if (kistRemainingCents > 0) add('kist', customer.id, kistRemainingCents);
+    let kistRemainingCents = 0;
+    try {
+      const progress = buildKistProgress(customer, allocations);
+      const plans = progress && Array.isArray(progress.plans) ? progress.plans : [];
+      kistRemainingCents = plans
+        .filter((plan) => plan && typeof plan === 'object'
+          && stripInvisible(plan.status).trim().toLowerCase() === 'active'
+          && (parseAmount(plan.remainingAmount) ?? 0) > 0)
+        .reduce((sum, plan) => sum + centsOf(plan.remainingAmount), 0);
+    } catch {
+      kistRemainingCents = 0;
+    }
+    if (kistRemainingCents > 0) add('kist', id, kistRemainingCents);
   }
   return summary;
 }
@@ -195,5 +299,8 @@ export function applyRosterPillFilter(customers, summary, pillId) {
   const list = Array.isArray(customers) ? customers : [];
   if (normalizeRosterPill(pillId) === 'all') return list.slice();
   const memberIds = rosterPillMemberIds(summary, pillId);
-  return list.filter((customer) => customer && memberIds.has(customer.id));
+  return list.filter((customer) => {
+    const id = customer && typeof customer === 'object' ? canonicalId(customer.id) : null;
+    return id !== null && memberIds.has(id);
+  });
 }

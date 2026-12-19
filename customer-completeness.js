@@ -58,8 +58,27 @@ const FIELD_LABELS = {
   package: 'Package',
 };
 
+const INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Invisible/bidi characters never make a field or a name real, and
+  // a newline inside a name must not forge a second line anywhere
+  // the scored row is shown, so text reads as one clean line.
+  return typeof value === 'string'
+    ? value.replace(INVISIBLE_RE, '').trim().replace(/\s+/g, ' ')
+    : '';
+}
+
+function asciiDigits(value) {
+  return value
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return asciiDigits(text(value));
 }
 
 /** The fixed list of fields every customer record is expected to carry. */
@@ -69,14 +88,27 @@ export function customerCompletenessFields() {
 
 /** Plain-words label for one expected field. */
 export function customerCompletenessFieldLabel(field) {
-  return FIELD_LABELS[field] ?? text(field);
+  const key = text(field).toLowerCase();
+  return Object.hasOwn(FIELD_LABELS, key) ? FIELD_LABELS[key] : text(field);
 }
 
 /** A field counts as present only when it holds a real value, never blank. */
+const PLACEHOLDER_VALUES = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'false', 'undefined', 'nan']);
+
 export function customerCompletenessFieldPresent(value) {
-  if (typeof value === 'string') return value.trim() !== '';
-  if (typeof value === 'number') return Number.isFinite(value);
-  return value === true;
+  if (typeof value === 'string') {
+    // Placeholder spellings an import leaves behind ('N/A.', 'not-set',
+    // 'N / A', '--', an invisible-wrapped 'unknown') are still missing.
+    const key = text(value).toLowerCase().replace(/[\s./_-]+/g, '');
+    // A zero-only string ('0', '000', '0.0') records no phone,
+    // package or address, exactly like the number zero below.
+    if (/^0+$/.test(key.replace(/,/g, ''))) return false;
+    return !PLACEHOLDER_VALUES.has(key);
+  }
+  // A boolean, zero or negative number records no name, phone,
+  // mohalla, address or package; only a positive figure is a value.
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0;
+  return false;
 }
 
 /**
@@ -89,11 +121,19 @@ export function customerCompletenessFieldPresent(value) {
  */
 export function scoreCustomerCompleteness(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-  const id = text(record.id);
+  const id = idText(record.id);
   if (!id) return null;
-  const missingFields = EXPECTED_FIELDS.filter(
-    (field) => !customerCompletenessFieldPresent(record[field]),
-  );
+  // The same fallbacks the rest of the app reads: a phone kept in the
+  // legacy customerPhone alias and a mohalla kept only in area both
+  // count as recorded, not missing.
+  const fieldCandidates = {
+    phone: [record.phone, record.customerPhone],
+    mohalla: [record.mohalla, record.area],
+  };
+  const missingFields = EXPECTED_FIELDS.filter((field) => {
+    const candidates = fieldCandidates[field] ?? [record[field]];
+    return !candidates.some((value) => customerCompletenessFieldPresent(value));
+  });
   const present = EXPECTED_FIELDS.length - missingFields.length;
   return {
     id,
@@ -113,22 +153,93 @@ export function scoreCustomerCompleteness(record) {
  */
 export function scoreCustomerCompletenessList(records) {
   if (!Array.isArray(records)) return [];
-  return records
-    .map((record) => scoreCustomerCompleteness(record))
-    .filter((scored) => scored !== null)
-    .sort((a, b) => {
-      if (a.score !== b.score) return a.score - b.score;
-      const nameA = a.name.toLowerCase();
-      const nameB = b.name.toLowerCase();
-      if (nameA !== nameB) return nameA < nameB ? -1 : 1;
-      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-    });
+  // The same customer imported twice (case, padding, Urdu-digit or
+  // numeric id spelling) is one record in the shop-wide picture;
+  // the most complete copy speaks for it, ties keep the first.
+  const byId = new Map();
+  for (const record of records) {
+    // Archived/deleted records are out of the live customers list;
+    // scoring them inflates the shop-wide gap with dead records.
+    if (record && typeof record === 'object'
+      && (record.archived === true || record.deleted === true
+        || ['archived', 'deleted'].includes(text(record.status).toLowerCase()))) continue;
+    const scored = scoreCustomerCompleteness(record);
+    if (scored === null) continue;
+    const key = scored.id.toLowerCase();
+    const held = byId.get(key);
+    if (!held || scored.score > held.score) byId.set(key, scored);
+  }
+  return [...byId.values()].sort((a, b) => {
+    if (a.score !== b.score) return a.score - b.score;
+    const nameA = a.name.toLowerCase();
+    const nameB = b.name.toLowerCase();
+    if (nameA !== nameB) return nameA < nameB ? -1 : 1;
+    if (/^\d+$/.test(a.id) && /^\d+$/.test(b.id) && a.id.length !== b.id.length) {
+      return a.id.length - b.id.length;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
+const finiteCount = (value) => (Number.isFinite(value) ? value : 0);
+const missingOf = (scored) => (Array.isArray(scored?.missingFields) ? scored.missingFields : []);
+
+/**
+ * A scored row read defensively: counts clamped to what five
+ * expected fields can hold, missing fields known and named once,
+ * and complete only when the row says so without contradicting
+ * itself. A malformed row from an import can never average over
+ * 100 percent or read complete while a field is missing.
+ */
+function saneScored(scored) {
+  if (!scored || typeof scored !== 'object' || Array.isArray(scored)) return null;
+  const expected = Math.max(0, Math.floor(finiteCount(scored.expected)));
+  const missingSet = new Set(missingOf(scored)
+    .map((field) => text(field).toLowerCase())
+    .filter((field) => EXPECTED_FIELDS.includes(field)));
+  // Missing fields always read in expected-field order, and a row
+  // cannot claim every field present while naming one missing:
+  // present is reconciled down so score and missing list agree.
+  const missingFields = EXPECTED_FIELDS.filter((field) => missingSet.has(field));
+  let present = Math.min(expected, Math.max(0, Math.floor(finiteCount(scored.present))));
+  if (missingFields.length > 0) {
+    present = Math.min(present, Math.max(0, expected - missingFields.length));
+  }
+  return {
+    id: idText(scored.id),
+    name: text(scored.name),
+    present,
+    expected,
+    missingFields,
+    score: expected === 0 ? 0 : Math.round((present * 100) / expected),
+    complete: scored.complete === true && missingFields.length === 0
+      && expected > 0 && present >= expected,
+  };
+}
+
+// Scored rows read once per customer: the same id imported twice
+// (case/padding/Urdu-digit spelling) must not double-count in the
+// summary, CSV or HTML; the most complete copy speaks for it.
+// Rows with no id keep their existing read (summary pins use them).
+function cleanScores(scores) {
+  if (!Array.isArray(scores)) return [];
+  const out = [];
+  const atById = new Map();
+  for (const raw of scores) {
+    const sane = saneScored(raw);
+    if (sane === null) continue;
+    if (!sane.id) { out.push(sane); continue; }
+    const key = sane.id.toLowerCase();
+    const at = atById.get(key);
+    if (at === undefined) { atById.set(key, out.length); out.push(sane); }
+    else if (sane.score > out[at].score) out[at] = sane;
+  }
+  return out;
 }
 
 /** Only the incomplete records in a scored list. */
 export function customerCompletenessIncomplete(scores) {
-  if (!Array.isArray(scores)) return [];
-  return scores.filter((scored) => scored && !scored.complete);
+  return cleanScores(scores).filter((scored) => !scored.complete);
 }
 
 /**
@@ -141,7 +252,7 @@ export function customerCompletenessIncomplete(scores) {
  * guessed average.
  */
 export function customerCompletenessSummary(scores) {
-  const clean = Array.isArray(scores) ? scores.filter((scored) => scored) : [];
+  const clean = cleanScores(scores);
   const totalPresent = clean.reduce((sum, scored) => sum + scored.present, 0);
   const totalExpected = clean.reduce((sum, scored) => sum + scored.expected, 0);
   const missingFieldCounts = {};
@@ -162,8 +273,9 @@ export function customerCompletenessSummary(scores) {
 }
 
 /** One scored record as plain words. */
-export function customerCompletenessScoreText(scored) {
-  if (!scored) return 'No completeness score.';
+export function customerCompletenessScoreText(rawScored) {
+  const scored = saneScored(rawScored);
+  if (!scored || scored.expected === 0) return 'No completeness score.';
   const name = scored.name ? ` (${scored.name})` : '';
   if (scored.complete) {
     return `${scored.id}${name}: ${scored.score}% complete — ${scored.present} of ${scored.expected} fields present.`;
@@ -171,7 +283,8 @@ export function customerCompletenessScoreText(scored) {
   const missing = scored.missingFields
     .map((field) => customerCompletenessFieldLabel(field))
     .join(', ');
-  return `${scored.id}${name}: ${scored.score}% complete — ${scored.present} of ${scored.expected} fields present; missing ${missing}.`;
+  const missingText = missing ? `; missing ${missing}` : '';
+  return `${scored.id}${name}: ${scored.score}% complete — ${scored.present} of ${scored.expected} fields present${missingText}.`;
 }
 
 /** The shop-wide summary as plain words. */
@@ -201,13 +314,14 @@ function escapeHtml(value) {
 
 /** One scored record as one HTML list item, with user text escaped. */
 export function customerCompletenessScoreHtml(scored) {
-  if (!scored) return '';
-  return `<li>${escapeHtml(customerCompletenessScoreText(scored))}</li>`;
+  const sane = saneScored(scored);
+  if (!sane || sane.expected === 0) return '';
+  return `<li>${escapeHtml(customerCompletenessScoreText(sane))}</li>`;
 }
 
 /** The scored list as HTML: summary plus each record, most incomplete first. */
 export function customerCompletenessAllHtml(scores) {
-  const clean = Array.isArray(scores) ? scores.filter((scored) => scored) : [];
+  const clean = cleanScores(scores).filter((scored) => scored.expected > 0);
   if (!clean.length) return '<p>No customer records scored.</p>';
   return (
     `<p>${escapeHtml(customerCompletenessSummaryText(clean))}</p>` +
@@ -216,13 +330,16 @@ export function customerCompletenessAllHtml(scores) {
 }
 
 function csvCell(value) {
-  const clean = String(value ?? '');
-  return /[",\n]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
+  let clean = String(value ?? '');
+  // A cell starting with =, +, - or @ runs as a formula when the CSV
+  // is opened in a spreadsheet; the leading apostrophe keeps it text.
+  if (/^[=+\-@\t\r]/.test(clean.trimStart())) clean = `'${clean}`;
+  return /[",\n\r]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 
 /** The scored list as CSV text, one row per customer record. */
 export function customerCompletenessCsv(scores) {
-  const clean = Array.isArray(scores) ? scores.filter((scored) => scored) : [];
+  const clean = cleanScores(scores);
   const header = 'customer id,customer name,fields present,fields expected,score percent,complete,missing fields';
   const rows = clean.map((scored) =>
     [

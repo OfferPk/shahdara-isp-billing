@@ -53,6 +53,23 @@ export const RECEIPT_SHARE_DRAFT_PREVIEW_TEXT = 'Preview WhatsApp Message Text';
 export const RECEIPT_SHARE_DRAFT_COPY_TEXT = 'Copy Text';
 export const RECEIPT_SHARE_DRAFT_NO_RECEIPT_TEXT = 'No receipt to share.';
 
+function urduDigitsToAscii(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+// Plain-decimal only: boolean/array/hex/exponent is not money; Urdu
+// digits and grouped text read as typed.
+function receiptShareDraftNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = urduDigitsToAscii(value.trim()).replace(/\s/g, '');
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  const num = Number(cleaned.replace(/,/g, ''));
+  return Number.isFinite(num) ? num : null;
+}
+
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -76,22 +93,18 @@ function isLeapReceiptShareYear(year) {
 // amount out of nothing. The value is in rupees; the result is in
 // integer cents.
 export function receiptShareDraftFigureCents(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const rupees = Number(value);
-  if (!Number.isFinite(rupees)) return null;
-  return Math.round(rupees * 100);
+  const rupees = receiptShareDraftNumber(value);
+  if (rupees === null) return null;
+  const cents = Math.round(rupees * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 // The value is already in integer cents (a split total, for example).
 function receiptShareDraftCentsDirect(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const cents = Number(value);
-  if (!Number.isFinite(cents)) return null;
-  return Math.round(cents);
+  const cents = receiptShareDraftNumber(value);
+  if (cents === null) return null;
+  const rounded = Math.round(cents);
+  return Number.isSafeInteger(rounded) ? rounded : null;
 }
 
 export function receiptShareDraftIsStrictDate(value) {
@@ -134,7 +147,14 @@ function receiptShareDraftAmountCents(receipt) {
 function receiptShareDraftMethod(receipt) {
   const split = receipt?.splitTender;
   if (split && Array.isArray(split.legs)) {
-    return split.legs.map((leg) => text(leg?.method)).filter(Boolean).join(' + ');
+    const seen = new Set();
+    return split.legs.map((leg) => text(leg?.method)).filter((method) => {
+      if (!method) return false;
+      const key = method.replace(/\s+/g, ' ').toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).join(' + ');
   }
   return text(receipt?.method);
 }
@@ -184,20 +204,40 @@ export function receiptShareDraftFor(receipt, shareText) {
   if (draftText === '') return null;
   const numbers = receiptShareDraftNumbers(receipt);
   if (numbers.receiptNumber === '' && numbers.receiptNumbers.length === 0) return null;
+  const split = receipt?.splitTender;
   const amountCents = receiptShareDraftAmountCents(receipt);
-  if (amountCents === null) return null;
+  if (amountCents === null || amountCents <= 0) return null;
+  // Duplicate leg receipt numbers, or a split total that disagrees
+  // with the legs' own amounts, is never shareable.
+  if (split && Array.isArray(split.legs)) {
+    const seenNumbers = new Set();
+    for (const number of numbers.receiptNumbers) {
+      const key = number.toLowerCase();
+      if (seenNumbers.has(key)) return null;
+      seenNumbers.add(key);
+    }
+    if (split.legs.length && split.legs.every((leg) => leg && leg.amount !== null && leg.amount !== undefined && leg.amount !== '')) {
+      let legTotalCents = 0;
+      for (const leg of split.legs) {
+        const legCents = receiptShareDraftFigureCents(leg.amount);
+        if (legCents === null || legCents <= 0) return null;
+        legTotalCents += legCents;
+      }
+      if (legTotalCents !== amountCents) return null;
+    }
+  }
   const method = receiptShareDraftMethod(receipt);
   if (method === '') return null;
-  const split = receipt?.splitTender;
   const date = text(split?.date) || text(receipt?.date);
   if (!receiptShareDraftIsStrictDate(date)) return null;
   const month = text(split?.month) || text(receipt?.month);
   if (!receiptShareDraftIsStrictMonth(month)) return null;
   const customerName = text(receipt?.customerName);
   if (customerName === '') return null;
-  const customerNumber = receipt?.customerNumber === null || receipt?.customerNumber === undefined
-    ? ''
-    : String(receipt.customerNumber).trim();
+  const customerNumberRaw = Number.isSafeInteger(receipt?.customerNumber) && receipt.customerNumber > 0
+    ? String(receipt.customerNumber)
+    : urduDigitsToAscii(text(receipt?.customerNumber));
+  const customerNumber = /^\d+$/.test(customerNumberRaw) && /[1-9]/.test(customerNumberRaw) ? customerNumberRaw : '';
   return {
     receiptNumber: numbers.receiptNumber,
     receiptNumbers: numbers.receiptNumbers,
@@ -226,6 +266,7 @@ export function receiptShareDraftMatchesReceipt(draft, receipt) {
   const expected = receiptShareDraftFor(receipt, draft.text);
   if (!expected) return false;
   if (draft.receiptNumber !== expected.receiptNumber) return false;
+  if (!Array.isArray(draft.receiptNumbers)) return false;
   if (draft.receiptNumbers.length !== expected.receiptNumbers.length) return false;
   for (let i = 0; i < draft.receiptNumbers.length; i += 1) {
     if (draft.receiptNumbers[i] !== expected.receiptNumbers[i]) return false;
@@ -251,6 +292,8 @@ export function receiptShareDraftText(draft) {
 // One plain line naming the draft: number, amount, method, date.
 export function receiptShareDraftLineText(draft) {
   if (!draft || typeof draft !== 'object') return '';
+  if (!text(draft.customerName) || !text(draft.method) || !receiptShareDraftIsStrictDate(text(draft.date))
+    || !Number.isSafeInteger(draft.amountCents) || draft.amountCents <= 0) return '';
   const numbers = draft.receiptNumber !== ''
     ? draft.receiptNumber
     : (Array.isArray(draft.receiptNumbers) ? draft.receiptNumbers.join(', ') : '');

@@ -77,8 +77,12 @@ test('final logo: favicon and apple-touch-icon are the final logo, old icon.svg 
   const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
   assert.ok(manifest.icons.every(icon => icon.src.endsWith('.png')),
     'manifest offers only final-logo PNGs (no old svg maskable)');
-  assert.ok(manifest.icons.every(icon => !(icon.purpose || '').includes('maskable')),
-    'no maskable claim: the logo text runs to the edge and would crop');
+  const maskable = manifest.icons.filter(icon => (icon.purpose || '').includes('maskable'));
+  assert.deepEqual(maskable.map(icon => icon.src), ['./icon-maskable-512.png'],
+    'sirf padded maskable icon maskable hai (logo 70% safe zone, text crop nahi hoga)');
+  assert.ok(manifest.icons.filter(icon => (icon.purpose || '') === 'any')
+    .every(icon => icon.src !== './icon-maskable-512.png'),
+    'full-bleed any icons maskable dawa nahi karte');
   const build = readFileSync(path.join(root, 'build.mjs'), 'utf8');
   assert.ok(!build.includes("'icon.svg'"), 'build no longer ships icon.svg into dist');
   const sw = readFileSync(path.join(root, 'sw.js'), 'utf8');

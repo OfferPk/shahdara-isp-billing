@@ -38,10 +38,40 @@
 //     unclear answer reads as yes, because the farewell itself
 //     is the invitation to come back.
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'not set', 'not-set',
+  'unknown', 'none', 'null', 'undefined', 'tbd', '-', '--']);
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
+    .replace(/[\u200B-\u200D]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function isPlaceholder(value) {
+  const key = cleanText(value).toLowerCase();
+  return PLACEHOLDERS.has(key) || /^[-\u2014\u2013?.\s]+$/.test(key);
+}
+function foldDigits(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    : value;
+}
+function idText(value) {
+  const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF\u200B-\u200D]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return isPlaceholder(cleaned) ? '' : cleaned;
+}
+function idKey(value) { return idText(value).toLowerCase(); }
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function isLeapYear(year) {
@@ -50,22 +80,23 @@ function isLeapYear(year) {
 
 export function validFarewellNoteDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
 
 const RETURN_YES = new Set(['yes', 'y', 'invited', 'true', '1']);
-const RETURN_NO = new Set(['no', 'n', 'not invited', 'false', '0']);
+const RETURN_NO = new Set(['no', 'n', 'not invited', 'not-invited', 'false', '0']);
 
 export function foldReturnInvited(value) {
   if (value === true) return true;
   if (value === false) return false;
+  if (typeof value === 'number' && Number.isFinite(value)) return value > 0;
   const folded = text(value).toLowerCase();
   if (RETURN_YES.has(folded)) return true;
   if (RETURN_NO.has(folded)) return false;
@@ -73,14 +104,14 @@ export function foldReturnInvited(value) {
 }
 
 export function normalizeFarewellNote(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = idText(raw.id);
   const customer = text(raw.customer);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const message = text(raw.message);
-  if (!id || !customer) return null;
+  if (!id || !customer || isPlaceholder(customer)) return null;
   if (!validFarewellNoteDate(date)) return null;
-  if (!message) return null;
+  if (!message || isPlaceholder(message)) return null;
   return {
     id,
     customer,
@@ -93,11 +124,15 @@ export function normalizeFarewellNote(raw) {
 export function normalizeFarewellNoteList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenMoveOut = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeFarewellNote(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(entry.id.toLowerCase())) continue;
+    const moveOutKey = `${entry.customer.toLowerCase()}|${entry.date}`;
+    if (seenMoveOut.has(moveOutKey)) continue;
+    seen.add(entry.id.toLowerCase());
+    seenMoveOut.add(moveOutKey);
     out.push(entry);
   }
   return out;
@@ -105,24 +140,25 @@ export function normalizeFarewellNoteList(list) {
 
 export function findFarewellNote(list, id) {
   const clean = normalizeFarewellNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => entry.id.toLowerCase() === wanted) ?? null;
 }
 
 export function recordFarewellNote(list, raw) {
   const clean = normalizeFarewellNoteList(list);
   const entry = normalizeFarewellNote(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase()
+    || (item.customer.toLowerCase() === entry.customer.toLowerCase() && item.date === entry.date))) return clean;
   return [...clean, entry];
 }
 
 export function removeFarewellNote(list, id) {
   const clean = normalizeFarewellNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => entry.id.toLowerCase() !== wanted);
 }
 
 export function farewellNoteSorted(list) {
@@ -135,7 +171,7 @@ export function farewellNoteSorted(list) {
 
 export function farewellNotesForCustomer(list, customer) {
   const wanted = text(customer).toLowerCase();
-  if (!wanted) return [];
+  if (!wanted || isPlaceholder(wanted)) return [];
   return farewellNoteSorted(list).filter(
     (entry) => entry.customer.toLowerCase() === wanted,
   );
@@ -193,7 +229,9 @@ export function farewellNoteAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell.trimStart()) && !/^-\d+(\.\d+)?$/.test(cell.trim())) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function farewellNoteCsv(list) {

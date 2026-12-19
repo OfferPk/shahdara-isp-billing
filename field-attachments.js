@@ -55,6 +55,26 @@
 //     newest first, then id A-Z, with descriptions. A link with
 //     no attachments says so plainly, never pretends an item.
 
+
+const PLACEHOLDERS = new Set(['unknown','n/a','na','none','null','-','--','---','tbd','not recorded','not available']);
+function foldDigits(value) {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+function meaningfulText(value) {
+  const text = cleanText(value);
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function canonicalId(value) { return foldDigits(cleanText(value)).toUpperCase(); }
+function truthyFlag(value) {
+  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted'].includes(cleanText(value).toLowerCase()));
+}
+function customerKey(value) { return meaningfulText(value).toLowerCase().replace(/\.+$/, ''); }
+function ticketKey(value) { return foldDigits(meaningfulText(value)); }
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -62,18 +82,16 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validFieldAttachmentDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 1900) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
-}
-
-function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return day <= daysInMonth ? folded : null;
 }
 
 function compareText(a, b) {
@@ -89,19 +107,20 @@ export const FIELD_ATTACHMENT_TYPES = ['photo', 'note'];
 
 /** Clean a type: 'photo' or 'note' (case-insensitive), else null. */
 export function cleanFieldAttachmentType(value) {
-  const type = cleanText(value).toLowerCase();
+  const type = foldDigits(cleanText(value)).toLowerCase();
   return FIELD_ATTACHMENT_TYPES.includes(type) ? type : null;
 }
 
 /** Normalise one attachment record, or null when it is half-formed. */
 export function normalizeFieldAttachment(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customer = cleanText(record.customer);
-  const ticket = cleanText(record.ticket);
+  if (truthyFlag(record.deleted) || truthyFlag(record.archived) || truthyFlag(record.voided)) return null;
+  const id = canonicalId(record.id);
+  const customer = meaningfulText(record.customer);
+  const ticket = ticketKey(record.ticket);
   const date = validFieldAttachmentDate(record.date);
   const type = cleanFieldAttachmentType(record.type);
-  const description = cleanText(record.description);
+  const description = meaningfulText(record.description);
   if (!id || !date || !type || !description) return null;
   if (!customer && !ticket) return null;
   return {
@@ -111,7 +130,7 @@ export function normalizeFieldAttachment(record) {
     date,
     type,
     description,
-    fileRef: cleanText(record.fileRef),
+    fileRef: meaningfulText(record.fileRef),
   };
 }
 
@@ -129,7 +148,7 @@ export function normalizeFieldAttachmentList(list) {
 /** Find one attachment by id, or null. */
 export function findFieldAttachment(list, id) {
   const base = normalizeFieldAttachmentList(list);
-  return base.find((item) => item.id === cleanText(id)) ?? null;
+  return base.find((item) => item.id === canonicalId(id)) ?? null;
 }
 
 /**
@@ -138,6 +157,7 @@ export function findFieldAttachment(list, id) {
  * refused. A half-formed record is refused. Returns a new list.
  */
 export function upsertFieldAttachment(list, record) {
+  if (!Array.isArray(list)) return [];
   const base = normalizeFieldAttachmentList(list);
   const item = normalizeFieldAttachment(record);
   if (!item) return base;
@@ -157,7 +177,7 @@ export function upsertFieldAttachment(list, record) {
 /** Remove one attachment by id. Returns a new list. */
 export function removeFieldAttachment(list, id) {
   const base = normalizeFieldAttachmentList(list);
-  const key = cleanText(id);
+  const key = canonicalId(id);
   return base.filter((item) => item.id !== key);
 }
 
@@ -168,15 +188,15 @@ function sortNewestFirst(rows) {
 /** One customer's attachments, newest first (customer match is case-insensitive). */
 export function fieldAttachmentsForCustomer(list, customer) {
   const base = normalizeFieldAttachmentList(list);
-  const key = cleanText(customer).toLowerCase();
+  const key = customerKey(customer);
   if (!key) return [];
-  return sortNewestFirst(base.filter((item) => item.customer.toLowerCase() === key));
+  return sortNewestFirst(base.filter((item) => customerKey(item.customer) === key));
 }
 
 /** One ticket's attachments, newest first (ticket match is exact after trimming). */
 export function fieldAttachmentsForTicket(list, ticket) {
   const base = normalizeFieldAttachmentList(list);
-  const key = cleanText(ticket);
+  const key = ticketKey(ticket);
   if (!key) return [];
   return sortNewestFirst(base.filter((item) => item.ticket === key));
 }
@@ -188,16 +208,17 @@ export function fieldAttachmentsForTicket(list, ticket) {
  */
 export function fieldAttachmentsForLink(list, link) {
   const base = normalizeFieldAttachmentList(list);
-  const key = cleanText(link);
+  const key = meaningfulText(link);
   if (!key) return [];
-  const lower = key.toLowerCase();
-  return sortNewestFirst(base.filter((item) => item.customer.toLowerCase() === lower || item.ticket === key));
+  const lower = customerKey(key);
+  const ticket = ticketKey(key);
+  return sortNewestFirst(base.filter((item) => (lower && customerKey(item.customer) === lower) || item.ticket === ticket));
 }
 
 /** Counts: attachments, distinct customers, distinct tickets. */
 export function fieldAttachmentCounts(list) {
   const base = normalizeFieldAttachmentList(list);
-  const customers = new Set(base.filter((item) => item.customer).map((item) => item.customer.toLowerCase()));
+  const customers = new Set(base.filter((item) => item.customer).map((item) => customerKey(item.customer)));
   const tickets = new Set(base.filter((item) => item.ticket).map((item) => item.ticket));
   return { attachments: base.length, customers: customers.size, tickets: tickets.size };
 }
@@ -214,7 +235,7 @@ export function fieldAttachmentSummaryText(list) {
 
 /** A customer or ticket page: that link's attachments newest first, with descriptions. */
 export function fieldAttachmentHtml(list, link) {
-  const key = cleanText(link);
+  const key = meaningfulText(link);
   if (!key) return '<p>Pick a customer or a ticket to see their field attachments.</p>';
   const rows = fieldAttachmentsForLink(list, key);
   if (rows.length === 0) return `<p>No field attachment recorded yet for ${escapeHtml(key)}.</p>`;
@@ -225,8 +246,9 @@ export function fieldAttachmentHtml(list, link) {
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[\",\n]/.test(text) ? `"${text.replace(/\"/g, '""')}"` : text;
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text) && !/^\-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of attachments. */

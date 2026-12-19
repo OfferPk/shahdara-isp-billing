@@ -25,20 +25,67 @@
 // own profile, so they become invisible. The safety snapshot taken
 // before deleting still holds the full customer record for restore.
 
-/** A figure counts as cents only when it is a finite number: null, undefined, an empty string, or a boolean is "not a number", never zero. */
+/** A figure counts as cents only when it is a finite number: null, undefined, an empty string, or a boolean is "not a number", never zero. A figure past the safe-integer range cannot be held exactly, so it is unknown, never a rounded guess. */
 export function customerDeleteFigureCents(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  return Math.round(value);
+  const rounded = Math.round(value);
+  return Number.isSafeInteger(rounded) ? rounded : null;
 }
 
-/** Format a rupee amount the way the app shows money (min-0 decimals). */
+/** Format a rupee amount the way the app shows money (min-0 decimals). A figure that is not a finite number reads as unknown, never as invented money. */
 export function formatCustomerDeleteAmount(rupees) {
-  return `PKR ${Number(rupees).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  if (typeof rupees !== 'number' || !Number.isFinite(rupees)) return 'PKR —';
+  // Negative zero is zero money, never 'PKR -0'; a figure past the
+  // safe-integer range cannot be named exactly, so it is unknown.
+  if (rupees === 0) return 'PKR 0';
+  if (Math.abs(rupees) > Number.MAX_SAFE_INTEGER) return 'PKR —';
+  return `PKR ${rupees.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
-function countDeleteCheckRecords(list) {
-  if (!Array.isArray(list)) return 0;
-  return list.filter((item) => item && typeof item === 'object').length;
+const DELETE_INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+function deleteCheckIdText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(DELETE_INVISIBLE_RE, '').trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
+}
+
+function isDeleteCheckRecord(item) {
+  return Boolean(item) && typeof item === 'object' && !Array.isArray(item);
+}
+
+/**
+ * The records in a list, each id once: the same bill, payment or
+ * baqaya row imported twice under a case/padding/Urdu-digit id
+ * spelling is one piece of money history in the refusal count.
+ * Rows with no id cannot be told apart, so each still counts.
+ */
+function deleteCheckRecords(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!isDeleteCheckRecord(item)) continue;
+    const key = deleteCheckIdText(item.id).toLowerCase();
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+// A list that is present but not a list of records (corrupt import or
+// restore) is unreadable, never empty: deletion must not proceed on a
+// shape the check could not read. A missing list still reads as empty.
+function deleteCheckListUnreadable(list) {
+  if (list === undefined) return false;
+  if (!Array.isArray(list)) return true;
+  return list.some((item) => !isDeleteCheckRecord(item));
 }
 
 /**
@@ -51,7 +98,7 @@ function countDeleteCheckRecords(list) {
  * @returns {Object} { clean, billCount, paymentCount, baqayaEntryCount,
  *   baqayaOutstandingCents, duesCents, reasons } where reasons is a
  *   list of 'has-bills' | 'has-payments' | 'has-dues' | 'has-baqaya' |
- *   'dues-unknown'.
+ *   'dues-unknown' | 'baqaya-unknown' | 'record-unreadable'.
  */
 export function customerDeleteCleanCheck(customer, figures = {}) {
   const duesCents = customerDeleteFigureCents(figures?.duesCents);
@@ -59,23 +106,59 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
   // No usable record, no usable id: the account cannot be checked, so
   // it is never clean — deletion never proceeds on a record that
   // could not be read.
-  const customerId = typeof customer?.id === 'string' ? customer.id.trim() : '';
-  if (!customer || typeof customer !== 'object' || !customerId) {
+  const customerId = deleteCheckIdText(customer?.id);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer) || !customerId) {
     return { clean: false, billCount: 0, paymentCount: 0, baqayaEntryCount: 0, baqayaOutstandingCents, duesCents, reasons: ['dues-unknown'] };
   }
-  const bills = Array.isArray(customer.bills) ? customer.bills.filter((bill) => bill && typeof bill === 'object') : [];
+  const rawBills = Array.isArray(customer.bills)
+    ? customer.bills.filter(isDeleteCheckRecord) : [];
+  const bills = deleteCheckRecords(customer.bills);
   const billCount = bills.length;
-  let paymentCount = 0;
-  for (const bill of bills) {
-    paymentCount += countDeleteCheckRecords(bill.payments);
+  let unreadable = deleteCheckListUnreadable(customer.bills)
+    || deleteCheckListUnreadable(customer.manualBaqaya);
+  for (const bill of rawBills) {
+    if (deleteCheckListUnreadable(bill.payments)) unreadable = true;
   }
-  const baqayaEntryCount = countDeleteCheckRecords(customer.manualBaqaya);
+  // Payments are read from every bill copy, keyed per bill: a
+  // duplicate bill copy carrying an extra payment must not hide
+  // that payment, and the same payment id on two different bills
+  // is two pieces of money history, not one.
+  const paymentCount = (() => {
+    const seen = new Set();
+    let count = 0;
+    rawBills.forEach((bill, billIndex) => {
+      const billKey = deleteCheckIdText(bill.id).toLowerCase() || `#${billIndex}`;
+      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+        if (!isDeleteCheckRecord(payment)) continue;
+        const paymentKey = deleteCheckIdText(payment.id).toLowerCase();
+        if (paymentKey) {
+          const key = `${billKey}|${paymentKey}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        count += 1;
+      }
+    });
+    return count;
+  })();
+  const baqayaEntryCount = deleteCheckRecords(customer.manualBaqaya).length;
   const reasons = [];
+  if (unreadable) reasons.push('record-unreadable');
   if (billCount > 0) reasons.push('has-bills');
   if (paymentCount > 0) reasons.push('has-payments');
+  // A negative figure is advance/credit money still on the account,
+  // not a clean zero: deleting would silently erase it.
+  // A nonzero figure under half a cent rounds to zero cents, but
+  // money still sits on the account; rounding must not clean it.
+  const duesRawNonzero = typeof figures?.duesCents === 'number'
+    && Number.isFinite(figures.duesCents) && figures.duesCents !== 0;
+  const baqayaRawNonzero = typeof figures?.baqayaOutstandingCents === 'number'
+    && Number.isFinite(figures.baqayaOutstandingCents) && figures.baqayaOutstandingCents !== 0;
   if (duesCents === null) reasons.push('dues-unknown');
-  else if (duesCents > 0) reasons.push('has-dues');
-  if (baqayaEntryCount > 0 || (baqayaOutstandingCents !== null && baqayaOutstandingCents > 0)) reasons.push('has-baqaya');
+  else if (duesCents !== 0 || duesRawNonzero) reasons.push('has-dues');
+  if (baqayaOutstandingCents === null) reasons.push('baqaya-unknown');
+  if (baqayaEntryCount > 0 || baqayaRawNonzero
+    || (baqayaOutstandingCents !== null && baqayaOutstandingCents !== 0)) reasons.push('has-baqaya');
   return {
     clean: reasons.length === 0,
     billCount,
@@ -88,7 +171,7 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
 }
 
 function deleteCheckCountText(count, singular, plural) {
-  return `${count} ${count === 1 ? singular : plural}`;
+  return `${count.toLocaleString('en-PK')} ${count === 1 ? singular : plural}`;
 }
 
 function deleteCheckJoinList(parts) {
@@ -109,19 +192,60 @@ export function customerDeleteRefusalText(check) {
   if (!check || typeof check !== 'object') {
     return 'Cannot delete this profile — the account could not be checked. Clear the account first, or archive the profile instead.';
   }
-  if (Array.isArray(check.reasons) && check.reasons.includes('dues-unknown') && check.billCount === 0 && check.paymentCount === 0 && check.baqayaEntryCount === 0) {
+  const reasons = Array.isArray(check.reasons)
+    ? check.reasons.filter((reason) => typeof reason === 'string') : [];
+  const saneCount = (value) => (typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value))) : 0);
+  // Cents read through the same figure gate as the check itself:
+  // fractional cents round to whole cents and an unsafe figure is
+  // unknown, never a rounded guess named as money due.
+  const saneCents = (value) => customerDeleteFigureCents(value);
+  const billCount = saneCount(check.billCount);
+  const paymentCount = saneCount(check.paymentCount);
+  const baqayaEntryCount = saneCount(check.baqayaEntryCount);
+  const duesCents = saneCents(check.duesCents);
+  const baqayaOutstandingCents = saneCents(check.baqayaOutstandingCents);
+  if (reasons.includes('record-unreadable') && billCount === 0 && paymentCount === 0 && baqayaEntryCount === 0) {
+    return 'Cannot delete this profile — part of the account record could not be read. Clear the account first, or archive the profile instead.';
+  }
+  if ((reasons.includes('dues-unknown') || reasons.includes('baqaya-unknown')) && billCount === 0 && paymentCount === 0 && baqayaEntryCount === 0) {
     return 'Cannot delete this profile — the amount still due could not be worked out. Clear the account first, or archive the profile instead.';
   }
   const parts = [];
-  if (check.billCount > 0) parts.push(`${deleteCheckCountText(check.billCount, 'bill', 'bills')} recorded`);
-  if (check.paymentCount > 0) parts.push(`${deleteCheckCountText(check.paymentCount, 'payment', 'payments')} recorded`);
-  if (check.baqayaEntryCount > 0) parts.push(`${deleteCheckCountText(check.baqayaEntryCount, 'manual baqaya entry', 'manual baqaya entries')} recorded`);
+  if (billCount > 0) parts.push(`${deleteCheckCountText(billCount, 'bill', 'bills')} recorded`);
+  if (paymentCount > 0) parts.push(`${deleteCheckCountText(paymentCount, 'payment', 'payments')} recorded`);
+  if (baqayaEntryCount > 0) parts.push(`${deleteCheckCountText(baqayaEntryCount, 'manual baqaya entry', 'manual baqaya entries')} recorded`);
   let text = 'Cannot delete this profile';
+  let named = parts.length > 0;
   if (parts.length > 0) text += ` — ${deleteCheckJoinList(parts)}`;
-  if (check.duesCents !== null && check.duesCents !== undefined && check.duesCents > 0) {
-    text += ` and ${formatCustomerDeleteAmount(check.duesCents / 100)} is still due`;
-  } else if (Array.isArray(check.reasons) && check.reasons.includes('dues-unknown')) {
+  if (duesCents !== null && duesCents > 0) {
+    text += ` and ${formatCustomerDeleteAmount(duesCents / 100)} is still due`;
+    named = true;
+  } else if (duesCents !== null && duesCents < 0) {
+    text += ` and ${formatCustomerDeleteAmount(-duesCents / 100)} advance is still on the account`;
+    named = true;
+  } else if (reasons.includes('dues-unknown')) {
     text += ' and the amount still due could not be worked out';
+    named = true;
+  }
+  // Baqaya money with no entry counted, baqaya advance beside an
+  // entry, and an unknown baqaya figure must still be named — the
+  // baqaya unknown beside a dues unknown too, never hidden by it.
+  if (baqayaOutstandingCents !== null && baqayaOutstandingCents !== 0
+    && (baqayaEntryCount === 0 || baqayaOutstandingCents < 0)) {
+    text += ` and ${formatCustomerDeleteAmount(Math.abs(baqayaOutstandingCents) / 100)} manual baqaya is still on the account`;
+    named = true;
+  }
+  if (reasons.includes('baqaya-unknown')) {
+    text += ' and the manual baqaya amount could not be worked out';
+    named = true;
+  }
+  if (reasons.includes('record-unreadable')) {
+    text += ' and part of the account record could not be read';
+    named = true;
+  }
+  if (!named) {
+    return 'Cannot delete this profile — the account could not be checked. Clear the account first, or archive the profile instead.';
   }
   return `${text}. Clear the account first, or archive the profile instead.`;
 }

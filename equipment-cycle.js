@@ -60,40 +60,73 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validEquipmentCycleDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = asciiDigits(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function asciiDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function idValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
+  return cleanText(value);
+}
+
+function idKey(value) {
+  const id = idValue(value);
+  return id === '' ? '' : asciiDigits(String(id)).toLowerCase();
+}
+
+function foldKey(value) {
+  return cleanText(value).replace(/\u200c/g, '').toLowerCase();
 }
 
 /** Positive whole cycle days: a number or a numeric string, or null. */
 export function cleanEquipmentCycleDays(value) {
   if (typeof value === 'number') {
-    return Number.isInteger(value) && value > 0 ? value : null;
+    return Number.isInteger(value) && value > 0 && value <= 36500 ? value : null;
   }
   if (typeof value === 'string') {
-    const text = value.trim();
-    if (!/^\d+$/.test(text)) return null;
-    const days = Number(text);
-    return days > 0 ? days : null;
+    const plain = asciiDigits(value.trim());
+    if (!/^\d+$/.test(plain)) return null;
+    const days = Number(plain);
+    return days > 0 && days <= 36500 ? days : null;
   }
   return null;
 }
 
-/** Add whole days to a YYYY-MM-DD date, in UTC. Returns YYYY-MM-DD. */
+/** Add whole days to a YYYY-MM-DD date, in UTC. YYYY-MM-DD, or null when either side is not plain. */
 export function addEquipmentCycleDays(date, days) {
-  const [year, month, day] = date.split('-').map(Number);
-  const next = new Date(Date.UTC(year, month - 1, day + days));
+  const cleanDate = validEquipmentCycleDate(date);
+  let count = null;
+  if (typeof days === 'number' && Number.isInteger(days)) count = days;
+  if (typeof days === 'string' && /^\d+$/.test(asciiDigits(days.trim()))) {
+    count = Number(asciiDigits(days.trim()));
+  }
+  if (!cleanDate || count === null || count < 0 || count > 36500) return null;
+  const [year, month, day] = cleanDate.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + count));
+  if (next.getUTCFullYear() > 9999) return null;
   const pad = (n) => String(n).padStart(2, '0');
-  return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
+  return `${String(next.getUTCFullYear()).padStart(4, '0')}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
 }
 
 function compareText(a, b) {
@@ -102,18 +135,20 @@ function compareText(a, b) {
 
 /** Normalize one cycle record, or null when half-formed. */
 export function normalizeEquipmentCycleRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = idValue(raw.id);
   const item = cleanText(raw.item);
   const lastCheck = validEquipmentCycleDate(raw.lastCheck);
   const cycleDays = cleanEquipmentCycleDays(raw.cycleDays);
-  if (!id || !item || !lastCheck || cycleDays === null) return null;
+  if (id === '' || !item || !lastCheck || cycleDays === null) return null;
+  const nextDue = addEquipmentCycleDays(lastCheck, cycleDays);
+  if (!nextDue) return null;
   return {
     id,
     item,
     lastCheck,
     cycleDays,
-    nextDue: addEquipmentCycleDays(lastCheck, cycleDays),
+    nextDue,
     note: cleanText(raw.note),
   };
 }
@@ -125,8 +160,8 @@ export function normalizeEquipmentCycleList(list) {
   const out = [];
   for (const raw of list) {
     const record = normalizeEquipmentCycleRecord(raw);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(idKey(record.id))) continue;
+    seen.add(idKey(record.id));
     out.push(record);
   }
   return out;
@@ -134,9 +169,9 @@ export function normalizeEquipmentCycleList(list) {
 
 /** Find one record by id, or null. */
 export function findEquipmentCycleRecord(list, id) {
-  const clean = cleanText(id);
-  if (!clean) return null;
-  return normalizeEquipmentCycleList(list).find((item) => item.id === clean) || null;
+  const wanted = idKey(id);
+  if (!wanted) return null;
+  return normalizeEquipmentCycleList(list).find((item) => idKey(item.id) === wanted) || null;
 }
 
 /**
@@ -148,10 +183,10 @@ export function upsertEquipmentCycleRecord(list, raw) {
   const clean = normalizeEquipmentCycleList(list);
   const record = normalizeEquipmentCycleRecord(raw);
   if (!record) return clean;
-  const existing = clean.find((item) => item.id === record.id);
+  const existing = clean.find((item) => idKey(item.id) === idKey(record.id));
   if (existing) return clean;
   const sameItem = clean.some(
-    (item) => item.item.toLowerCase() === record.item.toLowerCase(),
+    (item) => foldKey(item.item) === foldKey(record.item),
   );
   if (sameItem) return clean;
   return [...clean, record];
@@ -159,9 +194,9 @@ export function upsertEquipmentCycleRecord(list, raw) {
 
 /** Remove one record by id. Returns a new list. */
 export function removeEquipmentCycleRecord(list, id) {
-  const clean = cleanText(id);
-  if (!clean) return normalizeEquipmentCycleList(list);
-  return normalizeEquipmentCycleList(list).filter((item) => item.id !== clean);
+  const wanted = idKey(id);
+  if (!wanted) return normalizeEquipmentCycleList(list);
+  return normalizeEquipmentCycleList(list).filter((item) => idKey(item.id) !== wanted);
 }
 
 /**
@@ -174,8 +209,9 @@ export function recordEquipmentCycleCheck(list, id, checkDate) {
   const clean = normalizeEquipmentCycleList(list);
   const date = validEquipmentCycleDate(checkDate);
   if (!date) return clean;
+  const wanted = idKey(id);
   return clean.map((item) => {
-    if (item.id !== cleanText(id)) return item;
+    if (idKey(item.id) !== wanted) return item;
     if (date < item.lastCheck) return item;
     return {
       ...item,
@@ -189,7 +225,7 @@ export function recordEquipmentCycleCheck(list, id, checkDate) {
 function byDueDate(a, b) {
   return compareText(a.nextDue, b.nextDue)
     || compareText(a.item.toLowerCase(), b.item.toLowerCase())
-    || compareText(a.id, b.id);
+    || compareText(String(a.id), String(b.id));
 }
 
 /**
@@ -213,7 +249,7 @@ export function dueSoonEquipmentCycleItems(list, referenceDate, windowDays = 30)
   const ref = validEquipmentCycleDate(referenceDate);
   const window = cleanEquipmentCycleDays(windowDays);
   if (!ref || window === null) return [];
-  const horizon = addEquipmentCycleDays(ref, window);
+  const horizon = addEquipmentCycleDays(ref, window) || '9999-12-31';
   return normalizeEquipmentCycleList(list)
     .filter((item) => item.nextDue >= ref && item.nextDue <= horizon)
     .sort(byDueDate);
@@ -232,7 +268,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function cycleRowHtml(item) {
@@ -262,15 +299,16 @@ export function equipmentCycleDueHtml(list, referenceDate, windowDays = 30) {
       + cycleTableHtml(overdue);
   const dueSoonPart = dueSoon.length === 0
     ? '<p>No item due soon.</p>'
-    : `<p><strong>${dueSoon.length} item${dueSoon.length === 1 ? '' : 's'} due within ${windowDays} days.</strong></p>`
+    : `<p><strong>${dueSoon.length} item${dueSoon.length === 1 ? '' : 's'} due within ${cleanEquipmentCycleDays(windowDays)} days.</strong></p>`
       + cycleTableHtml(dueSoon);
   return `<h4>Overdue (before ${esc(ref)})</h4>${overduePart}`
     + `<h4>Due soon</h4>${dueSoonPart}`;
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let cell = String(value ?? '').replace(/\r/g, ' ');
+  if (/^\s*[=+\-@\t]/.test(cell)) cell = `'${cell}`;
+  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 /** CSV for a list of cycle records. */

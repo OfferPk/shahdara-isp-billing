@@ -21,11 +21,51 @@
 const PROFILE_FRESHNESS_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanProfileFreshnessText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  // Bidi overrides, zero-width marks and control characters never
+  // belong in a stamp label; the Urdu ZWNJ joiner is kept.
+  return value
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .trim();
+}
+
+function foldProfileFreshnessDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
 }
 
 function cleanProfileFreshnessKey(value) {
-  return cleanProfileFreshnessText(value).toLowerCase();
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldProfileFreshnessDigits(value.normalize('NFKC'))
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .trim().toLowerCase();
+}
+
+/** A stored date with hand-typed Urdu/fullwidth digits folds to the
+ * plain ISO day; anything else strict-invalid reads as no date. */
+function cleanProfileFreshnessDate(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldProfileFreshnessDigits(value.normalize('NFKC'))
+    .replace(/[\u200B\uFEFF]/g, '').trim();
+  return isStrictProfileFreshnessDate(folded) ? folded : '';
+}
+
+/** The shared formatter is caller code: a throw, a blank or a
+ * non-string result falls back to the plain ISO date. */
+function formatProfileFreshnessDate(formatDate, date) {
+  if (typeof formatDate !== 'function') return date;
+  try {
+    const shown = cleanProfileFreshnessText(formatDate(date));
+    return shown || date;
+  } catch {
+    return date;
+  }
 }
 
 function isProfileFreshnessLeapYear(year) {
@@ -40,7 +80,7 @@ export function isStrictProfileFreshnessDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = PROFILE_FRESHNESS_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isProfileFreshnessLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -63,8 +103,8 @@ export function latestFieldChangeDateForCustomer(changes, customerId) {
   for (const entry of changes) {
     if (!entry || typeof entry !== 'object') continue;
     if (cleanProfileFreshnessKey(entry.customerId) !== key) continue;
-    const date = cleanProfileFreshnessText(entry.date);
-    if (!isStrictProfileFreshnessDate(date)) continue;
+    const date = cleanProfileFreshnessDate(entry.date);
+    if (!date) continue;
     if (!latest || date > latest) latest = date;
   }
   return latest;
@@ -78,13 +118,14 @@ export function latestFieldChangeDateForCustomer(changes, customerId) {
 export function latestVerificationDateForCustomer(ticks, customerId) {
   const key = cleanProfileFreshnessKey(customerId);
   if (!key || !Array.isArray(ticks)) return '';
+  let latest = '';
   for (const tick of ticks) {
     if (!tick || typeof tick !== 'object') continue;
     if (cleanProfileFreshnessKey(tick.customerId) !== key) continue;
-    const date = cleanProfileFreshnessText(tick.verifiedDate);
-    return isStrictProfileFreshnessDate(date) ? date : '';
+    const date = cleanProfileFreshnessDate(tick.verifiedDate);
+    if (date && (!latest || date > latest)) latest = date;
   }
-  return '';
+  return latest;
 }
 
 /**
@@ -121,13 +162,28 @@ const PROFILE_FRESHNESS_DEFAULT_TEXTS = {
  * stamp and the tick share one date format); without it the plain
  * ISO date is shown.
  */
+function cleanProfileFreshnessLabels(texts) {
+  const supplied = texts && typeof texts === 'object' && !Array.isArray(texts) ? texts : {};
+  const heading = supplied.heading === null || supplied.heading === ''
+    || (typeof supplied.heading === 'string' && !cleanProfileFreshnessText(supplied.heading))
+    ? ''
+    : cleanProfileFreshnessText(supplied.heading) || PROFILE_FRESHNESS_DEFAULT_TEXTS.heading;
+  const checkedOn = cleanProfileFreshnessText(supplied.checkedOn);
+  return {
+    heading,
+    // A template without the placeholder would hide the date, and a
+    // non-string label would print as object junk — defaults win.
+    checkedOn: checkedOn.includes('{date}') ? checkedOn : PROFILE_FRESHNESS_DEFAULT_TEXTS.checkedOn,
+    neverChecked: cleanProfileFreshnessText(supplied.neverChecked) || PROFILE_FRESHNESS_DEFAULT_TEXTS.neverChecked,
+  };
+}
+
 export function profileFreshnessStampText(freshness, texts, formatDate) {
-  const labels = { ...PROFILE_FRESHNESS_DEFAULT_TEXTS, ...(texts || {}) };
-  if (!freshness || typeof freshness !== 'object' || !isStrictProfileFreshnessDate(freshness.date)) {
-    return labels.neverChecked;
-  }
-  const displayDate = typeof formatDate === 'function' ? formatDate(freshness.date) : freshness.date;
-  return String(labels.checkedOn).replace('{date}', displayDate);
+  const labels = cleanProfileFreshnessLabels(texts);
+  const date = freshness && typeof freshness === 'object' ? cleanProfileFreshnessDate(freshness.date) : '';
+  if (!date) return labels.neverChecked;
+  const displayDate = formatProfileFreshnessDate(formatDate, date);
+  return labels.checkedOn.replace('{date}', () => displayDate);
 }
 
 /**
@@ -144,16 +200,16 @@ export function profileFreshnessStampText(freshness, texts, formatDate) {
  */
 export function profileFreshnessStampHtml(customer, changes, ticks, texts, formatDate) {
   if (!customer || typeof customer !== 'object') return '';
-  const labels = { ...PROFILE_FRESHNESS_DEFAULT_TEXTS, ...(texts || {}) };
-  const heading = labels.heading === null || labels.heading === '' ? '' : escapeProfileFreshnessHtml(labels.heading);
+  const labels = cleanProfileFreshnessLabels(texts);
+  const heading = labels.heading === '' ? '' : escapeProfileFreshnessHtml(labels.heading);
   const ariaLabel = heading || escapeProfileFreshnessHtml(PROFILE_FRESHNESS_DEFAULT_TEXTS.heading);
   const headingHtml = heading ? `<h4>${heading}</h4>` : '';
   const freshness = profileFreshnessForCustomer(changes, ticks, customer.id);
   if (!freshness.date) {
     return `<section class="profile-freshness-stamp" aria-label="${ariaLabel}">${headingHtml}<p class="dfs-stamp dfs-none">${escapeProfileFreshnessHtml(labels.neverChecked)}</p></section>`;
   }
-  const displayDate = typeof formatDate === 'function' ? formatDate(freshness.date) : freshness.date;
+  const displayDate = formatProfileFreshnessDate(formatDate, freshness.date);
   const dateHtml = `<strong>${escapeProfileFreshnessHtml(displayDate)}</strong>`;
-  const line = escapeProfileFreshnessHtml(labels.checkedOn).replace('{date}', dateHtml);
+  const line = escapeProfileFreshnessHtml(labels.checkedOn).replace('{date}', () => dateHtml);
   return `<section class="profile-freshness-stamp" aria-label="${ariaLabel}">${headingHtml}<p class="dfs-stamp">${line}</p></section>`;
 }

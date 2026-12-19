@@ -47,6 +47,34 @@ import { unsettleAddonChargesForPayment } from './speed-addon.js';
 import { clearCustomerWaada, isRemainderWaadaCurrent, remainderWaadaOf, remainderWaadaPreviousOf, setCustomerWaada } from './waada-queue.js';
 import { t } from './nav-language.js';
 
+
+const undoFoldDigits = (value) => String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+  const code = ch.codePointAt(0);
+  if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+  if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+  return String(code - 0xff10);
+});
+const undoCleanText = (value) => {
+  if (value === null || value === undefined || typeof value === 'object' || typeof value === 'boolean') return '';
+  return undoFoldDigits(value).normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+const undoCanonId = (value) => undoCleanText(value);
+const undoAmount = (value) => {
+  let num = null;
+  if (typeof value === 'number') num = value;
+  else if (typeof value === 'string') {
+    const text = undoFoldDigits(value).trim().replace(/,/g, '');
+    if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return 0;
+    num = Number(text);
+  } else return 0;
+  return Number.isFinite(num) && Math.abs(num) <= 1e12 ? num : 0;
+};
+const undoPlaceholder = (text) => /^(?:—|–|-|null|undefined|n\/a|none)$/i.test(text);
+
 /** The undo window: 10 seconds from the collection moment. */
 export const QUICK_UNDO_WINDOW_MS = 10000;
 /** Countdown refresh cadence (the Quick Collect in-dialog precedent). */
@@ -59,17 +87,23 @@ export const QUICK_UNDO_TICK_MS = 250;
  * a payment carrying neither yields '' and the toast omits the ref.
  */
 export function quickUndoReceiptRef(payment) {
-  const ref = String(payment?.receiptNumber ?? '').trim()
-    || String(payment?.permanentReceiptNumber ?? '').trim();
-  return ref;
+  const first = undoCleanText(payment?.receiptNumber);
+  if (first && !undoPlaceholder(first)) return first;
+  const second = undoCleanText(payment?.permanentReceiptNumber);
+  return second && !undoPlaceholder(second) ? second : '';
 }
 
 /** Locate a recorded payment across a customer's bills. */
 export function findCollectedPayment(state, customerId, paymentId) {
-  const customer = (state?.customers ?? []).find(c => c.id === customerId);
-  if (!customer || !paymentId) return null;
-  for (const bill of customer.bills ?? []) {
-    const payment = (bill.payments ?? []).find(p => p.id === paymentId);
+  const cid = undoCanonId(customerId);
+  const pid = undoCanonId(paymentId);
+  if (!cid || !pid || !Array.isArray(state?.customers)) return null;
+  const customer = state.customers.find(c => c && typeof c === 'object' && undoCanonId(c.id) === cid);
+  if (!customer) return null;
+  for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+    const payment = (Array.isArray(bill?.payments) ? bill.payments : [])
+      .find(p => p && typeof p === 'object' && undoCanonId(p.id) === pid
+        && p.deleted !== true && p.archived !== true);
     if (payment) return { payment, month: bill.month, customer };
   }
   return null;
@@ -78,16 +112,19 @@ export function findCollectedPayment(state, customerId, paymentId) {
 /** Toast body: "✅ <amount> collected from <name>" + " (<ref>)" when a ref exists. */
 export function buildQuickUndoMessage({ amount, customerName, receiptRef } = {}) {
   const base = t('qundo_collected', null, {
-    amount: formatPKR(Number(amount) || 0),
-    name: String(customerName ?? '')
+    amount: formatPKR(undoAmount(amount)),
+    name: undoCleanText(customerName)
   });
-  const ref = String(receiptRef ?? '').trim();
-  return ref ? `${base} (${ref})` : base;
+  const ref = undoCleanText(receiptRef);
+  return ref && !undoPlaceholder(ref) ? `${base} (${ref})` : base;
 }
 
 /** The live countdown action label: "↩ Undo (10s)" … "↩ Undo (1s)". */
 export function quickUndoCountdownLabel(secondsLeft) {
-  const seconds = Math.max(0, Math.ceil(Number(secondsLeft) || 0));
+  const rawSeconds = typeof secondsLeft === 'string'
+    ? Number(undoFoldDigits(secondsLeft).trim()) : Number(secondsLeft);
+  const seconds = Number.isFinite(rawSeconds)
+    ? Math.min(9999, Math.max(0, Math.ceil(rawSeconds))) : 0;
   return t('qundo_undo', null, { seconds });
 }
 
@@ -132,6 +169,8 @@ export function reverseCollectedPayment({ state, tickets, customerId, paymentId,
   const found = findCollectedPayment(state, customerId, paymentId);
   if (!found) throw goneError();
   const { payment, month } = found;
+  customerId = found.customer.id;
+  paymentId = payment.id;
   // Capture everything the payment carried BEFORE the delete — the
   // delete removes the only record holding the stamps.
   const waadaStamp = remainderWaadaOf(payment);
@@ -218,9 +257,17 @@ export function createQuickUndoController(deps = {}) {
     now = () => Date.now(),
     setIntervalFn = (fn, ms) => setInterval(fn, ms),
     clearIntervalFn = (id) => clearInterval(id),
-    tickMs = QUICK_UNDO_TICK_MS,
-    windowMs = QUICK_UNDO_WINDOW_MS
+    tickMs: tickMsRaw = QUICK_UNDO_TICK_MS,
+    windowMs: windowMsRaw = QUICK_UNDO_WINDOW_MS
   } = deps;
+  const tickMs = Number.isFinite(tickMsRaw) && tickMsRaw > 0 ? tickMsRaw : QUICK_UNDO_TICK_MS;
+  const windowMs = Number.isFinite(windowMsRaw) && windowMsRaw > 0 ? windowMsRaw : QUICK_UNDO_WINDOW_MS;
+  const nowSafe = () => {
+    try {
+      const value = now();
+      return Number.isFinite(value) ? value : Date.now();
+    } catch { return Date.now(); }
+  };
 
   let pendingEntry = null;
   let handle = null;
@@ -251,12 +298,12 @@ export function createQuickUndoController(deps = {}) {
   }
 
   function secondsLeft() {
-    return Math.max(0, Math.ceil((deadline - now()) / 1000));
+    return Math.max(0, Math.ceil((deadline - nowSafe()) / 1000));
   }
 
   function tick() {
     if (!pendingEntry) return;
-    if (now() >= deadline) {
+    if (nowSafe() >= deadline) {
       // Expiry: the offer dies, the payment stands untouched.
       clearOffer();
       return;
@@ -269,11 +316,12 @@ export function createQuickUndoController(deps = {}) {
   }
 
   function offer(entry) {
-    if (!entry || !entry.customerId || !entry.paymentId) return false;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+      || !undoCanonId(entry.customerId) || !undoCanonId(entry.paymentId)) return false;
     // Replacement rule: retire the previous offer before presenting.
     clearOffer();
     pendingEntry = { ...entry };
-    deadline = now() + windowMs;
+    deadline = nowSafe() + windowMs;
     lastSecondsShown = secondsLeft();
     const message = buildQuickUndoMessage(entry);
     try {
@@ -287,12 +335,23 @@ export function createQuickUndoController(deps = {}) {
     } catch {
       handle = null;
     }
-    timerId = setIntervalFn(tick, tickMs);
+    try {
+      timerId = setIntervalFn(tick, tickMs);
+    } catch {
+      clearOffer();
+      return false;
+    }
     return true;
   }
 
   function undo() {
     if (!pendingEntry || reversing) return false;
+    if (nowSafe() >= deadline) {
+      // The window closed but the tick never fired (throttled timer):
+      // the offer is dead and the payment stands.
+      clearOffer();
+      return false;
+    }
     const entry = pendingEntry;
     // Clear first: a re-entrant tap (or the toast system's own action
     // wiring) can never reverse twice.
@@ -300,7 +359,9 @@ export function createQuickUndoController(deps = {}) {
     reversing = true;
     try {
       if (typeof reverse === 'function') reverse(entry);
-      if (typeof onReversed === 'function') onReversed(entry);
+      try {
+        if (typeof onReversed === 'function') onReversed(entry);
+      } catch { /* a UI callback failure never turns a done reversal into a failure */ }
     } catch (err) {
       if (err && err.code === QUICK_UNDO_GONE) {
         if (typeof onGone === 'function') onGone(entry);

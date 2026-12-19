@@ -58,8 +58,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** Round money to two decimals, the way the rest of the app stores it. */
@@ -86,10 +87,27 @@ function formatRupees(value) {
  * recorded fee and reads as missing rather than guessed.
  */
 function recordedFee(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return null;
-  return roundMoney(n);
+  // Only a real number or a plain decimal string is a recorded fee:
+  // true must not become Rs 1, ' ' must not become a recorded Rs 0,
+  // and [500] must not become Rs 500 — none was entered as a fee.
+  let n = null;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^\d+(\.\d+)?$/.test(value.trim())) {
+    n = Number(value.trim());
+  }
+  if (n === null || !Number.isFinite(n) || n < 0) return null;
+  const rounded = roundMoney(n);
+  return Number.isFinite(rounded) ? rounded : null;
+}
+
+// Rows handed to the totals/pie/html/csv builders are re-checked here,
+// so a row carrying a bad fee ('abc', -500, true) reads as "no fee
+// recorded" everywhere instead of poisoning a total with NaN or
+// forming a negative-fee pie slice.
+function cleanRows(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((row) => row && typeof row === 'object')
+    .map((row) => ({ ...row, fee: recordedFee(row.fee) }));
 }
 
 /**
@@ -113,9 +131,18 @@ function normalizeInstallationFeeRow(entry) {
 export function normalizeInstallationFeeList(customers) {
   if (!Array.isArray(customers)) return [];
   const out = [];
+  const indexById = new Map();
   for (const entry of customers) {
     const row = normalizeInstallationFeeRow(entry);
-    if (row) out.push(row);
+    if (!row) continue;
+    // The same customer twice (a roster merged twice) is one
+    // installation fee, not two: the last row wins, in place.
+    if (row.id && indexById.has(row.id)) {
+      out[indexById.get(row.id)] = row;
+    } else {
+      if (row.id) indexById.set(row.id, out.length);
+      out.push(row);
+    }
   }
   return out;
 }
@@ -135,7 +162,9 @@ export function installationFeeRows(customers) {
     const nameA = cleanKey(a.name);
     const nameB = cleanKey(b.name);
     if (nameA !== nameB) return nameA < nameB ? -1 : 1;
-    return cleanKey(a.id) < cleanKey(b.id) ? -1 : 1;
+    const idA = cleanKey(a.id);
+    const idB = cleanKey(b.id);
+    return idA < idB ? -1 : idA > idB ? 1 : 0;
   });
   return rows;
 }
@@ -161,7 +190,7 @@ function reconciledShares(counts, total) {
 
 /** Totals across every row: customers, fees collected, and how many rows carry a fee. */
 export function installationFeeTotals(rows) {
-  const base = Array.isArray(rows) ? rows : [];
+  const base = cleanRows(rows);
   let withFee = 0;
   let totalFees = 0;
   for (const row of base) {
@@ -185,7 +214,7 @@ export function installationFeeTotals(rows) {
  * Customers with no fee recorded are never a group.
  */
 export function installationFeeGroups(rows) {
-  const base = Array.isArray(rows) ? rows : [];
+  const base = cleanRows(rows);
   const byFee = new Map();
   for (const row of base) {
     if (!row || row.fee === null || row.fee === undefined) continue;
@@ -232,8 +261,9 @@ export function installationFeeSummaryText(totals) {
 export function installationFeeRowText(row) {
   if (!row || typeof row !== 'object') return '';
   const name = cleanText(row.name) || 'Customer';
-  if (row.fee === null || row.fee === undefined) return `${name} — no fee recorded.`;
-  return `${name} — ${formatRupees(row.fee)}.`;
+  const fee = recordedFee(row.fee);
+  if (fee === null) return `${name} — no fee recorded.`;
+  return `${name} — ${formatRupees(fee)}.`;
 }
 
 function installationFeePieHtml(slices, withFee) {
@@ -258,7 +288,7 @@ function installationFeePieHtml(slices, withFee) {
  */
 export function installationFeeHtml(totals, rows, monthly) {
   const base = totals && typeof totals === 'object' ? totals : installationFeeTotals([]);
-  const list = Array.isArray(rows) ? rows : [];
+  const list = cleanRows(rows);
   const slices = installationFeePie(list);
   const rowsHtml = list.length
     ? `<ul class="ds-plain-list">${list.map((row) => {
@@ -291,19 +321,23 @@ export function installationFeeMonthlyHtml(monthly) {
   const heading = cleanText(monthly.heading) || 'Installation fees by join month';
   const rowsHtml = monthly.rows.map((entry) => {
     const label = cleanText(entry?.label) || cleanText(entry?.month) || '';
-    const count = Number(entry?.count) || 0;
-    const fees = roundMoney(Number(entry?.totalFees) || 0);
+    if (!label) return '';
+    const rawCount = Number(entry?.count);
+    const count = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0;
+    const fees = recordedFee(entry?.totalFees) ?? 0;
     return `<li class="ds-list-row"><strong>${escapeHtml(label)}</strong> — ${count} customers · <strong>${escapeHtml(formatRupees(fees))}</strong></li>`;
   }).join('');
-  const undated = monthly.undatedCount
-    ? `<p>${escapeHtml(monthly.undatedNote || '')}</p>` : '';
+  if (!rowsHtml) return '';
+  const undatedNote = cleanText(monthly.undatedNote);
+  const undated = monthly.undatedCount && undatedNote
+    ? `<p>${escapeHtml(undatedNote)}</p>` : '';
   return `<h4>${escapeHtml(heading)}</h4><ul class="ds-plain-list">${rowsHtml}</ul>${undated}`;
 }
 
 export function installationFeeCsv(rows) {
   const header = ['customer_id', 'name', 'installation_fee_pkr', 'fee_recorded'];
   const lines = [header.join(',')];
-  for (const row of Array.isArray(rows) ? rows : []) {
+  for (const row of cleanRows(rows)) {
     lines.push([
       row.id,
       row.name,

@@ -29,34 +29,55 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export function daysInMonthFor(year, month) {
-  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return null;
+  if (!Number.isInteger(year) || year < 1 || year > 9999
+    || !Number.isInteger(month) || month < 1 || month > 12) return null;
   if (month === 2 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) return 29;
   return DAYS_IN_MONTH[month - 1];
 }
 
-export function validRoundingMonth(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+function foldDigits(value) {
+  if (typeof value !== 'string') return null;
+  return value.replace(/[\u200B-\u200F\uFEFF]/g, '').trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
 }
 
-export function validRoundingDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
+function canonicalRoundingMonth(value) {
+  const clean = foldDigits(value);
+  if (clean === null) return null;
+  const match = /^(\d{4})-(\d{2})$/.exec(clean);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (year < 1 || month < 1 || month > 12) return null;
+  return clean;
+}
+
+function canonicalRoundingDate(value) {
+  const clean = foldDigits(value);
+  if (clean === null) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   const dim = daysInMonthFor(year, month);
-  if (dim === null || day < 1 || day > dim) return false;
+  if (dim === null || day < 1 || day > dim) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
-  return built.getUTCFullYear() === year && built.getUTCMonth() === month - 1 && built.getUTCDate() === day;
+  const ok = built.getUTCFullYear() === year && built.getUTCMonth() === month - 1 && built.getUTCDate() === day;
+  return ok ? clean : null;
+}
+
+export function validRoundingMonth(value) {
+  return canonicalRoundingMonth(value) !== null;
+}
+
+export function validRoundingDate(value) {
+  return canonicalRoundingDate(value) !== null;
 }
 
 export function formatRoundingRs(cents) {
-  if (!Number.isInteger(cents)) return 'unrecorded';
+  if (!Number.isSafeInteger(cents)) return 'unrecorded';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
@@ -65,66 +86,122 @@ export function formatRoundingRs(cents) {
 // A plain rupees figure converts to cents exactly once; an explicit
 // integer-cents figure is used as-is. The two paths never mix.
 export function roundingCents(raw) {
-  if (raw == null) return null;
-  if (typeof raw.unroundedCents === 'number' && Number.isInteger(raw.unroundedCents) && raw.unroundedCents >= 0) {
-    return raw.unroundedCents;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.unroundedCents !== undefined) {
+    // A present-but-corrupt cents figure is refused, never silently
+    // replaced by the rupees figure beside it.
+    if (Number.isSafeInteger(raw.unroundedCents) && raw.unroundedCents >= 0) {
+      return raw.unroundedCents + 0;
+    }
+    return null;
   }
   if (typeof raw.unrounded === 'number' && Number.isFinite(raw.unrounded) && raw.unrounded >= 0) {
-    return Math.round(raw.unrounded * 100);
+    const centsFloat = raw.unrounded * 100;
+    const cents = Math.round(centsFloat);
+    if (!Number.isSafeInteger(cents)) return null;
+    // Exact paisa only: a sub-cent figure is refused, not rounded away.
+    const tolerance = Math.max(1e-6, Math.abs(centsFloat) * Number.EPSILON * 4);
+    if (Math.abs(centsFloat - cents) > tolerance) return null;
+    return cents;
   }
   return null;
+}
+
+// A stored adjustment/final is a plain integer: Urdu/grouped digits are
+// read, bool/hex/exponent coercions are not.
+function parsePlainInteger(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value + 0 : null;
+  if (typeof value !== 'string') return null;
+  let clean = foldDigits(value).replace(/\u2212/g, '-').replace(/\u066C/g, ',');
+  if (clean.includes(',')) {
+    if (!/^-?\d{1,3}(,\d{3})+$/.test(clean)) return null;
+    clean = clean.replace(/,/g, '');
+  }
+  if (!/^-?\d+$/.test(clean)) return null;
+  const parsed = Number(clean);
+  return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
 // The single rule: nearest whole rupee (nearest 100 cents). An exact
 // half-rupee (50 cents) rounds up, in the customer's favour on a bill
 // they still owe — stated here so the rule is checkable, not a habit.
 export function roundBillTotalCents(unroundedCents) {
-  if (!Number.isInteger(unroundedCents) || unroundedCents < 0) return null;
-  const finalCents = Math.round(unroundedCents / 100) * 100;
-  return { unroundedCents, adjustmentCents: finalCents - unroundedCents, finalCents };
+  if (!Number.isSafeInteger(unroundedCents) || unroundedCents < 0) return null;
+  const cents = unroundedCents + 0;
+  const finalCents = Math.round(cents / 100) * 100;
+  if (!Number.isSafeInteger(finalCents)) return null;
+  return { unroundedCents: cents, adjustmentCents: finalCents - cents, finalCents };
 }
 
 export function roundingRecordCheck(record) {
-  if (!record) return { matches: false, expected: null };
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return { matches: false, expected: null };
   const expected = roundBillTotalCents(record.unroundedCents);
   if (!expected) return { matches: false, expected: null };
   return {
-    matches: expected.adjustmentCents === record.adjustmentCents && expected.finalCents === record.finalCents,
+    matches: expected.adjustmentCents === parsePlainInteger(record.adjustmentCents)
+      && expected.finalCents === parsePlainInteger(record.finalCents),
     expected,
   };
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanId(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? String(value) : '';
+  }
+  return cleanText(value);
+}
+
+function idKey(value) {
+  return cleanId(value).toLowerCase().replace(/\s+/g, '');
 }
 
 export function normalizeRoundingRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const customerId = cleanText(raw.customerId);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = cleanId(raw.id);
+  const customerId = cleanId(raw.customerId);
   if (!id || !customerId) return null;
-  if (!validRoundingMonth(raw.billMonth)) return null;
-  if (!validRoundingDate(raw.issueDate)) return null;
+  const billMonth = canonicalRoundingMonth(raw.billMonth);
+  const issueDate = canonicalRoundingDate(raw.issueDate);
+  if (billMonth === null || issueDate === null) return null;
+  if (raw.archived === true || raw.archived === 1
+    || (typeof raw.archived === 'string' && ['true', 'yes'].includes(raw.archived.trim().toLowerCase()))) return null;
   const unroundedCents = roundingCents(raw);
   if (unroundedCents === null) return null;
   const expected = roundBillTotalCents(unroundedCents);
   if (!expected) return null;
   // The trio must already reconcile: a stored record whose adjustment or
   // final does not match its unrounded total is refused, never repaired.
-  if (raw.adjustmentCents !== undefined && raw.adjustmentCents !== expected.adjustmentCents) return null;
-  if (raw.finalCents !== undefined && raw.finalCents !== expected.finalCents) return null;
-  const status = raw.status === 'written-off' ? 'written-off' : 'open';
+  if (raw.adjustmentCents !== undefined && parsePlainInteger(raw.adjustmentCents) !== expected.adjustmentCents) return null;
+  if (raw.finalCents !== undefined && parsePlainInteger(raw.finalCents) !== expected.finalCents) return null;
+  let status = 'open';
+  if (raw.status !== undefined && raw.status !== null && raw.status !== '') {
+    if (typeof raw.status !== 'string') return null;
+    const folded = raw.status.trim().toLowerCase().replace(/[\s_]+/g, '-');
+    if (folded === 'open') status = 'open';
+    else if (folded === 'written-off' || folded === 'writtenoff' || folded === 'write-off') status = 'written-off';
+    // Archived/cancelled/unknown never resurrects as an open remainder.
+    else return null;
+  }
   const reason = cleanText(raw.writtenOffReason);
-  const writtenOffDate = cleanText(raw.writtenOffDate);
+  const writtenOffDate = canonicalRoundingDate(raw.writtenOffDate) || '';
   if (status === 'written-off') {
-    if (!reason || !validRoundingDate(writtenOffDate)) return null;
+    if (!reason || !writtenOffDate || writtenOffDate < issueDate) return null;
   }
   return {
     id,
     customerId,
     customerName: cleanText(raw.customerName),
-    billMonth: raw.billMonth,
-    issueDate: raw.issueDate,
+    billMonth,
+    issueDate,
     unroundedCents,
     adjustmentCents: expected.adjustmentCents,
     finalCents: expected.finalCents,
@@ -141,8 +218,8 @@ export function normalizeRoundingRecordList(list) {
   const out = [];
   for (const item of list) {
     const record = normalizeRoundingRecord(item);
-    if (record && !seen.has(record.id)) {
-      seen.add(record.id);
+    if (record && !seen.has(idKey(record.id))) {
+      seen.add(idKey(record.id));
       out.push(record);
     }
   }
@@ -150,8 +227,10 @@ export function normalizeRoundingRecordList(list) {
 }
 
 export function findRoundingRecord(list, id) {
+  const key = idKey(id);
+  if (!key) return null;
   const records = normalizeRoundingRecordList(list);
-  return records.find((item) => item.id === id) || null;
+  return records.find((item) => idKey(item.id) === key) || null;
 }
 
 // Recording is append-only in effect: a new id is added, an identical
@@ -161,7 +240,7 @@ export function upsertRoundingRecord(list, raw) {
   const record = normalizeRoundingRecord(raw);
   if (!record) return null;
   const records = normalizeRoundingRecordList(list);
-  const existing = records.find((item) => item.id === record.id);
+  const existing = records.find((item) => idKey(item.id) === idKey(record.id));
   if (existing) {
     if (JSON.stringify(existing) === JSON.stringify(record)) return records;
     return null;
@@ -172,17 +251,22 @@ export function upsertRoundingRecord(list, raw) {
 // The only way a remainder leaves the open list: with a recorded reason
 // and date. The record stays listed and stays in the reconciliation.
 export function writeOffRoundingRecord(list, id, reason, date) {
+  const key = idKey(id);
+  if (!key) return null;
   const records = normalizeRoundingRecordList(list);
-  const target = records.find((item) => item.id === id);
+  const target = records.find((item) => idKey(item.id) === key);
   if (!target || target.status !== 'open') return null;
-  if (!cleanText(reason) || !validRoundingDate(date)) return null;
-  return records.map((item) => (item.id === id
-    ? { ...item, status: 'written-off', writtenOffReason: cleanText(reason), writtenOffDate: date }
+  const writtenOffDate = canonicalRoundingDate(date);
+  if (!cleanText(reason) || writtenOffDate === null || writtenOffDate < target.issueDate) return null;
+  return records.map((item) => (idKey(item.id) === key
+    ? { ...item, status: 'written-off', writtenOffReason: cleanText(reason), writtenOffDate }
     : item));
 }
 
 export function roundingRecordsForCustomer(list, customerId) {
-  return normalizeRoundingRecordList(list).filter((item) => item.customerId === customerId);
+  const key = idKey(customerId);
+  if (!key) return [];
+  return normalizeRoundingRecordList(list).filter((item) => idKey(item.customerId) === key);
 }
 
 export function roundingRemainderTotals(list, customerId) {
@@ -218,8 +302,8 @@ export function reconcileRounding(list) {
 }
 
 export function roundingRecordLineText(record) {
-  if (!record) return '';
-  const sign = record.adjustmentCents >= 0 ? '+' : '';
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return '';
+  const sign = Number.isSafeInteger(record.adjustmentCents) && record.adjustmentCents >= 0 ? '+' : '';
   return `Unrounded ${formatRoundingRs(record.unroundedCents)} · rounding ${sign}${formatRoundingRs(record.adjustmentCents)} · final ${formatRoundingRs(record.finalCents)}`;
 }
 
@@ -231,18 +315,23 @@ export function roundingSummaryText(list) {
 }
 
 function escapeRounding(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  return cleanText(typeof value === 'string' || typeof value === 'number' ? value : '')
+    .replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
 export function roundingRecordHtml(record) {
-  if (!record) return '';
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return '';
   const check = roundingRecordCheck(record);
   return `<div><strong>${escapeRounding(record.customerName || record.customerId)}</strong> · bill month ${escapeRounding(record.billMonth)} · issued ${escapeRounding(record.issueDate)}<br>${escapeRounding(roundingRecordLineText(record))}<br>Remainder: ${escapeRounding(formatRoundingRs(record.adjustmentCents))} · ${record.status === 'written-off' ? `written off ${escapeRounding(record.writtenOffDate)} — ${escapeRounding(record.writtenOffReason)}` : 'open, carried as a remainder line'}${record.note ? `<br>Note: ${escapeRounding(record.note)}` : ''}${check.matches ? '' : '<br>⚠ Stored figures do not reconcile — correct through the correction workflow, never by editing this record.'}</div>`;
 }
 
 export function roundingRecordCsv(list) {
   const records = normalizeRoundingRecordList(list);
-  const cell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const cell = (value) => {
+    let text = String(value ?? '').replace(/[\r\n]/g, ' ');
+    if (/^[=+@]/.test(text) || /^-[^0-9]/.test(text) || /^-\d+[-+*/]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  };
   const lines = ['id,customerId,customerName,billMonth,issueDate,unroundedCents,adjustmentCents,finalCents,status,writtenOffReason,writtenOffDate,note'];
   for (const record of records) {
     lines.push([record.id, record.customerId, record.customerName, record.billMonth, record.issueDate, record.unroundedCents, record.adjustmentCents, record.finalCents, record.status, record.writtenOffReason, record.writtenOffDate, record.note].map(cell).join(','));

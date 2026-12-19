@@ -78,16 +78,38 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  // Spreadsheet formula guard: a leading = + - @ (after spaces) is
+  // quoted with an apostrophe so a name or note can never run as a
+  // formula, and a bare CR can never forge a new row.
+  if (/^\s*[=+@-]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
+
+// Urdu/Arabic-Indic digits fold to ASCII so operator-typed figures
+// and dates (۵۰۰, ۲۰۲۶-۱۰-۱۲) are honoured instead of refused.
+const foldDigits = (value) => (typeof value === 'string'
+  ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+  : value);
+const cleanNumber = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
 function toCents(amount) {
-  if (typeof amount === 'boolean' || amount === null || amount === undefined || amount === '') return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return Math.round(num * 100);
+  const num = cleanNumber(amount);
+  if (num === null || num <= 0) return null;
+  const cents = Math.round(num * 100);
+  return cents > 0 ? cents : null; // 0.001 is not a Rs. 0 adjustment
 }
+// A placeholder dash is not an owner sign-off.
+const hasSignOff = (item) => Boolean(item?.signOffNote)
+  && !/^[\u2014\u2013\-._\s]+$/.test(item.signOffNote);
 
 function fromCents(cents) {
   return cents / 100;
@@ -96,9 +118,12 @@ function fromCents(cents) {
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validResolutionDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
+  // Only a real datetime separator may follow the date; junk glued
+  // to the date (2026-10-12XYZ) is not a date.
+  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return null;
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
@@ -169,7 +194,11 @@ export function normalizeDisputeResolutionList(list) {
   const out = [];
   for (const raw of list) {
     const item = normalizeResolution(raw);
-    if (item) out.push(item);
+    if (!item) continue;
+    // One case, one resolution: a stored duplicate replaces, never
+    // doubles the adjustment total.
+    const prior = out.findIndex((entry) => entry.caseId === item.caseId);
+    if (prior === -1) out.push(item); else out[prior] = item;
   }
   return out;
 }
@@ -229,7 +258,7 @@ export function resolutionReadiness(resolution, threshold, caseRecord = null) {
     reasons.push('This case is already resolved.');
   }
   const required = signOffRequired(item, threshold);
-  const present = Boolean(item.signOffNote);
+  const present = hasSignOff(item);
   if (required && !present) {
     reasons.push('This adjustment is above the owner sign-off threshold, so an owner sign-off note is required before the correction or concession is applied.');
   }
@@ -255,7 +284,7 @@ export function resolutionChecklist(resolution, threshold) {
     { key: 'path', label: 'Existing path chosen (correction, concession, matched payment, or none)', done: Boolean(item?.path), applies: true },
     { key: 'link', label: 'Correction, concession, or payment link recorded', done: Boolean(item?.linkedId), applies: Boolean(item) && item.path !== 'none' },
     { key: 'amount', label: 'Adjustment amount recorded', done: item?.adjustmentAmountCents !== null && item?.adjustmentAmountCents !== undefined, applies: Boolean(item) && SIGNOFF_PATHS.includes(item.path) },
-    { key: 'signoff', label: 'Owner sign-off note recorded', done: Boolean(item?.signOffNote), applies: required },
+    { key: 'signoff', label: 'Owner sign-off note recorded', done: hasSignOff(item), applies: required },
   ];
   return {
     rows,
@@ -293,7 +322,7 @@ export function buildResolutionSummary(list) {
 export function buildResolutionSummaryWithThreshold(list, threshold) {
   const summary = buildResolutionSummary(list);
   const base = normalizeDisputeResolutionList(list);
-  summary.awaitingSignOff = base.filter((entry) => signOffRequired(entry, threshold) && !entry.signOffNote).length;
+  summary.awaitingSignOff = base.filter((entry) => signOffRequired(entry, threshold) && !hasSignOff(entry)).length;
   summary.thresholdSet = thresholdCents(threshold) !== null;
   summary.threshold = summary.thresholdSet ? fromCents(thresholdCents(threshold)) : null;
   return summary;

@@ -26,7 +26,7 @@ test('G14j5-1: census — pending pair closes, distinct falls by two', () => {
 test('G14j5-2: every pending site rides its name', () => {
   assert.equal(styles.split('var(--color-pending-ink)').length - 1, 10);
   assert.equal(styles.split('var(--color-pending-border)').length - 1, 10);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7144 /* Customers E health/tap token reads */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7144 /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

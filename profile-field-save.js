@@ -94,6 +94,45 @@ export const PROFILE_FIELD_SAVE_MAP = Object.freeze({
   packageChangeStaffNameInput: 'packageChangeStaffName',
 });
 
+
+// Canonical control-id / text helpers shared by the completion counter
+// and the error jump, so all three read a control the same way. A
+// forged id ('__proto__', 'constructor', an array that stringifies to
+// a real id) never maps: only an own map key, reached after stripping
+// bidi/invisible forge characters and trimming, or its case variant.
+const PROFILE_FORGE_RE = /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+export function stripProfileForge(text) {
+  return typeof text === 'string' ? text.replace(PROFILE_FORGE_RE, '') : text;
+}
+export function foldProfileDigits(text) {
+  return typeof text === 'string'
+    ? text.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+        const code = ch.charCodeAt(0);
+        const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+        return String(code - base);
+      })
+    : text;
+}
+export function canonicalProfileFieldId(inputId) {
+  if (typeof inputId !== 'string') return null;
+  const cleaned = stripProfileForge(inputId).trim();
+  if (Object.prototype.hasOwnProperty.call(PROFILE_FIELD_SAVE_MAP, cleaned)) return cleaned;
+  const lower = cleaned.toLowerCase();
+  for (const id of Object.keys(PROFILE_FIELD_SAVE_MAP)) {
+    if (id.toLowerCase() === lower) return id;
+  }
+  return null;
+}
+export function isPlainProfileControl(control) {
+  return !!control && typeof control === 'object' && !Array.isArray(control);
+}
+export function profileControlType(control) {
+  return typeof control?.type === 'string' ? control.type.trim().toLowerCase() : '';
+}
+export function isProfileCheckbox(control) {
+  return profileControlType(control) === 'checkbox';
+}
+
 // Build one single-field patch from a form control, or null when the
 // control has no per-field save. `control` is duck-typed ({ type,
 // value, checked }) so this stays testable without a DOM. Checkboxes
@@ -101,10 +140,20 @@ export const PROFILE_FIELD_SAVE_MAP = Object.freeze({
 // the full save passes it to updateCustomerProfile (core trims and
 // sanitises from there).
 export function profileFieldSaveEntry(inputId, control) {
-  const key = PROFILE_FIELD_SAVE_MAP[inputId];
-  if (!key || !control) return null;
-  if (control.type === 'checkbox') return { key, value: control.checked === true };
-  return { key, value: typeof control.value === 'string' ? control.value : '' };
+  const id = canonicalProfileFieldId(inputId);
+  if (!id || !isPlainProfileControl(control)) return null;
+  const key = PROFILE_FIELD_SAVE_MAP[id];
+  if (isProfileCheckbox(control)) return { key, value: control.checked === true };
+  if (typeof control.value === 'number' && Number.isFinite(control.value)) {
+    return { key, value: String(control.value) };
+  }
+  if (typeof control.value !== 'string') return { key, value: '' };
+  // Bidi/invisible forge characters never belong in a saved field —
+  // except a password, which is saved byte for byte as typed.
+  const value = profileControlType(control) === 'password'
+    ? control.value
+    : stripProfileForge(control.value);
+  return { key, value };
 }
 
 // Plan 499 — Cancel means Close when nothing is unsaved.
@@ -134,34 +183,91 @@ export function profileFieldSaveEntry(inputId, control) {
 // Current value of one control, in the same shape as its stored
 // baseline: booleans for checkboxes, trimmed strings otherwise.
 function profileFieldCurrentValue(control) {
-  if (control.type === 'checkbox') return control.checked === true;
+  if (isProfileCheckbox(control)) return control.checked === true;
+  if (typeof control.value === 'number' && Number.isFinite(control.value)) return String(control.value);
   return typeof control.value === 'string' ? control.value.trim() : '';
 }
 
 // Stored value of one field, in the same shape: booleans stay
-// booleans (an unset checkbox reads as false), arrays join the way
-// the form renders them, everything else is a trimmed string.
+// booleans (an unset checkbox reads as false; an imported 'true'/1
+// reads as true), arrays join the way the form renders them with
+// blank/garbage entries dropped, everything else is a trimmed string.
 function profileFieldStoredValue(raw, isCheckbox) {
-  if (isCheckbox) return raw === true;
+  if (isCheckbox) {
+    if (raw === true || raw === 1) return true;
+    return typeof raw === 'string' && ['true', '1'].includes(raw.trim().toLowerCase());
+  }
   if (raw === null || raw === undefined) return '';
-  if (Array.isArray(raw)) return raw.join(', ');
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((entry) => typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry)))
+      .map((entry) => String(entry).trim())
+      .filter((entry) => entry !== '')
+      .join(', ');
+  }
+  if (typeof raw === 'object') return '';
   return String(raw).trim();
 }
 
-function profileFieldValuesEqual(a, b) {
+// Comparison shape for a non-password field: forge characters out,
+// Urdu/Arabic-Indic/fullwidth digits folded to ASCII, whitespace
+// collapsed — typing the same phone in Urdu digits, or a name with a
+// double space, is not an unsaved edit. Passwords compare exactly
+// (trim only): a double space or an Urdu digit in a password is a
+// different password.
+function profileFieldCompareText(text, isPassword) {
+  const trimmed = String(text ?? '').trim();
+  if (isPassword) return trimmed;
+  return foldProfileDigits(stripProfileForge(trimmed)).replace(/\s+/g, ' ');
+}
+
+function profileFieldNumericValue(text) {
+  // Plain or grouped decimal only, and never a leading-zero string
+  // (a phone number is not a figure: 0300… must not equal 300…).
+  if (!/^-?(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d*)(\.\d+)?$/.test(text)) return null;
+  const value = Number(text.replace(/,/g, ''));
+  return Number.isFinite(value) ? value : null;
+}
+
+function profileFieldValuesEqual(a, b, isPassword = false) {
   if (typeof a === 'boolean' || typeof b === 'boolean') return a === b;
-  return String(a ?? '').trim() === String(b ?? '').trim();
+  const left = profileFieldCompareText(a, isPassword);
+  const right = profileFieldCompareText(b, isPassword);
+  if (left === right) return true;
+  if (isPassword) return false;
+  // A date-only control against a stored ISO datetime of that date.
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/;
+  const isoDate = /^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}/;
+  if (dateOnly.test(left) && isoDate.test(right)) return left === right.slice(0, 10);
+  if (dateOnly.test(right) && isoDate.test(left)) return right === left.slice(0, 10);
+  // The same figure typed grouped or with trailing zeros: 2,000 and
+  // 2000.00 are the stored 2000, not an unsaved edit.
+  const leftNumber = profileFieldNumericValue(left);
+  const rightNumber = profileFieldNumericValue(right);
+  return leftNumber !== null && rightNumber !== null && leftNumber === rightNumber;
 }
 
 export function dirtyProfileFieldKeys(customer, controls, openValues) {
   const dirty = [];
-  for (const control of controls || []) {
-    const key = PROFILE_FIELD_SAVE_MAP[control?.id];
-    if (!key || !control) continue;
+  const seen = new Set();
+  const list = controls && typeof controls !== 'string'
+    && typeof controls[Symbol.iterator] === 'function' ? controls : [];
+  for (const control of list) {
+    if (!isPlainProfileControl(control)) continue;
+    const id = canonicalProfileFieldId(control.id);
+    if (!id) continue;
+    const key = PROFILE_FIELD_SAVE_MAP[id];
+    if (seen.has(key)) continue;
+    const isCheckbox = isProfileCheckbox(control);
+    const isPassword = profileControlType(control) === 'password';
     const current = profileFieldCurrentValue(control);
-    if (profileFieldValuesEqual(current, profileFieldStoredValue(customer?.[key], control.type === 'checkbox'))) continue;
-    const open = openValues?.[control.id];
-    if (open !== undefined && open !== null && profileFieldValuesEqual(current, profileFieldCurrentValue(open))) continue;
+    if (profileFieldValuesEqual(current, profileFieldStoredValue(customer?.[key], isCheckbox), isPassword)) continue;
+    const open = openValues?.[control.id] ?? openValues?.[id];
+    // Only a real captured control snapshot can prove "unchanged since
+    // open" — a garbage snapshot entry must never hide a real edit.
+    if (isPlainProfileControl(open)
+      && profileFieldValuesEqual(current, profileFieldCurrentValue(open), isPassword)) continue;
+    seen.add(key);
     dirty.push(key);
   }
   return dirty;

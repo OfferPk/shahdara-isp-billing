@@ -81,18 +81,42 @@ import { arrearsAndAdvance, pakistanMonthKey, planCustomerCycleLine } from './bi
 import { billKistTotal } from './installment-plan.js';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-const isMonthKey = (value) => typeof value === 'string' && MONTH_RE.test(value);
+// Urdu/Arabic-Indic digits fold to ASCII so an operator-typed month
+// (۲۰۲۶-۱۰) is honoured instead of silently falling back to today.
+const foldDigits = (value) => (typeof value === 'string'
+  ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+  : value);
+const monthKeyOf = (value) => {
+  const folded = foldDigits(value);
+  return typeof folded === 'string' && MONTH_RE.test(folded.trim()) ? folded.trim() : null;
+};
+const isMonthKey = (value) => monthKeyOf(value) !== null;
+// Archived spelling variants: "false"/0 must not refuse a projection,
+// "true" and a status of archived must.
+const isArchived = (customer) => customer?.archived === true
+  || (typeof customer?.archived === 'string' && customer.archived.trim().toLowerCase() === 'true')
+  || (typeof customer?.status === 'string' && customer.status.trim().toLowerCase() === 'archived');
+const cleanNumber = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
 const cents = (value) => Math.round(Number(value) * 100);
 const rupees = (centsValue) => centsValue / 100;
 const moneyOrZero = (value) => {
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? amount : 0;
+  const amount = cleanNumber(value);
+  return amount !== null && amount > 0 ? amount : 0;
 };
 
 /** The month key after a 'YYYY-MM' month (null for invalid input). */
 export function nextMonthKey(month) {
-  if (!isMonthKey(month)) return null;
-  const [year, mon] = month.split('-').map(Number);
+  const key = monthKeyOf(month);
+  if (!key) return null;
+  const [year, mon] = key.split('-').map(Number);
+  if (year >= 9999 && mon === 12) return null; // never mint 10000-01
   const total = year * 12 + mon; // mon is 1-based; +1 month lands on total
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
 }
@@ -105,6 +129,8 @@ export function nextMonthKey(month) {
  * .advanceCredit in cents — pinned by tests.
  */
 export function splitAdvanceCredit(customer, month) {
+  month = monthKeyOf(month);
+  if (!customer || typeof customer !== 'object' || !month) return { walletCents: 0, prepayCents: 0 };
   const bills = Array.isArray(customer?.bills) ? customer.bills : [];
   const scoped = { ...customer, bills: bills.filter((bill) => bill && bill.month < month) };
   const allocations = calculatePaymentAllocations({ customers: [scoped] });
@@ -127,9 +153,11 @@ export function splitAdvanceCredit(customer, month) {
   return { walletCents, prepayCents };
 }
 
+const cleanCustomerNumber = (value) => (typeof value === 'number' && Number.isFinite(value))
+  || (typeof value === 'string' && value.trim() !== '') ? value : null;
 const zeroProjection = (customer, targetMonth, currentMonth, status) => ({
   customerId: customer?.id ?? null,
-  customerNumber: customer?.customerNumber ?? null,
+  customerNumber: cleanCustomerNumber(customer?.customerNumber),
   status,
   currentMonth,
   targetMonth,
@@ -161,19 +189,24 @@ const zeroProjection = (customer, targetMonth, currentMonth, status) => ({
  * exists (archived, billing not started, no price, unpriced bill).
  */
 export function projectNextMonthInvoice(customer, context = {}) {
-  if (!customer || customer.archived) return null;
-  const today = context?.today instanceof Date ? context.today : new Date();
-  const currentMonth = isMonthKey(context?.currentMonth) ? context.currentMonth : pakistanMonthKey(today);
-  const targetMonth = isMonthKey(context?.targetMonth) ? context.targetMonth : nextMonthKey(currentMonth);
+  if (!customer || typeof customer !== 'object' || isArchived(customer)) return null;
+  const today = context?.today instanceof Date && Number.isFinite(context.today.getTime())
+    ? context.today : new Date();
+  const currentMonth = monthKeyOf(context?.currentMonth) ?? pakistanMonthKey(today);
+  const targetMonth = monthKeyOf(context?.targetMonth) ?? nextMonthKey(currentMonth);
   if (!isMonthKey(targetMonth)) return null;
-  const referralQueued = Number(context?.referralQueued) || 0;
+  const referralParsed = cleanNumber(context?.referralQueued);
+  const referralQueued = referralParsed !== null && referralParsed > 0 ? referralParsed : 0;
 
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
-  const existing = bills.find((bill) => bill?.month === targetMonth) ?? null;
+  // A priced bill for the target month wins over an unpriced duplicate
+  // sitting earlier in the list; a boolean dueAmount is not a price.
+  const existing = bills.find((bill) => monthKeyOf(bill?.month) === targetMonth
+    && moneyOrZero(bill?.dueAmount) > 0) ?? null;
 
   // Already-billed branch: a priced bill for the target month exists,
   // so report its live engine balance instead of a projection.
-  if (existing && Number(existing.dueAmount) > 0) {
+  if (existing) {
     const allocations = calculatePaymentAllocations({ customers: [customer] });
     const summary = allocations.forMonth(customer.id, targetMonth);
     if (!summary || summary.balanceDueCents === null || summary.balanceDueCents === undefined) return null;
@@ -188,7 +221,7 @@ export function projectNextMonthInvoice(customer, context = {}) {
     );
     return {
       ...zeroProjection(customer, targetMonth, currentMonth, 'already-billed'),
-      basePackage: Math.max(0, rupees(cents(Number(existing.dueAmount)) - cents(kist))),
+      basePackage: Math.max(0, rupees(cents(moneyOrZero(existing.dueAmount)) - cents(kist))),
       kist,
       previousArrears,
       billBalanceDue,
@@ -208,7 +241,7 @@ export function projectNextMonthInvoice(customer, context = {}) {
   const referralCredit = line.referralCreditApplied;
   return {
     customerId: customer.id ?? null,
-    customerNumber: customer.customerNumber ?? null,
+    customerNumber: cleanCustomerNumber(customer.customerNumber),
     status: 'projected',
     currentMonth,
     targetMonth,

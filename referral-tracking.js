@@ -42,29 +42,134 @@ export const REFERRAL_STATUS_IDS = Object.freeze(
   REFERRAL_STATUSES.map((status) => status.id),
 );
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Add Customer referral/warranty JS batch (2026-12-18): shared intake
+// hardening. Urdu/Arabic digits fold to ASCII, invisible bidi/ZW
+// controls are stripped, whitespace/newline forges collapse, and
+// identity compares ignore case, separators and leading zeros so
+// "C-01", "c 1" and the Urdu-digit spelling are one customer.
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function cleanText(value) {
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(INVISIBLE_RE, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function identityKey(value) {
+  return foldDigits(cleanText(value))
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
+function naturalCompare(a, b) {
+  const partsA = foldDigits(String(a ?? '')).toLowerCase().split(/(\d+)/);
+  const partsB = foldDigits(String(b ?? '')).toLowerCase().split(/(\d+)/);
+  for (let i = 0; i < Math.max(partsA.length, partsB.length); i += 1) {
+    const x = partsA[i] ?? '';
+    const y = partsB[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) return Number(x) - Number(y);
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+const MONTH_NAMES = {
+  january: 1, jan: 1, february: 2, feb: 2, march: 3, mar: 3,
+  april: 4, apr: 4, may: 5, june: 6, jun: 6, july: 7, jul: 7,
+  august: 8, aug: 8, september: 9, sep: 9, sept: 9, october: 10,
+  oct: 10, november: 11, nov: 11, december: 12, dec: 12,
+  'جنوری': 1, 'فروری': 2, 'مارچ': 3, 'اپریل': 4, 'مئی': 5, 'جون': 6,
+  'جولائی': 7, 'اگست': 8, 'ستمبر': 9, 'اکتوبر': 10, 'نومبر': 11, 'دسمبر': 12,
+};
+
+// One canonical YYYY-MM-DD date or null. Accepts Urdu/Arabic digits,
+// slash dates (YYYY/M/D or day-first D/M/YYYY), non-padded ISO, a
+// valid ISO time suffix, and English/Urdu month names. Placeholder
+// years (0000, before 1900, after 2100), impossible calendar dates
+// and garbage suffixes are refused, never guessed.
+function parseDate(value) {
+  const str = foldDigits(cleanText(value));
+  if (!str) return null;
+  let year; let month; let day;
+  let match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(str);
+  if (match) {
+    if (match[4] !== undefined
+      && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return null;
+    [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  } else if ((match = /^(\d{1,4})\/(\d{1,2})\/(\d{1,4})$/.exec(str))) {
+    if (match[1].length === 4) [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    else if (match[3].length === 4) [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    else return null;
+  } else if ((match = /^(\d{1,2})[\s-]+([A-Za-z\u0600-\u06FF]+)[\s,-]+(\d{4})$/.exec(str))) {
+    month = MONTH_NAMES[match[2].toLowerCase()];
+    if (!month) return null;
+    [day, year] = [Number(match[1]), Number(match[3])];
+  } else if ((match = /^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/.exec(str))) {
+    month = MONTH_NAMES[match[1].toLowerCase()];
+    if (!month) return null;
+    [day, year] = [Number(match[2]), Number(match[3])];
+  } else return null;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return null;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+// Archived, cancelled, deleted or opted-out records never count:
+// the flag spellings and the status spellings both drop the row.
+function isDroppedRecord(record) {
+  if (!record || typeof record !== 'object') return false;
+  const flag = (v) => v === true || (typeof v === 'string' && /^(true|yes|1)$/i.test(v.trim()));
+  if ([record.archived, record.deleted, record.cancelled, record.canceled,
+    record.optOut, record.optedOut, record.opt_out].some(flag)) return true;
+  return ['archived', 'cancelled', 'canceled', 'deleted', 'optedout', 'optout', 'void']
+    .includes(identityKey(record.status ?? record.state ?? ''));
+}
+
+function csvFormulaGuard(str) {
+  return /^[=+\-@|%]/.test(str) ? `'${str}` : str;
+}
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function validDate(value) {
-  const str = text(value);
-  if (!DATE_RE.test(str)) return null;
-  const parsed = new Date(`${str}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString().slice(0, 10) === str ? str : null;
+  return parseDate(value);
+}
+
+function cleanStatus(value) {
+  const key = identityKey(value ?? '');
+  if (['activated', 'active', 'فعال'].includes(key)) return 'activated';
+  if (['noteligible', 'ineligible', 'نااہل'].includes(key)) return 'not_eligible';
+  return 'pending';
 }
 
 function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+  return cleanText(value).replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[ch]));
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  const str = csvFormulaGuard(cleanText(value));
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 function statusLabel(statusId) {
@@ -73,7 +178,15 @@ function statusLabel(statusId) {
 
 function nameFor(names, id) {
   if (typeof names === 'function') return text(names(id)) || id;
-  if (names && typeof names === 'object') return text(names[id]) || id;
+  if (names && typeof names === 'object') {
+    const exact = text(names[id]);
+    if (exact) return exact;
+    const wanted = identityKey(id);
+    for (const [key, value] of Object.entries(names)) {
+      if (identityKey(key) === wanted && text(value)) return text(value);
+    }
+    return id;
+  }
   return id;
 }
 
@@ -82,6 +195,7 @@ function nameFor(names, id) {
 // self-referral is rejected, never invented. An unknown status falls
 // back to pending; a bad date becomes null.
 export function normalizeReferral(record) {
+  if (isDroppedRecord(record)) return null;
   const referredCustomerId = text(
     record?.referredCustomerId ?? record?.referredId ?? record?.customerId,
   );
@@ -89,8 +203,8 @@ export function normalizeReferral(record) {
     record?.referrerCustomerId ?? record?.referrerId ?? record?.referredByCustomerId,
   );
   if (!referredCustomerId || !referrerCustomerId) return null;
-  if (referredCustomerId === referrerCustomerId) return null;
-  const status = REFERRAL_STATUS_IDS.includes(record?.status) ? record.status : 'pending';
+  if (identityKey(referredCustomerId) === identityKey(referrerCustomerId)) return null;
+  const status = cleanStatus(record?.status);
   return {
     referredCustomerId,
     referrerCustomerId,
@@ -104,7 +218,7 @@ export function normalizeReferrals(records) {
   const byReferred = new Map();
   for (const record of Array.isArray(records) ? records : []) {
     const normalised = normalizeReferral(record);
-    if (normalised) byReferred.set(normalised.referredCustomerId, normalised);
+    if (normalised) byReferred.set(identityKey(normalised.referredCustomerId), normalised);
   }
   return [...byReferred.values()];
 }
@@ -112,9 +226,10 @@ export function normalizeReferrals(records) {
 export function findReferral(referrals, referredCustomerId) {
   const id = text(referredCustomerId);
   if (!id) return null;
+  const wanted = identityKey(id);
   return (Array.isArray(referrals) ? referrals : [])
     .map((record) => normalizeReferral(record))
-    .find((record) => record && record.referredCustomerId === id) ?? null;
+    .find((record) => record && identityKey(record.referredCustomerId) === wanted) ?? null;
 }
 
 // At most one record per referred customer: upserting replaces the
@@ -124,15 +239,15 @@ export function upsertReferral(referrals, record) {
   const normalised = normalizeReferral(record);
   if (!normalised) return normalizeReferrals(referrals);
   const next = normalizeReferrals(referrals)
-    .filter((row) => row.referredCustomerId !== normalised.referredCustomerId);
+    .filter((row) => identityKey(row.referredCustomerId) !== identityKey(normalised.referredCustomerId));
   next.push(normalised);
   return next;
 }
 
 export function removeReferral(referrals, referredCustomerId) {
-  const id = text(referredCustomerId);
+  const wanted = identityKey(referredCustomerId ?? '');
   return normalizeReferrals(referrals)
-    .filter((row) => row.referredCustomerId !== id);
+    .filter((row) => identityKey(row.referredCustomerId) !== wanted);
 }
 
 // The activation gate, derived fresh every time: a record the operator
@@ -141,12 +256,13 @@ export function removeReferral(referrals, referredCustomerId) {
 // as activated; every other record is pending. Nothing here writes a
 // bill, a payment, a concession, or a Waada record.
 export function deriveReferralStatuses(referrals, activatedCustomerIds) {
-  const activated = new Set(
-    (Array.isArray(activatedCustomerIds) ? activatedCustomerIds : []).map((id) => text(id)).filter(Boolean),
-  );
+  const supplied = activatedCustomerIds instanceof Set || Array.isArray(activatedCustomerIds)
+    ? [...activatedCustomerIds]
+    : (activatedCustomerIds === null || activatedCustomerIds === undefined ? [] : [activatedCustomerIds]);
+  const activated = new Set(supplied.map((id) => identityKey(id ?? '')).filter(Boolean));
   return normalizeReferrals(referrals).map((row) => {
     if (row.status === 'not_eligible') return { ...row };
-    return { ...row, status: activated.has(row.referredCustomerId) ? 'activated' : 'pending' };
+    return { ...row, status: activated.has(identityKey(row.referredCustomerId)) ? 'activated' : 'pending' };
   });
 }
 
@@ -160,14 +276,15 @@ export function buildReferralReport(referrals, options = {}) {
   const byReferrer = new Map();
   for (const row of normalizeReferrals(referrals)) {
     const referrerId = row.referrerCustomerId;
-    if (!byReferrer.has(referrerId)) {
-      byReferrer.set(referrerId, {
+    const groupKey = identityKey(referrerId);
+    if (!byReferrer.has(groupKey)) {
+      byReferrer.set(groupKey, {
         referrerCustomerId: referrerId,
         referrerName: nameFor(names, referrerId),
         referrals: [],
       });
     }
-    byReferrer.get(referrerId).referrals.push({
+    byReferrer.get(groupKey).referrals.push({
       referredCustomerId: row.referredCustomerId,
       referredName: nameFor(names, row.referredCustomerId),
       date: row.date,
@@ -177,10 +294,11 @@ export function buildReferralReport(referrals, options = {}) {
   }
   const rows = [...byReferrer.values()].map((group) => {
     const referrals = [...group.referrals].sort((a, b) => {
-      if (a.date && b.date) return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
-      if (a.date) return -1;
-      if (b.date) return 1;
-      return a.referredName.localeCompare(b.referredName);
+      if (a.date && b.date && a.date !== b.date) return a.date < b.date ? -1 : 1;
+      if (a.date && !b.date) return -1;
+      if (!a.date && b.date) return 1;
+      return a.referredName.localeCompare(b.referredName)
+        || naturalCompare(a.referredCustomerId, b.referredCustomerId);
     });
     return {
       ...group,
@@ -195,6 +313,7 @@ export function buildReferralReport(referrals, options = {}) {
     b.activated - a.activated
     || b.total - a.total
     || a.referrerName.localeCompare(b.referrerName)
+    || naturalCompare(a.referrerCustomerId, b.referrerCustomerId)
   ));
   return rows;
 }
@@ -204,18 +323,38 @@ export function referralSummaryText(referrals) {
   const activated = rows.filter((r) => r.status === 'activated').length;
   const pending = rows.filter((r) => r.status === 'pending').length;
   const notEligible = rows.filter((r) => r.status === 'not_eligible').length;
-  const referrers = new Set(rows.map((r) => r.referrerCustomerId)).size;
+  const referrers = new Set(rows.map((r) => identityKey(r.referrerCustomerId))).size;
   return `${rows.length} referral${rows.length === 1 ? '' : 's'} · ${activated} activated · ${pending} pending · ${notEligible} not eligible · ${referrers} referrer${referrers === 1 ? '' : 's'}`;
 }
 
+function cleanReportGroup(group) {
+  const referrals = (Array.isArray(group?.referrals) ? group.referrals : [])
+    .filter((r) => r && typeof r === 'object' && !isDroppedRecord(r))
+    .map((r) => ({
+      referredCustomerId: text(r.referredCustomerId),
+      referredName: text(r.referredName) || text(r.referredCustomerId),
+      date: parseDate(r.date),
+      status: cleanStatus(r.status),
+    }))
+    .filter((r) => r.referredCustomerId);
+  return {
+    referrerCustomerId: text(group?.referrerCustomerId),
+    referrerName: text(group?.referrerName) || text(group?.referrerCustomerId),
+    referrals,
+    total: referrals.length,
+    activated: referrals.filter((r) => r.status === 'activated').length,
+  };
+}
+
 export function referralReportHtml(report) {
-  const rows = Array.isArray(report) ? report : [];
+  const rows = (Array.isArray(report) ? report : []).map(cleanReportGroup)
+    .filter((group) => group.referrals.length);
   if (!rows.length) return '<p class="empty-state">No referral records yet.</p>';
   return rows.map((group) => `<h4>${escapeHtml(group.referrerName)} — ${group.activated} activated of ${group.total}</h4><table class="data-table"><thead><tr><th>Referred customer</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody>${group.referrals.map((r) => `<tr><td>${escapeHtml(r.referredName)}</td><td>${r.date ? escapeHtml(r.date) : 'Not recorded'}</td><td>${escapeHtml(statusLabel(r.status))}</td><td>${r.status === 'not_eligible' ? '' : `<button type="button" class="secondary-button btn-sm" data-referral-not-eligible="${escapeHtml(r.referredCustomerId)}">Mark not eligible</button>`}</td></tr>`).join('')}</tbody></table>`).join('');
 }
 
 export function referralReportCsv(report) {
-  const rows = Array.isArray(report) ? report : [];
+  const rows = (Array.isArray(report) ? report : []).map(cleanReportGroup);
   const lines = ['referrer_id,referrer_name,referred_id,referred_name,date,status'];
   for (const group of rows) {
     for (const r of group.referrals) {

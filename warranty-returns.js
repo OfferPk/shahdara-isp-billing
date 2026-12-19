@@ -25,7 +25,6 @@
 //     the module never reads storage, the clock, or the network.
 //     Days-away math always takes today as a caller-supplied date.
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export const RMA_DEVICE_TYPES = ['onu', 'router', 'other'];
 
@@ -48,9 +47,112 @@ export const RMA_STATUS_LABELS = {
 // Statuses that still have a unit sitting with the supplier.
 export const RMA_AWAITING_STATUSES = ['sent', 'awaiting'];
 
+
+// Add Customer referral/warranty JS batch (2026-12-18): shared intake
+// hardening. Urdu/Arabic digits fold to ASCII, invisible bidi/ZW
+// controls are stripped, whitespace/newline forges collapse, and
+// identity compares ignore case, separators and leading zeros so
+// "C-01", "c 1" and the Urdu-digit spelling are one customer.
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function cleanText(value) {
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(INVISIBLE_RE, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function identityKey(value) {
+  return foldDigits(cleanText(value))
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
+function naturalCompare(a, b) {
+  const partsA = foldDigits(String(a ?? '')).toLowerCase().split(/(\d+)/);
+  const partsB = foldDigits(String(b ?? '')).toLowerCase().split(/(\d+)/);
+  for (let i = 0; i < Math.max(partsA.length, partsB.length); i += 1) {
+    const x = partsA[i] ?? '';
+    const y = partsB[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) return Number(x) - Number(y);
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+const MONTH_NAMES = {
+  january: 1, jan: 1, february: 2, feb: 2, march: 3, mar: 3,
+  april: 4, apr: 4, may: 5, june: 6, jun: 6, july: 7, jul: 7,
+  august: 8, aug: 8, september: 9, sep: 9, sept: 9, october: 10,
+  oct: 10, november: 11, nov: 11, december: 12, dec: 12,
+  'جنوری': 1, 'فروری': 2, 'مارچ': 3, 'اپریل': 4, 'مئی': 5, 'جون': 6,
+  'جولائی': 7, 'اگست': 8, 'ستمبر': 9, 'اکتوبر': 10, 'نومبر': 11, 'دسمبر': 12,
+};
+
+// One canonical YYYY-MM-DD date or null. Accepts Urdu/Arabic digits,
+// slash dates (YYYY/M/D or day-first D/M/YYYY), non-padded ISO, a
+// valid ISO time suffix, and English/Urdu month names. Placeholder
+// years (0000, before 1900, after 2100), impossible calendar dates
+// and garbage suffixes are refused, never guessed.
+function parseDate(value) {
+  const str = foldDigits(cleanText(value));
+  if (!str) return null;
+  let year; let month; let day;
+  let match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(str);
+  if (match) {
+    if (match[4] !== undefined
+      && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return null;
+    [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  } else if ((match = /^(\d{1,4})\/(\d{1,2})\/(\d{1,4})$/.exec(str))) {
+    if (match[1].length === 4) [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    else if (match[3].length === 4) [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    else return null;
+  } else if ((match = /^(\d{1,2})[\s-]+([A-Za-z\u0600-\u06FF]+)[\s,-]+(\d{4})$/.exec(str))) {
+    month = MONTH_NAMES[match[2].toLowerCase()];
+    if (!month) return null;
+    [day, year] = [Number(match[1]), Number(match[3])];
+  } else if ((match = /^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/.exec(str))) {
+    month = MONTH_NAMES[match[1].toLowerCase()];
+    if (!month) return null;
+    [day, year] = [Number(match[2]), Number(match[3])];
+  } else return null;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return null;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+// Archived, cancelled, deleted or opted-out records never count:
+// the flag spellings and the status spellings both drop the row.
+function isDroppedRecord(record) {
+  if (!record || typeof record !== 'object') return false;
+  const flag = (v) => v === true || (typeof v === 'string' && /^(true|yes|1)$/i.test(v.trim()));
+  if ([record.archived, record.deleted, record.cancelled, record.canceled,
+    record.optOut, record.optedOut, record.opt_out].some(flag)) return true;
+  return ['archived', 'cancelled', 'canceled', 'deleted', 'optedout', 'optout', 'void']
+    .includes(identityKey(record.status ?? record.state ?? ''));
+}
+
+function csvFormulaGuard(str) {
+  return /^[=+\-@|%]/.test(str) ? `'${str}` : str;
+}
+
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  return cleanText(value);
 }
 
 function escapeHtml(value) {
@@ -58,24 +160,36 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const raw = text(value);
-  if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
+  const raw = csvFormulaGuard(text(value));
+  if (/[",\n\r]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validRmaDate(value) {
-  const raw = text(value);
-  if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  if (!DATE_RE.test(datePart)) return null;
-  const [year, month, day] = datePart.split('-').map(Number);
-  const built = new Date(Date.UTC(year, month - 1, day));
-  if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
-  return datePart;
+  return parseDate(value);
+}
+
+function cleanDeviceType(value) {
+  const key = identityKey(value ?? '');
+  if (key === 'onu') return 'onu';
+  if (key === 'router') return 'router';
+  if (key === 'other' || key === 'otherdevice') return 'other';
+  return null;
+}
+
+function cleanRmaStatus(value) {
+  const key = identityKey(value ?? '');
+  if (key === 'sent' || key === 'senttosupplier') return 'sent';
+  if (key === 'awaiting' || key === 'awaitingdecision') return 'awaiting';
+  if (key === 'replaced') return 'replaced';
+  if (key === 'repaired' || key === 'returnedrepaired') return 'repaired';
+  if (key === 'rejected') return 'rejected';
+  return null;
 }
 
 function daysBetween(earlier, later) {
@@ -92,15 +206,15 @@ function daysBetween(earlier, later) {
 // replaced return must carry its replacement serial; anything else
 // is refused outright rather than stored half-formed.
 export function normalizeRma(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || isDroppedRecord(raw)) return null;
   const id = text(raw.id);
   const serial = text(raw.serial);
   const supplier = text(raw.supplier);
-  const deviceType = text(raw.deviceType);
-  const status = text(raw.status);
+  const deviceType = cleanDeviceType(raw.deviceType);
+  const status = cleanRmaStatus(raw.status);
   if (!id || !serial || !supplier) return null;
-  if (!RMA_DEVICE_TYPES.includes(deviceType)) return null;
-  if (!RMA_STATUSES.includes(status)) return null;
+  if (!deviceType) return null;
+  if (!status) return null;
   const dateSent = raw.dateSent === undefined || raw.dateSent === null || raw.dateSent === ''
     ? null
     : validRmaDate(raw.dateSent);
@@ -112,7 +226,9 @@ export function normalizeRma(raw) {
   const replacementSerial = text(raw.replacementSerial);
   const rejectionReason = text(raw.rejectionReason);
   if (status === 'replaced' && !replacementSerial) return null;
+  if (status === 'replaced' && identityKey(replacementSerial) === identityKey(serial)) return null;
   if (status === 'rejected' && !rejectionReason) return null;
+  if (dateSent && dateReturned && dateReturned < dateSent) return null;
   return {
     id,
     serial,
@@ -131,50 +247,52 @@ export function normalizeRma(raw) {
 
 export function normalizeRmaList(rawList) {
   if (!Array.isArray(rawList)) return [];
-  const out = [];
+  const byId = new Map();
   for (const raw of rawList) {
     const entry = normalizeRma(raw);
-    if (entry) out.push(entry);
+    // One record per return id, however it is spelled; the latest
+    // spelling of the record wins, at its first position.
+    if (entry) byId.set(identityKey(entry.id), entry);
   }
-  return out;
+  return [...byId.values()];
 }
 
 export function findRma(list, id) {
   const entries = normalizeRmaList(list);
-  return entries.find((entry) => entry.id === text(id)) ?? null;
+  return entries.find((entry) => identityKey(entry.id) === identityKey(id ?? '')) ?? null;
 }
 
 export function upsertRma(list, record) {
   const entries = normalizeRmaList(list);
   const entry = normalizeRma(record);
   if (!entry) return entries;
-  const idx = entries.findIndex((row) => row.id === entry.id);
+  const idx = entries.findIndex((row) => identityKey(row.id) === identityKey(entry.id));
   if (idx >= 0) entries[idx] = entry;
   else entries.push(entry);
   return entries;
 }
 
 export function removeRma(list, id) {
-  return normalizeRmaList(list).filter((entry) => entry.id !== text(id));
+  return normalizeRmaList(list).filter((entry) => identityKey(entry.id) !== identityKey(id ?? ''));
 }
 
 function moveRma(list, id, patch) {
   const entries = normalizeRmaList(list);
-  const entry = entries.find((row) => row.id === text(id));
+  const entry = entries.find((row) => identityKey(row.id) === identityKey(id ?? ''));
   if (!entry) return entries;
   if (!RMA_AWAITING_STATUSES.includes(entry.status)) return entries;
   const next = normalizeRma({ ...entry, ...patch });
   if (!next) return entries;
-  return entries.map((row) => (row.id === entry.id ? next : row));
+  return entries.map((row) => (identityKey(row.id) === identityKey(entry.id) ? next : row));
 }
 
 // sent -> awaiting decision. Only a unit still with the supplier
 // can move; terminal records stay put.
 export function advanceRmaToAwaiting(list, id) {
   const entries = normalizeRmaList(list);
-  const entry = entries.find((row) => row.id === text(id));
+  const entry = entries.find((row) => identityKey(row.id) === identityKey(id ?? ''));
   if (!entry || entry.status !== 'sent') return entries;
-  return entries.map((row) => (row.id === entry.id ? { ...row, status: 'awaiting' } : row));
+  return entries.map((row) => (identityKey(row.id) === identityKey(entry.id) ? { ...row, status: 'awaiting' } : row));
 }
 
 // A replacement links the new serial on the same record; the
@@ -206,22 +324,22 @@ export function markRmaRejected(list, id, reason) {
 // serial, fault note, supplier, reference — is never deleted.
 export function reopenRma(list, id) {
   const entries = normalizeRmaList(list);
-  const entry = entries.find((row) => row.id === text(id));
+  const entry = entries.find((row) => identityKey(row.id) === identityKey(id ?? ''));
   if (!entry) return entries;
   if (RMA_AWAITING_STATUSES.includes(entry.status)) return entries;
-  return entries.map((row) => (row.id === entry.id
+  return entries.map((row) => (identityKey(row.id) === identityKey(entry.id)
     ? { ...row, status: 'awaiting', replacementSerial: null, rejectionReason: null, dateReturned: null }
     : row));
 }
 
 export function rmasFiltered(list, filters = {}) {
   const entries = normalizeRmaList(list);
-  const status = text(filters.status);
-  const supplier = text(filters.supplier).toLowerCase();
-  const deviceType = text(filters.deviceType);
+  const status = cleanRmaStatus(filters?.status);
+  const supplier = identityKey(filters?.supplier ?? '');
+  const deviceType = cleanDeviceType(filters?.deviceType);
   return entries.filter((entry) => {
     if (status && entry.status !== status) return false;
-    if (supplier && !entry.supplier.toLowerCase().includes(supplier)) return false;
+    if (supplier && !identityKey(entry.supplier).includes(supplier)) return false;
     if (deviceType && entry.deviceType !== deviceType) return false;
     return true;
   });
@@ -235,15 +353,15 @@ export function awaitingRmas(list, today) {
   const entries = normalizeRmaList(list)
     .filter((entry) => RMA_AWAITING_STATUSES.includes(entry.status));
   entries.sort((a, b) => {
-    if (!a.dateSent && !b.dateSent) return a.id.localeCompare(b.id);
+    if (!a.dateSent && !b.dateSent) return naturalCompare(a.id, b.id);
     if (!a.dateSent) return 1;
     if (!b.dateSent) return -1;
     if (a.dateSent !== b.dateSent) return a.dateSent < b.dateSent ? -1 : 1;
-    return a.id.localeCompare(b.id);
+    return naturalCompare(a.id, b.id);
   });
   return entries.map((entry) => ({
     ...entry,
-    daysAway: entry.dateSent && todayValid ? daysBetween(entry.dateSent, todayValid) : null,
+    daysAway: entry.dateSent && todayValid ? Math.max(0, daysBetween(entry.dateSent, todayValid)) : null,
   }));
 }
 
@@ -260,10 +378,14 @@ export function buildRmaSummary(list) {
 }
 
 export function rmaSummaryText(summary) {
-  if (!summary || summary.total === 0) return 'No warranty returns recorded yet.';
-  const parts = RMA_STATUSES.filter((status) => summary.byStatus[status] > 0)
-    .map((status) => `${summary.byStatus[status]} ${RMA_STATUS_LABELS[status].toLowerCase()}`);
-  return `${summary.total} warranty return${summary.total === 1 ? '' : 's'} — ${summary.awaiting} still with the supplier (${parts.join(', ')}).`;
+  const count = (value) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+  const total = count(summary?.total);
+  if (!total) return 'No warranty returns recorded yet.';
+  const byStatus = summary?.byStatus && typeof summary.byStatus === 'object' ? summary.byStatus : {};
+  const awaiting = Math.min(total, count(summary?.awaiting));
+  const parts = RMA_STATUSES.filter((status) => count(byStatus[status]) > 0)
+    .map((status) => `${count(byStatus[status])} ${RMA_STATUS_LABELS[status].toLowerCase()}`);
+  return `${total} warranty return${total === 1 ? '' : 's'} — ${awaiting} still with the supplier${parts.length ? ` (${parts.join(', ')})` : ''}.`;
 }
 
 export function rmaHtml(entries) {

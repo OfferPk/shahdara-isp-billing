@@ -20,10 +20,19 @@
 // module. Money is not carried here at all — this log counts bills,
 // it never prices them.
 
-function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+function foldDigits(text) {
+  return text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
+
+function cleanText(value) {
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  return foldDigits(String(value).normalize('NFKC'))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const PLACEHOLDER_RE = /^(n\/?a|not set|unknown|none|null|undefined|[-—–.]+)$/i;
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -34,20 +43,24 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+@\t\r]/.test(text) || (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text))) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** Billing month key: YYYY-MM. */
 export function validBillingRunMonth(value) {
   if (typeof value !== 'string') return false;
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  const folded = foldDigits(value.normalize('NFKC').trim());
+  return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(folded);
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists. */
 export function validBillingRunDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
+  if (typeof value !== 'string') return false;
+  const folded = foldDigits(value.normalize('NFKC').trim());
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(folded)) return false;
+  const [year, month, day] = folded.split('-').map(Number);
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
   const built = new Date(Date.UTC(year, month - 1, day));
   return built.getUTCFullYear() === year && built.getUTCMonth() === month - 1 && built.getUTCDate() === day;
@@ -121,14 +134,19 @@ export function normalizeBillingRun(value) {
   const runMonth = cleanText(value.runMonth ?? value.month);
   const runDate = cleanText(value.runDate ?? value.date);
   const operator = cleanText(value.operator);
-  if (!id || !validBillingRunMonth(runMonth) || !validBillingRunDate(runDate) || !operator) return null;
+  if (!id || PLACEHOLDER_RE.test(id) || !validBillingRunMonth(runMonth) || !validBillingRunDate(runDate) || !operator || PLACEHOLDER_RE.test(operator)) return null;
+  if (value.skippedBills !== undefined && value.skippedBills !== null && !Array.isArray(value.skippedBills)) return null;
   const skippedBills = normalizeSkippedBillList(value.skippedBills);
   if (Array.isArray(value.skippedBills) && value.skippedBills.length > 0 && skippedBills.length !== value.skippedBills.length) return null;
+  const skippedIds = skippedBills.map((row) => row.billId);
+  if (new Set(skippedIds).size !== skippedIds.length) return null;
+  const generatedBillIds = splitIdList(value.generatedBillIds ?? value.billIds);
+  if (generatedBillIds.some((billId) => skippedIds.includes(billId))) return null;
   const notes = [];
   if (Array.isArray(value.notes)) {
     for (const item of value.notes) {
       const note = normalizeCorrectionNote(item);
-      if (note) notes.push(note);
+      if (note && !notes.some((n) => n.note === note.note && n.date === note.date)) notes.push(note);
     }
   }
   return {
@@ -136,7 +154,7 @@ export function normalizeBillingRun(value) {
     runMonth,
     runDate,
     operator,
-    generatedBillIds: splitIdList(value.generatedBillIds ?? value.billIds),
+    generatedBillIds,
     skippedBills,
     exceptionReportRef: cleanText(value.exceptionReportRef ?? value.exceptionRef),
     notes,
@@ -186,6 +204,7 @@ export function annotateBillingRun(list, correction) {
   const next = clean.map((entry) => {
     if (entry.id !== runId) return entry;
     found = true;
+    if (entry.notes.some((n) => n.note === note.note && n.date === note.date)) return entry;
     return { ...entry, notes: [...entry.notes, note] };
   });
   return found ? next : null;
@@ -227,7 +246,7 @@ export function verifyBillingRun(entry, bills) {
       if (ref && ref.month === clean.runMonth) refs.push(ref);
     }
   }
-  const expectedIds = refs.map((ref) => ref.id);
+  const expectedIds = [...new Set(refs.map((ref) => ref.id))];
   const generated = new Set(clean.generatedBillIds);
   const expected = new Set(expectedIds);
   const missingBillIds = expectedIds.filter((id) => !generated.has(id));
@@ -254,7 +273,10 @@ export function billingRunSummaryText(list) {
 export function billingRunHtml(entry, verification) {
   const clean = normalizeBillingRun(entry);
   if (!clean) return '';
-  const check = verification && verification.runId === clean.id ? verification : null;
+  const check = verification && verification.runId === clean.id
+    && Array.isArray(verification.missingBillIds) && Array.isArray(verification.extraBillIds)
+    && Number.isFinite(verification.generatedCount) && Number.isFinite(verification.expectedCount)
+    ? verification : null;
   const checkLine = !check
     ? ''
     : check.matches

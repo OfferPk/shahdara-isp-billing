@@ -36,8 +36,29 @@ export const SEARCH_RESULTS_SHARE_SENT_TEXT = 'List ready to send.';
 // One line of text, whitespace collapsed so one customer always
 // stays on one line: a name carrying a stray newline or double
 // space can never split the list.
+const SEARCH_SHARE_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', '[object object]', 'none', 'n/a', '-', '—']);
 function cleanSearchResultsShareText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  const text = String(value).normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
+    .replace(/\s+/g, ' ').trim();
+  return SEARCH_SHARE_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+// Strict money in rupees -> integer cents, or null (see dues below).
+function searchShareMoneyCents(value) {
+  let rupees;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    rupees = value;
+  } else if (typeof value === 'string') {
+    const text = cleanSearchResultsShareText(value);
+    if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return null;
+    rupees = Number(text.replace(/,/g, ''));
+  } else return null;
+  const cents = Math.round(rupees * 100);
+  if (!Number.isSafeInteger(cents) || Math.abs(rupees * 100 - cents) > 1e-6) return null;
+  return cents;
 }
 
 function escapeSearchResultsShareHtml(value) {
@@ -55,21 +76,22 @@ function escapeSearchResultsShareHtml(value) {
 // amount out of nothing. The value is the row's dues in rupees; the
 // result is in integer cents.
 export function searchResultsShareDuesCents(row) {
-  const value = row?.totalDues;
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const rupees = Number(value);
-  if (!Number.isFinite(rupees)) return null;
-  return Math.round(rupees * 100);
+  return searchShareMoneyCents(row?.totalDues);
 }
 
 // Min-0 decimals, grouped like the other live lines: 250000 cents
 // reads '2,500', 100050 cents reads '1,000.5'.
 export function formatSearchResultsShareAmount(cents) {
-  const value = cents === null || cents === undefined || typeof cents === 'boolean'
-    || (typeof cents === 'string' && cents.trim() === '') ? null : Number(cents);
-  const safe = value !== null && Number.isFinite(value) ? Math.round(value) : 0;
+  let value = null;
+  if (typeof cents === 'number' && Number.isSafeInteger(cents)) value = cents;
+  else if (typeof cents === 'string') {
+    const text = cleanSearchResultsShareText(cents);
+    if (/^-?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)) {
+      const parsed = Number(text.replace(/,/g, ''));
+      if (Number.isSafeInteger(parsed)) value = parsed;
+    }
+  }
+  const safe = value === null || value === 0 ? 0 : value;
   return (safe / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
@@ -79,13 +101,18 @@ export function formatSearchResultsShareAmount(cents) {
 // its billing tag in plain words, exactly as the row renders it.
 // A row with neither reads as status not recorded, never a guess.
 function searchResultsShareStatusText(row) {
+  const seen = new Set();
   const labels = (Array.isArray(row?.accountStatusLabels) ? row.accountStatusLabels : [])
     .map((label) => cleanSearchResultsShareText(label))
-    .filter(Boolean);
+    .filter((label) => {
+      if (!label || seen.has(label.toLowerCase())) return false;
+      seen.add(label.toLowerCase());
+      return true;
+    });
   if (labels.length > 0) return labels.join(' · ');
-  const billing = cleanSearchResultsShareText(row?.billingStatus).toLowerCase();
-  if (billing === 'paid') return 'Paid';
-  if (billing === 'partial') return 'Partial';
+  const billing = cleanSearchResultsShareText(row?.billingStatus).toLowerCase().replace(/[\s_-]+/g, '');
+  if (billing === 'paid' || billing === 'paidup') return 'Paid';
+  if (billing === 'partial' || billing === 'partpaid') return 'Partial';
   if (billing === 'pending') return 'Pending';
   if (billing !== '') return 'Not set';
   return 'status not recorded';
@@ -95,7 +122,7 @@ function searchResultsShareStatusText(row) {
 // status. A row that is not an object is not a customer and
 // renders nothing.
 export function searchResultsShareLineText(row) {
-  if (!row || typeof row !== 'object') return '';
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return '';
   const name = cleanSearchResultsShareText(row.name) || 'Customer';
   const mohalla = cleanSearchResultsShareText(row.mohalla)
     || cleanSearchResultsShareText(row.area)
@@ -114,7 +141,7 @@ export function searchResultsShareLineText(row) {
 // nothing — an empty string, never a heading over an empty list.
 export function searchResultsShareText(results) {
   const rows = (Array.isArray(results) ? results : [])
-    .filter((row) => row && typeof row === 'object');
+    .filter((row) => row && typeof row === 'object' && !Array.isArray(row));
   if (rows.length === 0) return '';
   const heading = rows.length === 1
     ? 'Customer list (1 customer)'
@@ -127,7 +154,11 @@ export function searchResultsShareText(results) {
 // out, and Send / Dismiss. The buttons only ask; the wiring sends
 // or dismisses, and nothing here posts anything.
 export function searchResultsShareDraftHtml(text) {
-  if (!text || typeof text !== 'string' || text.trim() === '') return '';
+  if (!text || typeof text !== 'string') return '';
+  text = text.normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
+    .replace(/\r\n?/g, '\n').trim();
+  if (text === '') return '';
   return `<div class="srs-share-draft" role="region" aria-label="${escapeSearchResultsShareHtml(SEARCH_RESULTS_SHARE_DRAFT_HEADING_TEXT)}">`
     + `<p class="srs-share-draft-heading">${escapeSearchResultsShareHtml(SEARCH_RESULTS_SHARE_DRAFT_HEADING_TEXT)}</p>`
     + `<pre class="srs-share-draft-text">${escapeSearchResultsShareHtml(text)}</pre>`

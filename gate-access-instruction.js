@@ -19,12 +19,37 @@ export const GATE_ACCESS_INSTRUCTION_BY_MAX_LENGTH = 60;
 
 const GATE_ACCESS_INSTRUCTION_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const GATE_ACCESS_INSTRUCTION_PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'none', 'null', 'undefined', 'not set', 'not-set', 'unknown', '.']);
+
 function cleanGateAccessInstructionText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
+    .replace(/\u200B/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanGateAccessInstructionId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return cleanGateAccessInstructionText(value).replace(/\s+/g, '');
 }
 
 function cleanGateAccessInstructionKey(value) {
-  return cleanGateAccessInstructionText(value).toLowerCase();
+  return cleanGateAccessInstructionId(value).toLowerCase();
+}
+
+function isGateAccessInstructionPlaceholder(value) {
+  if (typeof value === 'number') return false;
+  return GATE_ACCESS_INSTRUCTION_PLACEHOLDERS.has(cleanGateAccessInstructionText(value).toLowerCase());
+}
+
+function foldGateAccessInstructionDigits(value) {
+  return cleanGateAccessInstructionText(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16));
+}
+
+function capGateAccessInstructionText(value, max) {
+  return [...value].slice(0, max).join('');
 }
 
 function isGateAccessInstructionLeapYear(year) {
@@ -34,9 +59,10 @@ function isGateAccessInstructionLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictGateAccessInstructionDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldGateAccessInstructionDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -51,13 +77,15 @@ function escapeGateAccessInstructionHtml(value) {
 
 export function normalizeGateAccessInstruction(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanGateAccessInstructionText(raw.id);
-  const customerId = cleanGateAccessInstructionText(raw.customerId);
-  const instruction = cleanGateAccessInstructionText(raw.instruction).slice(0, GATE_ACCESS_INSTRUCTION_TEXT_MAX_LENGTH);
-  const notedBy = cleanGateAccessInstructionText(raw.notedBy).slice(0, GATE_ACCESS_INSTRUCTION_BY_MAX_LENGTH);
-  const notedDate = cleanGateAccessInstructionText(raw.notedDate);
+  const id = cleanGateAccessInstructionId(raw.id);
+  const customerId = cleanGateAccessInstructionId(raw.customerId);
+  const instruction = capGateAccessInstructionText(cleanGateAccessInstructionText(raw.instruction), GATE_ACCESS_INSTRUCTION_TEXT_MAX_LENGTH);
+  const notedByRaw = cleanGateAccessInstructionText(raw.notedBy);
+  const notedBy = isGateAccessInstructionPlaceholder(notedByRaw) ? '' : capGateAccessInstructionText(notedByRaw, GATE_ACCESS_INSTRUCTION_BY_MAX_LENGTH);
+  const notedDate = foldGateAccessInstructionDigits(raw.notedDate);
   if (!id || !customerId) return null;
-  if (!instruction) return null;
+  if (isGateAccessInstructionPlaceholder(raw.id) || isGateAccessInstructionPlaceholder(raw.customerId)) return null;
+  if (!instruction || isGateAccessInstructionPlaceholder(instruction)) return null;
   if (notedDate && !isStrictGateAccessInstructionDate(notedDate)) return null;
   return { id, customerId, instruction, notedBy, notedDate };
 }
@@ -102,6 +130,9 @@ export function recordGateAccessInstruction(list, note) {
   const normalized = normalizeGateAccessInstructionList(list);
   const fresh = normalizeGateAccessInstruction(note);
   if (!fresh) return normalized;
+  const freshIdKey = cleanGateAccessInstructionKey(fresh.id);
+  if (normalized.some(existing => cleanGateAccessInstructionKey(existing.id) === freshIdKey
+    && cleanGateAccessInstructionKey(existing.customerId) !== cleanGateAccessInstructionKey(fresh.customerId))) return normalized;
   const customerKey = cleanGateAccessInstructionKey(fresh.customerId);
   let replaced = false;
   const out = normalized.map(existing => {
@@ -151,6 +182,7 @@ export function gateAccessInstructionLineHtml(note) {
 
 export function gateAccessInstructionSectionHtml(customer, list, labels = {}) {
   if (!customer || typeof customer !== 'object') return '';
+  if (!labels || typeof labels !== 'object') labels = {};
   const note = gateAccessInstructionForCustomer(list, customer.id);
   const heading = cleanGateAccessInstructionText(labels.heading) || 'Gate and access';
   const placeholder = cleanGateAccessInstructionText(labels.placeholder) || 'e.g. Call first, ask at the neighbour’s shop';

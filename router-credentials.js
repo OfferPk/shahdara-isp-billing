@@ -32,13 +32,34 @@ import { helpButtonMarkup } from './help-guide.js?v=1.11.0';
 export const ROUTER_CREDENTIAL_MASK = '••••••••';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
-const safeField = (value, limit) => String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, limit);
+const foldDigits = value => String(value ?? '')
+  .replace(/[\u06f0-\u06f9]/g, ch => String(ch.charCodeAt(0) - 0x06f0))
+  .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+  .replace(/[\uff10-\uff19]/g, ch => String(ch.charCodeAt(0) - 0xff10));
+// Stored text only: objects/arrays/booleans are corrupt, never "[object
+// Object]". Control/bidi characters are stripped (they can disguise a
+// secret on screen and in the WhatsApp draft), an invisible-only value
+// reads as unset, and the cap counts code points so an emoji at the
+// boundary is never sliced into a lone surrogate.
+const safeField = (value, limit) => {
+  const raw = typeof value === 'string' ? value
+    : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, ' ')
+    .trim();
+  if (!cleaned.replace(/[\u200b-\u200d\ufeff\s]/g, '')) return '';
+  return [...cleaned].slice(0, limit).join('');
+};
+const isGone = customer => customer?.deleted === true || customer?.archived === true
+  || ['deleted', 'archived', 'cancelled'].includes(String(customer?.status ?? '').trim().toLowerCase());
 
 /** A stored admin port is only meaningful as an integer in 1..65535. */
 export function normalizeRouterAdminPort(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
-  return Number.isInteger(number) && number >= 1 && number <= 65535 ? number : null;
+  const text = typeof value === 'number' ? String(value)
+    : typeof value === 'string' ? foldDigits(value).trim() : '';
+  if (!/^\d+$/.test(text)) return null;
+  const number = Number(text);
+  return number >= 1 && number <= 65535 ? number : null;
 }
 
 /**
@@ -65,7 +86,7 @@ export function routerCredentialsOf(customer) {
 
 /** Masked display for a stored secret: the fixed mask, or '' when unset. */
 export function maskSecret(value) {
-  return String(value ?? '').trim() ? ROUTER_CREDENTIAL_MASK : '';
+  return safeField(value, 100) ? ROUTER_CREDENTIAL_MASK : '';
 }
 
 function secretRowMarkup({ labelKey, valueKey, secret, revealed }) {
@@ -111,6 +132,7 @@ export function routerCredentialsSectionHtml(customer, { revealWifi = false, rev
  * WhatsApp target for the recorded phone.
  */
 export function buildWifiDetailsWhatsAppDraft(customer) {
+  if (isGone(customer)) return null;
   const creds = routerCredentialsOf(customer);
   if (!creds.hasWifiDetails) return null;
   const target = contactActionTargets(customer?.phone)?.whatsapp;
@@ -124,6 +146,7 @@ export function buildWifiDetailsWhatsAppDraft(customer) {
 
 /** Resolve the profile WhatsApp button state for one customer. */
 export function resolveWifiWhatsAppAction(customer) {
+  if (isGone(customer)) return { type: 'unavailable', reason: 'deleted-or-archived' };
   const creds = routerCredentialsOf(customer);
   if (!creds.hasWifiDetails) return { type: 'unavailable', reason: 'no-details' };
   const phone = String(customer?.phone ?? '').trim();

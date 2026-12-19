@@ -62,7 +62,10 @@ function daysInMonth(year, month) {
  *   input is not a strict calendar date
  */
 export function addDaysYmd(ymd, offset) {
-  if (typeof ymd !== 'string' || !DATE_RE.test(ymd)) return '';
+  if (typeof offset !== 'number' || !Number.isFinite(offset) || Math.abs(offset) > 3660) return '';
+  const cleanYmd = typeof ymd === 'string' ? foldDigits(ymd).trim() : '';
+  if (!DATE_RE.test(cleanYmd)) return '';
+  ymd = cleanYmd;
   let year = Number(ymd.slice(0, 4));
   let month = Number(ymd.slice(5, 7));
   let day = Number(ymd.slice(8, 10));
@@ -101,7 +104,8 @@ export function addDaysYmd(ymd, offset) {
     }
   }
   const pad = (value) => String(value).padStart(2, '0');
-  return `${year}-${pad(month)}-${pad(day)}`;
+  if (year < 0 || year > 9999) return '';
+  return `${String(year).padStart(4, '0')}-${pad(month)}-${pad(day)}`;
 }
 
 /**
@@ -112,7 +116,8 @@ export function addDaysYmd(ymd, offset) {
  * @returns {string} The day label, or '' for anything else
  */
 export function formatDayLabel(ymd) {
-  if (typeof ymd !== 'string' || !DATE_RE.test(ymd)) return '';
+  ymd = typeof ymd === 'string' ? foldDigits(ymd).trim() : '';
+  if (!DATE_RE.test(ymd)) return '';
   const year = Number(ymd.slice(0, 4));
   const month = Number(ymd.slice(5, 7));
   const day = Number(ymd.slice(8, 10));
@@ -120,9 +125,11 @@ export function formatDayLabel(ymd) {
   return `${day} ${MONTH_NAMES[month - 1]} ${year}`;
 }
 
-function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
-}
+const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660);
+const textVal=(v)=>(typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))?String(v):'';
+const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim();if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
+const balanceCents=(v)=>{if(typeof v!=='number'||!Number.isFinite(v))return null;const c=Math.round(v);return c>0&&Number.isSafeInteger(c)?c:null;};
+const safeCents=(v)=>(typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.round(v)):0);
 
 /**
  * Calculates the upcoming-dues view for the seven days starting on
@@ -162,28 +169,37 @@ export function calculateUpcomingDues(state, referenceDate) {
   summary.days = days;
   const byDate = new Map(days.map((day) => [day.date, day]));
 
-  const allocations = calculatePaymentAllocations(state ?? {});
-  for (const customer of (state?.customers ?? [])) {
-    if (customer.archived) continue;
+  const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((c) => c && typeof c === 'object')
+    .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
+  const allocations = calculatePaymentAllocations({ ...(state ?? {}), customers: safeCustomers });
+  const seenCustomers = new Set();
+  for (const customer of safeCustomers) {
+    if (!customer || typeof customer !== 'object' || customer.archived || customer.isFreeConnection === true) continue;
+    const customerKey = textVal(customer.id);
+    if (customerKey) { if (seenCustomers.has(customerKey)) continue; seenCustomers.add(customerKey); }
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    const seenMonths = new Set();
     for (const bill of bills) {
-      const slot = byDate.get(bill.dueDate);
+      if (!bill || typeof bill !== 'object') continue;
+      const monthKey = typeof bill.month === 'string' ? foldDigits(bill.month).trim() : '';
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) || seenMonths.has(monthKey)) continue;
+      seenMonths.add(monthKey);
+      const slot = byDate.get(typeof bill.dueDate === 'string' ? foldDigits(bill.dueDate).trim() : '');
       if (!slot) continue;
-      const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount))) continue;
-      const allocation = allocations.forMonth(customer.id, bill.month);
-      const balanceCents = allocation?.balanceDueCents ?? toCents(amount);
-      if (balanceCents <= 0) continue;
+      const allocation = allocations.forMonth(customer.id, monthKey);
+      const cents = balanceCents(allocation?.balanceDueCents) ?? (typeof allocation?.balanceDueCents === 'number' ? null : amountCents(bill.dueAmount));
+      if (!cents) continue;
       slot.bills.push({
         customerId: customer.id,
-        customerName: customer.name,
-        mohalla: customer.mohalla || customer.area || '',
-        month: bill.month,
-        amountCents: balanceCents
+        customerName: textVal(customer.name),
+        mohalla: textVal(customer.mohalla) || textVal(customer.area),
+        month: monthKey,
+        amountCents: cents
       });
-      slot.dayTotalCents += balanceCents;
+      slot.dayTotalCents += cents;
       slot.dayCount += 1;
-      summary.totalCents += balanceCents;
+      summary.totalCents += cents;
       summary.totalCount += 1;
     }
   }
@@ -201,16 +217,18 @@ export function calculateUpcomingDues(state, referenceDate) {
  *   carries no days)
  */
 export function upcomingDuesSectionHtml(summary) {
-  const days = Array.isArray(summary?.days) ? summary.days : [];
+  const days = (Array.isArray(summary?.days) ? summary.days : []).filter((day) => day && typeof day === 'object');
   return days.map((day) => {
-    const billsHtml = day.bills.length === 0
+    const dayBills = (Array.isArray(day.bills) ? day.bills : []).filter((bill) => bill && typeof bill === 'object');
+    const dayCount = typeof day.dayCount === 'number' && Number.isFinite(day.dayCount) ? Math.max(0, Math.trunc(day.dayCount)) : dayBills.length;
+    const billsHtml = dayBills.length === 0
       ? `<p class="fcst-area-sub">${escapeHtml(t('dash_upcoming_day_empty'))}</p>`
-      : `<ul class="provider-cost-list">${day.bills.map((bill) => {
-        const meta = [bill.mohalla, bill.month].filter(Boolean).join(' · ');
-        return `<li><span class="provider-breakdown-name">${escapeHtml(bill.customerName)}</span><strong>${escapeHtml(formatPKR(bill.amountCents / 100))}</strong>${meta ? `<span class="provider-breakdown-meta">${escapeHtml(meta)}</span>` : ''}</li>`;
+      : `<ul class="provider-cost-list">${dayBills.map((bill) => {
+        const meta = [textVal(bill.mohalla), textVal(bill.month)].filter(Boolean).join(' · ');
+        return `<li><span class="provider-breakdown-name">${escapeHtml(textVal(bill.customerName))}</span><strong>${escapeHtml(formatPKR(safeCents(bill.amountCents) / 100))}</strong>${meta ? `<span class="provider-breakdown-meta">${escapeHtml(meta)}</span>` : ''}</li>`;
       }).join('')}</ul>`;
-    const countText = t(day.dayCount === 1 ? 'dash_upcoming_bills_sing' : 'dash_upcoming_bills_plur', null, { count: day.dayCount });
-    return `<div class="fcst-area-row"><div class="fcst-area-head"><span class="fcst-area-label">${escapeHtml(day.label)}</span><span class="fcst-area-figures">${escapeHtml(formatPKR(day.dayTotalCents / 100))}</span></div><p class="fcst-area-sub">${escapeHtml(countText)}</p>${billsHtml}</div>`;
+    const countText = t(dayCount === 1 ? 'dash_upcoming_bills_sing' : 'dash_upcoming_bills_plur', null, { count: dayCount });
+    return `<div class="fcst-area-row"><div class="fcst-area-head"><span class="fcst-area-label">${escapeHtml(textVal(day.label))}</span><span class="fcst-area-figures">${escapeHtml(formatPKR(safeCents(day.dayTotalCents) / 100))}</span></div><p class="fcst-area-sub">${escapeHtml(countText)}</p>${billsHtml}</div>`;
   }).join('');
 }
 
@@ -221,16 +239,16 @@ export function upcomingDuesSectionHtml(summary) {
  * @param {Object} summary - Output of calculateUpcomingDues
  */
 export function renderUpcomingDues(doc, summary) {
-  if (!doc || !summary) return;
+  if (!doc || typeof doc.getElementById !== 'function' || !summary || typeof summary !== 'object') return;
   const totalEl = doc.getElementById('dudSevenDayTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.totalCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(safeCents(summary.totalCents) / 100);
   const lineEl = doc.getElementById('dudSevenDayLine');
   if (lineEl) {
     lineEl.textContent = summary.startDate && summary.endDate
       ? t('dash_upcoming_period', null, { start: formatDayLabel(summary.startDate), end: formatDayLabel(summary.endDate) })
       : '';
   }
-  const hasBills = (summary.totalCount ?? 0) > 0;
+  const hasBills = (typeof summary.totalCount === 'number' && summary.totalCount > 0);
   // Collect Tab polish: a PKR 0 week collapses to one compact row
   // (title + PKR 0 badge) instead of a ~220px tall card. The total,
   // line and empty elements keep their textContent, so the plan472

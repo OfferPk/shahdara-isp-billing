@@ -54,18 +54,41 @@ import { t } from './nav-language.js';
 /** The double-tap window: 5 minutes, in milliseconds. */
 export const DUPLICATE_PAYMENT_WINDOW_MS = 5 * 60 * 1000;
 
+
+const foldDigits = (value) => String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+  const code = ch.codePointAt(0);
+  if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+  if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+  return String(code - 0xff10);
+});
+const cleanText = (value) => foldDigits(value)
+  .normalize('NFKC')
+  .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+const canonId = (value) => (value === null || value === undefined || typeof value === 'object' || typeof value === 'boolean')
+  ? '' : cleanText(value);
+const canonMethod = (value) => cleanText(value ?? '').toLowerCase().replace(/[\s_-]+/g, '');
+const keyPart = (value) => encodeURIComponent(String(value ?? ''));
+
 const centsOf = (value) => {
-  const amount = Number(value);
-  return Number.isFinite(amount) ? Math.round(amount * 100) : null;
+  let amount = null;
+  if (typeof value === 'number') amount = value;
+  else if (typeof value === 'string') {
+    const text = foldDigits(value).trim().replace(/,/g, '');
+    if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return null;
+    amount = Number(text);
+  } else return null;
+  if (!Number.isFinite(amount) || Math.abs(amount) > 1e12) return null;
+  const cents = Math.round(amount * 100);
+  return Math.abs(amount * 100 - cents) > 1e-6 ? null : cents;
 };
 
 const nowMsOf = (now) => {
   if (now instanceof Date) return now.getTime();
   if (typeof now === 'number' && Number.isFinite(now)) return now;
-  if (typeof now === 'string' && now.trim()) {
-    const parsed = Date.parse(now);
-    return Number.isNaN(parsed) ? null : parsed;
-  }
+  if (typeof now === 'string' && now.trim()) return parseStampMs(now);
   return null;
 };
 
@@ -76,6 +99,20 @@ const nowMsOf = (now) => {
  * epoch number, or a Date, so tests and future stamp formats stay
  * comparable. The billing `date` field is NEVER consulted here.
  */
+function parseStampMs(raw) {
+  const text = foldDigits(raw).trim();
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
+  if (!m) return null;
+  const [, y, mo, d, hh = '0', mm = '0', ss = '0'] = m;
+  const year = Number(y), month = Number(mo), day = Number(d);
+  if (year < 2000 || month < 1 || month > 12 || day < 1 || day > 31
+    || Number(hh) > 23 || Number(mm) > 59 || Number(ss) > 59) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  const parsed = Date.parse(text.replace(' ', 'T'));
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
 export function paymentRecordedAtMs(payment) {
   if (!payment || typeof payment !== 'object') return null;
   const raw = payment.recordedAt;
@@ -84,11 +121,8 @@ export function paymentRecordedAtMs(payment) {
     const ms = raw.getTime();
     return Number.isNaN(ms) ? null : ms;
   }
-  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
-  if (typeof raw === 'string') {
-    const parsed = Date.parse(raw.trim());
-    return Number.isNaN(parsed) ? null : parsed;
-  }
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : null;
+  if (typeof raw === 'string') return parseStampMs(raw);
   return null;
 }
 
@@ -104,26 +138,28 @@ export function paymentRecordedAtMs(payment) {
  */
 export function findRecentDuplicate(state, candidate, now = new Date()) {
   if (!state || !Array.isArray(state.customers) || !candidate) return null;
-  const customerId = candidate.customerId;
-  if (customerId === null || customerId === undefined || customerId === '') return null;
+  const customerId = canonId(candidate.customerId);
+  if (!customerId) return null;
   const candidateCents = centsOf(candidate.amount);
   if (candidateCents === null || candidateCents <= 0) return null;
-  const method = typeof candidate.method === 'string' ? candidate.method : '';
+  const method = canonMethod(candidate.method);
   if (!method) return null;
   const nowMs = nowMsOf(now) ?? Date.now();
+  const excludeId = canonId(candidate.excludePaymentId);
 
-  const customer = state.customers.find(c => c && String(c.id) === String(customerId));
+  const customer = state.customers.find(c => c && typeof c === 'object' && canonId(c.id) === customerId);
   if (!customer) return null;
 
   let best = null;
-  for (const bill of (customer.bills ?? [])) {
-    for (const payment of (bill?.payments ?? [])) {
+  for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+    for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
       if (!payment || typeof payment !== 'object') continue;
-      if (candidate.excludePaymentId && payment.id === candidate.excludePaymentId) continue;
+      if (excludeId && canonId(payment.id) === excludeId) continue;
+      if (payment.deleted === true || payment.archived === true || payment.reversed === true) continue;
       // SISP-34: a voided twin never triggers — re-recording after a
       // void is the legitimate correction path, not a double-tap.
       if (isVoidedPayment(payment)) continue;
-      if (payment.method !== method) continue;
+      if (canonMethod(payment.method) !== method) continue;
       if (centsOf(payment.amount) !== candidateCents) continue;
       const recordedMs = paymentRecordedAtMs(payment);
       if (recordedMs === null) continue; // unstamped legacy/imported row
@@ -135,9 +171,9 @@ export function findRecentDuplicate(state, candidate, now = new Date()) {
         best = {
           paymentId: payment.id ?? null,
           billMonth: bill.month ?? '',
-          amount: Number(payment.amount),
+          amount: centsOf(payment.amount) / 100,
           method: payment.method,
-          date: typeof payment.date === 'string' ? payment.date : '',
+          date: typeof payment.date === 'string' ? cleanText(payment.date) : '',
           recordedAt: payment.recordedAt,
           recordedMs,
           elapsedMs
@@ -159,7 +195,7 @@ export function findRecentDuplicate(state, candidate, now = new Date()) {
  */
 export function duplicatePaymentBypassKey(customerId, amount, method, duplicate) {
   if (!duplicate) return '';
-  return [String(customerId ?? ''), String(centsOf(amount) ?? ''), String(method ?? ''), String(duplicate.paymentId ?? '')].join('|');
+  return [keyPart(canonId(customerId)), String(centsOf(amount) ?? ''), keyPart(canonMethod(method)), keyPart(canonId(duplicate.paymentId))].join('|');
 }
 
 /**
@@ -172,12 +208,13 @@ export function duplicatePaymentBypassKey(customerId, amount, method, duplicate)
  * TID alone used to stay armed across customers in a session.
  */
 export function duplicateTidBypassKey(customerId, txnId, amount, method) {
-  return [String(customerId ?? ''), String(txnId ?? '').trim(), String(centsOf(amount) ?? ''), String(method ?? '')].join('|');
+  return [keyPart(canonId(customerId)), keyPart(cleanText(txnId ?? '').toUpperCase()), String(centsOf(amount) ?? ''), keyPart(canonMethod(method))].join('|');
 }
 
 /** "just now" / "3 min ago" for the prompt, via the dupguard_* keys. */
 export function duplicatePaymentAgoText(elapsedMs, lang = null) {
-  const minutes = Math.max(0, Math.floor(Number(elapsedMs || 0) / 60000));
+  const rawMs = typeof elapsedMs === 'string' ? Number(foldDigits(elapsedMs).trim()) : Number(elapsedMs);
+  const minutes = Number.isFinite(rawMs) ? Math.min(9999, Math.max(0, Math.floor(rawMs / 60000))) : 0;
   if (minutes <= 0) return t('dupguard_ago_now', lang);
   return t('dupguard_ago_minutes', lang, { minutes });
 }
@@ -193,12 +230,12 @@ export function buildDuplicatePaymentConfirmOptions(duplicate, formatAmount, lan
   return {
     tone: 'warning',
     title: t('dupguard_title', lang),
-    subject: `${format(duplicate?.amount)} · ${duplicate?.method ?? ''}`,
+    subject: `${format(duplicate?.amount)} · ${cleanText(duplicate?.method ?? '')}`,
     message: t('dupguard_message', lang, {
       amount: format(duplicate?.amount),
-      method: duplicate?.method ?? '',
-      month: duplicate?.billMonth ?? '',
-      date: duplicate?.date ?? '',
+      method: cleanText(duplicate?.method ?? ''),
+      month: cleanText(duplicate?.billMonth ?? ''),
+      date: cleanText(duplicate?.date ?? ''),
       ago: duplicatePaymentAgoText(duplicate?.elapsedMs, lang)
     }),
     confirmLabel: t('dupguard_record_anyway', lang),
@@ -216,9 +253,16 @@ export function buildDuplicatePaymentConfirmOptions(duplicate, formatAmount, lan
  * nothing is recorded.
  */
 export function askDuplicatePayment(duplicate, formatAmount) {
-  const ask = (typeof window !== 'undefined' && typeof window.appConfirm === 'function')
-    ? window.appConfirm(buildDuplicatePaymentConfirmOptions(duplicate, formatAmount))
-    : Promise.resolve(false);
-  return Promise.resolve(ask).then(result => result === 'confirm' || result === true);
+  let ask;
+  try {
+    ask = (typeof window !== 'undefined' && typeof window.appConfirm === 'function')
+      ? window.appConfirm(buildDuplicatePaymentConfirmOptions(duplicate, formatAmount))
+      : Promise.resolve(false);
+  } catch {
+    return Promise.resolve(false);
+  }
+  return Promise.resolve(ask)
+    .then(result => result === 'confirm' || result === true)
+    .catch(() => false);
 }
 

@@ -28,9 +28,12 @@ import { t } from './nav-language.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
-}
+const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660);
+const textVal=(v)=>(typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))?String(v):'';
+const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim();if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
+const balanceCents=(v)=>{if(typeof v!=='number'||!Number.isFinite(v))return null;const c=Math.round(v);return c>0&&Number.isSafeInteger(c)?c:null;};
+const safeCents=(v)=>(typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.round(v)):0);
+
 
 /**
  * Calculates the overdue list for the reference day: one row per
@@ -55,43 +58,52 @@ export function calculateOverdueList(state, referenceDate) {
   };
   if (!today) return summary;
 
-  const allocations = calculatePaymentAllocations(state ?? {});
+  const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((c) => c && typeof c === 'object')
+    .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
+  const allocations = calculatePaymentAllocations({ ...(state ?? {}), customers: safeCustomers });
   const rows = [];
-  for (const customer of (state?.customers ?? [])) {
-    if (customer.archived) continue;
+  const seenCustomers = new Set();
+  for (const customer of safeCustomers) {
+    if (!customer || typeof customer !== 'object' || customer.archived) continue;
+    const customerKey = textVal(customer.id);
+    if (customerKey) { if (seenCustomers.has(customerKey)) continue; seenCustomers.add(customerKey); }
     // Owner rule: free connections never owe anything — they are
     // excluded from defaulter lists, and this list is one.
     if (customer.isFreeConnection) continue;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
-    let amountCents = 0;
+    const seenMonths = new Set();
+    let rowCents = 0;
     let billCount = 0;
     let oldestDueDate = '';
     for (const bill of bills) {
-      const dueDate = bill.dueDate;
+      if (!bill || typeof bill !== 'object') continue;
+      const monthKey = typeof bill.month === 'string' ? foldDigits(bill.month).trim() : '';
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) || seenMonths.has(monthKey)) continue;
+      seenMonths.add(monthKey);
+      const dueDate = typeof bill.dueDate === 'string' ? foldDigits(bill.dueDate).trim() : '';
       // A strict calendar day only, already past — a bill due today
       // is not yet late, and a bill with no usable due date is never
       // given an invented one.
-      if (typeof dueDate !== 'string' || !DATE_RE.test(dueDate) || !formatDayLabel(dueDate)) continue;
+      if (!DATE_RE.test(dueDate) || !formatDayLabel(dueDate)) continue;
       if (dueDate >= today) continue;
-      const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount))) continue;
-      const allocation = allocations.forMonth(customer.id, bill.month);
-      const balanceCents = allocation?.balanceDueCents ?? toCents(amount);
-      if (balanceCents <= 0) continue;
-      amountCents += balanceCents;
+      const allocation = allocations.forMonth(customer.id, monthKey);
+      const cents = balanceCents(allocation?.balanceDueCents) ?? (typeof allocation?.balanceDueCents === 'number' ? null : amountCents(bill.dueAmount));
+      if (!cents) continue;
+      rowCents += cents;
       billCount += 1;
       if (!oldestDueDate || dueDate < oldestDueDate) oldestDueDate = dueDate;
     }
-    if (amountCents <= 0 || !oldestDueDate) continue;
+    if (rowCents <= 0 || !oldestDueDate) continue;
     rows.push({
       customerId: customer.id,
       customerNumber: customer.customerNumber,
-      customerName: customer.name,
-      mohalla: customer.mohalla || customer.area || '',
+      customerName: textVal(customer.name),
+      mohalla: textVal(customer.mohalla) || textVal(customer.area),
       oldestDueDate,
       oldestDueLabel: formatDayLabel(oldestDueDate),
       daysOverdue: diffCalendarDays(today, oldestDueDate),
-      amountCents,
+      amountCents: rowCents,
       billCount
     });
   }
@@ -100,7 +112,7 @@ export function calculateOverdueList(state, referenceDate) {
   rows.sort((a, b) =>
     a.oldestDueDate.localeCompare(b.oldestDueDate) ||
     b.amountCents - a.amountCents ||
-    (a.customerNumber ?? 0) - (b.customerNumber ?? 0)
+    (Number(textVal(a.customerNumber)) || 0) - (Number(textVal(b.customerNumber)) || 0)
   );
   summary.rows = rows;
   summary.totalCents = rows.reduce((sum, row) => sum + row.amountCents, 0);
@@ -118,11 +130,12 @@ export function calculateOverdueList(state, referenceDate) {
  *   carries no rows)
  */
 export function overdueListSectionHtml(summary) {
-  const rows = Array.isArray(summary?.rows) ? summary.rows : [];
+  const rows = (Array.isArray(summary?.rows) ? summary.rows : []).filter((row) => row && typeof row === 'object');
   return rows.map((row) => {
-    const daysText = t(row.daysOverdue === 1 ? 'dash_overdue_days_sing' : 'dash_overdue_days_plur', null, { count: row.daysOverdue });
-    const meta = [row.mohalla, daysText, row.oldestDueLabel].filter(Boolean).join(' · ');
-    return `<li><span class="provider-breakdown-name">${escapeHtml(row.customerName)}</span><strong>${escapeHtml(formatPKR(row.amountCents / 100))}</strong>${meta ? `<span class="provider-breakdown-meta">${escapeHtml(meta)}</span>` : ''}</li>`;
+    const days = typeof row.daysOverdue === 'number' && Number.isFinite(row.daysOverdue) ? Math.max(0, Math.trunc(row.daysOverdue)) : 0;
+    const daysText = t(days === 1 ? 'dash_overdue_days_sing' : 'dash_overdue_days_plur', null, { count: days });
+    const meta = [textVal(row.mohalla), daysText, textVal(row.oldestDueLabel)].filter(Boolean).join(' · ');
+    return `<li><span class="provider-breakdown-name">${escapeHtml(textVal(row.customerName))}</span><strong>${escapeHtml(formatPKR(safeCents(row.amountCents) / 100))}</strong>${meta ? `<span class="provider-breakdown-meta">${escapeHtml(meta)}</span>` : ''}</li>`;
   }).join('');
 }
 
@@ -133,15 +146,15 @@ export function overdueListSectionHtml(summary) {
  * @param {Object} summary - Output of calculateOverdueList
  */
 export function renderOverdueList(doc, summary) {
-  if (!doc || !summary) return;
+  if (!doc || typeof doc.getElementById !== 'function' || !summary || typeof summary !== 'object') return;
   const totalEl = doc.getElementById('dolOverdueTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.totalCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(safeCents(summary.totalCents) / 100);
   const lineEl = doc.getElementById('dolOverdueLine');
   if (lineEl) {
-    const count = summary.totalCount ?? 0;
+    const count = typeof summary.totalCount === 'number' && Number.isFinite(summary.totalCount) ? Math.max(0, Math.trunc(summary.totalCount)) : 0;
     lineEl.textContent = t(count === 1 ? 'dash_overdue_customers_sing' : 'dash_overdue_customers_plur', null, { count });
   }
-  const hasRows = (summary.totalCount ?? 0) > 0;
+  const hasRows = (typeof summary.totalCount === 'number' && summary.totalCount > 0);
   const rowsEl = doc.getElementById('dolOverdueRows');
   if (rowsEl) rowsEl.innerHTML = hasRows ? overdueListSectionHtml(summary) : '';
   const emptyEl = doc.getElementById('dolOverdueEmpty');

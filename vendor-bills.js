@@ -48,6 +48,35 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits read as the same number the owner typed.
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 1776 ? code - 1776 : code - 1632);
+  });
+}
+
+// Display words: bidi/control marks stripped, whitespace collapsed.
+function displayText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// A schedule id rides in a data attribute split on ':', so it never
+// carries a colon, whitespace, control or bidi marks.
+function validIdentity(value) {
+  return value.length >= 1 && value.length <= 100
+    && !/[:\s\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(value);
+}
+
+function present(value) {
+  return value !== null && value !== undefined && !(typeof value === 'string' && value.trim() === '');
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>\"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -56,12 +85,27 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   const str = String(value ?? '');
-  return /[\",\n]/.test(str) ? `"${str.replace(/\"/g, '""')}"` : str;
+  // A cell starting = + - @ | % is a spreadsheet formula, not words;
+  // a bare CR breaks the row just like a newline does.
+  const safe = typeof value === 'string' && /^[=+\-@|%]/.test(str.trimStart()) ? `'${str}` : str;
+  return /[\",\n\r]/.test(safe) ? `"${safe.replace(/\"/g, '""')}"` : safe;
 }
 
+// Strict money: a plain decimal (Urdu digits folded), at most two
+// decimal places, exact safe-integer cents. Hex, scientific and
+// sub-cent spellings are corrupt, never silently rounded.
 function money(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
-  return Math.round(value * 100) / 100;
+  let num = null;
+  if (typeof value === 'number') num = value;
+  else if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+    num = Number(folded);
+  } else return null;
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const cents = Math.round(num * 100);
+  if (!Number.isSafeInteger(cents) || Math.abs(num * 100 - cents) > 1e-6) return null;
+  return cents / 100;
 }
 
 function parseDateParts(value) {
@@ -70,7 +114,7 @@ function parseDateParts(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   return { year, month, day };
@@ -85,7 +129,7 @@ export function isValidVendorMonth(value) {
   const match = /^(\d{4})-(\d{2})$/.exec(text(value));
   if (!match) return false;
   const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+  return Number(match[1]) >= 1000 && month >= 1 && month <= 12;
 }
 
 function daysInMonth(year, month) {
@@ -102,7 +146,12 @@ export function vendorDaysBetween(from, to) {
 }
 
 function normalizeDueDay(value) {
-  const num = typeof value === 'string' && text(value) !== '' ? Number(text(value)) : value;
+  let num = value;
+  if (typeof value === 'string') {
+    const folded = foldDigits(text(value));
+    if (!/^\d+$/.test(folded)) return null;
+    num = Number(folded);
+  }
   if (typeof num !== 'number' || !Number.isFinite(num) || !Number.isInteger(num)) return null;
   if (num < 1 || num > 31) return null;
   return num;
@@ -114,34 +163,47 @@ function normalizeDueDay(value) {
 export function normalizeVendorSchedule(row) {
   if (!row || typeof row !== 'object') return null;
   const id = text(row.id);
-  const vendor = text(row.vendor);
-  const billType = text(row.billType);
+  const vendor = displayText(row.vendor);
+  const billType = displayText(row.billType);
   const dueDay = normalizeDueDay(row.dueDay);
-  if (!id || !vendor || !billType || dueDay === null) return null;
+  const note = displayText(row.note);
+  if (!validIdentity(id) || !vendor || vendor.length > 200
+    || !billType || billType.length > 100 || note.length > 500 || dueDay === null) return null;
   let expectedAmount = null;
-  if (row.expectedAmount !== null && row.expectedAmount !== undefined && row.expectedAmount !== '') {
-    expectedAmount = money(typeof row.expectedAmount === 'string' ? Number(row.expectedAmount) : row.expectedAmount);
+  if (present(row.expectedAmount)) {
+    expectedAmount = money(row.expectedAmount);
     if (expectedAmount === null) return null;
   }
+  // 'false'/'no'/0 spellings and a deleted mark mean inactive; a
+  // deleted schedule never resurrects into the due queue.
+  const activeWord = typeof row.active === 'string' ? text(row.active).toLowerCase() : '';
+  const statusWord = text(row.status).toLowerCase();
+  const active = !(row.active === false || row.active === 0
+    || ['false', 'no', '0', 'inactive'].includes(activeWord)
+    || row.deleted === true
+    || ['deleted', 'cancelled', 'canceled', 'void', 'removed'].includes(statusWord));
   return {
     id,
     vendor,
     billType,
     expectedAmount,
     dueDay,
-    note: text(row.note),
-    active: row.active !== false,
+    note,
+    active,
   };
 }
 
 export function normalizeVendorSchedules(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  // One schedule per id, last write wins (upsert semantics), so a
+  // duplicated stored row never double-counts the outflow.
+  const byId = new Map();
   for (const row of list) {
-    const schedule = normalizeVendorSchedule(row);
-    if (schedule) out.push(schedule);
+    let schedule = null;
+    try { schedule = normalizeVendorSchedule(row); } catch { schedule = null; }
+    if (schedule) byId.set(schedule.id, schedule);
   }
-  return out;
+  return [...byId.values()];
 }
 
 export function findVendorSchedule(list, id) {
@@ -177,37 +239,45 @@ export function normalizeVendorOccurrence(row) {
   if (!row || typeof row !== 'object') return null;
   const scheduleId = text(row.scheduleId);
   const month = text(row.month);
-  if (!scheduleId || !isValidVendorMonth(month)) return null;
-  const status = text(row.status);
+  if (!validIdentity(scheduleId) || !isValidVendorMonth(month)) return null;
+  const status = text(row.status).toLowerCase();
   if (!Object.values(VENDOR_OCCURRENCE_STATUSES).includes(status)) return null;
   let paidDate = null;
-  if (row.paidDate !== null && row.paidDate !== undefined && row.paidDate !== '') {
+  if (present(row.paidDate)) {
     if (!isValidVendorDate(row.paidDate)) return null;
     paidDate = text(row.paidDate);
   }
   let paidAmount = null;
-  if (row.paidAmount !== null && row.paidAmount !== undefined && row.paidAmount !== '') {
-    paidAmount = money(typeof row.paidAmount === 'string' ? Number(row.paidAmount) : row.paidAmount);
+  if (present(row.paidAmount)) {
+    paidAmount = money(row.paidAmount);
     if (paidAmount === null) return null;
   }
+  const cancelReason = displayText(row.cancelReason);
+  if (cancelReason.length > 500) return null;
+  // Stray fields never contradict the status: only a paid row
+  // carries a paid date/amount, only a cancelled row a reason.
+  const paid = status === VENDOR_OCCURRENCE_STATUSES.PAID;
   return {
     scheduleId,
     month,
     status,
-    paidDate,
-    paidAmount,
-    cancelReason: text(row.cancelReason),
+    paidDate: paid ? paidDate : null,
+    paidAmount: paid ? paidAmount : null,
+    cancelReason: status === VENDOR_OCCURRENCE_STATUSES.CANCELLED ? cancelReason : '',
   };
 }
 
 export function normalizeVendorOccurrences(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  // One occurrence per schedule+month, last write wins, so an
+  // earlier unpaid copy never hides a later paid record.
+  const byKey = new Map();
   for (const row of list) {
-    const occurrence = normalizeVendorOccurrence(row);
-    if (occurrence) out.push(occurrence);
+    let occurrence = null;
+    try { occurrence = normalizeVendorOccurrence(row); } catch { occurrence = null; }
+    if (occurrence) byKey.set(vendorOccurrenceKey(occurrence.scheduleId, occurrence.month), occurrence);
   }
-  return out;
+  return [...byKey.values()];
 }
 
 export function findVendorOccurrence(list, scheduleId, month) {
@@ -273,6 +343,19 @@ export function buildMonthOccurrences(schedules, occurrences, month) {
   return rows;
 }
 
+// A due-soon window typed into a field arrives as a string; '0'
+// means today only, never the 7-day default.
+function dueSoonWindow(value) {
+  let num = value;
+  if (typeof value === 'string') {
+    const folded = foldDigits(text(value));
+    if (!/^\d+$/.test(folded)) return 7;
+    num = Number(folded);
+  }
+  return typeof num === 'number' && Number.isFinite(num) && num >= 0
+    ? Math.min(Math.floor(num), 3660) : 7;
+}
+
 // Display status for one occurrence row against today.
 export function vendorOccurrenceDisplayStatus(row, today, dueSoonDays = 7) {
   if (!row || typeof row !== 'object') return VENDOR_DISPLAY_STATUSES.DUE;
@@ -282,8 +365,7 @@ export function vendorOccurrenceDisplayStatus(row, today, dueSoonDays = 7) {
   if (!isValidVendorDate(due) || !isValidVendorDate(today)) return VENDOR_DISPLAY_STATUSES.DUE;
   const diff = vendorDaysBetween(today, due);
   if (diff < 0) return VENDOR_DISPLAY_STATUSES.OVERDUE;
-  const window = typeof dueSoonDays === 'number' && Number.isFinite(dueSoonDays) && dueSoonDays >= 0
-    ? Math.floor(dueSoonDays) : 7;
+  const window = dueSoonWindow(dueSoonDays);
   if (diff <= window) return VENDOR_DISPLAY_STATUSES.DUE_SOON;
   return VENDOR_DISPLAY_STATUSES.DUE;
 }
@@ -294,6 +376,7 @@ export function vendorOccurrenceDisplayStatus(row, today, dueSoonDays = 7) {
 // already paid or cancelled, the paid date is invalid, or the
 // paid amount is not positive. A blank paid date means today.
 export function markVendorOccurrencePaid(schedules, occurrences, scheduleId, month, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
   const cleanOccurrences = normalizeVendorOccurrences(occurrences);
   const schedule = findVendorSchedule(schedules, scheduleId);
   if (!schedule || !isValidVendorMonth(month)) return { occurrences: cleanOccurrences, applied: false };
@@ -302,9 +385,11 @@ export function markVendorOccurrencePaid(schedules, occurrences, scheduleId, mon
     return { occurrences: cleanOccurrences, applied: false };
   }
   const today = isValidVendorDate(options.today) ? text(options.today) : null;
-  const paidDate = text(options.paidDate) !== '' ? text(options.paidDate) : today;
+  const paidDate = present(options.paidDate) ? text(options.paidDate) : today;
   if (!isValidVendorDate(paidDate)) return { occurrences: cleanOccurrences, applied: false };
-  const paidAmount = money(typeof options.paidAmount === 'string' ? Number(options.paidAmount) : options.paidAmount);
+  // A payment dated after today has not happened yet.
+  if (today && paidDate > today) return { occurrences: cleanOccurrences, applied: false };
+  const paidAmount = money(options.paidAmount);
   if (paidAmount === null) return { occurrences: cleanOccurrences, applied: false };
   return {
     occurrences: upsertVendorOccurrence(cleanOccurrences, {
@@ -322,8 +407,8 @@ export function cancelVendorOccurrence(schedules, occurrences, scheduleId, month
   const cleanOccurrences = normalizeVendorOccurrences(occurrences);
   const schedule = findVendorSchedule(schedules, scheduleId);
   if (!schedule || !isValidVendorMonth(month)) return { occurrences: cleanOccurrences, applied: false };
-  const note = text(reason);
-  if (!note) return { occurrences: cleanOccurrences, applied: false };
+  const note = displayText(reason);
+  if (!note || note.length > 500) return { occurrences: cleanOccurrences, applied: false };
   const stored = findVendorOccurrence(cleanOccurrences, scheduleId, month);
   if (stored && stored.status !== VENDOR_OCCURRENCE_STATUSES.UNPAID) {
     return { occurrences: cleanOccurrences, applied: false };
@@ -342,10 +427,10 @@ export function cancelVendorOccurrence(schedules, occurrences, scheduleId, month
 // first), then by due date, then vendor A–Z. Overdue rows stay in
 // the queue until paid or cancelled; nothing ages out of it.
 export function buildVendorDueQueue(schedules, occurrences, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
   const today = text(options.today);
   if (!isValidVendorDate(today)) return [];
-  const window = typeof options.dueSoonDays === 'number' && Number.isFinite(options.dueSoonDays) && options.dueSoonDays >= 0
-    ? Math.floor(options.dueSoonDays) : 7;
+  const window = dueSoonWindow(options.dueSoonDays);
   const cleanSchedules = normalizeVendorSchedules(schedules);
   const cleanOccurrences = normalizeVendorOccurrences(occurrences);
   const rows = [];
@@ -417,8 +502,16 @@ export function vendorMonthOutflow(schedules, occurrences, month) {
   let unpaidTotal = 0;
   let unknownAmountCount = 0;
   for (const row of rows) {
+    // A cancelled bill is waived: it is not expected outgo.
+    if (row.status === VENDOR_OCCURRENCE_STATUSES.CANCELLED) continue;
     if (row.expectedAmount === null) {
-      unknownAmountCount += 1;
+      // A paid amount on record is known money even when the
+      // expected amount never was.
+      if (row.status === VENDOR_OCCURRENCE_STATUSES.PAID && row.paidAmount !== null) {
+        paidTotal += row.paidAmount;
+      } else {
+        unknownAmountCount += 1;
+      }
       continue;
     }
     expectedTotal += row.expectedAmount;
@@ -440,28 +533,43 @@ export function vendorMonthOutflow(schedules, occurrences, month) {
 }
 
 export function vendorBillsSummaryText(queue, outflow) {
-  const overdue = queue.filter((row) => row.displayStatus === VENDOR_DISPLAY_STATUSES.OVERDUE).length;
+  if (!Array.isArray(queue)) queue = [];
+  const figuresOk = outflow && typeof outflow === 'object'
+    && [outflow.expectedTotal, outflow.paidTotal, outflow.unpaidTotal].every((n) => Number.isFinite(n));
+  const overdue = queue.filter((row) => row && row.displayStatus === VENDOR_DISPLAY_STATUSES.OVERDUE).length;
   const dueSoon = queue.length - overdue;
-  const monthPart = outflow
+  const monthPart = figuresOk
     ? ` ${outflow.month} expected vendor outgo ${outflow.expectedTotal} PKR (${outflow.paidTotal} paid, ${outflow.unpaidTotal} unpaid${outflow.unknownAmountCount ? `, ${outflow.unknownAmountCount} without a recorded amount` : ''}).`
     : '';
   return `${queue.length} vendor bill(s) in the due queue (${overdue} overdue, ${dueSoon} due soon).${monthPart}`;
 }
 
+function htmlAmount(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? `${value} PKR` : 'Amount not set';
+}
+
+function htmlDays(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? Math.floor(value) : 0;
+}
+
 export function vendorBillsHtml(queue, outflow) {
+  if (!Array.isArray(queue)) queue = [];
   const queueRows = queue.length === 0
     ? '<tr><td colspan="6">No vendor bills due soon.</td></tr>'
-    : queue.map((row) => `<tr><td>${escapeHtml(row.vendor)}</td><td>${escapeHtml(row.billType)}</td><td>${escapeHtml(row.month)}</td><td>${escapeHtml(row.dueDate)}</td><td>${row.expectedAmount === null ? 'Amount not set' : `${row.expectedAmount} PKR`}</td><td>${row.displayStatus === VENDOR_DISPLAY_STATUSES.OVERDUE ? `Overdue ${row.daysOverdue} day(s)` : `Due in ${row.daysUntilDue} day(s)`} <button type="button" data-vendor-pay="${escapeHtml(row.scheduleId)}:${escapeHtml(row.month)}">Mark paid</button> <button type="button" data-vendor-cancel="${escapeHtml(row.scheduleId)}:${escapeHtml(row.month)}">Cancel</button></td></tr>`).join('');
+    : queue.map((row) => `<tr><td>${escapeHtml(row.vendor)}</td><td>${escapeHtml(row.billType)}</td><td>${escapeHtml(row.month)}</td><td>${escapeHtml(row.dueDate)}</td><td>${htmlAmount(row.expectedAmount)}</td><td>${row.displayStatus === VENDOR_DISPLAY_STATUSES.OVERDUE ? `Overdue ${htmlDays(row.daysOverdue)} day(s)` : `Due in ${htmlDays(row.daysUntilDue)} day(s)`} <button type="button" data-vendor-pay="${escapeHtml(row.scheduleId)}:${escapeHtml(row.month)}">Mark paid</button> <button type="button" data-vendor-cancel="${escapeHtml(row.scheduleId)}:${escapeHtml(row.month)}">Cancel</button></td></tr>`).join('');
   const monthRows = !outflow || outflow.rows.length === 0
     ? '<tr><td colspan="6">No vendor schedules for this month.</td></tr>'
-    : outflow.rows.map((row) => `<tr><td>${escapeHtml(row.vendor)}</td><td>${escapeHtml(row.billType)}</td><td>${escapeHtml(row.dueDate)}</td><td>${row.expectedAmount === null ? 'Amount not set' : `${row.expectedAmount} PKR`}</td><td>${escapeHtml(row.status)}${row.paidDate ? ` on ${escapeHtml(row.paidDate)}` : ''}${row.cancelReason ? ` (${escapeHtml(row.cancelReason)})` : ''}</td><td>${escapeHtml(row.note)}</td></tr>`).join('');
+    : outflow.rows.map((row) => `<tr><td>${escapeHtml(row.vendor)}</td><td>${escapeHtml(row.billType)}</td><td>${escapeHtml(row.dueDate)}</td><td>${htmlAmount(row.expectedAmount)}</td><td>${escapeHtml(row.status)}${row.paidDate ? ` on ${escapeHtml(row.paidDate)}` : ''}${row.cancelReason ? ` (${escapeHtml(row.cancelReason)})` : ''}</td><td>${escapeHtml(row.note)}</td></tr>`).join('');
   return `<h4>Due queue</h4><table><thead><tr><th>Vendor</th><th>Bill type</th><th>Month</th><th>Due date</th><th>Expected</th><th>Status</th></tr></thead><tbody>${queueRows}</tbody></table>`
     + `<h4>This month</h4><table><thead><tr><th>Vendor</th><th>Bill type</th><th>Due date</th><th>Expected</th><th>Status</th><th>Note</th></tr></thead><tbody>${monthRows}</tbody></table>`;
 }
 
 export function vendorBillsCsv(queue, outflow) {
+  if (!Array.isArray(queue)) queue = [];
   const lines = ['vendor,bill_type,month,due_date,expected_amount,status,paid_date,paid_amount,cancel_reason'];
-  const rows = outflow ? outflow.rows : [];
+  const rows = outflow && Array.isArray(outflow.rows) ? outflow.rows : [];
   for (const row of rows) {
     lines.push([
       csvCell(row.vendor), csvCell(row.billType), csvCell(row.month), csvCell(row.dueDate),

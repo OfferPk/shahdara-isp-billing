@@ -85,7 +85,47 @@ const VISIT_ID_RE = /^SV-(\d+)$/;
 const PAYMENT_ID_RE = /^SP-(\d+)$/;
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) =>
+    String(ch.charCodeAt(0) % 16));
+}
+function foldKey(value) { return cleanText(value).toLowerCase(); }
+function numValue(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string') return NaN;
+  const clean = foldDigits(value).replace(/[,\s]/g, '');
+  return clean === '' ? NaN : Number(clean);
+}
+function cleanDate(value) {
+  if (typeof value !== 'string') return '';
+  const date = foldDigits(value.trim());
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= limit ? date : '';
+}
+function cleanTime(value) {
+  if (typeof value !== 'string') return '';
+  const time = foldDigits(value.trim());
+  return TIME_RE.test(time) ? time : '';
+}
+function cleanType(value, ids) {
+  const type = foldKey(value);
+  return ids.includes(type) ? type : null;
+}
+function cleanCustomerNumber(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) {
+    return Number(foldDigits(value.trim()));
+  }
+  return null;
 }
 
 function escapeHtml(str) {
@@ -112,14 +152,16 @@ export function pakistanDateToday(referenceDate = new Date()) {
 
 /** YYYY-MM month of a YYYY-MM-DD date. */
 export function monthOf(date) {
-  return DATE_RE.test(String(date || '')) ? String(date).slice(0, 7) : '';
+  const clean = cleanDate(date);
+  return clean ? clean.slice(0, 7) : '';
 }
 
 /** Minutes between two HH:MM times on the same day, or null when unusable. */
 export function minutesBetween(startTime, endTime) {
-  if (!TIME_RE.test(String(startTime || '')) || !TIME_RE.test(String(endTime || ''))) return null;
+  const start = cleanTime(startTime); const end = cleanTime(endTime);
+  if (!start || !end) return null;
   const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  return toMin(endTime) - toMin(startTime);
+  return toMin(end) - toMin(start);
 }
 
 /** Duration in hours (2dp) from start/end times, or null when not computable. */
@@ -131,62 +173,65 @@ export function hoursFromTimes(startTime, endTime) {
 
 /** Display hours without trailing zeros: 7, 3.5, 7.25. */
 export function formatHours(hours) {
-  const n = Math.round(Number(hours || 0) * 100) / 100;
-  if (!Number.isFinite(n)) return '0';
+  const raw = numValue(hours);
+  const n = Math.round(raw * 100) / 100;
+  if (!Number.isFinite(n) || n <= 0) return '0';
   return String(n);
 }
 
 export function visitTypeLabel(typeId) {
-  return VISIT_TYPES.find((t) => t.id === typeId)?.label || typeId || '—';
+  return VISIT_TYPES.find((t) => t.id === foldKey(typeId))?.label || cleanText(typeId) || '—';
 }
 
 export function paymentTypeLabel(typeId) {
-  return PAYMENT_TYPES.find((t) => t.id === typeId)?.label || typeId || '—';
+  return PAYMENT_TYPES.find((t) => t.id === foldKey(typeId))?.label || cleanText(typeId) || '—';
 }
 
 /** Where Saad worked on this visit: customer name (+ number) or area. */
 export function visitWhereLabel(visit) {
-  if (!visit) return '—';
-  if (visit.customerName) {
-    return visit.customerNumber !== null && visit.customerNumber !== undefined && visit.customerNumber !== ''
-      ? `${visit.customerName} (#${visit.customerNumber})`
-      : visit.customerName;
+  if (!visit || typeof visit !== 'object') return '—';
+  const name = cleanText(visit.customerName);
+  if (name) {
+    const number = cleanCustomerNumber(visit.customerNumber);
+    return number !== null ? `${name} (#${number})` : name;
   }
-  return visit.area || '—';
+  return cleanText(visit.area) || '—';
 }
 
 /** Drops malformed rows; keeps clean visits in stored order. */
 export function sanitizeSaadVisits(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
-    const date = DATE_RE.test(String(entry.date || '')) ? String(entry.date) : '';
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const id = cleanText(entry.id);
+    if (!id || seenIds.has(foldKey(id))) continue;
+    const date = cleanDate(entry.date);
     if (!date) continue;
-    const type = VISIT_TYPE_IDS.includes(entry.type) ? entry.type : null;
+    const type = cleanType(entry.type, VISIT_TYPE_IDS);
     if (!type) continue;
-    const startTime = TIME_RE.test(String(entry.startTime || '')) ? String(entry.startTime) : '';
-    const endTime = TIME_RE.test(String(entry.endTime || '')) ? String(entry.endTime) : '';
+    const startTime = cleanTime(entry.startTime);
+    const endTime = cleanTime(entry.endTime);
     let hoursWorked = null;
     if (entry.hoursWorked !== null && entry.hoursWorked !== undefined && entry.hoursWorked !== '') {
-      const n = Number(entry.hoursWorked);
+      const n = numValue(entry.hoursWorked);
       if (Number.isFinite(n) && n >= 0) hoursWorked = Math.round(n * 100) / 100;
     }
     if (hoursWorked === null) hoursWorked = hoursFromTimes(startTime, endTime);
     let fiberMeters = null;
     if (entry.fiberMeters !== null && entry.fiberMeters !== undefined && entry.fiberMeters !== '') {
-      const n = Number(entry.fiberMeters);
+      const n = numValue(entry.fiberMeters);
       if (Number.isFinite(n) && n > 0) fiberMeters = Math.round(n * 100) / 100;
     }
+    seenIds.add(foldKey(id));
     out.push({
-      id: cleanText(entry.id),
+      id,
       date,
       type,
       customerId: cleanText(entry.customerId),
       customerName: cleanText(entry.customerName),
-      customerNumber: entry.customerNumber === null || entry.customerNumber === undefined || entry.customerNumber === ''
-        ? null
-        : entry.customerNumber,
+      customerNumber: cleanCustomerNumber(entry.customerNumber),
       area: cleanText(entry.area),
       fiberMeters,
       startTime,
@@ -204,16 +249,20 @@ export function sanitizeSaadVisits(value) {
 export function sanitizeSaadPayments(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
-    const date = DATE_RE.test(String(entry.date || '')) ? String(entry.date) : '';
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const id = cleanText(entry.id);
+    if (!id || seenIds.has(foldKey(id))) continue;
+    const date = cleanDate(entry.date);
     if (!date) continue;
-    const type = PAYMENT_TYPE_IDS.includes(entry.type) ? entry.type : null;
+    const type = cleanType(entry.type, PAYMENT_TYPE_IDS);
     if (!type) continue;
-    const amount = Number(entry.amount);
+    const amount = numValue(entry.amount);
     if (!Number.isFinite(amount) || amount <= 0) continue;
+    seenIds.add(foldKey(id));
     out.push({
-      id: cleanText(entry.id),
+      id,
       date,
       type,
       amount: Math.round(amount * 100) / 100,
@@ -298,10 +347,12 @@ function nextPaymentId(payments) {
  * else 0 (unknown hours never inflate a monthly total).
  */
 export function visitHours(visit) {
-  if (!visit) return 0;
-  if (visit.hoursWorked !== null && visit.hoursWorked !== undefined && Number.isFinite(Number(visit.hoursWorked))) {
-    return Math.round(Number(visit.hoursWorked) * 100) / 100;
+  if (!visit || typeof visit !== 'object') return 0;
+  const stored = numValue(visit.hoursWorked);
+  if (Number.isFinite(stored) && stored > 0) {
+    return Math.round(stored * 100) / 100;
   }
+  if (stored === 0 && (visit.hoursWorked === 0 || visit.hoursWorked === '0')) return 0;
   return hoursFromTimes(visit.startTime, visit.endTime) || 0;
 }
 
@@ -320,27 +371,26 @@ export function visitHours(visit) {
  * touches stock.
  */
 export function buildVisitFields(input, { customers = [], ticketIds = [], existing = null } = {}) {
-  const date = DATE_RE.test(String(input.date || '')) ? String(input.date) : '';
+  if (!input || typeof input !== 'object' || Array.isArray(input)) input = {};
+  if (!Array.isArray(customers)) customers = [];
+  if (!Array.isArray(ticketIds)) ticketIds = [];
+  const date = cleanDate(input.date);
   if (!date) throw new Error('A valid visit date is required.');
-  const type = VISIT_TYPE_IDS.includes(input.type) ? input.type : null;
+  const type = cleanType(input.type, VISIT_TYPE_IDS);
   if (!type) throw new Error('A valid work type is required.');
   const customerId = cleanText(input.customerId);
   let customerName = '';
   let customerNumber = null;
   let area = cleanText(input.area);
   if (customerId) {
-    const customer = customers.find((c) => String(c.id) === customerId);
+    const customer = customers.find((c) => c && typeof c === 'object' && cleanText(String(c.id ?? '')) === customerId);
     if (customer) {
       customerName = cleanText(customer.name);
-      customerNumber = customer.customerNumber === null || customer.customerNumber === undefined
-        ? null
-        : customer.customerNumber;
+      customerNumber = cleanCustomerNumber(customer.customerNumber);
       if (!area) area = cleanText(customer.mohalla) || cleanText(customer.zone);
     } else if (existing && String(existing.customerId) === customerId) {
       customerName = cleanText(existing.customerName);
-      customerNumber = existing.customerNumber === null || existing.customerNumber === undefined
-        ? null
-        : existing.customerNumber;
+      customerNumber = cleanCustomerNumber(existing.customerNumber);
       if (!area) area = cleanText(existing.area);
     } else {
       throw new Error('Pick a customer from the list — free-text names are not accepted.');
@@ -349,8 +399,8 @@ export function buildVisitFields(input, { customers = [], ticketIds = [], existi
   if (!customerId && !area) {
     throw new Error('Pick a customer or enter the area — every visit must say where Saad worked.');
   }
-  const startTime = TIME_RE.test(String(input.startTime || '')) ? String(input.startTime) : '';
-  const endTime = TIME_RE.test(String(input.endTime || '')) ? String(input.endTime) : '';
+  const startTime = cleanTime(input.startTime);
+  const endTime = cleanTime(input.endTime);
   if ((startTime && !endTime) || (!startTime && endTime)) {
     throw new Error('Enter both start and end time, or neither (with hours worked instead).');
   }
@@ -359,19 +409,19 @@ export function buildVisitFields(input, { customers = [], ticketIds = [], existi
     hoursWorked = hoursFromTimes(startTime, endTime);
     if (hoursWorked === null) throw new Error('End time must be after start time.');
   } else if (input.hoursWorked !== null && input.hoursWorked !== undefined && input.hoursWorked !== '') {
-    const n = Number(input.hoursWorked);
+    const n = numValue(input.hoursWorked);
     if (!Number.isFinite(n) || n <= 0) throw new Error('Hours worked must be a positive number.');
     hoursWorked = Math.round(n * 100) / 100;
   }
   if (hoursWorked === null) throw new Error('Enter start + end time, or hours worked — every visit must record how long Saad worked.');
   let fiberMeters = null;
   if (input.fiberMeters !== null && input.fiberMeters !== undefined && input.fiberMeters !== '') {
-    const n = Number(input.fiberMeters);
+    const n = numValue(input.fiberMeters);
     if (!Number.isFinite(n) || n <= 0) throw new Error('Fiber meters must be a positive number.');
     fiberMeters = Math.round(n * 100) / 100;
   }
   const ticketId = cleanText(input.ticketId);
-  if (ticketId && !ticketIds.map(String).includes(ticketId)) {
+  if (ticketId && !ticketIds.map((t) => cleanText(String(t ?? ''))).includes(ticketId)) {
     throw new Error('That ticket id does not exist — link only a real field ticket, or leave it blank.');
   }
   return {
@@ -417,7 +467,7 @@ export function addSaadVisit(visits, input, { customers = [], ticketIds = [] } =
  */
 export function updateSaadVisit(visits, id, input, { customers = [], ticketIds = [] } = {}) {
   const clean = sanitizeSaadVisits(visits);
-  const index = clean.findIndex((v) => String(v.id) === String(id));
+  const index = clean.findIndex((v) => foldKey(v.id) === foldKey(id));
   if (index === -1) throw new Error('That visit was not found.');
   const fields = buildVisitFields(input, { customers, ticketIds, existing: clean[index] });
   const out = [...clean];
@@ -433,17 +483,18 @@ export function updateSaadVisit(visits, id, input, { customers = [], ticketIds =
  */
 export function deleteSaadVisit(visits, id) {
   const clean = sanitizeSaadVisits(visits);
-  if (!clean.some((v) => String(v.id) === String(id))) throw new Error('That visit was not found.');
-  return clean.filter((v) => String(v.id) !== String(id));
+  if (!clean.some((v) => foldKey(v.id) === foldKey(id))) throw new Error('That visit was not found.');
+  return clean.filter((v) => foldKey(v.id) !== foldKey(id));
 }
 
 /** Validates one payment's form input; shared by create and edit. */
 export function buildPaymentFields(input) {
-  const date = DATE_RE.test(String(input.date || '')) ? String(input.date) : '';
+  if (!input || typeof input !== 'object' || Array.isArray(input)) input = {};
+  const date = cleanDate(input.date);
   if (!date) throw new Error('A valid payment date is required.');
-  const type = PAYMENT_TYPE_IDS.includes(input.type) ? input.type : null;
+  const type = cleanType(input.type, PAYMENT_TYPE_IDS);
   if (!type) throw new Error('Payment type must be Salary or Commission.');
-  const amount = Number(input.amount);
+  const amount = numValue(input.amount);
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Payment amount must be a positive PKR number.');
   return {
     date,
@@ -479,7 +530,7 @@ export function addSaadPayment(payments, input) {
  */
 export function updateSaadPayment(payments, id, input) {
   const clean = sanitizeSaadPayments(payments);
-  const index = clean.findIndex((p) => String(p.id) === String(id));
+  const index = clean.findIndex((p) => foldKey(p.id) === foldKey(id));
   if (index === -1) throw new Error('That payment was not found.');
   const fields = buildPaymentFields(input);
   const out = [...clean];
@@ -494,17 +545,25 @@ export function updateSaadPayment(payments, id, input) {
  */
 export function deleteSaadPayment(payments, id) {
   const clean = sanitizeSaadPayments(payments);
-  if (!clean.some((p) => String(p.id) === String(id))) throw new Error('That payment was not found.');
-  return clean.filter((p) => String(p.id) !== String(id));
+  if (!clean.some((p) => foldKey(p.id) === foldKey(id))) throw new Error('That payment was not found.');
+  return clean.filter((p) => foldKey(p.id) !== foldKey(id));
 }
 
 /** Visits in one YYYY-MM month, oldest first (for per-day breakdowns). */
+function cleanMonth(value) {
+  if (typeof value !== 'string') return '';
+  const month = foldDigits(value.trim());
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? month : '';
+}
 export function visitsForMonth(visits, month) {
+  const wanted = cleanMonth(month);
   return sanitizeSaadVisits(visits)
-    .filter((v) => monthOf(v.date) === month)
+    .filter((v) => wanted !== '' && monthOf(v.date) === wanted)
     .sort((a, b) => {
       if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-      return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
+      if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+      return foldKey(a.id) < foldKey(b.id) ? -1 : foldKey(a.id) > foldKey(b.id) ? 1 : 0;
     });
 }
 
@@ -513,15 +572,18 @@ export function sortedVisitLog(visits) {
   const clean = sanitizeSaadVisits(visits);
   return [...clean].sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-    return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
+    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+    return foldKey(a.id) < foldKey(b.id) ? 1 : foldKey(a.id) > foldKey(b.id) ? -1 : 0;
   });
 }
 
 /** Filtered log: by month and/or type; newest first. */
 export function filterSaadVisits(visits, { month = '', type = '' } = {}) {
+  const wantedMonth = cleanMonth(month);
+  const wantedType = cleanType(type, VISIT_TYPE_IDS);
   return sortedVisitLog(visits).filter((v) => {
-    if (month && monthOf(v.date) !== month) return false;
-    if (type && v.type !== type) return false;
+    if (month && monthOf(v.date) !== wantedMonth) return false;
+    if (type && v.type !== wantedType) return false;
     return true;
   });
 }
@@ -548,7 +610,7 @@ export function buildMonthlySaadSummary(visits, payments, month) {
       date,
       visits: dayVisits,
       hours: Math.round(dayVisits.reduce((sum, v) => sum + visitHours(v), 0) * 100) / 100,
-      places: [...new Set(dayVisits.map((v) => visitWhereLabel(v)))]
+      places: [...dayVisits.map((v) => visitWhereLabel(v)).reduce((m, label) => (m.has(foldKey(label)) ? m : m.set(foldKey(label), label)), new Map()).values()]
     }));
   const countType = (id) => monthVisits.filter((v) => v.type === id).length;
   const monthPayments = sanitizeSaadPayments(payments).filter((p) => monthOf(p.date) === month);
@@ -630,14 +692,18 @@ export function syncedSaadDrawerOutflowId(paymentId) {
 
 /** Notes text for a mirrored expense — keeps the verbatim payment facts. */
 export function buildSaadPaymentExpenseNotes(payment) {
+  if (!payment || typeof payment !== 'object') payment = {};
   const head = `Saad Visit Log · ${paymentTypeLabel(payment.type)}`;
-  return (payment.note ? `${head} — ${payment.note}` : head).slice(0, 1000);
+  const note = cleanText(payment.note);
+  return (note ? `${head} — ${note}` : head).slice(0, 1000);
 }
 
 /** Note text for a mirrored drawer outflow (roznamcha caps notes at 200). */
 export function buildSaadDrawerOutflowNote(payment) {
-  const head = `Saad ${payment.type === 'salary' ? 'salary' : 'commission'} · ${payment.id}`;
-  return (payment.note ? `${head} — ${payment.note}` : head).slice(0, 200);
+  if (!payment || typeof payment !== 'object') payment = {};
+  const head = `Saad ${foldKey(payment.type) === 'salary' ? 'salary' : 'commission'} · ${cleanText(payment.id)}`;
+  const note = cleanText(payment.note);
+  return (note ? `${head} — ${note}` : head).slice(0, 200);
 }
 
 function syncedSaadExpenseRow(payment, existing, referenceDate) {
@@ -698,7 +764,7 @@ export function syncSaadPaymentLedgers(expenses, days, payments, referenceDate =
   let removed = 0;
   const nextExpenses = [];
   for (const row of currentExpenses) {
-    const paymentId = typeof row?.saadPaymentId === 'string' && row.saadPaymentId ? row.saadPaymentId : null;
+    const paymentId = cleanText(row?.saadPaymentId) || null;
     if (!paymentId) { nextExpenses.push(row); continue; }
     const want = desiredPayments.get(paymentId);
     if (!want || seenPayments.has(paymentId)) { removed += 1; continue; }

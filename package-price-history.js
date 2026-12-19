@@ -34,20 +34,37 @@
 //     a negative or non-finite amount is never stored as zero — the
 //     revision is rejected outright.
 
+// Urdu/Arabic-Indic digits typed on a phone keyboard read as the
+// same figures; bidi/zero-width controls never become part of a
+// package key, label or note (a forged invisible character must not
+// split one package history into two).
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function stripInvisible(value) {
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '');
+}
+
+const PLACEHOLDER_KEYS = new Set(['-', '--', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown']);
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validPriceDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 30, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? asciiDigits(value.trim()) : null;
 }
 
 // A bill month (YYYY-MM) counts as its first day; a full date passes
@@ -55,7 +72,7 @@ export function validPriceDate(value) {
 export function billDateForPrice(value) {
   if (validPriceDate(value)) return value;
   if (typeof value === 'string') {
-    const match = /^(\d{4})-(\d{2})$/.exec(value);
+    const match = /^(\d{4})-(\d{2})$/.exec(asciiDigits(value.trim()));
     if (match) {
       const month = Number(match[2]);
       if (month >= 1 && month <= 12) return `${match[1]}-${match[2]}-01`;
@@ -65,7 +82,19 @@ export function billDateForPrice(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripInvisible(value).trim() : '';
+}
+
+// The first field that actually carries a value: an empty string or
+// a blank left by an older record must not shadow the real value in
+// the next alias field.
+function firstValue(...values) {
+  for (const value of values) {
+    if (value === null || value === undefined) continue;
+    if (typeof value === 'string' && stripInvisible(value).trim() === '') continue;
+    return value;
+  }
+  return undefined;
 }
 
 // Package keys match case-insensitively with collapsed whitespace, so
@@ -80,7 +109,12 @@ export function normalizePackageKey(value) {
 function finiteAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string' && value.trim() !== '') {
-    const amount = Number(value);
+    // A plain decimal figure only: hex ('0x10'), scientific ('1e3')
+    // and comma-grouped ('2,500') text is damaged money, never a
+    // price quietly reinterpreted.
+    const text = asciiDigits(value.trim());
+    if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(text)) return null;
+    const amount = Number(text);
     return Number.isFinite(amount) ? amount : null;
   }
   return null;
@@ -88,15 +122,18 @@ function finiteAmount(value) {
 
 export function normalizePriceRevision(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  // An explicitly empty/placeholder key refuses the revision (the
+  // label never resurrects it); only an absent key falls through
+  // to the label fields.
   const key = normalizePackageKey(input.packageKey ?? input.packageId ?? input.label ?? input.packageLabel);
-  if (!key) return null;
-  const amount = finiteAmount(input.amount ?? input.price ?? input.newAmount);
+  if (!key || PLACEHOLDER_KEYS.has(key)) return null;
+  const amount = finiteAmount(firstValue(input.amount, input.price, input.newAmount));
   if (amount === null || amount < 0) return null;
-  const effectiveDate = validPriceDate(input.effectiveDate ?? input.date);
+  const effectiveDate = validPriceDate(firstValue(input.effectiveDate, input.date));
   if (!effectiveDate) return null;
   return {
     packageKey: key,
-    packageLabel: cleanText(input.packageLabel ?? input.label ?? input.packageKey ?? input.packageId),
+    packageLabel: cleanText(firstValue(input.packageLabel, input.label, input.packageKey, input.packageId)),
     amount,
     effectiveDate,
     note: cleanText(input.note),
@@ -110,12 +147,13 @@ export function normalizePriceHistory(list) {
     const revision = normalizePriceRevision(item);
     if (revision) out.push(revision);
   }
-  // Sorted by effective date, then by amount, then by label, so the
-  // history reads in the order prices actually took effect.
+  // Sorted by effective date, then by package. Two revisions for one
+  // package on one date keep their recorded order (stable sort), so
+  // a same-date correction recorded later is the price that applies
+  // — never whichever amount happens to sort last.
   out.sort((a, b) => (
     a.effectiveDate.localeCompare(b.effectiveDate)
     || a.packageKey.localeCompare(b.packageKey)
-    || a.amount - b.amount
   ));
   return out;
 }
@@ -131,7 +169,6 @@ export function recordPriceRevision(history, revision) {
   current.sort((a, b) => (
     a.effectiveDate.localeCompare(b.effectiveDate)
     || a.packageKey.localeCompare(b.packageKey)
-    || a.amount - b.amount
   ));
   return current;
 }
@@ -196,8 +233,11 @@ export function priceHistoryHtml(history) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // A note or label starting with =, +, - or @ is a spreadsheet
+  // formula when the CSV is opened, never plain text: defuse it.
+  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function priceHistoryCsv(history) {

@@ -790,7 +790,7 @@ function createSwWorker({ entries = [] } = {}) {
   };
 }
 
-test('p1 G5i: 690 — a versioned asset request goes network-first; the cache is the offline fallback', async () => {
+test('p1 G5i: load-speed (supersedes 690) — a versioned asset request is cache-first; network only on a miss', async () => {
   const worker = createSwWorker({
     entries: [['/app.js', 'cached module'], ['/styles.css', 'cached styles']],
   });
@@ -798,15 +798,15 @@ test('p1 G5i: 690 — a versioned asset request goes network-first; the cache is
   worker.setFetch(async (request) => { worker.fetched.push(request.url); return fresh; });
   const online = await worker.dispatchFetch({ url: 'https://billing.example/app.js?v=1.11.0', method: 'GET' });
   assert.equal(online.responded, true, 'the versioned request is answered');
-  assert.equal(online.response, fresh, 'online, a versioned asset comes from the network first');
-  assert.deepEqual(worker.fetched, ['https://billing.example/app.js?v=1.11.0'], 'the network was tried before the cache');
+  assert.equal(online.response, 'cached module', 'online, a versioned asset comes from the precache instantly (owner 18-27s load bug)');
+  assert.deepEqual(worker.fetched, [], 'no network fetch when the precache holds the asset');
   // Offline: the network fails, the cached copy answers (any stamp —
   // the content is the same file). A different URL is used here so
   // the online fetch's cache.put cannot mask the cached entry.
   worker.setFetch(async () => { throw new Error('offline'); });
   const offline = await worker.dispatchFetch({ url: 'https://billing.example/styles.css?v=1.11.0', method: 'GET' });
   assert.equal(offline.response, 'cached styles', 'offline, the cached copy is the fallback');
-  assert.equal(worker.matchOptions[0].ignoreSearch, true, 'the offline fallback still matches ignoring the query');
+  assert.equal(worker.matchOptions[0].ignoreSearch, true, 'the cache match ignores the version query');
 });
 
 test('p1 G5j: 690 — an unversioned asset request stays cache-first (offline-first preserved)', async () => {

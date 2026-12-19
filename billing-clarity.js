@@ -28,10 +28,29 @@ import { arrearsAndAdvance } from './billing-cycle.js';
 import { billKistTotal } from './installment-plan.js';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-const centsOf = (value) => {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+const isMonth = (value) => typeof value === 'string' && MONTH_RE.test(value) && !value.startsWith('0000-');
+// Plain-decimal money only: Urdu/Arabic digits are read; hex, bool,
+// array and object shapes are refused instead of Number()-coerced
+// (true was PKR 1, '0xBB8' was PKR 3,000 on the printed breakdown).
+const plainCents = (value) => {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    const result = Math.round(value * 100);
+    return Number.isSafeInteger(result) ? result : null;
+  }
+  if (typeof value !== 'string') return null;
+  const ascii = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+  if (!/^-?\d+(\.\d{1,2})?$/.test(ascii)) return null;
+  const result = Math.round(Number(ascii) * 100);
+  return Number.isSafeInteger(result) ? result : null;
 };
+const centsOf = (value) => Math.max(0, plainCents(value) ?? 0);
+// Allocation summary cents must be whole non-negative cents: a string
+// or float-damaged summary can never concatenate into the totals.
+const summaryCents = (value) => (typeof value === 'number' && Number.isFinite(value) && value > 0
+  ? Math.round(value) : 0);
 const rupeesOf = (centsValue) => centsValue / 100;
 
 export const BILL_CLARITY_LABELS = Object.freeze({
@@ -59,22 +78,31 @@ export const BILL_CLARITY_LABELS = Object.freeze({
  * stored data: unknown fields count as zero.
  */
 export function billClarityBreakdown(customer, bill, allocations = null) {
-  if (!customer || !bill || !MONTH_RE.test(String(bill.month ?? ''))) return null;
-  const due = Number(bill.dueAmount);
-  if (!Number.isFinite(due) || due <= 0) return null;
+  if (!customer || !bill || !isMonth(bill.month)) return null;
+  const dueCents = plainCents(bill.dueAmount);
+  if (dueCents === null || dueCents <= 0) return null;
+  const due = dueCents / 100;
 
-  const kistCents = centsOf(billKistTotal(bill));
+  // Kist can never exceed the bill it rides on, or gross inflates.
+  const kistCents = Math.min(centsOf(billKistTotal(bill)), dueCents);
   const packageCents = Math.max(0, Math.round(due * 100) - kistCents);
   const lateFeeCents = centsOf(bill.lateFee);
   const shiftingFeeCents = centsOf(bill.shiftingFee);
   const previousArrearsCents = centsOf(arrearsAndAdvance(customer, bill.month).previousArrears);
 
-  const summary = allocations?.forMonth?.(customer.id, bill.month)
-    ?? calculatePaymentAllocations({ customers: [customer] }).forMonth(customer.id, bill.month);
-  const advanceConsumedCents = summary?.creditAppliedCents > 0 ? summary.creditAppliedCents : 0;
-  const cashPaidCents = summary?.sameMonthAppliedCents > 0 ? summary.sameMonthAppliedCents : 0;
-  const discountAppliedCents = summary?.discountAppliedCents > 0 ? summary.discountAppliedCents : 0;
-  const allocationBalanceCents = typeof summary?.balanceDueCents === 'number' ? summary.balanceDueCents : null;
+  let summary = null;
+  try {
+    summary = allocations?.forMonth?.(customer.id, bill.month)
+      ?? calculatePaymentAllocations({ customers: [customer] }).forMonth(customer.id, bill.month);
+  } catch {
+    summary = null;
+  }
+  const advanceConsumedCents = summaryCents(summary?.creditAppliedCents);
+  const cashPaidCents = summaryCents(summary?.sameMonthAppliedCents);
+  const discountAppliedCents = summaryCents(summary?.discountAppliedCents);
+  const allocationBalanceCents = typeof summary?.balanceDueCents === 'number'
+    && Number.isFinite(summary.balanceDueCents)
+    ? Math.round(summary.balanceDueCents) : null;
 
   // Waivers, clamped in allocation-engine order so the displayed
   // deduction can never exceed the bill it settles.
@@ -153,13 +181,15 @@ export function billClarityBreakdown(customer, bill, allocations = null) {
 
 /** Plain-text breakdown lines, in the house receipt style. */
 export function billClarityTextLines(breakdown) {
-  if (!breakdown) return [];
-  return breakdown.lines.map((entry) => {
+  if (!breakdown || !Array.isArray(breakdown.lines)) return [];
+  return breakdown.lines
+    .filter((entry) => entry && typeof entry.label === 'string' && plainCents(entry.amount) !== null)
+    .map((entry) => {
     if (entry.role === 'total') return `Kul Qabil-e-Ada (Total Due): ${formatPKR(entry.amount)}`;
     if (entry.role === 'net') return `Baqi Rehta (Balance): ${formatPKR(entry.amount)}`;
     if (entry.role === 'deduction') return `${entry.label}: -${formatPKR(entry.amount)}`;
     return `${entry.label}: ${formatPKR(entry.amount)}`;
-  });
+    });
 }
 
 /**
@@ -169,9 +199,18 @@ export function billClarityTextLines(breakdown) {
  */
 export function customerBillClarityBreakdowns(customer, allocations = null) {
   if (!customer) return [];
-  const owned = allocations ?? calculatePaymentAllocations({ customers: [customer] });
-  return [...(customer.bills ?? [])]
-    .filter((bill) => bill && MONTH_RE.test(String(bill.month ?? '')))
+  // A duplicated bill row for one month is one breakdown (first wins);
+  // a damaged non-array bills field reads as no bills, never a throw.
+  const seenMonths = new Set();
+  const bills = (Array.isArray(customer.bills) ? [...customer.bills] : [])
+    .filter((bill) => {
+      if (!bill || !isMonth(bill.month) || seenMonths.has(bill.month)) return false;
+      seenMonths.add(bill.month);
+      return true;
+    });
+  const owned = allocations
+    ?? calculatePaymentAllocations({ customers: [{ ...customer, bills }] });
+  return bills
     .sort((a, b) => String(b.month).localeCompare(String(a.month)))
     .map((bill) => billClarityBreakdown(customer, bill, owned))
     .filter((breakdown) => breakdown !== null);

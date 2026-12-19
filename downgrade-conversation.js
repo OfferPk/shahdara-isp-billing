@@ -47,8 +47,27 @@ const OUTCOME_WORDS = {
 };
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanField(value);
 }
+
+const PLACEHOLDER_WORDS = new Set(['', '-', '--', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+function cleanField(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  return PLACEHOLDER_WORDS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function cleanName(value) {
+  const cleaned = cleanField(value);
+  return cleaned.length < 2 ? '' : cleaned;
+}
+function csvGuard(value) {
+  const s = String(value ?? '');
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -56,28 +75,28 @@ function isLeapYear(year) {
 
 export function validDowngradeConversationDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
 }
 
 function foldOutcome(value) {
-  const key = text(value).toLowerCase();
+  const key = text(value).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
   if (!key) return 'kept package';
-  return OUTCOME_WORDS[key] || 'kept package';
+  return Object.hasOwn(OUTCOME_WORDS, key) ? OUTCOME_WORDS[key] : 'kept package';
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
-  const customer = text(raw.customer);
-  const date = text(raw.date);
+  const customer = cleanName(raw.customer);
+  const date = typeof raw.date === 'string' ? foldDigits(raw.date.trim()) : '';
   const reason = text(raw.reason);
   const note = text(raw.note);
   if (!id || !customer || !reason) return null;
@@ -201,7 +220,7 @@ export function downgradeConversationAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  return `"${csvGuard(value).replace(/"/g, '""')}"`;
 }
 
 export function downgradeConversationCsv(list) {

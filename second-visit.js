@@ -48,7 +48,24 @@
 //     rule is terminal and never reopens through this module.
 //   - Dates are real YYYY-MM-DD calendar dates (2026-02-30 is
 //     rejected, never guessed; 2026-08-31, 2026-10-31 and
-//     2026-12-31 are real and pass).
+//     2026-12-31 are real and pass). Urdu, Arabic-Indic and
+//     fullwidth digits fold to ASCII first; year 0000 is refused.
+//   - Ids and ticket links are canonical: a positive integer
+//     (number, or digit string with leading zeros) is stored as
+//     its plain digit string, whitespace runs collapse to one
+//     space, and invisible/control characters are stripped.
+//     Booleans, arrays, objects, placeholders ("null", "N/A",
+//     "-", ...) and invisible-only values are refused. Duplicate
+//     checks fold case and spacing, so "sv-1" / "SV  1" variants
+//     of an existing id or open ticket never slip past.
+//   - Outcome spelling variants fold ("Still Open", "still_open",
+//     "CLOSED"); anything else, including "deleted"/"archived"
+//     (this module has no deleted field), is unknown and reads
+//     as "pending" on a record, unchanged through the marker.
+//   - Notes collapse to one line: newline/tab runs become one
+//     space and control/bidi/invisible characters are stripped,
+//     so a note cannot forge a second row. CSV cells starting
+//     with = + - @ are apostrophe-defused and CR forces quoting.
 //   - The open list holds every rule whose outcome is not
 //     "closed", sorted by due date, then id A-Z. The overdue
 //     list is the open list filtered to due dates before the
@@ -59,28 +76,98 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+/** Fold Urdu, Arabic-Indic and fullwidth digits to ASCII 0-9. */
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const zero = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - zero);
+  });
+}
+
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validSecondVisitDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldDigits(value).replace(/\uff0d/g, '-');
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 const OUTCOMES = ['pending', 'still-open', 'missed', 'closed'];
 
-function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+// Zero-width, bidi and other invisible characters; control
+// characters other than whitespace (whitespace collapses below).
+const INVISIBLE = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+// Notes keep ZWNJ/ZWJ, which Urdu spelling uses; the rest goes.
+const INVISIBLE_NOTE = /[\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+const CONTROLS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g;
+
+const PLACEHOLDERS = new Set([
+  'null', 'undefined', 'nan', 'none', 'true', 'false',
+  'n/a', 'n / a', 'na', '-', '--', '–', '—', '.', '?',
+]);
+
+/**
+ * Canonical id / ticket link, or '' when refused. A positive
+ * integer (number or digit string, Urdu/fullwidth digits folded,
+ * leading zeros dropped) becomes its plain digit string; other
+ * text keeps its case with whitespace runs collapsed to one
+ * space. Booleans, arrays, objects, non-integer or non-positive
+ * numbers, placeholders and invisible-only values are refused.
+ */
+function cleanId(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
+  }
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(value)
+    .replace(CONTROLS, '')
+    .replace(INVISIBLE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text || PLACEHOLDERS.has(text.toLowerCase())) return '';
+  // Pure digits canonicalize ("007" -> "7"); all-zero is a placeholder.
+  if (/^\d+$/.test(text)) return text.replace(/^0+/, '');
+  return text;
+}
+
+/** Duplicate-lookup key: canonical id folded for case/spacing variants. */
+function idKey(value) {
+  return cleanId(value).toLowerCase();
+}
+
+/** Note as one line: whitespace collapses, control/bidi/invisible stripped. */
+function cleanNote(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(CONTROLS, '')
+    .replace(INVISIBLE_NOTE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Canonical outcome ("Still Open"/"still_open"/"CLOSED" fold), or null. */
+function canonicalOutcome(value) {
+  if (typeof value !== 'string') return null;
+  const folded = value
+    .replace(CONTROLS, '')
+    .replace(INVISIBLE, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return OUTCOMES.includes(folded) ? folded : null;
 }
 
 function cleanOutcome(value) {
-  const outcome = cleanText(value);
-  return OUTCOMES.includes(outcome) ? outcome : 'pending';
+  return canonicalOutcome(value) || 'pending';
 }
 
 function compareText(a, b) {
@@ -90,8 +177,8 @@ function compareText(a, b) {
 /** Normalize one raw record, or null when half-formed. */
 export function normalizeSecondVisit(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const ticket = cleanText(raw.ticket);
+  const id = cleanId(raw.id);
+  const ticket = cleanId(raw.ticket);
   const dueDate = validSecondVisitDate(raw.dueDate);
   if (!id || !ticket || !dueDate) return null;
   return {
@@ -99,7 +186,7 @@ export function normalizeSecondVisit(raw) {
     ticket,
     dueDate,
     outcome: cleanOutcome(raw.outcome),
-    note: cleanText(raw.note),
+    note: cleanNote(raw.note),
   };
 }
 
@@ -110,17 +197,17 @@ export function normalizeSecondVisitList(list) {
   const out = [];
   for (const raw of list) {
     const record = normalizeSecondVisit(raw);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(record.id.toLowerCase())) continue;
+    seen.add(record.id.toLowerCase());
     out.push(record);
   }
   return out;
 }
 
 export function findSecondVisit(list, id) {
-  const clean = cleanText(id);
-  if (!clean) return null;
-  return normalizeSecondVisitList(list).find((item) => item.id === clean) || null;
+  const key = idKey(id);
+  if (!key) return null;
+  return normalizeSecondVisitList(list).find((item) => item.id.toLowerCase() === key) || null;
 }
 
 /**
@@ -132,19 +219,19 @@ export function upsertSecondVisit(list, raw) {
   const clean = normalizeSecondVisitList(list);
   const record = normalizeSecondVisit(raw);
   if (!record) return clean;
-  const existing = clean.find((item) => item.id === record.id);
+  const existing = clean.find((item) => item.id.toLowerCase() === record.id.toLowerCase());
   if (existing) return clean;
   const openForTicket = clean.some(
-    (item) => item.ticket === record.ticket && item.outcome !== 'closed',
+    (item) => item.ticket.toLowerCase() === record.ticket.toLowerCase() && item.outcome !== 'closed',
   );
   if (openForTicket) return clean;
   return [...clean, record];
 }
 
 export function removeSecondVisit(list, id) {
-  const clean = cleanText(id);
-  if (!clean) return normalizeSecondVisitList(list);
-  return normalizeSecondVisitList(list).filter((item) => item.id !== clean);
+  const key = idKey(id);
+  if (!key) return normalizeSecondVisitList(list);
+  return normalizeSecondVisitList(list).filter((item) => item.id.toLowerCase() !== key);
 }
 
 const NEXT_OUTCOMES = {
@@ -161,11 +248,12 @@ const NEXT_OUTCOMES = {
  */
 export function markSecondVisitOutcome(list, id, outcome) {
   const clean = normalizeSecondVisitList(list);
-  const target = cleanText(outcome);
-  if (!OUTCOMES.includes(target)) return clean;
+  const target = canonicalOutcome(outcome);
+  const key = idKey(id);
+  if (!target || !key) return clean;
   let changed = false;
   const next = clean.map((item) => {
-    if (item.id !== cleanText(id)) return item;
+    if (item.id.toLowerCase() !== key) return item;
     if (!NEXT_OUTCOMES[item.outcome].includes(target)) return item;
     changed = true;
     return { ...item, outcome: target };
@@ -220,9 +308,13 @@ function secondVisitTableHtml(rows) {
 
 /** Open list as HTML, optionally filtered to one ticket (blank shows all). */
 export function secondVisitHtml(list, ticketFilter) {
-  const filter = cleanText(ticketFilter);
+  // Blank (or invisible-only) filter shows all; a given but invalid
+  // filter (placeholder, zero, ...) matches nothing, never all.
+  const given = typeof ticketFilter === 'number'
+    || (typeof ticketFilter === 'string' && ticketFilter.replace(INVISIBLE, '').trim() !== '');
+  const filterKey = idKey(ticketFilter);
   const rows = openSecondVisits(list)
-    .filter((item) => !filter || item.ticket === filter);
+    .filter((item) => !given || (filterKey !== '' && item.ticket.toLowerCase() === filterKey));
   if (rows.length === 0) return '<p>No open second visit. A ticket closed on its second visit leaves this list.</p>';
   return secondVisitTableHtml(rows);
 }
@@ -235,8 +327,11 @@ export function secondVisitOverdueHtml(list, today) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const raw = String(value ?? '');
+  // Defuse spreadsheet formulas: a cell whose first real character
+  // is = + - or @ gets an apostrophe prefix before any quoting.
+  const text = /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function secondVisitCsv(list) {

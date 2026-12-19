@@ -55,41 +55,77 @@ import { planDefaultCustomerAdditions, rosterGroupKey } from './default-customer
 import { canonicalMohalla } from './phase3.js';
 import { BILL_PACKAGES, billPackageById, billPackageByLabel } from './package-catalog.js';
 import { applyCustomerPlan } from './customer-plan.js';
-import { matchPackage, splitDelimited } from './customer-import-core.js';
+import { matchPackage, splitDelimited, splitRecords, normalizeDigits, parseFeeCell, looksLikeFormula, MAX_IMPORT_FEE } from './customer-import-core.js';
 import { normalizePhonePlus92, phoneNationalKey } from './bulk-customer-import.js';
-import { validateCustomerName, validatePakistanPhone } from './form-validation.js';
+import { validateCustomerName } from './form-validation.js';
 import { t } from './nav-language.js';
 
 const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 const truthyFree = value => {
   if (value === true || value === 1) return true;
-  if (typeof value === 'string') return ['true', 'yes', 'y', '1', 'free'].includes(value.trim().toLocaleLowerCase());
+  if (typeof value === 'string') {
+    return ['true', 'yes', 'y', '1', 'free', 'free connection', 'haan', 'han', 'مفت', 'ہاں', 'جي', 'جی'].includes(normalizeDigits(value).trim().toLocaleLowerCase());
+  }
   return false;
 };
 
+// Area/Urdu-name cells a spreadsheet would run as a formula on re-export
+// lose the leading formula characters (the bulk-import defuse rule).
+const defuse = value => tidy(value).replace(/^[=+\-@]+/, '').trim();
+
+// Fee parsing shares the import core: Urdu/Arabic digits, grouped and
+// semicolon-decimal amounts parse, paisa rounds to whole rupees, and a
+// typed-but-wrong fee (text, negative, formula, zero, absurd, sub-rupee)
+// is INVALID — never silently replaced by the catalogue price.
 const toFee = value => {
-  if (value === null || value === undefined || value === '') return null;
-  const n = Number(String(value).replace(/,/g, '').replace(/(rs\.?|pkr|₨|\/-)/gi, '').trim());
-  return Number.isFinite(n) && n > 0 ? n : null;
+  if (value === null || value === undefined || value === '') return { fee: null, invalid: false };
+  if (typeof value !== 'string' && typeof value !== 'number') return { fee: null, invalid: true };
+  const parsed = parseFeeCell(String(value));
+  if (parsed.invalid || (parsed.fee !== null && parsed.fee < 1)) return { fee: null, invalid: true };
+  return parsed;
+};
+
+const cleanRosterDate = value => {
+  const text = normalizeDigits(value).trim();
+  if (!text) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text ? null : text;
 };
 
 /** Package resolution shared by both parsers: an explicit catalogue id,
  *  a catalogue label, or free package text + fee (matchPackage, the same
  *  matcher both earlier importers use). Returns {entry} or {skip}. */
 function resolveEntryPackage({ packageIdRaw = '', packageText = '', feeRaw = '' } = {}) {
-  const fee = toFee(feeRaw);
-  const idText = tidy(packageIdRaw);
-  const text = tidy(packageText);
+  const { fee, invalid } = toFee(feeRaw);
+  if (invalid) return { skip: `Invalid fee: ${tidy(feeRaw)}` };
+  const idText = normalizeDigits(packageIdRaw).trim().toLocaleLowerCase();
+  const text = tidy(normalizeDigits(packageText));
   if (idText) {
-    const plan = billPackageById(idText);
-    if (!plan) return { skip: `Unknown package: ${idText}` };
+    const plan = BILL_PACKAGES.find(p => p.id.toLocaleLowerCase() === idText) ?? billPackageById(idText);
+    if (!plan) return { skip: `Unknown package: ${tidy(packageIdRaw)}` };
     return { entry: { packageId: plan.id, packageLabel: plan.label, fee: fee ?? plan.price } };
   }
   if (!text && fee === null) return { entry: null };
+  if (looksLikeFormula(text)) return { skip: `Unknown package: ${text}` };
   const byLabel = text ? billPackageByLabel(text) : null;
   if (byLabel) return { entry: { packageId: byLabel.id, packageLabel: byLabel.label, fee: fee ?? byLabel.price } };
-  const matched = matchPackage({ raw: text, fee });
+  // Free package text ("15 Mbps", "۵Mbps / ۱۵۰GB") resolves through the
+  // same speed/data extraction the bulk wizard uses, not as a custom
+  // label with no fee (which used to mark the record package-complete
+  // with no bill). A custom label is honoured only with a real fee.
+  const speedM = text.match(/(\d+(?:\.\d+)?)\s*(?:mbps|mb\/s|mbs|mb|mbit)/i);
+  const dataM = text.match(/(\d+(?:\.\d+)?)\s*(gb|tb)/i);
+  const matched = matchPackage({
+    raw: text,
+    fee,
+    speed: speedM && Number(speedM[1]) > 0 ? Number(speedM[1]) : null,
+    dataGb: dataM && Number(dataM[1]) > 0 ? (dataM[2].toLowerCase() === 'tb' ? Number(dataM[1]) * 1000 : Number(dataM[1])) : null,
+    unlimited: /\bunlimited\b/i.test(text)
+  });
+  if (!matched.packageId && fee === null) return { skip: `Unknown package: ${text}` };
+  if (!matched.packageLabel && fee === null) return { entry: null };
   return { entry: { packageId: matched.packageId, packageLabel: matched.packageLabel, fee: matched.fee } };
 }
 
@@ -106,26 +142,35 @@ function resolveEntryPackage({ packageIdRaw = '', packageText = '', feeRaw = '' 
  * never silently truncated).
  */
 function normalizeRosterRow(raw, ref) {
+  if (looksLikeFormula(raw?.name)) {
+    return { skip: { ref, reason: 'Name looks like a spreadsheet formula.' } };
+  }
   const nameCheck = validateCustomerName(typeof raw?.name === 'string' ? raw.name : (raw?.name ?? ''));
   if (!nameCheck.valid) return { skip: { ref, reason: nameCheck.message } };
   let phone = '';
   const phoneRaw = tidy(raw.phone);
   if (phoneRaw) {
     phone = normalizePhonePlus92(phoneRaw);
-    if (!phone && !validatePakistanPhone(phoneRaw).valid) {
-      return { skip: { ref, reason: `Invalid phone number: ${phoneRaw}` } };
-    }
+    // Only a Pakistani mobile is stored; a landline/international number
+    // the generic validator accepts must be reported, never silently
+    // dropped while the row imports phoneless.
+    if (!phone) return { skip: { ref, reason: `Invalid phone number: ${phoneRaw}` } };
+  }
+  const connectionDate = cleanRosterDate(raw.connectionDate);
+  if (connectionDate === null) {
+    return { skip: { ref, reason: `Invalid connection date: ${tidy(raw.connectionDate)}` } };
   }
   const pkg = resolveEntryPackage(raw);
   if (pkg.skip) return { skip: { ref, reason: pkg.skip } };
   return {
     entry: {
       name: nameCheck.cleanName,
-      mohalla: tidy(raw.mohalla),
+      mohalla: defuse(raw.mohalla),
       free: truthyFree(raw.free),
       phone,
       package: pkg.entry,
-      nameUrdu: tidy(raw.nameUrdu)
+      nameUrdu: defuse(raw.nameUrdu),
+      connectionDate
     }
   };
 }
@@ -149,7 +194,7 @@ const pickField = (obj, keys) => {
 export function parsePrivateRosterJson(text) {
   let data;
   try {
-    data = JSON.parse(String(text ?? ''));
+    data = JSON.parse(String(text ?? '').replace(/^\uFEFF/, ''));
   } catch {
     return { entries: [], skipped: [], error: 'invalid-json' };
   }
@@ -175,7 +220,8 @@ export function parsePrivateRosterJson(text) {
       packageIdRaw: pickField(item, ['packageId', 'package_id']),
       feeRaw: pickField(item, ['fee', 'amount', 'price', 'monthlyFee']),
       free: pickField(item, ['free', 'isFreeConnection', 'freeConnection']),
-      nameUrdu: pickField(item, ['nameUrdu', 'urduName', 'urdu'])
+      nameUrdu: pickField(item, ['nameUrdu', 'urduName', 'urdu']),
+      connectionDate: pickField(item, ['connectionDate', 'connection_date', 'joined', 'date'])
     }, ref);
     if (result.skip) skipped.push(result.skip);
     else entries.push(result.entry);
@@ -184,16 +230,18 @@ export function parsePrivateRosterJson(text) {
 }
 
 const CSV_HEADER_KEYS = {
-  name: new Set(['name', 'customername', 'naam', 'customer']),
-  mohalla: new Set(['mohalla', 'area', 'zone', 'location']),
-  phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber', 'mobilenumber']),
-  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'internet', 'connection']),
-  fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges']),
-  free: new Set(['free', 'isfreeconnection', 'freeconnection', 'isfree']),
-  urdu: new Set(['urdu', 'nameurdu', 'urduname'])
+  name: new Set(['name', 'customername', 'naam', 'customer', 'نام', 'کسٹمر']),
+  mohalla: new Set(['mohalla', 'area', 'zone', 'location', 'areamohalla', 'mohallaarea', 'علاقہ', 'محلہ']),
+  phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber', 'mobilenumber', 'whatsappnumber', 'customerphone', 'customermobile', 'فون', 'موبائل', 'واٹسایپ']),
+  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'connectionspeed', 'packagembps', 'internet', 'connection', 'پیکیج', 'پیکج', 'اسپیڈ']),
+  packageId: new Set(['packageid']),
+  fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges', 'monthlycharges', 'فیس', 'رقم', 'بل']),
+  free: new Set(['free', 'isfreeconnection', 'freeconnection', 'isfree', 'مفت']),
+  urdu: new Set(['urdu', 'nameurdu', 'urduname', 'اردو']),
+  connectionDate: new Set(['connectiondate', 'joined', 'date', 'تاریخ'])
 };
 const csvHeaderKeyOf = cell => {
-  const key = String(cell ?? '').trim().toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+  const key = normalizeDigits(cell).trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   for (const [field, keys] of Object.entries(CSV_HEADER_KEYS)) if (keys.has(key)) return field;
   return null;
 };
@@ -207,12 +255,16 @@ const csvHeaderKeyOf = cell => {
  * line number — parsing never throws.
  */
 export function parsePrivateRosterCsv(text) {
-  const numbered = String(text ?? '').split(/\r\n|\n|\r/)
-    .map((line, idx) => ({ text: line, no: idx + 1 }))
-    .filter(entry => entry.text.trim());
+  // splitRecords keeps a quoted cell containing a newline in one row
+  // (with its original starting line as the ref) instead of splitting
+  // it into two bogus customers.
+  const numbered = splitRecords(text).map(record => ({ text: record.text, no: record.line }));
   if (!numbered.length) return { entries: [], skipped: [], error: null };
-  const delimiter = numbered.some(entry => entry.text.includes('\t')) ? '\t'
-    : (numbered[0].text.includes(';') ? ';' : ',');
+  const firstLine = numbered[0].text;
+  const count = ch => firstLine.split(ch).length - 1;
+  const delimiter = firstLine.includes('\t') ? '\t'
+    : (count('|') > count(',') && count('|') >= count(';') ? '|'
+      : (count(';') > count(',') ? ';' : ','));
   const split = line => splitDelimited(line, delimiter).map(tidy);
   const firstCells = split(numbered[0].text);
   const mapped = firstCells.map(csvHeaderKeyOf);
@@ -234,8 +286,9 @@ export function parsePrivateRosterCsv(text) {
       const get = field => (mapping[field] === undefined ? '' : cells[mapping[field]] ?? '');
       raw = {
         name: get('name'), mohalla: get('mohalla'), phone: get('phone'),
-        packageText: get('package'), feeRaw: get('fee'), free: get('free'),
-        nameUrdu: get('urdu')
+        packageText: get('package'), packageIdRaw: get('packageId'),
+        feeRaw: get('fee'), free: get('free'),
+        nameUrdu: get('urdu'), connectionDate: get('connectionDate')
       };
     } else {
       const [name = '', phone = '', packageText = '', feeRaw = '', mohalla = ''] = cells;
@@ -253,7 +306,7 @@ export function parsePrivateRoster(text, fileName = '') {
   const name = String(fileName ?? '').toLocaleLowerCase();
   if (name.endsWith('.json')) return parsePrivateRosterJson(text);
   if (name.endsWith('.csv') || name.endsWith('.tsv') || name.endsWith('.txt')) return parsePrivateRosterCsv(text);
-  const first = String(text ?? '').trimStart().charAt(0);
+  const first = String(text ?? '').replace(/^\uFEFF/, '').trimStart().charAt(0);
   return (first === '{' || first === '[') ? parsePrivateRosterJson(text) : parsePrivateRosterCsv(text);
 }
 
@@ -273,7 +326,17 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
   if (!state || !Array.isArray(state.customers)) {
     return { nextState: state, added: 0, addedIds: [], alreadyPresent: 0, failed: list.map(entry => ({ name: entry?.name ?? '', error: 'No customer state.' })) };
   }
-  const additions = planDefaultCustomerAdditions(state.customers, list);
+  if (!(referenceDate instanceof Date) || Number.isNaN(referenceDate.getTime())) {
+    return { nextState: state, added: 0, addedIds: [], alreadyPresent: 0, failed: list.map(entry => ({ name: entry?.name ?? '', error: 'Invalid reference date.' })) };
+  }
+  const usable = [];
+  const malformed = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object' || typeof entry.name !== 'string' || !entry.name.trim()) {
+      malformed.push({ name: typeof entry?.name === 'string' ? entry.name : '', error: 'Row is not a valid customer entry.' });
+    } else usable.push(entry);
+  }
+  const additions = planDefaultCustomerAdditions(state.customers, usable);
   // The planner emits the shortfall per group in roster order; select
   // exactly that many source entries per group, in order, so optional
   // phone/package data rides with the right record.
@@ -284,7 +347,7 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
   }
   const taken = new Map();
   const selected = [];
-  for (const entry of list) {
+  for (const entry of usable) {
     const key = rosterGroupKey(entry.name, entry.mohalla);
     const count = taken.get(key) ?? 0;
     if (count < (wanted.get(key) ?? 0)) {
@@ -294,27 +357,66 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
   }
   let next = state;
   const addedIds = [];
-  const failed = [];
+  const failed = [...malformed];
+  // Duplicate-phone guard (the bulk wizard rule): a phone already on an
+  // active customer, or on an earlier row of this same file, never
+  // creates a second customer. Same name+mohalla without a phone still
+  // follows the planner (legitimate same-name customers).
+  const seenPhones = new Set(
+    state.customers.filter(c => c && c.archived !== true)
+      .map(c => phoneNationalKey(c.phone)).filter(Boolean)
+  );
   for (const entry of selected) {
+    const phoneKey = entry.phone ? phoneNationalKey(entry.phone) : '';
+    if (phoneKey && seenPhones.has(phoneKey)) {
+      failed.push({ name: entry.name, error: `Duplicate phone number: ${entry.phone}` });
+      continue;
+    }
+    const before = next;
     try {
+      // Entries that bypass the parsers get the same guards: a formula
+      // name or an unusable phone fails the row, never lands stored;
+      // a string free flag ("yes"/"haan") still means free.
+      if (looksLikeFormula(entry.name)) throw new Error('Name looks like a spreadsheet formula.');
+      const entryPhone = entry.phone ? normalizePhonePlus92(entry.phone) : '';
+      if (entry.phone && !entryPhone) throw new Error(`Invalid phone number: ${entry.phone}`);
+      const entryFree = entry.free === true || truthyFree(entry.free);
+      const fee = entry.package?.fee;
+      if (fee !== null && fee !== undefined
+        && (!Number.isFinite(Number(fee)) || Number(fee) < 1 || Number(fee) > MAX_IMPORT_FEE)) {
+        throw new Error(`Invalid fee: ${fee}`);
+      }
+      const connectionDate = cleanRosterDate(entry.connectionDate);
+      if (connectionDate === null) throw new Error(`Invalid connection date: ${entry.connectionDate}`);
       next = addCustomer(next, entry.name, referenceDate, {
-        phone: entry.phone || '',
-        mohalla: entry.mohalla || '',
-        nameUrdu: entry.nameUrdu || '',
+        phone: entryPhone,
+        mohalla: defuse(entry.mohalla),
+        nameUrdu: defuse(entry.nameUrdu),
         allowDuplicateName: true,
-        isFreeConnection: entry.free === true
+        isFreeConnection: entryFree
       });
       const id = next.customers.at(-1).id;
-      addedIds.push(id);
-      if (entry.package && entry.free !== true) {
+      if (entry.package && !entryFree) {
         const res = applyCustomerPlan(next, id, {
           packageLabel: entry.package.packageLabel || '',
           fee: entry.package.fee ?? null,
-          connectionDate: null
+          connectionDate: connectionDate || null
         }, referenceDate);
         next = res.nextState;
+      } else if (connectionDate) {
+        // Date-only plan: records the joined date without pricing a
+        // free connection or inventing a package.
+        next = applyCustomerPlan(next, id, {
+          packageLabel: '', fee: null, connectionDate
+        }, referenceDate).nextState;
       }
+      addedIds.push(id);
+      if (phoneKey) seenPhones.add(phoneKey);
     } catch (err) {
+      // Roll the whole row back: a plan failure must not leave a
+      // half-created customer that a retry then counts as present and
+      // never completes. added + alreadyPresent + failed = rows.
+      next = before;
       failed.push({ name: entry.name, error: err.message });
     }
   }
@@ -322,7 +424,7 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
     nextState: next,
     added: addedIds.length,
     addedIds,
-    alreadyPresent: list.length - selected.length,
+    alreadyPresent: usable.length - selected.length,
     failed
   };
 }
@@ -361,7 +463,12 @@ export function incompleteCustomers(customers, { mohalla = 'all' } = {}) {
   const filtered = mohalla === 'all'
     ? list
     : list.filter(customer => (canonicalMohalla(customer.mohalla)?.key ?? '') === mohalla);
-  return filtered.sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
+  const numOf = c => {
+    const n = Number(c.customerNumber);
+    return Number.isFinite(n) && n > 0 ? n : Number.MAX_SAFE_INTEGER;
+  };
+  return filtered.sort((a, b) => numOf(a) - numOf(b)
+    || String(a.name ?? '').localeCompare(String(b.name ?? '')));
 }
 
 /** Canonical Mohalla groups present among incomplete customers. */
@@ -400,7 +507,25 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
   const updated = [];
   const unchanged = [];
   const failed = [];
-  for (const edit of (Array.isArray(edits) ? edits : [])) {
+  const rawEdits = Array.isArray(edits) ? edits : [];
+  if (!state || !Array.isArray(state.customers)) {
+    return { nextState: state, updated, unchanged, failed: rawEdits.map(edit => ({ customerId: edit?.customerId, error: 'No customer state.' })) };
+  }
+  if (!(referenceDate instanceof Date) || Number.isNaN(referenceDate.getTime())) {
+    return { nextState: state, updated, unchanged, failed: rawEdits.map(edit => ({ customerId: edit?.customerId, error: 'Invalid reference date.' })) };
+  }
+  // Duplicate edits for one customer (double submit / stale grid) merge
+  // into one record, last non-empty value winning, instead of applying
+  // and counting the same customer twice.
+  const merged = new Map();
+  for (const edit of rawEdits) {
+    const key = String(edit?.customerId ?? '');
+    const prev = merged.get(key) ?? { customerId: edit?.customerId, phone: '', packageId: '' };
+    if (tidy(edit?.phone)) prev.phone = edit.phone;
+    if (tidy(edit?.packageId)) prev.packageId = edit.packageId;
+    merged.set(key, prev);
+  }
+  for (const edit of merged.values()) {
     const customerId = edit?.customerId;
     try {
       const customer = next.customers.find(c => c.id === customerId);
@@ -409,28 +534,42 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
       const applied = [];
       let freePackageSkipped = false;
 
+      // Validate EVERYTHING before any write: an unknown package must
+      // not leave the phone half-saved behind a "failed" report.
       const phoneText = tidy(edit.phone);
-      if (phoneText) {
-        // Validate BEFORE the no-change shortcut: a value that is not a
-        // Pakistani mobile at all (never normalizes to +92 form) is a
-        // failed edit, never a silent no-op — the SISP-53 rule.
-        const normalized = normalizePhonePlus92(phoneText);
-        if (!normalized) throw new Error(`Invalid phone number: ${phoneText}`);
-        if (phoneNationalKey(normalized) !== phoneNationalKey(customer.phone)) {
-          next = updateCustomerProfile(next, customerId, { phone: normalized }, referenceDate);
-          applied.push('phone');
-        }
+      const normalized = phoneText ? normalizePhonePlus92(phoneText) : '';
+      if (phoneText && !normalized) throw new Error(`Invalid phone number: ${phoneText}`);
+      // A completed phone must not duplicate another active customer
+      // (or an earlier edit in this same Save): the importers' guard
+      // applies to the grid too, checked before any write.
+      if (normalized && phoneNationalKey(normalized) !== phoneNationalKey(customer.phone)) {
+        const clash = next.customers.find(c => c.id !== customerId && c.archived !== true
+          && phoneNationalKey(c.phone) === phoneNationalKey(normalized));
+        if (clash) throw new Error(`Duplicate phone number: ${normalized}`);
+      }
+      const packageId = normalizeDigits(edit.packageId).trim().toLocaleLowerCase();
+      const plan = packageId
+        ? (BILL_PACKAGES.find(p => p.id.toLocaleLowerCase() === packageId) ?? billPackageById(packageId))
+        : null;
+      if (packageId && customer.isFreeConnection === true) {
+        // Free connections never take a package — reported as skipped,
+        // and the phone still completes (even for a stale package id).
+        freePackageSkipped = true;
+      } else if (packageId && !plan) {
+        throw new Error(`Unknown package: ${tidy(edit.packageId)}`);
       }
 
-      const packageId = tidy(edit.packageId);
-      if (packageId) {
-        const plan = billPackageById(packageId);
-        if (!plan) throw new Error(`Unknown package: ${packageId}`);
-        if (customer.isFreeConnection === true) {
-          freePackageSkipped = true;
-        } else {
+      if (phoneText && phoneNationalKey(normalized) !== phoneNationalKey(customer.phone)) {
+        next = updateCustomerProfile(next, customerId, { phone: normalized }, referenceDate);
+        applied.push('phone');
+      }
+
+      if (packageId && plan && customer.isFreeConnection !== true) {
           const current = next.customers.find(c => c.id === customerId);
-          if (current.packageSpeed !== plan.label || Number(current.monthlySellingAmount) !== plan.price) {
+          // Same package already on the record with a custom amount:
+          // the grid pre-selects it, and Save must not reprice the
+          // customer back to the catalogue price.
+          if (current.packageSpeed !== plan.label || !(Number(current.monthlySellingAmount) > 0)) {
             const res = applyCustomerPlan(next, customerId, {
               packageLabel: plan.label,
               fee: plan.price,
@@ -439,7 +578,6 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
             next = res.nextState;
             applied.push('package');
           }
-        }
       }
 
       const record = { customerId, applied, freePackageSkipped };
@@ -484,7 +622,21 @@ export function setupBulkOnboarding({ win = window, doc = document, getControlle
     if (typeof win.toast === 'function') win.toast(msg, kind === 'error' ? { type: 'error' } : {});
   };
 
-  function renderGrid() {
+  // Typed-but-unsaved row values survive a re-render (mohalla filter
+  // change, or a Save where some rows failed) instead of being wiped.
+  let drafts = new Map();
+  let importBusy = false;
+  function captureDrafts() {
+    if (!rowsEl) return;
+    for (const rowEl of rowsEl.querySelectorAll('[data-bog-row]')) {
+      drafts.set(rowEl.dataset.bogRow, {
+        packageId: rowEl.querySelector('[data-bog-package]')?.value ?? '',
+        phone: rowEl.querySelector('[data-bog-phone]')?.value ?? ''
+      });
+    }
+  }
+  function renderGrid({ capture = true } = {}) {
+    if (capture) captureDrafts();
     const customers = state()?.customers ?? [];
     if (mohallaSelect) {
       const current = mohallaSelect.value || 'all';
@@ -502,7 +654,9 @@ export function setupBulkOnboarding({ win = window, doc = document, getControlle
     }
     rowsEl.innerHTML = rows.map(customer => {
       const free = customer.isFreeConnection === true;
-      const selected = BILL_PACKAGES.find(plan => plan.label === customer.packageSpeed)?.id ?? '';
+      const draft = drafts.get(String(customer.id));
+      const selected = draft?.packageId
+        || (BILL_PACKAGES.find(plan => plan.label === customer.packageSpeed)?.id ?? '');
       return `<li class="bog-row" data-bog-row="${esc(customer.id)}">
         <div class="bog-row-top">
           <strong>${esc(t('bog_customer_ref', null, { num: customer.customerNumber, name: customer.name }))}</strong>
@@ -518,7 +672,7 @@ export function setupBulkOnboarding({ win = window, doc = document, getControlle
             ${free ? `<span class="bog-note">${esc(t('bog_free_package_note'))}</span>` : ''}
           </label>
           <label class="bog-f"><span>${esc(t('bog_phone_label'))}</span>
-            <input data-bog-phone type="tel" inputmode="tel" value="${esc(customer.phone || '')}" placeholder="03XX-XXXXXXX">
+            <input data-bog-phone type="tel" inputmode="tel" value="${esc(draft?.phone ?? customer.phone ?? '')}" placeholder="03XX-XXXXXXX">
           </label>
         </div>
       </li>`;
@@ -542,9 +696,14 @@ export function setupBulkOnboarding({ win = window, doc = document, getControlle
       phone: rowEl.querySelector('[data-bog-phone]')?.value ?? ''
     }));
     const res = applyBulkSetup(st, edits);
-    ctl.commitState(res.nextState);
+    if (res.nextState !== st) ctl.commitState(res.nextState);
     refreshApp();
-    renderGrid();
+    // Keep only the failed rows' typed values for correction; saved and
+    // unchanged rows re-render from state.
+    const failedIds = new Set(res.failed.map(f => String(f.customerId)));
+    drafts = new Map(edits.filter(e => failedIds.has(String(e.customerId)))
+      .map(e => [String(e.customerId), { packageId: e.packageId, phone: e.phone }]));
+    renderGrid({ capture: false });
     const freeSkipped = res.updated.filter(record => record.freePackageSkipped).length;
     let msg = t('bog_save_result', null, { updated: res.updated.length, unchanged: res.unchanged.length, failed: res.failed.length });
     if (freeSkipped) msg += ` ${t('bog_free_skipped', null, { count: freeSkipped })}`;
@@ -556,9 +715,16 @@ export function setupBulkOnboarding({ win = window, doc = document, getControlle
   }
 
   async function importFile(file) {
+    // Double-pick / double-tap guard: a second import starting from the
+    // same stale state would overwrite the first commit.
+    if (importBusy) return;
     const ctl = getController();
     const st = state();
     if (!ctl || !st || !file) return;
+    importBusy = true;
+    try { await importFileInner(ctl, st, file); } finally { importBusy = false; }
+  }
+  async function importFileInner(ctl, st, file) {
     let text;
     try {
       text = typeof file.text === 'function' ? await file.text() : await new Promise((resolve, reject) => {

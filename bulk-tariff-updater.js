@@ -58,26 +58,58 @@ import { t } from './nav-language.js';
 export const TARIFF_STAFF_NAME = 'Bulk tariff update';
 
 const cents = (value) => Math.round(Number(value) * 100);
+
+// Operator-typed amounts may carry Urdu/Arabic/fullwidth digits, thousand
+// commas, an Arabic decimal mark or an Rs/PKR prefix (pasted from a bill or
+// typed on an Urdu keyboard). Only a plain decimal survives: hex, exponent,
+// boolean, array and object inputs are never coerced into a fee.
+function parseTariffAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\u066B/g, '.').replace(/[,\u066C]/g, '')
+    .trim().replace(/^(?:rs\.?|pkr|\u20A8)\s*/i, '');
+  if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+const cleanNoticeText = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const pkr = (n) => `PKR ${Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
+const pkr = (n) => `PKR ${(parseTariffAmount(n) ?? 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** 'YYYY-MM' one month later (pure string math — no Date/timezone drift). */
+function parseTariffMonth(month) {
+  const text = String(month ?? '').normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .trim();
+  const match = /^(\d{4})-(\d{2})$/.exec(text);
+  if (!match) return null;
+  const year = Number(match[1]); const mon = Number(match[2]);
+  return year >= 1 && mon >= 1 && mon <= 12 ? { year, mon, key: text } : null;
+}
+
+/** 'YYYY-MM' one month later (pure string math — no Date/timezone drift).
+ * An invalid month key yields null, never a fabricated '2026-14'. */
 export function nextTariffMonth(month) {
-  const [year, mon] = String(month).split('-').map(Number);
-  const next = mon === 12 ? `${year + 1}-01` : `${year}-${String(mon + 1).padStart(2, '0')}`;
-  return next;
+  const parsed = parseTariffMonth(month);
+  if (!parsed) return null;
+  return parsed.mon === 12
+    ? `${parsed.year + 1}-01`
+    : `${parsed.year}-${String(parsed.mon + 1).padStart(2, '0')}`;
 }
 
 /** 'November 2026' for a 'YYYY-MM' key (notice + preview display). */
 export function tariffMonthLabel(month) {
-  const match = /^(\d{4})-(\d{2})$/.exec(String(month ?? ''));
-  if (!match) return String(month ?? '');
-  return `${MONTH_NAMES[Number(match[2]) - 1]} ${match[1]}`;
+  const parsed = parseTariffMonth(month);
+  if (!parsed) return String(month ?? '');
+  return `${MONTH_NAMES[parsed.mon - 1]} ${parsed.year}`;
 }
 
 /**
@@ -88,7 +120,8 @@ export function tariffMonthLabel(month) {
  */
 export function tariffEffectiveMonth(customer, referenceDate = new Date()) {
   const currentMonth = pakistanMonthKey(referenceDate);
-  const currentBillExists = (customer?.bills ?? []).some(bill => bill.month === currentMonth);
+  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const currentBillExists = bills.some(bill => parseTariffMonth(bill?.month)?.key === currentMonth);
   return currentBillExists ? nextTariffMonth(currentMonth) : currentMonth;
 }
 
@@ -98,8 +131,16 @@ export function tariffEffectiveMonth(customer, referenceDate = new Date()) {
  */
 function normalizeRate(value) {
   if (value === null || value === undefined || value === '') return null;
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? amount : null;
+  const amount = parseTariffAmount(value);
+  return amount !== null && amount > 0 ? Math.round(amount * 100) / 100 : null;
+}
+
+// A current-fee filter the operator actually typed but that does not parse
+// (garbage, zero, negative) must never silently widen to "match any fee".
+function hasInvalidRateFilter(value) {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string' && value.trim() === '') return false;
+  return normalizeRate(value) === null;
 }
 
 /** Validate the requested new rate; returns it as a clean number. */
@@ -124,15 +165,24 @@ export function validateTariffNewRate(newRate, currentRate = null) {
 export function listTariffMatches(state, { packageId = '', currentRate = null } = {}) {
   const plan = billPackageById(packageId);
   if (!plan) return { rows: [], freeSkipped: 0, plan: null };
+  if (hasInvalidRateFilter(currentRate)) return { rows: [], freeSkipped: 0, plan };
   const rate = normalizeRate(currentRate);
   const rows = [];
   let freeSkipped = 0;
-  for (const customer of state?.customers ?? []) {
+  const seenIds = new Set();
+  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  for (const customer of customers) {
     if (!customer || customer.archived === true) continue;
+    // A row without an id cannot be updated safely (an undefined-id lookup
+    // could land on the wrong record), and a duplicated id must be
+    // updated — and noticed — exactly once.
+    if (customer.id === null || customer.id === undefined || customer.id === '') continue;
+    if (seenIds.has(customer.id)) continue;
     if (customer.serviceStatus !== 'active') continue;
     const info = currentPackageInfo(customer);
     if (info.packageId !== plan.id || info.fee === null) continue;
     if (rate !== null && cents(info.fee) !== cents(rate)) continue;
+    seenIds.add(customer.id);
     if (customer.isFreeConnection === true) { freeSkipped++; continue; }
     rows.push({
       customerId: customer.id,
@@ -146,7 +196,8 @@ export function listTariffMatches(state, { packageId = '', currentRate = null } 
       oldRate: info.fee
     });
   }
-  rows.sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
+  const numberKey = (row) => parseTariffAmount(row.customerNumber) ?? Number.POSITIVE_INFINITY;
+  rows.sort((a, b) => numberKey(a) - numberKey(b));
   return { rows, freeSkipped, plan };
 }
 
@@ -158,9 +209,14 @@ export function listTariffMatches(state, { packageId = '', currentRate = null } 
 export function buildTariffPreview(state, { packageId = '', currentRate = null, newRate = null } = {}, referenceDate = new Date()) {
   const plan = billPackageById(packageId);
   if (!plan) throw new Error('Choose one of the available packages.');
+  if (hasInvalidRateFilter(currentRate)) {
+    throw new Error('The current-fee filter is not a valid fee. Clear it to match any fee.');
+  }
   const next = validateTariffNewRate(newRate, currentRate);
   const { rows, freeSkipped } = listTariffMatches(state, { packageId, currentRate });
-  const byId = new Map((state?.customers ?? []).map(c => [c.id, c]));
+  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const byId = new Map();
+  for (const c of customers) if (c && !byId.has(c.id)) byId.set(c.id, c);
   const previewRows = rows
     .filter(row => cents(row.oldRate) !== cents(next))
     .map(row => ({
@@ -215,9 +271,9 @@ export function applyBulkTariffUpdate(state, { packageId = '', currentRate = nul
  * rate-lock promise (issued bills unchanged).
  */
 export function buildTariffNoticeText({ name = '', packageLabel = '', oldRate = 0, newRate = 0, effectiveMonth = '' } = {}) {
-  const firstName = String(name ?? '').trim();
+  const firstName = cleanNoticeText(name);
   const greeting = firstName ? `Assalam o Alaikum ${firstName}! ` : 'Assalam o Alaikum! ';
-  return `${greeting}Shahdara Fiber Net ki taraf se ittila hai ke aap ke package (${packageLabel}) ki monthly fee ${pkr(oldRate)} se ${pkr(newRate)} ho gayi hai. Nayi fee ${tariffMonthLabel(effectiveMonth)} ke bill se lagu hogi. Aap ke pehle se jaari bills mein koi tabdeeli nahi hui. Shukriya!`;
+  return `${greeting}Shahdara Fiber Net ki taraf se ittila hai ke aap ke package (${cleanNoticeText(packageLabel)}) ki monthly fee ${pkr(oldRate)} se ${pkr(newRate)} ho gayi hai. Nayi fee ${tariffMonthLabel(effectiveMonth)} ke bill se lagu hogi. Aap ke pehle se jaari bills mein koi tabdeeli nahi hui. Shukriya!`;
 }
 
 /**
@@ -226,7 +282,15 @@ export function buildTariffNoticeText({ name = '', packageLabel = '', oldRate = 
  * an invalid phone yields whatsappUrl null — never a fabricated link.
  */
 export function buildTariffNoticeQueue(appliedRows = []) {
-  return (appliedRows ?? []).map(row => {
+  const rows = Array.isArray(appliedRows) ? appliedRows : [];
+  const seen = new Set();
+  return rows.filter(row => {
+    if (!row || typeof row !== 'object') return false;
+    if (row.customerId === null || row.customerId === undefined || row.customerId === '') return true;
+    if (seen.has(row.customerId)) return false;
+    seen.add(row.customerId);
+    return true;
+  }).map(row => {
     const text = buildTariffNoticeText(row);
     const result = formatWhatsAppUrl(row.phone || '', text);
     return {
@@ -242,8 +306,14 @@ export function buildTariffNoticeQueue(appliedRows = []) {
 
 /** Copy-all text for the notice queue (one block per customer). */
 export function tariffNoticeCopyText(queue = []) {
-  return (queue ?? [])
-    .map(entry => `#${entry.customerNumber} ${entry.name}: ${entry.text}`)
+  const entries = Array.isArray(queue) ? queue : [];
+  return entries
+    .filter(entry => entry && typeof entry === 'object')
+    .map(entry => {
+      const number = entry.customerNumber === null || entry.customerNumber === undefined || entry.customerNumber === ''
+        ? '' : `#${entry.customerNumber} `;
+      return `${number}${cleanNoticeText(entry.name)}: ${String(entry.text ?? '')}`;
+    })
     .join('\n\n');
 }
 
@@ -285,6 +355,7 @@ export function setupBulkTariffDialog(getState, { onUpdateState = null, onToast 
 
   let currentPreview = null;
   let currentQueue = [];
+  let applying = false;
 
   const showError = (message) => {
     if (!errorEl) return;
@@ -365,7 +436,10 @@ export function setupBulkTariffDialog(getState, { onUpdateState = null, onToast 
   };
 
   const apply = () => {
-    if (!currentPreview) return;
+    if (!currentPreview || applying) return;
+    applying = true;
+    if (applyBtn) applyBtn.disabled = true;
+    try {
     const result = applyBulkTariffUpdate(readState(), {
       packageId: currentPreview.packageId,
       currentRate: currentPreview.currentRate,
@@ -376,6 +450,9 @@ export function setupBulkTariffDialog(getState, { onUpdateState = null, onToast 
     invalidatePreview();
     if (typeof onToast === 'function') {
       onToast(t('tariff_applied_summary', null, { count: result.applied.length, new: pkr(result.preview.newRate) }));
+    }
+    } finally {
+      applying = false;
     }
   };
 
@@ -399,6 +476,7 @@ export function setupBulkTariffDialog(getState, { onUpdateState = null, onToast 
     if (noticeListEl) noticeListEl.innerHTML = '';
     if (resultSummaryEl) resultSummaryEl.textContent = '';
     if (resultSection) resultSection.hidden = true;
+    if (dialog.open) return;
     if (dialog.showModal) dialog.showModal();
     else dialog.hidden = false;
   };

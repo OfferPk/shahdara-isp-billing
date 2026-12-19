@@ -48,9 +48,11 @@ test('SK1: overlay is fixed (no CLS), below nav, hidden in print', () => {
   const style = index.match(/<style>([\s\S]*?)<\/style>/);
   assert.ok(style, 'head style block exists');
   assert.match(style[1], /\.boot-skeleton\{position:fixed;inset:0;z-index:1040;/);
-  assert.match(style[1], /background:var\(--bg,var\(--surface\)\)/);
+  assert.match(style[1], /background:#02130d/,
+    'splash background final-logo deep green hai (babar hukum 2026-12-19), theme surface nahi');
   assert.match(style[1], /@media print\{\.boot-skeleton\{display:none\}\}/);
-  assert.doesNotMatch(style[1], /#[0-9a-fA-F]{3,8}\b/, 'no new hex');
+  assert.deepEqual(style[1].match(/#[0-9a-fA-F]{3,8}\b/g), ['#02130d'],
+    'sirf logo deep-green hex, koi aur naya hex nahi');
   assert.doesNotMatch(style[1], /@keyframes/, 'pulse stays the G32 ds-pulse');
 });
 

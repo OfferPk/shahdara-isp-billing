@@ -60,7 +60,8 @@ test('half-formed credits refused, unknown fields dropped', () => {
   assert.equal(normalizeBankCredit(credit({ date: '2026-02-30' })), null);
   assert.equal(normalizeBankCredit(credit({ amount: 0 })), null);
   assert.equal(normalizeBankCredit(credit({ amount: -50 })), null);
-  assert.equal(normalizeBankCredit(credit({ amount: '1500' })), null);
+  assert.equal(normalizeBankCredit(credit({ amount: '1500' })).amountCents, 150000);
+  assert.equal(normalizeBankCredit(credit({ amount: '0x10' })), null);
   assert.equal(normalizeBankCredit(credit({ status: 'paid' })), null);
   const clean = normalizeBankCredit(credit({ billId: 'B-9', paymentTotal: 999 }));
   assert.equal(clean.billId, undefined);

@@ -45,9 +45,49 @@
 import { normalizeLedgerAmount } from './ledger-amount-range.js';
 
 /** The collector name as chosen, trimmed — or '' when none is chosen. */
-export function normalizeLedgerCollectorFilter(value) {
+
+/** Placeholder spellings are not a collector person. */
+const LEDGER_COLLECTOR_PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'not set', 'notset', 'none', 'null', 'unknown']);
+
+/**
+ * One collector name cleaned for display/matching: control and
+ * bidi characters stripped (no forged summary lines), whitespace
+ * runs (incl. NBSP/ZWSP) collapsed to one space.
+ */
+function cleanLedgerCollectorName(value) {
   if (typeof value !== 'string') return '';
-  return value.trim();
+  return value
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/[\s\u200b\u00a0]+/g, ' ')
+    .trim();
+}
+
+/** One recorded amount, or null when damaged (bool/hex/blank/object). */
+function ledgerCollectorEntryAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16)).replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+/** Voided in any stored spelling ('true'/1), never 'false'. */
+function ledgerCollectorEntryVoided(entry) {
+  const v = entry?.voided;
+  return v === true || v === 1 || (typeof v === 'string' && /^(true|yes)$/i.test(v.trim()));
+}
+
+/** Canonical payment id for duplicate rows, '' when none recorded. */
+function ledgerCollectorEntryKey(entry) {
+  const id = entry?.paymentId ?? entry?.id;
+  if (typeof id === 'number') return Number.isFinite(id) ? String(id) : '';
+  return typeof id === 'string' ? id.trim() : '';
+}
+
+export function normalizeLedgerCollectorFilter(value) {
+  const name = cleanLedgerCollectorName(value);
+  return LEDGER_COLLECTOR_PLACEHOLDERS.has(name.toLowerCase()) ? '' : name;
 }
 
 /** True when a collector is chosen. */
@@ -57,17 +97,18 @@ export function ledgerCollectorActive(value) {
 
 /** One collector name, folded for a case-insensitive comparison. */
 function foldLedgerCollectorName(value) {
-  return typeof value === 'string' ? value.trim().toLocaleLowerCase() : '';
+  const name = cleanLedgerCollectorName(value);
+  return LEDGER_COLLECTOR_PLACEHOLDERS.has(name.toLowerCase()) ? '' : name.toLocaleLowerCase();
 }
 
 /** Whole rupees, formatted the way the owner types them. */
 function formatLedgerCollectorRupees(rupees) {
-  return `Rs ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `Rs ${Math.round(ledgerCollectorEntryAmount(rupees) ?? 0).toLocaleString('en-PK')}`;
 }
 
 /** The total, formatted the way the ledger's summary bar shows it. */
 export function formatLedgerCollectorPkrTotal(rupees) {
-  return `PKR ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `PKR ${Math.round(ledgerCollectorEntryAmount(rupees) ?? 0).toLocaleString('en-PK')}`;
 }
 
 /**
@@ -110,8 +151,8 @@ export function ledgerCollectors(transactions) {
   const list = Array.isArray(transactions) ? transactions : [];
   const seen = new Map();
   for (const entry of list) {
-    const name = typeof entry?.collectedBy === 'string' ? entry.collectedBy.trim() : '';
-    if (name === '') continue;
+    const name = cleanLedgerCollectorName(entry?.collectedBy);
+    if (name === '' || LEDGER_COLLECTOR_PLACEHOLDERS.has(name.toLowerCase())) continue;
     const key = name.toLocaleLowerCase();
     if (!seen.has(key)) seen.set(key, name);
   }
@@ -128,10 +169,16 @@ export function ledgerCollectorSummary(entries) {
   const list = Array.isArray(entries) ? entries : [];
   let count = 0;
   let total = 0;
+  const seen = new Set();
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    if (ledgerCollectorEntryVoided(entry)) continue;
+    const key = ledgerCollectorEntryKey(entry);
+    if (key !== '') {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     count += 1;
-    total += Number(entry?.amount) || 0;
+    total += ledgerCollectorEntryAmount(entry?.amount) ?? 0;
   }
   return { count, total };
 }

@@ -53,6 +53,13 @@
 //     the watch list, because the latest observation is the one
 //     that counts.
 
+
+const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -60,25 +67,27 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validDropCableDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
 const CONDITIONS = ['good', 'watch', 'poor'];
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
 }
 
 /** Normalize a condition to good, watch, or poor (unknown becomes watch). */
 export function cleanDropCableCondition(value) {
-  const condition = cleanText(value);
+  const condition = cleanText(value).toLowerCase();
   return CONDITIONS.includes(condition) ? condition : 'watch';
 }
 
@@ -89,6 +98,7 @@ function compareText(a, b) {
 /** Normalize one drop cable record, or null when half-formed. */
 export function normalizeDropCableRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (raw.archived === true || raw.deleted === true) return null;
   const id = cleanText(raw.id);
   const customer = cleanText(raw.customer);
   const date = validDropCableDate(raw.date);
@@ -201,7 +211,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function historyRowHtml(item) {
@@ -237,8 +248,9 @@ export function dropCableWatchHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '').replace(BIDI_RE, '');
+  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of drop cable records. */

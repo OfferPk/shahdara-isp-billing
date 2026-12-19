@@ -54,8 +54,28 @@ export const PACKAGE_SUCCESS_MESSAGES = Object.freeze([
  * @param {number|string} amount
  * @returns {string|null}
  */
+// Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth (０-９) digits fold to
+// ASCII, so a counter-typed ۲۰۰۰ identifies the same package as 2000.
+const foldDigits = (value) => String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+  const code = ch.charCodeAt(0);
+  const base = code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660;
+  return String(code - base);
+});
+
 export function packageSuccessMessage(amount) {
-  const value = Number(amount);
+  // Only a real number or a plain decimal string may identify a
+  // package: arrays/objects/booleans coerce through Number() and
+  // hex/exponent strings ('0x7d0', '2e3') are not counter amounts.
+  let value;
+  if (typeof amount === 'number') {
+    value = amount;
+  } else if (typeof amount === 'string') {
+    const cleaned = foldDigits(amount).trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
+    if (!/^\+?\d+(?:\.0+)?$/.test(cleaned)) return null;
+    value = Number(cleaned);
+  } else {
+    return null;
+  }
   if (!Number.isFinite(value)) return null;
   const hit = PACKAGE_SUCCESS_MESSAGES.find((entry) => entry.price === value);
   return hit ? hit.message : null;
@@ -93,6 +113,16 @@ const PACKAGE_PRICE_BY_LABEL = {
 };
 
 export function packageSuccessMessageForPackage(label) {
-  const price = PACKAGE_PRICE_BY_LABEL[String(label ?? '').trim()];
+  // Stored labels drift in case, spacing (incl. NBSP) and digit script;
+  // normalize all three before the catalogue lookup. Matching against
+  // the catalogue's own keys keeps prototype keys ('constructor')
+  // from ever matching.
+  const key = foldDigits(String(label ?? ''))
+    .replace(/[\s\u00a0]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  const canonical = Object.keys(PACKAGE_PRICE_BY_LABEL)
+    .find((name) => name.toLowerCase() === key);
+  const price = canonical ? PACKAGE_PRICE_BY_LABEL[canonical] : undefined;
   return price ? packageSuccessMessage(price) : null;
 }

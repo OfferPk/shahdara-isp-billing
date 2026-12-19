@@ -50,9 +50,34 @@
 // no timezone can move a date.
 
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').trim();
 }
+
+function foldDigits(text) {
+  return text.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+/** Strict rupees to cents: plain decimal only, at most two places. */
+function strictRupeesCents(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    const cents = Math.round(value * 100);
+    if (!Number.isSafeInteger(cents) || Math.abs(value * 100 - cents) > 1e-6) return null;
+    return cents;
+  }
+  if (typeof value === 'string') {
+    const text = foldDigits(value.trim());
+    if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+    const cents = Math.round(Number(text) * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  return null;
+}
+
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -64,7 +89,7 @@ function isLeapYear(year) {
 export function validReceiptNoteDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split('-').map(Number);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day <= limit;
 }
@@ -81,13 +106,7 @@ function centsValue(value) {
 }
 
 function rupeesValue(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'number' && Number.isFinite(value)) return Math.round(value * 100);
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value.trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
-  }
-  return null;
+  return strictRupeesCents(value);
 }
 
 function centsField(record, centsKey, rupeesKey) {
@@ -107,9 +126,12 @@ export function normalizeReceiptNoteBill(value) {
   if (!Number.isInteger(dueCents) || dueCents < 0) return null;
   if (!Number.isInteger(paidCents) || paidCents < 0) return null;
   if (paidCents > dueCents) return null;
+  const month = cleanText(value.month);
+  if (month !== '' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
+  if (month !== '' && Number(month.slice(0, 4)) < 1) return null;
   return {
     billRef,
-    month: cleanText(value.month),
+    month,
     dueCents,
     paidCents,
     remainingCents: dueCents - paidCents,
@@ -160,10 +182,17 @@ export function normalizePartPaymentReceiptNote(value) {
 
 export function normalizePartPaymentReceiptNoteList(values) {
   if (!Array.isArray(values)) return [];
+  const seenIds = new Set();
+  const seenReceipts = new Set();
   const out = [];
   for (const value of values) {
     const note = normalizePartPaymentReceiptNote(value);
-    if (note !== null) out.push(note);
+    if (note === null) continue;
+    const receiptKey = note.receiptNo.toLowerCase();
+    if (seenIds.has(note.id) || seenReceipts.has(receiptKey)) continue;
+    seenIds.add(note.id);
+    seenReceipts.add(receiptKey);
+    out.push(note);
   }
   return out;
 }
@@ -172,7 +201,7 @@ export function recordPartPaymentReceiptNote(list, value) {
   const clean = normalizePartPaymentReceiptNoteList(list);
   const note = normalizePartPaymentReceiptNote(value);
   if (note === null) return null;
-  if (clean.some((entry) => entry.id === note.id)) return clean;
+  if (clean.some((entry) => entry.id === note.id || entry.receiptNo.toLowerCase() === note.receiptNo.toLowerCase())) return clean;
   return [...clean, note];
 }
 
@@ -223,6 +252,7 @@ export function receiptNoteTotalRemainingCents(note) {
 }
 
 export function formatReceiptNoteCents(cents) {
+  if (!Number.isSafeInteger(cents)) return '—';
   const rupees = cents / 100;
   const text = Number.isInteger(rupees)
     ? rupees.toLocaleString('en-US')
@@ -282,7 +312,8 @@ export function receiptNoteAllHtml(notes) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
@@ -349,11 +380,24 @@ export function reconcileReceiptNote(note, dues) {
   if (clean === null) return { ok: false, problems: ['Note is not a valid part-payment receipt note.'] };
   const duesMap = new Map();
   for (const entry of Array.isArray(dues) ? dues : []) {
-    if (!entry || typeof entry !== 'object') continue;
+    if (!entry || typeof entry !== 'object') {
+      problems.push('A dues entry is not a bill record.');
+      continue;
+    }
     const billRef = cleanText(entry.billRef);
-    if (billRef === '') continue;
+    if (billRef === '') {
+      problems.push('A dues entry has no bill reference.');
+      continue;
+    }
     const dueCents = centsField(entry, 'dueCents', 'due');
-    if (!Number.isInteger(dueCents) || dueCents < 0) continue;
+    if (!Number.isInteger(dueCents) || dueCents < 0) {
+      problems.push(`Bill ${billRef} in the customer's dues has no usable due figure.`);
+      continue;
+    }
+    if (duesMap.has(billRef)) {
+      problems.push(`Bill ${billRef} appears twice in the customer's dues.`);
+      continue;
+    }
     duesMap.set(billRef, dueCents);
   }
   for (const bill of clean.bills) {

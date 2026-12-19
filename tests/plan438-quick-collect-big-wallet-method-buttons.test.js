@@ -47,7 +47,7 @@ test('isBigMethod: true for exactly the three counter methods', () => {
 });
 
 test('isBigMethod: false for every other method, blanks and non-strings — never a guess', () => {
-  for (const method of ['Bank Transfer', 'Raast', 'NayaPay', 'Cash at Waseem Abbasi shop', '', 'cash', 'jazzcash', null, undefined, 123, true]) {
+  for (const method of ['Bank Transfer', 'Raast', 'NayaPay', 'Cash at Waseem Abbasi shop', '', null, undefined, 123, true]) {
     assert.equal(bigWalletMethodIsBigMethod(method), false, String(method));
   }
 });

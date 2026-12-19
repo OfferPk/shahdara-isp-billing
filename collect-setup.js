@@ -15,11 +15,12 @@ import { BILL_PACKAGES } from './package-catalog.js';
 import { customerHasMonthlyFee } from './nav-quick-collect.js';
 import { dsIcon } from './ds-icons.js';
 
-const countBills = state => (state?.customers ?? []).reduce((n, c) => n + (c.bills?.length ?? 0), 0);
+const countBills = state => (Array.isArray(state?.customers) ? state.customers : []).reduce((n, c) => n + (Array.isArray(c?.bills) ? c.bills.length : 0), 0);
 
 /** Active customers with no package / monthly fee. */
 export function customersWithoutFee(state) {
-  return (state?.customers ?? []).filter(c => !c.archived && !customerHasMonthlyFee(c));
+  return (Array.isArray(state?.customers) ? state.customers : [])
+    .filter(c => c && typeof c === 'object' && !c.archived && !customerHasMonthlyFee(c));
 }
 
 /** Generate any due monthly bills. Returns { nextState, generated }. */
@@ -35,9 +36,16 @@ export function generateBillsNow(state, referenceDate = new Date()) {
 export function assignPackage(state, customerIds, { packageId = '', fee = null, staffName = '' } = {}, referenceDate = new Date()) {
   const plan = packageId ? BILL_PACKAGES.find(p => p.id === packageId) : null;
   if (packageId && !plan) throw new Error('Choose one of the available packages.');
-  const amount = plan ? plan.price : Number(fee);
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Choose a package or enter a monthly fee greater than zero.');
-  const ids = [...new Set(customerIds)].filter(Boolean);
+  const feeText = typeof fee === 'string' ? fee.trim()
+    .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)) : fee;
+  const amount = plan ? plan.price
+    : typeof feeText === 'number' ? feeText
+    : typeof feeText === 'string' && /^\d+(\.\d{1,2})?$/.test(feeText) ? Number(feeText)
+    : NaN;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999) throw new Error('Choose a package or enter a monthly fee greater than zero.');
+  if (!Array.isArray(customerIds)) throw new Error('Select at least one customer.');
+  const ids = [...new Map(customerIds.map(id => [String(id ?? '').trim(), id]).filter(([key]) => key)).values()];
   if (!ids.length) throw new Error('Select at least one customer.');
   let next = state;
   for (const id of ids) {
@@ -98,28 +106,33 @@ export function setupCollectSetup({ win = window, doc = document, getController 
   const doneBtn = $('collectSetupDoneBtn');
   const status = $('collectSetupStatus');
   let checked = new Set();
+  let applying = false;
+  let autoCloseTimer = null;
 
   const state = () => getController()?.getState?.();
   const say = (msg, kind = 'info') => { status.textContent = msg; status.dataset.kind = kind; status.hidden = !msg; };
+  const foldDigits = value => String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660));
   const visibleCustomers = () => {
-    const q = search.value.trim().toLowerCase();
-    return customersWithoutFee(state()).filter(c => !q || [c.name, c.phone, c.area, c.mohalla, String(c.customerNumber)].some(v => String(v ?? '').toLowerCase().includes(q)));
+    const q = foldDigits(search.value).trim().toLowerCase();
+    return customersWithoutFee(state()).filter(c => !q || [c.name, c.phone, c.area, c.mohalla, c.customerNumber].some(v => v !== null && v !== undefined && foldDigits(v).toLowerCase().includes(q)));
   };
   function render() {
     const rows = visibleCustomers();
     list.innerHTML = rows.length ? rows.map(c => `
-      <label class="cs-row"><input type="checkbox" data-cs-customer="${esc(c.id)}" ${checked.has(c.id) ? 'checked' : ''}>
+      <label class="cs-row"><input type="checkbox" data-cs-customer="${esc(c.id)}" ${checked.has(String(c.id)) ? 'checked' : ''}>
         <span><strong>#${esc(c.customerNumber)} ${esc(c.name)}</strong><small>${esc(c.area || 'Unassigned')}${c.phone ? ' · ' + esc(c.phone) : ''}</small></span></label>`).join('')
       : '<p class="cs-empty">Every customer has a package / monthly fee.</p>';
     $('collectSetupCount').textContent = `${checked.size} selected`;
-    selectAll.checked = rows.length > 0 && rows.every(c => checked.has(c.id));
+    selectAll.checked = rows.length > 0 && rows.every(c => checked.has(String(c.id)));
     applyBtn.disabled = checked.size === 0;
     applyBtn.textContent = checked.size ? `Apply: Set package for ${checked.size} & generate bills` : 'Apply: Set package & generate bills';
   }
   pkg.addEventListener('change', () => { $('collectSetupFeeLabel').hidden = pkg.value !== ''; });
   search.addEventListener('input', render);
   selectAll.addEventListener('change', () => {
-    for (const c of visibleCustomers()) { if (selectAll.checked) checked.add(c.id); else checked.delete(c.id); }
+    for (const c of visibleCustomers()) { if (selectAll.checked) checked.add(String(c.id)); else checked.delete(String(c.id)); }
     render();
   });
   list.addEventListener('change', e => {
@@ -130,6 +143,9 @@ export function setupCollectSetup({ win = window, doc = document, getController 
     render();
   });
   applyBtn.addEventListener('click', () => {
+    if (applying) return;
+    applying = true;
+    applyBtn.disabled = true;
     const controller = getController();
     try {
       const { nextState, updated, generated } = assignPackage(state(), [...checked], { packageId: pkg.value, fee: fee.value });
@@ -146,11 +162,14 @@ export function setupCollectSetup({ win = window, doc = document, getController 
       win.bulkCollect?.refresh?.();
       controller?.refresh?.();
       if (typeof win.toast === 'function') win.toast(msg);
-      setTimeout(() => {
+      autoCloseTimer = setTimeout(() => {
         try { if (modal.open) modal.close(); } catch { modal.removeAttribute('open'); }
       }, 2500);
     } catch (err) {
-      say(err.message, 'error');
+      say(err?.message || 'Could not set the package. Please try again.', 'error');
+    } finally {
+      applying = false;
+      applyBtn.disabled = checked.size === 0;
     }
   });
   doneBtn?.addEventListener('click', () => modal.close());
@@ -158,6 +177,7 @@ export function setupCollectSetup({ win = window, doc = document, getController 
   modal.addEventListener('close', () => { getController()?.refresh?.(); win.bulkCollect?.refresh?.(); });
 
   function open() {
+    if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
     checked = new Set();
     applyBtn.hidden = false;
     if (doneBtn) doneBtn.hidden = true;

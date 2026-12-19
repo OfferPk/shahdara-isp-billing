@@ -62,11 +62,52 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+
+// QC visit JS batch: one identity fold everywhere (NFKC, control/bidi
+// marks stripped, whitespace collapsed, Urdu/Arabic-Indic digits folded)
+// so duplicate checks, lookups and sorting can never disagree.
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function identityKey(value) {
+  return foldDigits(cleanText(value)).toLowerCase();
+}
+
+function meaningful(value) {
+  return /[\p{L}\p{N}]/u.test(value);
+}
+
+// A row the caller has deleted or archived is not a live note: it must
+// never count, list, or answer a status lookup.
+function isGone(raw) {
+  if (!raw || typeof raw !== 'object') return false;
+  for (const field of ['deleted', 'archived', 'isDeleted', 'isArchived']) {
+    const v = raw[field];
+    if (v === true || v === 1) return true;
+    if (typeof v === 'string' && ['true', 'yes', 'haan'].includes(v.trim().toLowerCase())) return true;
+  }
+  const status = identityKey(raw.status || raw.state || '');
+  return status === 'deleted' || status === 'archived';
+}
+
 export function validVisitLogDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -74,8 +115,39 @@ export function validVisitLogDate(value) {
   return day <= daysInMonth;
 }
 
-function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+function foldDate(value) {
+  const cleaned = cleanText(value);
+  return validVisitLogDate(cleaned) ? foldDigits(cleaned) : '';
+}
+
+function cleanId(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 0 ? String(value) : '';
+  }
+  return foldDigits(cleanText(value));
+}
+
+function cleanCustomerNumber(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value > 0 ? String(value) : '';
+  }
+  const folded = foldDigits(cleanText(value));
+  if (!/^\d+$/.test(folded)) return '';
+  const stripped = folded.replace(/^0+/, '');
+  return stripped === '' ? '' : stripped;
+}
+
+// A timestamp must be a real instant; an impossible clock is dropped,
+// never displayed as if it were the visit time. Its day may differ
+// from the entry date (a past round marked today), so no day check.
+function cleanTimestamp(value) {
+  const raw = foldDigits(cleanText(value));
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(raw);
+  if (!match || !validVisitLogDate(match[1])) return '';
+  if (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] || 0) > 59) return '';
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return raw;
 }
 
 // Normalise one raw entry. Returns a fresh entry object, or null when
@@ -84,23 +156,22 @@ function cleanText(value) {
 // tolerated (the display falls back), never invented. Inputs are
 // never mutated.
 export function normalizeVisitLogEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const date = cleanText(raw.date);
-  if (!validVisitLogDate(date)) return null;
-  const customerId = cleanText(raw.customerId);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || isGone(raw)) return null;
+  const date = foldDate(raw.date);
+  if (!date) return null;
+  const customerId = cleanId(raw.customerId);
   if (!customerId) return null;
-  const outcome = cleanText(raw.outcome).toLowerCase();
+  const outcome = cleanText(raw.outcome).toLowerCase().replace(/[\s-]+/g, '_');
   if (!VISIT_LOG_OUTCOMES.includes(outcome)) return null;
-  const number = raw.customerNumber;
   return {
-    id: cleanText(raw.id),
+    id: cleanId(raw.id),
     date,
     customerId,
-    customerNumber: number == null || String(number).trim() === '' ? '' : String(number).trim(),
+    customerNumber: cleanCustomerNumber(raw.customerNumber),
     customerName: cleanText(raw.customerName),
     outcome,
     note: cleanText(raw.note),
-    timestamp: typeof raw.timestamp === 'string' ? raw.timestamp.trim() : '',
+    timestamp: cleanTimestamp(raw.timestamp),
     source: cleanText(raw.source),
   };
 }
@@ -114,21 +185,27 @@ export function normalizeVisitLog(list) {
 // same array is returned); a valid entry returns a new array with
 // the entry appended, so the log stays in the order visits happened.
 export function appendVisitLogEntry(list, entry) {
-  const base = Array.isArray(list) ? list : [];
   const normalised = normalizeVisitLogEntry(entry);
-  if (!normalised) return base;
+  // A rejected entry leaves the list unchanged (the same array back).
+  if (!normalised) return Array.isArray(list) ? list : [];
+  const base = normalizeVisitLog(list);
+  if (normalised.id
+    && base.some((row) => identityKey(row.id) === identityKey(normalised.id))) return base;
   return [...base, normalised];
 }
 
 // Pure YYYY-MM-DD arithmetic (UTC, so no timezone can shift a day).
 // Returns '' for an invalid input instead of guessing a date.
 export function dateStringDaysAgo(dateStr, days) {
-  if (!validVisitLogDate(dateStr) || !Number.isFinite(days)) return '';
-  const [year, month, day] = dateStr.split('-').map(Number);
-  const ms = Date.UTC(year, month - 1, day) - Math.trunc(days) * 24 * 60 * 60 * 1000;
+  const folded = foldDate(dateStr);
+  if (!folded || !Number.isInteger(days)) return '';
+  const [year, month, day] = folded.split('-').map(Number);
+  const ms = Date.UTC(year, month - 1, day) - days * 24 * 60 * 60 * 1000;
   const d = new Date(ms);
+  const outYear = d.getUTCFullYear();
+  if (!Number.isFinite(ms) || Number.isNaN(outYear) || outYear < 1 || outYear > 9999) return '';
   const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  return `${String(outYear).padStart(4, '0')}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
 // Drop entries older than the retention window. `todayStr` is the
@@ -136,9 +213,12 @@ export function dateStringDaysAgo(dateStr, days) {
 // the last `keepDays` days including today are kept.
 export function pruneVisitLogEntries(list, todayStr, keepDays = VISIT_LOG_RETENTION_DAYS) {
   const rows = normalizeVisitLog(list);
-  const cutoff = dateStringDaysAgo(todayStr, keepDays - 1);
+  const today = foldDate(todayStr);
+  const keep = Number.isInteger(keepDays) && keepDays >= 1 && keepDays <= 3650
+    ? keepDays : VISIT_LOG_RETENTION_DAYS;
+  const cutoff = dateStringDaysAgo(today, keep - 1);
   if (!cutoff) return rows;
-  return rows.filter((row) => row.date >= cutoff);
+return rows.filter((row) => row.date >= cutoff);
 }
 
 export function loadVisitLog(storage) {
@@ -175,7 +255,18 @@ export function recordVisitLogEntry(storage, fields, todayStr) {
     const pruned = pruneVisitLogEntries(loadVisitLog(store), todayStr);
     const entry = normalizeVisitLogEntry(fields);
     if (!entry) return null;
-    if (!entry.id) entry.id = `visit-${entry.date}-${entry.customerId}-${pruned.length}`;
+    if (entry.id && pruned.some((row) => identityKey(row.id) === identityKey(entry.id))) return null;
+    if (!entry.id) {
+      // Pruning can shrink the log back to a length whose derived id is
+      // already taken; walk forward until the id is free.
+      let n = pruned.length;
+      let candidate = `visit-${entry.date}-${entry.customerId}-${n}`;
+      while (pruned.some((row) => identityKey(row.id) === identityKey(candidate))) {
+        n += 1;
+        candidate = `visit-${entry.date}-${entry.customerId}-${n}`;
+      }
+      entry.id = candidate;
+    }
     const next = [...pruned, entry];
     store.setItem(FIELD_ROUTE_VISIT_LOG_KEY, JSON.stringify(next));
     return entry;
@@ -192,8 +283,9 @@ export function visitLogDates(list) {
 
 // Entries for one day, in recorded order.
 export function visitLogEntriesForDate(list, dateStr) {
-  if (!validVisitLogDate(dateStr)) return [];
-  return normalizeVisitLog(list).filter((row) => row.date === dateStr);
+  const folded = foldDate(dateStr);
+  if (!folded) return [];
+  return normalizeVisitLog(list).filter((row) => row.date === folded);
 }
 
 function escapeVisitHtml(value) {
@@ -206,18 +298,24 @@ function escapeVisitHtml(value) {
 }
 
 function visitTimeText(timestamp) {
-  if (typeof timestamp !== 'string') return '—';
-  const match = /T(\d{2}):(\d{2})/.exec(timestamp);
-  return match ? `${match[1]}:${match[2]}` : '—';
+  if (typeof timestamp !== 'string' || !timestamp) return '—';
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  // The stamp is stored in UTC; the collector reads local time.
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
 }
 
 // <option> list for the day picker. With no dates at all the picker
 // still offers the selected day (usually today), so the section is
 // never an empty control.
 export function visitHistoryDateOptionsHtml(dates, selectedDate) {
-  const list = Array.isArray(dates) ? dates.filter((d) => validVisitLogDate(d)) : [];
-  const selected = validVisitLogDate(selectedDate) ? selectedDate : (list[0] || '');
-  const options = list.length > 0 ? list : (selected ? [selected] : []);
+  const list = [...new Set((Array.isArray(dates) ? dates : []).map((d) => foldDate(d)).filter(Boolean))]
+    .sort().reverse();
+  const selected = foldDate(selectedDate) || list[0] || '';
+  const options = selected && !list.includes(selected)
+    ? [...list, selected].sort().reverse()
+    : (list.length > 0 ? list : (selected ? [selected] : []));
   return options.map((d) => `<option value="${escapeVisitHtml(d)}"${d === selected ? ' selected' : ''}>${escapeVisitHtml(d)}</option>`).join('');
 }
 
@@ -228,14 +326,20 @@ export function visitHistoryDateOptionsHtml(dates, selectedDate) {
 // note renders only when the visit carries one. All user text is
 // escaped.
 export function visitHistoryDayHtml(entries, dateStr, nameFor) {
-  const rows = normalizeVisitLog(entries).filter((row) => !dateStr || row.date === dateStr);
+  const folded = foldDate(dateStr);
+  const rows = normalizeVisitLog(entries).filter((row) => !dateStr || row.date === folded);
   if (rows.length === 0) {
     const day = validVisitLogDate(dateStr) ? dateStr : '';
     return `<p class="empty-state">No visits recorded${day ? ` on ${escapeVisitHtml(day)}` : ''}.</p>`;
   }
   const resolveName = typeof nameFor === 'function' ? nameFor : (row) => row.customerName || row.customerId;
   return rows.map((row) => {
-    const name = resolveName(row) || row.customerId;
+    let resolved = '';
+    try {
+      const value = resolveName(row);
+      resolved = typeof value === 'number' && Number.isInteger(value) ? String(value) : cleanText(value);
+    } catch { resolved = ''; }
+    const name = resolved || row.customerName || row.customerId;
     const who = row.customerNumber ? `#${escapeVisitHtml(row.customerNumber)} · ${escapeVisitHtml(name)}` : escapeVisitHtml(name);
     const note = row.note ? `<span class="route-visit-note">${escapeVisitHtml(row.note)}</span>` : '';
     return `<div class="route-visit-row" role="listitem"><span class="route-visit-time">${escapeVisitHtml(visitTimeText(row.timestamp))}</span><span class="route-visit-name">${who}</span><span class="route-visit-outcome">${escapeVisitHtml(VISIT_LOG_OUTCOME_LABELS[row.outcome] || row.outcome)}</span>${note}</div>`;

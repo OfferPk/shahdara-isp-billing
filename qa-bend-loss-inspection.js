@@ -4,6 +4,42 @@
  * Area: agent3 (shahdara-forms-qa) - Tables, Forms, Receipts, QA & Certification
  */
 
+
+// QA guard helpers: invalid/unknown never certifies; Urdu digits parse, booleans are not numbers.
+function qaNum(v) {
+  if (typeof v === 'boolean' || v == null) return NaN;
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16)).replace(/,/g, '');
+    return s ? Number(s) : NaN;
+  }
+  return NaN;
+}
+function qaBool(v) { return v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase())); }
+function qaKey(v) { return String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaText(v, fallback) {
+  const s = String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  return (!s || /^(n\/?a|not set|none|null|undefined|-+|—+)$/i.test(s)) ? fallback : s;
+}
+function qaCsv(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '""';
+  let s = String(v ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function qaEsc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function qaRows(records) {
+  if (!Array.isArray(records)) return [];
+  const seen = new Set(); const out = [];
+  for (const r of records) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+    const id = String(r.id ?? '').trim();
+    if (id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(r);
+  }
+  return out;
+}
+
 export const BEND_LOSS_STORAGE_KEY = 'shahdara_bend_loss_certs_v1';
 
 export const FIBER_BEND_STANDARDS = {
@@ -114,10 +150,18 @@ export function calculateMacroBendLoss({
   microBendStressIndex = 0, // 0 to 100
   checklist = {}
 } = {}) {
-  const profile = FIBER_BEND_STANDARDS[fiberType] || FIBER_BEND_STANDARDS.G657A2;
-  const radius = Math.max(2.5, Math.min(60.0, Number(radiusMm) || profile.minRadiusMm));
-  const turns = Math.max(1, Math.min(20, parseInt(turnsCount, 10) || 1));
-  const microStress = Math.max(0, Math.min(100, parseInt(microBendStressIndex, 10) || 0));
+  const fiberKey = qaKey(fiberType);
+  const profile = FIBER_BEND_STANDARDS[fiberKey] || FIBER_BEND_STANDARDS.G652D;
+  const radiusRaw = qaNum(radiusMm);
+  const turnsRaw = qaNum(turnsCount);
+  const stressRaw = qaNum(microBendStressIndex);
+  const invalidInput = !FIBER_BEND_STANDARDS[fiberKey]
+    || !Number.isFinite(radiusRaw) || radiusRaw <= 0
+    || !Number.isFinite(turnsRaw) || !Number.isInteger(turnsRaw) || turnsRaw < 1
+    || !Number.isFinite(stressRaw) || stressRaw < 0;
+  const radius = Number.isFinite(radiusRaw) && radiusRaw > 0 ? Math.max(2.5, Math.min(60.0, radiusRaw)) : 2.5;
+  const turns = Number.isFinite(turnsRaw) && turnsRaw >= 1 ? Math.min(20, Math.floor(turnsRaw)) : 1;
+  const microStress = Number.isFinite(stressRaw) && stressRaw >= 0 ? Math.min(100, Math.floor(stressRaw)) : 100;
 
   // Empirical exponential bend loss curve calibrated against ITU-T G.657 benchmark tables
   let singleTurnLoss1550 = 0;
@@ -155,7 +199,7 @@ export function calculateMacroBendLoss({
   let failedChecklistCount = 0;
   let criticalChecklistFailed = false;
   const checklistResults = ROUTING_CHECKLIST_ITEMS.map(item => {
-    const passed = Boolean(checklist[item.id]);
+    const passed = qaBool(checklist && typeof checklist === 'object' ? checklist[item.id] : undefined);
     if (!passed) {
       failedChecklistCount++;
       if (item.critical) criticalChecklistFailed = true;
@@ -165,7 +209,7 @@ export function calculateMacroBendLoss({
 
   // Evaluate Verdict
   let verdict = BEND_VERDICTS.OPTIMAL_PASS;
-  if (criticalChecklistFailed || loss1550 >= 1.50 || differential1550_1310 >= 1.0) {
+  if (invalidInput || criticalChecklistFailed || loss1550 >= 1.50 || differential1550_1310 >= 1.0) {
     verdict = BEND_VERDICTS.CRITICAL_MACROBEND_FAIL;
   } else if (failedChecklistCount > 0 || loss1550 >= 0.45 || differential1550_1310 >= 0.30) {
     verdict = BEND_VERDICTS.MARGINAL_WARNING;
@@ -174,7 +218,8 @@ export function calculateMacroBendLoss({
   }
 
   return {
-    fiberType,
+    fiberType: profile.id,
+    invalidInput,
     profile,
     radiusMm: radius,
     turnsCount: turns,
@@ -200,7 +245,9 @@ export function calculateMacroBendLoss({
  * Builds sequential certificate record for local storage auditing.
  */
 export function buildBendLossCertRecord(data = {}, existingRecords = []) {
-  const count = (existingRecords && existingRecords.length) ? existingRecords.length + 1 : 1;
+  const existing = qaRows(existingRecords);
+  const maxSeq = existing.reduce((m, r) => { const mm = String(r.id || '').match(/-(\d+)$/); return mm ? Math.max(m, parseInt(mm[1], 10)) : m; }, 0);
+  const count = Math.max(existing.length, maxSeq) + 1;
   const seq = String(count).padStart(4, '0');
   const d = new Date();
   const yyyymm = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -210,9 +257,9 @@ export function buildBendLossCertRecord(data = {}, existingRecords = []) {
     id: certId,
     timestamp: d.toISOString(),
     customerNumber: data.customerNumber || '—',
-    customerName: String(data.customerName || 'Walk-in Subscriber').trim(),
+    customerName: qaText(data.customerName, 'Walk-in Subscriber'),
     customerPhone: String(data.customerPhone || '—').trim(),
-    area: String(data.area || 'Shahdara Central').trim(),
+    area: qaText(data.area, 'Shahdara Central'),
     premisesType: String(data.premisesType || 'Residential Home').trim(),
     fiberType: data.fiberType || 'G657A2',
     radiusMm: Number(data.radiusMm) || 15.0,
@@ -223,8 +270,9 @@ export function buildBendLossCertRecord(data = {}, existingRecords = []) {
     loss1550Db: data.loss1550Db || 0.20,
     loss1625Db: data.loss1625Db || 0.55,
     differential1550_1310Db: data.differential1550_1310Db || 0.15,
-    verdict: data.verdict || BEND_VERDICTS.OPTIMAL_PASS,
-    technicianName: String(data.technicianName || 'Shahdara Field Lineman').trim(),
+    verdict: (data.verdict && BEND_VERDICTS[data.verdict.id] && !(qaNum(data.loss1550Db) >= 1.50 && data.verdict.id !== 'CRITICAL_MACROBEND_FAIL'))
+      ? BEND_VERDICTS[data.verdict.id] : BEND_VERDICTS.CRITICAL_MACROBEND_FAIL,
+    technicianName: qaText(data.technicianName, 'Shahdara Field Lineman'),
     notes: String(data.notes || '').trim()
   };
 }
@@ -269,7 +317,7 @@ export function getSavedBendLossCerts(storage = (typeof window !== 'undefined' ?
     const raw = storage.getItem(BEND_LOSS_STORAGE_KEY);
     if (!raw) return [];
     const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : [];
+    return qaRows(list);
   } catch {
     return [];
   }
@@ -420,9 +468,14 @@ export function renderBendLossAnalysisSvg(result = {}) {
 /**
  * Generates formatted WhatsApp lineman dispatch report text.
  */
+function bendCertVerdict(c) {
+  const loss = qaNum(c && c.loss1550Db);
+  if (!Number.isFinite(loss) || loss >= 1.50 || !c || !c.verdict || !BEND_VERDICTS[c.verdict.id]) return BEND_VERDICTS.CRITICAL_MACROBEND_FAIL;
+  return BEND_VERDICTS[c.verdict.id];
+}
 export function formatBendLossCertWhatsApp(cert = {}) {
   const c = cert || {};
-  const v = c.verdict || BEND_VERDICTS.OPTIMAL_PASS;
+  const v = bendCertVerdict(c);
   const dateStr = new Date(c.timestamp || Date.now()).toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' });
   const timeStr = new Date(c.timestamp || Date.now()).toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
 
@@ -461,7 +514,7 @@ export function formatBendLossCertWhatsApp(cert = {}) {
  */
 export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
   const c = cert || {};
-  const v = c.verdict || BEND_VERDICTS.OPTIMAL_PASS;
+  const v = bendCertVerdict(c);
   const isSlip = format === 'slip';
 
   if (isSlip) {
@@ -473,8 +526,8 @@ export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
           <p style="margin: 0; font-size: 10px;">ID: ${c.id || 'BND-SLIP'}</p>
         </div>
         <div style="padding: 6px 0; border-bottom: 1px dashed #000;">
-          <div>Cust: <strong>${c.customerName || 'Subscriber'}</strong></div>
-          <div>Area: ${c.area || 'Shahdara'}</div>
+          <div>Cust: <strong>${qaEsc(c.customerName || 'Subscriber')}</strong></div>
+          <div>Area: ${qaEsc(c.area || 'Shahdara')}</div>
           <div>Fiber: ${c.fiberType || 'G.657.A2'}</div>
           <div>Radius: <strong>${c.radiusMm || 15} mm</strong> (${c.turnsCount || 1} loops)</div>
         </div>
@@ -486,7 +539,7 @@ export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
         </div>
         <div style="text-align: center; padding: 8px 0;">
           <div style="font-size: 13px; font-weight: bold;">VERDICT: ${v.label}</div>
-          <div style="font-size: 9px; margin-top: 4px;">Lineman: ${c.technicianName || 'Field Tech'}</div>
+          <div style="font-size: 9px; margin-top: 4px;">Lineman: ${qaEsc(c.technicianName || 'Field Tech')}</div>
         </div>
       </div>
     `;
@@ -509,9 +562,9 @@ export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
         <div>
           <div style="font-size: 11px; color: #64748b; font-weight: 700;">SUBSCRIBER DETAILS</div>
-          <div style="font-size: 14px; font-weight: 800; margin-top: 2px;">${c.customerName || 'Subscriber'}</div>
-          <div style="font-size: 12px; color: #334155;">Customer #: ${c.customerNumber || '—'} · Phone: ${c.customerPhone || '—'}</div>
-          <div style="font-size: 12px; color: #334155;">Area / Distribution: ${c.area || 'Shahdara'}</div>
+          <div style="font-size: 14px; font-weight: 800; margin-top: 2px;">${qaEsc(c.customerName || 'Subscriber')}</div>
+          <div style="font-size: 12px; color: #334155;">Customer #: ${qaEsc(c.customerNumber || '—')} · Phone: ${qaEsc(c.customerPhone || '—')}</div>
+          <div style="font-size: 12px; color: #334155;">Area / Distribution: ${qaEsc(c.area || 'Shahdara')}</div>
         </div>
         <div>
           <div style="font-size: 11px; color: #64748b; font-weight: 700;">OPTICAL ROUTING SPECIFICATION</div>
@@ -543,7 +596,7 @@ export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
               <td style="padding: 6px 10px; font-weight: 700;">1490 nm</td>
               <td style="padding: 6px 10px;">GPON Continuous Downstream</td>
               <td style="padding: 6px 10px;">${c.loss1490Db || 0.12} dB</td>
-              <td style="padding: 6px 10px;">+${((c.loss1490Db || 0.12) - (c.loss1310Db || 0.05)).toFixed(3)} dB</td>
+              <td style="padding: 6px 10px;">+${(Number.isFinite(qaNum(c.loss1490Db)) && Number.isFinite(qaNum(c.loss1310Db)) ? (qaNum(c.loss1490Db) - qaNum(c.loss1310Db)).toFixed(3) : '—')} dB</td>
             </tr>
             <tr style="border-bottom: 1px solid #e2e8f0; background: #fffbeb;">
               <td style="padding: 6px 10px; font-weight: 800; color: #92400e;">1550 nm</td>
@@ -555,7 +608,7 @@ export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
               <td style="padding: 6px 10px; font-weight: 700;">1625 nm</td>
               <td style="padding: 6px 10px;">Out-of-Band Macro-Bend OTDR</td>
               <td style="padding: 6px 10px;">${c.loss1625Db || 0.55} dB</td>
-              <td style="padding: 6px 10px;">+${((c.loss1625Db || 0.55) - (c.loss1310Db || 0.05)).toFixed(3)} dB</td>
+              <td style="padding: 6px 10px;">+${(Number.isFinite(qaNum(c.loss1625Db)) && Number.isFinite(qaNum(c.loss1310Db)) ? (qaNum(c.loss1625Db) - qaNum(c.loss1310Db)).toFixed(3) : '—')} dB</td>
             </tr>
           </tbody>
         </table>
@@ -587,7 +640,15 @@ export function calculateRecommendedSlackLoopDimensions({
   enclosureHeightMm = 86,
   targetSlackLengthMeters = 1.0
 } = {}) {
-  const profile = FIBER_BEND_STANDARDS[fiberType] || FIBER_BEND_STANDARDS.G657A2;
+  const fiberKey = qaKey(fiberType);
+  const profile = FIBER_BEND_STANDARDS[fiberKey] || FIBER_BEND_STANDARDS.G652D;
+  const slackInvalid = !FIBER_BEND_STANDARDS[fiberKey]
+    || !Number.isFinite(qaNum(enclosureWidthMm)) || qaNum(enclosureWidthMm) <= 0
+    || !Number.isFinite(qaNum(enclosureHeightMm)) || qaNum(enclosureHeightMm) <= 0
+    || !Number.isFinite(qaNum(targetSlackLengthMeters)) || qaNum(targetSlackLengthMeters) <= 0;
+  enclosureWidthMm = Number.isFinite(qaNum(enclosureWidthMm)) && qaNum(enclosureWidthMm) > 0 ? qaNum(enclosureWidthMm) : 0;
+  enclosureHeightMm = Number.isFinite(qaNum(enclosureHeightMm)) && qaNum(enclosureHeightMm) > 0 ? qaNum(enclosureHeightMm) : 0;
+  targetSlackLengthMeters = Number.isFinite(qaNum(targetSlackLengthMeters)) && qaNum(targetSlackLengthMeters) > 0 ? Math.min(100, qaNum(targetSlackLengthMeters)) : 0;
   const minRadiusMm = profile.minRadiusMm;
   const safeRadiusMm = profile.recommendedSlackTrayRadiusMm || (minRadiusMm * 1.5);
   const minCoilDiameterMm = minRadiusMm * 2;
@@ -595,7 +656,7 @@ export function calculateRecommendedSlackLoopDimensions({
 
   // Max usable diameter within rectangular enclosure (with 12mm wall clearance buffer)
   const maxAllowableDiameterMm = Math.max(0, Math.min(enclosureWidthMm, enclosureHeightMm) - 12);
-  const isCompatible = maxAllowableDiameterMm >= minCoilDiameterMm;
+  const isCompatible = !slackInvalid && maxAllowableDiameterMm >= minCoilDiameterMm;
   const clearanceMarginMm = Number((maxAllowableDiameterMm - minCoilDiameterMm).toFixed(1));
 
   // Circumference of one safe coil loop (in meters)
@@ -608,7 +669,8 @@ export function calculateRecommendedSlackLoopDimensions({
   const cornerClearanceCm = profile.minRadiusMm <= 7.5 ? 2.5 : 4.0;
 
   return {
-    fiberType,
+    fiberType: profile.id,
+    invalidInput: slackInvalid,
     minRadiusMm,
     safeRadiusMm,
     minCoilDiameterMm,
@@ -635,14 +697,11 @@ export function generateBendLossCertsCsv(records = []) {
     return '\uFEFFInspection_ID,Date,Customer_No,Customer_Name,Phone,Area,Fiber_Type,Radius_mm,Turns,Stress_Index,Loss_1310_dB,Loss_1550_dB,Diff_1550_1310_dB,Verdict,Technician,Notes\r\n';
   }
 
-  const escapeCsv = (str) => {
-    const s = String(str ?? '').replace(/"/g, '""');
-    return /[",\r\n]/.test(s) ? `"${s}"` : s;
-  };
+  const escapeCsv = qaCsv;
 
   const header = ['Inspection_ID', 'Date', 'Customer_No', 'Customer_Name', 'Phone', 'Area', 'Fiber_Type', 'Radius_mm', 'Turns', 'Stress_Index', 'Loss_1310_dB', 'Loss_1550_dB', 'Diff_1550_1310_dB', 'Verdict', 'Technician', 'Notes'];
 
-  const rows = records.map(r => [
+  const rows = qaRows(records).map(r => [
     r.id,
     r.timestamp,
     r.customerNumber,

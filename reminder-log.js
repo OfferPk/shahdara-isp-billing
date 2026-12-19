@@ -70,7 +70,17 @@ export const REMINDER_CHANNEL_LABELS = Object.freeze({
 });
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+// Operators type the channel the way they say it — "WhatsApp",
+// "phone call", "In Person" — so case and separator variants map
+// onto the catalogue instead of being refused as unknown.
+function normalizeChannel(value) {
+  const key = cleanText(value).toLowerCase().replace(/[-_]+/g, ' ');
+  if (key === 'in person') return 'in-person';
+  if (key === 'phone call') return 'phone';
+  return REMINDER_CHANNELS.includes(key) ? key : '';
 }
 
 // Bill references match case-insensitively with collapsed whitespace,
@@ -88,7 +98,7 @@ export function normalizeReminder(entry) {
   const customerId = cleanText(entry.customerId);
   const billId = cleanText(entry.billId);
   const date = cleanText(entry.date);
-  const channel = cleanText(entry.channel);
+  const channel = normalizeChannel(entry.channel);
   if (!id || !customerId || !billId) return null;
   if (!validReminderDate(date)) return null;
   if (!REMINDER_CHANNELS.includes(channel)) return null;
@@ -111,8 +121,9 @@ export function normalizeReminderList(list) {
     // reminders for the same bill are expected — that is the
     // whole point of the log — so no one-record-per-bill rule
     // applies here.
-    if (seenIds.has(record.id)) continue;
-    seenIds.add(record.id);
+    const idKey = record.id.toLowerCase();
+    if (seenIds.has(idKey)) continue;
+    seenIds.add(idKey);
     out.push(record);
   }
   return out;
@@ -122,14 +133,14 @@ export function recordReminder(list, entry) {
   const records = normalizeReminderList(list);
   const record = normalizeReminder(entry);
   if (!record) return records;
-  if (records.some((item) => item.id === record.id)) return records;
+  if (records.some((item) => item.id.toLowerCase() === record.id.toLowerCase())) return records;
   return [...records, record];
 }
 
 export function removeReminder(list, id) {
   const target = cleanText(id);
   if (!target) return normalizeReminderList(list);
-  return normalizeReminderList(list).filter((record) => record.id !== target);
+  return normalizeReminderList(list).filter((record) => record.id.toLowerCase() !== target.toLowerCase());
 }
 
 // Listed by date, then bill, then customer, then id — so a
@@ -145,13 +156,14 @@ export function remindersSorted(list) {
 export function remindersForCustomer(list, customerId) {
   const query = cleanText(customerId).toLowerCase();
   if (!query) return remindersSorted(list);
-  return remindersSorted(list).filter((record) => record.customerId.toLowerCase().includes(query));
+  // Exact customer match: C-1 must never inherit C-10's reminders.
+  return remindersSorted(list).filter((record) => record.customerId.toLowerCase() === query);
 }
 
 export function remindersForBill(list, billId) {
   const query = normalizeReminderBillKey(billId);
   if (!query) return remindersSorted(list);
-  return remindersSorted(list).filter((record) => normalizeReminderBillKey(record.billId).includes(query));
+  return remindersSorted(list).filter((record) => normalizeReminderBillKey(record.billId) === query);
 }
 
 // How many reminders one bill has had: an exact bill-reference
@@ -165,8 +177,9 @@ export function reminderCountForBill(list, billId) {
 }
 
 export function remindersForChannel(list, channel) {
-  const query = cleanText(channel);
-  if (!query) return remindersSorted(list);
+  if (!cleanText(channel)) return remindersSorted(list);
+  const query = normalizeChannel(channel);
+  if (!query) return [];
   return remindersSorted(list).filter((record) => record.channel === query);
 }
 
@@ -207,7 +220,13 @@ export function reminderHtml(list) {
 
 export function reminderCsv(list) {
   const records = remindersSorted(list);
-  const esc = (value) => `"${String(value).replace(/"/g, '""')}"`;
+  // Neutralise spreadsheet formula injection: a cell starting
+  // with = + - or @ is prefixed so it can never execute.
+  const esc = (value) => {
+    const text = String(value);
+    const safe = /^[=+\-@]/.test(text.trimStart()) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const lines = ['customer,bill,date,channel,draft used,record id'];
   for (const record of records) {
     lines.push([record.customerId, record.billId, record.date, REMINDER_CHANNEL_LABELS[record.channel], record.draftRef || 'No draft noted.', record.id].map(esc).join(','));

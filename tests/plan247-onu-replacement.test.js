@@ -156,17 +156,18 @@ test('follow-up notes never rewrite the original entry', () => {
   assert.equal(withNote[0].reason, first.reason);
   assert.equal(withNote[0].followUps.length, 1);
   assert.equal(withNote[0].followUps[0].date, '2026-11-07');
-  // A bad follow-up leaves the list untouched.
+  // A bad follow-up leaves the entries untouched and returns the
+  // normalized list (never the raw input a caller might persist).
   assert.deepEqual(
     addOnuReplacementFollowUp([first], 'ONU-1', { date: '2026-02-30', note: 'x' }),
-    [first],
+    [{ ...first, followUps: [] }],
   );
   assert.deepEqual(
     addOnuReplacementFollowUp([first], 'ONU-9', {
       date: '2026-11-07',
       note: 'x',
     }),
-    [first],
+    [{ ...first, followUps: [] }],
   );
 });
 

@@ -179,33 +179,69 @@ function writeList(storage, key, rows) {
   }
 }
 
+function foldDigits(text) {
+  return text.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function stripBidi(text) {
+  return text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+}
+const PLACEHOLDER_IDS = new Set(['', 'n/a', 'na', '-', '--', 'null', 'undefined', 'none', 'unknown']);
+// Canonical id: trimmed string form of a string/number id, '' when the
+// value is missing or a placeholder (never a fake shared identity).
+function canonicalId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const id = stripBidi(String(value)).trim();
+  return PLACEHOLDER_IDS.has(id.toLowerCase()) ? '' : id;
+}
+function parseAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (!cleaned) return 0;
+  const amount = Number(cleaned);
+  return Number.isFinite(amount) ? amount : 0;
+}
+function isVoidedPayment(payment) {
+  const v = payment?.voided;
+  if (v === true || v === 1) return true;
+  return typeof v === 'string' && ['true', 'yes', 'y', '1', 'voided'].includes(v.trim().toLowerCase());
+}
+
 function sanitizeNote(note) {
-  return String(note ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, RECEIPT_IMAGE_NOTE_MAX_LENGTH);
+  return stripBidi(String(note ?? '')).replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, RECEIPT_IMAGE_NOTE_MAX_LENGTH);
 }
 
 /** One metadata row, validated: anything without a payment id is dropped. */
 export function sanitizeReceiptImageMetaRow(row) {
   if (!row || typeof row !== 'object') return null;
-  if (typeof row.paymentId !== 'string' || !row.paymentId) return null;
-  const receiptSequence = Number.isSafeInteger(row.receiptSequence) && row.receiptSequence > 0 ? row.receiptSequence : null;
+  const paymentId = canonicalId(row.paymentId);
+  if (!paymentId) return null;
+  const sequenceRaw = typeof row.receiptSequence === 'string' ? Number(foldDigits(row.receiptSequence).trim()) : row.receiptSequence;
+  const receiptSequence = Number.isSafeInteger(sequenceRaw) && sequenceRaw > 0 ? sequenceRaw : null;
   return {
-    paymentId: row.paymentId,
+    paymentId,
     receiptSequence,
-    receiptNumber: typeof row.receiptNumber === 'string' ? row.receiptNumber.slice(0, 64) : '',
-    customerId: typeof row.customerId === 'string' ? row.customerId : '',
-    customerNumber: row.customerNumber ?? null,
-    customerName: typeof row.customerName === 'string' ? row.customerName : '',
-    amount: Number.isFinite(Number(row.amount)) ? Number(row.amount) : 0,
+    receiptNumber: typeof row.receiptNumber === 'string' ? stripBidi(row.receiptNumber).trim().slice(0, 64) : '',
+    customerId: canonicalId(row.customerId),
+    customerNumber: (typeof row.customerNumber === 'number' && Number.isFinite(row.customerNumber)) || (typeof row.customerNumber === 'string' && row.customerNumber.trim()) ? row.customerNumber : null,
+    customerName: typeof row.customerName === 'string' ? stripBidi(row.customerName) : '',
+    amount: parseAmount(row.amount),
     date: typeof row.date === 'string' ? row.date : '',
     month: typeof row.month === 'string' ? row.month : '',
     method: typeof row.method === 'string' ? row.method : '',
     source: row.source === 'record' ? 'record' : 'qc',
     savedAt: typeof row.savedAt === 'string' ? row.savedAt : '',
-    blobKey: typeof row.blobKey === 'string' ? row.blobKey : row.paymentId,
+    blobKey: canonicalId(row.blobKey) || paymentId,
     note: sanitizeNote(row.note),
     // null stays null: Number(null) is 0, which is finite, so a
     // cleared purge mark must be tested before the number coercion.
-    purgeAfter: row.purgeAfter === null || row.purgeAfter === undefined ? null : (Number.isFinite(Number(row.purgeAfter)) ? Number(row.purgeAfter) : null),
+    // A blank string is missing, not epoch 0 (immediate purge).
+    purgeAfter: row.purgeAfter === null || row.purgeAfter === undefined || (typeof row.purgeAfter === 'string' && !row.purgeAfter.trim()) || typeof row.purgeAfter === 'boolean' ? null : (Number.isFinite(Number(row.purgeAfter)) && Number(row.purgeAfter) > 0 ? Number(row.purgeAfter) : null),
   };
 }
 
@@ -220,10 +256,11 @@ export function saveReceiptImageMeta(storage, rows) {
 /** One pending row: a payment id + the time its image is due. */
 export function sanitizeReceiptImagePendingRow(row) {
   if (!row || typeof row !== 'object') return null;
-  if (typeof row.paymentId !== 'string' || !row.paymentId) return null;
+  const paymentId = canonicalId(row.paymentId);
+  if (!paymentId) return null;
   return {
-    paymentId: row.paymentId,
-    customerId: typeof row.customerId === 'string' ? row.customerId : '',
+    paymentId,
+    customerId: canonicalId(row.customerId),
     month: typeof row.month === 'string' ? row.month : '',
     source: row.source === 'record' ? 'record' : 'qc',
     dueAt: Number.isFinite(Number(row.dueAt)) ? Number(row.dueAt) : 0,
@@ -246,9 +283,14 @@ export function saveReceiptImagePending(storage, rows) {
 // ---------------------------------------------------------------------------
 
 export function findReceiptImagePayment(state, { customerId, month, paymentId } = {}) {
-  const customer = (state?.customers ?? []).find((entry) => entry?.id === customerId) ?? null;
-  const bill = customer?.bills?.find((entry) => entry?.month === month) ?? null;
-  const payment = bill?.payments?.find((entry) => entry?.id === paymentId) ?? null;
+  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const wantedCustomer = canonicalId(customerId);
+  const wantedPayment = canonicalId(paymentId);
+  const customer = customers.find((entry) => entry && typeof entry === 'object' && canonicalId(entry.id) === wantedCustomer && wantedCustomer) ?? null;
+  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const bill = bills.find((entry) => entry && typeof entry === 'object' && entry.month === month) ?? null;
+  const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+  const payment = payments.find((entry) => entry && typeof entry === 'object' && canonicalId(entry.id) === wantedPayment && wantedPayment) ?? null;
   if (!customer || !bill || !payment) return null;
   return { customer, bill, payment };
 }
@@ -256,9 +298,9 @@ export function findReceiptImagePayment(state, { customerId, month, paymentId } 
 /** Integer-cents amount + date + method: what "the same payment" means for a frozen image. */
 export function receiptImageFingerprint(payment) {
   return {
-    amountCents: Math.round(Number(payment?.amount ?? 0) * 100),
-    date: String(payment?.date ?? ''),
-    method: String(payment?.method ?? ''),
+    amountCents: Math.round(parseAmount(payment?.amount) * 100),
+    date: foldDigits(String(payment?.date ?? '')).trim(),
+    method: stripBidi(String(payment?.method ?? '')).trim(),
   };
 }
 
@@ -266,7 +308,7 @@ export function receiptImageIsStale(metaRow, payment) {
   if (!metaRow || !payment) return false;
   const saved = receiptImageFingerprint({ amount: metaRow.amount, date: metaRow.date, method: metaRow.method });
   const live = receiptImageFingerprint(payment);
-  return saved.amountCents !== live.amountCents || saved.date !== live.date || saved.method !== live.method;
+  return saved.amountCents !== live.amountCents || saved.date !== live.date || saved.method.toLowerCase() !== live.method.toLowerCase();
 }
 
 /**
@@ -462,7 +504,7 @@ export function createReceiptImageHistory({
       if (entry.dueAt > now) continue;
       const found = findReceiptImagePayment(state, entry);
       const payment = found?.payment ?? null;
-      if (!payment || payment.voided === true) {
+      if (!payment || isVoidedPayment(payment)) {
         pending = pending.filter((row) => row !== entry);
         pendingChanged = true;
         continue;

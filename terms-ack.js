@@ -37,16 +37,22 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function foldTermsDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, ch =>
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+}
+
 export function validTermsAckDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldTermsDigits(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 30, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 export const TERMS_ACK_METHODS = {
@@ -102,6 +108,31 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Ids/versions only: zero-width marks must not forge a second
+// customer or terms version; case folds for matching, the first
+// spelling is kept for display.
+function cleanId(value) {
+  return cleanText(value).replace(/[\u200b\u200c\u200d\ufeff]/g, '');
+}
+function idKey(value) {
+  return cleanId(value).toLowerCase();
+}
+function firstText(...values) {
+  for (const v of values) { const t = cleanText(v); if (t) return t; }
+  return '';
+}
+function normalizeMethod(value) {
+  const m = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  if (m === 'in-person' || m === 'person') return 'in-person';
+  if (m === 'message' || m === 'by-message') return 'message';
+  if (m === 'paper' || m === 'on-paper') return 'paper';
+  return '';
+}
+function isArchivedCustomer(item) {
+  const v = item && item.archived;
+  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+}
+
 // Only these keys ever survive normalisation. Anything else on the
 // input — including any identity-document field — is dropped, so
 // the record can never become a copy of a personal document.
@@ -109,11 +140,11 @@ const TERMS_ACK_KEYS = ['id', 'customer', 'customerName', 'termsVersion', 'date'
 
 export function normalizeTermsAck(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customer = cleanText(record.customer);
-  const termsVersion = cleanText(record.termsVersion);
+  const id = cleanId(record.id);
+  const customer = cleanId(record.customer);
+  const termsVersion = foldTermsDigits(cleanId(record.termsVersion));
   const date = validTermsAckDate(record.date);
-  const method = cleanText(record.method);
+  const method = normalizeMethod(record.method);
   if (!id || !customer || !termsVersion || !date) return null;
   if (!Object.values(TERMS_ACK_METHODS).includes(method)) return null;
   const out = {
@@ -137,8 +168,8 @@ export function normalizeTermsAckList(list) {
   for (const item of list) {
     const record = normalizeTermsAck(item);
     if (!record) continue;
-    // Last record wins for one customer + one version.
-    byKey.set(`${record.customer}::${record.termsVersion}`, record);
+    // Last record wins for one customer + one version (case-folded).
+    byKey.set(`${idKey(record.customer)}::${idKey(record.termsVersion)}`, record);
   }
   return [...byKey.values()];
 }
@@ -147,35 +178,36 @@ export function upsertTermsAck(list, record) {
   const normalized = normalizeTermsAck(record);
   if (!normalized) return Array.isArray(list) ? normalizeTermsAckList(list) : [];
   const kept = normalizeTermsAckList(list).filter(
-    (item) => item.id !== normalized.id
-      && !(item.customer === normalized.customer && item.termsVersion === normalized.termsVersion),
+    (item) => idKey(item.id) !== idKey(normalized.id)
+      && !(idKey(item.customer) === idKey(normalized.customer) && idKey(item.termsVersion) === idKey(normalized.termsVersion)),
   );
   return [...kept, normalized];
 }
 
 export function removeTermsAck(list, id) {
   if (!Array.isArray(list)) return [];
-  return normalizeTermsAckList(list).filter((item) => item.id !== cleanText(id));
+  return normalizeTermsAckList(list).filter((item) => idKey(item.id) !== idKey(id));
 }
 
 export function findTermsAck(list, customer, termsVersion) {
   const records = normalizeTermsAckList(list);
   return records.find(
-    (item) => item.customer === cleanText(customer) && item.termsVersion === cleanText(termsVersion),
+    (item) => idKey(item.customer) === idKey(customer)
+      && idKey(item.termsVersion) === idKey(foldTermsDigits(cleanId(termsVersion))),
   ) || null;
 }
 
 export function termsAckForCustomer(list, customer) {
-  const records = normalizeTermsAckList(list).filter((item) => item.customer === cleanText(customer));
+  const records = normalizeTermsAckList(list).filter((item) => idKey(item.customer) === idKey(customer));
   records.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.termsVersion.localeCompare(b.termsVersion)));
   return records;
 }
 
 export function customerTermsStatus(list, customer, currentVersion) {
-  const version = cleanText(currentVersion);
+  const version = foldTermsDigits(cleanId(currentVersion));
   if (!version) {
     return {
-      customer: cleanText(customer),
+      customer: cleanId(customer),
       currentVersion: '',
       acknowledged: false,
       status: 'no-version-set',
@@ -186,7 +218,7 @@ export function customerTermsStatus(list, customer, currentVersion) {
   const record = findTermsAck(list, customer, version);
   if (record) {
     return {
-      customer: cleanText(customer),
+      customer: cleanId(customer),
       currentVersion: version,
       acknowledged: true,
       status: 'acknowledged',
@@ -195,7 +227,7 @@ export function customerTermsStatus(list, customer, currentVersion) {
     };
   }
   return {
-    customer: cleanText(customer),
+    customer: cleanId(customer),
     currentVersion: version,
     acknowledged: false,
     status: 'not-yet-acknowledged',
@@ -205,13 +237,21 @@ export function customerTermsStatus(list, customer, currentVersion) {
 }
 
 export function buildCustomerTermsRows(list, customers, currentVersion) {
+  const seen = new Set();
   const rows = (Array.isArray(customers) ? customers : [])
-    .filter((item) => item && cleanText(item.id))
+    .filter((item) => {
+      if (!item || typeof item !== 'object' || !cleanId(item.id)) return false;
+      if (isArchivedCustomer(item)) return false;
+      const key = idKey(item.id);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .map((item) => {
       const status = customerTermsStatus(list, item.id, currentVersion);
       return {
-        customer: String(item.id),
-        customerName: cleanText(item.name || item.customerName) || String(item.id),
+        customer: cleanId(item.id),
+        customerName: firstText(item.name, item.customerName) || cleanId(item.id),
         currentVersion: status.currentVersion,
         acknowledged: status.acknowledged,
         status: status.status,
@@ -224,21 +264,22 @@ export function buildCustomerTermsRows(list, customers, currentVersion) {
 }
 
 export function filterTermsAcks(list, filters = {}) {
+  const f = (filters && typeof filters === 'object') ? filters : {};
   const records = normalizeTermsAckList(list);
-  const version = cleanText(filters.version);
-  const method = cleanText(filters.method);
-  const customer = cleanText(filters.customer);
+  const version = foldTermsDigits(cleanId(f.version));
+  const method = normalizeMethod(f.method);
+  const customer = cleanId(f.customer);
   return records.filter((item) => (
-    (!version || item.termsVersion === version)
-    && (!method || item.method === method)
-    && (!customer || item.customer === customer)
+    (!version || idKey(item.termsVersion) === idKey(version))
+    && (!cleanText(f.method) || item.method === method)
+    && (!customer || idKey(item.customer) === idKey(customer))
   ));
 }
 
 export function termsAckSummaryText(list, currentVersion) {
   const records = normalizeTermsAckList(list);
-  const customers = new Set(records.map((item) => item.customer)).size;
-  const version = cleanText(currentVersion);
+  const customers = new Set(records.map((item) => idKey(item.customer))).size;
+  const version = foldTermsDigits(cleanId(currentVersion));
   const base = `${records.length} acknowledgement${records.length === 1 ? '' : 's'} for ${customers} customer${customers === 1 ? '' : 's'}`;
   return version ? `${base} · current terms version ${version}` : `${base} · no current terms version set`;
 }
@@ -260,12 +301,14 @@ export function termsAckStatusHtml(status, labels = DEFAULT_TERMS_ACK_LABELS) {
   const detail = status.record
     ? `${termsFill(termsLabel(labels, 'detail'), { date: escapeHtmlText(status.record.date), method: escapeHtmlText(termsAckMethodLabel(status.record.method, labels)) })}${status.record.recordedBy ? termsFill(termsLabel(labels, 'recordedBy'), { name: escapeHtmlText(status.record.recordedBy) }) : ''}`
     : '';
-  return `<p><strong>${escapeHtmlText(termsFill(termsLabel(labels, 'version'), { version: status.currentVersion }))}</strong> ${status.acknowledged ? termsLabel(labels, 'acknowledged') : termsLabel(labels, 'notAcknowledged')}${escapeHtmlText(detail)}${status.acknowledged ? '' : termsLabel(labels, 'neverAssumed')}</p>`;
+  return `<p><strong>${escapeHtmlText(termsFill(termsLabel(labels, 'version'), { version: status.currentVersion }))}</strong> ${escapeHtmlText(status.acknowledged ? termsLabel(labels, 'acknowledged') : termsLabel(labels, 'notAcknowledged'))}${escapeHtmlText(detail)}${status.acknowledged ? '' : escapeHtmlText(termsLabel(labels, 'neverAssumed'))}</p>`;
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // Spreadsheet formula guard: a name starting =,+,-,@ must stay text.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function termsAckCsv(list) {

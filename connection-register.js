@@ -44,8 +44,23 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// A numeric id, PON port or ONU serial (123, 3, 999001) is still that
+// id/port/serial: keep its string form instead of dropping the whole
+// record or silently unassigning the port.
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
 function upper(value) {
-  return text(value).toUpperCase();
+  return idText(value).toUpperCase();
+}
+
+// OLT ids compare case-insensitively, like PON ports already did:
+// 'olt-1' and 'OLT-1' are one OLT, so a port held under either
+// spelling clashes with the other. The stored spelling is kept.
+function oltKey(value) {
+  return idText(value).toUpperCase();
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
@@ -65,8 +80,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (/^[\t\r ]*[=+\-@]/.test(str)) str = `'${str}`;
+  return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // One normalised ONU history entry, or null when it names no serial.
@@ -85,9 +101,16 @@ export function normalizeOnuHistoryEntry(entry) {
 export function normalizeOnuHistory(history) {
   if (!Array.isArray(history)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of history) {
     const normalised = normalizeOnuHistoryEntry(entry);
-    if (normalised) out.push(normalised);
+    if (!normalised) continue;
+    // The exact same swap recorded twice (a double submit re-saving
+    // the record) is one history entry, not two.
+    const key = `${normalised.serial}\n${normalised.replacedAt ?? ''}\n${normalised.note}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(normalised);
   }
   return out;
 }
@@ -98,14 +121,14 @@ export function normalizeOnuHistory(history) {
 // assigned to the first OLT.
 export function normalizeConnectionRecord(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const customerId = text(raw.customerId ?? raw.id);
+  const customerId = idText(raw.customerId ?? raw.id);
   if (!customerId) return null;
   return {
     customerId,
-    customerName: text(raw.customerName ?? raw.name),
-    oltId: text(raw.oltId ?? raw.olt ?? raw.oltName),
+    customerName: idText(raw.customerName ?? raw.name),
+    oltId: idText(raw.oltId ?? raw.olt ?? raw.oltName),
     ponPort: upper(raw.ponPort ?? raw.pon ?? raw.port),
-    splitter: text(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box),
+    splitter: idText(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box),
     onuSerial: upper(raw.onuSerial ?? raw.serial ?? raw.onu),
     installDate: validDate(raw.installDate ?? raw.installedAt ?? raw.date),
     onuHistory: normalizeOnuHistory(raw.onuHistory ?? raw.history),
@@ -141,9 +164,11 @@ export function buildConnectionRegister(records, activeCustomerIds) {
   let active = normalised;
   let excluded = [];
   if (activeCustomerIds !== undefined && activeCustomerIds !== null) {
-    const activeSet = activeCustomerIds instanceof Set
-      ? activeCustomerIds
-      : new Set((Array.isArray(activeCustomerIds) ? activeCustomerIds : []).map((id) => text(id)).filter(Boolean));
+    const activeSet = new Set(
+      [...(activeCustomerIds instanceof Set ? activeCustomerIds
+        : Array.isArray(activeCustomerIds) ? activeCustomerIds : [])]
+        .map((id) => idText(id)).filter(Boolean),
+    );
     active = [];
     for (const record of normalised) {
       if (activeSet.has(record.customerId)) active.push(record);
@@ -162,7 +187,7 @@ export function findPortClash(records, record) {
   if (!candidate || !candidate.ponPort) return null;
   for (const other of normalizeConnectionRecords(records)) {
     if (other.customerId === candidate.customerId) continue;
-    if (other.ponPort === candidate.ponPort && other.oltId === candidate.oltId) return other;
+    if (other.ponPort === candidate.ponPort && oltKey(other.oltId) === oltKey(candidate.oltId)) return other;
   }
   return null;
 }
@@ -174,7 +199,7 @@ export function findPortClashes(records) {
   const byPort = new Map();
   for (const record of normalised) {
     if (!record.ponPort) continue;
-    const key = `${record.oltId}\n${record.ponPort}`;
+    const key = `${oltKey(record.oltId)}\n${record.ponPort}`;
     if (!byPort.has(key)) byPort.set(key, []);
     byPort.get(key).push(record);
   }
@@ -188,7 +213,7 @@ export function findPortClashes(records) {
       });
     }
   }
-  clashes.sort((a, b) => (a.oltId < b.oltId ? -1 : a.oltId > b.oltId ? 1
+  clashes.sort((a, b) => (oltKey(a.oltId) < oltKey(b.oltId) ? -1 : oltKey(a.oltId) > oltKey(b.oltId) ? 1
     : a.ponPort < b.ponPort ? -1 : a.ponPort > b.ponPort ? 1 : 0));
   return clashes;
 }
@@ -234,8 +259,8 @@ export function swapOnu(record, newSerial, options) {
 export function buildConnectionEntry(customer, record) {
   const normalised = normalizeConnectionRecord(record);
   return {
-    customerId: normalised?.customerId || text(customer?.id),
-    customerName: normalised?.customerName || text(customer?.customerName ?? customer?.name),
+    customerId: normalised?.customerId || idText(customer?.id),
+    customerName: normalised?.customerName || idText(customer?.customerName ?? customer?.name),
     record: normalised,
   };
 }
@@ -264,15 +289,22 @@ export function buildPortRegister(records, portTotals) {
   if (portTotals && typeof portTotals === 'object' && !Array.isArray(portTotals)) {
     for (const [oltId, total] of Object.entries(portTotals)) {
       const n = Number(total);
-      if (text(oltId) && Number.isInteger(n) && n > 0) totals[text(oltId)] = n;
+      // A total is a PON port count: a handful to a few hundred. An
+      // absurd total (a typed 100000000) is not a total — treating it
+      // as one would build a free-port list of that size and hang the
+      // phone. Unknown beats invented, so it is simply not recorded.
+      if (idText(oltId) && Number.isInteger(n) && n > 0 && n <= 4096) {
+        totals[oltKey(oltId)] = n;
+      }
     }
   }
   const byOlt = new Map();
   const ensure = (oltId) => {
-    if (!byOlt.has(oltId)) {
-      byOlt.set(oltId, { oltId, holders: [], unassignedCustomers: [] });
+    const key = oltKey(oltId);
+    if (!byOlt.has(key)) {
+      byOlt.set(key, { oltId: idText(oltId), holders: [], unassignedCustomers: [] });
     }
-    return byOlt.get(oltId);
+    return byOlt.get(key);
   };
   for (const record of normalised) {
     const group = ensure(record.oltId);
@@ -283,10 +315,16 @@ export function buildPortRegister(records, portTotals) {
   const clashes = findPortClashes(normalised);
   const olts = [...byOlt.values()].map((group) => {
     const usedPorts = [...new Set(group.holders.map((r) => r.ponPort))].sort(comparePorts);
-    const totalPorts = totals[group.oltId] ?? null;
+    const totalPorts = totals[oltKey(group.oltId)] ?? null;
     const allNumeric = usedPorts.every(isNumericPort);
+    // A numeric port outside 1..total (0, or 99 on a 4-port OLT) means
+    // the used list and the stated total disagree, so a free list
+    // derived from them cannot be trusted: free is unknown, exactly
+    // as with a non-numeric port.
+    const inRange = totalPorts === null
+      || usedPorts.every((port) => Number(port) >= 1 && Number(port) <= totalPorts);
     let freePorts = null;
-    if (totalPorts !== null && allNumeric) {
+    if (totalPorts !== null && allNumeric && inRange) {
       const usedNumbers = new Set(usedPorts.map(Number));
       freePorts = [];
       for (let port = 1; port <= totalPorts; port += 1) {
@@ -303,12 +341,12 @@ export function buildPortRegister(records, portTotals) {
       freeCount: freePorts === null ? null : freePorts.length,
       holders: [...group.holders].sort((a, b) => comparePorts(a.ponPort, b.ponPort) || compareNames(a, b)),
       unassignedCustomers: [...group.unassignedCustomers].sort(compareNames),
-      clashes: clashes.filter((c) => c.oltId === group.oltId),
+      clashes: clashes.filter((c) => oltKey(c.oltId) === oltKey(group.oltId)),
     };
-  }).sort((a, b) => (a.oltId < b.oltId ? -1 : a.oltId > b.oltId ? 1 : 0));
+  }).sort((a, b) => (oltKey(a.oltId) < oltKey(b.oltId) ? -1 : oltKey(a.oltId) > oltKey(b.oltId) ? 1 : 0));
   return {
     olts,
-    totalUsed: new Set(normalised.filter((r) => r.ponPort).map((r) => `${r.oltId}\n${r.ponPort}`)).size,
+    totalUsed: new Set(normalised.filter((r) => r.ponPort).map((r) => `${oltKey(r.oltId)}\n${r.ponPort}`)).size,
     totalRecords: normalised.length,
     clashCount: clashes.length,
     clashes,
@@ -326,9 +364,11 @@ export function connectionSummaryText(records, portRegister) {
 
 export function connectionRegisterHtml(portRegister, records) {
   const normalised = normalizeConnectionRecords(records);
-  const register = portRegister ?? buildPortRegister(normalised, null);
+  const supplied = portRegister && Array.isArray(portRegister.olts)
+    && Array.isArray(portRegister.clashes) ? portRegister : null;
+  const register = supplied ?? buildPortRegister(normalised, null);
   const oltRows = register.olts.map((olt) => `<tr><td>${escapeHtml(olt.label)}</td><td>${escapeHtml(olt.usedPorts.join(', ') || '—')}</td><td>${olt.freePorts === null ? 'Unknown (set total ports)' : escapeHtml(olt.freePorts.join(', ') || 'None free')}</td><td>${olt.totalPorts === null ? '—' : olt.totalPorts}</td></tr>`).join('');
-  const clashRows = register.clashes.map((clash) => `<p class="register-clash">⚠️ Port ${escapeHtml(clash.ponPort)} on ${escapeHtml(clash.oltId || 'Unassigned OLT')} is held by ${clash.holders.map((h) => escapeHtml(h.customerName || h.customerId)).join(', ')} — check before assigning it again.</p>`).join('');
+  const clashRows = register.clashes.map((clash) => `<p class="register-clash">⚠️ Port ${escapeHtml(clash?.ponPort)} on ${escapeHtml(clash?.oltId || 'Unassigned OLT')} is held by ${(Array.isArray(clash?.holders) ? clash.holders : []).map((h) => escapeHtml(h?.customerName || h?.customerId)).join(', ')} — check before assigning it again.</p>`).join('');
   const recordRows = normalised.map((r) => `<tr><td>${escapeHtml(r.customerName || r.customerId)}</td><td>${escapeHtml(r.oltId || '—')}</td><td>${escapeHtml(r.ponPort || '—')}</td><td>${escapeHtml(r.splitter || '—')}</td><td>${escapeHtml(r.onuSerial || '—')}</td><td>${escapeHtml(r.installDate || '—')}</td><td>${escapeHtml(r.onuHistory.map((h) => h.serial).join(', ') || '—')}</td></tr>`).join('');
   // Owner 5-part fix: the seven-column connection-records table
   // scrolls inside its own card on a phone instead of clipping the

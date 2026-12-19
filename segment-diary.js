@@ -54,26 +54,34 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function isRemoved(raw) {
+  return Boolean(raw && (raw.deleted || raw.archived || raw.isDeleted || raw.deletedAt || raw.archivedAt));
+}
 export function validSegmentDiaryDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? asciiDigits(value.trim()) : null;
 }
 
 const CONDITIONS = ['good', 'watch', 'poor'];
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
 
 function cleanCondition(value) {
-  const condition = cleanText(value);
+  const condition = cleanText(value).toLowerCase();
   return CONDITIONS.includes(condition) ? condition : 'watch';
 }
 
@@ -83,7 +91,7 @@ function compareText(a, b) {
 
 /** Normalize one diary entry, or null when half-formed. */
 export function normalizeSegmentDiaryEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || isRemoved(raw)) return null;
   const id = cleanText(raw.id);
   const segment = cleanText(raw.segment);
   const date = validSegmentDiaryDate(raw.date);
@@ -101,11 +109,14 @@ export function normalizeSegmentDiaryEntry(raw) {
 export function normalizeSegmentDiaryList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenDay = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeSegmentDiaryEntry(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    const dayKey = entry ? `${entry.segment.toLowerCase()}|${entry.date}` : '';
+    if (!entry || seen.has(entry.id.toLowerCase()) || seenDay.has(dayKey)) continue;
+    seen.add(entry.id.toLowerCase());
+    seenDay.add(dayKey);
     out.push(entry);
   }
   return out;
@@ -115,7 +126,7 @@ export function normalizeSegmentDiaryList(list) {
 export function findSegmentDiaryEntry(list, id) {
   const clean = cleanText(id);
   if (!clean) return null;
-  return normalizeSegmentDiaryList(list).find((item) => item.id === clean) || null;
+  return normalizeSegmentDiaryList(list).find((item) => item.id.toLowerCase() === clean.toLowerCase()) || null;
 }
 
 /**
@@ -127,7 +138,7 @@ export function upsertSegmentDiaryEntry(list, raw) {
   const clean = normalizeSegmentDiaryList(list);
   const entry = normalizeSegmentDiaryEntry(raw);
   if (!entry) return clean;
-  const existing = clean.find((item) => item.id === entry.id);
+  const existing = clean.find((item) => item.id.toLowerCase() === entry.id.toLowerCase());
   if (existing) return clean;
   const sameSegmentDay = clean.some(
     (item) => item.segment.toLowerCase() === entry.segment.toLowerCase()
@@ -141,7 +152,7 @@ export function upsertSegmentDiaryEntry(list, raw) {
 export function removeSegmentDiaryEntry(list, id) {
   const clean = cleanText(id);
   if (!clean) return normalizeSegmentDiaryList(list);
-  return normalizeSegmentDiaryList(list).filter((item) => item.id !== clean);
+  return normalizeSegmentDiaryList(list).filter((item) => item.id.toLowerCase() !== clean.toLowerCase());
 }
 
 function matchesSegment(item, segment) {
@@ -192,7 +203,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function diaryRowHtml(item) {
@@ -215,8 +227,9 @@ export function segmentDiaryHtml(list, segment) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of diary entries. */

@@ -25,15 +25,60 @@ import { t } from './nav-language.js';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const pkr = n => `PKR ${Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 
+export const PLAN_FEE_ERROR = 'Monthly fee must be greater than zero, or leave it empty.';
+export const PLAN_PACKAGE_ERROR = 'Choose one of the available packages.';
+export const PLAN_DATE_ERROR = 'Enter a valid connection date.';
+
+/**
+ * Parse a fee typed/pasted/imported at the plan layer. Urdu (۰-۹) and
+ * Arabic-Indic (٠-٩) digits, Arabic decimal/thousands separators and
+ * grouped thousands ("1,500", "1 500") read as the amount the operator
+ * meant instead of NaN. Returns null for empty, NaN for junk.
+ */
+export function parsePlanFee(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') return value;
+  const text = String(value).trim()
+    .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/[٬,\s]/g, '');
+  return text === '' ? null : Number(text);
+}
+
+/** Fee in whole paisa, like core checkPositiveAmount; rounds-to-zero is no fee. */
+function cleanFeeAmount(amount) {
+  const rounded = Math.round(Number(amount) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0 || rounded <= 0) throw new Error(PLAN_FEE_ERROR);
+  return rounded;
+}
+
+/**
+ * Connection date guard at the plan layer: junk or impossible calendar
+ * dates (2026-02-30) are refused BEFORE the customer is saved, instead
+ * of the save succeeding and the whole package/fee being lost after it.
+ * Surrounding whitespace (draft/import) is trimmed. Future dates stay
+ * allowed — a scheduled connection is a real state in this app.
+ */
+function cleanConnectionDate(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new Error(PLAN_DATE_ERROR);
+  const parsed = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) throw new Error(PLAN_DATE_ERROR);
+  return text;
+}
+
 /** Read the plan fields. Returns null when nothing billing-related was entered. */
 export function normalizePlan({ packageId = '', fee = '', connectionDate = '' } = {}) {
-  const plan = packageId ? BILL_PACKAGES.find(p => p.id === packageId) : null;
-  if (packageId && !plan) throw new Error('Choose one of the available packages.');
-  const rawFee = String(fee ?? '').trim();
-  const amount = rawFee === '' ? (plan ? plan.price : null) : Number(rawFee);
-  if (amount !== null && (!Number.isFinite(amount) || amount <= 0)) throw new Error('Monthly fee must be greater than zero, or leave it empty.');
-  if (!plan && amount === null) return connectionDate ? { packageLabel: '', fee: null, connectionDate } : null;
-  return { packageLabel: plan ? plan.label : '', fee: amount, connectionDate: connectionDate || null };
+  const packageKey = String(packageId ?? '').trim().toLowerCase();
+  const plan = packageKey ? BILL_PACKAGES.find(p => p.id.toLowerCase() === packageKey) : null;
+  if (packageKey && !plan) throw new Error(PLAN_PACKAGE_ERROR);
+  const date = cleanConnectionDate(connectionDate);
+  const parsedFee = parsePlanFee(fee);
+  const amount = parsedFee === null ? (plan ? plan.price : null) : cleanFeeAmount(parsedFee);
+  if (!plan && amount === null) return date ? { packageLabel: '', fee: null, connectionDate: date } : null;
+  return { packageLabel: plan ? plan.label : '', fee: amount, connectionDate: date };
 }
 
 /**
@@ -42,16 +87,37 @@ export function normalizePlan({ packageId = '', fee = '', connectionDate = '' } 
  */
 export function applyCustomerPlan(state, customerId, plan, referenceDate = new Date()) {
   if (!plan) return { nextState: state, billed: null };
+  // Direct callers (bulk import, inline edit) hand plan fields straight
+  // in, so the same guards as normalizePlan run here: a grouped/Urdu
+  // fee string parses, a whitespace-only label never wipes the saved
+  // package, and a junk date is refused before any profile write.
+  const packageLabel = String(plan.packageLabel ?? '').trim();
+  const parsedFee = plan.fee === undefined ? null : parsePlanFee(plan.fee);
+  const fee = parsedFee === null ? null : cleanFeeAmount(parsedFee);
+  const connectionDate = cleanConnectionDate(plan.connectionDate);
   const values = {};
-  if (plan.packageLabel) values.packageSpeed = plan.packageLabel;
-  if (plan.fee !== null && plan.fee !== undefined) values.monthlySellingAmount = plan.fee;
-  if (plan.connectionDate) values.connectionDate = plan.connectionDate;
+  if (packageLabel) values.packageSpeed = packageLabel;
+  if (fee !== null) values.monthlySellingAmount = fee;
+  if (connectionDate) values.connectionDate = connectionDate;
   if (!Object.keys(values).length) return { nextState: state, billed: null };
-  values.packageChangeStaffName = plan.staffName || 'Add customer';
-  let next = updateCustomerProfile(state, customerId, values, referenceDate);
-  if (values.monthlySellingAmount) next = generateMonthlyBillsThroughCurrentMonth(next, referenceDate);
+  const current = state.customers?.find(c => c.id === customerId)
+    ?? state.customers?.find(c => String(c.id) === String(customerId));
   const month = getPakistanLocalDate(referenceDate).slice(0, 7);
-  const billed = next.customers.find(c => c.id === customerId)?.bills?.find(b => b.month === month) ?? null;
+  const currentBill = current?.bills?.find(b => b.month === month) ?? null;
+  // Duplicate-save guard: the exact plan is already on the customer and
+  // this month's bill exists, so a second apply (double submit, submit
+  // + continue-anyway) is a no-op the caller can skip committing.
+  if (current
+    && (!packageLabel || current.packageSpeed === packageLabel)
+    && (fee === null || Number(current.monthlySellingAmount) === fee)
+    && (!connectionDate || current.connectionDate === connectionDate)
+    && (fee === null || currentBill)) {
+    return { nextState: state, billed: currentBill, alreadyApplied: true };
+  }
+  values.packageChangeStaffName = String(plan.staffName ?? '').trim() || 'Add customer';
+  let next = updateCustomerProfile(state, current?.id ?? customerId, values, referenceDate);
+  if (values.monthlySellingAmount) next = generateMonthlyBillsThroughCurrentMonth(next, referenceDate);
+  const billed = next.customers.find(c => c.id === (current?.id ?? customerId))?.bills?.find(b => b.month === month) ?? null;
   return { nextState: next, billed };
 }
 
@@ -90,11 +156,55 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
   const feeInput = group.querySelector('#newCustomerFee');
   const dateInput = group.querySelector('#newCustomerConnectionDate');
   const hint = group.querySelector('#newCustomerPlanHint');
-  const setToday = () => { const t = today(); dateInput.max = ''; dateInput.defaultValue = t; if (!dateInput.value) dateInput.value = t; };
+  // An untouched default date rolls forward to today on reopen/reset
+  // (value still equals the old default); a date the operator picked
+  // or a restored draft carries is kept as-is.
+  const setToday = () => {
+    const t = today();
+    dateInput.max = '';
+    if (!dateInput.value || dateInput.value === dateInput.defaultValue) dateInput.value = t;
+    dateInput.defaultValue = t;
+  };
   setToday();
 
+  // The fee the package picker last filled in by itself. Clearing the
+  // package clears only that auto fee; a fee typed by hand is kept.
+  let autoFee = '';
+  let lastPlanErrorText = '';
+  const clearPlanError = field => {
+    field?.removeAttribute?.('aria-invalid');
+    field?.removeAttribute?.('aria-describedby');
+    if (errorBox && lastPlanErrorText && errorBox.textContent === lastPlanErrorText) {
+      errorBox.textContent = '';
+      errorBox.hidden = true;
+      lastPlanErrorText = '';
+    }
+  };
+  const showPlanError = err => {
+    const field = err.message === PLAN_PACKAGE_ERROR ? pkgSel
+      : err.message === PLAN_DATE_ERROR ? dateInput : feeInput;
+    const text = err.message === PLAN_PACKAGE_ERROR ? t('addcust_plan_err_package')
+      : err.message === PLAN_FEE_ERROR ? t('addcust_plan_err_fee') : err.message;
+    if (errorBox) { errorBox.textContent = text; errorBox.hidden = false; }
+    lastPlanErrorText = text;
+    if (field === feeInput) feeInput.setAttribute('aria-invalid', 'true');
+    else field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'addCustomerError');
+    field.focus();
+  };
+
   const updateHint = () => {
-    const fee = Number(feeInput.value);
+    // The hint must promise what save will do: a package with the fee
+    // box cleared still bills at the package price (normalizePlan
+    // fills it), and a typed-but-invalid fee is an error, not "no fee".
+    const parsed = parsePlanFee(feeInput.value);
+    if (parsed !== null && (!Number.isFinite(parsed) || parsed <= 0 || Math.round(parsed * 100) <= 0)) {
+      hint.textContent = t('addcust_plan_err_fee');
+      hint.dataset.state = 'error';
+      return;
+    }
+    const packagePrice = Number(pkgSel.selectedOptions?.[0]?.dataset.price) || null;
+    const fee = parsed !== null ? Math.round(parsed * 100) / 100 : packagePrice;
     hint.textContent = fee > 0
       ? t('addcust_plan_hint_billed', null, { amount: pkr(fee) })
       : t('addcust_plan_hint_none');
@@ -102,14 +212,19 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
   };
   pkgSel.addEventListener('change', () => {
     const price = pkgSel.selectedOptions[0]?.dataset.price;
-    if (price) feeInput.value = price;
+    if (price) { feeInput.value = price; autoFee = String(price); }
+    else if (autoFee && feeInput.value === autoFee) { feeInput.value = ''; autoFee = ''; }
+    clearPlanError(pkgSel);
     updateHint();
   });
   feeInput.addEventListener('input', () => {
     // A typed fee keeps the package label but no longer has to match its list price.
+    clearPlanError(feeInput);
     updateHint();
   });
-  form.addEventListener('reset', () => win.setTimeout(() => { setToday(); updateHint(); }, 0));
+  dateInput.addEventListener('input', () => clearPlanError(dateInput));
+  dateInput.addEventListener('change', () => clearPlanError(dateInput));
+  form.addEventListener('reset', () => win.setTimeout(() => { autoFee = ''; setToday(); updateHint(); }, 0));
   // Every entry path (home tile, list "+", speed-dial) goes through the
   // shared opener, which announces itself; refresh date/hint then, so a
   // restored draft also shows the right plan hint.
@@ -118,9 +233,15 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
   updateHint();
 
   // Apply the plan once the app has saved the customer (submit or "continue anyway").
+  // One watch at a time: a double submit, or submit + continue-anyway in
+  // the same tick, must not apply/commit/toast the plan twice.
+  let saveWatchInFlight = false;
+  const appliedCustomerIds = new Set();
+  const nameKey = value => String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   function watchSave() {
+    if (saveWatchInFlight) return null;
     const before = getController()?.getState?.();
-    if (!before) return;
+    if (!before) return null;
     const known = new Set(before.customers.map(c => c.id));
     let plan;
     try {
@@ -128,14 +249,31 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
     } catch (err) {
       return err; // reported by the capture listener
     }
+    if (!plan) return null;
+    const typedName = nameKey(doc.getElementById('newCustomerName')?.value);
+    saveWatchInFlight = true;
     win.setTimeout(() => {
+      saveWatchInFlight = false;
       const ctl = getController();
       const st = ctl?.getState?.();
-      const added = st?.customers?.find(c => !known.has(c.id));
-      if (!added || !plan) return;
+      const unknowns = (st?.customers ?? []).filter(c => !known.has(c.id));
+      // One new customer is the save; several means something else also
+      // added records in the same tick, so only the name the operator
+      // typed may receive this plan — never the first stranger.
+      const added = unknowns.length === 1 ? unknowns[0]
+        : unknowns.find(c => typedName && nameKey(c.name) === typedName);
+      if (!added) {
+        if (unknowns.length > 1 && typeof win.toast === 'function') {
+          win.toast(t('addcust_plan_toast_failed', null, { message: 'more than one customer was added at once; set the package from Customer Info.' }), { type: 'error', title: t('addcust_plan_failed_title') });
+        }
+        return;
+      }
+      if (appliedCustomerIds.has(added.id)) return;
       try {
-        const { nextState, billed } = applyCustomerPlan(st, added.id, plan);
+        const { nextState, billed, alreadyApplied } = applyCustomerPlan(st, added.id, plan);
+        if (alreadyApplied) { appliedCustomerIds.add(added.id); return; }
         ctl.commitState(nextState);
+        appliedCustomerIds.add(added.id);
         const due = billed ? Number(billed.dueAmount) || 0 : 0;
         if (typeof win.toast === 'function' && due > 0) {
           win.toast(t('addcust_plan_toast_billed', null, { number: added.customerNumber, amount: pkr(due) }), {
@@ -154,13 +292,19 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
     if (err) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (errorBox) { errorBox.textContent = err.message === 'Choose one of the available packages.' ? t('addcust_plan_err_package') : err.message === 'Monthly fee must be greater than zero, or leave it empty.' ? t('addcust_plan_err_fee') : err.message; errorBox.hidden = false; }
-      feeInput.setAttribute('aria-invalid', 'true');
-      feeInput.setAttribute('aria-describedby', 'addCustomerError');
-      feeInput.focus();
+      showPlanError(err);
     }
   }, true);
-  doc.getElementById('continueNewCustomerAnyway')?.addEventListener('click', () => { watchSave(); }, true);
+  // "Continue anyway" must not silently save without the plan when the
+  // fee/package/date is invalid — same refusal as the submit path.
+  doc.getElementById('continueNewCustomerAnyway')?.addEventListener('click', event => {
+    const err = watchSave();
+    if (err) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      showPlanError(err);
+    }
+  }, true);
 
   // Profile Edit form: a package picker that fills Package / speed + Monthly selling amount.
   const speedInput = doc.getElementById('packageSpeedInput');
@@ -173,11 +317,24 @@ export function setupCustomerPlan({ win = window, doc = document, getController 
     pick.innerHTML = `<span class="field-label">Pick a package <span class="optional-label">Fills package and monthly amount · still editable</span></span><select id="profilePackagePicker">${packageOptions('Choose a package…')}</select>`;
     speedLabel.parentNode.insertBefore(pick, speedLabel);
     const sel = pick.querySelector('select');
+    let autoSpeed = '';
+    let autoSell = '';
     sel.addEventListener('change', () => {
       const plan = BILL_PACKAGES.find(p => p.id === sel.value);
-      if (!plan) return;
-      speedInput.value = plan.label;
-      sellInput.value = String(plan.price);
+      if (!plan) {
+        // Back to "Choose a package…": clear only what the picker
+        // itself filled; hand-edited speed/amount stay.
+        if (!autoSpeed || speedInput.value !== autoSpeed || sellInput.value !== autoSell) return;
+        speedInput.value = '';
+        sellInput.value = '';
+        autoSpeed = '';
+        autoSell = '';
+      } else {
+        speedInput.value = plan.label;
+        sellInput.value = String(plan.price);
+        autoSpeed = plan.label;
+        autoSell = String(plan.price);
+      }
       for (const el of [speedInput, sellInput]) {
         el.dispatchEvent(new win.Event('input', { bubbles: true }));
         el.dispatchEvent(new win.Event('change', { bubbles: true }));
@@ -242,6 +399,10 @@ export function setupInlineBillEdit({ win = window, doc = document, getControlle
       </div>`;
     doc.body.appendChild(dialog);
   }
+  // Setup twice would stack duplicate document/form listeners and
+  // double-commit every inline save; the first wiring wins.
+  if (dialog.dataset.inlineBillWired) return { open: dialog._inlineBillOpen };
+  dialog.dataset.inlineBillWired = 'true';
 
   const form = dialog.querySelector('#inlineBillEditForm');
   const feeInput = dialog.querySelector('#inlineBillFeeInput');
@@ -260,32 +421,41 @@ export function setupInlineBillEdit({ win = window, doc = document, getControlle
     });
   });
 
-  // Package select changes fee
-  pkgSelect.addEventListener('change', () => {
-    const opt = pkgSelect.selectedOptions[0];
-    const price = opt?.dataset.price;
-    if (price) feeInput.value = price;
+  let autoFee = '';
+  const clearInlineError = () => {
     if (errorBox) errorBox.hidden = true;
+    feeInput.removeAttribute?.('aria-invalid');
+    feeInput.removeAttribute?.('aria-describedby');
+  };
+
+  // Package select changes fee; clearing it clears only the auto fee.
+  pkgSelect.addEventListener('change', () => {
+    const opt = pkgSelect.selectedOptions?.[0];
+    const price = opt?.dataset.price;
+    if (price) { feeInput.value = price; autoFee = String(price); }
+    else if (autoFee && feeInput.value === autoFee) { feeInput.value = ''; autoFee = ''; }
+    clearInlineError();
   });
 
   // Quick pick chips
   dialog.querySelectorAll('.inline-bill-quick-picks [data-fee]').forEach(btn => {
     btn.addEventListener('click', () => {
       feeInput.value = btn.dataset.fee;
-      if (errorBox) errorBox.hidden = true;
+      autoFee = '';
+      clearInlineError();
       feeInput.focus();
     });
   });
 
-  feeInput.addEventListener('input', () => {
-    if (errorBox) errorBox.hidden = true;
-  });
+  feeInput.addEventListener('input', clearInlineError);
 
   function open(customerId) {
     const ctl = getController();
     const st = ctl?.getState?.();
-    const customer = st?.customers?.find(c => c.id === customerId);
+    // Card dataset ids are strings; a numeric stored id must still open.
+    const customer = st?.customers?.find(c => String(c.id) === String(customerId));
     if (!customer) return;
+    autoFee = '';
 
     dialog.dataset.customerId = customer.id;
     const hasFee = customer.monthlySellingAmount !== null && customer.monthlySellingAmount !== undefined && Number(customer.monthlySellingAmount) > 0;
@@ -310,8 +480,10 @@ export function setupInlineBillEdit({ win = window, doc = document, getControlle
       errorBox.hidden = true;
     }
 
+    // showModal on an already-open dialog throws; a second card tap
+    // while open just retargets the fields above.
     if (typeof dialog.showModal === 'function') {
-      dialog.showModal();
+      if (!dialog.open) dialog.showModal();
     } else {
       dialog.setAttribute('open', '');
     }
@@ -322,23 +494,40 @@ export function setupInlineBillEdit({ win = window, doc = document, getControlle
     }, 50);
   }
 
+  let lastInlineSubmitKey = '';
+  let lastInlineSubmitAt = 0;
   form.addEventListener('submit', event => {
     event.preventDefault();
-    const feeVal = Number(feeInput.value.trim());
-    if (!Number.isFinite(feeVal) || feeVal <= 0) {
+    // Same Urdu/grouped-digit reading as the Add form fee.
+    const parsedFee = parsePlanFee(feeInput.value);
+    let feeVal;
+    try {
+      if (parsedFee === null) throw new Error(PLAN_FEE_ERROR);
+      feeVal = cleanFeeAmount(parsedFee);
+    } catch {
       if (errorBox) {
         errorBox.textContent = 'Monthly fee must be a positive number greater than zero.';
         errorBox.hidden = false;
       }
+      feeInput.setAttribute('aria-invalid', 'true');
+      feeInput.setAttribute('aria-describedby', 'inlineBillError');
       feeInput.focus();
       return;
     }
+    clearInlineError();
 
     const ctl = getController();
     const beforeState = ctl?.getState?.();
     const customerId = dialog.dataset.customerId;
-    const customer = beforeState?.customers?.find(c => c.id === customerId);
+    const customer = beforeState?.customers?.find(c => String(c.id) === String(customerId));
     if (!customer) return;
+
+    // Double-tap/double-submit of the same save commits once.
+    const submitKey = `${customer.id}|${feeVal}|${pkgSelect.value}`;
+    const nowMs = Date.now();
+    if (submitKey === lastInlineSubmitKey && nowMs - lastInlineSubmitAt < 1000) return;
+    lastInlineSubmitKey = submitKey;
+    lastInlineSubmitAt = nowMs;
 
     const selectedPkg = BILL_PACKAGES.find(p => p.id === pkgSelect.value);
     const plan = {
@@ -349,8 +538,8 @@ export function setupInlineBillEdit({ win = window, doc = document, getControlle
     };
 
     try {
-      const { nextState } = applyCustomerPlan(beforeState, customer.id, plan);
-      ctl.commitState(nextState);
+      const { nextState, alreadyApplied } = applyCustomerPlan(beforeState, customer.id, plan);
+      if (!alreadyApplied) ctl.commitState(nextState);
 
       if (typeof dialog.close === 'function') dialog.close();
       else dialog.removeAttribute('open');
@@ -363,7 +552,17 @@ export function setupInlineBillEdit({ win = window, doc = document, getControlle
           actionLabel: 'Undo',
           duration: 8000,
           onAction: () => {
-            ctl.commitState(beforeState);
+            // Undo restores only this customer into the CURRENT state;
+            // committing the whole before-state would wipe any other
+            // edit/payment made while the toast was on screen.
+            const currentState = ctl.getState?.() ?? beforeState;
+            const previousCustomer = beforeState.customers.find(c => c.id === customer.id);
+            if (previousCustomer && currentState.customers?.some(c => c.id === customer.id)) {
+              ctl.commitState({
+                ...currentState,
+                customers: currentState.customers.map(c => c.id === customer.id ? previousCustomer : c)
+              });
+            }
             if (typeof win.toast === 'function') {
               win.toast(`Restored previous billing for #${custNum} ${custName}`);
             }
@@ -415,6 +614,7 @@ export function setupInlineBillEdit({ win = window, doc = document, getControlle
   if (win) {
     win.openInlineBillEditor = open;
   }
+  dialog._inlineBillOpen = open;
 
   return { open };
 }

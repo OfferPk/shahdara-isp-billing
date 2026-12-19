@@ -39,7 +39,13 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : '';
+}
+
+// Numeric ids from a damaged backup canonicalise to their string form
+// instead of dropping the whole row.
+function cleanId(value) {
+  return cleanText(value) || (Number.isSafeInteger(value) ? String(value) : '');
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists. */
@@ -63,15 +69,15 @@ export function validTransferDate(value) {
  */
 export function transferAmountCents(value) {
   if (!value || typeof value !== 'object') return null;
-  if (Number.isInteger(value.amountCents)) return value.amountCents;
-  if (typeof value.amount === 'number' && Number.isFinite(value.amount)) {
-    return Math.round(value.amount * 100);
+  if (Number.isSafeInteger(value.amountCents)) return value.amountCents;
+  let parsed = NaN;
+  if (typeof value.amount === 'number' && Number.isFinite(value.amount)) parsed = value.amount;
+  if (typeof value.amount === 'string') {
+    const text = value.amount.trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16));
+    if (/^-?\d+(\.\d+)?$/.test(text)) parsed = Number(text);
   }
-  if (typeof value.amount === 'string' && value.amount.trim() !== '') {
-    const parsed = Number(value.amount.trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
-  }
-  return null;
+  if (!Number.isFinite(parsed) || Math.abs(parsed) > Number.MAX_SAFE_INTEGER / 100) return null;
+  return Math.round(parsed * 100);
 }
 
 function formatRs(cents) {
@@ -98,8 +104,8 @@ function escapeHtml(value) {
  */
 export function normalizeConnectionCredit(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = cleanText(value.id);
-  const customer = cleanText(value.customer);
+  const id = cleanId(value.id);
+  const customer = cleanId(value.customer);
   if (!id || !customer) return null;
   const creditCents = Number.isInteger(value.creditCents)
     ? value.creditCents
@@ -131,10 +137,10 @@ export function normalizeConnectionCreditList(values) {
  */
 export function normalizeConnectionCreditTransfer(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const customer = cleanText(raw.customer);
-  const fromConnection = cleanText(raw.fromConnection);
-  const toConnection = cleanText(raw.toConnection);
+  const id = cleanId(raw.id);
+  const customer = cleanId(raw.customer);
+  const fromConnection = cleanId(raw.fromConnection);
+  const toConnection = cleanId(raw.toConnection);
   const operator = cleanText(raw.operator);
   const date = cleanText(raw.date);
   if (!id || !customer || !fromConnection || !toConnection || !operator) return null;
@@ -178,7 +184,7 @@ export function recordConnectionCreditTransfer(list, raw) {
 /** Removes a transfer by id; an unknown id leaves the list exactly unchanged. */
 export function removeConnectionCreditTransfer(list, id) {
   const clean = normalizeConnectionCreditTransferList(list);
-  const wanted = cleanText(id);
+  const wanted = cleanId(id);
   if (!wanted) return clean;
   return clean.filter((entry) => entry.id !== wanted);
 }
@@ -191,7 +197,7 @@ export function connectionCreditTransfersSorted(list) {
 }
 
 export function connectionCreditTransfersForCustomer(list, customer) {
-  const wanted = cleanText(customer);
+  const wanted = cleanId(customer);
   if (!wanted) return [];
   return connectionCreditTransfersSorted(list).filter((entry) => entry.customer === wanted);
 }
@@ -278,7 +284,11 @@ export function connectionCreditTransfersHtml(list) {
 
 export function connectionCreditTransferCsv(list) {
   const clean = connectionCreditTransfersSorted(list);
-  const cell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const cell = (value) => {
+    const text = String(value ?? '');
+    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const lines = ['id,customer,from_connection,to_connection,amount_rs,date,operator,note'];
   for (const entry of clean) {
     lines.push([

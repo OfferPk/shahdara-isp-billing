@@ -31,7 +31,9 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
 
 function lower(value) {
@@ -64,10 +66,13 @@ export function isStrictDate(value) {
 }
 
 function wholeUnits(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
-  if (typeof value === 'string' && value.trim() !== '') {
+  // Safe whole units only, plain decimal strings only: '0x10' /
+  // '1e2' must not invent a count, and 1e308 made totals Infinity
+  // with a NaN variance labelled as a surplus.
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
     const num = Number(value.trim());
-    if (Number.isInteger(num) && num >= 0) return num;
+    if (Number.isSafeInteger(num)) return num;
   }
   return null;
 }
@@ -81,7 +86,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const raw = String(value);
+  const safe = typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function normalizeAuditCycle(input) {
@@ -90,11 +97,15 @@ export function normalizeAuditCycle(input) {
   const auditor = text(input.auditor);
   if (!id || !auditor) return null;
   if (!isStrictDate(input.auditDate)) return null;
-  const status = input.status === 'completed' ? 'completed' : 'open';
+  // 'Completed' with a capital is still completed: treating it as
+  // open silently made a finished audit editable again.
+  const status = text(input.status).toLowerCase() === 'completed' ? 'completed' : 'open';
   const completedDate = status === 'completed' && isStrictDate(input.completedDate)
     ? text(input.completedDate)
     : '';
   if (status === 'completed' && !completedDate) return null;
+  // An audit cannot be completed before it was taken.
+  if (status === 'completed' && completedDate < text(input.auditDate)) return null;
   return {
     id,
     auditDate: text(input.auditDate),
@@ -132,6 +143,7 @@ export function completeAuditCycle(cycles, id, completedDate) {
   if (!isStrictDate(completedDate)) return list;
   return list.map((audit) => {
     if (audit.id !== text(id) || audit.status === 'completed') return audit;
+    if (text(completedDate) < audit.auditDate) return audit;
     return { ...audit, status: 'completed', completedDate: text(completedDate) };
   });
 }
@@ -165,7 +177,13 @@ export function normalizeAuditLineList(list) {
   const out = [];
   for (const item of list) {
     const line = normalizeAuditLine(item);
-    if (line && !out.some((entry) => entry.id === line.id)) out.push(line);
+    if (!line) continue;
+    if (out.some((entry) => entry.id === line.id)) continue;
+    // One line per item per audit: a second 'ONU' line in the same
+    // audit double-counts recorded/counted in the totals.
+    if (out.some((entry) => entry.auditId === line.auditId
+      && entry.item.toLowerCase() === line.item.toLowerCase())) continue;
+    out.push(line);
   }
   return out;
 }
@@ -183,6 +201,8 @@ export function addAuditLine(cycles, lines, input) {
   const audit = audits.find((entry) => entry.id === line.auditId);
   if (!audit || audit.status === 'completed') return list;
   if (list.some((entry) => entry.id === line.id)) return list;
+  if (list.some((entry) => entry.auditId === line.auditId
+    && entry.item.toLowerCase() === line.item.toLowerCase())) return list;
   return [...list, line];
 }
 

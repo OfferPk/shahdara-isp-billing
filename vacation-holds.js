@@ -90,9 +90,31 @@ const MOHALLA_ALIASES = {
 };
 
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim();
 }
+// Add-Customer JS batch (2026-12-19): shared record hygiene, mirrored
+// per module so each stays import-free. Urdu/Arabic digits fold to
+// ASCII, placeholder words count as empty, shaped values (object /
+// array / boolean) never stringify into a record, and zero-width /
+// bidi marks cannot forge a second identity for the same id.
+const PLACEHOLDER_RE = /^(?:not[\s_-]*set|n\/?a|none|null|undefined|unknown|unassigned|no mohalla set|-{1,2}|\u2014)$/i;
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+function cleanField(value) {
+  const raw = text(value);
+  return PLACEHOLDER_RE.test(raw) ? '' : raw;
+}
+function enumField(value, allowed) {
+  const folded = text(value).toLowerCase().replace(/[\s-]+/g, '_');
+  return allowed.includes(folded) ? folded : '';
+}
+function sameList(a, b) {
+  return Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b);
+}
+
 
 function escapeHtml(value) {
   return text(value)
@@ -103,16 +125,22 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const raw = text(value);
+  let raw = text(value);
+  // Spreadsheet formula guard: a name/address starting with = + - @
+  // must open as text, never as a formula.
+  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
   if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validHoldDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  if (!DATE_RE.test(datePart)) return null;
+  // Exact date, or a real ISO datetime after it — a garbage suffix
+  // is not a date just because its first ten characters look like one.
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!match) return null;
+  const datePart = match[1];
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
@@ -126,7 +154,7 @@ function pad(value) {
 // First and last day of a 'YYYY-MM' month, or null for a month
 // that is not one.
 function monthBounds(month) {
-  const match = MONTH_RE.exec(text(month));
+  const match = MONTH_RE.exec(foldDigits(text(month)));
   if (!match) return null;
   const year = Number(match[1]);
   const monthNumber = Number(match[2]);
@@ -138,30 +166,36 @@ export function holdMohallaKey(value) {
   const raw = text(value);
   if (!raw) return null;
   const stripped = raw.replace(/^mohalla\s+/i, '').trim();
-  if (!stripped) return null;
+  if (!stripped || PLACEHOLDER_RE.test(stripped)) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
-  const aliased = MOHALLA_ALIASES[folded.replace(/\s+/g, '')] ?? MOHALLA_ALIASES[folded];
+  const squashed = folded.replace(/\s+/g, '');
+  const aliased = (Object.hasOwn(MOHALLA_ALIASES, squashed) ? MOHALLA_ALIASES[squashed] : undefined)
+    ?? (Object.hasOwn(MOHALLA_ALIASES, folded) ? MOHALLA_ALIASES[folded] : undefined);
   if (aliased) return aliased;
   return stripped.toUpperCase();
 }
 
 function holdMohallaLabel(value) {
-  const raw = text(value);
+  const raw = cleanField(value);
   if (!raw) return '';
-  return raw.replace(/^mohalla\s+/i, '').trim();
+  const stripped = raw.replace(/^mohalla\s+/i, '').trim();
+  return PLACEHOLDER_RE.test(stripped) ? '' : stripped;
 }
 
 function centsField(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number) || !Number.isInteger(number)) return null;
-  return number;
+  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).replace(/,/g, '').trim();
+  if (!/^-?\d+$/.test(cleaned)) return null;
+  return Number(cleaned);
 }
 
 function rupeesToCents(value) {
-  if (value === null || value === undefined || text(value) === '') return null;
-  const number = Number(value);
-  if (!Number.isFinite(number)) return null;
-  return Math.round(number * 100);
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).replace(/,/g, '').trim();
+  if (!/^-?\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  return Math.round(parseFloat(cleaned) * 100);
 }
 
 function toCents(raw) {
@@ -173,13 +207,13 @@ function toCents(raw) {
 
 export function normalizeHold(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customerId = text(raw.customerId);
+  const id = cleanField(raw.id);
+  const customerId = cleanField(raw.customerId);
   const startDate = validHoldDate(raw.startDate);
   const expectedReturnDate = validHoldDate(raw.expectedReturnDate);
-  const reason = text(raw.reason);
-  const treatment = text(raw.treatment);
-  const status = text(raw.status);
+  const reason = enumField(raw.reason, HOLD_REASONS);
+  const treatment = enumField(raw.treatment, HOLD_TREATMENTS);
+  const status = enumField(raw.status, HOLD_STATUSES);
   if (!id || !customerId) return null;
   if (!startDate || !expectedReturnDate) return null;
   // A hold must span at least into a later day: the expected
@@ -207,8 +241,8 @@ export function normalizeHold(raw) {
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
-    requestId: text(raw.requestId),
+    customerName: cleanField(raw.customerName),
+    requestId: cleanField(raw.requestId),
     startDate,
     expectedReturnDate,
     actualReturnDate,
@@ -226,7 +260,9 @@ export function normalizeHoldList(list) {
   const byId = new Map();
   for (const row of list) {
     const entry = normalizeHold(row);
-    if (entry) byId.set(entry.id, entry);
+    // Duplicate id: the first stored record wins; a later forged
+    // copy never silently replaces it.
+    if (entry && !byId.has(entry.id)) byId.set(entry.id, entry);
   }
   return [...byId.values()];
 }
@@ -248,7 +284,10 @@ export function upsertHold(list, record) {
 
 export function removeHold(list, id) {
   const entries = normalizeHoldList(list);
-  return entries.filter((entry) => entry.id !== text(id));
+  const kept = entries.filter((entry) => entry.id !== text(id));
+  // Nothing removed: hand back the caller's own list (when it was
+  // already normalised) so a not-found toast can actually fire.
+  return kept.length === entries.length && sameList(list, entries) ? list : kept;
 }
 
 // The date a hold stops covering: the actual return date once
@@ -273,11 +312,12 @@ export function holdMonthTreatment(hold, month) {
   const [first, last] = bounds;
   const end = effectiveEndDate(entry);
   const fullyInside = entry.startDate <= first && last <= end;
-  if (!fullyInside) return { month: text(month), treatment: 'ordinary', chargeCents: null, fullyInside: false };
+  const monthKey = foldDigits(text(month));
+  if (!fullyInside) return { month: monthKey, treatment: 'ordinary', chargeCents: null, fullyInside: false };
   if (entry.treatment === 'retention') {
-    return { month: text(month), treatment: 'retention', chargeCents: entry.retentionCents, fullyInside: true };
+    return { month: monthKey, treatment: 'retention', chargeCents: entry.retentionCents, fullyInside: true };
   }
-  return { month: text(month), treatment: 'no_bill', chargeCents: 0, fullyInside: true };
+  return { month: monthKey, treatment: 'no_bill', chargeCents: 0, fullyInside: true };
 }
 
 export function holdMonthTreatmentText(result) {
@@ -297,11 +337,12 @@ export function holdMonthTreatmentText(result) {
 export function endHold(list, id, actualReturnDate) {
   const entries = normalizeHoldList(list);
   const at = entries.findIndex((entry) => entry.id === text(id));
-  if (at < 0) return entries;
+  const unchanged = () => (sameList(list, entries) ? list : entries);
+  if (at < 0) return unchanged();
   const current = entries[at];
-  if (current.status !== 'active') return entries;
+  if (current.status !== 'active') return unchanged();
   const moved = normalizeHold({ ...current, status: 'ended', actualReturnDate: actualReturnDate ?? '' });
-  if (!moved) return entries;
+  if (!moved) return unchanged();
   entries[at] = moved;
   return entries;
 }
@@ -312,14 +353,15 @@ export function endHold(list, id, actualReturnDate) {
 export function reopenHold(list, id) {
   const entries = normalizeHoldList(list);
   const at = entries.findIndex((entry) => entry.id === text(id));
-  if (at < 0) return entries;
+  if (at < 0) return sameList(list, entries) ? list : entries;
   const current = entries[at];
   if (current.status !== 'active') {
     const moved = normalizeHold({ ...current, status: 'active', actualReturnDate: '' });
-    if (!moved) return entries;
+    if (!moved) return sameList(list, entries) ? list : entries;
     entries[at] = moved;
+    return entries;
   }
-  return entries;
+  return sameList(list, entries) ? list : entries;
 }
 
 function byStartThenId(a, b) {
@@ -329,9 +371,9 @@ function byStartThenId(a, b) {
 
 export function holdsFiltered(list, filters = {}) {
   const entries = normalizeHoldList(list);
-  const status = text(filters.status);
-  const reason = text(filters.reason);
-  const treatment = text(filters.treatment);
+  const status = enumField(filters.status, HOLD_STATUSES) || text(filters.status);
+  const reason = enumField(filters.reason, HOLD_REASONS) || text(filters.reason);
+  const treatment = enumField(filters.treatment, HOLD_TREATMENTS) || text(filters.treatment);
   const mohalla = text(filters.mohalla);
   // The mohalla filter placeholder invites the word "Unassigned":
   // accept it (any case, underscores optional, a leading "Mohalla"

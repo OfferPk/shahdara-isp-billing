@@ -78,7 +78,7 @@ function isLeapHistoryYear(year) {
 
 export function isStrictHistoryDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldHistoryDigits(value).trim().replace(/\//g, '-'));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -88,20 +88,55 @@ export function isStrictHistoryDate(value) {
   return day <= lastDay;
 }
 
-function isStrictHistoryMonth(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
-  if (!match) return false;
+function foldHistoryDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function historyMonthKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = foldHistoryDigits(value).trim().replace(/\//g, '-');
+  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(text);
+  if (!match) return '';
   const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+  if (month < 1 || month > 12) return '';
+  if (match[3] !== undefined && !isStrictHistoryDate(`${match[1]}-${match[2]}-${match[3]}`)) return '';
+  return `${match[1]}-${match[2]}`;
+}
+
+function isStrictHistoryMonth(value) {
+  return historyMonthKey(value) !== '' && typeof value === 'string'
+    && /^(\d{4})-(\d{2})$/.test(foldHistoryDigits(value).trim());
 }
 
 function cleanHistoryKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  return foldHistoryDigits(value).trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function cleanHistoryText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  // An object/boolean note is not text: it must never print as
+  // "[object Object]" or "true" on the customer's history.
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  return String(value).replace(/\s+/g, ' ').trim();
+}
+
+// One strict figure reader for every money field: grouped and
+// Urdu-digit figures a person typed ("PKR 3,000", "۱٬۵۰۰") are real
+// money; hex/exponent/array coercions are not figures at all.
+function parseHistoryFigure(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldHistoryDigits(value).trim()
+    .replace(/^(?:pkr|rs\.?|روپے)\s*/i, '')
+    .replace(/[,\u066C\s]/g, '');
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
 }
 
 function rupeesToCents(value) {
@@ -111,9 +146,8 @@ function rupeesToCents(value) {
   // as 0 only when the stored figure really is 0.
   if (value === null || value === undefined) return null;
   if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
+  const amount = parseHistoryFigure(value);
+  if (amount === null) return null;
   return Math.round(amount * 100);
 }
 
@@ -123,9 +157,8 @@ function finiteCents(value) {
   // or a refund.
   if (value === null || value === undefined) return null;
   if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
+  const amount = parseHistoryFigure(value);
+  if (amount === null) return null;
   return Math.round(amount);
 }
 
@@ -136,10 +169,19 @@ function historySortKey(entry) {
 }
 
 function historyEntryDate(value, month) {
-  if (isStrictHistoryDate(value)) return value;
-  if (isStrictHistoryMonth(month)) return month;
-  if (isStrictHistoryMonth(value)) return value;
-  return '';
+  if (typeof value === 'string') {
+    const text = foldHistoryDigits(value).trim().replace(/\//g, '-');
+    if (isStrictHistoryDate(text)) return text;
+    // A datetime stamp keeps its real day; falling back to the bill
+    // month re-dated the payment to the 1st and broke the order.
+    const stamp = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text);
+    if (stamp && isStrictHistoryDate(stamp[1])
+      && Number(stamp[2]) <= 23 && Number(stamp[3]) <= 59
+      && (stamp[4] === undefined || Number(stamp[4]) <= 59)) return stamp[1];
+  }
+  const monthKey = historyMonthKey(month);
+  if (monthKey) return monthKey;
+  return historyMonthKey(value);
 }
 
 // A payment's type follows what it is, not where it was recorded:
@@ -194,6 +236,7 @@ function historyBalanceDelta(entry) {
 }
 
 export function fullHistoryEntries(input = {}) {
+  if (!input || typeof input !== 'object') return [];
   const customerId = cleanHistoryKey(input.customerId);
   if (!customerId) return [];
   const bills = Array.isArray(input.bills) ? input.bills : [];
@@ -209,7 +252,7 @@ export function fullHistoryEntries(input = {}) {
 
   for (const bill of bills) {
     if (!bill || typeof bill !== 'object') continue;
-    const billMonth = isStrictHistoryMonth(bill.month) ? bill.month : '';
+    const billMonth = historyMonthKey(bill.month);
     const billDate = historyEntryDate(bill.dueDate, bill.month);
     // Transactions Screen Overhaul (Plan 449): the bill's own
     // recorded connection, carried onto its entries so the
@@ -318,7 +361,9 @@ export function fullHistoryEntries(input = {}) {
       // connection, the same fallback the date and month already use.
       const paymentConnection = cleanHistoryText(payment.connection ?? payment.connectionId ?? bill.connection ?? bill.connectionId);
       const paymentConnectionTag = paymentConnection ? { connection: paymentConnection } : {};
-      const isVoided = payment.voided === true;
+      const isVoided = payment.voided === true || payment.voided === 1
+        || (typeof payment.voided === 'string'
+          && ['true', 'yes', 'void', 'voided'].includes(payment.voided.trim().toLowerCase()));
       entries.push({
         type,
         date: historyEntryDate(payment.date, bill.month),
@@ -331,7 +376,10 @@ export function fullHistoryEntries(input = {}) {
         // QC receipt numbering: the global sequence rides the payment
         // entry so the ledger's Ref slot can show #NNNN — a positive
         // integer, else null (the listTransactionsCompute pattern).
-        receiptSequence: Number.isSafeInteger(payment.receiptSequence) && payment.receiptSequence > 0 ? payment.receiptSequence : null,
+        receiptSequence: (() => {
+          const seq = parseHistoryFigure(payment.receiptSequence);
+          return seq !== null && Number.isSafeInteger(seq) && seq > 0 ? seq : null;
+        })(),
         voided: isVoided,
         ...paymentConnectionTag,
       });
@@ -490,11 +538,8 @@ export function formatHistoryAmount(cents) {
   // Number.isFinite(Number(cents)) check would still print PKR 0
   // for null/blank and PKR 1 for true. Same guard shape as
   // finiteRunningBalanceCents in history-running-balance.js.
-  if (cents === null || cents === undefined) return '—';
-  if (typeof cents === 'boolean') return '—';
-  if (typeof cents === 'string' && cents.trim() === '') return '—';
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return '—';
+  const amount = parseHistoryFigure(cents);
+  if (amount === null) return '—';
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -504,8 +549,11 @@ export function formatHistoryAmount(cents) {
 }
 
 export function fullHistoryRunningNote(balanceCents) {
-  const balance = Number(balanceCents);
-  if (!Number.isFinite(balance) || balance === 0) return 'Settled';
+  // Same not-a-number rule as the amount: a missing balance is not
+  // "Settled" — Number(null) is 0 and used to invent a settled bill.
+  const balance = parseHistoryFigure(balanceCents);
+  if (balance === null) return '—';
+  if (balance === 0) return 'Settled';
   if (balance > 0) return `Still owed ${formatHistoryAmount(balance)}`;
   return `Credit ${formatHistoryAmount(-balance)}`;
 }
@@ -513,13 +561,13 @@ export function fullHistoryRunningNote(balanceCents) {
 export function fullHistoryEntryLineText(entry) {
   if (!entry || typeof entry !== 'object') return '';
   const label = FULL_HISTORY_TYPE_LABELS[entry.type] || 'Payment';
-  const date = entry.date ? entry.date : 'date not recorded';
+  const date = cleanHistoryText(entry.date) || 'date not recorded';
   const amount = formatHistoryAmount(entry.amountCents);
   const note = fullHistoryRunningNote(entry.runningBalanceCents);
   const voided = entry.voided ? ' · VOID' : '';
   // Sharafat 12: a credit names its source, so an unfamiliar one is
   // shown, never silently dropped.
-  const source = entry.type === 'credit' && entry.source ? ` · Source: ${entry.source}` : '';
+  const source = entry.type === 'credit' && cleanHistoryText(entry.source) ? ` · Source: ${cleanHistoryText(entry.source)}` : '';
   return `${date} · ${label}${voided} · ${amount}${source} · ${note}`;
 }
 
@@ -533,16 +581,18 @@ function escapeHistoryHtml(value) {
 }
 
 export function fullHistoryListHtml(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return '';
-  const rows = entries.map((entry) => {
+  if (!Array.isArray(entries)) return '';
+  const real = entries.filter(entry => entry && typeof entry === 'object');
+  if (real.length === 0) return '';
+  const rows = real.map((entry) => {
     const label = FULL_HISTORY_TYPE_LABELS[entry.type] || 'Payment';
-    const date = entry.date ? entry.date : 'date not recorded';
+    const date = cleanHistoryText(entry.date) || 'date not recorded';
     const amount = formatHistoryAmount(entry.amountCents);
     const note = fullHistoryRunningNote(entry.runningBalanceCents);
     // Sharafat 12: a credit names its source in the meta line, so an
     // unfamiliar source is shown, never silently dropped.
-    const source = entry.type === 'credit' && entry.source ? `Source: ${entry.source}` : '';
-    const details = [date, entry.method, source, entry.note].filter(Boolean).join(' · ');
+    const source = entry.type === 'credit' && cleanHistoryText(entry.source) ? `Source: ${cleanHistoryText(entry.source)}` : '';
+    const details = [date, cleanHistoryText(entry.method), source, cleanHistoryText(entry.note)].filter(Boolean).join(' · ');
     const voided = entry.voided ? ' · VOID' : '';
     return `<li class="payment-row"><span class="payment-main"><span class="payment-amount">${escapeHistoryHtml(label)} · ${escapeHistoryHtml(amount)}${escapeHistoryHtml(voided)}</span><span class="payment-meta">${escapeHistoryHtml(details)} · ${escapeHistoryHtml(note)}</span></span></li>`;
   });
@@ -550,8 +600,10 @@ export function fullHistoryListHtml(entries) {
 }
 
 export function fullHistorySummaryText(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return FULL_HISTORY_EMPTY_TEXT;
-  const last = entries[entries.length - 1];
-  const count = entries.length === 1 ? '1 entry' : `${entries.length} entries`;
+  if (!Array.isArray(entries)) return FULL_HISTORY_EMPTY_TEXT;
+  const real = entries.filter(entry => entry && typeof entry === 'object');
+  if (real.length === 0) return FULL_HISTORY_EMPTY_TEXT;
+  const last = real[real.length - 1];
+  const count = real.length === 1 ? '1 entry' : `${real.length} entries`;
   return `${count} · ${fullHistoryRunningNote(last.runningBalanceCents)}`;
 }

@@ -30,15 +30,52 @@ const HISTORY_DATA_QUALITY_TYPE_LABELS = Object.freeze({
   info: 'Info',
 });
 
+const HISTORY_QUALITY_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none']);
+
+function cleanHistoryQualityText(value) {
+  if (typeof value !== 'string') return '';
+  const shown = value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 15))
+    .trim().replace(/\s+/g, ' ');
+  return HISTORY_QUALITY_PLACEHOLDERS.has(shown.toLowerCase()) ? '' : shown;
+}
+
 function isBlankHistoryQuality(value) {
-  return typeof value !== 'string' || value.trim() === '';
+  return cleanHistoryQualityText(value) === '';
+}
+
+function historyQualityType(value) {
+  return cleanHistoryQualityText(value).toLowerCase();
+}
+
+function historyQualityLabel(value) {
+  const type = historyQualityType(value);
+  return Object.prototype.hasOwnProperty.call(HISTORY_DATA_QUALITY_TYPE_LABELS, type)
+    ? HISTORY_DATA_QUALITY_TYPE_LABELS[type] : 'Payment';
+}
+
+// A month-only date counts as a date; a full date must be a real
+// calendar day. Anything else recorded is not a usable date.
+function validHistoryQualityDate(value) {
+  const date = cleanHistoryQualityText(value);
+  const month = /^(\d{4})-(\d{2})$/.exec(date);
+  if (month) return Number(month[2]) >= 1 && Number(month[2]) <= 12 ? date : '';
+  const full = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!full) return '';
+  const year = Number(full[1]); const mon = Number(full[2]); const day = Number(full[3]);
+  if (mon < 1 || mon > 12 || day < 1) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const last = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mon - 1];
+  return day <= last ? date : '';
 }
 
 // A null, undefined, empty or boolean figure is not a number, never
 // zero: it means the amount was not recorded, not that nothing moved.
 function finiteHistoryQualityCents(value) {
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
-  const amount = Number(value);
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  const text = typeof value === 'string' ? cleanHistoryQualityText(value) : value;
+  if (text === '') return null;
+  const amount = Number(text);
   if (!Number.isFinite(amount)) return null;
   return Math.round(amount);
 }
@@ -69,16 +106,17 @@ function escapeHistoryQualityHtml(value) {
 export function historyDataQualityMissing(entry) {
   if (!entry || typeof entry !== 'object') return [];
   const missing = [];
-  if (HISTORY_DATA_QUALITY_METHOD_TYPES.has(entry.type) && isBlankHistoryQuality(entry.method)) {
+  if (HISTORY_DATA_QUALITY_METHOD_TYPES.has(historyQualityType(entry.type)) && isBlankHistoryQuality(entry.method)) {
     missing.push('method');
   }
   if (isBlankHistoryQuality(entry.ref)) missing.push('reference');
-  if (isBlankHistoryQuality(entry.date)) missing.push('date');
+  if (validHistoryQualityDate(entry.date) === '') missing.push('date');
   return missing;
 }
 
 export function historyDataQualityMissingText(missing) {
-  const list = (Array.isArray(missing) ? missing : []).filter((field) => HISTORY_DATA_QUALITY_FIELDS.includes(field));
+  const given = new Set((Array.isArray(missing) ? missing : []).map((field) => historyQualityType(field)));
+  const list = HISTORY_DATA_QUALITY_FIELDS.filter((field) => given.has(field));
   if (list.length === 0) return '';
   if (list.length === 1) return `Missing ${list[0]}`;
   if (list.length === 2) return `Missing ${list[0]} and ${list[1]}`;
@@ -92,10 +130,10 @@ export function historyDataQualityFlag(entry) {
   const missing = historyDataQualityMissing(entry);
   if (missing.length === 0) return null;
   return {
-    type: entry.type,
-    date: typeof entry.date === 'string' ? entry.date : '',
+    type: historyQualityType(entry.type),
+    date: validHistoryQualityDate(entry.date),
     amountCents: finiteHistoryQualityCents(entry.amountCents),
-    ref: typeof entry.ref === 'string' ? entry.ref.trim() : '',
+    ref: cleanHistoryQualityText(entry.ref),
     missing,
     text: historyDataQualityMissingText(missing),
   };
@@ -126,10 +164,10 @@ export function historyDataQualitySummaryText(entries) {
 
 export function historyDataQualityEntryLineText(flag) {
   if (!flag || typeof flag !== 'object') return '';
-  const label = HISTORY_DATA_QUALITY_TYPE_LABELS[flag.type] || 'Payment';
-  const date = flag.date ? flag.date : 'date not recorded';
+  const label = historyQualityLabel(flag.type);
+  const date = validHistoryQualityDate(flag.date) || 'date not recorded';
   const amount = historyDataQualityAmountText(flag.amountCents);
-  const text = flag.text || historyDataQualityMissingText(flag.missing);
+  const text = cleanHistoryQualityText(flag.text) || historyDataQualityMissingText(flag.missing);
   return `${date} · ${label} · ${amount} · ${text}`;
 }
 
@@ -146,11 +184,11 @@ export function historyDataQualityViewHtml(entries) {
     return `<div class="hdq-history-quality"><p class="notice">${escapeHistoryQualityHtml(summary)}</p></div>`;
   }
   const rows = flags.map((flag) => {
-    const label = HISTORY_DATA_QUALITY_TYPE_LABELS[flag.type] || 'Payment';
-    const date = flag.date ? flag.date : 'date not recorded';
+    const label = historyQualityLabel(flag.type);
+    const date = validHistoryQualityDate(flag.date) || 'date not recorded';
     const amount = historyDataQualityAmountText(flag.amountCents);
-    const ref = flag.ref ? flag.ref : 'not recorded';
-    return `<tr><td>${escapeHistoryQualityHtml(date)}</td><td>${escapeHistoryQualityHtml(label)}</td><td class="col-num">${escapeHistoryQualityHtml(amount)}</td><td>${escapeHistoryQualityHtml(ref)}</td><td>${escapeHistoryQualityHtml(flag.text)}</td></tr>`;
+    const ref = cleanHistoryQualityText(flag.ref) || 'not recorded';
+    return `<tr><td>${escapeHistoryQualityHtml(date)}</td><td>${escapeHistoryQualityHtml(label)}</td><td class="col-num">${escapeHistoryQualityHtml(amount)}</td><td>${escapeHistoryQualityHtml(ref)}</td><td>${escapeHistoryQualityHtml(cleanHistoryQualityText(flag.text) || historyDataQualityMissingText(flag.missing))}</td></tr>`;
   }).join('');
   return `<div class="hdq-history-quality"><p class="notice">${escapeHistoryQualityHtml(summary)}</p><table class="statement-table"><thead><tr><th>Date</th><th>Entry</th><th>Amount</th><th>Reference</th><th>Missing</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }

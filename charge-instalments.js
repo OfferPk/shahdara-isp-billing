@@ -34,12 +34,33 @@
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-const text = (value) => (typeof value === 'string' ? value.trim() : '');
+const foldDigits = (value) => value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g,
+  (d) => String(d.charCodeAt(0) % 16));
+// Collapse newlines/bidi/control so a label cannot forge a bill line;
+// numeric ids typed as numbers survive as strings.
+const text = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+};
+const PLACEHOLDERS = new Set(['n/a', 'na', 'null', 'undefined', '-', '--', 'none', 'nil']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(value.toLowerCase());
+// Integer from a number or an Urdu/comma digit string; booleans refused.
+const intOf = (value) => {
+  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    return Number.isInteger(parsed) ? parsed : null;
+  }
+  return null;
+};
 
 /** True only for a real YYYY-MM month (2026-13 is rejected, never guessed). */
 export function validChargeMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+  return typeof value === 'string' && MONTH_RE.test(foldDigits(value.trim()));
 }
+const monthKeyOf = (value) => (validChargeMonth(value) ? foldDigits(value.trim()) : null);
 
 function monthIndex(month) {
   const [year, monthNumber] = month.split('-').map(Number);
@@ -65,18 +86,19 @@ export function chargeAmountCents(value) {
     if (Number.isInteger(value.totalCents) && value.totalCents > 0) return value.totalCents;
     if (Number.isInteger(value.amountCents) && value.amountCents > 0) return value.amountCents;
     if (typeof value.amount === 'number' && Number.isFinite(value.amount) && value.amount > 0) {
-      return Math.round(value.amount * 100);
+      const cents = Math.round(value.amount * 100);
+      return cents > 0 ? cents : null;
     }
     if (typeof value.amount === 'string' && value.amount.trim() !== '') {
-      const parsed = Number(value.amount.trim());
-      if (Number.isFinite(parsed) && parsed > 0) return Math.round(parsed * 100);
+      const parsed = Number(foldDigits(value.amount).replace(/,/g, '').trim());
+      if (Number.isFinite(parsed) && parsed > 0) { const cents = Math.round(parsed * 100); return cents > 0 ? cents : null; }
     }
     return null;
   }
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.round(value * 100);
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) { const cents = Math.round(value * 100); return cents > 0 ? cents : null; }
   if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value.trim());
-    if (Number.isFinite(parsed) && parsed > 0) return Math.round(parsed * 100);
+    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    if (Number.isFinite(parsed) && parsed > 0) { const cents = Math.round(parsed * 100); return cents > 0 ? cents : null; }
   }
   return null;
 }
@@ -86,9 +108,10 @@ function normalizePaidIndexes(value) {
   const seen = new Set();
   const out = [];
   for (const item of value) {
-    if (Number.isInteger(item) && item >= 1 && !seen.has(item)) {
-      seen.add(item);
-      out.push(item);
+    const index = intOf(item);
+    if (index !== null && index >= 1 && !seen.has(index)) {
+      seen.add(index);
+      out.push(index);
     }
   }
   return out.sort((a, b) => a - b);
@@ -107,12 +130,15 @@ export function normalizeChargeSchedule(value) {
   const customerId = text(value.customerId);
   const label = text(value.label);
   if (!id || !customerId || !label) return null;
+  if (isPlaceholder(id) || isPlaceholder(customerId) || isPlaceholder(label)) return null;
   const totalCents = chargeAmountCents(value);
-  if (totalCents === null) return null;
-  const count = value.instalmentCount;
-  if (!Number.isInteger(count) || count < 1 || count > 60) return null;
-  const firstMonth = text(value.firstMonth);
-  if (!validChargeMonth(firstMonth)) return null;
+  if (totalCents === null || totalCents <= 0) return null;
+  const count = intOf(value.instalmentCount);
+  if (count === null || count < 1 || count > 60) return null;
+  const firstMonth = monthKeyOf(text(value.firstMonth));
+  if (!firstMonth) return null;
+  // A schedule may not run past 9999-12 into five-digit years.
+  if (monthIndex(firstMonth) + count - 1 > monthIndex('9999-12')) return null;
   const paid = normalizePaidIndexes(value.paidInstalments).filter((index) => index <= count);
   return {
     id,
@@ -159,7 +185,8 @@ export function upsertChargeSchedule(list, schedule) {
       || existing.firstMonth !== clean.firstMonth
       || existing.customerId !== clean.customerId;
     if (termsChanged) return null;
-    return base.map((item) => (item.id === clean.id ? clean : item));
+    const merged = { ...clean, paidInstalments: [...new Set([...existing.paidInstalments, ...clean.paidInstalments])].sort((a, b) => a - b) };
+    return base.map((item) => (item.id === clean.id ? merged : item));
   }
   return [...base, clean];
 }
@@ -172,7 +199,8 @@ export function upsertChargeSchedule(list, schedule) {
 export function markInstalmentPaid(schedule, index) {
   const clean = normalizeChargeSchedule(schedule);
   if (!clean) return null;
-  if (!Number.isInteger(index) || index < 1 || index > clean.instalmentCount) return null;
+  index = intOf(index);
+  if (index === null || index < 1 || index > clean.instalmentCount) return null;
   if (clean.paidInstalments.includes(index)) return null;
   return { ...clean, paidInstalments: [...clean.paidInstalments, index].sort((a, b) => a - b) };
 }
@@ -308,12 +336,16 @@ export function billLinesForMonth(schedules, billMonth) {
     .filter(Boolean);
 }
 
+const rs = (cents) => (Number.isFinite(Number(cents)) && typeof cents !== 'boolean'
+  ? (Number(cents) / 100).toFixed(2) : '0.00');
+const countOf = (value) => (Number.isFinite(Number(value)) && typeof value !== 'boolean'
+  ? Math.max(0, Math.trunc(Number(value))) : 0);
 export function chargeScheduleSummaryText(view) {
-  if (!view) return 'No charge schedule.';
-  return `${view.label}: Rs. ${(view.totalCents / 100).toFixed(2)} in ${view.instalmentCount} instalments, `
-    + `${view.paidCount} paid (Rs. ${(view.paidCents / 100).toFixed(2)}), `
-    + `${view.remainingCount} remaining (Rs. ${(view.remainingCents / 100).toFixed(2)})`
-    + (view.missedCount > 0 ? `, ${view.missedCount} missed (Rs. ${(view.missedCents / 100).toFixed(2)} outstanding).` : '.');
+  if (!view || typeof view !== 'object') return 'No charge schedule.';
+  return `${text(view.label) || 'Charge'}: Rs. ${rs(view.totalCents)} in ${countOf(view.instalmentCount)} instalments, `
+    + `${countOf(view.paidCount)} paid (Rs. ${rs(view.paidCents)}), `
+    + `${countOf(view.remainingCount)} remaining (Rs. ${rs(view.remainingCents)})`
+    + (countOf(view.missedCount) > 0 ? `, ${countOf(view.missedCount)} missed (Rs. ${rs(view.missedCents)} outstanding).` : '.');
 }
 
 function esc(value) {
@@ -325,9 +357,10 @@ function esc(value) {
 }
 
 export function chargeScheduleHtml(view) {
-  if (!view) return '<p>No charge schedule.</p>';
-  const rows = view.instalments.map((item) => `<tr><td>${item.index} of ${view.instalmentCount}</td>`
-    + `<td>${esc(item.month)}</td><td>Rs. ${(item.amountCents / 100).toFixed(2)}</td>`
+  if (!view || typeof view !== 'object' || !Array.isArray(view.instalments)) return '<p>No charge schedule.</p>';
+  const rows = view.instalments.filter((item) => item && typeof item === 'object')
+    .map((item) => `<tr><td>${countOf(item.index)} of ${countOf(view.instalmentCount)}</td>`
+    + `<td>${esc(item.month)}</td><td>Rs. ${rs(item.amountCents)}</td>`
     + `<td>${esc(item.status)}</td></tr>`).join('');
   return `<h4>${esc(view.customerName || view.customerId)} — ${esc(view.label)}</h4>`
     + `<p>${esc(chargeScheduleSummaryText(view))}</p>`
@@ -340,7 +373,12 @@ export function chargeScheduleCsv(schedules, currentMonth) {
   for (const schedule of normalizeChargeScheduleList(schedules)) {
     const view = scheduleView(schedule, currentMonth);
     const quote = (value) => `"${String(value).replace(/"/g, '""')}"`;
-    lines.push([view.id, view.customerId, quote(view.label), view.totalCents,
+    const cell = (value) => {
+      let cellText = String(value ?? '');
+      if (/^[=+@-]/.test(cellText) && !/^-?\d/.test(cellText)) cellText = `'${cellText}`;
+      return /[",\n\r]/.test(cellText) ? quote(cellText) : cellText;
+    };
+    lines.push([cell(view.id), cell(view.customerId), quote(/^[=+@-]/.test(view.label) && !/^-?\d/.test(view.label) ? `'${view.label}` : view.label), view.totalCents,
       view.instalmentCount, view.firstMonth, view.paidCount,
       view.remainingCents, view.missedCount].join(','));
   }

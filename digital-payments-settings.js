@@ -45,22 +45,48 @@ export function getDefaultDigitalPaymentsSettings() {
  * @param {Object} input
  * @returns {Object} Cleaned settings
  */
+// Every printed field is a single line: a newline smuggled into a
+// Raast ID / account number would otherwise print as a fake extra
+// payment line on the WhatsApp reminder and the receipt.
+function singleLine(value, max) {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// +92 / 0092 / Urdu-digit mobile forms normalise to the printed
+// 03XXXXXXXXX form; anything not phone-shaped is kept as typed
+// (single-line) so the owner can see and fix it.
+function normalizeSettingsPhone(value, max) {
+  const text = singleLine(value, max);
+  const folded = text.normalize('NFKC').replace(/[٠-٩۰-۹]/g, digit => {
+    const code = digit.codePointAt(0);
+    return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+  });
+  let digits = folded.replace(/\D/g, '');
+  if (digits.startsWith('0092') && digits.length === 14) digits = '0' + digits.slice(4);
+  else if (digits.startsWith('92') && digits.length === 12) digits = '0' + digits.slice(2);
+  else if (digits.length === 10 && digits.startsWith('3')) digits = '0' + digits;
+  return /^03\d{9}$/.test(digits) ? digits : text;
+}
+
 export function sanitizeDigitalPaymentsSettings(input = {}) {
   const defaults = getDefaultDigitalPaymentsSettings();
-  const source = input && typeof input === 'object' ? input : {};
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   return {
-    ownerRaastId: String(source.ownerRaastId ?? '').trim().slice(0, 40),
-    ownerTillId: String(source.ownerTillId ?? '').trim().slice(0, 30),
-    ownerAccountTitle: String(source.ownerAccountTitle ?? defaults.ownerAccountTitle).trim().slice(0, 100),
-    ownerPhone: String(source.ownerPhone ?? '').trim().slice(0, 20),
-    ownerBankName: String(source.ownerBankName ?? '').trim().slice(0, 80),
-    ownerAccountNumber: String(source.ownerAccountNumber ?? '').trim().slice(0, 50),
-    ownerQrDataUrl: (typeof source.ownerQrDataUrl === 'string' && source.ownerQrDataUrl.startsWith('data:image/'))
+    ownerRaastId: singleLine(source.ownerRaastId, 40),
+    ownerTillId: singleLine(source.ownerTillId, 30),
+    ownerAccountTitle: singleLine(source.ownerAccountTitle ?? defaults.ownerAccountTitle, 100),
+    ownerPhone: normalizeSettingsPhone(source.ownerPhone, 20),
+    ownerBankName: singleLine(source.ownerBankName, 80),
+    ownerAccountNumber: singleLine(source.ownerAccountNumber, 50),
+    // Raster QR only: an SVG data URL can carry script and is never a
+    // camera photo of a QR code.
+    ownerQrDataUrl: (typeof source.ownerQrDataUrl === 'string'
+      && /^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(source.ownerQrDataUrl))
       ? source.ownerQrDataUrl.slice(0, 350000)
       : '',
-    packageReminderAccountName: String(source.packageReminderAccountName ?? defaults.packageReminderAccountName).trim().slice(0, 60) || defaults.packageReminderAccountName,
-    packageReminderAccountNumber: String(source.packageReminderAccountNumber ?? defaults.packageReminderAccountNumber).trim().slice(0, 30) || defaults.packageReminderAccountNumber,
-    instructions: String(source.instructions ?? defaults.instructions).trim().slice(0, 200)
+    packageReminderAccountName: singleLine(source.packageReminderAccountName ?? defaults.packageReminderAccountName, 60) || defaults.packageReminderAccountName,
+    packageReminderAccountNumber: normalizeSettingsPhone(source.packageReminderAccountNumber ?? defaults.packageReminderAccountNumber, 30) || defaults.packageReminderAccountNumber,
+    instructions: singleLine(source.instructions ?? defaults.instructions, 200)
   };
 }
 
@@ -110,11 +136,12 @@ export function saveDigitalPaymentsSettings(input = {}, storage = (typeof localS
  */
 export function hasConfiguredDigitalPayments(settings) {
   if (!settings || typeof settings !== 'object') return false;
+  const filled = (v) => typeof v === 'string' && v.trim().length > 0;
   return Boolean(
-    settings.ownerRaastId ||
-    settings.ownerTillId ||
-    settings.ownerAccountNumber ||
-    settings.ownerQrDataUrl
+    filled(settings.ownerRaastId) ||
+    filled(settings.ownerTillId) ||
+    filled(settings.ownerAccountNumber) ||
+    filled(settings.ownerQrDataUrl)
   );
 }
 
@@ -125,15 +152,19 @@ export function hasConfiguredDigitalPayments(settings) {
  */
 export function formatDigitalPaymentWhatsAppText(settings) {
   if (!settings || !hasConfiguredDigitalPayments(settings)) return '';
+  const clean = (v) => singleLine(v, 200);
   const lines = ['\n💳 Digital / آن لائن ادائیگی:'];
-  if (settings.ownerAccountTitle) lines.push(`• Title / نام: ${settings.ownerAccountTitle}`);
-  if (settings.ownerRaastId) lines.push(`• ⚡ Raast ID: ${settings.ownerRaastId}`);
-  if (settings.ownerTillId) lines.push(`• 📱 Till ID (JazzCash/Easypaisa): ${settings.ownerTillId}`);
-  if (settings.ownerBankName && settings.ownerAccountNumber) {
-    lines.push(`• 🏦 ${settings.ownerBankName}: ${settings.ownerAccountNumber}`);
+  if (clean(settings.ownerAccountTitle)) lines.push(`• Title / نام: ${clean(settings.ownerAccountTitle)}`);
+  if (clean(settings.ownerRaastId)) lines.push(`• ⚡ Raast ID: ${clean(settings.ownerRaastId)}`);
+  if (clean(settings.ownerTillId)) lines.push(`• 📱 Till ID (JazzCash/Easypaisa): ${clean(settings.ownerTillId)}`);
+  // The account number is the payable detail: print it even when the
+  // owner never typed a bank name, or the reminder asks for payment
+  // to nowhere.
+  if (clean(settings.ownerAccountNumber)) {
+    lines.push(`• 🏦 ${clean(settings.ownerBankName) || 'Bank / بینک'}: ${clean(settings.ownerAccountNumber)}`);
   }
-  if (settings.instructions) {
-    lines.push(`• نوٹ: ${settings.instructions}`);
+  if (clean(settings.instructions)) {
+    lines.push(`• نوٹ: ${clean(settings.instructions)}`);
   }
   return lines.join('\n');
 }
@@ -145,10 +176,14 @@ export function formatDigitalPaymentWhatsAppText(settings) {
  */
 export function formatDigitalPaymentReceiptNote(settings) {
   if (!settings || !hasConfiguredDigitalPayments(settings)) return '';
+  const clean = (v) => singleLine(v, 200);
   const parts = [];
-  if (settings.ownerRaastId) parts.push(`Raast: ${settings.ownerRaastId}`);
-  if (settings.ownerTillId) parts.push(`Till: ${settings.ownerTillId}`);
-  if (settings.ownerAccountTitle) parts.push(`(${settings.ownerAccountTitle})`);
+  if (clean(settings.ownerRaastId)) parts.push(`Raast: ${clean(settings.ownerRaastId)}`);
+  if (clean(settings.ownerTillId)) parts.push(`Till: ${clean(settings.ownerTillId)}`);
+  if (clean(settings.ownerAccountNumber)) {
+    parts.push(`${clean(settings.ownerBankName) || 'Bank'}: ${clean(settings.ownerAccountNumber)}`);
+  }
+  if (clean(settings.ownerAccountTitle)) parts.push(`(${clean(settings.ownerAccountTitle)})`);
   return parts.join(' · ');
 }
 

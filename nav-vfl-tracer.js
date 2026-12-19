@@ -9,6 +9,14 @@
  * and lineman WhatsApp field dispatch reports.
  */
 
+
+const _num=(v)=>{if(typeof v==='boolean'||v===null||v===undefined||Array.isArray(v))return NaN;
+ if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/[−–]/g,'-').replace(/^\+/,'');
+  return /^-?\d+(\.\d+)?$/.test(s)?Number(s):NaN;}
+ return typeof v==='number'?v:NaN;};
+const _txt=(v,f='')=>{const s=String(v??'').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim();return s||f;};
+const _esc=(v)=>_txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
 export const VFL_TEST_LOGS_STORAGE_KEY = 'shahdara_vfl_core_audit_logs_v1';
 
 export const TIA_598_COLOR_CODES = [
@@ -65,8 +73,20 @@ export const SHAHDARA_OSP_CABINETS = [
 /**
  * Resolves standard TIA-598-D Tube Color and Core Color from absolute Core Number.
  */
+const _fault = (f) => {
+  const id = _txt(typeof f === 'object' && f ? f.id : f).toUpperCase();
+  return VFL_FAULT_CONDITIONS[id] || { id: 'UNKNOWN', label: 'Unknown - retest required', badgeClass: 'badge-danger', severity: 'CRITICAL' };
+};
+const _color = (c, fallback) => {
+  const name = _txt(typeof c === 'object' && c ? c.name : c).toLowerCase();
+  const id = typeof c === 'object' && c ? _num(c.id) : NaN;
+  return TIA_598_COLOR_CODES.find(x => x.name.toLowerCase() === name || x.id === id) || fallback || TIA_598_COLOR_CODES[0];
+};
 export function resolveFiberCoreFromNumber(coreNumber, totalCores = 48) {
-  const num = Math.max(1, Math.min(totalCores, Math.round(Number(coreNumber) || 1)));
+  const totalRaw = _num(totalCores);
+  const total = Number.isFinite(totalRaw) && totalRaw >= 1 ? Math.min(288, Math.trunc(totalRaw)) : 48;
+  const coreRaw = _num(coreNumber);
+  const num = Number.isFinite(coreRaw) ? Math.max(1, Math.min(total, Math.trunc(coreRaw) || 1)) : 1;
   const tubeIndex = Math.floor((num - 1) / 12) + 1;
   const fiberIndex = ((num - 1) % 12) + 1;
 
@@ -80,7 +100,7 @@ export function resolveFiberCoreFromNumber(coreNumber, totalCores = 48) {
     tubeColor,
     fiberNumberInTube: fiberIndex,
     fiberColor,
-    totalCores,
+    totalCores: total,
     hasTracerRing
   };
 }
@@ -89,8 +109,9 @@ export function resolveFiberCoreFromNumber(coreNumber, totalCores = 48) {
  * Reverse lookup: Calculates absolute Core Number from Tube Index and Fiber Index within tube.
  */
 export function resolveCoreNumberFromTubeAndFiber(tubeNumber, fiberNumberInTube) {
-  const tube = Math.max(1, Math.round(Number(tubeNumber) || 1));
-  const fiber = Math.max(1, Math.min(12, Math.round(Number(fiberNumberInTube) || 1)));
+  const tubeRaw = _num(tubeNumber); const fiberRaw = _num(fiberNumberInTube);
+  const tube = Number.isFinite(tubeRaw) ? Math.max(1, Math.min(24, Math.trunc(tubeRaw) || 1)) : 1;
+  const fiber = Number.isFinite(fiberRaw) ? Math.max(1, Math.min(12, Math.trunc(fiberRaw) || 1)) : 1;
   return (tube - 1) * 12 + fiber;
 }
 
@@ -104,7 +125,7 @@ export function getVflTestLogsStore(storage = null) {
     const raw = store.getItem(VFL_TEST_LOGS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object' && !Array.isArray(r)) : [];
   } catch (_) {
     return [];
   }
@@ -117,7 +138,8 @@ export function saveVflTestLogsStore(logs, storage = null) {
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!store) return false;
   try {
-    store.setItem(VFL_TEST_LOGS_STORAGE_KEY, JSON.stringify(logs.slice(0, 50)));
+    if (!Array.isArray(logs)) return false;
+    store.setItem(VFL_TEST_LOGS_STORAGE_KEY, JSON.stringify(logs.filter(r => r && typeof r === 'object' && !Array.isArray(r)).slice(0, 50)));
     return true;
   } catch (_) {
     return false;
@@ -128,26 +150,26 @@ export function saveVflTestLogsStore(logs, storage = null) {
  * Records a new VFL test reading into persistent log storage.
  */
 export function recordVflTestLog(reading, storage = null) {
+  const r = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
   const logs = getVflTestLogsStore(storage);
-  const faultId = typeof reading.faultCondition === 'object' && reading.faultCondition ? reading.faultCondition.id : (reading.faultCondition || 'CONTINUITY_OK');
-  const faultLabel = typeof reading.faultCondition === 'object' && reading.faultCondition ? reading.faultCondition.label : (reading.faultLabel || faultId);
-
+  const fault = _fault(r.faultCondition);
+  const resolved = Number.isFinite(_num(r.coreNumber)) ? resolveFiberCoreFromNumber(r.coreNumber, r.totalCores) : null;
+  const powerRaw = _num(r.powerMw);
   const newEntry = {
     id: `vfl-log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
-    coreNumber: reading.coreNumber,
-    tubeNumber: reading.tubeNumber,
-    tubeColorName: reading.tubeColor?.name || reading.tubeColorName || 'Blue',
-    fiberColorName: reading.fiberColor?.name || reading.fiberColorName || 'Blue',
-    laserMode: reading.laserMode,
-    powerMw: reading.powerMw,
-    faultCondition: faultId,
-    faultLabel: faultLabel,
-    cabinetId: reading.cabinetId,
-    cabinetName: reading.cabinetName,
-    linemanNotes: reading.linemanNotes || ''
+    coreNumber: resolved ? resolved.coreNumber : null,
+    tubeNumber: resolved ? resolved.tubeNumber : null,
+    tubeColorName: _color(r.tubeColor || r.tubeColorName, resolved?.tubeColor).name,
+    fiberColorName: _color(r.fiberColor || r.fiberColorName, resolved?.fiberColor).name,
+    laserMode: VFL_LASER_MODES[_txt(r.laserMode).toUpperCase()] ? _txt(r.laserMode).toUpperCase() : 'CW',
+    powerMw: Number.isFinite(powerRaw) && powerRaw > 0 ? Math.min(30, powerRaw) : 0,
+    faultCondition: fault.id,
+    faultLabel: fault.label,
+    cabinetId: _txt(r.cabinetId),
+    cabinetName: _txt(r.cabinetName),
+    linemanNotes: _txt(r.linemanNotes)
   };
-
   logs.unshift(newEntry);
   saveVflTestLogsStore(logs, storage);
   return newEntry;
@@ -171,26 +193,37 @@ export function clearVflTestLogsStore(storage = null) {
  * Generates plain text WhatsApp dispatch report for linemen.
  */
 export function generateVflFieldReport(reading, options = {}) {
+  const r = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
   const dateStr = new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
-  const cabinet = SHAHDARA_OSP_CABINETS.find(c => c.id === reading.cabinetId) || SHAHDARA_OSP_CABINETS[0];
-
+  const resolved = Number.isFinite(_num(r.coreNumber)) ? resolveFiberCoreFromNumber(r.coreNumber, r.totalCores) : null;
+  const tubeColor = _color(r.tubeColor, resolved?.tubeColor);
+  const fiberColor = _color(r.fiberColor, resolved?.fiberColor);
+  const fault = _fault(r.faultCondition);
+  const cabinet = r.cabinetId
+    ? (SHAHDARA_OSP_CABINETS.find(c => c.id === _txt(r.cabinetId))
+      || { name: 'Unknown OSP node', area: 'Unverified location', landmark: 'Verify cabinet ID before dispatch' })
+    : SHAHDARA_OSP_CABINETS[0];
+  const powerRaw = _num(r.powerMw);
+  const powerMw = Number.isFinite(powerRaw) && powerRaw > 0 ? Math.min(30, powerRaw) : 0;
+  const laserMode = VFL_LASER_MODES[_txt(r.laserMode).toUpperCase()] ? _txt(r.laserMode).toUpperCase() : 'CW';
+  const notes = _txt(r.linemanNotes);
   return `🔴 *SHAHDARA ISP - VFL LASER & CORE IDENTIFICATION REPORT*
 📅 Time: ${dateStr} PKT
 📍 OSP Node: ${cabinet.name} (${cabinet.area})
 📌 Landmark: ${cabinet.landmark}
 
 *FIBER CORE SPECIFICATION (TIA-598-D):*
-• Absolute Core Number: *Core #${reading.coreNumber}* (Total: ${reading.totalCores}-core cable)
-• Buffer Tube #${reading.tubeNumber}: *${reading.tubeColor.name}* (${reading.tubeColor.urduName})
-• Fiber Core in Tube: *#${reading.fiberNumberInTube} - ${reading.fiberColor.name}* (${reading.fiberColor.urduName})
+• Absolute Core Number: *Core #${resolved ? resolved.coreNumber : 'UNKNOWN'}* (Total: ${resolved ? resolved.totalCores : 'UNKNOWN'}-core cable)
+• Buffer Tube #${resolved ? resolved.tubeNumber : 'UNKNOWN'}: *${tubeColor.name}* (${tubeColor.urduName})
+• Fiber Core in Tube: *#${resolved ? resolved.fiberNumberInTube : 'UNKNOWN'} - ${fiberColor.name}* (${fiberColor.urduName})
 
 *VFL LASER CONTINUITY TEST:*
-• Light Source: 650nm Red Laser Diode (${reading.powerMw} mW)
-• Emission Mode: ${reading.laserMode}
-• Inspection Finding: *${reading.faultCondition.label}*
+• Light Source: 650nm Red Laser Diode (${powerMw} mW)
+• Emission Mode: ${laserMode}
+• Inspection Finding: *${fault.label}*
 • Safety Warning: Class 3R Laser - Do NOT stare directly into optical ferrule.
 
-${reading.linemanNotes ? `📝 Lineman Notes: ${reading.linemanNotes}\n` : ''}
+${notes ? `📝 Lineman Notes: ${notes}\n` : ''}
 Field verification performed via Shahdara Mobile Navigation Suite.`;
 }
 
@@ -198,10 +231,21 @@ Field verification performed via Shahdara Mobile Navigation Suite.`;
  * Pure SVG Offline Visual Fault Locator (VFL) Laser Beam & Fiber Core Visualizer
  */
 export function renderMobileVflLaserSvg(reading, options = {}) {
+  const r0 = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
+  const resolved = Number.isFinite(_num(r0.coreNumber)) ? resolveFiberCoreFromNumber(r0.coreNumber, r0.totalCores) : null;
+  const powerRaw = _num(r0.powerMw);
+  reading = {
+    coreNumber: resolved ? resolved.coreNumber : 'UNKNOWN',
+    totalCores: resolved ? resolved.totalCores : 'UNKNOWN',
+    tubeNumber: resolved ? resolved.tubeNumber : 'UNKNOWN',
+    fiberNumberInTube: resolved ? resolved.fiberNumberInTube : 'UNKNOWN',
+    powerMw: Number.isFinite(powerRaw) && powerRaw > 0 ? Math.min(30, powerRaw) : 0,
+    laserMode: VFL_LASER_MODES[_txt(r0.laserMode).toUpperCase()] ? _txt(r0.laserMode).toUpperCase() : 'CW'
+  };
   const isCompact = !!options.compact;
-  const tubeColor = reading.tubeColor || TIA_598_COLOR_CODES[0];
-  const fiberColor = reading.fiberColor || TIA_598_COLOR_CODES[0];
-  const fault = reading.faultCondition || VFL_FAULT_CONDITIONS.CONTINUITY_OK;
+  const tubeColor = _color(r0.tubeColor, resolved?.tubeColor);
+  const fiberColor = _color(r0.fiberColor, resolved?.fiberColor);
+  const fault = _fault(r0.faultCondition);
   const isPulse = reading.laserMode !== 'CW';
 
   if (isCompact) {
@@ -244,7 +288,7 @@ export function renderMobileVflLaserSvg(reading, options = {}) {
       <!-- Label Footer -->
       <text x="16" y="88" font-size="11" font-weight="700" fill="var(--text-color, #f8fafc)">Core #${reading.coreNumber} (${fiberColor.name})</text>
       <text x="16" y="100" font-size="9" fill="var(--text-muted, #94a3b8)">Tube #${reading.tubeNumber} · ${reading.powerMw}mW ${reading.laserMode}</text>
-      <text x="304" y="94" font-size="10" font-weight="700" fill="${fault.severity === 'NORMAL' ? '#10b981' : fault.severity === 'WARNING' ? '#f59e0b' : '#ef4444'}" text-anchor="end">${fault.id.replace('_', ' ')}</text>
+      <text x="304" y="94" font-size="10" font-weight="700" fill="${fault.severity === 'NORMAL' ? '#10b981' : fault.severity === 'WARNING' ? '#f59e0b' : '#ef4444'}" text-anchor="end">${fault.id.replace(/_/g, ' ')}</text>
     </svg>`;
   }
 

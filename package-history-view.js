@@ -50,6 +50,23 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+// Urdu/Arabic-Indic digits typed on a phone keyboard read as the
+// same figures; bidi/zero-width controls never become part of a
+// package label (a forged invisible character must not break the
+// chain into a false gap).
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function stripInvisible(value) {
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '');
+}
+
+const PLACEHOLDER_LABELS = new Set(['-', '--', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown']);
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -57,8 +74,15 @@ function isLeapYear(year) {
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validPackageHistoryDay(value) {
-  const raw = typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? asciiDigits(value.trim()) : '';
   if (!raw) return null;
+  // A datetime contributes only its date part, but the rest must
+  // really be a time: trailing garbage ('2026-03-01XYZ',
+  // '2026-03-01T99:99') is not a recorded date at all.
+  if (raw.length > 10) {
+    const time = /^[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(raw.slice(10));
+    if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || (time[3] !== undefined && Number(time[3]) > 59)) return null;
+  }
   const datePart = raw.slice(0, 10);
   const match = DATE_RE.exec(datePart);
   if (!match) return null;
@@ -72,7 +96,9 @@ export function validPackageHistoryDay(value) {
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = stripInvisible(value).trim().replace(/\s+/g, ' ');
+  return PLACEHOLDER_LABELS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function packageKey(value) {
@@ -84,10 +110,18 @@ function packageKey(value) {
 // non-finite value, or a negative amount is not a figure at all.
 function toLedgerCents(amount) {
   if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  if (typeof amount === 'string' && amount.trim() === '') return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return Math.round(num * 100);
+  if (typeof amount === 'string') {
+    // A plain decimal figure only: an array wrapping a number, hex
+    // ('0x10') and scientific ('1e3') text are damaged money, never
+    // a rate quietly reinterpreted.
+    const cleaned = asciiDigits(amount.trim());
+    if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(cleaned)) return null;
+    const num = Number(cleaned);
+    if (!Number.isFinite(num) || num < 0) return null;
+    return Math.round(num * 100);
+  }
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return null;
+  return Math.round(amount * 100);
 }
 
 function fromCents(cents) {
@@ -108,7 +142,7 @@ function escapeHtml(value) {
 // date; the entry is still returned, so the caller can count it as
 // undated instead of silently dropping a recorded change.
 export function normalizePackageHistoryEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   return {
     date: validPackageHistoryDay(raw.date),
     oldPackage: text(raw.oldPackage),
@@ -300,11 +334,31 @@ const DEFAULT_LABELS = {
 const fill = (template, params = {}) =>
   String(template ?? '').replaceAll(
     /\{(\w+)\}/g,
-    (match, name) => (params[name] ?? match),
+    // Own values only: a label template naming {constructor} or
+    // {toString} must never expand to an inherited function.
+    (match, name) => (Object.prototype.hasOwnProperty.call(params, name) ? (params[name] ?? match) : match),
   );
 
 function resolveLabels(labels) {
-  return { ...DEFAULT_LABELS, ...(labels ?? {}) };
+  const out = { ...DEFAULT_LABELS };
+  if (labels && typeof labels === 'object' && !Array.isArray(labels)) {
+    for (const key of Object.keys(DEFAULT_LABELS)) {
+      if (typeof labels[key] === 'string' && labels[key] !== '') out[key] = labels[key];
+    }
+  }
+  return out;
+}
+
+// A segment handed in from outside this module may carry damaged
+// figures: only a finite, non-negative price and a strict calendar
+// date are ever shown; anything else reads as not recorded.
+function segmentPriceCents(segment) {
+  const cents = segment?.priceCents;
+  return typeof cents === 'number' && Number.isFinite(cents) && cents >= 0 ? cents : null;
+}
+
+function segmentDay(value) {
+  return validPackageHistoryDay(typeof value === 'string' ? value : '');
 }
 
 function undatedLine(count, labels) {
@@ -319,12 +373,15 @@ export function packageHistorySegmentText(segment, formatAmount = defaultFormatA
   if (!segment || typeof segment !== 'object') return '';
   const format = typeof formatAmount === 'function' ? formatAmount : defaultFormatAmount;
   const label = text(segment.packageLabel) || L.notRecordedPkg;
-  const price = segment.priceCents === null ? L.priceNotRecorded : fill(L.priceMonth, { amount: format(segment.price) });
+  const cents = segmentPriceCents(segment);
+  const price = cents === null ? L.priceNotRecorded : fill(L.priceMonth, { amount: format(fromCents(cents)) });
+  const startDate = segmentDay(segment.startDate);
+  const endDate = segmentDay(segment.endDate);
   const dates = segment.isCurrent
-    ? (segment.startDate ? fill(L.since, { date: segment.startDate }) : L.sinceNotRecorded)
+    ? (startDate ? fill(L.since, { date: startDate }) : L.sinceNotRecorded)
     : (fill(L.dates, {
-      start: segment.startDate || L.startNotRecorded,
-      end: segment.endDate || L.endNotRecorded,
+      start: startDate || L.startNotRecorded,
+      end: endDate || L.endNotRecorded,
     }));
   const current = segment.isCurrent ? L.currentSuffix : '';
   return `${label} — ${price}, ${dates}${current}`;
@@ -358,14 +415,17 @@ export function packageHistoryViewSectionHtml(customer, currentPackage = {}, for
   });
   const rows = view.segments.map((segment) => {
     const label = text(segment.packageLabel) || L.notRecordedPkg;
-    const price = segment.priceCents === null
+    const cents = segmentPriceCents(segment);
+    const price = cents === null
       ? L.priceNotRecordedCap
-      : fill(L.priceMonth, { amount: escapeHtml(format(segment.price)) });
+      : fill(L.priceMonth, { amount: escapeHtml(format(fromCents(cents))) });
+    const startDate = segmentDay(segment.startDate);
+    const endDate = segmentDay(segment.endDate);
     const dates = segment.isCurrent
-      ? (segment.startDate ? fill(L.sinceCap, { date: escapeHtml(segment.startDate) }) : L.sinceNotRecordedCap)
+      ? (startDate ? fill(L.sinceCap, { date: escapeHtml(startDate) }) : L.sinceNotRecordedCap)
       : (fill(L.dates, {
-        start: segment.startDate ? escapeHtml(segment.startDate) : L.startNotRecorded,
-        end: segment.endDate ? escapeHtml(segment.endDate) : L.endNotRecorded,
+        start: startDate ? escapeHtml(startDate) : L.startNotRecorded,
+        end: endDate ? escapeHtml(endDate) : L.endNotRecorded,
       }));
     const current = segment.isCurrent ? ` <span class="phv-current">${escapeHtml(L.current)}</span>` : '';
     const gap = segment.gapBefore ? ` <span class="phv-gap">${escapeHtml(L.gap)}</span>` : '';

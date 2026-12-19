@@ -45,8 +45,41 @@ export const PAYMENT_SLIP_VARIANTS = Object.freeze({
 
 export const PAYMENT_SLIP_DEFAULT_COUNT = 6;
 
+
+const CONTROL_RE = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  });
+}
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(CONTROL_RE, '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value);
+}
+function strictMoney(value) {
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const t = foldDigits(value).replace(CONTROL_RE, '').replace(/[,٬]/g, '').trim();
+    if (!/^-?\d+(\.\d{1,2})?$/.test(t)) return null;
+    n = Number(t);
+  } else return null;
+  if (!Number.isFinite(n) || Math.abs(n) > 90071992547409) return null;
+  return n;
+}
+function safeCount(value) {
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function escapeHtml(value) {
@@ -62,11 +95,10 @@ function escapeHtml(value) {
 // unusable. Zero is a real figure; a blank, a boolean, a
 // non-finite value, or a negative amount is not a figure at all.
 function toLedgerCents(amount) {
-  if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  if (typeof amount === 'string' && amount.trim() === '') return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return Math.round(num * 100);
+  const num = strictMoney(amount);
+  if (num === null || num < 0) return null;
+  const cents = Math.round(num * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 function fromCents(cents) {
@@ -74,23 +106,28 @@ function fromCents(cents) {
 }
 
 export function normalizePaymentSlipVariant(value) {
-  const raw = text(value).toLowerCase();
+  const raw = typeof value === 'string'
+    ? value.normalize('NFKC').replace(CONTROL_RE, '').trim().toLowerCase() : '';
   return raw === PAYMENT_SLIP_VARIANTS.URDU ? PAYMENT_SLIP_VARIANTS.URDU : PAYMENT_SLIP_VARIANTS.ROMAN;
 }
 
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validPaymentSlipDate(value) {
-  const raw = text(value);
-  if (!raw) return null;
-  const datePart = raw.slice(0, 10);
+  if (typeof value !== 'string') return null;
+  const raw = foldDigits(value).replace(CONTROL_RE, '').trim();
+  // A bare date, or a datetime whose time part is really a time —
+  // trailing garbage after the date is not a date.
+  const whole = /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!whole) return null;
+  const datePart = whole[1];
   const match = DATE_RE.exec(datePart);
-  if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const built = new Date(Date.UTC(year, month - 1, day));
+  const built = new Date(Date.UTC(2000, month - 1, day));
+  built.setUTCFullYear(year);
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
 }
@@ -100,8 +137,13 @@ export function validPaymentSlipDate(value) {
 // fractional, non-numeric). The default is a display choice, never
 // a ledger figure, so falling back to it invents nothing.
 export function normalizePaymentSlipCount(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1) return PAYMENT_SLIP_DEFAULT_COUNT;
+  let num = null;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) num = value;
+  else if (typeof value === 'string') {
+    const t = foldDigits(value).replace(CONTROL_RE, '').trim();
+    if (/^\d+$/.test(t)) num = Number(t);
+  }
+  if (num === null || !Number.isSafeInteger(num) || num < 1) return PAYMENT_SLIP_DEFAULT_COUNT;
   return num;
 }
 
@@ -111,17 +153,19 @@ export function normalizePaymentSlipCount(value) {
 // with channel "not recorded" — the channel is display text, and
 // saying it is not recorded invents nothing.
 function normalizeSlipPayment(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const date = validPaymentSlipDate(raw.date);
-  const amountCents = toLedgerCents(raw.amount);
-  if (!date || amountCents === null) return null;
-  return {
-    date,
-    amountCents,
-    amount: fromCents(amountCents),
-    channel: text(raw.channel ?? raw.method) || 'not recorded',
-    voided: raw.voided === true,
-  };
+  try {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const date = validPaymentSlipDate(raw.date);
+    const amountCents = toLedgerCents(raw.amount);
+    if (!date || amountCents === null) return null;
+    return {
+      date,
+      amountCents,
+      amount: fromCents(amountCents),
+      channel: text(raw.channel ?? raw.method) || 'not recorded',
+      voided: raw.voided === true,
+    };
+  } catch { return null; }
 }
 
 // Build one customer's payment-history mini-slip. Returns null
@@ -130,8 +174,13 @@ function normalizeSlipPayment(raw) {
 // still gets a slip — an empty history plus the balance line —
 // because "no payments listed" is a true statement about the
 // supplied ledger, not a guessed figure.
-export function buildPaymentSlip({ customerId, customerName, payments, count, balance, variant } = {}) {
-  const id = text(customerId);
+export function buildPaymentSlip(input = {}) {
+  let customerId, customerName, payments, count, balance, variant;
+  try {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    ({ customerId, customerName, payments, count, balance, variant } = input);
+  } catch { return null; }
+  const id = idText(customerId);
   if (!id) return null;
   const balanceCents = toLedgerCents(balance);
   if (balanceCents === null) return null;
@@ -173,11 +222,35 @@ export function buildPaymentSlip({ customerId, customerName, payments, count, ba
 }
 
 function formatAmount(value) {
-  return value === null || value === undefined ? null : `Rs. ${value}`;
+  const n = strictMoney(value);
+  return n === null ? 'Rs. —' : `Rs. ${n}`;
 }
 
-export function buildPaymentSlipText(slip) {
-  if (!slip) return '';
+export function buildPaymentSlipText(rawSlip) {
+  if (!rawSlip || typeof rawSlip !== 'object' || Array.isArray(rawSlip)) return '';
+  let slip;
+  try {
+    const rows = Array.isArray(rawSlip.payments) ? rawSlip.payments : [];
+    slip = {
+      variant: normalizePaymentSlipVariant(rawSlip.variant),
+      customerName: text(rawSlip.customerName) || idText(rawSlip.customerId) || '—',
+      payments: rows.map((r) => {
+        const row = r && typeof r === 'object' ? r : {};
+        let date = '', amount = null, channel = '', voided = false;
+        try {
+          date = validPaymentSlipDate(row.date) || text(row.date);
+          amount = strictMoney(row.amount);
+          channel = text(row.channel) || 'not recorded';
+          voided = row.voided === true;
+        } catch { /* damaged row */ }
+        return { date, amount, channel, voided };
+      }),
+      subtotal: strictMoney(rawSlip.subtotal),
+      balance: strictMoney(rawSlip.balance),
+      voidedCount: safeCount(rawSlip.voidedCount),
+      skippedUnusable: safeCount(rawSlip.skippedUnusable),
+    };
+  } catch { return ''; }
   const lines = [];
   if (slip.variant === PAYMENT_SLIP_VARIANTS.URDU) {
     // Profile Billing tab M3 (Specs P+Q+R, 2026-11-22) — the 'urdu'
@@ -238,17 +311,30 @@ const DEFAULT_PAYMENT_SLIP_LABELS = {
   unavailableLong: 'Payment slip unavailable — the balance figure is missing or unusable.',
 };
 function slipLabel(labels, key) {
-  return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_PAYMENT_SLIP_LABELS[key];
+  try {
+    const v = labels && typeof labels === 'object' ? labels[key] : null;
+    const t = cleanText(v);
+    return t !== '' ? t : DEFAULT_PAYMENT_SLIP_LABELS[key];
+  } catch { return DEFAULT_PAYMENT_SLIP_LABELS[key]; }
 }
 function slipFill(template, params) {
-  let out = String(template);
-  for (const [k, v] of Object.entries(params || {})) out = out.split(`{${k}}`).join(String(v));
+  let out = cleanText(template);
+  for (const [k, v] of Object.entries(params || {})) {
+    const val = typeof v === 'string' ? cleanText(v)
+      : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+    out = out.split(`{${k}}`).join(val);
+  }
   return out;
 }
 
 export function paymentSlipSummaryText(slip, labels = DEFAULT_PAYMENT_SLIP_LABELS) {
-  if (!slip) return slipLabel(labels, 'unavailable');
-  return slipFill(slipLabel(labels, 'summary'), { live: slip.liveCount, voided: slip.voidedCount, subtotal: formatAmount(slip.subtotal), balance: formatAmount(slip.balance) });
+  if (!slip || typeof slip !== 'object' || Array.isArray(slip)) return slipLabel(labels, 'unavailable');
+  let live = 0, voided = 0, subtotal = null, balance = null;
+  try {
+    live = safeCount(slip.liveCount); voided = safeCount(slip.voidedCount);
+    subtotal = strictMoney(slip.subtotal); balance = strictMoney(slip.balance);
+  } catch { /* damaged slip */ }
+  return slipFill(slipLabel(labels, 'summary'), { live, voided, subtotal: formatAmount(subtotal), balance: formatAmount(balance) });
 }
 
 // The send log: one entry per send (customer, time, channel,
@@ -256,42 +342,74 @@ export function paymentSlipSummaryText(slip, labels = DEFAULT_PAYMENT_SLIP_LABEL
 // half-formed; logging a send changes no payment record.
 export function logPaymentSlipSent(list, entry) {
   const base = Array.isArray(list) ? list.slice() : [];
-  if (!entry || typeof entry !== 'object') return base;
-  const customerId = text(entry.customerId);
-  const sentAt = text(entry.sentAt);
-  if (!customerId || !sentAt) return base;
-  base.push({
-    customerId,
-    sentAt,
-    channel: text(entry.channel) || 'whatsapp',
-    variant: normalizePaymentSlipVariant(entry.variant),
-  });
+  try {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return base;
+    const customerId = idText(entry.customerId);
+    const sentAt = text(entry.sentAt);
+    if (!customerId || !sentAt) return base;
+    base.push({
+      customerId,
+      sentAt,
+      channel: text(entry.channel) || 'whatsapp',
+      variant: normalizePaymentSlipVariant(entry.variant),
+    });
+  } catch { /* damaged entry not stored */ }
   return base;
 }
 
 export function findPaymentSlipSends(list, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id || !Array.isArray(list)) return [];
-  return list.filter((entry) => entry && entry.customerId === id);
+  return list.filter((entry) => {
+    try { return Boolean(entry) && typeof entry === 'object' && idText(entry.customerId) === id; }
+    catch { return false; }
+  });
 }
 
 export function paymentSlipSentText(sends, labels = DEFAULT_PAYMENT_SLIP_LABELS) {
   const list = Array.isArray(sends) ? sends : [];
   if (list.length === 0) return slipLabel(labels, 'notSent');
-  return slipFill(slipLabel(labels, 'sent'), { count: list.length, last: list[list.length - 1].sentAt });
+  let last = '';
+  try {
+    const e = list[list.length - 1];
+    last = e && typeof e === 'object' ? text(e.sentAt) : '';
+  } catch { last = ''; }
+  return slipFill(slipLabel(labels, 'sent'), { count: list.length, last });
 }
 
-export function paymentSlipHtml(slip, { draftText = '', sends = [], labels = DEFAULT_PAYMENT_SLIP_LABELS } = {}) {
-  if (!slip) return `<p class="empty-state">${escapeHtml(slipLabel(labels, 'unavailableLong'))}</p>`;
-  const rows = slip.payments.length === 0
+export function paymentSlipHtml(slip, options = {}) {
+  let draftText = '', sends = [], labels = DEFAULT_PAYMENT_SLIP_LABELS;
+  try {
+    if (options && typeof options === 'object') {
+      draftText = typeof options.draftText === 'string' ? options.draftText.replace(CONTROL_RE, '') : '';
+      sends = Array.isArray(options.sends) ? options.sends : [];
+      if (options.labels !== undefined) labels = options.labels;
+    }
+  } catch { /* defaults */ }
+  if (!slip || typeof slip !== 'object' || Array.isArray(slip)) return `<p class="empty-state">${escapeHtml(slipLabel(labels, 'unavailableLong'))}</p>`;
+  let payments = [], subtotal = null, balance = null, voidedCount = 0, skippedUnusable = 0;
+  try {
+    payments = Array.isArray(slip.payments) ? slip.payments : [];
+    subtotal = strictMoney(slip.subtotal); balance = strictMoney(slip.balance);
+    voidedCount = safeCount(slip.voidedCount); skippedUnusable = safeCount(slip.skippedUnusable);
+  } catch { /* damaged slip */ }
+  const rows = payments.length === 0
     ? `<li>${escapeHtml(slipLabel(labels, 'noPayments'))}</li>`
-    : slip.payments.map((row) => `<li>${escapeHtml(row.date)} — ${escapeHtml(formatAmount(row.amount))} — ${escapeHtml(row.channel)}${row.voided ? ` — <strong>${escapeHtml(slipLabel(labels, 'voidStamp'))}</strong>` : ''}</li>`).join('');
+    : payments.map((rawRow) => {
+      const row = rawRow && typeof rawRow === 'object' ? rawRow : {};
+      let date = '', amount = null, channel = '', voided = false;
+      try {
+        date = validPaymentSlipDate(row.date) || text(row.date);
+        amount = strictMoney(row.amount); channel = text(row.channel); voided = row.voided === true;
+      } catch { /* damaged row */ }
+      return `<li>${escapeHtml(date)} — ${escapeHtml(formatAmount(amount))} — ${escapeHtml(channel)}${voided ? ` — <strong>${escapeHtml(slipLabel(labels, 'voidStamp'))}</strong>` : ''}</li>`;
+    }).join('');
   const fields = [
-    `${slipLabel(labels, 'subtotal')} ${escapeHtml(formatAmount(slip.subtotal))}`,
-    `${slipLabel(labels, 'currentLine')} ${escapeHtml(formatAmount(slip.balance))}`,
+    `${escapeHtml(slipLabel(labels, 'subtotal'))} ${escapeHtml(formatAmount(subtotal))}`,
+    `${escapeHtml(slipLabel(labels, 'currentLine'))} ${escapeHtml(formatAmount(balance))}`,
   ];
-  if (slip.voidedCount > 0) fields.push(slipFill(slipLabel(labels, 'voidedExcluded'), { count: slip.voidedCount }));
-  if (slip.skippedUnusable > 0) fields.push(slipFill(slipLabel(labels, 'skippedRows'), { count: slip.skippedUnusable }));
+  if (voidedCount > 0) fields.push(escapeHtml(slipFill(slipLabel(labels, 'voidedExcluded'), { count: voidedCount })));
+  if (skippedUnusable > 0) fields.push(escapeHtml(slipFill(slipLabel(labels, 'skippedRows'), { count: skippedUnusable })));
   return `<p>${escapeHtml(paymentSlipSummaryText(slip, labels))}</p><ul class="ds-note-text">${rows}</ul><ul class="ds-note-text">${fields.map((field) => `<li>${field}</li>`).join('')}</ul>`
     + (draftText ? `<p class="ds-note-text ds-note-text--prewrap">${escapeHtml(draftText)}</p>` : '')
     + `<p class="ds-note-text">${escapeHtml(paymentSlipSentText(sends, labels))}</p>`;

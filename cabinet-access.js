@@ -39,7 +39,20 @@ export const CABINET_ACCESS_STORE = 'shahdara_cabinet_access_v1';
 export const CABINET_ACCESS_FILENAME = 'cabinet-access-notes.csv';
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()
+    : '';
+}
+
+function urduDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function collapse(value) {
+  return text(value).replace(/\s+/g, ' ');
 }
 
 function isLeapYear(year) {
@@ -48,7 +61,7 @@ function isLeapYear(year) {
 
 export function validCabinetAccessDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(urduDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -62,19 +75,24 @@ export function validCabinetAccessDate(value) {
 // Locked again is a plain yes or no: only an explicit yes counts
 // as confirmed, so an opening that never says so stays flagged.
 function cleanLockedAgain(value) {
-  if (value === true) return true;
-  const word = text(value).toLowerCase();
-  return word === 'yes' || word === 'true' || word === 'y' || word === 'locked';
+  if (value === true || value === 1) return true;
+  const word = collapse(value).toLowerCase();
+  return word === 'yes' || word === 'true' || word === 'y' || word === 'locked'
+    || word === 'ہاں' || word === 'جی ہاں';
 }
 
 function cleanAnnotations(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
+    const date = urduDigits(text(item.date));
     const note = text(item.note);
     if (!validCabinetAccessDate(date) || !note) continue;
+    const key = `${date}\n${note}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push({ date, note });
   }
   return out;
@@ -83,8 +101,8 @@ function cleanAnnotations(value) {
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
   const id = text(entry.id);
-  const cabinet = text(entry.cabinet);
-  const date = text(entry.date);
+  const cabinet = collapse(entry.cabinet);
+  const date = urduDigits(text(entry.date));
   const openedBy = text(entry.openedBy);
   const reason = text(entry.reason);
   if (!id || !cabinet || !date || !openedBy || !reason) return null;
@@ -96,7 +114,7 @@ function normalizeEntry(entry) {
     openedBy,
     reason,
     lockedAgain: cleanLockedAgain(entry.lockedAgain),
-    annotations: cleanAnnotations(entry.annotations),
+    annotations: cleanAnnotations(entry.annotations).filter((a) => a.date >= date),
   };
 }
 
@@ -142,10 +160,15 @@ export function annotateCabinetAccess(list, id, annotation) {
   const base = normalizeCabinetAccessList(list);
   const target = text(id);
   if (!annotation || typeof annotation !== 'object') return list;
-  const date = text(annotation.date);
+  const date = urduDigits(text(annotation.date));
   const note = text(annotation.note);
   if (!validCabinetAccessDate(date) || !note) return list;
-  if (!base.some((item) => item.id === target)) return list;
+  const existing = base.find((item) => item.id === target);
+  if (!existing) return list;
+  // An annotation predating the opening, or an exact repeat of one
+  // already recorded, is refused — the note stays as recorded.
+  if (date < existing.date) return list;
+  if (existing.annotations.some((a) => a.date === date && a.note === note)) return list;
   return base.map((item) =>
     item.id === target
       ? { ...item, annotations: [...item.annotations, { date, note }] }
@@ -166,14 +189,14 @@ export function cabinetAccessSorted(list) {
 }
 
 export function cabinetAccessByCabinet(list, cabinet) {
-  const wanted = text(cabinet).toLowerCase();
+  const wanted = collapse(cabinet).toLowerCase();
   return cabinetAccessSorted(list).filter(
     (item) => item.cabinet.toLowerCase() === wanted,
   );
 }
 
 export function cabinetAccessByDate(list, date) {
-  const wanted = text(date);
+  const wanted = urduDigits(text(date));
   return cabinetAccessSorted(list).filter((item) => item.date === wanted);
 }
 
@@ -247,7 +270,9 @@ export function cabinetAccessHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let raw = String(value);
+  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
+  return `"${raw.replace(/"/g, '""')}"`;
 }
 
 export function cabinetAccessCsv(list) {

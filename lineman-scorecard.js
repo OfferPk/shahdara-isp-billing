@@ -44,11 +44,170 @@ import { isVoidedPayment } from './payment-void-audit.js';
 import { t } from './nav-language.js';
 
 const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
-const MONTH_RE = /^\d{4}-\d{2}$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Urdu (Eastern Arabic), Arabic-Indic and fullwidth digits -> ASCII. */
+function normalizeDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    const base = code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660;
+    return String(code - base);
+  });
+}
+
+/**
+ * Strip zero-width space, bidi controls, word joiner/BOM and C0/C1
+ * controls. ZWNJ/ZWJ are kept: they are meaningful inside Urdu names.
+ */
+function stripInvisible(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+
+const PLACEHOLDER_NAMES = new Set([
+  'n/a', 'n.a', 'na', 'unknown', 'null', 'undefined', 'not set',
+  'not recorded', 'team/not recorded', 'team not recorded', 'team',
+  'none', 'unnamed', 'unassigned', 'not assigned', 'no name'
+]);
+
+function isPlaceholderName(cleaned) {
+  if (/^[-–—]+$/.test(cleaned)) return true;
+  const normalized = cleaned
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s*\/\s*/g, '/')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\((.*)\)$/, '$1')
+    .replace(/^\[(.*)\]$/, '$1')
+    .replace(/\.+$/, '')
+    .trim();
+  return PLACEHOLDER_NAMES.has(normalized);
+}
+
+/**
+ * Clean a free-text person name for display: string-only, invisible/bidi/
+ * control characters stripped, NFKC then NFC, whitespace collapsed.
+ * Placeholder names ("unknown", "n/a", "Team / not recorded", ...) clean
+ * to '' so they never create a fake person or forge the unrecorded bucket.
+ */
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = stripInvisible(stripInvisible(value).normalize('NFKC').normalize('NFC'))
+    .replace(/\s+/g, ' ')
+    .trim();
+  return isPlaceholderName(cleaned) ? '' : cleaned;
+}
+
+/**
+ * Canonical record id for dedupe: string/number only, invisible characters
+ * stripped, NFKC+NFC, Urdu/fullwidth digits folded, trimmed, case-folded,
+ * purely numeric ids lose leading zeros ("001" === 1 === "1"). Missing,
+ * blank, placeholder or non-string/number ids canonicalise to '' (id-less:
+ * such records are never deduped against each other).
+ */
+function canonicalId(value) {
+  let text = '';
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) return '';
+    text = String(value);
+  } else if (typeof value === 'string') {
+    text = normalizeDigits(stripInvisible(stripInvisible(value).normalize('NFKC').normalize('NFC')))
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  } else {
+    return '';
+  }
+  if (!text || isPlaceholderName(text)) return '';
+  const numeric = /^([+-]?)(\d+)(?:\.0+)?$/.exec(text);
+  if (numeric) {
+    const digits = numeric[2].replace(/^0+(?=\d)/, '');
+    if (digits === '0') return '0';
+    return `${numeric[1] === '-' ? '-' : ''}${digits}`;
+  }
+  return text;
+}
+
+/** First occurrence wins per canonical id; id-less records all survive. */
+function dedupeByCanonicalId(records, getId = (record) => record?.id) {
+  const seen = new Set();
+  const out = [];
+  for (const record of records) {
+    const id = canonicalId(getId(record));
+    if (id) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    out.push(record);
+  }
+  return out;
+}
+
+function flagIsSet(value) {
+  return value === true
+    || value === 1
+    || (typeof value === 'string'
+      && ['true', 'yes', '1', 'deleted', 'archived'].includes(normalizeDigits(value).trim().toLowerCase()));
+}
+
+function timestampIsSet(value) {
+  if (value instanceof Date) return !Number.isNaN(value.getTime());
+  if (typeof value === 'number') return Number.isFinite(value) && value !== 0;
+  if (typeof value === 'string') {
+    const text = value.trim().toLowerCase();
+    return text !== '' && !['null', 'undefined', 'false', '0', '-', 'n/a', 'not set'].includes(text);
+  }
+  return value === true;
+}
+
+function statusIsDeletedOrArchived(value) {
+  if (typeof value !== 'string') return false;
+  const normalized = stripInvisible(value.normalize('NFKC').normalize('NFC'))
+    .toLowerCase()
+    .replace(/[_/-]+/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return false;
+  if (['delete', 'archive', 'trash', 'removed'].includes(normalized)) return true;
+  const tokens = normalized.split(' ');
+  return tokens.some((token, index) => (
+    (token === 'deleted' || token === 'archived' || token === 'trashed')
+    && tokens[index - 1] !== 'not'
+    && tokens[index - 1] !== 'non'
+  ));
+}
+
+/**
+ * Deleted/archived records never count: boolean/string/number flags
+ * (deleted, archived, isDeleted, soft_deleted, ...), deletedAt/archivedAt
+ * timestamps, and status variants ("Deleted", "ARCHIVED", "soft-deleted",
+ * "customer_archived", ...). Ordinary statuses (inactive, disconnected,
+ * unpaid, paid) are not deletion and keep counting.
+ */
+function isDeletedOrArchived(record) {
+  if (!record || typeof record !== 'object') return false;
+  for (const key of ['deleted', 'archived', 'isDeleted', 'isArchived', 'is_deleted', 'is_archived', 'softDeleted', 'softArchived', 'soft_deleted', 'soft_archived']) {
+    if (flagIsSet(record[key])) return true;
+  }
+  for (const key of ['deletedAt', 'archivedAt', 'deleted_at', 'archived_at']) {
+    if (timestampIsSet(record[key])) return true;
+  }
+  for (const key of ['status', 'state', 'lifecycleStatus', 'recordStatus', 'lifecycle']) {
+    if (statusIsDeletedOrArchived(record[key])) return true;
+  }
+  return false;
+}
+
+/**
+ * Customers that may count: objects only, deleted/archived skipped, then
+ * deduped by canonical id (first live occurrence wins; id-less customers
+ * each count). Shared by the team total, the installer split and the
+ * per-lineman installer counts so all three always conserve.
+ */
+function activeCustomers(customers) {
+  const list = (Array.isArray(customers) ? customers : [])
+    .filter((customer) => customer && typeof customer === 'object' && !isDeletedOrArchived(customer));
+  return dedupeByCanonicalId(list);
 }
 
 function escapeHtml(str) {
@@ -61,19 +220,72 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * Strict money parser shared by moneyValue and formatScorecardPKR.
+ * Accepts: finite numbers that are safe integers or exact to the cent
+ * (paisa) with safe-integer cents; and strings of ASCII/Urdu/fullwidth
+ * digits with valid Western (1,500,000) or South-Asian (15,00,000)
+ * grouping, an optional sign and an optional 1-2 digit fraction (Urdu
+ * thousands/decimal separators and fullwidth punctuation fold first).
+ * Refuses (null): booleans, arrays, objects and every other type, hex /
+ * binary / octal / exponent strings, any whitespace, malformed grouping,
+ * sub-cent precision and unsafe magnitudes. -0 parses to 0.
+ */
+function parseMoney(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    if (value === 0) return 0;
+    if (Number.isInteger(value)) return Number.isSafeInteger(value) ? value : null;
+    const cents = value * 100;
+    if (!Number.isFinite(cents) || Math.abs(cents) > Number.MAX_SAFE_INTEGER) return null;
+    const rounded = Math.round(cents);
+    const tolerance = Math.max(1e-7, Math.abs(cents) * Number.EPSILON * 4);
+    if (Math.abs(cents - rounded) > tolerance) return null;
+    return rounded === 0 ? 0 : rounded / 100;
+  }
+  if (typeof value !== 'string') return null;
+  if (value === '' || /\s/u.test(value)) return null;
+  const text = normalizeDigits(value)
+    .replace(/[\uFF0C\u066C\u060C]/g, ',')
+    .replace(/[\uFF0E\u066B]/g, '.')
+    .replace(/\uFF0B/g, '+')
+    .replace(/[\uFF0D\u2212]/g, '-');
+  const match = /^([+-]?)([0-9][0-9,]*)(?:\.([0-9]{1,2}))?$/.exec(text);
+  if (!match) return null;
+  const [, sign, integerPart, fractionPart = ''] = match;
+  if (integerPart.includes(',')) {
+    const western = /^\d{1,3}(?:,\d{3})+$/.test(integerPart);
+    const southAsian = /^\d{1,2}(?:,\d{2})*,\d{3}$/.test(integerPart);
+    if (!western && !southAsian) return null;
+  }
+  const integerDigits = integerPart.replace(/,/g, '').replace(/^0+(?=\d)/, '');
+  if (integerDigits.length > 16) return null;
+  const cents = BigInt(integerDigits) * 100n + BigInt(fractionPart.padEnd(2, '0'));
+  if (cents === 0n) return 0;
+  const negative = sign === '-';
+  if (cents % 100n === 0n) {
+    const amount = cents / 100n;
+    if (amount > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+    return negative ? -Number(amount) : Number(amount);
+  }
+  if (cents > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  const amount = Number(cents) / 100;
+  return negative ? -amount : amount;
+}
+
 function moneyValue(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  const parsed = parseMoney(value);
+  return parsed === null ? 0 : parsed;
 }
 
 function round2(value) {
-  return Math.round(moneyValue(value) * 100) / 100;
+  const parsed = parseMoney(value);
+  return parsed === null || parsed === 0 ? 0 : parsed;
 }
 
 export function formatScorecardPKR(value) {
-  if (value === null || value === undefined || value === '') return 'Not set';
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return 'Not set';
+  const amount = parseMoney(value);
+  if (amount === null) return 'Not set';
   const formatter = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2
@@ -98,31 +310,94 @@ export function scorecardMonthNow(referenceDate = new Date()) {
     ? referenceDate
     : new Date();
   const parts = zonedParts(date);
-  return `${parts.year}-${parts.month}`;
+  return `${String(parts.year).padStart(4, '0')}-${parts.month}`;
 }
 
-/** A valid YYYY-MM month string, or the current PKT month as fallback. */
-export function normalizeScorecardMonth(month, referenceDate = new Date()) {
-  return MONTH_RE.test(String(month || '')) ? String(month) : scorecardMonthNow(referenceDate);
+/** Fold Urdu/fullwidth digits and fullwidth date punctuation to ASCII. */
+function normalizeDateText(value) {
+  return normalizeDigits(value)
+    .replace(/[\uFF0D\u2212]/g, '-')
+    .replace(/\uFF34/g, 'T')
+    .replace(/\uFF54/g, 't')
+    .replace(/\uFF3A/g, 'Z')
+    .replace(/\uFF5A/g, 'z')
+    .replace(/\uFF1A/g, ':')
+    .replace(/\uFF0B/g, '+')
+    .replace(/\uFF0E/g, '.');
 }
 
 /**
- * Grouping key for a free-text lineman/technician name: trimmed, internal
- * whitespace collapsed, case-insensitive — "Ali", "ali " and "ALI" are the
- * same person. Returns '' for blank names (never attributed).
+ * A valid YYYY-MM month, or the current PKT month as fallback. String-only
+ * (numbers, arrays and objects never coerce), trimmed, Urdu/fullwidth
+ * digits folded, month 01-12 and year >= 0001 required.
+ */
+export function normalizeScorecardMonth(month, referenceDate = new Date()) {
+  if (typeof month !== 'string') return scorecardMonthNow(referenceDate);
+  const text = normalizeDateText(month.trim());
+  const match = /^(\d{4})-(\d{2})$/.exec(text);
+  if (!match) return scorecardMonthNow(referenceDate);
+  const year = Number(match[1]);
+  const monthNumber = Number(match[2]);
+  if (year < 1 || monthNumber < 1 || monthNumber > 12) return scorecardMonthNow(referenceDate);
+  return text;
+}
+
+/**
+ * Grouping key for a free-text lineman/technician name: cleaned (see
+ * cleanText — invisible/bidi/control stripped, NFKC+NFC, placeholders
+ * blank) and case-insensitive — "Ali", "ali " and "ALI" are the same
+ * person. Returns '' for blank/placeholder names (never attributed).
  */
 export function linemanNameKey(name) {
-  return cleanText(name).replace(/\s+/g, ' ').toLowerCase();
+  return cleanText(name).toLowerCase();
 }
 
-function monthOfDateTime(value) {
-  const text = String(value || '');
-  return text.length >= 7 ? text.slice(0, 7) : '';
+function isRealCalendarDate(year, month, day) {
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth;
 }
 
+/**
+ * YYYY-MM of a real calendar date (string-only, Urdu/fullwidth digits
+ * folded, leap years and days-in-month honoured, year >= 0001), or ''
+ * when the value is not exactly one valid YYYY-MM-DD date. Returning ''
+ * for an invalid connectionDate is what lets callers fall through to
+ * addedOn.
+ */
 function monthOfDate(value) {
-  const text = String(value || '');
-  return DATE_RE.test(text) ? text.slice(0, 7) : '';
+  if (typeof value !== 'string') return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalizeDateText(value));
+  if (!match) return '';
+  if (!isRealCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))) return '';
+  return `${match[1]}-${match[2]}`;
+}
+
+/**
+ * YYYY-MM of a real calendar date or datetime (string-only, Urdu/fullwidth
+ * digits folded). A time, when present, must be a valid HH:MM[:SS[.fff]]
+ * with an optional Z or ±HH[:MM] offset; impossible dates (2026-02-30)
+ * and times (25:00, 12:60) return ''.
+ */
+function monthOfDateTime(value) {
+  if (typeof value !== 'string') return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?([Zz]|[+-]\d{2}(?::?\d{2})?)?)?$/
+    .exec(normalizeDateText(value));
+  if (!match) return '';
+  if (!isRealCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))) return '';
+  if (match[4] !== undefined) {
+    if (Number(match[4]) > 23 || Number(match[5]) > 59) return '';
+    if (match[6] !== undefined && Number(match[6]) > 59) return '';
+    const offset = match[8];
+    if (offset && offset !== 'Z' && offset !== 'z') {
+      const digits = offset.slice(1).replace(':', '');
+      const offsetHour = Number(digits.slice(0, 2));
+      const offsetMinute = digits.length > 2 ? Number(digits.slice(2)) : 0;
+      if (offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) return '';
+    }
+  }
+  return `${match[1]}-${match[2]}`;
 }
 
 /**
@@ -145,16 +420,41 @@ function monthOfDate(value) {
  */
 export function buildLinemanScorecards(sources = {}, month, referenceDate = new Date()) {
   const targetMonth = normalizeScorecardMonth(month, referenceDate);
-  const tickets = sanitizeTickets(Array.isArray(sources?.tickets) ? sources.tickets : []);
-  const complaints = sanitizeComplaints(Array.isArray(sources?.complaints) ? sources.complaints : []);
-  const days = sanitizeRoznamchaDays(Array.isArray(sources?.roznamchaDays) ? sources.roznamchaDays : []);
-  const customers = Array.isArray(sources?.customers) ? sources.customers : [];
+  const sanitizedTickets = sanitizeTickets(Array.isArray(sources?.tickets) ? sources.tickets : []);
+  const sanitizedComplaints = sanitizeComplaints(Array.isArray(sources?.complaints) ? sources.complaints : []);
+  const sanitizedDays = sanitizeRoznamchaDays(Array.isArray(sources?.roznamchaDays) ? sources.roznamchaDays : []);
+  // Tickets dedupe by canonical id (first attributable occurrence wins, so
+  // a duplicated ticket row never inflates resolved/open counts and a
+  // conflicting duplicate never discovers a second person); id-less
+  // tickets each count. Customers arrive deleted/archived-skipped and
+  // deduped by canonical id, exactly as count/split see them.
+  const tickets = dedupeByCanonicalId(
+    (Array.isArray(sanitizedTickets) ? sanitizedTickets : [])
+      .filter((ticket) => ticket && typeof ticket === 'object' && linemanNameKey(ticket.technician))
+  );
+  const complaints = (Array.isArray(sanitizedComplaints) ? sanitizedComplaints : [])
+    .filter((complaint) => complaint && typeof complaint === 'object');
+  const days = (Array.isArray(sanitizedDays) ? sanitizedDays : [])
+    .filter((day) => day && typeof day === 'object');
+  const customers = activeCustomers(sources?.customers);
 
   // Every complaint any ticket links to (SISP-44 pairs). Membership here
   // decides a complaint's attribution channel: the ticket's technician
-  // when linked, the register's own resolvedByLineman when not.
+  // when linked, the register's own resolvedByLineman when not. Link ids
+  // compare canonically; id-less complaints are never linked.
   const linkedComplaintIdsAll = new Set();
-  for (const ticket of tickets) if (ticket.complaintId) linkedComplaintIdsAll.add(ticket.complaintId);
+  for (const ticket of tickets) {
+    const complaintId = canonicalId(ticket.complaintId);
+    if (complaintId) linkedComplaintIdsAll.add(complaintId);
+  }
+  // One work-item key per complaint: canonical id when present (duplicate
+  // register rows are one job), otherwise the row itself (id-less rows
+  // never merge into each other).
+  const complaintItemKeys = new Map();
+  complaints.forEach((complaint, index) => {
+    const complaintId = canonicalId(complaint.id);
+    complaintItemKeys.set(complaint, complaintId ? `cmp:${complaintId}` : `cmp-row:${index}`);
+  });
 
   const people = new Map();
   const ensure = (rawName) => {
@@ -162,7 +462,7 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
     if (!key) return null;
     if (!people.has(key)) {
       people.set(key, {
-        name: cleanText(rawName).replace(/\s+/g, ' '),
+        name: cleanText(rawName),
         key,
         complaintsResolved: 0,
         directComplaintsResolved: 0,
@@ -178,18 +478,19 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
 
   for (const ticket of tickets) ensure(ticket.technician);
   for (const day of days) {
-    for (const outflow of (day.outflows || [])) ensure(outflow.lineman);
+    for (const outflow of (Array.isArray(day.outflows) ? day.outflows : [])) {
+      if (outflow && typeof outflow === 'object') ensure(outflow.lineman);
+    }
   }
   // SISP-173: people are also discovered from installer attribution on
   // customers and from direct register resolutions, so a lineman whose
   // only trace is installs or ticket-less fixes still gets a card. A
   // LINKED complaint's register field is inert, so it never discovers
   // (or credits) a second person for a synced pair.
-  for (const customer of customers) {
-    if (customer && typeof customer === 'object') ensure(customer.installedByLineman);
-  }
+  for (const customer of customers) ensure(customer.installedByLineman);
   for (const complaint of complaints) {
-    if (!linkedComplaintIdsAll.has(complaint.id)) ensure(complaint.resolvedByLineman);
+    const complaintId = canonicalId(complaint.id);
+    if (!complaintId || !linkedComplaintIdsAll.has(complaintId)) ensure(complaint.resolvedByLineman);
   }
 
   // Complaints resolved: union of resolved-in-month work items. A resolved
@@ -200,22 +501,25 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
     const itemKeys = new Set();
     const linkedComplaintIds = new Set();
     let resolvedCount = 0;
-    for (const ticket of tickets) {
-      if (linemanNameKey(ticket.technician) !== person.key) continue;
-      if (ticket.complaintId) linkedComplaintIds.add(ticket.complaintId);
+    tickets.forEach((ticket, ticketIndex) => {
+      if (linemanNameKey(ticket.technician) !== person.key) return;
+      const complaintId = canonicalId(ticket.complaintId);
+      if (complaintId) linkedComplaintIds.add(complaintId);
       if (ticket.status !== 'Resolved') {
         person.ticketsOpen += 1;
-        continue;
+        return;
       }
-      if (monthOfDateTime(ticket.resolvedAt) !== targetMonth) continue;
+      if (monthOfDateTime(ticket.resolvedAt) !== targetMonth) return;
       resolvedCount += 1;
-      itemKeys.add(ticket.complaintId ? `cmp:${ticket.complaintId}` : `tkt:${ticket.id}`);
-    }
+      const ticketId = canonicalId(ticket.id);
+      itemKeys.add(complaintId ? `cmp:${complaintId}` : ticketId ? `tkt:${ticketId}` : `tkt-row:${ticketIndex}`);
+    });
     person.ticketsResolved = resolvedCount;
     for (const complaint of complaints) {
       if (complaint.status !== 'Resolved') continue;
       if (monthOfDateTime(complaint.resolvedAt) !== targetMonth) continue;
-      if (linkedComplaintIds.has(complaint.id)) itemKeys.add(`cmp:${complaint.id}`);
+      const complaintId = canonicalId(complaint.id);
+      if (complaintId && linkedComplaintIds.has(complaintId)) itemKeys.add(complaintItemKeys.get(complaint));
     }
     // SISP-173: direct register work — a resolved complaint with NO
     // linked ticket attributes to the lineman named on the register
@@ -225,9 +529,10 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
     for (const complaint of complaints) {
       if (complaint.status !== 'Resolved') continue;
       if (monthOfDateTime(complaint.resolvedAt) !== targetMonth) continue;
-      if (linkedComplaintIdsAll.has(complaint.id)) continue;
+      const complaintId = canonicalId(complaint.id);
+      if (complaintId && linkedComplaintIdsAll.has(complaintId)) continue;
       if (linemanNameKey(complaint.resolvedByLineman) !== person.key) continue;
-      const itemKey = `cmp:${complaint.id}`;
+      const itemKey = complaintItemKeys.get(complaint);
       if (!itemKeys.has(itemKey)) { itemKeys.add(itemKey); directCount += 1; }
     }
     person.directComplaintsResolved = directCount;
@@ -238,7 +543,6 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
     // countNewConnections uses for the team total).
     let installed = 0;
     for (const customer of customers) {
-      if (!customer || typeof customer !== 'object') continue;
       const joined = monthOfDate(customer.connectionDate) || monthOfDate(customer.addedOn);
       if (joined !== targetMonth) continue;
       if (linemanNameKey(customer.installedByLineman) === person.key) installed += 1;
@@ -250,13 +554,16 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
   const categoryTotals = new Map(); // person key -> Map(category -> amount)
   for (const day of days) {
     if (monthOfDate(day.date) !== targetMonth) continue;
-    for (const outflow of (day.outflows || [])) {
+    for (const outflow of (Array.isArray(day.outflows) ? day.outflows : [])) {
+      if (!outflow || typeof outflow !== 'object') continue;
       const person = ensure(outflow.lineman);
       if (!person) continue;
-      person.pettyCashSpent = round2(person.pettyCashSpent + moneyValue(outflow.amount));
+      const amount = moneyValue(outflow.amount);
+      const category = typeof outflow.category === 'string' ? outflow.category : '';
+      person.pettyCashSpent = round2(person.pettyCashSpent + amount);
       if (!categoryTotals.has(person.key)) categoryTotals.set(person.key, new Map());
       const byCategory = categoryTotals.get(person.key);
-      byCategory.set(outflow.category, round2((byCategory.get(outflow.category) || 0) + moneyValue(outflow.amount)));
+      byCategory.set(category, round2((byCategory.get(category) || 0) + amount));
     }
   }
   for (const person of people.values()) {
@@ -286,24 +593,47 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
  */
 export function buildCollectorScorecards(state, month, referenceDate = new Date()) {
   const targetMonth = normalizeScorecardMonth(month, referenceDate);
-  const byCollector = new Map();
   const customers = Array.isArray(state?.customers) ? state.customers : [];
+  // Collect countable payments first, then dedupe by canonical payment id
+  // (first countable occurrence wins; id-less payments each count), then
+  // aggregate the target month. A payment is countable only when its
+  // customer/bill/payment are not deleted/archived, it is not voided, its
+  // date is a real calendar date, its amount parses strictly positive
+  // (non-positive/unparseable amounts are not counted at all — no cash,
+  // no paymentCount, no collector card), method and paidBy are strings
+  // (non-strings are refused before resolveShopCollector can coerce them)
+  // and a real collector resolves.
+  const candidates = [];
   for (const customer of customers) {
-    if (!customer || typeof customer !== 'object') continue;
+    if (!customer || typeof customer !== 'object' || isDeletedOrArchived(customer)) continue;
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
-      if (!bill || typeof bill !== 'object') continue;
+      if (!bill || typeof bill !== 'object' || isDeletedOrArchived(bill)) continue;
       for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
-        if (!payment || typeof payment !== 'object') continue;
+        if (!payment || typeof payment !== 'object' || isDeletedOrArchived(payment)) continue;
         if (isVoidedPayment(payment)) continue;
-        if (monthOfDate(payment.date) !== targetMonth) continue;
-        const collector = resolveShopCollector(payment.method, payment.paidBy);
-        if (!collector) continue;
-        const entry = byCollector.get(collector) || { name: collector, cashCollected: 0, paymentCount: 0 };
-        entry.cashCollected = round2(entry.cashCollected + moneyValue(payment.amount));
-        entry.paymentCount += 1;
-        byCollector.set(collector, entry);
+        if (typeof payment.method !== 'string' || (payment.paidBy != null && typeof payment.paidBy !== 'string')) continue;
+        const amount = parseMoney(payment.amount);
+        if (amount === null || amount <= 0) continue;
+        const paymentMonth = monthOfDate(payment.date);
+        if (!paymentMonth) continue;
+        const collector = resolveShopCollector(payment.method, payment.paidBy || '');
+        if (typeof collector !== 'string') continue;
+        const name = cleanText(collector);
+        if (!name) continue;
+        candidates.push({ id: payment.id, month: paymentMonth, name, key: name.toLowerCase(), amount });
       }
     }
+  }
+  // Collector cards group case/space-insensitively; the display name is
+  // the first-seen cleaned spelling in the target month.
+  const byCollector = new Map();
+  for (const candidate of dedupeByCanonicalId(candidates)) {
+    if (candidate.month !== targetMonth) continue;
+    const entry = byCollector.get(candidate.key)
+      || { name: candidate.name, cashCollected: 0, paymentCount: 0 };
+    entry.cashCollected = round2(entry.cashCollected + candidate.amount);
+    entry.paymentCount += 1;
+    byCollector.set(candidate.key, entry);
   }
   return [...byCollector.values()].sort((a, b) =>
     b.cashCollected - a.cashCollected || a.name.localeCompare(b.name));
@@ -318,8 +648,7 @@ export function buildCollectorScorecards(state, month, referenceDate = new Date(
 export function countNewConnections(customers, month, referenceDate = new Date()) {
   const targetMonth = normalizeScorecardMonth(month, referenceDate);
   let count = 0;
-  for (const customer of (Array.isArray(customers) ? customers : [])) {
-    if (!customer || typeof customer !== 'object') continue;
+  for (const customer of activeCustomers(customers)) {
     const joined = monthOfDate(customer.connectionDate) || monthOfDate(customer.addedOn);
     if (joined === targetMonth) count += 1;
   }
@@ -342,14 +671,13 @@ export function splitNewConnectionsByInstaller(customers, month, referenceDate =
   const byKey = new Map();
   let unrecorded = 0;
   let total = 0;
-  for (const customer of (Array.isArray(customers) ? customers : [])) {
-    if (!customer || typeof customer !== 'object') continue;
+  for (const customer of activeCustomers(customers)) {
     const joined = monthOfDate(customer.connectionDate) || monthOfDate(customer.addedOn);
     if (joined !== targetMonth) continue;
     total += 1;
     const key = linemanNameKey(customer.installedByLineman);
     if (!key) { unrecorded += 1; continue; }
-    const entry = byKey.get(key) || { name: cleanText(customer.installedByLineman).replace(/\s+/g, ' '), key, count: 0 };
+    const entry = byKey.get(key) || { name: cleanText(customer.installedByLineman), key, count: 0 };
     entry.count += 1;
     byKey.set(key, entry);
   }

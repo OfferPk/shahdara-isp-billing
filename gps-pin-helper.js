@@ -42,15 +42,44 @@ export const GPS_EARTH_RADIUS_METERS = 6371000;
 /** localStorage key for the splitter-box pin map ({ [boxId]: {lat, lng} }). */
 export const SPLITTER_BOX_GPS_STORAGE_KEY = 'sisp_splitter_box_gps_v1';
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+
 function roundCoord(value) {
-  return Math.round(Number(value) * 1e6) / 1e6;
+  const rounded = Math.round(Number(value) * 1e6) / 1e6;
+  return rounded === 0 ? 0 : rounded;
 }
 
 function validCoord(value, min, max) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
+  let number;
+  if (typeof value === 'number') {
+    number = value;
+  } else if (typeof value === 'string') {
+    const raw = foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).trim();
+    if (PLACEHOLDERS.has(raw.toLowerCase())) return null;
+    if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(raw)) return null;
+    number = Number(raw);
+  } else {
+    return null;
+  }
   if (!Number.isFinite(number) || number < min || number > max) return null;
   return roundCoord(number);
+}
+
+function cleanBoxId(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function setOwnPin(pins, boxId, pin) {
+  if (boxId === '__proto__') {
+    Object.defineProperty(pins, boxId, { value: pin, enumerable: true, writable: true, configurable: true });
+  } else {
+    pins[boxId] = pin;
+  }
 }
 
 /**
@@ -61,7 +90,7 @@ function validCoord(value, min, max) {
  * half-recorded or out of range returns null — no pin, never a guess.
  */
 export function normalizeGpsPin(source) {
-  if (!source || typeof source !== 'object') return null;
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
   const lat = validCoord(source.gpsLat ?? source.lat, -90, 90);
   const lng = validCoord(source.gpsLng ?? source.lng, -180, 180);
   if (lat === null || lng === null) return null;
@@ -98,8 +127,16 @@ export function haversineMeters(a, b) {
  * pin can never masquerade as "0 m away". Digits stay Latin by design.
  */
 export function formatGpsDistance(meters) {
-  if (meters === null || meters === undefined || meters === '') return '—';
-  const value = Number(meters);
+  let value;
+  if (typeof meters === 'number') {
+    value = meters;
+  } else if (typeof meters === 'string') {
+    const raw = foldDigits(meters.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).trim();
+    if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(raw)) return '—';
+    value = Number(raw);
+  } else {
+    return '—';
+  }
   if (!Number.isFinite(value) || value < 0) return '—';
   const rounded = Math.round(value);
   if (rounded < 1000) return `${rounded} m`;
@@ -137,11 +174,21 @@ export function googleMapsUrl(source) {
 export function sortEntriesByNearest(entries, customers, origin) {
   const list = Array.isArray(entries) ? entries : [];
   const originPin = normalizeGpsPin(origin);
-  const byId = customers instanceof Map
-    ? customers
-    : new Map((Array.isArray(customers) ? customers : []).map(c => [c.id, c]));
+  const byId = new Map();
+  const source = customers instanceof Map
+    ? [...customers.entries()].map(([id, customer]) => ({ id, customer }))
+    : (Array.isArray(customers) ? customers : [])
+      .filter((customer) => customer && typeof customer === 'object' && !Array.isArray(customer))
+      .map((customer) => ({ id: customer.id, customer }));
+  for (const { id, customer } of source) {
+    if ((typeof id !== 'string' && typeof id !== 'number') || String(id).trim() === '') continue;
+    const key = String(id).trim();
+    if (!byId.has(key)) byId.set(key, customer);
+  }
   const annotated = list.map((entry, index) => {
-    const customer = byId.get(entry?.id) ?? entry;
+    const entryId = entry && (typeof entry.id === 'string' || typeof entry.id === 'number')
+      ? String(entry.id).trim() : '';
+    const customer = (entryId && byId.get(entryId)) ?? entry;
     const distanceMeters = originPin ? haversineMeters(originPin, customer) : null;
     return { entry: { ...entry, distanceMeters }, distanceMeters, index };
   });
@@ -173,9 +220,10 @@ function defaultStorage() {
 export function sanitizeSplitterBoxGps(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const pins = {};
-  for (const [boxId, entry] of Object.entries(value)) {
+  for (const [rawBoxId, entry] of Object.entries(value)) {
+    const boxId = cleanBoxId(rawBoxId);
     const pin = normalizeGpsPin(entry);
-    if (boxId.trim() && pin) pins[boxId.trim()] = pin;
+    if (boxId && pin && !Object.hasOwn(pins, boxId)) setOwnPin(pins, boxId, pin);
   }
   return pins;
 }
@@ -204,9 +252,10 @@ export function saveSplitterBoxPins(pins, storage = defaultStorage()) {
 
 /** One box's pin, or null when the box has none. */
 export function getSplitterBoxPin(boxId, storage = defaultStorage()) {
-  const cleanBoxId = String(boxId ?? '').trim();
-  if (!cleanBoxId) return null;
-  return loadSplitterBoxPins(storage)[cleanBoxId] ?? null;
+  const cleanId = cleanBoxId(boxId);
+  if (!cleanId) return null;
+  const pins = loadSplitterBoxPins(storage);
+  return Object.hasOwn(pins, cleanId) ? pins[cleanId] : null;
 }
 
 /**
@@ -214,11 +263,11 @@ export function getSplitterBoxPin(boxId, storage = defaultStorage()) {
  * null when the box id or the coordinates are invalid (nothing written).
  */
 export function setSplitterBoxPin(boxId, pin, storage = defaultStorage()) {
-  const cleanBoxId = String(boxId ?? '').trim();
+  const cleanId = cleanBoxId(boxId);
   const normalized = normalizeGpsPin(pin);
-  if (!cleanBoxId || !normalized || !storage) return null;
+  if (!cleanId || !normalized || !storage) return null;
   const pins = loadSplitterBoxPins(storage);
-  pins[cleanBoxId] = normalized;
+  setOwnPin(pins, cleanId, normalized);
   try {
     storage.setItem(SPLITTER_BOX_GPS_STORAGE_KEY, JSON.stringify(pins));
   } catch {
@@ -229,11 +278,11 @@ export function setSplitterBoxPin(boxId, pin, storage = defaultStorage()) {
 
 /** Removes one box's pin. Returns true when a pin was actually removed. */
 export function clearSplitterBoxPin(boxId, storage = defaultStorage()) {
-  const cleanBoxId = String(boxId ?? '').trim();
-  if (!cleanBoxId || !storage) return false;
+  const cleanId = cleanBoxId(boxId);
+  if (!cleanId || !storage) return false;
   const pins = loadSplitterBoxPins(storage);
-  if (!Object.hasOwn(pins, cleanBoxId)) return false;
-  delete pins[cleanBoxId];
+  if (!Object.hasOwn(pins, cleanId)) return false;
+  delete pins[cleanId];
   try {
     storage.setItem(SPLITTER_BOX_GPS_STORAGE_KEY, JSON.stringify(pins));
   } catch {
@@ -257,6 +306,7 @@ export function clearSplitterBoxPin(boxId, storage = defaultStorage()) {
  * injectable for tests; the default is navigator.geolocation.
  */
 export function captureCurrentPosition(geolocation, options = {}) {
+  const opts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
   const geo = geolocation
     ?? (typeof navigator !== 'undefined' ? navigator.geolocation : null);
   if (!geo || typeof geo.getCurrentPosition !== 'function') {
@@ -282,17 +332,19 @@ export function captureCurrentPosition(geolocation, options = {}) {
             : { ok: false, reason: 'unavailable' });
         },
         (error) => {
-          const reason = error?.code === 1
+          const code = typeof error?.code === 'string' && /^[0-9]+$/.test(error.code.trim())
+            ? Number(error.code.trim()) : error?.code;
+          const reason = code === 1
             ? 'denied'
-            : error?.code === 3
+            : code === 3
               ? 'timeout'
               : 'unavailable';
           finish({ ok: false, reason });
         },
         {
           enableHighAccuracy: true,
-          timeout: Number.isFinite(options.timeout) ? options.timeout : 15000,
-          maximumAge: Number.isFinite(options.maximumAge) ? options.maximumAge : 60000
+          timeout: Number.isFinite(opts.timeout) ? Math.min(60000, Math.max(1000, opts.timeout)) : 15000,
+          maximumAge: Number.isFinite(opts.maximumAge) ? Math.min(3600000, Math.max(0, opts.maximumAge)) : 60000
         }
       );
     } catch {

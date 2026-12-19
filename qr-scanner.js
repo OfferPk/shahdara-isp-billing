@@ -110,7 +110,9 @@ export function parseScannedKhataPayload(text, { allowedBases } = {}) {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       return { ok: false, reason: 'foreign' };
     }
-    const bases = (Array.isArray(allowedBases) && allowedBases.length
+    // An explicitly supplied list is honoured even when empty (no
+    // base is trusted); only an absent list falls back to canonical.
+    const bases = (Array.isArray(allowedBases)
       ? allowedBases
       : [KHATA_APP_URL])
       .map(normalizeBase)
@@ -118,7 +120,7 @@ export function parseScannedKhataPayload(text, { allowedBases } = {}) {
     if (!bases.includes(`${url.origin}${url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`}`)) {
       return { ok: false, reason: 'foreign' };
     }
-    if (url.username || url.password || url.hash) {
+    if (url.username || url.password || url.hash || raw.includes('#')) {
       return { ok: false, reason: 'malformed' };
     }
     query = url.search.replace(/^\?/, '');
@@ -152,7 +154,14 @@ export function parseScannedKhataPayload(text, { allowedBases } = {}) {
   }
 
   const customerId = String(seen.get('customer') || '').trim();
-  if (!customerId) return { ok: false, reason: 'missing-customer' };
+  if (!customerId || /^(?:not set|n\/a|null|undefined|none|-+)$/i.test(customerId)) {
+    return { ok: false, reason: 'missing-customer' };
+  }
+  // A genuine id carries no spaces or invisible/bidi characters; a
+  // forged one must be rejected, never silently routed nowhere.
+  if (/[\s\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(customerId)) {
+    return { ok: false, reason: 'malformed' };
+  }
   if (customerId.length > QR_SCAN_MAX_CUSTOMER_ID_LENGTH) {
     return { ok: false, reason: 'malformed' };
   }
@@ -223,7 +232,7 @@ export function createContinuousScanFlow() {
   let saved = false;
   return {
     setContinuous(on) {
-      continuous = !!on;
+      continuous = on === true;
       if (!continuous) {
         pending = false;
         saved = false;
@@ -300,8 +309,9 @@ export function createQrScannerSession({
       text = null; // a single unreadable frame is normal; keep scanning
     }
     if (state !== 'scanning') return; // stopped while detecting
-    if (text) {
-      const payload = String(text);
+    const payloadText = typeof text === 'string' ? text.trim() : '';
+    if (payloadText) {
+      const payload = payloadText;
       stop();
       if (typeof onPayload === 'function') onPayload(payload);
       return;

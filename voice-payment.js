@@ -58,7 +58,7 @@ function hasDocument() {
 }
 
 function escapeHtml(value) {
-  return String(value ?? '')
+  return (typeof value === 'string' || typeof value === 'number' ? String(value) : '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -66,12 +66,64 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+
+// QC JS batch guards: mic/worker capability shapes, month/progress
+// figures and sheet TID/amount text are all untrusted shapes. Read
+// them strictly (Urdu digits fold, placeholders are empty, boolean/hex
+// are not money) so a damaged value can never auto-save a payment.
+function foldVoiceDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/\u066c/g, ',');
+}
+function cleanVoiceText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value)
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+/** A digital TID typed/spoken with Urdu digits reads as typed; a
+ *  placeholder ('N/A', 'not set') is no TID at all. */
+export function cleanVoiceTid(value) {
+  const text = foldVoiceDigits(cleanVoiceText(value)).replace(/\s+/g, '');
+  if (!text || /^(?:notset|n\/a|na|null|undefined|none|-+)$/i.test(text)) return '';
+  return text;
+}
+/** Sheet amount: whole rupees only, Urdu/comma digits fold. */
+export function voiceAmountValue(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= 1 && value <= 100000 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldVoiceDigits(value).trim();
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)$/.test(text)) return null;
+  const num = Number(text.replace(/,/g, ''));
+  return Number.isInteger(num) && num >= 1 && num <= 100000 ? num : null;
+}
+/** Model-download progress, clamped and NaN-safe. */
+export function voiceProgressPercent(progress) {
+  const total = progress && typeof progress === 'object' ? Number(progress.total) : NaN;
+  const loaded = progress && typeof progress === 'object' ? Number(progress.loaded) : NaN;
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(loaded)) return 0;
+  return Math.min(100, Math.max(0, Math.round((loaded / total) * 100)));
+}
+export function voiceEscapeHtml(value) {
+  return escapeHtml(cleanVoiceText(value));
+}
+export function voiceLoadErrorMessage(err) {
+  return loadErrorMessage(err);
+}
+export function voiceMonthLabel(monthKey) {
+  return monthLabel(monthKey);
+}
+
 /** Mic + worker available on this device? Surfaces hide the mic button when false. */
 export function isVoiceSupported() {
   return typeof navigator !== 'undefined'
     && !!navigator.mediaDevices
     && typeof navigator.mediaDevices.getUserMedia === 'function'
-    && typeof Worker !== 'undefined';
+    && typeof Worker === 'function';
 }
 
 function ensureStyle() {
@@ -141,8 +193,9 @@ function showVoiceToast(message) {
 }
 
 function monthLabel(monthKey) {
-  if (!monthKey || !/^\d{4}-\d{2}$/.test(monthKey)) return monthKey || '';
-  const [year, month] = monthKey.split('-').map(Number);
+  const key = foldVoiceDigits(cleanVoiceText(monthKey));
+  if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(key)) return '';
+  const [year, month] = key.split('-').map(Number);
   const en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const ur = ['جنوری', 'فروری', 'مارچ', 'اپریل', 'مئی', 'جون', 'جولائی', 'اگست', 'ستمبر', 'اکتوبر', 'نومبر', 'دسمبر'];
   const lang = (typeof document !== 'undefined' && document.documentElement.getAttribute('lang')) || 'en';
@@ -198,6 +251,7 @@ function createWorker() {
 }
 
 function workerRequest(message, onProgress) {
+  if (pendingWorker) return Promise.reject(new Error('Transcription is already running.'));
   const w = createWorker();
   return new Promise((resolve, reject) => {
     pendingWorker = { resolve, reject, onProgress };
@@ -259,7 +313,8 @@ export async function queryMicPermission() {
     const perms = nav && nav.permissions;
     if (!perms || typeof perms.query !== 'function') return 'unknown';
     const status = await perms.query({ name: 'microphone' });
-    const state = status && status.state;
+    const state = status && typeof status.state === 'string'
+      ? status.state.trim().toLowerCase() : '';
     if (state === 'granted' || state === 'prompt' || state === 'denied') {
       // Keep the button badge in sync if the user changes the permission
       // while the page is open (Chrome fires onchange on the status).
@@ -280,7 +335,14 @@ export async function queryMicPermission() {
 
 /** Classify a getUserMedia rejection by err.name (qr-scanner.js:566-568 precedent). */
 export function classifyMicError(err) {
-  const name = err && err.name ? String(err.name) : '';
+  const rawName = typeof err === 'string' ? err : (err && err.name ? String(err.name) : '');
+  const name = rawName.trim().toLowerCase()
+    .replace(/^notallowederror$/, 'NotAllowedError')
+    .replace(/^securityerror$/, 'SecurityError')
+    .replace(/^notfounderror$/, 'NotFoundError')
+    .replace(/^overconstrainederror$/, 'OverconstrainedError')
+    .replace(/^notreadableerror$/, 'NotReadableError')
+    .replace(/^aborterror$/, 'AbortError');
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied';
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'missing';
   if (name === 'NotReadableError') return 'busy';
@@ -307,10 +369,12 @@ export async function probeMic() {
   } catch (err) {
     return classifyMicError(err);
   }
+  if (!stream || typeof stream.getTracks !== 'function') return 'failed';
   try {
-    (stream && typeof stream.getTracks === 'function' ? stream.getTracks() : [])
-      .forEach((track) => { try { track.stop(); } catch { /* already stopped */ } });
-  } catch { /* ignore */ }
+    const tracks = stream.getTracks();
+    (Array.isArray(tracks) ? tracks : [])
+      .forEach((track) => { try { track?.stop?.(); } catch { /* already stopped */ } });
+  } catch { return 'failed'; }
   return 'granted';
 }
 
@@ -478,6 +542,10 @@ async function startRecording() {
       const audio = await decodeToMono16k(blob);
       if (flowCancelled) return;
       const result = await transcribeWithTimeout(audio, dlg, token);
+      if (result === null && !flowCancelled) {
+        renderError(dlg, t('voice_transcribe_failed'));
+        return;
+      }
       // transcribeWithTimeout already unwraps the worker's {type:'result', text}
       // into the bare text string — pass it through, not .text (a string's
       // .text is undefined, which handleTranscript reads as "nothing heard").
@@ -610,9 +678,9 @@ function updateProgress(dlg, progress) {
   const bar = dlg.querySelector('[data-voice-bar]');
   const file = dlg.querySelector('[data-voice-file]');
   if (!bar || !file) return;
-  const total = progress.total || 0;
-  const loaded = progress.loaded || 0;
-  const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
+  const total = Number(progress?.total) || 0;
+  const loaded = Number(progress?.loaded) || 0;
+  const pct = voiceProgressPercent(progress);
   bar.style.width = `${pct}%`;
   const mb = (n) => (n / 1048576).toFixed(1);
   const name = String(progress.file || '').split('/').pop();
@@ -659,7 +727,7 @@ function renderTranscribing(dlg) {
 // diagnosable from a screenshot alone. (2026-12-09 hotfix: the old dialog
 // hid a wrong model path behind "check the connection".) One short line.
 function loadErrorMessage(err) {
-  const detail = (err && err.message ? String(err.message) : '').replace(/\s+/g, ' ').trim();
+  const detail = cleanVoiceText(err && err.message ? String(err.message) : '');
   return detail ? `${t('voice_load_failed')} (${detail.slice(0, 120)})` : t('voice_load_failed');
 }
 
@@ -797,8 +865,8 @@ function renderSheet(dlg, parsed, dues, reasons) {
   dlg.querySelector('[data-voice-fill]').addEventListener('click', () => {
     const errorEl = dlg.querySelector('[data-voice-sheet-error]');
     const amountInput = dlg.querySelector('#voice-amount');
-    const amount = Number(amountInput.value);
-    if (!Number.isFinite(amount) || amount < 1 || amount > 100000 || !Number.isInteger(amount)) {
+    const amount = voiceAmountValue(amountInput.value);
+    if (amount === null) {
       errorEl.textContent = t('voice_reason_no_amount');
       errorEl.hidden = false;
       amountInput.focus();
@@ -811,7 +879,8 @@ function renderSheet(dlg, parsed, dues, reasons) {
     }
     const method = methodSelect.value;
     const tidInput = dlg.querySelector('#voice-tid');
-    if (isDigitalPaymentMethod(method) && !tidInput.value.trim()) {
+    const tid = cleanVoiceTid(tidInput.value);
+    if (isDigitalPaymentMethod(method) && !tid) {
       errorEl.textContent = t('voice_reason_digital_needs_tid');
       errorEl.hidden = false;
       tidInput.focus();
@@ -824,20 +893,28 @@ function renderSheet(dlg, parsed, dues, reasons) {
       amount,
       method,
       month,
-      transactionId: tidInput.value.trim() || undefined,
+      transactionId: tid || undefined,
     });
     if (!ok) showVoiceToast(t('voice_transcribe_failed'));
   });
 }
 
-function buildMonthOptions(parsed, dues) {
+export function buildMonthOptions(parsed, dues) {
+  const validMonth = (value) => {
+    const key = foldVoiceDigits(cleanVoiceText(value));
+    return /^\d{4}-(?:0[1-9]|1[0-2])$/.test(key) ? key : '';
+  };
   const months = new Set();
-  if (dues && Array.isArray(dues.openMonths)) dues.openMonths.forEach((m) => months.add(m));
-  if (dues && dues.currentMonth) months.add(dues.currentMonth);
-  if (parsed.month) months.add(parsed.month);
-  const currentMonth = dues && dues.currentMonth ? dues.currentMonth : parsed.month;
+  if (dues && Array.isArray(dues.openMonths)) {
+    dues.openMonths.forEach((m) => { const key = validMonth(m); if (key) months.add(key); });
+  }
+  const currentMonth = validMonth(dues && dues.currentMonth) || validMonth(parsed && parsed.month);
+  if (currentMonth) months.add(currentMonth);
+  const parsedMonth = validMonth(parsed && parsed.month);
+  if (parsedMonth) months.add(parsedMonth);
   const sorted = [...months].sort().reverse();
-  const target = parsed.month || (dues && dues.targetMonth) || currentMonth;
+  const wanted = parsedMonth || validMonth(dues && dues.targetMonth) || currentMonth;
+  const target = sorted.includes(wanted) ? wanted : sorted[0];
   return sorted.map((m) => ({ value: m, label: monthLabel(m), selected: m === target }));
 }
 

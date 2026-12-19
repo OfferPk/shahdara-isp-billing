@@ -23,23 +23,48 @@ export const LAST_INTERACTION_TYPES = ['payment', 'visit', 'message'];
 const LAST_INTERACTION_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanLastInteractionText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+const LAST_INTERACTION_PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'n.a.', 'unknown', 'not set', 'not-set', 'none', 'null', 'undefined', 'tbd', '?']);
+function isLastInteractionPlaceholder(value) {
+  return LAST_INTERACTION_PLACEHOLDERS.has(value.trim().toLowerCase());
+}
+function foldLastInteractionDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
 }
 
 function cleanLastInteractionKey(value) {
-  return cleanLastInteractionText(value).toLowerCase();
+  // A numeric id and its string spelling are the same customer;
+  // a placeholder id matches nobody, so strangers never share a line.
+  const text = typeof value === 'number' && Number.isFinite(value)
+    ? String(value)
+    : cleanLastInteractionText(value);
+  if (!text || isLastInteractionPlaceholder(text)) return '';
+  return text.toLowerCase();
+}
+
+function canonicalLastInteractionDate(value) {
+  if (typeof value !== 'string') return null;
+  const folded = foldLastInteractionDigits(value.trim());
+  return isStrictLastInteractionDate(folded) ? folded : null;
 }
 
 function isLastInteractionLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
-/** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
+/** Strict YYYY-MM-DD validation against the real calendar (leap-aware).
+ * Urdu/Arabic digits fold to ASCII first; year 0000 is not a real date. */
 export function isStrictLastInteractionDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (typeof value !== 'string' || value !== value.trim()) return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldLastInteractionDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -65,8 +90,8 @@ export function latestVisitDateForCustomer(visits, customerId) {
   for (const visit of visits) {
     if (!visit || typeof visit !== 'object') continue;
     if (cleanLastInteractionKey(visit.customerId) !== key) continue;
-    const date = cleanLastInteractionText(visit.date);
-    if (!isStrictLastInteractionDate(date)) continue;
+    const date = canonicalLastInteractionDate(visit.date);
+    if (!date) continue;
     if (latest === null || date > latest) latest = date;
   }
   return latest;
@@ -86,8 +111,13 @@ export function latestMessageDateForCustomer(entries, customerId) {
   for (const entry of entries) {
     if (!entry || typeof entry !== 'object') continue;
     if (cleanLastInteractionKey(entry.customerId) !== key) continue;
-    const date = cleanLastInteractionText(entry.sentDate);
-    if (!isStrictLastInteractionDate(date)) continue;
+    // A row explicitly marked unsent is not a sent message, however
+    // recent its date; a missing flag keeps the old behaviour.
+    if (entry.sent === false || entry.sent === 0
+      || (typeof entry.sent === 'string'
+        && ['false', 'no', '0', 'not sent', 'unsent'].includes(entry.sent.trim().toLowerCase()))) continue;
+    const date = canonicalLastInteractionDate(entry.sentDate);
+    if (!date) continue;
     if (latest === null || date > latest) latest = date;
   }
   return latest;
@@ -101,13 +131,13 @@ export function latestMessageDateForCustomer(entries, customerId) {
 export function lastInteractionFor(dates) {
   if (!dates || typeof dates !== 'object') return null;
   const candidates = [
-    { type: 'payment', date: cleanLastInteractionText(dates.paymentDate) },
-    { type: 'visit', date: cleanLastInteractionText(dates.visitDate) },
-    { type: 'message', date: cleanLastInteractionText(dates.messageDate) },
+    { type: 'payment', date: canonicalLastInteractionDate(dates.paymentDate) },
+    { type: 'visit', date: canonicalLastInteractionDate(dates.visitDate) },
+    { type: 'message', date: canonicalLastInteractionDate(dates.messageDate) },
   ];
   let best = null;
   for (const candidate of candidates) {
-    if (!isStrictLastInteractionDate(candidate.date)) continue;
+    if (!candidate.date) continue;
     if (best === null || candidate.date > best.date) best = candidate;
   }
   return best ? { type: best.type, date: best.date } : null;
@@ -128,15 +158,27 @@ const LAST_INTERACTION_DEFAULT_TEXTS = {
  * All text is escaped.
  */
 export function lastInteractionLineHtml(latest, texts) {
-  const labels = { ...LAST_INTERACTION_DEFAULT_TEXTS, ...(texts || {}) };
+  // Damaged labels (missing, blank, placeholder, non-text) fall back
+  // to the plain defaults instead of rendering blank or object text.
+  const supplied = texts && typeof texts === 'object' && !Array.isArray(texts) ? texts : {};
+  const labels = {};
+  for (const key of Object.keys(LAST_INTERACTION_DEFAULT_TEXTS)) {
+    const value = cleanLastInteractionText(supplied[key]);
+    labels[key] = value && !isLastInteractionPlaceholder(value)
+      ? value
+      : LAST_INTERACTION_DEFAULT_TEXTS[key];
+  }
   const heading = escapeLastInteractionHtml(labels.heading);
-  if (!latest || typeof latest !== 'object' || !isStrictLastInteractionDate(latest.date)) {
+  const date = latest && typeof latest === 'object'
+    ? canonicalLastInteractionDate(latest.date)
+    : null;
+  // The type folds case/space; an unknown type is no interaction,
+  // never silently shown as a message.
+  const type = latest && typeof latest === 'object'
+    ? cleanLastInteractionText(latest.type).toLowerCase()
+    : '';
+  if (!date || !LAST_INTERACTION_TYPES.includes(type)) {
     return `<section class="profile-last-interaction" aria-label="${heading}"><h4>${heading}</h4><p class="lil-line lil-none">${escapeLastInteractionHtml(labels.none)}</p></section>`;
   }
-  const typeLabel = latest.type === 'payment'
-    ? labels.payment
-    : latest.type === 'visit'
-      ? labels.visit
-      : labels.message;
-  return `<section class="profile-last-interaction" aria-label="${heading}"><h4>${heading}</h4><p class="lil-line">${escapeLastInteractionHtml(typeLabel)}: <strong>${escapeLastInteractionHtml(latest.date)}</strong></p></section>`;
+  return `<section class="profile-last-interaction" aria-label="${heading}"><h4>${heading}</h4><p class="lil-line">${escapeLastInteractionHtml(labels[type])}: <strong>${escapeLastInteractionHtml(date)}</strong></p></section>`;
 }

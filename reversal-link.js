@@ -31,7 +31,44 @@ export const REVERSAL_LINK_OPERATOR_MAX_LENGTH = 60;
 const REVERSAL_LINK_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanReversalLinkText(value) {
-  return typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+  // Bidi override/isolate controls are stripped too: stored words must
+  // not reorder the printed line around the receipt reference.
+  return typeof value === 'string'
+    ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/[\u202A-\u202E\u2066-\u2069]/g, '').trim()
+    : '';
+}
+
+// Urdu/Arabic-Indic digits fold to ASCII on both sides, and grouped
+// figures ('1,500', '-۱,۵۰۰') parse as the same amount.
+function foldReversalDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
+    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+}
+function parseReversalAmount(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  const cleaned = typeof value === 'string'
+    ? foldReversalDigits(value).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '').trim()
+    : value;
+  if (cleaned === '') return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+const REVERSAL_PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '.']);
+// Canonical id: numeric 123 and stored '123' are the same payment;
+// a placeholder id names no payment at all.
+function canonicalReversalId(value) {
+  const id = String(value ?? '').trim();
+  return REVERSAL_PLACEHOLDERS.has(id.toLowerCase()) ? '' : id;
+}
+function cleanReversalWords(value) {
+  const words = cleanReversalLinkText(value);
+  return REVERSAL_PLACEHOLDERS.has(words.toLowerCase()) ? '' : words;
+}
+// A voided reversing entry reverses nothing; the written 'false'
+// stays live.
+function reversalEntryVoided(payment) {
+  if (payment.voided === true || payment.voided === 1) return true;
+  return ['true', 'yes', 'y', '1'].includes(String(payment.voided ?? '').trim().toLowerCase());
 }
 
 function isReversalLinkLeapYear(year) {
@@ -41,7 +78,7 @@ function isReversalLinkLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictReversalLinkDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldReversalDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -65,14 +102,14 @@ export function isStrictReversalLinkDate(value) {
  */
 export function normalizeReversalLink(raw, fallbackDate) {
   if (!raw || typeof raw !== 'object') return null;
-  const reversesPaymentId = String(raw.reversesPaymentId ?? '').trim();
+  const reversesPaymentId = canonicalReversalId(raw.reversesPaymentId);
   if (!reversesPaymentId) return null;
-  const reason = cleanReversalLinkText(raw.reason).slice(0, REVERSAL_LINK_REASON_MAX_LENGTH);
-  const operator = cleanReversalLinkText(raw.operator).slice(0, REVERSAL_LINK_OPERATOR_MAX_LENGTH);
-  const rawDate = cleanReversalLinkText(raw.date);
+  const reason = cleanReversalWords(raw.reason).slice(0, REVERSAL_LINK_REASON_MAX_LENGTH);
+  const operator = cleanReversalWords(raw.operator).slice(0, REVERSAL_LINK_OPERATOR_MAX_LENGTH);
+  const rawDate = foldReversalDigits(cleanReversalLinkText(raw.date));
   const date = isStrictReversalLinkDate(rawDate)
     ? rawDate
-    : (isStrictReversalLinkDate(fallbackDate) ? String(fallbackDate) : '');
+    : (isStrictReversalLinkDate(fallbackDate) ? foldReversalDigits(String(fallbackDate)).trim() : '');
   if (!date) return null;
   return {
     reversesPaymentId,
@@ -93,11 +130,12 @@ export function normalizeReversalLink(raw, fallbackDate) {
  */
 export function reversalLinkOf(payment) {
   if (!payment || typeof payment !== 'object') return null;
-  const amount = Number(payment.amount);
-  if (!Number.isFinite(amount) || amount >= 0) return null;
+  const amount = parseReversalAmount(payment.amount);
+  if (amount === null || amount >= 0) return null;
+  if (reversalEntryVoided(payment)) return null;
   const link = normalizeReversalLink(payment.reversalLink, payment.date);
   if (!link) return null;
-  if (link.reversesPaymentId === payment.id) return null;
+  if (link.reversesPaymentId === canonicalReversalId(payment.id)) return null;
   return link;
 }
 
@@ -113,12 +151,12 @@ export function isReversalEntry(payment) {
  * reverses it. The original itself is never touched by the search.
  */
 export function reversalEntryOf(originalPayment, payments) {
-  if (!originalPayment || typeof originalPayment !== 'object' || !originalPayment.id) return null;
+  if (!originalPayment || typeof originalPayment !== 'object' || !canonicalReversalId(originalPayment.id)) return null;
   const list = Array.isArray(payments) ? payments : [];
   return list.find((entry) => entry
     && typeof entry === 'object'
-    && entry.id !== originalPayment.id
-    && reversalLinkOf(entry)?.reversesPaymentId === originalPayment.id) ?? null;
+    && canonicalReversalId(entry.id) !== canonicalReversalId(originalPayment.id)
+    && reversalLinkOf(entry)?.reversesPaymentId === canonicalReversalId(originalPayment.id)) ?? null;
 }
 
 /**
@@ -133,7 +171,7 @@ export function originalEntryOf(reversalPayment, payments) {
   const list = Array.isArray(payments) ? payments : [];
   return list.find((entry) => entry
     && typeof entry === 'object'
-    && entry.id === link.reversesPaymentId) ?? null;
+    && canonicalReversalId(entry.id) === link.reversesPaymentId) ?? null;
 }
 
 /**
@@ -143,7 +181,10 @@ export function originalEntryOf(reversalPayment, payments) {
  * fabricated — a payment carrying neither yields ''.
  */
 export function reversalReceiptRef(payment) {
-  return String(payment?.receiptNumber ?? payment?.permanentReceiptNumber ?? '').trim();
+  // A blank or placeholder stored number falls back to the permanent
+  // number; neither is ever fabricated.
+  return canonicalReversalId(payment?.receiptNumber)
+    || canonicalReversalId(payment?.permanentReceiptNumber);
 }
 
 const REVERSAL_LINK_DEFAULT_LABELS = {
@@ -156,6 +197,7 @@ const REVERSAL_LINK_DEFAULT_LABELS = {
 
 function reversalLinkLabels(labels = {}) {
   const merged = { ...REVERSAL_LINK_DEFAULT_LABELS };
+  if (!labels || typeof labels !== 'object') return merged;
   for (const key of Object.keys(REVERSAL_LINK_DEFAULT_LABELS)) {
     if (typeof labels[key] === 'string' && labels[key]) merged[key] = labels[key];
   }
@@ -229,10 +271,10 @@ export function reversalLinkMarkup(payment, payments = [], labels = {}) {
 export function reversalPairNetCents(originalPayment, reversalPayment) {
   if (!originalPayment || typeof originalPayment !== 'object') return null;
   const link = reversalLinkOf(reversalPayment);
-  if (!link || link.reversesPaymentId !== originalPayment.id) return null;
-  const original = Number(originalPayment.amount);
-  const reversal = Number(reversalPayment.amount);
-  if (!Number.isFinite(original) || !Number.isFinite(reversal)) return null;
+  if (!link || link.reversesPaymentId !== canonicalReversalId(originalPayment.id)) return null;
+  const original = parseReversalAmount(originalPayment.amount);
+  const reversal = parseReversalAmount(reversalPayment.amount);
+  if (original === null || reversal === null) return null;
   return Math.round(original * 100) + Math.round(reversal * 100);
 }
 

@@ -38,17 +38,32 @@
 
 export const HISTORY_CONNECTION_FILTER_ALL = 'all';
 
+const CONNECTION_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none']);
+const CONNECTION_RESERVED = new Set(['total', 'untagged', 'other', '__proto__', 'constructor', 'prototype']);
+
+function stripConnectionMarks(value) {
+  return String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 15));
+}
+
 function foldConnectionId(value) {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+  if (typeof value !== 'string') return '';
+  const folded = stripConnectionMarks(value).trim().replace(/\s+/g, ' ').toLowerCase();
+  return CONNECTION_PLACEHOLDERS.has(folded) ? '' : folded;
 }
 
 function cleanConnectionLabel(value) {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  if (typeof value !== 'string') return '';
+  const shown = stripConnectionMarks(value).trim().replace(/\s+/g, ' ');
+  return CONNECTION_PLACEHOLDERS.has(shown.toLowerCase()) ? '' : shown;
 }
 
 function finiteConnectionCents(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  return Math.round(value);
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  const text = typeof value === 'string' ? stripConnectionMarks(value).trim() : value;
+  if (text === '' || (typeof text === 'string' && CONNECTION_PLACEHOLDERS.has(text.toLowerCase()))) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? Math.round(amount) : null;
 }
 
 /**
@@ -75,7 +90,7 @@ export function historyConnectionFilterOptions(source) {
   const seen = new Set([HISTORY_CONNECTION_FILTER_ALL]);
   const add = (id, label) => {
     const folded = foldConnectionId(id);
-    if (!folded || seen.has(folded)) return;
+    if (!folded || seen.has(folded) || CONNECTION_RESERVED.has(folded)) return;
     seen.add(folded);
     const shown = cleanConnectionLabel(label) || cleanConnectionLabel(id);
     options.push({ id: folded, label: shown });
@@ -137,11 +152,12 @@ export function historyConnectionFilterCounts(entries, source) {
   const counts = { total: list.length, untagged: 0, other: 0 };
   for (const option of options) counts[option.id] = 0;
   counts[HISTORY_CONNECTION_FILTER_ALL] = list.length;
+  const named = new Set(options.map((option) => option.id));
   for (const entry of list) {
     const connection = historyConnectionFilterConnectionOf(entry);
     if (!connection) {
       counts.untagged += 1;
-    } else if (Object.prototype.hasOwnProperty.call(counts, connection)) {
+    } else if (connection !== HISTORY_CONNECTION_FILTER_ALL && named.has(connection)) {
       counts[connection] += 1;
     } else {
       counts.other += 1;
@@ -163,14 +179,15 @@ export function historyConnectionFilterSubtotals(entries) {
   let billedCents = 0;
   let paidCents = 0;
   for (const entry of list) {
-    if (!entry || typeof entry !== 'object' || entry.voided) continue;
+    if (!entry || typeof entry !== 'object' || entry.voided === true) continue;
     const cents = finiteConnectionCents(entry.amountCents);
     if (cents === null) continue;
-    if (entry.type === 'charge' || entry.type === 'refund') {
+    const type = foldConnectionId(entry.type);
+    if (type === 'charge' || type === 'refund') {
       billedCents += cents;
-    } else if (entry.type === 'payment' || entry.type === 'advance' || entry.type === 'adjustment') {
+    } else if (type === 'payment' || type === 'advance' || type === 'adjustment') {
       paidCents += cents;
-    } else if (entry.type === 'credit' && entry.source === 'adjustment') {
+    } else if (type === 'credit' && foldConnectionId(entry.source) === 'adjustment') {
       paidCents += cents;
     }
   }
@@ -181,7 +198,7 @@ export function historyConnectionFilterSubtotals(entries) {
 // decimal for a paisa remainder (PKR 1,500.5), the same shape the
 // entry-screen formatters use.
 export function formatHistoryConnectionFilterAmount(cents) {
-  const amount = typeof cents === 'number' && Number.isFinite(cents) ? cents : 0;
+  const amount = finiteConnectionCents(cents) ?? 0;
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,

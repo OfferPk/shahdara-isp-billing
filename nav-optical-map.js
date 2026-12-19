@@ -17,6 +17,7 @@ function _csvQ(v){let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;r
 function _plain(v){return v&&typeof v==='object'&&!Array.isArray(v)}
 
 function _sanitizeMeasurements(obj){const out={};if(!_plain(obj))return out;for(const [k,v] of Object.entries(obj)){if(!_plain(v))continue;const rx=_num(v.rxDbm);if(rx!==null&&rx>=-60&&rx<=10)out[k]={rxDbm:Number(rx.toFixed(1)),measuredAt:typeof v.measuredAt==='string'?v.measuredAt:null};else out[k]={rxDbm:null,invalid:true,measuredAt:typeof v.measuredAt==='string'?v.measuredAt:null}}return out}
+function _fin(v){const n=_num(v);return n===null?0:n}
 function _archived(v){return v===true||v===1||(typeof v==='string'&&['true','1','yes'].includes(v.trim().toLowerCase()))}
 function _areaKey(v){return String(v??'').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().toLowerCase().replace(/\s+/g,' ')}
 
@@ -443,7 +444,6 @@ export function generateOpticalSignalMapReport(metrics, options = {}) {
   }
 
   const dateStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
-  const _fin = v => { const n = _num(v); return n === null ? 0 : n; };
   const _cell = v => String(v ?? '—').replace(/\|/g, '/');
 
   let out = `# SHAHDARA ISP OSP FIELD BRIEFING: OPTICAL SIGNAL LOSS MAP & SPLITTER HEALTH\n`;

@@ -61,8 +61,24 @@ const ERROR_TYPES = [
   'other',
 ];
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', '?', '.']);
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function idText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function idKey(value) {
+  return idText(value).toLowerCase();
+}
+
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function isLeapYear(year) {
@@ -72,19 +88,19 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validDataEntryErrorDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
 
 /** Fold an error type to the fixed plain-words list; anything unknown reads as other. */
 export function foldDataEntryErrorType(value) {
-  const clean = text(value).toLowerCase();
+  const clean = text(value).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
   return ERROR_TYPES.includes(clean) ? clean : 'other';
 }
 
@@ -100,22 +116,24 @@ export function foldDataEntryErrorType(value) {
  */
 export function normalizeDataEntryError(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
+  const id = idText(raw.id);
   const recordAffected = text(raw.recordAffected);
-  const dateFound = text(raw.dateFound);
+  const dateFound = foldDigits(text(raw.dateFound));
   const correctionRef = text(raw.correctionRef);
   if (!id) return null;
-  if (!recordAffected) return null;
+  if (!recordAffected || PLACEHOLDERS.has(recordAffected.toLowerCase())) return null;
   if (!validDataEntryErrorDay(dateFound)) return null;
-  if (!correctionRef) return null;
+  if (!correctionRef || PLACEHOLDERS.has(correctionRef.toLowerCase())) return null;
+  const foundBy = text(raw.foundBy);
+  const note = text(raw.note);
   return {
     id,
     recordAffected,
     errorType: foldDataEntryErrorType(raw.errorType),
     dateFound,
     correctionRef,
-    foundBy: text(raw.foundBy),
-    note: text(raw.note),
+    foundBy: PLACEHOLDERS.has(foundBy.toLowerCase()) ? '' : foundBy,
+    note: PLACEHOLDERS.has(note.toLowerCase()) ? '' : note,
   };
 }
 
@@ -127,8 +145,8 @@ export function normalizeDataEntryErrorList(list) {
   for (const raw of list) {
     const clean = normalizeDataEntryError(raw);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (seen.has(idKey(clean.id))) continue;
+    seen.add(idKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -137,7 +155,7 @@ export function normalizeDataEntryErrorList(list) {
 /** Find one record by id, or null. */
 export function findDataEntryError(list, id) {
   const clean = normalizeDataEntryErrorList(list);
-  return clean.find((entry) => entry.id === text(id)) ?? null;
+  return clean.find((entry) => idKey(entry.id) === idKey(id) && idKey(id)) ?? null;
 }
 
 /** Record one error; a half-formed record or a duplicate id leaves the list unchanged. */
@@ -145,16 +163,20 @@ export function recordDataEntryError(list, raw) {
   const clean = normalizeDataEntryErrorList(list);
   const entry = normalizeDataEntryError(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(entry.id))) return clean;
+  const sameError = (item) => item.recordAffected.toLowerCase() === entry.recordAffected.toLowerCase()
+    && item.errorType === entry.errorType && item.dateFound === entry.dateFound
+    && item.correctionRef.toLowerCase() === entry.correctionRef.toLowerCase();
+  if (clean.some(sameError)) return clean;
   return [...clean, entry];
 }
 
 /** Remove one record by id; removing a missing id leaves the list unchanged. */
 export function removeDataEntryError(list, id) {
   const clean = normalizeDataEntryErrorList(list);
-  const wanted = text(id);
-  if (!clean.some((entry) => entry.id === wanted)) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  const wanted = idKey(id);
+  if (!wanted || !clean.some((entry) => idKey(entry.id) === wanted)) return clean;
+  return clean.filter((entry) => idKey(entry.id) !== wanted);
 }
 
 /** Errors of one type, folded first, newest date found first, then id A-Z. */
@@ -179,10 +201,12 @@ export function dataEntryErrorTypes(list) {
  */
 export function dataEntryErrorCountsByType(list, from, to) {
   if (!validDataEntryErrorDay(from) || !validDataEntryErrorDay(to)) return null;
-  if (from > to) return null;
+  const fromDay = foldDigits(text(from));
+  const toDay = foldDigits(text(to));
+  if (fromDay > toDay) return null;
   const counts = {};
   for (const entry of normalizeDataEntryErrorList(list)) {
-    if (entry.dateFound < from || entry.dateFound > to) continue;
+    if (entry.dateFound < fromDay || entry.dateFound > toDay) continue;
     counts[entry.errorType] = (counts[entry.errorType] ?? 0) + 1;
   }
   return Object.keys(counts)
@@ -241,7 +265,9 @@ export function dataEntryErrorAllHtml(list) {
 }
 
 function csvCell(value) {
-  const clean = String(value ?? '');
+  let clean = String(value ?? '');
+  if (/^[=+@]/.test(clean) && !/^\+?\d[\d\s-]*$/.test(clean)) clean = `'${clean}`;
+  else if (/^-/.test(clean) && !/^-\d+(\.\d+)?$/.test(clean)) clean = `'${clean}`;
   return /[",\n]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 

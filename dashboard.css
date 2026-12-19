@@ -5889,7 +5889,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   color: var(--surface);
 }
 .recent-payment-pill-count {
-  opacity: 0.75;
+  opacity: 1;
   font-weight: 700;
 }
 /* Sharafat 21: "Showing 3 of N" note under the pills — a separate element
@@ -7536,8 +7536,6 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
    .75 on muted (3.26:1); KPI grid typo class, sim controls card,
    QA dashboard-table, status tones, briefing grid, aerial pill
    aliases, kpi-mini, pre-due table and fdt-table had no rules. */
-.recent-payment-pill-count { opacity: 1; }
-.recent-payment-pill.is-active .recent-payment-pill-count { opacity: 1; }
 .ltv-kpis-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-8) * 4 + var(--space-0-5)), 1fr)); gap: var(--space-2-5); margin-bottom: var(--space-3-5); overflow-wrap: anywhere; }
 .sim-controls-card { background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .sim-control-header { font-weight: 700; color: var(--ink); margin-bottom: var(--space-1); overflow-wrap: anywhere; }

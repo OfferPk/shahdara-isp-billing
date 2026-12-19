@@ -8,7 +8,7 @@ test('profile stays on secondary row', () => {
   assert.match(comp, /\.defaulter-view-btn \{ min-width: 0; width: 100%; \}/);
 });
 test('recent payments pill count full opacity', () => {
-  assert.match(dash, /\.recent-payment-pill-count \{ opacity: 1; \}/);
+  assert.match(dash, /\.recent-payment-pill-count \{\s*opacity: 1;/);
 });
 test('ltv plural grid, sim card, dashboard table styled', () => {
   assert.match(dash, /\.ltv-kpis-summary-grid \{ display: grid;/);
@@ -21,7 +21,7 @@ test('status tones and aerial aliases coloured', () => {
 });
 test('briefing stacks, worklist reserve, kpi-mini, pre-due, fdt', () => {
   assert.match(dash, /\.briefing-grid-2 \{ grid-template-columns: 1fr; \}/);
-  assert.match(dash, /#workListModal \.worklist-item \{ contain-intrinsic-size: auto calc; \}/);
+  assert.match(dash, /#workListModal \.worklist-item \{ contain-intrinsic-size: auto calc\(/);
   assert.match(dash, /\.kpi-mini-label \{/);
   assert.match(dash, /\.pre-due-reminders-table th/);
   assert.match(dash, /\.fdt-table \{[^}]*color: var\(--color-neutral-0\)/);

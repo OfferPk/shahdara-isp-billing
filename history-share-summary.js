@@ -43,19 +43,18 @@ function cleanHistoryShareKey(value) {
 }
 
 function cleanHistoryShareText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 // A missing, boolean or blank figure is not a number, never zero:
 // Number(null) is 0 and Number(true) is 1, and both would invent
 // an amount out of nothing.
 function finiteHistoryShareCents(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  // Only a real numeric figure counts: a string figure — plain,
+  // hex or exponent form — is damaged data, never an amount.
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.round(value);
 }
 
 function isLeapHistoryShareYear(year) {
@@ -98,8 +97,8 @@ function historyShareSortKey(entry) {
 // decimal for a paisa remainder (PKR 1,500.5), the same shape the
 // entry-screen formatters use.
 function formatHistoryShareAmount(cents) {
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return 'PKR 0';
+  const amount = finiteHistoryShareCents(cents);
+  if (amount === null) return '—';
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -109,8 +108,9 @@ function formatHistoryShareAmount(cents) {
 }
 
 function historyShareBalanceNote(balanceCents) {
-  const balance = Number(balanceCents);
-  if (!Number.isFinite(balance) || balance === 0) return 'Settled';
+  const balance = finiteHistoryShareCents(balanceCents);
+  if (balance === null) return 'Balance not recorded';
+  if (balance === 0) return 'Settled';
   if (balance > 0) return `Still owed ${formatHistoryShareAmount(balance)}`;
   return `Credit ${formatHistoryShareAmount(-balance)}`;
 }
@@ -127,7 +127,7 @@ export function historyShareSummaryTotals(entries) {
   let paidCents = 0;
   for (const entry of rows) {
     if (!entry || typeof entry !== 'object') continue;
-    if (entry.voided === true) continue;
+    if (entry.voided === true || entry.deleted === true) continue;
     const cents = finiteHistoryShareCents(entry.amountCents);
     if (cents === null || cents <= 0) continue;
     const type = cleanHistoryShareKey(entry.type);
@@ -144,7 +144,7 @@ export function historyShareSummaryTotals(entries) {
 
 export function historyShareSummaryPeriod(entries) {
   const rows = (Array.isArray(entries) ? entries : []).filter(
-    (entry) => entry && typeof entry === 'object' && isDatedHistoryShareEntry(entry),
+    (entry) => entry && typeof entry === 'object' && entry.deleted !== true && isDatedHistoryShareEntry(entry),
   );
   if (rows.length === 0) return { from: '', to: '' };
   const sorted = [...rows].sort((a, b) => {
@@ -156,24 +156,32 @@ export function historyShareSummaryPeriod(entries) {
 }
 
 export function historyShareSummaryLastFive(entries) {
-  const rows = Array.isArray(entries) ? entries : [];
+  const rows = (Array.isArray(entries) ? entries : []).filter(
+    (entry) => entry && typeof entry === 'object' && entry.deleted !== true,
+  );
   return rows.slice(-HISTORY_SHARE_SUMMARY_LAST_FIVE_COUNT);
 }
 
 export function historyShareSummaryEntryLineText(entry) {
   if (!entry || typeof entry !== 'object') return '';
-  const label = HISTORY_SHARE_SUMMARY_TYPE_LABELS[cleanHistoryShareKey(entry.type)] || 'Payment';
-  const date = entry.date ? entry.date : 'date not recorded';
+  const key = cleanHistoryShareKey(entry.type);
+  const label = Object.prototype.hasOwnProperty.call(HISTORY_SHARE_SUMMARY_TYPE_LABELS, key)
+    ? HISTORY_SHARE_SUMMARY_TYPE_LABELS[key]
+    : 'Payment';
+  const date = isDatedHistoryShareEntry(entry) ? entry.date : 'date not recorded';
   const amount = formatHistoryShareAmount(entry.amountCents);
   const note = historyShareBalanceNote(entry.runningBalanceCents);
-  const voided = entry.voided ? ' · VOID' : '';
+  const voided = entry.voided === true ? ' · VOID' : '';
   return `${date} · ${label}${voided} · ${amount} · ${note}`;
 }
 
 export function historyShareSummaryText(input = {}) {
-  const entries = Array.isArray(input.entries) ? input.entries : [];
+  const safeInput = input && typeof input === 'object' ? input : {};
+  const entries = (Array.isArray(safeInput.entries) ? safeInput.entries : []).filter(
+    (entry) => entry && typeof entry === 'object' && entry.deleted !== true,
+  );
   if (entries.length === 0) return '';
-  const name = cleanHistoryShareText(input.customerName) || 'Customer';
+  const name = cleanHistoryShareText(safeInput.customerName) || 'Customer';
   const totals = historyShareSummaryTotals(entries);
   const period = historyShareSummaryPeriod(entries);
   const lastFive = historyShareSummaryLastFive(entries);
@@ -213,6 +221,6 @@ function escapeHistoryShareHtml(value) {
 }
 
 export function historyShareSummaryDraftHtml(text) {
-  if (!text) return '';
+  if (typeof text !== 'string' || text === '') return '';
   return `<pre class="hsx-share-summary-text">${escapeHistoryShareHtml(text)}</pre><button id="hsxHistoryShareSummarySend" class="secondary-button" type="button">Send on WhatsApp</button>`;
 }

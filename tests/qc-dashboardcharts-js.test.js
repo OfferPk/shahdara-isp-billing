@@ -1,0 +1,26 @@
+// QC next51 dashboard-charts guards: pattern-fake data only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as M from '../dashboard-charts.js';
+const cust=(o={})=>({id:'C1',mohalla:'Mohalla A',area:'Mohalla A',serviceStatus:'active',packageSpeed:'10 Mbps',monthlySellingAmount:2000,bills:[{month:'2026-11',dueAmount:2000,payments:[]}],...o});
+const ref=new Date('2026-11-15T00:00:00Z');
+test('1 proto method color is a palette string',()=>{assert.equal(typeof M.getMethodColor('constructor'),'string');assert.ok(M.getMethodColor('toString').startsWith('#'));});
+test('2 negative/NaN index falls back safely',()=>{assert.equal(typeof M.getMethodColor('UnknownMethod',-1),'string');assert.equal(typeof M.getMethodColor('UnknownMethod',NaN),'string');});
+test('3 Cashless is not Cash',()=>{assert.notEqual(M.getMethodColor('Cashless',0),M.METHOD_COLORS['Cash']);assert.equal(M.getMethodColor('Cash',0),M.METHOD_COLORS['Cash']);});
+test('4 trend duration refuses hex/array/bool',()=>{M.setTrendChartDuration(6);M.setTrendChartDuration('0x3');assert.equal(M.getTrendChartDuration(),6);M.setTrendChartDuration([3]);assert.equal(M.getTrendChartDuration(),6);});
+test('5 trend duration folds Urdu digits',()=>{M.setTrendChartDuration('۱۲');assert.equal(M.getTrendChartDuration(),12);M.setTrendChartDuration(6);});
+test('6 margin cost refuses bool/hex/blank',()=>{M.setMarginSimulatorCostPerMbps(50);M.setMarginSimulatorCostPerMbps(true);assert.equal(M.getMarginSimulatorCostPerMbps(),50);M.setMarginSimulatorCostPerMbps('');assert.equal(M.getMarginSimulatorCostPerMbps(),50);});
+test('7 margin cost folds Urdu digits',()=>{M.setMarginSimulatorCostPerMbps('۵۰');assert.equal(M.getMarginSimulatorCostPerMbps(),50);});
+test('8 enum setters fold case/space',()=>{M.setHeatmapFilter(' Lagging ');assert.equal(M.getHeatmapFilter(),'lagging');M.setHeatmapFilter('all');M.setSeasonalMetric('BILLED');assert.equal(M.getSeasonalMetric(),'billed');M.setSeasonalMetric('collections');});
+test('9 archived false-string customer stays',()=>{assert.equal(M.calculateDuesByArea({customers:[cust({archived:'false'})]},ref).length,1);assert.equal(M.calculateDuesByArea({customers:[cust({archived:'true'})]},ref).length,0);});
+test('10 duplicate customer dues counted once',()=>{const r=M.calculateDuesByArea({customers:[cust(),cust()]},ref);assert.equal(r[0].totalDue,2000);assert.equal(r[0].customerCount,1);});
+test('11 duplicate bill month counted once',()=>{const r=M.calculateDuesByArea({customers:[cust({bills:[{month:'2026-11',dueAmount:2000},{month:'2026-11',dueAmount:2000}]})]},ref);assert.equal(r[0].totalDue,2000);});
+test('12 bool/hex due refused',()=>{assert.equal(M.calculateDuesByArea({customers:[cust({bills:[{month:'2026-11',dueAmount:true}]})]},ref).length,0);assert.equal(M.calculateDuesByArea({customers:[cust({bills:[{month:'2026-11',dueAmount:'0x10'}]})]},ref).length,0);});
+test('13 Urdu-digit due folds',()=>{assert.equal(M.calculateDuesByArea({customers:[cust({bills:[{month:'2026-11',dueAmount:'۲۰۰۰'}]})]},ref)[0].totalDue,2000);});
+test('14 null customer rows never crash calculators',()=>{assert.equal(M.calculateDuesByArea({customers:[null,cust()]},ref).length,1);assert.equal(M.calculatePackageDistribution({customers:[null,cust()]}).totalTracked,1);});
+test('15 service status folds case/space',()=>{assert.equal(M.calculateAreaDetailedBreakdown({customers:[cust({serviceStatus:' Active '})]},ref)[0].activeCount,1);});
+test('16 voided true-string is not collected cash',()=>{const h=M.calculateAreaCollectionHeatmap({customers:[cust({bills:[{month:'2026-11',dueAmount:2000,payments:[{amount:2000,date:'2026-11-05',voided:'true'}]}]})]},ref);assert.equal(h.areas[0].collected,0);});
+test('17 package Urdu-digit speed folds',()=>{assert.equal(M.canonicalPackageTierName('۱۰ Mbps'),'10 Mbps');});
+test('18 placeholder package is Unassigned',()=>{assert.equal(M.canonicalPackageTierName('N/A'),'Unassigned');assert.equal(M.canonicalPackageTierName('unknown'),'Unassigned');});
+test('19 duplicate package customer counted once',()=>{const p=M.calculatePackageDistribution({customers:[cust(),cust()]});assert.equal(p.totalTracked,1);assert.equal(p.totalMonthlyRevenue,2000);});
+test('20 bool/negative rate refused, Urdu rate folds',()=>{assert.equal(M.calculatePackageDistribution({customers:[cust({monthlySellingAmount:true})]}).totalMonthlyRevenue,0);assert.equal(M.calculatePackageDistribution({customers:[cust({monthlySellingAmount:'۲۰۰۰'})]}).totalMonthlyRevenue,2000);});

@@ -31,10 +31,44 @@
  * number", never zero — a missing instant must never be read as
  * the start of time.
  */
+// Damaged-record guards: invisible/bidi text, placeholder words, and
+// voided/archived spellings must never be read as a real taking.
+function cleanText(value) {
+  return String(value ?? '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'not recorded', 'none']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+}
+function foldDigits(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\u066c/g, ',');
+}
+function strictMoney(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value : NaN;
+  }
+  if (typeof value !== 'string') return NaN;
+  const text = foldDigits(value).trim();
+  if (!/^-?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(text)) return NaN;
+  return Number(text.replace(/,/g, ''));
+}
+function isVoidedRow(row) {
+  const truthy = (v) => v === true || v === 1
+    || ['true', 'yes', 'voided', 'archived', 'deleted'].includes(cleanText(v).toLowerCase());
+  return truthy(row?.voided) || truthy(row?.archived) || truthy(row?.deleted)
+    || ['voided', 'archived', 'deleted'].includes(cleanText(row?.status).toLowerCase());
+}
+
 export function isFiniteRoundInstant(value) {
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return false;
-  const instant = Number(value);
-  return Number.isFinite(instant);
+  if (typeof value === 'number') return Number.isSafeInteger(value);
+  if (typeof value !== 'string') return false;
+  const text = foldDigits(value).trim();
+  return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text));
 }
 
 /**
@@ -45,7 +79,16 @@ export function isFiniteRoundInstant(value) {
  */
 export function roundStampMs(stamp) {
   if (typeof stamp !== 'string' || stamp.trim() === '') return null;
-  const parsed = Date.parse(stamp);
+  const text = foldDigits(cleanText(stamp));
+  // An impossible calendar day must not roll into the next month.
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (day) {
+    const year = Number(day[1]); const month = Number(day[2]); const date = Number(day[3]);
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
+    if (year < 1 || month < 1 || month > 12 || date < 1 || date > days) return null;
+  }
+  const parsed = Date.parse(text);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -54,8 +97,7 @@ export function roundStampMs(stamp) {
 // figure is "not a number", never zero — a missing amount must never
 // be printed as PKR 0.
 export function formatRoundTotalsAmount(value) {
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return 'Not set';
-  const amount = Number(value);
+  const amount = strictMoney(value);
   if (!Number.isFinite(amount)) return 'Not set';
   const formatter = new Intl.NumberFormat('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   return `PKR ${formatter.format(amount)}`;
@@ -77,17 +119,23 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
   if (startedAtMs === null || !Array.isArray(rows)) return { count: 0, total: 0, startedAtMs };
   let count = 0;
   let total = 0;
+  const seenIds = new Set();
   for (const row of rows) {
-    if (!row || typeof row !== 'object') continue;
-    if (row.voided === true) continue;
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+    if (isVoidedRow(row)) continue;
     const recordedMs = roundStampMs(row.recordedAt);
     if (recordedMs === null || recordedMs < startedAtMs) continue;
+    // The same payment projected twice counts once; a placeholder
+    // id is no identity, so those rows are never merged together.
+    const id = cleanText(row.id ?? row.paymentId ?? '');
+    if (!isPlaceholder(id)) {
+      if (seenIds.has(id.toLowerCase())) continue;
+      seenIds.add(id.toLowerCase());
+    }
     count += 1;
-    // A boolean/hex/exponent amount is not a recorded figure: the
-    // row still counts, but it never moves the total (true !== PKR 1).
-    const amount = typeof row.amount === 'number' ? row.amount
-      : typeof row.amount === 'string' && /^-?\d+(\.\d{1,2})?$/.test(row.amount.trim()) ? Number(row.amount.trim())
-      : NaN;
+    // A boolean/hex/exponent/sub-cent amount is not a recorded
+    // figure: the row still counts, but it never moves the total.
+    const amount = strictMoney(row.amount);
     if (Number.isFinite(amount)) total += amount;
   }
   return { count, total, startedAtMs };
@@ -102,8 +150,7 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
  * figure is the round total, exactly as before, only shorter.
  */
 export function quickCollectRoundTotalsText(totals) {
-  const count = Number(totals?.count);
-  const total = Number(totals?.total);
-  if (!Number.isInteger(count) || count <= 0) return 'Round: 0';
-  return `Round: ${count} · ${formatRoundTotalsAmount(Number.isFinite(total) ? total : 0)}`;
+  const count = totals?.count;
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count <= 0) return 'Round: 0';
+  return `Round: ${count} · ${formatRoundTotalsAmount(totals?.total)}`;
 }

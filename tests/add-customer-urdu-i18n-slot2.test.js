@@ -35,13 +35,13 @@ test('F2: every form label, note, placeholder and button is keyed', () => {
     'no unkeyed field label remains');
 });
 
-test('F2: 127 new addcust keys in both dictionaries, parity holds', () => {
+test('F2: 130 new addcust keys in both dictionaries, parity holds', () => {
   const en = Object.keys(TRANSLATIONS.en).filter(k => k.startsWith('addcust_'));
   const ur = Object.keys(TRANSLATIONS.ur).filter(k => k.startsWith('addcust_'));
-  assert.equal(en.length, 127);
+  assert.equal(en.length, 130);
   assert.deepEqual(en.sort(), ur.sort());
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '88'));
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '88'));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '91'));
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '91'));
   for (const key of en) {
     assert.ok(TRANSLATIONS.ur[key].trim(), `${key} has Urdu`);
     assert.notEqual(TRANSLATIONS.ur[key], TRANSLATIONS.en[key], `${key} is translated`);

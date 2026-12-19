@@ -63,6 +63,15 @@ function text(value) {
 }
 const idText = (value) => foldDigits(text(value));
 
+// Placeholder spellings an import leaves behind are not a name.
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'notset',
+  'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholderText(value) {
+  return PLACEHOLDER_KEYS.has(
+    text(value).toLowerCase().replace(/[\s./_-]+/g, ''));
+}
+
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 function validDate(value) {
@@ -90,6 +99,10 @@ function moneyOrNull(value) {
     number = Number(cleaned);
   } else return null;
   if (!Number.isFinite(number) || number < 0) return null;
+  // A number with more than two decimals is sub-paisa money: the
+  // string form already refuses it, so the number form must not
+  // round it up and invent a paisa the operator never quoted.
+  if (Math.abs(number * 100 - Math.round(number * 100)) > 1e-6) return null;
   return Math.round(number * 100) / 100;
 }
 
@@ -185,14 +198,24 @@ function reasonLabel(reason, labels) {
 export function buildFirstBillPreview(input = {}, labels) {
   const L = resolveLabels(labels);
   const source = (input && typeof input === 'object') ? input : {};
-  const pick = (...values) => values.find(
-    (v) => v !== null && v !== undefined && !(typeof v === 'string' && stripControls(v).trim() === ''));
-  const customerName = text(pick(source.customerName, source.name));
-  const monthlyAmount = moneyOrNull(pick(source.monthlyAmount, source.monthlySellingAmount));
-  const recordedFee = moneyOrNull(pick(source.connectionFee, source.installationFee));
-  const recordedDeposit = moneyOrNull(pick(source.securityDeposit, source.deposit));
+  // A junk or placeholder first alias must not block a real second
+  // alias: money and date fall back to the first value that reads,
+  // and a placeholder name falls back to a real one.
+  const pickMoney = (...values) => {
+    for (const v of values) { const m = moneyOrNull(v); if (m !== null) return m; }
+    return null;
+  };
+  const pickDate = (...values) => {
+    for (const v of values) { const d = validDate(v); if (d !== null) return d; }
+    return null;
+  };
+  const customerName = [source.customerName, source.name]
+    .map((v) => text(v)).find((v) => v && !isPlaceholderText(v)) ?? '';
+  const monthlyAmount = pickMoney(source.monthlyAmount, source.monthlySellingAmount);
+  const recordedFee = pickMoney(source.connectionFee, source.installationFee);
+  const recordedDeposit = pickMoney(source.securityDeposit, source.deposit);
   const isFreeConnection = truthyFlag(source.isFreeConnection);
-  const startDate = validDate(pick(source.startDate, source.connectionDate));
+  const startDate = pickDate(source.startDate, source.connectionDate);
   const requestedMode = normalizeFirstPeriodMode(source.firstPeriodMode);
 
   const reasons = [];
@@ -304,16 +327,21 @@ export function buildFirstBillPreview(input = {}, labels) {
 export function previewFromCustomer(customer = {}, options = {}) {
   const source = (customer && typeof customer === 'object') ? customer : {};
   const opts = (options && typeof options === 'object') ? options : {};
-  const blank = (v) => typeof v === 'string' && stripControls(v).trim() === '';
+  // Both aliases ride through so a junk first alias falls back to a
+  // real second one inside buildFirstBillPreview; the record's own
+  // selling price and name keep their priority by riding first.
   return buildFirstBillPreview({
-    customerName: source.name ?? source.customerName,
-    monthlyAmount: blank(source.monthlySellingAmount) ? source.monthlyAmount : (source.monthlySellingAmount ?? source.monthlyAmount),
-    connectionFee: source.connectionFee ?? source.installationFee,
-    securityDeposit: source.securityDeposit ?? source.deposit,
+    customerName: source.name,
+    name: source.customerName,
+    monthlyAmount: source.monthlySellingAmount,
+    monthlySellingAmount: source.monthlyAmount,
+    connectionFee: source.connectionFee,
+    installationFee: source.installationFee,
+    securityDeposit: source.securityDeposit,
+    deposit: source.deposit,
     isFreeConnection: source.isFreeConnection,
-    startDate: (typeof opts.startDate === 'string' && opts.startDate.trim() === '')
-      ? (source.connectionDate ?? source.startDate)
-      : (opts.startDate ?? source.connectionDate ?? source.startDate),
+    startDate: opts.startDate,
+    connectionDate: source.connectionDate ?? source.startDate,
     firstPeriodMode: opts.firstPeriodMode,
   }, opts.labels);
 }
@@ -321,9 +349,13 @@ export function previewFromCustomer(customer = {}, options = {}) {
 export function firstBillPreviewSummaryText(preview, labels) {
   const L = resolveLabels(labels);
   if (!preview || typeof preview !== 'object') return L.noPreview;
+  // A forged ready preview must not print a negative line or a
+  // total that is not the sum of its lines.
   const figuresReady = [preview.installationFee, preview.firstPeriodCharge,
     preview.deposit, preview.totalDue].every(
-    (v) => typeof v === 'number' && Number.isFinite(v));
+    (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+    && roundMoney(preview.installationFee + preview.firstPeriodCharge
+      + preview.deposit) === roundMoney(preview.totalDue);
   if (preview.status !== 'ready' || !figuresReady) {
     const reasons = Array.isArray(preview.reasons) ? preview.reasons : [];
     return fill(L.summaryIncomplete, {
@@ -359,7 +391,11 @@ export function firstBillPreviewHtml(preview, formatAmount, labels) {
   const fmt = typeof formatAmount === 'function'
     ? formatAmount
     : (amount) => (amount === null || amount === undefined ? '—' : `PKR ${amount}`);
-  const money = (amount) => (amount === null || amount === undefined ? '—' : escapeHtml(fmt(amount)));
+  const money = (amount) => {
+    if (amount === null || amount === undefined) return '—';
+    // A throwing caller formatter must not crash the preview.
+    try { return escapeHtml(fmt(amount)); } catch { return escapeHtml(`PKR ${amount}`); }
+  };
   const rows = safeLines.map((line) => `<tr><td>${escapeHtml(line.label)}</td>`
     + `<td>${money(line.amount)}</td>`
     + `<td>${line.note ? escapeHtml(line.note) : ''}</td></tr>`).join('');
@@ -380,7 +416,10 @@ export function firstBillPreviewHtml(preview, formatAmount, labels) {
 export function findFirstBillPreviewShown(list, customerId) {
   const id = idText(customerId);
   if (!id || !Array.isArray(list)) return null;
-  return list.find((entry) => entry && idText(entry.customerId) === id) ?? null;
+  // A stale duplicate with a bad date must not shadow the valid
+  // entry recorded after it.
+  return list.find((entry) => entry && idText(entry.customerId) === id
+    && validDate(entry.shownAt) !== null) ?? null;
 }
 
 // Marking a preview shown records only that fact (customer + date).
@@ -391,11 +430,11 @@ export function recordFirstBillPreviewShown(list, customerId, shownAt) {
   const id = idText(customerId);
   const date = validDate(shownAt);
   if (!id || date === null) return base;
-  const existingIndex = base.findIndex((entry) => entry && idText(entry.customerId) === id);
-  const entry = { customerId: id, shownAt: date };
-  if (existingIndex >= 0) base[existingIndex] = entry;
-  else base.push(entry);
-  return base;
+  // One entry per customer: every stale duplicate goes, so the
+  // list can never carry two shown dates for one customer.
+  const kept = base.filter((entry) => !(entry && idText(entry.customerId) === id));
+  kept.push({ customerId: id, shownAt: date });
+  return kept;
 }
 
 export function firstBillPreviewShownText(entry, labels) {

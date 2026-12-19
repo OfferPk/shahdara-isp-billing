@@ -24,7 +24,7 @@ test('G14j0-1: census — brand bg closes, distinct falls by one', () => {
 
 test('G14j0-2: every brand bg site rides its name', () => {
   assert.equal(styles.split('var(--color-brand-bg-soft)').length - 1, 25);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7169 /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7182 /* CSS finisher batch token reads +13 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

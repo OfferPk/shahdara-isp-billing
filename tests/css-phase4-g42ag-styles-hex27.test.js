@@ -35,7 +35,7 @@ test('G42ag: migrated sites ride the bare tokens', () => {
   const bare = {
     '--mint': 17, /* G22c: selected row rides mint */ '--bg-subtle': 8, '--surface-subtle': 10, /* G14d5 hex2 */
     '--bg-surface': 7, '--surface-muted': 11, /* G14f8 hex6: new-customers panel rides surface-muted */ '--accent': 5,
-    '--green': 88, /* G22c: selected row border rides green */ '--bg-soft': 7, /* G14d5 hex2 */ '--surface-secondary': 3,
+    '--green': 89, /* #3060 CSS finisher: dark sort/summary rides green */ /* G22c: selected row border rides green */ '--bg-soft': 7, /* G14d5 hex2 */ '--surface-secondary': 3,
     '--surface-sunken': 9, '--surface-soft': 29 /* Quick Collect file button joins */, /* G22c: month-status empty rides surface-soft */ '--border': 59, // G42aj: +56 dark border sites ride the token; G42c9: +1 split wrap arm
     '--color-neutral-100': 3, /* QC CSS batch 2026-12-19: Day Summary disc rides slate-100 */ '--bg-card-subtle': 2,
     '--badge-bg': 3, /* top-defaulters bar track */ '--surface-alt': 5, '--bg': 1,

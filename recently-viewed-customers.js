@@ -24,7 +24,12 @@ export const RECENTLY_VIEWED_MAX = 12;
 
 const RECENTLY_VIEWED_INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
 function cleanRecentlyViewedText(value) {
-  return typeof value === 'string' ? value.replace(RECENTLY_VIEWED_INVISIBLE, '').trim() : '';
+  const text = typeof value === 'string' ? value.replace(RECENTLY_VIEWED_INVISIBLE, '').trim() : '';
+  return /^(unknown|unnamed|no name|n\/a|null|undefined|نامعلوم)$/i.test(text) ? '' : text;
+}
+function recentlyViewedFlagOn(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
 }
 
 function foldRecentlyViewedMohalla(entry) {
@@ -38,8 +43,9 @@ function foldRecentlyViewedMohalla(entry) {
 
 function cleanRecentlyViewedId(value) {
   // A float or unsafe-integer id cannot name one customer exactly.
-  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
-  return cleanRecentlyViewedText(value);
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
+  const text = cleanRecentlyViewedText(value);
+  return /^0+$/.test(text) || /^-[0-9]/.test(text) ? '' : text;
 }
 
 function foldRecentlyViewedDuesCents(value) {
@@ -74,6 +80,17 @@ function csvRecentlyViewedCell(value) {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+function validRecentlyViewedAt(value) {
+  if (typeof value !== 'string') return '';
+  const text = cleanRecentlyViewedText(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
+  if (!m || Number.isNaN(Date.parse(text))) return '';
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return month >= 1 && month <= 12 && day >= 1 && day <= days ? text : '';
+}
+
 export function normalizeRecentlyViewed(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = cleanRecentlyViewedId(raw.id);
@@ -83,8 +100,7 @@ export function normalizeRecentlyViewed(raw) {
     name: cleanRecentlyViewedText(raw.name),
     mohalla: foldRecentlyViewedMohalla(raw),
     duesCents: foldRecentlyViewedDuesCents(raw.duesCents),
-    viewedAt: typeof raw.viewedAt === 'string' && !Number.isNaN(Date.parse(raw.viewedAt))
-      ? cleanRecentlyViewedText(raw.viewedAt) : '',
+    viewedAt: validRecentlyViewedAt(raw.viewedAt),
   };
 }
 
@@ -106,7 +122,7 @@ export function normalizeRecentlyViewedList(list) {
 
 export function recentlyViewedEntry(customer, duesCents, viewedAt) {
   if (!customer || typeof customer !== 'object') return null;
-  if (customer.archived === true || customer.deleted === true) return null;
+  if (recentlyViewedFlagOn(customer.archived) || recentlyViewedFlagOn(customer.deleted)) return null;
   return normalizeRecentlyViewed({
     id: customer.id,
     name: customer.name,
@@ -134,8 +150,7 @@ export function recentlyViewedRows(list, customers, duesById) {
     const customerId = cleanRecentlyViewedId(customer.id);
     if (!customerId) continue;
     const key = customerId.toLowerCase();
-    const archived = customer.deleted === true || customer.archived === true || customer.archived === 1
-      || (typeof customer.archived === 'string' && ['true', 'yes', '1'].includes(customer.archived.trim().toLowerCase()))
+    const archived = recentlyViewedFlagOn(customer.deleted) || recentlyViewedFlagOn(customer.archived)
       || cleanRecentlyViewedText(customer.status ?? customer.serviceStatus).toLowerCase() === 'archived';
     if (archived) { archivedIds.add(key); live.delete(key); continue; }
     if (!archivedIds.has(key) && !live.has(key)) live.set(key, customer);

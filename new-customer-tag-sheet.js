@@ -56,19 +56,23 @@ const cleanMonth = value => {
 // Infinity/negative/sub-paisa waived figures display as PKR 0.
 const cleanAmount = value => {
   if (typeof value === 'number') {
-    return Number.isFinite(value) && value >= 0 && Math.round(value * 100) / 100 === value ? value : 0;
+    return Number.isFinite(value) && value >= 0 && Math.round(value * 100) / 100 === value
+      && Number.isSafeInteger(Math.round(value * 100)) ? value : 0;
   }
   if (typeof value !== 'string') return 0;
-  const text = foldDigits(value).trim().replace(/,/g, '');
+  const text = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*\/-$/, '').replace(/,/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return 0;
   const amount = Number(text);
-  return Number.isFinite(amount) ? amount : 0;
+  return Number.isFinite(amount) && Number.isSafeInteger(Math.round(amount * 100)) ? amount : 0;
 };
 const pkr = n => `PKR ${cleanAmount(n).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 const rowOf = row => (row && typeof row === 'object' && !Array.isArray(row) ? row : {});
 const nameOf = row => cleanText(row.name) || 'Customer';
 const numOf = row => { const n = cleanNumber(row.customerNumber); return n ? `#${n}` : ''; };
-const metaOf = row => [cleanText(row.area), cleanText(row.phone)].filter(Boolean).join(' · ');
+const metaOf = row => [cleanText(row.area),
+  /^(?:\+?92|0)?3\d{2}[- ]?0{7}$/.test(cleanText(row.phone).replace(/\s+/g, '')) ? '' : cleanText(row.phone)]
+  .filter(Boolean).join(' · ');
 
 function buildDialogs(doc) {
   const wrap = doc.createElement('div');
@@ -128,22 +132,23 @@ function buildDialogs(doc) {
 /** One picker row: checkbox + identity + target month + waived figure. */
 export function tagRowHtml(input) {
   const row = rowOf(input);
-  const badge = row.isNewThisMonth
+  const canTag = row.canTag === true;
+  const badge = row.isNewThisMonth === true
     ? '<span class="nct-badge nct-badge-new">New this month</span>'
     : '';
   const reason = cleanText(row.cannotTagReason);
-  const note = row.canTag || !reason
+  const note = canTag || !reason
     ? ''
     : `<span class="nct-row-note">${esc(reason)}</span>`;
   const month = cleanText(row.monthLabel) || cleanMonth(row.targetMonth);
-  return `<label class="nct-row${row.canTag ? '' : ' is-untaggable'}" role="listitem">
-        <input type="checkbox" class="nct-select" data-nct-select="${esc(cleanId(row.customerId))}"${row.selected ? ' checked' : ''}${row.canTag ? '' : ' disabled'}>
+  return `<label class="nct-row${canTag ? '' : ' is-untaggable'}" role="listitem">
+        <input type="checkbox" class="nct-select" data-nct-select="${esc(cleanId(row.customerId))}"${row.selected === true ? ' checked' : ''}${canTag ? '' : ' disabled'}>
         <span class="nct-row-info">
           <span class="nct-row-name">${numOf(row) ? `<span class="nct-row-num">${esc(numOf(row))}</span> ` : ''}${esc(nameOf(row))}</span>
           <span class="nct-row-meta">${esc(metaOf(row))}</span>
           <span class="nct-row-badges">${badge}${note}</span>
         </span>
-        <span class="nct-row-amount"><span class="nct-row-month">${esc(month)}</span><strong>${row.canTag ? `${esc(pkr(row.waivedAmount))} → PKR 0` : esc(pkr(0))}</strong></span>
+        <span class="nct-row-amount"><span class="nct-row-month">${esc(month)}</span><strong>${canTag ? `${esc(pkr(row.waivedAmount))} → PKR 0` : esc(pkr(0))}</strong></span>
       </label>`;
 }
 

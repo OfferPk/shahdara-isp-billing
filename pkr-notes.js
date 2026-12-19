@@ -7,12 +7,33 @@
 //   6000 → one 5000 + one 1000
 // A remainder under Rs 10 (no such note exists) shows as a tiny "+ PKR X".
 
+
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits fold to ASCII, comma
+// grouping is dropped, and only a plain decimal figure is money:
+// boolean/array/object coercion, hex and exponent strings never
+// become an amount. Returns null when there is no usable figure.
+function parsePkrFigure(value, { signed = false, integer = false } = {}) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[,\s]/g, '');
+  const pattern = integer
+    ? (signed ? /^-?\d+(\.\d+)?$/ : /^\d+(\.\d+)?$/)
+    : (signed ? /^-?\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,2})?$/);
+  if (!pattern.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : null;
+}
+
 export const PKR_DENOMINATIONS = [5000, 1000, 500, 100, 50, 20, 10];
 
 // Returns { notes: [{ denomination, count }], remainder } for a PKR amount.
 // Non-positive / non-numeric amounts yield no notes and no remainder.
 export function breakdownPkrNotes(amount) {
-  let remaining = Math.round(Number(amount) || 0);
+  const parsed = parsePkrFigure(amount);
+  let remaining = parsed === null ? 0 : Math.round(parsed);
   if (!(remaining > 0)) return { notes: [], remainder: 0 };
   const notes = [];
   for (const denomination of PKR_DENOMINATIONS) {
@@ -53,8 +74,8 @@ export const PKR_COUNT_DENOMINATIONS = Object.freeze([5000, 1000, 500, 100, 50])
 // One note count, clamped at the seam: non-numeric or non-finite input
 // counts as 0, fractions floor to whole notes, negatives clamp to 0.
 export function sanitizePkrNoteCount(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return 0;
+  const n = parsePkrFigure(value, { integer: true });
+  if (n === null) return 0;
   return Math.max(0, Math.floor(n));
 }
 
@@ -73,8 +94,8 @@ export function countPkrNotesTotal(counts) {
 // ledger (negative = SHORT, positive = EXTRA, 0 = tally). Non-finite
 // inputs count as 0.
 export function noteCountDiscrepancy(counted, expected) {
-  const c = Number(counted);
-  const e = Number(expected);
-  const diff = (Number.isFinite(c) ? c : 0) - (Number.isFinite(e) ? e : 0);
+  const c = parsePkrFigure(counted, { signed: true });
+  const e = parsePkrFigure(expected, { signed: true });
+  const diff = (c === null ? 0 : c) - (e === null ? 0 : e);
   return Math.round(diff * 100) / 100;
 }

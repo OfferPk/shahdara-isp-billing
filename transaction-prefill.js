@@ -21,8 +21,34 @@ const TRANSACTION_PREFILL_MONTH_PATTERN = /^(\d{4})-(\d{2})$/;
 const TRANSACTION_PREFILL_LINE_TEMPLATE =
   'Oldest open bill {month}: PKR {amount} still open — the amount field starts with your full dues.';
 
+function foldPrefillDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
 function cleanTransactionPrefillText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return typeof value === 'string' ? value.normalize('NFKC').trim() : '';
+}
+function canonicalPrefillMonth(value) {
+  if (typeof value !== 'string') return '';
+  const clean = foldPrefillDigits(value).trim();
+  return isStrictTransactionPrefillMonth(clean) ? clean : '';
+}
+function parsePrefillMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldPrefillDigits(value).normalize('NFKC').trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
+  if (!clean || !/^-?\d+(?:\.\d+)?$/.test(clean)) return null;
+  const num = Number(clean);
+  return Number.isFinite(num) ? num : null;
+}
+function isVoidedPrefillBill(bill) {
+  const flag = bill.voided;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag !== 'string') return false;
+  return ['true', 'yes', 'y', '1', 'voided'].includes(flag.trim().toLowerCase());
 }
 
 /** Strict YYYY-MM month (01–12). */
@@ -66,9 +92,22 @@ export function oldestOpenBillPrefill(customer, allocations) {
     ? allocations.forMonth
     : null;
   if (!forMonth) return null;
-  const ordered = bills
-    .filter((bill) => bill && typeof bill === 'object' && isStrictTransactionPrefillMonth(bill.month))
-    .sort((a, b) => a.month.localeCompare(b.month));
+  // One row per month: duplicate-month bills share one outstanding
+  // figure (looked up once), and a priced duplicate names the bill
+  // amount even when an unpriced duplicate sits first.
+  const byMonth = new Map();
+  for (const bill of bills) {
+    if (!bill || typeof bill !== 'object' || isVoidedPrefillBill(bill)) continue;
+    const month = canonicalPrefillMonth(bill.month);
+    if (!month) continue;
+    const due = parsePrefillMoney(bill.dueAmount);
+    const dueAmount = due !== null && due > 0 ? due : null;
+    const existing = byMonth.get(month);
+    if (!existing || (existing.billAmount === null && dueAmount !== null)) {
+      byMonth.set(month, { month, billAmount: dueAmount });
+    }
+  }
+  const ordered = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
   for (const bill of ordered) {
     let summary = null;
     try {
@@ -76,12 +115,9 @@ export function oldestOpenBillPrefill(customer, allocations) {
     } catch {
       return null;
     }
-    const balanceCents = summary?.balanceDueCents;
-    if (typeof balanceCents !== 'number' || !Number.isFinite(balanceCents) || balanceCents <= 0) continue;
-    const dueAmount = typeof bill.dueAmount === 'number' && Number.isFinite(bill.dueAmount) && bill.dueAmount > 0
-      ? bill.dueAmount
-      : null;
-    return { amount: balanceCents / 100, month: bill.month, billAmount: dueAmount };
+    const balanceCents = parsePrefillMoney(summary?.balanceDueCents);
+    if (balanceCents === null || balanceCents <= 0) continue;
+    return { amount: balanceCents / 100, month: bill.month, billAmount: bill.billAmount };
   }
   return null;
 }
@@ -98,14 +134,15 @@ export function oldestOpenBillPrefill(customer, allocations) {
  */
 export function transactionPrefillLineText(prefill, template) {
   if (!prefill || typeof prefill !== 'object') return '';
-  if (!isStrictTransactionPrefillMonth(prefill.month)) return '';
-  const amount = Number(prefill.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return '';
+  const month = canonicalPrefillMonth(prefill.month);
+  if (!month) return '';
+  const amount = parsePrefillMoney(prefill.amount);
+  if (amount === null || amount <= 0) return '';
   const text = typeof template === 'string' && template.includes('{month}') && template.includes('{amount}')
     ? template
     : TRANSACTION_PREFILL_LINE_TEMPLATE;
   return text
-    .replaceAll('{month}', prefill.month)
+    .replaceAll('{month}', month)
     .replaceAll('{amount}', formatTransactionPrefillAmount(amount));
 }
 
@@ -115,7 +152,7 @@ export function transactionPrefillLineText(prefill, template) {
  * template for the line (plain default when omitted).
  */
 export function transactionPrefillLineHtml(prefill, labels = {}) {
-  const text = transactionPrefillLineText(prefill, labels.line);
+  const text = transactionPrefillLineText(prefill, labels && typeof labels === 'object' ? labels.line : undefined);
   if (!text) return '';
   return `<p class="txp-prefill-line">${escapeTransactionPrefillHtml(text)}</p>`;
 }

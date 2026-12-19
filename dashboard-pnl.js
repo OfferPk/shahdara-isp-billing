@@ -37,6 +37,95 @@ import { t } from './nav-language.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { revenueStreamCardHtml } from './revenue-stream-breakdown.js';
 
+
+// Damaged-record guards (QC hisaab batch): strict money, flag spelling,
+// placeholder-as-empty and CSV formula safety, kept local per module.
+function foldDigitText(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+}
+function strictMoneyValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigitText(value.trim()).replace(/[,٬]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+function isTrueMarkValue(value) {
+  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+function cleanLabelValue(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const key = cleaned.toLowerCase();
+  if (['', 'n/a', 'na', 'not set', 'not-set', 'notset', '-', '--', 'none', 'null', 'undefined'].includes(key)) return '';
+  return cleaned;
+}
+function cleanDateValue(value) {
+  if (typeof value !== 'string') return '';
+  return foldDigitText(value.trim()).slice(0, 10);
+}
+function validYmdValue(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value && value.slice(0, 4) !== '0000';
+}
+function validMonthValue(value) {
+  return typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value.slice(0, 4) !== '0000';
+}
+function csvFormulaSafeValue(value) {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trimStart();
+  if (/^[=+\-@|%]/.test(trimmed) && !/^-\d+(\.\d+)?$/.test(trimmed)) return `'${value}`;
+  return value;
+}
+function recordIdKey(value) {
+  if (typeof value === 'string' && cleanLabelValue(value)) return `s:${value.trim()}`;
+  if (typeof value === 'number' && Number.isFinite(value)) return `n:${value}`;
+  return '';
+}
+function isRecordValue(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function collectPnlPayments(state) {
+  const seen = new Set();
+  const out = [];
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!isRecordValue(customer)) continue;
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      if (!isRecordValue(bill)) continue;
+      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+        if (!isRecordValue(payment) || isVoidedPayment(payment) || isTrueMarkValue(payment.voided)) continue;
+        const amount = strictMoneyValue(payment.amount);
+        if (amount === null || amount <= 0) continue;
+        const key = recordIdKey(payment.id);
+        if (key && seen.has(key)) continue;
+        if (key) seen.add(key);
+        out.push({ customer, bill, payment: { ...payment, amount, date: cleanDateValue(payment.date) } });
+      }
+    }
+  }
+  return out;
+}
+function collectPnlExpenses(state) {
+  const seen = new Set();
+  const out = [];
+  for (const exp of (Array.isArray(state?.expenses) ? state.expenses : [])) {
+    if (!isRecordValue(exp)) continue;
+    const amount = strictMoneyValue(exp.amount);
+    if (amount === null || amount <= 0) continue;
+    const key = recordIdKey(exp.id);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push({ ...exp, amount, date: cleanDateValue(exp.date), category: cleanLabelValue(exp.category) || 'Other expenses', notes: cleanLabelValue(exp.notes) });
+  }
+  return out;
+}
+
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -103,8 +192,8 @@ export function calculatePnlAnalytics(state = {}, {
   referenceDate = new Date()
 } = {}) {
   const currentMonth = pktMonth(referenceDate);
-  const activeMonth = (selectedMonth && typeof selectedMonth === 'string' && /^\d{4}-\d{2}$/.test(selectedMonth))
-    ? selectedMonth
+  const activeMonth = validMonthValue(cleanDateValue(selectedMonth).slice(0, 7))
+    ? cleanDateValue(selectedMonth).slice(0, 7)
     : currentMonth;
 
   const validWindow = (windowMonths === 12) ? 12 : 6;
@@ -118,18 +207,10 @@ export function calculatePnlAnalytics(state = {}, {
   // FU4: SISP-34 voided payments are excluded — a voided receipt is
   // history, not income, so it never inflates profit (or the partner
   // shares derived from the same ledger).
-  const payments = (state.customers || []).flatMap(customer =>
-    (customer.bills || []).flatMap(bill =>
-      (bill.payments || []).filter(payment => !isVoidedPayment(payment)).map(payment => ({
-        customer,
-        bill,
-        payment
-      }))
-    )
-  );
+  const payments = collectPnlPayments(state);
 
   // Extract all dated expense entries
-  const expenses = (state.expenses || []).map(exp => ({ ...exp }));
+  const expenses = collectPnlExpenses(state);
 
   let totalIncome = 0;
   let totalExpenses = 0;
@@ -233,9 +314,7 @@ export function calculatePnlAnalytics(state = {}, {
 
   const categoryMap = new Map();
   selectedMonthExpenses.forEach(exp => {
-    const categoryName = (exp.category && typeof exp.category === 'string' && exp.category.trim())
-      ? exp.category.trim()
-      : 'Other expenses';
+    const categoryName = cleanLabelValue(exp.category) || 'Other expenses';
     const amount = Number(exp.amount) || 0;
 
     if (!categoryMap.has(categoryName)) {
@@ -324,16 +403,8 @@ export function calculatePnlAnalytics(state = {}, {
 export function calculateLifetimePnl(state = {}, { referenceDate = new Date() } = {}) {
   // The lifetime has no window: referenceDate is accepted only so the
   // call site reads the same as the engine's (see JSDoc).
-  const payments = (state.customers || []).flatMap(customer =>
-    (customer.bills || []).flatMap(bill =>
-      (bill.payments || []).filter(payment => !isVoidedPayment(payment)).map(payment => ({
-        customer,
-        bill,
-        payment
-      }))
-    )
-  );
-  const expenses = (state.expenses || []).map(exp => ({ ...exp }));
+  const payments = collectPnlPayments(state);
+  const expenses = collectPnlExpenses(state);
   const income = payments.reduce((sum, p) => sum + (Number(p.payment.amount) || 0), 0);
   const expensesTotal = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   const profit = Number((income - expensesTotal).toFixed(2));
@@ -403,7 +474,7 @@ export function countBusinessDays(start, today) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
     if (!match) return null;
     const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-    if (Number.isNaN(date.getTime())) return null;
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value || match[1] === '0000') return null;
     return date;
   };
   const startDate = parse(start);
@@ -423,10 +494,10 @@ export function countBusinessDays(start, today) {
  * as "free" instead of "unknown"). Amounts are plain numbers; the caller
  * formats them with formatPKR.
  */
-export function calculateHisaabAverages({ income, expenses, payerCount, activeCustomerCount }) {
-  const avgBill = typeof payerCount === 'number' && payerCount > 0
+export function calculateHisaabAverages({ income, expenses, payerCount, activeCustomerCount } = {}) {
+  const avgBill = Number.isFinite(income) && Number.isFinite(payerCount) && payerCount > 0
     ? income / payerCount : null;
-  const expensePerCustomer = typeof activeCustomerCount === 'number' && activeCustomerCount > 0
+  const expensePerCustomer = Number.isFinite(expenses) && Number.isFinite(activeCustomerCount) && activeCustomerCount > 0
     ? expenses / activeCustomerCount : null;
   const profitPerCustomer = avgBill !== null && expensePerCustomer !== null
     ? avgBill - expensePerCustomer : null;
@@ -840,12 +911,18 @@ export function renderExpenseCategoryDonutSvg(categoryBreakdown, {
  * @returns {string} CSV string with BOM
  */
 export function generatePnlCsv(pnlData) {
-  if (!pnlData) return '';
-  const { selectedMonth, windowMonths, summary, monthlyData, selectedMonthCategoryBreakdown } = pnlData;
+  if (!isRecordValue(pnlData)) return '';
+  const { selectedMonth, windowMonths } = pnlData;
+  const summary = isRecordValue(pnlData.summary) ? pnlData.summary : {};
+  const monthlyData = Array.isArray(pnlData.monthlyData) ? pnlData.monthlyData : [];
+  const selectedMonthCategoryBreakdown = isRecordValue(pnlData.selectedMonthCategoryBreakdown) ? pnlData.selectedMonthCategoryBreakdown : { categories: [] };
+  for (const key of ['totalIncome', 'totalExpenses', 'totalNetProfit', 'cumulativeMargin', 'overallOer', 'avgMonthlyIncome', 'avgMonthlyExpenses', 'avgMonthlyProfit', 'totalIncomeTransactions', 'totalExpenseEntries', 'profitableMonthsCount', 'deficitMonthsCount']) {
+    if (!Number.isFinite(summary[key])) summary[key] = 0;
+  }
 
   const escapeCsv = (val) => {
     if (val === null || val === undefined) return '""';
-    const str = String(val).replace(/"/g, '""');
+    const str = String(csvFormulaSafeValue(val)).replace(/"/g, '""');
     return `"${str}"`;
   };
 

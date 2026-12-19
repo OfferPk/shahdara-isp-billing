@@ -35,6 +35,60 @@ import {
   billPackageByLabel
 } from './package-catalog.js';
 
+
+// Damaged-record guards (QC hisaab batch): strict money, flag spelling,
+// placeholder-as-empty and CSV formula safety, kept local per module.
+function foldDigitText(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+}
+function strictMoneyValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigitText(value.trim()).replace(/[,٬]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+function isTrueMarkValue(value) {
+  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+function cleanLabelValue(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const key = cleaned.toLowerCase();
+  if (['', 'n/a', 'na', 'not set', 'not-set', 'notset', '-', '--', 'none', 'null', 'undefined'].includes(key)) return '';
+  return cleaned;
+}
+function cleanDateValue(value) {
+  if (typeof value !== 'string') return '';
+  return foldDigitText(value.trim()).slice(0, 10);
+}
+function validYmdValue(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value && value.slice(0, 4) !== '0000';
+}
+function validMonthValue(value) {
+  return typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value.slice(0, 4) !== '0000';
+}
+function csvFormulaSafeValue(value) {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trimStart();
+  if (/^[=+\-@|%]/.test(trimmed) && !/^-\d+(\.\d+)?$/.test(trimmed)) return `'${value}`;
+  return value;
+}
+function recordIdKey(value) {
+  if (typeof value === 'string' && cleanLabelValue(value)) return `s:${value.trim()}`;
+  if (typeof value === 'number' && Number.isFinite(value)) return `n:${value}`;
+  return '';
+}
+function isRecordValue(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -88,7 +142,7 @@ export const PACKAGE_PALETTE = [
  * @returns {Object} { key, label, catalogPlan, nominalPrice, speedMbps, dataLimit }
  */
 export function resolvePackageForCustomer(customer) {
-  const raw = String(customer?.packageSpeed ?? '').trim();
+  const raw = cleanLabelValue(customer?.packageSpeed);
   if (!raw) {
     return {
       key: '__package_not_set__',
@@ -119,7 +173,7 @@ export function resolvePackageForCustomer(customer) {
   const label = canonical?.label ?? raw;
 
   // Try to parse speed from label
-  const speedMatch = raw.match(/(\d+(?:\.\d+)?)\s*mbps/i);
+  const speedMatch = foldDigitText(raw).match(/(\d+(?:\.\d+)?)\s*mbps/i);
   const speedMbps = speedMatch ? parseFloat(speedMatch[1]) : null;
 
   return {
@@ -145,18 +199,19 @@ export function resolvePackageForBill(customer, bill, currentMonth) {
   if (bill?.packageSnapshot && typeof bill.packageSnapshot === 'object') {
     const snap = bill.packageSnapshot;
     const catalog = snap.packageId ? billPackageById(snap.packageId) : null;
+    const snapLabel = cleanLabelValue(snap.label);
     return {
-      key: snap.packageId || (snap.label ? canonicalPackage(snap.label)?.key : '__package_not_set__') || '__package_not_set__',
-      label: snap.label || catalog?.label || 'Package not set',
+      key: (cleanLabelValue(snap.packageId) || (snapLabel ? canonicalPackage(snapLabel)?.key : '__package_not_set__')) || '__package_not_set__',
+      label: snapLabel || catalog?.label || 'Package not set',
       catalogPlan: catalog,
-      nominalPrice: snap.nominalPrice ?? catalog?.price ?? null,
-      speedMbps: snap.speedMbps ?? catalog?.speedMbps ?? null,
+      nominalPrice: strictMoneyValue(snap.nominalPrice) ?? catalog?.price ?? null,
+      speedMbps: strictMoneyValue(snap.speedMbps) ?? catalog?.speedMbps ?? null,
       dataLimit: snap.dataLimit || (snap.packageType === 'Unlimited' ? 'Unlimited' : '')
     };
   }
 
   // 2. Saved packageSpeed string on bill
-  const savedSpeed = String(bill?.packageSpeed ?? '').trim();
+  const savedSpeed = cleanLabelValue(bill?.packageSpeed);
   if (savedSpeed) {
     const catalog = billPackageByLabel(savedSpeed);
     const canonical = canonicalPackage(savedSpeed);
@@ -173,18 +228,18 @@ export function resolvePackageForBill(customer, bill, currentMonth) {
   // 3. Dated packageHistory on or before bill month
   const history = Array.isArray(customer?.packageHistory) ? customer.packageHistory : [];
   const validHistory = history
-    .filter(row => typeof row?.date === 'string' && row.date.slice(0, 7) <= bill.month)
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .filter(row => isRecordValue(row) && validYmdValue(cleanDateValue(row.date)) && cleanDateValue(row.date).slice(0, 7) <= cleanDateValue(bill?.month).slice(0, 7))
+    .sort((a, b) => cleanDateValue(b.date).localeCompare(cleanDateValue(a.date)));
 
-  if (validHistory.length && String(validHistory[0]?.newPackage ?? '').trim()) {
-    const histRaw = String(validHistory[0].newPackage).trim();
+  if (validHistory.length && cleanLabelValue(validHistory[0]?.newPackage)) {
+    const histRaw = cleanLabelValue(validHistory[0].newPackage);
     const catalog = billPackageByLabel(histRaw);
     const canonical = canonicalPackage(histRaw);
     return {
       key: catalog?.id ?? canonical?.key ?? histRaw.toLowerCase().replace(/[^a-z0-9]/g, '-'),
       label: catalog?.label ?? canonical?.label ?? histRaw,
       catalogPlan: catalog,
-      nominalPrice: (catalog?.price ?? Number(validHistory[0]?.newPrice)) || null,
+      nominalPrice: (catalog?.price ?? strictMoneyValue(validHistory[0]?.newPrice)) || null,
       speedMbps: catalog?.speedMbps ?? null,
       dataLimit: catalog?.dataLimit || ''
     };
@@ -220,7 +275,7 @@ export function calculatePackageRevenueMix(state, {
   referenceDate = new Date()
 } = {}) {
   const currentPktMonth = pktMonth(referenceDate);
-  const selectedMonth = (month && /^\d{4}-\d{2}$/.test(month)) ? month : currentPktMonth;
+  const selectedMonth = validMonthValue(cleanDateValue(month).slice(0, 7)) ? cleanDateValue(month).slice(0, 7) : currentPktMonth;
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const todayYmd = pktDate(referenceDate);
 
@@ -265,9 +320,17 @@ export function calculatePackageRevenueMix(state, {
     return packageMap.get(desc.key);
   };
 
+  const seenCustomerIds = new Set();
+  const liveCustomers = customers.filter((c) => {
+    if (!isRecordValue(c) || isTrueMarkValue(c.archived)) return false;
+    const key = recordIdKey(c.id);
+    if (key && seenCustomerIds.has(key)) return false;
+    if (key) seenCustomerIds.add(key);
+    return true;
+  });
+
   // 1. Group active/configured subscribers into packages
-  for (const c of customers) {
-    if (c.archived) continue;
+  for (const c of liveCustomers) {
     const pkgDesc = resolvePackageForCustomer(c);
     const grp = ensurePackage(pkgDesc);
 
@@ -289,15 +352,16 @@ export function calculatePackageRevenueMix(state, {
   }
 
   // 2. Accumulate billed revenue and cash collected for the selected month
-  for (const c of customers) {
-    if (c.archived) continue;
+  const seenPaymentIds = new Set();
+  for (const c of liveCustomers) {
     const bills = Array.isArray(c.bills) ? c.bills : [];
 
     for (const bill of bills) {
+      if (!isRecordValue(bill)) continue;
       // Check if bill belongs to selected month
-      if (bill.month === selectedMonth) {
-        const amt = Number(bill.dueAmount);
-        const hasPrice = Number.isFinite(amt) && amt > 0;
+      if (cleanDateValue(bill.month).slice(0, 7) === selectedMonth) {
+        const amt = strictMoneyValue(bill.dueAmount);
+        const hasPrice = amt !== null && amt > 0;
         const billPkgDesc = resolvePackageForBill(c, bill, selectedMonth);
         const billGrp = ensurePackage(billPkgDesc);
 
@@ -317,10 +381,12 @@ export function calculatePackageRevenueMix(state, {
       // Check payments dated within selected month
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
-        if (p?.voided === true) continue; // FU4: SISP-34 voided receipts are not collected cash.
-        if (typeof p.date === 'string' && p.date.startsWith(selectedMonth)) {
-          const pAmt = Number(p.amount) || 0;
-          if (pAmt > 0) {
+        if (!isRecordValue(p) || isTrueMarkValue(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        if (cleanDateValue(p.date).startsWith(selectedMonth)) {
+          const pAmt = strictMoneyValue(p.amount);
+          const payKey = recordIdKey(p.id);
+          if (pAmt !== null && pAmt > 0 && !(payKey && seenPaymentIds.has(payKey))) {
+            if (payKey) seenPaymentIds.add(payKey);
             const billPkgDesc = resolvePackageForBill(c, bill, selectedMonth);
             const billGrp = ensurePackage(billPkgDesc);
             billGrp.collectedCents += Math.round(pAmt * 100);
@@ -456,7 +522,7 @@ export function calculatePackageRevenueMix(state, {
 
   // Filter rows by search term
   let filteredRows = rawRows;
-  if (search && search.trim()) {
+  if (typeof search === 'string' && search.trim()) {
     const q = search.trim().toLowerCase();
     filteredRows = filteredRows.filter(r =>
       r.label.toLowerCase().includes(q) ||
@@ -731,8 +797,8 @@ export function generatePackageRevenueCsv(packageData) {
   ];
 
   const escapeCsv = val => {
-    const s = String(val ?? '');
-    return s.includes(',') || s.includes('"') || s.includes('\n')
+    const s = String(csvFormulaSafeValue(val ?? ''));
+    return s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')
       ? `"${s.replace(/"/g, '""')}"`
       : s;
   };

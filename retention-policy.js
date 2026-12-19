@@ -31,8 +31,27 @@
 //     and nothing is ever deleted or archived by this module.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanField(value);
 }
+
+const PLACEHOLDER_WORDS = new Set(['', '-', '--', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+function cleanField(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  return PLACEHOLDER_WORDS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function cleanName(value) {
+  const cleaned = cleanField(value);
+  return cleaned.length < 2 ? '' : cleaned;
+}
+function csvGuard(value) {
+  const s = String(value ?? '');
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
 
 function lower(value) {
   return text(value).toLowerCase();
@@ -43,11 +62,12 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${csvGuard(value).replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -58,12 +78,12 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1900 || year > 2199 || month < 1 || month > 12) return false;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= maxDay;
 }
@@ -74,7 +94,7 @@ function normalizeRetentionRule(raw) {
   const kind = text(raw.kind);
   const keepPeriod = text(raw.keepPeriod);
   const archiveAction = text(raw.archiveAction);
-  const reviewDate = text(raw.reviewDate);
+  const reviewDate = typeof raw.reviewDate === 'string' ? foldDigits(raw.reviewDate.trim()) : '';
   if (!id || !kind || !keepPeriod || !archiveAction) return null;
   if (!isStrictDate(reviewDate)) return null;
   return { id, kind, keepPeriod, archiveAction, reviewDate, note: text(raw.note) };
@@ -136,8 +156,9 @@ function retentionKinds(list) {
 }
 
 function overdueRetentionRules(list, today) {
-  if (!isStrictDate(text(today))) return [];
-  return retentionRulesSorted(list).filter((rule) => rule.reviewDate < text(today));
+  const folded = typeof today === 'string' ? foldDigits(today.trim()) : '';
+  if (!isStrictDate(folded)) return [];
+  return retentionRulesSorted(list).filter((rule) => rule.reviewDate < folded);
 }
 
 function retentionRuleText(rule) {
@@ -149,7 +170,7 @@ function retentionRuleText(rule) {
 
 function retentionRuleSummaryText(list, today) {
   const rules = normalizeRetentionRuleList(list);
-  const overdue = isStrictDate(text(today)) ? overdueRetentionRules(rules, text(today)) : [];
+  const overdue = overdueRetentionRules(rules, today);
   if (!rules.length) return 'No retention rules recorded';
   if (!overdue.length) return `${rules.length} retention rule${rules.length === 1 ? '' : 's'} recorded, none overdue for review`;
   return `${rules.length} retention rule${rules.length === 1 ? '' : 's'} recorded, ${overdue.length} overdue for review`;

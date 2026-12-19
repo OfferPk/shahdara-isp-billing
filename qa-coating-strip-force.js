@@ -658,7 +658,7 @@ export function buildStripForceRecord({
 
   const parsedTs = createdAt ? new Date(createdAt) : new Date();
   const timestamp = (Number.isFinite(parsedTs.getTime()) ? parsedTs : new Date()).toISOString();
-  const certId = generateStripForceCertId(timestamp);
+  const certId = /^STR-\d{6}-\d{4}$/.test(String(id || '')) ? String(id) : generateStripForceCertId(timestamp);
 
   return {
     id: certId,

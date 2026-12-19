@@ -1124,7 +1124,7 @@ export function generateFiberCleaveQualityCertsCsv(records = []) {
     'Notes'
   ];
 
-  const escapeCsv = (val) => qaCsv(val);
+  const escapeCsv = (val) => { const s = qaCsv(val); return s.startsWith('"') ? s : '"' + s.replace(/"/g, '""') + '"'; };
 
   const rows = qaRows(records).map(r => [
     escapeCsv(r.id),

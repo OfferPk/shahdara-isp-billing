@@ -25,6 +25,22 @@
  * helpers directly.
  */
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', '\u2013', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanLine(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
 export const CONNECTION_TYPE_RESIDENTIAL = 'residential';
 export const CONNECTION_TYPE_COMMERCIAL_VIP = 'commercial_vip';
 export const CONNECTION_TYPES = [CONNECTION_TYPE_RESIDENTIAL, CONNECTION_TYPE_COMMERCIAL_VIP];
@@ -36,7 +52,7 @@ export function normalizeConnectionType(value) {
 
 /** True when the customer record is tagged commercial / plaza VIP. */
 export function isCommercialVip(customer) {
-  return !!customer && typeof customer === 'object'
+  return !!customer && typeof customer === 'object' && !Array.isArray(customer)
     && normalizeConnectionType(customer.connectionType) === CONNECTION_TYPE_COMMERCIAL_VIP;
 }
 
@@ -46,7 +62,9 @@ export function isCommercialVip(customer) {
  * is closed history: it is never pinned and never re-prioritized.
  */
 export function isOpenQueueItem(item) {
-  return !!item && typeof item === 'object' && typeof item.status === 'string' && item.status !== 'Resolved';
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const status = cleanLine(item.status).toLowerCase();
+  return status === 'open' || status === 'in progress';
 }
 
 /**
@@ -58,12 +76,16 @@ export function isOpenQueueItem(item) {
 export function queueItemCustomer(customers, item) {
   const customerId = item && typeof item === 'object' ? item.customerId : null;
   if (customerId === null || customerId === undefined || customerId === '') return null;
-  if (typeof customers === 'function') return customers(customerId) ?? null;
-  if (customers instanceof Map) return customers.get(customerId) ?? customers.get(String(customerId)) ?? null;
+  if (typeof customerId === 'string' && !cleanLine(customerId)) return null;
+  const asCustomer = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
+  if (typeof customers === 'function') return asCustomer(customers(customerId));
+  if (customers instanceof Map) return asCustomer(customers.get(customerId) ?? customers.get(String(customerId)));
   if (Array.isArray(customers)) {
-    return customers.find((c) => c && String(c.id) === String(customerId)) ?? null;
+    return asCustomer(customers.find((c) => c && typeof c === 'object' && !Array.isArray(c) && String(c.id) === String(customerId)));
   }
-  if (customers && typeof customers === 'object') return customers[customerId] ?? null;
+  if (customers && typeof customers === 'object') {
+    return Object.hasOwn(customers, customerId) ? asCustomer(customers[customerId]) : null;
+  }
   return null;
 }
 
@@ -79,7 +101,8 @@ export function isSlaPinned(item, customers) {
  */
 export function effectiveQueuePriority(item, customers) {
   if (isSlaPinned(item, customers)) return 'Urgent';
-  return item && (item.priority === 'Urgent' || item.priority === 'Normal') ? item.priority : 'Normal';
+  const priority = item ? cleanLine(item.priority).toLowerCase() : '';
+  return priority === 'urgent' ? 'Urgent' : 'Normal';
 }
 
 /**
@@ -90,7 +113,7 @@ export function effectiveQueuePriority(item, customers) {
  */
 export function priorityForNewQueueItem(customer, requestedPriority) {
   if (isCommercialVip(customer)) return 'Urgent';
-  return requestedPriority === 'Urgent' ? 'Urgent' : 'Normal';
+  return cleanLine(requestedPriority).toLowerCase() === 'urgent' ? 'Urgent' : 'Normal';
 }
 
 /**
@@ -107,7 +130,13 @@ export function sortQueueBySla(items, customers) {
   const rows = Array.isArray(items) ? items : [];
   const pinned = [];
   const rest = [];
+  const seenIds = new Set();
   for (const item of rows) {
+    const id = item && typeof item === 'object' ? cleanLine(typeof item.id === 'string' ? item.id : '') : '';
+    if (id) {
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+    }
     (isSlaPinned(item, customers) ? pinned : rest).push(item);
   }
   return [...pinned, ...rest];

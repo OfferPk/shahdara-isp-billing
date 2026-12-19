@@ -301,11 +301,12 @@ test('qc3 card rules are token-only, action buttons are 44px tappable', () => {
     assert.ok(rest.includes(hex), `QC-3 CSS introduces new hex ${hex} — reuse tokens`);
   }
   assert.ok(added.includes('min-height: 44px'), 'action buttons must be 44px tappable');
-  // QC Modal Fix item 6: Collect is the user's emerald gradient
-  // now (--qc-collect-from → --ds-success, white text, weight 600)
+  // QC Modal Fix item 6: Collect is the emerald gradient
+  // (--color-emerald-dark → --ds-success since the 2026-12-19 QC
+  // CSS batch deepened the top stop so the white label passes AA)
   // instead of the solid DS-0 --ds-brand — the gradient is the one
   // primary action against the outline Call / Location buttons.
-  assert.ok(added.includes('var(--qc-collect-from)'), 'the Collect button must use the collect token');
+  assert.ok(added.includes('var(--color-emerald-dark)'), 'the Collect button must use the deep emerald token');
   assert.ok(added.includes('var(--ds-success)'), 'the Collect button must end on the DS-0 success token');
   assert.ok(added.includes('background: linear-gradient'), 'the Collect button must be the emerald gradient, not an outline');
   const wrapStart = stylesSrc.indexOf('.qc-customer-card.qc3-card');

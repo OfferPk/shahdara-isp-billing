@@ -77,6 +77,49 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits fold to ASCII so a date or window typed
+// on an Urdu keyboard matches its ASCII twin.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not recorded', '.']);
+
+function displayText(value) {
+  const clean = text(value).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function idText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : displayText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+// Alias key: case and separator spelling never split one ticket
+// into two ('T-1', 't 1' and 'T1' are the same ticket).
+function idKey(value) {
+  return idText(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function foldToken(value) {
+  return text(value).toLowerCase().replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+}
+
+function safeCount(value) {
+  const num = typeof value === 'number' ? value : Number(foldDigits(text(value)));
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+}
+
+function categoryLabel(category) {
+  const folded = foldToken(category);
+  return Object.hasOwn(RESOLUTION_CATEGORY_LABELS, folded)
+    ? RESOLUTION_CATEGORY_LABELS[folded]
+    : displayText(category);
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -84,15 +127,16 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (typeof value !== 'number' && /^[=+\-@\t\r]/.test(str.trimStart())) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function validResolutionDate(value) {
-  const str = text(value);
-  if (!DATE_RE.test(str)) return null;
+  const str = foldDigits(text(value));
+  if (!DATE_RE.test(str) || str.startsWith('0000-')) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -111,17 +155,20 @@ export function wholeDaysBetweenResolutionDates(dateA, dateB) {
 // A date shifted forward by a whole number of days, or null.
 export function addResolutionDays(date, days) {
   const clean = validResolutionDate(date);
-  if (!clean || !Number.isInteger(days)) return null;
+  if (!clean || !Number.isInteger(days) || Math.abs(days) > 36600) return null;
   const ms = Date.parse(`${clean}T00:00:00Z`) + days * 86400000;
-  return new Date(ms).toISOString().slice(0, 10);
+  const shifted = new Date(ms);
+  if (Number.isNaN(shifted.getTime())) return null;
+  const out = shifted.toISOString().slice(0, 10);
+  return validResolutionDate(out);
 }
 
 // The reopen window in days: a positive integer, or the default
 // when the caller's value is missing, fractional, zero, or
 // negative — never a silent zero-day or endless window.
 export function normalizeReopenWindowDays(value) {
-  const days = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
-  return Number.isInteger(days) && days >= 1 ? days : RESOLUTION_DEFAULT_WINDOW_DAYS;
+  const days = typeof value === 'string' && value.trim() !== '' ? Number(foldDigits(value.trim())) : value;
+  return Number.isInteger(days) && days >= 1 && days <= 365 ? days : RESOLUTION_DEFAULT_WINDOW_DAYS;
 }
 
 // Normalised ticket, or null when the entry cannot be a ticket:
@@ -131,23 +178,25 @@ export function normalizeReopenWindowDays(value) {
 // the ticket log's own store without losing a field.
 export function normalizeConfirmationTicket(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const customerId = text(entry.customerId);
+  const customerId = idText(entry.customerId);
   if (!customerId) return null;
-  const category = text(entry.category);
+  const category = foldToken(entry.category);
   if (!RESOLUTION_CATEGORIES.includes(category)) return null;
-  const status = text(entry.status);
+  // Stored status folds to its canonical spelling, so a resolved
+  // ticket never silently reads as open or unknown.
+  const status = foldToken(entry.status);
   return {
-    id: text(entry.id),
+    id: idText(entry.id),
     customerId,
-    customerName: text(entry.customerName),
-    mohalla: text(entry.mohalla),
-    mohallaKey: text(entry.mohallaKey),
+    customerName: displayText(entry.customerName),
+    mohalla: displayText(entry.mohalla),
+    mohallaKey: displayText(entry.mohallaKey),
     category,
-    priority: text(entry.priority),
-    status: status || 'open',
+    priority: foldToken(entry.priority),
+    status: PLACEHOLDERS.has(status) ? 'open' : status,
     reportedDate: validResolutionDate(entry.reportedDate),
-    assignee: text(entry.assignee),
-    note: text(entry.note),
+    assignee: displayText(entry.assignee),
+    note: displayText(entry.note),
   };
 }
 
@@ -156,9 +205,14 @@ export function normalizeConfirmationTicket(entry) {
 export function normalizeConfirmationTicketList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const entry of list) {
     const ticket = normalizeConfirmationTicket(entry);
-    if (ticket) out.push(ticket);
+    if (!ticket) continue;
+    const key = idKey(ticket.id);
+    if (key && seenIds.has(key)) continue;
+    if (key) seenIds.add(key);
+    out.push(ticket);
   }
   return out;
 }
@@ -179,10 +233,10 @@ export function normalizeResolutionList(list) {
   const seen = new Set();
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue;
-    const ticketId = text(entry.ticketId);
+    const ticketId = idText(entry.ticketId);
     const resolvedDate = validResolutionDate(entry.resolvedDate);
-    if (!ticketId || !resolvedDate || seen.has(ticketId)) continue;
-    seen.add(ticketId);
+    if (!ticketId || !resolvedDate || seen.has(idKey(ticketId))) continue;
+    seen.add(idKey(ticketId));
     out.push({ ticketId, resolvedDate });
   }
   return out;
@@ -194,17 +248,17 @@ export function normalizeResolutionList(list) {
 // date leaves the list unchanged.
 export function recordResolution(list, ticketId, resolvedDate) {
   const clean = normalizeResolutionList(list);
-  const id = text(ticketId);
+  const id = idText(ticketId);
   const date = validResolutionDate(resolvedDate);
   if (!id || !date) return clean;
-  if (clean.some((entry) => entry.ticketId === id)) return clean;
+  if (clean.some((entry) => idKey(entry.ticketId) === idKey(id))) return clean;
   return [...clean, { ticketId: id, resolvedDate: date }];
 }
 
 // The recorded resolution date for one ticket, or null.
 export function resolutionDateFor(list, ticketId) {
   const clean = normalizeResolutionList(list);
-  const entry = clean.find((item) => item.ticketId === text(ticketId));
+  const entry = clean.find((item) => idKey(item.ticketId) === idKey(ticketId) && idKey(ticketId));
   return entry ? entry.resolvedDate : null;
 }
 
@@ -237,8 +291,13 @@ export function reopenDecision(ticket, resolutions, today, windowDays) {
   if (days === null) {
     return { eligible: 'unknown', reason: 'bad_today', windowDays: window, daysSinceResolved: null, windowEndDate: addResolutionDays(resolvedDate, window) };
   }
-  const daysSinceResolved = days < 0 ? 0 : days;
   const windowEndDate = addResolutionDays(resolvedDate, window);
+  if (days < 0) {
+    // A resolution dated in the future cannot be judged yet; it is
+    // unknown, never silently eligible.
+    return { eligible: 'unknown', reason: 'resolution_in_future', windowDays: window, daysSinceResolved: null, windowEndDate };
+  }
+  const daysSinceResolved = days;
   if (daysSinceResolved <= window) {
     return { eligible: true, reason: 'within_window', windowDays: window, daysSinceResolved, windowEndDate };
   }
@@ -253,12 +312,13 @@ export function reopenDecision(ticket, resolutions, today, windowDays) {
 // second ticket.
 export function reopenResolvedTicket(list, id, today, windowDays, resolutions) {
   const clean = normalizeConfirmationTicketList(list);
-  const wanted = text(id);
-  const matched = clean.find((ticket) => ticket.id === wanted);
+  const wanted = idKey(id);
+  if (!wanted) return clean;
+  const matched = clean.find((ticket) => idKey(ticket.id) === wanted);
   if (!matched) return clean;
   const decision = reopenDecision(matched, resolutions, today, windowDays);
   if (decision.eligible !== true) return clean;
-  return clean.map((ticket) => (ticket.id === wanted ? { ...ticket, status: 'open' } : ticket));
+  return clean.map((ticket) => (idKey(ticket.id) === wanted ? { ...ticket, status: 'open' } : ticket));
 }
 
 // ---- Follow-up ticket for a ticket past its window ----
@@ -272,14 +332,14 @@ export function reopenResolvedTicket(list, id, today, windowDays, resolutions) {
 export function createFollowUpTicketInput(oldTicket, options = {}) {
   const clean = normalizeConfirmationTicket(oldTicket);
   if (!clean) return null;
-  const reportedDate = validResolutionDate(options.reportedDate);
+  const reportedDate = validResolutionDate(options && options.reportedDate);
   if (!reportedDate) return null;
   const oldNote = clean.note;
   const note = oldNote
     ? `${oldNote} (Follow-up of ticket ${clean.id})`
     : `Follow-up of ticket ${clean.id}`;
   return {
-    id: text(options.id),
+    id: idText(options && options.id),
     customerId: clean.customerId,
     customerName: clean.customerName,
     mohalla: clean.mohalla,
@@ -301,10 +361,10 @@ export function normalizeFollowUpLinkList(list) {
   const seen = new Set();
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue;
-    const oldTicketId = text(entry.oldTicketId);
-    const newTicketId = text(entry.newTicketId);
-    if (!oldTicketId || !newTicketId || seen.has(newTicketId)) continue;
-    seen.add(newTicketId);
+    const oldTicketId = idText(entry.oldTicketId);
+    const newTicketId = idText(entry.newTicketId);
+    if (!oldTicketId || !newTicketId || idKey(oldTicketId) === idKey(newTicketId) || seen.has(idKey(newTicketId))) continue;
+    seen.add(idKey(newTicketId));
     out.push({ oldTicketId, newTicketId });
   }
   return out;
@@ -312,15 +372,17 @@ export function normalizeFollowUpLinkList(list) {
 
 export function recordFollowUpLink(list, oldTicketId, newTicketId) {
   const clean = normalizeFollowUpLinkList(list);
-  const oldId = text(oldTicketId);
-  const newId = text(newTicketId);
-  if (!oldId || !newId) return clean;
-  if (clean.some((link) => link.newTicketId === newId)) return clean;
+  const oldId = idText(oldTicketId);
+  const newId = idText(newTicketId);
+  if (!oldId || !newId || idKey(oldId) === idKey(newId)) return clean;
+  if (clean.some((link) => idKey(link.newTicketId) === idKey(newId))) return clean;
   return [...clean, { oldTicketId: oldId, newTicketId: newId }];
 }
 
 export function followUpLinksFor(list, oldTicketId) {
-  return normalizeFollowUpLinkList(list).filter((link) => link.oldTicketId === text(oldTicketId));
+  const wanted = idKey(oldTicketId);
+  if (!wanted) return [];
+  return normalizeFollowUpLinkList(list).filter((link) => idKey(link.oldTicketId) === wanted);
 }
 
 // ---- Confirmation draft ----
@@ -337,16 +399,16 @@ export function buildConfirmationDraft(ticket, resolution, variant = RESOLUTION_
   const clean = normalizeConfirmationTicket(ticket);
   if (!clean || clean.status !== 'resolved') return null;
   const resolvedDate = resolutionDateFor(resolution, clean.id);
-  const window = normalizeReopenWindowDays(options.windowDays);
-  const categoryLabel = RESOLUTION_CATEGORY_LABELS[clean.category] ?? clean.category;
+  const window = normalizeReopenWindowDays(options && options.windowDays);
+  const label = categoryLabel(clean.category);
   const name = clean.customerName || clean.customerId;
   const reported = clean.reportedDate || 'Not recorded';
   const resolved = resolvedDate || 'Not recorded';
   const fixLine = clean.note ? `Fix note: ${clean.note}.` : 'Fix note: not recorded.';
-  const supportContact = text(options.supportContact);
-  if (variant === RESOLUTION_CONFIRMATION_VARIANTS.URDU) {
+  const supportContact = displayText(options && options.supportContact);
+  if (text(variant).toLowerCase() === RESOLUTION_CONFIRMATION_VARIANTS.URDU) {
     const lines = [
-      `السلام علیکم ${name}، آپ کی شکایت (${categoryLabel}) ٹھیک ہو گئی ہے۔`,
+      `السلام علیکم ${name}، آپ کی شکایت (${label}) ٹھیک ہو گئی ہے۔`,
       `شکایت کی تاریخ: ${reported}۔ ٹھیک ہونے کی تاریخ: ${resolved}۔ ${fixLine}`,
       `اگر مسئلہ ${window} دن کے اندر واپس آئے تو یہی ٹکٹ دوبارہ کھولی جا سکتی ہے — ہمیں واٹس ایپ پر بتا دیں، نیا ٹکٹ بنانے کی ضرورت نہیں۔`,
     ];
@@ -364,7 +426,7 @@ export function buildConfirmationDraft(ticket, resolution, variant = RESOLUTION_
     };
   }
   const lines = [
-    `Assalam-o-Alaikum ${name}, aap ki shikayat (${categoryLabel}) theek ho gayi hai.`,
+    `Assalam-o-Alaikum ${name}, aap ki shikayat (${label}) theek ho gayi hai.`,
     `Reported: ${reported}. Resolved: ${resolved}. ${fixLine}`,
     `Agar masla ${window} din ke andar wapas aaye to yehi ticket dobara kholi ja sakti hai — humein WhatsApp par batayein, naya ticket banane ki zaroorat nahi.`,
   ];
@@ -390,13 +452,18 @@ export function buildConfirmationRows(list, resolutions, today, windowDays, opti
   const resolved = resolvedConfirmationTickets(list);
   return resolved.map((ticket) => {
     const decision = reopenDecision(ticket, resolutions, today, windowDays);
-    const draft = buildConfirmationDraft(ticket, resolutions, options.variant, { windowDays, supportContact: options.supportContact });
+    const draft = buildConfirmationDraft(ticket, resolutions, options && options.variant, { windowDays, supportContact: options && options.supportContact });
     return { ticket, decision, draft };
   });
 }
 
+function cleanRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((row) => row && typeof row === 'object' && row.ticket && typeof row.ticket === 'object');
+}
+
 export function confirmationSummary(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = cleanRows(rows);
   return {
     resolved: list.length,
     withinWindow: list.filter((row) => row.decision && row.decision.eligible === true).length,
@@ -407,44 +474,48 @@ export function confirmationSummary(rows) {
 
 export function confirmationSummaryText(summary) {
   if (!summary || typeof summary !== 'object') return 'No resolved tickets';
-  return `${summary.resolved} resolved · ${summary.withinWindow} can reopen in window · ${summary.windowPassed} past window · ${summary.unknownWindow} unknown window`;
+  return `${safeCount(summary.resolved)} resolved · ${safeCount(summary.withinWindow)} can reopen in window · ${safeCount(summary.windowPassed)} past window · ${safeCount(summary.unknownWindow)} unknown window`;
 }
 
 function decisionLabel(decision) {
-  if (!decision) return 'Unknown';
-  if (decision.eligible === true) return `Can reopen — ${decision.daysSinceResolved} day${decision.daysSinceResolved === 1 ? '' : 's'} since resolved, window ends ${decision.windowEndDate || 'unknown'}`;
-  if (decision.reason === 'window_passed') return `Window passed — ${decision.daysSinceResolved} day${decision.daysSinceResolved === 1 ? '' : 's'} since resolved, window ended ${decision.windowEndDate || 'unknown'}; needs a new linked ticket`;
+  if (!decision || typeof decision !== 'object') return 'Unknown';
+  const days = safeCount(decision.daysSinceResolved);
+  const windowEnd = displayText(decision.windowEndDate);
+  if (decision.eligible === true) return `Can reopen — ${days} day${days === 1 ? '' : 's'} since resolved, window ends ${windowEnd || 'unknown'}`;
+  if (decision.reason === 'window_passed') return `Window passed — ${days} day${days === 1 ? '' : 's'} since resolved, window ended ${windowEnd || 'unknown'}; needs a new linked ticket`;
   if (decision.reason === 'not_resolved') return 'Not resolved';
   if (decision.reason === 'no_resolution_date') return 'Window unknown — resolution date not recorded';
   return 'Window unknown';
 }
 
 export function confirmationHtml(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = cleanRows(rows);
   if (!list.length) return '<p class="empty-state">No resolved tickets yet.</p>';
   return list.map((row) => {
     const ticket = row.ticket;
-    const labels = RESOLUTION_CATEGORY_LABELS[ticket.category] ?? ticket.category;
-    return `<div class="resolution-confirmation-row" data-ticket-id="${escapeHtml(ticket.id)}"><strong>${escapeHtml(ticket.customerName || ticket.customerId)}</strong> · ${escapeHtml(labels)} · Reported: ${escapeHtml(ticket.reportedDate || 'Not recorded')} · Resolved: ${escapeHtml(row.draft?.resolvedDate || 'Not recorded')} · ${escapeHtml(decisionLabel(row.decision))}${ticket.note ? `<div>Note: ${escapeHtml(ticket.note)}</div>` : ''}</div>`;
+    const note = displayText(ticket.note);
+    const resolvedDate = row.draft && typeof row.draft === 'object' ? displayText(row.draft.resolvedDate) : '';
+    return `<div class="resolution-confirmation-row" data-ticket-id="${escapeHtml(idText(ticket.id))}"><strong>${escapeHtml(displayText(ticket.customerName) || idText(ticket.customerId))}</strong> · ${escapeHtml(categoryLabel(ticket.category))} · Reported: ${escapeHtml(displayText(ticket.reportedDate) || 'Not recorded')} · Resolved: ${escapeHtml(resolvedDate || 'Not recorded')} · ${escapeHtml(decisionLabel(row.decision))}${note ? `<div>Note: ${escapeHtml(note)}</div>` : ''}</div>`;
   }).join('');
 }
 
 export function confirmationCsv(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = cleanRows(rows);
   const header = ['Ticket id', 'Customer', 'Category', 'Reported date', 'Resolved date', 'Reopen decision', 'Days since resolved', 'Window ends'];
   const lines = [header.map(csvCell).join(',')];
   for (const row of list) {
     const ticket = row.ticket;
-    const decision = row.decision || {};
+    const decision = row.decision && typeof row.decision === 'object' ? row.decision : {};
+    const resolvedDate = row.draft && typeof row.draft === 'object' ? displayText(row.draft.resolvedDate) : '';
     lines.push([
-      ticket.id,
-      ticket.customerName || ticket.customerId,
-      RESOLUTION_CATEGORY_LABELS[ticket.category] ?? ticket.category,
-      ticket.reportedDate || '',
-      row.draft?.resolvedDate || '',
-      decision.eligible === true ? 'within_window' : decision.reason || '',
-      decision.daysSinceResolved === null || decision.daysSinceResolved === undefined ? '' : decision.daysSinceResolved,
-      decision.windowEndDate || '',
+      idText(ticket.id),
+      displayText(ticket.customerName) || idText(ticket.customerId),
+      categoryLabel(ticket.category),
+      displayText(ticket.reportedDate),
+      resolvedDate,
+      decision.eligible === true ? 'within_window' : displayText(decision.reason),
+      decision.daysSinceResolved === null || decision.daysSinceResolved === undefined ? '' : safeCount(decision.daysSinceResolved),
+      displayText(decision.windowEndDate),
     ].map(csvCell).join(','));
   }
   return lines.join('\n');

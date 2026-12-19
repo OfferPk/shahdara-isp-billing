@@ -914,4 +914,16 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
    (eyebrow/dashboard precedent). Reset in RTL only; the numeric
    today-cell value keeps its tracking (digits, tabular). */
 [dir="rtl"] .sr-screen-title { letter-spacing: normal; }
+/* Dashboard/Expenses CSS batch 2026-12-19: Top-3 Overdue name was squeezed
+   to ~62px at 360px by the WhatsApp/Collect links; stack actions to a
+   second row on phones so the full name shows. View-all gets a 44px hit
+   area without growing the header. Token-only. */
+@media (max-width: 620px) {
+  .home-overdue-item { flex-wrap: wrap; row-gap: var(--space-2); }
+  .overdue-item-info { flex: 1 1 var(--geom-180); }
+  .overdue-item-right { margin-inline-start: auto; }
+}
+.overdue-view-all-link { position: relative; }
+.overdue-view-all-link::after { content: ''; position: absolute; inset: calc(var(--space-3-5) * -1) 0; }
+
 }

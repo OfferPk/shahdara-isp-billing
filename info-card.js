@@ -32,6 +32,22 @@
 //     is not a date). Inputs are never mutated, and the module
 //     never reads storage, the clock, or the network.
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanLine(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export const INFO_CARD_VARIANTS = Object.freeze({
@@ -40,7 +56,7 @@ export const INFO_CARD_VARIANTS = Object.freeze({
 });
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanLine(value);
 }
 
 function escapeHtml(value) {
@@ -57,10 +73,18 @@ function escapeHtml(value) {
 // non-finite value, or a negative amount is not a figure at all.
 function toLedgerCents(amount) {
   if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  if (typeof amount === 'string' && amount.trim() === '') return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return Math.round(num * 100);
+  let num;
+  if (typeof amount === 'number') {
+    num = amount;
+  } else if (typeof amount === 'string') {
+    const folded = foldDigits(amount).trim().replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+    num = Number(folded);
+  } else return null;
+  if (!Number.isFinite(num) || num < 0 || num > Number.MAX_SAFE_INTEGER) return null;
+  if (Math.abs(num * 100 - Math.round(num * 100)) >= 1e-9) return null;
+  const cents = Math.round(num * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 function fromCents(cents) {
@@ -75,7 +99,7 @@ export function normalizeInfoCardVariant(value) {
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validInfoCardDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
   const match = DATE_RE.exec(datePart);
@@ -83,7 +107,7 @@ export function validInfoCardDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -95,9 +119,12 @@ export function normalizeInfoCardDueDay(value) {
   if (typeof value === 'number' && Number.isInteger(value)) {
     return value >= 1 && value <= 31 ? value : null;
   }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const num = Number(value.trim());
-    if (Number.isInteger(num) && num >= 1 && num <= 31) return num;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim();
+    if (/^\d{1,2}$/.test(folded)) {
+      const num = Number(folded);
+      if (num >= 1 && num <= 31) return num;
+    }
   }
   return null;
 }
@@ -263,8 +290,8 @@ export function infoCardSummaryText(card, labels = DEFAULT_INFO_CARD_LABELS) {
 export function logInfoCardSent(log, { customerId, sentAt, channel, variant } = {}) {
   const list = Array.isArray(log) ? [...log] : [];
   const customer = text(customerId);
-  const time = text(sentAt);
-  if (!customer || !time) return list;
+  const time = foldDigits(text(sentAt));
+  if (!customer || !time || !validInfoCardDate(time.slice(0, 10))) return list;
   list.push({
     customerId: customer,
     sentAt: time,

@@ -28,7 +28,7 @@ test('G14i8-2: every partial site rides its name', () => {
   assert.equal(styles.split('var(--color-partial-ink)').length - 1, 25);
   assert.equal(styles.split('var(--color-partial-border)').length - 1, 24);
   assert.equal(styles.split('var(--color-partial-bg)').length - 1, 23);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7139 /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7161 /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

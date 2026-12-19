@@ -64,6 +64,36 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', '-', '--', 'unknown', 'not set', 'null', 'undefined', 'none']);
+
+/** Placeholder text ('N/A', '-', 'unknown', ...) is empty, never a real id/note. */
+function cleanRealText(value) {
+  const text = cleanText(value);
+  return PLACEHOLDER_TEXT.has(text.toLowerCase()) ? '' : text;
+}
+
+/** Strict whole quantity: booleans/hex/scientific are junk, Urdu digits fold. */
+function strictQty(value) {
+  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const s = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** Calendar-valid YYYY-MM-DD only ('2026-13-45' / '2026-02-30' are junk). */
+function validDateText(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!DATE_RE.test(text)) return '';
+  const [y, m, d] = text.split('-').map(Number);
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return '';
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) ? text : '';
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -88,23 +118,30 @@ export function converterSideLabel(side) {
 export function sanitizeConverterSideMovements(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
     const side = normalizeConverterSide(entry.side);
     if (!side) continue;
     const kind = entry.kind === 'in' || entry.kind === 'out' ? entry.kind : null;
     if (!kind) continue;
-    const qty = Number(entry.qty);
-    if (!Number.isInteger(qty) || qty <= 0) continue;
-    const date = DATE_RE.test(String(entry.date || '')) ? String(entry.date) : '';
+    const qty = strictQty(entry.qty);
+    if (qty === null || qty <= 0) continue;
+    const date = validDateText(entry.date);
     if (!date) continue;
+    const id = cleanRealText(entry.id);
+    // A duplicated movement id (backup re-import / double save) counts once.
+    if (id) {
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+    }
     out.push({
-      id: cleanText(entry.id),
+      id,
       side,
       kind,
       qty,
       date,
-      note: cleanText(entry.note),
+      note: cleanRealText(entry.note),
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
     });
   }
@@ -160,7 +197,9 @@ export function computeConverterSideStock(movements) {
       if (m.kind === 'in') totalIn += m.qty;
       else totalOut += m.qty;
     }
-    stock[side] = { totalIn, totalOut, available: totalIn - totalOut };
+    // Available never goes negative: an over-issued stored log floors at 0
+    // so pair math can never report negative deployable pairs.
+    stock[side] = { totalIn, totalOut, available: Math.max(0, totalIn - totalOut) };
   }
   return stock;
 }
@@ -183,9 +222,9 @@ export function addConverterSideMovement(movements, movement) {
   const side = normalizeConverterSide(movement?.side);
   if (!side) throw new Error('Converter side must be A or B.');
   if (movement.kind !== 'in' && movement.kind !== 'out') throw new Error('Movement must be stock in or stock out.');
-  const qty = Number(movement.qty);
-  if (!Number.isInteger(qty) || qty <= 0) throw new Error('Quantity must be a positive whole number.');
-  const date = DATE_RE.test(String(movement.date || '')) ? String(movement.date) : '';
+  const qty = strictQty(movement.qty);
+  if (qty === null || qty <= 0) throw new Error('Quantity must be a positive whole number.');
+  const date = validDateText(movement.date);
   if (!date) throw new Error('A valid date is required.');
   if (movement.kind === 'out' && qty > converterSideAvailable(clean, side)) {
     throw new Error('Stock out exceeds available stock for this side.');
@@ -196,7 +235,7 @@ export function addConverterSideMovement(movements, movement) {
     kind: movement.kind,
     qty,
     date,
-    note: cleanText(movement.note),
+    note: cleanRealText(movement.note),
     createdAt: new Date().toISOString()
   };
   return [...clean, record];
@@ -236,7 +275,11 @@ export function isConverterFaultTicket(ticket) {
   if (!ticket || typeof ticket !== 'object') return false;
   if (ticket.faultPreset === 'Media Converter Power/Charger') return true;
   const fault = `${cleanText(ticket.faultPreset)} ${cleanText(ticket.customFault)}`.toLowerCase();
-  return fault.includes('converter');
+  if (!fault.includes('converter')) return false;
+  // Negated mentions ('not a converter issue', 'non-converter fault') are
+  // explicitly NOT converter faults.
+  if (/\b(not|no|non|never)[-\s]+(a\s+|an\s+|the\s+)?converter\b/.test(fault)) return false;
+  return true;
 }
 
 /**
@@ -262,8 +305,13 @@ export function converterSuggestionText(suggestion) {
   if (!suggestion || typeof suggestion !== 'object') return '';
   if (suggestion.kind === 'no-side') return t('wdmc_suggest_no_side');
   const label = converterSideLabel(suggestion.side);
+  // A forged suggestion (unknown side, non-finite/zero count) renders
+  // nothing instead of a confident stock claim.
+  if (!label) return '';
   if (suggestion.kind === 'available') {
-    return t('wdmc_suggest_available', null, { side: label, count: suggestion.available });
+    const count = strictQty(suggestion.available);
+    if (count === null || count <= 0) return '';
+    return t('wdmc_suggest_available', null, { side: label, count });
   }
   if (suggestion.kind === 'out-of-stock') {
     return t('wdmc_suggest_out', null, { side: label });

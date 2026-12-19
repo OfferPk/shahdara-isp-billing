@@ -13,9 +13,18 @@ function isPrintQueueJobLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function foldDigitsText(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
 export function validPrintQueueJobDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigitsText(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -27,13 +36,19 @@ export function validPrintQueueJobDay(value) {
 }
 
 function cleanPrintQueueJobText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string' ? foldDigitsText(value).replace(/\s+/g, ' ').trim() : '';
+}
+
+const PRINT_QUEUE_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'unknown', 'null', 'undefined', 'false', 'none']);
+function isPrintQueuePlaceholder(value) {
+  return PRINT_QUEUE_PLACEHOLDERS.has(value.toLowerCase());
 }
 
 export function foldPrintQueueJobStatus(value) {
-  const clean = cleanPrintQueueJobText(value).toLowerCase();
-  if (clean === 'printed' || clean === 'print' || clean === 'done') return 'printed';
-  if (clean === 'failed' || clean === 'fail' || clean === 'error') return 'failed';
+  const clean = cleanPrintQueueJobText(value).toLowerCase().replace(/[-_]+/g, ' ').replace(/[.]+$/, '').trim();
+  if (['printed', 'print', 'done', 'print done', 'completed', 'complete', 'success', 'ok'].includes(clean)) return 'printed';
+  if (['failed', 'fail', 'error', 'jammed', 'jam', 'printer jam', 'retry'].includes(clean)) return 'failed';
   return 'queued';
 }
 
@@ -46,7 +61,7 @@ export function normalizePrintQueueJob(raw) {
   const status = foldPrintQueueJobStatus(raw.status);
   const printedDate = cleanPrintQueueJobText(raw.printedDate);
   const retryNote = cleanPrintQueueJobText(raw.retryNote);
-  if (!id || !documentRef) return null;
+  if (!id || !documentRef || isPrintQueuePlaceholder(id) || isPrintQueuePlaceholder(documentRef)) return null;
   if (!validPrintQueueJobDay(queuedDate)) return null;
   if (status === 'printed') {
     if (!validPrintQueueJobDay(printedDate)) return null;
@@ -59,9 +74,10 @@ export function normalizePrintQueueJob(raw) {
 export function normalizePrintQueueJobList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const raw of list) {
     const clean = normalizePrintQueueJob(raw);
-    if (clean) out.push(clean);
+    if (clean && !seen.has(clean.id)) { seen.add(clean.id); out.push(clean); }
   }
   return out;
 }
@@ -188,8 +204,9 @@ export function printQueueOpenJobsHtml(list) {
 }
 
 function printQueueJobCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t]/.test(text.trimStart())) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

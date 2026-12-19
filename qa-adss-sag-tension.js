@@ -7,6 +7,17 @@
 
 export const ADSS_SAG_TENSION_STORAGE_KEY = 'shahdara_adss_sag_tension_certs_v1';
 
+const _miss=v=>v===undefined||v===null||v==='';
+const _num=v=>{if(typeof v==='boolean'||v===null||typeof v==='object')return NaN;const s=String(v).trim().replace(/[\u06F0-\u06F9]/g,d=>'0123456789'['\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)]).replace(/[\u0660-\u0669]/g,d=>'0123456789'['\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)]).replace(/,/g,'');return s===''?NaN:Number(s)};
+const _ph=v=>typeof v!=='string'||!v.trim()||/^(sample( customer)?|test|demo|placeholder|unknown|n\/?a|subscriber|customer|technician|tbd|-+)$/i.test(v.trim());
+const _str=(v,f)=>_ph(v)?f:v.trim();
+const _bool=v=>v===true||v===1||v==='true'||v==='1';
+const _csv=v=>{const s=String(v??'');return '"'+(/^[=+\-@\t\r]/.test(s)&&!/^-\d/.test(s)?"'"+s:s).replace(/"/g,'""')+'"'};
+const _clean=(list,id)=>{const seen=new Set(),out=[];for(const r of Array.isArray(list)?list:[]){if(!r||typeof r!=='object')continue;const k=r[id];if(k!=null){if(seen.has(k))continue;seen.add(k)}out.push(r)}return out};
+const _badNum=(v,lo,hi)=>!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi);
+const _adssBad=a=>!!a&&(a.invalidInput||(_num(a.edsPercent)>20)||(_num(a.mwtPercent)>50)||(Number.isFinite(_num(a.netGroundClearanceM))&&Number.isFinite(_num(a.crossingClass?.minClearanceM))&&_num(a.netGroundClearanceM)<_num(a.crossingClass.minClearanceM))||['spanLengthM','edsPercent','mwtPercent','netGroundClearanceM'].some(k=>a[k]!==undefined&&!Number.isFinite(_num(a[k]))));
+
+
 export const ADSS_CABLE_TYPES = {
   'ADSS_24F_100M': {
     id: 'ADSS_24F_100M',
@@ -272,7 +283,7 @@ export const SHAH_ADSS_PRESETS = {
  * @returns {number} wind pressure in Pascals (N/m²)
  */
 export function calculateWindPressure(windSpeedKmh) {
-  const speed = Math.max(0, Number(windSpeedKmh) || 0);
+  const _w=_num(windSpeedKmh); const speed = Number.isFinite(_w)&&_w>=0?_w:120.0; // invalid wind = storm fail-side, measured zero stays zero
   const vMps = (speed * 1000.0) / 3600.0;
   return 0.613 * Math.pow(vMps, 2);
 }
@@ -287,8 +298,8 @@ export function calculateWindPressure(windSpeedKmh) {
  */
 export function calculateAerodynamicWindForce(windSpeedKmh, cableOdMm, dragCoeff = 1.0) {
   const pressure = calculateWindPressure(windSpeedKmh);
-  const odM = Math.max(0.001, (Number(cableOdMm) || 10.0) / 1000.0);
-  return pressure * odM * dragCoeff;
+  const _od=_num(cableOdMm); const odM = Math.max(0.001, (Number.isFinite(_od)&&_od>0?_od:20.0) / 1000.0);
+  const _dc=_num(dragCoeff); return pressure * odM * (Number.isFinite(_dc)&&_dc>0?_dc:1.5);
 }
 
 /**
@@ -300,8 +311,9 @@ export function calculateAerodynamicWindForce(windSpeedKmh, cableOdMm, dragCoeff
  * @returns {{ unitGravityWeightN: number, unitWindForceN: number, resultantUnitLoadN: number, blowoutAngleDeg: number }}
  */
 export function calculateResultantUnitLoad(cableWeightKgPerM, windForcePerM, gravity = 9.80665) {
-  const wGrav = Math.max(0.001, (Number(cableWeightKgPerM) || 0.1) * gravity);
-  const wWind = Math.max(0, Number(windForcePerM) || 0);
+  const _cw=_num(cableWeightKgPerM),_g=_num(gravity),_wf=_num(windForcePerM);
+  const wGrav = Math.max(0.001, (Number.isFinite(_cw)&&_cw>0?_cw:0.165) * (Number.isFinite(_g)&&_g>0?_g:9.80665));
+  const wWind = Number.isFinite(_wf)&&_wf>=0?_wf:5.0;
   const wRes = Math.sqrt(Math.pow(wGrav, 2) + Math.pow(wWind, 2));
   const blowoutRad = Math.atan2(wWind, wGrav);
   const blowoutDeg = (blowoutRad * 180.0) / Math.PI;
@@ -324,12 +336,12 @@ export function calculateResultantUnitLoad(cableWeightKgPerM, windForcePerM, gra
  * @returns {{ resultantSagM: number, verticalSagM: number, horizontalBlowoutSagM: number, sagPercentOfSpan: number }}
  */
 export function calculateMidspanSag(resultantUnitLoadN, spanLengthM, horizontalTensionN, blowoutAngleDeg = 0.0) {
-  const w = Math.max(0.0001, Number(resultantUnitLoadN) || 1.0);
-  const l = Math.max(1.0, Number(spanLengthM) || 50.0);
-  const h = Math.max(10.0, Number(horizontalTensionN) || 500.0);
+  const _w=_num(resultantUnitLoadN),_l=_num(spanLengthM),_h=_num(horizontalTensionN);
+  if(!(_w>0)||!(_l>0)||!(_h>0)) return { resultantSagM: 99, verticalSagM: 99, horizontalBlowoutSagM: 0, sagPercentOfSpan: 99 };
+  const w=_w, l=_l, h=_h;
 
   const sagRes = (w * Math.pow(l, 2)) / (8.0 * h);
-  const blowoutRad = (blowoutAngleDeg * Math.PI) / 180.0;
+  const _ba=_num(blowoutAngleDeg); const blowoutRad = ((Number.isFinite(_ba)?Math.max(-90,Math.min(90,_ba)):0) * Math.PI) / 180.0;
   const sagVert = sagRes * Math.cos(blowoutRad);
   const sagHoriz = sagRes * Math.sin(blowoutRad);
   const sagPct = (sagRes / l) * 100.0;
@@ -351,9 +363,9 @@ export function calculateMidspanSag(resultantUnitLoadN, spanLengthM, horizontalT
  * @returns {number} maximum support tension in N
  */
 export function calculateMaxCableTension(horizontalTensionN, resultantUnitLoadN, resultantSagM) {
-  const h = Math.max(10.0, Number(horizontalTensionN) || 500.0);
-  const w = Math.max(0.0001, Number(resultantUnitLoadN) || 1.0);
-  const s = Math.max(0, Number(resultantSagM) || 0.1);
+  const _h=_num(horizontalTensionN),_w=_num(resultantUnitLoadN),_s=_num(resultantSagM);
+  if(!(_h>0)||!(_w>0)||!(_s>=0)) return 99999;
+  const h=_h, w=_w, s=_s;
   return Number((h + (w * s)).toFixed(2));
 }
 
@@ -365,8 +377,9 @@ export function calculateMaxCableTension(horizontalTensionN, resultantUnitLoadN,
  * @returns {number} EDS % of RTS
  */
 export function calculateEverydayStressPercent(baselineTensionN, ratedTensileStrengthN) {
-  const t = Math.max(0, Number(baselineTensionN) || 0);
-  const rts = Math.max(100.0, Number(ratedTensileStrengthN) || 1000.0);
+  const _t=_num(baselineTensionN),_r=_num(ratedTensileStrengthN);
+  if(!(_t>=0)||!(_r>0)) return 99.99;
+  const t=_t, rts=_r;
   return Number(((t / rts) * 100.0).toFixed(2));
 }
 
@@ -378,8 +391,9 @@ export function calculateEverydayStressPercent(baselineTensionN, ratedTensileStr
  * @returns {number} MWT % of RTS
  */
 export function calculateMaxWorkingTensionPercent(maxSupportTensionN, ratedTensileStrengthN) {
-  const t = Math.max(0, Number(maxSupportTensionN) || 0);
-  const rts = Math.max(100.0, Number(ratedTensileStrengthN) || 1000.0);
+  const _t=_num(maxSupportTensionN),_r=_num(ratedTensileStrengthN);
+  if(!(_t>=0)||!(_r>0)) return 99.99;
+  const t=_t, rts=_r;
   return Number(((t / rts) * 100.0).toFixed(2));
 }
 
@@ -392,9 +406,11 @@ export function calculateMaxWorkingTensionPercent(maxSupportTensionN, ratedTensi
  * @returns {{ vortexFrequencyHz: number, dampersRequired: boolean, recommendedDamperCount: number, damperType: string, rationale: string }}
  */
 export function calculateAeolianFrequencyAndDampers(spanLengthM, cableOdMm, edsPercent) {
-  const span = Math.max(1.0, Number(spanLengthM) || 50.0);
-  const odM = Math.max(0.001, (Number(cableOdMm) || 10.0) / 1000.0);
-  const eds = Math.max(0, Number(edsPercent) || 15.0);
+  const _sp=_num(spanLengthM),_od=_num(cableOdMm),_ed=_num(edsPercent);
+  const _invalid=!(_sp>0)||!(_od>0)||!(_ed>=0);
+  const span = _invalid?200.0:_sp;
+  const odM = Math.max(0.001, (Number.isFinite(_od)&&_od>0?_od:10.0) / 1000.0);
+  const eds = _invalid?25.0:_ed;
 
   // Typical low-velocity steady laminar wind that generates aeolian standing waves: 3.5 m/s (~12.6 km/h)
   const laminarBreezeMps = 3.5;
@@ -440,14 +456,15 @@ export function calculateAeolianFrequencyAndDampers(spanLengthM, cableOdMm, edsP
  * @returns {Object} detailed metrology analysis report
  */
 export function evaluateAdssSagTension(input = {}) {
+  if(!input||typeof input!=='object') input={};
+  const invalidInput = (! _miss(input.cableTypeId)&&!ADSS_CABLE_TYPES[input.cableTypeId])||(!_miss(input.envConditionId)&&!ADSS_ENV_CONDITIONS[input.envConditionId])||(!_miss(input.crossingClassId)&&!CROSSING_CLASSES[input.crossingClassId])||_badNum(input.spanLengthM,5,500)||_badNum(input.poleAttachmentHeightM,3,40)||_badNum(input.initialTensionN,50,25000);
   const cableType = ADSS_CABLE_TYPES[input.cableTypeId] || ADSS_CABLE_TYPES['ADSS_24F_100M'];
   const envCondition = ADSS_ENV_CONDITIONS[input.envConditionId] || ADSS_ENV_CONDITIONS['SPRING_EDS_NOMINAL'];
   const crossingClass = CROSSING_CLASSES[input.crossingClassId] || CROSSING_CLASSES['RESIDENTIAL_STREET'];
-
-  const spanLengthM = Math.max(5.0, Number(input.spanLengthM) || 50.0);
-  const poleAttachmentHeightM = Math.max(3.0, Number(input.poleAttachmentHeightM) || 8.0);
-  const initialTensionN = Math.max(50.0, Number(input.initialTensionN) || 800.0);
-  const hasVibrationDamperInstalled = Boolean(input.hasVibrationDamperInstalled);
+  const spanLengthM = _miss(input.spanLengthM)?50.0:_num(input.spanLengthM);
+  const poleAttachmentHeightM = _miss(input.poleAttachmentHeightM)?8.0:_num(input.poleAttachmentHeightM);
+  const initialTensionN = _miss(input.initialTensionN)?800.0:_num(input.initialTensionN);
+  const hasVibrationDamperInstalled = _bool(input.hasVibrationDamperInstalled);
 
   // Aerodynamic wind and resultant loads
   const windForcePerM = calculateAerodynamicWindForce(envCondition.windGustKmh, cableType.cableOdMm);
@@ -456,14 +473,14 @@ export function evaluateAdssSagTension(input = {}) {
   // Sag and geometric deflection
   const sagProfile = calculateMidspanSag(
     loadVector.resultantUnitLoadN,
-    spanLengthM,
-    initialTensionN,
+    Number.isFinite(spanLengthM)&&spanLengthM>0?spanLengthM:50.0,
+    Number.isFinite(initialTensionN)&&initialTensionN>0?initialTensionN:800.0,
     loadVector.blowoutAngleDeg
   );
 
   // Support tensions and stress limits
   const maxSupportTensionN = calculateMaxCableTension(
-    initialTensionN,
+    Number.isFinite(initialTensionN)&&initialTensionN>0?initialTensionN:800.0,
     loadVector.resultantUnitLoadN,
     sagProfile.resultantSagM
   );
@@ -472,16 +489,17 @@ export function evaluateAdssSagTension(input = {}) {
   const mwtPercent = calculateMaxWorkingTensionPercent(maxSupportTensionN, cableType.ratedTensileStrengthN);
 
   // Ground and Right-of-Way clearance
-  const netGroundClearanceM = Number((poleAttachmentHeightM - sagProfile.verticalSagM).toFixed(3));
+  const netGroundClearanceM = Number(((Number.isFinite(poleAttachmentHeightM)?poleAttachmentHeightM:0) - sagProfile.verticalSagM).toFixed(3));
   const clearanceMarginM = Number((netGroundClearanceM - crossingClass.minClearanceM).toFixed(3));
   const clearancePass = netGroundClearanceM >= crossingClass.minClearanceM;
 
   // Aeolian vibration & dampers
-  const vibration = calculateAeolianFrequencyAndDampers(spanLengthM, cableType.cableOdMm, edsPercent);
+  const vibration = calculateAeolianFrequencyAndDampers(Number.isFinite(spanLengthM)?spanLengthM:NaN, cableType.cableOdMm, edsPercent);
 
   // Overall verdict synthesis
   let verdictKey = 'CERTIFIED_OPTIMAL';
   const deficiencyList = [];
+  if (invalidInput) { verdictKey='FAILED_OVERTENSION_FATIGUE'; deficiencyList.push('Invalid or unknown input: span cannot be certified until cable, environment, crossing and measurements are corrected.'); }
 
   if (!clearancePass) {
     verdictKey = 'FAILED_CLEARANCE_HAZARD';
@@ -496,7 +514,7 @@ export function evaluateAdssSagTension(input = {}) {
     if (mwtPercent > 50.0) {
       deficiencyList.push(`Maximum working storm tension (${mwtPercent}% RTS) exceeds 50% elastic proof rating.`);
     }
-  } else if (verdictKey === 'CERTIFIED_OPTIMAL') {
+  } else if (!invalidInput && verdictKey === 'CERTIFIED_OPTIMAL') {
     if (edsPercent > 18.0 || (vibration.dampersRequired && !hasVibrationDamperInstalled)) {
       verdictKey = 'CONDITIONAL_PASS';
       if (edsPercent > 18.0) {
@@ -528,6 +546,7 @@ export function evaluateAdssSagTension(input = {}) {
     clearancePass,
     vibration,
     verdict,
+    invalidInput: !!invalidInput,
     deficiencyList,
     testedAt: new Date().toISOString()
   };
@@ -540,30 +559,33 @@ export function evaluateAdssSagTension(input = {}) {
  */
 export function validateAdssSagTensionInput(input = {}) {
   const errors = [];
-
-  if (!input.customer || !String(input.customer).trim()) {
+  if(!input||typeof input!=='object') return { valid:false, errors:['Input is required.'] };
+  if (_ph(input.customer)) {
     errors.push('Subscriber name or network span owner is required.');
   }
 
-  if (!input.route || !String(input.route).trim()) {
+  if (_ph(input.route)) {
     errors.push('Route, pole IDs, and span location are required.');
   }
 
-  const span = Number(input.spanLengthM);
-  if (isNaN(span) || span < 5.0 || span > 500.0) {
+  const span = _num(input.spanLengthM);
+  if (!Number.isFinite(span) || span < 5.0 || span > 500.0) {
     errors.push('Span length must be between 5 and 500 meters.');
   }
 
-  const poleHeight = Number(input.poleAttachmentHeightM);
-  if (isNaN(poleHeight) || poleHeight < 3.0 || poleHeight > 40.0) {
+  const poleHeight = _num(input.poleAttachmentHeightM);
+  if (!Number.isFinite(poleHeight) || poleHeight < 3.0 || poleHeight > 40.0) {
     errors.push('Pole attachment height must be between 3.0 and 40.0 meters.');
   }
 
-  const tension = Number(input.initialTensionN);
-  if (isNaN(tension) || tension < 50.0 || tension > 25000.0) {
+  const tension = _num(input.initialTensionN);
+  if (!Number.isFinite(tension) || tension < 50.0 || tension > 25000.0) {
     errors.push('Stringing tension must be between 50 and 25,000 Newtons.');
   }
 
+  if(!_miss(input.cableTypeId)&&!ADSS_CABLE_TYPES[input.cableTypeId]) errors.push('Unknown cable type.');
+  if(!_miss(input.envConditionId)&&!ADSS_ENV_CONDITIONS[input.envConditionId]) errors.push('Unknown environment condition.');
+  if(!_miss(input.crossingClassId)&&!CROSSING_CLASSES[input.crossingClassId]) errors.push('Unknown crossing class.');
   return {
     valid: errors.length === 0,
     errors
@@ -578,7 +600,9 @@ export function validateAdssSagTensionInput(input = {}) {
  * @returns {Object} complete certificate record
  */
 export function buildAdssSagTensionRecord(input = {}, analysisResult = null) {
-  const analysis = analysisResult || evaluateAdssSagTension(input);
+  if(!input||typeof input!=='object') input={};
+  let analysis = analysisResult || evaluateAdssSagTension(input);
+  if(!analysis||typeof analysis!=='object'||!ADSS_VERDICTS[analysis.verdict?.id]) analysis={...(analysis&&typeof analysis==='object'?analysis:{}),verdict:ADSS_VERDICTS['FAILED_OVERTENSION_FATIGUE'],invalidInput:true};
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -588,10 +612,10 @@ export function buildAdssSagTensionRecord(input = {}, analysisResult = null) {
   return {
     certId,
     timestamp: now.toISOString(),
-    customer: String(input.customer || 'Shahdara Network Subscriber').trim(),
-    route: String(input.route || 'Baradari Central Feeder Span').trim(),
-    technicianName: String(input.technicianName || 'Shahdara OSP Aerial Lineworker').trim(),
-    status: analysis.verdict.id === 'FAILED_CLEARANCE_HAZARD' || analysis.verdict.id === 'FAILED_OVERTENSION_FATIGUE' ? 'ACTION_REQUIRED' : 'VERIFIED',
+    customer: _str(input.customer,'Shahdara Network Subscriber'),
+    route: _str(input.route,'Baradari Central Feeder Span'),
+    technicianName: _str(input.technicianName,'Shahdara OSP Aerial Lineworker'),
+    status: _adssBad(analysis) || analysis.verdict.id.startsWith('FAILED') ? 'ACTION_REQUIRED' : 'VERIFIED',
     analysis
   };
 }
@@ -701,7 +725,7 @@ export function clearAdssSagTensionCerts(state = {}) {
  * @returns {Object} aggregate metrics
  */
 export function calculateAdssSagTensionMetrics(certs = null) {
-  const list = certs || getSavedAdssSagTensionCerts();
+  const list = _miss(certs)?_clean(getSavedAdssSagTensionCerts(),'certId'):_clean(certs,'certId');
   const total = list.length;
   if (total === 0) {
     return {
@@ -724,13 +748,13 @@ export function calculateAdssSagTensionMetrics(certs = null) {
   let dampersReq = 0;
 
   list.forEach(c => {
-    const vId = c.analysis?.verdict?.id;
+    let vId = c.analysis?.verdict?.id;
+    if(_adssBad(c.analysis)&&(vId==='CERTIFIED_OPTIMAL'||vId==='CONDITIONAL_PASS')) vId='FAILED_OVERTENSION_FATIGUE';
     if (vId === 'CERTIFIED_OPTIMAL') optimal++;
     else if (vId === 'CONDITIONAL_PASS') conditional++;
     else if (vId === 'FAILED_CLEARANCE_HAZARD') failClearance++;
     else if (vId === 'FAILED_OVERTENSION_FATIGUE') failTension++;
-
-    spanSum += Number(c.analysis?.spanLengthM) || 0;
+    const _sp=_num(c.analysis?.spanLengthM); if(Number.isFinite(_sp)&&_sp>0) spanSum += _sp;
     if (c.analysis?.vibration?.dampersRequired) dampersReq++;
   });
 
@@ -1189,20 +1213,13 @@ export function formatAdssSagTensionCertWhatsApp(certRecord) {
   if (!certRecord || !certRecord.analysis) return '';
 
   const { certId, customer, route, technicianName, analysis } = certRecord;
-  const {
-    spanLengthM,
-    poleAttachmentHeightM,
-    initialTensionN,
-    sagProfile,
-    netGroundClearanceM,
-    crossingClass,
-    edsPercent,
-    mwtPercent,
-    vibration,
-    verdict,
-    hasVibrationDamperInstalled
-  } = analysis;
-
+  const spanLengthM=analysis.spanLengthM??'-', poleAttachmentHeightM=analysis.poleAttachmentHeightM??'-',
+    initialTensionN=analysis.initialTensionN??'-', sagProfile=analysis.sagProfile||{},
+    netGroundClearanceM=analysis.netGroundClearanceM??'-',
+    crossingClass=analysis.crossingClass||{name:'-',minClearanceM:'-'},
+    edsPercent=analysis.edsPercent??'-', mwtPercent=analysis.mwtPercent??'-',
+    vibration=analysis.vibration||{}, hasVibrationDamperInstalled=analysis.hasVibrationDamperInstalled;
+  const verdict = _adssBad(analysis)?ADSS_VERDICTS['FAILED_OVERTENSION_FATIGUE']:(ADSS_VERDICTS[analysis.verdict?.id]||ADSS_VERDICTS['FAILED_OVERTENSION_FATIGUE']);
   const isPass = verdict.id === 'CERTIFIED_OPTIMAL';
   const icon = isPass ? '✅' : verdict.id === 'CONDITIONAL_PASS' ? '⚠️' : '🚨';
 
@@ -1221,7 +1238,7 @@ export function formatAdssSagTensionCertWhatsApp(certRecord) {
 
 ⚡ *Tension & Sag / تناؤ اور جھول:*
 • Initial Stringing Tension: *${initialTensionN} N*
-• Vertical Sag (درمیانی جھول): *${sagProfile.verticalSagM} m* (${sagProfile.sagPercentOfSpan}%)
+• Vertical Sag (درمیانی جھول): *${sagProfile.verticalSagM??'-'} m* (${sagProfile.sagPercentOfSpan??'-'}%)
 • Ground Clearance (زمین سے اونچائی): *${netGroundClearanceM} m* (Limit: ≥ ${crossingClass.minClearanceM}m)
 • Everyday Stress (EDS): *${edsPercent}% RTS* (Max Safe: 18%)
 • Storm Max Tension (MWT): *${mwtPercent}% RTS*
@@ -1239,7 +1256,7 @@ _Shahdara Outside Plant & Civil Safety Division_`;
  * @returns {string} CSV text
  */
 export function generateAdssSagTensionCertsCsv(certs = null) {
-  const list = certs || getSavedAdssSagTensionCerts();
+  const list = _miss(certs)?_clean(getSavedAdssSagTensionCerts(),'certId'):_clean(certs,'certId');
   const headers = [
     'Certificate ID',
     'Date',
@@ -1265,11 +1282,7 @@ export function generateAdssSagTensionCertsCsv(certs = null) {
     'Status'
   ];
 
-  const escape = (val) => {
-    if (val === null || val === undefined) return '""';
-    const s = String(val).replace(/"/g, '""');
-    return `"${s}"`;
-  };
+  const escape = _csv;
 
   const rows = list.map(c => {
     const a = c.analysis || {};
@@ -1294,7 +1307,7 @@ export function generateAdssSagTensionCertsCsv(certs = null) {
       escape(a.mwtPercent),
       escape(a.vibration?.dampersRequired ? 'YES' : 'NO'),
       escape(a.hasVibrationDamperInstalled ? 'YES' : 'NO'),
-      escape(a.verdict?.id),
+      escape(_adssBad(a)?'FAILED_OVERTENSION_FATIGUE':a.verdict?.id),
       escape(c.status)
     ].join(',');
   });

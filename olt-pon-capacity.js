@@ -53,6 +53,27 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits typed on a phone keypad read as ASCII digits.
+function foldDigits(text) {
+  return text
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0));
+}
+
+// Archived flag spellings from stored/imported rows: only an explicit
+// true/'true'/1/'1' archives; 'false'/0 stay active.
+function isArchivedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1'].includes(value.trim().toLowerCase()));
+}
+
+function customerKey(customer) {
+  const id = customer?.id;
+  if (typeof id === 'string' && id.trim()) return id.trim();
+  if (typeof id === 'number' && Number.isFinite(id)) return String(id);
+  return '';
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -76,14 +97,16 @@ function roundTo(value, places) {
  * those customers as Unassigned instead of guessing a port.
  */
 export function parsePonPortNumber(oltPonPort) {
-  const text = cleanText(oltPonPort);
+  const text = foldDigits(cleanText(oltPonPort));
   if (!text) return null;
-  const named = /pon\s*[-#]?\s*(\d+)/i.exec(text);
+  // A spaced minus ('PON -1') is a negative, never port 1; a decimal or
+  // letter tail ('PON 1.5', 'PON 1abc') is damaged, never truncated.
+  const named = /pon(?:-\s*|\s+#?\s*|\s*#\s*)?(\d+)(?![\d.a-z])/i.exec(text);
   if (named) {
     const n = Number.parseInt(named[1], 10);
     return Number.isSafeInteger(n) && n >= 1 ? n : null;
   }
-  const leading = /^(\d+)\s*(?:\/|$)/.exec(text);
+  const leading = /^(\d+)(?![\d.a-z])\s*(?:\/|$)/.exec(text);
   if (leading) {
     const n = Number.parseInt(leading[1], 10);
     return Number.isSafeInteger(n) && n >= 1 ? n : null;
@@ -93,13 +116,17 @@ export function parsePonPortNumber(oltPonPort) {
 
 /** Display label for a PON port number: 1 -> "PON-1". */
 export function ponPortLabel(portNumber) {
-  return `PON-${portNumber}`;
+  return Number.isSafeInteger(portNumber) && portNumber >= 1
+    ? `PON-${portNumber}`
+    : 'PON-?';
 }
 
 /** 'ok' | 'amber' | 'red' for an active-ONU count, per spec thresholds. */
 export function ponSaturationLevel(activeOnus) {
-  const n = Number(activeOnus);
-  if (!Number.isFinite(n)) return 'ok';
+  // An unreadable count is never the healthy side: invalid evidence
+  // (Infinity/NaN/string/boolean/negative/fractional) fails red.
+  if (typeof activeOnus !== 'number' || !Number.isInteger(activeOnus) || activeOnus < 0) return 'red';
+  const n = activeOnus;
   if (n >= PON_PORT_CAPACITY_ONUS) return 'red';
   if (n >= PON_SATURATION_ONUS) return 'amber';
   return 'ok';
@@ -118,8 +145,15 @@ export function buildPonCapacityReport(customers) {
   let activeOnus = 0;
   let soldMbpsTotal = 0;
 
+  const seenCustomers = new Set();
   for (const customer of list) {
-    if (!customer || customer.archived === true) continue;
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    if (isArchivedFlag(customer.archived)) continue;
+    const key = customerKey(customer);
+    if (key) {
+      if (seenCustomers.has(key)) continue;
+      seenCustomers.add(key);
+    }
     activeOnus += 1;
     const optical = normalizeOpticalFields(customer);
     const mbps = resolvePackageSpeedMbps(customer);
@@ -205,34 +239,56 @@ function formatMbps(mbps) {
  * stay Latin; recorded labels and box ids render verbatim (escaped).
  */
 export function renderPonCapacityRows(report, tr) {
+  if (typeof tr !== 'function') return '';
   const rows = [];
-  for (const row of report?.ports ?? []) {
+  for (const row of Array.isArray(report?.ports) ? report.ports : []) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+    if (typeof row.activeOnus !== 'number' || !Number.isInteger(row.activeOnus) || row.activeOnus < 0) continue;
+    // The flag is re-derived from the ONU evidence, never trusted from
+    // a stored/forged level string (which also keeps it out of the
+    // class attribute unescaped).
+    const level = ponSaturationLevel(row.activeOnus);
+    const capacityOnus = Number.isSafeInteger(row.capacityOnus) && row.capacityOnus >= 1
+      ? row.capacityOnus : PON_PORT_CAPACITY_ONUS;
+    const freeOnus = capacityOnus - row.activeOnus;
+    const soldMbps = typeof row.soldMbps === 'number' && Number.isFinite(row.soldMbps) && row.soldMbps >= 0 ? row.soldMbps : 0;
+    const ratio = typeof row.oversubscriptionRatio === 'number' && Number.isFinite(row.oversubscriptionRatio) && row.oversubscriptionRatio >= 0 ? row.oversubscriptionRatio : 0;
+    const unpricedCount = Number.isInteger(row.unpricedCount) && row.unpricedCount > 0 ? row.unpricedCount : 0;
+    const label = typeof row.label === 'string' && row.label.trim() ? row.label.trim() : ponPortLabel(row.portNumber);
+    const boxIds = (Array.isArray(row.boxes) ? row.boxes : [])
+      .filter((boxId) => (typeof boxId === 'string' && boxId.trim()) || (typeof boxId === 'number' && Number.isFinite(boxId)))
+      .map((boxId) => String(boxId).trim());
     const detail = [
-      tr('poncap_row_sold', { mbps: formatMbps(row.soldMbps) }),
-      tr('poncap_row_ratio', { ratio: formatRatio(row.oversubscriptionRatio) }),
-      row.freeOnus >= 0
-        ? tr('poncap_row_free', { count: row.freeOnus })
-        : tr('poncap_row_over', { count: Math.abs(row.freeOnus) }),
-      row.unpricedCount > 0 ? tr('poncap_row_unpriced', { count: row.unpricedCount }) : ''
+      tr('poncap_row_sold', { mbps: formatMbps(soldMbps) }),
+      tr('poncap_row_ratio', { ratio: formatRatio(ratio) }),
+      freeOnus >= 0
+        ? tr('poncap_row_free', { count: freeOnus })
+        : tr('poncap_row_over', { count: Math.abs(freeOnus) }),
+      unpricedCount > 0 ? tr('poncap_row_unpriced', { count: unpricedCount }) : ''
     ].filter(Boolean).join(' · ');
-    const flag = row.level === 'red'
+    const flag = level === 'red'
       ? `<p class="pon-cap-flag pon-cap-flag-red">${escapeHtml(tr('poncap_flag_red'))}</p>`
-      : row.level === 'amber'
+      : level === 'amber'
         ? `<p class="pon-cap-flag pon-cap-flag-amber">${escapeHtml(tr('poncap_flag_amber'))}</p>`
         : '';
-    const boxes = row.boxes.length
-      ? `<p><small>${row.boxes.map((boxId) => escapeHtml(boxId)).join(' · ')}</small></p>`
+    const boxes = boxIds.length
+      ? `<p><small>${boxIds.map((boxId) => escapeHtml(boxId)).join(' · ')}</small></p>`
       : '';
-    rows.push(`<div class="pon-cap-row pon-cap-row-${row.level}"><p><span class="pon-cap-label">${escapeHtml(row.label)}</span><strong>${escapeHtml(tr('poncap_row_onus', { onus: row.activeOnus, max: row.capacityOnus }))}</strong><small>${escapeHtml(detail)}</small></p>${flag}${boxes}</div>`);
+    rows.push(`<div class="pon-cap-row pon-cap-row-${level}"><p><span class="pon-cap-label">${escapeHtml(label)}</span><strong>${escapeHtml(tr('poncap_row_onus', { onus: row.activeOnus, max: capacityOnus }))}</strong><small>${escapeHtml(detail)}</small></p>${flag}${boxes}</div>`);
   }
   const unassigned = report?.unassigned;
-  if (unassigned && unassigned.activeOnus > 0) {
+  if (unassigned && typeof unassigned === 'object'
+    && Number.isInteger(unassigned.activeOnus) && unassigned.activeOnus > 0) {
+    const unreadableLabels = (Array.isArray(unassigned.unreadableLabels) ? unassigned.unreadableLabels : [])
+      .filter((label) => typeof label === 'string' && label.trim());
+    const unassignedUnpriced = Number.isInteger(unassigned.unpricedCount) && unassigned.unpricedCount > 0
+      ? unassigned.unpricedCount : 0;
     const note = [
       tr('poncap_unassigned_note'),
-      unassigned.unreadableLabels.length
-        ? tr('poncap_unreadable', { labels: unassigned.unreadableLabels.join(', ') })
+      unreadableLabels.length
+        ? tr('poncap_unreadable', { labels: unreadableLabels.join(', ') })
         : '',
-      unassigned.unpricedCount > 0 ? tr('poncap_row_unpriced', { count: unassigned.unpricedCount }) : ''
+      unassignedUnpriced > 0 ? tr('poncap_row_unpriced', { count: unassignedUnpriced }) : ''
     ].filter(Boolean).join(' · ');
     rows.push(`<div class="pon-cap-row pon-cap-row-unassigned"><p><span class="pon-cap-label">${escapeHtml(tr('poncap_unassigned'))}</span><strong>${escapeHtml(tr('poncap_unassigned_onus', { onus: unassigned.activeOnus }))}</strong><small>${escapeHtml(note)}</small></p></div>`);
   }

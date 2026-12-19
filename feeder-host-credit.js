@@ -31,6 +31,19 @@
 
 import { traceDownstreamImpact } from './outage-impact.js';
 
+const foldMoneyDigits = (v) => v.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+// Strict money parse: a real number, or a plain decimal string (Urdu/
+// Arabic/fullwidth digits fold, comma grouping must be well-formed).
+// Booleans, arrays, hex and scientific strings are never money.
+const MAX_MONEY_PKR = 10000000;
+function parseMoneyPKR(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const raw = foldMoneyDigits(value.trim());
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(raw) && !/^\.\d+$/.test(raw)) return NaN;
+  return Number(raw.replace(/,/g, ''));
+}
+
 /** Audit reason stored on the bill when a cycle applies the credit. */
 export const FEEDER_HOST_CREDIT_REASON = 'Feeder Host Bijli Credit';
 
@@ -41,10 +54,10 @@ export const FEEDER_HOST_CREDIT_REASON = 'Feeder Host Bijli Credit';
  * sanitizer's shape.
  */
 export function sanitizeFeederHostCreditPKR(value) {
-  if (value === null || value === undefined || value === '') return 0;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.round(n * 100) / 100;
+  const n = parseMoneyPKR(value);
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_MONEY_PKR) return 0;
+  const rounded = Math.round(n * 100) / 100;
+  return rounded > 0 ? rounded : 0;
 }
 
 /** The credit configured on one customer record (0 when unset/invalid). */
@@ -69,8 +82,15 @@ export function activeDownstreamCount(customers, customerId) {
  * last downstream link (or archiving the last downstream home) ends the
  * eligibility immediately — no stored entitlement can go stale.
  */
+const isArchivedValue = (value) => {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'archived', '1'].includes(value.trim().toLowerCase());
+};
+
 export function isFeederHost(customers, customer) {
-  if (!customer || customer.archived) return false;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
+  if (isArchivedValue(customer.archived)) return false;
   return activeDownstreamCount(customers, customer.id) >= 1;
 }
 
@@ -90,7 +110,7 @@ export function eligibleFeederHostCredit(customers, customer) {
  */
 export function clampFeederHostCredit(amount, packageFee) {
   const creditCents = Math.round(sanitizeFeederHostCreditPKR(amount) * 100);
-  const fee = Number(packageFee);
-  const feeCents = Number.isFinite(fee) && fee > 0 ? Math.round(fee * 100) : 0;
+  const fee = parseMoneyPKR(packageFee);
+  const feeCents = Number.isFinite(fee) && fee > 0 ? Math.round(Math.min(fee, MAX_MONEY_PKR) * 100) : 0;
   return Math.min(creditCents, feeCents) / 100;
 }

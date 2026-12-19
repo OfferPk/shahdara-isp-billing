@@ -42,8 +42,27 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    : '';
 }
+
+const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '--', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
+    if (code >= 0x06F0) return String(code - 0x06F0);
+    return String(code - 0x0660);
+  });
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+function csvFormulaGuard(cell) {
+  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -51,9 +70,10 @@ function isLeapYear(year) {
 
 export function validLaunchChecklistDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -64,9 +84,9 @@ export function validLaunchChecklistDate(value) {
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const note = text(raw.note);
-  if (!validLaunchChecklistDate(date) || !note) return null;
+  if (!validLaunchChecklistDate(date) || !note || isPlaceholder(note)) return null;
   return { date, note };
 }
 
@@ -74,8 +94,8 @@ function cleanStep(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const step = text(raw.step);
   const owner = text(raw.owner);
-  if (!step || !owner) return null;
-  const doneDate = text(raw.doneDate);
+  if (!step || !owner || isPlaceholder(step) || isPlaceholder(owner)) return null;
+  const doneDate = foldDigits(text(raw.doneDate));
   if (doneDate !== '' && !validLaunchChecklistDate(doneDate)) return null;
   return { step, owner, doneDate };
 }
@@ -84,8 +104,8 @@ function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const mohalla = text(raw.mohalla);
-  const approvedDate = text(raw.approvedDate);
-  if (!id || !mohalla) return null;
+  const approvedDate = foldDigits(text(raw.approvedDate));
+  if (!id || !mohalla || isPlaceholder(id) || isPlaceholder(mohalla)) return null;
   if (!validLaunchChecklistDate(approvedDate)) return null;
   if (!Array.isArray(raw.steps) || raw.steps.length === 0) return null;
   const seenSteps = new Set();
@@ -98,12 +118,24 @@ function normalizeEntry(raw) {
     seenSteps.add(key);
     steps.push(step);
   }
+  if (steps.some((step) => step.doneDate !== '' && step.doneDate < approvedDate)) return null;
   const complete = raw.complete === true;
-  const incompleteReason = text(raw.incompleteReason);
-  if (complete && steps.some((step) => step.doneDate === '') && !incompleteReason) return null;
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+  const unticked = steps.some((step) => step.doneDate === '');
+  const rawReason = text(raw.incompleteReason);
+  if (complete && unticked && (!rawReason || isPlaceholder(rawReason))) return null;
+  const incompleteReason = complete && unticked ? rawReason : '';
+  const seenFollowups = new Set();
+  const followups = [];
+  if (Array.isArray(raw.followups)) {
+    for (const rawFollowup of raw.followups) {
+      const followup = cleanFollowup(rawFollowup);
+      if (!followup) continue;
+      const key = `${followup.date}|${followup.note.toLowerCase()}`;
+      if (seenFollowups.has(key)) continue;
+      seenFollowups.add(key);
+      followups.push(followup);
+    }
+  }
   return { id, mohalla, approvedDate, steps, complete, incompleteReason, followups };
 }
 
@@ -113,7 +145,8 @@ export function normalizeLaunchChecklistList(list) {
   const seenMohallas = new Set();
   const out = [];
   for (const raw of list) {
-    const entry = normalizeEntry(raw);
+    let entry = null;
+    try { entry = normalizeEntry(raw); } catch { entry = null; }
     if (!entry) continue;
     if (seenIds.has(entry.id)) continue;
     const key = entry.mohalla.toLowerCase();
@@ -156,6 +189,8 @@ export function addLaunchChecklistNote(list, id, date, note) {
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
+    const key = `${followup.date}|${followup.note.toLowerCase()}`;
+    if (item.followups.some((f) => `${f.date}|${f.note.toLowerCase()}` === key)) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -170,11 +205,11 @@ export function tickLaunchChecklistStep(list, id, step, doneDate) {
   const clean = normalizeLaunchChecklistList(list);
   const wanted = text(id);
   const stepText = text(step);
-  const date = text(doneDate);
+  const date = foldDigits(text(doneDate));
   if (!wanted || !stepText || !validLaunchChecklistDate(date)) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (item.id !== wanted || item.complete || date < item.approvedDate) return item;
     const index = item.steps.findIndex((entry) => entry.step.toLowerCase() === stepText.toLowerCase());
     if (index === -1 || item.steps[index].doneDate !== '') return item;
     changed = true;
@@ -191,7 +226,8 @@ export function tickLaunchChecklistStep(list, id, step, doneDate) {
 export function completeLaunchChecklist(list, id, reason) {
   const clean = normalizeLaunchChecklistList(list);
   const wanted = text(id);
-  const reasonText = text(reason);
+  const reasonRaw = text(reason);
+  const reasonText = isPlaceholder(reasonRaw) ? '' : reasonRaw;
   if (!wanted) return clean;
   let changed = false;
   const out = clean.map((item) => {
@@ -304,7 +340,7 @@ export function launchChecklistAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  return `"${csvFormulaGuard(String(value ?? '')).replace(/"/g, '""')}"`;
 }
 
 export function launchChecklistCsv(list) {

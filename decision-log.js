@@ -34,8 +34,27 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', '\u2013', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function idText(value) {
+  return foldDigits(cleanText(value));
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function lower(value) {
@@ -53,12 +72,12 @@ function daysInMonth(year, month) {
 
 function parseStrictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 1 || month < 1 || month > 12) return null;
   if (day < 1 || day > daysInMonth(year, month)) return null;
   return { year, month, day };
 }
@@ -72,32 +91,38 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 function normalizeOptions(value) {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split('\n') : [];
+  const seen = new Set();
   const out = [];
   for (const item of raw) {
     const option = text(item);
-    if (option) out.push(option);
+    if (!option || seen.has(option.toLowerCase())) continue;
+    seen.add(option.toLowerCase());
+    out.push(option);
   }
   return out;
 }
 
 export function normalizeDecision(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const id = text(value.id);
+  const id = idText(value.id);
   const topic = text(value.topic);
   const decision = text(value.decision);
-  const date = text(value.date);
+  const date = foldDigits(text(value.date));
   if (!id || !topic || !decision) return null;
   if (!parseStrictDate(date)) return null;
-  const reviewDate = text(value.reviewDate);
+  const reviewDate = foldDigits(text(value.reviewDate));
   if (reviewDate && !parseStrictDate(reviewDate)) return null;
   return {
     id,
@@ -126,7 +151,7 @@ export function normalizeDecisionList(value) {
 
 export function findDecision(list, id) {
   const entries = normalizeDecisionList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   return entries.find((entry) => entry.id === wanted) || null;
 }
 
@@ -144,7 +169,7 @@ export function recordDecision(list, value) {
 
 export function removeDecision(list, id) {
   const entries = normalizeDecisionList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   return entries.filter((entry) => entry.id !== wanted);
 }
 

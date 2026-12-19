@@ -39,6 +39,16 @@ export function pakistanDateKey(date = new Date()) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
+
+const foldDigitsQc=(v)=>String(v).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,(ch)=>{const c=ch.charCodeAt(0);return String(c>=0xff10?c-0xff10:c>=0x06f0?c-0x06f0:c-0x0660);});
+const strictNumQc=(v)=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const t=foldDigitsQc(v).trim();if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(t))return null;const n=Number(t.replace(/,/g,''));return Number.isFinite(n)?n:null;};
+const truthyQc=(v)=>v===true||v===1||(typeof v==='string'&&['true','yes','on','1'].includes(v.trim().toLowerCase()));
+const PLACEHOLDER_QC=new Set(['','-','null','undefined','none','n/a','__proto__','constructor','prototype']);
+const cleanIdQc=(v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const t=String(v).trim();return PLACEHOLDER_QC.has(t.toLowerCase())?null:t;};
+const validDateQc=(v)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00.000Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;};
+
+const escHtmlQc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const flatQc=(v)=>String(v??'').replace(/[\r\n\u2028\u2029]+/g,' ').trim();
 export const LATE_FEE_CONFIG_KEY = 'shahdara_late_fee_config_v1';
 
 export const DEFAULT_LATE_FEE_CONFIG = Object.freeze({
@@ -61,20 +71,13 @@ export function getLateFeeConfig(storage = (typeof localStorage !== 'undefined' 
     const raw = storage.getItem(LATE_FEE_CONFIG_KEY);
     if (!raw) return { ...DEFAULT_LATE_FEE_CONFIG };
     const parsed = JSON.parse(raw);
+    const amt=strictNumQc(parsed?.defaultAmount),due=strictNumQc(parsed?.dueDay),grace=strictNumQc(parsed?.graceDays);
     return {
-      enabled: Boolean(parsed.enabled),
-      defaultAmount: Number.isFinite(Number(parsed.defaultAmount)) && Number(parsed.defaultAmount) > 0
-        ? Math.round(Number(parsed.defaultAmount) * 100) / 100
-        : DEFAULT_LATE_FEE_CONFIG.defaultAmount,
-      dueDay: Number.isInteger(Number(parsed.dueDay)) && Number(parsed.dueDay) >= 1 && Number(parsed.dueDay) <= 28
-        ? Number(parsed.dueDay)
-        : DEFAULT_LATE_FEE_CONFIG.dueDay,
-      graceDays: Number.isInteger(Number(parsed.graceDays)) && Number(parsed.graceDays) >= 0
-        ? Number(parsed.graceDays)
-        : DEFAULT_LATE_FEE_CONFIG.graceDays,
-      reason: typeof parsed.reason === 'string' && parsed.reason.trim()
-        ? parsed.reason.trim()
-        : DEFAULT_LATE_FEE_CONFIG.reason,
+      enabled: truthyQc(parsed?.enabled),
+      defaultAmount: amt !== null && amt > 0 ? Math.round(amt * 100) / 100 : DEFAULT_LATE_FEE_CONFIG.defaultAmount,
+      dueDay: Number.isInteger(due) && due >= 1 && due <= 28 ? due : DEFAULT_LATE_FEE_CONFIG.dueDay,
+      graceDays: Number.isInteger(grace) && grace >= 0 ? Math.min(grace, 365) : DEFAULT_LATE_FEE_CONFIG.graceDays,
+      reason: typeof parsed?.reason === 'string' && parsed.reason.trim() ? flatQc(parsed.reason) : DEFAULT_LATE_FEE_CONFIG.reason,
       currency: 'PKR'
     };
   } catch {
@@ -92,20 +95,13 @@ export function saveLateFeeConfig(config, storage = (typeof localStorage !== 'un
   if (!storage || !config || typeof config !== 'object') return false;
   try {
     const current = getLateFeeConfig(storage);
+    const amt=strictNumQc(config.defaultAmount),due=strictNumQc(config.dueDay),grace=strictNumQc(config.graceDays);
     const updated = {
-      enabled: config.enabled !== undefined ? Boolean(config.enabled) : current.enabled,
-      defaultAmount: Number.isFinite(Number(config.defaultAmount)) && Number(config.defaultAmount) > 0
-        ? Math.round(Number(config.defaultAmount) * 100) / 100
-        : current.defaultAmount,
-      dueDay: Number.isInteger(Number(config.dueDay)) && Number(config.dueDay) >= 1 && Number(config.dueDay) <= 28
-        ? Number(config.dueDay)
-        : current.dueDay,
-      graceDays: Number.isInteger(Number(config.graceDays)) && Number(config.graceDays) >= 0
-        ? Number(config.graceDays)
-        : current.graceDays,
-      reason: typeof config.reason === 'string' && config.reason.trim()
-        ? config.reason.trim()
-        : current.reason,
+      enabled: config.enabled !== undefined ? truthyQc(config.enabled) : current.enabled,
+      defaultAmount: amt !== null && amt > 0 ? Math.round(amt * 100) / 100 : current.defaultAmount,
+      dueDay: Number.isInteger(due) && due >= 1 && due <= 28 ? due : current.dueDay,
+      graceDays: Number.isInteger(grace) && grace >= 0 ? Math.min(grace, 365) : current.graceDays,
+      reason: typeof config.reason === 'string' && config.reason.trim() ? flatQc(config.reason) : current.reason,
       currency: 'PKR'
     };
     storage.setItem(LATE_FEE_CONFIG_KEY, JSON.stringify(updated));
@@ -125,17 +121,19 @@ export function validatePaymentDiscount(discount, maxAllowed = Infinity) {
   if (discount === undefined || discount === null || discount === '') {
     return { valid: true, amount: 0, message: '' };
   }
-  const num = Number(discount);
-  if (!Number.isFinite(num)) {
+  const num = strictNumQc(discount);
+  if (num === null) {
     return { valid: false, amount: 0, message: 'Discount must be a valid number.' };
   }
   if (num < 0) {
     return { valid: false, amount: 0, message: 'Discount cannot be negative.' };
   }
-  if (num > maxAllowed) {
-    return { valid: false, amount: num, message: `Discount cannot exceed remaining payable amount (${formatPKR(maxAllowed)}).` };
+  const max = strictNumQc(maxAllowed);
+  const rounded = Math.round(num * 100) / 100;
+  if (max !== null && rounded > max) {
+    return { valid: false, amount: rounded, message: `Discount cannot exceed remaining payable amount (${formatPKR(max)}).` };
   }
-  return { valid: true, amount: Math.round(num * 100) / 100, message: '' };
+  return { valid: true, amount: rounded, message: '' };
 }
 
 /**
@@ -155,11 +153,11 @@ export function calculateNetBillSettlement({
   paymentAmount = 0,
   discount = 0
 }) {
-  const baseDue = Math.max(0, Number(billDue) || 0);
-  const fee = Math.max(0, Number(lateFee) || 0);
-  const credit = Math.max(0, Number(carryInCredit) || 0);
-  const cash = Math.max(0, Number(paymentAmount) || 0);
-  const disc = Math.max(0, Number(discount) || 0);
+  const baseDue = Math.max(0, strictNumQc(billDue) || 0);
+  const fee = Math.max(0, strictNumQc(lateFee) || 0);
+  const credit = Math.max(0, strictNumQc(carryInCredit) || 0);
+  const cash = Math.max(0, strictNumQc(paymentAmount) || 0);
+  const disc = Math.max(0, strictNumQc(discount) || 0);
 
   const grossPayable = baseDue + fee;
   const netBeforePayment = Math.max(0, grossPayable - credit);
@@ -209,7 +207,7 @@ export function isBillOverdue(bill, options = {}) {
   const { referenceDate = new Date(), graceDays = 0 } = options instanceof Date ? { referenceDate: options } : (options || {});
   if (!bill || !bill.dueDate) return { isOverdue: false, dueDate: '', daysOverdue: 0 };
   const dStr = String(bill.dueDate).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dStr)) return { isOverdue: false, dueDate: '', daysOverdue: 0 };
+  if (!validDateQc(dStr)) return { isOverdue: false, dueDate: '', daysOverdue: 0 };
 
   // Pakistan calendar date, not UTC: with toISOString() a bill due on the
   // 5th only became "overdue" at 05:00 PKT on the 6th, and daysOverdue
@@ -222,7 +220,7 @@ export function isBillOverdue(bill, options = {}) {
   const diffTime = current.getTime() - due.getTime();
   const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
-  const grace = Math.max(0, Number(graceDays) || 0);
+  const grace = Math.min(365, Math.max(0, Math.floor(strictNumQc(graceDays) || 0)));
   const isOverdue = diffDays > grace;
 
   return {
@@ -253,15 +251,16 @@ export function evaluateBillLateFeeEligibility(customer, bill, {
 
   const balanceDue = summary?.balanceDueCents !== null && summary?.balanceDueCents !== undefined
     ? summary.balanceDueCents / 100
-    : Number(bill.dueAmount) || 0;
+    : strictNumQc(bill.dueAmount) || 0;
 
   const overdueCheck = isBillOverdue(bill, {
     referenceDate,
     graceDays: policy.graceDays
   });
 
-  const hasLateFee = Boolean(bill.lateFee && Number(bill.lateFee) > 0);
-  const currentLateFee = hasLateFee ? Number(bill.lateFee) : 0;
+  const feeNum = strictNumQc(bill.lateFee);
+  const hasLateFee = feeNum !== null && feeNum > 0;
+  const currentLateFee = hasLateFee ? feeNum : 0;
 
   // Eligible for new late fee if:
   // - Bill is overdue past dueDate + graceDays
@@ -269,7 +268,7 @@ export function evaluateBillLateFeeEligibility(customer, bill, {
   // - Customer is not archived
   // - Late fee is NOT already applied
   // - Late fee policy is enabled by owner
-  const eligible = Boolean(policy.enabled) && overdueCheck.isOverdue && balanceDue > 0 && !customer.archived && !hasLateFee;
+  const eligible = truthyQc(policy.enabled) && overdueCheck.isOverdue && balanceDue > 0 && !truthyQc(customer.archived) && !hasLateFee;
 
   return {
     eligible,
@@ -310,12 +309,16 @@ export function findOverdueBillsWithLateFeeStatus(state, {
   let totalDiscountsGivenPkr = 0;
   let totalOverdueBalancePkr = 0;
 
-  for (const customer of state.customers) {
-    if (customer.archived) continue;
+  const seenBills = new Set();
+  for (const customer of Array.isArray(state?.customers) ? state.customers : []) {
+    if (!customer || typeof customer !== 'object' || truthyQc(customer.archived)) continue;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
 
     for (const bill of bills) {
-      if (!bill.dueAmount || Number(bill.dueAmount) <= 0) continue;
+      const billKey = `${cleanIdQc(customer.id) || ''}|${bill?.month || ''}`;
+      if (cleanIdQc(customer.id) && bill?.month && seenBills.has(billKey)) continue;
+      if (cleanIdQc(customer.id) && bill?.month) seenBills.add(billKey);
+      if (!bill || (strictNumQc(bill.dueAmount) || 0) <= 0) continue;
 
       const evalResult = evaluateBillLateFeeEligibility(customer, bill, {
         referenceDate,
@@ -324,7 +327,7 @@ export function findOverdueBillsWithLateFeeStatus(state, {
       });
 
       // Calculate total discounts recorded on this bill
-      const billDiscounts = (bill.payments ?? []).filter((p) => p?.voided !== true).reduce((sum, p) => sum + (Number(p.discount) || 0), 0);
+      const billDiscounts = (Array.isArray(bill.payments) ? bill.payments : []).filter((p) => !truthyQc(p?.voided)).reduce((sum, p) => sum + Math.max(0, strictNumQc(p?.discount) || 0), 0);
       totalDiscountsGivenPkr += billDiscounts;
 
       if (evalResult.hasLateFee) {
@@ -348,7 +351,7 @@ export function findOverdueBillsWithLateFeeStatus(state, {
           month: bill.month,
           dueDate: evalResult.dueDate,
           daysOverdue: evalResult.daysOverdue,
-          dueAmount: Number(bill.dueAmount),
+          dueAmount: strictNumQc(bill.dueAmount) || 0,
           balanceDue: evalResult.balanceDue,
           hasLateFee: evalResult.hasLateFee,
           lateFee: evalResult.currentLateFee,
@@ -379,9 +382,9 @@ export function findOverdueBillsWithLateFeeStatus(state, {
       totalLateFeeAppliedPkr,
       totalDiscountsGivenPkr,
       totalOverdueBalancePkr,
-      policyEnabled: policy.enabled,
-      defaultFeeAmount: policy.defaultAmount,
-      currency: policy.currency
+      policyEnabled: truthyQc(policy.enabled),
+      defaultFeeAmount: strictNumQc(policy.defaultAmount) ?? DEFAULT_LATE_FEE_CONFIG.defaultAmount,
+      currency: policy.currency || 'PKR'
     }
   };
 }
@@ -585,8 +588,9 @@ export function generateLateFeeDiscountsCsv(state, options = {}) {
   ];
 
   const escapeCsv = (val) => {
-    const s = String(val ?? '');
-    return s.includes(',') || s.includes('"') || s.includes('\n')
+    let s = String(val ?? '');
+    if (/^[\s]*[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s.trim())) s = `'${s}`;
+    return s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')
       ? `"${s.replace(/"/g, '""')}"`
       : s;
   };
@@ -605,7 +609,7 @@ export function generateLateFeeDiscountsCsv(state, options = {}) {
     row.lateFeeReason || 'None',
     row.discounts,
     row.balanceDue,
-    row.status.toUpperCase()
+    String(row.status || '').toUpperCase()
   ].map(escapeCsv).join(','));
 
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
@@ -627,8 +631,8 @@ export function generateLateFeeAuditPrintHtml({ state, format = 'a4', config = n
   if (isThermal) {
     const items = audit.rows.slice(0, 15).map(r => `
       <div style="border-bottom: 1px dashed #000; padding: 4px 0; font-size: 11px;">
-        <div><strong>#${r.customerNumber} ${r.customerName}</strong> (${r.month})</div>
-        <div>Overdue: ${r.daysOverdue} days | Due: ${r.dueDate}</div>
+        <div><strong>#${escHtmlQc(r.customerNumber)} ${escHtmlQc(r.customerName)}</strong> (${escHtmlQc(r.month)})</div>
+        <div>Overdue: ${escHtmlQc(r.daysOverdue)} days | Due: ${escHtmlQc(r.dueDate)}</div>
         <div>Bill: PKR ${r.dueAmount} | Late Fee: +${r.lateFee} | Disc: -${r.discounts}</div>
         <div><strong>Balance Due: PKR ${r.balanceDue}</strong></div>
       </div>
@@ -669,15 +673,15 @@ export function generateLateFeeAuditPrintHtml({ state, format = 'a4', config = n
   // Formal A4 Report
   const tableRows = audit.rows.map(r => `
     <tr>
-      <td>#${r.customerNumber}</td>
-      <td><strong>${r.customerName}</strong><br><small>${r.mohalla || 'Shahdara'}</small></td>
-      <td>${r.month}</td>
-      <td>${r.dueDate}<br><small style="color:#d9534f;">${r.daysOverdue}d overdue</small></td>
+      <td>#${escHtmlQc(r.customerNumber)}</td>
+      <td><strong>${escHtmlQc(r.customerName)}</strong><br><small>${escHtmlQc(r.mohalla || 'Shahdara')}</small></td>
+      <td>${escHtmlQc(r.month)}</td>
+      <td>${escHtmlQc(r.dueDate)}<br><small style="color:#d9534f;">${r.daysOverdue}d overdue</small></td>
       <td>PKR ${r.dueAmount}</td>
       <td>${r.lateFee > 0 ? `<span style="color:#d9534f; font-weight:bold;">+PKR ${r.lateFee}</span>` : '<span style="color:#777;">None</span>'}</td>
       <td>${r.discounts > 0 ? `<span style="color:#28a745; font-weight:bold;">-PKR ${r.discounts}</span>` : '<span style="color:#777;">0</span>'}</td>
       <td><strong>PKR ${r.balanceDue}</strong></td>
-      <td><span style="display:inline-block; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:bold; ${r.status === 'paid' ? 'background:#d4edda; color:#155724;' : r.status === 'partial' ? 'background:#fff3cd; color:#856404;' : 'background:#f8d7da; color:#721c24;'}">${r.status.toUpperCase()}</span></td>
+      <td><span style="display:inline-block; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:bold; ${r.status === 'paid' ? 'background:#d4edda; color:#155724;' : r.status === 'partial' ? 'background:#fff3cd; color:#856404;' : 'background:#f8d7da; color:#721c24;'}">${escHtmlQc(String(r.status || '').toUpperCase())}</span></td>
     </tr>
   `).join('');
 

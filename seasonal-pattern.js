@@ -41,7 +41,25 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').replace(/\s+/gu, ' ').trim()
+    : '';
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'null', 'undefined', 'n/a', 'na', 'none']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+}
+function strictMonth(value) {
+  let n = NaN;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^\d{1,2}$/.test(foldDigits(value.trim()))) n = Number(foldDigits(value.trim()));
+  return Number.isInteger(n) && n >= 1 && n <= 12 ? n : 0;
+}
+function idKey(value) {
+  return foldDigits(cleanText(value));
 }
 
 function compareText(a, b) {
@@ -52,16 +70,16 @@ function cleanMonths(value) {
   if (!Array.isArray(value)) return [];
   const months = new Set();
   for (const item of value) {
-    const n = typeof item === 'number' ? item : (typeof item === 'string' && item.trim() !== '' ? Number(item.trim()) : NaN);
-    if (Number.isInteger(n) && n >= 1 && n <= 12) months.add(n);
+    const n = strictMonth(item);
+    if (n) months.add(n);
   }
   return [...months].sort((a, b) => a - b);
 }
 
 /** Month number (1-12) to its name, or '' for anything else. */
 export function seasonalPatternMonthName(month) {
-  const n = typeof month === 'number' ? month : Number(month);
-  return Number.isInteger(n) && n >= 1 && n <= 12 ? MONTH_NAMES[n - 1] : '';
+  const n = strictMonth(month);
+  return n ? MONTH_NAMES[n - 1] : '';
 }
 
 /** Normalize one seasonal pattern note, or null when half-formed. */
@@ -70,10 +88,13 @@ export function normalizeSeasonalPattern(record) {
   const id = cleanText(record.id);
   const mohalla = cleanText(record.mohalla);
   const season = cleanText(record.season);
-  const pattern = cleanText(record.pattern).toLowerCase();
+  const patternRaw = cleanText(record.pattern).toLowerCase().replace(/[-_]+/g, ' ');
+  const pattern = patternRaw === 'slow' || patternRaw === 'slow period' ? 'slow'
+    : patternRaw === 'busy' || patternRaw === 'busy period' ? 'busy' : '';
   const reason = cleanText(record.reason);
   const months = cleanMonths(record.months);
-  if (!id || !mohalla || !season || (pattern !== 'slow' && pattern !== 'busy') || !reason || months.length === 0) return null;
+  if (!id || !mohalla || !season || !pattern || !reason || months.length === 0) return null;
+  if (isPlaceholder(id) || isPlaceholder(mohalla) || isPlaceholder(season) || isPlaceholder(reason)) return null;
   return { id, mohalla, season, pattern, reason, months };
 }
 
@@ -87,8 +108,8 @@ export function normalizeSeasonalPatternList(list) {
     const clean = normalizeSeasonalPattern(record);
     if (!clean) continue;
     const pair = `${clean.mohalla.toLowerCase()}|${clean.season.toLowerCase()}`;
-    if (seenIds.has(clean.id) || seenPairs.has(pair)) continue;
-    seenIds.add(clean.id);
+    if (seenIds.has(idKey(clean.id)) || seenPairs.has(pair)) continue;
+    seenIds.add(idKey(clean.id));
     seenPairs.add(pair);
     out.push(clean);
   }
@@ -97,9 +118,9 @@ export function normalizeSeasonalPatternList(list) {
 
 /** Find one seasonal pattern note by id, or null. */
 export function findSeasonalPattern(list, id) {
-  const want = cleanText(id);
+  const want = idKey(id);
   if (!want) return null;
-  return normalizeSeasonalPatternList(list).find((item) => item.id === want) || null;
+  return normalizeSeasonalPatternList(list).find((item) => idKey(item.id) === want) || null;
 }
 
 /**
@@ -113,16 +134,16 @@ export function recordSeasonalPattern(list, record) {
   const next = normalizeSeasonalPattern(record);
   if (!next) return clean;
   const pair = `${next.mohalla.toLowerCase()}|${next.season.toLowerCase()}`;
-  if (clean.some((item) => item.id === next.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(next.id))) return clean;
   if (clean.some((item) => `${item.mohalla.toLowerCase()}|${item.season.toLowerCase()}` === pair)) return clean;
   return [...clean, next];
 }
 
 /** Remove a seasonal pattern note by id; unknown ids leave the list unchanged. */
 export function removeSeasonalPattern(list, id) {
-  const want = cleanText(id);
+  const want = idKey(id);
   if (!want) return normalizeSeasonalPatternList(list);
-  return normalizeSeasonalPatternList(list).filter((item) => item.id !== want);
+  return normalizeSeasonalPatternList(list).filter((item) => idKey(item.id) !== want);
 }
 
 /** All notes sorted: mohalla A-Z (case-insensitive), then season A-Z, then id A-Z. */
@@ -143,8 +164,8 @@ export function seasonalPatternsForMohalla(list, mohalla) {
 
 /** Notes affecting one month (1-12): the mohalla planning view for that month. Months outside 1-12 give []. */
 export function seasonalPatternsForMonth(list, month) {
-  const n = typeof month === 'number' ? month : Number(month);
-  if (!Number.isInteger(n) || n < 1 || n > 12) return [];
+  const n = strictMonth(month);
+  if (!n) return [];
   return seasonalPatternsSorted(list).filter((item) => item.months.includes(n));
 }
 
@@ -227,8 +248,9 @@ export function seasonalPatternMonthHtml(list, month) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t]/.test(text.trimStart())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** All seasonal pattern notes as CSV text (months as semicolon-joined numbers). */

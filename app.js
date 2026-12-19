@@ -16665,6 +16665,26 @@ function renderDuplicateReview(matches) {
 // Priority Add Customer F5: one error path — message at the top of the
 // form (moved in index.html), field marked aria-invalid and described
 // by the error box, focus on the field so the owner can fix it at once.
+// Priority Add Customer F7: the twelve optional install/tech fields
+// live behind one closed disclosure. The badge counts filled fields
+// so a closed section never hides recorded values, and every path
+// that puts values in (draft restore) or takes them out (reset,
+// discard) syncs the disclosure state with the values.
+const ADD_INSTALL_FIELD_IDS = ['newCustomerConnectionFee', 'newCustomerRouterModel', 'newCustomerRouterPrice', 'newCustomerFiberMeters', 'newCustomerSplitterBox', 'newCustomerSplitterPort', 'newCustomerOltPonPort', 'newCustomerLastRxDbm', 'newCustomerOnuConnectorType', 'newCustomerMediaConverterCost', 'newCustomerLinemanInstallFee', 'newCustomerFiberPerMeterRate'];
+function syncAddInstallDetails({ openIfFilled = false } = {}) {
+  const details = $('#newCustomerInstallDetails');
+  const badge = $('#newCustomerInstallBadge');
+  if (!details || !badge) return;
+  const filled = ADD_INSTALL_FIELD_IDS.filter(id => String(document.getElementById(id)?.value ?? '').trim() !== '').length;
+  badge.hidden = filled === 0;
+  badge.textContent = filled ? t('addcust_install_details_filled', null, { count: filled }) : '';
+  if (openIfFilled && filled > 0) details.open = true;
+}
+function resetAddInstallDetails() {
+  const details = $('#newCustomerInstallDetails');
+  if (details) details.open = false;
+  syncAddInstallDetails();
+}
 function showAddCustomerError(message, fieldSelector) {
   const errorBox = $('#addCustomerError');
   errorBox.textContent = message;
@@ -16675,9 +16695,15 @@ function showAddCustomerError(message, fieldSelector) {
   });
   const field = fieldSelector ? $(fieldSelector) : null;
   if (field) {
+    // F7: an error inside the closed install disclosure must open it
+    // first, otherwise focus lands on a hidden field and the owner
+    // never sees what to fix.
+    const closedDetails = field.closest('details:not([open])');
+    if (closedDetails) closedDetails.open = true;
     field.setAttribute('aria-invalid', 'true');
     field.setAttribute('aria-describedby', 'addCustomerError');
     field.focus();
+    if (closedDetails) field.scrollIntoView({ block: 'center' });
   } else {
     errorBox.scrollIntoView({ block: 'center' });
   }
@@ -16851,10 +16877,12 @@ function saveNewCustomer(allowDuplicateName = false) {
 function openAddCustomerDialog() {
   if (customerDraftController?.getDraft()) {
     customerDraftController.restore();
+    syncAddInstallDetails({ openIfFilled: true });
     const customerNotice = $('#newCustomerDraftNotice');
     if (customerNotice) customerNotice.hidden = false;
   } else {
     $('#addCustomerForm').reset();
+    resetAddInstallDetails();
     const customerNotice = $('#newCustomerDraftNotice');
     if (customerNotice) customerNotice.hidden = true;
   }
@@ -16870,6 +16898,7 @@ function openAddCustomerDialog() {
 $('#addCustomerButton').addEventListener('click', openAddCustomerDialog);
 $('#addCustomerForm').addEventListener('submit', event => { event.preventDefault(); saveNewCustomer(false); });
 $('#addCustomerForm').addEventListener('input', event => {
+  syncAddInstallDetails();
   if (event.target.getAttribute?.('aria-invalid') === 'true') {
     event.target.removeAttribute('aria-invalid');
     event.target.removeAttribute('aria-describedby');
@@ -19436,6 +19465,7 @@ window.addEventListener('shahdara:language-change', () => {
   renderMonthlyReport();
   renderTransactions(); // G22f: page info + option labels in the new language
   updateProfileCompletionCounter();
+  syncAddInstallDetails(); // F7: badge wording follows the language
 });
 
 // Setup Pending Actions Center & Collection Promises Suite (agent2 - shahdara-mobile-nav)
@@ -47964,6 +47994,7 @@ bindUnifiedCenterPucho();
 customerDraftController = wireFormDraftAutosave($('#addCustomerForm'), 'addCustomerForm', {
   storage: localStorage,
   onRestore: () => {
+    syncAddInstallDetails({ openIfFilled: true });
     const notice = $('#newCustomerDraftNotice');
     if (notice) notice.hidden = false;
   },
@@ -47975,6 +48006,7 @@ customerDraftController = wireFormDraftAutosave($('#addCustomerForm'), 'addCusto
 $('#discardNewCustomerDraftBtn')?.addEventListener('click', () => {
   customerDraftController?.clear();
   $('#addCustomerForm')?.reset();
+  resetAddInstallDetails();
   const notice = $('#newCustomerDraftNotice');
   if (notice) notice.hidden = true;
   $('#newCustomerName')?.focus();

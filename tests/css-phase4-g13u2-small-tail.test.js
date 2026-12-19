@@ -1,6 +1,6 @@
 // CSS Phase 4 G13u2 — small sheets tail audit close.
 // Census re-derived at fresh main: important declarations 43,
-// anywhere 427, rgba declarations 1 across the nine small sheets.
+// anywhere 428 (Customers E search-help-summary wrap, PR #2778 sync 2026-12-19; was 427), rgba declarations 1 across the nine small sheets.
 // Eight flags demoted where specificity/order already guarantee
 // the win (toast display pair, old-toast scale, light profile
 // delete + hover). The remaining 35 are load-bearing families,
@@ -28,9 +28,9 @@ test('G13u2: small important census 43 -> 35, per sheet', () => {
   });
 });
 
-test('G13u2: anywhere census stands at 427, clip tail exhausted', () => {
+test('G13u2: anywhere census stands at 428, clip tail exhausted', () => {
   const total = SMALL.reduce((n, f) => n + count(f, /overflow-wrap:\s*anywhere/g), 0);
-  assert.equal(total, 427);
+  assert.equal(total, 428); // +1 Customers E .search-help-summary overflow-wrap (PR #2778)
 });
 
 test('G13u2: the one rgba is the color-mix focus fallback, kept', () => {

@@ -47,22 +47,46 @@ export const EXPANSION_STEP_IDS = Object.freeze(
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
+
+const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '--', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
+    if (code >= 0x06F0) return String(code - 0x06F0);
+    return String(code - 0x0660);
+  });
+}
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    : '';
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+}
+function csvFormulaGuard(cell) {
+  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+}
+
 
 function isCompleted(value) {
-  return value === true || value === 'true' || value === 1;
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'done', '1'].includes(cleanText(value).toLowerCase());
 }
 
-function isExpansionStepId(value) {
-  return EXPANSION_STEP_IDS.includes(value);
+function canonicalStepId(value) {
+  const folded = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  return EXPANSION_STEP_IDS.includes(folded) ? folded : null;
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 function validDate(value) {
-  const str = text(value);
-  if (!DATE_RE.test(str)) return null;
+  const str = foldDigits(text(value));
+  if (!DATE_RE.test(str) || str.startsWith('0000-')) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -75,7 +99,7 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  const str = csvFormulaGuard(String(value ?? ''));
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -89,13 +113,15 @@ export function expansionAreaKey(area) {
 // A tick may carry completed=false: that is a real, recorded
 // unticked state, kept so an explicit untick is not lost.
 export function normalizeExpansionTick(tick) {
-  const stepId = text(tick?.stepId ?? tick?.step ?? tick?.id);
-  if (!isExpansionStepId(stepId)) return null;
+  const stepId = canonicalStepId(tick?.stepId ?? tick?.step ?? tick?.id);
+  if (!stepId) return null;
+  const completed = isCompleted(tick?.completed ?? tick?.done ?? tick?.ticked);
+  const by = text(tick?.by ?? tick?.completedBy ?? tick?.staffName);
   return {
     stepId,
-    completed: isCompleted(tick?.completed ?? tick?.done ?? tick?.ticked),
-    date: validDate(tick?.date ?? tick?.completedAt ?? tick?.at),
-    by: text(tick?.by ?? tick?.completedBy ?? tick?.staffName) || null,
+    completed,
+    date: completed ? validDate(tick?.date ?? tick?.completedAt ?? tick?.at) : null,
+    by: completed && by && !isPlaceholder(by) ? by : null,
   };
 }
 
@@ -122,7 +148,7 @@ export function normalizeExpansionTicks(ticks) {
 // name is never a checklist.
 export function buildExpansionChecklist(area, ticks, note) {
   const name = text(area);
-  if (!name) return null;
+  if (!name || isPlaceholder(name)) return null;
   const normalised = normalizeExpansionTicks(ticks);
   const steps = EXPANSION_STEPS.map((step, index) => ({
     stepId: step.id,
@@ -134,7 +160,8 @@ export function buildExpansionChecklist(area, ticks, note) {
   const done = steps.filter((step) => step.completed).length;
   const total = steps.length;
   const complete = done === total;
-  const goNoGoNote = text(note) || null;
+  const noteText = text(note);
+  const goNoGoNote = noteText && !isPlaceholder(noteText) ? noteText : null;
   const next = steps.find((step) => !step.completed);
   return {
     area: name,
@@ -179,8 +206,9 @@ export function findExpansionChecklist(list, area) {
 // Tick one step of a built checklist. Returns a NEW checklist; the
 // input is never mutated. Unknown step ids are a no-op.
 export function tickExpansionStep(checklist, stepId, details) {
-  if (!checklist || !isExpansionStepId(text(stepId))) return checklist;
-  const ticks = checklist.steps.map((step) => step.stepId === text(stepId)
+  const wanted = canonicalStepId(stepId);
+  if (!checklist || !Array.isArray(checklist.steps) || !wanted) return checklist;
+  const ticks = checklist.steps.map((step) => step.stepId === wanted
     ? { stepId: step.stepId, completed: true, date: details?.date ?? null, by: details?.by ?? null }
     : { stepId: step.stepId, completed: step.completed, date: step.date, by: step.by });
   return buildExpansionChecklist(checklist.area, ticks, checklist.goNoGoNote);
@@ -189,8 +217,9 @@ export function tickExpansionStep(checklist, stepId, details) {
 // Untick one step of a built checklist. Returns a NEW checklist; the
 // input is never mutated. Unknown step ids are a no-op.
 export function untickExpansionStep(checklist, stepId) {
-  if (!checklist || !isExpansionStepId(text(stepId))) return checklist;
-  const ticks = checklist.steps.map((step) => step.stepId === text(stepId)
+  const wanted = canonicalStepId(stepId);
+  if (!checklist || !Array.isArray(checklist.steps) || !wanted) return checklist;
+  const ticks = checklist.steps.map((step) => step.stepId === wanted
     ? { stepId: step.stepId, completed: false, date: null, by: null }
     : { stepId: step.stepId, completed: step.completed, date: step.date, by: step.by });
   return buildExpansionChecklist(checklist.area, ticks, checklist.goNoGoNote);

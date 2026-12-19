@@ -29,6 +29,22 @@
 //     refused outright, never stored half-formed. A blank note
 //     stays empty, never guessed.
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanLine(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
 export const EMERGENCY_ROLES = Object.freeze([
   { value: 'upstream_support', label: 'Upstream support' },
   { value: 'power_electrician', label: 'Power / electrician' },
@@ -57,7 +73,7 @@ const ROLE_ALIASES = Object.freeze({
 });
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanLine(value);
 }
 
 function squashed(value) {
@@ -68,7 +84,7 @@ export function normalizeEmergencyRole(value) {
   if (typeof value !== 'string') return null;
   const key = squashed(value);
   if (ROLE_LABELS.has(key)) return key;
-  return ROLE_ALIASES[key] ?? null;
+  return Object.hasOwn(ROLE_ALIASES, key) ? ROLE_ALIASES[key] : null;
 }
 
 export function emergencyRoleLabel(role) {
@@ -81,11 +97,11 @@ export function emergencyRoleLabel(role) {
 // else is refused, never silently repaired.
 export function normalizeEmergencyPhone(value) {
   if (typeof value !== 'string') return null;
-  const phone = text(value);
+  const phone = foldDigits(text(value));
   if (!phone) return null;
-  if (!/^[0-9+()\- ]+$/.test(phone)) return null;
+  if (!/^\+?[0-9()\- ]+$/.test(phone)) return null;
   const digits = phone.replace(/\D/g, '');
-  if (digits.length < 7) return null;
+  if (digits.length < 7 || digits.length > 15) return null;
   return phone;
 }
 
@@ -95,7 +111,7 @@ function normalizeSituations(value) {
   const out = [];
   for (const item of raw) {
     const situation = text(item);
-    if (!situation || !/[a-z0-9]/i.test(situation)) continue;
+    if (!situation || !/[\p{L}\p{N}]/u.test(situation)) continue;
     const key = situation.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -126,9 +142,15 @@ export function normalizeEmergencyContact(entry) {
 export function normalizeEmergencyContacts(entries) {
   if (!Array.isArray(entries)) return [];
   const byId = new Map();
+  const seenRolePhone = new Map();
   for (const raw of entries) {
     const contact = normalizeEmergencyContact(raw);
-    if (contact) byId.set(contact.id, contact);
+    if (!contact) continue;
+    const key = `${contact.role}|${contact.phone.replace(/\D/g, '')}`;
+    const holder = seenRolePhone.get(key);
+    if (holder && holder !== contact.id) continue;
+    seenRolePhone.set(key, contact.id);
+    byId.set(contact.id, contact);
   }
   return [...byId.values()];
 }
@@ -143,6 +165,9 @@ export function upsertEmergencyContact(entries, entry) {
   const next = normalizeEmergencyContact(entry);
   if (!next) return list;
   const existing = list.findIndex((item) => item.id === next.id);
+  const dup = list.some((item) => item.id !== next.id && item.role === next.role
+    && item.phone.replace(/\D/g, '') === next.phone.replace(/\D/g, ''));
+  if (dup) return list;
   if (existing >= 0) list[existing] = next;
   else list.push(next);
   return list;
@@ -235,7 +260,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
@@ -266,6 +292,13 @@ export function emergencyContactsCsv(card) {
 }
 
 export function emergencyCardFilename(date) {
-  const safe = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : 'undated';
+  const folded = typeof date === 'string' ? foldDigits(date.trim()) : '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  let safe = 'undated';
+  if (match) {
+    const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+    const built = new Date(Date.UTC(year, month - 1, day));
+    if (year >= 1 && built.getUTCFullYear() === year && built.getUTCMonth() === month - 1 && built.getUTCDate() === day) safe = folded;
+  }
   return `emergency-contacts-${safe}.csv`;
 }

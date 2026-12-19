@@ -783,6 +783,48 @@
   border: 1px solid var(--dk-line); border-radius: .5rem;
   background: var(--dk-surface); color: var(--dk-ink); font-size: 1rem;
 }
+/* Dashboard/Expenses CSS batch 2026-12-19 (token-only, no new hex; this
+   sheet is the lane because dashboard/components carry exact declaration
+   censuses — dues-batch precedent). Share/Receipt tap targets, Urdu
+   subtitle, Staff/DNS/Worklist overflow, verdict/audit colours, backup
+   chip taps, Roznamcha pill, Expenses required star, summary lines,
+   budget dark fills, Payroll badge dark colours, photo-hisaab amber. */
+.home-share-menu-summary { min-height: var(--btn-min-h); }
+.recent-payment-actions-menu > summary { position: relative; }
+.recent-payment-actions-menu > summary::after { content: ''; position: absolute; inset: calc(var(--space-2) * -1) 0; }
+.urdu-subtitle { display: block; font-size: var(--text-tab); line-height: 1.7; color: var(--muted); direction: rtl; }
+.staff-perf-filter-group { flex: 1 1 var(--geom-180); min-width: 0; }
+.staff-perf-toolbar select { width: 100%; max-width: 100%; }
+@media (max-width: 640px) {
+  #workListModal .worklist-modal-header .eyebrow { white-space: normal; }
+}
+#dashboardDnsModal .otdr-slider-label-row { flex-wrap: wrap; row-gap: var(--space-2); }
+.verdict-banner.badge-success { background: var(--ds-success-bg); color: var(--ds-success); border: var(--border-width) solid var(--ds-success-border); }
+.verdict-banner.badge-danger { background: var(--ds-danger-bg); color: var(--ds-danger); border: var(--border-width) solid var(--ds-danger-border); }
+.verdict-banner.badge-warning { background: var(--ds-warning-bg); color: var(--ds-warning); border: var(--border-width) solid var(--ds-warning-border); }
+.audit-pill-review { background: var(--color-warning-bg); color: var(--color-warning); }
+.audit-pill-error { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.home-backup-chip-action, .home-backup-chip-now, .home-backup-chip-dismiss { position: relative; }
+.home-backup-chip-now::before, .home-backup-chip-dismiss::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) calc(var(--space-1) * -1); }
+.home-backup-chip-action::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) 0; }
+[data-theme="dark"] .home-backup-chip { background: var(--ds-danger-bg); color: var(--ds-danger); }
+button:not([hidden]).expense-roznamcha-badge { min-height: 0 !important; display: inline-flex; align-items: center; position: relative; }
+button.expense-roznamcha-badge::after { content: ''; position: absolute; inset: calc(var(--space-3) * -1) calc(var(--space-1) * -1); }
+#expensesView .phase3-form label { display: block; }
+#expensesView .phase3-form label > :is(input, select, textarea, .expense-picker-trigger) { display: block; width: 100%; margin-block-start: var(--space-1-5); }
+.wallet-ledger-summary, .suspense-payments-summary, .group-billing-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); }
+:is(.wallet-ledger-summary, .suspense-payments-summary, .group-billing-summary) p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: var(--text-tab); color: var(--muted); }
+:is(.wallet-ledger-summary, .suspense-payments-summary, .group-billing-summary) p :is(span, strong) { color: var(--ink); font-weight: 600; }
+[data-theme="dark"] .expense-budget-fill--ok { background: var(--ds-success); }
+[data-theme="dark"] .expense-budget-fill--over { background: var(--ds-danger); }
+[data-theme="dark"] .expense-budget-level--ok { color: var(--ds-success); }
+[data-theme="dark"] .expense-budget-level--over { color: var(--ds-danger); }
+[data-theme="dark"] .report-status-paid { color: var(--ds-success); background: var(--ds-success-bg); border-color: var(--ds-success-border); }
+[data-theme="dark"] :is(.report-status-unpaid, .report-status-pending) { color: var(--ds-warning); background: var(--ds-warning-bg); border-color: var(--ds-warning-border); }
+[data-theme="dark"] .report-status-partial { color: var(--color-info-strong); background: var(--color-info-bg); border-color: var(--color-info-strong); }
+[data-theme="dark"] .report-status-not-set { color: var(--dk-muted); background: var(--dk-surface-2); border-color: var(--dk-line); }
+[data-theme="dark"] .photo-hisaab-field--low :is(input, select) { border-color: var(--color-warning) !important; background: var(--amber-bg) !important; }
+
 /* Slot4 dark pills/buttons (css bug log 2026-12-18): the Due List
    Collect button and the selected Expenses source chip kept white
    text on the bright dark green at 2.52:1, the same pairing the
@@ -855,4 +897,6 @@
    in the 3-column grid with its label clipped; span the full row. */
 .recovery-customer-actions .bill-reminder-btn { grid-column: 1 / -1; }
 
+/* Installation F1: dark selected pill white-on-green was 2.52:1; deep ink (view-nav precedent) is 6.41:1. */
+[data-theme="dark"] .installations-pill[aria-pressed="true"], [data-theme="dark"] .installations-pill[aria-pressed="true"] .installations-pill-count { color: var(--dk-bg); }
 }

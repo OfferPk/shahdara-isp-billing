@@ -837,7 +837,8 @@ test('Card markup - stacked card renders rank, name, mohalla, red due, Waada pil
     assert.ok(html.includes('🟠 Final'), 'Final label renders');
     assert.ok(!/defaulter-reminder-final"[^>]*>\s*🟠 Final Notice/.test(html),
       'long Final Notice label must be gone from the action button');
-    assert.ok(html.includes('💵 Collect'), 'Collect label renders');
+    // Residual batch: emoji dropped — Urdu 360 label clipped with it.
+    assert.ok(html.includes('>Collect</button>'), 'Collect label renders');
 
     // Secondary row: the retained Waada / Contacted / Profile.
     assert.ok(html.includes('defaulter-waada-btn'), 'Waada button survives');

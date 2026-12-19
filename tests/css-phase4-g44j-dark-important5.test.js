@@ -32,7 +32,7 @@ const ruleBody = (css, sel) => {
 };
 
 test('G44j: dark-contrast important census drops to the load-bearing remainder', () => {
-  assert.equal(declCount('dark-contrast.css'), 30);
+  assert.equal(declCount('dark-contrast.css'), 33 /* Dashboard/Expenses batch +3 load-bearing */);
 });
 
 test('G44j: neon-glass flag stays (primary :is() ID rival)', () => {

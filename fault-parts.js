@@ -51,29 +51,58 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validFaultPartDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldDigits(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (match && match[1] === '0000') return null;
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
+function text(value) { return cleanText(value); }
+
+// Urdu/Arabic-Indic digits fold to ASCII so a date or figure typed on
+// an Urdu keyboard is the same record, not a refused one.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Placeholder ids ("unknown", "-", "n/a"...) name nobody: strangers
+// must never share one record through them.
+const PLACEHOLDER_IDS = new Set(['', '-', '--', '?', 'unknown', 'n/a', 'na', 'null', 'none', 'nil', 'not recorded', 'not set']);
+function isPlaceholder(value) {
+  return PLACEHOLDER_IDS.has(String(value ?? '').trim().toLowerCase());
+}
+
+// An id may arrive as a number from one store and a string from
+// another; both spellings are the same id, one group.
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
 
 /** Normalise one entry, or null when it is half-formed. */
 export function normalizeFaultPart(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const ticketId = cleanText(record.ticketId);
-  const part = cleanText(record.part);
+  const id = idText(record.id);
+  const ticketId = idText(record.ticketId);
+  // Part names collapse inner spacing: "ONU  box" and "ONU box" are
+  // one part in every sum.
+  const part = cleanText(record.part).replace(/\s+/g, ' ');
   const date = validFaultPartDate(record.date);
   const quantity = record.quantity;
-  if (!id || !ticketId || !part || !date) return null;
+  if (!id || isPlaceholder(id) || !ticketId || isPlaceholder(ticketId) || !part || isPlaceholder(part) || !date) return null;
   if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity <= 0) return null;
   return {
     id,
@@ -91,14 +120,18 @@ export function normalizeFaultPartList(list) {
   const out = [];
   for (const record of list) {
     const item = normalizeFaultPart(record);
-    if (item) out.push(item);
+    if (!item) continue;
+    // Duplicate id in a damaged stored list: first recording wins
+    // (a duplicate id is never rewritten), never summed twice.
+    if (out.some((row) => row.id === item.id)) continue;
+    out.push(item);
   }
   return out;
 }
 
 /** Find one entry by id, or null. */
 export function findFaultPart(list, id) {
-  const wanted = cleanText(id);
+  const wanted = idText(id);
   if (!wanted) return null;
   for (const item of normalizeFaultPartList(list)) {
     if (item.id === wanted) return item;
@@ -123,7 +156,7 @@ export function upsertFaultPart(list, record) {
 
 /** Remove one entry by id; unknown ids leave the list unchanged. */
 export function removeFaultPart(list, id) {
-  const wanted = cleanText(id);
+  const wanted = idText(id);
   const base = normalizeFaultPartList(list);
   if (!wanted) return base;
   return base.filter((item) => item.id !== wanted);
@@ -139,7 +172,7 @@ function compareText(a, b) {
  * never as a guessed part.
  */
 export function partsForTicket(list, ticketId) {
-  const wanted = cleanText(ticketId);
+  const wanted = idText(ticketId);
   if (!wanted) return [];
   return normalizeFaultPartList(list)
     .filter((item) => item.ticketId === wanted)
@@ -185,7 +218,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /** HTML table for a list of entries, oldest date first. */
@@ -200,8 +234,9 @@ export function faultPartHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let cell = String(value);
+  if (/^[\s\t]*[=+\-@]/.test(cell)) cell = `'${cell}`;
+  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 /** CSV for a list of entries. */

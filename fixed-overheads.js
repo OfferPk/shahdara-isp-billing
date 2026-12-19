@@ -61,9 +61,26 @@ const TEMPLATE_IDS = new Set(OVERHEAD_TEMPLATES.map(template => template.id));
 
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const cleanText = value => (typeof value === 'string' ? value.trim() : '');
+// Urdu/Arabic-Indic digits are readable money, never NaN: fold before parsing.
+const foldDigits = text => text.replace(/[۰-۹٠-٩]/g, ch => String(ch.charCodeAt(0) - (ch >= '۰' && ch <= '۹' ? 0x06f0 : 0x0660)));
+// Blank/placeholder is always unset, never a fake zero and never an error.
+const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '—', 'none', 'null', 'undefined']);
+const isUnsetAmount = value => value === null || value === undefined
+  || (typeof value === 'string' && PLACEHOLDERS.has(foldDigits(value).trim().toLowerCase()));
 const validAmount = value => {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? Math.round(number * 100) / 100 : null;
+  // Type-strict: boolean true must never become Rs. 1, objects never coerce.
+  let number;
+  if (typeof value === 'number') number = value;
+  else if (typeof value === 'string' && !isUnsetAmount(value)) number = Number(foldDigits(value).trim().replace(/,/g, ''));
+  else return null;
+  if (!Number.isFinite(number) || number <= 0) return null;
+  const rounded = Math.round(number * 100) / 100;
+  return rounded > 0 ? rounded : null; // sub-paisa never posts as Rs. 0
+};
+const isVoidedRow = row => {
+  const mark = row?.voided;
+  if (mark === true || mark === 1) return true;
+  return typeof mark === 'string' && ['true', 'yes', 'voided'].includes(mark.trim().toLowerCase());
 };
 const validDate = value => {
   if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
@@ -83,20 +100,29 @@ export function sanitizeOverheads(value) {
     for (const row of value.templates) {
       if (!row || typeof row !== 'object' || !TEMPLATE_IDS.has(row.id)) continue;
       if (templates.some(entry => entry.id === row.id)) continue;
-      const amount = row.defaultAmount === null || row.defaultAmount === undefined || row.defaultAmount === ''
-        ? null
-        : validAmount(row.defaultAmount);
-      if (row.defaultAmount !== null && row.defaultAmount !== undefined && row.defaultAmount !== '' && amount === null) continue;
+      if (isUnsetAmount(row.defaultAmount)) continue; // unset never claims the slot
+      const amount = validAmount(row.defaultAmount);
+      if (amount === null) continue;
       templates.push({ id: row.id, defaultAmount: amount });
     }
   }
   const postings = [];
   if (Array.isArray(value.postings)) {
+    const seenIds = new Set();
     for (const row of value.postings) {
       if (!row || typeof row !== 'object' || !TEMPLATE_IDS.has(row.templateId)) continue;
       if (typeof row.month !== 'string' || !MONTH_RE.test(row.month)) continue;
       const amount = validAmount(row.amount);
       if (amount === null || !validDate(row.date)) continue;
+      // The posting month must be the expense date's month — a September
+      // expense never proves October's overhead was posted.
+      if (row.date.slice(0, 7) !== row.month) continue;
+      // Duplicate posting id: first row is canonical, once. (Same
+      // template+month with a different id is a stale-then-reposted pair
+      // and must survive — overheadPostingFor picks the live one.)
+      const rowId = typeof row.id === 'string' && row.id ? row.id : '';
+      if (rowId && seenIds.has(rowId)) continue;
+      if (rowId) seenIds.add(rowId);
       postings.push({
         id: typeof row.id === 'string' && row.id ? row.id : '',
         templateId: row.templateId,
@@ -143,10 +169,8 @@ export function resolveOverheadTemplates(data) {
 export function updateOverheadDefault(data, templateId, defaultAmount) {
   if (!templateById(templateId)) throw new Error('Unknown overhead template.');
   const cleaned = sanitizeOverheads(data);
-  const amount = defaultAmount === null || defaultAmount === undefined || defaultAmount === ''
-    ? null
-    : validAmount(defaultAmount);
-  if (amount === null && defaultAmount !== null && defaultAmount !== undefined && defaultAmount !== '') {
+  const amount = isUnsetAmount(defaultAmount) ? null : validAmount(defaultAmount);
+  if (amount === null && !isUnsetAmount(defaultAmount)) {
     throw new Error('Default amount must be greater than zero.');
   }
   const templates = cleaned.templates.filter(entry => entry.id !== templateId);
@@ -161,8 +185,13 @@ export function updateOverheadDefault(data, templateId, defaultAmount) {
  */
 export function overheadPostingFor(data, state, templateId, month) {
   const cleaned = sanitizeOverheads(data);
-  const expenseIds = new Set((state?.expenses ?? []).map(row => row.id));
-  return cleaned.postings.find(row => row.templateId === templateId && row.month === month && expenseIds.has(row.expenseId)) ?? null;
+  // Only a real, non-empty expense id can prove a posting is live — an
+  // empty id matching an empty id is not evidence the expense exists.
+  const expenseIds = new Set((state?.expenses ?? [])
+    .map(row => (row && (typeof row.id === 'string' || typeof row.id === 'number') ? String(row.id) : ''))
+    .filter(id => id !== ''));
+  return cleaned.postings.find(row => row.templateId === templateId && row.month === month
+    && row.expenseId !== '' && expenseIds.has(String(row.expenseId))) ?? null;
 }
 
 /**
@@ -210,8 +239,13 @@ export function bandwidthDueStatus(state, data, referenceDate = new Date()) {
   const month = pktMonth(referenceDate);
   const template = templateById(UPSTREAM_TEMPLATE_ID);
   const posting = overheadPostingFor(data, state, UPSTREAM_TEMPLATE_ID, month);
+  // A direct ledger expense clears the banner only when it is a real,
+  // live payment: valid calendar date in the month, a positive readable
+  // amount (Urdu digits count), and not voided in any spelling
+  // ('false' stays live).
   const directExpense = (state?.expenses ?? []).some(row =>
-    row.category === template.category && typeof row.date === 'string' && row.date.slice(0, 7) === month);
+    row && row.category === template.category && validDate(row.date)
+    && row.date.slice(0, 7) === month && validAmount(row.amount) !== null && !isVoidedRow(row));
   const paid = Boolean(posting || directExpense);
   return {
     due: !paid,

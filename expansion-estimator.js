@@ -77,21 +77,72 @@ import { formatPKR } from './core.js';
 import { PARTNERS, PARTNER_SHARE_RATE } from './partner-settlement.js';
 import { t } from './nav-language.js';
 
-function cleanWhole(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.round(n);
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'not set', 'not-set', 'unknown', 'none', 'null', 'undefined', 'no mohalla', 'no unit', 'no splitter']);
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  }).replace(/٫/g, '.').replace(/٬/g, ',').replace(/−/g, '-');
+}
+function cleanText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const out = foldDigits(value).normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0000-\u001F\u007F]/g, '')
+    .replace(/\s+/gu, ' ').trim();
+  return PLACEHOLDERS.has(out.toLowerCase()) ? '' : out;
+}
+function strictNumber(value, { integer = false, min = null, max = 1000000000 } = {}) {
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    let s = foldDigits(value).trim();
+    if (!s || PLACEHOLDERS.has(s.toLowerCase())) return null;
+    if (s.includes(',')) {
+      if (!/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return null;
+      s = s.replaceAll(',', '');
+    }
+    if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
+    n = Number(s);
+  } else return null;
+  if (!Number.isFinite(n) || Math.abs(n) > max) return null;
+  if (integer && !Number.isInteger(n)) return null;
+  if (min !== null && n < min) return null;
+  return n;
+}
+function flagTrue(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') return ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(cleanText(value).toLowerCase());
+  return false;
+}
+function isDeadRow(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return true;
+  if (flagTrue(row.archived) || flagTrue(row.deleted) || flagTrue(row.isArchived) || flagTrue(row.isDeleted)) return true;
+  const status = cleanText(row.status ?? row.state ?? '').toLowerCase();
+  return ['archived', 'deleted', 'removed', 'dead'].includes(status);
+}
+function idKey(row) {
+  const raw = row?.customerId ?? row?.id;
+  const id = cleanText(raw);
+  return id ? id.toLowerCase() : '';
 }
 
+function cleanWhole(value) {
+  const n = strictNumber(value, { min: 0 });
+  if (n === null || n <= 0) return 0;
+  return Math.round(n);
+}
 function cleanMeters(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return 0;
+  const n = strictNumber(value, { min: 0 });
+  if (n === null || n <= 0) return 0;
   return Math.round(n * 100) / 100;
 }
 
 /** Normalizes a raw inputs object; never mutates the argument. */
 export function normalizeExpansionInputs(raw = {}) {
-  const src = raw && typeof raw === 'object' ? raw : {};
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   return {
     subscribers: cleanWhole(src.subscribers),
     dropMeters: cleanMeters(src.dropMeters),
@@ -163,8 +214,8 @@ export function computeExpansionEstimate(rawInputs = {}) {
 function modalRecordedValue(values) {
   const counts = new Map();
   for (const value of values) {
-    const n = Number(value);
-    if (!Number.isFinite(n) || n <= 0) continue;
+    const n = strictNumber(value, { min: 0 });
+    if (n === null || n <= 0) continue;
     counts.set(n, (counts.get(n) || 0) + 1);
   }
   let best = null;
@@ -185,7 +236,13 @@ function modalRecordedValue(values) {
  * recorded data. Archived customers are skipped. Never mutates state.
  */
 export function expansionDefaultsFromState(state) {
-  const customers = Array.isArray(state?.customers) ? state.customers.filter(c => c && !c.archived) : [];
+  const seen = new Set();
+  const customers = Array.isArray(state?.customers) ? state.customers.filter(c => {
+    if (isDeadRow(c)) return false;
+    const key = idKey(c);
+    if (key) { if (seen.has(key)) return false; seen.add(key); }
+    return true;
+  }) : [];
   const connectionFee = modalRecordedValue(customers.map(c => c.connectionFee));
   const monthlyFee = modalRecordedValue(customers.map(c => c.monthlySellingAmount));
   const cablePrice = modalRecordedValue(customers.map(c => c.fiberPerMeterRate));

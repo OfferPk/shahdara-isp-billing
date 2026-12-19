@@ -36,6 +36,22 @@
 
 import { romanUrduNameKey, fuzzySearchFieldTexts } from './fuzzy-alias-search.js';
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanLine(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
 /** A suggestion needs at least this spelling similarity (0–1). */
 export const NO_RESULT_HELP_MIN_SIMILARITY = 0.6;
 
@@ -110,9 +126,23 @@ function normalizeName(value) {
   return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
 
+function cleanCustomerNumber(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? value : null;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim();
+    if (/^\d+$/.test(folded)) {
+      const num = Number(folded);
+      return Number.isSafeInteger(num) && num > 0 ? num : null;
+    }
+  }
+  return null;
+}
 function customerNumberOrZero(customer) {
-  const number = Number(customer?.customerNumber);
-  return Number.isFinite(number) ? number : 0;
+  return cleanCustomerNumber(customer?.customerNumber) ?? 0;
+}
+function isArchived(customer) {
+  const v = customer?.archived;
+  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
 }
 
 /**
@@ -152,7 +182,7 @@ function bestSimilarityForCustomer(customer, queryKey, queryTokens) {
  */
 export function nearestCustomerNames(customers, query, limit = NO_RESULT_HELP_MAX_SUGGESTIONS) {
   if (!Array.isArray(customers)) return [];
-  const typed = String(query ?? '').normalize('NFKC').trim();
+  const typed = cleanLine(String(query ?? '').normalize('NFKC'));
   if (typed.length < NO_RESULT_HELP_MIN_QUERY_LENGTH) return [];
   const queryKey = romanUrduNameKey(typed);
   if (!queryKey) return [];
@@ -160,14 +190,18 @@ export function nearestCustomerNames(customers, query, limit = NO_RESULT_HELP_MA
   if (queryTokens.length === 0) return [];
 
   const scored = [];
+  const seenIds = new Set();
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    if (customer.archived) continue;
-    const name = String(customer.name ?? '').trim();
-    if (!name) continue;
+    if (isArchived(customer)) continue;
+    const id = cleanLine(typeof customer.id === 'string' ? customer.id : '');
+    const name = cleanLine(typeof customer.name === 'string' ? customer.name : '');
+    const number = cleanCustomerNumber(customer.customerNumber);
+    if (!id || !name || number === null || seenIds.has(id)) continue;
+    seenIds.add(id);
     const similarity = bestSimilarityForCustomer(customer, queryKey, queryTokens);
     if (similarity < NO_RESULT_HELP_MIN_SIMILARITY) continue;
-    scored.push({ customer, similarity });
+    scored.push({ customer, similarity, id, name, number });
   }
 
   scored.sort((a, b) => {
@@ -178,11 +212,13 @@ export function nearestCustomerNames(customers, query, limit = NO_RESULT_HELP_MA
     return customerNumberOrZero(a.customer) - customerNumberOrZero(b.customer);
   });
 
-  const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : NO_RESULT_HELP_MAX_SUGGESTIONS;
-  return scored.slice(0, max).map(({ customer }) => ({
-    id: customer.id,
-    customerNumber: customer.customerNumber,
-    name: customer.name,
+  const limitNum = typeof limit === 'string' && /^\d+$/.test(foldDigits(limit).trim())
+    ? Number(foldDigits(limit).trim()) : limit;
+  const max = Number.isFinite(limitNum) && limitNum > 0 ? Math.floor(limitNum) : NO_RESULT_HELP_MAX_SUGGESTIONS;
+  return scored.slice(0, max).map(({ id, name, number }) => ({
+    id,
+    customerNumber: number,
+    name,
   }));
 }
 
@@ -199,7 +235,18 @@ export function nearestCustomerNames(customers, query, limit = NO_RESULT_HELP_MA
  */
 export function noResultHelpPanelHtml(suggestions) {
   if (!Array.isArray(suggestions)) return '';
-  const chips = suggestions.map((suggestion) => `
+  const clean = [];
+  const seenChipIds = new Set();
+  for (const suggestion of suggestions) {
+    if (!suggestion || typeof suggestion !== 'object') continue;
+    const id = cleanLine(typeof suggestion.id === 'string' ? suggestion.id : '');
+    const name = cleanLine(typeof suggestion.name === 'string' ? suggestion.name : '');
+    const number = cleanCustomerNumber(suggestion.customerNumber);
+    if (!id || !name || number === null || seenChipIds.has(id)) continue;
+    seenChipIds.add(id);
+    clean.push({ id, name, customerNumber: number });
+  }
+  const chips = clean.map((suggestion) => `
     <button type="button"
             class="fcs-status-chip"
             data-fcs-action="profile"
@@ -209,7 +256,7 @@ export function noResultHelpPanelHtml(suggestions) {
     </button>`).join('');
   return `
     <div class="fcs-no-result-help" role="status">
-      ${suggestions.length > 0
+      ${clean.length > 0
         ? `<p>Did you mean:</p><div class="fcs-filter-row">${chips}</div>`
         : `<p>${escapeHtml(NO_RESULT_HELP_NO_CLOSE_TEXT)}</p>`}
       <p>${escapeHtml(NO_RESULT_HELP_ADVICE)}</p>

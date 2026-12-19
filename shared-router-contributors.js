@@ -45,6 +45,40 @@ const CONTRIBUTOR_PHONE_CAP = 40;
 const cleanStampName = (value) => String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, CONTRIBUTOR_NAME_CAP);
 const centsOf = (value) => Math.round(Number(value) * 100);
 const moneyOf = (cents) => Math.round(cents) / 100;
+// Type-strict money: a real number, or a plain digit string (Urdu/Arabic/
+// fullwidth digits folded, comma groups allowed). Boolean/array/hex/
+// scientific text is never a share, a price, or a payment.
+function strictMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/,/g, '');
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+// Placeholder / invisible-only names are not a neighbour.
+const PLACEHOLDER_NAMES = new Set(['n/a', 'na', 'not set', 'none', 'null', 'unknown', '-', '--', '\u2014', '\u2013']);
+function usableName(value) {
+  const name = cleanStampName(value).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  if (!name || PLACEHOLDER_NAMES.has(name.toLowerCase())) return '';
+  return /[\p{L}\p{N}]/u.test(name) ? name : '';
+}
+// Voided in every stored spelling; 'false'/'no'/'0' stay live.
+function isVoided(payment) {
+  const v = payment?.voided;
+  if (v === true || v === 1) return true;
+  return typeof v === 'string' && ['true', 'yes', '1', 'void', 'voided'].includes(v.trim().toLowerCase());
+}
+// Canonical contributor id: SC-n with n >= 1, no leading zeros.
+function canonicalContributorId(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  const match = /^SC-(\d+)$/.exec(id);
+  if (!match) return '';
+  const n = Number(match[1]);
+  return Number.isSafeInteger(n) && n >= 1 && String(n) === match[1] ? id : '';
+}
 
 /**
  * The single sanitization point for `customer.subContributors` (core.js
@@ -63,16 +97,16 @@ export function sanitizeSubContributors(value) {
   for (const entry of value) {
     if (candidates.length >= MAX_SUB_CONTRIBUTORS) break;
     if (!entry || typeof entry !== 'object') continue;
-    const name = cleanStampName(entry.name);
+    const name = usableName(entry.name);
     if (!name) continue;
-    const share = Number(entry.sharePKR);
-    if (!Number.isFinite(share) || share <= 0) continue;
-    const rawId = typeof entry.id === 'string' ? entry.id.trim() : '';
+    const share = strictMoney(entry.sharePKR);
+    if (share === null || centsOf(share) <= 0) continue;
     candidates.push({
-      id: CONTRIBUTOR_ID_RE.test(rawId) ? rawId : null,
+      id: canonicalContributorId(entry.id) || null,
       name,
       sharePKR: moneyOf(centsOf(share)),
-      phone: String(entry.phone ?? '').trim().slice(0, CONTRIBUTOR_PHONE_CAP)
+      phone: typeof entry.phone === 'string' || typeof entry.phone === 'number'
+        ? String(entry.phone).trim().slice(0, CONTRIBUTOR_PHONE_CAP) : ''
     });
   }
   // Two passes so an explicit id later in the list is never stolen by an
@@ -104,9 +138,9 @@ export function subContributorsOf(customer) {
  */
 export function sanitizePaidByContributorStamp(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = typeof value.id === 'string' ? value.id.trim() : '';
-  if (!CONTRIBUTOR_ID_RE.test(id)) return null;
-  const name = cleanStampName(value.name);
+  const id = canonicalContributorId(value.id);
+  if (!id) return null;
+  const name = usableName(value.name);
   if (!name) return null;
   return { id, name };
 }
@@ -123,8 +157,8 @@ export function paidByContributorOf(payment) {
  * attributes to the main customer.
  */
 export function contributorSnapshotFor(customer, contributorId) {
-  const id = typeof contributorId === 'string' ? contributorId.trim() : '';
-  if (!CONTRIBUTOR_ID_RE.test(id)) return null;
+  const id = canonicalContributorId(contributorId);
+  if (!id) return null;
   const found = subContributorsOf(customer).find((entry) => entry.id === id);
   return found ? { id: found.id, name: found.name } : null;
 }
@@ -156,21 +190,28 @@ export function contributorSplitStatus(customer, bill, { price = null, payments 
   const contributors = subContributorsOf(customer);
   if (contributors.length === 0) return null;
   const billPayments = Array.isArray(payments) ? payments : (Array.isArray(bill?.payments) ? bill.payments : []);
-  const explicitPrice = Number(price);
-  const billPrice = Number(bill?.dueAmount);
-  const priceCents = Number.isFinite(explicitPrice) && explicitPrice > 0
+  const explicitPrice = strictMoney(price);
+  const billPrice = strictMoney(bill?.dueAmount);
+  const priceCents = explicitPrice !== null && centsOf(explicitPrice) > 0
     ? centsOf(explicitPrice)
-    : Number.isFinite(billPrice) && billPrice > 0 ? centsOf(billPrice) : 0;
+    : billPrice !== null && centsOf(billPrice) > 0 ? centsOf(billPrice) : 0;
 
   const contributorIds = new Set(contributors.map((entry) => entry.id));
   const paidById = new Map();
   const orphanPaid = new Map();
   let mainPaidCents = 0;
+  const seenPaymentIds = new Set();
   for (const payment of billPayments) {
     if (!payment || typeof payment !== 'object') continue;
-    if (payment.voided === true) continue; // SISP-34: a voided receipt is not a payment anymore.
-    const amount = Number(payment.amount);
-    if (!Number.isFinite(amount) || amount <= 0) continue;
+    if (isVoided(payment)) continue; // SISP-34: a voided receipt is not a payment anymore.
+    const paymentKey = typeof payment.id === 'string' || typeof payment.id === 'number'
+      ? String(payment.id).trim() : '';
+    if (paymentKey) {
+      if (seenPaymentIds.has(paymentKey)) continue; // one receipt, counted once
+      seenPaymentIds.add(paymentKey);
+    }
+    const amount = strictMoney(payment.amount);
+    if (amount === null || centsOf(amount) <= 0) continue;
     const amountCents = centsOf(amount);
     const stamp = sanitizePaidByContributorStamp(payment.paidByContributor);
     if (stamp && contributorIds.has(stamp.id)) {
@@ -222,7 +263,7 @@ export function contributorSplitStatus(customer, bill, { price = null, payments 
     main: {
       kind: 'main',
       id: null,
-      name: cleanStampName(customer?.name),
+      name: usableName(customer?.name),
       share: moneyOf(mainShareCents),
       paid: moneyOf(mainPaidCents),
       remaining: moneyOf(Math.max(0, mainShareCents - mainPaidCents))

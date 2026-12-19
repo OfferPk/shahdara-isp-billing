@@ -15376,6 +15376,9 @@
         <input id="newCustomerMohalla" name="mohalla" type="text" list="mohallaOptions" maxlength="100" autocomplete="off" data-i18n-placeholder="addcust_mohalla_ph" placeholder="Pick a mohalla or type a new one">
         <label class="field-label" for="newCustomerZone"><span data-i18n="addcust_zone">Zone</span> <span class="optional-label" data-i18n="addcust_optional">Optional</span></label>
         <input id="newCustomerZone" name="zone" type="text" maxlength="100" autocomplete="off" data-i18n-placeholder="addcust_zone_ph" placeholder="Enter only if known">
+        <details id="newCustomerInstallDetails" class="cust-bulk-tools add-install-details">
+        <summary class="cust-bulk-tools-summary cust-stack-summary add-install-summary"><span data-i18n="addcust_install_details">Installation details</span><span class="optional-label add-install-note" data-i18n="addcust_install_details_note">Optional · router, fiber, splitter — only if recorded</span><span id="newCustomerInstallBadge" class="add-install-badge" hidden></span></summary>
+        <div class="add-install-fields">
         <label class="field-label" for="newCustomerConnectionFee"><span data-i18n="addcust_conn_fee">Connection fee (PKR)</span> <span class="optional-label" data-i18n="addcust_conn_fee_note">Optional · one-time fee taken at install</span></label>
         <input id="newCustomerConnectionFee" name="connectionFee" type="number" min="0" step="0.01" inputmode="decimal" data-i18n-placeholder="addcust_charged_ph" placeholder="Enter only if charged">
         <label class="field-label" for="newCustomerRouterModel"><span data-i18n="addcust_router">Router installed</span> <span class="optional-label" data-i18n="addcust_router_note">Optional · model given to the customer</span></label>
@@ -15399,7 +15402,10 @@
         <label class="field-label" for="newCustomerLinemanInstallFee"><span data-i18n="addcust_lineman_fee">Lineman install fee (PKR)</span> <span class="optional-label" data-i18n="addcust_lineman_fee_note">Optional · paid to the installer</span></label>
         <input id="newCustomerLinemanInstallFee" name="linemanInstallFee" type="number" min="0" step="0.01" inputmode="decimal" data-i18n-placeholder="addcust_paid_ph" placeholder="Enter only if paid">
         <label class="field-label" for="newCustomerFiberPerMeterRate"><span data-i18n="addcust_fiber_rate">Fiber rate per meter (PKR)</span> <span class="optional-label" data-i18n="addcust_fiber_rate_note">Optional · needed to price the fiber used</span></label>
-        <input id="newCustomerFiberPerMeterRate" name="fiberPerMeterRate" type="number" min="0" step="0.01" inputmode="decimal" data-i18n-placeholder="addcust_fiber_rate_ph" placeholder="e.g. 12">        <label class="field-label" for="newCustomerServiceStatus"><span data-i18n="addcust_service_status">Service status</span> <span class="optional-label" data-i18n="addcust_service_status_note">Manual · change it any time in the profile</span></label>
+        <input id="newCustomerFiberPerMeterRate" name="fiberPerMeterRate" type="number" min="0" step="0.01" inputmode="decimal" data-i18n-placeholder="addcust_fiber_rate_ph" placeholder="e.g. 12">
+        </div>
+        </details>
+        <label class="field-label" for="newCustomerServiceStatus"><span data-i18n="addcust_service_status">Service status</span> <span class="optional-label" data-i18n="addcust_service_status_note">Manual · change it any time in the profile</span></label>
         <select id="newCustomerServiceStatus" name="serviceStatus"><option value="active" selected data-i18n="addcust_status_active">Active · connected</option><option value="offline" data-i18n="cust_service_offline">Offline</option><option value="not-set" data-i18n="addcust_not_set">Not set</option></select>
         <label class="field-label" for="newCustomerReferredBy"><span data-i18n="addcust_referred_by">Referred by (Hamsaya Referral)</span> <span class="optional-label" data-i18n="addcust_referred_by_note">Optional · the existing customer who brought them — they earn a referral credit when this customer pays their first bill</span></label>
         <select id="newCustomerReferredBy" name="referredByCustomerId"><option value="" data-i18n="addcust_no_referral">No referral</option></select>

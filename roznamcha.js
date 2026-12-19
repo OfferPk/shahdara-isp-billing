@@ -78,9 +78,17 @@ export const ROZNAMCHA_CATEGORIES = Object.freeze([
 const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+
+const foldDigitsQc=(v)=>String(v).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,(ch)=>{const c=ch.charCodeAt(0);return String(c>=0xff10?c-0xff10:c>=0x06f0?c-0x06f0:c-0x0660);});
+const strictNumQc=(v)=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const t=foldDigitsQc(v).trim();if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(t))return null;const n=Number(t.replace(/,/g,''));return Number.isFinite(n)?n:null;};
+const truthyQc=(v)=>v===true||v===1||(typeof v==='string'&&['true','yes','on','1'].includes(v.trim().toLowerCase()));
+const PLACEHOLDER_QC=new Set(['','-','null','undefined','none','n/a','__proto__','constructor','prototype']);
+const cleanIdQc=(v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const t=String(v).trim();return PLACEHOLDER_QC.has(t.toLowerCase())?null:t;};
+const validDateQc=(v)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00.000Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;};
+
 function moneyValue(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  const n = strictNumQc(value);
+  return n === null ? 0 : n;
 }
 
 function round2(value) {
@@ -128,8 +136,8 @@ export function pakistanToday(referenceDate = new Date()) {
 
 export function formatRoznamchaPKR(value) {
   if (value === null || value === undefined || value === '') return 'Not set';
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return 'Not set';
+  const amount = strictNumQc(value);
+  if (amount === null) return 'Not set';
   const formatter = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2
@@ -140,11 +148,13 @@ export function formatRoznamchaPKR(value) {
 /** One petty-cash outflow, sanitized — null when unusable. */
 export function sanitizeOutflow(outflow) {
   if (!outflow || typeof outflow !== 'object') return null;
-  const category = ROZNAMCHA_CATEGORIES.includes(outflow.category) ? outflow.category : null;
+  const category = typeof outflow.category === 'string'
+    ? ROZNAMCHA_CATEGORIES.find((c) => c.toLowerCase() === outflow.category.trim().toLowerCase()) || null
+    : null;
   const amount = moneyValue(outflow.amount);
   if (!category || !(amount > 0) || Math.round(amount * 100) !== amount * 100) return null;
   return {
-    id: typeof outflow.id === 'string' && outflow.id ? outflow.id : `out-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    id: cleanIdQc(outflow.id) || `out-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     category,
     amount: round2(amount),
     lineman: cleanText(outflow.lineman, 100),
@@ -155,8 +165,10 @@ export function sanitizeOutflow(outflow) {
 /** One day record, sanitized — null when the date is unusable. */
 export function sanitizeRoznamchaDay(day) {
   if (!day || typeof day !== 'object') return null;
-  if (typeof day.date !== 'string' || !DATE_RE.test(day.date)) return null;
-  const outflows = Array.isArray(day.outflows) ? day.outflows.map(sanitizeOutflow).filter(Boolean) : [];
+  if (!validDateQc(day.date)) return null;
+  const seenOut = new Set();
+  const outflows = (Array.isArray(day.outflows) ? day.outflows.map(sanitizeOutflow).filter(Boolean) : [])
+    .filter((o) => (seenOut.has(o.id) ? false : (seenOut.add(o.id), true)));
   const closed = day.closed === true;
   const record = { date: day.date, outflows, closed };
   if (day.openingBalance !== undefined) record.openingBalance = round2(moneyValue(day.openingBalance));
@@ -196,7 +208,15 @@ export function sanitizeRoznamchaDay(day) {
 /** Whole day ledger, sanitized and sorted by date. */
 export function sanitizeRoznamchaDays(days) {
   if (!Array.isArray(days)) return [];
-  const cleaned = days.map(sanitizeRoznamchaDay).filter(Boolean);
+  const byDate = new Map();
+  for (const day of days.map(sanitizeRoznamchaDay).filter(Boolean)) {
+    const prev = byDate.get(day.date);
+    if (!prev) { byDate.set(day.date, day); continue; }
+    const ids = new Set(prev.outflows.map((o) => o.id));
+    prev.outflows = [...prev.outflows, ...day.outflows.filter((o) => !ids.has(o.id))];
+    if (day.closed && !prev.closed) byDate.set(day.date, { ...day, outflows: prev.outflows });
+  }
+  const cleaned = [...byDate.values()];
   cleaned.sort((a, b) => a.date.localeCompare(b.date));
   return cleaned;
 }
@@ -239,6 +259,7 @@ function upsertDay(days, day) {
 /** Direct drawer cash: bill payments with method exactly 'Cash' on this date. */
 export function collectDirectCashPayments(state, date) {
   const payments = [];
+  const seenPay = new Set();
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   for (const customer of customers) {
     const bills = Array.isArray(customer?.bills) ? customer.bills : [];
@@ -246,8 +267,11 @@ export function collectDirectCashPayments(state, date) {
       const list = Array.isArray(bill?.payments) ? bill.payments : [];
       for (const payment of list) {
         // SISP-34: voided cash is not drawer cash anymore.
-        if (payment?.voided === true) continue;
-        if (payment?.date === date && payment?.method === 'Cash') {
+        if (truthyQc(payment?.voided)) continue;
+        const payId = cleanIdQc(payment?.id);
+        if (payId && seenPay.has(payId)) continue;
+        if (payment?.date === date && typeof payment?.method === 'string' && payment.method.trim().toLowerCase() === 'cash') {
+          if (payId) seenPay.add(payId);
           const amount = moneyValue(payment.amount);
           if (amount > 0) {
             payments.push({
@@ -277,7 +301,11 @@ export function collectDirectCashPayments(state, date) {
  */
 export function collectShopHandovers(settlements, date) {
   const handovers = [];
+  const seenSettle = new Set();
   for (const settlement of Array.isArray(settlements) ? settlements : []) {
+    const settleId = cleanIdQc(settlement?.id);
+    if (settleId && seenSettle.has(settleId)) continue;
+    if (settleId) seenSettle.add(settleId);
     if (settlement?.date === date) {
       if (partnerForReceivedInto(settlement?.receivedInto)) continue;
       const amount = settlementNetCash(settlement);
@@ -412,8 +440,8 @@ export function buildMonthEndCashInHand(state, days, month, settlements = []) {
       for (const bill of bills) {
         const payments = Array.isArray(bill?.payments) ? bill.payments : [];
         for (const payment of payments) {
-          if (payment?.voided === true) continue;
-          if (payment?.method === 'Cash' && inRange(payment?.date)) dates.add(payment.date);
+          if (truthyQc(payment?.voided)) continue;
+          if (typeof payment?.method === 'string' && payment.method.trim().toLowerCase() === 'cash' && inRange(payment?.date)) dates.add(payment.date);
         }
       }
     }
@@ -624,9 +652,10 @@ export function roznamchaSourceDateForExpense(days, expense) {
  */
 export function closeRoznamchaDay(days, view, countedCash) {
   if (!view || typeof view !== 'object' || view.closed) throw new Error('This day is already closed.');
+  if (!validDateQc(view.date)) throw new Error('Enter a valid day date before closing.');
   const counted = countedCash === null || countedCash === undefined || countedCash === ''
     ? view.expectedClosing
-    : round2(moneyValue(countedCash));
+    : (strictNumQc(countedCash) === null ? NaN : round2(strictNumQc(countedCash)));
   if (!Number.isFinite(counted) || counted < 0) throw new Error('Enter a valid counted cash amount.');
   const frozen = {
     date: view.date,

@@ -38,7 +38,23 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+const PLACEHOLDER_TEXTS = new Set(['-', '--', 'n/a', 'na', 'n.a.', 'unknown', 'not set', 'not-set', 'none', 'null', 'undefined', 'tbd', '?']);
+function isPlaceholderText(value) {
+  return PLACEHOLDER_TEXTS.has(value.trim().toLowerCase());
+}
+function foldDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function fieldText(value) {
+  const clean = text(value);
+  return clean && !isPlaceholderText(clean) ? clean : '';
 }
 
 function isLeapYear(year) {
@@ -46,10 +62,11 @@ function isLeapYear(year) {
 }
 
 export function validNoShowNoteDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (typeof value !== 'string' || value !== value.trim()) return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -61,27 +78,36 @@ export function normalizeNoShowNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const appointmentId = text(raw.appointmentId);
-  const date = text(raw.date);
-  if (!id || !appointmentId) return null;
+  const date = foldDigits(text(raw.date));
+  // A placeholder id or appointment link names nobody: refused, so
+  // unrelated misses never merge under one shared placeholder.
+  if (!id || !appointmentId || isPlaceholderText(id) || isPlaceholderText(appointmentId)) return null;
   if (!validNoShowNoteDate(date)) return null;
   return {
     id,
     appointmentId,
-    customer: text(raw.customer),
+    customer: fieldText(raw.customer),
     date,
-    reason: text(raw.reason),
-    nextStep: text(raw.nextStep),
+    reason: fieldText(raw.reason),
+    nextStep: fieldText(raw.nextStep),
   };
 }
 
 export function normalizeNoShowNoteList(list) {
   if (!Array.isArray(list)) return [];
-  const seen = new Set();
+  const seenIds = new Set();
+  const seenAppointments = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeNoShowNote(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry) continue;
+    // One note per missed appointment, and one spelling of an id:
+    // case variants of either are the same record, counted once.
+    const idKey = entry.id.toLowerCase();
+    const appointmentKey = entry.appointmentId.toLowerCase();
+    if (seenIds.has(idKey) || seenAppointments.has(appointmentKey)) continue;
+    seenIds.add(idKey);
+    seenAppointments.add(appointmentKey);
     out.push(entry);
   }
   return out;
@@ -89,30 +115,33 @@ export function normalizeNoShowNoteList(list) {
 
 export function findNoShowNote(list, id) {
   const clean = normalizeNoShowNoteList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => entry.id.toLowerCase() === wanted) ?? null;
 }
 
 export function recordNoShowNote(list, raw) {
   const clean = normalizeNoShowNoteList(list);
   const entry = normalizeNoShowNote(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase()
+    || item.appointmentId.toLowerCase() === entry.appointmentId.toLowerCase())) return clean;
   return [...clean, entry];
 }
 
 export function removeNoShowNote(list, id) {
   const clean = normalizeNoShowNoteList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => entry.id.toLowerCase() !== wanted);
 }
 
 export function noShowNoteSorted(list) {
   return normalizeNoShowNoteList(list).slice().sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    if (a.customer !== b.customer) return a.customer < b.customer ? -1 : 1;
+    const aCustomer = a.customer.toLowerCase();
+    const bCustomer = b.customer.toLowerCase();
+    if (aCustomer !== bCustomer) return aCustomer < bCustomer ? -1 : 1;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 }
@@ -126,8 +155,8 @@ export function noShowNotesForCustomer(list, customer) {
 }
 
 export function noShowNotesInPeriod(list, from, to) {
-  const start = text(from);
-  const end = text(to);
+  const start = foldDigits(text(from));
+  const end = foldDigits(text(to));
   if (!validNoShowNoteDate(start) || !validNoShowNoteDate(end)) return [];
   if (start > end) return [];
   return noShowNoteSorted(list).filter(
@@ -184,7 +213,11 @@ export function noShowNoteAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  // A quoted formula cell still runs in a spreadsheet: guard a
+  // leading formula mark with an apostrophe inside the quotes.
+  const raw = String(value);
+  const guarded = /^\s*[=+\-@\t\r|%]/.test(raw) ? `'${raw}` : raw;
+  return `"${guarded.replace(/"/g, '""')}"`;
 }
 
 export function noShowNoteCsv(list) {

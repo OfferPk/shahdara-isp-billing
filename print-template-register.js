@@ -61,10 +61,26 @@
 //     deleted; an already-superseded entry cannot be
 //     superseded again.
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanLine(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanLine(value);
 }
 
 function isLeapYear(year) {
@@ -74,24 +90,26 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validPrintTemplateDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
 
 function cleanServes(value) {
-  if (Array.isArray(value)) {
-    return value.map((item) => text(item)).filter(Boolean);
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    const clean = text(item);
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) { seen.add(key); out.push(clean); }
   }
-  if (typeof value === 'string') {
-    return value.split(',').map((item) => item.trim()).filter(Boolean);
-  }
-  return [];
+  return out;
 }
 
 function cleanStatus(value) {
@@ -114,8 +132,8 @@ export function normalizePrintTemplate(raw) {
   const id = text(raw.id);
   const name = text(raw.name);
   const purpose = text(raw.purpose);
-  const version = text(raw.version);
-  const date = text(raw.date);
+  const version = foldDigits(text(raw.version));
+  const date = foldDigits(text(raw.date));
   if (!id) return null;
   if (!name) return null;
   if (!purpose) return null;
@@ -130,11 +148,15 @@ export function normalizePrintTemplate(raw) {
 export function normalizePrintTemplateList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenContent = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizePrintTemplate(raw);
     if (!entry || seen.has(entry.id)) continue;
+    const contentKey = `${entry.name.toLowerCase()}|${entry.version.toLowerCase()}|${entry.date}`;
+    if (seenContent.has(contentKey)) continue;
     seen.add(entry.id);
+    seenContent.add(contentKey);
     out.push(entry);
   }
   return out;
@@ -173,6 +195,7 @@ export function supersedePrintTemplate(list, id, supersededBy) {
   const wanted = text(id);
   if (!wanted) return clean;
   const nextBy = text(supersededBy);
+  if (!nextBy || nextBy === wanted) return clean;
   let changed = false;
   const out = clean.map((entry) => {
     if (entry.id !== wanted || entry.status === 'superseded') return entry;
@@ -307,7 +330,8 @@ export function printTemplateAllHtml(list) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

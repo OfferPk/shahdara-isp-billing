@@ -79,11 +79,20 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const PLACEHOLDER_TEXT = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'not set', 'not recorded', 'none', 'nil', 'tbd', 'pending']);
+const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(text(value).toLowerCase());
+const foldDigits = (value) => value.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+  const code = ch.charCodeAt(0);
+  if (code >= 0xFF10) return String(code - 0xFF10);
+  if (code >= 0x06F0) return String(code - 0x06F0);
+  return String(code - 0x0660);
+});
+
 /** A month in YYYY-MM form with a real month number, or false. */
 export function validMonthlyKpiMonth(value) {
   if (typeof value !== 'string') return false;
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
-  return Boolean(match);
+  return Boolean(match) && Number(match[1]) >= 1;
 }
 
 /** Plain-words label for a month, for example "November 2026"; empty for a bad month. */
@@ -105,12 +114,14 @@ export function monthlyKpiMonthLabel(month) {
 export function normalizeMonthlyKpiFigure(value) {
   if (value === null || value === undefined) return null;
   if (typeof value === 'number') {
-    return Number.isInteger(value) && value >= 0 ? value : undefined;
+    return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
   }
   if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed === '') return null;
-    return /^\d+$/.test(trimmed) ? Number(trimmed) : undefined;
+    const trimmed = foldDigits(value.trim());
+    if (trimmed === '' || isPlaceholderText(trimmed)) return null;
+    if (!/^\d+$/.test(trimmed)) return undefined;
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) ? parsed : undefined;
   }
   return undefined;
 }
@@ -133,7 +144,7 @@ export function normalizeMonthlyKpiSheet(raw) {
   const id = text(raw.id);
   const month = text(raw.month);
   const recordedBy = text(raw.recordedBy);
-  if (!id || !validMonthlyKpiMonth(month) || !recordedBy) return null;
+  if (!id || isPlaceholderText(id) || !validMonthlyKpiMonth(month) || !recordedBy || isPlaceholderText(recordedBy)) return null;
   const figures = {};
   let present = 0;
   const source = raw.figures && typeof raw.figures === 'object' ? raw.figures : {};
@@ -153,7 +164,7 @@ export function normalizeMonthlyKpiSheetList(list) {
   const clean = [];
   for (const raw of list) {
     const sheet = normalizeMonthlyKpiSheet(raw);
-    if (sheet && !clean.some((kept) => kept.month === sheet.month || kept.id === sheet.id)) {
+    if (sheet && !clean.some((kept) => kept.month === sheet.month || kept.id.toLowerCase() === sheet.id.toLowerCase())) {
       clean.push(sheet);
     }
   }
@@ -177,7 +188,7 @@ export function recordMonthlyKpiSheet(list, raw) {
   const clean = normalizeMonthlyKpiSheetList(list);
   const sheet = normalizeMonthlyKpiSheet(raw);
   if (!sheet) return clean;
-  if (clean.some((kept) => kept.month === sheet.month || kept.id === sheet.id)) return clean;
+  if (clean.some((kept) => kept.month === sheet.month || kept.id.toLowerCase() === sheet.id.toLowerCase())) return clean;
   return [...clean, sheet];
 }
 
@@ -299,7 +310,8 @@ export function monthlyKpiSheetAllHtml(list) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  const raw = String(value ?? '');
+  const cell = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

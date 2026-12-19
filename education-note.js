@@ -40,6 +40,22 @@
 //   - To change a note the operator removes the old one and records
 //     a new one. There is no edit function.
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanLine(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function isLeapYear(year) {
@@ -48,24 +64,31 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanLine(value);
 }
 
 function normalizeSteps(value) {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split('\n') : [];
-  return raw.map((line) => cleanText(line)).filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  for (const line of raw) {
+    const clean = cleanText(line);
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) { seen.add(key); out.push(clean); }
+  }
+  return out;
 }
 
 export function normalizeEducationNote(note) {
@@ -117,7 +140,7 @@ export function normalizeEducationShare(share) {
   const id = cleanText(share.id);
   const noteId = cleanText(share.noteId);
   const customerId = cleanText(share.customerId);
-  const sharedDate = cleanText(share.sharedDate);
+  const sharedDate = foldDigits(cleanText(share.sharedDate));
   if (!id || !noteId || !customerId || !sharedDate || !isStrictDate(sharedDate)) return null;
   return { id, noteId, customerId, sharedDate };
 }
@@ -263,8 +286,9 @@ export function educationShareAllHtml(list, notes) {
 }
 
 function csvCell(value) {
-  const text = String(value).replace(/"/g, '""');
-  return `"${text}"`;
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
 }
 
 export function educationNoteCsv(list) {

@@ -66,7 +66,25 @@ export const GROUP_BILLING_KEY = 'sisp_billing_groups_v1';
 const ID_RE = /^GRP-(\d+)$/;
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  return String(value).normalize('NFKC')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const PLACEHOLDER_TITLE_RE = /^(n\/?a|not set|unknown|none|null|undefined|[-—–.]+)$/i;
+
+function isArchived(customer) {
+  const v = customer?.archived;
+  return v === true || v === 1 || (typeof v === 'string' && /^(true|yes|archived)$/i.test(v.trim()))
+    || (typeof customer?.status === 'string' && customer.status.trim().toLowerCase() === 'archived');
+}
+
+function finiteCents(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(n) : null;
 }
 
 function escapeHtml(str) {
@@ -81,7 +99,7 @@ function escapeHtml(str) {
 
 /** Whole rupees grouped, e.g. 6500 -> "6,500"; paise shown only when nonzero. */
 export function formatGroupPKR(cents) {
-  const value = Number(cents) || 0;
+  const value = finiteCents(cents) ?? 0;
   const rupees = value / 100;
   return `Rs. ${rupees.toLocaleString('en-PK', {
     minimumFractionDigits: value % 100 === 0 ? 0 : 2,
@@ -90,6 +108,7 @@ export function formatGroupPKR(cents) {
 }
 
 function centsOf(amount) {
+  if (typeof amount === 'boolean' || amount === null || amount === undefined) return 0;
   const n = Number(amount);
   return Number.isFinite(n) ? Math.round(n * 100) : 0;
 }
@@ -111,7 +130,7 @@ export function sanitizeBillingGroups(value) {
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
     const title = cleanText(entry.groupTitle).slice(0, 100);
-    if (!title) continue;
+    if (!title || PLACEHOLDER_TITLE_RE.test(title)) continue;
     const seen = new Set();
     const memberIds = [];
     for (const id of Array.isArray(entry.memberIds) ? entry.memberIds : []) {
@@ -122,16 +141,21 @@ export function sanitizeBillingGroups(value) {
       }
     }
     if (memberIds.length === 0) continue;
+    const idMatch = ID_RE.exec(cleanText(entry.billingGroupId));
     out.push({
-      billingGroupId: ID_RE.test(String(entry.billingGroupId || '')) ? String(entry.billingGroupId) : '',
+      billingGroupId: idMatch && Number(idMatch[1]) > 0 && Number.isSafeInteger(Number(idMatch[1])) ? `GRP-${Number(idMatch[1])}` : '',
       groupTitle: title,
       memberIds,
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
+      createdAt: typeof entry.createdAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(entry.createdAt) ? entry.createdAt : ''
     });
   }
   // Fill in ids for rows that arrived without one, in stored order.
   let next = 101;
-  const used = new Set(out.map((g) => g.billingGroupId).filter(Boolean));
+  const used = new Set();
+  for (const group of out) {
+    if (group.billingGroupId && used.has(group.billingGroupId)) group.billingGroupId = '';
+    if (group.billingGroupId) used.add(group.billingGroupId);
+  }
   for (const group of out) {
     if (!group.billingGroupId) {
       while (used.has(`GRP-${next}`)) next++;
@@ -146,7 +170,7 @@ export function sanitizeBillingGroups(value) {
 /** Validates a create/edit form payload; throws with a plain message. */
 export function buildGroupFields(input) {
   const title = cleanText(input?.groupTitle);
-  if (!title) throw new Error('Group title is required (e.g. a family or landlord name).');
+  if (!title || PLACEHOLDER_TITLE_RE.test(title)) throw new Error('Group title is required (e.g. a family or landlord name).');
   const seen = new Set();
   const memberIds = [];
   for (const id of Array.isArray(input?.memberIds) ? input.memberIds : []) {
@@ -189,10 +213,17 @@ export function deleteBillingGroup(groups, billingGroupId) {
 
 /** Members in group order; unknown ids are skipped (never invented). */
 export function groupMembers(group, customers) {
-  const byId = new Map((Array.isArray(customers) ? customers : []).map((c) => [String(c?.id), c]));
+  const byId = new Map();
+  for (const c of Array.isArray(customers) ? customers : []) {
+    if (c && typeof c === 'object' && !byId.has(String(c.id))) byId.set(String(c.id), c);
+  }
   const out = [];
-  for (const id of group?.memberIds ?? []) {
-    const customer = byId.get(String(id));
+  const seen = new Set();
+  for (const id of Array.isArray(group?.memberIds) ? group.memberIds : []) {
+    const key = cleanText(id);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const customer = byId.get(key);
     if (customer) out.push(customer);
   }
   return out;
@@ -223,14 +254,24 @@ export function memberDueCents(customer, month, allocations) {
     if (!summary || summary.balanceDueCents === null || summary.balanceDueCents === undefined) {
       return { dueCents: 0, status: 'no-bill' };
     }
-    const due = Math.max(0, Number(summary.balanceDueCents) || 0);
+    const balance = finiteCents(summary.balanceDueCents);
+    if (balance === null) return { dueCents: 0, status: 'no-bill' };
+    const due = Math.max(0, balance);
     return { dueCents: due, status: due > 0 ? 'due' : 'paid' };
   }
-  const bill = (customer?.bills ?? []).find((b) => b?.month === month);
+  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const bill = bills.find((b) => b && typeof b === 'object' && b.month === month
+    && b.deleted !== true && String(b.status ?? '').toLowerCase() !== 'cancelled');
   if (!bill) return { dueCents: 0, status: 'no-bill' };
-  const dueAmount = Number(bill.dueAmount);
+  const dueAmount = typeof bill.dueAmount === 'boolean' ? NaN : Number(bill.dueAmount);
   if (!Number.isFinite(dueAmount) || dueAmount <= 0) return { dueCents: 0, status: 'no-bill' };
-  const paid = (bill.payments ?? []).reduce((sum, p) => sum + centsOf(p?.amount), 0);
+  const payments = Array.isArray(bill.payments) ? bill.payments : [];
+  const paid = payments.reduce((sum, p) => {
+    if (!p || typeof p !== 'object') return sum;
+    if (p.voided === true || String(p.voided ?? '').toLowerCase() === 'true'
+      || String(p.status ?? '').toLowerCase() === 'voided') return sum;
+    return sum + Math.max(0, centsOf(p.amount));
+  }, 0);
   const due = Math.max(0, centsOf(dueAmount) - paid);
   return { dueCents: due, status: due > 0 ? 'due' : 'paid' };
 }
@@ -246,16 +287,16 @@ export function buildGroupDue(group, customers, month, allocations) {
     return {
       customerId: customer.id,
       customerNumber: customer.customerNumber,
-      name: customer.name,
-      archived: customer.archived === true,
+      name: cleanText(customer.name),
+      archived: isArchived(customer),
       dueCents,
-      status: customer.archived === true ? 'archived' : status
+      status: isArchived(customer) ? 'archived' : status
     };
   });
   const totalCents = members.reduce((sum, m) => sum + (m.archived ? 0 : m.dueCents), 0);
   return {
     billingGroupId: group?.billingGroupId ?? '',
-    groupTitle: group?.groupTitle ?? '',
+    groupTitle: cleanText(group?.groupTitle),
     month,
     members,
     totalCents,
@@ -309,6 +350,9 @@ export function collectGroupFull(state, group, { date, method, paidBy, month, al
         // 2026-12-04).
         repriceBill: false
       });
+      if (!result || typeof result !== 'object' || !result.nextState || typeof result.nextState !== 'object') {
+        throw new Error('payment executor returned no next state');
+      }
       next = result.nextState;
       totalCents += member.dueCents;
       paidCount++;
@@ -387,6 +431,9 @@ export function collectGroupPartial(state, group, { amountReceived, date, method
         // 2026-12-04).
         repriceBill: false
       });
+      if (!result || typeof result !== 'object' || !result.nextState || typeof result.nextState !== 'object') {
+        throw new Error('payment executor returned no next state');
+      }
       next = result.nextState;
     } catch (error) {
       throw new Error(`${member.name}: ${error.message} — nothing was saved.`);
@@ -436,15 +483,22 @@ export function collectGroupPartial(state, group, { amountReceived, date, method
  * nothing; collectGroupProRata runs the executor over these lines.
  */
 export function allocateGroupProRata(members, receivedCents) {
+  const seenIds = new Set();
   const payable = (Array.isArray(members) ? members : [])
-    .filter((m) => m && Number(m.dueCents) > 0)
+    .filter((m) => m && typeof m === 'object' && (finiteCents(m.dueCents) ?? 0) > 0)
+    .filter((m) => {
+      const key = cleanText(m.customerId);
+      if (key && seenIds.has(key)) return false;
+      if (key) seenIds.add(key);
+      return true;
+    })
     .map((m) => ({
       customerId: m.customerId,
       customerNumber: m.customerNumber,
-      name: m.name,
-      dueCents: Math.round(Number(m.dueCents))
+      name: cleanText(m.name),
+      dueCents: finiteCents(m.dueCents)
     }));
-  const received = Math.max(0, Math.round(Number(receivedCents) || 0));
+  const received = Math.max(0, finiteCents(receivedCents) ?? 0);
   const totalDue = payable.reduce((sum, m) => sum + m.dueCents, 0);
   if (payable.length === 0 || totalDue <= 0 || received <= 0) {
     return payable.map((m) => ({ ...m, amountCents: 0, remainingCents: m.dueCents, outcome: 'unpaid' }));
@@ -532,6 +586,9 @@ export function collectGroupProRata(state, group, { amountReceived, date, method
         // 2026-12-04).
         repriceBill: false
       });
+      if (!result || typeof result !== 'object' || !result.nextState || typeof result.nextState !== 'object') {
+        throw new Error('payment executor returned no next state');
+      }
       next = result.nextState;
     } catch (error) {
       throw new Error(`${member.name}: ${error.message} — nothing was saved.`);
@@ -565,13 +622,22 @@ export function collectGroupProRata(state, group, { amountReceived, date, method
  * modal offers a 1-tap Waada Tareekh chip for, in waterfall order.
  */
 export function groupWaadaTargets(outcomes) {
-  return (outcomes ?? [])
-    .filter((o) => (o.outcome === 'partial' || o.outcome === 'unpaid') && o.remainingCents > 0)
+  const seen = new Set();
+  return (Array.isArray(outcomes) ? outcomes : [])
+    .filter((o) => o && typeof o === 'object'
+      && (o.outcome === 'partial' || o.outcome === 'unpaid')
+      && (finiteCents(o.remainingCents) ?? 0) > 0)
+    .filter((o) => {
+      const key = cleanText(o.customerId);
+      if (key && seen.has(key)) return false;
+      if (key) seen.add(key);
+      return true;
+    })
     .map((o) => ({
       customerId: o.customerId,
       customerNumber: o.customerNumber,
-      name: o.name,
-      remainingCents: o.remainingCents
+      name: cleanText(o.name),
+      remainingCents: finiteCents(o.remainingCents)
     }));
 }
 
@@ -586,8 +652,10 @@ export function groupWaadaTargets(outcomes) {
  * SISP-35 format.
  */
 export function buildGroupReceipt({ groupTitle, month, date, method, outcomes, totalCents, receivedCents, remainingCents }) {
-  const detailed = (outcomes ?? []).some((o) => o.outcome === 'partial' || o.outcome === 'unpaid');
-  const lines = (outcomes ?? []).map((o) => {
+  const rows = (Array.isArray(outcomes) ? outcomes : []).filter((o) => o && typeof o === 'object');
+  const detailed = rows.some((o) => o.outcome === 'partial' || o.outcome === 'unpaid');
+  const lines = rows.map((raw) => {
+    const o = { ...raw, name: cleanText(raw.name) };
     if (o.outcome === 'paid') return detailed
       ? `• ${o.name} (#${o.customerNumber}): paid ${formatGroupPKR(o.amountCents)} · remaining Rs. 0`
       : `• ${o.name} (#${o.customerNumber}): ${formatGroupPKR(o.amountCents)}`;
@@ -595,14 +663,15 @@ export function buildGroupReceipt({ groupTitle, month, date, method, outcomes, t
     if (o.outcome === 'unpaid') return `• ${o.name} (#${o.customerNumber}): paid Rs. 0 · remaining ${formatGroupPKR(o.remainingCents)}`;
     if (o.outcome === 'skipped-paid') return `• ${o.name} (#${o.customerNumber}): Rs. 0 — already paid`;
     if (o.outcome === 'skipped-no-bill') return `• ${o.name} (#${o.customerNumber}): Rs. 0 — no bill`;
-    return `• ${o.name} (#${o.customerNumber}): Rs. 0 — archived, skipped`;
+    if (o.outcome === 'skipped-archived') return `• ${o.name} (#${o.customerNumber}): Rs. 0 — archived, skipped`;
+    return `• ${o.name} (#${o.customerNumber}): Rs. 0 — not collected`;
   });
   const totalLine = `TOTAL: ${formatGroupPKR(totalCents)}`;
   const text = [
     'SHAHDARA FIBER NET — Group Receipt',
-    `Group: ${groupTitle}`,
-    `Billing month: ${month}`,
-    `Date: ${date || ''} · Method: ${method || ''}`,
+    `Group: ${cleanText(groupTitle)}`,
+    `Billing month: ${cleanText(month)}`,
+    `Date: ${cleanText(date)} · Method: ${cleanText(method)}`,
     '--------------------------------',
     ...lines,
     '--------------------------------',
@@ -615,8 +684,8 @@ export function buildGroupReceipt({ groupTitle, month, date, method, outcomes, t
   ].join('\n');
   const whatsappText = [
     '🧾 Group Receipt / مشترکہ رسید',
-    `Group: ${groupTitle}`,
-    `Billing month: ${month} · Date: ${date || ''} · Method: ${method || ''}`,
+    `Group: ${cleanText(groupTitle)}`,
+    `Billing month: ${cleanText(month)} · Date: ${cleanText(date)} · Method: ${cleanText(method)}`,
     ...lines,
     `کل رقم / Total: ${formatGroupPKR(totalCents)}`,
     ...(detailed ? [`باقی رقم / Still due: ${formatGroupPKR(remainingCents ?? 0)}`] : []),
@@ -630,10 +699,16 @@ export function billingGroupsSummary(groups, customers, month, allocations) {
   const clean = sanitizeBillingGroups(groups);
   let totalDueCents = 0;
   let groupsWithDue = 0;
+  const counted = new Set();
   for (const group of clean) {
     const due = buildGroupDue(group, customers, month, allocations);
     if (due.totalCents > 0) groupsWithDue++;
-    totalDueCents += due.totalCents;
+    for (const member of due.members) {
+      const key = cleanText(member.customerId);
+      if (member.archived || (key && counted.has(key))) continue;
+      if (key) counted.add(key);
+      totalDueCents += member.dueCents;
+    }
   }
   return { groupCount: clean.length, groupsWithDue, totalDueCents };
 }

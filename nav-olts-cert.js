@@ -13,6 +13,13 @@
 
 export const OLTS_CERT_STORAGE_KEY = 'shahdara_olts_cert_audits_v1';
 
+function _num(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/−/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null}return null}
+function _key(v){return typeof v==='string'?v.trim().toUpperCase().replace(/[\s/-]+/g,'_'):''}
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+function _csvQ(v){let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function _plain(v){return v&&typeof v==='object'&&!Array.isArray(v)}
+
+
 export const OLTS_WAVELENGTHS = {
   SM_1310: {
     id: 'SM_1310',
@@ -236,17 +243,20 @@ export function calculateTier1LossBudget({
   customSpliceLoss = null,
   customConnectorLoss = null
 } = {}) {
-  const wlConfig = OLTS_WAVELENGTHS[wavelengthId] || OLTS_WAVELENGTHS.SM_1310;
-  const connConfig = CONNECTOR_TYPES[connectorType] || CONNECTOR_TYPES.SC_APC;
-  const spliceConfig = SPLICE_TYPES[spliceType] || SPLICE_TYPES.FUSION;
-
-  const validLength = Math.max(0, Number(lengthKm) || 0);
-  const validSplices = Math.max(0, parseInt(splicesCount, 10) || 0);
-  const validConnectors = Math.max(0, parseInt(connectorsCount, 10) || 0);
-
-  const fiberLossPerKm = customFiberLossPerKm != null ? Number(customFiberLossPerKm) : wlConfig.defaultLossPerKm;
-  const spliceLoss = customSpliceLoss != null ? Number(customSpliceLoss) : spliceConfig.typicalLossDb;
-  const connectorLoss = customConnectorLoss != null ? Number(customConnectorLoss) : connConfig.typicalLossDb;
+  let invalidInput = false;
+  const wlConfig = OLTS_WAVELENGTHS[_key(wavelengthId)] || (invalidInput = true, OLTS_WAVELENGTHS.SM_1550);
+  const connConfig = CONNECTOR_TYPES[_key(connectorType)] || (invalidInput = true, CONNECTOR_TYPES.SC_APC);
+  const spliceConfig = SPLICE_TYPES[_key(spliceType)] || (invalidInput = true, SPLICE_TYPES.FUSION);
+  const lenN = _num(lengthKm); if (lenN === null || lenN < 0) invalidInput = true;
+  const validLength = (lenN === null || lenN < 0) ? 0 : lenN;
+  const spN = _num(splicesCount); if (spN === null || spN < 0) invalidInput = true;
+  const validSplices = (spN === null || spN < 0) ? 0 : Math.ceil(spN);
+  const cnN = _num(connectorsCount); if (cnN === null || cnN < 0) invalidInput = true;
+  const validConnectors = (cnN === null || cnN < 0) ? 0 : Math.ceil(cnN);
+  const cust = (v, dflt) => { if (v == null) return dflt; const n = _num(v); if (n === null || n < 0) { invalidInput = true; return 0; } return n; };
+  const fiberLossPerKm = cust(customFiberLossPerKm, wlConfig.defaultLossPerKm);
+  const spliceLoss = cust(customSpliceLoss, spliceConfig.typicalLossDb);
+  const connectorLoss = cust(customConnectorLoss, connConfig.typicalLossDb);
 
   const fiberLossDb = validLength * fiberLossPerKm;
   const spliceLossDb = validSplices * spliceLoss;
@@ -272,7 +282,8 @@ export function calculateTier1LossBudget({
     standardCeilingBudgetDb: Number(standardCeilingBudgetDb.toFixed(2)),
     fiberLossPerKm,
     spliceLoss,
-    connectorLoss
+    connectorLoss,
+    invalidInput
   };
 }
 
@@ -285,9 +296,11 @@ export function calculateBidirectionalCertification({
   budgetDb = 2.0,
   lengthKm = 1.0
 } = {}) {
-  const aToB = Number(lossAtoB) || 0;
-  const bToA = Number(lossBtoA) || 0;
-  const budget = Number(budgetDb) || 1.0;
+  const aN = _num(lossAtoB), bN = _num(lossBtoA), budN = _num(budgetDb), lenN = _num(lengthKm);
+  const invalidInput = aN === null || bN === null || budN === null || budN <= 0 || lenN === null || lenN < 0 || (aN !== null && bN !== null && aN < 0 && bN < 0);
+  const aToB = aN === null ? 0 : aN;
+  const bToA = bN === null ? 0 : bN;
+  const budget = (budN === null || budN <= 0) ? 0 : budN;
 
   // True bi-directional average
   const avgLossDb = Number(((aToB + bToA) / 2).toFixed(2));
@@ -304,7 +317,7 @@ export function calculateBidirectionalCertification({
   let statusColor = '#10b981';
   let advisoryUrdu = 'مبارک! آپٹیکل فائبر لنک ٹیسٹ کامیابی سے پاس ہو گیا ہے۔ ہائیڈ روم تسلی بخش ہے۔';
 
-  if (avgLossDb > budget) {
+  if (invalidInput || avgLossDb > budget) {
     status = 'FAIL';
     badgeClass = 'badge-fail';
     statusText = 'CERTIFICATION FAILED';
@@ -319,6 +332,7 @@ export function calculateBidirectionalCertification({
   }
 
   let diagnostics = [];
+  if (invalidInput) diagnostics.push('Invalid measurement input: certification refused (NOT VERIFIED).');
   if (hasGainer) {
     diagnostics.push('Apparent gainer detected (negative loss in one direction). Compensated by bidirectional averaging per TIA-568.3-D.');
   }
@@ -333,7 +347,7 @@ export function calculateBidirectionalCertification({
     diagnostics.push(`Link exceeds allocated budget by ${Math.abs(marginDb)} dB. High insertion loss requires field troubleshooting.`);
   }
 
-  const attenuationPerKm = lengthKm > 0 ? Number((avgLossDb / lengthKm).toFixed(3)) : 0;
+  const attenuationPerKm = (lenN !== null && lenN > 0) ? Number((avgLossDb / lenN).toFixed(3)) : 0;
 
   return {
     lossAtoB: aToB,
@@ -350,7 +364,8 @@ export function calculateBidirectionalCertification({
     hasDirectionalBias,
     diagnostics,
     advisoryUrdu,
-    attenuationPerKm
+    attenuationPerKm,
+    invalidInput
   };
 }
 
@@ -367,8 +382,13 @@ export function renderOltsCertificationSvg({
   wavelengthNm = 1310,
   linkName = 'Shahdara Optical Link'
 } = {}) {
-  const safeAvg = Math.max(0, Number(avgLossDb) || 0);
-  const safeBudget = Math.max(0.1, Number(budgetDb) || 1.0);
+  const avgN = _num(avgLossDb), budN = _num(budgetDb), marN = _num(marginDb);
+  const aN = _num(lossAtoB), bN = _num(lossBtoA), wlN = _num(wavelengthNm);
+  const safeAvg = avgN === null ? 0 : Math.max(0, avgN);
+  const safeBudget = (budN === null || budN <= 0) ? 0.1 : budN;
+  const safeMargin = marN === null ? Number((safeBudget - safeAvg).toFixed(2)) : marN;
+  const effStatus = (avgN === null || budN === null || budN <= 0 || avgN > budN) ? 'FAIL' : (['PASS','MARGINAL','FAIL'].includes(_key(status)) ? _key(status) : 'FAIL');
+  const fmt = n => n === null ? '—' : n.toFixed(2);
   const maxScale = Math.max(safeBudget * 1.5, safeAvg * 1.25, 4.0);
 
   // Calculate needle angle for semi-circle speedometer (from -90deg to +90deg)
@@ -379,7 +399,7 @@ export function renderOltsCertificationSvg({
   const budgetRatio = Math.min(1.0, safeBudget / maxScale);
   const budgetAngle = -90 + (budgetRatio * 180);
 
-  const statusColor = status === 'PASS' ? '#10b981' : (status === 'MARGINAL' ? '#f59e0b' : '#ef4444');
+  const statusColor = effStatus === 'PASS' ? '#10b981' : (effStatus === 'MARGINAL' ? '#f59e0b' : '#ef4444');
 
   return `
     <svg viewBox="0 0 760 320" class="olts-cert-svg" role="img" aria-label="OLTS Bi-directional Certification Schematic and Gauge" xmlns="http://www.w3.org/2000/svg">
@@ -410,7 +430,7 @@ export function renderOltsCertificationSvg({
         <text x="0" y="0" fill="#94a3b8" font-size="11" font-weight="700" letter-spacing="1">TIA-568.3-D / ISO 14763-3 TIER-1 BI-DIRECTIONAL CERTIFICATION</text>
         <text x="0" y="20" fill="#f8fafc" font-size="16" font-weight="700">${escapeXml(linkName)}</text>
         <rect x="580" y="-12" width="130" height="28" rx="6" fill="${statusColor}22" stroke="${statusColor}" stroke-width="1.5" />
-        <text x="645" y="6" fill="${statusColor}" font-size="12" font-weight="700" text-anchor="middle">${status} (${marginDb >= 0 ? '+' : ''}${marginDb} dB)</text>
+        <text x="645" y="6" fill="${statusColor}" font-size="12" font-weight="700" text-anchor="middle">${effStatus} (${safeMargin >= 0 ? '+' : ''}${safeMargin} dB)</text>
       </g>
 
       <!-- Left Column: Bi-directional Optical Route Schematic -->
@@ -437,12 +457,12 @@ export function renderOltsCertificationSvg({
         <!-- Forward Ray (A -> B) -->
         <line x1="90" y1="52" x2="270" y2="52" stroke="url(#rayForwardGrad)" stroke-width="3" filter="url(#oltsGlow)" />
         <polygon points="268,52 258,47 258,57" fill="#38bdf8" />
-        <text x="180" y="42" fill="#38bdf8" font-size="10" font-weight="700" text-anchor="middle">A &rarr; B: ${lossAtoB.toFixed(2)} dB</text>
+        <text x="180" y="42" fill="#38bdf8" font-size="10" font-weight="700" text-anchor="middle">A &rarr; B: ${fmt(aN)} dB</text>
 
         <!-- Reverse Ray (B -> A) -->
         <line x1="270" y1="68" x2="90" y2="68" stroke="url(#rayReverseGrad)" stroke-width="3" filter="url(#oltsGlow)" />
         <polygon points="92,68 102,63 102,73" fill="#fbbf24" />
-        <text x="180" y="85" fill="#fbbf24" font-size="10" font-weight="700" text-anchor="middle">B &rarr; A: ${lossBtoA.toFixed(2)} dB</text>
+        <text x="180" y="85" fill="#fbbf24" font-size="10" font-weight="700" text-anchor="middle">B &rarr; A: ${fmt(bN)} dB</text>
 
         <!-- Splice joint indicators on the span -->
         <circle cx="140" cy="60" r="4" fill="#64748b" stroke="#f8fafc" stroke-width="1" />
@@ -452,13 +472,13 @@ export function renderOltsCertificationSvg({
         <g transform="translate(20, 115)">
           <rect width="320" height="75" rx="8" fill="#1e293b88" stroke="#334155" stroke-dasharray="4 2" />
           <text x="15" y="24" fill="#94a3b8" font-size="11">Bidirectional Average:</text>
-          <text x="150" y="24" fill="#f8fafc" font-size="13" font-weight="700">${avgLossDb.toFixed(2)} dB</text>
+          <text x="150" y="24" fill="#f8fafc" font-size="13" font-weight="700">${fmt(avgN)} dB</text>
           
           <text x="15" y="44" fill="#94a3b8" font-size="11">Directional Delta (&Delta;):</text>
-          <text x="150" y="44" fill="${Math.abs(lossAtoB - lossBtoA) > 0.25 ? '#f59e0b' : '#38bdf8'}" font-size="12" font-weight="700">${Math.abs(lossAtoB - lossBtoA).toFixed(2)} dB</text>
+          <text x="150" y="44" fill="${(aN !== null && bN !== null && Math.abs(aN - bN) > 0.25) ? '#f59e0b' : '#38bdf8'}" font-size="12" font-weight="700">${(aN === null || bN === null) ? '—' : Math.abs(aN - bN).toFixed(2)} dB</text>
           
           <text x="15" y="64" fill="#94a3b8" font-size="11">Wavelength / Band:</text>
-          <text x="150" y="64" fill="#cbd5e1" font-size="11">${wavelengthNm} nm Single-Mode</text>
+          <text x="150" y="64" fill="#cbd5e1" font-size="11">${wlN === null ? '—' : wlN} nm Single-Mode</text>
         </g>
       </g>
 
@@ -491,17 +511,17 @@ export function renderOltsCertificationSvg({
           </g>
 
           <!-- Digital Readout Below Needle -->
-          <text x="0" y="28" fill="#f8fafc" font-size="18" font-weight="800" text-anchor="middle">${avgLossDb.toFixed(2)} dB</text>
-          <text x="0" y="44" fill="#94a3b8" font-size="10" text-anchor="middle">Allowed Budget: ${budgetDb.toFixed(2)} dB</text>
+          <text x="0" y="28" fill="#f8fafc" font-size="18" font-weight="800" text-anchor="middle">${fmt(avgN)} dB</text>
+          <text x="0" y="44" fill="#94a3b8" font-size="10" text-anchor="middle">Allowed Budget: ${fmt(budN)} dB</text>
         </g>
 
         <!-- Metric badges footer -->
         <g transform="translate(20, 180)">
           <text x="0" y="14" fill="#94a3b8" font-size="10">Margin Headroom:</text>
-          <text x="100" y="14" fill="${statusColor}" font-size="12" font-weight="800">${marginDb >= 0 ? '+' : ''}${marginDb.toFixed(2)} dB</text>
+          <text x="100" y="14" fill="${statusColor}" font-size="12" font-weight="800">${safeMargin >= 0 ? '+' : ''}${safeMargin.toFixed(2)} dB</text>
           
           <text x="180" y="14" fill="#94a3b8" font-size="10">Result:</text>
-          <text x="225" y="14" fill="${statusColor}" font-size="12" font-weight="800">${status}</text>
+          <text x="225" y="14" fill="${statusColor}" font-size="12" font-weight="800">${effStatus}</text>
         </g>
       </g>
     </svg>
@@ -512,9 +532,11 @@ export function renderOltsCertificationSvg({
  * Render Vector SVG Reference Method Calibration Diagram (1-cord, 2-cord, 3-cord)
  */
 export function renderOltsReferenceDiagramSvg({ methodId = 'METHOD_1_CORD' } = {}) {
-  const method = REFERENCE_METHODS[methodId] || REFERENCE_METHODS.METHOD_1_CORD;
-  const is1Cord = methodId === 'METHOD_1_CORD';
-  const is2Cord = methodId === 'METHOD_2_CORD';
+  const methodKey = _key(methodId);
+  const method = REFERENCE_METHODS[methodKey];
+  if (!method) return `<svg viewBox="0 0 680 180" class="olts-ref-svg" role="img" aria-label="OLTS Reference Method NOT VERIFIED" xmlns="http://www.w3.org/2000/svg"><rect width="680" height="180" rx="10" fill="#090d16" stroke="#ef4444" stroke-width="1" /><text x="24" y="60" fill="#ef4444" font-size="14" font-weight="700">NOT VERIFIED: unknown reference method</text><text x="24" y="84" fill="#94a3b8" font-size="11">Select 1-cord, 2-cord or 3-cord reference before certifying.</text></svg>`;
+  const is1Cord = methodKey === 'METHOD_1_CORD';
+  const is2Cord = methodKey === 'METHOD_2_CORD';
 
   return `
     <svg viewBox="0 0 680 180" class="olts-ref-svg" role="img" aria-label="OLTS Reference Method Calibration Diagram" xmlns="http://www.w3.org/2000/svg">
@@ -571,6 +593,9 @@ export function renderOltsReferenceDiagramSvg({ methodId = 'METHOD_1_CORD' } = {
  * Generate Comprehensive Engineering Audit Report
  */
 export function generateOltsAuditReport(data = {}) {
+  if (!_plain(data)) data = {};
+  const _avg = _num(data.avgLossDb), _bud = _num(data.budgetDb), _st = _key(data.status);
+  const effStatus = (_avg === null || _bud === null || _bud <= 0 || !['PASS','MARGINAL','FAIL'].includes(_st)) ? 'NOT VERIFIED' : (_avg > _bud ? 'FAIL' : _st);
   const dateStr = data.timestamp ? new Date(data.timestamp).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString();
   return `
 ======================================================================
@@ -601,7 +626,7 @@ BI-DIRECTIONAL MEASUREMENTS:
 - Directional Delta    : ${data.deltaDb || 0} dB
 - Bi-directional Avg   : ${data.avgLossDb || 0} dB
 - Headroom Margin      : ${data.marginDb >= 0 ? '+' : ''}${data.marginDb || 0} dB
-- Certification Status : [ ${data.status || 'PASS'} ]
+- Certification Status : [ ${effStatus} ]
 
 DIAGNOSTIC ADVISORY:
 ${(data.diagnostics || []).map(d => `* ${d}`).join('\n')}
@@ -616,7 +641,10 @@ ${data.advisoryUrdu || ''}
  * Generate WhatsApp Field Dispatch Message
  */
 export function generateOltsWhatsAppDispatch(data = {}) {
-  const statusEmoji = data.status === 'PASS' ? '✅' : (data.status === 'MARGINAL' ? '⚠️' : '❌');
+  if (!_plain(data)) data = {};
+  const _avg = _num(data.avgLossDb), _bud = _num(data.budgetDb), _st = _key(data.status);
+  const effStatus = (_avg === null || _bud === null || _bud <= 0 || !['PASS','MARGINAL','FAIL'].includes(_st)) ? 'NOT VERIFIED' : (_avg > _bud ? 'FAIL' : _st);
+  const statusEmoji = effStatus === 'PASS' ? '✅' : (effStatus === 'MARGINAL' ? '⚠️' : '❌');
   return `*SHAHDARA ISP - OPTICAL LOSS (OLTS) TIER-1 CERTIFICATION* ${statusEmoji}
 ----------------------------------------
 📍 *Link:* ${data.linkName || 'Shahdara Fiber Span'}
@@ -633,7 +661,7 @@ export function generateOltsWhatsAppDispatch(data = {}) {
 • *Allowed Budget:* *${data.budgetDb || 0} dB*
 • *Headroom Margin:* *${data.marginDb >= 0 ? '+' : ''}${data.marginDb || 0} dB*
 
-🎯 *RESULT:* *${data.status || 'PASS'}*
+🎯 *RESULT:* *${effStatus}*
 📋 *Advisory:* ${data.advisoryUrdu || ''}
 ----------------------------------------
 _Verified via Shahdara Mobile ISP Field Assistant (TIA-568.3-D)_`.trim();
@@ -649,7 +677,7 @@ export function loadOltsAuditLog(storage = null) {
     const raw = s.getItem(OLTS_CERT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(_plain) : [];
   } catch (e) {
     console.error('Failed to load OLTS audit log:', e);
     return [];
@@ -662,9 +690,9 @@ export function saveOltsAuditLog(record, storage = null) {
     if (!s) return [];
     const list = loadOltsAuditLog(s);
     const newRecord = {
+      ...(_plain(record) ? record : {}),
       id: 'OLTS_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
-      timestamp: new Date().toISOString(),
-      ...record
+      timestamp: new Date().toISOString()
     };
     list.unshift(newRecord);
     // Keep max 50 records
@@ -698,22 +726,10 @@ export function exportOltsAuditsCsv(records = []) {
     'Margin (dB)', 'Status'
   ];
 
-  const rows = records.map(r => [
-    r.id,
-    r.timestamp,
-    `"${(r.linkName || '').replace(/"/g, '""')}"`,
-    `"${(r.technician || '').replace(/"/g, '""')}"`,
-    `"${(r.location || '').replace(/"/g, '""')}"`,
-    r.lengthKm,
-    r.wavelengthNm,
-    r.connectorsCount,
-    r.splicesCount,
-    r.lossAtoB,
-    r.lossBtoA,
-    r.avgLossDb,
-    r.budgetDb,
-    r.marginDb,
-    r.status
+  const rows = (Array.isArray(records) ? records.filter(_plain) : []).map(r => [
+    _csv(r.id), _csv(r.timestamp), _csvQ(r.linkName || ''), _csvQ(r.technician || ''), _csvQ(r.location || ''),
+    _csv(r.lengthKm), _csv(r.wavelengthNm), _csv(r.connectorsCount), _csv(r.splicesCount),
+    _csv(r.lossAtoB), _csv(r.lossBtoA), _csv(r.avgLossDb), _csv(r.budgetDb), _csv(r.marginDb), _csv(r.status)
   ]);
 
   return [headers.join(','), ...rows.map(row => row.join(','))].join('\r\n');

@@ -35,7 +35,22 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  // Urdu/Arabic-Indic digits read as ASCII; bidi/control marks never
+  // make the same unit/port/id look like a different record.
+  return value
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim();
+}
+
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+
+// Placeholder words are not an id, a unit, a port or a person.
+function realText(value) {
+  const cleaned = text(value);
+  return PLACEHOLDER_TEXT.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function isLeapYear(year) {
@@ -44,9 +59,10 @@ function isLeapYear(year) {
 
 export function validOltPortPlanDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(value));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -66,19 +82,28 @@ function escapeHtml(value) {
 
 function cleanPlan(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const unit = text(raw.unit);
-  const port = text(raw.port);
+  const id = realText(raw.id);
+  const unit = realText(raw.unit);
+  const port = realText(raw.port);
   const datePlanned = text(raw.datePlanned);
   if (!id || !unit || !port || !validOltPortPlanDate(datePlanned)) return null;
+  // Status spellings canonicalise ('USED'/' used ' stay used, never
+  // resurrect as planned); an unknown status is refused, not planned.
+  const statusText = text(raw.status).toLowerCase();
+  if (statusText !== '' && statusText !== 'planned' && statusText !== 'used') return null;
+  const status = statusText === 'used' ? 'used' : 'planned';
+  const customerConnected = realText(raw.customerConnected);
+  // A used port names who is connected; a planned port carries no
+  // connected name yet.
+  if (status === 'used' && !customerConnected) return null;
   return {
     id,
     unit,
     port,
-    status: raw.status === 'used' ? 'used' : 'planned',
-    plannedFor: text(raw.plannedFor),
+    status,
+    plannedFor: realText(raw.plannedFor),
     datePlanned,
-    customerConnected: text(raw.customerConnected),
+    customerConnected: status === 'used' ? customerConnected : '',
   };
 }
 
@@ -127,7 +152,7 @@ export function findOltPortPlan(list, id) {
 
 export function convertOltPortPlanToUsed(list, id, customerConnected) {
   const base = normalizeOltPortPlanList(list);
-  const customer = text(customerConnected);
+  const customer = realText(customerConnected);
   const wanted = text(id);
   if (!wanted || !customer) return null;
   const target = base.find((item) => item.id === wanted);
@@ -178,8 +203,12 @@ export function usedOltPortPlans(list, unit) {
 
 export function oltPortPlanUnits(list) {
   const units = [];
+  const seen = new Set();
   for (const plan of normalizeOltPortPlanList(list)) {
-    if (!units.includes(plan.unit)) units.push(plan.unit);
+    const key = plan.unit.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    units.push(plan.unit);
   }
   return units.sort();
 }
@@ -212,8 +241,10 @@ export function oltPortPlanHtml(plan) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  // Spreadsheet formula cells are neutralised, and CR quotes like LF.
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 export function oltPortPlanCsv(list) {

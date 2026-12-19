@@ -57,9 +57,9 @@ function ruleBlock(src, selector) {
 // `min-height: 44px` too, so it passed on a rule with no fixed
 // height at all. The check is now declaration-aware: comments are
 // stripped and only a standalone `height:` declaration counts.
-test('1-row: tiles are single-line 11.5px at 36px, no fixed height, icon + title only, handlers untouched', () => {
+test('1-row: tiles are single-line 11.5px at 44px, no fixed height, icon + title only, handlers untouched', () => {
   const tiles = ruleBlock(stylesSrc, '#quickCollectModal .qc-top-actions .bc-open-btn,');
-  assert.ok(tiles.includes('min-height: 36px !important'), 'the tiles must be 36px (the modal-local density exception)');
+  assert.ok(tiles.includes('min-height: 44px !important'), 'the tiles must be 44px');
   assert.ok(tiles.includes('font-size: 11.5px'), 'the tiles must be 11.5px single-line');
   assert.ok(tiles.includes('gap: 5px'), 'the icon-label gap must be 5px');
   assert.ok(tiles.includes('padding: 7px var(--space-2)'), 'the button padding must be 7px 8px');

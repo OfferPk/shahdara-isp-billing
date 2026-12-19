@@ -61,17 +61,44 @@ import { isVoidedPayment } from './payment-void-audit.js';
 import { t } from './nav-language.js';
 import { documentFooterHtml } from './document-branding.js';
 
+// Urdu/Arabic-Indic digits fold to ASCII; placeholder/blank text is
+// not zero and booleans/arrays are not money (moneyNumber -> null).
+const foldDigits = (value) => String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  const code = ch.charCodeAt(0);
+  return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+});
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'none', 'undefined', '?']);
+const cleanField = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  const cleaned = typeof value === 'string' ? foldDigits(value.trim()) : '';
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+};
+const moneyNumber = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (PLACEHOLDERS.has(cleaned.toLowerCase())) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+};
 const nocCents = (value) => {
-  const amount = Number(value);
-  return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
+  const amount = moneyNumber(value);
+  return amount === null ? 0 : Math.round(amount * 100);
 };
 const nocRupees = (centsValue) => Math.round(centsValue) / 100;
 
 function isValidDateString(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (typeof value !== 'string') return false;
+  value = foldDigits(value.trim()).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
+
+const normDateString = (value) => {
+  const date = typeof value === 'string' ? foldDigits(value.trim()).slice(0, 10) : '';
+  return isValidDateString(date) ? date : null;
+};
 
 // Today in Pakistan time as YYYY-MM-DD (en-CA formats ISO-style).
 function pakistanToday() {
@@ -88,38 +115,72 @@ function pakistanToday() {
 // figures app.js reads). Voided payments never count as received
 // (SISP-34). Ticket charges are read from the caller's ticket list via
 // the SISP-43 helper — this module never loads storage itself.
+const manualBaqayaSafe = (source) => {
+  try {
+    return Math.max(0, manualBaqayaOutstandingCents(source) || 0);
+  } catch {
+    return 0;
+  }
+};
+
 export function clearanceNocFigures(customer = {}, tickets = []) {
   const source = customer && typeof customer === 'object' ? customer : {};
-  const allocations = calculatePaymentAllocations({ customers: [source] });
+  let allocations;
+  try {
+    allocations = calculatePaymentAllocations({ customers: [source] });
+  } catch {
+    allocations = { forMonth: () => null };
+  }
   let outstandingCents = 0;
   let totalBilledCents = 0;
   let totalReceivedCents = 0;
   let billCount = 0;
   let lastBillMonth = null;
+  // The engine summary is per month: a duplicated bill row for the
+  // same month must not double-count that month's outstanding.
+  const countedMonths = new Set();
   for (const bill of Array.isArray(source.bills) ? source.bills : []) {
-    if (!bill) continue;
-    const summary = allocations.forMonth(source.id, bill.month);
-    if (summary && typeof summary.balanceDueCents === 'number' && summary.balanceDueCents > 0) {
-      outstandingCents += summary.balanceDueCents;
-    }
-    const due = bill.dueAmount;
-    if (due !== null && due !== undefined && due !== '' && Number.isFinite(Number(due))) {
-      billCount += 1;
-      totalBilledCents += nocCents(due);
-      if (typeof bill.month === 'string' && (lastBillMonth === null || bill.month > lastBillMonth)) {
-        lastBillMonth = bill.month;
+    if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+    try {
+      const month = typeof bill.month === 'string' ? foldDigits(bill.month.trim()) : '';
+      const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
+      if (month && !countedMonths.has(month)) {
+        countedMonths.add(month);
+        const summary = allocations.forMonth(source.id, month);
+        if (summary && typeof summary.balanceDueCents === 'number' && summary.balanceDueCents > 0) {
+          outstandingCents += summary.balanceDueCents;
+        }
       }
-    }
-    for (const payment of Array.isArray(bill.payments) ? bill.payments : []) {
-      if (!isVoidedPayment(payment)) totalReceivedCents += nocCents(payment?.amount);
-    }
+      const due = moneyNumber(bill.dueAmount);
+      if (due !== null && due >= 0) {
+        billCount += 1;
+        totalBilledCents += Math.round(due * 100);
+        if (validMonth && (lastBillMonth === null || validMonth > lastBillMonth)) {
+          lastBillMonth = validMonth;
+        }
+      }
+      for (const payment of Array.isArray(bill.payments) ? bill.payments : []) {
+        try {
+          const amount = payment && typeof payment === 'object' ? moneyNumber(payment.amount) : null;
+          if (amount !== null && amount > 0 && !isVoidedPayment(payment)) {
+            totalReceivedCents += Math.round(amount * 100);
+          }
+        } catch { /* a damaged payment row never sinks the figures */ }
+      }
+    } catch { /* a damaged bill row (throwing getter) is skipped, never fatal */ }
   }
-  const creditCents = advanceBalanceCents({ customers: [source] }, source.id, allocations);
-  const ticketChargesCents = nocCents(billedTicketChargesPending(tickets, source.id));
+  let creditCents = 0;
+  try {
+    creditCents = Math.max(0, advanceBalanceCents({ customers: [source] }, source.id, allocations) || 0);
+  } catch { creditCents = 0; }
+  let ticketChargesCents = 0;
+  try {
+    ticketChargesCents = Math.max(0, nocCents(billedTicketChargesPending(Array.isArray(tickets) ? tickets : [], source.id)));
+  } catch { ticketChargesCents = 0; }
   return {
     outstanding: nocRupees(outstandingCents),
     creditBalance: nocRupees(creditCents),
-    manualBaqayaOutstanding: nocRupees(manualBaqayaOutstandingCents(source)),
+    manualBaqayaOutstanding: nocRupees(manualBaqayaSafe(source)),
     ticketChargesPending: nocRupees(ticketChargesCents),
     totalBilled: nocRupees(totalBilledCents),
     totalReceived: nocRupees(totalReceivedCents),
@@ -196,14 +257,15 @@ export function buildClearanceNocSlip(customer = {}, { tickets = [], issueDate =
   const source = customer && typeof customer === 'object' ? customer : {};
   const assessment = assessClearanceNoc(source, { tickets });
   if (!assessment.eligible) return null;
-  const archivedDate = typeof source.archivedAt === 'string' ? source.archivedAt.slice(0, 10) : '';
+  const numberText = cleanField(source.customerNumber);
+  const customerNumber = /^\d+$/.test(numberText) && Number(numberText) > 0 ? String(Number(numberText)) : '';
   return {
     customerName: bilingualCustomerName(source),
-    customerNumber: Number.isSafeInteger(source.customerNumber) && source.customerNumber > 0 ? String(source.customerNumber) : '',
-    mohalla: typeof source.mohalla === 'string' ? source.mohalla : '',
-    connectionDate: isValidDateString(source.connectionDate) ? source.connectionDate : null,
-    disconnectedDate: isValidDateString(archivedDate) ? archivedDate : null,
-    issueDate: isValidDateString(issueDate) ? issueDate : pakistanToday(),
+    customerNumber,
+    mohalla: cleanField(source.mohalla),
+    connectionDate: normDateString(source.connectionDate),
+    disconnectedDate: normDateString(source.archivedAt),
+    issueDate: normDateString(issueDate) || pakistanToday(),
     billCount: assessment.figures.billCount,
     lastBillMonth: assessment.figures.lastBillMonth,
     totalBilled: assessment.figures.totalBilled,
@@ -235,16 +297,17 @@ export function generateClearanceNocSlipHtml(slip, {
   businessPhone = '0300-1234567',
   receiptFooter = null
 } = {}) {
-  if (!slip) return '';
+  if (!slip || typeof slip !== 'object' || Array.isArray(slip)) return '';
   const formatAmount = (val) => {
-    if (val === null || val === undefined || val === '') return 'PKR 0';
-    const num = Number(val);
-    return `PKR ${num.toLocaleString()}`;
+    const num = moneyNumber(val);
+    return `PKR ${(num === null || num < 0 ? 0 : num).toLocaleString()}`;
   };
+  const returnedItems = (Array.isArray(slip.returnedItems) ? slip.returnedItems : [])
+    .filter((item) => item && typeof item === 'object');
   const notRecorded = biLabel('noc_not_recorded');
   const hardwareRows = slip.noIspHardware
     ? `<div class="receipt-field"><dt>${escapeHtml(biLabel('noc_hardware_heading'))}:</dt><dd>${escapeHtml(biLabel('noc_no_hardware'))}</dd></div>`
-    : slip.returnedItems.map((item) => `<div class="receipt-field"><dt>${escapeHtml(item.label)}:</dt><dd>✅ ${escapeHtml(biLabel('noc_returned_on', { date: item.recoveredAt }))}</dd></div>`).join('');
+    : returnedItems.map((item) => `<div class="receipt-field"><dt>${escapeHtml(item.label)}:</dt><dd>✅ ${escapeHtml(biLabel('noc_returned_on', { date: item.recoveredAt }))}</dd></div>`).join('');
   // Plan Q: the SISP-96 studio footer now also prints on the NOC slip
   // ('' when nothing is configured, so unconfigured slips are
   // byte-identical). The slip keeps its own "* business *" line.
@@ -268,13 +331,13 @@ export function generateClearanceNocSlipHtml(slip, {
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_disconnected_on'))}:</dt><dd>${escapeHtml(slip.disconnectedDate || notRecorded)}</dd></div>
     <div class="receipt-divider">--------------------------------</div>
     <div class="receipt-field"><dt><strong>${escapeHtml(biLabel('noc_account_heading'))}</strong></dt><dd></dd></div>
-    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_bills_issued'))}:</dt><dd>${slip.billCount}</dd></div>
+    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_bills_issued'))}:</dt><dd>${escapeHtml(cleanField(slip.billCount) || '0')}</dd></div>
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_last_bill'))}:</dt><dd>${escapeHtml(slip.lastBillMonth || notRecorded)}</dd></div>
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_total_billed'))}:</dt><dd>${formatAmount(slip.totalBilled)}</dd></div>
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_total_paid'))}:</dt><dd>${formatAmount(slip.totalReceived)}</dd></div>
     <div class="receipt-field receipt-paid-field"><dt><strong>${escapeHtml(biLabel('noc_balance_due'))}:</strong></dt><dd><strong>${formatAmount(slip.balanceDue)}</strong></dd></div>
-    ${slip.creditBalance > 0 ? `<div class="receipt-field"><dt>${escapeHtml(biLabel('noc_credit_held'))}:</dt><dd>${formatAmount(slip.creditBalance)}</dd></div>` : ''}
-    ${slip.depositHeld > 0 ? `<div class="receipt-field"><dt>${escapeHtml(biLabel('noc_deposit_held'))}:</dt><dd>${formatAmount(slip.depositHeld)}</dd></div>` : ''}
+    ${moneyNumber(slip.creditBalance) > 0 ? `<div class="receipt-field"><dt>${escapeHtml(biLabel('noc_credit_held'))}:</dt><dd>${formatAmount(slip.creditBalance)}</dd></div>` : ''}
+    ${moneyNumber(slip.depositHeld) > 0 ? `<div class="receipt-field"><dt>${escapeHtml(biLabel('noc_deposit_held'))}:</dt><dd>${formatAmount(slip.depositHeld)}</dd></div>` : ''}
     ${slip.depositSettlement ? `<div class="receipt-field"><dt>${escapeHtml(biLabel('noc_deposit_settled'))}:</dt><dd>${escapeHtml(slip.depositSettlement.settledAt)} · ${formatAmount(slip.depositSettlement.refundAmount)}</dd></div>` : ''}
     <div class="receipt-divider">--------------------------------</div>
     <div class="receipt-field"><dt><strong>${escapeHtml(biLabel('noc_hardware_heading'))}</strong></dt><dd></dd></div>

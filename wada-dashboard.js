@@ -67,8 +67,23 @@ function isStrictWadaDashboardDate(value) {
   return day >= 1 && day <= limit;
 }
 
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 function cleanText(value) {
-  return String(value ?? '').trim();
+  return foldDigits(value).trim();
+}
+
+const PLACEHOLDERS = new Set(['-', '--', '\u2014', '\u2013', 'null', 'undefined', 'n/a', 'na', 'none']);
+function cleanCount(value) {
+  if (typeof value === 'boolean') return 0;
+  const n = typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())
+    ? Number(foldDigits(value).trim()) : value;
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
 function cleanKey(value) {
@@ -85,14 +100,15 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function cleanWadaDashboardStatus(value) {
-  const status = cleanText(value);
+  const status = cleanKey(value).replace(/[\s_-]+/g, '');
   if (status === 'kept') return 'kept';
-  if (status === 'keptLate') return 'keptLate';
+  if (status === 'keptlate') return 'keptLate';
   if (status === 'broken') return 'broken';
   if (status === 'pending') return 'pending';
   return null;
@@ -109,9 +125,13 @@ function normalizeWadaDashboardRecord(record) {
   const id = cleanText(record.id);
   const customer = cleanText(record.customer);
   const promisedDate = cleanText(record.promisedDate);
-  if (!id || !customer || !isStrictWadaDashboardDate(promisedDate)) return null;
-  const status = cleanWadaDashboardStatus(record.status);
+  if (!id || !customer || PLACEHOLDERS.has(cleanKey(id)) || PLACEHOLDERS.has(cleanKey(customer)) || !isStrictWadaDashboardDate(promisedDate)) return null;
+  let status = cleanWadaDashboardStatus(record.status);
   if (!status) return null;
+  const closedDate = cleanText(record.closedDate);
+  if ((status === 'kept' || status === 'keptLate') && isStrictWadaDashboardDate(closedDate)) {
+    status = closedDate <= promisedDate ? 'kept' : 'keptLate';
+  }
   return { id, customer, promisedDate, status };
 }
 
@@ -165,8 +185,9 @@ function countsForCustomer(records) {
  * that is still open.
  */
 export function wadaDashboardPointsForCounts(counts) {
-  const kept = (counts.kept || 0) + (counts.keptLate || 0);
-  const broken = counts.broken || 0;
+  const base = counts && typeof counts === 'object' ? counts : {};
+  const kept = cleanCount(base.kept) + cleanCount(base.keptLate);
+  const broken = cleanCount(base.broken);
   return WADA_DASHBOARD_POINTS_KEPT * kept + WADA_DASHBOARD_POINTS_BROKEN * broken;
 }
 
@@ -176,8 +197,9 @@ export function wadaDashboardPointsForCounts(counts) {
  * has no closed wada yet — no history, no chance to show.
  */
 export function wadaDashboardChanceForCounts(counts) {
-  const kept = (counts.kept || 0) + (counts.keptLate || 0);
-  const closed = kept + (counts.broken || 0);
+  const base = counts && typeof counts === 'object' ? counts : {};
+  const kept = cleanCount(base.kept) + cleanCount(base.keptLate);
+  const closed = kept + cleanCount(base.broken);
   if (closed === 0) return null;
   return Math.round((100 * kept) / closed);
 }
@@ -285,13 +307,17 @@ export function wadaDashboardSearchRows(rows, query) {
   const wanted = cleanKey(query);
   const base = Array.isArray(rows) ? rows : [];
   if (!wanted) return [...base];
-  return base.filter((row) => cleanKey(row.name).includes(wanted)
-    || cleanKey(row.customer).includes(wanted));
+  return base.filter((row) => row && typeof row === 'object' && (cleanKey(row.name).includes(wanted)
+    || cleanKey(row.customer).includes(wanted)));
 }
 
 /** Plain-words summary of the dashboard totals. */
 export function wadaDashboardSummaryText(totals) {
-  const base = totals && typeof totals === 'object' ? totals : wadaDashboardTotals([]);
+  const raw = totals && typeof totals === 'object' ? totals : wadaDashboardTotals([]);
+  const counts = [cleanCount(raw.kept), cleanCount(raw.keptLate), cleanCount(raw.broken), cleanCount(raw.pending)];
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  const shares = reconciledShares(counts, total);
+  const base = { customers: cleanCount(raw.customers), total, kept: counts[0], keptLate: counts[1], broken: counts[2], pending: counts[3], keptPercent: shares[0] + shares[1], brokenPercent: shares[2] };
   if (!base.total) return 'No wadas recorded yet.';
   const customerWord = base.customers === 1 ? 'customer' : 'customers';
   const wadaWord = base.total === 1 ? 'wada' : 'wadas';
@@ -305,13 +331,18 @@ export function wadaDashboardSummaryText(totals) {
 export function wadaDashboardCustomerText(row) {
   if (!row || typeof row !== 'object') return '';
   const name = cleanText(row.name) || cleanText(row.customer) || 'Customer';
-  if (!row.total) return `${name} — no wadas recorded.`;
-  const counts = `${row.kept} kept on time · ${row.keptLate} kept late · ${row.broken} broken · ${row.pending} still open`;
-  if (row.trusted) return `${name} — ${counts}. Points: ${row.points}. Trusted — keeps wadas.`;
-  if (row.chancePercent === null || row.chancePercent === undefined) {
-    return `${name} — ${counts}. Points: ${row.points}. No closed wadas yet — no history to rate.`;
+  const kept = cleanCount(row.kept); const keptLate = cleanCount(row.keptLate);
+  const broken = cleanCount(row.broken); const pending = cleanCount(row.pending);
+  const total = kept + keptLate + broken + pending;
+  if (!total) return `${name} — no wadas recorded.`;
+  const points = wadaDashboardPointsForCounts({ kept, keptLate, broken });
+  const counts = `${kept} kept on time · ${keptLate} kept late · ${broken} broken · ${pending} still open`;
+  if (points >= WADA_DASHBOARD_TRUSTED_POINTS) return `${name} — ${counts}. Points: ${points}. Trusted — keeps wadas.`;
+  const chance = wadaDashboardChanceForCounts({ kept, keptLate, broken });
+  if (chance === null) {
+    return `${name} — ${counts}. Points: ${points}. No closed wadas yet — no history to rate.`;
   }
-  return `${name} — ${counts}. Points: ${row.points}. ${row.chancePercent}% chance to keep a wada, from history.`;
+  return `${name} — ${counts}. Points: ${points}. ${chance}% chance to keep a wada, from history.`;
 }
 
 function wadaDashboardPieHtml(slices, total) {
@@ -333,30 +364,33 @@ function wadaDashboardPieHtml(slices, total) {
  * caller; the pie always covers every counted wada.
  */
 export function wadaDashboardHtml(totals, rows) {
-  const base = totals && typeof totals === 'object' ? totals : wadaDashboardTotals([]);
-  const shares = Number.isFinite(base.keptShare) && Number.isFinite(base.brokenShare)
-    ? [base.keptShare, base.keptLateShare, base.brokenShare, base.pendingShare]
-    : reconciledShares([base.kept || 0, base.keptLate || 0, base.broken || 0, base.pending || 0], base.total || 0);
+  const raw = totals && typeof totals === 'object' ? totals : wadaDashboardTotals([]);
+  const cleanCounts = [cleanCount(raw.kept), cleanCount(raw.keptLate), cleanCount(raw.broken), cleanCount(raw.pending)];
+  const cleanTotal = cleanCounts.reduce((sum, n) => sum + n, 0);
+  const base = { ...raw, kept: cleanCounts[0], keptLate: cleanCounts[1], broken: cleanCounts[2], pending: cleanCounts[3], total: cleanTotal };
+  const shares = reconciledShares(cleanCounts, cleanTotal);
   const pieSlices = [
-    { key: 'kept', label: 'Kept on time', color: '#16a34a', count: base.kept || 0, share: shares[0] },
-    { key: 'keptLate', label: 'Kept late', color: '#d97706', count: base.keptLate || 0, share: shares[1] },
-    { key: 'broken', label: 'Broken', color: '#dc2626', count: base.broken || 0, share: shares[2] },
-    { key: 'pending', label: 'Still open', color: '#94a3b8', count: base.pending || 0, share: shares[3] }
+    { key: 'kept', label: 'Kept on time', color: '#16a34a', count: base.kept, share: shares[0] },
+    { key: 'keptLate', label: 'Kept late', color: '#d97706', count: base.keptLate, share: shares[1] },
+    { key: 'broken', label: 'Broken', color: '#dc2626', count: base.broken, share: shares[2] },
+    { key: 'pending', label: 'Still open', color: '#94a3b8', count: base.pending, share: shares[3] }
   ];
-  const list = Array.isArray(rows) ? rows : [];
+  const list = (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object');
   const rowsHtml = list.length
     ? `<ul class="ds-plain-list">${list.map((row) => {
-      const counts = `${row.kept} kept on time · ${row.keptLate} kept late · ${row.broken} broken · ${row.pending} still open. Points: ${row.points}.`;
-      const status = row.trusted
+      const points = wadaDashboardPointsForCounts(row);
+      const chance = wadaDashboardChanceForCounts(row);
+      const counts = `${cleanCount(row.kept)} kept on time · ${cleanCount(row.keptLate)} kept late · ${cleanCount(row.broken)} broken · ${cleanCount(row.pending)} still open. Points: ${points}.`;
+      const status = points >= WADA_DASHBOARD_TRUSTED_POINTS
         ? '<span class="ds-status-good">Trusted</span>'
-        : row.chancePercent === null || row.chancePercent === undefined
+        : chance === null
           ? '<span class="ds-status-bad">No history yet</span>'
-          : `<span class="ds-status-bad">${row.chancePercent}% chance to keep a wada</span>`;
+          : `<span class="ds-status-bad">${chance}% chance to keep a wada</span>`;
       return `<li class="ds-list-row"><strong>${escapeHtml(row.name || row.customer)}</strong> — ${escapeHtml(counts)} ${status}</li>`;
     }).join('')}</ul>`
     : '<p>No customers match this search.</p>';
   return `<p>${escapeHtml(wadaDashboardSummaryText(base))}</p>`
-    + `<h4>Wada pie chart</h4>${wadaDashboardPieHtml(pieSlices, base.total || 0)}`
+    + `<h4>Wada pie chart</h4>${wadaDashboardPieHtml(pieSlices, base.total)}`
     + `<h4>Customers by wada points</h4>${rowsHtml}`;
 }
 
@@ -364,17 +398,22 @@ export function wadaDashboardCsv(rows) {
   const header = ['customer', 'name', 'kept_on_time', 'kept_late', 'broken', 'still_open', 'total', 'points', 'trusted', 'chance_percent'];
   const lines = [header.join(',')];
   for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== 'object') continue;
+    const kept = cleanCount(row.kept); const keptLate = cleanCount(row.keptLate);
+    const broken = cleanCount(row.broken); const pending = cleanCount(row.pending);
+    const points = wadaDashboardPointsForCounts({ kept, keptLate, broken });
+    const chance = wadaDashboardChanceForCounts({ kept, keptLate, broken });
     lines.push([
       row.customer,
       row.name,
-      row.kept,
-      row.keptLate,
-      row.broken,
-      row.pending,
-      row.total,
-      row.points,
-      row.trusted ? 'yes' : 'no',
-      row.chancePercent === null || row.chancePercent === undefined ? '' : String(row.chancePercent)
+      kept,
+      keptLate,
+      broken,
+      pending,
+      kept + keptLate + broken + pending,
+      points,
+      points >= WADA_DASHBOARD_TRUSTED_POINTS ? 'yes' : 'no',
+      chance === null ? '' : String(chance)
     ].map(csvCell).join(','));
   }
   return lines.join('\n');

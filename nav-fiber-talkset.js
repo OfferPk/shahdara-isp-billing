@@ -14,6 +14,26 @@
 
 export const FIBER_TALKSET_STORAGE_KEY = 'shahdara_fiber_talkset_audits_v1';
 
+const _isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const _clean = v => String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+const _text = (v, f = '') => { const s = _clean(typeof v === 'string' || typeof v === 'number' ? v : '').trim(); return s || f; };
+const _esc = v => _clean(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+const _num = (v, f, inv = f) => {
+  if (v === null || v === undefined || v === '') return f;
+  if (typeof v === 'boolean' || typeof v === 'object') return inv;
+  const s = String(v).trim()
+    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/٫/g, '.').replace(/٬/g, '').replace(/−/g, '-').replace(/\s+/g, '');
+  const n = Number(s);
+  return Number.isFinite(n) ? n : inv;
+};
+const _key = v => typeof v === 'string' ? v.trim().toUpperCase().replace(/[\s/-]+/g, '_') : '';
+const _csv = v => { let s = _clean(typeof v === 'string' || typeof v === 'number' ? v : ''); if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s.trimStart(); return '"' + s.replace(/"/g, '""') + '"'; };
+const _color = (v, f) => /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? v : f;
+const _clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+
 export const TALKSET_UNITS = {
   UNIT_A: {
     id: 'UNIT_A',
@@ -138,12 +158,15 @@ export const TALKSET_PRESETS = [
  * @param {Object} inputs - Inputs for talk set calculation
  * @returns {Object} Calculated metrics
  */
-export function calculateFiberTalksetMetrics(inputs = {}) {
-  const distKm = Math.max(0.1, Number(inputs.fiberLengthKm !== undefined ? inputs.fiberLengthKm : 12.5));
-  const splices = Math.max(0, Number(inputs.spliceCount !== undefined ? inputs.spliceCount : 4));
-  const connectors = Math.max(2, Number(inputs.connectorCount !== undefined ? inputs.connectorCount : 2));
-  const splitter = TALKSET_SPLITTER_OPTIONS[inputs.splitterType] || TALKSET_SPLITTER_OPTIONS.NONE;
-  const volume = Math.min(100, Math.max(10, Number(inputs.headsetVolumePercent !== undefined ? inputs.headsetVolumePercent : 75)));
+export function calculateFiberTalksetMetrics(rawInputs = {}) {
+  const inputs = _isObj(rawInputs) ? rawInputs : {};
+  // Missing values keep field defaults; present-but-invalid span/counts
+  // fail safe at the cap so a broken reading can never report a PASS link.
+  const distKm = _clamp(_num(inputs.fiberLengthKm, 12.5, 200), 0.1, 200);
+  const splices = Math.floor(_clamp(_num(inputs.spliceCount, 4, 500), 0, 500));
+  const connectors = Math.floor(_clamp(_num(inputs.connectorCount, 2, 100), 2, 100));
+  const splitter = TALKSET_SPLITTER_OPTIONS[_key(inputs.splitterType)] || TALKSET_SPLITTER_OPTIONS.NONE;
+  const volume = _clamp(_num(inputs.headsetVolumePercent, 75, 75), 10, 100);
 
   // Fiber core loss (Standard G.652.D: 1310nm = 0.35 dB/km, 1550nm = 0.20 dB/km)
   // Worst-case link budgeting uses 1310nm path
@@ -235,7 +258,21 @@ export function calculateFiberTalksetMetrics(inputs = {}) {
  * @returns {string} SVG HTML string
  */
 export function renderFiberTalksetSvg(dynamics, inputs = {}) {
-  const d = dynamics || calculateFiberTalksetMetrics(inputs);
+  const _base = calculateFiberTalksetMetrics();
+  const _raw = _isObj(dynamics) ? dynamics : {};
+  const d = { ..._base, ..._raw,
+    fiberLengthKm: _num(_raw.fiberLengthKm, _base.fiberLengthKm, _base.fiberLengthKm),
+    spliceCount: Math.floor(_num(_raw.spliceCount, _base.spliceCount, _base.spliceCount)),
+    connectorCount: Math.floor(_num(_raw.connectorCount, _base.connectorCount, _base.connectorCount)),
+    splitterLossDb: _num(_raw.splitterLossDb, _base.splitterLossDb, _base.splitterLossDb),
+    totalLinkLossDb: _num(_raw.totalLinkLossDb, _base.totalLinkLossDb, _base.totalLinkLossDb),
+    opticalMarginDb: _num(_raw.opticalMarginDb, _base.opticalMarginDb, _base.opticalMarginDb),
+    receivedPowerDbm: _num(_raw.receivedPowerDbm, _base.receivedPowerDbm, _base.receivedPowerDbm),
+    headsetVolumePercent: _num(_raw.headsetVolumePercent, _base.headsetVolumePercent, _base.headsetVolumePercent),
+    voiceQualityScore: _num(_raw.voiceQualityScore, _base.voiceQualityScore, _base.voiceQualityScore),
+    voiceQualityRating: _text(_raw.voiceQualityRating, _base.voiceQualityRating),
+    verdictColor: _color(_raw.verdictColor, _base.verdictColor),
+    isLinkConnected: _raw.isLinkConnected === undefined ? _base.isLinkConnected : !!_raw.isLinkConnected };
   const width = 640;
   const height = 260;
 
@@ -265,7 +302,7 @@ export function renderFiberTalksetSvg(dynamics, inputs = {}) {
     <!-- TITLE & OVERALL STATUS -->
     <text x="25" y="28" fill="#38bdf8" font-size="12" font-weight="700">OPTICAL FIBER TALK SET (FOTS) FULL-DUPLEX LINK</text>
     <rect x="${width - 185}" y="12" width="160" height="22" rx="4" fill="${d.verdictColor}" opacity="0.15"/>
-    <text x="${width - 105}" y="27" fill="${d.verdictColor}" font-size="10" font-weight="700" text-anchor="middle">${d.statusBadge}</text>
+    <text x="${width - 105}" y="27" fill="${d.verdictColor}" font-size="10" font-weight="700" text-anchor="middle">${_esc(_text(d.statusBadge, _base.statusBadge))}</text>
 
     <!-- UNIT A: Central Office / OLT (Left Side: x=25, y=48, w=160, h=145) -->
     <rect x="25" y="48" width="160" height="145" rx="8" fill="url(#chassisGradA)" stroke="#38bdf8" stroke-width="1.5"/>
@@ -340,7 +377,7 @@ export function renderFiberTalksetSvg(dynamics, inputs = {}) {
 
     <rect x="470" y="205" width="145" height="43" rx="4" fill="var(--bg-surface, #0f172a)" stroke="var(--border, #334155)"/>
     <text x="480" y="220" fill="var(--text-muted, #94a3b8)" font-size="8">VOICE AUDIBILITY</text>
-    <text x="480" y="238" fill="${d.isLinkConnected ? '#10b981' : '#ef4444'}" font-size="11" font-weight="700">${d.voiceQualityRating.split(' ')[0]} <tspan font-size="8.5" fill="var(--text-muted, #94a3b8)">(MOS ${d.voiceQualityScore})</tspan></text>
+    <text x="480" y="238" fill="${d.isLinkConnected ? '#10b981' : '#ef4444'}" font-size="11" font-weight="700">${_esc(d.voiceQualityRating.split(' ')[0])} <tspan font-size="8.5" fill="var(--text-muted, #94a3b8)">(MOS ${d.voiceQualityScore})</tspan></text>
   </svg>`;
 }
 
@@ -350,12 +387,23 @@ export function renderFiberTalksetSvg(dynamics, inputs = {}) {
  * @param {Object} inputs - Inputs and metadata
  * @returns {string} WhatsApp text
  */
-export function formatFiberTalksetWhatsApp(dynamics, inputs = {}) {
-  const d = dynamics || calculateFiberTalksetMetrics();
-  const techA = inputs.technicianA || 'Central Office Engineer';
-  const techB = inputs.technicianB || 'Field Linesman';
-  const area = inputs.area || 'Shahdara Town';
-  const notes = inputs.notes || 'None';
+export function formatFiberTalksetWhatsApp(dynamics, rawInputs = {}) {
+  const inputs = _isObj(rawInputs) ? rawInputs : {};
+  const _base = calculateFiberTalksetMetrics();
+  const _raw = _isObj(dynamics) ? dynamics : {};
+  const d = { ..._base, ..._raw,
+    fiberLengthKm: _num(_raw.fiberLengthKm, _base.fiberLengthKm, _base.fiberLengthKm),
+    totalLinkLossDb: _num(_raw.totalLinkLossDb, _base.totalLinkLossDb, _base.totalLinkLossDb),
+    opticalMarginDb: _num(_raw.opticalMarginDb, _base.opticalMarginDb, _base.opticalMarginDb),
+    receivedPowerDbm: _num(_raw.receivedPowerDbm, _base.receivedPowerDbm, _base.receivedPowerDbm),
+    voiceQualityScore: _num(_raw.voiceQualityScore, _base.voiceQualityScore, _base.voiceQualityScore),
+    splitterName: _text(_raw.splitterName, _base.splitterName),
+    voiceQualityRating: _text(_raw.voiceQualityRating, _base.voiceQualityRating),
+    isLinkConnected: _raw.isLinkConnected === undefined ? _base.isLinkConnected : !!_raw.isLinkConnected };
+  const techA = _text(inputs.technicianA, 'Central Office Engineer');
+  const techB = _text(inputs.technicianB, 'Field Linesman');
+  const area = _text(inputs.area, 'Shahdara Town');
+  const notes = _text(inputs.notes, 'None');
 
   return `*SHAHDARA ISP - FIBER OPTIC TALK SET (FOTS) AUDIT*
 *شاہدرا آئی ایس پی - آپٹیکل فائبر ٹاک سیٹ وائس لنک رپورٹ*
@@ -388,7 +436,8 @@ export function loadFiberTalksetAuditLog(storage = (typeof localStorage !== 'und
   if (!storage) return [];
   try {
     const raw = storage.getItem(FIBER_TALKSET_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(_isObj) : [];
   } catch {
     return [];
   }
@@ -403,6 +452,7 @@ export function loadFiberTalksetAuditLog(storage = (typeof localStorage !== 'und
 export function saveFiberTalksetAuditLog(audit, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage) return [];
   const current = loadFiberTalksetAuditLog(storage);
+  if (!_isObj(audit)) return current;
   const entry = {
     id: `fots-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
@@ -450,23 +500,25 @@ export function generateFiberTalksetCsv(audits = []) {
     'Notes'
   ];
 
-  const rows = (audits || []).map(a => [
-    `"${a.id || ''}"`,
-    `"${a.timestamp || ''}"`,
-    `"${(a.technicianA || '').replace(/"/g, '""')}"`,
-    `"${(a.technicianB || '').replace(/"/g, '""')}"`,
-    `"${(a.area || '').replace(/"/g, '""')}"`,
-    a.fiberLengthKm || 0,
-    a.spliceCount || 0,
-    a.connectorCount || 0,
-    `"${a.splitterId || a.splitterType || ''}"`,
-    a.totalLinkLossDb || 0,
-    a.opticalMarginDb || 0,
-    a.receivedPowerDbm || 0,
-    a.voiceQualityScore || 0,
-    `"${a.verdict || ''}"`,
-    `"${(a.notes || '').replace(/"/g, '""')}"`
-  ].join(','));
+  const rows = (Array.isArray(audits) ? audits : []).map(rawA => {
+    const a = _isObj(rawA) ? rawA : {};
+    return [
+    _csv(a.id),
+    _csv(a.timestamp),
+    _csv(a.technicianA),
+    _csv(a.technicianB),
+    _csv(a.area),
+    _num(a.fiberLengthKm, 0, 0),
+    _num(a.spliceCount, 0, 0),
+    _num(a.connectorCount, 0, 0),
+    _csv(a.splitterId || a.splitterType),
+    _num(a.totalLinkLossDb, 0, 0),
+    _num(a.opticalMarginDb, 0, 0),
+    _num(a.receivedPowerDbm, 0, 0),
+    _num(a.voiceQualityScore, 0, 0),
+    _csv(a.verdict),
+    _csv(a.notes)
+  ].join(','); });
 
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
@@ -580,10 +632,10 @@ export function setupMobileFiberTalksetModal(state, options = {}) {
 
     const filtered = audits.filter(a => {
       const matchSearch = !search ||
-        (a.technicianA && a.technicianA.toLowerCase().includes(search)) ||
-        (a.technicianB && a.technicianB.toLowerCase().includes(search)) ||
-        (a.area && a.area.toLowerCase().includes(search)) ||
-        (a.notes && a.notes.toLowerCase().includes(search));
+        _text(a.technicianA).toLowerCase().includes(search) ||
+        _text(a.technicianB).toLowerCase().includes(search) ||
+        _text(a.area).toLowerCase().includes(search) ||
+        _text(a.notes).toLowerCase().includes(search);
       const matchVerdict = verdictFilter === 'ALL' || a.verdict === verdictFilter;
       return matchSearch && matchVerdict;
     });
@@ -595,14 +647,14 @@ export function setupMobileFiberTalksetModal(state, options = {}) {
 
     historyTbody.innerHTML = filtered.map(a => `
       <tr class="nav-audit-row">
-        <td class="nav-audit-cell">${a.timestamp ? a.timestamp.slice(0, 16).replace('T', ' ') : 'Just now'}</td>
-        <td class="nav-audit-cell">${a.technicianA || 'CO'} / ${a.technicianB || 'Field'}</td>
-        <td class="nav-audit-cell">${a.area || 'Shahdara'}</td>
-        <td class="nav-audit-cell">${a.fiberLengthKm || 0} km</td>
-        <td class="nav-audit-cell nav-audit-strong">${a.totalLinkLossDb || 0} dB</td>
-        <td class="nav-audit-cell"><span class="nav-audit-verdict nav-audit-verdict-${a.verdict === 'PASS' ? 'pass' : a.verdict === 'CAUTION' ? 'caution' : 'fail'}">${a.verdict || 'PASS'}</span></td>
+        <td class="nav-audit-cell">${_esc(typeof a.timestamp === 'string' ? a.timestamp.slice(0, 16).replace('T', ' ') : 'Just now')}</td>
+        <td class="nav-audit-cell">${_esc(_text(a.technicianA, 'CO'))} / ${_esc(_text(a.technicianB, 'Field'))}</td>
+        <td class="nav-audit-cell">${_esc(_text(a.area, 'Shahdara'))}</td>
+        <td class="nav-audit-cell">${_num(a.fiberLengthKm, 0, 0)} km</td>
+        <td class="nav-audit-cell nav-audit-strong">${_num(a.totalLinkLossDb, 0, 0)} dB</td>
+        <td class="nav-audit-cell"><span class="nav-audit-verdict nav-audit-verdict-${a.verdict === 'PASS' ? 'pass' : a.verdict === 'CAUTION' ? 'caution' : 'fail'}">${_esc(_text(a.verdict, 'PASS'))}</span></td>
         <td class="nav-audit-cell">
-          <button class="talkset-inspect-btn secondary-button nav-audit-inspect" data-audit-id="${a.id}" type="button">Inspect</button>
+          <button class="talkset-inspect-btn secondary-button nav-audit-inspect" data-audit-id="${_esc(a.id)}" type="button">Inspect</button>
         </td>
       </tr>
     `).join('');
@@ -614,13 +666,13 @@ export function setupMobileFiberTalksetModal(state, options = {}) {
         const item = audits.find(x => x.id === auditId);
         if (item) {
           currentInputs = {
-            fiberLengthKm: item.fiberLengthKm || 12.5,
-            spliceCount: item.spliceCount || 4,
-            connectorCount: item.connectorCount || 2,
+            fiberLengthKm: item.fiberLengthKm ?? 12.5,
+            spliceCount: item.spliceCount ?? 4,
+            connectorCount: item.connectorCount ?? 2,
             splitterType: item.splitterType || item.splitterId || 'NONE',
             technicianA: item.technicianA || 'CO',
             technicianB: item.technicianB || 'Field',
-            headsetVolumePercent: item.headsetVolumePercent || 75,
+            headsetVolumePercent: item.headsetVolumePercent ?? 75,
             area: item.area || 'Shahdara Town',
             notes: item.notes || ''
           };

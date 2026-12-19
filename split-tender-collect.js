@@ -108,6 +108,42 @@ const moneyOf = (value) => {
   return Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0;
 };
 
+// Urdu (۰-۹) / Arabic-Indic (٠-٩) digits fold to ASCII before any
+// amount/month/date/TID parse at the counter.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'null', 'undefined', 'n/a', 'na', 'none', '.']);
+function cleanText(value) {
+  const cleaned = String(value ?? '').trim().replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+// Strict leg amount: plain decimal, comma grouping/Urdu digits
+// welcome, never boolean/hex/exponent/sub-paisa coercion.
+function parseLegAmount(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return NaN;
+  let num;
+  if (typeof value === 'string') {
+    const cleaned = foldDigits(value).trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return NaN;
+    num = Number(cleaned);
+  } else {
+    num = Number(value);
+  }
+  if (!Number.isFinite(num) || num <= 0) return NaN;
+  if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-6) return NaN;
+  return Math.round(num * 100) / 100;
+}
+// A method typed in any case lands on the ONE canonical recorded
+// string; an unknown method stays as typed so validation refuses it.
+function canonicalMethod(value) {
+  const wanted = String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return PAYMENT_METHODS.find((m) => m.toLowerCase() === wanted) ?? String(value ?? '').trim();
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -135,8 +171,11 @@ export function newSplitGroupId() {
  */
 export function splitTenderOf(payment) {
   if (!payment || typeof payment !== 'object') return null;
-  const groupId = typeof payment.splitGroupId === 'string' ? payment.splitGroupId.trim() : '';
-  const leg = Number(payment.splitLeg);
+  const groupId = cleanText(payment.splitGroupId);
+  // Only a real leg stamp counts: 1/2 as a number or its digit string,
+  // never a boolean or a fractional coercion.
+  const leg = payment.splitLeg === 1 || payment.splitLeg === '1' ? 1
+    : payment.splitLeg === 2 || payment.splitLeg === '2' ? 2 : NaN;
   if (!groupId || (leg !== 1 && leg !== 2)) return null;
   return { groupId, leg };
 }
@@ -145,18 +184,20 @@ function cleanLeg(rawLeg, index) {
   const leg = rawLeg && typeof rawLeg === 'object' ? rawLeg : {};
   return {
     leg: index + 1,
-    amount: Number(leg.amount),
-    method: typeof leg.method === 'string' ? leg.method.trim() : '',
-    transactionId: String(leg.transactionId ?? '').trim().slice(0, 64),
+    amount: parseLegAmount(leg.amount),
+    method: canonicalMethod(leg.method),
+    // A placeholder TID ('—', 'null') is no TID at all: the strict
+    // digital-reference rule must still refuse the leg.
+    transactionId: cleanText(foldDigits(leg.transactionId)).slice(0, 64),
     // FU-SISP121-SENDER: SISP-63 sender proof metadata rides each leg
     // exactly as the single-payment path hands it to the recorder —
     // trimmed pass-through here; core's validatePayment is the single
     // sanitization point (single-line title, <= 100 chars or throw,
     // digits reduced to digits-only LAST 4, kept for digital methods
     // only — a cash leg's values are dropped there, never stored).
-    senderTitle: String(leg.senderTitle ?? '').trim(),
-    senderDigits: String(leg.senderDigits ?? '').trim(),
-    referenceOverrideReason: String(leg.referenceOverrideReason ?? '').trim().slice(0, 100),
+    senderTitle: cleanText(leg.senderTitle),
+    senderDigits: cleanText(foldDigits(leg.senderDigits)),
+    referenceOverrideReason: cleanText(leg.referenceOverrideReason).slice(0, 100),
     // A proof screenshot may ride ONE leg only (the caller puts it on
     // leg 1); validatePayment applies its own data-URL rules later.
     screenshot: index === 0 && typeof leg.screenshot === 'string' ? leg.screenshot : undefined
@@ -197,7 +238,11 @@ function waiverLegFor(state, customerId, month, legs, referenceDate = new Date()
  * passes here cannot fail inside leg recording for a field reason.
  */
 export function validateSplitTender(state, spec, referenceDate = new Date()) {
-  const { customerId, month, date, paidBy, legs } = spec ?? {};
+  const customerId = typeof spec?.customerId === 'string' ? spec.customerId.trim() : spec?.customerId;
+  const month = typeof spec?.month === 'string' ? foldDigits(spec.month).trim() : spec?.month;
+  const date = typeof spec?.date === 'string' ? foldDigits(spec.date).trim() : spec?.date;
+  const paidBy = cleanText(spec?.paidBy);
+  const { legs } = spec ?? {};
   if (!customerId) throw new Error('Customer ID is required.');
   const customer = (state && Array.isArray(state.customers) ? state.customers : []).find(c => c.id === customerId);
   if (!customer) throw new Error(`Customer ${customerId} not found.`);
@@ -289,7 +334,7 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
       date: pDate ?? fallbackDate,
       amount: leg.amount,
       method: leg.method,
-      paidBy: paidBy ? String(paidBy).trim() : undefined,
+      paidBy: paidBy || undefined,
       // Sharafat 1: the shared collection fields ride every leg —
       // the per-leg call mirrors exactly what the recorder will pass
       // to addPayment for that leg (see legFields in
@@ -320,7 +365,7 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
     customerId,
     month: month || undefined,
     date: pDate,
-    paidBy: paidBy ? String(paidBy).trim() : '',
+    paidBy: paidBy || '',
     legs: cleaned,
     // Sharafat 1: the threaded form-level fields, the leg the waiver
     // rides, and the last leg's remaining dues (see above).
@@ -489,13 +534,21 @@ export function executeSplitTenderCollection(state, spec, { execute, referenceDa
  * not the month.
  */
 export function splitPaymentsOf(state, customerId, groupId) {
-  const customer = (state && Array.isArray(state.customers) ? state.customers : []).find(c => c.id === customerId);
-  if (!customer || !groupId) return [];
+  const wantedCustomer = typeof customerId === 'string' ? customerId.trim() : customerId;
+  const wantedGroup = cleanText(groupId);
+  const customer = (state && Array.isArray(state.customers) ? state.customers : []).find(c => c.id === wantedCustomer);
+  if (!customer || !wantedGroup) return [];
   const found = [];
+  const seenLegs = new Set();
   for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
     for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
       const split = splitTenderOf(payment);
-      if (split && split.groupId === groupId) found.push({ leg: split.leg, payment, bill });
+      // One record per leg: a duplicated leg stamp never double-counts
+      // on the combined receipt — the first record for a leg stays.
+      if (split && split.groupId === wantedGroup && !seenLegs.has(split.leg)) {
+        seenLegs.add(split.leg);
+        found.push({ leg: split.leg, payment, bill });
+      }
     }
   }
   return found.sort((a, b) => a.leg - b.leg);

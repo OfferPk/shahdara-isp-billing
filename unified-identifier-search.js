@@ -64,7 +64,29 @@ import { customerMatchesSearchField } from './customer-search-filter.js';
  */
 export const UNIFIED_IDENTIFIER_FIELD_ID = 'any';
 
-const normalizedQuery = (query) => String(query ?? '').normalize('NFKC').trim();
+// Null means a value that was never typed text (a boolean, list or
+// object): it matches nobody, unlike a blank box which matches all.
+// Urdu digits, Arabic-script letter variants and invisible marks
+// fold so the same identifier typed either way finds its record.
+const normalizedQuery = (query) => {
+  if (query === null || query === undefined) return '';
+  if (typeof query !== 'string' && !(typeof query === 'number' && Number.isFinite(query))) return null;
+  return String(query).normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .replace(/\s+/g, ' ').trim();
+};
+const unifiedIsDeleted = (customer) => {
+  const flag = customer?.deleted;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes'].includes(flag.trim().toLowerCase())) return true;
+  return String(customer?.status ?? '').trim().toLowerCase() === 'deleted';
+};
+const unifiedRecordKey = (customer) => {
+  const id = normalizedQuery(customer?.id);
+  return id ? id.toLowerCase() : '';
+};
 
 /**
  * Is the typed query explicitly an ID, so only an exact match may
@@ -77,11 +99,11 @@ const normalizedQuery = (query) => String(query ?? '').normalize('NFKC').trim();
 export function unifiedIdentifierIsExplicitId(query) {
   const needle = normalizedQuery(query);
   if (!needle) return false;
-  // A lone "#" names no ID at all.
-  if (needle.startsWith('#')) return needle.length > 1;
+  // A lone "#" (or "#" with only punctuation) names no ID at all.
+  if (needle.startsWith('#')) return /^[0-9a-z][0-9a-z_-]*$/i.test(needle.slice(1).trim());
   const compact = needle.replace(/[\s()+-]/g, '');
   if (/^\d+$/.test(compact)) return false;
-  return needle.length >= 4 && needle.includes('-') && /\d/.test(needle) && /^[0-9a-z-]+$/.test(needle.toLocaleLowerCase());
+  return needle.length >= 4 && /[-_]/.test(needle) && /\d/.test(needle) && /[a-z]/i.test(needle) && /^[0-9a-z_-]+$/i.test(needle);
 }
 
 /**
@@ -93,8 +115,9 @@ export function unifiedIdentifierIsExplicitId(query) {
  */
 export function unifiedIdentifierMatches(customer, query) {
   const needle = normalizedQuery(query);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
+  if (needle === null || unifiedIsDeleted(customer)) return false;
   if (!needle) return true;
-  if (!customer || typeof customer !== 'object') return false;
   // An explicit ID is answered by the exact match alone — the box
   // never guesses a phone number for a query the operator marked
   // as an ID.
@@ -124,12 +147,13 @@ export function unifiedIdentifierMatches(customer, query) {
 export function filterCustomersByUnifiedIdentifier(customers, query) {
   const list = Array.isArray(customers) ? customers : [];
   const needle = normalizedQuery(query);
+  if (needle === null) return [];
   if (!needle) return list.slice();
   // An explicit ID answers exactly or not at all — the box never
   // guesses a phone number for a query the operator marked as an ID.
   if (unifiedIdentifierIsExplicitId(needle)) {
     const hit = findCustomerById(list, needle);
-    return hit ? [hit] : [];
+    return hit && !unifiedIsDeleted(hit) ? [hit] : [];
   }
   // A bare query is tried as a full ID first (Plan 451): "102"
   // returns #102 alone and never drags in #1021. With no exact hit
@@ -137,9 +161,18 @@ export function filterCustomersByUnifiedIdentifier(customers, query) {
   // digits and names still find their customer from the same box.
   if (customerIdLookupIsIdQuery(needle)) {
     const hit = findCustomerById(list, needle);
-    if (hit) return [hit];
+    if (hit && !unifiedIsDeleted(hit)) return [hit];
+    if (hit) return [];
   }
-  return list.filter((customer) => unifiedIdentifierMatches(customer, needle));
+  const seen = new Set();
+  return list.filter((customer) => {
+    if (!unifiedIdentifierMatches(customer, needle)) return false;
+    const key = unifiedRecordKey(customer);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**

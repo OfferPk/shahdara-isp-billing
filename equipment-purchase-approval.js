@@ -53,7 +53,8 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 function text(value) {
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .normalize('NFC')
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -61,25 +62,46 @@ function text(value) {
 function asciiDigits(value) {
   return value
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function idValue(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : '';
   return text(value);
 }
 
 function idKey(value) {
   const id = idValue(value);
-  return id === '' ? '' : asciiDigits(String(id)).toLowerCase();
+  if (id === '') return '';
+  const key = asciiDigits(String(id)).toLowerCase();
+  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
+}
+
+function isPlaceholder(value) {
+  const word = foldKey(value).replace(/[.\s]+$/, '');
+  return ['n/a', 'na', 'unknown', 'tbd', 'none', 'nil', '-', '--', 'not known', 'not applicable'].includes(word);
 }
 
 function foldKey(value) {
-  return text(value).replace(/\u200c/g, '').toLowerCase();
+  return asciiDigits(text(value)).replace(/\u200c/g, '').toLowerCase();
 }
 
 function lower(value) {
   return foldKey(value);
+}
+
+function compareNatural(a, b) {
+  const left = String(a).split(/(\d+)/);
+  const right = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const x = left[i] ?? '';
+    const y = right[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) return Number(x) - Number(y) || x.length - y.length;
+    return x < y ? -1 : 1;
+  }
+  return 0;
 }
 
 function isLeapYear(year) {
@@ -118,10 +140,10 @@ function wholeRupees(value) {
  */
 export function foldPurchaseApprovalStatus(value) {
   const raw = typeof value === 'number' && Number.isInteger(value) ? String(value) : text(value);
-  const word = asciiDigits(raw).toLowerCase().replace(/[.\s]+$/, '');
+  const word = asciiDigits(raw).toLowerCase().replace(/[\s_-]+/g, ' ').trim().replace(/\s*[.!?,;:]+$/, '').trim();
   if (['cancelled', 'canceled', 'cancel', 'archived', 'archive', 'void', 'voided', 'withdrawn'].includes(word)) return 'cancelled';
   if (['approved', 'approve', 'accepted', 'sanctioned', 'agreed', '1'].includes(word)) return 'approved';
-  if (['declined', 'decline', 'rejected', 'reject', 'refused', 'denied', '2'].includes(word)) return 'declined';
+  if (['declined', 'decline', 'rejected', 'reject', 'refused', 'denied', 'not approved', '2'].includes(word)) return 'declined';
   if (['requested', 'request', 'asked', 'proposed', 'submitted', '3'].includes(word)) return 'requested';
   if (['pending', 'waiting', 'awaiting', 'undecided', 'open', '4'].includes(word)) return 'pending';
   return 'pending';
@@ -145,11 +167,11 @@ export function normalizePurchaseApproval(raw) {
   const date = asciiDigits(text(raw.date));
   const status = foldPurchaseApprovalStatus(raw.status);
   if (status === 'cancelled') return null;
-  if (id === '') return null;
-  if (!item) return null;
-  if (!reason) return null;
+  if (id === '' || isPlaceholder(id)) return null;
+  if (!item || isPlaceholder(item)) return null;
+  if (!reason || isPlaceholder(reason)) return null;
   if (amount === null || amount < 1) return null;
-  if (!approver) return null;
+  if (!approver || isPlaceholder(approver)) return null;
   if (!validPurchaseApprovalDay(date)) return null;
   return {
     id,
@@ -209,10 +231,9 @@ export function purchaseApprovalsSorted(list) {
   const clean = normalizePurchaseApprovalList(list);
   return [...clean].sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    if (lower(a.item) !== lower(b.item)) return lower(a.item) < lower(b.item) ? -1 : 1;
-    const idA = String(a.id);
-    const idB = String(b.id);
-    return idA < idB ? -1 : idA > idB ? 1 : 0;
+    const byItem = compareNatural(lower(a.item), lower(b.item));
+    if (byItem !== 0) return byItem;
+    return compareNatural(String(a.id), String(b.id));
   });
 }
 
@@ -231,7 +252,7 @@ export function purchaseApprovalItems(list) {
     const key = lower(approval.item);
     if (!seen.has(key)) seen.set(key, approval.item);
   }
-  return [...seen.values()].sort((a, b) => (lower(a) < lower(b) ? -1 : lower(a) > lower(b) ? 1 : 0));
+  return [...seen.values()].sort((a, b) => compareNatural(lower(a), lower(b)));
 }
 
 /** Approvals decided by one approver, in date order; the match is case-insensitive. */
@@ -249,7 +270,7 @@ export function purchaseApprovalApprovers(list) {
     const key = lower(approval.approver);
     if (!seen.has(key)) seen.set(key, approval.approver);
   }
-  return [...seen.values()].sort((a, b) => (lower(a) < lower(b) ? -1 : lower(a) > lower(b) ? 1 : 0));
+  return [...seen.values()].sort((a, b) => compareNatural(lower(a), lower(b)));
 }
 
 /** Total rupees approved across the list, by integer arithmetic only; only approved approvals count. */

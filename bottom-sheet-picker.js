@@ -64,14 +64,22 @@ export function normalizePickerOptions(options) {
   const out = [];
   for (const option of list) {
     if (!option || typeof option !== 'object') continue;
-    const value = scalarText(option.value);
+    const rawValue = scalarText(option.value);
+    const value = rawValue === null ? null : rawValue.trim();
     const rawLabel = scalarText(option.label);
     const label = rawLabel === null ? '' : rawLabel.trim();
-    if (value === null || !label || seen.has(value)) continue;
+    // Placeholder labels are not pickable rows.
+    if (value === null || !label || /^(?:[-–—.]+|n\/?a|none|null|unknown)$/i.test(label) || seen.has(value)) continue;
     seen.add(value);
     const entry = { value, label };
-    if (typeof option.count === 'number' && Number.isFinite(option.count) && option.count >= 0) {
-      entry.count = Math.floor(option.count);
+    const countText = typeof option.count === 'string'
+      ? option.count.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10)) : null;
+    const countNum = typeof option.count === 'number' ? option.count
+      : countText !== null && /^\d+$/.test(countText) ? Number(countText) : null;
+    if (countNum !== null && Number.isFinite(countNum) && countNum >= 0) {
+      entry.count = Math.min(999999, Math.floor(countNum));
     }
     out.push(entry);
   }
@@ -94,6 +102,7 @@ function normalizeSearchText(value) {
   return String(value ?? '')
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10))
     .replace(/[\u064b-\u065f\u0670\u0640]/g, '')
     .replace(/[\u200b-\u200f\ufeff]/g, '')
     .replace(/ي/g, 'ی') // Arabic yeh -> Urdu yeh
@@ -137,6 +146,10 @@ export function pickerRowsHtml(options, value, classes = PICKER_ROW_CLASSES, val
   // A partial classes map (one caller overriding just the row class)
   // used to render class="undefined" on every other part of the row.
   const cls = { ...PICKER_ROW_CLASSES, ...(classes && typeof classes === 'object' ? classes : {}) };
+  for (const key of Object.keys(cls)) {
+    cls[key] = typeof cls[key] === 'string' && /^[\w-]+(?: [\w-]+)*$/.test(cls[key].trim())
+      ? cls[key].trim() : (PICKER_ROW_CLASSES[key] ?? '');
+  }
   const attr = typeof valueAttr === 'string' && /^[a-zA-Z][\w-]*$/.test(valueAttr) ? valueAttr : 'data-bsp-value';
   // An absent/invalid current value marks nothing active — it used to
   // coerce to '' and falsely check the blank ("All") row.
@@ -167,7 +180,9 @@ export function buildMohallaPickerOptions(customers, allLabel = 'All mohallas') 
   const roster = Array.isArray(customers) ? customers : [];
   const counts = buildMohallaUserCounts(roster);
   const byKey = new Map(counts.map((row) => [row.key, row.count]));
-  const total = roster.filter((customer) => customer && !customer.archived).length;
+  const isArchived = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', '1', 'archived'].includes(v.trim().toLowerCase()));
+  const total = roster.filter((customer) => customer && !isArchived(customer.archived)).length;
   // A blank/null All label rendered a nameless first row; fall back.
   const allText = scalarText(allLabel)?.trim() || 'All mohallas';
   const options = [{ value: '', label: allText, count: total }];

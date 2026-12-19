@@ -142,7 +142,9 @@ export function helpTopicContent(topicKey, lang = null) {
   if (typeof topicKey !== 'string' || !Object.hasOwn(HELP_TOPICS, topicKey)) return null;
   const topic = HELP_TOPICS[topicKey];
   if (!topic) return null;
-  return { title: t(topic.titleKey, lang), body: t(topic.bodyKey, lang) };
+  const foldedLang = typeof lang === 'string' && ['en', 'ur'].includes(lang.trim().toLowerCase())
+    ? lang.trim().toLowerCase() : null;
+  return { title: t(topic.titleKey, foldedLang), body: t(topic.bodyKey, foldedLang) };
 }
 
 /**
@@ -152,17 +154,17 @@ export function helpTopicContent(topicKey, lang = null) {
  * it is testable without a DOM.
  */
 export function searchHelpTopics(query, lang = null) {
-  const foldSearch = (value) => String(value ?? '')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  const foldSearch = (value) => String(value ?? '').normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
     .toLowerCase()
     .replace(/[_\-–—/\\.,:;!?()\[\]{}'"]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const tokens = foldSearch(query).split(/\s+/).filter(Boolean);
+  const tokens = [...new Set(foldSearch(query).split(/\s+/).filter(Boolean))].slice(0, 12);
   return HELP_TOPIC_KEYS.map((key) => ({ key, ...helpTopicContent(key, lang) })).filter(
     ({ key, title, body }) => {
       if (!tokens.length) return true;
-      const haystack = foldSearch(`${key} ${title} ${body}`);
+      const haystack = foldSearch(`${key} ${title ?? ''} ${body ?? ''}`);
       return tokens.every((token) => haystack.includes(token));
     },
   );
@@ -219,6 +221,7 @@ function showHelpIndexView(root) {
 
 /** Plan W — render the index list for a query; -1 when the dialog is absent. */
 export function renderHandbookIndex(doc, query = '') {
+  try {
   const root = resolveDocument(doc);
   if (!root || typeof root.getElementById !== 'function') return -1;
   const listEl = root.getElementById(HELP_INDEX_LIST_ID);
@@ -226,6 +229,7 @@ export function renderHandbookIndex(doc, query = '') {
   const results = searchHelpTopics(query);
   listEl.innerHTML = handbookIndexListHtml(results);
   return results.length;
+  } catch { return -1; }
 }
 
 function showHelpDialog(root) {
@@ -249,6 +253,7 @@ function showHelpDialog(root) {
  * when the dialog is absent.
  */
 export function openHandbookIndex(doc = null) {
+  try {
   const root = resolveDocument(doc);
   if (!root || typeof root.getElementById !== 'function') return false;
   const dialog = root.getElementById(HELP_DIALOG_ID);
@@ -260,6 +265,7 @@ export function openHandbookIndex(doc = null) {
   const searchEl = root.getElementById(HELP_SEARCH_ID);
   if (searchEl) searchEl.value = '';
   return showHelpDialog(root);
+  } catch { return false; }
 }
 
 function resolveDocument(doc) {
@@ -273,6 +279,7 @@ function resolveDocument(doc) {
  * throws — a help button must never break the screen it sits on).
  */
 export function openHelpTopic(topicKey, doc = null) {
+  try {
   const content = helpTopicContent(topicKey);
   const root = resolveDocument(doc);
   if (!content || !root || typeof root.getElementById !== 'function') return false;
@@ -285,10 +292,12 @@ export function openHelpTopic(topicKey, doc = null) {
   // Plan W: a topic opened from the index restores the single-page view.
   showHelpBodyView(root);
   return showHelpDialog(root);
+  } catch { return false; }
 }
 
 /** Close the shared guide popup (no-op when it is not open). */
 export function closeHelpGuide(doc = null) {
+  try {
   const root = resolveDocument(doc);
   if (!root || typeof root.getElementById !== 'function') return false;
   const dialog = root.getElementById(HELP_DIALOG_ID);
@@ -300,6 +309,7 @@ export function closeHelpGuide(doc = null) {
   // next open never lands on a stale search list.
   showHelpBodyView(root);
   return true;
+  } catch { return false; }
 }
 
 let helpGuidesWired = false;
@@ -314,6 +324,7 @@ export function initHelpGuides(doc = null) {
   const root = resolveDocument(doc);
   if (!root || helpGuidesWired) return false;
   if (typeof root.addEventListener !== 'function') return false;
+  try {
   // Plan W: the header handbook button opens the searchable index, and
   // typing in the index search box re-renders the list live.
   const handbookBtn = typeof root.getElementById === 'function' ? root.getElementById('handbookButton') : null;
@@ -327,7 +338,6 @@ export function initHelpGuides(doc = null) {
   if (gotItBtn && typeof gotItBtn.addEventListener === 'function') {
     gotItBtn.addEventListener('click', () => closeHelpGuide(root));
   }
-  try {
   root.addEventListener('input', (event) => {
     const target = event && event.target;
     if (!target || target.id !== HELP_SEARCH_ID) return;
@@ -345,9 +355,7 @@ export function initHelpGuides(doc = null) {
       openHelpTopic(trigger.getAttribute('data-help'), root);
     }
   });
-  } catch {
-    return false;
-  }
+  } catch { helpGuidesWired = false; return false; }
   helpGuidesWired = true;
   return true;
 }

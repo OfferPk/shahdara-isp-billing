@@ -21,9 +21,32 @@ export const AMOUNT_KEYPAD_CLEAR_KEY = 'clear';
 
 export const AMOUNT_KEYPAD_BACKSPACE_KEY = 'backspace';
 
-/** True only for a single digit character, '0' through '9'. */
+// Urdu, Arabic-Indic and fullwidth digits read as the same figure
+// as ASCII digits, wherever they arrive from.
+function foldKeypadDigits(text) {
+  return text
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10));
+}
+function canonicalDigitKey(key) {
+  if (typeof key !== 'string') return '';
+  const folded = foldKeypadDigits(key).trim();
+  return /^[0-9]$/.test(folded) ? folded : '';
+}
+// Clear and backspace arrive under variant spellings from some
+// keyboards and wirings; they are the same two keys.
+function canonicalControlKey(key) {
+  if (typeof key !== 'string') return '';
+  const cleaned = key.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  if (cleaned === 'clear' || cleaned === 'C') return AMOUNT_KEYPAD_CLEAR_KEY;
+  if (cleaned === 'backspace' || cleaned === '\u232B') return AMOUNT_KEYPAD_BACKSPACE_KEY;
+  return '';
+}
+
+/** True only for a single digit character, '0' through '9'
+ *  (Urdu and fullwidth spellings of the digit count). */
 export function amountKeypadIsDigit(key) {
-  return typeof key === 'string' && /^[0-9]$/.test(key);
+  return canonicalDigitKey(key) !== '';
 }
 
 /**
@@ -34,15 +57,21 @@ export function amountKeypadIsDigit(key) {
  */
 export const AMOUNT_KEYPAD_MAX_DIGITS = 9;
 export function amountKeypadDigitsOf(value) {
-  if (typeof value === 'boolean' || value === null || value === undefined) return '';
+  // Only a real figure counts: an array or object carrying digits
+  // is not an amount the operator typed.
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
   if (typeof value === 'number' && !Number.isFinite(value)) return '';
-  // Urdu / Arabic-Indic digits from an Urdu keyboard read as the
-  // same figure, and an exponent tail is never glued onto the
-  // digits. A leading minus stays a stripped separator (pinned:
-  // the keypad reads the magnitude of a reversal figure).
-  const ascii = String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16));
+  // Urdu / Arabic-Indic / fullwidth digits from an Urdu keyboard
+  // read as the same figure, and an exponent tail is never glued
+  // onto the digits. A leading minus stays a stripped separator
+  // (pinned: the keypad reads the magnitude of a reversal figure).
+  // A hex/binary/octal spelling is not a rupee figure at all, and
+  // the Arabic decimal separator drops its paisa tail exactly like
+  // a dot, instead of gluing the paisa onto the rupees.
+  const ascii = foldKeypadDigits(String(value));
   const trimmed = ascii.trim();
-  const whole = trimmed.split(/[.eE]/)[0];
+  if (/^[-+]?0[xXbBoO]/.test(trimmed)) return '';
+  const whole = trimmed.split(/[.eE\u066B]/)[0];
   return whole.replace(/\D/g, '').slice(0, AMOUNT_KEYPAD_MAX_DIGITS);
 }
 
@@ -53,9 +82,10 @@ export function amountKeypadDigitsOf(value) {
  */
 export function amountKeypadAppendDigit(current, digit) {
   const digits = amountKeypadDigitsOf(current);
-  if (!amountKeypadIsDigit(digit)) return digits;
+  const canonical = canonicalDigitKey(digit);
+  if (!canonical) return digits;
   if (digits.length >= AMOUNT_KEYPAD_MAX_DIGITS) return digits;
-  return digits + digit;
+  return digits + canonical;
 }
 
 /** The digit string with its last digit dropped; empty stays empty. */
@@ -74,17 +104,19 @@ export function amountKeypadClear() {
  * other key leaves the figure exactly as it is.
  */
 export function amountKeypadApplyKey(current, key) {
-  if (key === AMOUNT_KEYPAD_CLEAR_KEY) return amountKeypadClear();
-  if (key === AMOUNT_KEYPAD_BACKSPACE_KEY) return amountKeypadBackspace(current);
+  const control = canonicalControlKey(key);
+  if (control === AMOUNT_KEYPAD_CLEAR_KEY) return amountKeypadClear();
+  if (control === AMOUNT_KEYPAD_BACKSPACE_KEY) return amountKeypadBackspace(current);
   return amountKeypadAppendDigit(current, key);
 }
 
 /** The label printed on a key: the digit itself, 'C' to clear, the
  *  backspace mark, or '' for a key the keypad does not carry. */
 export function amountKeypadLabel(key) {
-  if (key === AMOUNT_KEYPAD_BACKSPACE_KEY) return '⌫';
-  if (key === AMOUNT_KEYPAD_CLEAR_KEY) return 'C';
-  return amountKeypadIsDigit(key) ? key : '';
+  const control = canonicalControlKey(key);
+  if (control === AMOUNT_KEYPAD_BACKSPACE_KEY) return '⌫';
+  if (control === AMOUNT_KEYPAD_CLEAR_KEY) return 'C';
+  return canonicalDigitKey(key);
 }
 
 /**

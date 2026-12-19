@@ -121,9 +121,59 @@ export function receivedIntoLabel(value) {
 const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+
+// QC guard helpers (slot-qc-js-next34): damaged/imported rows must never
+// invent money, people, shops or dates. Urdu/Arabic-Indic digits fold to
+// ASCII; booleans, arrays, hex/exponent strings and other non-plain
+// numbers are rejected instead of being coerced by Number().
+const QC_DIGITS = { '۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9',
+  '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
+function qcFoldDigits(value) {
+  return typeof value === 'string' ? value.replace(/[۰-۹٠-٩]/g, (ch) => QC_DIGITS[ch]) : value;
+}
+function qcStrictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = qcFoldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+function qcCleanName(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+const QC_PLACEHOLDERS = new Set(['', '-', '--', 'unknown', 'n/a', 'na', 'null', 'none', 'نامعلوم']);
+function qcIsPlaceholderName(value) {
+  return QC_PLACEHOLDERS.has(qcCleanName(value).toLowerCase());
+}
+function qcTruthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') return ['true','yes','1','voided','archived','deleted'].includes(value.trim().toLowerCase());
+  return false;
+}
+function qcIsVoidedRow(row) {
+  if (!row || typeof row !== 'object') return false;
+  if (qcTruthyFlag(row.voided) || qcTruthyFlag(row.archived) || qcTruthyFlag(row.deleted)) return true;
+  const status = typeof row.status === 'string' ? row.status.trim().toLowerCase() : '';
+  return ['voided','void','archived','deleted','cancelled','canceled'].includes(status);
+}
+function qcValidDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = qcFoldDigits(value).trim();
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? text : '';
+}
+function qcOneLine(value) {
+  return String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function moneyValue(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  const n = qcStrictNumber(value);
+  return n === null ? 0 : n;
 }
 
 function clone(value) {
@@ -152,9 +202,9 @@ export const SHOP_DEDUCTION_EXPENSE_CATEGORY = EXPENSE_CATEGORIES.includes('Othe
  */
 export function settlementDeduction(settlement) {
   if (!settlement || typeof settlement !== 'object') return 0;
-  const deduction = Number(settlement.deduction);
-  const netCash = Number(settlement.netCash);
-  if (!Number.isFinite(deduction) || !Number.isFinite(netCash)) return 0;
+  const deduction = qcStrictNumber(settlement.deduction);
+  const netCash = qcStrictNumber(settlement.netCash);
+  if (deduction === null || netCash === null) return 0;
   if (deduction <= 0 || netCash < 0) return 0;
   if (round2(netCash + deduction) !== round2(moneyValue(settlement.amount))) return 0;
   return round2(deduction);
@@ -268,16 +318,16 @@ function escapeHtml(str) {
  * @returns {string|null}
  */
 export function resolveShopCollector(method, paidBy = '') {
-  const m = String(method || '').toLowerCase();
-  const p = String(paidBy || '').toLowerCase();
+  const m = qcCleanName(typeof method === 'string' ? method : '').toLowerCase();
+  const p = qcCleanName(typeof paidBy === 'string' ? paidBy : '').toLowerCase();
   if (m.includes('waseem') || p.includes('waseem')) return 'Waseem Abbasi Shop';
   if (m.includes('hassan') || p.includes('hassan') || m.includes('balla') || p.includes('balla')) {
     return 'Hassan Balla Shop';
   }
-  const custom = String(method || '').match(/cash\s+at\s+(.+?)\s+shop/i);
+  const custom = qcCleanName(typeof method === 'string' ? method : '').match(/cash\s+at\s+(.+?)\s+shop/i);
   if (custom) {
-    const name = custom[1].trim();
-    if (name) return `${name} Shop`;
+    const name = qcCleanName(custom[1]);
+    if (name && !qcIsPlaceholderName(name)) return `${name} Shop`;
   }
   return null;
 }
@@ -296,7 +346,7 @@ export function resolveShopCollector(method, paidBy = '') {
  * record itself is never modified.
  */
 export function canonicalShopName(name) {
-  const raw = String(name || '').trim();
+  const raw = qcCleanName(typeof name === 'string' ? name : '');
   if (!raw) return raw;
   return /^(?:hassan shop|balla shop|hassan balla shop)$/i.test(raw) ? 'Hassan Balla Shop' : raw;
 }
@@ -334,8 +384,8 @@ export function isShopPayment(payment) {
 
 function settledAmountOf(payment) {
   if (!payment || typeof payment !== 'object') return 0;
-  const explicit = Number(payment.shopSettledAmount);
-  if (Number.isFinite(explicit) && explicit > 0) return Math.min(explicit, moneyValue(payment.amount));
+  const explicit = qcStrictNumber(payment.shopSettledAmount);
+  if (explicit !== null && explicit > 0) return Math.min(explicit, moneyValue(payment.amount));
   if (payment.shopSettled) return moneyValue(payment.amount);
   return 0;
 }
@@ -347,6 +397,7 @@ function settledAmountOf(payment) {
  */
 export function collectShopPayments(state) {
   const out = [];
+  const seenPaymentIds = new Set();
   for (const customer of (state && Array.isArray(state.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object') continue;
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
@@ -354,11 +405,17 @@ export function collectShopPayments(state) {
       for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
         if (!payment || typeof payment !== 'object') continue;
         // SISP-34: voided receipts are history, not shop cash — a voided
-        // shop receipt drops out of unsettled cash entirely.
-        if (payment.voided === true) continue;
+        // shop receipt drops out of unsettled cash entirely (any spelling).
+        if (qcIsVoidedRow(payment)) continue;
         const shop = resolveShopCollector(payment.method, payment.paidBy);
         if (!shop) continue;
         const amount = moneyValue(payment.amount);
+        if (!(amount > 0)) continue;
+        const paymentKey = payment.id === null || payment.id === undefined || payment.id === '' ? '' : String(payment.id);
+        if (paymentKey) {
+          if (seenPaymentIds.has(paymentKey)) continue;
+          seenPaymentIds.add(paymentKey);
+        }
         const settled = settledAmountOf(payment);
         out.push({
           shop,
@@ -593,32 +650,39 @@ export function saveShopSettlements(settlements, storage) {
 export function sanitizeShopSettlements(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
-    const amount = Number(entry.amount);
-    if (typeof entry.shop !== 'string' || !entry.shop.trim()) continue;
-    if (!Number.isFinite(amount) || amount <= 0) continue;
-    if (typeof entry.date !== 'string' || !DATE_RE.test(entry.date)) continue;
+    if (!entry || typeof entry !== 'object' || qcIsVoidedRow(entry)) continue;
+    const amount = qcStrictNumber(entry.amount);
+    if (typeof entry.shop !== 'string' || !qcCleanName(entry.shop) || qcIsPlaceholderName(entry.shop)) continue;
+    if (amount === null || amount <= 0) continue;
+    const cleanDate = qcValidDate(entry.date);
+    if (!cleanDate) continue;
+    const entryId = typeof entry.id === 'string' ? entry.id.trim() : '';
+    if (entryId) {
+      if (seenIds.has(entryId)) continue;
+      seenIds.add(entryId);
+    }
     const receivedInto = normalizeReceivedInto(entry.receivedInto);
     const record = {
-      id: typeof entry.id === 'string' && entry.id ? entry.id : `shop-settle-${Date.now()}`,
-      shop: entry.shop,
+      id: entryId || `shop-settle-${Date.now()}`,
+      shop: qcCleanName(entry.shop),
       amount,
-      date: entry.date,
+      date: cleanDate,
       note: typeof entry.note === 'string' ? entry.note : '',
       // SISP-68: persisted only for partner pickups; absence means the
       // cash went into the Roznamcha drawer (legacy records unchanged).
       // The SISP-105 passbook reads this enum via receivedIntoLabel.
       ...(receivedInto !== 'drawer' ? { receivedInto } : {}),
       allocations: Array.isArray(entry.allocations)
-        ? entry.allocations.filter((a) => a && typeof a === 'object' && Number.isFinite(Number(a.amount)) && Number(a.amount) > 0).map((a) => ({
+        ? entry.allocations.filter((a) => a && typeof a === 'object' && qcStrictNumber(a.amount) !== null && qcStrictNumber(a.amount) > 0).map((a) => ({
             customerId: a.customerId ?? null,
             customerNumber: a.customerNumber ?? null,
             customerName: typeof a.customerName === 'string' ? a.customerName : '',
             billMonth: typeof a.billMonth === 'string' ? a.billMonth : '',
             paymentId: a.paymentId ?? null,
             date: typeof a.date === 'string' ? a.date : '',
-            amount: Number(a.amount)
+            amount: qcStrictNumber(a.amount)
           }))
         : [],
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
@@ -627,9 +691,9 @@ export function sanitizeShopSettlements(value) {
     // (netCash + deduction === amount, deduction > 0). Anything else
     // reads as a legacy no-split record — the fields are dropped, never
     // half-kept, so no reader ever has to guess at a broken split.
-    const splitDeduction = Number(entry.deduction);
-    const splitNetCash = Number(entry.netCash);
-    if (Number.isFinite(splitDeduction) && Number.isFinite(splitNetCash)
+    const splitDeduction = qcStrictNumber(entry.deduction);
+    const splitNetCash = qcStrictNumber(entry.netCash);
+    if (splitDeduction !== null && splitNetCash !== null
       && splitDeduction > 0 && splitNetCash >= 0
       && round2(splitNetCash + splitDeduction) === round2(amount)) {
       record.netCash = round2(splitNetCash);
@@ -657,11 +721,19 @@ function settlementId() {
 export function allocateSettlement(shopPayments, amount) {
   const total = moneyValue(amount);
   const allocations = [];
+  const seenPaymentIds = new Set();
   let remaining = total;
   for (const payment of (Array.isArray(shopPayments) ? shopPayments : [])) {
     if (remaining <= 0) break;
-    if (!payment || payment.remaining <= 0) continue;
-    const take = Math.min(payment.remaining, remaining);
+    if (!payment || typeof payment !== 'object' || qcIsVoidedRow(payment)) continue;
+    const paymentRemaining = qcStrictNumber(payment.remaining);
+    if (paymentRemaining === null || paymentRemaining <= 0) continue;
+    const paymentKey = payment.paymentId === null || payment.paymentId === undefined || payment.paymentId === '' ? '' : String(payment.paymentId);
+    if (paymentKey) {
+      if (seenPaymentIds.has(paymentKey)) continue;
+      seenPaymentIds.add(paymentKey);
+    }
+    const take = Math.min(paymentRemaining, remaining);
     allocations.push({
       customerId: payment.customerId ?? null,
       customerNumber: payment.customerNumber ?? null,
@@ -781,8 +853,8 @@ export function applySettlement(state, shop, amount, date, note = '', options = 
 export function generateShopSettlementReceiptText({ shop, settlement, remainingUnsettled = 0 } = {}) {
   const lines = [];
   lines.push('Shahdara ISP Billing — Shop Settlement Receipt');
-  lines.push(`Shop: ${shop}`);
-  lines.push(`Handover date: ${settlement?.date || ''}`);
+  lines.push(`Shop: ${qcOneLine(shop)}`);
+  lines.push(`Handover date: ${qcOneLine(settlement?.date || '')}`);
   // SISP-149: a split handover prints all three figures; a legacy
   // handover (no deduction) prints the original single line unchanged.
   const receiptDeduction = settlementDeduction(settlement);
@@ -798,7 +870,7 @@ export function generateShopSettlementReceiptText({ shop, settlement, remainingU
   if (partnerForReceivedInto(settlement?.receivedInto)) {
     lines.push(`Received into: ${receivedIntoLabel(settlement.receivedInto)}`);
   }
-  if (settlement?.note) lines.push(`Note: ${settlement.note}`);
+  if (settlement?.note) lines.push(`Note: ${qcOneLine(settlement.note)}`);
   lines.push('');
   lines.push('Settled receipts:');
   const allocations = Array.isArray(settlement?.allocations) ? settlement.allocations : [];
@@ -806,12 +878,12 @@ export function generateShopSettlementReceiptText({ shop, settlement, remainingU
     lines.push('- (none)');
   } else {
     for (const a of allocations) {
-      lines.push(`- #${a.customerNumber ?? ''} ${a.customerName || ''} (${a.date || ''}): ${formatShopPKR(a.amount)}`);
+      lines.push(`- #${qcOneLine(a.customerNumber ?? '')} ${qcOneLine(a.customerName || '')} (${qcOneLine(a.date || '')}): ${formatShopPKR(a.amount)}`);
     }
   }
   lines.push('');
   lines.push(`Remaining unsettled at shop: ${formatShopPKR(remainingUnsettled)}`);
-  if (settlement?.id) lines.push(`Settlement ID: ${settlement.id}`);
+  if (settlement?.id) lines.push(`Settlement ID: ${qcOneLine(settlement.id)}`);
   return lines.join('\n');
 }
 
@@ -845,8 +917,8 @@ const PASSBOOK_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const PASSBOOK_THERMAL_WIDTH = 32;
 
 function centsOf(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  const n = qcStrictNumber(value);
+  return n === null ? 0 : Math.round(n * 100);
 }
 
 function passbookMonthLabel(month) {

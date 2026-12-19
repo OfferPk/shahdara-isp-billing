@@ -12,6 +12,50 @@ import { calculateDuesAgingBreakdown, setupDuesAgingModal, renderDuesAgingSvg } 
 
 
 
+// Guard helpers (next51): strict numbers, digit folding, flag spellings.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = foldDigits(value).trim().replace(/,/g, '');
+  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+}
+function flagTrue(value) {
+  return value === true || value === 1 ||
+    (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+}
+function isArchivedCustomer(customer) {
+  return flagTrue(customer?.archived);
+}
+function customerDedupeKey(customer) {
+  const id = customer?.id;
+  if (id === null || id === undefined) return null;
+  const key = foldDigits(String(id)).trim().toLowerCase();
+  return key ? key : null;
+}
+function billMonthKey(month) {
+  return typeof month === 'string' ? foldDigits(month).trim() : month;
+}
+function serviceStatusKey(customer) {
+  return typeof customer?.serviceStatus === 'string'
+    ? customer.serviceStatus.trim().toLowerCase() : '';
+}
+function safeChartState(state) {
+  const customers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter(customer => customer && typeof customer === 'object');
+  return { ...(state && typeof state === 'object' ? state : {}), customers };
+}
+function enumFold(value, allowed) {
+  if (typeof value !== 'string') return null;
+  const key = value.trim().toLowerCase();
+  return allowed.find(item => item.toLowerCase() === key) ?? null;
+}
+
 const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const PKG_PALETTE = ['#0e5b4d', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#64748b'];
 
@@ -30,12 +74,18 @@ export const METHOD_COLORS = {
 };
 
 export function getMethodColor(methodName, index = 0) {
-  if (METHOD_COLORS[methodName]) return METHOD_COLORS[methodName];
+  if (typeof methodName === 'string' && Object.hasOwn(METHOD_COLORS, methodName)) {
+    return METHOD_COLORS[methodName];
+  }
+  const name = typeof methodName === 'string' ? methodName : '';
   for (const [key, color] of Object.entries(METHOD_COLORS)) {
-    if (String(methodName).toLowerCase().includes(key.toLowerCase())) return color;
+    const pattern = new RegExp('\\b' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+    if (pattern.test(name)) return color;
   }
   const fallback = ['#0891b2', '#4f46e5', '#ca8a04', '#059669', '#9333ea', '#e11d48'];
-  return fallback[index % fallback.length];
+  const parsed = strictNumber(index);
+  const safeIndex = Number.isFinite(parsed) ? Math.trunc(parsed) : 0;
+  return fallback[((safeIndex % fallback.length) + fallback.length) % fallback.length];
 }
 
 let currentTrendMonths = 6;
@@ -43,7 +93,7 @@ let currentMethodPeriod = 'currentMonth';
 let currentHeatmapFilter = 'all';
 
 export function setTrendChartDuration(months) {
-  const m = Number(months);
+  const m = strictNumber(months);
   if ([3, 6, 12].includes(m)) {
     currentTrendMonths = m;
   }
@@ -54,9 +104,8 @@ export function getTrendChartDuration() {
 }
 
 export function setMethodChartPeriod(period) {
-  if (['currentMonth', '30days', 'all'].includes(period)) {
-    currentMethodPeriod = period;
-  }
+  const folded = enumFold(period, ['currentMonth', '30days', 'all']);
+  if (folded) currentMethodPeriod = folded;
 }
 
 export function getMethodChartPeriod() {
@@ -64,9 +113,8 @@ export function getMethodChartPeriod() {
 }
 
 export function setHeatmapFilter(filter) {
-  if (['all', 'high', 'moderate', 'lagging'].includes(filter)) {
-    currentHeatmapFilter = filter;
-  }
+  const folded = enumFold(filter, ['all', 'high', 'moderate', 'lagging']);
+  if (folded) currentHeatmapFilter = folded;
 }
 
 export function getHeatmapFilter() {
@@ -77,9 +125,8 @@ let currentSeasonalMetric = 'collections';
 let currentMarginCostPerMbps = 50;
 
 export function setSeasonalMetric(metric) {
-  if (['collections', 'billed'].includes(metric)) {
-    currentSeasonalMetric = metric;
-  }
+  const folded = enumFold(metric, ['collections', 'billed']);
+  if (folded) currentSeasonalMetric = folded;
 }
 
 export function getSeasonalMetric() {
@@ -87,7 +134,7 @@ export function getSeasonalMetric() {
 }
 
 export function setMarginSimulatorCostPerMbps(cost) {
-  const c = Number(cost);
+  const c = strictNumber(cost);
   if (Number.isFinite(c) && c >= 0) {
     currentMarginCostPerMbps = c;
   }
@@ -100,9 +147,8 @@ export function getMarginSimulatorCostPerMbps() {
 let currentLtvMetric = 'averageLtv';
 
 export function setLtvMetric(metric) {
-  if (['averageLtv', 'totalLtv'].includes(metric)) {
-    currentLtvMetric = metric;
-  }
+  const folded = enumFold(metric, ['averageLtv', 'totalLtv']);
+  if (folded) currentLtvMetric = folded;
 }
 
 export function getLtvMetric() {
@@ -112,9 +158,8 @@ export function getLtvMetric() {
 let currentProjectionScenario = 'baseline';
 
 export function setProjectionScenario(scenario) {
-  if (['baseline', 'optimistic', 'conservative'].includes(scenario)) {
-    currentProjectionScenario = scenario;
-  }
+  const folded = enumFold(scenario, ['baseline', 'optimistic', 'conservative']);
+  if (folded) currentProjectionScenario = folded;
 }
 
 export function getProjectionScenario() {
@@ -172,12 +217,18 @@ function canonicalAreaName(customer) {
  * Returns top areas sorted descending by total dues.
  */
 export function calculateDuesByArea(state, referenceDate = new Date(), maxAreas = 5) {
-  const allocations = calculatePaymentAllocations(state);
+  const allocations = calculatePaymentAllocations(safeChartState(state));
   const retainedMonths = new Set(monthsForHistory(referenceDate));
   const areaMap = new Map();
 
-  for (const customer of (state.customers ?? [])) {
-    if (customer.archived) continue;
+  const seenCustomerKeys = new Set();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
+    const dedupeKey = customerDedupeKey(customer);
+    if (dedupeKey) {
+      if (seenCustomerKeys.has(dedupeKey)) continue;
+      seenCustomerKeys.add(dedupeKey);
+    }
     const areaName = canonicalAreaName(customer);
 
     if (!areaMap.has(areaName)) {
@@ -190,13 +241,17 @@ export function calculateDuesByArea(state, referenceDate = new Date(), maxAreas 
     }
 
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    const seenBillMonths = new Set();
     for (const bill of bills) {
-      if (!retainedMonths.has(bill.month)) continue;
-      const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '' || Number(amount) <= 0) continue;
+      if (!bill || typeof bill !== 'object') continue;
+      const month = billMonthKey(bill.month);
+      if (!retainedMonths.has(month) || seenBillMonths.has(month)) continue;
+      seenBillMonths.add(month);
+      const amount = strictNumber(bill.dueAmount);
+      if (!Number.isFinite(amount) || amount <= 0) continue;
 
-      const summary = allocations.forMonth?.(customer.id, bill.month);
-      const balanceDueCents = summary?.balanceDueCents ?? Math.round(Number(amount) * 100);
+      const summary = allocations.forMonth?.(customer.id, month);
+      const balanceDueCents = summary?.balanceDueCents ?? Math.round(amount * 100);
       if (balanceDueCents > 0) {
         group.totalDueCents += balanceDueCents;
       }
@@ -220,12 +275,18 @@ export function calculateDuesByArea(state, referenceDate = new Date(), maxAreas 
  * active vs offline counts, and total outstanding dues.
  */
 export function calculateAreaDetailedBreakdown(state, referenceDate = new Date()) {
-  const allocations = calculatePaymentAllocations(state);
+  const allocations = calculatePaymentAllocations(safeChartState(state));
   const retainedMonths = new Set(monthsForHistory(referenceDate));
   const areaMap = new Map();
 
-  for (const customer of (state.customers ?? [])) {
-    if (customer.archived) continue;
+  const seenCustomerKeys = new Set();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
+    const dedupeKey = customerDedupeKey(customer);
+    if (dedupeKey) {
+      if (seenCustomerKeys.has(dedupeKey)) continue;
+      seenCustomerKeys.add(dedupeKey);
+    }
     const areaName = canonicalAreaName(customer);
 
     if (!areaMap.has(areaName)) {
@@ -241,18 +302,22 @@ export function calculateAreaDetailedBreakdown(state, referenceDate = new Date()
 
     const group = areaMap.get(areaName);
     group.customerCount++;
-    if (customer.serviceStatus === 'active') group.activeCount++;
-    else if (customer.serviceStatus === 'offline') group.offlineCount++;
+    if (serviceStatusKey(customer) === 'active') group.activeCount++;
+    else if (serviceStatusKey(customer) === 'offline') group.offlineCount++;
     else group.unsetCount++;
 
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    const seenBillMonths = new Set();
     for (const bill of bills) {
-      if (!retainedMonths.has(bill.month)) continue;
-      const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '' || Number(amount) <= 0) continue;
+      if (!bill || typeof bill !== 'object') continue;
+      const month = billMonthKey(bill.month);
+      if (!retainedMonths.has(month) || seenBillMonths.has(month)) continue;
+      seenBillMonths.add(month);
+      const amount = strictNumber(bill.dueAmount);
+      if (!Number.isFinite(amount) || amount <= 0) continue;
 
-      const summary = allocations.forMonth?.(customer.id, bill.month);
-      const balanceDueCents = summary?.balanceDueCents ?? Math.round(Number(amount) * 100);
+      const summary = allocations.forMonth?.(customer.id, month);
+      const balanceDueCents = summary?.balanceDueCents ?? Math.round(amount * 100);
       if (balanceDueCents > 0) {
         group.totalDueCents += balanceDueCents;
       }
@@ -277,15 +342,21 @@ export function calculateAreaDetailedBreakdown(state, referenceDate = new Date()
  * recovery percentage, ARPU, and efficiency status tiers.
  */
 export function calculateAreaCollectionHeatmap(state, referenceDate = new Date()) {
-  const currentSnapshot = calculateDashboard(state, referenceDate);
+  const currentSnapshot = calculateDashboard(safeChartState(state), referenceDate);
   const currentMonth = currentSnapshot.currentMonth;
-  const allocations = calculatePaymentAllocations(state);
+  const allocations = calculatePaymentAllocations(safeChartState(state));
   const retainedMonths = new Set(monthsForHistory(referenceDate));
 
   const areaMap = new Map();
 
-  for (const customer of (state.customers ?? [])) {
-    if (customer.archived) continue;
+  const seenCustomerKeys = new Set();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
+    const dedupeKey = customerDedupeKey(customer);
+    if (dedupeKey) {
+      if (seenCustomerKeys.has(dedupeKey)) continue;
+      seenCustomerKeys.add(dedupeKey);
+    }
     const areaName = canonicalAreaName(customer);
 
     if (!areaMap.has(areaName)) {
@@ -305,28 +376,32 @@ export function calculateAreaCollectionHeatmap(state, referenceDate = new Date()
 
     const group = areaMap.get(areaName);
     group.customerCount++;
-    if (customer.serviceStatus === 'active') group.activeCount++;
-    else if (customer.serviceStatus === 'offline') group.offlineCount++;
+    if (serviceStatusKey(customer) === 'active') group.activeCount++;
+    else if (serviceStatusKey(customer) === 'offline') group.offlineCount++;
 
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    const seenBillMonths = new Set();
     for (const bill of bills) {
-      if (!retainedMonths.has(bill.month)) continue;
-      const amount = bill.dueAmount;
-      const hasPrice = amount !== null && amount !== undefined && amount !== '' && Number(amount) > 0;
+      if (!bill || typeof bill !== 'object') continue;
+      const month = billMonthKey(bill.month);
+      if (!retainedMonths.has(month) || seenBillMonths.has(month)) continue;
+      seenBillMonths.add(month);
+      const amount = strictNumber(bill.dueAmount);
+      const hasPrice = Number.isFinite(amount) && amount > 0;
 
       // Outstanding dues across retained history
       if (hasPrice) {
-        const summary = allocations.forMonth?.(customer.id, bill.month);
-        const balanceDueCents = summary?.balanceDueCents ?? Math.round(Number(amount) * 100);
+        const summary = allocations.forMonth?.(customer.id, month);
+        const balanceDueCents = summary?.balanceDueCents ?? Math.round(amount * 100);
         if (balanceDueCents > 0) {
           group.totalDueCents += balanceDueCents;
         }
       }
 
       // Current month billed revenue and status
-      if (bill.month === currentMonth) {
+      if (month === currentMonth) {
         if (hasPrice) {
-          const billedCents = Math.round(Number(amount) * 100);
+          const billedCents = Math.round(amount * 100);
           group.currentBilledCents += billedCents;
           const status = derivedBillStatus(customer, bill, allocations);
           if (status === 'PAID') group.paidBillsCount++;
@@ -338,9 +413,10 @@ export function calculateAreaCollectionHeatmap(state, referenceDate = new Date()
       // Actual cash receipts dated in current month for this customer
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
-        if (p?.voided === true) continue; // FU4: SISP-34 voided receipts are not collected cash.
-        if (typeof p.date === 'string' && p.date.startsWith(currentMonth)) {
-          const amt = Number(p.amount) || 0;
+        if (!p || typeof p !== 'object' || flagTrue(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        if (typeof p.date === 'string' && foldDigits(p.date).trim().startsWith(currentMonth)) {
+          const parsedAmt = strictNumber(p.amount);
+          const amt = Number.isFinite(parsedAmt) ? parsedAmt : 0;
           if (amt > 0) {
             group.currentCollectedCents += Math.round(amt * 100);
           }
@@ -434,8 +510,11 @@ export function calculateAreaCollectionHeatmap(state, referenceDate = new Date()
  * Calculates customer count and expected monthly recurring revenue per package tier.
  */
 export function canonicalPackageTierName(raw) {
-  const trimmed = raw == null ? '' : String(raw).trim();
-  if (!trimmed) return 'Unassigned';
+  const trimmed = raw == null ? '' : foldDigits(String(raw))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim();
+  if (!trimmed || ['n/a', 'na', 'unknown', 'tbd', '-', '--', 'none', 'null', 'undefined']
+    .includes(trimmed.toLowerCase())) return 'Unassigned';
   const speedMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*(?:Mbps|M\b|G\b)/i);
   if (!speedMatch) return trimmed;
   const speedNum = parseFloat(speedMatch[1]);
@@ -456,8 +535,14 @@ export function calculatePackageDistribution(state) {
   let totalTracked = 0;
   let totalMonthlyRevenue = 0;
 
-  for (const customer of (state.customers ?? [])) {
-    if (customer.archived) continue;
+  const seenCustomerKeys = new Set();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
+    const dedupeKey = customerDedupeKey(customer);
+    if (dedupeKey) {
+      if (seenCustomerKeys.has(dedupeKey)) continue;
+      seenCustomerKeys.add(dedupeKey);
+    }
     totalTracked++;
     const pkg = canonicalPackageTierName(customer.packageSpeed);
 
@@ -472,10 +557,11 @@ export function calculatePackageDistribution(state) {
 
     const item = map.get(pkg);
     item.count++;
-    if (customer.serviceStatus === 'active') {
+    if (serviceStatusKey(customer) === 'active') {
       item.activeCount++;
     }
-    const rate = Number(customer.monthlySellingAmount) || 0;
+    const parsedRate = strictNumber(customer.monthlySellingAmount);
+    const rate = Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : 0;
     item.monthlyRevenue += rate;
     totalMonthlyRevenue += rate;
   }

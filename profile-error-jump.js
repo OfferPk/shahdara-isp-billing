@@ -16,7 +16,8 @@ import {
 
 export function resolveProfileErrorTarget(fieldId) {
   if (typeof fieldId === 'string'
-    && stripProfileForge(fieldId).trim().toLowerCase() === 'contributors') {
+    && ['contributors', 'contributorseditor'].includes(
+      stripProfileForge(fieldId).trim().toLowerCase().replace(/[-_\s]+/g, ''))) {
     return { kind: 'contributors' };
   }
   // Whitespace/case/forge variants of a real control id still jump to

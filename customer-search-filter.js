@@ -32,11 +32,23 @@ export const CUSTOMER_SEARCH_FIELDS = Object.freeze([
 /** Unknown or blank field ids fall back to the historical default: name. */
 const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 const stripInvisible = (value) => String(value ?? '').replace(INVISIBLE_RE, '');
+// Placeholder text is not a real id / mohalla: a stored 'undefined'
+// or 'n/a' names nobody and no place.
+const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__']);
+const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
+  stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' '));
+const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
 export function normalizeCustomerSearchField(field) {
   const id = stripInvisible(field).normalize('NFKC').trim().toLowerCase()
     .replace(/[\s_-]+/g, '');
-  const canonical = { userid: 'userid', user: 'userid', phone: 'mobile' }[id] ?? id;
+  const canonical = {
+    userid: 'userid', user: 'userid', customerid: 'userid',
+    connectionid: 'userid', recordid: 'userid',
+    phone: 'mobile', phonenumber: 'mobile', mobilephone: 'mobile',
+    whatsapp: 'mobile', cellphone: 'mobile', contact: 'mobile',
+    mohalla: 'area', location: 'area', fullname: 'name',
+  }[id] ?? id;
   return CUSTOMER_SEARCH_FIELDS.some((entry) => entry.id === canonical) ? canonical : 'name';
 }
 
@@ -91,9 +103,9 @@ const nameWordsMatch = (value, needle) => {
  * An empty query matches everyone (the unfiltered list).
  */
 export function customerMatchesSearchField(customer, field, query) {
-  const rawQuery = String(query ?? '').normalize('NFKC').trim();
+  const rawQuery = stripInvisible(query).normalize('NFKC').trim();
   if (!rawQuery) return true;
-  if (!customer || typeof customer !== 'object') return false;
+  if (!isRecord(customer)) return false;
   switch (normalizeCustomerSearchField(field)) {
     case 'mobile': {
       const digits = normalizePhoneDigits(rawQuery);
@@ -118,7 +130,8 @@ export function customerMatchesSearchField(customer, field, query) {
         return /^\d+$/.test(stored) && canon(stored) === canon(noHash);
       }
       const needle = normalizedText(rawQuery);
-      return normalizedText(customer.id).includes(needle)
+      if (isPlaceholderText(needle)) return false;
+      return (!isPlaceholderText(customer.id) && normalizedText(customer.id).includes(needle))
         || normalizedText(customer.customerNumber) === normalizedText(noHash);
     }
     case 'area': {
@@ -158,7 +171,8 @@ export function customerMatchesSearchField(customer, field, query) {
 /** Field-scoped filter over a customer list; blank query = list unchanged. */
 const canonicalCustomerId = (customer) => {
   const raw = customer?.id;
-  if (raw === null || raw === undefined || typeof raw === 'boolean') return '';
+  if (raw === null || raw === undefined || typeof raw === 'boolean'
+    || isPlaceholderText(raw)) return '';
   return stripInvisible(raw).normalize('NFKC').trim().toLocaleLowerCase()
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 };
@@ -177,8 +191,8 @@ const dedupeCustomers = (list) => {
 
 export function filterCustomersBySearchField(customers, field, query) {
   const list = Array.isArray(customers) ? customers : [];
-  if (!String(query ?? '').trim()) {
-    return dedupeCustomers(list.filter((c) => c && typeof c === 'object'));
+  if (!stripInvisible(query).trim()) {
+    return dedupeCustomers(list.filter(isRecord));
   }
   return dedupeCustomers(
     list.filter((customer) => customerMatchesSearchField(customer, field, query)));
@@ -208,21 +222,21 @@ const isArchivedRecord = (customer) => truthyFlag(customer.archived)
   || truthyFlag(customer.deleted) || truthyFlag(customer.isDeleted)
   || truthyFlag(customer.optedOut) || truthyFlag(customer.optOut)
   || ['deleted', 'cancelled', 'canceled', 'archived']
-    .includes(String(customer.status ?? '').trim().toLowerCase());
+    .includes(stripInvisible(customer.status).trim().toLowerCase().replace(/[\s.]+$/, ''));
 // The mohalla field first, legacy area as fallback — a whitespace-only
 // mohalla is blank, so the area still places the customer.
 const customerMohallaValue = (customer) => {
   const mohalla = typeof customer.mohalla === 'string' ? customer.mohalla.trim() : '';
-  if (mohalla) return mohalla;
-  return typeof customer.area === 'string' ? customer.area.trim() : '';
+  if (mohalla && !isPlaceholderText(mohalla)) return mohalla;
+  const area = typeof customer.area === 'string' ? customer.area.trim() : '';
+  return isPlaceholderText(area) ? '' : area;
 };
 
 export function buildMohallaUserCounts(customers) {
   const list = Array.isArray(customers) ? customers : [];
   const groups = new Map();
-  for (const customer of dedupeCustomers(
-    list.filter((c) => c && typeof c === 'object'))) {
-    if (!customer || typeof customer !== 'object' || isArchivedRecord(customer)) continue;
+  for (const customer of dedupeCustomers(list.filter(isRecord))) {
+    if (isArchivedRecord(customer)) continue;
     const canon = canonicalMohalla(customerMohallaValue(customer));
     if (!canon) continue;
     const existing = groups.get(canon.key);
@@ -276,17 +290,26 @@ export function buildMohallaUserCounts(customers) {
 export function buildMohallaCardStats(customers, allocations, currentMonth) {
   const rows = buildMohallaUserCounts(customers);
   const buckets = new Map(rows.map((row) => [row.key, { unpaidCents: 0, freeCount: 0, billedCount: 0, paidCount: 0 }]));
-  const canonicalMonth = (value) => asciiDigits(stripInvisible(value)).trim();
+  // One bill month however typed: '2026/11', '2026-1', Urdu digits
+  // and stray spaces fold to 'YYYY-MM'; an invalid month is no bill.
+  const canonicalMonth = (value) => {
+    const text = asciiDigits(stripInvisible(value)).trim();
+    const match = /^(\d{4})[-/](\d{1,2})$/.exec(text) || /^(\d{4})(\d{2})$/.exec(text);
+    if (!match || match[1] === '0000') return '';
+    const monthNumber = Number(match[2]);
+    if (monthNumber < 1 || monthNumber > 12) return '';
+    return `${match[1]}-${String(monthNumber).padStart(2, '0')}`;
+  };
   const month = canonicalMonth(currentMonth);
   const list = Array.isArray(customers) ? customers : [];
-  for (const customer of dedupeCustomers(
-    list.filter((c) => c && typeof c === 'object'))) {
+  for (const customer of dedupeCustomers(list.filter(isRecord))) {
     if (isArchivedRecord(customer)) continue;
     const canon = canonicalMohalla(customerMohallaValue(customer));
     if (!canon) continue;
     const bucket = buckets.get(canon.key);
     if (!bucket) continue;
-    if (truthyFlag(customer.isFreeConnection)) {
+    if (truthyFlag(customer.isFreeConnection)
+      || String(customer.isFreeConnection ?? '').trim().toLowerCase() === 'free') {
       bucket.freeCount += 1;
       continue;
     }
@@ -297,14 +320,16 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
       // The same month typed with Urdu digits or stray spaces is
       // one bill, never two.
       const billMonth = canonicalMonth(bill.month);
-      if (seenMonths.has(billMonth)) continue;
+      if (!billMonth || seenMonths.has(billMonth)) continue;
       seenMonths.add(billMonth);
-      const summary = allocations?.forMonth?.(customer.id, billMonth);
+      let summary = null;
+      try { summary = allocations?.forMonth?.(customer.id, billMonth); } catch { summary = null; }
       const balance = summary?.balanceDueCents;
       if (Number.isFinite(balance) && balance > 0) bucket.unpaidCents += balance;
       if (month && billMonth === month && summary && Number.isFinite(summary.billAmountCents)) {
         bucket.billedCount += 1;
-        if (balance === 0) bucket.paidCount += 1;
+        // A credit balance (negative) is settled, not unpaid.
+        if (Number.isFinite(balance) && balance <= 0) bucket.paidCount += 1;
       }
     }
   }

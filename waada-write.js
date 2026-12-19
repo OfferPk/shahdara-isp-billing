@@ -49,9 +49,23 @@ import {
 // and would refuse the second one).
 let mirrorSequence = 0;
 
+const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
+const cleanId = (v) => {
+  const raw = typeof v === 'number' && Number.isFinite(v) ? String(v) : (typeof v === 'string' ? v : '');
+  const id = foldDigits(raw.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')).replace(/\s+/g, ' ').trim();
+  return ['null', 'undefined', 'n/a', '-', 'unknown'].includes(id.toLowerCase()) ? '' : id;
+};
+const cleanDate = (v) => (typeof v === 'string' ? foldDigits(v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')).trim() : '');
+
 /** A promise amount as whole rupees, or null when none was given. */
 function toWholeRupees(amount) {
-  if (amount === null || amount === undefined || amount === '') return null;
+  if (amount === null || amount === undefined || amount === '' || typeof amount === 'boolean') return null;
+  if (typeof amount === 'string') {
+    const s = foldDigits(amount).replace(/\u066c/g, ',').trim();
+    if (!/^-?\d{1,3}(,\d{3})*(\.\d+)?$|^-?\d+(\.\d+)?$/.test(s)) return null;
+    const value = Number(s.replace(/,/g, ''));
+    return Number.isFinite(value) ? Math.round(value) : null;
+  }
   const value = Number(amount);
   return Number.isFinite(value) ? Math.round(value) : null;
 }
@@ -72,10 +86,11 @@ function toWholeRupees(amount) {
  * The input customer and records list are never mutated. Throws on an
  * invalid promise date or a non-positive promise amount, exactly like setCustomerWaada.
  */
-export function setLiveWaada(customer, records, { promiseDate, promiseAmount, promiseNote } = {}) {
+export function setLiveWaada(customer, records, options = {}) {
+  const { promiseDate, promiseAmount, promiseNote } = options && typeof options === 'object' ? options : {};
   const updated = setCustomerWaada(customer, { promiseDate, promiseAmount, promiseNote });
   const base = normalizeWadaRecordList(records);
-  const customerId = typeof updated.id === 'string' ? updated.id.trim() : '';
+  const customerId = cleanId(updated.id);
   const date = updated.promiseDate;
   const rounded = toWholeRupees(updated.promiseAmount);
   const refused = { customer: updated, records: base, mirrorWritten: false, mirrorStatus: 'refused' };
@@ -116,14 +131,18 @@ export function setLiveWaada(customer, records, { promiseDate, promiseAmount, pr
 export function clearLiveWaadaIfMatched(customer, record) {
   if (!customer || typeof customer !== 'object') return customer;
   if (!record || typeof record !== 'object') return customer;
-  const liveDate = typeof customer.promiseDate === 'string' ? customer.promiseDate.trim() : '';
+  // A broken record is the follow-up signal: it never clears the live
+  // promise, even if a caller passes it here by mistake.
+  const recordStatus = typeof record.status === 'string' ? record.status.trim().toLowerCase().replace(/[\s_-]+/g, '') : '';
+  if (recordStatus === 'broken') return customer;
+  const liveDate = cleanDate(customer.promiseDate);
   if (!liveDate) return customer;
-  if (typeof record.promisedDate !== 'string' || record.promisedDate.trim() !== liveDate) return customer;
-  const customerId = typeof customer.id === 'string' ? customer.id.trim() : '';
-  const recordCustomer = typeof record.customer === 'string' ? record.customer.trim() : '';
+  if (cleanDate(record.promisedDate) !== liveDate) return customer;
+  const customerId = cleanId(customer.id);
+  const recordCustomer = cleanId(record.customer);
   if (!customerId || !recordCustomer || recordCustomer !== customerId) return customer;
   const liveAmount = toWholeRupees(customer.promiseAmount);
-  const recordAmount = record.amountPromised ?? null;
+  const recordAmount = toWholeRupees(record.amountPromised ?? null);
   if (liveAmount !== recordAmount) return customer;
   return clearCustomerWaada(customer);
 }

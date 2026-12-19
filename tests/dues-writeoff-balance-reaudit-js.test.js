@@ -1,0 +1,30 @@
+// Dues write-off/balance re-audit JS batch — 20 counted fixes.
+// Pattern-fake data only; no real customer data. CSS untouched.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as A from '../arrears-writeoffs.js';
+import * as B from '../bad-debt-ledger.js';
+import * as C from '../balance-confirmations.js';
+const wo=(o={})=>({id:"W1",customerId:"C1",customerName:"Fake",bills:[{billId:"B1",amount:100}],reason:"gone",approver:"Owner",approvalId:"A1",writeOffDate:"2026-12-01",...o});
+const cf=(o={})=>({id:"CF1",customer:"C1",customerName:"Fake",balance:100,date:"2026-12-01",method:"message",recordedBy:"Owner",note:"ok",...o});
+const bd=(o={})=>({badDebtId:"BD-101",customerId:"C1",amount:100,bills:[{month:"2026-11",amount:100}],writeOffDate:"2026-12-01",status:"written-off",...o});
+test('1 arrears placeholder required fields refused',()=>{assert.equal(A.normalizeWriteOff(wo({reason:"TBD"})),null);assert.equal(A.normalizeWriteOff(wo({id:"n/a"})),null);assert.equal(A.normalizeWriteOff(wo({bills:[{billId:"unknown",amount:1}]})),null);});
+test('2 arrears placeholder name cleared, id shows',()=>{assert.equal(A.normalizeWriteOff(wo({customerName:"unknown"})).customerName,"");assert.ok(A.writeOffHtml(wo({customerName:"unknown"})).includes("C1"));});
+test('3 arrears leading-zero/Urdu numeric identity is one bill',()=>{assert.equal(A.normalizeWriteOffList([wo({bills:[{billId:"1",amount:10}]}),wo({id:"W2",bills:[{billId:"۰۱",amount:10}]})]).length,1);assert.equal(A.isBillWrittenOff([wo({bills:[{billId:"1",amount:10}]})],"01"),true);});
+test('4 arrears repeated-space identity collapses',()=>{assert.ok(A.findWriteOff([wo({id:"W  1"})],"W 1"));});
+test('5 arrears display cap is surrogate-safe',()=>{assert.ok(!/[\uD800-\uDBFF]$/.test(A.normalizeWriteOff(wo({reason:"x".repeat(499)+"😀"})).reason));});
+test('6 arrears sub-cent plain amount refused',()=>{assert.equal(A.writeOffAmountCents({amount:1.005},"amountCents","amount"),null);assert.equal(A.writeOffAmountCents({amount:1.01},"amountCents","amount"),101);});
+test('7 arrears big safe-cent summary prints exactly',()=>{assert.ok(A.writeOffSummaryText([wo({bills:[{billId:"B1",amount:20000000000}]})]).includes("Rs. 20000000000.00"));});
+test('8 bad-debt placeholder customer dropped, reason defaults',()=>{assert.equal(B.sanitizeBadDebts([bd({customerId:"n/a"})]).length,0);assert.equal(B.writeOffBadDebt([],{id:"C1",archived:true,bills:[{month:"2026-11"}]},[{month:"2026-11",balanceDue:10}],{date:"2026-12-01",reason:"n/a"}).entry.writeOffReason,B.DEFAULT_BAD_DEBT_REASON);});
+test('9 bad-debt overlong customer id refuses, never truncates',()=>{assert.equal(B.sanitizeBadDebts([bd({customerId:"X".repeat(129)})]).length,0);});
+test('10 bad-debt status spellings fold',()=>{assert.equal(B.sanitizeBadDebts([bd({status:"written_off"})])[0].status,"written-off");assert.equal(B.sanitizeBadDebts([bd({status:"written off"})])[0].status,"written-off");assert.equal(B.sanitizeBadDebts([bd({status:"restored!"})])[0].status,"restored");});
+test('11 bad-debt id overflow refuses before stamping',()=>{assert.throws(()=>B.writeOffBadDebt([{badDebtId:"BD-1000000000",customerId:"C9",amount:1,status:"restored"}],{id:"C1",archived:true,bills:[{month:"2026-11"}]},[{month:"2026-11",balanceDue:10}],{date:"2026-12-01"}),/full/);});
+test('12 bad-debt restore-before-write-off date cleared',()=>{assert.equal(B.sanitizeBadDebts([bd({status:"restored",writeOffDate:"2026-12-10",restoredAt:"2026-12-01"})])[0].restoredAt,"");});
+test('13 bad-debt leading-zero customer keeps one-active guard',()=>{assert.ok(B.activeBadDebtFor([bd({customerId:"01"})],"1"));assert.equal(B.badDebtWriteOffQuote({id:"1",archived:true},[bd({customerId:"01"})],100).reason,"already-written-off");});
+test('14 bad-debt partial restore refuses whole',()=>{assert.throws(()=>B.restoreBadDebt([bd({bills:[{month:"2026-10",amount:50},{month:"2026-11",amount:50}]})],{id:"C1",bills:[{month:"2026-10",badDebtWriteOffAmount:50}]},{date:"2026-12-15"}),/changed/);});
+test('15 balance corrupt cents refuses, blank uses rupees',()=>{assert.equal(C.balanceConfirmationAmountCents({balanceCents:"abc",balance:50}),null);assert.equal(C.balanceConfirmationAmountCents({balanceCents:"",balance:50}),5000);});
+test('16 balance placeholder identity refused, display cleared',()=>{assert.equal(C.normalizeBalanceConfirmation(cf({customer:"unknown"})),null);assert.equal(C.normalizeBalanceConfirmation(cf({customerName:"TBD",note:"null"})).customerName,"");});
+test('17 balance method spellings fold',()=>{assert.equal(C.normalizeBalanceConfirmation(cf({method:"In Person"})).method,"in-person");assert.equal(C.balanceConfirmationMethodLabel("message!"),"By message");});
+test('18 balance identity control refused, leading-zero one customer',()=>{assert.equal(C.normalizeBalanceConfirmation(cf({id:"CF\n1"})),null);assert.equal(C.confirmationsForCustomer([cf({customer:"01"})],"1").length,1);});
+test('19 balance pre-1000 date refused',()=>{assert.equal(C.validBalanceConfirmationDate("0999-01-01"),null);assert.equal(C.validBalanceConfirmationDate("2026-12-01"),"2026-12-01");});
+test('20 balance display cap surrogate-safe',()=>{assert.equal(C.normalizeBalanceConfirmation(cf({note:"x".repeat(600)})).note.length,500);assert.ok(!/[\uD800-\uDBFF]$/.test(C.normalizeBalanceConfirmation(cf({note:"x".repeat(499)+"😀"})).note));});

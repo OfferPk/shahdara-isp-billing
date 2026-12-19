@@ -13,6 +13,16 @@
 export const A11Y_LIVE_REGION_ID = 'navA11yLiveRegion';
 export const A11Y_ALERT_REGION_ID = 'navA11yAlertRegion';
 
+const cleanA11yText = (value) => String(value ?? '')
+  .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+const isPlaceholderA11yText = (value) => {
+  const text = cleanA11yText(value).toLowerCase();
+  return !text || /^(todo|tbd|fixme|lorem( ipsum)?|placeholder|undefined|null|nan|xxx+|n\/?a|-+)$/.test(text);
+};
+const usableA11yText = (value) => (isPlaceholderA11yText(value) ? '' : cleanA11yText(value));
+
 let activeLiveTimeout = null;
 let activeAlertTimeout = null;
 
@@ -81,15 +91,19 @@ export function announceToScreenReader(message, {
   timeout = 5000,
   doc = (typeof document !== 'undefined' ? document : null)
 } = {}) {
-  const text = String(message ?? '').trim();
+  const text = cleanA11yText(message);
   if (!text || !doc) return '';
+  const foldedPriority = cleanA11yText(priority).toLowerCase() === 'assertive' ? 'assertive' : 'polite';
+  const foldedTimeout = Number.isFinite(Number(timeout)) && Number(timeout) > 0
+    ? Math.min(Number(timeout), 60000)
+    : (timeout === 0 ? 0 : 5000);
 
   const { politeRegion, alertRegion } = ensureLiveRegions(doc);
-  const target = (priority === 'assertive') ? alertRegion : politeRegion;
+  const target = (foldedPriority === 'assertive') ? alertRegion : politeRegion;
   if (!target) return text;
 
   // Clear previous timeout if any
-  if (priority === 'assertive') {
+  if (foldedPriority === 'assertive') {
     if (activeAlertTimeout) clearTimeout(activeAlertTimeout);
   } else {
     if (activeLiveTimeout) clearTimeout(activeLiveTimeout);
@@ -99,14 +113,14 @@ export function announceToScreenReader(message, {
   target.textContent = text;
 
   // Auto-clear after timeout
-  if (timeout > 0) {
+  if (foldedTimeout > 0) {
     const timer = setTimeout(() => {
       if (target.textContent === text) {
         target.textContent = '';
       }
-    }, timeout);
+    }, foldedTimeout);
 
-    if (priority === 'assertive') {
+    if (foldedPriority === 'assertive') {
       activeAlertTimeout = timer;
     } else {
       activeLiveTimeout = timer;
@@ -142,8 +156,14 @@ export function getFocusableElements(container) {
   if (!container || typeof container.querySelectorAll !== 'function') return [];
   return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR))
     .filter(el => {
-      if (el.hidden || (el.closest && el.closest('[hidden]'))) return false;
-      if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
+      if (!el || el.hidden || el.inert) return false;
+      if (el.getAttribute?.('aria-hidden') === 'true' || el.getAttribute?.('inert') != null) return false;
+      const tabIndex = Number(el.getAttribute?.('tabindex') ?? el.tabIndex);
+      if (Number.isFinite(tabIndex) && tabIndex < -1) return false;
+      try {
+        if (el.closest && el.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
+      } catch { /* a fake closest must not break the trap */ }
+      if (el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.visibility === 'collapse') return false;
       return true;
     });
 }
@@ -158,8 +178,8 @@ export function getFocusableElements(container) {
  * @returns {string} Human-readable label, or '' when there is nothing to use
  */
 export function humaniseControlToken(token) {
-  const raw = String(token ?? '').trim();
-  if (!raw) return '';
+  const raw = cleanA11yText(token);
+  if (!raw || isPlaceholderA11yText(raw)) return '';
   return raw
     .replace(/[_-]+/g, ' ')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -180,7 +200,17 @@ export function humaniseControlToken(token) {
  */
 export function isLabelledControl(control, container) {
   if (!control) return false;
-  if (control.getAttribute?.('aria-label') || control.getAttribute?.('aria-labelledby')) return true;
+  if (usableA11yText(control.getAttribute?.('aria-label'))) return true;
+  const labelledBy = cleanA11yText(control.getAttribute?.('aria-labelledby'));
+  if (labelledBy) {
+    const doc = container?.ownerDocument
+      || (typeof container?.getElementById === 'function' ? container : null)
+      || (typeof document !== 'undefined' ? document : null);
+    if (!doc || typeof doc.getElementById !== 'function') return true;
+    if (labelledBy.split(' ').some(id => usableA11yText(doc.getElementById(id)?.textContent))) return true;
+    // A labelledby pointing at nothing names nothing; fall through so the
+    // labelling safety net can still give the control a real name.
+  }
   if (typeof control.closest === 'function' && control.closest('label')) return true;
   const id = control.id || control.getAttribute?.('id');
   if (id && container && typeof container.querySelectorAll === 'function') {
@@ -213,19 +243,23 @@ export function labelFormControls(container) {
   let labelled = 0;
   const controls = container.querySelectorAll('input, select, textarea');
   for (const control of controls) {
-    const type = (control.type || control.getAttribute?.('type') || '').toLowerCase();
-    if (type === 'hidden' || control.hidden) continue;
-    if (isLabelledControl(control, container)) continue;
-    const placeholder = (control.getAttribute?.('placeholder') || control.placeholder || '').trim();
-    const title = (control.getAttribute?.('title') || control.title || '').trim();
-    const name = humaniseControlToken(control.name || control.getAttribute?.('name'));
-    const idLabel = humaniseControlToken(control.id || control.getAttribute?.('id'));
-    const label = (!placeholder.toLowerCase().startsWith('e.g.') && placeholder)
-      || title || name || idLabel;
-    if (!label) continue;
-    if (typeof control.setAttribute === 'function') {
-      control.setAttribute('aria-label', label);
-      labelled++;
+    try {
+      const type = String(control.type || control.getAttribute?.('type') || '').toLowerCase();
+      if (type === 'hidden' || control.hidden) continue;
+      if (isLabelledControl(control, container)) continue;
+      const placeholder = usableA11yText(control.getAttribute?.('placeholder') || control.placeholder || '');
+      const title = usableA11yText(control.getAttribute?.('title') || control.title || '');
+      const name = humaniseControlToken(control.name || control.getAttribute?.('name'));
+      const idLabel = humaniseControlToken(control.id || control.getAttribute?.('id'));
+      const isExample = /^(e\.g\.?|example|misal|مثال)\b[:.\-]?/i.test(placeholder);
+      const label = (!isExample && placeholder) || title || name || idLabel;
+      if (!label) continue;
+      if (typeof control.setAttribute === 'function') {
+        control.setAttribute('aria-label', label);
+        labelled++;
+      }
+    } catch {
+      // One forged/broken control must not stop the rest being labelled.
     }
   }
   return labelled;
@@ -242,11 +276,12 @@ export function labelFormControls(container) {
  */
 export function ensureDialogAccessibleName(dialog) {
   if (!dialog) return false;
-  if (dialog.getAttribute?.('aria-label') || dialog.getAttribute?.('aria-labelledby')) return false;
+  if (usableA11yText(dialog.getAttribute?.('aria-label'))) return false;
+  if (cleanA11yText(dialog.getAttribute?.('aria-labelledby'))) return false;
   let headingText = '';
   if (typeof dialog.querySelector === 'function') {
     const heading = dialog.querySelector('h1, h2, h3');
-    headingText = (heading?.textContent || '').trim();
+    headingText = usableA11yText(heading?.textContent || '');
   }
   const name = headingText || humaniseControlToken(dialog.id || dialog.getAttribute?.('id'));
   if (!name || typeof dialog.setAttribute !== 'function') return false;
@@ -362,17 +397,39 @@ export function announcePaymentSuccess(receipt, {
   language = 'en',
   doc = (typeof document !== 'undefined' ? document : null)
 } = {}) {
-  if (!receipt) return '';
+  if (!receipt || typeof receipt !== 'object') return '';
 
-  const amtFormatted = Number(receipt.amount || 0).toLocaleString('en-PK');
-  const custName = receipt.customerName || receipt.name || 'subscriber';
-  const rNum = receipt.permanentReceiptNumber || receipt.receiptNumber || receipt.id || '';
+  // Amount fold: Urdu/Arabic digits, thousand separators and a Rs/PKR
+  // marker are how amounts actually arrive; anything that does not fold
+  // to a finite, non-negative number is a forged receipt and is never
+  // announced as "PKR NaN" / "PKR Infinity" / a negative collection.
+  const foldAmount = (value) => {
+    if (typeof value === 'number') return value;
+    if (typeof value !== 'string') return NaN;
+    const folded = value
+      .replace(/[\u06f0-\u06f9]/g, ch => String(ch.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+      .replace(/[\u066b]/g, '.')
+      .replace(/[,\u066c\s]/g, '')
+      .replace(/^(pkr|rs\.?)/i, '')
+      .replace(/(pkr|rs\.?)$/i, '');
+    return folded === '' ? NaN : Number(folded);
+  };
+  const amount = foldAmount(receipt.amount);
+  if (!Number.isFinite(amount) || amount < 0) return '';
+  const amtFormatted = amount.toLocaleString('en-PK');
+  const custName = usableA11yText(receipt.customerName || receipt.name) || 'subscriber';
+  const rNum = usableA11yText(
+    receipt.permanentReceiptNumber ?? receipt.receiptNumber ?? receipt.id ?? '',
+  );
 
   let message = '';
-  if (language === 'ur') {
-    message = `گاہک ${custName} کی رقم PKR ${amtFormatted} کامیابی سے وصول ہو گئی۔ رسید نمبر #${rNum} تیار ہے۔`;
+  if (cleanA11yText(language).toLowerCase().startsWith('ur')) {
+    message = `گاہک ${custName} کی رقم PKR ${amtFormatted} کامیابی سے وصول ہو گئی۔`
+      + (rNum ? ` رسید نمبر #${rNum} تیار ہے۔` : '');
   } else {
-    message = `Payment of PKR ${amtFormatted} for ${custName} recorded successfully. Receipt #${rNum} created.`;
+    message = `Payment of PKR ${amtFormatted} for ${custName} recorded successfully.`
+      + (rNum ? ` Receipt #${rNum} created.` : '');
   }
 
   announceToScreenReader(message, { priority: 'polite', doc });

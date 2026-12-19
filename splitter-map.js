@@ -62,6 +62,38 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const PLACEHOLDER_TEXT = new Set(['n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+
+// Placeholder words are not a box, a PON port, a customer or a lineman.
+function cleanRealText(value) {
+  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanText(value);
+  return PLACEHOLDER_TEXT.has(text.toLowerCase()) ? '' : text;
+}
+
+// Urdu/Arabic-Indic digits typed on a phone keypad read as ASCII digits.
+function foldDigits(text) {
+  return text
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0));
+}
+
+// Strict decimal only: booleans, arrays, blank strings and hex never
+// coerce into a port number or a 0 dBm reading.
+function parseDecimal(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value.trim());
+  if (!/^[+-]?\d+(\.\d+)?$/.test(text)) return null;
+  return Number(text);
+}
+
+// A real RX reading lives in the same -60..10 dBm range core.js enforces;
+// outside it the reading is damaged data, not a weak/healthy signal.
+function parseRxDbm(value) {
+  const n = parseDecimal(value);
+  return n !== null && n >= -60 && n <= 10 ? n : null;
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -78,30 +110,22 @@ function escapeHtml(str) {
  * SISP-24 existed.
  */
 export function normalizeOpticalFields(customer) {
-  const rawPort = customer?.splitterPort;
-  const portNumber = rawPort === '' || rawPort === null || rawPort === undefined
-    ? null
-    : Number(rawPort);
-  const rawDbm = customer?.lastRxDbm;
-  const dbmNumber = rawDbm === '' || rawDbm === null || rawDbm === undefined
-    ? null
-    : Number(rawDbm);
+  const portNumber = parseDecimal(customer?.splitterPort);
+  const dbmNumber = parseRxDbm(customer?.lastRxDbm);
   return {
-    splitterBoxId: cleanText(customer?.splitterBoxId),
+    splitterBoxId: cleanRealText(customer?.splitterBoxId),
     splitterPort: Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 16
       ? portNumber
       : null,
-    oltPonPort: cleanText(customer?.oltPonPort),
-    lastRxDbm: Number.isFinite(dbmNumber) ? Math.round(dbmNumber * 10) / 10 : null
+    oltPonPort: cleanRealText(customer?.oltPonPort),
+    lastRxDbm: dbmNumber !== null ? Math.round(dbmNumber * 10) / 10 : null
   };
 }
 
 /** 'weak' | 'healthy' | 'unknown' for one RX reading. */
 export function rxSignalStatus(lastRxDbm) {
-  const n = lastRxDbm === '' || lastRxDbm === null || lastRxDbm === undefined
-    ? null
-    : Number(lastRxDbm);
-  if (!Number.isFinite(n)) return 'unknown';
+  const n = parseRxDbm(lastRxDbm);
+  if (n === null) return 'unknown';
   return n < WEAK_RX_DBM_THRESHOLD ? 'weak' : 'healthy';
 }
 
@@ -112,7 +136,7 @@ export function isWeakRx(lastRxDbm) {
 export function formatRxDbm(lastRxDbm) {
   const status = rxSignalStatus(lastRxDbm);
   if (status === 'unknown') return 'Not recorded';
-  const n = Math.round(Number(lastRxDbm) * 10) / 10;
+  const n = Math.round(parseRxDbm(lastRxDbm) * 10) / 10;
   return `${n} dBm`;
 }
 
@@ -149,12 +173,14 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
   // feature's original calling convention), normalized here.
   if (polishMap === null && deadPorts && !Array.isArray(deadPorts) && typeof deadPorts === 'object') { polishMap = deadPorts; deadPorts = []; }
   const cleanBoxId = cleanText(boxId);
-  const count = SPLITTER_PORT_COUNTS.includes(portCount) ? portCount : 8;
+  const countValue = parseDecimal(portCount);
+  const count = SPLITTER_PORT_COUNTS.includes(countValue) ? countValue : 8;
   const ports = [];
   for (let port = 1; port <= count; port += 1) {
     ports.push({ port, status: 'spare', customerId: null, customerName: '', lastRxDbm: null, signalStatus: 'unknown', polishStatus: 'unknown' });
   }
   const outOfRange = [];
+  const occupyingCustomerIds = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
     const optical = normalizeOpticalFields(customer);
     if (!optical.splitterBoxId || optical.splitterBoxId !== cleanBoxId) continue;
@@ -173,6 +199,20 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
       });
       continue;
     }
+    const customerKey = (typeof customer?.id === 'string' || typeof customer?.id === 'number')
+      ? String(customer.id).trim() : '';
+    if (customerKey && occupyingCustomerIds.has(customerKey)) {
+      outOfRange.push({
+        customerId: customer?.id ?? null,
+        customerName: customer?.name ?? '',
+        splitterPort: optical.splitterPort,
+        lastRxDbm: optical.lastRxDbm,
+        signalStatus: rxSignalStatus(optical.lastRxDbm),
+        polishStatus,
+        duplicateCustomer: true
+      });
+      continue;
+    }
     const slot = ports[optical.splitterPort - 1];
     // First assignment wins; a double-booked port is surfaced via
     // outOfRange-style visibility in the weak/duplicate list below.
@@ -188,6 +228,7 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
       });
       continue;
     }
+    if (customerKey) occupyingCustomerIds.add(customerKey);
     slot.status = 'occupied';
     slot.customerId = customer?.id ?? null;
     slot.customerName = customer?.name ?? '';
@@ -285,18 +326,20 @@ export function buildSplitterOverview(customers, polishMap = null) {
  * Without `actions` the markup is exactly the pre-SISP-152 grid.
  */
 export function renderSplitterPortCell(slot, { actions = false } = {}) {
+  if (!slot || typeof slot !== 'object') return '';
+  const safePort = Number.isInteger(slot.port) && slot.port >= 1 && slot.port <= 16 ? slot.port : '?';
   if (slot.status === 'dead') {
     const unlock = actions
-      ? `<button type="button" class="splitter-port-action" data-pswap-unlock="${slot.port}">${escapeHtml(t('pswap_action_unlock'))}</button>`
+      ? `<button type="button" class="splitter-port-action" data-pswap-unlock="${safePort}">${escapeHtml(t('pswap_action_unlock'))}</button>`
       : '';
     const note = slot.deadNote ? `<span class="splitter-port-state">${escapeHtml(slot.deadNote)}</span>` : '';
-    return `<div class="splitter-port splitter-port-dead"><span class="splitter-port-number">${slot.port}</span><span class="splitter-port-state splitter-port-dead-label">${escapeHtml(t('pswap_dead_label'))}</span>${note}${unlock}</div>`;
+    return `<div class="splitter-port splitter-port-dead"><span class="splitter-port-number">${safePort}</span><span class="splitter-port-state splitter-port-dead-label">${escapeHtml(t('pswap_dead_label'))}</span>${note}${unlock}</div>`;
   }
   if (slot.status === 'spare') {
     const lock = actions
-      ? `<button type="button" class="splitter-port-action" data-pswap-lock="${slot.port}">${escapeHtml(t('pswap_action_lock'))}</button>`
+      ? `<button type="button" class="splitter-port-action" data-pswap-lock="${safePort}">${escapeHtml(t('pswap_action_lock'))}</button>`
       : '';
-    return `<div class="splitter-port splitter-port-spare"><span class="splitter-port-number">${slot.port}</span><span class="splitter-port-state">Spare</span>${lock}</div>`;
+    return `<div class="splitter-port splitter-port-spare"><span class="splitter-port-number">${safePort}</span><span class="splitter-port-state">Spare</span>${lock}</div>`;
   }
   const badge = slot.signalStatus === 'weak'
     ? '<span class="safety-badge badge-danger splitter-weak-badge">High-loss · weak signal</span>'
@@ -308,13 +351,13 @@ export function renderSplitterPortCell(slot, { actions = false } = {}) {
   const polishBadge = slot.polishStatus === 'mismatch'
     ? `<span class="safety-badge polish-mismatch-badge">${escapeHtml(t('polish_cell_badge'))}</span>`
     : '';
-  const swap = actions && slot.customerId
+  const swap = actions && cleanRealText(slot.customerId)
     ? `<button type="button" class="splitter-port-action" data-pswap-swap="${escapeHtml(String(slot.customerId))}">🔀 ${escapeHtml(t('pswap_action_swap'))}</button>`
     : '';
   const attBadge = isAttenuationTicketRx(slot.lastRxDbm)
     ? '<span class="safety-badge badge-danger splitter-weak-badge">Attenuation ticket advised</span>'
     : '';
-  return `<div class="splitter-port splitter-port-occupied${slot.signalStatus === 'weak' ? ' splitter-port-weak' : ''}${slot.polishStatus === 'mismatch' ? ' splitter-port-polish-mismatch' : ''}"><span class="splitter-port-number">${slot.port}</span><span class="splitter-port-customer">${escapeHtml(slot.customerName || 'Unnamed')}</span><span class="splitter-port-rx">${escapeHtml(formatRxDbm(slot.lastRxDbm))}</span>${badge}${polishBadge}${attBadge}${swap}</div>`;
+  return `<div class="splitter-port splitter-port-occupied${slot.signalStatus === 'weak' ? ' splitter-port-weak' : ''}${slot.polishStatus === 'mismatch' ? ' splitter-port-polish-mismatch' : ''}"><span class="splitter-port-number">${safePort}</span><span class="splitter-port-customer">${escapeHtml(slot.customerName || 'Unnamed')}</span><span class="splitter-port-rx">${escapeHtml(formatRxDbm(slot.lastRxDbm))}</span>${badge}${polishBadge}${attBadge}${swap}</div>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -331,10 +374,8 @@ export const ATTENUATION_TICKET_DBM_THRESHOLD = -27.0;
 
 /** True when a recorded RX reading is low enough to raise an attenuation ticket. */
 export function isAttenuationTicketRx(lastRxDbm) {
-  const n = lastRxDbm === '' || lastRxDbm === null || lastRxDbm === undefined
-    ? null
-    : Number(lastRxDbm);
-  return Number.isFinite(n) && n < ATTENUATION_TICKET_DBM_THRESHOLD;
+  const n = parseRxDbm(lastRxDbm);
+  return n !== null && n < ATTENUATION_TICKET_DBM_THRESHOLD;
 }
 
 /**
@@ -443,23 +484,25 @@ export function buildSplitterCutQueueText(simulation, { urdu = false } = {}) {
 export function createAttenuationTicket(existingTickets, input, referenceDate = new Date()) {
   const list = Array.isArray(existingTickets) ? existingTickets : [];
   const customer = input?.customer ?? null;
-  const customerId = cleanText(customer?.id ?? input?.customerId ?? '');
+  const customerId = cleanRealText(customer?.id ?? input?.customerId ?? '');
   if (!customerId) throw new Error('Select a customer first.');
-  const technician = cleanText(input?.technician);
+  const technician = cleanRealText(input?.technician);
   if (!technician) throw new Error('Assign a lineman / technician first.');
   if (!isAttenuationTicketRx(input?.lastRxDbm)) {
     throw new Error(`Attenuation ticket needs an RX reading below ${ATTENUATION_TICKET_DBM_THRESHOLD} dBm.`);
   }
-  const boxId = cleanText(input?.boxId);
-  const portNumber = Number(input?.port);
+  const boxId = cleanRealText(input?.boxId);
+  if (!boxId) throw new Error('Select a splitter box first.');
+  const portNumber = parseDecimal(input?.port);
   const port = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 16 ? portNumber : null;
-  const marker = attenuationTicketMarker(boxId, port ?? '?');
+  if (port === null) throw new Error('Select a splitter port first.');
+  const marker = attenuationTicketMarker(boxId, port);
   const existing = list.find((ticket) => ticket
     && String(ticket.customerId) === customerId
-    && ticket.status !== 'Resolved'
+    && !['resolved', 'closed', 'done', 'cancelled', 'canceled'].includes(cleanText(ticket.status).toLowerCase())
     && cleanText(ticket.note).includes(marker));
   if (existing) return { tickets: list, ticket: existing, created: false };
-  const dbm = Math.round(Number(input.lastRxDbm) * 10) / 10;
+  const dbm = Math.round(parseRxDbm(input.lastRxDbm) * 10) / 10;
   const ticket = createTicket({
     customerId,
     customerName: cleanText(customer?.name ?? input?.customerName ?? ''),
@@ -472,7 +515,7 @@ export function createAttenuationTicket(existingTickets, input, referenceDate = 
 }
 
 export function renderSplitterPortGrid(box, { actions = false } = {}) {
-  if (!box) return '<p class="splitter-map-empty">No splitter box selected.</p>';
+  if (!box || !Array.isArray(box.ports)) return '<p class="splitter-map-empty">No splitter box selected.</p>';
   return `<div class="splitter-port-grid" aria-label="Splitter ${escapeHtml(box.boxId)} port map">${box.ports.map((slot) => renderSplitterPortCell(slot, { actions })).join('')}</div>`;
 }
 

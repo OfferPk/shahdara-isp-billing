@@ -45,23 +45,36 @@ export const HISTORY_ADJUSTMENTS_INLINE_APPROVER_NOT_RECORDED_TEXT = 'approver n
 export const HISTORY_ADJUSTMENTS_INLINE_BALANCE_NOT_RECORDED_TEXT = 'not recorded';
 
 function cleanAdjustmentsInlineKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  if (text === '' || /\s/.test(text) || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(text)) return '';
+  return text.toLowerCase();
 }
 
 function cleanAdjustmentsInlineText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function cleanAdjustmentsInlineDate(value) {
+  const text = cleanAdjustmentsInlineText(value);
+  const month = /^(\d{4})-(\d{2})$/.exec(text);
+  if (month) return Number(month[2]) >= 1 && Number(month[2]) <= 12 ? text : '';
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!day) return '';
+  const y = Number(day[1]); const m = Number(day[2]); const d = Number(day[3]);
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  return days && d >= 1 && d <= days ? text : '';
 }
 
 function finiteAdjustmentsInlineCents(value) {
-  // A missing, boolean or blank figure is not a number, never zero:
-  // Number(null) is 0 and Number(true) is 1, and both would invent
-  // an adjustment out of nothing.
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? Math.round(amount) : null;
 }
 
 // One money figure, in cents: a whole-cents figure is used as it
@@ -124,7 +137,8 @@ export function historyAdjustmentsInlineCorrectionDelta(correction) {
 // usable figures cannot be shown as an adjustment of any amount.
 export function historyAdjustmentsInlineIsCorrection(correction, customerId) {
   if (!correction || typeof correction !== 'object') return false;
-  if (cleanAdjustmentsInlineKey(correction.customerId) !== cleanAdjustmentsInlineKey(customerId)) return false;
+  const custKey = cleanAdjustmentsInlineKey(customerId);
+  if (custKey === '' || cleanAdjustmentsInlineKey(correction.customerId) !== custKey) return false;
   return historyAdjustmentsInlineCorrectionDelta(correction) !== null;
 }
 
@@ -132,7 +146,7 @@ export function historyAdjustmentsInlineIsCorrection(correction, customerId) {
 // that month for ordering but is shown exactly as recorded — a day
 // is never guessed. An undated record sorts last.
 function adjustmentsInlineSortKey(value) {
-  const text = cleanAdjustmentsInlineText(value);
+  const text = cleanAdjustmentsInlineDate(value);
   if (text === '') return '9999-99-99';
   if (/^\d{4}-\d{2}$/.test(text)) return `${text}-01`;
   return text;
@@ -153,11 +167,15 @@ export function historyAdjustmentsInlineLines(input = {}) {
   const corrections = Array.isArray(input.corrections) ? input.corrections : [];
 
   const usableCorrections = [];
+  const seenCorrectionIds = new Set();
   for (const correction of corrections) {
     if (!historyAdjustmentsInlineIsCorrection(correction, customerId)) continue;
+    const corrId = cleanAdjustmentsInlineKey(correction.id);
+    if (corrId !== '' && seenCorrectionIds.has(corrId)) continue;
+    if (corrId !== '') seenCorrectionIds.add(corrId);
     usableCorrections.push({
       id: cleanAdjustmentsInlineText(correction.id),
-      date: cleanAdjustmentsInlineText(correction.date),
+      date: cleanAdjustmentsInlineDate(correction.date),
       deltaCents: historyAdjustmentsInlineCorrectionDelta(correction),
       reason: cleanAdjustmentsInlineText(correction.reason),
       approver: cleanAdjustmentsInlineText(correction.approver),
@@ -171,7 +189,7 @@ export function historyAdjustmentsInlineLines(input = {}) {
     const amountCents = finiteAdjustmentsInlineCents(entry.amountCents);
     const balanceAfterCents = finiteAdjustmentsInlineCents(entry.runningBalanceCents);
     const delta = historyAdjustmentsInlineDelta(entry);
-    const date = cleanAdjustmentsInlineText(entry.date);
+    const date = cleanAdjustmentsInlineDate(entry.date);
     // The correction that explains this row: recorded on the same
     // date, changing the bill by exactly this row's amount. The
     // first still-unmatched record that fits is taken, so two
@@ -179,7 +197,7 @@ export function historyAdjustmentsInlineLines(input = {}) {
     let matched = null;
     for (const correction of usableCorrections) {
       if (correction.used) continue;
-      if (correction.date !== date) continue;
+      if (date === '' || correction.date !== date) continue;
       if (Math.abs(correction.deltaCents) !== amountCents) continue;
       matched = correction;
       correction.used = true;
@@ -265,11 +283,12 @@ export function historyAdjustmentsInlineBalanceNote(balanceCents) {
 
 export function historyAdjustmentsInlineLineText(line) {
   if (!line || typeof line !== 'object') return '';
-  const date = line.date ? line.date : HISTORY_ADJUSTMENTS_INLINE_DATE_NOT_RECORDED_TEXT;
-  const reason = line.reason ? line.reason : HISTORY_ADJUSTMENTS_INLINE_REASON_NOT_RECORDED_TEXT;
+  const date = cleanAdjustmentsInlineDate(line.date) || HISTORY_ADJUSTMENTS_INLINE_DATE_NOT_RECORDED_TEXT;
+  const reason = cleanAdjustmentsInlineText(line.reason) || HISTORY_ADJUSTMENTS_INLINE_REASON_NOT_RECORDED_TEXT;
   const amount = formatAdjustmentsInlineAmount(line.amountCents);
   const note = historyAdjustmentsInlineBalanceNote(line.balanceAfterCents);
-  const approver = line.approver ? ` · Approved by ${line.approver}` : '';
+  const approverText = cleanAdjustmentsInlineText(line.approver);
+  const approver = approverText ? ` · Approved by ${approverText}` : '';
   const voided = line.voided === true ? ' · VOID' : '';
   return `${date} · Adjustment ${amount} · ${reason} · Balance after ${note}${approver}${voided}`;
 }
@@ -291,12 +310,30 @@ function adjustmentsInlineLineIsShown(line, shownEntries) {
   }
   if (line.date === '') return true;
   const dated = shownEntries
-    .filter((entry) => entry && typeof entry === 'object' && cleanAdjustmentsInlineText(entry.date) !== '')
+    .filter((entry) => entry && typeof entry === 'object' && cleanAdjustmentsInlineDate(entry.date) !== '')
     .map((entry) => adjustmentsInlineSortKey(entry.date))
     .sort();
   if (dated.length === 0) return true;
   const key = adjustmentsInlineSortKey(line.date);
   return key >= dated[0] && key <= dated[dated.length - 1];
+}
+
+function adjustmentsInlineShownLines(lines, shownEntries) {
+  const shownRefs = new Map();
+  for (const entry of shownEntries) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (cleanAdjustmentsInlineKey(entry.type) !== 'adjustment') continue;
+    const ref = cleanAdjustmentsInlineKey(entry.ref);
+    shownRefs.set(ref, (shownRefs.get(ref) ?? 0) + 1);
+  }
+  return lines.filter((line) => {
+    if (line.source !== 'history') return adjustmentsInlineLineIsShown(line, shownEntries);
+    const ref = cleanAdjustmentsInlineKey(line.ref);
+    const left = shownRefs.get(ref) ?? 0;
+    if (left <= 0) return false;
+    shownRefs.set(ref, left - 1);
+    return true;
+  });
 }
 
 export function historyAdjustmentsInlineSummaryText(shownEntries, allEntries, corrections, customerId) {
@@ -305,7 +342,7 @@ export function historyAdjustmentsInlineSummaryText(shownEntries, allEntries, co
   }
   const lines = historyAdjustmentsInlineLines({ entries: allEntries, corrections, customerId });
   if (lines.length === 0) return HISTORY_ADJUSTMENTS_INLINE_NO_ADJUSTMENTS_TEXT;
-  const shown = lines.filter((line) => adjustmentsInlineLineIsShown(line, shownEntries));
+  const shown = adjustmentsInlineShownLines(lines, shownEntries);
   if (shown.length === 0) return HISTORY_ADJUSTMENTS_INLINE_NO_ADJUSTMENTS_TEXT;
   const total = historyAdjustmentsInlineTotalCents(shown);
   const last = shown[shown.length - 1];
@@ -347,7 +384,7 @@ function adjustmentsInlineBalanceCell(balanceCents) {
 export function historyAdjustmentsInlineHtml(shownEntries, allEntries, corrections, customerId) {
   if (!Array.isArray(shownEntries) || shownEntries.length === 0) return '';
   const lines = historyAdjustmentsInlineLines({ entries: allEntries, corrections, customerId });
-  const shown = lines.filter((line) => adjustmentsInlineLineIsShown(line, shownEntries));
+  const shown = adjustmentsInlineShownLines(lines, shownEntries);
   if (shown.length === 0) {
     return `<p class="notice">${escapeAdjustmentsInlineHtml(HISTORY_ADJUSTMENTS_INLINE_NO_ADJUSTMENTS_TEXT)}</p>`;
   }

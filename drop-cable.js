@@ -56,8 +56,10 @@
 
 const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 function asciiDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
-    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+  return String(value)
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
+      String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function isLeapYear(year) {
@@ -81,13 +83,54 @@ const CONDITIONS = ['good', 'watch', 'poor'];
 
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFC').replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
 }
 
+const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
+function isPlaceholder(value) {
+  return PLACEHOLDER_RE.test(cleanText(value));
+}
+function storedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+}
+function cleanId(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  const cleaned = cleanText(value);
+  const digits = asciiDigits(cleaned);
+  if (/^\d+$/.test(digits)) {
+    const parsed = Number(digits);
+    return Number.isSafeInteger(parsed) ? String(parsed) : '';
+  }
+  return cleaned;
+}
+function compareNatural(a, b) {
+  const ax = String(a).split(/(\d+)/);
+  const bx = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i++) {
+    const x = ax[i] ?? '';
+    const y = bx[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const xs = x.replace(/^0+/, '') || '0';
+      const ys = y.replace(/^0+/, '') || '0';
+      if (xs.length !== ys.length) return xs.length - ys.length;
+      if (xs !== ys) return xs < ys ? -1 : 1;
+      continue;
+    }
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+
 /** Normalize a condition to good, watch, or poor (unknown becomes watch). */
 export function cleanDropCableCondition(value) {
-  const condition = cleanText(value).toLowerCase();
+  const condition = cleanText(value).toLowerCase()
+    .replace(/[!.,;:]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (condition === 'not good') return 'poor';
+  if (condition === 'not poor') return 'watch';
   return CONDITIONS.includes(condition) ? condition : 'watch';
 }
 
@@ -98,17 +141,17 @@ function compareText(a, b) {
 /** Normalize one drop cable record, or null when half-formed. */
 export function normalizeDropCableRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  if (raw.archived === true || raw.deleted === true) return null;
-  const id = cleanText(raw.id);
+  if (storedFlag(raw.archived) || storedFlag(raw.deleted)) return null;
+  const id = cleanId(raw.id);
   const customer = cleanText(raw.customer);
   const date = validDropCableDate(raw.date);
-  if (!id || !customer || !date) return null;
+  if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer) || !date) return null;
   return {
     id,
     customer,
     date,
     condition: cleanDropCableCondition(raw.condition),
-    routeNote: cleanText(raw.routeNote),
+    routeNote: isPlaceholder(raw.routeNote) ? '' : cleanText(raw.routeNote),
   };
 }
 
@@ -128,7 +171,7 @@ export function normalizeDropCableList(list) {
 
 /** Find one record by id, or null. */
 export function findDropCableRecord(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return null;
   return normalizeDropCableList(list).find((item) => item.id === clean) || null;
 }
@@ -147,7 +190,7 @@ export function upsertDropCableRecord(list, raw) {
 
 /** Remove one record by id. Returns a new list. */
 export function removeDropCableRecord(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return normalizeDropCableList(list);
   return normalizeDropCableList(list).filter((item) => item.id !== clean);
 }
@@ -163,7 +206,7 @@ export function historyForDropCableCustomer(list, customer) {
   const clean = normalizeDropCableList(list);
   return clean
     .filter((item) => matchesCustomer(item, customer))
-    .sort((a, b) => compareText(b.date, a.date) || compareText(a.id, b.id));
+    .sort((a, b) => compareText(b.date, a.date) || compareNatural(a.id, b.id));
 }
 
 /** Latest drop cable condition for a customer, or null when they have no record. */
@@ -183,7 +226,7 @@ export function customerLatestDropCableConditions(list) {
       byKey.set(key, { customer: item.customer, date: item.date, condition: item.condition });
     }
   }
-  return [...byKey.values()].sort((a, b) => compareText(a.customer.toLowerCase(), b.customer.toLowerCase()));
+  return [...byKey.values()].sort((a, b) => compareNatural(a.customer.toLowerCase(), b.customer.toLowerCase()));
 }
 
 /**

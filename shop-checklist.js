@@ -37,8 +37,24 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x06f0 && c <= 0x06f9) return String(c - 0x06f0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    return String(c - 0xff10);
+  });
+}
+const PLACEHOLDERS = new Set(['—', '–', '-', '...', 'n/a', 'na', 'null', 'undefined', 'none', 'tbd', '__proto__', 'constructor', 'prototype']);
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? foldDigits(value).replace(/[\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function cleanField(value) {
+  const cleaned = text(value);
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function isLeapYear(year) {
@@ -48,12 +64,12 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validShopChecklistDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
@@ -65,8 +81,8 @@ export function validShopChecklistDate(value) {
  */
 export function foldShopChecklistShift(value) {
   const raw = text(value).toLowerCase();
-  if (raw === 'opening' || raw === 'open') return 'opening';
-  if (raw === 'closing' || raw === 'close') return 'closing';
+  if (['opening', 'open', 'کھولنا', 'کھولیں', 'صبح'].includes(raw)) return 'opening';
+  if (['closing', 'close', 'بند کرنا', 'بند', 'شام'].includes(raw)) return 'closing';
   return null;
 }
 
@@ -75,7 +91,7 @@ export function foldShopChecklistDone(value) {
   if (value === true) return true;
   if (typeof value === 'number') return value === 1;
   const raw = text(value).toLowerCase();
-  return raw === 'yes' || raw === 'true' || raw === 'done' || raw === 'checked' || raw === 'x' || raw === '1';
+  return ['yes', 'true', 'done', 'checked', 'x', '1', 'ہاں', 'مکمل', 'ہو گیا'].includes(raw);
 }
 
 /**
@@ -86,10 +102,10 @@ export function foldShopChecklistDone(value) {
  */
 export function normalizeShopChecklistStep(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
+  const id = cleanField(raw.id);
   const date = text(raw.date);
   const shift = foldShopChecklistShift(raw.shift);
-  const step = text(raw.step);
+  const step = cleanField(raw.step);
   if (!id || !shift || !step) return null;
   if (!validShopChecklistDate(date)) return null;
   return {
@@ -98,8 +114,8 @@ export function normalizeShopChecklistStep(raw) {
     shift,
     step,
     done: foldShopChecklistDone(raw.done),
-    doneBy: text(raw.doneBy),
-    keyId: text(raw.keyId),
+    doneBy: cleanField(raw.doneBy),
+    keyId: cleanField(raw.keyId),
   };
 }
 
@@ -107,11 +123,15 @@ export function normalizeShopChecklistStep(raw) {
 export function normalizeShopChecklist(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenSteps = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeShopChecklistStep(raw);
     if (!entry || seen.has(entry.id)) continue;
+    const natural = `${entry.date}\n${entry.shift}\n${entry.step.toLowerCase()}`;
+    if (seenSteps.has(natural)) continue;
     seen.add(entry.id);
+    seenSteps.add(natural);
     out.push(entry);
   }
   return out;
@@ -119,7 +139,7 @@ export function normalizeShopChecklist(list) {
 
 export function findShopChecklistStep(list, id) {
   const clean = normalizeShopChecklist(list);
-  const wanted = text(id);
+  const wanted = cleanField(id);
   if (!wanted) return null;
   return clean.find((entry) => entry.id === wanted) ?? null;
 }
@@ -129,12 +149,13 @@ export function recordShopChecklistStep(list, raw) {
   const entry = normalizeShopChecklistStep(raw);
   if (!entry) return clean;
   if (clean.some((item) => item.id === entry.id)) return clean;
+  if (normalizeShopChecklist([...clean, entry]).length === clean.length) return clean;
   return [...clean, entry];
 }
 
 export function removeShopChecklistStep(list, id) {
   const clean = normalizeShopChecklist(list);
-  const wanted = text(id);
+  const wanted = cleanField(id);
   if (!wanted) return clean;
   return clean.filter((entry) => entry.id !== wanted);
 }
@@ -161,8 +182,9 @@ export function shopChecklistSorted(list) {
  * each in step order, with done and missed steps both visible.
  * Returns null for a date that is not a real calendar date.
  */
-export function shopChecklistForDay(list, date) {
-  if (!validShopChecklistDate(date)) return null;
+export function shopChecklistForDay(list, rawDate) {
+  if (!validShopChecklistDate(rawDate)) return null;
+  const date = text(rawDate);
   const rows = shopChecklistSorted(list).filter((entry) => entry.date === date);
   return {
     date,
@@ -181,9 +203,10 @@ export function shopChecklistMissedSteps(list, date, shift) {
 }
 
 /** Plain checked count for one day, e.g. "2 of 3 steps done". */
-export function shopChecklistDaySummaryText(list, date) {
-  const day = shopChecklistForDay(list, date);
+export function shopChecklistDaySummaryText(list, rawDate) {
+  const day = shopChecklistForDay(list, rawDate);
   if (!day) return 'No checklist steps recorded for this day.';
+  const date = day.date;
   const rows = [...day.opening, ...day.closing];
   if (!rows.length) return `No checklist steps recorded for ${date}.`;
   const done = rows.filter((entry) => entry.done).length;
@@ -226,9 +249,10 @@ export function shopChecklistStepHtml(entry) {
   return `<p>${escapeHtml(shopChecklistStepText(clean))}</p>`;
 }
 
-export function shopChecklistDayHtml(list, date) {
-  const day = shopChecklistForDay(list, date);
+export function shopChecklistDayHtml(list, rawDate) {
+  const day = shopChecklistForDay(list, rawDate);
   if (!day) return '<p>No checklist steps recorded for this day.</p>';
+  const date = day.date;
   const rows = [...day.opening, ...day.closing];
   if (!rows.length) return `<p>No checklist steps recorded for ${escapeHtml(date)}.</p>`;
   const opening = day.opening.length
@@ -247,7 +271,9 @@ export function shopChecklistAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export function shopChecklistCsv(list) {

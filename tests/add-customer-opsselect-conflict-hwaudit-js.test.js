@@ -21,9 +21,9 @@ test('1 customer options placeholder/forge/archived-spelling/number-fold/dedupe/
   assert.ok(!JSON.stringify(out).includes('\u202e'));
   assert.deepEqual(O.customerNameOptions(42),[]);
 });
-test('2 collector options placeholder/forge/case-duplicate/damaged',()=>{
-  const out=O.collectorNameOptions(['Saad',' saad ','SAAD','not set','Aqib\u202e Test',true,42,null,'']);
-  assert.deepEqual(out.map(x=>x.value),['Saad','Aqib Test']);
+test('2 collector options placeholder/forge/space-duplicate/damaged',()=>{
+  const out=O.collectorNameOptions(['Saad',' Saad ','saad','not set','Aqib\u202e Test',true,42,null,'']);
+  assert.deepEqual(out.map(x=>x.value),['Saad','Aqib Test','saad']);
   assert.deepEqual(O.collectorNameOptions('Saad'),[]);
 });
 test('3 record id options dedupe/placeholder/forge/damaged-fn',()=>{

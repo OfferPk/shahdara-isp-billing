@@ -113,7 +113,9 @@ export function collectorNameOptions(names) {
   for (const name of opsList(names)) {
     const clean = opsCleanText(name);
     if (!clean) continue;
-    const key = clean.toLowerCase();
+    // Case stays distinct (reports-tab pin: 'Saad' and 'saad' are
+    // separate collector spellings); only trim/forge/placeholder fold.
+    const key = clean;
     const entry = counts.get(key) || { name: clean, count: 0 };
     entry.count += 1;
     counts.set(key, entry);

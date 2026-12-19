@@ -28,7 +28,38 @@ export const CROSS_PAYMENT_PAYER_MAX_LENGTH = 100;
 export const CROSS_PAYMENT_RELATIONSHIP_MAX_LENGTH = 60;
 
 function cleanCrossPaymentText(value) {
-  return typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\uFEFF]/g, '')
+    .replace(/[\u200B\u0000-\u001F\u007F\u2028\u2029]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const CROSS_PAYMENT_PLACEHOLDERS = new Set([
+  'n/a', 'na', 'not set', 'not-set', 'unknown', 'none', 'null', '-', '--',
+]);
+
+function isCrossPaymentPlaceholder(value) {
+  return CROSS_PAYMENT_PLACEHOLDERS.has(cleanCrossPaymentText(value).toLowerCase());
+}
+
+function capCrossPaymentText(value, max) {
+  return [...value].slice(0, max).join('').trim();
+}
+
+function crossPaymentId(value) {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+function isCrossPaymentVoided(row) {
+  if (row.voided === true || row.voided === 1) return true;
+  if (typeof row.voided === 'string'
+    && ['true', 'yes', '1'].includes(row.voided.trim().toLowerCase())) return true;
+  const status = cleanCrossPaymentText(row.status).toLowerCase();
+  return status === 'voided' || status === 'void';
 }
 
 function escapeCrossPaymentHtml(value) {
@@ -46,12 +77,13 @@ function escapeCrossPaymentHtml(value) {
 export function normalizeCrossPaymentNote(value) {
   if (typeof value === 'string') value = { payerName: value };
   if (!value || typeof value !== 'object') return null;
-  const payerName = cleanCrossPaymentText(value.payerName).slice(0, CROSS_PAYMENT_PAYER_MAX_LENGTH);
-  if (!payerName) return null;
-  const payerCustomerId = typeof value.payerCustomerId === 'string' && value.payerCustomerId.trim()
-    ? value.payerCustomerId.trim()
-    : undefined;
-  const relationship = cleanCrossPaymentText(value.relationship).slice(0, CROSS_PAYMENT_RELATIONSHIP_MAX_LENGTH);
+  const payerName = capCrossPaymentText(
+    cleanCrossPaymentText(value.payerName), CROSS_PAYMENT_PAYER_MAX_LENGTH);
+  if (!payerName || isCrossPaymentPlaceholder(payerName)) return null;
+  const payerCustomerId = crossPaymentId(value.payerCustomerId) || undefined;
+  const relationshipRaw = capCrossPaymentText(
+    cleanCrossPaymentText(value.relationship), CROSS_PAYMENT_RELATIONSHIP_MAX_LENGTH);
+  const relationship = isCrossPaymentPlaceholder(relationshipRaw) ? '' : relationshipRaw;
   return {
     payerName,
     ...(payerCustomerId ? { payerCustomerId } : {}),
@@ -125,10 +157,13 @@ export function crossPaymentNoteMarkup(payment, labels) {
  * payer's own — a payment for one's own account is never a
  * cross-payment, even on a damaged record.
  */
-export function crossPaymentsMadeBy(rows, payerCustomerId) {
-  if (!Array.isArray(rows) || typeof payerCustomerId !== 'string' || !payerCustomerId) return [];
+export function crossPaymentsMadeBy(rows, rawPayerCustomerId) {
+  const payerCustomerId = crossPaymentId(rawPayerCustomerId);
+  if (!Array.isArray(rows) || !payerCustomerId) return [];
   return rows.filter((row) => {
-    if (!row || typeof row !== 'object' || row.customerId === payerCustomerId) return false;
+    if (!row || typeof row !== 'object') return false;
+    if (isCrossPaymentVoided(row)) return false;
+    if (crossPaymentId(row.customerId) === payerCustomerId) return false;
     const note = crossPaymentNoteOf(row);
     return note !== null && note.payerCustomerId === payerCustomerId;
   });
@@ -146,14 +181,29 @@ export function crossPaymentsMadeBy(rows, payerCustomerId) {
 export function crossPaymentsMadeSectionHtml(customer, rows, formatAmount, labels) {
   const L = resolveLabels(labels);
   if (!customer || typeof customer !== 'object') return '';
-  const made = crossPaymentsMadeBy(rows, customer.id);
+  const madeAll = crossPaymentsMadeBy(rows, customer.id);
+  const seen = new Set();
+  const made = madeAll.filter((row) => {
+    const key = crossPaymentId(row.id ?? row.paymentId);
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (made.length === 0) return '';
   const fmt = typeof formatAmount === 'function' ? formatAmount : (amount) => `PKR ${amount}`;
   const items = made.map((row) => {
     const note = crossPaymentNoteOf(row);
-    const who = `#${escapeCrossPaymentHtml(row.customerNumber ?? '?')} ${escapeCrossPaymentHtml(row.customerName ?? '')}`;
+    const number = typeof row.customerNumber === 'number' && Number.isFinite(row.customerNumber)
+      ? row.customerNumber
+      : (typeof row.customerNumber === 'string' && row.customerNumber.trim()
+        ? row.customerNumber.trim() : '?');
+    const who = `#${escapeCrossPaymentHtml(number)} ${escapeCrossPaymentHtml(cleanCrossPaymentText(row.customerName))}`;
     const relationship = note && note.relationship ? ` (${escapeCrossPaymentHtml(note.relationship)})` : '';
-    return `<li>${escapeCrossPaymentHtml(fmt(row.amount))} for ${who}${relationship} — ${escapeCrossPaymentHtml(row.date ?? '')}</li>`;
+    const amount = typeof row.amount === 'number' && Number.isFinite(row.amount)
+      ? fmt(row.amount) : 'PKR —';
+    const date = typeof row.date === 'string' ? row.date.trim() : '';
+    return `<li>${escapeCrossPaymentHtml(amount)} for ${who}${relationship} — ${escapeCrossPaymentHtml(date)}</li>`;
   }).join('');
   return `<section class="profile-cross-payments" aria-label="${escapeCrossPaymentHtml(L.heading)}"><h4>${escapeCrossPaymentHtml(L.heading)}</h4><p>${escapeCrossPaymentHtml(L.explainer)}</p><ul>${items}</ul></section>`;
 }

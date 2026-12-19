@@ -30,8 +30,41 @@
 //     function at all: a device is recorded, marked returned, or
 //     removed — never silently rewritten.
 
+
+const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function isPlaceholder(value) {
+  const clean = cleanText(value).toLowerCase();
+  return !clean || ['-', '--', '---', 'n/a', 'na', 'none', 'null', 'unknown', 'tbd', '?'].includes(clean);
+}
+
+function foldDigits(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE_RE, '').trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u09e6-\u09ef]/g, (d) => String(d.charCodeAt(0) - 0x9e6))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+}
+
+function csvFormulaGuard(cell) {
+  const text = String(cell);
+  if (/^\s*[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text.trim())) return `'${text}`;
+  return text;
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
+}
+
+function optionalText(value) {
+  return isPlaceholder(value) ? '' : text(value);
 }
 
 function lower(value) {
@@ -43,11 +76,12 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${csvFormulaGuard(value).replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -58,25 +92,25 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= maxDay;
 }
 
 function normalizeBusinessDevice(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const kind = text(raw.kind);
   const holder = text(raw.holder);
-  const dateIssued = text(raw.dateIssued);
-  if (!id || !kind || !holder) return null;
+  const dateIssued = foldDigits(raw.dateIssued);
+  if (isPlaceholder(id) || isPlaceholder(kind) || isPlaceholder(holder)) return null;
   if (!isStrictDate(dateIssued)) return null;
-  const dateReturned = text(raw.dateReturned);
+  const dateReturned = isPlaceholder(raw.dateReturned) ? '' : foldDigits(raw.dateReturned);
   if (dateReturned) {
     if (!isStrictDate(dateReturned)) return null;
     if (dateReturned < dateIssued) return null;
@@ -84,11 +118,11 @@ function normalizeBusinessDevice(raw) {
   return {
     id,
     kind,
-    makeModel: text(raw.makeModel),
-    serial: text(raw.serial),
+    makeModel: optionalText(raw.makeModel),
+    serial: optionalText(raw.serial),
     holder,
     dateIssued,
-    conditionNote: text(raw.conditionNote),
+    conditionNote: optionalText(raw.conditionNote),
     dateReturned,
   };
 }
@@ -100,8 +134,8 @@ function normalizeBusinessDeviceList(raw) {
   for (const item of raw) {
     const device = normalizeBusinessDevice(item);
     if (!device) continue;
-    if (seenIds.has(device.id)) continue;
-    seenIds.add(device.id);
+    if (seenIds.has(device.id.toLowerCase())) continue;
+    seenIds.add(device.id.toLowerCase());
     out.push(device);
   }
   return out;
@@ -109,28 +143,28 @@ function normalizeBusinessDeviceList(raw) {
 
 function findBusinessDevice(list, id) {
   const devices = normalizeBusinessDeviceList(list);
-  return devices.find((device) => device.id === text(id)) || null;
+  return devices.find((device) => device.id.toLowerCase() === text(id).toLowerCase()) || null;
 }
 
 function recordBusinessDevice(list, raw) {
   const devices = normalizeBusinessDeviceList(list);
   const device = normalizeBusinessDevice(raw);
   if (!device) return devices;
-  if (devices.some((item) => item.id === device.id)) return devices;
+  if (devices.some((item) => item.id.toLowerCase() === device.id.toLowerCase())) return devices;
   return [...devices, device];
 }
 
 function removeBusinessDevice(list, id) {
   const devices = normalizeBusinessDeviceList(list);
-  return devices.filter((device) => device.id !== text(id));
+  return devices.filter((device) => device.id.toLowerCase() !== text(id).toLowerCase());
 }
 
 function markBusinessDeviceReturned(list, id, dateReturned) {
   const devices = normalizeBusinessDeviceList(list);
-  const date = text(dateReturned);
+  const date = foldDigits(dateReturned);
   if (!isStrictDate(date)) return devices;
   return devices.map((device) => {
-    if (device.id !== text(id)) return device;
+    if (device.id.toLowerCase() !== text(id).toLowerCase()) return device;
     if (device.dateReturned) return device;
     if (date < device.dateIssued) return device;
     return { ...device, dateReturned: date };

@@ -42,12 +42,62 @@ export const LOAN_KINDS = Object.freeze(['loan', 'repayment']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAN_ID_RE = /^LN-(\d+)$/;
 
+
+// QC guard helpers (slot-qc-js-next34): damaged/imported rows must never
+// invent money, people, shops or dates. Urdu/Arabic-Indic digits fold to
+// ASCII; booleans, arrays, hex/exponent strings and other non-plain
+// numbers are rejected instead of being coerced by Number().
+const QC_DIGITS = { '۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9',
+  '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
+function qcFoldDigits(value) {
+  return typeof value === 'string' ? value.replace(/[۰-۹٠-٩]/g, (ch) => QC_DIGITS[ch]) : value;
+}
+function qcStrictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = qcFoldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+function qcCleanName(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+const QC_PLACEHOLDERS = new Set(['', '-', '--', 'unknown', 'n/a', 'na', 'null', 'none', 'نامعلوم']);
+function qcIsPlaceholderName(value) {
+  return QC_PLACEHOLDERS.has(qcCleanName(value).toLowerCase());
+}
+function qcTruthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') return ['true','yes','1','voided','archived','deleted'].includes(value.trim().toLowerCase());
+  return false;
+}
+function qcIsVoidedRow(row) {
+  if (!row || typeof row !== 'object') return false;
+  if (qcTruthyFlag(row.voided) || qcTruthyFlag(row.archived) || qcTruthyFlag(row.deleted)) return true;
+  const status = typeof row.status === 'string' ? row.status.trim().toLowerCase() : '';
+  return ['voided','void','archived','deleted','cancelled','canceled'].includes(status);
+}
+function qcValidDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = qcFoldDigits(value).trim();
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? text : '';
+}
+function qcOneLine(value) {
+  return String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
 function collapseSpaces(value) {
-  return cleanText(value).replace(/\s+/gu, ' ');
+  return qcCleanName(value);
 }
 
 export function loanPersonKey(name) {
@@ -63,28 +113,36 @@ function fromCents(cents) {
 }
 
 function isValidAmount(amount) {
-  const n = Number(amount);
-  return Number.isFinite(n) && n > 0;
+  const n = qcStrictNumber(amount);
+  return n !== null && n > 0;
 }
 
 /** Drops malformed rows; keeps clean entries in stored order. */
 export function sanitizeLoanEntries(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const row of value) {
-    if (!row || typeof row !== 'object') continue;
+    if (!row || typeof row !== 'object' || qcIsVoidedRow(row)) continue;
     const person = collapseSpaces(row.person);
-    const direction = row.direction === 'dena' || row.direction === 'lena' ? row.direction : null;
-    const kind = row.kind === 'loan' || row.kind === 'repayment' ? row.kind : null;
-    if (!person || !direction || !kind || !isValidAmount(row.amount)) continue;
+    const directionText = typeof row.direction === 'string' ? row.direction.trim().toLowerCase() : '';
+    const kindText = typeof row.kind === 'string' ? row.kind.trim().toLowerCase() : '';
+    const direction = directionText === 'dena' || directionText === 'lena' ? directionText : null;
+    const kind = kindText === 'loan' || kindText === 'repayment' ? kindText : null;
+    if (!person || qcIsPlaceholderName(person) || !direction || !kind || !isValidAmount(row.amount)) continue;
+    const id = typeof row.id === 'string' ? row.id.trim() : '';
+    if (id) {
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+    }
     out.push({
-      id: typeof row.id === 'string' && row.id ? row.id : '',
+      id,
       person,
       phone: cleanText(row.phone),
       direction,
       kind,
-      amount: Math.round(Number(row.amount) * 100) / 100,
-      date: typeof row.date === 'string' && DATE_RE.test(row.date) ? row.date : '',
+      amount: Math.round(qcStrictNumber(row.amount) * 100) / 100,
+      date: qcValidDate(row.date),
       note: cleanText(row.note),
       createdAt: typeof row.createdAt === 'string' ? row.createdAt : '',
     });
@@ -118,17 +176,19 @@ function outstandingByPersonDirection(entries, person, direction) {
 export function addLoanEntry(entries, fields) {
   const list = sanitizeLoanEntries(entries);
   const person = collapseSpaces(fields?.person);
-  if (!person) throw new Error('Enter the person’s name.');
+  if (!person || qcIsPlaceholderName(person)) throw new Error('Enter the person’s name.');
   if (person.length > 100) throw new Error('Person name must be 100 characters or fewer.');
   const phone = cleanText(fields?.phone);
   if (phone.length > 40) throw new Error('Phone number must be 40 characters or fewer.');
-  const direction = fields?.direction === 'dena' || fields?.direction === 'lena' ? fields.direction : null;
+  const directionText = typeof fields?.direction === 'string' ? fields.direction.trim().toLowerCase() : '';
+  const direction = directionText === 'dena' || directionText === 'lena' ? directionText : null;
   if (!direction) throw new Error('Choose Dena hai or Lena hai.');
-  const kind = fields?.kind === 'loan' || fields?.kind === 'repayment' ? fields.kind : null;
+  const kindText = typeof fields?.kind === 'string' ? fields.kind.trim().toLowerCase() : '';
+  const kind = kindText === 'loan' || kindText === 'repayment' ? kindText : null;
   if (!kind) throw new Error('Choose a new loan or a repayment.');
   if (!isValidAmount(fields?.amount)) throw new Error('Enter a positive loan amount.');
-  const amount = Math.round(Number(fields.amount) * 100) / 100;
-  const date = typeof fields?.date === 'string' && DATE_RE.test(fields.date) ? fields.date : '';
+  const amount = Math.round(qcStrictNumber(fields.amount) * 100) / 100;
+  const date = qcValidDate(fields?.date);
   if (!date) throw new Error('Enter the entry date.');
   const note = cleanText(fields?.note);
   if (note.length > 500) throw new Error('Note must be 500 characters or fewer.');

@@ -162,9 +162,60 @@ const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** SISP-51: channel label for money the owner collected directly. */
 export const DIRECT_CASH_CHANNEL = 'Direct Cash';
 
+
+// QC guard helpers (slot-qc-js-next34): damaged/imported rows must never
+// invent money, people, shops or dates. Urdu/Arabic-Indic digits fold to
+// ASCII; booleans, arrays, hex/exponent strings and other non-plain
+// numbers are rejected instead of being coerced by Number().
+const QC_DIGITS = { '۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9',
+  '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
+function qcFoldDigits(value) {
+  return typeof value === 'string' ? value.replace(/[۰-۹٠-٩]/g, (ch) => QC_DIGITS[ch]) : value;
+}
+function qcStrictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = qcFoldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+function qcCleanName(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+const QC_PLACEHOLDERS = new Set(['', '-', '--', 'unknown', 'n/a', 'na', 'null', 'none', 'نامعلوم']);
+function qcIsPlaceholderName(value) {
+  return QC_PLACEHOLDERS.has(qcCleanName(value).toLowerCase());
+}
+function qcTruthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') return ['true','yes','1','voided','archived','deleted'].includes(value.trim().toLowerCase());
+  return false;
+}
+function qcIsVoidedRow(row) {
+  if (!row || typeof row !== 'object') return false;
+  if (qcTruthyFlag(row.voided) || qcTruthyFlag(row.archived) || qcTruthyFlag(row.deleted)) return true;
+  const status = typeof row.status === 'string' ? row.status.trim().toLowerCase() : '';
+  return ['voided','void','archived','deleted','cancelled','canceled'].includes(status);
+}
+function qcValidDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = qcFoldDigits(value).trim();
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? text : '';
+}
+function qcOneLine(value) {
+  return String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /** Same month basis as phase3.js revenue: the payment DATE's YYYY-MM. */
 function monthOfPaymentDate(value) {
-  return typeof value === 'string' && DATE_KEY_RE.test(value) ? value.slice(0, 7) : '';
+  const clean = qcValidDate(value);
+  return clean ? clean.slice(0, 7) : '';
 }
 
 /**
@@ -196,8 +247,10 @@ function buildCollectionChannels(state, month) {
     if (monthOfPaymentDate(payment.date) !== month) continue;
     const { channel, kind } = classifyPaymentChannel(payment);
     const key = `${kind}:${channel}`;
+    const amount = qcStrictNumber(payment.amount);
+    if (amount === null || amount <= 0) continue;
     const entry = byKey.get(key) ?? { channel, kind, amount: 0, count: 0 };
-    entry.amount += Number(payment.amount || 0);
+    entry.amount += amount;
     entry.count += 1;
     byKey.set(key, entry);
   }
@@ -231,8 +284,8 @@ function buildCollectionChannels(state, month) {
  * negative "reduction".
  */
 function stampAmount(value) {
-  const n = Number(value || 0);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  const n = qcStrictNumber(value);
+  return n !== null && n > 0 ? n : 0;
 }
 
 /**
@@ -301,7 +354,8 @@ function buildTicketChargeSplit(state, month) {
     if (monthOfPaymentDate(payment.date) !== month) continue;
     if (isVoidedPayment(payment)) continue;
     const ticketCents = paymentTicketChargeCents(payment);
-    const amountCents = Math.round(Number(payment.amount || 0) * 100);
+    const strictAmount = qcStrictNumber(payment.amount);
+    const amountCents = strictAmount === null ? 0 : Math.round(strictAmount * 100);
     ticketCentsTotal += ticketCents;
     billCents += Math.max(0, amountCents - ticketCents);
     if (ticketCents > 0) receiptCount += 1;
@@ -438,17 +492,27 @@ export function buildOwnerKhataReport(state, month, inputs = {}) {
   const arrears = outstandingAtMonthEnd(state, validMonth, referenceDate);
 
   // Shop cash settled in this month — SISP-1 settlement records by date.
-  const monthSettlements = settlements.filter((record) =>
-    record && typeof record === 'object' &&
-    typeof record.date === 'string' && record.date.slice(0, 7) === validMonth &&
-    Number.isFinite(Number(record.amount)) && Number(record.amount) > 0);
+  const seenSettlementIds = new Set();
+  const monthSettlements = settlements.filter((record) => {
+    if (!record || typeof record !== 'object' || qcIsVoidedRow(record)) return false;
+    const cleanDate = qcValidDate(record.date);
+    if (!cleanDate || cleanDate.slice(0, 7) !== validMonth) return false;
+    const amount = qcStrictNumber(record.amount);
+    if (amount === null || amount <= 0) return false;
+    const recordId = typeof record.id === 'string' ? record.id.trim() : '';
+    if (recordId) {
+      if (seenSettlementIds.has(recordId)) return false;
+      seenSettlementIds.add(recordId);
+    }
+    return true;
+  });
   const shopMap = new Map();
   for (const record of monthSettlements) {
     // OWNER-CASH-SHOP: settlements stored under a legacy shop name read
     // into the ONE unified row; stored records are not rewritten.
     const shop = canonicalShopName(String(record.shop || '')) || 'Unknown shop';
     const entry = shopMap.get(shop) ?? { shop, amount: 0, count: 0 };
-    entry.amount += wholeRupees(record.amount);
+    entry.amount += wholeRupees(qcStrictNumber(record.amount));
     entry.count += 1;
     shopMap.set(shop, entry);
   }
@@ -501,7 +565,7 @@ export function buildOwnerKhataReport(state, month, inputs = {}) {
     arrearsBillCount: Number(arrears.billCount || 0),
     arrearsCutoff: String(arrears.cutoff || ''),
     arrearsPartial: arrears.partial === true,
-    shopSettled: monthSettlements.reduce((sum, record) => sum + wholeRupees(record.amount), 0),
+    shopSettled: monthSettlements.reduce((sum, record) => sum + wholeRupees(qcStrictNumber(record.amount)), 0),
     shopSettledCount: monthSettlements.length,
     shopSettledByShop,
     collectionChannels,
@@ -594,7 +658,7 @@ export function buildOwnerKhataWhatsAppText(report) {
     lines.splice(2, 0, `Closing Cash-in-Hand (Roznamcha): ${formatPKR(cash.balance)}${cash.monthEndClosed ? ` · drawer band ${cash.monthEndDate}` : ' · expected (mahina abhi band nahi hua)'}`);
   }
   if (Array.isArray(report.collectionChannels) && report.collectionChannels.length) {
-    lines.splice(2, 0, `Channel Split: ${report.collectionChannels.map((c) => `${c.channel} ${formatPKR(c.amount)}`).join(' · ')}`);
+    lines.splice(2, 0, `Channel Split: ${report.collectionChannels.map((c) => `${qcOneLine(c.channel)} ${formatPKR(c.amount)}`).join(' · ')}`);
   }
   // SISP-196: the month's non-cash bill reductions, one summary line,
   // only when the month actually carries waiver stamps.
@@ -618,7 +682,7 @@ export function buildOwnerKhataWhatsAppText(report) {
   if (report.badDebtWrittenOff > 0) {
     lines.push(`Bad Debt Written Off: ${formatPKR(report.badDebtWrittenOff)} (${report.badDebtCustomerCount} customer${report.badDebtCustomerCount === 1 ? '' : 's'})`);
   }
-  if (report.note) lines.push(`Owner note: ${report.note}`);
+  if (report.note) lines.push(`Owner note: ${qcOneLine(report.note)}`);
   lines.push('Ye report sirf khulasa hai — is se koi bill, payment ya khata tabdeel nahi hota.');
   return lines.join('\n');
 }

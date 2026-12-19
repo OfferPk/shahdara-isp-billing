@@ -7,6 +7,19 @@
 
 export const FIBER_THERMAL_CYCLE_STORAGE_KEY = 'shahdara_fiber_thermal_cycle_certs_v1';
 
+const _miss=v=>v===undefined||v===null||v==='';
+const _num=v=>{if(typeof v==='boolean'||v===null||typeof v==='object')return NaN;const s=String(v).trim().replace(/[\u06F0-\u06F9]/g,d=>'0123456789'['\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)]).replace(/[\u0660-\u0669]/g,d=>'0123456789'['\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)]).replace(/,/g,'');return s===''?NaN:Number(s)};
+const _ph=v=>typeof v!=='string'||v.trim()===''||/^(sample( customer)?|test|demo|placeholder|unknown|n\/?a|subscriber|customer|technician|tbd|-+)$/i.test(v.trim());
+const _str=(v,f)=>_ph(v)?f:v.trim();
+const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _csv=v=>{const s=String(v??'');return '"'+(/^[=+\-@\t\r]/.test(s)&&!/^-\d/.test(s)?"'"+s:s).replace(/"/g,'""')+'"'};
+const _clean=(list,id)=>{const seen=new Set(),out=[];for(const r of Array.isArray(list)?list:[]){if(!r||typeof r!=='object')continue;const k=r[id];if(typeof k!=='string'||!k.trim())continue;if(seen.has(k))continue;seen.add(k);out.push(r)}return out};
+const _badNum=(v,lo,hi)=>!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi);
+const _fin=(v,f)=>Number.isFinite(_num(v))?_num(v):f;
+const _thermVerdict=a=>{if(!a||typeof a!=='object'||a.invalidInput)return THERMAL_QA_VERDICTS['FAILED_THERMAL_MICROBEND_HAZARD'];const d=_num(a.measuredMaxDeltaAlphaDbKm);if(!Number.isFinite(d)||d<0||d>2||a.isGelFrozen===true||d>0.15)return THERMAL_QA_VERDICTS['FAILED_THERMAL_MICROBEND_HAZARD'];if(d>0.05||a.isGelDripping===true)return THERMAL_QA_VERDICTS['CONDITIONAL_PASS_MILD_DRIFT'];return THERMAL_QA_VERDICTS['CERTIFIED_THERMAL_STABLE_PASS']};
+const _thermDemote=r=>{if(r&&typeof r==='object'&&r.analysis&&typeof r.analysis==='object')r.analysis.verdict=_thermVerdict(r.analysis);return r};
+
+
 export const THERMAL_CYCLE_PROFILES = {
   'SHAHDARA_ROOFTOP_DIURNAL': {
     id: 'SHAHDARA_ROOFTOP_DIURNAL',
@@ -260,17 +273,32 @@ export const SHAHDARA_THERMAL_PRESETS = [
  * @returns {Object} Comprehensive thermal analysis
  */
 export function calculateThermalCyclingPhysics(params = {}) {
+  const _in = params && typeof params === 'object' ? params : null;
+  params = _in || {};
   const profile = THERMAL_CYCLE_PROFILES[params.profileId] || THERMAL_CYCLE_PROFILES['SHAHDARA_ROOFTOP_DIURNAL'];
   const polymer = BUFFER_TUBE_POLYMERS[params.polymerId] || BUFFER_TUBE_POLYMERS['PBT_POLYBUTYLENE'];
   const gel = FILLING_GEL_COMPOUNDS[params.gelId] || FILLING_GEL_COMPOUNDS['SYNTHETIC_POLYBUTENE_GEL'];
+  const _minT = _miss(params.testMinTempC) ? profile.minTempC : _num(params.testMinTempC);
+  const _maxT = _miss(params.testMaxTempC) ? profile.maxTempC : _num(params.testMaxTempC);
+  const invalidInput = !_in
+    || (!_miss(params.profileId) && !THERMAL_CYCLE_PROFILES[params.profileId])
+    || (!_miss(params.polymerId) && !BUFFER_TUBE_POLYMERS[params.polymerId])
+    || (!_miss(params.gelId) && !FILLING_GEL_COMPOUNDS[params.gelId])
+    || _badNum(params.spanLengthKm, 0.1, 100)
+    || (!_miss(params.fiberCount) && (!Number.isInteger(_num(params.fiberCount)) || _num(params.fiberCount) < 1 || _num(params.fiberCount) > 1000))
+    || (!_miss(params.baseLoss1310DbKm) && (!Number.isFinite(_num(params.baseLoss1310DbKm)) || _num(params.baseLoss1310DbKm) <= 0 || _num(params.baseLoss1310DbKm) > 2))
+    || (!_miss(params.baseLoss1550DbKm) && (!Number.isFinite(_num(params.baseLoss1550DbKm)) || _num(params.baseLoss1550DbKm) <= 0 || _num(params.baseLoss1550DbKm) > 2))
+    || !Number.isFinite(_minT) || _minT < -60 || _minT > 50
+    || !Number.isFinite(_maxT) || _maxT < -20 || _maxT > 100 || _minT >= _maxT
+    || (!_miss(params.measuredMaxDeltaAlphaDbKm) && (!Number.isFinite(_num(params.measuredMaxDeltaAlphaDbKm)) || _num(params.measuredMaxDeltaAlphaDbKm) < 0 || _num(params.measuredMaxDeltaAlphaDbKm) > 2));
 
-  const spanLengthKm = Math.max(0.1, Number(params.spanLengthKm || 5.0));
-  const fiberCount = Math.max(1, parseInt(params.fiberCount || 24, 10));
-  const baseLoss1310DbKm = Math.max(0.1, Number(params.baseLoss1310DbKm || 0.33));
-  const baseLoss1550DbKm = Math.max(0.1, Number(params.baseLoss1550DbKm || 0.19));
+  const spanLengthKm = _miss(params.spanLengthKm) ? 5.0 : _fin(params.spanLengthKm, 5.0);
+  const fiberCount = _miss(params.fiberCount) ? 24 : (Number.isInteger(_num(params.fiberCount)) && _num(params.fiberCount) > 0 ? _num(params.fiberCount) : 24);
+  const baseLoss1310DbKm = _miss(params.baseLoss1310DbKm) ? 0.33 : _fin(params.baseLoss1310DbKm, 0.33);
+  const baseLoss1550DbKm = _miss(params.baseLoss1550DbKm) ? 0.19 : _fin(params.baseLoss1550DbKm, 0.19);
 
-  const testMinTempC = Number(params.testMinTempC !== undefined ? params.testMinTempC : profile.minTempC);
-  const testMaxTempC = Number(params.testMaxTempC !== undefined ? params.testMaxTempC : profile.maxTempC);
+  const testMinTempC = Number.isFinite(_minT) ? _minT : profile.minTempC;
+  const testMaxTempC = Number.isFinite(_maxT) ? _maxT : profile.maxTempC;
   const deltaT = Math.max(1, testMaxTempC - testMinTempC);
 
   // Silica glass CTE is ~0.55e-6 / K (0.55 ppm/K)
@@ -303,11 +331,9 @@ export function calculateThermalCyclingPhysics(params = {}) {
   }
 
   // Use user-provided measured value if available, clamped to realistic bounds
-  const measuredMaxDeltaAlphaDbKm = Number(
-    params.measuredMaxDeltaAlphaDbKm !== undefined
-      ? params.measuredMaxDeltaAlphaDbKm
-      : theoreticalMaxDeltaAlphaDbKm
-  );
+  const measuredMaxDeltaAlphaDbKm = _miss(params.measuredMaxDeltaAlphaDbKm)
+    ? theoreticalMaxDeltaAlphaDbKm
+    : _fin(params.measuredMaxDeltaAlphaDbKm, theoreticalMaxDeltaAlphaDbKm);
 
   const peakLoss1550DbKm = baseLoss1550DbKm + measuredMaxDeltaAlphaDbKm;
   const peakLoss1310DbKm = baseLoss1310DbKm + measuredMaxDeltaAlphaDbKm * 0.72;
@@ -318,7 +344,7 @@ export function calculateThermalCyclingPhysics(params = {}) {
 
   // Standards Verdict Qualification: Telcordia GR-20-CORE / IEC 60794-1-22 Method F1 limit: Delta_alpha <= 0.05 dB/km
   let verdictKey = 'CERTIFIED_THERMAL_STABLE_PASS';
-  if (measuredMaxDeltaAlphaDbKm > 0.15 || isGelFrozen) {
+  if (invalidInput || measuredMaxDeltaAlphaDbKm > 0.15 || isGelFrozen) {
     verdictKey = 'FAILED_THERMAL_MICROBEND_HAZARD';
   } else if (measuredMaxDeltaAlphaDbKm > 0.05 || isGelDripping) {
     verdictKey = 'CONDITIONAL_PASS_MILD_DRIFT';
@@ -350,6 +376,7 @@ export function calculateThermalCyclingPhysics(params = {}) {
     totalLinkBaseLoss1550Db: Number(totalLinkBaseLoss1550Db.toFixed(2)),
     totalLinkPeakLoss1550Db: Number(totalLinkPeakLoss1550Db.toFixed(2)),
     totalLinkThermalPenaltyDb: Number(totalLinkThermalPenaltyDb.toFixed(2)),
+    invalidInput: !!invalidInput,
     verdict
   };
 }
@@ -361,28 +388,40 @@ export function calculateThermalCyclingPhysics(params = {}) {
  */
 export function validateThermalCyclingInput(input = {}) {
   const errors = [];
+  if (!input || typeof input !== 'object') return { isValid: false, errors: ['Input is required.'] };
 
-  if (!input.subscriberName || !String(input.subscriberName).trim()) {
+  if (_ph(input.subscriberName)) {
     errors.push('Link or span name reference is required.');
   }
+  if (!_miss(input.profileId) && !THERMAL_CYCLE_PROFILES[input.profileId]) errors.push('Unknown thermal cycle profile.');
+  if (!_miss(input.polymerId) && !BUFFER_TUBE_POLYMERS[input.polymerId]) errors.push('Unknown buffer tube polymer.');
+  if (!_miss(input.gelId) && !FILLING_GEL_COMPOUNDS[input.gelId]) errors.push('Unknown filling gel compound.');
+  if (!_miss(input.fiberCount) && (!Number.isInteger(_num(input.fiberCount)) || _num(input.fiberCount) < 1 || _num(input.fiberCount) > 1000)) {
+    errors.push('Fiber count must be a whole number between 1 and 1000.');
+  }
+  for (const [field, label] of [['baseLoss1310DbKm', '1310nm'], ['baseLoss1550DbKm', '1550nm']]) {
+    if (!_miss(input[field]) && (!Number.isFinite(_num(input[field])) || _num(input[field]) <= 0 || _num(input[field]) > 2)) {
+      errors.push(`Base loss at ${label} must be between 0 and 2.0 dB/km.`);
+    }
+  }
 
-  if (input.spanLengthKm === undefined || isNaN(Number(input.spanLengthKm)) || Number(input.spanLengthKm) < 0.1 || Number(input.spanLengthKm) > 100) {
+  if (_miss(input.spanLengthKm) || !Number.isFinite(_num(input.spanLengthKm)) || _num(input.spanLengthKm) < 0.1 || _num(input.spanLengthKm) > 100) {
     errors.push('Span length must be between 0.1 and 100.0 km.');
   }
 
-  if (input.testMinTempC === undefined || isNaN(Number(input.testMinTempC)) || Number(input.testMinTempC) < -60 || Number(input.testMinTempC) > 50) {
+  if (_miss(input.testMinTempC) || !Number.isFinite(_num(input.testMinTempC)) || _num(input.testMinTempC) < -60 || _num(input.testMinTempC) > 50) {
     errors.push('Minimum cycle temperature must be between -60°C and +50°C.');
   }
 
-  if (input.testMaxTempC === undefined || isNaN(Number(input.testMaxTempC)) || Number(input.testMaxTempC) < -20 || Number(input.testMaxTempC) > 100) {
+  if (_miss(input.testMaxTempC) || !Number.isFinite(_num(input.testMaxTempC)) || _num(input.testMaxTempC) < -20 || _num(input.testMaxTempC) > 100) {
     errors.push('Maximum cycle temperature must be between -20°C and +100°C.');
   }
 
-  if (input.testMinTempC !== undefined && input.testMaxTempC !== undefined && Number(input.testMinTempC) >= Number(input.testMaxTempC)) {
+  if (!_miss(input.testMinTempC) && !_miss(input.testMaxTempC) && Number.isFinite(_num(input.testMinTempC)) && Number.isFinite(_num(input.testMaxTempC)) && _num(input.testMinTempC) >= _num(input.testMaxTempC)) {
     errors.push('Maximum temperature must be greater than minimum temperature.');
   }
 
-  if (input.measuredMaxDeltaAlphaDbKm === undefined || isNaN(Number(input.measuredMaxDeltaAlphaDbKm)) || Number(input.measuredMaxDeltaAlphaDbKm) < 0 || Number(input.measuredMaxDeltaAlphaDbKm) > 2.0) {
+  if (_miss(input.measuredMaxDeltaAlphaDbKm) || !Number.isFinite(_num(input.measuredMaxDeltaAlphaDbKm)) || _num(input.measuredMaxDeltaAlphaDbKm) < 0 || _num(input.measuredMaxDeltaAlphaDbKm) > 2.0) {
     errors.push('Measured attenuation drift Δα must be between 0.0 and 2.0 dB/km.');
   }
 
@@ -398,21 +437,24 @@ export function validateThermalCyclingInput(input = {}) {
  * @returns {Object}
  */
 export function buildThermalCyclingCertRecord(input = {}) {
+  if (!input || typeof input !== 'object') input = {};
   const now = new Date();
   const yearMonth = now.toISOString().slice(0, 7).replace('-', '');
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const id = input.id || `THM-${yearMonth}-${randomSuffix}`;
+  const id = _ph(input.id) ? `THM-${yearMonth}-${randomSuffix}` : input.id.trim();
+  const _created = input.createdAt ? new Date(input.createdAt) : null;
 
   const analysis = calculateThermalCyclingPhysics(input);
+  const _failed = analysis.invalidInput || analysis.verdict.id === 'FAILED_THERMAL_MICROBEND_HAZARD';
 
   return {
     id,
-    createdAt: input.createdAt || now.toISOString(),
-    subscriberName: String(input.subscriberName || 'Shahdara Optical Feeder Span').trim(),
-    routeDescription: String(input.routeDescription || 'Exchange ODF to Field Joint Enclosure').trim(),
-    profileId: input.profileId || 'SHAHDARA_ROOFTOP_DIURNAL',
-    polymerId: input.polymerId || 'PBT_POLYBUTYLENE',
-    gelId: input.gelId || 'SYNTHETIC_POLYBUTENE_GEL',
+    createdAt: _created && !isNaN(_created.getTime()) ? _created.toISOString() : now.toISOString(),
+    subscriberName: _str(input.subscriberName, 'Shahdara Optical Feeder Span'),
+    routeDescription: _str(input.routeDescription, 'Exchange ODF to Field Joint Enclosure'),
+    profileId: analysis.profile.id,
+    polymerId: analysis.polymer.id,
+    gelId: analysis.gel.id,
     spanLengthKm: analysis.spanLengthKm,
     fiberCount: analysis.fiberCount,
     baseLoss1310DbKm: analysis.baseLoss1310DbKm,
@@ -420,9 +462,9 @@ export function buildThermalCyclingCertRecord(input = {}) {
     testMinTempC: analysis.testMinTempC,
     testMaxTempC: analysis.testMaxTempC,
     measuredMaxDeltaAlphaDbKm: analysis.measuredMaxDeltaAlphaDbKm,
-    technicianName: String(input.technicianName || 'Shahdara OSP Field Metrology').trim(),
-    notes: String(input.notes || '').trim(),
-    status: input.status || 'VERIFIED_AUDIT',
+    technicianName: _str(input.technicianName, 'Shahdara OSP Field Metrology'),
+    notes: typeof input.notes === 'string' ? input.notes.trim() : '',
+    status: _failed ? 'ACTION_REQUIRED' : (['VERIFIED_AUDIT', 'RE_INSPECTED'].includes(input.status) ? input.status : 'VERIFIED_AUDIT'),
     analysis
   };
 }
@@ -441,13 +483,13 @@ export function getSavedThermalCyclingCerts(storage) {
       const raw = store.getItem(FIBER_THERMAL_CYCLE_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) return _clean(parsed, 'id').map(_thermDemote);
       }
     } catch (err) {
       console.error('Error reading saved Thermal Cycling certs:', err);
     }
   }
-  return inMemoryThermalCerts;
+  return _clean(inMemoryThermalCerts, 'id').map(_thermDemote);
 }
 
 /**
@@ -457,7 +499,8 @@ export function getSavedThermalCyclingCerts(storage) {
  * @returns {boolean}
  */
 export function saveThermalCyclingCert(record, storage) {
-  if (!record || !record.id) return false;
+  if (!record || typeof record !== 'object' || _ph(record.id)) return false;
+  _thermDemote(record);
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const existing = getSavedThermalCyclingCerts(store);
   const filtered = existing.filter(c => c.id !== record.id);
@@ -483,12 +526,15 @@ export function saveThermalCyclingCert(record, storage) {
  * @returns {boolean}
  */
 export function updateThermalCyclingCertStatus(certId, newStatus, storage) {
-  if (!certId) return false;
+  if (_ph(certId) || !['VERIFIED_AUDIT', 'RE_INSPECTED', 'ACTION_REQUIRED'].includes(newStatus)) return false;
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const certs = getSavedThermalCyclingCerts(store);
   const target = certs.find(c => c.id === certId);
   if (!target) return false;
+  _thermDemote(target);
+  if (newStatus === 'VERIFIED_AUDIT' && target.analysis?.verdict?.id === 'FAILED_THERMAL_MICROBEND_HAZARD') return false;
   target.status = newStatus;
+  inMemoryThermalCerts = certs;
 
   if (store) {
     try {
@@ -524,7 +570,8 @@ export function clearThermalCyclingCerts(storage) {
  * @returns {Object}
  */
 export function calculateThermalCyclingMetrics(records = []) {
-  if (!Array.isArray(records) || records.length === 0) {
+  records = _clean(records, 'id').map(_thermDemote);
+  if (records.length === 0) {
     return {
       totalCertificates: 0,
       passedCertificates: 0,
@@ -540,6 +587,7 @@ export function calculateThermalCyclingMetrics(records = []) {
   let conditional = 0;
   let failed = 0;
   let totalDeltaAlpha = 0;
+  let driftCount = 0;
   let maxDeltaAlpha = 0;
 
   for (const r of records) {
@@ -548,14 +596,17 @@ export function calculateThermalCyclingMetrics(records = []) {
     else if (verdictId === 'CONDITIONAL_PASS_MILD_DRIFT') conditional++;
     else failed++;
 
-    const drift = r.analysis?.measuredMaxDeltaAlphaDbKm || 0;
-    totalDeltaAlpha += drift;
-    if (drift > maxDeltaAlpha) maxDeltaAlpha = drift;
+    const drift = _num(r.analysis?.measuredMaxDeltaAlphaDbKm);
+    if (Number.isFinite(drift) && drift >= 0 && drift <= 2) {
+      totalDeltaAlpha += drift;
+      driftCount++;
+      if (drift > maxDeltaAlpha) maxDeltaAlpha = drift;
+    }
   }
 
   const count = records.length;
   const passRatePercent = count > 0 ? Number(((passed / count) * 100).toFixed(1)) : 0;
-  const avgDeltaAlphaDbKm = count > 0 ? Number((totalDeltaAlpha / count).toFixed(4)) : 0;
+  const avgDeltaAlphaDbKm = driftCount > 0 ? Number((totalDeltaAlpha / driftCount).toFixed(4)) : 0;
 
   return {
     totalCertificates: count,
@@ -575,10 +626,15 @@ export function calculateThermalCyclingMetrics(records = []) {
  * @returns {string} SVG markup string
  */
 export function renderThermalCyclingQaSvg(analysis = {}) {
-  const prof = analysis.profile || THERMAL_CYCLE_PROFILES['SHAHDARA_ROOFTOP_DIURNAL'];
-  const poly = analysis.polymer || BUFFER_TUBE_POLYMERS['PBT_POLYBUTYLENE'];
-  const gel = analysis.gel || FILLING_GEL_COMPOUNDS['SYNTHETIC_POLYBUTENE_GEL'];
-  const verdict = analysis.verdict || THERMAL_QA_VERDICTS['CERTIFIED_THERMAL_STABLE_PASS'];
+  if (!analysis || typeof analysis !== 'object') analysis = {};
+  const prof = THERMAL_CYCLE_PROFILES[analysis.profile?.id] || THERMAL_CYCLE_PROFILES['SHAHDARA_ROOFTOP_DIURNAL'];
+  const poly = BUFFER_TUBE_POLYMERS[analysis.polymer?.id] || BUFFER_TUBE_POLYMERS['PBT_POLYBUTYLENE'];
+  const gel = FILLING_GEL_COMPOUNDS[analysis.gel?.id] || FILLING_GEL_COMPOUNDS['SYNTHETIC_POLYBUTENE_GEL'];
+  const verdict = _thermVerdict(analysis);
+  analysis = { ...analysis, profile: prof, polymer: poly, gel, verdict,
+    testMinTempC: _fin(analysis.testMinTempC, prof.minTempC), deltaT: _fin(analysis.deltaT, prof.nominalDeltaT),
+    measuredMaxDeltaAlphaDbKm: _fin(analysis.measuredMaxDeltaAlphaDbKm, 0.2),
+    thermalStrainPercent: _fin(analysis.thermalStrainPercent, 0) };
 
   const width = 880;
   const height = 440;
@@ -751,9 +807,28 @@ export function renderThermalCyclingQaSvg(analysis = {}) {
  * @returns {string} HTML markup string
  */
 export function generateThermalCyclingCertHtml(record, { format = 'A4' } = {}) {
-  if (!record || !record.analysis) return '<p>Invalid Thermal Cycling certificate record</p>';
+  if (!record || typeof record !== 'object' || !record.analysis || typeof record.analysis !== 'object') return '<p>Invalid Thermal Cycling certificate record</p>';
 
-  const a = record.analysis;
+  const _a = record.analysis;
+  const _n = (v) => Number.isFinite(_num(v)) ? _num(v) : 'N/A';
+  const a = { ..._a,
+    profile: THERMAL_CYCLE_PROFILES[_a.profile?.id] || THERMAL_CYCLE_PROFILES['SHAHDARA_ROOFTOP_DIURNAL'],
+    polymer: BUFFER_TUBE_POLYMERS[_a.polymer?.id] || BUFFER_TUBE_POLYMERS['PBT_POLYBUTYLENE'],
+    gel: FILLING_GEL_COMPOUNDS[_a.gel?.id] || FILLING_GEL_COMPOUNDS['SYNTHETIC_POLYBUTENE_GEL'],
+    verdict: _thermVerdict(_a),
+    spanLengthKm: _n(_a.spanLengthKm), fiberCount: _n(_a.fiberCount),
+    testMinTempC: _n(_a.testMinTempC), testMaxTempC: _n(_a.testMaxTempC), deltaT: _n(_a.deltaT),
+    measuredMaxDeltaAlphaDbKm: _n(_a.measuredMaxDeltaAlphaDbKm), peakLoss1550DbKm: _n(_a.peakLoss1550DbKm),
+    baseLoss1550DbKm: _n(_a.baseLoss1550DbKm), totalLinkBaseLoss1550Db: _n(_a.totalLinkBaseLoss1550Db),
+    totalLinkPeakLoss1550Db: _n(_a.totalLinkPeakLoss1550Db), totalLinkThermalPenaltyDb: _n(_a.totalLinkThermalPenaltyDb),
+    differentialCtePpmK: _n(_a.differentialCtePpmK), thermalStrainPercent: _n(_a.thermalStrainPercent),
+    isGelFrozen: _a.isGelFrozen === true };
+  const _created = record.createdAt ? new Date(record.createdAt) : null;
+  record = { ...record, id: _esc(_str(record.id, 'THM-PENDING')),
+    createdAt: _created && !isNaN(_created.getTime()) ? _created.toISOString() : new Date().toISOString(),
+    subscriberName: _esc(_str(record.subscriberName, 'Shahdara Optical Feeder Span')),
+    routeDescription: _esc(_str(record.routeDescription, 'Exchange ODF to Field Joint Enclosure')),
+    technicianName: _esc(_str(record.technicianName, 'Shahdara OSP Field Metrology')) };
   const isPos = format === 'POS80';
 
   if (isPos) {
@@ -921,9 +996,23 @@ export function generateThermalCyclingCertHtml(record, { format = 'A4' } = {}) {
  * @returns {string} WhatsApp text message
  */
 export function formatThermalCyclingCertWhatsApp(record) {
-  if (!record || !record.analysis) return '';
+  if (!record || typeof record !== 'object' || !record.analysis || typeof record.analysis !== 'object') return '';
 
-  const a = record.analysis;
+  const _a = record.analysis;
+  const _n = (v) => Number.isFinite(_num(v)) ? _num(v) : 'N/A';
+  const a = { ..._a,
+    polymer: BUFFER_TUBE_POLYMERS[_a.polymer?.id] || { name: 'Unknown polymer' },
+    gel: FILLING_GEL_COMPOUNDS[_a.gel?.id] || { name: 'Unknown gel' },
+    verdict: _thermVerdict(_a),
+    spanLengthKm: _n(_a.spanLengthKm), fiberCount: _n(_a.fiberCount),
+    testMinTempC: _n(_a.testMinTempC), testMaxTempC: _n(_a.testMaxTempC), deltaT: _n(_a.deltaT),
+    baseLoss1550DbKm: _n(_a.baseLoss1550DbKm), measuredMaxDeltaAlphaDbKm: _n(_a.measuredMaxDeltaAlphaDbKm),
+    peakLoss1550DbKm: _n(_a.peakLoss1550DbKm), totalLinkThermalPenaltyDb: _n(_a.totalLinkThermalPenaltyDb),
+    isGelFrozen: _a.isGelFrozen === true };
+  record = { ...record, id: _str(record.id, 'THM-PENDING'),
+    subscriberName: _str(record.subscriberName, 'Shahdara Optical Feeder Span'),
+    routeDescription: _str(record.routeDescription, 'Exchange ODF to Field Joint Enclosure'),
+    technicianName: _str(record.technicianName, 'Shahdara OSP Field Metrology') };
   const isPass = a.verdict.id === 'CERTIFIED_THERMAL_STABLE_PASS';
   const icon = isPass ? '✅' : (a.verdict.id === 'CONDITIONAL_PASS_MILD_DRIFT' ? '⚠️' : '🚨');
 
@@ -982,21 +1071,15 @@ export function generateThermalCyclingCertsCsv(records = []) {
     'Notes'
   ];
 
-  const escapeCsv = (val) => {
-    const s = String(val === undefined || val === null ? '' : val);
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
+  const escapeCsv = _csv;
 
   const rows = [headers.join(',')];
 
-  for (const r of records) {
+  for (const r of _clean(records, 'id').map(_thermDemote)) {
     const a = r.analysis || {};
     const row = [
       r.id || '',
-      r.createdAt ? r.createdAt.slice(0, 10) : '',
+      typeof r.createdAt === 'string' ? r.createdAt.slice(0, 10) : '',
       r.subscriberName || '',
       r.routeDescription || '',
       a.spanLengthKm !== undefined ? a.spanLengthKm : '',
@@ -1124,13 +1207,13 @@ export function setupThermalCyclingModal(options = {}) {
 
     historyTableBody.innerHTML = certs.map(c => `
       <tr style="border-bottom: 1px solid var(--border-color, #1e293b);">
-        <td style="padding: 6px 8px; font-family: monospace; font-weight: 700; color: #38bdf8;">${c.id}</td>
-        <td style="padding: 6px 8px; color: #94a3b8;">${c.createdAt.slice(0, 10)}</td>
-        <td style="padding: 6px 8px; font-weight: 600;">${c.subscriberName}</td>
+        <td style="padding: 6px 8px; font-family: monospace; font-weight: 700; color: #38bdf8;">${_esc(c.id)}</td>
+        <td style="padding: 6px 8px; color: #94a3b8;">${_esc(typeof c.createdAt === 'string' ? c.createdAt.slice(0, 10) : '')}</td>
+        <td style="padding: 6px 8px; font-weight: 600;">${_esc(c.subscriberName)}</td>
         <td style="padding: 6px 8px;">${c.analysis?.measuredMaxDeltaAlphaDbKm || '--'} dB/km</td>
         <td style="padding: 6px 8px;"><span class="badge ${c.analysis?.verdict?.badgeClass || ''}" style="color: ${c.analysis?.verdict?.color || '#cbd5e1'}; font-weight: 600;">${c.analysis?.verdict?.name?.slice(0, 22) || 'Audit'}</span></td>
         <td style="padding: 6px 8px;">
-          <button class="secondary-button" style="font-size: 10px; padding: 2px 6px;" data-thm-pos-id="${c.id}" type="button">🧾 Slip</button>
+          <button class="secondary-button" style="font-size: 10px; padding: 2px 6px;" data-thm-pos-id="${_esc(c.id)}" type="button">🧾 Slip</button>
         </td>
       </tr>
     `).join('');

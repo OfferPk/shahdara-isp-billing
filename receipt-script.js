@@ -19,15 +19,18 @@
  * takes rendered HTML and returns a new string; the input is never changed.
  */
 
-export const RECEIPT_SCRIPTS = ['roman', 'urdu'];
+export const RECEIPT_SCRIPTS = Object.freeze(['roman', 'urdu']);
 
 /**
  * The script to render a receipt in, or null when unset/corrupt.
  * Unset (null) means "print as before" — the Roman/bilingual layout.
  */
 export function sanitizeReceiptScript(value) {
-  const cleaned = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return cleaned === 'urdu' || cleaned === 'roman' ? cleaned : null;
+  const cleaned = typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim().toLowerCase()
+    : '';
+  if (cleaned === 'urdu' || cleaned === 'ur' || cleaned === 'nastaliq' || cleaned === 'urdu-script') return 'urdu';
+  return cleaned === 'roman' ? 'roman' : null;
 }
 
 /** Human label for a script choice, for panel text. */
@@ -170,6 +173,7 @@ export const RECEIPT_URDU_LABELS = {
   'Planned Down Payment / منصوبہ شدہ پیشگی': 'منصوبہ شدہ پیشگی',
   'NON-CASH ADJUSTMENT — no cash received / غیر نقد ایڈجسٹمنٹ — کوئی نقد رقم وصول نہیں ہوئی': 'غیر نقد ایڈجسٹمنٹ — کوئی نقد رقم وصول نہیں ہوئی',
 };
+Object.freeze(RECEIPT_URDU_LABELS);
 
 /**
  * Plan 568 (D2, mechanism A): dynamic-label prefixes.
@@ -213,12 +217,17 @@ export const RECEIPT_URDU_PREFIXES = [
   ['Hamsaya — ', 'ہمسایہ — '],
   ['Kist ', 'قسط '],
 ];
+for (const pair of RECEIPT_URDU_PREFIXES) Object.freeze(pair);
+Object.freeze(RECEIPT_URDU_PREFIXES);
 
 /** Urdu-script form of one generated label, or null when unmapped. */
 export function urduReceiptLabel(label) {
   if (typeof label !== 'string') return null;
-  const hit = RECEIPT_URDU_LABELS[label];
-  return hit === undefined ? null : hit;
+  const clean = label.trim();
+  // Own keys only: 'constructor'/'toString' are not labels.
+  return Object.prototype.hasOwnProperty.call(RECEIPT_URDU_LABELS, clean)
+    ? RECEIPT_URDU_LABELS[clean]
+    : null;
 }
 
 /**
@@ -237,26 +246,44 @@ export function urduReceiptLabel(label) {
 export function applyReceiptScript(html, script) {
   if (sanitizeReceiptScript(script) !== 'urdu') return html;
   if (typeof html !== 'string' || html === '') return html;
-  let out = html;
-  for (const [from, to] of Object.entries(RECEIPT_URDU_LABELS)) {
-    out = out.split(`<dt>${from}:</dt>`).join(`<dt>${to}:</dt>`);
-    out = out.split(`<dt>${from}</dt>`).join(`<dt>${to}</dt>`);
-    out = out.split(`<dt><strong>${from}:</strong></dt>`).join(`<dt><strong>${to}:</strong></dt>`);
-    out = out.split(`<dt><strong>${from}</strong></dt>`).join(`<dt><strong>${to}</strong></dt>`);
-  }
-  // Plan 568 (D2): the prefix pass — AFTER the exact pass (T2). Every
-  // dynamic family has its static part FIRST, so matching the prefix at
-  // the start of the <dt> content is enough, and the colon (when
-  // present) sits after the variable part, so both <dt>X:</dt> and
-  // <dt>X</dt> forms are covered by the same two joins. The variable
-  // part re-attaches verbatim; values are never rewritten.
-  for (const [from, to] of RECEIPT_URDU_PREFIXES) {
-    out = out.split(`<dt>${from}`).join(`<dt>${to}`);
-    out = out.split(`<dt><strong>${from}`).join(`<dt><strong>${to}`);
-  }
-  const at = out.indexOf('<article class="receipt-sheet');
-  if (at >= 0) {
-    out = `${out.slice(0, at)}<article dir="rtl" lang="ur" class="receipt-sheet receipt-urdu-script${out.slice(at + '<article class="receipt-sheet'.length)}`;
-  }
+  // One pass over whole <dt> units: attributes and stray whitespace on
+  // the dt/strong are preserved, the exact map wins before any prefix
+  // (Plan 568 T2), a trailing colon (ASCII or fullwidth) is kept, and
+  // an unmapped label returns byte-identical. Values (<dd>) never match.
+  let out = html.replace(
+    /<dt(\s[^>]*)?>(\s*)(<strong(\s[^>]*)?>)?([\s\S]*?)(<\/strong>)?(\s*)<\/dt>/g,
+    (whole, dtAttrs, lead, strongOpen, _strongAttrs, content, strongClose, trail) => {
+      if (Boolean(strongOpen) !== Boolean(strongClose)) return whole;
+      if (content.includes('<')) return whole;
+      const parsed = /^(\s*)([\s\S]*?)([:：])?(\s*)$/.exec(content);
+      const [, innerLead, core, colon, innerTrail] = parsed;
+      const label = core.trim();
+      let replaced = urduReceiptLabel(label);
+      if (replaced === null) {
+        for (const [from, to] of RECEIPT_URDU_PREFIXES) {
+          if (label.startsWith(from)) { replaced = to + label.slice(from.length); break; }
+        }
+      }
+      if (replaced === null) return whole;
+      const inner = `${innerLead}${replaced}${colon || ''}${innerTrail}`;
+      return `<dt${dtAttrs || ''}>${lead}${strongOpen || ''}${inner}${strongClose || ''}${trail}</dt>`;
+    },
+  );
+  // Mark the receipt article RTL Urdu, whatever attribute order or
+  // quote style the generator used; re-applying never duplicates.
+  out = out.replace(/<article\b[^>]*>/, (tag) => {
+    const classMatch = /\sclass\s*=\s*("([^"]*)"|'([^']*)')/.exec(tag);
+    if (!classMatch) return tag;
+    const classes = (classMatch[2] ?? classMatch[3] ?? '').split(/\s+/).filter(Boolean);
+    if (!classes.includes('receipt-sheet')) return tag;
+    let next = tag;
+    if (!classes.includes('receipt-urdu-script')) {
+      const quote = classMatch[1][0];
+      const value = classMatch[2] ?? classMatch[3] ?? '';
+      next = next.replace(classMatch[0], ` class=${quote}${value.replace(/\breceipt-sheet\b/, 'receipt-sheet receipt-urdu-script')}${quote}`);
+    }
+    if (!/\sdir\s*=/.test(next)) next = next.replace(/^<article/, '<article dir="rtl" lang="ur"');
+    return next;
+  });
   return out;
 }

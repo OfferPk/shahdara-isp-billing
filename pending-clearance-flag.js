@@ -43,7 +43,14 @@ const PENDING_CLEARANCE_METHOD_KEYS = Object.freeze(['bank transfer', 'cheque'])
 // string has no spelling, never a guessed one.
 function pendingClearanceFlagMethodKey(method) {
   if (typeof method !== 'string') return '';
-  return method.trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ');
+  const key = method
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ')
+    .replace(/[.,;:]+$/, '').trim();
+  // Imported/legacy spellings of the same two methods.
+  if (key === 'بینک ٹرانسفر') return 'bank transfer';
+  if (key === 'چیک' || key === 'check' || key === 'bank check' || key === 'bank cheque') return 'cheque';
+  return key;
 }
 
 // The flag text for one chosen method, or '' when the method needs
@@ -74,16 +81,83 @@ export function pendingClearanceEntryFlagForMethod(method) {
 // the receipt's own method, or — for a split collection, whose
 // combined method names both legs at once — any one leg's method.
 // A receipt with no usable method flags nothing, never a guess.
-export function pendingClearanceFlagForReceipt(receipt) {
-  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return '';
-  if (pendingClearanceFlagForMethod(receipt.method)) return PENDING_CLEARANCE_FLAG_TEXT;
-  const legs = receipt.splitTender?.legs;
-  if (Array.isArray(legs)) {
-    for (const leg of legs) {
-      if (leg && typeof leg === 'object' && pendingClearanceFlagForMethod(leg.method)) {
-        return PENDING_CLEARANCE_FLAG_TEXT;
-      }
-    }
+// A voided/cancelled record, or a leg carrying no money, owes no
+// clearance wait, so it never flags.
+function pendingFlagRead(record, field) {
+  try { return record[field]; } catch { return undefined; }
+}
+function pendingFlagYes(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase());
+}
+function pendingFlagVoided(record) {
+  for (const field of ['voided', 'cancelled', 'canceled', 'reversed']) {
+    if (pendingFlagYes(pendingFlagRead(record, field))) return true;
+  }
+  const status = pendingFlagRead(record, 'status') ?? pendingFlagRead(record, 'state');
+  return typeof status === 'string'
+    && ['void', 'voided', 'cancelled', 'canceled', 'reversed'].includes(status.trim().toLowerCase());
+}
+function pendingFlagNoMoney(record) {
+  let amount = pendingFlagRead(record, 'amount');
+  if (amount === undefined || amount === null || amount === '') amount = pendingFlagRead(record, 'amountPaid');
+  if (amount === undefined || amount === null || amount === '') return false;
+  if (typeof amount === 'string') {
+    amount = Number(amount.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/,/g, '').trim());
+  }
+  return typeof amount === 'number' && Number.isFinite(amount) && amount <= 0;
+}
+function pendingFlagMethodOf(record) {
+  for (const field of ['method', 'paymentMethod', 'methodCode', 'payment_method']) {
+    const value = pendingFlagRead(record, field);
+    if (typeof value === 'string' && value.trim()) return value;
   }
   return '';
+}
+function pendingFlagLegsOf(receipt) {
+  const split = pendingFlagRead(receipt, 'splitTender');
+  const candidates = [
+    Array.isArray(split) ? split : null,
+    split && typeof split === 'object' ? pendingFlagRead(split, 'legs') : null,
+    pendingFlagRead(receipt, 'legs'),
+    pendingFlagRead(receipt, 'splitLegs'),
+  ];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate) && candidate.length) return candidate;
+    if (candidate && typeof candidate === 'object') {
+      const values = Object.values(candidate);
+      if (values.length) return values;
+    }
+  }
+  return [];
+}
+export function pendingClearanceFlagForReceipt(receipt) {
+  try {
+    if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return '';
+    if (pendingFlagVoided(receipt) || pendingFlagNoMoney(receipt)) return '';
+    const method = pendingFlagMethodOf(receipt);
+    if (pendingClearanceFlagForMethod(method)) return PENDING_CLEARANCE_FLAG_TEXT;
+    const legs = pendingFlagLegsOf(receipt)
+      .filter((leg) => leg && typeof leg === 'object' && !Array.isArray(leg));
+    if (legs.length) {
+      for (const leg of legs) {
+        if (pendingFlagVoided(leg) || pendingFlagNoMoney(leg)) continue;
+        if (pendingClearanceFlagForMethod(pendingFlagMethodOf(leg))) {
+          return PENDING_CLEARANCE_FLAG_TEXT;
+        }
+      }
+      return '';
+    }
+    // No leg list survives: a combined method is the only evidence
+    // left, so its named parts decide. With legs present (above)
+    // the legs alone decide, never the joined words.
+    if (method.includes('+') || method.includes('&') || method.includes(',')) {
+      for (const part of method.split(/[+&,]/)) {
+        if (pendingClearanceFlagForMethod(part)) return PENDING_CLEARANCE_FLAG_TEXT;
+      }
+    }
+    return '';
+  } catch {
+    return '';
+  }
 }

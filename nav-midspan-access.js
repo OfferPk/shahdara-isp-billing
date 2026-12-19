@@ -12,6 +12,19 @@
  */
 
 export const MIDSPAN_ACCESS_STORAGE_KEY = 'shahdara_midspan_access_audits_v1';
+const _msNum = (v) => {
+  if (typeof v === 'boolean' || v === null || v === undefined) return NaN;
+  if (typeof v === 'string') {
+    const s = v.trim().replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/−/g, '-');
+    return s ? Number(s) : NaN;
+  }
+  return typeof v === 'number' ? v : NaN;
+};
+const _msEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const _msLine = (v) => String(v ?? '').replace(/[\r\n\u202A-\u202E\u2066-\u2069]+/g, ' ').trim();
+const _msObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const _msCsv = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+
 
 export const MIDSPAN_CABLE_CONSTRUCTIONS = {
   STRANDED_LOOSE_TUBE: {
@@ -144,41 +157,55 @@ export const MIDSPAN_PRESETS = [
 /**
  * Calculates mid-span buffer tube shaving metrics, blade depth clearance, and bend radius penalties.
  */
-export function calculateMidspanAccessMetrics({
-  cableType = 'STRANDED_LOOSE_TUBE',
-  slitterTool = 'ROTARY_MICROMETER',
-  totalCores = 48,
-  bufferTubeCount = 4,
-  tappedTubeIndex = 1,
-  tappedCoreCount = 12,
-  tubeOuterDiameterMm = 2.2,
-  tubeWallThicknessMm = 0.40,
-  bladeDepthMm = 0.34,
-  slackLoopRadiusMm = 35.0
-} = {}) {
-  const cable = MIDSPAN_CABLE_CONSTRUCTIONS[cableType] || MIDSPAN_CABLE_CONSTRUCTIONS.STRANDED_LOOSE_TUBE;
-  const tool = SLITTER_TOOL_TYPES[slitterTool] || SLITTER_TOOL_TYPES.ROTARY_MICROMETER;
+export function calculateMidspanAccessMetrics(input = {}) {
+  const o = _msObj(input) ? input : {};
+  let invalidInput = false;
+  // Unknown cable/tool: strictest bend radius / widest blade tolerance, never PASS.
+  const cableKey = typeof o.cableType === 'string' ? o.cableType.trim().toUpperCase() : (o.cableType === undefined ? 'STRANDED_LOOSE_TUBE' : '');
+  const cable = MIDSPAN_CABLE_CONSTRUCTIONS[cableKey] || MIDSPAN_CABLE_CONSTRUCTIONS.STRANDED_LOOSE_TUBE;
+  if (!MIDSPAN_CABLE_CONSTRUCTIONS[cableKey]) invalidInput = true;
+  const toolKey = typeof o.slitterTool === 'string' ? o.slitterTool.trim().toUpperCase() : (o.slitterTool === undefined ? 'ROTARY_MICROMETER' : '');
+  const tool = SLITTER_TOOL_TYPES[toolKey] || SLITTER_TOOL_TYPES.RING_CUTTER_GUARD;
+  if (!SLITTER_TOOL_TYPES[toolKey]) invalidInput = true;
 
-  const cores = Math.max(1, Number(totalCores) || 24);
-  const tubes = Math.max(1, Number(bufferTubeCount) || 1);
-  const coresPerTube = Math.round(cores / tubes);
-  const tappedCores = Math.min(cores, Math.max(1, Number(tappedCoreCount) || 1));
-  const expressCores = Math.max(0, cores - tappedCores);
+  const count = (v, def, cap) => {
+    const n = _msNum(v === undefined ? def : v);
+    if (!Number.isFinite(n) || n <= 0) { invalidInput = true; return cap; }
+    return Math.min(cap, Math.max(1, Math.trunc(n)));
+  };
+  const cores = count(o.totalCores, 48, 288);
+  const tubes = count(o.bufferTubeCount, 4, 24);
+  if (tubes > cores) invalidInput = true;
+  const coresPerTube = Math.max(1, Math.ceil(cores / tubes));
+  const tappedCores = count(o.tappedCoreCount, 12, 288);
+  if (tappedCores > coresPerTube) invalidInput = true;
+  const tappedIndex = count(o.tappedTubeIndex, 1, 24);
+  if (tappedIndex > tubes) invalidInput = true;
+  const expressCores = Math.max(0, cores - Math.min(cores, tappedCores));
   const expressTubes = Math.max(0, tubes - 1);
 
-  const tubeDia = Math.max(1.0, Number(tubeOuterDiameterMm) || 2.2);
-  const wallThick = Math.max(0.2, Number(tubeWallThicknessMm) || 0.40);
-  const bladeDepth = Math.max(0.1, Number(bladeDepthMm) || 0.34);
-  const loopRadius = Math.max(10.0, Number(slackLoopRadiusMm) || 35.0);
+  // Missing/invalid blade, wall or loop measurements can never PASS.
+  const measure = (v, worst) => {
+    const n = _msNum(v);
+    if (!Number.isFinite(n) || n <= 0) { invalidInput = true; return worst; }
+    return n;
+  };
+  const tubeDia = Math.max(1.0, measure(o.tubeOuterDiameterMm === undefined ? 2.2 : o.tubeOuterDiameterMm, 1.0));
+  const wallThick = Math.max(0.2, measure(o.tubeWallThicknessMm, 0.2));
+  const bladeDepth = Math.max(0.1, measure(o.bladeDepthMm, wallThick));
+  const loopRadius = Math.max(10.0, measure(o.slackLoopRadiusMm, 10.0));
 
   // Optimal blade depth: 85% of tube wall thickness
   const optimalBladeDepthMm = Math.round(wallThick * 0.85 * 100) / 100;
-  const isBladeTooDeep = bladeDepth >= wallThick * 0.98; // Razor cuts directly into fiber chamber!
+  // Blade tolerance counts: worst-case tip position must stay out of the chamber.
+  const effectiveBladeDepthMm = Math.round((bladeDepth + tool.bladeToleranceMm) * 1000) / 1000;
+  const isBladeTooDeep = effectiveBladeDepthMm >= wallThick * 0.98; // Razor cuts directly into fiber chamber!
   const isBladeTooShallow = bladeDepth < wallThick * 0.65; // Won't crack open easily
 
   // Clearance between blade tip and inner core bundle (in micrometers)
   const remainingWallMm = Math.max(0, wallThick - bladeDepth);
   const clearanceMicrons = Math.round(remainingWallMm * 1000);
+  const worstCaseClearanceMicrons = Math.round(Math.max(0, wallThick - effectiveBladeDepthMm) * 1000);
 
   // Express tube macro-bend radius check (ITU-T L.200 min 30mm)
   const minRadius = cable.minBendRadiusMm;
@@ -194,7 +221,7 @@ export function calculateMidspanAccessMetrics({
   let statusClass = 'status-pass';
   let statusLabel = 'Safe Mid-Span Access (Zero Core Risk)';
 
-  if (isBladeTooDeep || tappedCores > coresPerTube * 1.5) {
+  if (invalidInput || isBladeTooDeep || tappedCores > coresPerTube * 1.5) {
     status = 'FAIL';
     statusClass = 'status-fail';
     statusLabel = 'CRITICAL HAZARD: Blade Penetration / Core Severance Risk';
@@ -205,15 +232,19 @@ export function calculateMidspanAccessMetrics({
   }
 
   return {
-    cableType,
+    cableType: cable.id,
     cableName: cable.name,
     strengthMember: cable.strengthMember,
-    slitterTool,
+    slitterTool: tool.id,
     toolName: tool.name,
-    totalCores,
+    bladeToleranceMm: tool.bladeToleranceMm,
+    effectiveBladeDepthMm,
+    worstCaseClearanceMicrons,
+    invalidInput,
+    totalCores: cores,
     bufferTubeCount: tubes,
     coresPerTube,
-    tappedTubeIndex: Number(tappedTubeIndex) || 1,
+    tappedTubeIndex: tappedIndex,
     tappedCoreCount: tappedCores,
     expressCoreCount: expressCores,
     expressTubeCount: expressTubes,
@@ -237,7 +268,29 @@ export function calculateMidspanAccessMetrics({
 /**
  * Generates pure-vector SVG cutaway diagram of mid-span cable shave & express fiber loop.
  */
-export function renderMidspanAccessSvg(metrics, { width = 720, height = 280 } = {}) {
+export function renderMidspanAccessSvg(metricsIn, dims = {}) {
+  const dim = (v, def) => { const n = _msNum(v); return Number.isFinite(n) && n > 0 ? Math.min(1600, Math.max(160, n)) : def; };
+  const width = dim(_msObj(dims) ? dims.width : undefined, 720);
+  const height = dim(_msObj(dims) ? dims.height : undefined, 280);
+  const fin = (v, def = 0) => { const n = _msNum(v); return Number.isFinite(n) ? n : def; };
+  const raw = _msObj(metricsIn) ? metricsIn : null;
+  const metrics = raw ? {
+    ...raw,
+    cableName: _msLine(raw.cableName) || 'Unknown cable',
+    toolName: _msLine(raw.toolName) || 'Unknown tool',
+    status: ['PASS', 'WARNING', 'FAIL'].includes(raw.status) ? raw.status : 'FAIL',
+    statusLabel: ['PASS', 'WARNING', 'FAIL'].includes(raw.status) ? (_msLine(raw.statusLabel) || raw.status) : 'NOT VERIFIED - DO NOT CERTIFY',
+    expressTubeCount: Math.max(0, fin(raw.expressTubeCount)),
+    expressCoreCount: Math.max(0, fin(raw.expressCoreCount)),
+    slackLoopRadiusMm: Math.max(0, fin(raw.slackLoopRadiusMm)),
+    tappedCoreCount: Math.max(0, fin(raw.tappedCoreCount)),
+    tubeWallThicknessMm: Math.max(0, fin(raw.tubeWallThicknessMm)),
+    bladeDepthMm: Math.max(0, fin(raw.bladeDepthMm)),
+    optimalBladeDepthMm: Math.max(0, fin(raw.optimalBladeDepthMm)),
+    clearanceMicrons: Math.max(0, fin(raw.clearanceMicrons)),
+    isBladeTooDeep: raw.isBladeTooDeep === true,
+    isBendRadiusViolated: raw.isBendRadiusViolated === true
+  } : null;
   if (!metrics) {
     return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="No Mid-Span Data">
       <rect width="${width}" height="${height}" fill="#0f172a" rx="8"/>
@@ -265,8 +318,8 @@ export function renderMidspanAccessSvg(metrics, { width = 720, height = 280 } = 
     <rect width="${width}" height="${height}" fill="#0f172a" rx="8"/>
 
     <!-- Header info banner -->
-    <text x="25" y="25" fill="#38bdf8" font-size="13" font-weight="700" font-family="sans-serif">${metrics.cableName}</text>
-    <text x="${width - 25}" y="25" fill="${statusColor}" font-size="12" font-weight="700" text-anchor="end" font-family="sans-serif">${metrics.statusLabel} [${metrics.status}]</text>
+    <text x="25" y="25" fill="#38bdf8" font-size="13" font-weight="700" font-family="sans-serif">${_msEsc(metrics.cableName)}</text>
+    <text x="${width - 25}" y="25" fill="${statusColor}" font-size="12" font-weight="700" text-anchor="end" font-family="sans-serif">${_msEsc(metrics.statusLabel)} [${metrics.status}]</text>
 
     <!-- Cable Outer Sheath Cutaway (Left & Right intact jackets) -->
     <g class="cable-sheath">
@@ -313,7 +366,7 @@ export function renderMidspanAccessSvg(metrics, { width = 720, height = 280 } = 
     <!-- Slitter Tool Blade Schematic (Zoom Box) -->
     <g class="slitter-callout" transform="translate(${width - 250}, 180)">
       <rect x="0" y="0" width="225" height="85" fill="#1e293b" rx="6" stroke="${metrics.isBladeTooDeep ? '#ef4444' : '#475569'}" stroke-width="1.5"/>
-      <text x="10" y="18" fill="#f8fafc" font-size="10" font-weight="700" font-family="sans-serif">${metrics.toolName}</text>
+      <text x="10" y="18" fill="#f8fafc" font-size="10" font-weight="700" font-family="sans-serif">${_msEsc(metrics.toolName)}</text>
       <text x="10" y="36" fill="#94a3b8" font-size="9" font-family="monospace">Tube Wall: ${metrics.tubeWallThicknessMm} mm | Blade: ${metrics.bladeDepthMm} mm</text>
       <text x="10" y="52" fill="#38bdf8" font-size="9" font-family="monospace">Optimal: ${metrics.optimalBladeDepthMm} mm (85% wall)</text>
       <text x="10" y="68" fill="${metrics.isBladeTooDeep ? '#ef4444' : metrics.clearanceMicrons < 50 ? '#f59e0b' : '#4ade80'}" font-size="9" font-weight="700" font-family="monospace">
@@ -327,23 +380,26 @@ export function renderMidspanAccessSvg(metrics, { width = 720, height = 280 } = 
  * Formats bilingual WhatsApp field dispatch message (English / Urdu).
  */
 export function formatMidspanAccessWhatsApp(record) {
-  const m = record.metrics || {};
+  const r = _msObj(record) ? record : {};
+  const m = _msObj(r.metrics) ? r.metrics : {};
+  const known = ['PASS', 'WARNING', 'FAIL'].includes(m.status);
   const statusEmoji = m.status === 'PASS' ? '✅' : m.status === 'WARNING' ? '⚠️' : '🚨';
+  const fin = (v, def = 0) => { const n = _msNum(v); return Number.isFinite(n) ? n : def; };
 
   return `✂️ *SHAHDARA ISP - MID-SPAN BUFFER TUBE ACCESS REPORT* ✂️
-${statusEmoji} *Status / کیفیت:* ${m.statusLabel || m.status}
-📍 *Area / مقام:* ${record.area || 'Shahdara Distribution'}
-📦 *Cable Construction / کیبل:* ${m.cableName || record.cableType}
-🔧 *Slitter Tool / شیونگ ٹول:* ${m.toolName || record.slitterTool}
-🎯 *Total Cores:* ${m.totalCores || 0} (${m.bufferTubeCount || 1} Tubes)
-🔗 *Express Cores (Uncut):* ${m.expressCoreCount || 0} Cores (${m.expressTubeCount || 0} Tubes)
-✂️ *Tapped Cores:* ${m.tappedCoreCount || 0} Cores (Tube #${m.tappedTubeIndex || 1})
-📏 *Blade Depth:* ${m.bladeDepthMm || 0} mm (Optimal: ${m.optimalBladeDepthMm || 0} mm)
-🔬 *Core Clearance:* ${m.clearanceMicrons || 0} µm (${m.isBladeTooDeep ? 'HAZARD - Blade Nick' : 'Safe Clearance'})
-🔄 *Slack Loop Radius:* ${m.slackLoopRadiusMm || 0} mm (Min: ${m.minBendRadiusMm || 30} mm, Penalty: ${m.macroBendPenaltyDb || 0} dB)
-👤 *Splicer / سپلائیسر:* ${record.technician || 'Shahdara Splicing Team'}
-📝 *Notes / تفصیالت:* ${record.notes || 'Mid-span buffer tube express loop performed in FAT closure.'}
-⏰ *Timestamp:* ${record.timestamp || new Date().toISOString()}`;
+${statusEmoji} *Status / کیفیت:* ${known ? (_msLine(m.statusLabel) || m.status) : 'NOT VERIFIED - DO NOT CERTIFY'}
+📍 *Area / مقام:* ${_msLine(r.area) || 'Shahdara Distribution'}
+📦 *Cable Construction / کیبل:* ${_msLine(m.cableName || r.cableType) || 'Unknown'}
+🔧 *Slitter Tool / شیونگ ٹول:* ${_msLine(m.toolName || r.slitterTool) || 'Unknown'}
+🎯 *Total Cores:* ${fin(m.totalCores)} (${fin(m.bufferTubeCount, 1)} Tubes)
+🔗 *Express Cores (Uncut):* ${fin(m.expressCoreCount)} Cores (${fin(m.expressTubeCount)} Tubes)
+✂️ *Tapped Cores:* ${fin(m.tappedCoreCount)} Cores (Tube #${fin(m.tappedTubeIndex, 1)})
+📏 *Blade Depth:* ${fin(m.bladeDepthMm)} mm (Optimal: ${fin(m.optimalBladeDepthMm)} mm)
+🔬 *Core Clearance:* ${fin(m.clearanceMicrons)} µm (${m.isBladeTooDeep ? 'HAZARD - Blade Nick' : known && m.status === 'PASS' ? 'Safe Clearance' : 'NOT VERIFIED'})
+🔄 *Slack Loop Radius:* ${fin(m.slackLoopRadiusMm)} mm (Min: ${fin(m.minBendRadiusMm, 30)} mm, Penalty: ${fin(m.macroBendPenaltyDb)} dB)
+👤 *Splicer / سپلائیسر:* ${_msLine(r.technician) || 'Shahdara Splicing Team'}
+📝 *Notes / تفصیالت:* ${_msLine(r.notes) || 'Mid-span buffer tube express loop performed in FAT closure.'}
+⏰ *Timestamp:* ${_msLine(r.timestamp) || new Date().toISOString()}`;
 }
 
 /**
@@ -370,16 +426,10 @@ export function generateMidspanAccessCsv(records = []) {
     'Notes'
   ];
 
-  const escapeField = str => {
-    const val = str === null || str === undefined ? '' : String(str);
-    if (val.includes(',') || val.includes('"') || val.includes('\n')) {
-      return `"${val.replace(/"/g, '""')}"`;
-    }
-    return val;
-  };
+  const escapeField = _msCsv;
 
-  const rows = records.map(r => {
-    const m = r.metrics || {};
+  const rows = (Array.isArray(records) ? records.filter(_msObj) : []).map(r => {
+    const m = _msObj(r.metrics) ? r.metrics : {};
     return [
       r.id || '',
       r.timestamp || '',
@@ -391,11 +441,11 @@ export function generateMidspanAccessCsv(records = []) {
       m.bufferTubeCount || 0,
       m.tappedCoreCount || 0,
       m.expressCoreCount || 0,
-      m.bladeDepthMm || '',
-      m.tubeWallThicknessMm || '',
-      m.clearanceMicrons || '',
-      m.slackLoopRadiusMm || '',
-      m.macroBendPenaltyDb || '',
+      m.bladeDepthMm ?? '',
+      m.tubeWallThicknessMm ?? '',
+      m.clearanceMicrons ?? '',
+      m.slackLoopRadiusMm ?? '',
+      m.macroBendPenaltyDb ?? '',
       m.status || '',
       r.notes || ''
     ].map(escapeField).join(',');
@@ -410,16 +460,16 @@ export function loadMidspanAccessAuditLog(storage = typeof localStorage !== 'und
     const raw = storage.getItem(MIDSPAN_ACCESS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) return parsed.filter(_msObj).slice(-50);
     }
   } catch {}
   return [];
 }
 
 export function saveMidspanAccessAuditLog(records, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
-  if (!storage) return;
+  if (!storage || !Array.isArray(records)) return;
   try {
-    storage.setItem(MIDSPAN_ACCESS_STORAGE_KEY, JSON.stringify(records));
+    storage.setItem(MIDSPAN_ACCESS_STORAGE_KEY, JSON.stringify(records.filter(_msObj).slice(-50)));
   } catch {}
 }
 
@@ -561,16 +611,17 @@ export function setupMobileMidspanAccessModal(state, { storage = typeof localSto
       historyTbody.innerHTML = '<tr><td colspan="6" class="nav-inline-empty-cell">No mid-span access audit records yet.</td></tr>';
       return;
     }
-    history.slice(-10).reverse().forEach(rec => {
-      const m = rec.metrics || {};
+    history.filter(_msObj).slice(-10).reverse().forEach(rec => {
+      const m = _msObj(rec.metrics) ? rec.metrics : {};
+      const fin = (v) => { const n = _msNum(v); return Number.isFinite(n) ? n : 0; };
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td class="nav-inline-mono-cell">${(rec.timestamp || '').slice(0, 16).replace('T', ' ')}</td>
-        <td>${rec.area || '-'}</td>
-        <td class="nav-inline-small-cell">${m.cableName || rec.cableType}</td>
-        <td><strong>${m.tappedCoreCount || 0} Tapped / ${m.expressCoreCount || 0} Exp</strong></td>
-        <td>${m.clearanceMicrons || 0} µm</td>
-        <td><span class="audit-status-badge ${m.status === 'PASS' ? 'audit-pill-clean' : m.status === 'WARNING' ? 'audit-pill-review' : 'audit-pill-error'}">${m.status}</span></td>
+        <td class="nav-inline-mono-cell">${_msEsc(String(rec.timestamp || '').slice(0, 16).replace('T', ' '))}</td>
+        <td>${_msEsc(rec.area || '-')}</td>
+        <td class="nav-inline-small-cell">${_msEsc(m.cableName || rec.cableType || '')}</td>
+        <td><strong>${fin(m.tappedCoreCount)} Tapped / ${fin(m.expressCoreCount)} Exp</strong></td>
+        <td>${fin(m.clearanceMicrons)} µm</td>
+        <td><span class="audit-status-badge ${m.status === 'PASS' ? 'audit-pill-clean' : m.status === 'WARNING' ? 'audit-pill-review' : 'audit-pill-error'}">${_msEsc(m.status || 'FAIL')}</span></td>
       `;
       historyTbody.appendChild(tr);
     });

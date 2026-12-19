@@ -160,23 +160,24 @@ export function pendingClearanceCountText(summary) {
  */
 export function renderDashboardPendingClearance(doc, summary) {
   if (!doc || !summary) return;
-  const amountCents = safeCount(safeGet(summary, 'amountCents'));
-  const count = safeCount(safeGet(summary, 'count'));
+  summary = {
+    amountCents: safeCount(safeGet(summary, 'amountCents')),
+    count: safeCount(safeGet(summary, 'count'))
+  };
   const element = (id) => {
     try { return typeof doc.getElementById === 'function' ? doc.getElementById(id) : null; }
     catch { return null; }
   };
-  const set = (id, apply) => {
-    const el = element(id);
-    if (!el) return;
-    try { apply(el); } catch { /* damaged element never breaks the dashboard */ }
-  };
-  set('pclPendingTotal', (el) => { el.textContent = formatPKR(amountCents / 100); });
-  set('pclPendingLine', (el) => { el.textContent = pendingClearanceCountText({ count }); });
-  set('pclPendingEmpty', (el) => { el.hidden = count > 0; });
+  const totalEl = element('pclPendingTotal');
+  if (totalEl) totalEl.textContent = formatPKR((summary.amountCents ?? 0) / 100);
+  const lineEl = element('pclPendingLine');
+  if (lineEl) lineEl.textContent = pendingClearanceCountText(summary);
+  const emptyEl = element('pclPendingEmpty');
+  if (emptyEl) emptyEl.hidden = (summary.count ?? 0) > 0;
   // Home Dashboard overhaul: a zero card hides itself — with
   // nothing pending there is no clearance figure to show, so the
   // whole section stays out of the Collect tab until a payment is
   // actually waiting on clearance.
-  set('pendingClearanceSection', (el) => { el.hidden = count === 0; });
+  const sectionEl = element('pendingClearanceSection');
+  if (sectionEl) sectionEl.hidden = (summary.count ?? 0) === 0;
 }

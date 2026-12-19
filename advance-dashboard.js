@@ -100,6 +100,31 @@ function canonicalId(value) {
   return '';
 }
 
+function plainCopy(object) {
+  const copy = {};
+  let descriptors = {};
+  try { descriptors = Object.getOwnPropertyDescriptors(object); } catch { return copy; }
+  for (const [key, descriptor] of Object.entries(descriptors)) {
+    if ('value' in descriptor) copy[key] = descriptor.value;
+  }
+  return copy;
+}
+function sanitizedCustomer(customer) {
+  const copy = plainCopy(customer);
+  const bills = safeGet(customer, 'bills');
+  copy.bills = (Array.isArray(bills) ? bills : [])
+    .filter((bill) => bill && typeof bill === 'object' && !Array.isArray(bill))
+    .map((bill) => {
+      const billCopy = plainCopy(bill);
+      const payments = safeGet(bill, 'payments');
+      billCopy.payments = (Array.isArray(payments) ? payments : [])
+        .filter((payment) => payment && typeof payment === 'object' && !Array.isArray(payment))
+        .map((payment) => plainCopy(payment));
+      return billCopy;
+    });
+  return copy;
+}
+
 /**
  * Build the dashboard advance figures.
  *
@@ -121,7 +146,8 @@ export function buildAdvanceDashboard(state, currentMonth) {
       if (seenCustomers.has(id)) return false;
       seenCustomers.add(id);
       return true;
-    });
+    })
+    .map((customer) => sanitizedCustomer(customer));
   const month = validMonth(currentMonth);
   // One allocation pass for the whole ledger, shared by every
   // per-customer balance lookup. The engine iterates state.customers

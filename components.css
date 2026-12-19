@@ -4033,7 +4033,7 @@ button.expense-roznamcha-badge {
 }
 .global-search-chip-remove {
   flex: 0 0 auto;
-  min-width: 28px;
+  min-width: var(--btn-min-h);
   min-height: 28px;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-pill);
@@ -5690,5 +5690,17 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   mask-image: linear-gradient(to left, black 96%, transparent);
   -webkit-mask-image: linear-gradient(to left, black 96%, transparent);
 }
+
+/* Customers E health/tap: long health label held flex-none, so at
+   360px tenure ellipsised and Delete left the card edge. Health now
+   shrinks/wraps in its pill, tenure never clips, Additional/Delete/
+   actions keep recorded visual sizes with 44px hit areas. */
+.additional-pending-btn,.customer-card-delete-btn,.customer-card-action-btn{position:relative}
+.additional-pending-btn{flex-shrink:0}
+.additional-pending-btn::after,.customer-card-delete-btn::after,.customer-card-action-btn::after{content:"";position:absolute}
+.additional-pending-btn::after{inset:-10px 0}
+.customer-card-delete-btn::after{inset:-5px}
+.customer-card-action-btn::after{inset:-4px 0}
+[data-theme=dark] .health-risk.customer-card-health-pill{background:var(--color-pending-bg);color:var(--color-pending)}
 
 }

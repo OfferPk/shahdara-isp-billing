@@ -11,8 +11,8 @@ const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 const ITEMS = {
-  '.customer-item': '154px',
-  '.customer-item.archived-customer-item': '272px',
+  '.customer-item': '158px',
+  '.customer-item.archived-customer-item': '262px',
   '.transaction-card': '104px',
   '.report-row': '76px',
   '.payment-row': '68px',
@@ -89,9 +89,9 @@ test('G28a-1b: customer card kinds carry their measured intrinsic size', () => {
   // re-render. The archived rule sits last at equal specificity so
   // an archived due or paid card keeps the archived estimate.
   assert.ok(bare.includes(
-    '.customer-item.customer-card--paid { contain-intrinsic-size: auto 178px; }'));
+    '.customer-item.customer-card--paid { contain-intrinsic-size: auto 182px; }'));
   assert.ok(bare.includes(
-    '.customer-item.customer-card--due { contain-intrinsic-size: auto 233px; }'));
+    '.customer-item.customer-card--due { contain-intrinsic-size: auto 237px; }'));
   assert.ok(bare.indexOf('.customer-item.archived-customer-item')
     > bare.indexOf('.customer-item.customer-card--due'));
 });

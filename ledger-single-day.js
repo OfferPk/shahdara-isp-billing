@@ -36,13 +36,42 @@
 const LEDGER_DAY_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Whole rupees, formatted the way the owner types them. */
+
+/** Urdu/Arabic-Indic/fullwidth digits folded to ASCII (Urdu keyboard). */
+function foldLedgerDayDigits(text) {
+  return text.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+/** One recorded amount, or null when damaged (bool/hex/blank/object). */
+function ledgerDayEntryAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldLedgerDayDigits(value.trim()).replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+/** Voided in any stored spelling ('true'/1), never 'false'. */
+function ledgerDayEntryVoided(entry) {
+  const v = entry?.voided;
+  return v === true || v === 1 || (typeof v === 'string' && /^(true|yes)$/i.test(v.trim()));
+}
+
+/** Canonical payment id for duplicate rows, '' when none recorded. */
+function ledgerDayEntryKey(entry) {
+  const id = entry?.paymentId ?? entry?.id;
+  if (typeof id === 'number') return Number.isFinite(id) ? String(id) : '';
+  return typeof id === 'string' ? id.trim() : '';
+}
+
 export function formatLedgerDayRupees(rupees) {
-  return `Rs ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `Rs ${Math.round(ledgerDayEntryAmount(rupees) ?? 0).toLocaleString('en-PK')}`;
 }
 
 /** The total, formatted the way the ledger's summary bar shows it. */
 export function formatLedgerDayPkrTotal(rupees) {
-  return `PKR ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `PKR ${Math.round(ledgerDayEntryAmount(rupees) ?? 0).toLocaleString('en-PK')}`;
 }
 
 /**
@@ -69,7 +98,7 @@ function ledgerDayDaysInMonth(year, month) {
  */
 export function normalizeLedgerDay(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldLedgerDayDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -105,7 +134,7 @@ export function formatLedgerDay(value) {
 export function ledgerDayMatches(entry, date) {
   const day = normalizeLedgerDay(date);
   if (!day) return false;
-  return String(entry?.date ?? '') === day;
+  return typeof entry?.date === 'string' && foldLedgerDayDigits(entry.date.trim()) === day;
 }
 
 /**
@@ -115,8 +144,12 @@ export function ledgerDayMatches(entry, date) {
  * shapes sort in time order; anything else reads as unstamped.
  */
 function ledgerDayRecordedAt(entry) {
-  const stamp = String(entry?.recordedAt ?? '').trim();
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(stamp) ? stamp : null;
+  const stamp = typeof entry?.recordedAt === 'string' ? entry.recordedAt.trim() : '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(stamp);
+  if (!m) return null;
+  if (!normalizeLedgerDay(`${m[1]}-${m[2]}-${m[3]}`)) return null;
+  if (Number(m[4]) > 23 || Number(m[5]) > 59 || (m[6] !== undefined && Number(m[6]) > 59)) return null;
+  return stamp;
 }
 
 /**
@@ -146,12 +179,15 @@ export function searchLedgerByDay(transactions, date) {
     } else if (timeB !== null) {
       return 1;
     }
-    const nameA = String(a.entry?.customerName ?? '');
-    const nameB = String(b.entry?.customerName ?? '');
+    const nameA = (typeof a.entry?.customerName === 'string' ? a.entry.customerName.trim() : '').toLowerCase();
+    const nameB = (typeof b.entry?.customerName === 'string' ? b.entry.customerName.trim() : '').toLowerCase();
     if (nameA !== nameB) return nameA < nameB ? -1 : 1;
-    const idA = String(a.entry?.paymentId ?? a.entry?.id ?? '');
-    const idB = String(b.entry?.paymentId ?? b.entry?.id ?? '');
-    if (idA !== idB) return idA < idB ? -1 : 1;
+    const idA = ledgerDayEntryKey(a.entry);
+    const idB = ledgerDayEntryKey(b.entry);
+    if (idA !== idB) {
+      if (/^\d+$/.test(idA) && /^\d+$/.test(idB) && idA.length !== idB.length) return idA.length - idB.length;
+      return idA < idB ? -1 : 1;
+    }
     return a.index - b.index;
   });
   return matched.map(({ entry }) => entry);
@@ -167,10 +203,16 @@ export function ledgerDaySummary(entries) {
   const list = Array.isArray(entries) ? entries : [];
   let count = 0;
   let total = 0;
+  const seen = new Set();
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    if (ledgerDayEntryVoided(entry)) continue;
+    const key = ledgerDayEntryKey(entry);
+    if (key !== '') {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     count += 1;
-    total += Number(entry?.amount) || 0;
+    total += ledgerDayEntryAmount(entry?.amount) ?? 0;
   }
   return { count, total };
 }
@@ -210,7 +252,7 @@ function normalizeLedgerDayRangeBound(value) {
     return value;
   }
   if (typeof value !== 'string') return null;
-  let text = value.trim().toLowerCase();
+  let text = foldLedgerDayDigits(value.trim()).toLowerCase();
   if (text === '') return null;
   text = text.replace(/^(rs\.?|pkr)\s*/, '');
   text = text.replace(/[,\s]/g, '');

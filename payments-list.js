@@ -7,37 +7,115 @@
  * Pure helpers are exported for unit tests; setupPaymentsList() wires the expand / collapse behaviour.
  */
 
+
+// Damaged-data guards (QC wallet batch): digit fold, placeholder-as-empty,
+// strict money/counts, real-calendar dates, flag variants. Measured zero
+// stays valid; bool/array/hex never become money.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const zero = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - zero);
+  }).replace(/[\uff21-\uff3a\uff41-\uff5a]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function cleanText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = foldDigits(value)
+    .replace(/[\u0000-\u001f\u007f\u200b\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return /^(null|undefined|n\/a|na|none|nil|-+)$/i.test(text) ? '' : text;
+}
+function strictMoney(value) {
+  let n = null;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const text = foldDigits(value).trim().replace(/,/g, '');
+    if (/^\d+(\.\d{1,2})?$/.test(text)) n = Number(text);
+  }
+  if (n === null || !Number.isFinite(n) || n < 0 || n > 999999999) return null;
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-9) return null;
+  return Math.round(n * 100) / 100;
+}
+function strictCount(value) {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) return Number(foldDigits(value).trim());
+  return 0;
+}
+function validDateKey(value) {
+  const text = cleanText(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? text : '';
+}
+function validMonthKey(value) {
+  const text = cleanText(value);
+  const m = /^(\d{4})-(\d{2})$/.exec(text);
+  return m && Number(m[1]) >= 1 && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? text : '';
+}
+function flagTrue(value) {
+  return value === true || value === 1 || (typeof value === 'string' && /^(true|yes)$/i.test(value.trim()));
+}
+function dateKeyOf(value) {
+  const text = cleanText(value);
+  const direct = validDateKey(text);
+  if (direct) return direct;
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(Z|[+-]\d{2}:?\d{2})?$/.exec(text);
+  if (!m || !validDateKey(m[1])) return '';
+  if (!m[3]) return m[1];
+  const parsed = new Date(text.replace(' ', 'T'));
+  if (Number.isNaN(parsed.getTime())) return '';
+  return new Date(parsed.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 const LOG_KEY = 'shahdara_payment_deletion_log';
 const LOG_MAX = 300;
 
 export function pktDateKey(now = new Date()) {
-  return new Date(now.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+  const date = now instanceof Date ? now : new Date(now);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Date(date.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 export function paymentDayLabel(date, today = pktDateKey()) {
-  if (!date) return 'No date';
-  if (date === today) return 'Today';
-  const t = new Date(`${today}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() - 1);
-  if (date === t.toISOString().slice(0, 10)) return 'Yesterday';
-  const d = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return String(date);
+  const key = dateKeyOf(date);
+  const todayKey = dateKeyOf(today);
+  if (!key) return 'No date';
+  if (key === todayKey) return 'Today';
+  if (todayKey) {
+    const t = new Date(`${todayKey}T00:00:00Z`);
+    t.setUTCDate(t.getUTCDate() - 1);
+    if (key === t.toISOString().slice(0, 10)) return 'Yesterday';
+  }
+  const d = new Date(`${key}T00:00:00Z`);
   return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-const pkr = n => `PKR ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
+const pkr = n => `PKR ${Math.round(strictMoney(n) ?? 0).toLocaleString('en-PK')}`;
+const CANONICAL_METHODS = { cash: 'Cash', easypaisa: 'Easypaisa', jazzcash: 'JazzCash', nayapay: 'NayaPay', banktransfer: 'Bank Transfer', bank: 'Bank Transfer', raast: 'Raast' };
+function canonicalMethod(method) {
+  const text = cleanText(method);
+  if (!text) return 'Other';
+  return CANONICAL_METHODS[text.toLowerCase().replace(/[^a-z0-9]+/g, '')] || text;
+}
 
 /** Totals for one day: count, total, and a per-method split (largest first). */
 export function summarizeDay(transactions = []) {
   const byMethod = new Map();
   let total = 0;
-  for (const tx of transactions) {
-    const amount = Number(tx.amount) || 0;
+  let count = 0;
+  for (const tx of (Array.isArray(transactions) ? transactions : [])) {
+    if (!tx || typeof tx !== 'object') continue;
+    const amount = strictMoney(tx.amount);
+    if (amount === null) continue;
+    count += 1;
     total += amount;
-    const method = String(tx.method || 'Other');
+    const method = canonicalMethod(tx.method);
     byMethod.set(method, (byMethod.get(method) || 0) + amount);
   }
-  return { count: transactions.length, total, byMethod: [...byMethod.entries()].sort((a, b) => b[1] - a[1]) };
+  return { count, total, byMethod: [...byMethod.entries()].sort((a, b) => b[1] - a[1]) };
 }
 
 export function dayHeaderText(date, transactions, today = pktDateKey()) {
@@ -49,8 +127,9 @@ export function dayHeaderText(date, transactions, today = pktDateKey()) {
 /** Group date-sorted transactions into days. Returns a Map(date -> transactions[]) in list order. */
 export function groupByDay(transactions = []) {
   const groups = new Map();
-  for (const tx of transactions) {
-    const key = tx.date || '';
+  for (const tx of (Array.isArray(transactions) ? transactions : [])) {
+    if (!tx || typeof tx !== 'object') continue;
+    const key = dateKeyOf(tx.date);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(tx);
   }
@@ -59,31 +138,37 @@ export function groupByDay(transactions = []) {
 
 /** The "Selected bill month" line only adds information when it differs from the payment's month. */
 export function billMonthDiffers(tx) {
-  return Boolean(tx?.month && tx?.date && String(tx.date).slice(0, 7) !== tx.month);
+  const month = validMonthKey(tx?.month);
+  const date = dateKeyOf(tx?.date);
+  return Boolean(month && date && date.slice(0, 7) !== month);
 }
 
 export function methodSlug(method = '') {
-  return String(method).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'other';
+  return cleanText(method).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'other';
 }
 
 /* ------------------------------ deletion audit log ------------------------------ */
 
 export function readPaymentDeletionLog(storage = globalThis.localStorage) {
-  try { const list = JSON.parse(storage?.getItem(LOG_KEY) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; }
+  try {
+    const list = JSON.parse(storage?.getItem(LOG_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((item) => item && typeof item === 'object' && !Array.isArray(item)) : [];
+  } catch { return []; }
 }
 
 export function recordPaymentDeletion(entry, storage = globalThis.localStorage) {
+  const safe = entry && typeof entry === 'object' ? entry : {};
   const item = {
     at: new Date().toISOString(),
-    paymentId: String(entry.paymentId || ''),
-    customerId: String(entry.customerId || ''),
-    customerNumber: entry.customerNumber ?? null,
-    customerName: String(entry.customerName || ''),
-    month: String(entry.month || ''),
-    date: String(entry.date || ''),
-    amount: Number(entry.amount) || 0,
-    method: String(entry.method || ''),
-    reason: String(entry.reason || '').trim().slice(0, 200),
+    paymentId: cleanText(safe.paymentId),
+    customerId: cleanText(safe.customerId),
+    customerNumber: cleanText(safe.customerNumber) ? safe.customerNumber : null,
+    customerName: cleanText(safe.customerName),
+    month: validMonthKey(safe.month),
+    date: dateKeyOf(safe.date),
+    amount: strictMoney(safe.amount) ?? 0,
+    method: cleanText(safe.method),
+    reason: [...cleanText(safe.reason)].slice(0, 200).join(''),
     undone: false
   };
   const list = readPaymentDeletionLog(storage);
@@ -94,7 +179,8 @@ export function recordPaymentDeletion(entry, storage = globalThis.localStorage) 
 
 export function markPaymentDeletionUndone(paymentId, storage = globalThis.localStorage) {
   const list = readPaymentDeletionLog(storage);
-  for (let i = list.length - 1; i >= 0; i--) if (list[i].paymentId === paymentId && !list[i].undone) { list[i].undone = true; list[i].undoneAt = new Date().toISOString(); break; }
+  const wanted = cleanText(paymentId);
+  for (let i = list.length - 1; i >= 0; i--) if (wanted && cleanText(list[i].paymentId) === wanted && !flagTrue(list[i].undone)) { list[i].undone = true; list[i].undoneAt = new Date().toISOString(); break; }
   try { storage?.setItem(LOG_KEY, JSON.stringify(list)); } catch {}
 }
 

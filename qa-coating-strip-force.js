@@ -5,6 +5,42 @@
  * Area: agent3 (shahdara-forms-qa) - Tables, Forms, Receipts, QA & Metrology Certification
  */
 
+
+// QA guard helpers: invalid/unknown never certifies; Urdu digits parse, booleans are not numbers.
+function qaNum(v) {
+  if (typeof v === 'boolean' || v == null) return NaN;
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16)).replace(/,/g, '');
+    return s ? Number(s) : NaN;
+  }
+  return NaN;
+}
+function qaBool(v) { return v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase())); }
+function qaKey(v) { return String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaText(v, fallback) {
+  const s = String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  return (!s || /^(n\/?a|not set|none|null|undefined|-+|—+)$/i.test(s)) ? fallback : s;
+}
+function qaCsv(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '""';
+  let s = String(v ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function qaEsc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function qaRows(records) {
+  if (!Array.isArray(records)) return [];
+  const seen = new Set(); const out = [];
+  for (const r of records) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+    const id = String(r.id ?? '').trim();
+    if (id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(r);
+  }
+  return out;
+}
+
 export const STRIP_FORCE_QA_STORAGE_KEY = 'shahdara_strip_force_qa_certs_v1';
 
 export const STRIPPER_TOOLS = {
@@ -269,7 +305,11 @@ export const STRIP_FORCE_PRESETS = {
  * @returns {Object}
  */
 export function calculateGriffithFractureStrength(flawDepthNm = 0) {
-  const depthNm = Math.max(0, Number(flawDepthNm) || 0);
+  const depthRaw = qaNum(flawDepthNm);
+  if (!Number.isFinite(depthRaw) || depthRaw < 0) {
+    return { flawDepthNm: 0, invalidInput: true, breakingStressMpa: 0, breakingStressGpa: 0, breakingStressKpsi: 0, strengthRetentionPercent: 0, severity: 'CRITICAL_FRACTURE_HAZARD', severityLabel: 'CRITICAL - Invalid Flaw Reading (Re-inspect Before Certifying)' };
+  }
+  const depthNm = depthRaw;
   const kIc = 0.75; // MPa * m^0.5
   const Y = 1.12;
 
@@ -337,17 +377,25 @@ export function evaluateStripForceQa({
   estimatedFlawDepthNm = 0,
   location = 'Shahdara Network Joint'
 } = {}) {
-  const tool = STRIPPER_TOOLS[toolId] || STRIPPER_TOOLS.MILLER_CFS3;
-  const coating = FIBER_COATING_TYPES[coatingTypeId] || FIBER_COATING_TYPES.DUAL_ACRYLATE_250;
-
-  const force = Math.max(0, Number(peakForceN) || 0);
-  const notch = Math.max(100, Number(measuredNotchUm) || 140.0);
-  const length = Math.max(5, Number(stripLengthMm) || 35.0);
-  const speed = Math.max(1, Number(strippingSpeedMmS) || 25.0);
-  const temp = Number(strippingTemperatureC) || 22.0;
-  const residue = Math.max(1, Math.min(5, Number(residueScore) || 5));
-  const scratched = Boolean(hasVisibleScratches);
-  const flawDepth = scratched ? Math.max(50, Number(estimatedFlawDepthNm) || 200) : 0;
+  const toolKey = Object.keys(STRIPPER_TOOLS).find(k => qaKey(k) === qaKey(toolId));
+  const coatingKey = Object.keys(FIBER_COATING_TYPES).find(k => qaKey(k) === qaKey(coatingTypeId));
+  const tool = STRIPPER_TOOLS[toolKey] || STRIPPER_TOOLS.MILLER_CFS3;
+  const coating = FIBER_COATING_TYPES[coatingKey] || FIBER_COATING_TYPES.DUAL_ACRYLATE_250;
+  const forceRaw = qaNum(peakForceN);
+  const notchRaw = qaNum(measuredNotchUm);
+  const residueRaw = qaNum(residueScore);
+  const invalidInput = !toolKey || !coatingKey
+    || !Number.isFinite(forceRaw) || forceRaw < 0
+    || !Number.isFinite(notchRaw) || notchRaw <= 0
+    || !Number.isFinite(residueRaw) || residueRaw < 1 || residueRaw > 5;
+  const force = Number.isFinite(forceRaw) && forceRaw >= 0 ? forceRaw : 999;
+  const notch = Number.isFinite(notchRaw) && notchRaw > 0 ? Math.max(100, notchRaw) : 100;
+  const length = Number.isFinite(qaNum(stripLengthMm)) && qaNum(stripLengthMm) > 0 ? Math.max(5, qaNum(stripLengthMm)) : 5;
+  const speed = Number.isFinite(qaNum(strippingSpeedMmS)) && qaNum(strippingSpeedMmS) > 0 ? Math.max(1, qaNum(strippingSpeedMmS)) : 1;
+  const temp = Number.isFinite(qaNum(strippingTemperatureC)) ? qaNum(strippingTemperatureC) : 22.0;
+  const residue = Number.isFinite(residueRaw) ? Math.max(1, Math.min(5, residueRaw)) : 1;
+  const scratched = qaBool(hasVisibleScratches);
+  const flawDepth = scratched ? Math.max(50, Number.isFinite(qaNum(estimatedFlawDepthNm)) && qaNum(estimatedFlawDepthNm) > 0 ? qaNum(estimatedFlawDepthNm) : 200) : 0;
 
   // Blade clearance over 125µm cladding
   const radialClearanceUm = Math.round(((notch - 125.0) / 2.0) * 10) / 10;
@@ -369,7 +417,7 @@ export function evaluateStripForceQa({
   // Determine Overall QA Verdict
   let verdict = STRIP_QA_VERDICTS.COMMERCIAL_PASS;
 
-  if (scratched || notch < 130.0 || force > coating.telcordiaMaxForceN) {
+  if (invalidInput || scratched || notch < 130.0 || force > coating.telcordiaMaxForceN) {
     verdict = STRIP_QA_VERDICTS.FAILED_HIGH_FORCE_GOUGE;
   } else if (force < coating.telcordiaMinForceN) {
     verdict = STRIP_QA_VERDICTS.FAILED_LOW_ADHESION_DELAMINATION;
@@ -388,6 +436,7 @@ export function evaluateStripForceQa({
   }
 
   return {
+    invalidInput,
     tool,
     coating,
     stripperSerialNumber: String(stripperSerialNumber || 'UNSPECIFIED').trim(),
@@ -434,7 +483,7 @@ export function renderStripForceAnalysisSvg(evaluation, { width = 760, height = 
   const minPos = (1.3 / maxScaleN) * barWidth;
   const maxPos = (8.9 / maxScaleN) * barWidth;
 
-  const verdictColor = verdict.colorHex;
+  const verdictColor = /^#[0-9a-fA-F]{6}$/.test(String(verdict && verdict.colorHex || '')) ? verdict.colorHex : '#ef4444';
 
   return `
   <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fiber Optic Coating Strip Force and Blade Notch Metrology Visualizer" style="background: #090d16; border-radius: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
@@ -464,7 +513,7 @@ export function renderStripForceAnalysisSvg(evaluation, { width = 760, height = 
     <text x="20" y="26" fill="#f8fafc" font-size="13" font-weight="700">🔬 Coating Stripping Force &amp; Cladding Surface Integrity Metrology</text>
     <rect x="${width - 250}" y="8" width="230" height="26" rx="4" fill="${verdictColor}" opacity="0.2"/>
     <rect x="${width - 250}" y="8" width="230" height="26" rx="4" fill="none" stroke="${verdictColor}" stroke-width="1.5"/>
-    <text x="${width - 135}" y="25" fill="${verdictColor}" font-size="11" font-weight="700" text-anchor="middle">${verdict.label.split('(')[0].trim()}</text>
+    <text x="${width - 135}" y="25" fill="${verdictColor}" font-size="11" font-weight="700" text-anchor="middle">${qaEsc(String(verdict.label || 'NOT VERIFIED').split('(')[0].trim())}</text>
 
     <!-- Main Inspection Stage -->
     <rect x="25" y="55" width="${width - 50}" height="240" rx="6" fill="#030712" stroke="#334155" stroke-width="1.5"/>
@@ -525,7 +574,7 @@ export function renderStripForceAnalysisSvg(evaluation, { width = 760, height = 
       <!-- Current Force Needle -->
       <line x1="${forcePos}" y1="25" x2="${forcePos}" y2="65" stroke="#f8fafc" stroke-width="3"/>
       <polygon points="${forcePos - 6},25  ${forcePos + 6},25  ${forcePos},33" fill="#f8fafc"/>
-      <text x="${forcePos}" y="20" fill="${verdictColor}" font-size="12" font-weight="800" text-anchor="middle">${force.toFixed(2)} N</text>
+      <text x="${forcePos}" y="20" fill="${verdictColor}" font-size="12" font-weight="800" text-anchor="middle">${Number.isFinite(qaNum(force)) ? qaNum(force).toFixed(2) : '—'} N</text>
 
       <!-- Cladding Surface Integrity / Griffith Strength Box -->
       <g transform="translate(0, 100)">
@@ -544,11 +593,11 @@ export function renderStripForceAnalysisSvg(evaluation, { width = 760, height = 
 
     <!-- Readout 1: Tool & Notch -->
     <text x="25" y="${height - 30}" fill="#94a3b8" font-size="10">STRIPPER TOOL &amp; APERTURE</text>
-    <text x="25" y="${height - 14}" fill="#f8fafc" font-size="12" font-weight="700">${tool.brand} ${tool.model.split(' ')[0]} · V-Notch ${measuredNotchUm}µm (gap ${radialClearanceUm}µm)</text>
+    <text x="25" y="${height - 14}" fill="#f8fafc" font-size="12" font-weight="700">${qaEsc(tool.brand)} ${qaEsc(String(tool.model || '').split(' ')[0])} · V-Notch ${measuredNotchUm}µm (gap ${radialClearanceUm}µm)</text>
 
     <!-- Readout 2: Peak Stripping Force -->
     <text x="${width * 0.40}" y="${height - 30}" fill="#94a3b8" font-size="10">PEAK STRIPPING FORCE</text>
-    <text x="${width * 0.40}" y="${height - 14}" fill="${verdictColor}" font-size="13" font-weight="800">${peakForceN} N (Telcordia 1.3 - 8.9N)</text>
+    <text x="${width * 0.40}" y="${height - 14}" fill="${verdictColor}" font-size="13" font-weight="800">${Number.isFinite(qaNum(peakForceN)) ? qaNum(peakForceN) : '—'} N (Telcordia 1.3 - 8.9N)</text>
 
     <!-- Readout 3: Residue Rating -->
     <text x="${width * 0.65}" y="${height - 30}" fill="#94a3b8" font-size="10">CLEANLINESS / RESIDUE</text>
@@ -607,17 +656,18 @@ export function buildStripForceRecord({
     location
   });
 
-  const timestamp = createdAt || new Date().toISOString();
-  const certId = id || generateStripForceCertId(timestamp);
+  const parsedTs = createdAt ? new Date(createdAt) : new Date();
+  const timestamp = (Number.isFinite(parsedTs.getTime()) ? parsedTs : new Date()).toISOString();
+  const certId = generateStripForceCertId(timestamp);
 
   return {
     id: certId,
     customerId: customer ? (customer.id || customer.customerNumber) : null,
-    customerName: customer?.name || 'Shahdara Network Subscriber / Distribution Run',
+    customerName: qaText(customer?.name, 'Shahdara Network Subscriber / Distribution Run'),
     customerPhone: customer?.phone || 'Not recorded',
     customerArea: [customer?.mohalla, customer?.zone].filter(Boolean).join(', ') || 'Shahdara Area',
     evaluation: evalResult,
-    technicianName: String(technicianName || 'Shahdara Fiber Lineman').trim(),
+    technicianName: qaText(technicianName, 'Shahdara Fiber Lineman'),
     notes: String(notes || '').trim(),
     createdAt: timestamp,
     status: evalResult.verdict.isCompliant ? 'ACTIVE_CERTIFIED' : 'ACTION_REQUIRED'
@@ -825,7 +875,7 @@ export function generateStripForceCertHtml(record, { format = 'standard' } = {})
       <div class="invoice-totals-box">
         <div class="totals-row">
           <span>Peak Mechanical Force:</span>
-          <strong>${peakForceN} N (Telcordia compliant)</strong>
+          <strong>${Number.isFinite(qaNum(peakForceN)) ? qaNum(peakForceN) : '—'} N (Telcordia compliant)</strong>
         </div>
         <div class="totals-row">
           <span>Blade Notch Aperture:</span>
@@ -869,6 +919,8 @@ export function formatStripForceCertWhatsApp(record) {
   if (!record || !record.evaluation) return '';
   const { evaluation } = record;
   const { tool, coating, peakForceN, measuredNotchUm, residueScore, hasVisibleScratches, fracture, verdict } = evaluation;
+  const stripOk = qaBool(verdict && verdict.isCompliant) && !qaBool(hasVisibleScratches)
+    && Number.isFinite(qaNum(peakForceN)) && qaNum(peakForceN) >= 1.3 && qaNum(peakForceN) <= 12.0;
 
   return [
     `*SHAHDARA ISP · FIBER STRIP FORCE QA CERTIFICATE*`,
@@ -889,8 +941,8 @@ export function formatStripForceCertWhatsApp(record) {
     `• گلاس ٹینسائل مضبوطی: ${fracture.breakingStressGpa} GPa (${fracture.strengthRetentionPercent}% برقراری)`,
     `----------------------------------------`,
     `*حتمی نتیجہ (QA Verdict):*`,
-    `${verdict.isCompliant ? '✅' : '❌'} *${verdict.label}*`,
-    verdict.isCompliant
+    `${stripOk ? '✅' : '❌'} *${verdict.label}*`,
+    stripOk
       ? `فائبر اسٹرپنگ بالکل معیاری ہے۔ آئی پی اے سے صاف کر کے فیوژن ویلڈ کیلئے تیار ہے۔`
       : `⚠️ اسٹرپنگ مسترد۔ بلیڈ گیپ چیک کریں یا نیا اسٹرپر استعمال کریں۔`,
     `----------------------------------------`,
@@ -933,15 +985,9 @@ export function generateStripForceCertsCsv(records = []) {
     'Notes'
   ];
 
-  const escapeCsv = (val) => {
-    const s = String(val ?? '');
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
+  const escapeCsv = qaCsv;
 
-  const rows = records.map(r => {
+  const rows = qaRows(records).map(r => {
     const ev = r.evaluation || {};
     const tl = ev.tool || {};
     const ct = ev.coating || {};
@@ -990,7 +1036,7 @@ export function getSavedStripForceCerts(storage = (typeof localStorage !== 'unde
     const raw = storage.getItem(STRIP_FORCE_QA_STORAGE_KEY);
     if (!raw) return [];
     const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : [];
+    return qaRows(list);
   } catch {
     return [];
   }
@@ -1045,7 +1091,8 @@ export function clearStripForceCerts(storage = (typeof localStorage !== 'undefin
  * @returns {Object}
  */
 export function calculateStripForceMetrics(records = []) {
-  if (!Array.isArray(records) || records.length === 0) {
+  records = qaRows(records);
+  if (records.length === 0) {
     return {
       totalInspections: 0,
       gradeACount: 0,
@@ -1069,14 +1116,14 @@ export function calculateStripForceMetrics(records = []) {
 
   records.forEach(r => {
     const ev = r.evaluation || {};
-    const force = Number(ev.peakForceN ?? 0);
+    const force = Number.isFinite(qaNum(ev.peakForceN)) ? qaNum(ev.peakForceN) : 0;
     totalForce += force;
 
-    if (ev.hasVisibleScratches) {
+    if (qaBool(ev.hasVisibleScratches)) {
       scratchedCount++;
     }
 
-    if (ev.verdict?.isCompliant) {
+    if (qaBool(ev.verdict?.isCompliant) && ev.verdict?.id !== 'FAILED_HIGH_FORCE_GOUGE' && ev.verdict?.id !== 'FAILED_LOW_ADHESION_DELAMINATION') {
       compliantCount++;
     }
 
@@ -1194,7 +1241,7 @@ export function setupStripForceQaModal({
         <div style="background: rgba(15, 23, 42, 0.7); padding: 8px 12px; border-radius: 6px; border: 1px solid #334155;">
           <div style="font-size: 11px; color: #94a3b8;">QA Verdict</div>
           <div style="font-size: 14px; font-weight: 700; color: ${verdict.colorHex}; margin-top: 3px;">
-            ${verdict.label.split('(')[0].trim()}
+            ${qaEsc(String(verdict.label || 'NOT VERIFIED').split('(')[0].trim())}
           </div>
         </div>
       `;

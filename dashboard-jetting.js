@@ -120,6 +120,53 @@ export const SHAHDARA_JETTING_ROUTES = [
   }
 ];
 
+
+// Guard helpers: strict numeric parsing (Urdu/Arabic digits folded,
+// bool/array/hex/object coercion rejected) so an invalid field reading
+// can never certify a healthy splice, route or duct.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const s = v.trim()
+    .replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))
+    .replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
+    .replace(/٫/g, '.').replace(/[٬,]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+}
+function strictMoney(v) {
+  const n = strictNum(v);
+  return n !== null && n >= 0 ? n : null;
+}
+function statusWord(c) {
+  for (const k of ['manualStatus', 'serviceStatus', 'status']) {
+    const s = String(c?.[k] ?? '').trim().toLowerCase();
+    if (s) return s;
+  }
+  return '';
+}
+function isArchivedCust(c) {
+  const a = c?.archived;
+  if (a === true || a === 1) return true;
+  if (typeof a === 'string' && ['true', 'yes'].includes(a.trim().toLowerCase())) return true;
+  return ['manualStatus', 'serviceStatus', 'status']
+    .some((k) => ['archived', 'deleted', 'removed'].includes(String(c?.[k] ?? '').trim().toLowerCase()));
+}
+function dedupeCustomers(list) {
+  const seen = new Set(); const out = [];
+  for (const c of list) {
+    if (!c || typeof c !== 'object') continue;
+    const id = String(c.id ?? '').trim().toLowerCase();
+    if (id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(c);
+  }
+  return out;
+}
+function isVoidedBill(b) {
+  const v = b?.voided ?? b?.isVoided;
+  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true')
+    || ['voided', 'void', 'cancelled', 'canceled'].includes(String(b?.status ?? '').trim().toLowerCase());
+}
+
 function escapeXml(str) {
   return String(str ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;',
@@ -135,8 +182,11 @@ function escapeXml(str) {
  * complies with standard cable jetting clearance window (50% to 75%).
  */
 export function calculateDuctClearance({ ductInnerDiaMm = 10, cableOuterDiaMm = 6 } = {}) {
-  const dDuct = Math.max(4, Number(ductInnerDiaMm) || 10);
-  const dCable = Math.max(1, Number(cableOuterDiaMm) || 6);
+  const rawDuct = strictNum(ductInnerDiaMm);
+  const rawCable = strictNum(cableOuterDiaMm);
+  const invalidClearance = rawDuct === null || rawCable === null || rawDuct <= 0 || rawCable <= 0 || rawCable >= rawDuct;
+  const dDuct = rawDuct === null || rawDuct <= 0 ? Math.max(4, rawCable || 6) : Math.max(4, rawDuct);
+  const dCable = rawCable === null || rawCable <= 0 ? dDuct : Math.max(1, rawCable);
 
   const fillRatioPct = Math.round((dCable / dDuct) * 1000) / 10;
   const clearanceGapMm = Math.round(Math.max(0, dDuct - dCable) * 10) / 10;
@@ -145,7 +195,10 @@ export function calculateDuctClearance({ ductInnerDiaMm = 10, cableOuterDiaMm = 
   // Compliance: 50% - 75% is optimal for aerodynamic blowing
   let clearanceStatus = 'OPTIMAL';
   let clearanceNote = 'Ideal clearance for laminar/turbulent airflow';
-  if (fillRatioPct > 78) {
+  if (invalidClearance) {
+    clearanceStatus = 'INVALID';
+    clearanceNote = 'Invalid duct/cable diameter — re-measure before jetting';
+  } else if (fillRatioPct > 78) {
     clearanceStatus = 'CHOKED';
     clearanceNote = 'High risk of airflow choking and air pressure blowback';
   } else if (fillRatioPct < 45) {
@@ -160,7 +213,8 @@ export function calculateDuctClearance({ ductInnerDiaMm = 10, cableOuterDiaMm = 
     clearanceGapMm,
     areaRatioPct,
     clearanceStatus,
-    clearanceNote
+    clearanceNote,
+    invalidClearance
   };
 }
 
@@ -180,22 +234,38 @@ export function calculateBlowingDynamics({
   pusherThrustN = 25 // Mechanical drive pusher force
 } = {}) {
   const g = 9.80665;
-  const weightPerMeterN = cableWeightKgM * g; // W in N/m
-  const mu = Math.max(0.05, Math.min(0.50, Number(frictionCoeff) || 0.12));
-  const pressureBar = Math.max(4, Math.min(20, Number(compressorPressureBar) || 12));
-  const thrustN = Math.max(5, Math.min(800, Number(pusherThrustN) || 25));
+  const rawRoute = strictNum(routeLengthM);
+  const rawDuctD = strictNum(ductInnerDiaMm);
+  const rawCableD = strictNum(cableOuterDiaMm);
+  const rawWeight = strictNum(cableWeightKgM);
+  const rawStiffness = strictNum(cableStiffnessNm2);
+  const rawMu = strictNum(frictionCoeff);
+  const rawPressure = strictNum(compressorPressureBar);
+  const rawThrust = strictNum(pusherThrustN);
+  const bendsValid = Array.isArray(bendAnglesDegrees)
+    && bendAnglesDegrees.every((deg) => { const n = strictNum(deg); return n !== null && n >= 0 && n <= 360; });
+  const invalidDynamics = rawRoute === null || rawRoute <= 0
+    || rawDuctD === null || rawCableD === null || rawCableD <= 0 || rawCableD >= rawDuctD
+    || rawWeight === null || rawWeight <= 0 || rawStiffness === null || rawStiffness <= 0
+    || rawMu === null || rawPressure === null || rawThrust === null || !bendsValid;
+  const safeWeight = rawWeight === null || rawWeight <= 0 ? 0.035 : rawWeight;
+  const safeStiffness = rawStiffness === null || rawStiffness <= 0 ? 0.8 : rawStiffness;
+  const weightPerMeterN = safeWeight * g; // W in N/m
+  const mu = Math.max(0.05, Math.min(0.50, rawMu ?? 0.12));
+  const pressureBar = Math.max(4, Math.min(20, rawPressure ?? 12));
+  const thrustN = Math.max(5, Math.min(800, rawThrust ?? 25));
 
   // Clearance radius (m) = (D_duct - d_cable) / 2
-  const clearanceM = Math.max(0.0005, ((ductInnerDiaMm - cableOuterDiaMm) / 2) / 1000);
+  const clearanceM = Math.max(0.0005, (((rawDuctD ?? 10) - (rawCableD ?? 6)) / 2) / 1000);
 
   // Critical column buckling load inside duct clearance (Euler-Peyrot formulation)
   // P_crit = 2 * sqrt((E*I * W) / clearanceM)
-  const pCritN = Math.round(2 * Math.sqrt((cableStiffnessNm2 * weightPerMeterN) / clearanceM));
+  const pCritN = invalidDynamics ? 0 : Math.round(2 * Math.sqrt((safeStiffness * weightPerMeterN) / clearanceM));
 
   // Capstan bend multiplier: Product of exp(mu * theta_rad)
   let totalBendRad = 0;
-  for (const deg of bendAnglesDegrees) {
-    totalBendRad += (deg * Math.PI) / 180;
+  for (const deg of (Array.isArray(bendAnglesDegrees) ? bendAnglesDegrees : [])) {
+    totalBendRad += ((strictNum(deg) ?? 0) * Math.PI) / 180;
   }
   const capstanMultiplier = Math.round(Math.exp(mu * totalBendRad) * 100) / 100;
 
@@ -212,19 +282,21 @@ export function calculateBlowingDynamics({
   // Maximum achievable jetting distance before pusher exceeds P_crit (buckling lockup)
   // L_max = (P_crit * safetyFactor) / netDragPerMeter
   const safetyFactor = 0.85;
-  const maxJettingDistanceM = Math.min(2500, Math.round((pCritN * safetyFactor) / netDragPerMeterN));
+  const maxJettingDistanceM = invalidDynamics ? 0 : Math.min(2500, Math.round((pCritN * safetyFactor) / netDragPerMeterN));
 
   // Effective blowing speed (m/min)
   // Higher pressure and lower friction yields higher speed (typically 40 to 90 m/min)
   const jettingSpeedMPerMin = Math.round(Math.max(15, Math.min(100, (pressureBar * 6.5) / (1 + (mu * 3)))));
 
   // Install duration (minutes) for this route
-  const estimatedInstallMinutes = Math.round((routeLengthM / jettingSpeedMPerMin) * 10) / 10;
+  const estimatedInstallMinutes = invalidDynamics ? 0 : Math.round(((rawRoute ?? 0) / jettingSpeedMPerMin) * 10) / 10;
 
   // Buckling safety margin: ratio of critical buckling load to applied pusher force
   const bucklingSafetyRatio = Math.round((pCritN / thrustN) * 100) / 100;
   let bucklingStatus = 'SAFE';
-  if (thrustN >= pCritN) {
+  if (invalidDynamics) {
+    bucklingStatus = 'INVALID';
+  } else if (thrustN >= pCritN) {
     bucklingStatus = 'HELICAL_LOCKUP';
   } else if (thrustN >= pCritN * 0.8) {
     bucklingStatus = 'WARNING';
@@ -243,8 +315,9 @@ export function calculateBlowingDynamics({
     maxJettingDistanceM,
     jettingSpeedMPerMin,
     estimatedInstallMinutes,
-    bucklingSafetyRatio,
-    bucklingStatus
+    bucklingSafetyRatio: invalidDynamics ? 0 : bucklingSafetyRatio,
+    bucklingStatus,
+    invalidDynamics
   };
 }
 
@@ -269,7 +342,7 @@ export function calculateDuctJettingMetrics(state, options = {}) {
     if (found) targetRoute = found;
   }
 
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customers = dedupeCustomers(Array.isArray(state?.customers) ? state.customers : []);
   const currentMonthStr = typeof referenceDate === 'string'
     ? referenceDate.slice(0, 7)
     : (referenceDate instanceof Date ? referenceDate.toISOString().slice(0, 7) : new Date().toISOString().slice(0, 7));
@@ -283,10 +356,10 @@ export function calculateDuctJettingMetrics(state, options = {}) {
   const evaluatedRoutes = routes.map(route => {
     const isTarget = route.id === targetRoute.id;
     const effectivePressure = (isTarget && pressureOverride !== null && pressureOverride !== undefined)
-      ? Number(pressureOverride)
+      ? strictNum(pressureOverride)
       : route.compressorPressureBar;
     const effectiveFriction = (isTarget && frictionOverride !== null && frictionOverride !== undefined)
-      ? Number(frictionOverride)
+      ? strictNum(frictionOverride)
       : route.defaultFrictionCoeff;
 
     const clearance = calculateDuctClearance({
@@ -312,7 +385,7 @@ export function calculateDuctJettingMetrics(state, options = {}) {
     let statusLabel = 'Full Pneumatic Reach';
     let badgeClass = 'badge-success';
 
-    if (reachRatio < 0.95 || dynamics.bucklingStatus === 'HELICAL_LOCKUP' || effectiveFriction >= 0.25) {
+    if (dynamics.invalidDynamics || clearance.invalidClearance || reachRatio < 0.95 || dynamics.bucklingStatus === 'HELICAL_LOCKUP' || effectiveFriction === null || effectiveFriction >= 0.25) {
       statusTier = 'CRITICAL';
       statusLabel = 'Helical Buckling Lockup Risk';
       badgeClass = 'badge-danger';
@@ -336,20 +409,18 @@ export function calculateDuctJettingMetrics(state, options = {}) {
     let monthlyRevenue = 0;
 
     for (const cust of customers) {
-      if (cust.archived) continue;
-      const cArea = String(cust.area || '').trim().toLowerCase();
+      if (isArchivedCust(cust)) continue;
+      const cArea = String(cust.area || cust.mohalla || '').trim().toLowerCase();
       const match = cArea === areaLower || aliasLowers.includes(cArea);
       if (match) {
         areaCustomersCount++;
-        const sStatus = String(cust.serviceStatus || '').toLowerCase();
+        const sStatus = statusWord(cust);
         if (sStatus === 'active') activeSubscribers++;
         else if (sStatus === 'offline') offlineSubscribers++;
 
         const bills = Array.isArray(cust.bills) ? cust.bills : [];
-        const curBill = bills.find(b => b.month === currentMonthStr) || bills[bills.length - 1];
-        if (curBill && typeof curBill.amount === 'number' && !isNaN(curBill.amount)) {
-          monthlyRevenue += curBill.amount;
-        }
+        const curBill = bills.find(b => b.month === currentMonthStr && !isVoidedBill(b) && strictMoney(b.amount) !== null);
+        if (curBill) monthlyRevenue += strictMoney(curBill.amount);
       }
     }
 
@@ -684,7 +755,7 @@ export function getJettingPressure() {
 }
 
 export function setJettingPressure(bar) {
-  simulatedPressureBar = bar !== null && bar !== undefined ? Number(bar) : null;
+  simulatedPressureBar = bar !== null && bar !== undefined ? strictNum(bar) : null;
 }
 
 export function getJettingFriction() {
@@ -692,7 +763,7 @@ export function getJettingFriction() {
 }
 
 export function setJettingFriction(friction) {
-  simulatedFrictionCoeff = friction !== null && friction !== undefined ? Number(friction) : null;
+  simulatedFrictionCoeff = friction !== null && friction !== undefined ? strictNum(friction) : null;
 }
 
 /**

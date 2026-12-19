@@ -107,6 +107,53 @@ export const SHAHDARA_FIBER_ROUTES = [
 ];
 
 let selectedOtdrRouteId = 'saeed-park-feeder';
+
+// Guard helpers: strict numeric parsing (Urdu/Arabic digits folded,
+// bool/array/hex/object coercion rejected) so an invalid field reading
+// can never certify a healthy splice, route or duct.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const s = v.trim()
+    .replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))
+    .replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
+    .replace(/٫/g, '.').replace(/[٬,]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+}
+function strictMoney(v) {
+  const n = strictNum(v);
+  return n !== null && n >= 0 ? n : null;
+}
+function statusWord(c) {
+  for (const k of ['manualStatus', 'serviceStatus', 'status']) {
+    const s = String(c?.[k] ?? '').trim().toLowerCase();
+    if (s) return s;
+  }
+  return '';
+}
+function isArchivedCust(c) {
+  const a = c?.archived;
+  if (a === true || a === 1) return true;
+  if (typeof a === 'string' && ['true', 'yes'].includes(a.trim().toLowerCase())) return true;
+  return ['manualStatus', 'serviceStatus', 'status']
+    .some((k) => ['archived', 'deleted', 'removed'].includes(String(c?.[k] ?? '').trim().toLowerCase()));
+}
+function dedupeCustomers(list) {
+  const seen = new Set(); const out = [];
+  for (const c of list) {
+    if (!c || typeof c !== 'object') continue;
+    const id = String(c.id ?? '').trim().toLowerCase();
+    if (id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(c);
+  }
+  return out;
+}
+function isVoidedBill(b) {
+  const v = b?.voided ?? b?.isVoided;
+  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true')
+    || ['voided', 'void', 'cancelled', 'canceled'].includes(String(b?.status ?? '').trim().toLowerCase());
+}
+
 let selectedOtdrWavelength = 1310;
 let simulatedOtdrDistance = null;
 
@@ -125,7 +172,7 @@ export function getOtdrWavelength() {
 }
 
 export function setOtdrWavelength(wavelength) {
-  const wl = Number(wavelength);
+  const wl = strictNum(wavelength);
   if (wl === 1310 || wl === 1550) {
     selectedOtdrWavelength = wl;
   }
@@ -139,8 +186,8 @@ export function setOtdrSimulatedDistance(dist) {
   if (dist === null || dist === undefined) {
     simulatedOtdrDistance = null;
   } else {
-    const num = Number(dist);
-    simulatedOtdrDistance = isNaN(num) ? null : Math.max(0, num);
+    const num = strictNum(dist);
+    simulatedOtdrDistance = num === null || num <= 0 ? null : num;
   }
 }
 
@@ -158,16 +205,22 @@ function escapeXml(str) {
  * Calculates OTDR fiber fault metrics, optical loss profiles, and affected customer impact.
  */
 export function calculateOtdrFaultMetrics(state, options = {}) {
-  const wavelength = Number(options.wavelength || selectedOtdrWavelength || 1310);
+  const rawWavelength = options.wavelength !== undefined && options.wavelength !== null && options.wavelength !== ''
+    ? strictNum(options.wavelength) : selectedOtdrWavelength;
+  const invalidWavelength = rawWavelength !== 1310 && rawWavelength !== 1550;
+  const wavelength = invalidWavelength ? null : rawWavelength;
   const routeId = options.routeId || selectedOtdrRouteId || 'saeed-park-feeder';
-  const customDistance = options.simulatedDistance !== undefined ? options.simulatedDistance : simulatedOtdrDistance;
+  const rawCustomDistance = options.simulatedDistance !== undefined ? options.simulatedDistance : simulatedOtdrDistance;
+  const customDistance = rawCustomDistance === null || rawCustomDistance === undefined ? null : strictNum(rawCustomDistance);
+  const invalidSimulation = rawCustomDistance !== null && rawCustomDistance !== undefined
+    && (customDistance === null || customDistance <= 0);
 
   // Fiber attenuation rate in dB/meter
   // 1310nm = 0.35 dB/km = 0.00035 dB/m
   // 1550nm = 0.20 dB/km = 0.00020 dB/m
-  const attenuationRateDbPerM = wavelength === 1550 ? 0.00020 : 0.00035;
+  const attenuationRateDbPerM = wavelength === 1310 ? 0.00035 : 0.00020;
 
-  const customers = Array.isArray(state?.customers) ? state.customers.filter(c => !c.archived) : [];
+  const customers = dedupeCustomers(Array.isArray(state?.customers) ? state.customers : []).filter(c => !isArchivedCust(c));
 
   let totalRoutesMonitored = SHAHDARA_FIBER_ROUTES.length;
   let totalFiberMeters = 0;
@@ -184,15 +237,13 @@ export function calculateOtdrFaultMetrics(state, options = {}) {
     aliasSet.add(normPrimary);
 
     const matchedSubs = customers.filter(c => {
-      const area = (c.area || '').toLowerCase().trim();
+      const area = String(c.area || c.mohalla || '').toLowerCase().trim();
+      if (!area || ['-', '—', 'unknown', 'n/a', 'na', 'none', 'null', '?'].includes(area)) return false;
       return aliasSet.has(area) || area.includes(normPrimary);
     });
 
     const totalSubs = matchedSubs.length;
-    const offlineSubs = matchedSubs.filter(c => {
-      const s = String(c.manualStatus || c.status || '').toLowerCase();
-      return s === 'offline';
-    });
+    const offlineSubs = matchedSubs.filter(c => statusWord(c) === 'offline');
 
     const offlineCount = offlineSubs.length;
     const activeCount = totalSubs - offlineCount;
@@ -200,8 +251,16 @@ export function calculateOtdrFaultMetrics(state, options = {}) {
 
     let routeAtRiskPkr = 0;
     for (const sub of offlineSubs) {
-      const billDue = sub.bills?.length ? Number(sub.bills[sub.bills.length - 1].dueAmount || sub.bills[sub.bills.length - 1].amount || 0) : 0;
-      const nominalPrice = Number(sub.packagePrice || sub.price || 1500);
+      const bills = Array.isArray(sub.bills) ? sub.bills : [];
+      let billDue = 0;
+      for (let i = bills.length - 1; i >= 0; i--) {
+        if (isVoidedBill(bills[i])) continue;
+        const amt = strictMoney(bills[i].dueAmount ?? bills[i].amount);
+        if (amt !== null && amt > 0) { billDue = amt; break; }
+      }
+      const rawPrice = sub.packagePrice ?? sub.price;
+      const nominalPrice = rawPrice === undefined || rawPrice === null || rawPrice === ''
+        ? 1500 : (strictMoney(rawPrice) ?? 0);
       routeAtRiskPkr += (billDue > 0 ? billDue : nominalPrice);
     }
 
@@ -295,7 +354,7 @@ export function calculateOtdrFaultMetrics(state, options = {}) {
           });
         } else {
           // Macrobend: wavelength sensitive loss (much higher at 1550nm)
-          const bendLossDb = wavelength === 1550 ? 4.8 : 1.4;
+          const bendLossDb = wavelength === 1310 ? 1.4 : 4.8;
           cumulativeLossDb += bendLossDb;
 
           events.push({
@@ -355,7 +414,7 @@ export function calculateOtdrFaultMetrics(state, options = {}) {
           severity: 'critical'
         });
       } else {
-        const bendLossDb = wavelength === 1550 ? 4.8 : 1.4;
+        const bendLossDb = wavelength === 1310 ? 1.4 : 4.8;
         cumulativeLossDb += bendLossDb;
         events.push({
           id: 'ev-fault-bend',
@@ -418,14 +477,17 @@ export function calculateOtdrFaultMetrics(state, options = {}) {
   if (routesWithBreaks > 0) {
     fleetStatus = `${routesWithBreaks} CRITICAL FIBER CUT${routesWithBreaks > 1 ? 'S' : ''} DETECTED`;
     fleetStatusBadge = 'badge-danger';
-  } else if (routes.some(r => r.faultSeverity === 'warning')) {
-    fleetStatus = 'OPTICAL ATTENUATION WARNING';
+  } else if (invalidWavelength || invalidSimulation || routes.some(r => r.faultSeverity === 'warning')) {
+    fleetStatus = invalidWavelength ? 'INVALID WAVELENGTH — RE-CHECK OTDR'
+      : invalidSimulation ? 'INVALID SIMULATED DISTANCE — RE-CHECK' : 'OPTICAL ATTENUATION WARNING';
     fleetStatusBadge = 'badge-warning';
   }
 
   return {
     referenceDate: options.referenceDate || new Date(),
     wavelength,
+    invalidWavelength,
+    invalidSimulation,
     selectedRouteId: selectedRoute.id,
     selectedRoute,
     routes,
@@ -451,7 +513,7 @@ export function generateOtdrReport(otdrData, referenceDate = new Date()) {
     '================================================================',
     'SHAHDARA ISP - OTDR FIBER FAULT DISPATCH ADVISORY',
     '================================================================',
-    `Date: ${dateStr} PKT | Optical Wavelength: ${data.wavelength} nm`,
+    `Date: ${dateStr} PKT | Optical Wavelength: ${data.wavelength ?? 'invalid'} nm`,
     `Monitored Route: ${route.name}`,
     `Span Length: ${route.totalDistanceKm} km (${route.totalDistanceMeters}m) | Core: ${route.coreCount}-Core ${route.fiberType}`,
     `OLT Launch Power: +${route.launchPowerDbm} dBm | RX Sensitivity: ${route.rxSensitivityDbm} dBm`,
@@ -682,7 +744,7 @@ export function renderOtdrTraceSvg(otdrData, options = {}) {
   return `
       <div class="chart-top-bar">
         <span class="chart-top-bar-title">${escapeXml(route.name)}</span>
-        <span class="chart-metric-sub">${otdrData.wavelength} nm | Rate: ${route.attenuationRateDbPerKm} dB/km | Loss: ${route.totalLossDb} dB</span>
+        <span class="chart-metric-sub">${otdrData.wavelength ?? 'invalid'} nm | Rate: ${route.attenuationRateDbPerKm} dB/km | Loss: ${route.totalLossDb} dB</span>
         <span class="chart-top-bar-pill" style="color:${statusBadgeColor};">${statusBadgeText}</span>
       </div>
     <svg class="chart-svg otdr-trace-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="OTDR Fiber Fault Locator Trace">

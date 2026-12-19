@@ -1,5 +1,14 @@
 import { formatPKR } from './core.js';
 
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660));return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
+const _fin=(v,f=0)=>{const n=_num(v);return n===null?f:n;};
+const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const _flag=v=>v===true||v===1||v==='1'||(typeof v==='string'&&v.trim().toLowerCase()==='true')?true:v===false||v===0||v==='0'||v===null||v===undefined||(typeof v==='string'&&v.trim().toLowerCase()==='false')?false:null;
+const _wired=new WeakMap();
+const _wire=(el,ev,fn)=>{if(!el||typeof el.addEventListener!=='function')return;let s=_wired.get(el);if(!s){s=new Set();_wired.set(el,s);}if(s.has(ev))return;s.add(ev);el.addEventListener(ev,fn);};
+const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+
 /**
  * Carrier PTP IEEE 1588v2 Telecom Boundary Clock (T-BC / ITU-T G.8273.2 / G.8275.1)
  * Nanosecond Time Error (TE), Phase Wander & Fiber Asymmetry Alignment Matrix
@@ -127,8 +136,8 @@ export function getPtpAsymmetryCompensation() {
 }
 
 export function setPtpAsymmetryCompensation(val) {
-  const num = parseFloat(val);
-  if (!Number.isNaN(num)) {
+  const num = _num(val);
+  if (num !== null && num >= 0 && num <= 100) {
     currentAsymmetryCompensationMeters = num;
   }
 }
@@ -138,7 +147,8 @@ export function getPtpSimulatedHoldover() {
 }
 
 export function setPtpSimulatedHoldover(state) {
-  currentSimulatedHoldover = !!state;
+  const flag = _flag(state);
+  if (flag !== null) currentSimulatedHoldover = flag;
 }
 
 export function getPtpSimulatedWanderNoise() {
@@ -146,8 +156,8 @@ export function getPtpSimulatedWanderNoise() {
 }
 
 export function setPtpSimulatedWanderNoise(val) {
-  const num = parseFloat(val);
-  if (!Number.isNaN(num) && num >= 0) {
+  const num = _num(val);
+  if (num !== null && num >= 0 && num <= 1000) {
     currentSimulatedWanderNoise = num;
   }
 }
@@ -164,9 +174,13 @@ export function resetPtpSimState() {
  * cTE (ns) = (Delta_L_meters * Delay_ns_per_meter) / 2
  */
 export function calculateConstantTimeError(asymmetryMeters, compensationMeters = 0) {
-  const rawAsymmetry = Math.max(0, parseFloat(asymmetryMeters) || 0);
-  const comp = parseFloat(compensationMeters) || 0;
-  const netAsymmetryMeters = Math.max(0, rawAsymmetry - comp);
+  const rawIn = _num(asymmetryMeters), compIn = _num(compensationMeters);
+  if (rawIn === null || compIn === null || rawIn < 0 || compIn < 0 || rawIn > 10000 || compIn > 10000) {
+    return { rawAsymmetryMeters: _fin(rawIn, 0), compensationMeters: _fin(compIn, 0), netAsymmetryMeters: 999, rawCteNs: 999, netCteNs: 999, invalid: true };
+  }
+  const rawAsymmetry = rawIn;
+  const comp = compIn;
+  const netAsymmetryMeters = Math.abs(rawAsymmetry - comp);
   const rawCteNs = (rawAsymmetry * PTP_TBC_CONSTANTS.FIBER_PROPAGATION_NS_PER_METER) / 2;
   const netCteNs = (netAsymmetryMeters * PTP_TBC_CONSTANTS.FIBER_PROPAGATION_NS_PER_METER) / 2;
 
@@ -184,49 +198,48 @@ export function calculateConstantTimeError(asymmetryMeters, compensationMeters =
  * |maxTE| = cTE + dTE (Dynamic Time Error / packet jitter)
  */
 export function calculateTimeErrorBudget(netCteNs, baseDteNs, wanderNoiseNs = 0, isHoldover = false, targetStandard = 'CLASS_B') {
-  const cte = Math.max(0, parseFloat(netCteNs) || 0);
-  const baseDte = Math.max(0, parseFloat(baseDteNs) || 5);
-  const noise = Math.max(0, parseFloat(wanderNoiseNs) || 0);
+  const cteIn = _num(netCteNs), baseIn = _num(baseDteNs), noiseIn = _num(wanderNoiseNs);
+  const hold = _flag(isHoldover);
+  const known = Object.hasOwn(PTP_TBC_CONSTANTS.TBC_LIMITS, targetStandard);
+  const limits = known ? PTP_TBC_CONSTANTS.TBC_LIMITS[targetStandard] : PTP_TBC_CONSTANTS.TBC_LIMITS.CLASS_D;
+  const invalid = cteIn === null || baseIn === null || noiseIn === null || hold === null || !known
+    || cteIn < 0 || baseIn < 0 || noiseIn < 0 || cteIn > 10000 || baseIn > 10000 || noiseIn > 10000;
+  const cte = _fin(cteIn, 0), baseDte = _fin(baseIn, 0), noise = _fin(noiseIn, 0);
   const totalDteNs = Math.round((baseDte + noise) * 10) / 10;
-
   let maxTeNs = Math.round((cte + totalDteNs) * 10) / 10;
-  if (isHoldover) {
-    maxTeNs = Math.round((maxTeNs + 45.0) * 10) / 10; // Drift in holdover
-  }
-
-  const limits = PTP_TBC_CONSTANTS.TBC_LIMITS[targetStandard] || PTP_TBC_CONSTANTS.TBC_LIMITS.CLASS_B;
-  const isCompliant = maxTeNs <= limits.maxTeNs;
+  if (hold) maxTeNs = Math.round((maxTeNs + 45.0) * 10) / 10;
+  if (invalid) maxTeNs = 999;
+  const isCompliant = !invalid && maxTeNs <= limits.maxTeNs;
   const marginNs = Math.round((limits.maxTeNs - maxTeNs) * 10) / 10;
-
-  return {
-    cteNs: cte,
-    dteNs: totalDteNs,
-    maxTeNs,
-    targetLimitNs: limits.maxTeNs,
-    marginNs,
-    isCompliant,
-    standardLabel: limits.label
-  };
+  return { cteNs: cte, dteNs: totalDteNs, maxTeNs, targetLimitNs: limits.maxTeNs, marginNs, isCompliant,
+    standardLabel: known ? limits.label : 'Unknown T-BC standard (invalid telemetry)', invalid };
 }
 
 /**
  * Computes complete PTP Telecom Boundary Clock dynamics for the selected node and fleet summary.
  */
 export function calculatePtpTbcDynamics(state = {}, options = {}) {
-  const selectedId = options.nodeId || currentSelectedNodeId;
-  const comp = (options.compensationMeters !== undefined) ? options.compensationMeters : currentAsymmetryCompensationMeters;
-  const holdover = (options.isHoldover !== undefined) ? options.isHoldover : currentSimulatedHoldover;
-  const wander = (options.wanderNoise !== undefined) ? options.wanderNoise : currentSimulatedWanderNoise;
-
-  const baseNode = SHAHDARA_PTP_NODES.find(n => n.id === selectedId) || SHAHDARA_PTP_NODES[0];
-
-  const cteCalc = calculateConstantTimeError(baseNode.fiberAsymmetryMeters, comp);
-  const teBudget = calculateTimeErrorBudget(cteCalc.netCteNs, baseNode.baseJitterDteNs, wander, holdover, baseNode.targetStandard);
+  options = _obj(options);
+  const selectedId = options.nodeId !== undefined ? options.nodeId : currentSelectedNodeId;
+  const compRaw = (options.compensationMeters !== undefined) ? options.compensationMeters : currentAsymmetryCompensationMeters;
+  const comp = _num(compRaw);
+  const holdover = _flag((options.isHoldover !== undefined) ? options.isHoldover : currentSimulatedHoldover);
+  const wanderRaw = (options.wanderNoise !== undefined) ? options.wanderNoise : currentSimulatedWanderNoise;
+  const wander = _num(wanderRaw);
+  const foundNode = SHAHDARA_PTP_NODES.find(n => n.id === selectedId);
+  const baseNode = foundNode || SHAHDARA_PTP_NODES[0];
+  const invalid = !foundNode || comp === null || comp < 0 || comp > 100 || wander === null || wander < 0 || wander > 1000 || holdover === null;
+  const cteCalc = calculateConstantTimeError(baseNode.fiberAsymmetryMeters, invalid ? 0 : comp);
+  const teBudget = calculateTimeErrorBudget(cteCalc.netCteNs, baseNode.baseJitterDteNs, invalid ? 0 : wander, holdover === true, baseNode.targetStandard);
+  if (invalid) { teBudget.maxTeNs = 999; teBudget.isCompliant = false; teBudget.marginNs = Math.round((teBudget.targetLimitNs - 999) * 10) / 10; teBudget.invalid = true; }
 
   let overallStatus = PTP_TBC_CONSTANTS.STATUS.OPTIMAL;
   let severity = 'nominal';
 
-  if (!teBudget.isCompliant) {
+  if (invalid) {
+    overallStatus = PTP_TBC_CONSTANTS.STATUS.UNLOCKED;
+    severity = 'critical';
+  } else if (!teBudget.isCompliant) {
     overallStatus = teBudget.maxTeNs > 120
       ? PTP_TBC_CONSTANTS.STATUS.UNLOCKED
       : PTP_TBC_CONSTANTS.STATUS.WANDER_ALERT;
@@ -249,7 +262,7 @@ export function calculatePtpTbcDynamics(state = {}, options = {}) {
     node: {
       ...baseNode
     },
-    isHoldoverSimulated: holdover,
+    isHoldoverSimulated: holdover === true,
     asymmetry: cteCalc,
     timeError: teBudget,
     overallStatus,
@@ -286,7 +299,21 @@ export function calculatePtpTbcMetrics(state = {}) {
  * Pure client-side SVG renderer for PTP Synchronization Chain and Phase Eye Diagram.
  */
 export function renderPtpTbcDiagramSvg(dynamics, options = {}) {
-  const d = dynamics || calculatePtpTbcDynamics();
+  options = _obj(options);
+  const raw = dynamics && typeof dynamics === 'object' ? dynamics : calculatePtpTbcDynamics();
+  const rawNode = _obj(raw.node), rawTe = _obj(raw.timeError), rawAsym = _obj(raw.asymmetry);
+  const maxTe = _num(rawTe.maxTeNs), limit = _num(rawTe.targetLimitNs);
+  const teValid = maxTe !== null && limit !== null && maxTe >= 0 && limit > 0;
+  const d = { ...raw, severity: ['nominal', 'warning', 'critical'].includes(raw.severity) && teValid ? raw.severity : 'critical',
+    node: { ...rawNode, name: String(rawNode.name || 'Unknown node'), role: String(rawNode.role || 'Unknown role'),
+      primaryArea: String(rawNode.primaryArea || 'Unknown area'), clockClass: rawNode.clockClass ?? 'Unknown',
+      radioSitesCount: _fin(rawNode.radioSitesCount, 0), subscribersCount: _fin(rawNode.subscribersCount, 0), monthlyRevenuePkr: _fin(rawNode.monthlyRevenuePkr, 0) },
+    timeError: { maxTeNs: teValid ? maxTe : 999, targetLimitNs: teValid ? limit : 15, marginNs: _fin(rawTe.marginNs, -984),
+      cteNs: _fin(rawTe.cteNs, 999), dteNs: _fin(rawTe.dteNs, 999),
+      isCompliant: teValid && rawTe.isCompliant === true && maxTe <= limit,
+      standardLabel: String(rawTe.standardLabel || 'Unknown T-BC standard') },
+    asymmetry: { netAsymmetryMeters: _fin(rawAsym.netAsymmetryMeters, 999), netCteNs: _fin(rawAsym.netCteNs, 999),
+      rawAsymmetryMeters: _fin(rawAsym.rawAsymmetryMeters, 999), compensationMeters: _fin(rawAsym.compensationMeters, 0) } };
   const isDark = !!options.isDark;
   const compact = !!options.compact;
 
@@ -357,7 +384,7 @@ export function renderPtpTbcDiagramSvg(dynamics, options = {}) {
         <rect width="145" height="62" rx="6" fill="${cardFill}" stroke="#10b981" stroke-width="2" filter="url(#ptpGlow)" />
         <rect width="145" height="18" rx="4" fill="#10b981" />
         <text x="72" y="13" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="middle">PRTC Grandmaster (NOC)</text>
-        <text x="10" y="34" font-size="9" font-weight="700" fill="${textMain}">Clock Class: ${node.clockClass}</text>
+        <text x="10" y="34" font-size="9" font-weight="700" fill="${textMain}">Clock Class: ${_esc(node.clockClass)}</text>
         <text x="10" y="47" font-size="8.5" fill="${textMuted}">G.8275.1 Master Profile</text>
         <text x="10" y="57" font-size="8.5" font-weight="600" fill="#10b981">Sync Rate: 16 pkts/s</text>
       </g>
@@ -374,7 +401,7 @@ export function renderPtpTbcDiagramSvg(dynamics, options = {}) {
         <text x="77" y="13" font-size="9.5" font-weight="700" fill="#ffffff" text-anchor="middle">${escapeHtml(node.primaryArea)} T-BC Node</text>
         <text x="10" y="34" font-size="9" font-weight="700" fill="${textMain}">|maxTE|: ${te.maxTeNs} ns</text>
         <text x="10" y="47" font-size="8.5" fill="${textMuted}">cTE: ${asym.netCteNs}ns · dTE: ${te.dteNs}ns</text>
-        <text x="10" y="57" font-size="8.5" font-weight="600" fill="${statusColor}">${te.standardLabel.split(' ')[0]} ${te.standardLabel.split(' ')[1]}</text>
+        <text x="10" y="57" font-size="8.5" font-weight="600" fill="${statusColor}">${_esc(te.standardLabel.split(' ')[0] || '')} ${_esc(te.standardLabel.split(' ')[1] || '')}</text>
       </g>
 
       <!-- Downstream Distribution Ray -->
@@ -417,8 +444,8 @@ export function renderPtpTbcDiagramSvg(dynamics, options = {}) {
       <rect width="240" height="80" rx="6" fill="${cardFill}" stroke="${borderCol}" stroke-width="1" />
       <text x="12" y="18" font-size="10.5" font-weight="700" fill="${textMuted}">MAX ABSOLUTE TIME ERROR</text>
       <text x="12" y="42" font-size="18" font-weight="800" fill="${statusColor}">|maxTE| = ${te.maxTeNs} ns</text>
-      <text x="12" y="60" font-size="9.5" fill="${textMuted}">Compliance Margin: <tspan font-weight="700" fill="${te.isCompliant ? '#10b981' : '#ef4444'}">+${te.marginNs} ns</tspan></text>
-      <text x="12" y="73" font-size="9" fill="${textMuted}">Standard: <tspan font-weight="600" fill="${textMain}">${te.standardLabel}</tspan></text>
+      <text x="12" y="60" font-size="9.5" fill="${textMuted}">Compliance Margin: <tspan font-weight="700" fill="${te.isCompliant ? '#10b981' : '#ef4444'}">${te.marginNs >= 0 ? '+' : ''}${te.marginNs} ns</tspan></text>
+      <text x="12" y="73" font-size="9" fill="${textMuted}">Standard: <tspan font-weight="600" fill="${textMain}">${_esc(te.standardLabel)}</tspan></text>
 
       <!-- Box 2: Fiber Asymmetry & cTE -->
       <g transform="translate(260, 0)">
@@ -447,10 +474,20 @@ export function renderPtpTbcDiagramSvg(dynamics, options = {}) {
  * Generates an executive Outside Plant / Phase Synchronization Audit Report.
  */
 export function generatePtpTbcReport(dynamics) {
-  const d = dynamics || calculatePtpTbcDynamics();
-  const n = d.node;
-  const t = d.timeError;
-  const a = d.asymmetry;
+  const raw = dynamics && typeof dynamics === 'object' ? dynamics : calculatePtpTbcDynamics();
+  const rn = _obj(raw.node), rt = _obj(raw.timeError), ra = _obj(raw.asymmetry), rg = _obj(raw.aggregates);
+  const n = { name: _esc(rn.name || 'Unknown node'), primaryArea: _esc(rn.primaryArea || 'Unknown area'), role: _esc(rn.role || 'Unknown role'),
+    clockClass: _esc(rn.clockClass ?? 'Unknown'), frequencySyncProtocol: _esc(rn.frequencySyncProtocol || 'Unknown'),
+    radioSitesCount: _fin(rn.radioSitesCount, 0), subscribersCount: _fin(rn.subscribersCount, 0), monthlyRevenuePkr: _fin(rn.monthlyRevenuePkr, 0) };
+  const t = { maxTeNs: _fin(rt.maxTeNs, 999), targetLimitNs: _fin(rt.targetLimitNs, 15), marginNs: _fin(rt.marginNs, -984),
+    isCompliant: rt.isCompliant === true && _num(rt.maxTeNs) !== null, cteNs: _fin(rt.cteNs, 999), dteNs: _fin(rt.dteNs, 999),
+    standardLabel: _esc(rt.standardLabel || 'Unknown T-BC standard') };
+  const a = { rawAsymmetryMeters: _fin(ra.rawAsymmetryMeters, 999), compensationMeters: _fin(ra.compensationMeters, 0),
+    netAsymmetryMeters: _fin(ra.netAsymmetryMeters, 999), rawCteNs: _fin(ra.rawCteNs, 999), netCteNs: _fin(ra.netCteNs, 999) };
+  const d = { ...raw, node: n, timeError: t, asymmetry: a, isHoldoverSimulated: _flag(raw.isHoldoverSimulated) === true,
+    overallStatus: _esc(raw.overallStatus || 'Unknown / Invalid Telemetry'),
+    aggregates: { totalNodes: _fin(rg.totalNodes, 0), totalRadioSites: _fin(rg.totalRadioSites, 0),
+      totalSubscribers: _fin(rg.totalSubscribers, 0), totalFleetRevenue: _fin(rg.totalFleetRevenue, 0) } };
 
   return `========================================================================
 SHAHDARA ISP PTP IEEE 1588v2 TELECOM BOUNDARY CLOCK AUDIT REPORT
@@ -474,7 +511,7 @@ Date/Time (PKT): ${new Date().toISOString()}
 ------------------------------------------------------------------------
 • Max Absolute TE (|maxTE|): ${t.maxTeNs} ns
 • Target Limit Floor:        ≤ ${t.targetLimitNs} ns
-• Compliance Margin:         +${t.marginNs} ns (${t.isCompliant ? 'CONFORMANT - PASS' : 'BREACHED - FAIL'})
+• Compliance Margin:         ${t.marginNs >= 0 ? '+' : ''}${t.marginNs} ns (${t.isCompliant ? 'CONFORMANT - PASS' : 'BREACHED - FAIL'})
 • Constant Time Error (cTE): ${a.netCteNs} ns
 • Dynamic Time Error (dTE):  ${t.dteNs} ns
 • Holdover State:            ${d.isHoldoverSimulated ? 'ACTIVE (Local OCXO Free-running)' : 'LOCKED (Tracing GNSS PRTC)'}
@@ -500,59 +537,56 @@ Date/Time (PKT): ${new Date().toISOString()}
  * Exports PTP data to JSON.
  */
 export function exportPtpTbcJson(dynamics) {
-  const d = dynamics || calculatePtpTbcDynamics();
+  const d = dynamics && typeof dynamics === 'object' && _obj(dynamics.node).id ? dynamics : calculatePtpTbcDynamics();
   const jsonStr = JSON.stringify(d, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `shahdara-ptp-${d.node.id}-${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
+  try {
+    if (typeof document !== 'undefined' && document.createElement && typeof Blob !== 'undefined' && URL.createObjectURL) {
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `shahdara-ptp-${d.node.id}-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+  } catch { /* return value still carries the export */ }
+  return jsonStr;
 }
 
 /**
  * Exports PTP data to RFC-4180 CSV.
  */
 export function exportPtpTbcCsv(dynamics) {
-  const d = dynamics || calculatePtpTbcDynamics();
+  const d = dynamics && typeof dynamics === 'object' && _obj(dynamics.node).id ? dynamics : calculatePtpTbcDynamics();
   const rows = [
     ['Node ID', 'Node Name', 'Area', 'Role', 'Clock Class', 'Target Standard', 'maxTE ns', 'Limit ns', 'Margin ns', 'cTE ns', 'dTE ns', 'Asymmetry Meters', 'Radio Sites', 'Subscribers', 'Revenue PKR', 'Status']
   ];
 
   SHAHDARA_PTP_NODES.forEach(n => {
     const isSelected = n.id === d.node.id;
-    const cte = calculateConstantTimeError(n.fiberAsymmetryMeters, isSelected ? d.asymmetry.compensationMeters : 0);
-    const te = calculateTimeErrorBudget(cte.netCteNs, n.baseJitterDteNs, isSelected ? (d.timeError.dteNs - n.baseJitterDteNs) : 0, isSelected ? d.isHoldoverSimulated : false, n.targetStandard);
-
-    rows.push([
-      n.id,
-      `"${n.name}"`,
-      n.primaryArea,
-      `"${n.role}"`,
-      n.clockClass,
-      n.targetStandard,
-      te.maxTeNs,
-      te.targetLimitNs,
-      te.marginNs,
-      cte.netCteNs,
-      te.dteNs,
-      cte.netAsymmetryMeters,
-      n.radioSitesCount,
-      n.subscribersCount,
-      n.monthlyRevenuePkr,
-      isSelected ? `"${d.overallStatus}"` : '"Nominal"'
-    ]);
+    const comp = isSelected ? _fin(_obj(d.asymmetry).compensationMeters, 0) : 0;
+    const cte = calculateConstantTimeError(n.fiberAsymmetryMeters, comp);
+    const wander = isSelected ? Math.max(0, _fin(_obj(d.timeError).dteNs, n.baseJitterDteNs) - n.baseJitterDteNs) : 0;
+    const te = calculateTimeErrorBudget(cte.netCteNs, n.baseJitterDteNs, wander, isSelected ? _flag(d.isHoldoverSimulated) === true : false, n.targetStandard);
+    const status = isSelected && d.overallStatus ? String(d.overallStatus)
+      : !te.isCompliant ? 'BREACHED' : cte.netCteNs > 20 ? PTP_TBC_CONSTANTS.STATUS.ASYMMETRY_WARNING : 'Nominal';
+    rows.push([n.id, n.name, n.primaryArea, n.role, n.clockClass, n.targetStandard, te.maxTeNs, te.targetLimitNs,
+      te.marginNs, cte.netCteNs, te.dteNs, cte.netAsymmetryMeters, n.radioSitesCount, n.subscribersCount, n.monthlyRevenuePkr, status]);
   });
 
-  const csvContent = rows.map(r => r.join(',')).join('\r\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `shahdara-ptp-tbc-matrix-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  const csvContent = rows.map(r => r.map(_csv).join(',')).join('\r\n');
+  try {
+    if (typeof document !== 'undefined' && document.createElement && typeof Blob !== 'undefined' && URL.createObjectURL) {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `shahdara-ptp-tbc-matrix-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+  } catch { /* return value still carries the export */ }
+  return csvContent;
 }
 
 /**
@@ -571,38 +605,37 @@ function escapeHtml(str) {
  * Wires up interactive controls inside the PTP Telecom Boundary Clock modal dialog.
  */
 export function setupPtpTbcModal(state = {}, options = {}) {
-  const modal = document.getElementById('dashboardPtpTbcModal');
+  options = _obj(options);
+  const doc = options.document || (typeof document !== 'undefined' ? document : null);
+  if (!doc) return;
+  const modal = doc.getElementById('dashboardPtpTbcModal');
   if (!modal) return;
-
-  const openBtn = document.getElementById('dashboardOpenPtpTbcModalBtn');
-  const closeBtn = document.getElementById('dashboardPtpTbcModalCloseBtn');
-
-  const nodeSelect = document.getElementById('ptpNodeSelect');
-  const asymRange = document.getElementById('ptpAsymCompRange');
-  const asymValLabel = document.getElementById('ptpAsymValLabel');
-  const holdoverBtn = document.getElementById('ptpHoldoverToggleBtn');
-  const resetBtn = document.getElementById('ptpResetBtn');
-
-  const statMaxTe = document.getElementById('ptpStatMaxTe');
-  const statMargin = document.getElementById('ptpStatMargin');
-  const statCte = document.getElementById('ptpStatCte');
-  const statDte = document.getElementById('ptpStatDte');
-  const statStatusBadge = document.getElementById('ptpStatStatusBadge');
-
-  const svgContainer = document.getElementById('dashboardPtpTbcModalSvgContainer');
-  const copyReportBtn = document.getElementById('ptpCopyReportBtn');
-  const exportJsonBtn = document.getElementById('ptpExportJsonBtn');
-  const exportCsvBtn = document.getElementById('ptpExportCsvBtn');
+  const openBtn = doc.getElementById('dashboardOpenPtpTbcModalBtn');
+  const closeBtn = doc.getElementById('dashboardPtpTbcModalCloseBtn');
+  const nodeSelect = doc.getElementById('ptpNodeSelect');
+  const asymRange = doc.getElementById('ptpAsymCompRange');
+  const asymValLabel = doc.getElementById('ptpAsymValLabel');
+  const holdoverBtn = doc.getElementById('ptpHoldoverToggleBtn');
+  const resetBtn = doc.getElementById('ptpResetBtn');
+  const statMaxTe = doc.getElementById('ptpStatMaxTe');
+  const statMargin = doc.getElementById('ptpStatMargin');
+  const statCte = doc.getElementById('ptpStatCte');
+  const statDte = doc.getElementById('ptpStatDte');
+  const statStatusBadge = doc.getElementById('ptpStatStatusBadge');
+  const svgContainer = doc.getElementById('dashboardPtpTbcModalSvgContainer');
+  const copyReportBtn = doc.getElementById('ptpCopyReportBtn');
+  const exportJsonBtn = doc.getElementById('ptpExportJsonBtn');
+  const exportCsvBtn = doc.getElementById('ptpExportCsvBtn');
 
   function updateUi() {
-    const isDark = (typeof document !== 'undefined' && document.documentElement && document.documentElement.getAttribute('data-theme') === 'dark');
+    const isDark = !!(doc.documentElement && doc.documentElement.getAttribute && doc.documentElement.getAttribute('data-theme') === 'dark');
     const dyn = calculatePtpTbcDynamics(state);
 
     if (svgContainer) {
       svgContainer.innerHTML = renderPtpTbcDiagramSvg(dyn, { isDark, compact: false });
     }
 
-    const cardSvg = document.getElementById('dashboardPtpTbcChart');
+    const cardSvg = doc.getElementById('dashboardPtpTbcChart');
     if (cardSvg) {
       cardSvg.innerHTML = renderPtpTbcDiagramSvg(dyn, { isDark, compact: true });
     }
@@ -630,9 +663,8 @@ export function setupPtpTbcModal(state = {}, options = {}) {
     }
   }
 
-  if (openBtn && !openBtn.dataset.wired) {
-    openBtn.dataset.wired = 'true';
-    openBtn.addEventListener('click', () => {
+  if (openBtn) {
+    _wire(openBtn, 'click', () => {
       if (typeof modal.showModal === 'function') {
         modal.showModal();
       } else {
@@ -642,9 +674,8 @@ export function setupPtpTbcModal(state = {}, options = {}) {
     });
   }
 
-  if (closeBtn && !closeBtn.dataset.wired) {
-    closeBtn.dataset.wired = 'true';
-    closeBtn.addEventListener('click', () => {
+  if (closeBtn) {
+    _wire(closeBtn, 'click', () => {
       if (typeof modal.close === 'function') {
         modal.close();
       } else {
@@ -653,25 +684,22 @@ export function setupPtpTbcModal(state = {}, options = {}) {
     });
   }
 
-  if (nodeSelect && !nodeSelect.dataset.wired) {
-    nodeSelect.dataset.wired = 'true';
-    nodeSelect.addEventListener('change', (e) => {
+  if (nodeSelect) {
+    _wire(nodeSelect, 'change', (e) => {
       setPtpSelectedNodeId(e.target.value);
       updateUi();
     });
   }
 
-  if (asymRange && !asymRange.dataset.wired) {
-    asymRange.dataset.wired = 'true';
-    asymRange.addEventListener('input', (e) => {
+  if (asymRange) {
+    _wire(asymRange, 'input', (e) => {
       setPtpAsymmetryCompensation(e.target.value);
       updateUi();
     });
   }
 
-  if (holdoverBtn && !holdoverBtn.dataset.wired) {
-    holdoverBtn.dataset.wired = 'true';
-    holdoverBtn.addEventListener('click', () => {
+  if (holdoverBtn) {
+    _wire(holdoverBtn, 'click', () => {
       const next = !getPtpSimulatedHoldover();
       setPtpSimulatedHoldover(next);
       holdoverBtn.textContent = next ? '⚠️ Restore GNSS PRTC Lock' : '🛰️ Simulate GNSS Loss / Holdover';
@@ -679,9 +707,8 @@ export function setupPtpTbcModal(state = {}, options = {}) {
     });
   }
 
-  if (resetBtn && !resetBtn.dataset.wired) {
-    resetBtn.dataset.wired = 'true';
-    resetBtn.addEventListener('click', () => {
+  if (resetBtn) {
+    _wire(resetBtn, 'click', () => {
       resetPtpSimState();
       if (nodeSelect) nodeSelect.value = PTP_TBC_CONSTANTS.DEFAULT_NODE_ID;
       if (asymRange) asymRange.value = '0';
@@ -690,9 +717,8 @@ export function setupPtpTbcModal(state = {}, options = {}) {
     });
   }
 
-  if (copyReportBtn && !copyReportBtn.dataset.wired) {
-    copyReportBtn.dataset.wired = 'true';
-    copyReportBtn.addEventListener('click', async () => {
+  if (copyReportBtn) {
+    _wire(copyReportBtn, 'click', async () => {
       const dyn = calculatePtpTbcDynamics(state);
       const text = generatePtpTbcReport(dyn);
       try {
@@ -700,25 +726,23 @@ export function setupPtpTbcModal(state = {}, options = {}) {
           await navigator.clipboard.writeText(text);
           if (options.onToast) options.onToast('PTP T-BC Report copied to clipboard!');
         } else {
-          window.prompt('Copy PTP T-BC Report:', text);
+          if (typeof window !== 'undefined' && window.prompt) window.prompt('Copy PTP T-BC Report:', text);
         }
       } catch (err) {
-        window.prompt('Copy PTP T-BC Report:', text);
+        if (typeof window !== 'undefined' && window.prompt) window.prompt('Copy PTP T-BC Report:', text);
       }
     });
   }
 
-  if (exportJsonBtn && !exportJsonBtn.dataset.wired) {
-    exportJsonBtn.dataset.wired = 'true';
-    exportJsonBtn.addEventListener('click', () => {
+  if (exportJsonBtn) {
+    _wire(exportJsonBtn, 'click', () => {
       const dyn = calculatePtpTbcDynamics(state);
       exportPtpTbcJson(dyn);
     });
   }
 
-  if (exportCsvBtn && !exportCsvBtn.dataset.wired) {
-    exportCsvBtn.dataset.wired = 'true';
-    exportCsvBtn.addEventListener('click', () => {
+  if (exportCsvBtn) {
+    _wire(exportCsvBtn, 'click', () => {
       const dyn = calculatePtpTbcDynamics(state);
       exportPtpTbcCsv(dyn);
     });

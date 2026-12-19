@@ -1,5 +1,15 @@
 import { formatPKR } from './core.js';
 
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660));return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
+const _fin=(v,f=0)=>{const n=_num(v);return n===null?f:n;};
+const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _flag=v=>v===true||v===1||v==='1'||(typeof v==='string'&&v.trim().toLowerCase()==='true')?true:v===false||v===0||v==='0'||v===null||v===undefined||(typeof v==='string'&&v.trim().toLowerCase()==='false')?false:null;
+const _wired=new WeakMap();
+const _wire=(el,ev,fn)=>{if(!el||typeof el.addEventListener!=='function')return;let s=_wired.get(el);if(!s){s=new Set();_wired.set(el,s);}if(s.has(ev))return;s.add(ev);el.addEventListener(ev,fn);};
+const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+const _money=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660));return /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(s)?Number(s.replace(/,/g,'')):null;};
+const _areaMatch=(area,aliases)=>{if(typeof area!=='string'||!Array.isArray(aliases))return false;const a=area.trim().toLowerCase();if(!a||['n/a','na','unknown','none','-','--'].includes(a))return false;return aliases.some(al=>{if(typeof al!=='string'||!al.trim())return false;const esc=al.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});};
+
 /**
  * Carrier Ethernet Synchronous Ethernet (SyncE / ITU-T G.8262)
  * & IEEE 1588v2 Precision Time Protocol (PTP / ITU-T G.8275.1 Telecom Profile)
@@ -191,9 +201,8 @@ export function getSyncEHoldoverHours() {
 }
 
 export function setSyncEHoldoverHours(val) {
-  if (typeof val === 'number' && !Number.isNaN(val)) {
-    currentHoldoverHours = Math.max(0.0, Math.min(72.0, val));
-  }
+  const num = _num(val);
+  if (num !== null) currentHoldoverHours = Math.max(0.0, Math.min(72.0, num));
 }
 
 export function getSyncEJitterSurgeUs() {
@@ -201,9 +210,8 @@ export function getSyncEJitterSurgeUs() {
 }
 
 export function setSyncEJitterSurgeUs(val) {
-  if (typeof val === 'number' && !Number.isNaN(val)) {
-    currentJitterSurgeUs = Math.max(0.0, Math.min(10.0, val));
-  }
+  const num = _num(val);
+  if (num !== null) currentJitterSurgeUs = Math.max(0.0, Math.min(10.0, num));
 }
 
 export function getSyncEGnssLossInjected() {
@@ -211,7 +219,8 @@ export function getSyncEGnssLossInjected() {
 }
 
 export function setSyncEGnssLossInjected(val) {
-  currentGnssLossInjected = Boolean(val);
+  const flag = _flag(val);
+  if (flag !== null) currentGnssLossInjected = flag;
 }
 
 export function getSyncESelectedProfile() {
@@ -236,35 +245,48 @@ export function resetSyncESimState() {
  * Calculates oscillator holdover drift in nanoseconds
  */
 export function calculateOscillatorHoldoverDrift(oscillatorKey, hours) {
-  if (hours <= 0) return 0.0;
-  const osc = SYNCE_CONSTANTS.OSCILLATOR_TYPES[oscillatorKey] || SYNCE_CONSTANTS.OSCILLATOR_TYPES.OCXO;
-  const rate = osc.baseDriftRateNsPerHour;
-  // Non-linear aging and temperature drift curve
-  const drift = rate * hours + 0.12 * Math.pow(hours, 1.85);
-  return Number(drift.toFixed(1));
+  const hrs = _num(hours);
+  if (!Object.hasOwn(SYNCE_CONSTANTS.OSCILLATOR_TYPES, oscillatorKey) || hrs === null) return 9999;
+  if (hrs <= 0) return 0.0;
+  const rate = SYNCE_CONSTANTS.OSCILLATOR_TYPES[oscillatorKey].baseDriftRateNsPerHour;
+  const drift = rate * hrs + 0.12 * Math.pow(hrs, 1.85);
+  return Number(Math.min(drift, 99999).toFixed(1));
 }
 
 /**
  * Calculates synchronization performance metrics for a single SyncE/PTP node
  */
 export function calculateNodeSyncMetrics(node, overrides = {}) {
+  overrides = _obj(overrides);
+  const rawNode = _obj(node);
+  node = { id: 'unknown', name: 'Unknown clock node', role: 'Unknown', primaryArea: '', aliasAreas: [],
+    ssmQuality: 'DNU', oscillatorType: 'UNKNOWN', basePhaseErrorNs: NaN, baseJitterUs: NaN, isGrandmaster: false, ...rawNode };
+  const isGrandmaster = rawNode.isGrandmaster === true;
+  const basePhase = _num(rawNode.basePhaseErrorNs), baseJitter = _num(rawNode.baseJitterUs);
+  const nodeInvalid = !rawNode.id || !rawNode.name || basePhase === null || baseJitter === null || baseJitter < 0
+    || !Object.hasOwn(SYNCE_CONSTANTS.SSM_QUALITY_LEVELS, rawNode.ssmQuality)
+    || !Object.hasOwn(SYNCE_CONSTANTS.OSCILLATOR_TYPES, rawNode.oscillatorType);
   const isSelected = node.id === (overrides.selectedNodeId || currentSelectedSyncNodeId);
-  const holdoverHours = isSelected ? (overrides.holdoverHours ?? currentHoldoverHours) : 0.0;
-  const jitterSurgeUs = isSelected ? (overrides.jitterSurgeUs ?? currentJitterSurgeUs) : 0.0;
-  const gnssLossInjected = isSelected ? (overrides.gnssLossInjected ?? currentGnssLossInjected) : false;
+  const holdRaw = isSelected ? (overrides.holdoverHours ?? currentHoldoverHours) : 0.0;
+  const jitterRaw = isSelected ? (overrides.jitterSurgeUs ?? currentJitterSurgeUs) : 0.0;
+  const gnssRaw = isSelected ? (overrides.gnssLossInjected ?? currentGnssLossInjected) : false;
+  const holdoverHoursIn = _num(holdRaw), jitterSurgeIn = _num(jitterRaw), gnssFlag = _flag(gnssRaw);
   const ptpProfile = isSelected ? (overrides.ptpProfile ?? currentSelectedProfile) : node.ptpProfile;
-
-  const isHoldoverActive = holdoverHours > 0 || (node.isGrandmaster && gnssLossInjected);
-  const effectiveHoldoverHours = isHoldoverActive ? Math.max(holdoverHours, (node.isGrandmaster && gnssLossInjected ? Math.max(1.0, holdoverHours) : holdoverHours)) : 0.0;
-
-  const holdoverDriftNs = calculateOscillatorHoldoverDrift(node.oscillatorType, effectiveHoldoverHours);
-  const effectiveJitterUs = Number((node.baseJitterUs + jitterSurgeUs).toFixed(2));
-
-  // Jitter surge induces dynamic phase measurement uncertainty (approx 22ns per 1us PDV surge)
+  const overrideInvalid = holdoverHoursIn === null || holdoverHoursIn < 0 || holdoverHoursIn > 72
+    || jitterSurgeIn === null || jitterSurgeIn < 0 || jitterSurgeIn > 10 || gnssFlag === null
+    || (isSelected && overrides.ptpProfile !== undefined && !Object.values(SYNCE_CONSTANTS.PTP_PROFILES).includes(overrides.ptpProfile));
+  const invalid = nodeInvalid || overrideInvalid;
+  const holdoverHours = _fin(holdoverHoursIn, 0);
+  const jitterSurgeUs = Math.max(0, _fin(jitterSurgeIn, 0));
+  const gnssLossInjected = gnssFlag === true;
+  const isHoldoverActive = holdoverHours > 0 || (isGrandmaster && gnssLossInjected);
+  const effectiveHoldoverHours = isHoldoverActive ? Math.max(holdoverHours, (isGrandmaster && gnssLossInjected ? Math.max(1.0, holdoverHours) : holdoverHours)) : 0.0;
+  const holdoverDriftNs = invalid ? 9999 : calculateOscillatorHoldoverDrift(node.oscillatorType, effectiveHoldoverHours);
+  const effectiveJitterUs = invalid ? Math.max(9.99, _fin(baseJitter, 0)) : Number((baseJitter + jitterSurgeUs).toFixed(2));
   const jitterInducedPhaseNs = jitterSurgeUs * 22.0;
-  const sign = node.basePhaseErrorNs >= 0 ? 1 : -1;
-  const rawPhaseErrorNs = node.basePhaseErrorNs + (sign * holdoverDriftNs) + (sign * jitterInducedPhaseNs * 0.4);
-  const effectivePhaseErrorNs = Number(rawPhaseErrorNs.toFixed(1));
+  const sign = (basePhase ?? 1) >= 0 ? 1 : -1;
+  const rawPhaseErrorNs = (basePhase ?? 999) + (sign * holdoverDriftNs) + (sign * jitterInducedPhaseNs * 0.4);
+  const effectivePhaseErrorNs = invalid ? 999 : Number(rawPhaseErrorNs.toFixed(1));
   const absPhaseErrorNs = Math.abs(effectivePhaseErrorNs);
 
 
@@ -278,7 +300,9 @@ export function calculateNodeSyncMetrics(node, overrides = {}) {
   let badgeClass = 'badge-success';
   let syncStateLabel = 'LOCKED (In-Spec)';
 
-  if (node.isGrandmaster) {
+  if (invalid) {
+    effectiveSsm = 'DNU'; syncState = 'OUT_OF_SPEC'; badgeClass = 'badge-danger'; syncStateLabel = 'OUT OF SPEC (Unknown Telemetry)';
+  } else if (isGrandmaster) {
     if (gnssLossInjected || effectiveHoldoverHours > 0) {
       effectiveSsm = 'SSU_A'; // Grandmaster downgrades to Rubidium holdover
       if (absPhaseErrorNs > SYNCE_CONSTANTS.WARNING_PHASE_ERROR_MAX_NS || effectiveHoldoverHours > 24) {
@@ -329,13 +353,14 @@ export function calculateNodeSyncMetrics(node, overrides = {}) {
   if (syncState === 'OUT_OF_SPEC') {
     slaPacketSlipRiskPct = Math.min(100.0, Number(((absPhaseErrorNs / 1000.0) * 15.0 + effectiveJitterUs * 5.0).toFixed(1)));
   } else if (syncState === 'DEGRADED' || syncState === 'HOLDOVER') {
-    slaPacketSlipRiskPct = Number(((absPhaseErrorNs / 500.0) * 4.5).toFixed(1));
+    slaPacketSlipRiskPct = Math.min(100.0, Number(((absPhaseErrorNs / 500.0) * 4.5).toFixed(1)));
   }
 
   const ssmInfo = SYNCE_CONSTANTS.SSM_QUALITY_LEVELS[effectiveSsm] || SYNCE_CONSTANTS.SSM_QUALITY_LEVELS.SEC;
 
   return {
     ...node,
+    isGrandmaster,
     effectivePhaseErrorNs,
     absPhaseErrorNs,
     effectiveJitterUs,
@@ -359,9 +384,16 @@ export function calculateNodeSyncMetrics(node, overrides = {}) {
  * Calculates aggregate SyncE and IEEE 1588v2 PTP metrics correlated with Shahdara ledger
  */
 export function calculateSyncEMetrics(state, options = {}) {
+  options = _obj(options);
   const selectedId = options.selectedNodeId || currentSelectedSyncNodeId;
-  const customers = (state && Array.isArray(state.customers)) ? state.customers : [];
-  const bills = (state && Array.isArray(state.bills)) ? state.bills : [];
+  const seenCust = new Set();
+  const customers = (state && Array.isArray(state.customers) ? state.customers : []).filter(c => {
+    if (!c || typeof c !== 'object') return false;
+    if (c.id !== undefined && c.id !== null && c.id !== '') {
+      const k = String(c.id); if (seenCust.has(k)) return false; seenCust.add(k);
+    }
+    return _flag(c.archived) === false;
+  });
 
   const allNodes = SHAHDARA_SYNCE_NODES.map(node => {
     const nodeData = calculateNodeSyncMetrics(node, {
@@ -372,26 +404,24 @@ export function calculateSyncEMetrics(state, options = {}) {
       ptpProfile: options.ptpProfile
     });
 
-    // Correlate with ledger subscribers by primaryArea and aliasAreas
-    const matchedCustomers = customers.filter(c => {
-      if (c.archived) return false;
-      const area = (c.area || '').trim().toLowerCase();
-      return node.aliasAreas.some(alias => alias.toLowerCase() === area || area.includes(alias.toLowerCase()));
-    });
-
-    const activeCount = matchedCustomers.filter(c => c.serviceStatus === 'active').length;
-    const offlineCount = matchedCustomers.filter(c => c.serviceStatus === 'offline').length;
-
+    const matchedCustomers = customers.filter(c => _areaMatch(c.area, node.aliasAreas));
+    const statusOf = c => typeof c.serviceStatus === 'string' ? c.serviceStatus.trim().toLowerCase() : '';
+    const activeCount = matchedCustomers.filter(c => statusOf(c) === 'active').length;
+    const offlineCount = matchedCustomers.filter(c => statusOf(c) === 'offline').length;
     let totalDue = 0;
     matchedCustomers.forEach(c => {
-      const cBills = Array.isArray(c.bills) ? c.bills : [];
-      cBills.forEach(b => {
-        const due = Number(b.dueAmount) || 0;
-        if (due > 0 && b.paid !== true) {
-          totalDue += due;
+      const seenBill = new Set();
+      (Array.isArray(c.bills) ? c.bills : []).forEach(b => {
+        if (!b || typeof b !== 'object') return;
+        if (b.id !== undefined && b.id !== null && b.id !== '') {
+          const k = String(b.id); if (seenBill.has(k)) return; seenBill.add(k);
         }
+        if (_flag(b.voided) !== false || _flag(b.paid) !== false) return;
+        const due = _money(b.dueAmount);
+        if (due !== null && due > 0) totalDue += due;
       });
     });
+    totalDue = Math.round(totalDue * 100) / 100;
 
     // Potential billing SLA exposure if node sync slips out of spec
     const atRiskRevenue = (nodeData.syncState === 'OUT_OF_SPEC' || nodeData.syncState === 'DEGRADED')
@@ -451,14 +481,30 @@ export function calculateSyncEMetrics(state, options = {}) {
 /**
  * Pure offline SVG rendering for SyncE / PTP clock synchronization
  */
-export function renderSyncEClockSvg(syncData, { compact = false, width = 560, height = 280 } = {}) {
-  if (!syncData || !syncData.selectedNode) {
+export function renderSyncEClockSvg(syncData, opts = {}) {
+  opts = _obj(opts);
+  const compact = opts.compact === true;
+  const width = _fin(opts.width, 560) > 0 ? _fin(opts.width, 560) : 560;
+  const height = _fin(opts.height, 280) > 0 ? _fin(opts.height, 280) : 280;
+  if (!syncData || typeof syncData !== 'object' || !syncData.selectedNode || typeof syncData.selectedNode !== 'object') {
     return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="SyncE Clock Synchronization: No data">
       <text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="12" fill="var(--muted, #71817c)">No clock telemetry recorded</text>
     </svg>`;
   }
 
-  const { selectedNode, healthIndex, fleetBadgeClass } = syncData;
+  const rawSel = _obj(syncData.selectedNode);
+  const selectedNode = { ...rawSel, name: String(rawSel.name || 'Unknown clock node'),
+    effectivePhaseErrorNs: _fin(rawSel.effectivePhaseErrorNs, 999), absPhaseErrorNs: Math.abs(_fin(rawSel.absPhaseErrorNs, 999)),
+    syncStateLabel: String(rawSel.syncStateLabel || 'OUT OF SPEC (Unknown Telemetry)'),
+    effectiveSsm: String(rawSel.effectiveSsm || 'DNU'), oscillatorType: String(rawSel.oscillatorType || 'UNKNOWN'),
+    effectiveJitterUs: _fin(rawSel.effectiveJitterUs, 9.99), holdoverDriftNs: _fin(rawSel.holdoverDriftNs, 9999),
+    isHoldoverActive: rawSel.isHoldoverActive === true };
+  const healthIndex = Math.min(100, Math.max(0, _fin(syncData.healthIndex, 0)));
+  const fleetBadgeClass = syncData.fleetBadgeClass;
+  const safeNodes = (Array.isArray(syncData.nodes) ? syncData.nodes : []).map(n => { const r = _obj(n); return { ...r,
+    id: String(r.id || 'unknown'), name: String(r.name || 'Unknown clock node'),
+    effectivePhaseErrorNs: _fin(r.effectivePhaseErrorNs, 999), absPhaseErrorNs: Math.abs(_fin(r.absPhaseErrorNs, 999)),
+    effectiveSsm: String(r.effectiveSsm || 'DNU') }; });
 
   if (compact) {
     // Compact widget for dashboard card: Semicircular Phase Error Gauge and SSM Badge
@@ -480,7 +526,7 @@ export function renderSyncEClockSvg(syncData, { compact = false, width = 560, he
       ? '#ef4444'
       : (selectedNode.absPhaseErrorNs > SYNCE_CONSTANTS.TARGET_PHASE_ERROR_MAX_NS ? '#f59e0b' : '#10b981');
 
-    return `<svg class="chart-svg synce-compact-svg" viewBox="0 0 ${cWidth} ${cHeight}" width="100%" role="img" aria-label="SyncE Phase Error Dial: ${selectedNode.name}, ${selectedNode.effectivePhaseErrorNs} ns, Status ${selectedNode.syncStateLabel}">
+    return `<svg class="chart-svg synce-compact-svg" viewBox="0 0 ${cWidth} ${cHeight}" width="100%" role="img" aria-label="SyncE Phase Error Dial: ${_esc(selectedNode.name)}, ${selectedNode.effectivePhaseErrorNs} ns, Status ${_esc(selectedNode.syncStateLabel)}">
       <!-- Gauge Track Arc -->
       <path d="M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}" fill="none" stroke="var(--line, #e2ece7)" stroke-width="12" stroke-linecap="round"/>
       
@@ -509,7 +555,7 @@ export function renderSyncEClockSvg(syncData, { compact = false, width = 560, he
       <g transform="translate(${cWidth - 180}, 20)">
         <rect width="165" height="42" rx="6" fill="var(--surface-sunken, #f0f5f2)" stroke="var(--line, #e2ece7)" stroke-width="1"/>
         <text x="12" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="600" fill="var(--muted, #71817c)">SSM QUALITY (ESMC)</text>
-        <text x="12" y="34" font-family="Manrope, system-ui, sans-serif" font-size="12" font-weight="800" fill="#0284c7">${selectedNode.effectiveSsm} · ${selectedNode.oscillatorType}</text>
+        <text x="12" y="34" font-family="Manrope, system-ui, sans-serif" font-size="12" font-weight="800" fill="#0284c7">${_esc(selectedNode.effectiveSsm)} · ${_esc(selectedNode.oscillatorType)}</text>
       </g>
 
       <g transform="translate(${cWidth - 180}, 70)">
@@ -526,7 +572,7 @@ export function renderSyncEClockSvg(syncData, { compact = false, width = 560, he
 
       <!-- Bottom node badge -->
       <text x="${cWidth / 2}" y="${cHeight - 8}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">
-        Monitored: <tspan font-weight="700" fill="var(--ink, #182e2a)">${selectedNode.name}</tspan> · ${selectedNode.syncStateLabel}
+        Monitored: <tspan font-weight="700" fill="var(--ink, #182e2a)">${_esc(selectedNode.name)}</tspan> · ${_esc(selectedNode.syncStateLabel)}
       </text>
     </svg>`;
   }
@@ -563,7 +609,7 @@ export function renderSyncEClockSvg(syncData, { compact = false, width = 560, he
 
   // Draw node boxes
   let nodesSvg = '';
-  syncData.nodes.slice(0, 5).forEach(node => {
+  safeNodes.slice(0, 5).forEach(node => {
     const nx = nodeXCoords[node.id] || 100;
     const ny = 24;
     const nw = 70;
@@ -576,11 +622,11 @@ export function renderSyncEClockSvg(syncData, { compact = false, width = 560, he
     nodesSvg += `
       <g class="synce-node-box dash-cursor" transform="translate(${nx}, ${ny})">
         <rect width="${nw}" height="${nh}" rx="6" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${strokeWidth}"/>
-        <text x="${nw / 2}" y="16" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="700" fill="var(--ink, #182e2a)">${node.name.split(' ')[0]}</text>
+        <text x="${nw / 2}" y="16" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="700" fill="var(--ink, #182e2a)">${_esc(node.name.split(' ')[0])}</text>
         <text x="${nw / 2}" y="30" text-anchor="middle" font-family="Manrope, system-ui, sans-serif" font-size="10" font-weight="800" fill="${node.absPhaseErrorNs > 100 ? '#ef4444' : '#10b981'}">
           ${node.effectivePhaseErrorNs > 0 ? '+' : ''}${node.effectivePhaseErrorNs}ns
         </text>
-        <text x="${nw / 2}" y="44" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="7.5" font-weight="600" fill="var(--muted, #71817c)">${node.effectiveSsm}</text>
+        <text x="${nw / 2}" y="44" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="7.5" font-weight="600" fill="var(--muted, #71817c)">${_esc(node.effectiveSsm)}</text>
       </g>
     `;
 
@@ -678,8 +724,25 @@ export function renderSyncEClockSvg(syncData, { compact = false, width = 560, he
  * Generates an executive synchronization report for clipboard export
  */
 export function generateSyncEReport(syncData) {
-  if (!syncData || !syncData.selectedNode) return 'No synchronization telemetry available.';
-  const { selectedNode, nodes, healthIndex, totalRevenueRisk } = syncData;
+  if (!syncData || typeof syncData !== 'object' || !syncData.selectedNode || typeof syncData.selectedNode !== 'object') return 'No synchronization telemetry available.';
+  const rs = _obj(syncData.selectedNode);
+  const selectedNode = { name: _esc(rs.name || 'Unknown clock node'), role: _esc(rs.role || 'Unknown'),
+    location: _esc(rs.location || 'Unknown'), hardwarePlatform: _esc(rs.hardwarePlatform || 'Unknown'),
+    clockSource: _esc(rs.clockSource || 'Unknown'), ssmInfo: { label: _esc(_obj(rs.ssmInfo).label || 'Unknown SSM quality') },
+    oscillatorType: _esc(rs.oscillatorType || 'UNKNOWN'), ptpProfile: _esc(rs.ptpProfile || 'Unknown'),
+    effectivePhaseErrorNs: _fin(rs.effectivePhaseErrorNs, 999), effectiveJitterUs: _fin(rs.effectiveJitterUs, 9.99),
+    mtieNs: _fin(rs.mtieNs, 999), tdevNs: _fin(rs.tdevNs, 999), syncStateLabel: _esc(rs.syncStateLabel || 'OUT OF SPEC (Unknown Telemetry)'),
+    holdoverHours: _fin(rs.holdoverHours, 0), holdoverDriftNs: _fin(rs.holdoverDriftNs, 9999),
+    connectedDownstreamCount: _fin(rs.connectedDownstreamCount, 0), matchedCustomersCount: _fin(rs.matchedCustomersCount, 0),
+    activeCount: _fin(rs.activeCount, 0), atRiskRevenue: _fin(rs.atRiskRevenue, 0) };
+  const nodes = (Array.isArray(syncData.nodes) ? syncData.nodes : []).map(n => { const r = _obj(n); return {
+    role: _esc(r.role || 'Unknown'), name: _esc(r.name || 'Unknown clock node'), effectiveSsm: _esc(r.effectiveSsm || 'DNU'),
+    effectivePhaseErrorNs: _fin(r.effectivePhaseErrorNs, 999), effectiveJitterUs: _fin(r.effectiveJitterUs, 9.99),
+    syncStateLabel: _esc(r.syncStateLabel || 'OUT OF SPEC (Unknown Telemetry)'), atRiskRevenue: _fin(r.atRiskRevenue, 0) }; });
+  const healthIndex = Math.min(100, Math.max(0, _fin(syncData.healthIndex, 0)));
+  const totalRevenueRisk = _fin(syncData.totalRevenueRisk, 0);
+  syncData = { ...syncData, lockedCount: _fin(syncData.lockedCount, 0), holdoverCount: _fin(syncData.holdoverCount, 0),
+    degradedCount: _fin(syncData.degradedCount, 0), outOfSpecCount: _fin(syncData.outOfSpecCount, 0) };
 
   const lines = [
     '====================================================================',
@@ -733,25 +796,26 @@ export function generateSyncEReport(syncData) {
 /**
  * Wires the interactive SyncE / PTP modal dialog with user controls, KPI cards, table, and actions
  */
-export function setupSyncEModal(state, { referenceDate = new Date(), onFilterArea, onFilterCustomer, onToast, clipboard } = {}) {
-  const modal = document.getElementById('dashboardSyncEModal');
-
-  const openBtn = document.getElementById('dashboardOpenSyncEModalBtn');
-  const closeBtn = document.getElementById('dashboardSyncEModalCloseBtn');
-
-  const nodeSelect = document.getElementById('synceNodeSelect');
-  const gnssLossSelect = document.getElementById('synceGnssLossSelect');
-  const profileSelect = document.getElementById('synceProfileSelect');
-  const holdoverSlider = document.getElementById('synceHoldoverSlider');
-  const holdoverValPill = document.getElementById('synceHoldoverVal');
-  const jitterSlider = document.getElementById('synceJitterSlider');
-  const jitterValPill = document.getElementById('synceJitterVal');
-  const resetBtn = document.getElementById('synceResetSimBtn');
-
-  const chartWrap = document.getElementById('synceModalChartWrap');
-  const tableBody = document.getElementById('synceNodesTableBody');
-  const filterAreaBtn = document.getElementById('synceFilterAreaBtn');
-  const copyReportBtn = document.getElementById('dashboardCopySyncEReportBtn');
+export function setupSyncEModal(state, options = {}) {
+  options = _obj(options);
+  const { referenceDate = new Date(), onFilterArea, onFilterCustomer, onToast, clipboard } = options;
+  const doc = options.document || (typeof document !== 'undefined' ? document : null);
+  if (!doc) return;
+  const modal = doc.getElementById('dashboardSyncEModal');
+  const openBtn = doc.getElementById('dashboardOpenSyncEModalBtn');
+  const closeBtn = doc.getElementById('dashboardSyncEModalCloseBtn');
+  const nodeSelect = doc.getElementById('synceNodeSelect');
+  const gnssLossSelect = doc.getElementById('synceGnssLossSelect');
+  const profileSelect = doc.getElementById('synceProfileSelect');
+  const holdoverSlider = doc.getElementById('synceHoldoverSlider');
+  const holdoverValPill = doc.getElementById('synceHoldoverVal');
+  const jitterSlider = doc.getElementById('synceJitterSlider');
+  const jitterValPill = doc.getElementById('synceJitterVal');
+  const resetBtn = doc.getElementById('synceResetSimBtn');
+  const chartWrap = doc.getElementById('synceModalChartWrap');
+  const tableBody = doc.getElementById('synceNodesTableBody');
+  const filterAreaBtn = doc.getElementById('synceFilterAreaBtn');
+  const copyReportBtn = doc.getElementById('dashboardCopySyncEReportBtn');
 
   function refreshModalView() {
     const syncData = calculateSyncEMetrics(state, {
@@ -765,11 +829,11 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
     const { selectedNode } = syncData;
 
     // Update KPI summary cards
-    const kpiNodeName = document.getElementById('synceKpiNodeName');
-    const kpiPhaseError = document.getElementById('synceKpiPhaseError');
-    const kpiJitter = document.getElementById('synceKpiJitter');
-    const kpiStatusBadge = document.getElementById('synceStatusBadge');
-    const kpiRevenueRisk = document.getElementById('synceKpiRevenueRisk');
+    const kpiNodeName = doc.getElementById('synceKpiNodeName');
+    const kpiPhaseError = doc.getElementById('synceKpiPhaseError');
+    const kpiJitter = doc.getElementById('synceKpiJitter');
+    const kpiStatusBadge = doc.getElementById('synceStatusBadge');
+    const kpiRevenueRisk = doc.getElementById('synceKpiRevenueRisk');
 
     if (kpiNodeName) kpiNodeName.textContent = selectedNode.name.split(' ')[0] + ' ' + selectedNode.role.split(' ')[0];
     if (kpiPhaseError) {
@@ -823,7 +887,7 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
         btn.addEventListener('click', (e) => {
           const targetId = e.currentTarget.getAttribute('data-node-id');
           if (targetId) {
-            currentSelectedSyncNodeId = targetId;
+            setSyncESelectedNode(targetId);
             if (nodeSelect) nodeSelect.value = targetId;
             refreshModalView();
           }
@@ -833,8 +897,8 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
   }
 
   function createOpt(val, text) {
-    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
-      const opt = document.createElement('option');
+    if (typeof doc.createElement === 'function') {
+      const opt = doc.createElement('option');
       opt.value = val;
       opt.textContent = text;
       return opt;
@@ -866,44 +930,52 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
 
   // Wire event handlers
   if (nodeSelect) {
-    nodeSelect.addEventListener('change', () => {
-      currentSelectedSyncNodeId = nodeSelect.value;
+    _wire(nodeSelect, 'change', () => {
+      setSyncESelectedNode(nodeSelect.value);
+      nodeSelect.value = currentSelectedSyncNodeId;
       refreshModalView();
     });
   }
 
   if (gnssLossSelect) {
-    gnssLossSelect.addEventListener('change', () => {
-      currentGnssLossInjected = (gnssLossSelect.value === 'lost');
+    _wire(gnssLossSelect, 'change', () => {
+      if (gnssLossSelect.value === 'lost' || gnssLossSelect.value === 'normal') {
+        currentGnssLossInjected = gnssLossSelect.value === 'lost';
+      } else {
+        gnssLossSelect.value = currentGnssLossInjected ? 'lost' : 'normal';
+      }
       refreshModalView();
     });
   }
 
   if (profileSelect) {
-    profileSelect.addEventListener('change', () => {
-      currentSelectedProfile = profileSelect.value;
+    _wire(profileSelect, 'change', () => {
+      setSyncESelectedProfile(profileSelect.value);
+      profileSelect.value = currentSelectedProfile;
       refreshModalView();
     });
   }
 
   if (holdoverSlider && holdoverValPill) {
-    holdoverSlider.addEventListener('input', () => {
-      currentHoldoverHours = parseFloat(holdoverSlider.value) || 0.0;
+    _wire(holdoverSlider, 'input', () => {
+      setSyncEHoldoverHours(holdoverSlider.value);
+      holdoverSlider.value = String(currentHoldoverHours);
       holdoverValPill.textContent = `${currentHoldoverHours.toFixed(1)} hrs`;
       refreshModalView();
     });
   }
 
   if (jitterSlider && jitterValPill) {
-    jitterSlider.addEventListener('input', () => {
-      currentJitterSurgeUs = parseFloat(jitterSlider.value) || 0.0;
+    _wire(jitterSlider, 'input', () => {
+      setSyncEJitterSurgeUs(jitterSlider.value);
+      jitterSlider.value = String(currentJitterSurgeUs);
       jitterValPill.textContent = `+${currentJitterSurgeUs.toFixed(1)} µs`;
       refreshModalView();
     });
   }
 
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
+    _wire(resetBtn, 'click', () => {
       resetSyncESimState();
       if (nodeSelect) nodeSelect.value = currentSelectedSyncNodeId;
       if (gnssLossSelect) gnssLossSelect.value = 'normal';
@@ -918,7 +990,7 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
   }
 
   if (filterAreaBtn) {
-    filterAreaBtn.addEventListener('click', () => {
+    _wire(filterAreaBtn, 'click', () => {
       const syncData = calculateSyncEMetrics(state, { selectedNodeId: currentSelectedSyncNodeId });
       if (syncData.selectedNode && typeof onFilterArea === 'function') {
         if (modal) {
@@ -931,7 +1003,7 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
   }
 
   if (copyReportBtn) {
-    copyReportBtn.addEventListener('click', async () => {
+    _wire(copyReportBtn, 'click', async () => {
       const syncData = calculateSyncEMetrics(state, {
         selectedNodeId: currentSelectedSyncNodeId,
         holdoverHours: currentHoldoverHours,
@@ -958,7 +1030,7 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
   }
 
   if (openBtn && modal) {
-    openBtn.addEventListener('click', () => {
+    _wire(openBtn, 'click', () => {
       refreshModalView();
       if (modal.showModal) modal.showModal();
       else modal.setAttribute('open', '');
@@ -966,14 +1038,14 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
   }
 
   if (closeBtn && modal) {
-    closeBtn.addEventListener('click', () => {
+    _wire(closeBtn, 'click', () => {
       if (modal.close) modal.close();
       else modal.removeAttribute('open');
     });
   }
 
   // Initial render if card chart is present
-  const cardChartEl = document.getElementById('dashboardSyncEChart');
+  const cardChartEl = doc.getElementById('dashboardSyncEChart');
   if (cardChartEl) {
     const syncData = calculateSyncEMetrics(state, { referenceDate });
     cardChartEl.innerHTML = renderSyncEClockSvg(syncData, { compact: true });

@@ -1,5 +1,14 @@
 import { formatPKR } from './core.js';
 
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660));return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
+const _fin=(v,f=0)=>{const n=_num(v);return n===null?f:n;};
+const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const _flag=v=>v===true||v===1||v==='1'||(typeof v==='string'&&v.trim().toLowerCase()==='true')?true:v===false||v===0||v==='0'||v===null||v===undefined||(typeof v==='string'&&v.trim().toLowerCase()==='false')?false:null;
+const _wired=new WeakMap();
+const _wire=(el,ev,fn)=>{if(!el||typeof el.addEventListener!=='function')return;let s=_wired.get(el);if(!s){s=new Set();_wired.set(el,s);}if(s.has(ev))return;s.add(ev);el.addEventListener(ev,fn);};
+const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+
 /**
  * Optical Transport Network (OTN - ITU-T G.709 / G.798) Multi-Rate Framing & FEC Gain Matrix
  * Models ODUk/OTUk hierarchy, Reed-Solomon GFEC vs Soft-Decision SD-FEC coding gains,
@@ -198,8 +207,8 @@ export function getOtnBerMultiplier() {
 }
 
 export function setOtnBerMultiplier(val) {
-  const num = parseFloat(val);
-  if (!Number.isNaN(num) && num >= 0.1 && num <= 50.0) {
+  const num = _num(val);
+  if (num !== null && num >= 0.1 && num <= 50.0) {
     currentBerMultiplier = num;
   }
 }
@@ -219,7 +228,7 @@ export function getOtnSimulatedDefect() {
 }
 
 export function setOtnSimulatedDefect(defectCode) {
-  if (OTN_CONSTANTS.DEFECTS[defectCode]) {
+  if (Object.hasOwn(OTN_CONSTANTS.DEFECTS, defectCode)) {
     currentSimulatedDefect = defectCode;
   }
 }
@@ -235,7 +244,11 @@ export function resetOtnSimState() {
  * Calculates effective pre-FEC BER based on trunk baseline, noise multiplier, and simulated defect.
  */
 export function calculateEffectivePreFecBer(baselineBer, multiplier, simulatedDefect) {
-  let ber = baselineBer * multiplier;
+  const base = _num(baselineBer), mult = _num(multiplier);
+  const defect = simulatedDefect === undefined ? 'NONE' : simulatedDefect;
+  if (base === null || mult === null || base <= 0 || mult <= 0 || !Object.hasOwn(OTN_CONSTANTS.DEFECTS, defect)) return 0.5;
+  simulatedDefect = defect;
+  let ber = base * mult;
   if (simulatedDefect === 'HIGH_NOISE_BURST') {
     ber = Math.max(ber, 1.2e-2);
   } else if (['OTU_LOF', 'OTU_LOM', 'ODU_AIS'].includes(simulatedDefect)) {
@@ -248,9 +261,12 @@ export function calculateEffectivePreFecBer(baselineBer, multiplier, simulatedDe
  * Estimates post-FEC BER according to ITU-T G.709 Reed-Solomon GFEC vs G.975.1 SD-FEC curves.
  */
 export function estimatePostFecBer(preFecBer, fecProfile) {
+  const pre = _num(preFecBer);
+  const threshold = fecProfile && typeof fecProfile === 'object' ? _num(fecProfile.thresholdBer) : null;
+  if (pre === null || pre < 0 || threshold === null || threshold <= 0 || threshold >= 0.5) return 0.5;
+  preFecBer = pre;
   if (preFecBer >= 0.5) return 0.5;
 
-  const threshold = fecProfile.thresholdBer;
   if (preFecBer >= threshold) {
     // Uncorrectable burst
     const excessRatio = (preFecBer - threshold) / (0.5 - threshold);
@@ -273,6 +289,9 @@ export function estimatePostFecBer(preFecBer, fecProfile) {
  * Calculates Net Coding Gain and optical FEC margin in decibels (dB).
  */
 export function calculateFecHeadroomMargin(preFecBer, thresholdBer) {
+  const pre = _num(preFecBer), thr = _num(thresholdBer);
+  if (pre === null || thr === null || pre <= 0 || thr <= 0) return 0.0;
+  preFecBer = pre; thresholdBer = thr;
   if (preFecBer >= thresholdBer) {
     return 0.0;
   }
@@ -285,9 +304,12 @@ export function calculateFecHeadroomMargin(preFecBer, thresholdBer) {
  * Computes BIP-8 block error statistics across ITU-T G.709 frames.
  */
 export function calculateBip8Statistics(preFecBer, totalFramesSampled = 8000) {
+  const ber = _num(preFecBer);
+  const frames = _num(totalFramesSampled);
+  totalFramesSampled = frames === null || frames < 1 ? 8000 : Math.min(Math.floor(frames), 1000000);
   // ITU-T G.709 frame has 16,320 bytes = 130,560 bits
   const bitsPerFrame = 130560;
-  const bitErrorProbability = preFecBer;
+  const bitErrorProbability = ber === null || ber < 0 || ber > 1 ? 1 : ber;
   // Probability a frame has at least one bit error in its BIP-8 block
   const frameErrorProb = 1 - Math.pow(1 - bitErrorProbability, bitsPerFrame);
   const erroredBlockCount = Math.round(frameErrorProb * totalFramesSampled);
@@ -305,18 +327,20 @@ export function calculateBip8Statistics(preFecBer, totalFramesSampled = 8000) {
  * Evaluates the full operational dynamics for the selected OTN optical trunk.
  */
 export function calculateOtnDynamics(state = {}, options = {}) {
-  const trunkId = options.trunkId || currentSelectedTrunkId;
-  const berMult = options.berMultiplier !== undefined ? options.berMultiplier : currentBerMultiplier;
+  options = _obj(options);
+  const trunkId = options.trunkId !== undefined ? options.trunkId : currentSelectedTrunkId;
+  const berMultRaw = options.berMultiplier !== undefined ? options.berMultiplier : currentBerMultiplier;
+  const berMult = _num(berMultRaw);
   const customFec = options.customFec !== undefined ? options.customFec : currentCustomFec;
-  const defect = options.simulatedDefect || currentSimulatedDefect;
-
-  const trunk = SHAHDARA_OTN_TRUNKS.find(t => t.id === trunkId) || SHAHDARA_OTN_TRUNKS[0];
+  const defect = options.simulatedDefect ? options.simulatedDefect : currentSimulatedDefect;
+  const foundTrunk = SHAHDARA_OTN_TRUNKS.find(t => t.id === trunkId);
+  const trunk = foundTrunk || SHAHDARA_OTN_TRUNKS[0];
   const rateInfo = OTN_CONSTANTS.RATES[trunk.rate] || OTN_CONSTANTS.RATES.OTU4;
-
-  const activeFecKey = customFec || trunk.fecType || rateInfo.baseFec;
-  const fecProfile = OTN_CONSTANTS.FEC_PROFILES[activeFecKey] || OTN_CONSTANTS.FEC_PROFILES.SD_FEC;
-
-  const preFecBer = calculateEffectivePreFecBer(trunk.baselinePreFecBer, berMult, defect);
+  const fecValid = customFec === '' || Object.hasOwn(OTN_CONSTANTS.FEC_PROFILES, customFec);
+  const activeFecKey = fecValid && customFec ? customFec : (trunk.fecType || rateInfo.baseFec);
+  const fecProfile = OTN_CONSTANTS.FEC_PROFILES[activeFecKey];
+  const invalid = !foundTrunk || !fecValid || berMult === null || berMult < 0.1 || berMult > 50.0 || !Object.hasOwn(OTN_CONSTANTS.DEFECTS, defect);
+  const preFecBer = invalid ? 0.5 : calculateEffectivePreFecBer(trunk.baselinePreFecBer, berMult, defect);
   const postFecBer = estimatePostFecBer(preFecBer, fecProfile);
   const fecMarginDb = calculateFecHeadroomMargin(preFecBer, fecProfile.thresholdBer);
   const bip8 = calculateBip8Statistics(preFecBer);
@@ -326,8 +350,10 @@ export function calculateOtnDynamics(state = {}, options = {}) {
   const availableTributarySlots = trunk.totalTributarySlots - trunk.allocatedTributarySlots;
 
   // Defect alarm determination
-  let activeDefect = OTN_CONSTANTS.DEFECTS[defect] || OTN_CONSTANTS.DEFECTS.NONE;
-  if (defect === 'NONE' && preFecBer >= fecProfile.thresholdBer) {
+  let activeDefect = invalid
+    ? { code: 'UNKNOWN', label: 'Unknown / Invalid Telemetry', severity: 'critical', description: 'Unknown trunk, FEC profile, defect code or BER multiplier; evidence cannot certify this trunk' }
+    : OTN_CONSTANTS.DEFECTS[defect];
+  if (!invalid && defect === 'NONE' && preFecBer >= fecProfile.thresholdBer) {
     activeDefect = {
       code: 'FEC_UNCORRECTABLE',
       label: 'FEC Uncorrectable Error Burst',
@@ -366,6 +392,7 @@ export function calculateOtnDynamics(state = {}, options = {}) {
  * Calculates fleet-wide summary metrics across all Shahdara OTN carrier trunks.
  */
 export function calculateOtnMetrics(state = {}, options = {}) {
+  options = _obj(options);
   let totalTrunks = SHAHDARA_OTN_TRUNKS.length;
   let totalCapacityGbps = 0;
   let totalAllocatedSlots = 0;
@@ -383,7 +410,10 @@ export function calculateOtnMetrics(state = {}, options = {}) {
     totalMonthlyRevenuePkr += trunk.monthlyRevenuePkr;
     totalSubscribersProtected += trunk.subscribersCount;
 
-    const dyn = calculateOtnDynamics(state, { trunkId: trunk.id, berMultiplier: 1.0, simulatedDefect: 'NONE' });
+    const dyn = calculateOtnDynamics(state, { trunkId: trunk.id,
+      berMultiplier: options.berMultiplier !== undefined ? options.berMultiplier : currentBerMultiplier,
+      customFec: options.customFec !== undefined ? options.customFec : currentCustomFec,
+      simulatedDefect: options.simulatedDefect !== undefined ? options.simulatedDefect : currentSimulatedDefect });
     sumMarginDb += dyn.fecMarginDb;
     if (dyn.activeDefect.severity === 'nominal') {
       healthyTrunkCount++;
@@ -414,11 +444,21 @@ export function calculateOtnMetrics(state = {}, options = {}) {
  * Section/Path overhead bytes, tributary slots, FEC parity blocks, and real-time telemetry HUD.
  */
 export function renderOtnDiagramSvg(dynamics, options = {}) {
+  options = _obj(options);
   const isDark = options.isDark ?? false;
   const compact = options.compact ?? false;
-
-  const dyn = dynamics || calculateOtnDynamics();
-  const { trunk, rateInfo, fecProfile, preFecBer, postFecBer, fecMarginDb, slotUtilizationPct, activeDefect, status } = dyn;
+  const dyn = dynamics && typeof dynamics === 'object' ? dynamics : calculateOtnDynamics();
+  const trunk = _obj(dyn.trunk), rateInfo = _obj(dyn.rateInfo), fecProfile = _obj(dyn.fecProfile);
+  const preFecBer = Math.min(0.5, Math.max(0, _fin(dyn.preFecBer, 0.5)));
+  const postFecBer = Math.min(0.5, Math.max(0, _fin(dyn.postFecBer, 0.5)));
+  const fecMarginDb = _fin(dyn.fecMarginDb, 0);
+  const slotUtilizationPct = Math.min(100, Math.max(0, _fin(dyn.slotUtilizationPct, 0)));
+  const rawDefect = _obj(dyn.activeDefect);
+  const severity = ['nominal', 'warning', 'critical'].includes(rawDefect.severity) ? rawDefect.severity : 'critical';
+  const activeDefect = { code: severity === rawDefect.severity && rawDefect.code ? String(rawDefect.code) : 'UNKNOWN', severity };
+  const status = dyn.status ? String(dyn.status) : 'Unknown / Invalid Telemetry';
+  const thresholdBer = Math.max(0, _fin(fecProfile.thresholdBer, 0));
+  const bipRatio = Math.min(1, Math.max(0, _fin(_obj(dyn.bip8).backgroundBlockErrorRatio, 1)));
 
   const width = compact ? 720 : 860;
   const height = compact ? 330 : 410;
@@ -469,7 +509,7 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
   const xFec = xPayload + wPayload;
 
   // Tributary slot fill width inside payload area
-  const payloadFillW = Math.round((slotUtilizationPct / 100) * wPayload);
+  const payloadFillW = Math.min(wPayload, Math.max(0, Math.round((slotUtilizationPct / 100) * wPayload)));
 
   return `
   <svg class="otn-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OTN ITU-T G.709 Frame Structure and FEC Gain Telemetry">
@@ -479,17 +519,17 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
     <!-- Header Section -->
     <g transform="translate(30, 28)">
       <text x="0" y="0" font-family="'DM Sans', system-ui, sans-serif" font-size="14" font-weight="700" fill="${textPrimary}">
-        ${trunk.name}
+        ${_esc(trunk.name || 'Unknown trunk')}
       </text>
       <text x="0" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="500" fill="${textMuted}">
-        ${rateInfo.name} · ${fecProfile.name} · Span: ${trunk.distanceKm} km · Revenue: ${formatPKR(trunk.monthlyRevenuePkr)}
+        ${_esc(rateInfo.name || 'Unknown rate')} · ${_esc(fecProfile.name || 'Unknown FEC')} · Span: ${_fin(trunk.distanceKm, 0)} km · Revenue: ${formatPKR(_fin(trunk.monthlyRevenuePkr, 0))}
       </text>
       <!-- Defect Alarm Pill -->
       <g transform="translate(${width - 240}, -10)">
         <rect width="180" height="26" rx="13" fill="${statusColor}" fill-opacity="0.15" stroke="${statusColor}" stroke-width="1.5"/>
         <circle cx="14" cy="13" r="5" fill="${statusColor}"/>
         <text x="26" y="17" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="700" fill="${statusColor}">
-          ${activeDefect.code} (${activeDefect.severity.toUpperCase()})
+          ${_esc(activeDefect.code)} (${activeDefect.severity.toUpperCase()})
         </text>
       </g>
     </g>
@@ -532,7 +572,7 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
         OPU Payload Area (Cols 17–3824: 15,232 Bytes/Frame)
       </text>
       <text x="${xPayload + wPayload / 2}" y="${frameY + frameH / 2 + 10}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="600" fill="${textMuted}">
-        Tributary Slots: ${trunk.allocatedTributarySlots}/${trunk.totalTributarySlots} Allocated (${slotUtilizationPct}%) · ${trunk.activeClientServices}
+        Tributary Slots: ${_fin(trunk.allocatedTributarySlots, 0)}/${_fin(trunk.totalTributarySlots, 0)} Allocated (${slotUtilizationPct}%) · ${_esc(trunk.activeClientServices || '')}
       </text>
 
       <!-- Section: Forward Error Correction FEC Parity (Cols 3825-4080, Rows 1-4) -->
@@ -541,7 +581,7 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
         FEC Parity Check
       </text>
       <text x="${xFec + wFec / 2}" y="${frameY + frameH / 2 + 10}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="8" font-weight="600" fill="#ec4899">
-        ${fecProfile.overheadPct}% OH (+${fecProfile.netCodingGainDb} dB NCG)
+        ${_fin(fecProfile.overheadPct, 0)}% OH (+${_fin(fecProfile.netCodingGainDb, 0)} dB NCG)
       </text>
     </g>
 
@@ -551,7 +591,7 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
       <rect x="0" y="0" width="${(frameW - 30) / 4}" height="76" rx="6" fill="${cardBg}" stroke="${borderColor}" stroke-width="1"/>
       <text x="12" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="600" fill="${textMuted}">PRE-FEC BER (RAW)</text>
       <text x="12" y="42" font-family="'DM Sans', system-ui, sans-serif" font-size="13" font-weight="700" fill="${textPrimary}">${berPreFormatted}</text>
-      <text x="12" y="60" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="500" fill="${textMuted}">Threshold: ${fecProfile.thresholdBer.toExponential(1)}</text>
+      <text x="12" y="60" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="500" fill="${textMuted}">Threshold: ${thresholdBer.toExponential(1)}</text>
 
       <!-- Card 2: Post-FEC BER -->
       <rect x="${(frameW - 30) / 4 + 10}" y="0" width="${(frameW - 30) / 4}" height="76" rx="6" fill="${cardBg}" stroke="${borderColor}" stroke-width="1"/>
@@ -563,19 +603,19 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
       <rect x="${((frameW - 30) / 4) * 2 + 20}" y="0" width="${(frameW - 30) / 4}" height="76" rx="6" fill="${cardBg}" stroke="${borderColor}" stroke-width="1"/>
       <text x="${((frameW - 30) / 4) * 2 + 32}" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="600" fill="${textMuted}">OPTICAL FEC HEADROOM</text>
       <text x="${((frameW - 30) / 4) * 2 + 32}" y="42" font-family="'DM Sans', system-ui, sans-serif" font-size="14" font-weight="700" fill="#047857">${fecMarginDb} dB</text>
-      <text x="${((frameW - 30) / 4) * 2 + 32}" y="60" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="500" fill="${textMuted}">Net Coding Gain: +${fecProfile.netCodingGainDb} dB</text>
+      <text x="${((frameW - 30) / 4) * 2 + 32}" y="60" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="500" fill="${textMuted}">Net Coding Gain: +${_fin(fecProfile.netCodingGainDb, 0)} dB</text>
 
       <!-- Card 4: BIP-8 Parity & Defect Status -->
       <rect x="${((frameW - 30) / 4) * 3 + 30}" y="0" width="${(frameW - 30) / 4}" height="76" rx="6" fill="${cardBg}" stroke="${borderColor}" stroke-width="1"/>
       <text x="${((frameW - 30) / 4) * 3 + 42}" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="600" fill="${textMuted}">BIP-8 PARITY &amp; DEFECTS</text>
-      <text x="${((frameW - 30) / 4) * 3 + 42}" y="42" font-family="'DM Sans', system-ui, sans-serif" font-size="12" font-weight="700" fill="${statusColor}">${activeDefect.code}</text>
-      <text x="${((frameW - 30) / 4) * 3 + 42}" y="60" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="500" fill="${textMuted}">BBER: ${dyn.bip8.backgroundBlockErrorRatio.toExponential(2)}</text>
+      <text x="${((frameW - 30) / 4) * 3 + 42}" y="42" font-family="'DM Sans', system-ui, sans-serif" font-size="12" font-weight="700" fill="${statusColor}">${_esc(activeDefect.code)}</text>
+      <text x="${((frameW - 30) / 4) * 3 + 42}" y="60" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="500" fill="${textMuted}">BBER: ${bipRatio.toExponential(2)}</text>
     </g>
 
     <!-- Footer Summary Line -->
     <g transform="translate(30, ${height - 14})">
       <text x="0" y="0" font-family="'DM Sans', system-ui, sans-serif" font-size="9.5" font-weight="600" fill="${textMuted}">
-        Status: <tspan font-weight="700" fill="${statusColor}">${status}</tspan> · Dark Headroom: <tspan font-weight="700" fill="${textPrimary}">${dyn.availableTributarySlots} TS (${Math.round((100 - slotUtilizationPct) * 10) / 10}%)</tspan> · Subscribers: <tspan font-weight="700" fill="#047857">${trunk.subscribersCount}</tspan>
+        Status: <tspan font-weight="700" fill="${statusColor}">${_esc(status)}</tspan> · Dark Headroom: <tspan font-weight="700" fill="${textPrimary}">${_fin(dyn.availableTributarySlots, 0)} TS (${Math.round((100 - slotUtilizationPct) * 10) / 10}%)</tspan> · Subscribers: <tspan font-weight="700" fill="#047857">${_fin(trunk.subscribersCount, 0)}</tspan>
       </text>
       <text x="${width - 60}" y="0" text-anchor="end" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="500" fill="${textMuted}">
         ITU-T G.709 / G.798 Section &amp; Path Telemetry
@@ -707,32 +747,19 @@ export function exportOtnCsv(state = {}) {
   const t = dyn.trunk;
 
   const row = [
-    t.id,
-    `"${t.name}"`,
-    t.rate,
-    t.capacityGbps,
-    t.distanceKm,
-    t.primaryArea,
-    t.allocatedTributarySlots,
-    t.totalTributarySlots,
-    dyn.slotUtilizationPct,
-    `"${dyn.fecProfile.name}"`,
-    dyn.preFecBer,
-    dyn.postFecBer,
-    dyn.fecMarginDb,
-    dyn.activeDefect.code,
-    `"${dyn.status}"`,
-    t.monthlyRevenuePkr,
-    t.subscribersCount
+    t.id, t.name, t.rate, t.capacityGbps, t.distanceKm, t.primaryArea,
+    t.allocatedTributarySlots, t.totalTributarySlots, dyn.slotUtilizationPct,
+    dyn.fecProfile.name, dyn.preFecBer, dyn.postFecBer, dyn.fecMarginDb,
+    dyn.activeDefect.code, dyn.status, t.monthlyRevenuePkr, t.subscribersCount
   ];
-
-  return headers.join(',') + '\n' + row.join(',');
+  return headers.join(',') + '\n' + row.map(_csv).join(',');
 }
 
 /**
  * Modal and dashboard card UI controller for OTN ITU-T G.709 Matrix.
  */
 export function setupOtnModal(state = {}, options = {}) {
+  options = _obj(options);
   const doc = options.document || (typeof document !== 'undefined' ? document : null);
   if (!doc) return null;
 
@@ -802,35 +829,35 @@ export function setupOtnModal(state = {}, options = {}) {
 
   // Event wiring
   if (trunkSelect) {
-    trunkSelect.addEventListener('change', () => {
+    _wire(trunkSelect, 'change', () => {
       setOtnSelectedTrunkId(trunkSelect.value);
       renderView();
     });
   }
 
   if (fecSelect) {
-    fecSelect.addEventListener('change', () => {
+    _wire(fecSelect, 'change', () => {
       setOtnCustomFec(fecSelect.value);
       renderView();
     });
   }
 
   if (defectSelect) {
-    defectSelect.addEventListener('change', () => {
+    _wire(defectSelect, 'change', () => {
       setOtnSimulatedDefect(defectSelect.value);
       renderView();
     });
   }
 
   if (berSlider) {
-    berSlider.addEventListener('input', () => {
-      setOtnBerMultiplier(parseFloat(berSlider.value));
+    _wire(berSlider, 'input', () => {
+      setOtnBerMultiplier(berSlider.value);
       renderView();
     });
   }
 
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
+    _wire(resetBtn, 'click', () => {
       resetOtnSimState();
       if (trunkSelect) trunkSelect.value = getOtnSelectedTrunkId();
       if (fecSelect) fecSelect.value = getOtnCustomFec();
@@ -844,7 +871,7 @@ export function setupOtnModal(state = {}, options = {}) {
   }
 
   if (filterAreaBtn) {
-    filterAreaBtn.addEventListener('click', () => {
+    _wire(filterAreaBtn, 'click', () => {
       const dyn = calculateOtnDynamics(state);
       if (typeof options.onFilterArea === 'function') {
         options.onFilterArea(dyn.trunk.primaryArea);
@@ -856,7 +883,7 @@ export function setupOtnModal(state = {}, options = {}) {
   }
 
   if (exportJsonBtn) {
-    exportJsonBtn.addEventListener('click', () => {
+    _wire(exportJsonBtn, 'click', () => {
       const jsonStr = exportOtnJson(state);
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard.writeText(jsonStr);
@@ -868,7 +895,7 @@ export function setupOtnModal(state = {}, options = {}) {
   }
 
   if (exportCsvBtn) {
-    exportCsvBtn.addEventListener('click', () => {
+    _wire(exportCsvBtn, 'click', () => {
       const csvStr = exportOtnCsv(state);
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard.writeText(csvStr);
@@ -880,7 +907,7 @@ export function setupOtnModal(state = {}, options = {}) {
   }
 
   if (copyReportBtn) {
-    copyReportBtn.addEventListener('click', () => {
+    _wire(copyReportBtn, 'click', () => {
       const report = generateOtnReport(state);
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard.writeText(report);
@@ -892,7 +919,7 @@ export function setupOtnModal(state = {}, options = {}) {
   }
 
   if (openBtn && modal) {
-    openBtn.addEventListener('click', () => {
+    _wire(openBtn, 'click', () => {
       if (trunkSelect) trunkSelect.value = getOtnSelectedTrunkId();
       if (fecSelect) fecSelect.value = getOtnCustomFec();
       if (defectSelect) defectSelect.value = getOtnSimulatedDefect();
@@ -907,7 +934,7 @@ export function setupOtnModal(state = {}, options = {}) {
   }
 
   if (closeBtn && modal) {
-    closeBtn.addEventListener('click', () => {
+    _wire(closeBtn, 'click', () => {
       if (typeof modal.close === 'function') {
         modal.close();
       } else {

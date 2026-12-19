@@ -18333,8 +18333,10 @@ renderStorageWarning();
 if (storageAvailable) {
   try {
     const bootPayments = (state.customers ?? []).flatMap((customer) => (customer?.bills ?? []).flatMap((bill) => Array.isArray(bill?.payments) ? bill.payments : []));
-    seedTicketCounter(localStorage, loadTickets(), loadComplaints(), bootPayments);
-    seedComplaintCounter(localStorage, loadComplaints(), loadTickets(), loadComplaintFollowups(), loadComplaintReopens(), loadComplaintEscalationOwnerNotes());
+    const bootTickets = loadTickets();
+    const bootComplaints = loadComplaints();
+    seedTicketCounter(localStorage, bootTickets, bootComplaints, bootPayments);
+    seedComplaintCounter(localStorage, bootComplaints, bootTickets, loadComplaintFollowups(), loadComplaintReopens(), loadComplaintEscalationOwnerNotes());
   } catch { /* id counters only: a failed seed leaves max-over-list behaviour */ }
 }
 renderDashboard();
@@ -18351,14 +18353,37 @@ if (typeof document !== 'undefined') {
 // Total Installation animated card: viewport-triggered count-up +
 // staggered pop-in + progress-bar fill (once per page load; the
 // section is static HTML, already rendered above).
-setupTotalInstallAnimation();
-renderGlobalSearch();
-renderCustomers();
-renderTransactions();
-renderMonthlyReport();
-renderDetail();
+// Load-speed fix (babar 2026-12-19): the dashboard is rendered and the
+// skeleton dropped above, but these secondary renders ran in the same
+// synchronous task, so the browser could not paint the dashboard until
+// customers/transactions/reports/detail had all rendered too. Defer
+// them to idle (first paint wins); flush immediately on the first
+// pointer/key interaction so a fast tap never sees an empty screen.
+let bootSecondaryDone = false;
+const runBootSecondaryRenders = () => {
+  if (bootSecondaryDone) return;
+  bootSecondaryDone = true;
+  setupTotalInstallAnimation();
+  renderGlobalSearch();
+  renderCustomers();
+  renderTransactions();
+  renderMonthlyReport();
+  renderDetail();
+  void checkAutomaticBackup();
+};
+if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+  window.requestIdleCallback(runBootSecondaryRenders, { timeout: 1500 });
+} else if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+  window.requestAnimationFrame(() => setTimeout(runBootSecondaryRenders, 0));
+} else {
+  runBootSecondaryRenders();
+}
+if (typeof document !== 'undefined') {
+  const flushBootSecondary = () => runBootSecondaryRenders();
+  document.addEventListener('pointerdown', flushBootSecondary, { once: true, capture: true });
+  document.addEventListener('keydown', flushBootSecondary, { once: true, capture: true });
+}
 if (!storageAvailable) toast('Browser storage is unavailable. Entries may not persist.');
-void checkAutomaticBackup();
 
 function initTheme() {
   const toggles = document.querySelectorAll('#themeToggle, #drawerThemeToggleBtn, .theme-toggle');

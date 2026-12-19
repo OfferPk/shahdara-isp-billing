@@ -185,8 +185,9 @@ export function setPonDbaCyclePeriod(val) {
  * Round trip time (RTT) = 2 * T_prop.
  */
 export function calculateOpticalPropagationDelay(distanceKm) {
-  const dist = _strictNum(distanceKm);
-  if (!Number.isFinite(dist) || dist < 0) return { oneWayMs: Infinity, rttMs: Infinity };
+  const distRaw = _strictNum(distanceKm);
+  if (!Number.isFinite(distRaw) || distRaw < 0) return { oneWayMs: Infinity, rttMs: Infinity };
+  const dist = Math.max(0.1, distRaw);
   const oneWayMs = Math.round(dist * 0.004893 * 10000) / 10000;
   const rttMs = Math.round(oneWayMs * 2 * 10000) / 10000;
   return { oneWayMs, rttMs };

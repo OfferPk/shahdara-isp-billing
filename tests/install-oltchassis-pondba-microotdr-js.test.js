@@ -62,8 +62,8 @@ const checks = [
    const c = C.renderOltChassisDiagramSvg(d, { isCompact: true });
    assert.ok(!c.includes('<script>'));
  }],
- ['8 pon propagation zero measured, invalid fail, Urdu digits', () => {
-   assert.equal(P.calculateOpticalPropagationDelay(0).oneWayMs, 0);
+ ['8 pon propagation zero floor pinned, invalid fail, Urdu digits', () => {
+   assert.ok(P.calculateOpticalPropagationDelay(0).oneWayMs > 0); // pinned 0.1km floor
    for (const v of [-2, NaN, Infinity, 'abc', true, null, undefined]) {
      const r = P.calculateOpticalPropagationDelay(v);
      assert.ok(!Number.isFinite(r.oneWayMs) || r.oneWayMs > 1, String(v) + ' ' + r.oneWayMs);

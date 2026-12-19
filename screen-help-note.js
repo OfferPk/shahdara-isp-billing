@@ -17,9 +17,44 @@ function isScreenHelpNoteLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+
+function cleanGuardText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function isPlaceholderText(value) {
+  const word = cleanGuardText(value).toLowerCase();
+  return word === '' || word === 'n/a' || word === 'na' || word === 'n.a.' || word === 'unknown'
+    || word === 'none' || word === 'null' || word === 'nil' || word === 'tbd' || word === '?'
+    || /^[-.]+$/.test(word);
+}
+function foldGuardDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
+    if (code >= 0x06f0) return String(code - 0x06f0);
+    return String(code - 0x0660);
+  });
+}
+function foldGuardDay(value, validFn) {
+  if (typeof value !== 'string') return '';
+  const day = foldGuardDigits(value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000-')) return '';
+  return validFn(day) ? day : '';
+}
+function guardCsvText(value) {
+  const text = String(value ?? '').replace(/\r/g, '');
+  if (/^[=+@\t]/.test(text)) return `'${text}`;
+  if (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text.trim())) return `'${text}`;
+  return text;
+}
+
 export function validScreenHelpNoteDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldGuardDigits(value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (match && match[1] === '0000') return false;
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -31,23 +66,23 @@ export function validScreenHelpNoteDay(value) {
 }
 
 export function foldScreenHelpNoteStatus(value) {
-  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const text = cleanGuardText(value).toLowerCase().replace(/[_-]+/g, ' ').replace(/\.+$/g, '');
   if (text === 'present' || text === 'yes' || text === 'has help' || text === 'documented') return 'present';
   return 'missing';
 }
 
 function cleanScreenHelpNoteText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanGuardText(value);
 }
 
 export function normalizeScreenHelpNote(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanScreenHelpNoteText(raw.id);
   const screen = cleanScreenHelpNoteText(raw.screen);
-  const dateChecked = cleanScreenHelpNoteText(raw.dateChecked);
-  if (!id || !screen || !validScreenHelpNoteDay(dateChecked)) return null;
+  const dateChecked = foldGuardDay(raw.dateChecked, validScreenHelpNoteDay);
+  if (isPlaceholderText(id) || isPlaceholderText(screen) || !dateChecked) return null;
   const status = foldScreenHelpNoteStatus(raw.status);
-  const reference = cleanScreenHelpNoteText(raw.reference);
+  const reference = isPlaceholderText(raw.reference) ? '' : cleanScreenHelpNoteText(raw.reference);
   return { id, screen, status, reference, dateChecked };
 }
 
@@ -57,8 +92,8 @@ export function normalizeScreenHelpNoteList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeScreenHelpNote(raw);
-    if (entry && !seen.has(entry.id)) {
-      seen.add(entry.id);
+    if (entry && !seen.has(entry.id.toLowerCase())) {
+      seen.add(entry.id.toLowerCase());
       out.push(entry);
     }
   }
@@ -69,14 +104,14 @@ export function findScreenHelpNote(list, id) {
   const clean = normalizeScreenHelpNoteList(list);
   const wanted = cleanScreenHelpNoteText(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) || null;
+  return clean.find((entry) => entry.id.toLowerCase() === wanted.toLowerCase()) || null;
 }
 
 export function recordScreenHelpNote(list, entry) {
   const clean = normalizeScreenHelpNoteList(list);
   const next = normalizeScreenHelpNote(entry);
   if (!next) return clean;
-  if (clean.some((item) => item.id === next.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return clean;
   if (clean.some((item) => item.screen.toLowerCase() === next.screen.toLowerCase())) return clean;
   return [...clean, next];
 }
@@ -244,8 +279,8 @@ export function screenHelpNoteCoverageHtml(list, screens = []) {
 }
 
 function screenHelpNoteCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  const text = guardCsvText(value);
+  if (/[",\n]/.test(text) || text.startsWith("'")) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

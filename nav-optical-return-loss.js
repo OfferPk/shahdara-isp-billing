@@ -7,6 +7,14 @@
  * vector SVG schematics, and WhatsApp field dispatch reports.
  */
 
+
+const _num=(v)=>{if(typeof v==='boolean'||v===null||v===undefined||Array.isArray(v))return NaN;
+ if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/[−–]/g,'-').replace(/^\+/,'');
+  return /^-?\d+(\.\d+)?$/.test(s)?Number(s):NaN;}
+ return typeof v==='number'?v:NaN;};
+const _txt=(v,f='')=>{const s=String(v??'').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim();return s||f;};
+const _esc=(v)=>_txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
 export const OPTICAL_RETURN_LOSS_STORAGE_KEY = 'shahdara_orl_audits_v1';
 
 export const OPTICAL_NETWORK_STANDARDS = {
@@ -190,9 +198,12 @@ export function calculateOpticalReturnLoss({
   fiberAttenuationPerKm = 0.35,
   connectorIds = ['SC_APC_CLEAN', 'SC_APC_CLEAN', 'SC_APC_CLEAN']
 } = {}) {
-  const standard = OPTICAL_NETWORK_STANDARDS[standardId] || OPTICAL_NETWORK_STANDARDS.GPON_ITU_G984;
-  const safeLengthKm = Math.max(0.05, Math.min(30.0, Number(fiberLengthKm) || 2.0));
-  const safeAttPerKm = Math.max(0.15, Math.min(1.0, Number(fiberAttenuationPerKm) || 0.35));
+  const standard = OPTICAL_NETWORK_STANDARDS[_txt(standardId).toUpperCase()] || OPTICAL_NETWORK_STANDARDS.RF_VIDEO_OVERLAY;
+  const lenRaw = _num(fiberLengthKm);
+  const attRaw = _num(fiberAttenuationPerKm);
+  const invalidInput = !Number.isFinite(lenRaw) || lenRaw <= 0 || !Number.isFinite(attRaw) || attRaw <= 0;
+  const safeLengthKm = Number.isFinite(lenRaw) && lenRaw > 0 ? Math.max(0.05, Math.min(30.0, lenRaw)) : 0.05;
+  const safeAttPerKm = Number.isFinite(attRaw) && attRaw > 0 ? Math.max(0.15, Math.min(1.0, attRaw)) : 0.15;
 
   // Rayleigh backscattering contribution (backscattering factor B_R ~ -38 dB for typical ODN link)
   const totalFiberLossDb = safeLengthKm * safeAttPerKm;
@@ -205,12 +216,15 @@ export function calculateOpticalReturnLoss({
 
   const connList = Array.isArray(connectorIds) && connectorIds.length > 0
     ? connectorIds
-    : ['SC_APC_CLEAN', 'SC_APC_CLEAN', 'SC_APC_CLEAN'];
+    : (typeof connectorIds === 'string' && connectorIds.trim() ? [connectorIds] : [null]);
+  let hasUnknownConnector = false;
 
   const stepDistanceKm = safeLengthKm / Math.max(1, connList.length);
 
   connList.forEach((connId, idx) => {
-    const conn = ORL_CONNECTOR_POLISH_TYPES[connId] || ORL_CONNECTOR_POLISH_TYPES.SC_APC_CLEAN;
+    const knownConn = ORL_CONNECTOR_POLISH_TYPES[_txt(connId).toUpperCase()];
+    if (!knownConn) hasUnknownConnector = true;
+    const conn = knownConn || ORL_CONNECTOR_POLISH_TYPES.DIRTY_CONTAMINATED;
     const distanceKm = Math.round((stepDistanceKm * (idx + 1)) * 100) / 100;
     const fiberSpanLossToPoint = distanceKm * safeAttPerKm;
 
@@ -266,6 +280,12 @@ export function calculateOpticalReturnLoss({
     message = `NOTICE: ORL (${totalOrlDb.toFixed(1)} dB) meets minimum compliance (${standard.minOrlDb.toFixed(1)} dB), but has narrow margin to optimal target (${standard.optimalOrlDb.toFixed(1)} dB).`;
   }
 
+  if ((hasDirty || hasUnknownConnector || invalidInput) && (status === 'OPTIMAL' || status === 'ACCEPTABLE')) {
+    status = 'NON_COMPLIANT';
+    statusLabel = 'NON-COMPLIANT';
+    message = `WARNING: ORL cannot be certified (${totalOrlDb.toFixed(1)} dB) until ${hasUnknownConnector ? 'the unknown connector polish is identified' : hasDirty ? 'the dirty connector is cleaned' : 'valid span inputs are entered'}.`;
+  }
+
   // Identify worst offending reflection event
   let worstEvent = events[0] || null;
   events.forEach(e => {
@@ -289,7 +309,9 @@ export function calculateOpticalReturnLoss({
     message,
     hasMismatch,
     hasOpenEnd,
-    hasDirty
+    hasDirty,
+    hasUnknownConnector,
+    invalidInput
   };
 }
 
@@ -299,9 +321,12 @@ export function calculateOpticalReturnLoss({
  * and ORL gauge.
  */
 export function renderMobileOrlSvg(calcResult, options = {}) {
-  const width = options.width || 720;
-  const height = options.height || 260;
-  const res = calcResult;
+  const wRaw = _num(options.width); const hRaw = _num(options.height);
+  const width = Number.isFinite(wRaw) && wRaw > 0 ? Math.min(1200, Math.max(320, wRaw)) : 720;
+  const height = Number.isFinite(hRaw) && hRaw > 0 ? Math.min(600, Math.max(180, hRaw)) : 260;
+  const res = (calcResult && typeof calcResult === 'object' && calcResult.standard
+    && Array.isArray(calcResult.events) && Number.isFinite(_num(calcResult.totalOrlDb)))
+    ? calcResult : calculateOpticalReturnLoss({ connectorIds: [] });
   const std = res.standard;
 
   const statusColor = res.status === 'OPTIMAL' ? '#10b981'
@@ -321,7 +346,7 @@ export function renderMobileOrlSvg(calcResult, options = {}) {
   const eventPinsSvg = res.events.map((ev, i) => {
     const fraction = (i + 1) / (res.events.length + 1);
     const pinX = spanStartX + (spanEndX - spanStartX) * fraction;
-    const pinColor = ev.connector.color;
+    const pinColor = /^#[0-9a-fA-F]{6}$/.test(ev.connector?.color || '') ? ev.connector.color : '#ef4444';
     const isBad = ev.pointReflectanceDb > -30.0;
 
     return `
@@ -330,7 +355,7 @@ export function renderMobileOrlSvg(calcResult, options = {}) {
       <circle cx="${pinX}" cy="${fiberY}" r="${isBad ? '6' : '4'}" fill="${pinColor}" stroke="#ffffff" stroke-width="1.5"/>
       <!-- Label -->
       <text x="${pinX}" y="${fiberY - 18}" fill="${pinColor}" font-size="9" font-weight="700" text-anchor="middle">
-        ${ev.connector.polish} (${ev.pointReflectanceDb} dB)
+        ${_esc(ev.connector?.polish || 'UNKNOWN')} (${_esc(ev.pointReflectanceDb)} dB)
       </text>
       <text x="${pinX}" y="${fiberY + 26}" fill="var(--muted,#64748b)" font-size="8.5" text-anchor="middle">
         ${ev.distanceKm} km
@@ -465,27 +490,29 @@ export function getOrlStore(storage) {
       return initial;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : getDefaultOrlAudits();
+    return Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object' && !Array.isArray(r)) : getDefaultOrlAudits();
   } catch (e) {
     return getDefaultOrlAudits();
   }
 }
 
 export function saveOrlStore(audits, storage) {
-  if (!storage) return;
+  if (!storage || !Array.isArray(audits)) return false;
   try {
-    storage.setItem(OPTICAL_RETURN_LOSS_STORAGE_KEY, JSON.stringify(audits));
+    const list = audits.filter(r => r && typeof r === 'object' && !Array.isArray(r)).slice(0, 30);
+    storage.setItem(OPTICAL_RETURN_LOSS_STORAGE_KEY, JSON.stringify(list));
+    return true;
   } catch (e) {
-    // quota fallback
+    return false;
   }
 }
 
 export function recordOrlAudit(entry, storage) {
   const current = getOrlStore(storage);
   const newAudit = {
+    ...(entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : {}),
     id: `orl-audit-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    ...entry
+    timestamp: new Date().toISOString()
   };
   const updated = [newAudit, ...current].slice(0, 30);
   saveOrlStore(updated, storage);
@@ -500,20 +527,30 @@ export function clearOrlStore(storage) {
  * Generates formatted WhatsApp dispatch report for field technicians.
  */
 export function generateOrlWhatsAppReport(audit) {
+  const a = audit && typeof audit === 'object' && !Array.isArray(audit) ? audit : {};
+  const total = _num(a.totalOrlDb);
+  const len = _num(a.fiberLengthKm);
+  const when = a.timestamp && !Number.isNaN(new Date(a.timestamp).getTime())
+    ? new Date(a.timestamp).toLocaleString() : new Date().toLocaleString();
+  const verdict = a.status === 'OPTIMAL' ? 'PASS - OPTIMAL (> 35 dB)'
+    : a.status === 'ACCEPTABLE' ? 'PASS - ACCEPTABLE MARGIN'
+    : a.status === 'NON_COMPLIANT' ? 'FAIL - NON-COMPLIANT'
+    : a.status === 'CRITICAL_REFLECTANCE' ? 'FAIL - CRITICAL BACK-REFLECTION'
+    : 'UNKNOWN - NOT CERTIFIED';
   return `*SHAHDARA ISP - OPTICAL RETURN LOSS (ORL) AUDIT*
 ----------------------------------------
-*Location:* ${audit.location || 'Shahdara Field Span'}
-*Lineman:* ${audit.technician || 'On-Duty Tech'}
-*Date:* ${audit.timestamp ? new Date(audit.timestamp).toLocaleString() : new Date().toLocaleString()}
+*Location:* ${_txt(a.location, 'Shahdara Field Span')}
+*Lineman:* ${_txt(a.technician, 'On-Duty Tech')}
+*Date:* ${when}
 
 *OPTICAL RETURN LOSS METRICS:*
-- *Total ODN ORL:* ${audit.totalOrlDb ? audit.totalOrlDb.toFixed(1) : '32.0'} dB
-- *Network Standard:* ${audit.standardName || 'ITU-T G.984 GPON'}
-- *Span Distance:* ${audit.fiberLengthKm ? audit.fiberLengthKm.toFixed(2) : '2.00'} km
-- *Compliance Verdict:* ${audit.status === 'OPTIMAL' ? 'PASS - OPTIMAL (> 35 dB)' : audit.status}
+- *Total ODN ORL:* ${Number.isFinite(total) ? total.toFixed(1) : 'NOT MEASURED'} dB
+- *Network Standard:* ${_txt(a.standardName, 'ITU-T G.984 GPON')}
+- *Span Distance:* ${Number.isFinite(len) ? len.toFixed(2) : 'NOT MEASURED'} km
+- *Compliance Verdict:* ${verdict}
 
 *TECH OBSERVATIONS:*
-${audit.notes || 'Optical return loss verified. Laser cavity feedback within safe tolerances.'}
+${_txt(a.notes, 'Optical return loss verified. Laser cavity feedback within safe tolerances.')}
 ----------------------------------------
 _Verified via Shahdara ISP Mobile Field Assistant_`;
 }
@@ -650,11 +687,11 @@ export function setupMobileOrlModal(options = {}) {
     historyList.innerHTML = items.map(item => `
       <li class="probe-history-item nav-history-item nav-history-item--center">
         <div>
-          <div class="nav-history-title">${item.location || 'Shahdara Drop'} &bull; <span class="nav-history-value">ORL: ${item.totalOrlDb} dB</span></div>
-          <div class="nav-inline-meta">${item.technician || 'Lineman'} &bull; Dist: ${item.fiberLengthKm} km &bull; Margin: ${item.orlMarginDb >= 0 ? '+' : ''}${item.orlMarginDb} dB</div>
+          <div class="nav-history-title">${_esc(item.location || 'Shahdara Drop')} &bull; <span class="nav-history-value">ORL: ${_esc(item.totalOrlDb)} dB</span></div>
+          <div class="nav-inline-meta">${_esc(item.technician || 'Lineman')} &bull; Dist: ${_esc(item.fiberLengthKm)} km &bull; Margin: ${Number.isFinite(_num(item.orlMarginDb)) ? (_num(item.orlMarginDb) >= 0 ? '+' : '') + _num(item.orlMarginDb).toFixed(1) : 'UNKNOWN'} dB</div>
         </div>
         <div class="nav-inline-end">
-          <span class="nav-history-badge ${item.status === 'OPTIMAL' ? 'nav-history-badge-pass' : 'nav-history-badge-fail'}">${item.status}</span>
+          <span class="nav-history-badge ${item.status === 'OPTIMAL' ? 'nav-history-badge-pass' : 'nav-history-badge-fail'}">${_esc(item.status || 'UNKNOWN')}</span>
         </div>
       </li>
     `).join('');

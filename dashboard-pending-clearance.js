@@ -36,24 +36,72 @@ import { pendingClearances } from './payment-clearance.js';
 import { formatPKR } from './core.js';
 import { t } from './nav-language.js';
 
-function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+const PLACEHOLDERS = new Set(['n/a', 'na', '-', '--', '---', 'unknown', 'null', 'none', 'not set', '.']);
+
+function safeGet(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+function isMark(value, words) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return words.includes(value.trim().toLowerCase());
+}
+function strictCents(amount) {
+  if (typeof amount === 'number') {
+    return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : 0;
+  }
+  if (typeof amount !== 'string') return 0;
+  const cleaned = foldDigits(amount).trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return 0;
+  const cents = Math.round(Number(cleaned) * 100);
+  return cents > 0 ? cents : 0;
+}
+function canonicalId(value) {
+  let id = '';
+  if (typeof value === 'string') id = value.trim();
+  else if (typeof value === 'number' && Number.isFinite(value)) id = String(value);
+  return PLACEHOLDERS.has(id.toLowerCase()) ? '' : id;
+}
+function safeCount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  }
+  if (typeof value !== 'string') return 0;
+  const cleaned = foldDigits(value).trim().replace(/,/g, '');
+  return /^\d+$/.test(cleaned) ? Number(cleaned) : 0;
 }
 
 // The recorded payments of the state, by payment id: amount in
 // integer cents and whether the receipt is voided. Archived
 // customers never appear, and a payment with no usable positive
-// amount contributes nothing.
+// amount contributes nothing. A live duplicate replaces a voided
+// or unusable first copy of the same payment id.
 function paymentAmountsById(state) {
   const byId = new Map();
-  for (const customer of state?.customers ?? []) {
-    if (customer?.archived) continue;
-    for (const bill of customer?.bills ?? []) {
-      for (const payment of bill?.payments ?? []) {
-        const id = typeof payment?.id === 'string' ? payment.id.trim() : '';
-        if (!id || byId.has(id)) continue;
-        const cents = toCents(payment?.amount);
-        byId.set(id, { cents, voided: payment?.voided === true });
+  const customers = safeGet(state, 'customers');
+  for (const customer of (Array.isArray(customers) ? customers : [])) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    if (isMark(safeGet(customer, 'archived'), ['true', 'yes', 'y', 'archived'])) continue;
+    const bills = safeGet(customer, 'bills');
+    for (const bill of (Array.isArray(bills) ? bills : [])) {
+      if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+      const payments = safeGet(bill, 'payments');
+      for (const payment of (Array.isArray(payments) ? payments : [])) {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        const id = canonicalId(safeGet(payment, 'id'));
+        if (!id) continue;
+        const cents = strictCents(safeGet(payment, 'amount'));
+        const voided = isMark(safeGet(payment, 'voided'), ['true', 'yes', 'y', 'voided']);
+        const existing = byId.get(id);
+        if (existing && !existing.voided && existing.cents > 0) continue;
+        if (existing && (voided || cents <= 0)) continue;
+        byId.set(id, { cents, voided });
       }
     }
   }
@@ -75,19 +123,17 @@ function paymentAmountsById(state) {
  */
 export function calculatePendingClearance(state, clearanceList) {
   const summary = { amountCents: 0, count: 0 };
-  const safeState = {
-    ...(state ?? {}),
-    customers: Array.isArray(state?.customers) ? state.customers : []
-  };
-  const payments = paymentAmountsById(safeState);
+  const payments = paymentAmountsById(state);
   const seen = new Set();
-  for (const record of pendingClearances(clearanceList)) {
-    const paymentId = typeof record?.paymentId === 'string' ? record.paymentId.trim() : '';
+  let records = [];
+  try { records = pendingClearances(clearanceList); } catch { records = []; }
+  for (const record of (Array.isArray(records) ? records : [])) {
+    const paymentId = canonicalId(safeGet(record, 'paymentId'));
     if (!paymentId || seen.has(paymentId)) continue;
     seen.add(paymentId);
     const payment = payments.get(paymentId);
     if (!payment || payment.voided) continue;
-    if (payment.cents <= 0) continue;
+    if (!(payment.cents > 0)) continue;
     summary.amountCents += payment.cents;
     summary.count += 1;
   }
@@ -102,7 +148,7 @@ export function calculatePendingClearance(state, clearanceList) {
  * @returns {string} The plain-word count line
  */
 export function pendingClearanceCountText(summary) {
-  const count = summary?.count ?? 0;
+  const count = safeCount(safeGet(summary, 'count'));
   return t(count === 1 ? 'dash_pendingclear_count_sing' : 'dash_pendingclear_count_plur', null, { count });
 }
 
@@ -114,16 +160,23 @@ export function pendingClearanceCountText(summary) {
  */
 export function renderDashboardPendingClearance(doc, summary) {
   if (!doc || !summary) return;
-  const totalEl = doc.getElementById('pclPendingTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.amountCents ?? 0) / 100);
-  const lineEl = doc.getElementById('pclPendingLine');
-  if (lineEl) lineEl.textContent = pendingClearanceCountText(summary);
-  const emptyEl = doc.getElementById('pclPendingEmpty');
-  if (emptyEl) emptyEl.hidden = (summary.count ?? 0) > 0;
+  const amountCents = safeCount(safeGet(summary, 'amountCents'));
+  const count = safeCount(safeGet(summary, 'count'));
+  const element = (id) => {
+    try { return typeof doc.getElementById === 'function' ? doc.getElementById(id) : null; }
+    catch { return null; }
+  };
+  const set = (id, apply) => {
+    const el = element(id);
+    if (!el) return;
+    try { apply(el); } catch { /* damaged element never breaks the dashboard */ }
+  };
+  set('pclPendingTotal', (el) => { el.textContent = formatPKR(amountCents / 100); });
+  set('pclPendingLine', (el) => { el.textContent = pendingClearanceCountText({ count }); });
+  set('pclPendingEmpty', (el) => { el.hidden = count > 0; });
   // Home Dashboard overhaul: a zero card hides itself — with
   // nothing pending there is no clearance figure to show, so the
   // whole section stays out of the Collect tab until a payment is
   // actually waiting on clearance.
-  const sectionEl = doc.getElementById('pendingClearanceSection');
-  if (sectionEl) sectionEl.hidden = (summary.count ?? 0) === 0;
+  set('pendingClearanceSection', (el) => { el.hidden = count === 0; });
 }

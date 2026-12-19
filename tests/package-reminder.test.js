@@ -153,7 +153,7 @@ test('share: files only, no url; cancel does not download', async () => {
 });
 
 test('button markup + wiring pinned in source', () => {
-  assert.match(packageReminderButtonMarkup(cust()), /data-package-reminder="c-test-1"[^>]*><span aria-hidden="true">🔔<\/span> Package Reminder/);
+  assert.match(packageReminderButtonMarkup(cust()), /data-package-reminder="c-test-1"[^>]*><span aria-hidden="true">🔔<\/span> <span class="package-reminder-label">Package Reminder<\/span>/);
   assert.equal(packageReminderButtonMarkup(cust({ archived: true })), '');
   assert.equal(packageReminderButtonMarkup(null), '');
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');

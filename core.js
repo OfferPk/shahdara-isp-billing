@@ -65,6 +65,7 @@ import { sanitizeMonthlyClosingNotes } from './monthly-closing-notes.js';import 
 import { sanitizeSplitterBoxGps } from './gps-pin-helper.js';
 import { sanitizeWaTemplates } from './whatsapp-templates.js';
 import { sanitizeBillReminders } from './bill-reminder.js';
+import { sanitizePackageReminders } from './package-reminder-counter.js';
 import { validateUpstreamLink, normalizeFiberZone } from './outage-impact.js';
 import { isFeederHost, sanitizeFeederHostCreditPKR } from './feeder-host-credit.js';
 import { isBillingPaused, validatePauseFields, pauseSkippedMonthsOnResume, sanitizePauseFields } from './pause-billing.js';
@@ -398,6 +399,10 @@ export function readState(storage, key = STORAGE_KEY) {
       // HD Bill Reminder tracker (2026-12-17): per-month reminder
       // counters ride the customer record; legacy saves load as none.
       billReminders:sanitizeBillReminders(customer.billReminders),
+      // Package Reminder counter (2026-12-19): lifetime send count
+      // rides the customer record (backup/export included), kept
+      // separate from billReminders; legacy saves load as none.
+      packageReminders:sanitizePackageReminders(customer.packageReminders),
       incidents:Array.isArray(customer.incidents) ? customer.incidents.map(incident => ({ ...incident, restoredAt:incident.restoredAt || null, note:incident.note ?? '', corrections:Array.isArray(incident.corrections) ? incident.corrections : [] })) : []
     };
   });

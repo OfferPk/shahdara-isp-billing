@@ -1,5 +1,34 @@
 import { formatPKR } from './core.js';
 
+// Strict evidence guards: invalid/damaged input must never certify healthy.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') {
+    const s = v.trim()
+      .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660));
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+function strictMoney(v) { const n = strictNum(v); return n !== null && n >= 0 ? n : null; }
+function isArchivedRow(c) { return c.archived === true || (typeof c.archived === 'string' && c.archived.trim().toLowerCase() === 'true'); }
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'unknown', '-', '--', 'none', 'null', 'undefined', 'tbd']);
+function cleanText(v) { return typeof v === 'string' ? v.trim().toLowerCase() : ''; }
+function liveCustomers(state) {
+  const rows = Array.isArray(state?.customers) ? state.customers : [];
+  const seen = new Set(); const out = [];
+  for (const c of rows) {
+    if (!c || typeof c !== 'object' || isArchivedRow(c)) continue;
+    const id = (typeof c.id === 'string' && c.id.trim()) ? c.id.trim() : (typeof c.id === 'number' && Number.isFinite(c.id) ? String(c.id) : null);
+    if (id !== null) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(c);
+  }
+  return out;
+}
+
 /**
  * Optical Fiber Raman Amplifier (FRA / DRA - ITU-T G.665)
  * Distributed Optical Gain & Stimulated Raman Scattering (SRS) Estimator
@@ -156,7 +185,7 @@ export function getRamanPumpScheme() {
 }
 
 export function setRamanPumpScheme(scheme) {
-  if (RAMAN_CONSTANTS.PUMP_SCHEMES[scheme]) {
+  if (typeof scheme === 'string' && Object.prototype.hasOwnProperty.call(RAMAN_CONSTANTS.PUMP_SCHEMES, scheme)) {
     currentPumpScheme = scheme;
   }
 }
@@ -166,8 +195,8 @@ export function getRamanPumpWavelengthNm() {
 }
 
 export function setRamanPumpWavelengthNm(wl) {
-  const num = Number(wl);
-  if (RAMAN_CONSTANTS.PUMP_WAVELENGTHS[num]) {
+  const num = strictNum(wl);
+  if (num !== null && Object.prototype.hasOwnProperty.call(RAMAN_CONSTANTS.PUMP_WAVELENGTHS, num)) {
     currentPumpWavelengthNm = num;
   }
 }
@@ -177,8 +206,8 @@ export function getRamanPumpPowerMw() {
 }
 
 export function setRamanPumpPowerMw(power) {
-  const num = Number(power);
-  if (!Number.isNaN(num)) {
+  const num = strictNum(power);
+  if (num !== null) {
     currentPumpPowerMw = Math.max(
       RAMAN_CONSTANTS.MIN_PUMP_POWER_MW,
       Math.min(RAMAN_CONSTANTS.MAX_PUMP_POWER_MW, num)
@@ -197,13 +226,21 @@ export function resetRamanSimState() {
  * Calculates optical Raman amplifier physics, distributed gain, and OSNR improvement.
  */
 export function calculateRamanDynamics(span, pumpPowerMw, pumpScheme, pumpWavelengthNm) {
-  const sp = span || SHAHDARA_RAMAN_SPANS[0];
-  const powerMw = Math.max(0, pumpPowerMw);
+  const sp = (span && typeof span === 'object') ? span : SHAHDARA_RAMAN_SPANS[0];
+  const pumpNum = strictNum(pumpPowerMw);
+  const wlNum = strictNum(pumpWavelengthNm);
+  const schemeKnown = typeof pumpScheme === 'string' && Object.prototype.hasOwnProperty.call(RAMAN_CONSTANTS.PUMP_SCHEMES, pumpScheme);
+  const wlKnown = wlNum !== null && Object.prototype.hasOwnProperty.call(RAMAN_CONSTANTS.PUMP_WAVELENGTHS, wlNum);
+  const spanNums = [sp.lengthKm, sp.signalLossDbPerKm, sp.pumpLossDbPerKm, sp.effectiveAreaUm2, sp.ramanGainCoeff].map(strictNum);
+  const spanValid = spanNums.every(n => n !== null && n > 0);
+  const evidenceValid = pumpNum !== null && pumpNum > 0 && spanValid;
+  const safeSpan = spanValid ? sp : { ...SHAHDARA_RAMAN_SPANS[0], lengthKm: Math.abs(strictNum(sp.lengthKm) ?? 42) || 42 };
+  const powerMw = pumpNum !== null && pumpNum > 0 ? pumpNum : 0;
   const powerWatts = powerMw / 1000.0;
 
   // Convert attenuation coefficient from dB/km to 1/m: alpha = (alpha_dB / 4.343) / 1000
-  const alphaPump_per_m = (sp.pumpLossDbPerKm / 4.3429448) / 1000.0;
-  const lengthMeters = sp.lengthKm * 1000.0;
+  const alphaPump_per_m = (safeSpan.pumpLossDbPerKm / 4.3429448) / 1000.0;
+  const lengthMeters = safeSpan.lengthKm * 1000.0;
 
   // Effective interaction length: Leff = (1 - exp(-alpha_p * L)) / alpha_p
   const expTerm = Math.exp(-alphaPump_per_m * lengthMeters);
@@ -211,21 +248,24 @@ export function calculateRamanDynamics(span, pumpPowerMw, pumpScheme, pumpWavele
   const effectiveLengthKm = effectiveLengthMeters / 1000.0;
 
   // Core Area in m^2: Aeff (um^2) * 1e-12
-  const aeffM2 = sp.effectiveAreaUm2 * 1e-12;
-  const gR = sp.ramanGainCoeff;
+  const aeffM2 = safeSpan.effectiveAreaUm2 * 1e-12;
+  const gR = safeSpan.ramanGainCoeff;
   const kPol = RAMAN_CONSTANTS.POLARIZATION_FACTOR;
 
   // Wavelength efficiency multiplier based on peak Stokes shift alignment
-  let wavelengthGainFactor = 1.0;
-  if (pumpWavelengthNm === 1455) wavelengthGainFactor = 1.0;
-  else if (pumpWavelengthNm === 1450 || pumpWavelengthNm === 1460) wavelengthGainFactor = 0.94;
-  else if (pumpWavelengthNm === 1445) wavelengthGainFactor = 0.88;
-  else if (pumpWavelengthNm === 1480) wavelengthGainFactor = 0.82;
+  let wavelengthGainFactor = 0.82; // unknown wavelength never gets peak factor
+  if (wlNum === 1455) wavelengthGainFactor = 1.0;
+  else if (wlNum === 1450 || wlNum === 1460) wavelengthGainFactor = 0.94;
+  else if (wlNum === 1445) wavelengthGainFactor = 0.88;
+  else if (wlNum === 1480) wavelengthGainFactor = 0.82;
 
   // Pump scheme multiplier
-  let schemeMultiplier = 1.0;
-  let noiseTransferRisk = 'Minimal (Counter-Propagating)';
-  if (pumpScheme === 'BIDIRECTIONAL') {
+  let schemeMultiplier = 0.95; // unknown scheme never certifies as counter-pump best case
+  let noiseTransferRisk = 'Unknown Pump Scheme (Unverified)';
+  if (pumpScheme === 'COUNTER') {
+    schemeMultiplier = 1.0;
+    noiseTransferRisk = 'Minimal (Counter-Propagating)';
+  } else if (pumpScheme === 'BIDIRECTIONAL') {
     schemeMultiplier = 1.15; // Dual forward/backward pumping maintains uniform profile
     noiseTransferRisk = 'Moderate (Co+Counter Pumping)';
   } else if (pumpScheme === 'CO') {
@@ -238,7 +278,7 @@ export function calculateRamanDynamics(span, pumpPowerMw, pumpScheme, pumpWavele
   const onOffGainDb = Math.round(4.3429448 * exponent * 100) / 100;
 
   // Passive span transmission loss (dB)
-  const passiveSpanLossDb = Math.round(sp.signalLossDbPerKm * sp.lengthKm * 100) / 100;
+  const passiveSpanLossDb = Math.round(safeSpan.signalLossDbPerKm * safeSpan.lengthKm * 100) / 100;
 
   // Net Gain / Residual Loss: NetGain = OnOffGain - PassiveSpanLoss
   const netSpanGainDb = Math.round((onOffGainDb - passiveSpanLossDb) * 100) / 100;
@@ -255,13 +295,13 @@ export function calculateRamanDynamics(span, pumpPowerMw, pumpScheme, pumpWavele
   }
 
   // Pump depletion percentage (depleted by amplified spontaneous Raman emission)
-  const pumpDepletionPercent = Math.min(35, Math.round((powerMw / 1000) * 18 + (sp.lengthKm / 50) * 8));
+  const pumpDepletionPercent = Math.min(35, Math.round((powerMw / 1000) * 18 + (safeSpan.lengthKm / 50) * 8));
 
-  // Status determination
+  // Status determination: invalid evidence is fail-side, never Optimal
   let status = RAMAN_CONSTANTS.STATUS.OPTIMAL;
-  if (drsPenaltyDb > 1.2 || powerMw >= 900) {
+  if (!evidenceValid || drsPenaltyDb > 1.2 || powerMw >= 900) {
     status = RAMAN_CONSTANTS.STATUS.CRITICAL;
-  } else if (drsPenaltyDb > 0.4 || powerMw >= 750 || netSpanGainDb < -8.0) {
+  } else if (!schemeKnown || !wlKnown || drsPenaltyDb > 0.4 || powerMw >= 750 || netSpanGainDb < -8.0) {
     status = RAMAN_CONSTANTS.STATUS.WARNING;
   }
 
@@ -285,6 +325,7 @@ export function calculateRamanDynamics(span, pumpPowerMw, pumpScheme, pumpWavele
  * Calculates complete Raman amplifier metrics correlated with subscriber ledger and sector revenue.
  */
 export function calculateRamanMetrics(state, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
   const selectedSpanId = options.spanId || currentSelectedSpanId;
   const pumpPower = options.pumpPowerMw !== undefined ? options.pumpPowerMw : currentPumpPowerMw;
   const pumpScheme = options.pumpScheme || currentPumpScheme;
@@ -294,17 +335,21 @@ export function calculateRamanMetrics(state, options = {}) {
   const dynamics = calculateRamanDynamics(span, pumpPower, pumpScheme, pumpWl);
 
   // Correlate with subscriber roster in this span's served area
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customers = liveCustomers(state);
   const aliasAreas = span.aliasAreas || [span.primaryArea];
 
   const linkedCustomers = customers.filter(c => {
-    if (c.archived) return false;
-    const custArea = String(c.area || '').trim().toLowerCase();
+    const custArea = cleanText(c.area);
+    if (PLACEHOLDER_TEXT.has(custArea) || /^(not|non-|no )/.test(custArea)) return false;
     return aliasAreas.some(a => custArea === a.toLowerCase() || custArea.includes(a.toLowerCase()));
   });
 
   const totalSubscribers = linkedCustomers.length;
-  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').toLowerCase() === 'active').length;
+  const activeSubscribers = linkedCustomers.filter(c => {
+    const svc = cleanText(c.serviceStatus);
+    const st = PLACEHOLDER_TEXT.has(svc) ? cleanText(c.status) : svc;
+    return st === 'active';
+  }).length;
   const offlineSubscribers = totalSubscribers - activeSubscribers;
 
   let sectorMonthlyRevenue = 0;
@@ -313,9 +358,20 @@ export function calculateRamanMetrics(state, options = {}) {
   linkedCustomers.forEach(cust => {
     const bills = Array.isArray(cust.bills) ? cust.bills : [];
     bills.forEach(bill => {
-      const due = Number(bill.dueAmount) || 0;
+      if (!bill || typeof bill !== 'object') return;
+      const billStatus = cleanText(bill.status);
+      if (billStatus === 'void' || billStatus === 'voided' || billStatus === 'cancelled' || billStatus === 'canceled') return;
+      const due = strictMoney(bill.dueAmount) ?? strictMoney(bill.amount) ?? 0;
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
-      const paid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) || (Number(bill.paidAmount) || 0);
+      const seenPay = new Set(); let paid = 0; let hasPay = false;
+      for (const p of payments) {
+        if (!p || typeof p !== 'object') continue;
+        const pid = (typeof p.id === 'string' && p.id.trim()) ? p.id.trim() : (typeof p.id === 'number' && Number.isFinite(p.id) ? String(p.id) : null);
+        if (pid !== null) { if (seenPay.has(pid)) continue; seenPay.add(pid); }
+        const amt = strictMoney(p.amount);
+        if (amt !== null) { paid += amt; hasPay = true; }
+      }
+      if (!hasPay) paid = strictMoney(bill.paidAmount) ?? 0;
       sectorMonthlyRevenue += due;
       sectorTotalDues += Math.max(0, due - paid);
     });
@@ -333,9 +389,9 @@ export function calculateRamanMetrics(state, options = {}) {
     span,
     pumpPowerMw: dynamics.powerMw,
     pumpScheme,
-    pumpSchemeLabel: RAMAN_CONSTANTS.PUMP_SCHEMES[pumpScheme] || pumpScheme,
+    pumpSchemeLabel: (typeof pumpScheme === 'string' && Object.prototype.hasOwnProperty.call(RAMAN_CONSTANTS.PUMP_SCHEMES, pumpScheme)) ? RAMAN_CONSTANTS.PUMP_SCHEMES[pumpScheme] : 'Unknown Pump Scheme (Unverified)',
     pumpWavelengthNm: pumpWl,
-    pumpWavelengthLabel: RAMAN_CONSTANTS.PUMP_WAVELENGTHS[pumpWl] || `${pumpWl} nm`,
+    pumpWavelengthLabel: (strictNum(pumpWl) !== null && Object.prototype.hasOwnProperty.call(RAMAN_CONSTANTS.PUMP_WAVELENGTHS, strictNum(pumpWl))) ? RAMAN_CONSTANTS.PUMP_WAVELENGTHS[strictNum(pumpWl)] : 'Unknown Pump Wavelength (Unverified)',
     dynamics,
     subscriberCorrelation: {
       totalSubscribers,

@@ -34,8 +34,43 @@ import { t } from './nav-language.js';
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const UNASSIGNED_LABEL = 'Unassigned';
 
+
+// QC JS hardening: Urdu/Arabic/fullwidth digits fold to ASCII, and
+// only a plain number (or plain numeric text) is money — an array,
+// boolean, hex/exponent text, or valueOf object never is.
+const foldDigits = (v) => String(v).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+  const c = ch.charCodeAt(0);
+  return String(c >= 0xff10 ? c - 0xff10 : c % 16);
+});
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const raw = foldDigits(value.trim()).replace(/[,\u066c]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : null;
+}
+const flagTrue = (v) => v === true || v === 1
+  || (typeof v === 'string' && ['true', 'yes', '1'].includes(foldDigits(v.trim()).toLowerCase()));
+const isPlaceholder = (v) => typeof v === 'string'
+  && ['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'none', 'not set'].includes(v.trim().toLowerCase());
+function validDateKey(value) {
+  if (typeof value !== 'string') return '';
+  const raw = foldDigits(value.trim());
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(raw);
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  return days && d >= 1 && d <= days ? raw.slice(0, 10) : '';
+}
+function validMonthKey(value) {
+  if (typeof value !== 'string') return '';
+  const raw = foldDigits(value.trim());
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : '';
+}
+
 function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+  const value = plainNumber(amount);
+  return value === null ? 0 : Math.round(value * 100);
 }
 
 // The canonical key for each name on the app's own mohalla list, so
@@ -47,8 +82,13 @@ function canonicalMohallaKeys() {
 }
 
 function resolveMohallaRowKey(customer, canonicalKeys) {
-  const resolved = canonicalMohalla(customer?.mohalla || customer?.area);
-  if (resolved && canonicalKeys.has(resolved.key)) return resolved.key;
+  // A placeholder mohalla ('—', 'N/A') is empty, never a place: the
+  // recorded area still gets its chance to land the row.
+  for (const raw of [customer?.mohalla, customer?.area]) {
+    if (isPlaceholder(raw) || !raw) continue;
+    const resolved = canonicalMohalla(raw);
+    if (resolved && canonicalKeys.has(resolved.key)) return resolved.key;
+  }
   return null;
 }
 
@@ -88,8 +128,18 @@ export function calculateMohallaBars(state, referenceDate) {
   }
   let unassigned = null;
   const allocations = calculatePaymentAllocations(state ?? {});
-  for (const customer of (state?.customers ?? [])) {
-    if (customer.archived) continue;
+  const seenCustomerIds = new Set();
+  const seenPaymentIds = new Set();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object') continue;
+    // A duplicated customer record (same id) is one customer, once.
+    const customerId = customer.id === null || customer.id === undefined || customer.id === ''
+      ? null : String(customer.id);
+    if (customerId !== null) {
+      if (seenCustomerIds.has(customerId)) continue;
+      seenCustomerIds.add(customerId);
+    }
+    if (flagTrue(customer.archived)) continue;
     const key = resolveMohallaRowKey(customer, canonicalKeys);
     let row;
     if (key) {
@@ -107,23 +157,39 @@ export function calculateMohallaBars(state, referenceDate) {
       row = unassigned;
     }
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    const seenBillMonths = new Set();
     for (const bill of bills) {
+      if (!bill || typeof bill !== 'object') continue;
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const payment of payments) {
-        if (payment?.voided === true) continue;
-        if (typeof payment?.date !== 'string' || !payment.date.startsWith(month)) continue;
+        if (!payment || typeof payment !== 'object') continue;
+        const paymentId = payment.id === null || payment.id === undefined || payment.id === ''
+          ? null : String(payment.id);
+        if (paymentId !== null) {
+          if (seenPaymentIds.has(paymentId)) continue;
+          seenPaymentIds.add(paymentId);
+        }
+        if (flagTrue(payment.voided)) continue;
+        const paymentDate = validDateKey(payment.date);
+        if (!paymentDate.startsWith(month)) continue;
         const cents = toCents(payment.amount);
         if (cents > 0) row.collectedCents += cents;
       }
       // A free connection never owes anything, so its bills never
       // count as due; a bill with no usable month never
       // contributes either — no month is ever invented.
-      if (customer.isFreeConnection) continue;
-      if (typeof bill.month !== 'string' || !MONTH_RE.test(bill.month)) continue;
-      const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount))) continue;
-      const allocation = allocations.forMonth(customer.id, bill.month);
-      const balanceCents = allocation?.balanceDueCents ?? toCents(amount);
+      if (flagTrue(customer.isFreeConnection)) continue;
+      const billMonth = validMonthKey(bill.month);
+      if (!billMonth) continue;
+      // One bill month per customer carries its balance once, even
+      // when the same month row is duplicated in the record.
+      if (seenBillMonths.has(billMonth)) continue;
+      seenBillMonths.add(billMonth);
+      const amount = plainNumber(bill.dueAmount);
+      if (amount === null) continue;
+      const allocation = allocations.forMonth(customer.id, billMonth);
+      const allocated = plainNumber(allocation?.balanceDueCents);
+      const balanceCents = allocated === null ? toCents(amount) : Math.round(allocated);
       if (balanceCents > 0) row.dueCents += balanceCents;
     }
   }
@@ -153,13 +219,17 @@ export function calculateMohallaBars(state, referenceDate) {
  * @returns {string} The row items HTML
  */
 export function mohallaBarsSectionHtml(summary) {
-  const rows = Array.isArray(summary?.rows) ? summary.rows : [];
+  const rows = (Array.isArray(summary?.rows) ? summary.rows : [])
+    .filter((row) => row && typeof row === 'object');
   return rows.map((row) => {
-    const pct = Math.min(100, Math.max(0, row.collectedPercent ?? 0));
-    const figures = `${t('dash_mohallabars_collected_label')} ${formatPKR((row.collectedCents ?? 0) / 100)} · ${t('dash_mohallabars_due_label')} ${formatPKR((row.dueCents ?? 0) / 100)}`;
-    return `<div class="fcst-area-row" data-area-key="${escapeHtml(row.key)}">
-      <div class="fcst-area-head"><span class="fcst-area-label">${escapeHtml(row.label)}</span><span class="fcst-area-figures">${escapeHtml(figures)}</span></div>
-      <div class="fcst-area-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${escapeHtml(row.label)}"><div class="fcst-area-fill" style="width: ${pct}%"></div></div>
+    const pctValue = plainNumber(row.collectedPercent);
+    const pct = pctValue === null ? 0 : Math.min(100, Math.max(0, Math.round(pctValue)));
+    const label = typeof row.label === 'string' ? row.label : '';
+    const key = typeof row.key === 'string' ? row.key : '';
+    const figures = `${t('dash_mohallabars_collected_label')} ${formatPKR(toCents(row.collectedCents) / 10000)} · ${t('dash_mohallabars_due_label')} ${formatPKR(toCents(row.dueCents) / 10000)}`;
+    return `<div class="fcst-area-row" data-area-key="${escapeHtml(key)}">
+      <div class="fcst-area-head"><span class="fcst-area-label">${escapeHtml(label)}</span><span class="fcst-area-figures">${escapeHtml(figures)}</span></div>
+      <div class="fcst-area-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${escapeHtml(label)}"><div class="fcst-area-fill" style="width: ${pct}%"></div></div>
     </div>`;
   }).join('');
 }
@@ -173,12 +243,13 @@ export function mohallaBarsSectionHtml(summary) {
 export function renderMohallaBars(doc, summary) {
   if (!doc || !summary) return;
   const totalEl = doc.getElementById('mdbMohallaTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.totalDueCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(toCents(summary.totalDueCents) / 10000);
   const lineEl = doc.getElementById('mdbMohallaLine');
   if (lineEl) {
+    const count = plainNumber(summary.mohallaCount);
     lineEl.textContent = t('dash_mohallabars_line', null, {
-      collected: formatPKR((summary.totalCollectedCents ?? 0) / 100),
-      count: summary.mohallaCount ?? 0
+      collected: formatPKR(toCents(summary.totalCollectedCents) / 10000),
+      count: count === null || count < 0 ? 0 : Math.round(count)
     });
   }
   const rowsEl = doc.getElementById('mdbMohallaRows');

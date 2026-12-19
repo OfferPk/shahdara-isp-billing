@@ -32,9 +32,31 @@ import { buildMonthlyClosingSnapshot, formatPKR } from './core.js?v=1.11.0';
 import { t } from './nav-language.js?v=1.11.0';
 import { pktMonth } from './phase3.js?v=1.11.0';
 
-function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+
+// QC JS hardening: Urdu/Arabic/fullwidth digits fold to ASCII, and
+// only a plain number (or plain numeric text) is money — an array,
+// boolean, hex/exponent text, or valueOf object never is.
+const foldDigits = (v) => String(v).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+  const c = ch.charCodeAt(0);
+  return String(c >= 0xff10 ? c - 0xff10 : c % 16);
+});
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const raw = foldDigits(value.trim()).replace(/[,\u066c]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : null;
 }
+function validMonthKey(value) {
+  if (typeof value !== 'string') return '';
+  const raw = foldDigits(value.trim());
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : '';
+}
+
+function toCents(amount) {
+  const value = plainNumber(amount);
+  return value === null ? 0 : Math.round(value * 100);
+}
+const directionFor = (differenceCents) => differenceCents > 0 ? 'more' : differenceCents < 0 ? 'less' : 'same';
 
 /**
  * Compares this month's collections with last month's, in
@@ -54,10 +76,10 @@ export function calculateMonthComparison(state, referenceDate) {
   const currentMonth = pktMonth(referenceDate);
   const snapshot = buildMonthlyClosingSnapshot(safeState, currentMonth, referenceDate);
   const currentCents = toCents(snapshot?.collection);
-  const previousMonth = snapshot?.previousMonthComparison?.month ?? '';
+  const previousMonth = validMonthKey(snapshot?.previousMonthComparison?.month);
   const previousCents = toCents(snapshot?.previousMonthComparison?.collection);
   const differenceCents = currentCents - previousCents;
-  const direction = differenceCents > 0 ? 'more' : differenceCents < 0 ? 'less' : 'same';
+  const direction = directionFor(differenceCents);
   return {
     currentMonth,
     previousMonth,
@@ -76,8 +98,11 @@ export function calculateMonthComparison(state, referenceDate) {
  * @returns {string} The plain-word difference line
  */
 export function monthComparisonDifferenceText(summary) {
-  const differenceCents = summary?.differenceCents ?? 0;
-  const direction = summary?.direction ?? 'same';
+  // The words follow the signed figure itself, never a stored
+  // direction that disagrees with it; junk reads as the same.
+  const rawDifference = plainNumber(summary?.differenceCents);
+  const differenceCents = rawDifference === null ? 0 : Math.round(rawDifference);
+  const direction = directionFor(differenceCents);
   if (direction === 'more') {
     return t('dash_monthcompare_more', null, { amount: formatPKR(Math.abs(differenceCents) / 100) });
   }
@@ -97,13 +122,17 @@ export function monthComparisonDifferenceText(summary) {
 export function renderMonthComparison(doc, summary) {
   if (!doc || !summary) return;
   const totalEl = doc.getElementById('mvcMonthTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.currentCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(toCents(summary.currentCents) / 10000);
   // Reports Closing polish: the "#mvcMonthLine" repeat is removed —
   // the big total above already says this month's figure. The diff
   // keeps its text and gains a semantic pill class by direction.
   const diffEl = doc.getElementById('mvcMonthDiff');
   if (diffEl) {
     diffEl.textContent = monthComparisonDifferenceText(summary);
-    diffEl.className = `collection-forecast-collected mvc-diff-pill mvc-diff-pill--${summary.direction ?? 'same'}`;
+    const rawDifference = plainNumber(summary.differenceCents);
+    const direction = rawDifference !== null
+      ? directionFor(Math.round(rawDifference))
+      : (['more', 'less', 'same'].includes(summary.direction) ? summary.direction : 'same');
+    diffEl.className = `collection-forecast-collected mvc-diff-pill mvc-diff-pill--${direction}`;
   }
 }

@@ -52,13 +52,53 @@ export const DAY_TARGET_STATUS_LABELS = Object.freeze({
   complete: 'Day complete',
 });
 
+// Figures can be typed in Urdu/Arabic/fullwidth digits or with
+// thousands separators ('٥٠٬٠٠٠', '50,000'); fold before reading.
+// A blank string, boolean, array, or object is missing, never a
+// fake measured zero (Number('') === 0, Number(true) === 1).
+function foldDigits(text) {
+  return text.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+
+function measured(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).replace(/[,٬\s]/g, '').trim();
+  if (text === '' || !/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+
 function num(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  return measured(value) ?? 0;
+}
+
+function nonNegative(value) {
+  return Math.max(0, num(value));
 }
 
 function str(value) {
-  return value == null ? '' : String(value);
+  return typeof value === 'string' || typeof value === 'number'
+    ? String(value).replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    : '';
+}
+
+// One canonical day: Urdu-digit dates and datetimes name the same
+// day as 'YYYY-MM-DD'; an impossible date names no day.
+function canonicalDate(value) {
+  const text = foldDigits(str(value)).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
+  if (!match) return '';
+  const [, y, m, d] = match;
+  const leap = (Number(y) % 4 === 0 && Number(y) % 100 !== 0) || Number(y) % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(m) - 1];
+  const real = daysInMonth !== undefined && Number(d) >= 1 && Number(d) <= daysInMonth;
+  return real ? `${y}-${m}-${d}` : '';
 }
 
 function escapeHtml(value) {
@@ -80,8 +120,8 @@ function formatAmount(value) {
 // never coerced into a target of 0 that would read as "target
 // reached" the moment a rupee is collected.
 export function normalizeDayTargetAmount(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return null;
+  const n = measured(value);
+  if (n === null || n <= 0) return null;
   return Math.round(n);
 }
 
@@ -91,7 +131,8 @@ function readStoredTarget(store, dateStr) {
     const raw = store.getItem(DAY_TARGET_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.date === dateStr) {
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      && canonicalDate(parsed.date) === dateStr) {
       return normalizeDayTargetAmount(parsed.amount);
     }
     return null;
@@ -106,7 +147,7 @@ function readStoredTarget(store, dateStr) {
 // getTodayDateString; callers that already know the route date
 // should pass it so the target never belongs to another day.
 export function getDayTarget(storage, dateStr) {
-  const date = str(dateStr) || new Intl.DateTimeFormat('en-CA', {
+  const date = canonicalDate(dateStr) || new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Karachi',
     year: 'numeric',
     month: '2-digit',
@@ -116,7 +157,7 @@ export function getDayTarget(storage, dateStr) {
 }
 
 export function setDayTarget(storage, dateStr, amount) {
-  const date = str(dateStr);
+  const date = canonicalDate(dateStr);
   const normalized = normalizeDayTargetAmount(amount);
   const payload = { date, amount: normalized };
   if (storage && typeof storage.setItem === 'function') {
@@ -147,35 +188,35 @@ export function buildDayTargetProgress(input = {}) {
   const routeData = input && typeof input.routeData === 'object' && input.routeData !== null
     ? input.routeData
     : {};
-  const routeCollectedAmount = num(routeData.collectedAmount);
-  const hasCash = input && input.cashCollected !== undefined && input.cashCollected !== null
-    && Number.isFinite(Number(input.cashCollected));
-  const cashCollected = hasCash ? num(input.cashCollected) : null;
+  const routeCollectedAmount = nonNegative(routeData.collectedAmount);
+  const cashMeasured = input ? measured(input.cashCollected) : null;
+  const hasCash = cashMeasured !== null;
+  const cashCollected = hasCash ? Math.max(0, cashMeasured) : null;
   // Progress is measured on cash when the caller supplies it, and
   // on the route collected figure otherwise — never on a sum of
   // the two, which would double-count the same money.
   const collectedAmount = hasCash ? cashCollected : routeCollectedAmount;
 
-  const visitsPlanned = num(routeData.totalStops);
-  const visitsDone = num(routeData.collectedStops);
-  const visitsRemaining = num(routeData.pendingStops);
+  const visitsPlanned = nonNegative(routeData.totalStops);
+  const visitsDone = nonNegative(routeData.collectedStops);
+  const visitsRemaining = nonNegative(routeData.pendingStops);
   const visitCompletionRate = visitsPlanned > 0
-    ? Math.round((visitsDone / visitsPlanned) * 100)
+    ? Math.min(100, Math.round((visitsDone / visitsPlanned) * 100))
     : 0;
 
   const operatorTarget = normalizeDayTargetAmount(input?.targetAmount);
   const targetSet = operatorTarget !== null;
-  const routeTotalDue = num(routeData.totalDue);
+  const routeTotalDue = nonNegative(routeData.totalDue);
   const targetAmount = targetSet ? operatorTarget : routeTotalDue;
   const remainingToTarget = Math.max(targetAmount - collectedAmount, 0);
   const overTarget = Math.max(collectedAmount - targetAmount, 0);
   const amountProgressPct = targetAmount > 0
-    ? Math.min(100, Math.round((collectedAmount / targetAmount) * 100))
+    ? Math.min(100, Math.max(0, Math.round((collectedAmount / targetAmount) * 100)))
     : 0;
   const targetReached = targetAmount > 0 && collectedAmount >= targetAmount;
 
   let status = DAY_TARGET_STATUSES.NOT_STARTED;
-  if (visitsPlanned > 0 && visitsDone === visitsPlanned) {
+  if (visitsPlanned > 0 && visitsDone >= visitsPlanned) {
     status = DAY_TARGET_STATUSES.COMPLETE;
   } else if (targetReached) {
     status = DAY_TARGET_STATUSES.TARGET_REACHED;
@@ -184,7 +225,7 @@ export function buildDayTargetProgress(input = {}) {
   }
 
   return {
-    date: str(input?.date) || str(routeData.date),
+    date: canonicalDate(input?.date) || canonicalDate(routeData.date) || str(input?.date) || str(routeData.date),
     visitsPlanned,
     visitsDone,
     visitsRemaining,
@@ -198,7 +239,7 @@ export function buildDayTargetProgress(input = {}) {
     routeCollectedAmount,
     cashCollected,
     routeTotalDue,
-    pendingAmount: num(routeData.pendingAmount),
+    pendingAmount: nonNegative(routeData.pendingAmount),
     remainingToTarget,
     overTarget,
     amountProgressPct,
@@ -235,7 +276,7 @@ export function dayTargetHtml(progress = {}) {
     `<div><strong>Remaining to target:</strong> ${escapeHtml(formatAmount(p.remainingToTarget))}</div>` +
     `<div><strong>Visits:</strong> ${num(p.visitsDone)}/${num(p.visitsPlanned)} done, ` +
     `${num(p.visitsRemaining)} remaining (${num(p.visitCompletionRate)}%)</div>` +
-    `<div class="day-target-progress-track"><div class="day-target-progress-fill" style="width: ${num(p.amountProgressPct)}%;"></div></div>` +
+    `<div class="day-target-progress-track"><div class="day-target-progress-fill" style="width: ${Math.min(100, Math.max(0, num(p.amountProgressPct)))}%;"></div></div>` +
     `<div><strong>Status:</strong> ${escapeHtml(str(p.statusLabel) || 'Not started')}</div>` +
     `<div class="day-target-note">${escapeHtml(targetNote)} ${escapeHtml(collectedNote)}</div>` +
     `</div>`;

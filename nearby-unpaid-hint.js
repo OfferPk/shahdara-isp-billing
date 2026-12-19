@@ -62,7 +62,29 @@ export const NEARBY_HINT_LIMIT = 3;
 
 const TIER_ORDER = { pole: 0, chain: 1, splitter: 2 };
 
-const cleanText = (value) => String(value ?? '').trim();
+// Recorded text can arrive damaged or in another digit script: only
+// string/number values are text (an object never renders as
+// "[object Object]"), bidi controls are stripped, and Urdu/Arabic/
+// fullwidth digits fold to ASCII so 'P-٧' and 'P-7' are one pole.
+const foldDigits = (text) => text.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+  const code = ch.charCodeAt(0);
+  if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+  if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+  return String(code - 0xff10);
+});
+const cleanText = (value) => (typeof value === 'string' || typeof value === 'number'
+  ? foldDigits(String(value).replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')).trim()
+  : '');
+// A placeholder ('—', 'N/A', 'unknown') records nothing: two houses
+// sharing a placeholder share no pole, box, or upstream.
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none']);
+const cleanKey = (value) => {
+  const text = cleanText(value);
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+};
+// Written flag spellings: 'false' is live, 'true'/'yes'/1 are set.
+const flagSet = (value) => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase()));
 
 /**
  * Every ancestor id above `customer` (its upstream, that house's
@@ -73,10 +95,10 @@ const cleanText = (value) => String(value ?? '').trim();
  */
 function ancestorIdsOf(byId, customer) {
   const ancestors = new Set();
-  const visited = new Set([String(customer.id)]);
+  const visited = new Set([cleanText(customer.id)]);
   let current = customer;
   while (current) {
-    const upstreamId = cleanText(current.upstreamCustomerId);
+    const upstreamId = cleanKey(current.upstreamCustomerId);
     if (upstreamId === '') break;
     if (visited.has(upstreamId)) break;
     visited.add(upstreamId);
@@ -94,9 +116,10 @@ function ancestorIdsOf(byId, customer) {
  */
 function totalOutstandingCents(customer, allocations) {
   let total = 0;
-  for (const bill of customer?.bills ?? []) {
+  for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
+    if (!bill || typeof bill !== 'object') continue;
     const balance = allocations.forMonth(customer.id, bill.month)?.balanceDueCents;
-    if (typeof balance === 'number' && balance > 0) total += balance;
+    if (typeof balance === 'number' && Number.isFinite(balance) && balance > 0) total += balance;
   }
   return total;
 }
@@ -118,32 +141,54 @@ function totalOutstandingCents(customer, allocations) {
  *   customerNumber for 'chain' when that record exists ('' otherwise).
  */
 export function buildNearbyUnpaidHints(state, paidCustomerId, allocations = null, referenceDate = new Date()) {
-  const customers = state?.customers ?? [];
-  const paid = customers.find((c) => String(c.id) === String(paidCustomerId));
+  const customers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((c) => c && typeof c === 'object');
+  const paidId = cleanText(paidCustomerId);
+  const paid = paidId === '' ? undefined : customers.find((c) => cleanText(c.id) === paidId);
   if (!paid) return [];
-  const allocs = allocations ?? calculatePaymentAllocations(state);
+  // The allocation engine reads every row, so hand it a sanitised
+  // copy: damaged rows dropped, damaged bill lists emptied. The
+  // caller's state is never mutated.
+  const allocs = allocations ?? calculatePaymentAllocations({
+    ...(state && typeof state === 'object' ? state : {}),
+    customers: customers.map((c) => ({
+      ...c,
+      bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object')
+    }))
+  });
   const currentMonth = monthsForHistory(referenceDate)[0];
-  const byId = new Map(customers.map((c) => [String(c.id), c]));
+  const byId = new Map();
+  for (const c of customers) {
+    const key = cleanText(c.id);
+    if (key !== '' && !byId.has(key)) byId.set(key, c);
+  }
 
-  const paidPole = cleanText(paid.poleNumber);
-  const paidBox = cleanText(paid.splitterBoxId);
-  const paidUpstream = cleanText(paid.upstreamCustomerId);
+  const paidPole = cleanKey(paid.poleNumber);
+  const paidBox = cleanKey(paid.splitterBoxId);
+  const paidUpstream = cleanKey(paid.upstreamCustomerId);
   const paidAncestors = ancestorIdsOf(byId, paid);
   const paidDownstreamIds = new Set(
-    traceDownstreamImpact(customers, paid.id).map((c) => String(c.id))
+    traceDownstreamImpact(customers, paid.id).map((c) => cleanText(c?.id))
   );
 
   const hints = [];
+  const seenCandidateIds = new Set();
   for (const candidate of customers) {
-    if (String(candidate.id) === String(paid.id)) continue;
-    if (candidate.archived) continue;
+    const candidateKey = cleanText(candidate.id);
+    if (candidateKey !== '' && candidateKey === cleanText(paid.id)) continue;
+    // A duplicated record is one house, hinted once.
+    if (candidateKey !== '') {
+      if (seenCandidateIds.has(candidateKey)) continue;
+      seenCandidateIds.add(candidateKey);
+    }
+    if (flagSet(candidate.archived)) continue;
 
     let relation = null;
     let relationLabel = '';
-    if (paidPole !== '' && cleanText(candidate.poleNumber) === paidPole) {
+    if (paidPole !== '' && cleanKey(candidate.poleNumber) === paidPole) {
       relation = 'pole';
       relationLabel = paidPole;
-    } else if (paidBox !== '' && cleanText(candidate.splitterBoxId) === paidBox) {
+    } else if (paidBox !== '' && cleanKey(candidate.splitterBoxId) === paidBox) {
       relation = 'splitter';
       relationLabel = paidBox;
     }
@@ -153,25 +198,25 @@ export function buildNearbyUnpaidHints(state, paidCustomerId, allocations = null
     // Chain relation: sibling (same upstream id), candidate upstream
     // of the paid house, candidate downstream of it (walked by
     // traceDownstreamImpact), or a shared ancestor (incl. same root).
-    const candidateId = String(candidate.id);
-    const candidateUpstream = cleanText(candidate.upstreamCustomerId);
+    const candidateId = cleanText(candidate.id);
+    const candidateUpstream = cleanKey(candidate.upstreamCustomerId);
     let chainLabel = '';
     let chainRelated = false;
     if (paidUpstream !== '' && candidateUpstream === paidUpstream) {
       chainRelated = true;
-      chainLabel = byId.get(paidUpstream)?.customerNumber ?? '';
+      chainLabel = cleanText(byId.get(paidUpstream)?.customerNumber);
     } else if (paidAncestors.has(candidateId)) {
       chainRelated = true;
-      chainLabel = candidate.customerNumber ?? '';
+      chainLabel = cleanText(candidate.customerNumber);
     } else if (paidDownstreamIds.has(candidateId)) {
       chainRelated = true;
-      chainLabel = paid.customerNumber ?? '';
+      chainLabel = cleanText(paid.customerNumber);
     } else {
       const candidateAncestors = ancestorIdsOf(byId, candidate);
       for (const ancestorId of candidateAncestors) {
         if (paidAncestors.has(ancestorId)) {
           chainRelated = true;
-          chainLabel = byId.get(ancestorId)?.customerNumber ?? '';
+          chainLabel = cleanText(byId.get(ancestorId)?.customerNumber);
           break;
         }
       }
@@ -188,11 +233,12 @@ export function buildNearbyUnpaidHints(state, paidCustomerId, allocations = null
 
     hints.push({
       customerId: candidate.id,
-      name: candidate.name,
-      customerNumber: candidate.customerNumber,
+      name: cleanText(candidate.name),
+      customerNumber: (typeof candidate.customerNumber === 'string'
+        || typeof candidate.customerNumber === 'number') ? candidate.customerNumber : '',
       duesCents,
       relation,
-      relationLabel: String(relationLabel ?? '')
+      relationLabel: cleanText(relationLabel)
     });
   }
 
@@ -200,10 +246,18 @@ export function buildNearbyUnpaidHints(state, paidCustomerId, allocations = null
     const tierDiff = TIER_ORDER[a.relation] - TIER_ORDER[b.relation];
     if (tierDiff !== 0) return tierDiff;
     if (b.duesCents !== a.duesCents) return b.duesCents - a.duesCents;
-    const numA = Number(a.customerNumber);
-    const numB = Number(b.customerNumber);
-    if (Number.isFinite(numA) && Number.isFinite(numB)) return numA - numB;
-    return String(a.customerNumber ?? '').localeCompare(String(b.customerNumber ?? ''));
+    // Urdu-digit numbers fold before comparing; a blank number is
+    // missing, never a fake 0 that jumps the queue.
+    const parseNumber = (value) => {
+      const text = cleanText(value);
+      return text !== '' && Number.isFinite(Number(text)) ? Number(text) : null;
+    };
+    const numA = parseNumber(a.customerNumber);
+    const numB = parseNumber(b.customerNumber);
+    if (numA !== null && numB !== null) return numA - numB;
+    if (numA !== null) return -1;
+    if (numB !== null) return 1;
+    return cleanText(a.customerNumber).localeCompare(cleanText(b.customerNumber));
   });
   return hints.slice(0, NEARBY_HINT_LIMIT);
 }

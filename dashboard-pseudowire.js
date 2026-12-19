@@ -1,5 +1,18 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
+const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const _csvCell=(v,force=false)=>{let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s.trimStart()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
+
 /**
  * Carrier MPLS Pseudowire (PW / VPWS - RFC 4447 / RFC 3985 / RFC 4664) Matrix
  * Control Word (CW), 16-Bit Sequence Numbering, Playout Buffer & Jitter Emulation
@@ -127,19 +140,33 @@ export const SHAHDARA_PSEUDOWIRE_SERVICES = [
  * @returns {Object} Calculated dynamics
  */
 export function calculatePseudowireDynamics(serviceConfig, options = {}) {
-  const s = serviceConfig || SHAHDARA_PSEUDOWIRE_SERVICES[0];
+  if (!options || typeof options !== 'object') options = {};
+  let _invalid = false;
+  if (serviceConfig !== undefined && (!serviceConfig || typeof serviceConfig !== 'object')) _invalid = true;
+  const _s0 = (serviceConfig && typeof serviceConfig === 'object') ? serviceConfig : SHAHDARA_PSEUDOWIRE_SERVICES[0];
+  const _baseJitter = _strictNum(_s0.baselineJitterMs);
+  if (_baseJitter === null || _baseJitter < 0 || _baseJitter > 100) _invalid = true;
+  const _baseReorder = _strictNum(_s0.baselineReorderPct);
+  if (_baseReorder === null || _baseReorder < 0 || _baseReorder > 100) _invalid = true;
+  const _revenue = _strictMoney(_s0.monthlyRevenuePkr);
+  if (_revenue === null) _invalid = true;
+  const _subs = _strictNum(_s0.subscribersCount);
+  if (_subs === null || _subs < 0) _invalid = true;
+  const s = { ..._s0, baselineJitterMs: _clamp(_baseJitter ?? 0, 0, 100), baselineReorderPct: _clamp(_baseReorder ?? 0, 0, 100),
+    monthlyRevenuePkr: _revenue ?? 0, subscribersCount: Math.max(0, Math.round(_subs ?? 0)) };
 
+  if (options.controlWordEnabled !== undefined && typeof options.controlWordEnabled !== 'boolean') _invalid = true;
   const controlWordEnabled = typeof options.controlWordEnabled === 'boolean'
     ? options.controlWordEnabled
     : (typeof s.controlWordEnabled === 'boolean' ? s.controlWordEnabled : PSEUDOWIRE_CONSTANTS.DEFAULT_CONTROL_WORD);
 
-  const injectedJitterMs = typeof options.injectedJitterMs === 'number'
-    ? Math.max(0.1, options.injectedJitterMs)
-    : s.baselineJitterMs;
+  const _jitRaw = options.injectedJitterMs !== undefined ? _strictNum(options.injectedJitterMs) : s.baselineJitterMs;
+  if (_jitRaw === null || _jitRaw < 0 || _jitRaw > 100) _invalid = true;
+  const injectedJitterMs = _clamp(_jitRaw ?? s.baselineJitterMs, 0.1, 100);
 
-  const bufferDepthMs = typeof options.bufferDepthMs === 'number'
-    ? Math.max(1.0, Math.min(30.0, options.bufferDepthMs))
-    : PSEUDOWIRE_CONSTANTS.DEFAULT_BUFFER_DEPTH_MS;
+  const _bufRaw = options.bufferDepthMs !== undefined ? _strictNum(options.bufferDepthMs) : PSEUDOWIRE_CONSTANTS.DEFAULT_BUFFER_DEPTH_MS;
+  if (_bufRaw === null || _bufRaw < 1.0 || _bufRaw > 30.0) _invalid = true;
+  const bufferDepthMs = _clamp(_bufRaw ?? PSEUDOWIRE_CONSTANTS.DEFAULT_BUFFER_DEPTH_MS, 1.0, 30.0);
 
   // 1. Encapsulation Overhead Stack Breakdown
   // Ethernet Payload + [Optional CW: 4B] + Inner VC Label (4B) + Outer PSN Tunnel Label (4B) + Outer Eth (14B)
@@ -157,7 +184,7 @@ export function calculatePseudowireDynamics(serviceConfig, options = {}) {
 
   // 2. Out-of-Order Packet Delivery & Sequence Reordering
   // Without CW, out-of-order packets cause TCP segment drops or VoIP glitching
-  let reorderedPacketsPct = +(s.baselineReorderPct * (1 + injectedJitterMs * 0.4)).toFixed(3);
+  let reorderedPacketsPct = +_clamp(s.baselineReorderPct * (1 + injectedJitterMs * 0.4), 0, 100).toFixed(3);
   let droppedOutOfOrderPct = 0;
   let reorderRecoverySuccessPct = 100;
 
@@ -166,16 +193,16 @@ export function calculatePseudowireDynamics(serviceConfig, options = {}) {
     if (injectedJitterMs > bufferDepthMs) {
       // Jitter exceeds buffer depth -> late arrivals dropped as under-run
       const excessJitterRatio = (injectedJitterMs - bufferDepthMs) / injectedJitterMs;
-      droppedOutOfOrderPct = +(reorderedPacketsPct * excessJitterRatio * 0.75).toFixed(3);
-      reorderRecoverySuccessPct = +(100 - (droppedOutOfOrderPct / reorderedPacketsPct) * 100).toFixed(1);
+      droppedOutOfOrderPct = +_clamp(reorderedPacketsPct * excessJitterRatio * 0.75, 0, 100).toFixed(3);
+      reorderRecoverySuccessPct = reorderedPacketsPct > 0 ? +_clamp(100 - (droppedOutOfOrderPct / reorderedPacketsPct) * 100, 0, 100).toFixed(1) : 100;
     } else {
       droppedOutOfOrderPct = 0;
       reorderRecoverySuccessPct = 100;
     }
   } else {
     // Without Control Word: all reordered packets are delivered out-of-order directly to CE
-    droppedOutOfOrderPct = reorderedPacketsPct;
-    reorderRecoverySuccessPct = 0;
+    droppedOutOfOrderPct = _clamp(reorderedPacketsPct, 0, 100);
+    reorderRecoverySuccessPct = reorderedPacketsPct > 0 ? 0 : 100;
   }
 
   // 3. Playout Buffer Dynamics
@@ -185,7 +212,7 @@ export function calculatePseudowireDynamics(serviceConfig, options = {}) {
   let overRunRatePct = 0;
 
   if (bufferMarginMs < 0) {
-    underRunRatePct = +(Math.abs(bufferMarginMs) * 0.45).toFixed(2);
+    underRunRatePct = +_clamp(Math.abs(bufferMarginMs) * 0.45, 0, 100).toFixed(2);
   }
   if (bufferDepthMs < 2.0 && injectedJitterMs > 1.5) {
     overRunRatePct = 0.85;
@@ -195,16 +222,16 @@ export function calculatePseudowireDynamics(serviceConfig, options = {}) {
   const recommendedBufferDepthMs = +(injectedJitterMs * 1.6 + 1.0).toFixed(1);
 
   // 4. Overall Quality Verdict & Financial Exposure
-  let status = PSEUDOWIRE_CONSTANTS.STATUS.OPTIMAL;
-  let statusColor = '#10b981';
+  let status = _invalid ? PSEUDOWIRE_CONSTANTS.STATUS.CRITICAL : PSEUDOWIRE_CONSTANTS.STATUS.OPTIMAL;
+  let statusColor = _invalid ? '#ef4444' : '#10b981';
 
-  if (droppedOutOfOrderPct > 1.0 || underRunRatePct > 2.0) {
+  if (!_invalid && (droppedOutOfOrderPct > 1.0 || underRunRatePct > 2.0)) {
     status = PSEUDOWIRE_CONSTANTS.STATUS.CRITICAL;
     statusColor = '#ef4444';
-  } else if (droppedOutOfOrderPct > 0.1 || underRunRatePct > 0.5 || !controlWordEnabled && reorderedPacketsPct > 0.2) {
+  } else if (!_invalid && (droppedOutOfOrderPct > 0.1 || underRunRatePct > 0.5 || !controlWordEnabled && reorderedPacketsPct > 0.2)) {
     status = PSEUDOWIRE_CONSTANTS.STATUS.DEGRADED;
     statusColor = '#f59e0b';
-  } else if (bufferMarginMs < 0.5) {
+  } else if (!_invalid && bufferMarginMs < 0.5) {
     status = PSEUDOWIRE_CONSTANTS.STATUS.ACCEPTABLE;
     statusColor = '#3b82f6';
   }
@@ -212,7 +239,7 @@ export function calculatePseudowireDynamics(serviceConfig, options = {}) {
   let penaltyRebatePct = 0;
   if (status === PSEUDOWIRE_CONSTANTS.STATUS.CRITICAL) penaltyRebatePct = 20;
   else if (status === PSEUDOWIRE_CONSTANTS.STATUS.DEGRADED) penaltyRebatePct = 10;
-  const penaltyPkr = Math.round((s.monthlyRevenuePkr * penaltyRebatePct) / 100);
+  const penaltyPkr = Math.min(s.monthlyRevenuePkr, Math.round((s.monthlyRevenuePkr * penaltyRebatePct) / 100));
 
   return {
     service: s,
@@ -263,10 +290,13 @@ export function calculatePseudowireDynamics(serviceConfig, options = {}) {
  * @returns {Object} Aggregated metrics
  */
 export function calculatePseudowireMetrics(state, params = {}) {
-  const selectedServiceId = params.serviceId || PSEUDOWIRE_CONSTANTS.DEFAULT_SERVICE_ID;
+  if (!params || typeof params !== 'object') params = {};
+  const selectedServiceId = params.serviceId !== undefined ? params.serviceId : PSEUDOWIRE_CONSTANTS.DEFAULT_SERVICE_ID;
+  const _known = SHAHDARA_PSEUDOWIRE_SERVICES.some(s => s.id === selectedServiceId);
   const service = SHAHDARA_PSEUDOWIRE_SERVICES.find(s => s.id === selectedServiceId) || SHAHDARA_PSEUDOWIRE_SERVICES[0];
 
   const dynamics = calculatePseudowireDynamics(service, params);
+  if (!_known) { dynamics.status = PSEUDOWIRE_CONSTANTS.STATUS.CRITICAL; dynamics.statusColor = '#ef4444'; dynamics.penaltyRebatePct = 20; dynamics.penaltyPkr = Math.min(dynamics.monthlyRevenuePkr, Math.round(dynamics.monthlyRevenuePkr * 0.2)); }
 
   const totalServices = SHAHDARA_PSEUDOWIRE_SERVICES.length;
   const totalBandwidthMbps = SHAHDARA_PSEUDOWIRE_SERVICES.reduce((sum, s) => sum + s.bandwidthMbps, 0);
@@ -275,14 +305,15 @@ export function calculatePseudowireMetrics(state, params = {}) {
 
   // Correlate with active customer roster
   let actualCustomersInArea = 0;
-  if (state && Array.isArray(state.customers)) {
-    const primary = service.primaryArea.toLowerCase();
-    const secondaries = (service.secondaryAreas || []).map(a => a.toLowerCase());
-    actualCustomersInArea = state.customers.filter(c => {
-      if (c.archived) return false;
-      const area = (c.area || '').toLowerCase();
-      return area === primary || secondaries.includes(area);
-    }).length;
+  if (_known && state && typeof state === 'object' && Array.isArray(state.customers)) {
+    const _areaSet = new Set([service.primaryArea, ...(service.secondaryAreas || [])].map(_area).filter(Boolean));
+    const _seenCust = new Set();
+    for (const c of state.customers) {
+      if (!c || typeof c !== 'object' || _flag(c.archived)) continue;
+      const _cid = _idKey(c);
+      if (_cid) { if (_seenCust.has(_cid)) continue; _seenCust.add(_cid); }
+      if (_areaSet.has(_area(c.area))) actualCustomersInArea++;
+    }
   }
 
   return {
@@ -304,6 +335,27 @@ export function calculatePseudowireMetrics(state, params = {}) {
  * @returns {string} Pure SVG string
  */
 export function renderPseudowireDiagramSvg(dynamics, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
+  const _d0 = (dynamics && typeof dynamics === 'object') ? dynamics : {};
+  const _svc0 = (_d0.service && typeof _d0.service === 'object') ? _d0.service : {};
+  const _stk0 = (_d0.stack && typeof _d0.stack === 'object') ? _d0.stack : {};
+  const _tel0 = (_d0.telemetry && typeof _d0.telemetry === 'object') ? _d0.telemetry : {};
+  dynamics = { ..._d0,
+    service: { name: typeof _svc0.name === 'string' && _svc0.name ? _svc0.name : 'Unknown service',
+      pwId: Math.max(0, Math.round(_fin(_svc0.pwId))), ingressPe: typeof _svc0.ingressPe === 'string' ? _svc0.ingressPe : 'PE-?',
+      egressPe: typeof _svc0.egressPe === 'string' ? _svc0.egressPe : 'PE-?', bandwidthMbps: Math.max(0, _fin(_svc0.bandwidthMbps)),
+      monthlyRevenuePkr: Math.max(0, _fin(_svc0.monthlyRevenuePkr)) },
+    controlWordEnabled: _d0.controlWordEnabled === true,
+    injectedJitterMs: _clamp(_fin(_d0.injectedJitterMs), 0, 100), bufferDepthMs: _clamp(_fin(_d0.bufferDepthMs, 5), 0, 30),
+    bufferMarginMs: _fin(_d0.bufferMarginMs), recommendedBufferDepthMs: Math.max(0, _fin(_d0.recommendedBufferDepthMs)),
+    stack: { psnLabel: Math.max(0, Math.round(_fin(_stk0.psnLabel))), vcLabel: Math.max(0, Math.round(_fin(_stk0.vcLabel))),
+      totalEncapsulationBytes: Math.max(0, _fin(_stk0.totalEncapsulationBytes)), overheadPctMtu1500: Math.max(0, _fin(_stk0.overheadPctMtu1500)) },
+    telemetry: { reorderedPacketsPct: _clamp(_fin(_tel0.reorderedPacketsPct), 0, 100), droppedOutOfOrderPct: _clamp(_fin(_tel0.droppedOutOfOrderPct), 0, 100),
+      reorderRecoverySuccessPct: _clamp(_fin(_tel0.reorderRecoverySuccessPct), 0, 100), underRunRatePct: _clamp(_fin(_tel0.underRunRatePct), 0, 100) },
+    status: typeof _d0.status === 'string' && _d0.status ? _d0.status : 'Critical',
+    statusColor: /^#[0-9a-f]{6}$/i.test(_d0.statusColor || '') ? _d0.statusColor : '#ef4444',
+    penaltyRebatePct: _clamp(_fin(_d0.penaltyRebatePct), 0, 100), penaltyPkr: Math.max(0, _fin(_d0.penaltyPkr)),
+    subscribersCount: Math.max(0, Math.round(_fin(_d0.subscribersCount))) };
   const {
     service,
     controlWordEnabled,
@@ -317,8 +369,8 @@ export function renderPseudowireDiagramSvg(dynamics, options = {}) {
     statusColor
   } = dynamics;
 
-  const width = options.width || 760;
-  const height = options.height || 420;
+  const width = _clamp(_fin(options.width, 760) || 760, 320, 1200);
+  const height = _clamp(_fin(options.height, 420) || 420, 240, 900);
   const isDark = options.isDarkMode !== false;
 
   // Theme Colors
@@ -374,8 +426,8 @@ export function renderPseudowireDiagramSvg(dynamics, options = {}) {
 
       <!-- Left Encapsulation Panel -->
       <rect x="${leftX}" y="${leftY}" width="${leftW}" height="${leftH}" rx="8" fill="url(#pwGradSurface)" stroke="${borderCol}" stroke-width="1" />
-      <text x="35" y="44" font-size="12" font-weight="700" fill="${textMain}">${service.name}</text>
-      <text x="35" y="60" font-size="9" fill="${textMuted}">VC-ID ${service.pwId} • ${service.ingressPe} → ${service.egressPe} • ${service.bandwidthMbps} Mbps • ${dynamics.subscribersCount} Subs</text>
+      <text x="35" y="44" font-size="12" font-weight="700" fill="${textMain}">${_esc(service.name)}</text>
+      <text x="35" y="60" font-size="9" fill="${textMuted}">VC-ID ${service.pwId} • ${_esc(service.ingressPe)} → ${_esc(service.egressPe)} • ${service.bandwidthMbps} Mbps • ${dynamics.subscribersCount} Subs</text>
 
       <!-- Header Encapsulation Stack Visual (Top to Bottom: Outer to Inner) -->
       <g transform="translate(${stackX}, ${stackY})">
@@ -426,7 +478,7 @@ export function renderPseudowireDiagramSvg(dynamics, options = {}) {
       <g transform="translate(${rightX + 15}, ${rightY + 52})">
         <rect x="0" y="0" width="108" height="42" rx="4" fill="${bg}" stroke="${borderCol}" stroke-width="1" />
         <text x="8" y="14" font-size="8" fill="${textMuted}">Circuit Status</text>
-        <text x="8" y="31" font-size="10" font-weight="800" fill="${statusColor}">${status}</text>
+        <text x="8" y="31" font-size="10" font-weight="800" fill="${statusColor}">${_esc(status)}</text>
 
         <rect x="117" y="0" width="108" height="42" rx="4" fill="${bg}" stroke="${borderCol}" stroke-width="1" />
         <text x="125" y="14" font-size="8" fill="${textMuted}">Buffer Margin</text>
@@ -479,10 +531,13 @@ export function renderPseudowireDiagramSvg(dynamics, options = {}) {
  * @returns {string} Formatted audit report text
  */
 export function generatePseudowireReport(metrics) {
+  if (!metrics || typeof metrics !== 'object') return 'Pseudowire report unavailable: invalid metrics.';
   const d = metrics.dynamics || metrics;
+  if (!d || typeof d !== 'object' || !d.service || typeof d.service !== 'object' || !d.stack || !d.telemetry) return 'Pseudowire report unavailable: invalid metrics.';
   const s = d.service;
   const stk = d.stack;
   const tel = d.telemetry;
+  if (![s.monthlyRevenuePkr, d.penaltyPkr, d.injectedJitterMs, d.bufferDepthMs, d.bufferMarginMs, d.recommendedBufferDepthMs, tel.reorderedPacketsPct, tel.droppedOutOfOrderPct, tel.reorderRecoverySuccessPct, tel.underRunRatePct, tel.overRunRatePct].every(v => _strictNum(v) !== null)) return 'Pseudowire report unavailable: invalid metrics.';
 
   return `========================================================================
 SHAHDARA ISP CARRIER MPLS PSEUDOWIRE (VPWS) AUDIT REPORT (RFC 4447 / 3985)
@@ -541,7 +596,9 @@ Recommendations:
  * @returns {string} JSON formatted string
  */
 export function exportPseudowireJson(metrics) {
+  if (!metrics || typeof metrics !== 'object') return JSON.stringify({ error: 'invalid metrics' });
   const d = metrics.dynamics || metrics;
+  if (!d || typeof d !== 'object' || !d.service || typeof d.service !== 'object') return JSON.stringify({ error: 'invalid metrics' });
   return JSON.stringify({
     timestamp: new Date().toISOString(),
     standard: 'RFC 4447 / RFC 3985 Carrier MPLS Pseudowire',
@@ -575,7 +632,9 @@ export function exportPseudowireJson(metrics) {
  * @returns {string} CSV formatted string
  */
 export function exportPseudowireCsv(metrics) {
+  if (!metrics || typeof metrics !== 'object') return 'Service_ID\r\n';
   const d = metrics.dynamics || metrics;
+  if (!d || typeof d !== 'object' || !d.service || typeof d.service !== 'object' || !d.telemetry) return 'Service_ID\r\n';
   const s = d.service;
 
   const headers = [
@@ -598,22 +657,22 @@ export function exportPseudowireCsv(metrics) {
   ];
 
   const values = [
-    `"${s.id}"`,
-    `"${s.name}"`,
-    s.pwId,
-    `"${s.primaryArea}"`,
-    s.bandwidthMbps,
+    _csvCell(s.id, true),
+    _csvCell(s.name, true),
+    Math.max(0, Math.round(_fin(s.pwId))),
+    _csvCell(s.primaryArea, true),
+    Math.max(0, _fin(s.bandwidthMbps)),
     d.controlWordEnabled ? 'true' : 'false',
-    d.injectedJitterMs,
-    d.bufferDepthMs,
-    d.bufferMarginMs,
-    d.telemetry.reorderedPacketsPct,
-    d.telemetry.droppedOutOfOrderPct,
-    d.telemetry.reorderRecoverySuccessPct,
-    `"${d.status}"`,
-    d.penaltyRebatePct,
-    d.penaltyPkr,
-    d.monthlyRevenuePkr
+    _fin(d.injectedJitterMs),
+    _fin(d.bufferDepthMs),
+    _fin(d.bufferMarginMs),
+    _clamp(_fin(d.telemetry.reorderedPacketsPct), 0, 100),
+    _clamp(_fin(d.telemetry.droppedOutOfOrderPct), 0, 100),
+    _clamp(_fin(d.telemetry.reorderRecoverySuccessPct), 0, 100),
+    _csvCell(d.status, true),
+    _clamp(_fin(d.penaltyRebatePct), 0, 100),
+    Math.max(0, _fin(d.penaltyPkr)),
+    Math.max(0, _fin(d.monthlyRevenuePkr))
   ];
 
   return `${headers.join(',')}\r\n${values.join(',')}\r\n`;

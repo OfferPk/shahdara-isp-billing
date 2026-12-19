@@ -1,5 +1,18 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
+const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const _csvCell=(v,force=false)=>{let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s.trimStart()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
+
 /**
  * Carrier MPLS-TP (Multi-Protocol Label Switching Transport Profile - ITU-T G.8113.1 / RFC 5960 / RFC 6371)
  * Bidirectional 1:1 Co-Routed Path Protection & Microsecond OAM Telemetry Matrix
@@ -149,8 +162,8 @@ export function getMplsTpCcIntervalMs() {
 }
 
 export function setMplsTpCcIntervalMs(val) {
-  const num = parseFloat(val);
-  if (!Number.isNaN(num) && num > 0) {
+  const num = _strictNum(val);
+  if (num !== null && num > 0 && num <= 1000) {
     currentCcIntervalMs = num;
   }
 }
@@ -160,7 +173,7 @@ export function getMplsTpInjectedFault() {
 }
 
 export function setMplsTpInjectedFault(faultCode) {
-  if (MPLS_TP_CONSTANTS.FAULTS[faultCode]) {
+  if (_own(MPLS_TP_CONSTANTS.FAULTS, faultCode)) {
     currentInjectedFault = faultCode;
   }
 }
@@ -176,8 +189,10 @@ export function resetMplsTpSimState() {
  * Delay (µs) = Distance (km) * (n / c) * 1000
  */
 export function calculateMplsTpFiberDelay(distanceKm) {
+  const km = _strictNum(distanceKm);
+  if (km === null || km <= 0 || km > 1000) return null;
   const speedOfLightInFiberKmPerUs = MPLS_TP_CONSTANTS.SPEED_OF_LIGHT_KM_PER_US / MPLS_TP_CONSTANTS.FIBER_REFRACTIVE_INDEX;
-  const delayUs = distanceKm / speedOfLightInFiberKmPerUs;
+  const delayUs = km / speedOfLightInFiberKmPerUs;
   return Math.round(delayUs * 10) / 10;
 }
 
@@ -186,6 +201,11 @@ export function calculateMplsTpFiberDelay(distanceKm) {
  * Total Switch Time = 3 * CC_Interval + APS_PDU_Propagation + ASIC_Hardware_Forwarding
  */
 export function calculateMplsTpSwitchBudget(ccIntervalMs) {
+  const _cc = _strictNum(ccIntervalMs);
+  if (_cc === null || _cc <= 0 || _cc > 10000) {
+    return { ccIntervalMs: null, defectDetectionTimeMs: 0, apsSignalingTimeMs: 2.5, hardwareAsicSwitchMs: 1.5, totalSwitchingTimeMs: 0, meetsSub50msSla: false, invalid: true };
+  }
+  ccIntervalMs = _cc;
   const defectDetectionTimeMs = Math.round(ccIntervalMs * 3 * 100) / 100;
   const apsSignalingTimeMs = 2.5; // G-ACh APS exchange
   const hardwareAsicSwitchMs = 1.5; // Line card hardware switchover
@@ -206,18 +226,24 @@ export function calculateMplsTpSwitchBudget(ccIntervalMs) {
  * Evaluates the full operational dynamics for the selected MPLS-TP LSP.
  */
 export function calculateMplsTpDynamics(state = {}, options = {}) {
-  const lspId = options.lspId || currentSelectedLspId;
-  const ccInterval = options.ccIntervalMs !== undefined ? options.ccIntervalMs : currentCcIntervalMs;
-  const fault = options.injectedFault || currentInjectedFault;
+  if (!options || typeof options !== 'object') options = {};
+  const lspId = options.lspId !== undefined ? options.lspId : currentSelectedLspId;
+  const _ccRaw = options.ccIntervalMs !== undefined ? options.ccIntervalMs : currentCcIntervalMs;
+  const fault = options.injectedFault !== undefined ? options.injectedFault : currentInjectedFault;
+  let _invalid = false;
+  if (!SHAHDARA_MPLS_TP_LSPS.some(l => l.id === lspId)) _invalid = true;
+  if (!_own(MPLS_TP_CONSTANTS.FAULTS, fault)) _invalid = true;
 
   const lsp = SHAHDARA_MPLS_TP_LSPS.find(l => l.id === lspId) || SHAHDARA_MPLS_TP_LSPS[0];
-  const switchBudget = calculateMplsTpSwitchBudget(ccInterval);
+  const switchBudget = calculateMplsTpSwitchBudget(_ccRaw);
+  if (switchBudget.invalid) _invalid = true;
+  const ccInterval = switchBudget.ccIntervalMs;
 
-  const workingDelayUs = calculateMplsTpFiberDelay(lsp.workingDistanceKm);
-  const protectionDelayUs = calculateMplsTpFiberDelay(lsp.protectionDistanceKm);
+  const workingDelayUs = calculateMplsTpFiberDelay(lsp.workingDistanceKm) ?? 0;
+  const protectionDelayUs = calculateMplsTpFiberDelay(lsp.protectionDistanceKm) ?? 0;
   const delayDifferentialUs = Math.round((protectionDelayUs - workingDelayUs) * 10) / 10;
 
-  const activeFault = MPLS_TP_CONSTANTS.FAULTS[fault] || MPLS_TP_CONSTANTS.FAULTS.NONE;
+  const activeFault = _own(MPLS_TP_CONSTANTS.FAULTS, fault) ? MPLS_TP_CONSTANTS.FAULTS[fault] : { code: 'INVALID_INPUT', label: 'Invalid MPLS-TP input', severity: 'critical', description: 'Unknown LSP, fault or CC interval — cannot certify this path healthy' };
 
   // Active path selection and traffic forwarding state
   let activePath = 'WORKING'; // 'WORKING', 'PROTECTION', 'NONE'
@@ -255,9 +281,17 @@ export function calculateMplsTpDynamics(state = {}, options = {}) {
     status = MPLS_TP_CONSTANTS.STATUS.OUTAGE;
   }
 
+  if (_invalid) {
+    activePath = 'NONE'; trafficForwardingPct = 0; packetLossPct = 100.0; activeDelayUs = 0;
+    status = MPLS_TP_CONSTANTS.STATUS.OUTAGE;
+  } else if (!switchBudget.meetsSub50msSla && status !== MPLS_TP_CONSTANTS.STATUS.OUTAGE) {
+    status = MPLS_TP_CONSTANTS.STATUS.REDUNDANCY_DEGRADED;
+  }
+
   return {
     lsp,
     ccInterval,
+    invalid: _invalid,
     switchBudget,
     workingDelayUs,
     protectionDelayUs,
@@ -275,6 +309,7 @@ export function calculateMplsTpDynamics(state = {}, options = {}) {
  * Calculates fleet-wide summary metrics across all Shahdara MPLS-TP carrier LSPs.
  */
 export function calculateMplsTpMetrics(state = {}, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
   let totalLsps = SHAHDARA_MPLS_TP_LSPS.length;
   let totalBandwidthGbps = 0;
   let totalMonthlyRevenuePkr = 0;
@@ -290,9 +325,14 @@ export function calculateMplsTpMetrics(state = {}, options = {}) {
     totalMonthlyRevenuePkr += lsp.monthlyRevenuePkr;
     totalSubscribersProtected += lsp.subscribersCount;
 
-    const dyn = calculateMplsTpDynamics(state, { lspId: lsp.id, injectedFault: 'NONE' });
+    const _selId = options.lspId !== undefined ? options.lspId : currentSelectedLspId;
+    const _fault = options.injectedFault !== undefined ? options.injectedFault : currentInjectedFault;
+    const dyn = calculateMplsTpDynamics(state, { lspId: lsp.id, injectedFault: lsp.id === _selId ? _fault : 'NONE', ccIntervalMs: options.ccIntervalMs !== undefined ? options.ccIntervalMs : currentCcIntervalMs });
     sumSwitchTimeMs += dyn.switchBudget.totalSwitchingTimeMs;
-    optimalCount++;
+    if (dyn.status === MPLS_TP_CONSTANTS.STATUS.OPTIMAL) optimalCount++;
+    else if (dyn.status === MPLS_TP_CONSTANTS.STATUS.PROTECTED_ACTIVE) protectedActiveCount++;
+    else if (dyn.status === MPLS_TP_CONSTANTS.STATUS.OUTAGE) outageCount++;
+    else degradedCount++;
   }
 
   const averageSwitchTimeMs = totalLsps > 0 ? Math.round((sumSwitchTimeMs / totalLsps) * 100) / 100 : 0;
@@ -315,10 +355,32 @@ export function calculateMplsTpMetrics(state = {}, options = {}) {
  * G-ACh OAM continuity check heartbeats, sub-50ms APS signaling, and microsecond latency gauges.
  */
 export function renderMplsTpDiagramSvg(dynamics, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
   const isDark = options.isDark ?? false;
   const compact = options.compact ?? false;
 
-  const dyn = dynamics || calculateMplsTpDynamics();
+  const _dyn0 = (dynamics && typeof dynamics === 'object') ? dynamics : {};
+  const _lsp0 = (_dyn0.lsp && typeof _dyn0.lsp === 'object') ? _dyn0.lsp : {};
+  const _sb0 = (_dyn0.switchBudget && typeof _dyn0.switchBudget === 'object') ? _dyn0.switchBudget : {};
+  const _af0 = (_dyn0.activeFault && typeof _dyn0.activeFault === 'object') ? _dyn0.activeFault : {};
+  const dyn = { ..._dyn0,
+    lsp: { name: typeof _lsp0.name === 'string' && _lsp0.name ? _lsp0.name : 'Unknown LSP',
+      bandwidthGbps: Math.max(0, _fin(_lsp0.bandwidthGbps)), monthlyRevenuePkr: Math.max(0, _fin(_lsp0.monthlyRevenuePkr)),
+      workingDistanceKm: Math.max(0, _fin(_lsp0.workingDistanceKm)), protectionDistanceKm: Math.max(0, _fin(_lsp0.protectionDistanceKm)),
+      primaryArea: typeof _lsp0.primaryArea === 'string' && _lsp0.primaryArea ? _lsp0.primaryArea : 'Unknown',
+      targetArea: typeof _lsp0.targetArea === 'string' && _lsp0.targetArea ? _lsp0.targetArea : 'Unknown',
+      subscribersCount: Math.max(0, Math.round(_fin(_lsp0.subscribersCount))) },
+    switchBudget: { totalSwitchingTimeMs: Math.max(0, _fin(_sb0.totalSwitchingTimeMs)), defectDetectionTimeMs: Math.max(0, _fin(_sb0.defectDetectionTimeMs)) },
+    workingDelayUs: Math.max(0, _fin(_dyn0.workingDelayUs)), protectionDelayUs: Math.max(0, _fin(_dyn0.protectionDelayUs)),
+    activeFault: { code: typeof _af0.code === 'string' && _af0.code ? _af0.code : 'INVALID_INPUT',
+      severity: ['nominal','warning','critical'].includes(_af0.severity) ? _af0.severity : 'critical' },
+    activePath: ['WORKING','PROTECTION','NONE'].includes(_dyn0.activePath) ? _dyn0.activePath : 'NONE',
+    status: typeof _dyn0.status === 'string' && _dyn0.status ? _dyn0.status : MPLS_TP_CONSTANTS.STATUS.OUTAGE,
+    trafficForwardingPct: _clamp(_fin(_dyn0.trafficForwardingPct), 0, 100),
+    packetLossPct: _clamp(_fin(_dyn0.packetLossPct), 0, 100),
+    activeDelayUs: Math.max(0, _fin(_dyn0.activeDelayUs)),
+    ccInterval: _strictNum(_dyn0.ccInterval) !== null ? _strictNum(_dyn0.ccInterval) : 'invalid',
+    delayDifferentialUs: _fin(_dyn0.delayDifferentialUs) };
   const { lsp, switchBudget, workingDelayUs, protectionDelayUs, activeFault, activePath, status, trafficForwardingPct } = dyn;
 
   const width = compact ? 720 : 860;
@@ -360,7 +422,7 @@ export function renderMplsTpDiagramSvg(dynamics, options = {}) {
     <!-- Header Section -->
     <g transform="translate(30, 28)">
       <text x="0" y="0" font-family="'DM Sans', system-ui, sans-serif" font-size="14" font-weight="700" fill="${textPrimary}">
-        ${lsp.name}
+        ${_esc(lsp.name)}
       </text>
       <text x="0" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="500" fill="${textMuted}">
         Bandwidth: ${lsp.bandwidthGbps} Gbps CIR · Co-Routed 1:1 Bidirectional · Protection Switch: ${switchBudget.totalSwitchingTimeMs} ms (&lt; 50 ms SLA) · Revenue: ${formatPKR(lsp.monthlyRevenuePkr)}
@@ -370,7 +432,7 @@ export function renderMplsTpDiagramSvg(dynamics, options = {}) {
         <rect width="190" height="26" rx="13" fill="${statusColor}" fill-opacity="0.15" stroke="${statusColor}" stroke-width="1.5"/>
         <circle cx="14" cy="13" r="5" fill="${statusColor}"/>
         <text x="26" y="17" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="700" fill="${statusColor}">
-          ${activeFault.code} (${activeFault.severity.toUpperCase()})
+          ${_esc(activeFault.code)} (${_esc(activeFault.severity.toUpperCase())})
         </text>
       </g>
     </g>
@@ -405,7 +467,7 @@ export function renderMplsTpDiagramSvg(dynamics, options = {}) {
         <rect x="-40" y="-35" width="80" height="70" rx="8" fill="${cardBg}" stroke="${borderColor}" stroke-width="2"/>
         <circle cx="0" cy="-6" r="14" fill="#047857" fill-opacity="0.15" stroke="#047857" stroke-width="1.5"/>
         <text x="0" y="-2" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="800" fill="#047857">PE-01</text>
-        <text x="0" y="16" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="700" fill="${textPrimary}">${lsp.primaryArea}</text>
+        <text x="0" y="16" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="700" fill="${textPrimary}">${_esc(lsp.primaryArea)}</text>
         <text x="0" y="27" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="7.5" font-weight="500" fill="${textMuted}">Ingress LER</text>
       </g>
 
@@ -414,7 +476,7 @@ export function renderMplsTpDiagramSvg(dynamics, options = {}) {
         <rect x="-40" y="-35" width="80" height="70" rx="8" fill="${cardBg}" stroke="${borderColor}" stroke-width="2"/>
         <circle cx="0" cy="-6" r="14" fill="#047857" fill-opacity="0.15" stroke="#047857" stroke-width="1.5"/>
         <text x="0" y="-2" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="800" fill="#047857">PE-02</text>
-        <text x="0" y="16" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="700" fill="${textPrimary}">${lsp.targetArea}</text>
+        <text x="0" y="16" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="700" fill="${textPrimary}">${_esc(lsp.targetArea)}</text>
         <text x="0" y="27" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="7.5" font-weight="500" fill="${textMuted}">Egress LER</text>
       </g>
     </g>
@@ -437,7 +499,7 @@ export function renderMplsTpDiagramSvg(dynamics, options = {}) {
       <rect x="${((width - 90) / 4) * 2 + 20}" y="0" width="${(width - 90) / 4}" height="70" rx="6" fill="${cardBg}" stroke="${borderColor}" stroke-width="1"/>
       <text x="${((width - 90) / 4) * 2 + 32}" y="16" font-family="'DM Sans', system-ui, sans-serif" font-size="8.5" font-weight="600" fill="${textMuted}">FORWARDING &amp; LOSS</text>
       <text x="${((width - 90) / 4) * 2 + 32}" y="38" font-family="'DM Sans', system-ui, sans-serif" font-size="13" font-weight="700" fill="${statusColor}">${trafficForwardingPct}% (${dyn.packetLossPct}% Loss)</text>
-      <text x="${((width - 90) / 4) * 2 + 32}" y="56" font-family="'DM Sans', system-ui, sans-serif" font-size="8" font-weight="500" fill="${textMuted}">Active Rail: ${activePath}</text>
+      <text x="${((width - 90) / 4) * 2 + 32}" y="56" font-family="'DM Sans', system-ui, sans-serif" font-size="8" font-weight="500" fill="${textMuted}">Active Rail: ${_esc(activePath)}</text>
 
       <!-- Card 4: OAM CC Interval & Defect -->
       <rect x="${((width - 90) / 4) * 3 + 30}" y="0" width="${(width - 90) / 4}" height="70" rx="6" fill="${cardBg}" stroke="${borderColor}" stroke-width="1"/>
@@ -449,7 +511,7 @@ export function renderMplsTpDiagramSvg(dynamics, options = {}) {
     <!-- Footer Status Line -->
     <g transform="translate(30, ${height - 14})">
       <text x="0" y="0" font-family="'DM Sans', system-ui, sans-serif" font-size="9.5" font-weight="600" fill="${textMuted}">
-        State: <tspan font-weight="700" fill="${statusColor}">${status}</tspan> · Delay Differential: <tspan font-weight="700" fill="${textPrimary}">+${dyn.delayDifferentialUs} µs</tspan> · Protected Subscribers: <tspan font-weight="700" fill="#047857">${lsp.subscribersCount}</tspan>
+        State: <tspan font-weight="700" fill="${statusColor}">${_esc(status)}</tspan> · Delay Differential: <tspan font-weight="700" fill="${textPrimary}">+${dyn.delayDifferentialUs} µs</tspan> · Protected Subscribers: <tspan font-weight="700" fill="#047857">${lsp.subscribersCount}</tspan>
       </text>
       <text x="${width - 60}" y="0" text-anchor="end" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="500" fill="${textMuted}">
         ITU-T G.8113.1 / RFC 5960 MPLS-TP OAM
@@ -462,9 +524,9 @@ export function renderMplsTpDiagramSvg(dynamics, options = {}) {
 /**
  * Generates plain-text SLA & compliance audit briefing for the MPLS-TP matrix.
  */
-export function generateMplsTpReport(state = {}) {
-  const dyn = calculateMplsTpDynamics(state);
-  const metrics = calculateMplsTpMetrics(state);
+export function generateMplsTpReport(state = {}, options = {}) {
+  const dyn = calculateMplsTpDynamics(state, options);
+  const metrics = calculateMplsTpMetrics(state, options);
 
   return [
     '========================================================================',
@@ -518,9 +580,9 @@ export function generateMplsTpReport(state = {}) {
 /**
  * Exports current MPLS-TP telemetry state as JSON string.
  */
-export function exportMplsTpJson(state = {}) {
-  const dyn = calculateMplsTpDynamics(state);
-  const metrics = calculateMplsTpMetrics(state);
+export function exportMplsTpJson(state = {}, options = {}) {
+  const dyn = calculateMplsTpDynamics(state, options);
+  const metrics = calculateMplsTpMetrics(state, options);
 
   return JSON.stringify({
     timestamp: new Date().toISOString(),
@@ -562,7 +624,7 @@ export function exportMplsTpJson(state = {}) {
 /**
  * Exports current MPLS-TP telemetry state as CSV string.
  */
-export function exportMplsTpCsv(state = {}) {
+export function exportMplsTpCsv(state = {}, options = {}) {
   const headers = [
     'LspId',
     'LspName',
@@ -583,25 +645,25 @@ export function exportMplsTpCsv(state = {}) {
     'Subscribers'
   ];
 
-  const dyn = calculateMplsTpDynamics(state);
+  const dyn = calculateMplsTpDynamics(state, options);
   const l = dyn.lsp;
 
   const row = [
-    l.id,
-    `"${l.name}"`,
+    _csvCell(l.id),
+    _csvCell(l.name, true),
     l.bandwidthGbps,
-    l.primaryArea,
+    _csvCell(l.primaryArea),
     l.workingDistanceKm,
     dyn.workingDelayUs,
     l.protectionDistanceKm,
     dyn.protectionDelayUs,
-    dyn.ccInterval,
+    dyn.ccInterval ?? 'invalid',
     dyn.switchBudget.totalSwitchingTimeMs,
-    dyn.activePath,
+    _csvCell(dyn.activePath),
     dyn.trafficForwardingPct,
     dyn.packetLossPct,
-    dyn.activeFault.code,
-    `"${dyn.status}"`,
+    _csvCell(dyn.activeFault.code),
+    _csvCell(dyn.status, true),
     l.monthlyRevenuePkr,
     l.subscribersCount
   ];

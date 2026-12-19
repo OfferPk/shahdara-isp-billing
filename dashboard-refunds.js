@@ -51,6 +51,13 @@ function safeCents(value) {
 }
 
 export function calculateRefundsThisMonth(refunds, referenceDate) {
+  // An invalid reference date is zero, never the current month: pktDate
+  // folds a bad date to today for display surfaces, so this summary
+  // validates its own reference before reading the month from it.
+  if (referenceDate !== undefined) {
+    const parsed = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+    if (!Number.isFinite(parsed.getTime())) return { month: '', amountCents: 0, count: 0 };
+  }
   let month = '';
   let today = '';
   try {

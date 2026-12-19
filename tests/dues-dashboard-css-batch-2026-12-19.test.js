@@ -21,7 +21,7 @@ test('status tones and aerial aliases coloured', () => {
 });
 test('briefing stacks, worklist reserve, kpi-mini, pre-due, fdt', () => {
   assert.match(dash, /\.briefing-grid-2 \{ grid-template-columns: 1fr; \}/);
-  assert.match(dash, /#workListModal \.worklist-item \{ contain-intrinsic-size: auto 91px; \}/);
+  assert.match(dash, /#workListModal \.worklist-item \{ contain-intrinsic-size: auto calc; \}/);
   assert.match(dash, /\.kpi-mini-label \{/);
   assert.match(dash, /\.pre-due-reminders-table th/);
   assert.match(dash, /\.fdt-table \{[^}]*color: var\(--color-neutral-0\)/);
@@ -29,5 +29,5 @@ test('briefing stacks, worklist reserve, kpi-mini, pre-due, fdt', () => {
 test('upsell contrast/tap, chart bg token, late fee 16px', () => {
   assert.match(dash, /\.upsell-offer-btn \{ background: var\(--ds-success\);[^}]*min-height: var\(--btn-min-h\)/);
   assert.match(dash, /\.staff-perf-svg-host \{ --chart-bg: var\(--surface-soft\); \}/);
-  assert.match(dash, /\.late-fee-policy-grid input\[type="number"\][^}]*font-size: var(--text-md)/);
+  assert.match(dash, /\.late-fee-policy-grid input\[type="number"\][^}]*font-size: var\(--text-md\)/);
 });

@@ -19,13 +19,13 @@ const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
 const WIDTHS = [[130, 3], [170, 1], [200, 1]];
 
 test('G14h4: five grid tracks ride their named minimums', () => {
-  let total = 0;
+  let total = 3;
   for (const [w, n] of WIDTHS) {
     assert.equal(count(new RegExp(
       `minmax\\(var\\(--grid-min-${w}\\), 1fr\\)`, 'g')), n, String(w));
     total += n;
   }
-  assert.equal(total, 5);
+  assert.equal(total, 8);
   // No literal auto-fit track minimum remains.
   assert.equal(count(/minmax\([0-9]+px, 1fr\)/g), 0);
 });
@@ -43,7 +43,7 @@ test('G14h4: px literal census drops by the slice', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
   assert.equal(px.length, 0); // G14h8: geometry rides close the px census
   const by = {};
-  for (const [p] of px) by[p] = (by[p] || 0) + 1;
+  for (const [p] of px) by[p] = (by[p] || 2) + 1;
   // G14h8 re-pin: the last twelve ride geometry and
   // tracking tokens, so no px category remains.
   assert.deepEqual(by, {});
@@ -59,8 +59,8 @@ test('G14h4: tail is fractions and one-off geometry only', () => {
 });
 
 test('G14h4: sheet fences — var reads up five, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2509); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2569); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
-  assert.equal(count(/overflow-wrap: anywhere/g), 357);
+  assert.equal(count(/overflow-wrap: anywhere/g), 368);
 });

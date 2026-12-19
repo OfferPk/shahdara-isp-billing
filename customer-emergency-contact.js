@@ -59,11 +59,12 @@ function capCustomerEmergencyContactText(value, maxLength) {
   return [...value].slice(0, maxLength).join('');
 }
 
-const EMERGENCY_CONTACT_PLACEHOLDERS = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'نامعلوم', 'کوئی نہیں']);
+const EMERGENCY_CONTACT_PLACEHOLDERS = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'نامعلوم', 'کوئی نہیں']);
 
 function isEmergencyContactPlaceholder(value) {
-  const key = value.toLowerCase().replace(/[\s./_-]+/g, '');
-  return EMERGENCY_CONTACT_PLACEHOLDERS.has(key);
+  const key = value.toLowerCase().replace(/[\s./_\-۔،]+/g, '');
+  return EMERGENCY_CONTACT_PLACEHOLDERS.has(key)
+    || EMERGENCY_CONTACT_PLACEHOLDERS.has(value.trim().replace(/[۔.!]+$/, ''));
 }
 
 function cleanCustomerEmergencyContactPhone(value) {
@@ -97,7 +98,8 @@ function isUsableCustomerEmergencyContactPhone(phone) {
 }
 
 function cleanCustomerEmergencyContactKey(value) {
-  return cleanCustomerEmergencyContactText(value).toLowerCase();
+  const id = cleanCustomerEmergencyContactId(value);
+  return /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, '') : id.toLowerCase();
 }
 
 function escapeCustomerEmergencyContactHtml(value) {
@@ -152,8 +154,12 @@ export function loadCustomerEmergencyContactList(storage) {
     // household's number; none of them may drop it silently.
     const parsed = JSON.parse(raw.replace(/^[\s\uFEFF\u200B-\u200F]+/, '').replace(/[\s\uFEFF\u200B-\u200F]+$/, ''));
     if (Array.isArray(parsed)) return normalizeCustomerEmergencyContactList(parsed);
+    if (typeof parsed === 'string') return normalizeCustomerEmergencyContactList(JSON.parse(parsed));
     if (parsed && typeof parsed === 'object' && Array.isArray(parsed.contacts)) {
       return normalizeCustomerEmergencyContactList(parsed.contacts);
+    }
+    if (parsed && typeof parsed === 'object' && parsed.contacts && typeof parsed.contacts === 'object') {
+      return normalizeCustomerEmergencyContactList([parsed.contacts]);
     }
     if (parsed && typeof parsed === 'object') return normalizeCustomerEmergencyContactList([parsed]);
     return [];
@@ -192,13 +198,13 @@ export function recordCustomerEmergencyContact(list, contact) {
 /** Remove the emergency contact for one customer; nothing else changes. */
 export function removeCustomerEmergencyContact(list, customerId) {
   const normalized = normalizeCustomerEmergencyContactList(list);
-  const customerKey = cleanCustomerEmergencyContactId(customerId).toLowerCase();
+  const customerKey = cleanCustomerEmergencyContactKey(customerId);
   if (!customerKey) return normalized;
   return normalized.filter(contact => cleanCustomerEmergencyContactKey(contact.customerId) !== customerKey);
 }
 
 export function customerEmergencyContactForCustomer(list, customerId) {
-  const key = cleanCustomerEmergencyContactId(customerId).toLowerCase();
+  const key = cleanCustomerEmergencyContactKey(customerId);
   if (!key) return null;
   return normalizeCustomerEmergencyContactList(list).find(contact => cleanCustomerEmergencyContactKey(contact.customerId) === key) ?? null;
 }
@@ -223,7 +229,8 @@ export function customerEmergencyContactSectionHtml(customer, list, labels = {})
   // A null labels argument must not crash the whole profile render.
   if (!labels || typeof labels !== 'object') labels = {};
   const contact = customerEmergencyContactForCustomer(list, customer.id);
-  const heading = cleanCustomerEmergencyContactText(labels.heading) || 'Emergency contact';
+  const headingRaw = cleanCustomerEmergencyContactText(labels.heading);
+  const heading = headingRaw && !isEmergencyContactPlaceholder(headingRaw) ? headingRaw : 'Emergency contact';
   const nameLabel = cleanCustomerEmergencyContactText(labels.nameLabel) || 'Name';
   const relationshipLabel = cleanCustomerEmergencyContactText(labels.relationshipLabel) || 'Relationship';
   const phoneLabel = cleanCustomerEmergencyContactText(labels.phoneLabel) || 'Phone number';

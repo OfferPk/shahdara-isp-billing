@@ -63,13 +63,20 @@ function isDeleteCheckRecord(item) {
  * spelling is one piece of money history in the refusal count.
  * Rows with no id cannot be told apart, so each still counts.
  */
+const DELETE_PLACEHOLDER_IDS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'undefined', 'false', 'notset']);
+function deleteCheckIdKey(value) {
+  const id = deleteCheckIdText(value);
+  const folded = id.toLowerCase().replace(/[\s./_-]+/g, '');
+  if (DELETE_PLACEHOLDER_IDS.has(folded)) return '';
+  return /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, '') : id.toLowerCase();
+}
 function deleteCheckRecords(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
   for (const item of list) {
     if (!isDeleteCheckRecord(item)) continue;
-    const key = deleteCheckIdText(item.id).toLowerCase();
+    const key = deleteCheckIdKey(item.id);
     if (key) {
       if (seen.has(key)) continue;
       seen.add(key);
@@ -106,7 +113,7 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
   // No usable record, no usable id: the account cannot be checked, so
   // it is never clean — deletion never proceeds on a record that
   // could not be read.
-  const customerId = deleteCheckIdText(customer?.id);
+  const customerId = deleteCheckIdKey(customer?.id);
   if (!customer || typeof customer !== 'object' || Array.isArray(customer) || !customerId) {
     return { clean: false, billCount: 0, paymentCount: 0, baqayaEntryCount: 0, baqayaOutstandingCents, duesCents, reasons: ['dues-unknown'] };
   }
@@ -127,10 +134,10 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
     const seen = new Set();
     let count = 0;
     rawBills.forEach((bill, billIndex) => {
-      const billKey = deleteCheckIdText(bill.id).toLowerCase() || `#${billIndex}`;
+      const billKey = deleteCheckIdKey(bill.id) || `#${billIndex}`;
       for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
         if (!isDeleteCheckRecord(payment)) continue;
-        const paymentKey = deleteCheckIdText(payment.id).toLowerCase();
+        const paymentKey = deleteCheckIdKey(payment.id);
         if (paymentKey) {
           const key = `${billKey}|${paymentKey}`;
           if (seen.has(key)) continue;
@@ -227,6 +234,9 @@ export function customerDeleteRefusalText(check) {
   } else if (reasons.includes('dues-unknown')) {
     text += ' and the amount still due could not be worked out';
     named = true;
+  } else if (reasons.includes('has-dues')) {
+    text += ' and money is still due on the account';
+    named = true;
   }
   // Baqaya money with no entry counted, baqaya advance beside an
   // entry, and an unknown baqaya figure must still be named — the
@@ -234,6 +244,11 @@ export function customerDeleteRefusalText(check) {
   if (baqayaOutstandingCents !== null && baqayaOutstandingCents !== 0
     && (baqayaEntryCount === 0 || baqayaOutstandingCents < 0)) {
     text += ` and ${formatCustomerDeleteAmount(Math.abs(baqayaOutstandingCents) / 100)} manual baqaya is still on the account`;
+    named = true;
+  }
+  if (reasons.includes('has-baqaya') && baqayaEntryCount === 0
+    && !(baqayaOutstandingCents !== null && baqayaOutstandingCents !== 0)) {
+    text += ' and manual baqaya is still on the account';
     named = true;
   }
   if (reasons.includes('baqaya-unknown')) {

@@ -44,17 +44,49 @@ export const MAC_OUI_VENDORS = Object.freeze(Object.fromEntries(
 // (U/L) bit is set on a unicast address: 2, 6, A or E.
 const RANDOMIZED_SECOND_DIGITS = new Set(['2', '6', 'A', 'E']);
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 /**
  * Bare-hex MAC normalization: accepts colon, hyphen, dot or bare-hex
  * input in any case and returns the uppercase hex digits, or null when
  * the value is empty or contains anything that is not hex/separators.
+ * Separator placement is part of the format: colon/hyphen/space pairs
+ * (2-hex groups), Cisco dot quads (4-hex groups) or bare hex — mixed,
+ * doubled, leading or irregularly grouped separators are malformed.
+ * While typing (fewer than 12 digits) the last group may be short and
+ * one trailing separator may stand; a complete address may not.
  */
 export function normalizeMacHex(value) {
-  const raw = String(value ?? '').trim();
+  if (typeof value !== 'string') return null;
+  const raw = foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, ''))
+    .replace(/\uFF1A/g, ':').replace(/[\uFF0D\u2010-\u2013]/g, '-').replace(/\uFF0E/g, '.')
+    .trim();
   if (!raw) return null;
-  const hex = raw.replace(/[:\-.\s]/g, '');
-  if (!hex || !/^[0-9A-Fa-f]+$/.test(hex)) return null;
-  return hex.toUpperCase();
+  if (/^[0-9A-Fa-f]+$/.test(raw)) return raw.toUpperCase();
+  const separators = [...new Set(raw.replace(/[0-9A-Fa-f]/g, ''))];
+  if (separators.length !== 1) return null;
+  const separator = separators[0];
+  if (![':', '-', '.', ' '].includes(separator)) return null;
+  const groupSize = separator === '.' ? 4 : 2;
+  const groups = raw.split(separator);
+  const hexLength = groups.join('').length;
+  for (let index = 0; index < groups.length; index += 1) {
+    const group = groups[index];
+    const last = index === groups.length - 1;
+    if (!/^[0-9A-Fa-f]*$/.test(group)) return null;
+    if (last && group === '') {
+      // One trailing separator only while still typing.
+      if (hexLength === 0 || hexLength >= 12) return null;
+    } else if (last && hexLength < 12) {
+      if (group.length < 1 || group.length > groupSize) return null;
+    } else if (group.length !== groupSize) {
+      return null;
+    }
+  }
+  const hex = groups.join('');
+  return hex ? hex.toUpperCase() : null;
 }
 
 /** True only for a complete 48-bit MAC (exactly 12 hex digits). */

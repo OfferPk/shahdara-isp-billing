@@ -14,8 +14,20 @@
  * typing more). The hint never blocks anything — only the save-time
  * check in updateCustomerProfile refuses an invalid value.
  */
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+
+function cleanIpv4(value) {
+  if (typeof value !== 'string') return null;
+  return foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, ''))
+    .replace(/[\u3002\uFF0E\uFF61\u066B]/g, '.')
+    .trim();
+}
+
 export function isValidIpv4(value) {
-  const raw = String(value ?? '').trim();
+  const raw = cleanIpv4(value);
   if (!raw) return false;
   const parts = raw.split('.');
   if (parts.length !== 4) return false;
@@ -23,17 +35,23 @@ export function isValidIpv4(value) {
 }
 
 export function ipv4HintState(value) {
-  const raw = String(value ?? '').trim();
-  if (!raw) return { empty: true, valid: false, tip: false };
+  if (value === null || value === undefined) return { empty: true, valid: false, tip: false };
+  const raw = cleanIpv4(value);
+  if (raw === null) return { empty: false, valid: false, tip: false };
+  if (PLACEHOLDERS.has(raw.toLowerCase())) return { empty: true, valid: false, tip: false };
   if (isValidIpv4(raw)) return { empty: false, valid: true, tip: false };
-  // Partial: only digits and dots, at most four parts, and every
-  // complete octet is in range with no leading zero — the operator
-  // could still finish it, so it reads as a tip, not an error.
+  // Partial: only digits and dots, at most four parts, every complete
+  // octet in range with no leading zero, and an empty part only as the
+  // trailing part (typing more can finish it; a hole in the middle or
+  // a leading dot can never become valid by appending).
   if (/^[0-9.]+$/.test(raw)) {
     const parts = raw.split('.');
-    if (parts.length <= 4 && parts.every((part) => part === '' || (/^(0|[1-9][0-9]*)$/.test(part) && Number(part) <= 255))) {
-      return { empty: false, valid: false, tip: true };
-    }
+    const appendable = parts.length <= 4 && parts.every((part, index) => (
+      part === ''
+        ? index === parts.length - 1 && index > 0
+        : /^(0|[1-9][0-9]*)$/.test(part) && Number(part) <= 255
+    ));
+    if (appendable) return { empty: false, valid: false, tip: true };
   }
   return { empty: false, valid: false, tip: false };
 }

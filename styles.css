@@ -9687,6 +9687,18 @@ html, body {
 #quickCollectModal #lfdLastFourList:empty {
   display: none;
 }
+/* Long match lists scroll inside a cap instead of pushing the
+   picker thousands of px down; every match stays reachable. */
+#quickCollectModal .qc-name-prefix-list,
+#quickCollectModal .qc-last-four-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 2px;
+  scrollbar-width: none;
+}
 
 .qc-search-box {
   position: relative;
@@ -10309,8 +10321,9 @@ html, body {
   /* QC Modal Fix item 6: the user's emerald gradient + shadow,
      radius 10px, weight 600 — the tonal values live here (the one
      .qc3-collect rule), the QC Fix block below only adds the
-     compact-row layout (flex + 40px height). */
-  background: linear-gradient(180deg, var(--qc-collect-from), var(--ds-success));
+     compact-row layout (flex + 40px height). Top stop deepened to
+     emerald-dark so the white label passes 4.5:1 in light. */
+  background: linear-gradient(180deg, var(--color-emerald-dark), var(--ds-success));
   border-color: transparent;
   color: var(--white);
   font-weight: 600;
@@ -10841,6 +10854,15 @@ html, body {
   margin: var(--space-2) 0 0;
   font-size: 13px;
 }
+/* The preview reuses the print sheet's dark-on-white field colours;
+   on the dark modal they were invisible (about 1:1). */
+[data-theme="dark"] #quickCollectModal .rpv-preview-box .receipt-field dt {
+  color: var(--dk-muted);
+}
+[data-theme="dark"] #quickCollectModal .rpv-preview-box .receipt-field dd {
+  color: var(--dk-ink);
+  border-bottom-color: var(--dk-line);
+}
 
 .qc-quick-amount-chips {
   display: flex;
@@ -11235,6 +11257,15 @@ button:not([hidden]).qc-date-chip {
 
 .qc-meta-val.zero-balance {
   color: #16a34a;
+}
+/* Success pill only: the amber/green above are 3.2-3.3:1 on the
+   white pill at 12px; warning/success tokens pass 4.5:1 in light
+   and flip pale in dark. */
+#quickCollectModal.qc-success-open .sow-still-owes .has-balance {
+  color: var(--ds-warning);
+}
+#quickCollectModal.qc-success-open .sow-still-owes .zero-balance {
+  color: var(--ds-success);
 }
 
 /* LIVE FIX 3: the receipt's Mobile Number row — a saved number shows
@@ -11805,7 +11836,9 @@ button:not([hidden]).qc-date-chip {
   padding: 0;
   border-radius: 50%;
   border: 1px solid var(--ds-border);
-  background: var(--color-neutral-100);
+  /* Slate-100 flips in dark; neutral-100 does not, so the pale x
+     vanished on the pale disc in dark mode (1.05:1). */
+  background: var(--color-slate-100);
   color: var(--ink);
   font-size: 18px;
   line-height: 1;
@@ -11823,6 +11856,12 @@ button:not([hidden]).eds-panel-dismiss {
   min-height: 28px !important;
   flex-shrink: 0;
   border-radius: 9999px;
+}
+/* The 28px disc stays, but its tap area grows to 44px. */
+.eds-panel-dismiss::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 
 /* QC Cash Modal Overhaul — Recent collapses into an accordion: one
@@ -12283,6 +12322,7 @@ button:not([hidden]).eds-panel-dismiss {
   gap: var(--space-2);
 }
 #quickCollectModal .rsd-share-draft-toggle {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -12306,6 +12346,7 @@ button:not([hidden]).eds-panel-dismiss {
 }
 #quickCollectModal .rsd-share-draft.rsd-open .rsd-share-draft-chevron { transform: rotate(90deg); }
 #quickCollectModal .rsd-share-draft-copy {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -12318,6 +12359,18 @@ button:not([hidden]).eds-panel-dismiss {
   font: 600 12px var(--font-sans);
   color: var(--ink);
   cursor: pointer;
+}
+/* 22px visuals, 44px tap height; copy expands 4px a side so the
+   two hit areas meet at the 8px gap without overlapping. */
+#quickCollectModal .rsd-share-draft-toggle::before {
+  content: '';
+  position: absolute;
+  inset: -11px 0;
+}
+#quickCollectModal .rsd-share-draft-copy::before {
+  content: '';
+  position: absolute;
+  inset: -11px -4px;
 }
 #quickCollectModal .rsd-share-draft-copy [data-ds-icon] { display: inline-flex; }
 #quickCollectModal .rsd-share-draft-copy [data-ds-icon] svg { display: block; width: 14px; height: 14px; }
@@ -13499,7 +13552,7 @@ dialog .modal-heading[hidden] { display: none; }
 .qc-one-screen-save {
   width: 100%;
   min-height: 48px;
-  background: linear-gradient(180deg, var(--qc-collect-from), var(--ds-success));
+  background: linear-gradient(180deg, var(--color-emerald-dark), var(--ds-success));
   border-color: transparent;
   color: var(--white);
   font-weight: 600;
@@ -13509,6 +13562,12 @@ dialog .modal-heading[hidden] { display: none; }
 }
 .qc-one-screen-save:active {
   transform: scale(0.98);
+}
+/* Dark keeps the bright accent gradient its dark label pairs with;
+   emerald-dark does not flip and would clash with that label. */
+[data-theme="dark"] .qc-one-screen-save,
+[data-theme="dark"] .qc3-collect {
+  background: linear-gradient(180deg, var(--dk-accent), var(--ds-success));
 }
 
 /* (14) The help guide popup is a stationary overlay on top of the
@@ -13693,12 +13752,22 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .qc-override-summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
   color: #2563eb;
   font-weight: 500;
   margin-bottom: 6px;
+}
+/* Same 44px floor for the QC more-options summaries (their base
+   rule in nav.css has no min-height, so the tap row was ~26px). */
+#quickCollectModal .qc-more-options-summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .qc-screenshot-group {
@@ -15365,6 +15434,27 @@ dialog.help-guide-modal.billing-modal {
 /* SISP-131: [Round to Rs. 50] toggle label in the concession rows
    (customer profile + Quick Collect). Token-only colours so the label
    follows the light/dark theme tokens like every other dialog row. */
+/* Concession box had no layout at all and its round50 select was
+   browser-default; lay the row out and style the select to the
+   44px / 16px floors with flipping tokens. */
+.qc-concession-box:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2-5);
+}
+.qc-concession-box select {
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1rem;
+}
 .round50-toggle-label {
   display: inline-flex;
   align-items: center;
@@ -15672,7 +15762,9 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .apply-late-fee-btn {
-  background: var(--qc-amber-strong-border);
+  /* White label needs 4.5:1: warning token, not the bright amber
+     border token (2.15:1). Dark override below keeps its fill. */
+  background: var(--ds-warning);
   color: var(--color-neutral-0);
   border: none;
   border-radius: 4px;
@@ -15685,8 +15777,14 @@ dialog.help-guide-modal.billing-modal {
 
 
   .apply-late-fee-btn:hover {
-    background: var(--qc-amber-strong-text);
+    background: var(--color-warning);
   }
+}
+/* No dark hover selector: this rule sits after the hover rule at
+   equal specificity, so the dark fill already wins on hover, and
+   the hover census stays unmoved. */
+[data-theme="dark"] .apply-late-fee-btn {
+  background: var(--dk-line);
 }
 
 .waive-late-fee-btn {

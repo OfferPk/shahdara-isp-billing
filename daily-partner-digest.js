@@ -54,6 +54,41 @@ import { collectShopPayments } from './shop-settlement.js';
 import { buildRoznamchaDay, collectDirectCashPayments, pakistanToday } from './roznamcha.js';
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function foldDigestDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+// A real calendar day only, digits folded: 30 February, month 13 or
+// day 00 is never a digest day.
+function strictDigestDayKey(value) {
+  if (typeof value !== 'string') return '';
+  const clean = foldDigestDigits(value);
+  if (!DAY_RE.test(clean)) return '';
+  const [year, month, day] = clean.split('-').map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const lastDay = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return lastDay && day >= 1 && day <= lastDay ? clean : '';
+}
+
+const DIGEST_PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'not set', 'none']);
+
+// One shop, one line: bidi wrappers and extra space come off, a
+// placeholder is no shop at all.
+function cleanDigestShopName(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return DIGEST_PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function digestFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1'].includes(foldDigestDigits(value).trim().toLowerCase());
+}
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function moneyValue(value) {
@@ -71,15 +106,17 @@ function round2(value) {
  * unusable falls back to today so the dashboard button never breaks.
  */
 export function partnerDigestDateKey(date) {
-  if (typeof date === 'string' && DAY_RE.test(date)) return date;
+  const dayKey = strictDigestDayKey(date);
+  if (dayKey) return dayKey;
   if (date instanceof Date && !Number.isNaN(date.getTime())) return pakistanToday(date);
   return pakistanToday(new Date());
 }
 
 /** '2026-10-29' -> '29 Oct 2026' (fixed English month names, no locale drift). */
 export function formatDigestDate(dateKey) {
-  if (typeof dateKey !== 'string' || !DAY_RE.test(dateKey)) return '';
-  const [year, month, day] = dateKey.split('-').map(Number);
+  const clean = strictDigestDayKey(dateKey);
+  if (!clean) return '';
+  const [year, month, day] = clean.split('-').map(Number);
   const name = MONTH_NAMES[month - 1];
   if (!name) return '';
   return `${day} ${name} ${year}`;
@@ -109,18 +146,20 @@ export function summarizePartnerDigest(state, date, sources = {}) {
   // unsettled once everything was handed over).
   const byShop = new Map();
   const ensureShop = (shop) => {
-    if (!byShop.has(shop)) byShop.set(shop, { shop, unsettled: 0, unsettledReceiptCount: 0 });
-    return byShop.get(shop);
+    const clean = cleanDigestShopName(shop);
+    if (!clean) return null;
+    const key = clean.toLowerCase();
+    if (!byShop.has(key)) byShop.set(key, { shop: clean, unsettled: 0, unsettledReceiptCount: 0 });
+    return byShop.get(key);
   };
   for (const payment of collectShopPayments(safeState)) {
     const row = ensureShop(payment.shop);
+    if (!row) continue;
     row.unsettled = round2(row.unsettled + moneyValue(payment.remaining));
     if (payment.remaining > 0) row.unsettledReceiptCount += 1;
   }
   for (const record of settlements) {
-    if (record && typeof record === 'object' && typeof record.shop === 'string' && record.shop) {
-      ensureShop(record.shop);
-    }
+    if (record && typeof record === 'object') ensureShop(record.shop);
   }
   const shops = [...byShop.values()].sort((a, b) =>
     (b.unsettled - a.unsettled) || a.shop.localeCompare(b.shop));
@@ -139,13 +178,24 @@ export function summarizePartnerDigest(state, date, sources = {}) {
   const allocations = calculatePaymentAllocations({ customers });
   let defaultersCount = 0;
   let defaultersTotalCents = 0;
+  const seenCustomerIds = new Set();
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    if (customer.archived) continue;
-    if (customer.isFreeConnection) continue;
+    // The same customer row twice is one defaulter, counted once.
+    const customerId = typeof customer.id === 'string' || typeof customer.id === 'number'
+      ? foldDigestDigits(String(customer.id)).trim() : '';
+    if (customerId) {
+      if (seenCustomerIds.has(customerId)) continue;
+      seenCustomerIds.add(customerId);
+    }
+    if (digestFlag(customer.archived)) continue;
+    if (digestFlag(customer.isFreeConnection)) continue;
     let dueCents = 0;
+    const seenBillMonths = new Set();
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
       if (!bill || typeof bill !== 'object' || typeof bill.month !== 'string') continue;
+      if (seenBillMonths.has(bill.month)) continue;
+      seenBillMonths.add(bill.month);
       const summary = allocations.forMonth(customer.id, bill.month);
       if (summary && Number.isFinite(summary.balanceDueCents)) dueCents += summary.balanceDueCents;
     }
@@ -158,12 +208,21 @@ export function summarizePartnerDigest(state, date, sources = {}) {
   // 5. Today's complaints: logged vs resolved in the SISP-15 register.
   let complaintsLogged = 0;
   let complaintsResolved = 0;
+  const seenComplaintIds = new Set();
+  const complaintDay = (value) => (typeof value === 'string' ? strictDigestDayKey(foldDigestDigits(value).slice(0, 10)) : '');
   for (const complaint of complaints) {
     if (!complaint || typeof complaint !== 'object') continue;
-    if (String(complaint.reportedAt || '').slice(0, 10) === dateKey) {
+    const complaintId = typeof complaint.id === 'string' || typeof complaint.id === 'number'
+      ? foldDigestDigits(String(complaint.id)).trim() : '';
+    if (complaintId) {
+      if (seenComplaintIds.has(complaintId)) continue;
+      seenComplaintIds.add(complaintId);
+    }
+    if (complaintDay(complaint.reportedAt) === dateKey) {
       complaintsLogged += 1;
     }
-    if (complaint.status === 'Resolved' && String(complaint.resolvedAt || '').slice(0, 10) === dateKey) {
+    const status = typeof complaint.status === 'string' ? complaint.status.trim().toLowerCase() : '';
+    if (status === 'resolved' && complaintDay(complaint.resolvedAt) === dateKey) {
       complaintsResolved += 1;
     }
   }

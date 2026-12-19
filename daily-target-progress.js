@@ -26,9 +26,61 @@
 // the moment a rupee is collected. Progress is capped at 100, so
 // collecting past the target fills the bar without overflowing it.
 
+// Typed figures arrive from whichever keyboard the operator last
+// used: Urdu digits, Arabic-Indic digits and full-width digits name
+// the same figure as ASCII digits, the Urdu decimal separator is
+// the same dot and the Urdu thousands separator the same comma.
+// Invisible bidi/joiner marks ride along on pasted text and name
+// nothing, so they are dropped before any reading.
+function foldTypedDigits(text) {
+  return text
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, '.')
+    .replace(/\u066c/g, ',');
+}
+
+// A plain figure only: a finite number, or a plain decimal string
+// (grouping commas allowed) naming one. Anything else — null,
+// blank, boolean, an array wrapping a figure, an object whose
+// valueOf names one, hex or exponent text — is "not a number",
+// never a figure somebody recorded.
+function plainFigure(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldTypedDigits(value).trim();
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text) && !/^-?\.\d+$/.test(text)) return null;
+  const amount = Number(text.replace(/,/g, ''));
+  return Number.isFinite(amount) ? amount : null;
+}
+
+// Placeholder spellings name nothing recorded: a dash, N/A, null
+// and friends are empty, never a label, an id, or a reason.
+function isPlaceholderText(value) {
+  if (typeof value !== 'string') return true;
+  const text = foldTypedDigits(value).trim().toLowerCase().replace(/\s+/g, ' ');
+  return ['', '-', '--', '\u2013', '\u2014', 'n/a', 'na', 'null', 'undefined', 'none', 'not set'].includes(text);
+}
+
+function cleanLabel(value) {
+  return typeof value === 'string' ? foldTypedDigits(value).trim().replace(/\s+/g, ' ') : '';
+}
+
 function num(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  return plainFigure(value) ?? 0;
+}
+
+// A damaged progress object never prints a negative taking or a
+// bar past full: collected and the percentage are clamped to the
+// range the progress builder itself can produce.
+function clampedCollected(progress) {
+  return Math.max(num(progress?.collected), 0);
+}
+
+function clampedPct(progress) {
+  return Math.min(100, Math.max(Math.round(num(progress?.progressPct)), 0));
 }
 
 function str(value) {
@@ -49,9 +101,8 @@ function escapeHtml(value) {
 // figure is "not a number", never zero — a missing amount must never
 // be printed as PKR 0.
 export function formatDailyTargetProgressAmount(value) {
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return 'Not set';
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return 'Not set';
+  const amount = plainFigure(value);
+  if (amount === null) return 'Not set';
   const formatter = new Intl.NumberFormat('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   return `PKR ${formatter.format(amount)}`;
 }
@@ -61,10 +112,10 @@ export function formatDailyTargetProgressAmount(value) {
 // as the app formats money); anything else — zero, negative, NaN,
 // text — is unset, never coerced into a target of 0.
 export function normalizeDailyTargetProgressTarget(value) {
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.round(n);
+  const n = plainFigure(value);
+  if (n === null || n <= 0) return null;
+  const rounded = Math.round(n);
+  return rounded >= 1 ? rounded : null;
 }
 
 /**
@@ -74,8 +125,7 @@ export function normalizeDailyTargetProgressTarget(value) {
  * taking of nothing recorded.
  */
 function isUsableCollectedFigure(value) {
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return false;
-  return Number.isFinite(Number(value));
+  return plainFigure(value) !== null;
 }
 
 /**
@@ -87,7 +137,7 @@ function isUsableCollectedFigure(value) {
  * storage, the clock, or the network, and never mutates an input.
  */
 export function dailyTargetProgress(collectedTotal, targetAmount) {
-  const collected = isUsableCollectedFigure(collectedTotal) ? num(collectedTotal) : 0;
+  const collected = isUsableCollectedFigure(collectedTotal) ? Math.max(num(collectedTotal), 0) : 0;
   const target = normalizeDailyTargetProgressTarget(targetAmount);
   const targetSet = target !== null;
   const targetValue = targetSet ? target : 0;
@@ -120,10 +170,10 @@ export function dailyTargetProgress(collectedTotal, targetAmount) {
  */
 export function dailyTargetProgressText(progress) {
   const p = progress && typeof progress === 'object' ? progress : {};
-  const collected = formatDailyTargetProgressAmount(num(p.collected));
-  if (!p.targetSet) return `Today: ${collected}`;
-  if (p.targetReached) return `Today: ${collected} · ✓`;
-  return `Today: ${collected} · ${num(p.progressPct)}%`;
+  const collected = formatDailyTargetProgressAmount(clampedCollected(p));
+  if (p.targetSet !== true) return `Today: ${collected}`;
+  if (p.targetReached === true) return `Today: ${collected} · ✓`;
+  return `Today: ${collected} · ${clampedPct(p)}%`;
 }
 
 // The progress bar, rendered from one progress object. Amounts are
@@ -138,17 +188,17 @@ export function dailyTargetProgressText(progress) {
 // information — the operator still reads it on a long press.
 export function dailyTargetProgressHtml(progress) {
   const p = progress && typeof progress === 'object' ? progress : {};
-  const detail = !p.targetSet
+  const detail = p.targetSet !== true
     ? ''
-    : p.targetReached
-      ? `Day target ${formatDailyTargetProgressAmount(num(p.target))} · target reached`
-      : `Day target ${formatDailyTargetProgressAmount(num(p.target))} · ${formatDailyTargetProgressAmount(num(p.remaining))} to go`;
+    : p.targetReached === true
+      ? `Day target ${formatDailyTargetProgressAmount(Math.max(num(p.target), 0))} · target reached`
+      : `Day target ${formatDailyTargetProgressAmount(Math.max(num(p.target), 0))} · ${formatDailyTargetProgressAmount(Math.max(num(p.remaining), 0))} to go`;
   const title = detail === '' ? '' : ` title="${escapeHtml(detail)}"`;
   const line = `<p class="dtp-line"${title}>${escapeHtml(dailyTargetProgressText(p))}</p>`;
-  if (!p.targetSet) {
+  if (p.targetSet !== true) {
     return `<div class="dtp-daily-target-progress" role="region" aria-label="Daily target progress">${line}</div>`;
   }
   return `<div class="dtp-daily-target-progress" role="region" aria-label="Daily target progress">${line}` +
-    `<div class="route-progress-track"><div class="route-progress-fill" style="width: ${num(p.progressPct)}%;"></div></div>` +
+    `<div class="route-progress-track"><div class="route-progress-fill" style="width: ${clampedPct(p)}%;"></div></div>` +
     `</div>`;
 }

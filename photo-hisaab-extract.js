@@ -49,20 +49,51 @@ export function normalizeOcrText(text) {
   if (!text || typeof text !== 'string') return '';
   return String(text)
     .normalize('NFKC')
+    // Zero-width and bidi controls never carry meaning in a bill or
+    // receipt; left in, they split labels and figures OCR read fine.
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
     .replace(/[٠-٩۰-۹]/g, digit => {
       const code = digit.codePointAt(0);
       return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
     })
+    // Urdu thousands / decimal separators read as , and .
+    .replace(/٬/g, ',')
+    .replace(/٫/g, '.')
     .replace(/[ \t\u00a0]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .trim();
 }
 
+/** Urdu / Arabic-Indic digits -> Latin, for edited field values. */
+function foldDigits(value) {
+  return String(value ?? '').replace(/[٠-٩۰-۹]/g, digit => {
+    const code = digit.codePointAt(0);
+    return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+  }).replace(/٬/g, ',').replace(/٫/g, '.');
+}
+
+/** Placeholder spellings read blank, never as a name / TID / value. */
+function blankPlaceholder(value) {
+  const text = String(value ?? '').trim();
+  return /^(?:-|—|n\/?a|none|null|nil)$/i.test(text) ? '' : text;
+}
+
+/** A real YYYY-MM month (Urdu digits fold), else ''. */
+function validMonth(value) {
+  const text = foldDigits(value).trim();
+  const match = text.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+  return match ? `${match[1]}-${match[2]}` : '';
+}
+
 function moneyToken(value) {
   if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  const cleaned = String(value).replace(/(?:rs\.?|pkr)\s*/gi, '').replace(/,/g, '').trim();
-  const num = parseFloat(cleaned);
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
+  // Strict reading: Urdu digits and commas count; a boolean, array,
+  // object, hex, negative or junk-suffixed figure is not money.
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).replace(/(?:rs\.?|pkr)\s*/gi, '').replace(/,/g, '').trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
+  const num = Number(cleaned);
   return Number.isFinite(num) ? num : null;
 }
 
@@ -91,7 +122,10 @@ function largestRsFigure(text) {
 export function parseBillDate(text, referenceDate = new Date()) {
   const clean = normalizeOcrText(text);
   if (!clean) return null;
-  const labelled = clean.match(/(?:bill|issue|billing|invoice|payment|due|transaction|txn)\s*date\s*[:\-]?\s*([^\n]{1,40})/i);
+  // A bill / issue / invoice date is the document date; a due or
+  // payment date printed above it must not win by position alone.
+  const labelled = clean.match(/(?:bill|issue|billing|invoice)\s*date\s*[:\-]?\s*([^\n]{1,40})/i)
+    || clean.match(/(?:payment|due|transaction|txn)\s*date\s*[:\-]?\s*([^\n]{1,40})/i);
   const candidates = [];
   if (labelled) candidates.push(labelled[1]);
   const datePattern = /(\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g;
@@ -135,7 +169,7 @@ export function classifyPhotoText(ocrText) {
   const signals = [];
   const hasTid = /(?:trx\s*id|transaction\s*id|txn\s*id|\btid\b)\s*[:#]?\s*[A-Za-z0-9][A-Za-z0-9\-]{5,31}/i.test(text);
   const hasRs = /(?:rs\.?|pkr)\s*[\d,]+/i.test(text);
-  const hasPhone = /(?:\+?92|0)?3\d{9}/.test(text);
+  const hasPhone = /(?<!\d)(?:\+?92|0)?3\d{9}(?!\d)/.test(text);
   const hasTotal = /(?:grand\s+total|net\s+payable|net\s+total|^total\b|total\s+amount)/im.test(text);
 
   let nayatel = 0;
@@ -187,12 +221,15 @@ export function extractNayatelBill(ocrText, referenceDate = new Date()) {
   for (const line of lines) {
     if (/(amount due|total payable|amount payable|bill amount|total amount|net payable)/i.test(line)) {
       const value = rsFigureOnLine(line);
-      if (value !== null) { amount = value; amountConfidence = 'high'; break; }
+      // A printed Rs 0 is a missing figure, not a high-confidence
+      // zero bill: it must not block the largest-figure fallback.
+      if (value !== null && value > 0) { amount = value; amountConfidence = 'high'; break; }
     }
   }
   if (amount === null) {
     amount = largestRsFigure(text);
-    if (amount !== null) amountConfidence = 'low';
+    if (amount !== null && amount > 0) amountConfidence = 'low';
+    else amount = null;
   }
   const foundDate = parseBillDate(text, referenceDate);
   const date = foundDate ? foundDate.date : pktDate(referenceDate);
@@ -230,9 +267,13 @@ export function buildNayatelBillFields(extraction) {
 /** Same provider + same date + same amount already in the register. */
 export function findExistingProviderBill(providersData, providerId, date, amount) {
   const providers = Array.isArray(providersData?.providers) ? providersData.providers : [];
-  const provider = providers.find(row => row.id === providerId);
+  const provider = providers.find(row => row && typeof row === 'object' && String(row.id ?? '') === String(providerId ?? ''));
   if (!provider || !Array.isArray(provider.bills)) return null;
-  return provider.bills.find(bill => bill.date === date && Number(bill.amount) === Number(amount)) ?? null;
+  // A blank / junk amount is no amount: it never matches a zero bill.
+  const wanted = moneyToken(amount);
+  if (wanted === null) return null;
+  return provider.bills.find(bill => bill && typeof bill === 'object'
+    && bill.date === date && moneyToken(bill.amount) === wanted) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -271,7 +312,7 @@ const TOTAL_LINE_RE = /(grand\s+total|net\s+payable|net\s+total|sub\s*total|^tot
 
 /** Splits one shop-bill row into { name, qty, unitPrice, lineTotal } or null when it is not an item row. */
 export function shopLineParts(line) {
-  const clean = String(line ?? '').trim();
+  const clean = foldDigits(line).trim();
   if (!clean || TOTAL_LINE_RE.test(clean)) return null;
   // A calendar date is a header, never an item ("Bill Date: 01 Dec 2026").
   if (/\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}/.test(clean)) return null;
@@ -288,7 +329,7 @@ export function shopLineParts(line) {
   let qtyConfidence = 'low';
   const qtyMatch = clean.match(/(?:x|qty|quantity|pcs|pieces?)\s*[:\-]?\s*(\d{1,4})\b/i)
     || clean.match(/\b(\d{1,4})\s*(?:x|pcs|pieces?)\b/i);
-  if (qtyMatch) { qty = Number(qtyMatch[1]); qtyConfidence = 'high'; }
+  if (qtyMatch) { qty = Math.max(1, Number(qtyMatch[1]) || 1); qtyConfidence = 'high'; }
 
   let name = clean;
   if (qtyMatch) name = clean.slice(0, qtyMatch.index).trim();
@@ -317,10 +358,21 @@ export function extractShopBill(ocrText, referenceDate = new Date()) {
   }
   let total = null;
   let totalConfidence = 'missing';
+  // A grand / net total is the bill total; a subtotal printed above
+  // it is only a fallback when no grand total line exists.
+  const totalOf = line => rsFigureOnLine(line) ?? moneyToken(line.match(/([\d,]+(?:\.\d{1,2})?)\s*$/)?.[1]);
   for (const line of lines) {
-    if (TOTAL_LINE_RE.test(line)) {
-      const value = rsFigureOnLine(line) ?? moneyToken(line.match(/([\d,]+(?:\.\d{1,2})?)\s*$/)?.[1]);
+    if (/(grand\s+total|net\s+payable|net\s+total|^total\b|total\s+amount|balance\s+due|amount\s+payable)/i.test(line)) {
+      const value = totalOf(line);
       if (value !== null) { total = value; totalConfidence = 'high'; break; }
+    }
+  }
+  if (total === null) {
+    for (const line of lines) {
+      if (/sub\s*total/i.test(line)) {
+        const value = totalOf(line);
+        if (value !== null) { total = value; totalConfidence = 'high'; break; }
+      }
     }
   }
   const sumOfLines = items.reduce((sum, item) => sum + Number(item.lineTotal || 0), 0);
@@ -351,9 +403,14 @@ export function extractShopBill(ocrText, referenceDate = new Date()) {
 
 export function buildShopNotes(extraction) {
   const bits = [];
-  if (extraction.shopName) bits.push(`Shop: ${extraction.shopName}`);
-  for (const line of (extraction.lines ?? [])) {
-    bits.push(`${line.name} x${line.qty} @ ${line.unitPrice}`);
+  const shopName = blankPlaceholder(extraction?.shopName);
+  if (shopName) bits.push(`Shop: ${shopName}`);
+  for (const line of (Array.isArray(extraction?.lines) ? extraction.lines : [])) {
+    if (!line || typeof line !== 'object') continue;
+    const name = blankPlaceholder(line.name);
+    if (!name) continue;
+    const qty = Math.max(1, Math.round(moneyToken(line.qty) ?? 1));
+    bits.push(`${name} x${qty} @ ${moneyToken(line.unitPrice) ?? 0}`);
   }
   return bits.join('; ').slice(0, 1000);
 }
@@ -379,12 +436,13 @@ export function extractElectricityBill(ocrText, referenceDate = new Date()) {
   for (const line of lines) {
     if (/(total\s+amount|amount\s+due|current\s+bill|bill\s+amount|net\s+payable|total\s+payable|amount\s+payable|payable\s+amount)/i.test(line)) {
       const value = rsFigureOnLine(line);
-      if (value !== null) { amount = value; amountConfidence = 'high'; break; }
+      if (value !== null && value > 0) { amount = value; amountConfidence = 'high'; break; }
     }
   }
   if (amount === null) {
     amount = largestRsFigure(text);
-    if (amount !== null) amountConfidence = 'low';
+    if (amount !== null && amount > 0) amountConfidence = 'low';
+    else amount = null;
   }
 
   const foundDate = parseBillDate(text, referenceDate);
@@ -473,9 +531,13 @@ export function parseReceiptText(ocrText, options = {}) {
  */
 export function buildReviewModel(ocrText, { state = {}, providersData = { providers: [] }, operatorNumbers = [], referenceDate = new Date(), type: forcedType = null } = {}) {
   const text = normalizeOcrText(ocrText);
-  const classification = forcedType && forcedType !== 'unknown'
+  // Only a real document type may be forced; a junk pick reads as
+  // unknown (manual pick again), never as a payment by fall-through.
+  const classification = PHOTO_HISAAB_TYPES.includes(forcedType) && forcedType !== 'unknown'
     ? { type: forcedType, score: 0, scores: {}, signals: ['manual-pick'] }
-    : classifyPhotoText(text);
+    : forcedType && forcedType !== 'unknown'
+      ? { type: 'unknown', score: 0, scores: {}, signals: ['manual-pick'] }
+      : classifyPhotoText(text);
   const model = {
     type: classification.type,
     classification,
@@ -504,7 +566,7 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
       { key: 'method', label: 'photo_hisaab_method', value: extraction.method || '', input: 'text', confidence: extraction.method ? 'low' : 'missing' },
       { key: 'note', label: 'notes', value: extraction.note || '', input: 'text', confidence: 'missing' }
     ];
-    const nayatelProvider = (providersData?.providers ?? []).find(p => p.name === 'Nayatel');
+    const nayatelProvider = (Array.isArray(providersData?.providers) ? providersData.providers : []).find(p => p && typeof p === 'object' && p.name === 'Nayatel');
     const existing = extraction.amount !== null
       ? findExistingProviderBill(providersData, nayatelProvider?.id ?? 'prov-nayatel', extraction.date, extraction.amount)
       : null;
@@ -600,7 +662,7 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
     { key: 'month', label: 'photo_hisaab_bill_month', value: model.targetMonth, input: 'month', confidence: 'low' }
   ];
   const receiverNumber = normalizeEasypaisaPhone(txn.receiverNumber || '');
-  const operatorSet = new Set((operatorNumbers || []).map(n => normalizeEasypaisaPhone(n)).filter(Boolean));
+  const operatorSet = new Set((Array.isArray(operatorNumbers) ? operatorNumbers : []).map(n => normalizeEasypaisaPhone(n)).filter(Boolean));
   if (txn.direction === 'Sent') {
     model.warnings.push({ code: 'sent-direction', message: 'sent-direction' });
   }
@@ -673,14 +735,16 @@ export function buildWriteSummary(model) {
  */
 export function applyReviewEdits(model, edits = {}, lines = null) {
   if (!model || !model.extraction) return null;
-  const value = key => (edits[key] !== undefined ? edits[key] : model.fields.find(f => f.key === key)?.value);
+  const safeEdits = edits && typeof edits === 'object' && !Array.isArray(edits) ? edits : {};
+  const fields = Array.isArray(model.fields) ? model.fields : [];
+  const value = key => (safeEdits[key] !== undefined ? safeEdits[key] : fields.find(f => f && f.key === key)?.value);
   if (model.type === 'nayatel') {
     return {
       ...model.extraction,
       provider: value('provider') || 'Nayatel',
       amount: moneyToken(value('amount')),
-      date: String(value('date') || ''),
-      billMonth: String(value('billMonth') || ''),
+      date: foldDigits(value('date') || '').trim(),
+      billMonth: validMonth(value('billMonth')) || foldDigits(value('date') || '').trim().slice(0, 7),
       method: String(value('method') || ''),
       note: String(value('note') || '')
     };
@@ -690,33 +754,41 @@ export function applyReviewEdits(model, edits = {}, lines = null) {
       ...model.extraction,
       provider: 'Electricity',
       amount: moneyToken(value('amount')),
-      date: String(value('date') || ''),
-      billMonth: String(value('billMonth') || ''),
+      date: foldDigits(value('date') || '').trim(),
+      billMonth: validMonth(value('billMonth')) || foldDigits(value('date') || '').trim().slice(0, 7),
       method: String(value('method') || ''),
       note: String(value('note') || '')
     };
   }
   if (model.type === 'shop') {
-    const nextLines = (Array.isArray(lines) ? lines : model.lines).map(line => ({
-      name: String(line.name || '').slice(0, 100),
-      qty: Math.max(1, Math.round(Number(line.qty) || 1)),
-      unitPrice: moneyToken(line.unitPrice) ?? 0,
-      lineTotal: Number((Math.max(1, Math.round(Number(line.qty) || 1)) * (moneyToken(line.unitPrice) ?? 0)).toFixed(2)),
-      confidence: line.confidence || 'low'
-    }));
+    const sourceLines = Array.isArray(lines) ? lines : (Array.isArray(model.lines) ? model.lines : []);
+    const nextLines = sourceLines
+      .filter(line => line && typeof line === 'object' && blankPlaceholder(line.name))
+      .map(line => {
+        const qty = Math.max(1, Math.round(moneyToken(line.qty) ?? 1));
+        const unitPrice = moneyToken(line.unitPrice) ?? 0;
+        return {
+          name: blankPlaceholder(line.name).slice(0, 100),
+          qty,
+          unitPrice,
+          lineTotal: Number((qty * unitPrice).toFixed(2)),
+          confidence: line.confidence || 'low'
+        };
+      });
     const sumOfLines = nextLines.reduce((sum, line) => sum + Number(line.lineTotal || 0), 0);
     // The total follows the lines when the user corrected a line; an
     // explicitly typed total wins; otherwise the printed total stands
     // (even when it mismatches the lines — that mismatch is a warning,
     // not a silent correction).
-    const linesChanged = nextLines.length !== model.lines.length
+    const modelLines = Array.isArray(model.lines) ? model.lines : [];
+    const linesChanged = nextLines.length !== modelLines.length
       || nextLines.some((line, index) => {
-        const orig = model.lines[index];
+        const orig = modelLines[index];
         return !orig || line.name !== orig.name || Number(line.qty) !== Number(orig.qty) || Number(line.unitPrice) !== Number(orig.unitPrice);
       });
-    const explicitTotal = edits.total !== undefined && edits.total !== '' && edits.total !== null;
+    const explicitTotal = safeEdits.total !== undefined && safeEdits.total !== '' && safeEdits.total !== null;
     const total = explicitTotal
-      ? moneyToken(edits.total)
+      ? moneyToken(safeEdits.total)
       : linesChanged
         ? Number(sumOfLines.toFixed(2))
         : (moneyToken(value('total')) ?? Number(sumOfLines.toFixed(2)));
@@ -729,8 +801,8 @@ export function applyReviewEdits(model, edits = {}, lines = null) {
       total,
       sumOfLines: Number(sumOfLines.toFixed(2)),
       totalMismatch: Math.abs(Number(total) - Number(sumOfLines.toFixed(2))) > 0.01,
-      category: edits.category !== undefined && edits.category
-        ? edits.category
+      category: safeEdits.category !== undefined && safeEdits.category
+        ? safeEdits.category
         : (largest ? mapShopLineToExpenseCategory(largest.name) : 'Other expenses')
     };
     return next;
@@ -739,13 +811,13 @@ export function applyReviewEdits(model, edits = {}, lines = null) {
   txn.amount = moneyToken(value('amount'));
   txn.date = String(value('date') || '');
   txn.senderNumber = normalizeEasypaisaPhone(value('senderNumber') || '');
-  txn.senderName = String(value('senderName') || '');
+  txn.senderName = blankPlaceholder(value('senderName'));
   txn.receiverNumber = normalizeEasypaisaPhone(value('receiverNumber') || '');
-  txn.txnId = String(value('tid') || '').trim();
+  txn.txnId = blankPlaceholder(value('tid'));
   return {
     app: value('app') || model.extraction.app || 'Easypaisa',
     txn,
-    month: String(value('month') || model.targetMonth || ''),
+    month: validMonth(value('month')) || validMonth(model.targetMonth),
     customerId: model.customer?.match?.id ?? null
   };
 }

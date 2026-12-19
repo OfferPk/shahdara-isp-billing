@@ -43,9 +43,14 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -61,8 +66,22 @@ export function validPackageUptakeDate(value) {
   return strictDate(value) !== null;
 }
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'notset',
+  '-', '--', '\u2014', 'null', 'undefined', 'tbd', '.']);
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const probe = cleaned.replace(/[\u200B\u200C\u2060]/g, '').trim().toLowerCase();
+  return PLACEHOLDERS.has(probe) ? '' : cleaned;
+}
+
+function safeCount(value) {
+  const n = typeof value === 'boolean' ? NaN : Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 /**
@@ -78,7 +97,7 @@ function normalizeMoved(value) {
     return null;
   }
   if (typeof value !== 'string') return null;
-  const folded = value.trim().toLowerCase();
+  const folded = foldDigits(value).trim().toLowerCase();
   if (folded === 'moved' || folded === 'yes' || folded === 'true' || folded === '1') return true;
   if (folded === 'offered' || folded === 'no' || folded === 'false' || folded === '0' || folded === '') return false;
   return null;
@@ -100,9 +119,15 @@ export function normalizePackageUptakeRow(row) {
 export function normalizePackageUptakeRows(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const raw of list) {
     const row = normalizePackageUptakeRow(raw);
-    if (row) out.push(row);
+    if (!row) continue;
+    const key = JSON.stringify([row.mohalla.toLowerCase(), row.package.toLowerCase(),
+      row.customer.toLowerCase(), row.date, row.moved]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
   }
   return out;
 }
@@ -210,8 +235,21 @@ export function packageUptakeMohallas(rows) {
   return [...names.values()].sort(sortAZ);
 }
 
+function cleanUptake(uptake) {
+  if (!uptake || typeof uptake !== 'object' || Array.isArray(uptake)) return null;
+  const mohalla = text(uptake.mohalla);
+  const pkg = text(uptake.package);
+  const from = strictDate(uptake.from);
+  const to = strictDate(uptake.to);
+  if (!mohalla || !pkg || !from || !to) return null;
+  const offered = safeCount(uptake.offered);
+  const moved = Math.min(safeCount(uptake.moved), offered);
+  return { mohalla, package: pkg, from, to, offered, moved, uptake: moved, hasUptake: moved > 0 };
+}
+
 /** Plain-words text for one uptake; a mohalla with no uptake shows zero plainly. */
-export function packageUptakeText(uptake) {
+export function packageUptakeText(rawUptake) {
+  const uptake = cleanUptake(rawUptake);
   if (!uptake) return 'Give a package, a mohalla, and a real period to see its uptake.';
   if (!uptake.hasUptake) {
     if (uptake.offered === 0) {
@@ -246,7 +284,8 @@ function escapeHtml(value) {
 }
 
 /** Escaped HTML for one uptake. */
-export function packageUptakeHtml(uptake) {
+export function packageUptakeHtml(rawUptake) {
+  const uptake = cleanUptake(rawUptake);
   if (!uptake) return '<p>Give a package, a mohalla, and a real period to see its uptake.</p>';
   if (!uptake.hasUptake) {
     return `<p>No uptake recorded for ${escapeHtml(uptake.mohalla)} — ${escapeHtml(uptake.package)} — from ${escapeHtml(uptake.from)} to ${escapeHtml(uptake.to)}: ${uptake.offered} offered, 0 moved, uptake 0.</p>`;
@@ -262,14 +301,17 @@ export function packageUptakesHtml(uptakes) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  if (/^[=+\-@\t]/.test(cell) && !/^-\d+(\.\d+)?$/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 /** CSV for a list of uptakes, one row per mohalla. */
 export function packageUptakeCsv(uptakes) {
   const lines = ['package,mohalla,from,to,offered,moved,uptake'];
-  for (const uptake of Array.isArray(uptakes) ? uptakes : []) {
+  for (const raw of Array.isArray(uptakes) ? uptakes : []) {
+    const uptake = cleanUptake(raw);
+    if (!uptake) continue;
     lines.push([
       uptake.package, uptake.mohalla, uptake.from, uptake.to,
       uptake.offered, uptake.moved, uptake.uptake,

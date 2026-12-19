@@ -44,9 +44,35 @@ export const COMPLAINT_REOPEN_FILENAME = 'complaint-reopen-notes.csv';
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'not set', 'not-set', 'none', 'null', 'undefined', '-', '--', '—', 'unknown']);
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
+function cleanText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldDigits(value)
+    .replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\u200b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldDigits(value)
+    .replace(/[\u202a-\u202e\u2066-\u2069\ufeff\u200b]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function isPlaceholder(text) { return PLACEHOLDERS.has(text.toLowerCase()); }
+function aliasKey(text) { return idText(text).toLowerCase(); }
+function csvFormulaGuard(text) {
+  return /^[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
+}
+
+function text(value) { return cleanText(value); }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -54,7 +80,7 @@ function isLeapYear(year) {
 
 export function validComplaintReopenDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -69,22 +95,29 @@ function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const date = text(raw.date);
   const note = text(raw.note);
-  if (!validComplaintReopenDate(date) || !note) return null;
+  if (!validComplaintReopenDate(date) || isPlaceholder(note)) return null;
   return { date, note };
+}
+function cleanFollowups(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw.map(cleanFollowup).filter(Boolean)) {
+    if (!out.some((entry) => entry.date === item.date && entry.note === item.note)) out.push(item);
+  }
+  return out;
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const complaintRef = text(raw.complaintRef);
+  const id = idText(raw.id);
+  const complaintRef = idText(raw.complaintRef);
   const reopenDate = text(raw.reopenDate);
   const reason = text(raw.reason);
-  if (!id || !complaintRef || !reason) return null;
+  if (isPlaceholder(id) || isPlaceholder(complaintRef) || isPlaceholder(reason)) return null;
   if (!validComplaintReopenDate(reopenDate)) return null;
-  const previousOutcome = text(raw.previousOutcome);
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+  const previousRaw = text(raw.previousOutcome);
+  const previousOutcome = isPlaceholder(previousRaw) ? '' : previousRaw;
+  const followups = cleanFollowups(raw.followups);
   return { id, complaintRef, reopenDate, reason, previousOutcome, followups };
 }
 
@@ -95,8 +128,8 @@ export function normalizeComplaintReopenList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    seenIds.add(entry.id);
+    if (seenIds.has(aliasKey(entry.id))) continue;
+    seenIds.add(aliasKey(entry.id));
     out.push(entry);
   }
   return out;
@@ -106,34 +139,34 @@ export function recordComplaintReopen(list, raw) {
   const clean = normalizeComplaintReopenList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => aliasKey(item.id) === aliasKey(entry.id))) return clean;
   return [...clean, entry];
 }
 
 export function removeComplaintReopen(list, id) {
   const clean = normalizeComplaintReopenList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => aliasKey(item.id) !== aliasKey(wanted));
 }
 
 export function findComplaintReopen(list, id) {
   const clean = normalizeComplaintReopenList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => aliasKey(item.id) === aliasKey(wanted)) || null;
 }
 
 export function addComplaintReopenNote(list, id, date, note) {
   const clean = normalizeComplaintReopenList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (aliasKey(item.id) !== aliasKey(wanted)) return item;
     changed = true;
-    return { ...item, followups: [...item.followups, followup] };
+    return item.followups.some((f) => f.date === followup.date && f.note === followup.note) ? item : { ...item, followups: [...item.followups, followup] };
   });
   return changed ? out : clean;
 }
@@ -150,16 +183,16 @@ export function complaintReopenSorted(list) {
 }
 
 export function reopenNotesForComplaint(list, complaintRef) {
-  const wanted = text(complaintRef).toLowerCase();
+  const wanted = aliasKey(complaintRef);
   if (!wanted) return [];
-  return complaintReopenSorted(list).filter((item) => item.complaintRef.toLowerCase() === wanted);
+  return complaintReopenSorted(list).filter((item) => aliasKey(item.complaintRef) === wanted);
 }
 
 export function complaintReopenComplaints(list) {
   const seen = new Set();
   const out = [];
   for (const item of complaintReopenSorted(list)) {
-    const key = item.complaintRef.toLowerCase();
+    const key = aliasKey(item.complaintRef);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.complaintRef);
@@ -214,7 +247,7 @@ export function complaintReopenAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  return `"${csvFormulaGuard(String(value ?? '')).replace(/"/g, '""')}"`;
 }
 
 export function complaintReopenCsv(list) {

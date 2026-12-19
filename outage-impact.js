@@ -56,6 +56,49 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Damaged-record guards (Customers outage batch): Urdu/Arabic/fullwidth
+// digits fold to ASCII, bidi marks never forge an id, placeholder text
+// ('N/A', 'not set', dashes) is empty, and flag spellings are canonical.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripBidi(value) {
+  return String(value).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none',
+  'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function nameKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value).normalize('NFKC')))
+    .replace(/\u200B/g, ' ').replace(/[\u200C\u200D]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function displayText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const clean = stripBidi(String(value)).replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function idKey(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  const clean = foldDigits(stripBidi(value.normalize('NFKC'))).trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function isArchived(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', 'archived', '1'].includes(nameKey(value));
+}
+function messageText(value) {
+  if (typeof value !== 'string') return '';
+  const clean = stripBidi(value).trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function urduFlag(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', 'urdu', '1'].includes(nameKey(value));
+}
+
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -68,13 +111,13 @@ function escapeHtml(str) {
 
 /** Feeder zone as stored, or null when unset/invalid (never throws). */
 export function normalizeFiberZone(value) {
-  const zone = cleanText(value);
-  return FIBER_ZONES.includes(zone) ? zone : null;
+  const key = nameKey(value);
+  return FIBER_ZONES.find((zone) => nameKey(zone) === key) ?? null;
 }
 
 /** Feeder fields of one customer record, normalized (never throws). */
 export function normalizeFeederFields(customer) {
-  const upstream = cleanText(customer?.upstreamCustomerId);
+  const upstream = idKey(customer?.upstreamCustomerId);
   return {
     upstreamCustomerId: upstream === '' ? null : upstream,
     fiberZone: normalizeFiberZone(customer?.fiberZone)
@@ -82,7 +125,9 @@ export function normalizeFeederFields(customer) {
 }
 
 function customerById(customers, id) {
-  return (customers ?? []).find((c) => String(c?.id) === String(id)) ?? null;
+  const wanted = idKey(id);
+  if (!wanted || !Array.isArray(customers)) return null;
+  return customers.find((c) => c && typeof c === 'object' && idKey(c.id) === wanted) ?? null;
 }
 
 /**
@@ -92,9 +137,11 @@ function customerById(customers, id) {
  * cycle back to this customer is rejected.
  */
 export function validateUpstreamLink(customers, customerId, upstreamId) {
-  const upstream = cleanText(upstreamId);
+  const upstream = idKey(upstreamId);
   if (upstream === '') return null;
-  if (String(upstream) === String(customerId)) {
+  const self = idKey(customerId);
+  if (self === '') return 'Customer not found.';
+  if (upstream === self) {
     return 'A customer cannot feed itself.';
   }
   if (!customerById(customers, upstream)) {
@@ -102,16 +149,16 @@ export function validateUpstreamLink(customers, customerId, upstreamId) {
   }
   // Walk the upstream chain from the proposed parent: if it reaches this
   // customer, the link would close a cycle.
-  const visited = new Set([String(upstream)]);
+  const visited = new Set([upstream]);
   let current = customerById(customers, upstream);
   while (current) {
-    const next = cleanText(current.upstreamCustomerId);
+    const next = idKey(current.upstreamCustomerId);
     if (next === '') return null;
-    if (String(next) === String(customerId)) {
+    if (next === self) {
       return 'This link would create a feeder cycle.';
     }
-    if (visited.has(String(next))) return null; // pre-existing cycle elsewhere; trace guards it
-    visited.add(String(next));
+    if (visited.has(next)) return null; // pre-existing cycle elsewhere; trace guards it
+    visited.add(next);
     current = customerById(customers, next);
   }
   return null;
@@ -123,11 +170,16 @@ export function validateUpstreamLink(customers, customerId, upstreamId) {
  */
 export function buildDownstreamMap(customers) {
   const map = new Map();
-  for (const customer of customers ?? []) {
-    const upstream = cleanText(customer?.upstreamCustomerId);
-    if (upstream === '') continue;
+  if (!Array.isArray(customers)) return map;
+  for (const customer of customers) {
+    if (!customer || typeof customer !== 'object') continue;
+    const upstream = idKey(customer.upstreamCustomerId);
+    const childId = idKey(customer.id);
+    if (upstream === '' || childId === '') continue;
     if (!map.has(upstream)) map.set(upstream, []);
-    map.get(upstream).push(customer);
+    const children = map.get(upstream);
+    if (children.some((c) => idKey(c.id) === childId)) continue;
+    children.push(customer);
   }
   return map;
 }
@@ -143,17 +195,17 @@ export function traceDownstreamImpact(customers, sourceId) {
   const source = customerById(customers, sourceId);
   if (!source) return [];
   const downstream = buildDownstreamMap(customers);
-  const visited = new Set([String(source.id)]);
-  const queue = [String(source.id)];
+  const visited = new Set([idKey(source.id)]);
+  const queue = [idKey(source.id)];
   const impacted = [];
   while (queue.length > 0) {
     const currentId = queue.shift();
     for (const child of downstream.get(currentId) ?? []) {
-      const childId = String(child.id);
-      if (visited.has(childId)) continue;
+      const childId = idKey(child.id);
+      if (!childId || visited.has(childId)) continue;
       visited.add(childId);
       queue.push(childId);
-      if (!child.archived) impacted.push(child);
+      if (!isArchived(child.archived)) impacted.push(child);
     }
   }
   return impacted;
@@ -171,14 +223,18 @@ export function traceDownstreamImpact(customers, sourceId) {
  * here without a cycle).
  */
 export function outageWhatsAppLink(phone) {
-  const digits = String(phone ?? '').replace(/\D/g, '');
-  if (digits === '' || digits.startsWith('0') || digits.length < 11) return null;
+  if (typeof phone !== 'string' && typeof phone !== 'number') return null;
+  const folded = foldDigits(stripBidi(String(phone))).trim();
+  if (!folded || /[^\d+\s().-]/.test(folded)) return null;
+  let digits = folded.replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits === '' || digits.startsWith('0') || digits.length < 11 || digits.length > 15) return null;
   return `https://wa.me/${digits}`;
 }
 
 /** Outage message text in the requested script (Roman default). */
 export function buildOutageMessage({ urdu = false } = {}) {
-  return urdu ? OUTAGE_MESSAGE_URDU : OUTAGE_MESSAGE_ROMAN;
+  return urduFlag(urdu) ? OUTAGE_MESSAGE_URDU : OUTAGE_MESSAGE_ROMAN;
 }
 
 /**
@@ -195,14 +251,14 @@ export function buildOutageQueue(customers, sourceId, { urdu = false, templates 
   const source = customerById(customers, sourceId);
   if (!source) return null;
   const message = buildOutageMessage({ urdu });
-  const variant = urdu ? 'urdu' : 'roman';
+  const variant = urduFlag(urdu) ? 'urdu' : 'roman';
   return {
     source,
     impacted: traceDownstreamImpact(customers, sourceId).map((customer) => ({
       customer,
-      message: (Array.isArray(templates)
+      message: messageText(Array.isArray(templates)
         ? renderCustomWaTemplate(templates, 'outageNotice', customer, {}, variant)
-        : null) ?? message,
+        : null) || message,
       whatsappLink: outageWhatsAppLink(customer.whatsappPhone) ?? outageWhatsAppLink(customer.phone)
     }))
   };
@@ -251,16 +307,16 @@ export function buildDaisyChainAlert(customers, sourceId) {
 export function traceUpstreamChain(customers, customerId) {
   const subject = customerById(customers, customerId);
   if (!subject) return [];
-  const visited = new Set([String(subject.id)]);
+  const visited = new Set([idKey(subject.id)]);
   const chain = [];
   let current = subject;
   while (current) {
-    const nextId = cleanText(current.upstreamCustomerId);
+    const nextId = idKey(current.upstreamCustomerId);
     if (nextId === '') break;
-    if (visited.has(String(nextId))) break;
+    if (visited.has(nextId)) break;
     const next = customerById(customers, nextId);
     if (!next) break;
-    visited.add(String(next.id));
+    visited.add(idKey(next.id));
     chain.push(next);
     current = next;
   }
@@ -288,34 +344,52 @@ export function traceUpstreamChain(customers, customerId) {
 function openUpstreamIssues(ancestorId, complaints, tickets) {
   const issues = [];
   const countedComplaintIds = new Set();
-  for (const complaint of complaints ?? []) {
+  const seenComplaintIds = new Set();
+  const seenTicketIds = new Set();
+  const ancestorKey = idKey(ancestorId);
+  // "Open" is exactly Open or In Progress, in any spelling; a Resolved,
+  // Closed or placeholder status never warns.
+  const openStatus = (value) => {
+    const key = nameKey(value).replace(/[-_]+/g, ' ');
+    if (key === 'open') return 'Open';
+    if (key === 'in progress') return 'In Progress';
+    return '';
+  };
+  for (const complaint of Array.isArray(complaints) ? complaints : []) {
     if (!complaint || typeof complaint !== 'object') continue;
-    if (String(complaint.customerId ?? '') !== String(ancestorId)) continue;
-    if (complaint.status === 'Resolved') continue;
+    if (!ancestorKey || idKey(complaint.customerId) !== ancestorKey) continue;
+    const status = openStatus(complaint.status);
+    if (!status) continue;
+    const complaintId = idKey(complaint.id);
+    if (complaintId && seenComplaintIds.has(complaintId)) continue;
+    if (complaintId) seenComplaintIds.add(complaintId);
     issues.push({
       source: 'complaint',
-      id: cleanText(complaint.id),
-      label: cleanText(complaint.issueCategory),
-      status: cleanText(complaint.status)
+      id: complaintId,
+      label: displayText(complaint.issueCategory),
+      status
     });
-    if (complaint.id) countedComplaintIds.add(String(complaint.id));
+    if (complaintId) countedComplaintIds.add(complaintId);
   }
-  for (const ticket of tickets ?? []) {
+  for (const ticket of Array.isArray(tickets) ? tickets : []) {
     if (!ticket || typeof ticket !== 'object') continue;
-    if (String(ticket.customerId ?? '') !== String(ancestorId)) continue;
-    if (ticket.status === 'Resolved') continue;
-    const linkedId = cleanText(ticket.complaintId);
+    if (!ancestorKey || idKey(ticket.customerId) !== ancestorKey) continue;
+    const status = openStatus(ticket.status);
+    if (!status) continue;
+    const ticketId = idKey(ticket.id);
+    if (ticketId && seenTicketIds.has(ticketId)) continue;
+    if (ticketId) seenTicketIds.add(ticketId);
+    const linkedId = idKey(ticket.complaintId);
     if (linkedId && countedComplaintIds.has(linkedId)) continue;
     issues.push({
       source: 'ticket',
-      id: cleanText(ticket.id),
-      label: cleanText(ticket.faultPreset) || cleanText(ticket.customFault),
-      status: cleanText(ticket.status)
+      id: ticketId,
+      label: displayText(ticket.faultPreset) || displayText(ticket.customFault),
+      status
     });
   }
   return issues;
 }
-
 /**
  * SISP-188: reverse daisy-chain check for ONE customer — every
  * upstream ancestor home (nearest first, each with its depth and its
@@ -354,33 +428,48 @@ export function buildUpstreamChainCheck(customers, customerId, { complaints = []
 
 /** Copy-all text for a queue: one "Name — message" line per subscriber. */
 export function buildOutageQueueText(queue, { urdu = false } = {}) {
-  if (!queue) return '';
+  if (!queue || typeof queue !== 'object') return '';
   const fallbackMessage = buildOutageMessage({ urdu });
-  const header = queue.source
-    ? `Outage alert — feeder: ${cleanText(queue.source.name) || 'Unknown'}`
+  const impacted = Array.isArray(queue.impacted) ? queue.impacted : [];
+  const header = queue.source && typeof queue.source === 'object'
+    ? `Outage alert — feeder: ${displayText(queue.source.name) || 'Unknown'}`
     : 'Outage alert';
-  if (queue.impacted.length === 0) return `${header}\nNo downstream subscribers affected.`;
+  if (impacted.length === 0) return `${header}\nNo downstream subscribers affected.`;
   return [
     header,
     '',
     // SISP-71: each entry carries its own message (a customized Outage
     // Notice renders per subscriber); entries without one fall back to
     // the spec-verbatim text, so default queues read exactly as before.
-    ...queue.impacted.map((entry) => `${cleanText(entry.customer.name) || 'Unknown'}: ${entry.message ?? fallbackMessage}`)
+    ...impacted.map((entry) => {
+      const customer = entry && typeof entry === 'object' && entry.customer && typeof entry.customer === 'object'
+        ? entry.customer : {};
+      const message = entry && typeof entry === 'object' ? messageText(entry.message) : '';
+      return `${displayText(customer.name) || 'Unknown'}: ${message || fallbackMessage}`;
+    })
   ].join('\n');
 }
 
 /** Dashboard numbers: how many customers are feeder-linked, longest chain. */
 export function summarizeFeederNetwork(customers) {
-  const list = customers ?? [];
+  const list = Array.isArray(customers) ? customers : [];
+  const seen = new Set();
+  const unique = [];
+  for (const customer of list) {
+    if (!customer || typeof customer !== 'object') continue;
+    const key = idKey(customer.id);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(customer);
+  }
   let linkedCount = 0;
   let maxDownstream = 0;
   let maxSource = null;
-  for (const customer of list) {
-    if (cleanText(customer?.upstreamCustomerId) === '') continue;
+  for (const customer of unique) {
+    if (idKey(customer.upstreamCustomerId) === '') continue;
     linkedCount++;
   }
-  for (const customer of list) {
+  for (const customer of unique) {
     const count = traceDownstreamImpact(list, customer.id).length;
     if (count > maxDownstream) {
       maxDownstream = count;
@@ -413,10 +502,10 @@ export function setupOutageImpactModal(getState, { onToast } = {}) {
   function renderSourceOptions() {
     const select = $('outageImpactSource');
     if (!select) return;
-    const list = customers().filter((c) => !c.archived);
+    const list = (Array.isArray(customers()) ? customers() : []).filter((c) => c && typeof c === 'object' && idKey(c.id) && !isArchived(c.archived));
     const current = sourceId;
     select.innerHTML = '<option value="">Choose a customer</option>' + list.map((c) => {
-      const label = `${cleanText(c.name) || 'Unknown'}${cleanText(c.mohalla) ? ` · ${cleanText(c.mohalla)}` : ''}`;
+      const label = `${displayText(c.name) || 'Unknown'}${displayText(c.mohalla) ? ` · ${displayText(c.mohalla)}` : ''}`;
       return `<option value="${escapeHtml(String(c.id))}"${String(c.id) === String(current) ? ' selected' : ''}>${escapeHtml(label)}</option>`;
     }).join('');
     if (current && !list.some((c) => String(c.id) === String(current))) sourceId = '';
@@ -439,7 +528,7 @@ export function setupOutageImpactModal(getState, { onToast } = {}) {
       if (copyBtn) copyBtn.disabled = true;
       return;
     }
-    const sourceName = cleanText(queue.source.name) || 'Unknown';
+    const sourceName = displayText(queue.source.name) || 'Unknown';
     if (summaryEl) {
       summaryEl.textContent = queue.impacted.length === 0
         ? `${sourceName} feeds nobody downstream — no subscriber loses internet.`
@@ -449,8 +538,8 @@ export function setupOutageImpactModal(getState, { onToast } = {}) {
       listEl.innerHTML = queue.impacted.length === 0
         ? '<p class="outage-impact-empty">No downstream subscribers.</p>'
         : queue.impacted.map((entry) => {
-          const name = escapeHtml(cleanText(entry.customer.name) || 'Unknown');
-          const meta = escapeHtml([cleanText(entry.customer.mohalla), cleanText(entry.customer.fiberZone)].filter(Boolean).join(' · ') || 'No area / zone');
+          const name = escapeHtml(displayText(entry.customer.name) || 'Unknown');
+          const meta = escapeHtml([displayText(entry.customer.mohalla), normalizeFiberZone(entry.customer.fiberZone) || ''].filter(Boolean).join(' · ') || 'No area / zone');
           const draft = entry.whatsappLink
             ? `<a class="secondary-button" href="${escapeHtml(entry.whatsappLink)}" target="_blank" rel="noopener noreferrer">WhatsApp draft</a>`
             : '<span class="outage-impact-no-phone">Save a full international number to enable a WhatsApp draft.</span>';

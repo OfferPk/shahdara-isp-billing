@@ -5,6 +5,18 @@
  * Area: agent3 (shahdara-forms-qa) - Tables, Forms, Receipts, QA & Metrology Certification
  */
 
+
+const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/٫/g,'.').replace(/−/g,'-');if(!s)return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;};
+const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
+const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
+const _str=(v,f='')=>typeof v==='string'&&v.trim()?v.trim():(typeof v==='number'&&Number.isFinite(v)?String(v):f);
+const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=_str(v,'');if(/^[=+\-@\t\r]/.test(s.trimStart()))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const _rows=list=>{if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r of list){if(!_isObj(r))continue;const id=_str(r.id,'');if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;};
+const _id=(v,cat)=>{if(typeof v!=='string')return null;const k=v.trim().toUpperCase().replace(/[\s/-]+/g,'_');return Object.prototype.hasOwnProperty.call(cat,k)?k:null;};
+const _date=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?null:d;};
+
 export const SPECTRAL_ATTENUATION_STORAGE_KEY = 'shahdara_spectral_attenuation_certs_v1';
 
 export const SPECTRAL_FIBER_TYPES = {
@@ -185,13 +197,24 @@ export const SHAHDARA_SPECTRAL_PRESETS = [
  * Calculates continuous spectral attenuation curve alpha(lambda) from 1260 to 1650 nm.
  * Formula: alpha(lambda) = alpha_rayleigh(lambda) + alpha_OH(lambda) + alpha_IR(lambda)
  */
-export function calculateSpectralAttenuation(params = {}) {
-  const fiberType = SPECTRAL_FIBER_TYPES[params.fiberTypeId] || SPECTRAL_FIBER_TYPES['G652D_LOW_WATER_PEAK'];
-  const moisture = MOISTURE_INGRESS_LEVELS[params.moistureIngressId] || MOISTURE_INGRESS_LEVELS['DRY_HERMETIC_SEALED'];
-
-  const spanLengthKm = Math.max(0.1, Number(params.spanLengthKm) || 10.0);
-  const spliceCount = Math.max(0, Math.round(Number(params.spliceCount) || 0));
-  const connectorCount = Math.max(0, Math.round(Number(params.connectorCount) || 2));
+export function calculateSpectralAttenuation(input = {}) {
+  const params = _isObj(input) ? input : {};
+  const invalidFields = [];
+  const fiberId = params.fiberTypeId === undefined ? 'G652D_LOW_WATER_PEAK' : _id(params.fiberTypeId, SPECTRAL_FIBER_TYPES);
+  const moistureId = params.moistureIngressId === undefined ? 'DRY_HERMETIC_SEALED' : _id(params.moistureIngressId, MOISTURE_INGRESS_LEVELS);
+  if (!fiberId) invalidFields.push('fiberTypeId');
+  if (!moistureId) invalidFields.push('moistureIngressId');
+  const fiberType = SPECTRAL_FIBER_TYPES[fiberId] || SPECTRAL_FIBER_TYPES['G652D_LOW_WATER_PEAK'];
+  const moisture = MOISTURE_INGRESS_LEVELS[moistureId] || MOISTURE_INGRESS_LEVELS['DRY_HERMETIC_SEALED'];
+  const spanRaw = params.spanLengthKm === undefined ? 10.0 : _num(params.spanLengthKm);
+  const spliceRaw = params.spliceCount === undefined ? 0 : _num(params.spliceCount);
+  const connectorRaw = params.connectorCount === undefined ? 2 : _num(params.connectorCount);
+  if (!Number.isFinite(spanRaw) || spanRaw < 0.1 || spanRaw > 100) invalidFields.push('spanLengthKm');
+  if (!Number.isFinite(spliceRaw) || spliceRaw < 0 || spliceRaw > 50 || !Number.isInteger(spliceRaw)) invalidFields.push('spliceCount');
+  if (!Number.isFinite(connectorRaw) || connectorRaw < 0 || connectorRaw > 20 || !Number.isInteger(connectorRaw)) invalidFields.push('connectorCount');
+  const spanLengthKm = Number.isFinite(spanRaw) ? _clamp(spanRaw,0.1,100,10) : 10.0;
+  const spliceCount = Number.isFinite(spliceRaw) ? Math.round(_clamp(spliceRaw,0,50,0)) : 0;
+  const connectorCount = Number.isFinite(connectorRaw) ? Math.round(_clamp(connectorRaw,0,20,2)) : 2;
 
   // Discrete standard wavelengths
   const wavelengths = [
@@ -254,16 +277,22 @@ export function calculateSpectralAttenuation(params = {}) {
 
   // Determine Quality Verdict
   let verdict = SPECTRAL_QA_VERDICTS['CERTIFIED_FULL_SPECTRUM_PASS'];
-  if (alpha1383 > 0.80) {
+  if (invalidFields.length) {
+    verdict = SPECTRAL_QA_VERDICTS['FAILED_WATER_INGRESS_HAZARD'];
+  } else if (alpha1383 > 0.80) {
     verdict = SPECTRAL_QA_VERDICTS['FAILED_WATER_INGRESS_HAZARD'];
   } else if (alpha1383 > 0.35) {
     verdict = SPECTRAL_QA_VERDICTS['CONDITIONAL_PASS_LEGACY_WATER_PEAK'];
   }
 
   // CWDM E-Band suitability
-  const isEBandUsable = alpha1383 <= 0.35;
+  const isEBandUsable = !invalidFields.length && alpha1383 <= 0.35;
 
   return {
+    invalidInput: invalidFields.length > 0,
+    invalidFields,
+    fiberTypeId: fiberType.id,
+    moistureIngressId: moisture.id,
     fiberType,
     moisture,
     spanLengthKm,
@@ -284,63 +313,49 @@ export function calculateSpectralAttenuation(params = {}) {
 /**
  * Validates input parameters for a spectral attenuation certification.
  */
-export function validateSpectralAttenuationInput(data = {}) {
+export function validateSpectralAttenuationInput(input = {}) {
+  const data = _isObj(input) ? input : {};
   const errors = [];
-
-  if (!data.subscriberName || !String(data.subscriberName).trim()) {
-    errors.push('Subscriber name or link route designation is required.');
-  }
-
-  if (!data.routeDescription || !String(data.routeDescription).trim()) {
-    errors.push('Route description / fiber span topology is required.');
-  }
-
-  const span = Number(data.spanLengthKm);
-  if (isNaN(span) || span < 0.1 || span > 100.0) {
-    errors.push('Fiber span length must be between 0.1 and 100.0 km.');
-  }
-
-  const splices = Number(data.spliceCount);
-  if (isNaN(splices) || splices < 0 || splices > 50) {
-    errors.push('Splice count must be between 0 and 50.');
-  }
-
-  const connectors = Number(data.connectorCount);
-  if (isNaN(connectors) || connectors < 0 || connectors > 20) {
-    errors.push('Connector count must be between 0 and 20.');
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors
-  };
+  if (!_str(data.subscriberName,'')) errors.push('Subscriber name or link route designation is required.');
+  if (!_str(data.routeDescription,'')) errors.push('Route description / fiber span topology is required.');
+  const span = _num(data.spanLengthKm);
+  if (!Number.isFinite(span) || span < 0.1 || span > 100.0) errors.push('Fiber span length must be between 0.1 and 100.0 km.');
+  const splices = _num(data.spliceCount);
+  if (!Number.isFinite(splices) || splices < 0 || splices > 50 || !Number.isInteger(splices)) errors.push('Splice count must be between 0 and 50.');
+  const connectors = _num(data.connectorCount);
+  if (!Number.isFinite(connectors) || connectors < 0 || connectors > 20 || !Number.isInteger(connectors)) errors.push('Connector count must be between 0 and 20.');
+  if (data.fiberTypeId !== undefined && !_id(data.fiberTypeId, SPECTRAL_FIBER_TYPES)) errors.push('Valid fiber type must be selected.');
+  if (data.moistureIngressId !== undefined && !_id(data.moistureIngressId, MOISTURE_INGRESS_LEVELS)) errors.push('Valid moisture ingress level must be selected.');
+  return { isValid: errors.length === 0, errors };
 }
 
 /**
  * Builds an immutable, audit-ready certificate record with identifier format SPT-YYYYMM-XXXX.
  */
-export function buildSpectralAttenuationCertRecord(data = {}) {
+export function buildSpectralAttenuationCertRecord(input = {}) {
+  const data = _isObj(input) ? input : {};
   const now = new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const certId = data.id || `SPT-${yearMonth}-${randomSuffix}`;
-
+  const certId = typeof data.id === 'string' && /^SPT-\d{6}-\d{4}$/.test(data.id) ? data.id : `SPT-${yearMonth}-${randomSuffix}`;
   const analysis = calculateSpectralAttenuation(data);
-
+  const ts = _date(data.timestamp);
+  const status = ['VERIFIED','VERIFIED_AUDIT','ACTION_REQUIRED','ARCHIVED'].includes(data.status) ? data.status : 'VERIFIED';
   return {
     id: certId,
-    timestamp: data.timestamp || now.toISOString(),
-    subscriberName: String(data.subscriberName || 'Shahdara Fiber Span').trim(),
-    customerId: data.customerId || null,
-    routeDescription: String(data.routeDescription || 'Trunk Route').trim(),
-    fiberTypeId: data.fiberTypeId || 'G652D_LOW_WATER_PEAK',
-    moistureIngressId: data.moistureIngressId || 'DRY_HERMETIC_SEALED',
-    spanLengthKm: Number(data.spanLengthKm) || 10.0,
-    spliceCount: Number(data.spliceCount) || 4,
-    connectorCount: Number(data.connectorCount) || 2,
-    technicianName: String(data.technicianName || 'Shahdara Metrology Team').trim(),
-    notes: String(data.notes || '').trim(),
-    status: data.status || 'VERIFIED',
+    timestamp: ts ? ts.toISOString() : now.toISOString(),
+    subscriberName: _str(data.subscriberName,'Shahdara Fiber Span'),
+    customerId: _str(data.customerId,'') || null,
+    routeDescription: _str(data.routeDescription,'Trunk Route'),
+    fiberTypeId: analysis.fiberType.id,
+    moistureIngressId: analysis.moisture.id,
+    spanLengthKm: analysis.spanLengthKm,
+    spliceCount: analysis.spliceCount,
+    connectorCount: analysis.connectorCount,
+    technicianName: _str(data.technicianName,'Shahdara Metrology Team'),
+    notes: _str(data.notes,''),
+    status,
+    invalidInput: analysis.invalidInput,
     analysis
   };
 }
@@ -356,16 +371,17 @@ export function getSavedSpectralAttenuationCerts() {
       const raw = localStorage.getItem(SPECTRAL_ATTENUATION_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) return _rows(parsed);
       }
     } catch (err) {
       console.error('Failed to read spectral attenuation certs:', err);
     }
   }
-  return inMemorySpectralCerts;
+  return _rows(inMemorySpectralCerts);
 }
 
 export function saveSpectralAttenuationCert(record) {
+  if (!_isObj(record) || !_str(record.id,'')) return null;
   const existing = getSavedSpectralAttenuationCerts();
   const filtered = existing.filter(c => c.id !== record.id);
   filtered.unshift(record);
@@ -383,6 +399,7 @@ export function saveSpectralAttenuationCert(record) {
 }
 
 export function updateSpectralAttenuationCertStatus(certId, newStatus) {
+  if (!['VERIFIED','VERIFIED_AUDIT','ACTION_REQUIRED','ARCHIVED'].includes(newStatus)) return false;
   const list = getSavedSpectralAttenuationCerts();
   const target = list.find(c => c.id === certId);
   if (target) {
@@ -414,7 +431,8 @@ export function clearSpectralAttenuationCerts() {
  * Aggregates summary KPI metrics from certified records.
  */
 export function calculateSpectralAttenuationMetrics(records = []) {
-  const total = records.length;
+  const list = _rows(records);
+  const total = list.length;
   if (total === 0) {
     return {
       totalCertificates: 0,
@@ -435,19 +453,16 @@ export function calculateSpectralAttenuationMetrics(records = []) {
   let maxPeak = 0;
   let eBandReady = 0;
 
-  for (const r of records) {
-    const a = r.analysis;
-    if (a && a.verdict) {
-      if (a.verdict.id === 'CERTIFIED_FULL_SPECTRUM_PASS') fullPass++;
-      else if (a.verdict.id === 'CONDITIONAL_PASS_LEGACY_WATER_PEAK') conditional++;
-      else failed++;
-    }
-    if (a) {
-      const p = a.alpha1383 || 0;
-      sumPeak += p;
-      if (p > maxPeak) maxPeak = p;
-      if (a.isEBandUsable) eBandReady++;
-    }
+  for (const r of list) {
+    const a = _isObj(r.analysis) ? r.analysis : {};
+    const vid = _id(a.verdict?.id, SPECTRAL_QA_VERDICTS);
+    if (vid === 'CERTIFIED_FULL_SPECTRUM_PASS' && a.invalidInput !== true && r.invalidInput !== true) fullPass++;
+    else if (vid === 'CONDITIONAL_PASS_LEGACY_WATER_PEAK' && a.invalidInput !== true && r.invalidInput !== true) conditional++;
+    else failed++;
+    const p = _clamp(a.alpha1383, 0, 10, 0);
+    sumPeak += p;
+    if (p > maxPeak) maxPeak = p;
+    if (a.isEBandUsable === true && vid === 'CERTIFIED_FULL_SPECTRUM_PASS') eBandReady++;
   }
 
   const passRate = ((fullPass + conditional) / total) * 100.0;
@@ -469,15 +484,41 @@ export function calculateSpectralAttenuationMetrics(records = []) {
  * Pure-vector SVG visualizer rendering the continuous spectral attenuation curve,
  * OH- water absorption peak, wavelength cursors, and real-time HUD telemetry ribbon.
  */
-export function renderSpectralAttenuationQaSvg(analysis) {
-  if (!analysis) return '<svg width="100%" height="220" viewBox="0 0 640 220" xmlns="http://www.w3.org/2000/svg"><text x="320" y="110" text-anchor="middle" fill="#64748b">No Telemetry Available</text></svg>';
 
+function _safeSpectralAnalysis(input) {
+  const a = _isObj(input) ? input : {};
+  const verdict = SPECTRAL_QA_VERDICTS[_id(a.verdict?.id, SPECTRAL_QA_VERDICTS)] || SPECTRAL_QA_VERDICTS['FAILED_WATER_INGRESS_HAZARD'];
+  const fiberId = _id(a.fiberType?.id ?? a.fiberTypeId, SPECTRAL_FIBER_TYPES) || 'G652D_LOW_WATER_PEAK';
+  const moistureId = _id(a.moisture?.id ?? a.moistureIngressId, MOISTURE_INGRESS_LEVELS) || 'DRY_HERMETIC_SEALED';
+  const curvePoints = Array.isArray(a.curvePoints) ? a.curvePoints.filter(pt => _isObj(pt) && Number.isFinite(_num(pt.lambdaNm)) && Number.isFinite(_num(pt.alphaDbKm))).map(pt => ({ lambdaNm:_clamp(pt.lambdaNm,1260,1650,1310), alphaDbKm:_clamp(pt.alphaDbKm,0,10,0) })) : [];
+  const discreteResults = Array.isArray(a.discreteResults) ? a.discreteResults.filter(r => _isObj(r)).map(r => ({ name:_str(r.name,'Wavelength'), lambdaNm:_fin(r.lambdaNm,0), alphaDbKm:_clamp(r.alphaDbKm,0,10,0), fiberLossDb:_clamp(r.fiberLossDb,0,1000,0), jointLossDb:_clamp(r.jointLossDb,0,1000,0), totalLossDb:_clamp(r.totalLossDb,0,1000,0) })) : [];
+  return { ...a, verdict, fiberType:SPECTRAL_FIBER_TYPES[fiberId], moisture:MOISTURE_INGRESS_LEVELS[moistureId],
+    alpha1310:_clamp(a.alpha1310,0,10,0), alpha1383:_clamp(a.alpha1383,0,10,0), alpha1550:_clamp(a.alpha1550,0,10,0),
+    waterPeakDeltaDbKm:_clamp(a.waterPeakDeltaDbKm,-10,10,0), spanLengthKm:_clamp(a.spanLengthKm,0,100,0),
+    spliceCount:Math.round(_clamp(a.spliceCount,0,50,0)), connectorCount:Math.round(_clamp(a.connectorCount,0,20,0)),
+    isEBandUsable:a.isEBandUsable === true && verdict.id === 'CERTIFIED_FULL_SPECTRUM_PASS', curvePoints, discreteResults };
+}
+function _safeSpectralRecord(input) {
+  const record = _isObj(input) ? input : {};
+  const hasAnalysis = _isObj(record.analysis);
+  const analysis = _safeSpectralAnalysis(hasAnalysis ? record.analysis : { verdict:{ id:'FAILED_WATER_INGRESS_HAZARD' }, fiberTypeId:record.fiberTypeId, moistureIngressId:record.moistureIngressId, spanLengthKm:record.spanLengthKm, spliceCount:record.spliceCount, connectorCount:record.connectorCount });
+  const d = _date(record.timestamp);
+  return { ...record, id:_str(record.id,'SPT-PENDING'), timestamp:d ? d.toISOString() : new Date().toISOString(),
+    subscriberName:_str(record.subscriberName,'Shahdara Fiber Span'), routeDescription:_str(record.routeDescription,'Trunk Route'),
+    technicianName:_str(record.technicianName,'Shahdara Metrology Team'), notes:_str(record.notes,''),
+    spanLengthKm:analysis.spanLengthKm || _clamp(record.spanLengthKm,0,100,0), spliceCount:analysis.spliceCount, connectorCount:analysis.connectorCount,
+    status:_str(record.status,'VERIFIED'), analysis };
+}
+
+export function renderSpectralAttenuationQaSvg(input) {
+  if (!input) return '<svg width="100%" height="220" viewBox="0 0 640 220" xmlns="http://www.w3.org/2000/svg"><text x="320" y="110" text-anchor="middle" fill="#64748b">No Telemetry Available</text></svg>';
+  const analysis = _safeSpectralAnalysis(input);
   const v = analysis.verdict;
-  const statusColor = v ? v.color : '#16a34a';
-  const alpha1310 = analysis.alpha1310 || 0.33;
-  const alpha1383 = analysis.alpha1383 || 0.28;
-  const alpha1550 = analysis.alpha1550 || 0.19;
-  const delta = analysis.waterPeakDeltaDbKm || 0;
+  const statusColor = v.color;
+  const alpha1310 = analysis.alpha1310;
+  const alpha1383 = analysis.alpha1383;
+  const alpha1550 = analysis.alpha1550;
+  const delta = analysis.waterPeakDeltaDbKm;
 
   // Chart coordinates: X: 1260 to 1650 nm (width 360 px), Y: 0.10 to 2.00 dB/km (height 140 px)
   const chartX0 = 50;
@@ -516,7 +557,7 @@ export function renderSpectralAttenuationQaSvg(analysis) {
   <rect x="0" y="0" width="640" height="34" fill="#1e293b" />
   <text x="16" y="22" fill="#94a3b8" font-size="11" font-weight="600" letter-spacing="0.5">SPECTRAL ATTENUATION METROLOGY · ITU-T G.650.1 / IEC 60793-1-40</text>
   <rect x="490" y="7" width="134" height="20" rx="4" fill="${statusColor}22" stroke="${statusColor}" stroke-width="1" />
-  <text x="557" y="21" fill="${statusColor}" font-size="10" font-weight="700" text-anchor="middle">${v ? v.name.split(' ')[0] : 'PASS'}</text>
+  <text x="557" y="21" fill="${statusColor}" font-size="10" font-weight="700" text-anchor="middle">${_esc(v.name.split(' ')[0])}</text>
 
   <!-- Chart Grid Lines -->
   <g stroke="#334155" stroke-dasharray="3,3" stroke-width="1">
@@ -579,10 +620,11 @@ export function renderSpectralAttenuationQaSvg(analysis) {
  * Generates printable HTML certificate:
  * Options: { format: 'A4' | 'POS80' }
  */
-export function generateSpectralAttenuationCertHtml(record, options = {}) {
-  const format = options.format || 'A4';
+export function generateSpectralAttenuationCertHtml(input, options = {}) {
+  const record = _safeSpectralRecord(input);
+  const format = _isObj(options) ? (options.format || 'A4') : 'A4';
   const a = record.analysis;
-  const v = a ? a.verdict : SPECTRAL_QA_VERDICTS['CERTIFIED_FULL_SPECTRUM_PASS'];
+  const v = a.verdict;
 
   if (format === 'POS80') {
     return `
@@ -590,7 +632,7 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
 <html>
 <head>
 <meta charset="utf-8">
-<title>POS-80 ${record.id}</title>
+<title>POS-80 ${_esc(record.id)}</title>
 <style>
   @page { size: 80mm auto; margin: 3mm; }
   body { font-family: monospace, sans-serif; font-size: 11px; color: #000; margin: 0; padding: 4px; }
@@ -607,12 +649,12 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
   <div class="center" style="font-size: 9px;">ITU-T G.650.1 / IEC 60793-1-40</div>
   <div class="divider"></div>
 
-  <div class="row"><span>Cert ID:</span><span class="bold">${record.id}</span></div>
+  <div class="row"><span>Cert ID:</span><span class="bold">${_esc(record.id)}</span></div>
   <div class="row"><span>Date:</span><span>${new Date(record.timestamp).toLocaleDateString()}</span></div>
-  <div class="row"><span>Link:</span><span class="bold">${record.subscriberName.slice(0, 18)}</span></div>
+  <div class="row"><span>Link:</span><span class="bold">${_esc(record.subscriberName.slice(0, 18))}</span></div>
   <div class="row"><span>Span Length:</span><span>${record.spanLengthKm} km</span></div>
   <div class="row"><span>Splices / Conns:</span><span>${record.spliceCount} spl / ${record.connectorCount} conn</span></div>
-  <div class="row"><span>Fiber Spec:</span><span>${a.fiberType.name.slice(0, 16)}</span></div>
+  <div class="row"><span>Fiber Spec:</span><span>${_esc(a.fiberType.name.slice(0, 16))}</span></div>
 
   <div class="divider"></div>
   <div class="row bold"><span>1310 nm Atten:</span><span>${a.alpha1310} dB/km</span></div>
@@ -622,8 +664,8 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
   <div class="row"><span>E-Band CWDM:</span><span class="bold">${a.isEBandUsable ? 'PASS (18-CH)' : 'BLOCKED'}</span></div>
 
   <div class="divider"></div>
-  <div class="center bold badge">${v.name.slice(0, 24)}</div>
-  <div class="center" style="margin-top: 6px; font-size: 8px;">Metrology Crew: ${record.technicianName}</div>
+  <div class="center bold badge">${_esc(v.name.slice(0, 24))}</div>
+  <div class="center" style="margin-top: 6px; font-size: 8px;">Metrology Crew: ${_esc(record.technicianName)}</div>
   <div class="center" style="margin-top: 10px;">_________________________<br>QA Metrologist Signature</div>
 </body>
 </html>
@@ -636,7 +678,7 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
 <html>
 <head>
 <meta charset="utf-8">
-<title>Spectral Attenuation Certificate ${record.id}</title>
+<title>Spectral Attenuation Certificate ${_esc(record.id)}</title>
 <style>
   @page { size: A4 portrait; margin: 15mm; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1e293b; margin: 0; padding: 20px; line-height: 1.5; font-size: 13px; }
@@ -669,7 +711,7 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
     </div>
     <div class="cert-meta">
       <div style="font-size: 11px; color: #64748b;">Certificate No:</div>
-      <div style="font-size: 14px; font-weight: 800; color: #0284c7;">${record.id}</div>
+      <div style="font-size: 14px; font-weight: 800; color: #0284c7;">${_esc(record.id)}</div>
       <div style="font-size: 10px; color: #94a3b8;">Issued: ${new Date(record.timestamp).toLocaleString()}</div>
     </div>
   </div>
@@ -680,7 +722,7 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
       <div style="font-size: 11px; color: #64748b;">Standards Compliance: ITU-T G.650.1 · ITU-T G.652.D · IEC 60793-1-40 Method C · Telcordia GR-20-CORE</div>
     </div>
     <div>
-      <span class="badge ${v.badgeClass}">${v.name}</span>
+      <span class="badge ${v.badgeClass}">${_esc(v.name)}</span>
     </div>
   </div>
 
@@ -689,13 +731,13 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
     <div class="grid">
       <div class="card">
         <div class="card-label">Fiber Route / Trunk Segment</div>
-        <div class="card-value">${record.subscriberName}</div>
-        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Topology: ${record.routeDescription}</div>
+        <div class="card-value">${_esc(record.subscriberName)}</div>
+        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Topology: ${_esc(record.routeDescription)}</div>
       </div>
       <div class="card">
         <div class="card-label">Environmental Enclosure State</div>
-        <div class="card-value">${a.moisture.name}</div>
-        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Risk Rating: ${a.moisture.riskRating}</div>
+        <div class="card-value">${_esc(a.moisture.name)}</div>
+        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Risk Rating: ${_esc(a.moisture.riskRating)}</div>
       </div>
     </div>
   </div>
@@ -749,7 +791,7 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
       <tbody>
         ${a.discreteResults.map(r => `
           <tr>
-            <td><strong>${r.name}</strong></td>
+            <td><strong>${_esc(r.name)}</strong></td>
             <td><strong>${r.alphaDbKm} dB/km</strong></td>
             <td>${r.fiberLossDb} dB</td>
             <td>${r.jointLossDb} dB</td>
@@ -764,7 +806,7 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
   <div class="section">
     <div class="section-title">4. Laboratory QA Inspector Notes</div>
     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; font-style: italic;">
-      "${record.notes}"
+      "${_esc(record.notes)}"
     </div>
   </div>
   ` : ''}
@@ -781,9 +823,10 @@ export function generateSpectralAttenuationCertHtml(record, options = {}) {
 /**
  * Generates a bilingual Urdu/English WhatsApp technician notice.
  */
-export function formatSpectralAttenuationCertWhatsApp(record) {
+export function formatSpectralAttenuationCertWhatsApp(input) {
+  const record = _safeSpectralRecord(input);
   const a = record.analysis;
-  const v = a ? a.verdict : SPECTRAL_QA_VERDICTS['CERTIFIED_FULL_SPECTRUM_PASS'];
+  const v = a.verdict;
 
   const statusEmoji = v.id === 'CERTIFIED_FULL_SPECTRUM_PASS' ? '✅' : (v.id === 'CONDITIONAL_PASS_LEGACY_WATER_PEAK' ? '⚠️' : '❌');
 
@@ -816,57 +859,12 @@ _Shahdara Optical Metrology & Quality Assurance Laboratory_`;
  * Generates RFC-4180 compliant CSV export with UTF-8 BOM.
  */
 export function generateSpectralAttenuationCertsCsv(records = []) {
-  const headers = [
-    'Certificate ID',
-    'Timestamp',
-    'Subscriber Name',
-    'Route Description',
-    'Fiber Type',
-    'Moisture Ingress',
-    'Span Length (km)',
-    'Splice Count',
-    'Connector Count',
-    'Alpha 1310 (dB/km)',
-    'Alpha 1383 (dB/km)',
-    'Alpha 1550 (dB/km)',
-    'Water Delta (dB/km)',
-    'E-Band Usable',
-    'Verdict',
-    'Technician Name',
-    'Status'
-  ];
-
-  const rows = records.map(r => {
-    const a = r.analysis || {};
-    const ft = a.fiberType || {};
-    const mi = a.moisture || {};
-    const v = a.verdict || {};
-
-    return [
-      r.id,
-      r.timestamp,
-      r.subscriberName,
-      r.routeDescription,
-      ft.name || r.fiberTypeId,
-      mi.name || r.moistureIngressId,
-      r.spanLengthKm,
-      r.spliceCount,
-      r.connectorCount,
-      a.alpha1310,
-      a.alpha1383,
-      a.alpha1550,
-      a.waterPeakDeltaDbKm,
-      a.isEBandUsable ? 'YES' : 'NO',
-      v.name || 'UNKNOWN',
-      r.technicianName,
-      r.status
-    ].map(val => {
-      const s = String(val == null ? '' : val).replace(/"/g, '""');
-      return `"${s}"`;
-    }).join(',');
+  const headers = ['Certificate ID','Timestamp','Subscriber Name','Route Description','Fiber Type','Moisture Ingress','Span Length (km)','Splice Count','Connector Count','Alpha 1310 (dB/km)','Alpha 1383 (dB/km)','Alpha 1550 (dB/km)','Water Delta (dB/km)','E-Band Usable','Verdict','Technician Name','Status'];
+  const rows = _rows(records).map(raw => {
+    const r = _safeSpectralRecord(raw), a = r.analysis;
+    return [r.id,r.timestamp,r.subscriberName,r.routeDescription,a.fiberType.name,a.moisture.name,r.spanLengthKm,r.spliceCount,r.connectorCount,a.alpha1310,a.alpha1383,a.alpha1550,a.waterPeakDeltaDbKm,a.isEBandUsable?'YES':'NO',a.verdict.name,r.technicianName,r.status].map(_csv).join(',');
   });
-
-  return '\uFEFF' + [headers.map(h => `"${h}"`).join(','), ...rows].join('\r\n');
+  return '\uFEFF' + [headers.map(_csv).join(','), ...rows].join('\r\n');
 }
 
 /**

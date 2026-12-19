@@ -5,6 +5,42 @@
  * Area: agent3 (shahdara-forms-qa) - Tables, Forms, Receipts, QA & Metrology Certification
  */
 
+
+// QA guard helpers: invalid/unknown never certifies; Urdu digits parse, booleans are not numbers.
+function qaNum(v) {
+  if (typeof v === 'boolean' || v == null) return NaN;
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16)).replace(/,/g, '');
+    return s ? Number(s) : NaN;
+  }
+  return NaN;
+}
+function qaBool(v) { return v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase())); }
+function qaKey(v) { return String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaText(v, fallback) {
+  const s = String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  return (!s || /^(n\/?a|not set|none|null|undefined|-+|—+)$/i.test(s)) ? fallback : s;
+}
+function qaCsv(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '""';
+  let s = String(v ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function qaEsc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function qaRows(records) {
+  if (!Array.isArray(records)) return [];
+  const seen = new Set(); const out = [];
+  for (const r of records) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+    const id = String(r.id ?? '').trim();
+    if (id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(r);
+  }
+  return out;
+}
+
 export const FIBER_CLEAVE_QUALITY_STORAGE_KEY = 'shahdara_fiber_cleave_quality_certs_v1';
 
 export const CLEAVER_MODELS = {
@@ -291,8 +327,11 @@ export const SHAH_CLEAVE_PRESETS = {
  * For G.652.D SMF-28 at 1310nm: ~0.048 * theta_deg^2
  */
 export function calculateCleaveAngleLoss(angleDeg, wavelengthNm = 1310) {
-  const theta = Math.max(0, Number(angleDeg) || 0);
-  const lambda = (Number(wavelengthNm) || 1310) * 1e-9;
+  const thetaRaw = qaNum(angleDeg);
+  const wlRaw = qaNum(wavelengthNm);
+  if (!Number.isFinite(thetaRaw) || thetaRaw < 0 || !Number.isFinite(wlRaw) || wlRaw <= 0) return null;
+  const theta = thetaRaw;
+  const lambda = wlRaw * 1e-9;
   const nClad = 1.467;
   const w0 = 4.6e-6; // 9.2um MFD / 2
   const thetaRad = (theta * Math.PI) / 180;
@@ -309,9 +348,14 @@ export function calculateCleaveAngleLoss(angleDeg, wavelengthNm = 1310) {
  * Calculates blade wear percentage based on current channel count and model rating
  */
 export function calculateBladeWearMetrics(cleaverModelId, channelNumber, cleavesOnChannel) {
-  const model = CLEAVER_MODELS[cleaverModelId] || CLEAVER_MODELS['SUMITOMO_FC6S'];
-  const channel = Math.max(1, Math.min(model.bladeChannels, Math.floor(Number(channelNumber) || 1)));
-  const count = Math.max(0, Math.floor(Number(cleavesOnChannel) || 0));
+  const modelKey = Object.keys(CLEAVER_MODELS).find(k => qaKey(k) === qaKey(cleaverModelId));
+  const model = CLEAVER_MODELS[modelKey] || CLEAVER_MODELS['SUMITOMO_FC6S'];
+  const channelRaw = qaNum(channelNumber);
+  const countRaw = qaNum(cleavesOnChannel);
+  const invalidInput = !modelKey || !Number.isFinite(channelRaw) || !Number.isInteger(channelRaw) || channelRaw < 1
+    || !Number.isFinite(countRaw) || countRaw < 0;
+  const channel = Number.isFinite(channelRaw) && channelRaw >= 1 ? Math.max(1, Math.min(model.bladeChannels, Math.floor(channelRaw))) : 1;
+  const count = Number.isFinite(countRaw) && countRaw >= 0 ? Math.floor(countRaw) : model.cleavesPerChannel;
 
   const channelRatedLife = model.cleavesPerChannel;
   const channelWearPct = Math.min(150, Math.round((count / channelRatedLife) * 100));
@@ -319,11 +363,14 @@ export function calculateBladeWearMetrics(cleaverModelId, channelNumber, cleaves
   const totalEstimatedCleaves = ((channel - 1) * channelRatedLife) + count;
   const totalBladeWearPct = Math.min(100, Math.round((totalEstimatedCleaves / model.totalBladeLife) * 100));
 
-  let channelHealth = 'OPTIMAL';
+  let channelHealth = invalidInput ? 'EXHAUSTED' : 'OPTIMAL';
   let channelHealthLabel = 'Channel Sharp & Ready';
   let channelHealthColor = '#10b981';
 
-  if (channelWearPct >= 110) {
+  if (invalidInput) {
+    channelHealthLabel = 'Invalid Blade Data — Verify Before Certifying';
+    channelHealthColor = '#ef4444';
+  } else if (channelWearPct >= 110) {
     channelHealth = 'EXHAUSTED';
     channelHealthLabel = 'Channel Exhausted — Rotate Blade Immediately';
     channelHealthColor = '#ef4444';
@@ -334,6 +381,7 @@ export function calculateBladeWearMetrics(cleaverModelId, channelNumber, cleaves
   }
 
   return {
+    invalidInput,
     channel,
     cleavesOnChannel: count,
     channelRatedLife,
@@ -344,7 +392,7 @@ export function calculateBladeWearMetrics(cleaverModelId, channelNumber, cleaves
     channelHealth,
     channelHealthLabel,
     channelHealthColor,
-    isChannelExhausted: channelWearPct >= 100,
+    isChannelExhausted: invalidInput || channelWearPct >= 100,
     isBladeExhausted: totalBladeWearPct >= 100
   };
 }
@@ -361,12 +409,17 @@ export function evaluateCleaveQuality({
   cleavesOnChannel = 500,
   wavelengthNm = 1310
 }) {
-  const model = CLEAVER_MODELS[cleaverModelId] || CLEAVER_MODELS['SUMITOMO_FC6S'];
-  const defect = SURFACE_DEFECT_TYPES[defectTypeId] || SURFACE_DEFECT_TYPES['NONE_PRISTINE'];
-  const height = BLADE_HEIGHT_SETTINGS[bladeHeightId] || BLADE_HEIGHT_SETTINGS['OPTIMAL'];
-  const angle = Math.max(0, Number(cleaveAngleDeg) || 0);
+  const modelKey = Object.keys(CLEAVER_MODELS).find(k => qaKey(k) === qaKey(cleaverModelId));
+  const defectKey = Object.keys(SURFACE_DEFECT_TYPES).find(k => qaKey(k) === qaKey(defectTypeId));
+  const heightKey = Object.keys(BLADE_HEIGHT_SETTINGS).find(k => qaKey(k) === qaKey(bladeHeightId));
+  const model = CLEAVER_MODELS[modelKey] || CLEAVER_MODELS['SUMITOMO_FC6S'];
+  const defect = SURFACE_DEFECT_TYPES[defectKey] || SURFACE_DEFECT_TYPES['HACKLE_RADIAL'];
+  const height = BLADE_HEIGHT_SETTINGS[heightKey] || BLADE_HEIGHT_SETTINGS['TOO_HIGH'];
+  const angleRaw = qaNum(cleaveAngleDeg);
+  const angle = Number.isFinite(angleRaw) && angleRaw >= 0 ? angleRaw : 99;
+  const invalidInput = !modelKey || !defectKey || !heightKey || !Number.isFinite(angleRaw) || angleRaw < 0;
 
-  const angleLossDb = calculateCleaveAngleLoss(angle, wavelengthNm);
+  const angleLossDb = calculateCleaveAngleLoss(angle, wavelengthNm) ?? 9.999;
   const defectLossDb = defect.lossPenaltyDb;
   const totalEstimatedLossDb = Math.round((angleLossDb + defectLossDb) * 1000) / 1000;
 
@@ -375,7 +428,7 @@ export function evaluateCleaveQuality({
   // Quality grading
   let verdictKey = 'GRADE_D_REJECT';
 
-  if (defect.verdictImpact === 'REJECT' || angle > 1.50) {
+  if (invalidInput || bladeMetrics.isChannelExhausted || defect.verdictImpact === 'REJECT' || angle > 1.50) {
     verdictKey = 'GRADE_D_REJECT';
   } else if (angle <= 0.50 && defect.id === 'NONE_PRISTINE' && height.id === 'OPTIMAL') {
     verdictKey = 'GRADE_A_EXCELLENT';
@@ -390,6 +443,7 @@ export function evaluateCleaveQuality({
   const verdict = CLEAVE_QA_VERDICTS[verdictKey];
 
   return {
+    invalidInput,
     cleaverModel: model,
     cleaveAngleDeg: angle,
     angleLossDb,
@@ -586,18 +640,18 @@ export function validateFiberCleaveInput({
 }) {
   const errors = [];
 
-  const angle = Number(cleaveAngleDeg);
-  if (isNaN(angle) || angle < 0 || angle > 20) {
+  const angle = qaNum(cleaveAngleDeg);
+  if (!Number.isFinite(angle) || angle < 0 || angle > 20) {
     errors.push('Cleave angle must be a valid number between 0.00° and 20.00°.');
   }
 
-  const channel = Number(bladeChannel);
-  if (isNaN(channel) || channel < 1 || channel > 24) {
+  const channel = qaNum(bladeChannel);
+  if (!Number.isFinite(channel) || !Number.isInteger(channel) || channel < 1 || channel > 24) {
     errors.push('Blade channel index must be an integer between 1 and 24.');
   }
 
-  const cleaves = Number(cleavesOnChannel);
-  if (isNaN(cleaves) || cleaves < 0 || cleaves > 10000) {
+  const cleaves = qaNum(cleavesOnChannel);
+  if (!Number.isFinite(cleaves) || cleaves < 0 || cleaves > 10000) {
     errors.push('Cleaves on current channel must be between 0 and 10,000.');
   }
 
@@ -623,7 +677,8 @@ export function buildFiberCleaveRecord({
   notes = '',
   timestamp = null
 }) {
-  const now = timestamp ? new Date(timestamp) : new Date();
+  const parsedTs = timestamp ? new Date(timestamp) : new Date();
+  const now = Number.isFinite(parsedTs.getTime()) ? parsedTs : new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
   const certId = `CLV-${yearMonth}-${randomSuffix}`;
@@ -642,18 +697,18 @@ export function buildFiberCleaveRecord({
     timestamp: now.toISOString(),
     dateStr: now.toISOString().slice(0, 10),
     customerId: customer?.id || null,
-    customerName: customer?.name || 'Shahdara Network Feeder',
+    customerName: qaText(customer?.name, 'Shahdara Network Feeder'),
     customerMohalla: customer?.mohalla || customer?.zone || 'Shahdara OSP',
     customerPhone: customer?.phone || '—',
     cleaverModelId,
     cleaverModelName: analysis.cleaverModel.name,
-    cleaveAngleDeg: Number(cleaveAngleDeg),
+    cleaveAngleDeg: Number.isFinite(qaNum(cleaveAngleDeg)) ? qaNum(cleaveAngleDeg) : 99,
     defectTypeId,
     defectName: analysis.defect.name,
     bladeHeightId,
     bladeHeightName: analysis.bladeHeight.name,
-    bladeChannel: Number(bladeChannel),
-    cleavesOnChannel: Number(cleavesOnChannel),
+    bladeChannel: Number.isFinite(qaNum(bladeChannel)) ? qaNum(bladeChannel) : 0,
+    cleavesOnChannel: Number.isFinite(qaNum(cleavesOnChannel)) ? qaNum(cleavesOnChannel) : 0,
     angleLossDb: analysis.angleLossDb,
     defectLossDb: analysis.defectLossDb,
     totalEstimatedLossDb: analysis.totalEstimatedLossDb,
@@ -663,8 +718,8 @@ export function buildFiberCleaveRecord({
     verdictLabel: analysis.verdict.label,
     isPassing: analysis.verdict.isPassing,
     fusionSpliceReady: analysis.fusionSpliceReady,
-    technicianName: technicianName || 'Certified Technician',
-    location: location || 'Field Enclosure',
+    technicianName: qaText(technicianName, 'Certified Technician'),
+    location: qaText(location, 'Field Enclosure'),
     notes: notes || ''
   };
 }
@@ -679,7 +734,7 @@ export function getSavedFiberCleaveCerts(storage = null) {
     const raw = store.getItem(FIBER_CLEAVE_QUALITY_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return qaRows(parsed);
   } catch (err) {
     console.error('Failed to load saved fiber cleave certs:', err);
     return [];
@@ -715,6 +770,7 @@ export function clearFiberCleaveCerts(storage = null) {
  * Aggregates summary KPI metrics across saved Cleave QA records
  */
 export function calculateFiberCleaveMetrics(records = []) {
+  records = qaRows(records);
   const total = records.length;
   if (!total) {
     return {
@@ -744,9 +800,9 @@ export function calculateFiberCleaveMetrics(records = []) {
     else if (r.verdictCode === 'GRADE_C') gradeC++;
     else if (r.verdictCode === 'GRADE_D') gradeD++;
 
-    if (r.isPassing) passing++;
-    sumAngle += (Number(r.cleaveAngleDeg) || 0);
-    sumLoss += (Number(r.totalEstimatedLossDb) || 0);
+    if (qaBool(r.isPassing) && r.verdictCode !== 'GRADE_D') passing++;
+    sumAngle += (Number.isFinite(qaNum(r.cleaveAngleDeg)) ? qaNum(r.cleaveAngleDeg) : 0);
+    sumLoss += (Number.isFinite(qaNum(r.totalEstimatedLossDb)) ? qaNum(r.totalEstimatedLossDb) : 0);
   });
 
   return {
@@ -1008,7 +1064,11 @@ export function generateFiberCleaveQualityCertHtml(record, { format = 'A4' } = {
  * Formats bilingual Urdu & English WhatsApp technician dispatch notice
  */
 export function formatFiberCleaveQualityCertWhatsApp(record) {
-  const isPass = record.isPassing;
+  record = (record && typeof record === 'object') ? record : {};
+  const angleN = qaNum(record.cleaveAngleDeg);
+  const lossN = qaNum(record.totalEstimatedLossDb);
+  record = { ...record, cleaveAngleDeg: Number.isFinite(angleN) ? angleN : 99, totalEstimatedLossDb: Number.isFinite(lossN) ? lossN : 9.999 };
+  const isPass = qaBool(record.isPassing) && record.cleaveAngleDeg <= 1.50 && record.verdictCode !== 'GRADE_D';
   const statusEmoji = isPass ? '✅' : '❌';
 
   return `*SHAHDARA FIBER NETWORK — CLEAVE QA CERTIFICATE* 🪓
@@ -1064,13 +1124,9 @@ export function generateFiberCleaveQualityCertsCsv(records = []) {
     'Notes'
   ];
 
-  const escapeCsv = (val) => {
-    if (val == null) return '""';
-    const s = String(val).replace(/"/g, '""');
-    return `"${s}"`;
-  };
+  const escapeCsv = (val) => { const s = qaCsv(val); return s.startsWith('"') ? s : '"' + s.replace(/"/g, '""') + '"'; };
 
-  const rows = records.map(r => [
+  const rows = qaRows(records).map(r => [
     escapeCsv(r.id),
     escapeCsv(r.dateStr),
     escapeCsv(r.customerId),

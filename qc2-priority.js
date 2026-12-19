@@ -31,6 +31,48 @@
  * The caller owns the scorer call and passes the result in.
  */
 
+// Typed figures arrive from whichever keyboard the operator last
+// used: Urdu digits, Arabic-Indic digits and full-width digits name
+// the same figure as ASCII digits, the Urdu decimal separator is
+// the same dot and the Urdu thousands separator the same comma.
+// Invisible bidi/joiner marks ride along on pasted text and name
+// nothing, so they are dropped before any reading.
+function foldTypedDigits(text) {
+  return text
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, '.')
+    .replace(/\u066c/g, ',');
+}
+
+// A plain figure only: a finite number, or a plain decimal string
+// (grouping commas allowed) naming one. Anything else — null,
+// blank, boolean, an array wrapping a figure, an object whose
+// valueOf names one, hex or exponent text — is "not a number",
+// never a figure somebody recorded.
+function plainFigure(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldTypedDigits(value).trim();
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text) && !/^-?\.\d+$/.test(text)) return null;
+  const amount = Number(text.replace(/,/g, ''));
+  return Number.isFinite(amount) ? amount : null;
+}
+
+// Placeholder spellings name nothing recorded: a dash, N/A, null
+// and friends are empty, never a label, an id, or a reason.
+function isPlaceholderText(value) {
+  if (typeof value !== 'string') return true;
+  const text = foldTypedDigits(value).trim().toLowerCase().replace(/\s+/g, ' ');
+  return ['', '-', '--', '\u2013', '\u2014', 'n/a', 'na', 'null', 'undefined', 'none', 'not set'].includes(text);
+}
+
+function cleanLabel(value) {
+  return typeof value === 'string' ? foldTypedDigits(value).trim().replace(/\s+/g, ' ') : '';
+}
+
 export const QC2_SORT_AMOUNT = 'amount';
 export const QC2_SORT_OLDEST = 'oldest';
 
@@ -85,9 +127,8 @@ export const QC2_HIGH_DUES_MIN_RUPEES = 2000;
  * not a number, never zero, never a threshold met.
  */
 export function qc2HasHighBalance(totalDues) {
-  if (totalDues === null || totalDues === undefined || typeof totalDues === 'boolean' || totalDues === '') return false;
-  const dues = Number(totalDues);
-  return Number.isFinite(dues) && dues >= QC2_HIGH_DUES_MIN_RUPEES;
+  const dues = plainFigure(totalDues);
+  return dues !== null && dues >= QC2_HIGH_DUES_MIN_RUPEES;
 }
 
 /**
@@ -97,7 +138,7 @@ export function qc2HasHighBalance(totalDues) {
  * value can never silently re-order the list.
  */
 export function qc2SortOrderFromValue(value) {
-  return value === QC2_SORT_OLDEST ? QC2_SORT_OLDEST : QC2_SORT_AMOUNT;
+  return cleanLabel(value).toLowerCase() === QC2_SORT_OLDEST ? QC2_SORT_OLDEST : QC2_SORT_AMOUNT;
 }
 
 /**
@@ -112,7 +153,9 @@ export function qc2PriorityByCustomerId(recoveryResult) {
   for (const group of groups) {
     if (!group || !Array.isArray(group.customers)) continue;
     for (const row of group.customers) {
-      if (row && typeof row.customerId === 'string') byId.set(row.customerId, row);
+      if (!row || typeof row.customerId !== 'string') continue;
+      const id = cleanLabel(row.customerId);
+      if (!isPlaceholderText(id)) byId.set(id, row);
     }
   }
   return byId;
@@ -123,9 +166,10 @@ export function qc2PriorityByCustomerId(recoveryResult) {
  * 'low', or null for anything else (including a missing row).
  */
 export function qc2PriorityTier(group) {
-  if (group === QC2_PRIORITY_GROUPS.high) return 'high';
-  if (group === QC2_PRIORITY_GROUPS.medium) return 'medium';
-  if (group === QC2_PRIORITY_GROUPS.low) return 'low';
+  const label = cleanLabel(group).toLowerCase();
+  if (label === QC2_PRIORITY_GROUPS.high.toLowerCase()) return 'high';
+  if (label === QC2_PRIORITY_GROUPS.medium.toLowerCase()) return 'medium';
+  if (label === QC2_PRIORITY_GROUPS.low.toLowerCase()) return 'low';
   return null;
 }
 
@@ -136,8 +180,11 @@ export function qc2PriorityTier(group) {
  */
 export function qc2TopReason(scoreRow) {
   const reasons = scoreRow?.reasons;
-  if (!Array.isArray(reasons) || reasons.length === 0) return null;
-  return typeof reasons[0] === 'string' ? reasons[0] : null;
+  if (!Array.isArray(reasons)) return null;
+  for (const reason of reasons) {
+    if (!isPlaceholderText(reason)) return cleanLabel(reason);
+  }
+  return null;
 }
 
 /**
@@ -149,10 +196,12 @@ export function qc2TopReason(scoreRow) {
 export function qc2HighBalanceTiers(scoreRow) {
   if (!scoreRow || typeof scoreRow !== 'object') return [];
   const tiers = [];
-  if (typeof scoreRow.openBillCount === 'number' && scoreRow.openBillCount >= QC2_MULTI_MONTH_MIN_MONTHS) {
+  const openMonths = plainFigure(scoreRow.openBillCount);
+  const overdueDays = plainFigure(scoreRow.longestOverdueDays);
+  if (openMonths !== null && openMonths >= QC2_MULTI_MONTH_MIN_MONTHS) {
     tiers.push('multi-month');
   }
-  if (typeof scoreRow.longestOverdueDays === 'number' && scoreRow.longestOverdueDays >= QC2_LONG_OVERDUE_MIN_DAYS) {
+  if (overdueDays !== null && overdueDays >= QC2_LONG_OVERDUE_MIN_DAYS) {
     tiers.push('long-overdue');
   }
   return tiers;
@@ -182,19 +231,24 @@ export function qc2CardPriority(scoreRow) {
  * the input pool is shared with Bulk Collect, Field Mode and the
  * dashboard, and is never re-ordered in place.
  */
+function cleanUnpaidMonth(value) {
+  const text = cleanLabel(value);
+  return /^\d{4}-(?:0[1-9]|1[0-2])$/.test(text) ? text : null;
+}
+
 export function qc2SortByOldestFirst(entries) {
   const list = Array.isArray(entries) ? [...entries] : [];
   return list.sort((a, b) => {
-    const aMonth = a?.earliestUnpaidMonth;
-    const bMonth = b?.earliestUnpaidMonth;
+    const aMonth = cleanUnpaidMonth(a?.earliestUnpaidMonth);
+    const bMonth = cleanUnpaidMonth(b?.earliestUnpaidMonth);
     if (aMonth && bMonth && aMonth !== bMonth) return aMonth < bMonth ? -1 : 1;
     if (aMonth && !bMonth) return -1;
     if (!aMonth && bMonth) return 1;
-    const aDues = typeof a?.totalDues === 'number' ? a.totalDues : 0;
-    const bDues = typeof b?.totalDues === 'number' ? b.totalDues : 0;
+    const aDues = plainFigure(a?.totalDues) ?? 0;
+    const bDues = plainFigure(b?.totalDues) ?? 0;
     if (aDues !== bDues) return bDues - aDues;
-    const aNum = typeof a?.customerNumber === 'number' ? a.customerNumber : 0;
-    const bNum = typeof b?.customerNumber === 'number' ? b.customerNumber : 0;
+    const aNum = plainFigure(a?.customerNumber) ?? 0;
+    const bNum = plainFigure(b?.customerNumber) ?? 0;
     return aNum - bNum;
   });
 }

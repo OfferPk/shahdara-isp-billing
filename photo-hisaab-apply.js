@@ -33,10 +33,36 @@ import {
   mapShopLineToInventoryCategory
 } from './photo-hisaab-extract.js';
 
+/** Urdu / Arabic-Indic digits -> Latin, for edited field values. */
+function foldDigits(value) {
+  return String(value ?? '').replace(/[٠-٩۰-۹]/g, digit => {
+    const code = digit.codePointAt(0);
+    return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+  }).replace(/٬/g, ',').replace(/٫/g, '.');
+}
+
+/** Strict money/qty reading: Urdu digits and commas count; a boolean,
+ *  array, hex, negative or junk figure reads null. */
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).replace(/,/g, '').trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+/** Placeholder spellings read blank, never as a name. */
+function blankPlaceholder(value) {
+  const text = String(value ?? '').trim();
+  return /^(?:-|—|n\/?a|none|null|nil)$/i.test(text) ? '' : text;
+}
+
 /** Operator's own normalized numbers (Digital Payments settings). */
 export function resolveOperatorNumbers(settings = {}) {
   const numbers = [];
-  for (const raw of [settings?.ownerPhone, settings?.ownerRaastId]) {
+  const safe = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
+  for (const raw of [safe.ownerPhone, safe.ownerRaastId]) {
     const norm = normalizeEasypaisaPhone(raw || '');
     if (norm && !numbers.includes(norm)) numbers.push(norm);
   }
@@ -53,7 +79,7 @@ export function resolveOperatorNumbers(settings = {}) {
 export function checkPaymentReceiver(txn, operatorNumbers = []) {
   const receiverNumber = normalizeEasypaisaPhone(txn?.receiverNumber || '');
   const operatorSet = new Set(
-    (operatorNumbers || []).map(n => normalizeEasypaisaPhone(n)).filter(Boolean));
+    (Array.isArray(operatorNumbers) ? operatorNumbers : []).map(n => normalizeEasypaisaPhone(n)).filter(Boolean));
   if (!operatorSet.size || !receiverNumber) return { ok: true, unchecked: true };
   if (operatorSet.has(receiverNumber)) return { ok: true, unchecked: false };
   return { ok: false, unchecked: false };
@@ -68,8 +94,20 @@ export function checkPaymentReceiver(txn, operatorNumbers = []) {
  */
 export function applyScannedNayatelBill({ providersData, expenses, extraction, referenceDate = new Date() }) {
   const fields = buildNayatelBillFields(extraction);
-  let providers = providersData;
-  let provider = (providers?.providers ?? []).find(row => row.name === fields.provider) ?? null;
+  // Damaged register rows never reach the write path, and a name
+  // variant (' nayatel ') reuses its provider under the canonical
+  // fixed-list name instead of creating a duplicate.
+  let providers = providersData && typeof providersData === 'object'
+    ? { ...providersData, providers: (Array.isArray(providersData.providers) ? providersData.providers : [])
+        .filter(row => row && typeof row === 'object') }
+    : { providers: [] };
+  const wantedName = blankPlaceholder(fields.provider).replace(/\s+/g, ' ').toLowerCase();
+  let provider = (Array.isArray(providers?.providers) ? providers.providers : [])
+    .find(row => blankPlaceholder(row.name).replace(/\s+/g, ' ').toLowerCase() === wantedName) ?? null;
+  if (provider && provider.name !== fields.provider) {
+    providers = { ...providers, providers: providers.providers.map(row => row === provider ? { ...row, name: fields.provider } : row) };
+    provider = providers.providers.find(row => row.id === provider.id);
+  }
   if (!provider) {
     const added = addUpstreamProvider(providers, fields.provider);
     providers = added.providers;
@@ -92,17 +130,20 @@ function normalizedItemName(name) {
 }
 
 function findOrCreateStockItem(state, line, billDate, referenceDate) {
-  const category = mapShopLineToInventoryCategory(line.name);
+  const name = blankPlaceholder(line?.name);
+  if (!name) return null;
+  const category = mapShopLineToInventoryCategory(name);
   if (!category) return null;
-  const wanted = normalizedItemName(line.name);
-  const existing = (state.inventoryItems ?? []).find(item =>
-    item.category === category && normalizedItemName(item.name) === wanted);
+  const wanted = normalizedItemName(name);
+  const existing = (Array.isArray(state?.inventoryItems) ? state.inventoryItems : []).find(item =>
+    item && typeof item === 'object' && item.category === category && normalizedItemName(item.name) === wanted);
   if (existing) return { state, item: existing, created: false };
   const next = addInventoryItem(state, {
-    name: line.name,
+    name,
     category,
     unit: 'pcs',
-    unitCost: line.unitPrice,
+    // A junk / negative scanned price never becomes a stored cost.
+    unitCost: strictNumber(line.unitPrice) ?? 0,
     minimumStock: 0,
     createdDate: billDate
   }, referenceDate);
@@ -134,22 +175,29 @@ export function applyScannedShopBill({ state, extraction, referenceDate = new Da
  * into the native form — the stock has no form to prefill).
  */
 export function applyScannedShopStockLines(state, extraction, referenceDate = new Date()) {
-  let next = state;
+  // Damaged inventory rows never reach the stock write path.
+  let next = state && typeof state === 'object'
+    ? { ...state,
+        inventoryItems: (Array.isArray(state.inventoryItems) ? state.inventoryItems : []).filter(item => item && typeof item === 'object'),
+        inventoryMovements: (Array.isArray(state.inventoryMovements) ? state.inventoryMovements : []).filter(m => m && typeof m === 'object') }
+    : state;
   const stock = [];
-  for (const line of (extraction.lines ?? [])) {
-    const category = mapShopLineToInventoryCategory(line.name);
+  for (const line of (Array.isArray(extraction?.lines) ? extraction.lines : [])) {
+    if (!line || typeof line !== 'object') continue;
+    const category = mapShopLineToInventoryCategory(blankPlaceholder(line.name));
     if (!category) continue;
     const found = findOrCreateStockItem(next, line, extraction.date, referenceDate);
+    if (!found) continue;
     next = found.state;
-    const before = new Set((next.inventoryMovements ?? []).map(m => m.id));
+    const before = new Set((Array.isArray(next.inventoryMovements) ? next.inventoryMovements : []).map(m => m?.id));
     next = addStockMovement(next, {
       itemId: found.item.id,
       type: 'receive',
-      quantity: Math.max(1, Math.round(Number(line.qty) || 1)),
+      quantity: Math.max(1, Math.round(strictNumber(line.qty) ?? 1)),
       date: extraction.date,
       notes: `Photo se Hisaab — ${extraction.shopName || 'shop bill'}`
     }, referenceDate);
-    const movement = (next.inventoryMovements ?? []).find(m => !before.has(m.id));
+    const movement = (Array.isArray(next.inventoryMovements) ? next.inventoryMovements : []).find(m => m && !before.has(m.id));
     stock.push({ item: found.item, movement, createdItem: found.created });
   }
   return { state: next, stock };
@@ -173,13 +221,19 @@ export function applyScannedShopStock({ state, extraction, referenceDate = new D
  * archived / unknown customer — the review screen blocks those first.
  */
 export function applyScannedPayment({ state, txn, customerId, month, referenceDate = new Date(), screenshot, method = 'Easypaisa' }) {
+  // The method is one of the two wallets, case-folded; anything else
+  // is refused here instead of landing in the ledger as a junk method.
+  const foldedMethod = String(method ?? '').trim().toLowerCase();
+  const canonicalMethod = foldedMethod === 'easypaisa' ? 'Easypaisa'
+    : foldedMethod === 'jazzcash' ? 'JazzCash' : null;
+  if (!canonicalMethod) throw new Error('Choose Easypaisa or JazzCash.');
   return recordInboxPayment({
     state,
     txn,
     customerId,
-    month,
+    month: foldDigits(month).trim(),
     referenceDate,
-    method,
+    method: canonicalMethod,
     screenshot
   });
 }

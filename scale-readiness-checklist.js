@@ -25,9 +25,10 @@ function isScaleReadinessChecklistLeapYear(year) {
 
 export function validScaleReadinessChecklistDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -37,10 +38,30 @@ export function validScaleReadinessChecklistDay(value) {
 }
 
 function cleanScaleReadinessChecklistText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    : '';
 }
 
+const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '--', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
+    if (code >= 0x06F0) return String(code - 0x06F0);
+    return String(code - 0x0660);
+  });
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanScaleReadinessChecklistText(value).toLowerCase());
+}
+function csvFormulaGuard(cell) {
+  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+}
+
+
 export function foldScaleReadinessChecklistStatus(value) {
+  if (value === true) return 'ready';
   const text = cleanScaleReadinessChecklistText(value).toLowerCase();
   if (text === 'ready' || text === 'ok' || text === 'yes' || text === 'true' || text === 'pass') return 'ready';
   return 'gap';
@@ -58,7 +79,7 @@ function normalizeScaleReadinessChecklistItem(raw) {
   if (!area) return null;
   const status = foldScaleReadinessChecklistStatus(raw.status);
   const note = cleanScaleReadinessChecklistText(raw.note);
-  if (status === 'gap' && !note) return null;
+  if (status === 'gap' && (!note || isPlaceholder(note))) return null;
   return { area: area.key, label: area.label, status, note };
 }
 
@@ -93,11 +114,11 @@ function normalizeScaleReadinessChecklistItems(value) {
 export function normalizeScaleReadinessChecklist(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = cleanScaleReadinessChecklistText(raw.id);
-  const reviewDate = cleanScaleReadinessChecklistText(raw.reviewDate);
+  const reviewDate = foldDigits(cleanScaleReadinessChecklistText(raw.reviewDate));
   const reviewer = cleanScaleReadinessChecklistText(raw.reviewer);
-  if (!id) return null;
+  if (!id || isPlaceholder(id)) return null;
   if (!validScaleReadinessChecklistDay(reviewDate)) return null;
-  if (!reviewer) return null;
+  if (!reviewer || isPlaceholder(reviewer)) return null;
   const items = normalizeScaleReadinessChecklistItems(raw.items);
   if (!items) return null;
   return { id, reviewDate, reviewer, items };
@@ -105,10 +126,14 @@ export function normalizeScaleReadinessChecklist(raw) {
 
 export function normalizeScaleReadinessChecklistList(list) {
   if (!Array.isArray(list)) return [];
+  const seenIds = new Set();
   const out = [];
   for (const raw of list) {
-    const clean = normalizeScaleReadinessChecklist(raw);
-    if (clean) out.push(clean);
+    let clean = null;
+    try { clean = normalizeScaleReadinessChecklist(raw); } catch { clean = null; }
+    if (!clean || seenIds.has(clean.id)) continue;
+    seenIds.add(clean.id);
+    out.push(clean);
   }
   return out;
 }
@@ -207,8 +232,8 @@ export function scaleReadinessChecklistGapsHtml(list) {
 }
 
 function scaleReadinessChecklistCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  const text = csvFormulaGuard(String(value ?? ''));
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

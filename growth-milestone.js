@@ -35,50 +35,84 @@
 //     or it is removed — never silently rewritten.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
+
+const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '--', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
+    if (code >= 0x06F0) return String(code - 0x06F0);
+    return String(code - 0x0660);
+  });
+}
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    : '';
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+}
+function csvFormulaGuard(cell) {
+  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+}
+
+function optionalText(value) {
+  const cleaned = text(value);
+  return cleaned && !isPlaceholder(cleaned) ? cleaned : '';
+}
+
 
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${csvFormulaGuard(String(value)).replace(/"/g, '""')}"`;
 }
 
 const STATUSES = ['not-started', 'in-progress', 'done'];
 
+function canonicalStatus(value) {
+  const folded = text(value).toLowerCase().replace(/[\s_]+/g, '-');
+  return STATUSES.includes(folded) ? folded : null;
+}
+
 function normalizeStatus(value) {
-  const status = text(value);
-  return STATUSES.includes(status) ? status : 'not-started';
+  return canonicalStatus(value) ?? 'not-started';
 }
 
 function normalizeOrder(value) {
-  const order = Number(value);
-  if (!Number.isFinite(order)) return null;
-  if (!Number.isInteger(order) || order < 1) return null;
+  let order = null;
+  if (typeof value === 'number') order = value;
+  else if (typeof value === 'string' && /^\d+$/.test(foldDigits(text(value)))) order = Number(foldDigits(text(value)));
+  if (order === null || !Number.isSafeInteger(order) || order < 1) return null;
   return order;
 }
 
 function normalizeMilestone(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const milestone = text(raw.milestone);
   const target = text(raw.target);
   if (!id || !milestone || !target) return null;
+  if (isPlaceholder(id) || isPlaceholder(milestone) || isPlaceholder(target)) return null;
   return {
     id,
     milestone,
     target,
-    current: text(raw.current),
-    linkedCount: text(raw.linkedCount),
+    current: optionalText(raw.current),
+    linkedCount: optionalText(raw.linkedCount),
     order: normalizeOrder(raw.order),
     status: normalizeStatus(raw.status),
-    note: text(raw.note),
+    note: optionalText(raw.note),
   };
 }
 
@@ -118,8 +152,8 @@ function removeMilestone(list, id) {
 
 function setMilestoneStatus(list, id, status) {
   const wanted = text(id);
-  const next = text(status);
-  if (!wanted || !STATUSES.includes(next)) return normalizeMilestoneList(list);
+  const next = canonicalStatus(status);
+  if (!wanted || !next) return normalizeMilestoneList(list);
   return normalizeMilestoneList(list).map((entry) =>
     entry.id === wanted ? { ...entry, status: next } : entry
   );
@@ -140,8 +174,8 @@ function milestonesSorted(list) {
 }
 
 function milestonesByStatus(list, status) {
-  const wanted = text(status);
-  if (!STATUSES.includes(wanted)) return [];
+  const wanted = canonicalStatus(status);
+  if (!wanted) return [];
   return milestonesSorted(list).filter((entry) => entry.status === wanted);
 }
 
@@ -156,6 +190,7 @@ function starterMilestones() {
 }
 
 function milestonePositionText(entry) {
+  if (!entry || typeof entry !== 'object') return 'No current position entered';
   if (entry.current && entry.linkedCount) return `${entry.current} (linked count: ${entry.linkedCount})`;
   if (entry.current) return entry.current;
   if (entry.linkedCount) return `Linked count: ${entry.linkedCount}`;

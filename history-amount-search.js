@@ -57,10 +57,23 @@ function isStrictAmountSearchDate(value) {
 }
 
 function normalizeAmountSearchDateRange(from, to) {
-  return {
-    from: isStrictAmountSearchDate(from) ? from : '',
-    to: isStrictAmountSearchDate(to) ? to : '',
-  };
+  const start = isStrictAmountSearchDate(from) ? from : '';
+  const end = isStrictAmountSearchDate(to) ? to : '';
+  // A reversed range still names the same span, so it reads in
+  // chronological order rather than backwards.
+  if (start !== '' && end !== '' && start > end) return { from: end, to: start };
+  return { from: start, to: end };
+}
+
+// Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth (０-９) digits fold
+// to ASCII, and invisible marks pasted with the amount fold away,
+// so a typed or pasted amount reads the same in either script.
+function foldAmountSearchDigits(text) {
+  return text
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
 }
 
 /**
@@ -79,7 +92,7 @@ export function normalizeHistoryAmountSearch(value) {
     return value;
   }
   if (typeof value !== 'string') return null;
-  let text = value.trim().toLowerCase();
+  let text = foldAmountSearchDigits(value).trim().toLowerCase();
   if (text === '') return null;
   text = text.replace(/^(rs\.?|pkr)\s*/, '');
   text = text.replace(/[,\s]/g, '');
@@ -107,7 +120,14 @@ export function searchHistoryEntriesByAmount(entries, amount) {
   const rupees = normalizeHistoryAmountSearch(amount);
   if (rupees === null) return [...list];
   const cents = rupees * 100;
-  return list.filter((entry) => Number(entry?.amountCents) === cents);
+  // Only a real numeric figure matches — a string or boolean figure
+  // is damaged data, never an amount — and a deleted entry is not
+  // a transaction of this amount any more. A voided entry still
+  // matches: it is a transaction too.
+  return list.filter((entry) => entry && typeof entry === 'object'
+    && entry.deleted !== true
+    && typeof entry.amountCents === 'number'
+    && entry.amountCents === cents);
 }
 
 /**
@@ -119,8 +139,11 @@ export function historyAmountSearchSubtotalCents(entries) {
   const list = Array.isArray(entries) ? entries : [];
   let total = 0;
   for (const entry of list) {
-    const amount = Number(entry?.amountCents);
-    if (Number.isFinite(amount)) total += Math.round(amount);
+    // A missing, boolean or string figure is not a number, never
+    // one paisa or an invented amount in the subtotal.
+    if (entry && typeof entry.amountCents === 'number' && Number.isFinite(entry.amountCents)) {
+      total += Math.round(entry.amountCents);
+    }
   }
   return total;
 }
@@ -198,11 +221,13 @@ export function historyAmountSearchSummaryText(shown, entries, amount, from, to,
         ? ` up to ${range.to}`
         : '';
   const foldedType = typeof type === 'string' ? type.trim().toLowerCase() : '';
-  const typePart = foldedType !== '' && foldedType !== 'all' && HISTORY_AMOUNT_TYPE_LABELS[foldedType]
+  const typePart = foldedType !== '' && foldedType !== 'all'
+    && Object.prototype.hasOwnProperty.call(HISTORY_AMOUNT_TYPE_LABELS, foldedType)
     ? ` · ${HISTORY_AMOUNT_TYPE_LABELS[foldedType]} only`
     : '';
   const foldedMethod = typeof method === 'string' ? method.trim().toLowerCase() : '';
-  const methodPart = foldedMethod !== '' && foldedMethod !== 'all' && HISTORY_AMOUNT_METHOD_LABELS[foldedMethod]
+  const methodPart = foldedMethod !== '' && foldedMethod !== 'all'
+    && Object.prototype.hasOwnProperty.call(HISTORY_AMOUNT_METHOD_LABELS, foldedMethod)
     ? ` · ${HISTORY_AMOUNT_METHOD_LABELS[foldedMethod]} only`
     : '';
   const subtotal = formatAmountSearchAmount(historyAmountSearchSubtotalCents(shownList));

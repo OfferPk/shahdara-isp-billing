@@ -17,25 +17,49 @@ function isRestoreVerificationLeapYear(year) {
 
 export function validRestoreVerificationDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(restoreVerificationFoldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let lastDay = RESTORE_VERIFICATION_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isRestoreVerificationLeapYear(year)) lastDay = 29;
   return day >= 1 && day <= lastDay;
 }
 
+const RESTORE_VERIFICATION_PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', 'placeholder', '?']);
+
+function restoreVerificationFoldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 function restoreVerificationText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function restoreVerificationUsableText(value) {
+  const cleaned = restoreVerificationText(value);
+  return RESTORE_VERIFICATION_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
+function restoreVerificationFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'verified', 'done', '1'].includes(restoreVerificationText(value).toLowerCase());
 }
 
 function restoreVerificationWholeCount(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
-  return null;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
+  if (typeof value !== 'string') return null;
+  const folded = restoreVerificationFoldDigits(value.trim());
+  if (!/^\d+$/.test(folded) && !/^\d{1,3}(,\d{3})+$/.test(folded)) return null;
+  const count = Number(folded.replace(/,/g, ''));
+  return Number.isSafeInteger(count) ? count : null;
 }
 
 export function foldRestoreVerificationCounts(raw) {
@@ -51,10 +75,10 @@ export function foldRestoreVerificationCounts(raw) {
 
 export function normalizeRestoreVerification(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = restoreVerificationText(raw.id);
-  const restoreDate = restoreVerificationText(raw.restoreDate);
-  const source = restoreVerificationText(raw.source);
-  const verifier = restoreVerificationText(raw.verifier);
+  const id = restoreVerificationUsableText(raw.id);
+  const restoreDate = restoreVerificationFoldDigits(restoreVerificationText(raw.restoreDate));
+  const source = restoreVerificationUsableText(raw.source);
+  const verifier = restoreVerificationUsableText(raw.verifier);
   const countsBefore = foldRestoreVerificationCounts(raw.countsBefore);
   const countsAfter = foldRestoreVerificationCounts(raw.countsAfter);
   if (!id || !validRestoreVerificationDay(restoreDate) || !source || !verifier) return null;
@@ -66,27 +90,31 @@ export function normalizeRestoreVerification(raw) {
     countsBefore,
     countsAfter,
     verifier,
-    verified: raw.verified === true,
+    verified: restoreVerificationFlag(raw.verified),
   };
 }
 
 export function normalizeRestoreVerificationList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenContent = new Set();
   const out = [];
   for (const raw of list) {
     const note = normalizeRestoreVerification(raw);
-    if (note && !seen.has(note.id)) {
-      seen.add(note.id);
-      out.push(note);
-    }
+    if (!note || seen.has(note.id)) continue;
+    const contentKey = [note.restoreDate, note.source.toLowerCase(), note.countsBefore.customers, note.countsBefore.bills, note.countsBefore.payments, note.countsAfter.customers, note.countsAfter.bills, note.countsAfter.payments, note.verified].join('|');
+    if (seenContent.has(contentKey)) continue;
+    seen.add(note.id);
+    seenContent.add(contentKey);
+    out.push(note);
   }
   return out;
 }
 
 export function findRestoreVerification(list, id) {
   const clean = normalizeRestoreVerificationList(list);
-  return clean.find((note) => note.id === id) || null;
+  const wanted = restoreVerificationText(id);
+  return clean.find((note) => note.id === wanted) || null;
 }
 
 export function recordRestoreVerification(list, note) {
@@ -99,12 +127,14 @@ export function recordRestoreVerification(list, note) {
 
 export function removeRestoreVerification(list, id) {
   const clean = normalizeRestoreVerificationList(list);
-  return clean.filter((note) => note.id !== id);
+  const wanted = restoreVerificationText(id);
+  return clean.filter((note) => note.id !== wanted);
 }
 
 export function verifyRestoreVerification(list, id) {
   const clean = normalizeRestoreVerificationList(list);
-  return clean.map((note) => (note.id === id ? { ...note, verified: true } : note));
+  const wanted = restoreVerificationText(id);
+  return clean.map((note) => (note.id === wanted ? { ...note, verified: true } : note));
 }
 
 export function restoreVerificationVerdict(note) {
@@ -187,8 +217,9 @@ export function restoreVerificationHtml(list) {
 }
 
 function restoreVerificationCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^[=+@-]/.test(text.trimStart())) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

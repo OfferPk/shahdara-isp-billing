@@ -101,19 +101,46 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+const foldDigits = text => text.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, ch => {
+  const code = ch.charCodeAt(0);
+  if (code >= 0xFF10) return String(code - 0xFF10);
+  if (code >= 0x06F0) return String(code - 0x06F0);
+  return String(code - 0x0660);
+});
+
 const centsOf = value => {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) : 0;
+  if (typeof value !== 'string') return 0;
+  const text = foldDigits(value.trim()).replace(/,/g, '');
+  return /^-?\d+(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : 0;
 };
 
 const monthOfStamp = value => {
-  const text = typeof value === 'string' ? value.slice(0, 7) : '';
-  return MONTH_RE.test(text) ? text : null;
+  if (typeof value !== 'string') return null;
+  const text = value.slice(0, 7);
+  if (!MONTH_RE.test(text) || Number(text.slice(0, 4)) < 1) return null;
+  // A full stamp must carry a real calendar day: 2026-10-99 dates no churn.
+  if (value.length >= 10) {
+    const dayMatch = /^\d{4}-(\d{2})-(\d{2})/.exec(value);
+    if (!dayMatch) return null;
+    const year = Number(value.slice(0, 4));
+    const month = Number(dayMatch[1]);
+    const day = Number(dayMatch[2]);
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    if (day < 1 || day > daysInMonth) return null;
+  }
+  return text;
 };
+
+const isArchivedFlag = value => value === true || value === 1
+  || (typeof value === 'string' && ['true', '1', 'yes', 'archived'].includes(value.trim().toLowerCase()));
 
 /** The selectable ranges are exactly 3 / 6 / 12 months; anything else falls back to 3. */
 export function normalizeMatrixRange(value) {
-  const n = Number(value);
+  let n = null;
+  if (typeof value === 'number' && Number.isInteger(value)) n = value;
+  else if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) n = Number(foldDigits(value.trim()));
   return MATRIX_RANGE_OPTIONS.includes(n) ? n : 3;
 }
 
@@ -140,12 +167,22 @@ export function buildMultiMonthMatrix(state, complaints, {
   const ref = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
     ? referenceDate
     : new Date();
-  const end = typeof endMonth === 'string' && MONTH_RE.test(endMonth) ? endMonth : pktMonth(ref);
+  const end = typeof endMonth === 'string' && MONTH_RE.test(endMonth) && Number(endMonth.slice(0, 4)) >= 1
+    ? endMonth : pktMonth(ref);
   const range = normalizeMatrixRange(rangeMonths);
   const months = Array.from({ length: range }, (_, i) => addMonths(end, i - (range - 1)));
 
+  const seenCustomerIds = new Set();
   const customers = (Array.isArray(state?.customers) ? state.customers : [])
-    .filter(customer => customer && typeof customer === 'object');
+    .filter(customer => customer && typeof customer === 'object')
+    .filter(customer => {
+      const id = typeof customer.id === 'string' ? customer.id.trim() : customer.id;
+      if (id === null || id === undefined || id === '') return true;
+      const key = String(id);
+      if (seenCustomerIds.has(key)) return false;
+      seenCustomerIds.add(key);
+      return true;
+    });
   // The engines assume the sanitized state's shape (bills always an
   // array). Hand them a normalized view — identical for every real
   // ledger, and a malformed row degrades to "no bills" instead of a
@@ -161,9 +198,12 @@ export function buildMultiMonthMatrix(state, complaints, {
   const dueByMonth = new Map(months.map(m => [m, 0]));
   for (const customer of engineCustomers) {
     const bills = customer.bills;
+    const seenBillMonths = new Set();
     for (const bill of bills) {
       if (!bill || typeof bill !== 'object' || typeof bill.month !== 'string') continue;
       if (!billedByMonth.has(bill.month)) continue;
+      if (seenBillMonths.has(bill.month)) continue;
+      seenBillMonths.add(bill.month);
       const summary = allocations.forMonth(customer.id, bill.month);
       if (!summary || summary.billAmountCents === null || summary.billAmountCents === undefined) continue;
       billedByMonth.set(bill.month, billedByMonth.get(bill.month) + summary.billAmountCents);
@@ -188,7 +228,7 @@ export function buildMultiMonthMatrix(state, complaints, {
   let undatedCustomers = 0;
   const joined = engineCustomers.map(customer => ({
     joinMonth: customerJoinMonth(customer),
-    archived: customer.archived === true,
+    archived: isArchivedFlag(customer.archived),
     archivedMonth: monthOfStamp(customer.archivedAt)
   }));
   for (const entry of joined) {
@@ -238,11 +278,14 @@ export function buildMultiMonthMatrix(state, complaints, {
 }
 
 const formatHours = hours => {
-  const n = Number(hours) || 0;
+  const raw = typeof hours === 'number' && Number.isFinite(hours) ? hours : 0;
+  const n = Math.max(0, raw);
   return `${Number.isInteger(n) ? n : n.toFixed(1)} h`;
 };
 
-const signedCount = n => (n > 0 ? `+${n}` : String(n));
+const safeCount = value => (typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : 0);
+const safeCents = value => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+const signedCount = n => { const v = safeCount(n); return v > 0 ? `+${v}` : String(v); };
 
 /**
  * Pure HTML render of a built matrix: the desktop table and the mobile
@@ -262,19 +305,25 @@ export function renderMultiMonthMatrixHtml(matrix, lang = null) {
     t('mmx_col_collected', lang), t('mmx_col_pct', lang), t('mmx_col_expenses', lang),
     t('mmx_col_profit', lang), t('mmx_col_downtime', lang)
   ];
-  const cellsOf = row => [
-    { label: head[0], value: `${partnerMonthLabel(row.month)} · ${row.month}`, strong: true },
-    { label: head[1], value: String(row.activeSubscribers) },
-    { label: head[2], value: String(row.newConnections) },
-    { label: head[3], value: String(row.churned) },
+  const cellsOf = rawRow => {
+    const row = rawRow && typeof rawRow === 'object' ? rawRow : {};
+    const month = typeof row.month === 'string' && MONTH_RE.test(row.month) ? row.month : '';
+    const percent = typeof row.collectionPercent === 'number' && Number.isFinite(row.collectionPercent)
+      ? row.collectionPercent : null;
+    return [
+    { label: head[0], value: month ? `${partnerMonthLabel(month)} · ${month}` : '—', strong: true },
+    { label: head[1], value: String(safeCount(row.activeSubscribers)) },
+    { label: head[2], value: String(safeCount(row.newConnections)) },
+    { label: head[3], value: String(safeCount(row.churned)) },
     { label: head[4], value: signedCount(row.netGrowth) },
-    { label: head[5], value: formatPKR(row.billedCents / 100) },
-    { label: head[6], value: formatPKR(row.collectedCents / 100) },
-    { label: head[7], value: row.collectionPercent === null ? '—' : `${row.collectionPercent}%` },
-    { label: head[8], value: formatPKR(row.expensesCents / 100) },
-    { label: head[9], value: formatPKR(row.netProfitCents / 100) },
+    { label: head[5], value: formatPKR(safeCents(row.billedCents) / 100) },
+    { label: head[6], value: formatPKR(safeCents(row.collectedCents) / 100) },
+    { label: head[7], value: percent === null ? '—' : `${percent}%` },
+    { label: head[8], value: formatPKR(safeCents(row.expensesCents) / 100) },
+    { label: head[9], value: formatPKR(safeCents(row.netProfitCents) / 100) },
     { label: head[10], value: formatHours(row.downtimeHours) }
-  ];
+    ];
+  };
 
   const tableHtml = `
     <thead><tr>${head.map(label => `<th>${escapeHtml(label)}</th>`).join('')}</tr></thead>

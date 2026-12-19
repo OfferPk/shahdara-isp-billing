@@ -47,14 +47,14 @@ test('G13m2-3: all 17 sites ride leading tokens, per-sheet census', () => {
   const want = { 'bulk-collect.css': 1, 'customer-import.css': 1,
     'field-view.css': 0, 'new-customer-tag.css': 0,
     'payments-inbox.css': 2, 'payments-list.css': 1,
-    'profile-ui.css': 3, 'screen-router.css': 3, 'ui-feedback.css': 6 };
+    'profile-ui.css': 3, 'screen-router.css': 3, 'ui-feedback.css': 7 };
   let total = 0;
   for (const [f, css] of Object.entries(sheets)) {
     const n = (css.match(/var\(--leading-[0-9-]+\)/g) || []).length;
     assert.equal(n, want[f], f);
     total += n;
   }
-  assert.equal(total, 17);
+  assert.equal(total, 18); // named-bug recovery count leading +1
 });
 
 test('G13m2-4: px line-heights ride --leading-px-* tokens (G13m5)', () => {

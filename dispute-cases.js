@@ -89,16 +89,43 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  // Spreadsheet formula guard: a leading = + - @ (after spaces) is
+  // quoted with an apostrophe so a name or note can never run as a
+  // formula, and a bare CR can never forge a new row.
+  if (/^\s*[=+@-]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
+
+// Urdu/Arabic-Indic digits fold to ASCII so operator-typed figures
+// and dates (۵۰۰, ۲۰۲۶-۱۰-۱۲) are honoured instead of refused.
+const foldDigits = (value) => (typeof value === 'string'
+  ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+  : value);
+const cleanNumber = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
 function toCents(amount) {
-  if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return Math.round(num * 100);
+  const num = cleanNumber(amount);
+  if (num === null || num <= 0) return null;
+  const cents = Math.round(num * 100);
+  return cents > 0 ? cents : null; // 0.001 is not a Rs. 0 dispute
 }
+// Numeric ids from an import are the same id, not a half-formed case.
+const idText = (value) => (typeof value === 'number' && Number.isFinite(value)
+  ? String(value) : text(value));
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const cleanBillMonth = (value) => {
+  const folded = foldDigits(text(value));
+  return MONTH_RE.test(folded) ? folded : '';
+};
 
 function fromCents(cents) {
   return cents / 100;
@@ -107,9 +134,12 @@ function fromCents(cents) {
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validDisputeDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
+  // Only a real datetime separator may follow the date; junk glued
+  // to the date (2026-10-12XYZ) is not a date.
+  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return null;
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
@@ -143,9 +173,9 @@ function disputeMohallaLabel(value) {
 // never stored as "resolved" with a blank answer.
 export function normalizeDisputeCase(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customerId = text(raw.customerId);
-  const billId = text(raw.billId);
+  const id = idText(raw.id);
+  const customerId = idText(raw.customerId);
+  const billId = idText(raw.billId);
   if (!id || !customerId || !billId) return null;
   const amountCents = toCents(raw.disputedAmount ?? raw.amount);
   if (amountCents === null) return null;
@@ -162,7 +192,7 @@ export function normalizeDisputeCase(raw) {
     customerId,
     customerName: text(raw.customerName),
     billId,
-    billMonth: text(raw.billMonth),
+    billMonth: cleanBillMonth(raw.billMonth),
     disputedAmount: fromCents(amountCents),
     disputedAmountCents: amountCents,
     reason,
@@ -180,7 +210,11 @@ export function normalizeDisputeCaseList(list) {
   const out = [];
   for (const raw of list) {
     const item = normalizeDisputeCase(raw);
-    if (item) out.push(item);
+    if (!item) continue;
+    // One id, one case: a stored duplicate replaces, never doubles
+    // the summary total or the open list.
+    const prior = out.findIndex((entry) => entry.id === item.id);
+    if (prior === -1) out.push(item); else out[prior] = item;
   }
   return out;
 }
@@ -198,13 +232,13 @@ export function upsertDisputeCase(list, raw) {
 }
 
 export function removeDisputeCase(list, id) {
-  const key = text(id);
+  const key = idText(id);
   if (!key) return normalizeDisputeCaseList(list);
   return normalizeDisputeCaseList(list).filter((entry) => entry.id !== key);
 }
 
 export function findDisputeCase(list, id) {
-  const key = text(id);
+  const key = idText(id);
   if (!key) return null;
   return normalizeDisputeCaseList(list).find((entry) => entry.id === key) ?? null;
 }
@@ -224,7 +258,7 @@ export function setDisputeStatus(list, id, status, outcome) {
   const base = normalizeDisputeCaseList(list);
   const target = text(status).toLowerCase().replace(/[\s-]+/g, '_');
   if (!DISPUTE_STATUSES.includes(target)) return base;
-  const index = base.findIndex((entry) => entry.id === text(id));
+  const index = base.findIndex((entry) => entry.id === idText(id));
   if (index === -1) return base;
   const current = base[index];
   if (!DISPUTE_TRANSITIONS[current.status].includes(target)) return base;

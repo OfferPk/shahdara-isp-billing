@@ -147,7 +147,7 @@ test('Sharafat 91: skipWaiting never runs on install, success or failure (owner 
   assert.equal(bad.posted[0].type, 'SW_PRECACHE_FAILED');
 });
 
-test('Plan G worker: navigation offline falls back to the shell and notifies clients', async () => {
+test('Plan G worker: navigation serves the cached shell instantly (load-speed), notice only when shell is missing', async () => {
   const worker = createWorker({
     cacheNames: ['shahdara-isp-billing-v37'],
     entries: [['shahdara-isp-billing-v37', './index.html', 'cached shell']]
@@ -155,7 +155,7 @@ test('Plan G worker: navigation offline falls back to the shell and notifies cli
   const result = await worker.dispatch('fetch', { url: 'https://billing.example/', method: 'GET', mode: 'navigate' });
   assert.equal(result.response, 'cached shell');
   await tick();
-  assert.equal(worker.posted[0].type, 'SW_OFFLINE_FALLBACK');
+  assert.deepEqual(worker.posted, [], 'cache-first shell: no network wait and no false offline notice');
 });
 
 test('Plan G worker: an offline asset is a 503, never the app shell', async () => {

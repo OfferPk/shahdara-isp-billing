@@ -23,8 +23,8 @@ const lower = styles.toLowerCase();
 
 test('G14k13-1: census — three-site band continues, distinct falls by five', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 544 /* Customers C3 row-sub rides muted-ink token */ /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 349 /* Customers C3 row-sub rides muted-ink token */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */ /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 536 /* QC payable CSS batch hex -8 */ /* Customers C3 row-sub rides muted-ink token */ /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 348 /* QC payable CSS batch distinct -1 */ /* Customers C3 row-sub rides muted-ink token */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */ /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */, 'distinct hex');
   assert.equal(lower.split('#bae6fd').length - 1, 0, 'sky line literals left');
   assert.equal(lower.split('#254a3b').length - 1, 0, 'juniper ink literals left');
   assert.equal(lower.split('#34584a').length - 1, 0, 'spruce ink literals left');
@@ -40,7 +40,7 @@ test('G14k13-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-spruce-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-cedar-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-frost-mist)').length - 1, 3);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7139 /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7147 /* QC payable CSS batch token reads */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

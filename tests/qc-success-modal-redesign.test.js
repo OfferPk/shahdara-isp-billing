@@ -172,7 +172,7 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
   // #166534. The user spec wins for Cash alone.
   const cases = [
     ['Easypaisa', 'easypaisa', 'var(--color-success-bg)', 'var(--roster-all-active)'],
-    ['JazzCash', 'jazzcash', '#fee2e2', 'var(--color-danger-ink-deep)'], // G14j2 danger-ink-deep ride
+    ['JazzCash', 'jazzcash', 'var(--ds-danger-bg)', 'var(--ds-danger)'], // G14j2 danger-ink-deep ride
     ['Cash', 'cash', '#f1f5f9', 'var(--color-slate-600)'],
     ['Raast', 'raast', 'var(--color-warning-bg)', 'var(--color-warning)'] /* G14g4 hex8: exact token pair */,
     ['Bank Transfer', 'bank', 'var(--color-info-soft)', 'var(--color-info-dark)'], // G42q info tokens
@@ -202,7 +202,7 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
   assert.ok(chipJazz.includes('background: #fee2e2') && chipJazz.includes('color: var(--color-danger-ink-deep)'), 'chip palette must agree with the JazzCash badge');
 });
 
-test('redesign: Change pills — all three Change controls + the split card’s two are .qc-change-pill (22px visual, 36px hit area)', () => {
+test('redesign: Change pills — all three Change controls + the split card’s two are .qc-change-pill (22px visual, 44px hit area)', () => {
   const html = cardHtml();
   for (const attr of ['data-qc-edit-datemethod', 'data-qc-edit-phone', 'data-qc-edit-nextdue']) {
     const at = html.indexOf(attr);
@@ -234,7 +234,7 @@ test('redesign: Change pills — all three Change controls + the split card’s 
   assert.ok(pill.includes('min-height: 22px'), 'Change pill visual height must be 22px');
   assert.ok(pill.includes('overflow: visible'), 'Change pill must be overflow visible (the ::before hit area needs it)');
   const before = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill::before {');
-  assert.ok(before.includes('inset: -8px -5px'), 'Change pill hit area must extend 8px vertical / 5px horizontal (36px tall)');
+  assert.ok(before.includes('inset: -11px -5px'), 'Change pill hit area must extend 11px vertical / 5px horizontal (44px tall)');
   // QC success modal 3 glitches (2026-12-05, glitch 2): the stale
   // override singled out the phone Change (underline + squeezed
   // padding) — it is deleted, so the shared pill rule covers all

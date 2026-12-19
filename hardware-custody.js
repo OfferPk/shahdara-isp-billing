@@ -53,26 +53,73 @@ export const CUSTODY_STOCK_ITEM_IDS = {
   mediaConverter: 'media-converter'
 };
 
+
+// Damaged-record guards (Add Customer custody batch): Urdu/Arabic/
+// fullwidth digits fold, bidi/ZW forge stripped, placeholder text is
+// empty, and money is a plain number only (bool/object/comma-junk
+// never becomes rupees).
+function foldCustodyDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripCustodyForge(value) {
+  return String(value).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const CUSTODY_PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set',
+  'not recorded', 'none', 'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function custodyCleanText(value, maxLength = 100) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const clean = stripCustodyForge(String(value).normalize('NFKC'))
+    .replace(/\s+/g, ' ').trim().slice(0, maxLength);
+  return CUSTODY_PLACEHOLDERS.has(clean.toLowerCase().replace(/\.+$/, '')) ? '' : clean;
+}
+function custodyPlainMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldCustodyDigits(stripCustodyForge(value)).trim().replace(/,/g, '');
+  return /^-?\d+(\.\d+)?$/.test(clean) ? Number(clean) : null;
+}
+function custodyCanonicalOwnership(value) {
+  if (typeof value !== 'string') return '';
+  const key = stripCustodyForge(value.normalize('NFKC')).trim().toLowerCase()
+    .replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+  if (key === 'isp-owned' || key.startsWith('isp-owned-')) return CUSTODY_OWNERSHIP_ISP_OWNED;
+  if (key === 'customer-owned' || key === 'customer-purchased') return CUSTODY_OWNERSHIP_CUSTOMER_OWNED;
+  return '';
+}
+function custodyCanonicalDate(value) {
+  if (typeof value !== 'string') return null;
+  const clean = foldCustodyDigits(stripCustodyForge(value)).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match || Number(match[1]) < 1) return null;
+  const date = new Date(`${clean}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === clean ? clean : null;
+}
+function custodyCanonicalMonth(value) {
+  if (typeof value !== 'string') return null;
+  const clean = foldCustodyDigits(stripCustodyForge(value)).trim();
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(clean) && Number(clean.slice(0, 4)) >= 1 ? clean : null;
+}
+
 export function isValidCustodyOwnership(value) {
   return value === '' || value === CUSTODY_OWNERSHIP_ISP_OWNED || value === CUSTODY_OWNERSHIP_CUSTOMER_OWNED;
 }
 
 export function custodyOwnershipLabel(value) {
-  const found = CUSTODY_OWNERSHIP_OPTIONS.find(option => option.value === value);
+  const canonical = custodyCanonicalOwnership(value);
+  const found = CUSTODY_OWNERSHIP_OPTIONS.find(option => option.value === canonical);
   return found ? found.label : 'Not recorded';
 }
 
 function isValidDateString(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  return custodyCanonicalDate(value) !== null;
 }
 
 function normalizeRecovered(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const out = {};
   for (const item of CUSTODY_ITEMS) {
-    out[item.key] = isValidDateString(source[item.key]) ? source[item.key] : null;
+    out[item.key] = custodyCanonicalDate(source[item.key]);
   }
   return out;
 }
@@ -80,13 +127,14 @@ function normalizeRecovered(raw) {
 // Safe defaults for any customer, old or new: unknown ownership, no
 // serial, no deposit, nothing recovered. Never throws on legacy records.
 export function normalizeCustodyFields(customer = {}) {
-  const source = customer && typeof customer === 'object' ? customer : {};
+  const source = customer && typeof customer === 'object' && !Array.isArray(customer) ? customer : {};
+  const deposit = custodyPlainMoney(source.securityDeposit);
   return {
-    routerOwnership: isValidCustodyOwnership(source.routerOwnership) ? source.routerOwnership : '',
-    mediaConverterOwnership: isValidCustodyOwnership(source.mediaConverterOwnership) ? source.mediaConverterOwnership : '',
-    serialNumber: typeof source.serialNumber === 'string' ? source.serialNumber.trim().slice(0, 100) : '',
-    securityDeposit: Number.isFinite(Number(source.securityDeposit)) && Number(source.securityDeposit) >= 0
-      ? Math.round(Number(source.securityDeposit) * 100) / 100
+    routerOwnership: custodyCanonicalOwnership(source.routerOwnership),
+    mediaConverterOwnership: custodyCanonicalOwnership(source.mediaConverterOwnership),
+    serialNumber: custodyCleanText(source.serialNumber, 100),
+    securityDeposit: deposit !== null && deposit >= 0
+      ? Math.round(deposit * 100) / 100
       : null,
     hardwareRecovered: normalizeRecovered(source.hardwareRecovered)
   };
@@ -133,11 +181,19 @@ export function isPendingHardwareRecovery(customer = {}) {
 // so the operator works through it in roster order.
 export function pendingHardwareRecovery(customers = []) {
   const list = [];
+  const seenIds = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    const id = custodyCleanText(customer.id, 200);
+    if (id) {
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+    }
     const items = pendingRecoveryItems(customer);
     if (items.length > 0) list.push({ customer, items });
   }
-  list.sort((a, b) => (a.customer.customerNumber ?? 0) - (b.customer.customerNumber ?? 0));
+  const numberOf = (customer) => custodyPlainMoney(customer.customerNumber) ?? 0;
+  list.sort((a, b) => numberOf(a.customer) - numberOf(b.customer));
   return list;
 }
 
@@ -149,20 +205,22 @@ export function pendingHardwareRecovery(customers = []) {
 export function markHardwareRecovered(customer = {}, itemKey, recoveredDate) {
   const item = CUSTODY_ITEMS.find(entry => entry.key === itemKey);
   if (!item) throw new Error(`Unknown custody item: ${String(itemKey)}.`);
-  if (!isValidDateString(recoveredDate)) throw new Error('Enter a valid recovery date.');
+  const canonicalDate = custodyCanonicalDate(recoveredDate);
+  if (!canonicalDate) throw new Error('Enter a valid recovery date.');
   const fields = normalizeCustodyFields(customer);
   if (fields.hardwareRecovered[itemKey] !== null) return { ...customer, hardwareRecovered: fields.hardwareRecovered };
   return {
     ...customer,
-    hardwareRecovered: { ...fields.hardwareRecovered, [itemKey]: recoveredDate }
+    hardwareRecovered: { ...fields.hardwareRecovered, [itemKey]: canonicalDate }
   };
 }
 
 export function markAllHardwareRecovered(customer = {}, recoveredDate) {
-  if (!isValidDateString(recoveredDate)) throw new Error('Enter a valid recovery date.');
+  const canonicalDate = custodyCanonicalDate(recoveredDate);
+  if (!canonicalDate) throw new Error('Enter a valid recovery date.');
   let updated = { ...customer, hardwareRecovered: normalizeCustodyFields(customer).hardwareRecovered };
   for (const item of pendingRecoveryItems(customer)) {
-    updated = markHardwareRecovered(updated, item.key, recoveredDate);
+    updated = markHardwareRecovered(updated, item.key, canonicalDate);
   }
   return updated;
 }
@@ -186,8 +244,10 @@ export function recoveryStockMovement(customer = {}, itemKey) {
     kind: 'in',
     qty: 1,
     date: recoveredAt,
-    customerName: typeof customer?.name === 'string' ? customer.name : '',
-    note: `Hardware recovered — ${item.label} (customer #${customer?.customerNumber ?? ''})`
+    customerName: custodyCleanText(customer?.name, 100),
+    note: custodyCleanText(customer?.customerNumber, 100)
+      ? `Hardware recovered — ${item.label} (customer #${custodyCleanText(customer?.customerNumber, 100)})`
+      : `Hardware recovered — ${item.label}`
   };
 }
 
@@ -267,35 +327,47 @@ const CUSTODY_ITEM_PRICE_FIELDS = {
 };
 
 const depCents = (value) => {
-  const amount = Number(value);
-  return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
+  const amount = custodyPlainMoney(value);
+  return amount !== null ? Math.round(amount * 100) : 0;
 };
 const depRupees = (centsValue) => Math.round(centsValue) / 100;
 const sanitizeMoney = (value) => {
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : 0;
+  const amount = custodyPlainMoney(value);
+  return amount !== null && amount > 0 ? Math.round(amount * 100) / 100 : 0;
 };
-const isValidMonthKey = (value) => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+const isValidMonthKey = (value) => custodyCanonicalMonth(value) !== null;
 
 // The stored settlement record, normalized. Null when absent or when
 // the record is too malformed to trust (no valid settlement date) —
 // a malformed record must never pose as a completed settlement.
 export function sanitizeDepositSettlement(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  if (!isValidDateString(raw.settledAt)) return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const settledAt = custodyCanonicalDate(raw.settledAt);
+  if (!settledAt) return null;
+  const seenOffsetMonths = new Set();
   const offsets = (Array.isArray(raw.offsets) ? raw.offsets : [])
-    .filter((row) => row && isValidMonthKey(row.month) && Number.isFinite(Number(row.amount)) && Number(row.amount) > 0)
-    .map((row) => ({ month: row.month, amount: Math.round(Number(row.amount) * 100) / 100 }));
+    .filter((row) => {
+      const month = row ? custodyCanonicalMonth(row.month) : null;
+      if (!month || seenOffsetMonths.has(month) || !(sanitizeMoney(row.amount) > 0)) return false;
+      seenOffsetMonths.add(month);
+      return true;
+    })
+    .map((row) => ({ month: custodyCanonicalMonth(row.month), amount: sanitizeMoney(row.amount) }));
+  const seenChargeKeys = new Set();
   const hardwareCharges = (Array.isArray(raw.hardwareCharges) ? raw.hardwareCharges : [])
-    .filter((row) => row && CUSTODY_ITEMS.some((item) => item.key === row.key))
+    .filter((row) => {
+      if (!row || seenChargeKeys.has(row.key) || !CUSTODY_ITEMS.some((item) => item.key === row.key)) return false;
+      seenChargeKeys.add(row.key);
+      return true;
+    })
     .map((row) => ({
       key: row.key,
-      label: typeof row.label === 'string' && row.label ? row.label : (CUSTODY_ITEMS.find((item) => item.key === row.key)?.label ?? row.key),
+      label: custodyCleanText(row.label, 100) || (CUSTODY_ITEMS.find((item) => item.key === row.key)?.label ?? row.key),
       amount: sanitizeMoney(row.amount),
       priceRecorded: row.priceRecorded === true
     }));
   const settlement = {
-    settledAt: raw.settledAt,
+    settledAt,
     securityDeposit: sanitizeMoney(raw.securityDeposit),
     arrearsOffset: sanitizeMoney(raw.arrearsOffset),
     unrecoveredHardwareCharge: sanitizeMoney(raw.unrecoveredHardwareCharge),
@@ -303,7 +375,7 @@ export function sanitizeDepositSettlement(raw) {
     refundAmount: sanitizeMoney(raw.refundAmount),
     arrearsRemaining: sanitizeMoney(raw.arrearsRemaining),
     hardwareOutstanding: sanitizeMoney(raw.hardwareOutstanding),
-    receiptNumber: typeof raw.receiptNumber === 'string' ? raw.receiptNumber.trim().slice(0, 64) : '',
+    receiptNumber: custodyCleanText(raw.receiptNumber, 64),
     offsets,
     hardwareCharges
   };
@@ -324,8 +396,8 @@ export function depositSettlementOf(customer = {}) {
 export function unrecoveredHardwareCharges(customer = {}) {
   const source = customer && typeof customer === 'object' ? customer : {};
   return pendingRecoveryItems(source).map((item) => {
-    const price = Number(source[CUSTODY_ITEM_PRICE_FIELDS[item.key]]);
-    const priceRecorded = Number.isFinite(price) && price > 0;
+    const price = custodyPlainMoney(source[CUSTODY_ITEM_PRICE_FIELDS[item.key]]);
+    const priceRecorded = price !== null && price > 0;
     return {
       key: item.key,
       label: item.label,
@@ -380,8 +452,9 @@ export function depositSettlementQuote(customer = {}, unpaidArrears = 0) {
 // returns a NEW customer; the input is never mutated. Throws on an
 // ineligible customer or an invalid date so the UI can never record a
 // meaningless settlement.
-export function applyDepositSettlement(customer = {}, unpaidArrears = 0, { date, billBalances = [], receiptNumber = '', recordRoznamchaRefund = false } = {}) {
-  if (!isValidDateString(date)) throw new Error('Enter a valid settlement date.');
+export function applyDepositSettlement(customer = {}, unpaidArrears = 0, { date: rawDate, billBalances = [], receiptNumber = '', recordRoznamchaRefund = false } = {}) {
+  const date = custodyCanonicalDate(rawDate);
+  if (!date) throw new Error('Enter a valid settlement date.');
   const quote = depositSettlementQuote(customer, unpaidArrears);
   if (!quote.eligible) {
     throw new Error(quote.reason === 'already-settled'
@@ -393,12 +466,19 @@ export function applyDepositSettlement(customer = {}, unpaidArrears = 0, { date,
   let remainingC = depCents(quote.arrearsOffset);
   const offsets = [];
   const bills = (Array.isArray(customer?.bills) ? customer.bills : []).map((bill) => ({ ...bill }));
+  const seenBalanceMonths = new Set();
   const ordered = [...(Array.isArray(billBalances) ? billBalances : [])]
-    .filter((row) => row && isValidMonthKey(row.month) && Number.isFinite(Number(row.balanceDue)) && Number(row.balanceDue) > 0)
+    .filter((row) => {
+      const month = row ? custodyCanonicalMonth(row.month) : null;
+      if (!month || seenBalanceMonths.has(month) || !(custodyPlainMoney(row.balanceDue) > 0)) return false;
+      seenBalanceMonths.add(month);
+      return true;
+    })
+    .map((row) => ({ month: custodyCanonicalMonth(row.month), balanceDue: custodyPlainMoney(row.balanceDue) }))
     .sort((a, b) => a.month.localeCompare(b.month));
   for (const row of ordered) {
     if (remainingC <= 0) break;
-    const index = bills.findIndex((bill) => bill && bill.month === row.month);
+    const index = bills.findIndex((bill) => bill && custodyCanonicalMonth(bill.month) === row.month);
     if (index < 0) continue;
     const shareC = Math.min(remainingC, depCents(row.balanceDue));
     if (shareC <= 0) continue;
@@ -440,7 +520,7 @@ export function applyDepositSettlement(customer = {}, unpaidArrears = 0, { date,
     refundAmount: depRupees(afterArrearsC - hardwareCoveredC),
     arrearsRemaining: depRupees(depCents(quote.unpaidArrears) - appliedOffsetC),
     hardwareOutstanding: depRupees(depCents(quote.unrecoveredHardwareCharge) - hardwareCoveredC),
-    receiptNumber: typeof receiptNumber === 'string' ? receiptNumber.trim().slice(0, 64) : '',
+    receiptNumber: custodyCleanText(receiptNumber, 64),
     offsets,
     hardwareCharges: quote.unrecoveredItems
   };
@@ -496,12 +576,10 @@ const DEPOSIT_REFUND_OUTFLOW_PREFIX = 'deposit-refund-';
 
 /** Deterministic roznamcha outflow id for a customer's deposit refund. */
 export function syncedDepositRefundOutflowId(customerId) {
-  return `${DEPOSIT_REFUND_OUTFLOW_PREFIX}${customerId}`;
+  return `${DEPOSIT_REFUND_OUTFLOW_PREFIX}${custodyCleanText(customerId, 200)}`;
 }
 
-const refundText = (value, maxLength) => (typeof value === 'string'
-  ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, maxLength)
-  : '');
+const refundText = (value, maxLength) => custodyCleanText(value, maxLength);
 
 /** Note text for the refund outflow (roznamcha caps notes at 200). */
 export function buildDepositRefundOutflowNote(customer = {}) {
@@ -540,10 +618,13 @@ export function syncDepositRefundRoznamcha(days, customers) {
   // deterministic id, dated on the settlement day.
   const desired = new Map();
   for (const customer of Array.isArray(customers) ? customers : []) {
-    if (!customer || typeof customer.id !== 'string' || !customer.id) continue;
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    const cleanId = custodyCleanText(customer.id, 200);
+    if (!cleanId) continue;
     const settlement = depositSettlementOf(customer);
     if (!settlement || settlement.roznamchaRefund !== true || !(settlement.refundAmount > 0)) continue;
-    desired.set(syncedDepositRefundOutflowId(customer.id), {
+    if (desired.has(syncedDepositRefundOutflowId(cleanId))) continue;
+    desired.set(syncedDepositRefundOutflowId(cleanId), {
       date: settlement.settledAt,
       outflow: syncedDepositRefundOutflow(customer, settlement)
     });

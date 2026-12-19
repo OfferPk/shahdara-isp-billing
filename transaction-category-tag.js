@@ -31,7 +31,18 @@ export const TRANSACTION_CATEGORY_TAG_LABELS = Object.freeze({
 });
 
 function foldCategoryTag(value) {
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+  // Bidi and zero-width marks pasted around a tag carry no meaning;
+  // the stored word underneath is still the tag.
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim().toLowerCase()
+    : '';
+}
+
+// A transaction row is an object; a damaged non-object entry is
+// not a transaction and never counts as one under 'other'.
+function categoryRows(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((row) => row && typeof row === 'object' && !Array.isArray(row));
 }
 
 /** True only for the five words a category tag can ever be. */
@@ -76,7 +87,7 @@ export function transactionCategoryTagLabel(value) {
  * appears under the 'other' filter. An unknown tag matches nothing.
  */
 export function filterTransactionsByCategoryTag(rows, tag) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = categoryRows(rows);
   const folded = foldCategoryTag(tag);
   if (!folded || folded === 'all') return list;
   if (!TRANSACTION_CATEGORY_TAGS.includes(folded)) return [];
@@ -91,7 +102,7 @@ export function filterTransactionsByCategoryTag(rows, tag) {
  */
 export function transactionCategoryTagCounts(rows) {
   const counts = { collection: 0, advance: 0, refund: 0, adjustment: 0, other: 0, total: 0 };
-  for (const row of Array.isArray(rows) ? rows : []) {
+  for (const row of categoryRows(rows)) {
     counts[transactionCategoryTagOf(row)] += 1;
     counts.total += 1;
   }

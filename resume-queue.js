@@ -80,7 +80,17 @@ const MOHALLA_ALIASES = {
 
 function text(value) {
   if (value === null || value === undefined) return '';
+  if (typeof value === 'object' || typeof value === 'function') return '';
   return String(value).trim();
+}
+
+const RESUME_PLACEHOLDERS = new Set(['-', '--', 'unknown', 'n/a', 'na', 'none', 'null', 'undefined']);
+function isPlaceholder(value) {
+  return RESUME_PLACEHOLDERS.has(text(value).toLowerCase());
+}
+function foldResumeDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function escapeHtml(value) {
@@ -92,13 +102,14 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const raw = text(value);
-  if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
+  let raw = text(value);
+  if (/^[=+\-@\t]/.test(raw)) raw = `'${raw}`;
+  if (/[",\n\r]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validResumeDate(value) {
-  const raw = text(value);
+  const raw = foldResumeDigits(text(value));
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
   if (!DATE_RE.test(datePart)) return null;
@@ -145,16 +156,17 @@ export function normalizeResumeHold(raw) {
   const id = text(raw.id);
   const customerId = text(raw.customerId);
   const returnDate = validResumeDate(raw.expectedReturnDate ?? raw.returnDate);
-  const status = text(raw.status);
-  const treatment = text(raw.treatment);
+  const status = text(raw.status).toLowerCase();
+  const treatment = text(raw.treatment).toLowerCase().replace(/[\s-]+/g, '_');
   if (!id || !customerId || !returnDate) return null;
+  if (isPlaceholder(id) || isPlaceholder(customerId)) return null;
   if (status !== 'active') return null;
   if (!RESUME_TREATMENTS.includes(treatment)) return null;
   return {
     kind: 'hold',
     id,
     customerId,
-    customerName: text(raw.customerName),
+    customerName: isPlaceholder(raw.customerName) ? '' : text(raw.customerName),
     returnDate,
     treatment,
     mohalla: resumeMohallaLabel(raw.mohalla),
@@ -170,14 +182,15 @@ export function normalizeResumeRelocation(raw) {
   const id = text(raw.id);
   const customerId = text(raw.customerId);
   const returnDate = validResumeDate(raw.returnDate ?? raw.expectedReturnDate);
-  const status = text(raw.status);
+  const status = text(raw.status).toLowerCase();
   if (!id || !customerId || !returnDate) return null;
+  if (isPlaceholder(id) || isPlaceholder(customerId)) return null;
   if (status && status !== 'pending') return null;
   return {
     kind: 'relocation',
     id,
     customerId,
-    customerName: text(raw.customerName),
+    customerName: isPlaceholder(raw.customerName) ? '' : text(raw.customerName),
     returnDate,
     treatment: 'relocation',
     mohalla: resumeMohallaLabel(raw.mohalla),
@@ -193,8 +206,12 @@ export function normalizeResumeRelocation(raw) {
 export function buildResumeQueue(holds, relocations, options = {}) {
   const today = validResumeDate(options.today);
   if (!today) return [];
-  const windowDays = Number.isInteger(options.windowDays) && options.windowDays >= 0
-    ? options.windowDays
+  const rawWindow = typeof options.windowDays === 'string'
+    ? foldResumeDigits(options.windowDays).trim() : options.windowDays;
+  const parsedWindow = typeof rawWindow === 'string' && /^\d+$/.test(rawWindow)
+    ? Number(rawWindow) : rawWindow;
+  const windowDays = Number.isInteger(parsedWindow) && parsedWindow >= 0 && parsedWindow <= 366
+    ? parsedWindow
     : 7;
   const windowEnd = addDays(today, windowDays);
   const sources = [];
@@ -211,7 +228,11 @@ export function buildResumeQueue(holds, relocations, options = {}) {
     }
   }
   const queue = [];
+  const seenIds = new Set();
   for (const entry of sources) {
+    const idKey = entry.id.toLowerCase();
+    if (seenIds.has(idKey)) continue;
+    seenIds.add(idKey);
     const diff = daysBetween(today, entry.returnDate);
     let status = null;
     if (diff < 0) status = 'overdue';
@@ -243,20 +264,21 @@ export function overdueResumeQueue(holds, relocations, options = {}) {
 }
 
 export function resumeQueueFiltered(queue, filters = {}) {
-  const list = Array.isArray(queue) ? queue : [];
-  const status = text(filters.status);
-  const kind = text(filters.kind);
-  const mohallaKey = filters.mohalla ? resumeMohallaKey(filters.mohalla) : '';
+  const list = Array.isArray(queue) ? queue.filter((row) => row && typeof row === 'object') : [];
+  const safeFilters = filters && typeof filters === 'object' ? filters : {};
+  const status = text(safeFilters.status).toLowerCase();
+  const kind = text(safeFilters.kind).toLowerCase();
+  const mohallaKey = safeFilters.mohalla ? resumeMohallaKey(safeFilters.mohalla) : '';
   return list.filter((row) => {
-    if (status && row.status !== status) return false;
-    if (kind && row.kind !== kind) return false;
+    if (status && text(row.status).toLowerCase() !== status) return false;
+    if (kind && text(row.kind).toLowerCase() !== kind) return false;
     if (mohallaKey && row.mohallaKey !== mohallaKey) return false;
     return true;
   });
 }
 
 export function buildResumeSummary(queue) {
-  const list = Array.isArray(queue) ? queue : [];
+  const list = Array.isArray(queue) ? queue.filter((row) => row && typeof row === 'object') : [];
   return {
     total: list.length,
     dueSoon: list.filter((row) => row.status === 'due_soon').length,
@@ -267,15 +289,17 @@ export function buildResumeSummary(queue) {
 }
 
 export function resumeSummaryText(summary) {
-  if (!summary || summary.total === 0) return 'No resumes in the window and none overdue.';
-  const parts = [`${summary.total} resume${summary.total === 1 ? '' : 's'}`];
-  if (summary.dueSoon) parts.push(`${summary.dueSoon} due soon`);
-  if (summary.overdue) parts.push(`${summary.overdue} overdue`);
+  const count = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
+  const total = summary && typeof summary === 'object' ? count(summary.total) : 0;
+  if (!total) return 'No resumes in the window and none overdue.';
+  const parts = [`${total} resume${total === 1 ? '' : 's'}`];
+  if (count(summary.dueSoon)) parts.push(`${count(summary.dueSoon)} due soon`);
+  if (count(summary.overdue)) parts.push(`${count(summary.overdue)} overdue`);
   return parts.join(' — ');
 }
 
 export function resumeHtml(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object') : [];
   // More Tab Operational Registries polish (§2 dedup): the summary
   // line is now the single empty state ("No resumes in the window
   // and none overdue."), so the body renders nothing at 0 instead
@@ -291,7 +315,7 @@ export function resumeHtml(rows) {
 }
 
 export function resumeCsv(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const list = Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object') : [];
   const lines = ['Customer,Source,Mohalla,Return date,Status,Treatment during hold,On return'];
   for (const row of list) {
     lines.push([

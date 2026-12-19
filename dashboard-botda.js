@@ -1,4 +1,39 @@
 import { formatPKR } from './core.js';
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+function strictFlag(v, fallback = false) {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (['true', 'yes', '1'].includes(s)) return true;
+    if (['false', 'no', '0', ''].includes(s)) return false;
+  }
+  if (v === 1) return true;
+  if (v === 0) return false;
+  return fallback;
+}
+function canonKey(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .trim().replace(/\s+/g, ' ').toLowerCase();
+}
+function csvCell(v) {
+  let s = String(v ?? '').replace(/[\r\n]+/g, ' ');
+  if (/^[=+\-@\t]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+
 
 /**
  * Optical Fiber Brillouin Optical Time Domain Analysis (BOTDA / ITU-T G.650.2)
@@ -184,7 +219,11 @@ export const SHAHDARA_BOTDA_ROUTES = [
  * @returns {number} Spatial resolution in meters
  */
 export function calculateSpatialResolutionMeters(pulseWidthNs) {
-  const tauSeconds = (pulseWidthNs || BOTDA_CONSTANTS.DEFAULT_PUMP_PULSE_NS) * 1e-9;
+  const pulseNum = strictNum(pulseWidthNs);
+  const safePulse = pulseNum === null || pulseNum <= 0
+    ? BOTDA_CONSTANTS.DEFAULT_PUMP_PULSE_NS
+    : Math.min(1000, pulseNum);
+  const tauSeconds = safePulse * 1e-9;
   const resolution = (BOTDA_CONSTANTS.SPEED_OF_LIGHT_MS * tauSeconds) / (2 * BOTDA_CONSTANTS.GROUP_INDEX_NG);
   return Math.round(resolution * 100) / 100;
 }
@@ -197,8 +236,10 @@ export function calculateSpatialResolutionMeters(pulseWidthNs) {
  * @returns {Object} Frequency components
  */
 export function calculateBfsShiftMhz(tempC, strainUstrain) {
-  const deltaT = (Number(tempC) || BOTDA_CONSTANTS.BASELINE_TEMP_C) - BOTDA_CONSTANTS.BASELINE_TEMP_C;
-  const strain = Math.max(0, Number(strainUstrain) || 0);
+  const tempNum = strictNum(tempC);
+  const strainNum = strictNum(strainUstrain);
+  const deltaT = (tempNum === null ? BOTDA_CONSTANTS.BASELINE_TEMP_C : tempNum) - BOTDA_CONSTANTS.BASELINE_TEMP_C;
+  const strain = strainNum === null ? 0 : Math.max(0, strainNum);
 
   const thermalShiftMhz = deltaT * BOTDA_CONSTANTS.TEMP_COEFF_MHZ_PER_C;
   const strainShiftMhz = strain * BOTDA_CONSTANTS.STRAIN_COEFF_MHZ_PER_USTRAIN;
@@ -220,7 +261,10 @@ export function calculateBfsShiftMhz(tempC, strainUstrain) {
  * @returns {number} Effective convolved FWHM in MHz
  */
 export function calculateBgsLinewidthMhz(pulseWidthNs) {
-  const tau = Math.max(5, Number(pulseWidthNs) || BOTDA_CONSTANTS.DEFAULT_PUMP_PULSE_NS);
+  const pulseNum = strictNum(pulseWidthNs);
+  const tau = pulseNum === null || pulseNum <= 0
+    ? BOTDA_CONSTANTS.DEFAULT_PUMP_PULSE_NS
+    : Math.max(5, Math.min(1000, pulseNum));
   // Convolution approximation: Delta_nu_eff = sqrt(Delta_nu_0^2 + (1.2 / tau)^2)
   const pulseBroadeningMhz = 1200 / tau;
   const convolvedFwhmMhz = Math.sqrt(Math.pow(BOTDA_CONSTANTS.NATURAL_FWHM_MHZ, 2) + Math.pow(pulseBroadeningMhz, 2));
@@ -234,19 +278,43 @@ export function calculateBgsLinewidthMhz(pulseWidthNs) {
  * @returns {Object} Calculated sensing dynamics and telemetry
  */
 export function calculateBotdaDynamics(route, overrides = {}) {
-  const r = route || SHAHDARA_BOTDA_ROUTES[0];
+  const raw = plainObj(route) ? route : SHAHDARA_BOTDA_ROUTES[0];
+  const ov = plainObj(overrides) ? overrides : {};
+  const numOr = (v, dflt) => { const n = strictNum(v); return n === null ? dflt : n; };
+  const moneyOr0 = v => { const n = strictNum(v); return n === null || n < 0 ? 0 : n; };
+  const r = {
+    ...raw,
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : 'botda-route',
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'BOTDA route',
+    routeCode: typeof raw.routeCode === 'string' ? raw.routeCode : '',
+    primaryArea: typeof raw.primaryArea === 'string' ? raw.primaryArea : '',
+    secondaryAreas: Array.isArray(raw.secondaryAreas) ? raw.secondaryAreas.filter(a => typeof a === 'string') : [],
+    cableType: typeof raw.cableType === 'string' ? raw.cableType : '',
+    lengthKm: moneyOr0(raw.lengthKm),
+    connectedNodes: Array.isArray(raw.connectedNodes) ? raw.connectedNodes.filter(a => typeof a === 'string') : [],
+    subscribersCount: Math.floor(moneyOr0(raw.subscribersCount)),
+    monthlyRevenuePkr: moneyOr0(raw.monthlyRevenuePkr),
+    baselineTempC: numOr(raw.baselineTempC, BOTDA_CONSTANTS.BASELINE_TEMP_C),
+    baselineStrainUstrain: Math.max(0, numOr(raw.baselineStrainUstrain, 0)),
+    hotspots: (Array.isArray(raw.hotspots) ? raw.hotspots : []).filter(hs =>
+      plainObj(hs) && strictNum(hs.nominalTempC) !== null && strictNum(hs.nominalStrainUstrain) !== null
+    ).map(hs => ({
+      ...hs,
+      distanceKm: moneyOr0(hs.distanceKm),
+      name: typeof hs.name === 'string' ? hs.name : 'Hotspot',
+      type: typeof hs.type === 'string' ? hs.type : 'mechanical',
+      nominalTempC: strictNum(hs.nominalTempC),
+      nominalStrainUstrain: Math.max(0, strictNum(hs.nominalStrainUstrain)),
+      description: typeof hs.description === 'string' ? hs.description : ''
+    }))
+  };
 
-  const pumpPulseNs = overrides.pumpPulseNs !== undefined
-    ? Number(overrides.pumpPulseNs)
-    : BOTDA_CONSTANTS.DEFAULT_PUMP_PULSE_NS;
-
-  const tempOffsetC = overrides.tempOffsetC !== undefined
-    ? Number(overrides.tempOffsetC)
-    : 0;
-
-  const strainOffsetUstrain = overrides.strainOffsetUstrain !== undefined
-    ? Number(overrides.strainOffsetUstrain)
-    : 0;
+  const pumpNum = strictNum(ov.pumpPulseNs);
+  const pumpPulseNs = pumpNum === null || pumpNum <= 0
+    ? BOTDA_CONSTANTS.DEFAULT_PUMP_PULSE_NS
+    : Math.min(1000, pumpNum);
+  const tempOffsetC = numOr(ov.tempOffsetC, 0);
+  const strainOffsetUstrain = numOr(ov.strainOffsetUstrain, 0);
 
   const spatialResolutionM = calculateSpatialResolutionMeters(pumpPulseNs);
   const convolvedLinewidthMhz = calculateBgsLinewidthMhz(pumpPulseNs);
@@ -378,7 +446,15 @@ export function calculateBotdaDynamics(route, overrides = {}) {
  * @returns {Object} Fleet metrics
  */
 export function calculateBotdaMetrics(routes = SHAHDARA_BOTDA_ROUTES, state = {}) {
-  const routeList = Array.isArray(routes) && routes.length > 0 ? routes : SHAHDARA_BOTDA_ROUTES;
+  const seenIds = new Set();
+  const deduped = (Array.isArray(routes) ? routes : []).filter((r, i) => {
+    if (!plainObj(r)) return false;
+    const key = canonKey(r.id) || ('row-' + i);
+    if (seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  });
+  const routeList = deduped.length > 0 ? deduped : SHAHDARA_BOTDA_ROUTES;
 
   let totalLengthKm = 0;
   let totalSubscribers = 0;
@@ -770,11 +846,11 @@ export function exportBotdaCsv(dynamics, metrics) {
   const rows = routes.map(r => {
     const d = calculateBotdaDynamics(r);
     return [
-      `"${d.routeCode}"`,
-      `"${d.routeName.replace(/"/g, '""')}"`,
-      `"${d.cableType.replace(/"/g, '""')}"`,
+      csvCell(d.routeCode),
+      csvCell(d.routeName),
+      csvCell(d.cableType),
       d.lengthKm,
-      `"${d.primaryArea}"`,
+      csvCell(d.primaryArea),
       d.subscribersCount,
       d.monthlyRevenuePkr,
       d.pumpPulseNs,
@@ -783,7 +859,7 @@ export function exportBotdaCsv(dynamics, metrics) {
       d.maxTempObserved,
       d.strainUtilizationPct,
       d.estimatedLifespanYears,
-      `"${d.status}"`,
+      csvCell(d.status),
       d.penaltyPkr
     ].join(',');
   });

@@ -1,5 +1,14 @@
 import { formatPKR } from './core.js';
 
+// Strict telemetry guards: invalid/forged evidence never certifies Optimal.
+function __strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;let s=v.trim().replace(/[\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/\u066b/g,'.').replace(/,/g,'');if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+function __fin(v,f=0){const n=__strictNum(v);return n===null?f:n;}
+function __flag(v){if(v===true)return true;if(v===false)return false;if(typeof v==='string'){const s=v.trim().toLowerCase();if(['true','1','yes'].includes(s))return true;if(['false','0','no'].includes(s))return false;}return null;}
+function __esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function __csv(v){let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function __own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+
+
 /**
  * Carrier MPLS Segment Routing (SR-MPLS / SRv6 - RFC 8402 / RFC 8660 / RFC 8986)
  * Traffic Engineering (SR-TE) & Low-Latency Label-Switched Path (LSP) Matrix
@@ -182,7 +191,7 @@ export function getSrMplsOptimizationMetric() {
 }
 
 export function setSrMplsOptimizationMetric(metric) {
-  if (SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS[metric]) {
+  if (__own(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, metric)) {
     currentOptimizationMetric = metric;
   }
 }
@@ -192,7 +201,7 @@ export function getSrMplsPlaneMode() {
 }
 
 export function setSrMplsPlaneMode(mode) {
-  if (SR_MPLS_CONSTANTS.PLANE_MODES[mode]) {
+  if (__own(SR_MPLS_CONSTANTS.PLANE_MODES, mode)) {
     currentPlaneMode = mode;
   }
 }
@@ -202,8 +211,8 @@ export function getSrMplsInjectedCongestionPct() {
 }
 
 export function setSrMplsInjectedCongestionPct(pct) {
-  const num = Number(pct);
-  if (!Number.isNaN(num)) {
+  const num = __strictNum(pct);
+  if (num !== null) {
     currentInjectedCongestionPct = Math.max(0, Math.min(100, Math.round(num)));
   }
 }
@@ -219,32 +228,45 @@ export function resetSrMplsSimState() {
  * Calculates Segment Routing dynamics, active label stack, latency, and TI-LFA fast reroute.
  */
 export function calculateSrMplsDynamics(tunnel, metric, planeMode, congestionPct) {
-  const t = tunnel || SHAHDARA_SR_LSP_TUNNELS[0];
-  const m = metric || SR_MPLS_CONSTANTS.DEFAULT_OPTIMIZATION_METRIC;
-  const plane = planeMode || SR_MPLS_CONSTANTS.DEFAULT_PLANE_MODE;
-  const cong = Math.max(0, Math.min(100, Number(congestionPct) || 0));
+  const known = tunnel && SHAHDARA_SR_LSP_TUNNELS.find(x => x.id === tunnel.id);
+  const t = known ? { ...known, ...tunnel } : SHAHDARA_SR_LSP_TUNNELS[0];
+  const m = metric === undefined ? SR_MPLS_CONSTANTS.DEFAULT_OPTIMIZATION_METRIC : metric;
+  const plane = planeMode === undefined ? SR_MPLS_CONSTANTS.DEFAULT_PLANE_MODE : planeMode;
+  const congRaw = congestionPct === undefined ? 0 : __strictNum(congestionPct);
+  const cong = congRaw === null ? 0 : Math.max(0, Math.min(100, congRaw));
+  const stackOk = Array.isArray(t.primarySegmentStack) && t.primarySegmentStack.length > 0 && t.primarySegmentStack.every(s => __strictNum(s) !== null)
+    && Array.isArray(t.primarySrv6Segments) && t.primarySrv6Segments.length > 0 && t.primarySrv6Segments.every(s => typeof s === 'string' && s)
+    && Array.isArray(t.backupSegmentStack) && t.backupSegmentStack.length > 0
+    && Array.isArray(t.backupSrv6Segments) && t.backupSrv6Segments.length > 0;
+  const invalid = !known || !__own(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, m) || !__own(SR_MPLS_CONSTANTS.PLANE_MODES, plane)
+    || congRaw === null || congRaw < 0 || congRaw > 100 || !stackOk
+    || !(__strictNum(t.allocatedBandwidthGbps) > 0) || !(__strictNum(t.currentLoadGbps) >= 0)
+    || !(__strictNum(t.baseLatencyMs) > 0) || !(__strictNum(t.backupLatencyMs) > 0);
 
   // Base parameters
-  let activeSegments = [...t.primarySegmentStack];
-  let activeSrv6Segments = [...t.primarySrv6Segments];
-  let hops = t.pathHops;
+  let activeSegments = Array.isArray(t.primarySegmentStack) ? [...t.primarySegmentStack] : [];
+  let activeSrv6Segments = Array.isArray(t.primarySrv6Segments) ? [...t.primarySrv6Segments] : [];
+  let hops = Math.max(0, __fin(t.pathHops));
   let isTiLfaActive = false;
   let rerouteReason = 'None (Primary LSP Active)';
-  let baseLat = t.baseLatencyMs;
+  let baseLat = Math.max(0.01, __fin(t.baseLatencyMs, 0.01));
 
   // Congestion impact on primary path
-  const simulatedLoadGbps = Math.min(t.allocatedBandwidthGbps * 1.3, t.currentLoadGbps + (cong / 100) * (t.allocatedBandwidthGbps * 0.7));
-  const linkUtilizationPct = Math.round((simulatedLoadGbps / t.allocatedBandwidthGbps) * 1000) / 10;
+  const allocGbps = Math.max(0.001, __fin(t.allocatedBandwidthGbps, 0.001));
+  const simulatedLoadGbps = Math.min(allocGbps * 1.3, Math.max(0, __fin(t.currentLoadGbps)) + (cong / 100) * (allocGbps * 0.7));
+  const linkUtilizationPct = Math.round((simulatedLoadGbps / allocGbps) * 1000) / 10;
 
   // If congestion exceeds 85% or high injected load (> 50%), TI-LFA sub-50ms local repair engages
-  if (linkUtilizationPct > 90.0 || cong >= 60 || m === 'DISJOINT_TE') {
+  if (invalid || linkUtilizationPct > 90.0 || cong >= 60 || m === 'DISJOINT_TE') {
     isTiLfaActive = true;
-    activeSegments = [...t.backupSegmentStack];
-    activeSrv6Segments = [...t.backupSrv6Segments];
-    hops = t.backupHops;
-    baseLat = t.backupLatencyMs;
-    rerouteReason = m === 'DISJOINT_TE' 
-      ? 'Strict Disjoint Path TE Policy' 
+    activeSegments = Array.isArray(t.backupSegmentStack) ? [...t.backupSegmentStack] : [];
+    activeSrv6Segments = Array.isArray(t.backupSrv6Segments) ? [...t.backupSrv6Segments] : [];
+    hops = Math.max(0, __fin(t.backupHops));
+    baseLat = Math.max(0.01, __fin(t.backupLatencyMs, 0.01));
+    rerouteReason = invalid
+      ? 'Invalid telemetry - TI-LFA fail-side protection engaged'
+      : m === 'DISJOINT_TE'
+      ? 'Strict Disjoint Path TE Policy'
       : `TI-LFA Fast Reroute triggered by Link Congestion (${linkUtilizationPct}%)`;
   }
 
@@ -278,13 +300,13 @@ export function calculateSrMplsDynamics(tunnel, metric, planeMode, congestionPct
   }
 
   // Bandwidth headroom
-  const availableHeadroomGbps = Math.max(0, Math.round((t.allocatedBandwidthGbps - simulatedLoadGbps) * 10) / 10);
+  const availableHeadroomGbps = Math.max(0, Math.round((allocGbps - simulatedLoadGbps) * 10) / 10);
 
   // Determine SLA and health status
   let status = SR_MPLS_CONSTANTS.STATUS.OPTIMAL;
-  if (activeLatencyMs > SR_MPLS_CONSTANTS.LATENCY_SLA_TARGET_MS || packetLossPct > 1.5 || linkUtilizationPct > 95.0) {
+  if (invalid || activeLatencyMs > SR_MPLS_CONSTANTS.LATENCY_SLA_TARGET_MS || packetLossPct > 1.5 || linkUtilizationPct > 95.0) {
     status = SR_MPLS_CONSTANTS.STATUS.CRITICAL;
-  } else if (activeLatencyMs > 3.0 || isTiLfaActive || linkUtilizationPct > 80.0) {
+  } else if (!invalid && (activeLatencyMs > 3.0 || isTiLfaActive || linkUtilizationPct > 80.0)) {
     status = SR_MPLS_CONSTANTS.STATUS.WARNING;
   }
 
@@ -303,7 +325,8 @@ export function calculateSrMplsDynamics(tunnel, metric, planeMode, congestionPct
     rerouteReason,
     hops,
     slaTargetMs: SR_MPLS_CONSTANTS.LATENCY_SLA_TARGET_MS,
-    slaMet: activeLatencyMs <= SR_MPLS_CONSTANTS.LATENCY_SLA_TARGET_MS && packetLossPct <= 0.1,
+    slaMet: !invalid && activeLatencyMs <= SR_MPLS_CONSTANTS.LATENCY_SLA_TARGET_MS && packetLossPct <= 0.1,
+    invalid,
     status
   };
 }
@@ -312,26 +335,33 @@ export function calculateSrMplsDynamics(tunnel, metric, planeMode, congestionPct
  * Calculates complete Segment Routing metrics correlated with subscriber ledger and sector revenue.
  */
 export function calculateSrMplsMetrics(state, options = {}) {
-  const selectedTunnelId = options.tunnelId || currentSelectedTunnelId;
-  const metric = options.optimizationMetric || currentOptimizationMetric;
-  const planeMode = options.planeMode || currentPlaneMode;
-  const congPct = options.congestionPct !== undefined ? options.congestionPct : currentInjectedCongestionPct;
-
-  const tunnel = SHAHDARA_SR_LSP_TUNNELS.find(t => t.id === selectedTunnelId) || SHAHDARA_SR_LSP_TUNNELS[0];
-  const dynamics = calculateSrMplsDynamics(tunnel, metric, planeMode, congPct);
+  const opts = options && typeof options === 'object' ? options : {};
+  const selectedTunnelId = opts.tunnelId !== undefined ? opts.tunnelId : currentSelectedTunnelId;
+  const metric = opts.optimizationMetric !== undefined ? opts.optimizationMetric : currentOptimizationMetric;
+  const planeMode = opts.planeMode !== undefined ? opts.planeMode : currentPlaneMode;
+  const congPct = opts.congestionPct !== undefined ? opts.congestionPct : currentInjectedCongestionPct;
+  const found = SHAHDARA_SR_LSP_TUNNELS.find(t => t.id === selectedTunnelId);
+  const tunnel = found || SHAHDARA_SR_LSP_TUNNELS[0];
+  const dynamics = calculateSrMplsDynamics(found || null, metric, planeMode, congPct);
 
   // Correlate with subscriber roster in this tunnel's served area
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const aliasAreas = tunnel.aliasAreas || [tunnel.primaryArea];
 
+  const normArea = v => String(v ?? '').replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const placeholders = new Set(['', 'n/a', 'na', '-', 'unknown', 'none']);
+  const seenCust = new Set();
   const linkedCustomers = customers.filter(c => {
-    if (c.archived) return false;
-    const custArea = String(c.area || '').trim().toLowerCase();
-    return aliasAreas.some(a => custArea === a.toLowerCase() || custArea.includes(a.toLowerCase()));
+    if (!c || typeof c !== 'object') return false;
+    if (__flag(c.archived) === true) return false;
+    if (c.id !== undefined && c.id !== null && c.id !== '') { const k = String(c.id); if (seenCust.has(k)) return false; seenCust.add(k); }
+    const custArea = normArea(c.area);
+    if (placeholders.has(custArea)) return false;
+    return aliasAreas.some(a => { const al = normArea(a); return custArea === al || custArea.startsWith(al + ' ') || custArea.startsWith(al + '-') || custArea.includes(' ' + al + ' ') || custArea.endsWith(' ' + al); });
   });
 
   const totalSubscribers = linkedCustomers.length;
-  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').toLowerCase() === 'active').length;
+  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').trim().toLowerCase() === 'active').length;
   const offlineSubscribers = totalSubscribers - activeSubscribers;
 
   let sectorMonthlyRevenue = 0;
@@ -339,17 +369,26 @@ export function calculateSrMplsMetrics(state, options = {}) {
 
   linkedCustomers.forEach(cust => {
     const bills = Array.isArray(cust.bills) ? cust.bills : [];
+    const seenBill = new Set();
     bills.forEach(bill => {
-      const due = Number(bill.dueAmount) || 0;
+      if (!bill || typeof bill !== 'object') return;
+      if (__flag(bill.voided) === true || __flag(bill.void) === true) return;
+      if (bill.id !== undefined && bill.id !== null && bill.id !== '') { const k = String(bill.id); if (seenBill.has(k)) return; seenBill.add(k); }
+      const dueRaw = __strictNum(bill.dueAmount);
+      const due = dueRaw !== null && dueRaw > 0 ? dueRaw : 0;
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
-      const paid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) || (Number(bill.paidAmount) || 0);
+      let paid = payments.reduce((sum, pay) => { const a = pay && typeof pay === 'object' ? __strictNum(pay.amount) : null; return sum + (a !== null && a > 0 ? a : 0); }, 0);
+      if (!payments.length) { const pa = __strictNum(bill.paidAmount); paid = pa !== null && pa > 0 ? pa : 0; }
+      paid = Math.min(due, Math.max(0, paid));
       sectorMonthlyRevenue += due;
       sectorTotalDues += Math.max(0, due - paid);
     });
   });
 
   // Revenue exposure: if latency breaches SLA or packet loss drops carrier links
-  const riskFraction = dynamics.status === SR_MPLS_CONSTANTS.STATUS.CRITICAL
+  const riskFraction = dynamics.invalid
+    ? 1.0
+    : dynamics.status === SR_MPLS_CONSTANTS.STATUS.CRITICAL
     ? 0.70
     : dynamics.status === SR_MPLS_CONSTANTS.STATUS.WARNING
     ? 0.20
@@ -359,10 +398,10 @@ export function calculateSrMplsMetrics(state, options = {}) {
   return {
     tunnel,
     optimizationMetric: metric,
-    optimizationMetricLabel: SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS[metric] || metric,
+    optimizationMetricLabel: __own(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, metric) ? SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS[metric] : 'Invalid metric',
     planeMode,
-    planeModeLabel: SR_MPLS_CONSTANTS.PLANE_MODES[planeMode] || planeMode,
-    congestionPct: congPct,
+    planeModeLabel: __own(SR_MPLS_CONSTANTS.PLANE_MODES, planeMode) ? SR_MPLS_CONSTANTS.PLANE_MODES[planeMode] : 'Invalid plane mode',
+    congestionPct: __fin(congPct),
     dynamics,
     subscriberCorrelation: {
       totalSubscribers,
@@ -384,8 +423,16 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
     return `<div class="otdr-empty-chart">No Segment Routing LSP metrics available.</div>`;
   }
 
-  const { tunnel, dynamics, planeMode } = metrics;
-  const isCompact = Boolean(options.compact);
+  const tunnel = metrics.tunnel && typeof metrics.tunnel === 'object' ? metrics.tunnel : {};
+  const dynRaw = metrics.dynamics && typeof metrics.dynamics === 'object' ? metrics.dynamics : {};
+  const dynamics = { ...dynRaw, status: typeof dynRaw.status === 'string' && dynRaw.status ? dynRaw.status : 'Critical',
+    isTiLfaActive: dynRaw.isTiLfaActive === true, activeSegments: Array.isArray(dynRaw.activeSegments) ? dynRaw.activeSegments : [],
+    activeSrv6Segments: Array.isArray(dynRaw.activeSrv6Segments) ? dynRaw.activeSrv6Segments : [],
+    labelStackDepth: Math.max(0, __fin(dynRaw.labelStackDepth)), activeLatencyMs: Math.max(0, __fin(dynRaw.activeLatencyMs)),
+    jitterMs: Math.max(0, __fin(dynRaw.jitterMs)), packetLossPct: Math.max(0, __fin(dynRaw.packetLossPct)), slaMet: dynRaw.slaMet === true };
+  const planeMode = typeof metrics.planeMode === 'string' ? metrics.planeMode : 'SR_MPLS';
+  const opts = options && typeof options === 'object' ? options : {};
+  const isCompact = Boolean(opts.compact);
   const width = isCompact ? 540 : 860;
   const height = isCompact ? 280 : 380;
 
@@ -436,8 +483,8 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
   <rect x="0" y="0" width="${width}" height="${height}" rx="10" fill="url(#srBgGrad)" stroke="#1e293b" stroke-width="1.2" />
 
   <!-- Header Section -->
-  <text x="18" y="24" fill="#f8fafc" font-size="${isCompact ? 11 : 13}" font-weight="700" letter-spacing="0.5">CARRIER SEGMENT ROUTING (SR-MPLS / SRv6 RFC 8402) TE MATRIX</text>
-  <text x="${width - 18}" y="24" text-anchor="end" fill="${statusColor}" font-size="${isCompact ? 10 : 12}" font-weight="700">STATUS: ${dynamics.status.toUpperCase()} ${dynamics.isTiLfaActive ? '(TI-LFA ACTIVE)' : ''}</text>
+  <text x="18" y="24" fill="#f8fafc" font-size="${isCompact ? 11 : 13}" font-weight="700" letter-spacing="0.5" textLength="${isCompact ? 300 : 430}" lengthAdjust="spacingAndGlyphs">CARRIER SEGMENT ROUTING (SR-MPLS / SRv6 RFC 8402) TE MATRIX</text>
+  <text x="${width - 18}" y="24" text-anchor="end" fill="${statusColor}" font-size="${isCompact ? 10 : 12}" font-weight="700">STATUS: ${__esc(dynamics.status.toUpperCase())} ${dynamics.isTiLfaActive ? '(TI-LFA ACTIVE)' : ''}</text>
 
   <!-- Topology Link: Primary Path (Ingress -> Transit -> Egress) -->
   <path d="M ${ingressX} ${ingressY} Q ${transitX} ${transitY - 20} ${egressX} ${egressY}" 
@@ -458,7 +505,7 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
   <g transform="translate(${ingressX}, ${ingressY})">
     <circle cx="0" cy="0" r="${isCompact ? 18 : 24}" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2" />
     <text x="0" y="3" text-anchor="middle" fill="#f8fafc" font-size="${isCompact ? 8.5 : 10}" font-weight="700">PE-01</text>
-    <text x="0" y="${isCompact ? 28 : 36}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 7.5 : 9}">SID: ${tunnel.ingressSid}</text>
+    <text x="0" y="${isCompact ? 28 : 36}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 7.5 : 9}">SID: ${__esc(__fin(tunnel.ingressSid))}</text>
     <text x="0" y="${isCompact ? 37 : 47}" text-anchor="middle" fill="#38bdf8" font-size="${isCompact ? 7 : 8.5}">INGRESS</text>
   </g>
 
@@ -480,7 +527,7 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
   <g transform="translate(${egressX}, ${egressY})">
     <circle cx="0" cy="0" r="${isCompact ? 18 : 24}" fill="#0f172a" stroke="#10b981" stroke-width="2.2" />
     <text x="0" y="3" text-anchor="middle" fill="#f8fafc" font-size="${isCompact ? 8.5 : 10}" font-weight="700">PE-02</text>
-    <text x="0" y="${isCompact ? 28 : 36}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 7.5 : 9}">SID: ${tunnel.egressSid}</text>
+    <text x="0" y="${isCompact ? 28 : 36}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 7.5 : 9}">SID: ${__esc(__fin(tunnel.egressSid))}</text>
     <text x="0" y="${isCompact ? 37 : 47}" text-anchor="middle" fill="#10b981" font-size="${isCompact ? 7 : 8.5}">EGRESS</text>
   </g>
 
@@ -490,7 +537,7 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
     
     <!-- Label Stack Visualization -->
     <text x="14" y="${isCompact ? 16 : 20}" fill="#94a3b8" font-size="${isCompact ? 8 : 9.5}" font-weight="600">
-      ACTIVE SEGMENT LIST (${planeMode}) [MSD: ${dynamics.labelStackDepth}]:
+      ACTIVE SEGMENT LIST (${__esc(planeMode)}) [MSD: ${dynamics.labelStackDepth}]:
     </text>
 
     <!-- Stack Pill Badges -->
@@ -498,11 +545,11 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
       ${stackItems.map((sid, idx) => `
         <rect x="${idx * (isCompact ? 68 : 88)}" y="0" width="${isCompact ? 62 : 80}" height="${isCompact ? 18 : 22}" rx="4" fill="#1e293b" stroke="${idx === 0 ? '#38bdf8' : '#10b981'}" stroke-width="1" />
         <text x="${idx * (isCompact ? 68 : 88) + (isCompact ? 31 : 40)}" y="${isCompact ? 12 : 15}" text-anchor="middle" fill="#f8fafc" font-size="${isCompact ? 7.5 : 9}" font-family="monospace">
-          ${String(sid).length > 8 ? String(sid).substring(0, 7) + '..' : sid}
+          ${__esc(String(sid).length > 8 ? String(sid).substring(0, 7) + '..' : sid)}
         </text>
       `).join('')}
       <text x="${stackItems.length * (isCompact ? 68 : 88) + 12}" y="${isCompact ? 13 : 16}" fill="#64748b" font-size="${isCompact ? 7.5 : 9}">
-        (BSID: ${tunnel.bindingSid})
+        (BSID: ${__esc(__fin(tunnel.bindingSid))})
       </text>
     </g>
 
@@ -517,8 +564,8 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
         ${dynamics.jitterMs}ms / ${dynamics.packetLossPct}%
       </text>
       <text x="0" y="${isCompact ? 32 : 38}" fill="#94a3b8" font-size="${isCompact ? 7.5 : 8.5}">Protection:</text>
-      <text x="75" y="${isCompact ? 32 : 38}" fill="${dynamics.isTiLfaActive ? '#38bdf8' : '#10b981'}" font-size="${isCompact ? 7.5 : 8.5}" font-weight="600">
-        ${dynamics.isTiLfaActive ? 'TI-LFA Active (38ms)' : '1:1 Standby Ready'}
+      <text x="75" y="${isCompact ? 32 : 38}" fill="${dynamics.isTiLfaActive ? '#38bdf8' : '#10b981'}" font-size="${isCompact ? 7.5 : 8.5}" font-weight="600" textLength="${isCompact ? 62 : 110}" lengthAdjust="spacingAndGlyphs">
+        ${dynamics.isTiLfaActive ? 'TI-LFA Active' : 'Standby Ready'}
       </text>
     </g>
   </g>
@@ -534,7 +581,23 @@ export function generateSrMplsReport(metrics) {
     return 'No Segment Routing LSP metrics available.';
   }
 
-  const { tunnel, dynamics, optimizationMetricLabel, planeModeLabel, subscriberCorrelation } = metrics;
+  const tunnel = metrics.tunnel && typeof metrics.tunnel === 'object' ? metrics.tunnel : {};
+  const dynRaw = metrics.dynamics && typeof metrics.dynamics === 'object' ? metrics.dynamics : {};
+  const dynamics = { ...dynRaw, activeSegments: Array.isArray(dynRaw.activeSegments) ? dynRaw.activeSegments : [],
+    activeSrv6Segments: Array.isArray(dynRaw.activeSrv6Segments) ? dynRaw.activeSrv6Segments : [],
+    labelStackDepth: Math.max(0, __fin(dynRaw.labelStackDepth)), headerOverheadBytes: Math.max(0, __fin(dynRaw.headerOverheadBytes)),
+    activeLatencyMs: Math.max(0, __fin(dynRaw.activeLatencyMs)), slaTargetMs: __fin(dynRaw.slaTargetMs, 4), slaMet: dynRaw.slaMet === true,
+    jitterMs: Math.max(0, __fin(dynRaw.jitterMs)), packetLossPct: Math.max(0, __fin(dynRaw.packetLossPct)),
+    simulatedLoadGbps: Math.max(0, __fin(dynRaw.simulatedLoadGbps)), linkUtilizationPct: Math.max(0, __fin(dynRaw.linkUtilizationPct)),
+    availableHeadroomGbps: Math.max(0, __fin(dynRaw.availableHeadroomGbps)), isTiLfaActive: dynRaw.isTiLfaActive === true,
+    rerouteReason: typeof dynRaw.rerouteReason === 'string' ? dynRaw.rerouteReason : 'Unknown',
+    status: typeof dynRaw.status === 'string' && dynRaw.status ? dynRaw.status : 'Critical' };
+  const optimizationMetricLabel = typeof metrics.optimizationMetricLabel === 'string' ? metrics.optimizationMetricLabel : 'Unknown';
+  const planeModeLabel = typeof metrics.planeModeLabel === 'string' ? metrics.planeModeLabel : 'Unknown';
+  const scRaw = metrics.subscriberCorrelation && typeof metrics.subscriberCorrelation === 'object' ? metrics.subscriberCorrelation : {};
+  const subscriberCorrelation = { totalSubscribers: Math.max(0, __fin(scRaw.totalSubscribers)), activeSubscribers: Math.max(0, __fin(scRaw.activeSubscribers)),
+    offlineSubscribers: Math.max(0, __fin(scRaw.offlineSubscribers)), sectorMonthlyRevenue: Math.max(0, __fin(scRaw.sectorMonthlyRevenue)),
+    sectorTotalDues: Math.max(0, __fin(scRaw.sectorTotalDues)), revenueAtRisk: Math.max(0, __fin(scRaw.revenueAtRisk)) };
   const now = new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
 
   return [
@@ -544,11 +607,11 @@ export function generateSrMplsReport(metrics) {
     `Generated: ${now} (PKT)`,
     '================================================================================',
     '',
-    `MONITORED LSP TUNNEL: ${tunnel.name}`,
-    `Primary Coverage Sector: ${tunnel.primaryArea}`,
-    `Ingress Node:           ${tunnel.ingressNode} [SID: ${tunnel.ingressSid}]`,
-    `Egress Node:            ${tunnel.egressNode} [SID: ${tunnel.egressSid}]`,
-    `Binding SID (BSID):     ${tunnel.bindingSid}`,
+    `MONITORED LSP TUNNEL: ${typeof tunnel.name === 'string' ? tunnel.name : 'Unknown'}`,
+    `Primary Coverage Sector: ${typeof tunnel.primaryArea === 'string' ? tunnel.primaryArea : 'Unknown'}`,
+    `Ingress Node:           ${typeof tunnel.ingressNode === 'string' ? tunnel.ingressNode : 'Unknown'} [SID: ${__fin(tunnel.ingressSid)}]`,
+    `Egress Node:            ${typeof tunnel.egressNode === 'string' ? tunnel.egressNode : 'Unknown'} [SID: ${__fin(tunnel.egressSid)}]`,
+    `Binding SID (BSID):     ${__fin(tunnel.bindingSid)}`,
     `Data Plane Mode:        ${planeModeLabel}`,
     `Optimization Policy:    ${optimizationMetricLabel}`,
     '',
@@ -559,7 +622,7 @@ export function generateSrMplsReport(metrics) {
     `Active RTT Latency:     ${dynamics.activeLatencyMs} ms (SLA Target: < ${dynamics.slaTargetMs} ms -> ${dynamics.slaMet ? 'PASSED' : 'BREACHED'})`,
     `Path Jitter:            ${dynamics.jitterMs} ms`,
     `Path Packet Loss:       ${dynamics.packetLossPct} %`,
-    `Link Throughput Load:   ${dynamics.simulatedLoadGbps} Gbps / ${tunnel.allocatedBandwidthGbps} Gbps (${dynamics.linkUtilizationPct}% Utilization)`,
+    `Link Throughput Load:   ${dynamics.simulatedLoadGbps} Gbps / ${__fin(tunnel.allocatedBandwidthGbps)} Gbps (${dynamics.linkUtilizationPct}% Utilization)`,
     `Available Headroom:     ${dynamics.availableHeadroomGbps} Gbps`,
     `TI-LFA Protection:      ${dynamics.isTiLfaActive ? 'ACTIVE (Sub-50ms Local Repair Engaged)' : 'STANDBY READY'}`,
     `Reroute Trigger:        ${dynamics.rerouteReason}`,

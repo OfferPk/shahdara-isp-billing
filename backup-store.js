@@ -10,26 +10,54 @@ const PAYLOAD_STORE = 'backupPayloads';
 const MAX_BACKUP_CHARACTERS = 25 * 1024 * 1024;
 const MINIMUM_FREE_BYTES = 256 * 1024;
 
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+// Strict byte/count number: a finite number, or a plain digit string
+// (Urdu digits folded). Booleans, arrays and hex/exponent spellings
+// are not numbers here.
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+}
+
 export function normalizeBackupFrequency(value) {
-  return Object.hasOwn(BACKUP_FREQUENCIES, value) ? value : DEFAULT_BACKUP_FREQUENCY;
+  if (typeof value !== 'string') return DEFAULT_BACKUP_FREQUENCY;
+  const key = value.trim().toLowerCase();
+  return Object.hasOwn(BACKUP_FREQUENCIES, key) ? key : DEFAULT_BACKUP_FREQUENCY;
 }
 
 export function isAutomaticBackupDue(lastSuccessfulAt, frequency = DEFAULT_BACKUP_FREQUENCY, now = new Date()) {
-  const interval = BACKUP_FREQUENCIES[frequency];
+  const key = typeof frequency === 'string' ? frequency.trim().toLowerCase() : frequency;
+  const interval = BACKUP_FREQUENCIES[key];
   if (!interval) throw new Error('Backup frequency must be daily or weekly.');
   if (!lastSuccessfulAt) return true;
   const last = Date.parse(lastSuccessfulAt);
   const current = now instanceof Date ? now.getTime() : Number(now);
   if (!Number.isFinite(last) || !Number.isFinite(current)) return true;
+  // A future-dated last backup (clock skew, edited record) proves
+  // nothing about recency: it is due, never "just backed up".
+  if (last > current) return true;
   return current - last >= interval;
 }
 
 export function assessBackupStorage(snapshotBytes, estimate) {
-  const size = Number(snapshotBytes);
-  const quota = Number(estimate?.quota);
-  const usage = Number(estimate?.usage);
-  if (!Number.isFinite(size) || size < 0) throw new Error('Backup size is invalid.');
-  if (!Number.isFinite(quota) || quota <= 0 || !Number.isFinite(usage) || usage < 0) {
+  const size = strictNumber(snapshotBytes);
+  const quota = strictNumber(estimate?.quota);
+  const usage = strictNumber(estimate?.usage);
+  if (size === null || size < 0) throw new Error('Backup size is invalid.');
+  if (quota === null || quota <= 0 || usage === null || usage < 0) {
     return { available:true, checked:false, requiredBytes:size * 2 + MINIMUM_FREE_BYTES, freeBytes:null };
   }
   const freeBytes = Math.max(0, quota - usage);
@@ -225,9 +253,10 @@ export function sanitizeKhataDoctorCache(value) {
   const balances = {};
   if (value && typeof value === 'object' && value.balances && typeof value.balances === 'object') {
     for (const [customerId, entry] of Object.entries(value.balances)) {
-      if (!customerId || !entry || typeof entry !== 'object') continue;
-      const balanceCents = Number(entry.balanceCents);
-      if (!Number.isSafeInteger(balanceCents)) continue;
+      if (!customerId || customerId === '__proto__' || customerId === 'constructor' || customerId === 'prototype') continue;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const balanceCents = strictNumber(entry.balanceCents);
+      if (balanceCents === null || !Number.isSafeInteger(balanceCents)) continue;
       balances[customerId] = {
         balanceCents,
         fingerprint: typeof entry.fingerprint === 'string' ? entry.fingerprint : ''
@@ -269,9 +298,9 @@ export const STORAGE_PERSISTENCE_KEY = 'shahdara_storage_persistence_v1';
 export const LAST_BACKUP_TIME_KEY = 'shahdara_last_backup_time_v1';
 
 export function formatBytes(bytes) {
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n <= 0) return '0 B';
-  if (n < 1024) return `${n} B`;
+  const n = strictNumber(bytes);
+  if (n === null || n <= 0) return '0 B';
+  if (n < 1024) return `${Math.round(n)} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
   return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
@@ -299,7 +328,16 @@ export function calculateBackupAge(lastBackupAt, now = new Date()) {
     };
   }
 
-  const diffMs = Math.max(0, currentDate.getTime() - lastDate.getTime());
+  if (lastDate.getTime() > currentDate.getTime()) {
+    return {
+      days: null,
+      label: 'Backup date is in the future',
+      shortLabel: 'Future',
+      level: 'danger',
+      statusText: 'Last backup timestamp is ahead of this device clock, so its age cannot be trusted. Create a fresh backup.'
+    };
+  }
+  const diffMs = currentDate.getTime() - lastDate.getTime();
   const diffDays = Math.floor(diffMs / (24 * 60 * 60 * 1000));
 
   if (diffDays === 0) {
@@ -473,13 +511,14 @@ export function isEncryptedBackupPayload(payload) {
       return false;
     }
   }
-  return Boolean(
-    parsed &&
-    typeof parsed === 'object' &&
-    parsed.format === ENCRYPTED_BACKUP_FORMAT &&
-    typeof parsed.ciphertext === 'string' &&
-    typeof parsed.salt === 'string' &&
-    typeof parsed.iv === 'string'
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  if (parsed.format !== ENCRYPTED_BACKUP_FORMAT) return false;
+  // An envelope this app cannot decrypt (newer version, empty key
+  // material) is not a usable encrypted backup.
+  const version = strictNumber(parsed.formatVersion ?? ENCRYPTED_BACKUP_VERSION);
+  if (version === null || version < 1 || version > ENCRYPTED_BACKUP_VERSION) return false;
+  return ['ciphertext', 'salt', 'iv'].every(
+    (field) => typeof parsed[field] === 'string' && parsed[field].trim().length > 0
   );
 }
 

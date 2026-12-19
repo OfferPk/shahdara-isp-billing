@@ -33,7 +33,7 @@ function ruleBody(selector) {
 
 test('G13x8-1: exact dashboard clip census at lane close', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 357); // G13y3: twelve descendant prose/cell sites upgraded // G13y9: twelve more descendant prose/cell sites upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 368); // G13y3: twelve descendant prose/cell sites upgraded // G13y9: twelve more descendant prose/cell sites upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
   assert.equal((bare.match(/word-break\s*:/g) || []).length, 0);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 6);

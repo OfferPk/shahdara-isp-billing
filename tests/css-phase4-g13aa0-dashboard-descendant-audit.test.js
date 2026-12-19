@@ -84,7 +84,7 @@ function ruleBody(selector) {
 
 test('G13aa0-1: exact dashboard clip census at descendant close', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 357);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 368);
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
   assert.equal((bare.match(/word-break\s*:/g) || []).length, 0);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 6);
@@ -93,7 +93,7 @@ test('G13aa0-1: exact dashboard clip census at descendant close', () => {
 
 test('G13aa0-2: every uncovered plain descendant is categorised, none is a text target', () => {
   const seen = uncovered(false);
-  assert.equal(seen.size, 61); // slot4: five RTL tracking-reset descendants; scroll-fade RTL rows are wrap-covered targets, census unmoved
+  assert.equal(seen.size, 63); // slot4: five RTL tracking-reset descendants; scroll-fade RTL rows are wrap-covered targets, census unmoved
   const counts = {};
   for (const s of seen.keys()) counts[bucket(s)] = (counts[bucket(s)] || 0) + 1;
   assert.deepEqual(counts, {
@@ -102,7 +102,7 @@ test('G13aa0-2: every uncovered plain descendant is categorised, none is a text 
     'amount-align': 3,
     'display-none': 6,
     'state-colour-icon': 11,
-    'form-controls': 8,
+    'form-controls': 10,
     'heading-size-override': 1,
     'layout-flex': 8,
     'pseudo-content': 2,

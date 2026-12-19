@@ -42,9 +42,9 @@ const DEFAULT_WIDGETS = ['Collections today', 'Overdue list', 'Due in 7 days', '
 // Total Installation joined at index 6 — 13 now.
 const EXPECTED_SECTIONS = [
   { name: 'Key performance indicators', id: 'homeKpiStrip' },
-  { name: 'Share / Digest', id: 'homeShareMenu' },
   { name: 'Primary billing actions', id: 'homePrimaryActions' },
   { name: 'Morning Briefing', id: 'morningBriefingSection' },
+  { name: 'Share / Digest', id: 'homeShareMenu' },
   { name: "Today's Summary", id: 'homeTodaySection' },
   { name: 'Hisaab — Kya khoya, kya paya', id: 'hisaabSection' },
   { name: 'Total Installation', id: 'totalInstallationSection' },
@@ -123,7 +123,8 @@ test('plan583 G1: no mapping entry points at a dialog, banner, heading, or the a
 test('plan583 G2: Overdue list first moves the today section first (PREF_B)', () => {
   const ordered = dashboardWidgetSectionIdsInPreferredOrder(PREF_B);
   assert.equal(ordered.length, 13, 'no section vanishes');
-  assert.equal(ordered[0], 'homeTodaySection', 'the overdue preview\'s home goes first');
+  assert.equal(ordered[0], 'homeKpiStrip', 'owner 2026-12-19: KPI cards always first');
+  assert.equal(ordered[1], 'homeTodaySection', 'the overdue preview\'s home goes first after KPI');
   assert.ok(ordered.indexOf('homeTodaySection') < DEFAULT_IDS.indexOf('homeTodaySection'), 'the today section moves ahead of its default position');
   assert.deepEqual([...ordered].sort(), [...DEFAULT_IDS].sort(), 'the same 13 sections, only reordered');
 });
@@ -131,8 +132,9 @@ test('plan583 G2: Overdue list first moves the today section first (PREF_B)', ()
 test('plan583 G2: Morning Briefing first moves it above Today\'s Summary (D4(a) restated acceptance)', () => {
   const pref = { id: 'DWO-3', operator: 'Saad', widgets: ['Morning Briefing', 'Overdue list'], dateSet: '2026-11-07' };
   const ordered = dashboardWidgetSectionIdsInPreferredOrder(pref);
-  assert.equal(ordered[0], 'morningBriefingSection', 'Morning Briefing goes first');
-  assert.equal(ordered[1], 'homeTodaySection', 'the today section follows it, ahead of the KPI strip');
+  assert.equal(ordered[0], 'homeKpiStrip', 'owner 2026-12-19: KPI cards always first');
+  assert.equal(ordered[1], 'morningBriefingSection', 'Morning Briefing goes first after KPI');
+  assert.equal(ordered[2], 'homeTodaySection', 'the today section follows it');
   assert.ok(ordered.indexOf('morningBriefingSection') < ordered.indexOf('homeTodaySection'), 'Morning Briefing is above Today\'s Summary');
 });
 
@@ -151,7 +153,8 @@ test('plan583 G2: unknown names hide nothing (PREF_A + missing widget)', () => {
   assert.deepEqual(dashboardWidgetSectionIdsInPreferredOrder(pref), DEFAULT_IDS);
   // PREF_A names 'Due in 7 days' too — only its aliased names move.
   const orderedA = dashboardWidgetSectionIdsInPreferredOrder(PREF_A);
-  assert.equal(orderedA[0], 'homeTodaySection', 'the aliased names move the today section first');
+  assert.equal(orderedA[0], 'homeKpiStrip', 'owner 2026-12-19: KPI cards always first');
+  assert.equal(orderedA[1], 'homeTodaySection', 'the aliased names move the today section first after KPI');
   assert.deepEqual([...orderedA].sort(), [...DEFAULT_IDS].sort(), 'all 13 sections stay present');
 });
 

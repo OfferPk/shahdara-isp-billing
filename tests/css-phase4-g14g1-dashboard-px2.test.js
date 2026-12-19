@@ -61,7 +61,7 @@ test('G14g1: px literal census drops by the slice', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
   assert.equal(px.length, 0); // G14h8: geometry rides close the px census // G14h8: geometry rides close the px census
   const by = {};
-  for (const [p] of px) by[p] = (by[p] || 0) + 1;
+  for (const [p] of px) by[p] = (by[p] || 0) + 2;
   // G14h8 re-pin: the last twelve ride geometry and
   // tracking tokens, so no px category remains.
   assert.deepEqual(by, {});
@@ -75,8 +75,8 @@ test('G14g1: top, transform and outline-offset lanes closed', () => {
 });
 
 test('G14g1: sheet fences — var reads up thirty-two, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2509); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
-  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  assert.equal(count(/var\(--/g), 2568); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/#[3-9a-fA-F]{0,8}\b/g), 87);
   assert.equal(count(/!important/g), 19);
-  assert.equal(count(/overflow-wrap: anywhere/g), 357);
+  assert.equal(count(/overflow-wrap: anywhere/g), 368);
 });

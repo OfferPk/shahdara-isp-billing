@@ -22,8 +22,8 @@ const outlines = [...css.matchAll(
   /(?<![-\w])outline\s*:\s*([^;{}]+);/g)].map((m) => m[1].trim());
 
 test('G13y0-1: border census — 95 total, 95 token, 0 literal', () => {
-  assert.equal(borderWidths.length, 95);
-  assert.equal(borderWidths.filter((v) => v.startsWith('var(--border-width')).length, 95);
+  assert.equal(borderWidths.length, 99);
+  assert.equal(borderWidths.filter((v) => v.startsWith('var(--border-width')).length, 99);
   assert.equal(borderWidths.filter((v) => v.endsWith('px')).length, 0);
 });
 
@@ -51,5 +51,5 @@ test('G13y0-4: Highlight and focus sites ride their tokens', () => { // G13z4 re
 test('G13y0-5: no new hex, important + anywhere census unmoved', () => {
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 19);
-  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 357); // G13y3: twelve descendant sites // G13y9: twelve more descendant sites
+  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 368); // G13y3: twelve descendant sites // G13y9: twelve more descendant sites
 });

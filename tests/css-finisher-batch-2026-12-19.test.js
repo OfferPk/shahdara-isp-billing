@@ -18,7 +18,7 @@ test('recovery summary customer count wraps inside its card', () => {
   assert.match(flat, /\.recovery-summary-customers\{[^}]*white-space:normal;overflow-wrap:anywhere;/);
 });
 test('QC toggle labels reach the 44px tap floor', () => {
-  assert.match(flat, /#quickCollectModal label\.qc-label:has\(> input\[type="checkbox"\]\) \{ min-height: var\(--btn-min-h\); \}/);
+  assert.match(flat, /#quickCollectModal label\.qc-label:has\(> input\[type="checkbox"\]\) \{ display: flex; align-items: center; gap: var\(--space-2\); min-height: var\(--btn-min-h\); \}/);
 });
 test('expenses required star stays on the label row', () => {
   assert.match(flat, /#expensesView \.phase3-form label \{ display: block; \}/);

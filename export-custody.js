@@ -34,14 +34,22 @@ export function validCustodyDate(value) {
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) limit = 29;
   return day <= limit;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+const PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', 'tbd', '?']);
+function realText(value) {
+  const clean = cleanText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
 }
 
 export function normalizeCustodyConfirmation(value) {
@@ -50,11 +58,11 @@ export function normalizeCustodyConfirmation(value) {
 
 export function normalizeCustodyEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
+  const id = realText(raw.id);
   const date = cleanText(raw.date);
-  const exportKind = cleanText(raw.exportKind);
-  const takenBy = cleanText(raw.takenBy);
-  const purpose = cleanText(raw.purpose);
+  const exportKind = realText(raw.exportKind);
+  const takenBy = realText(raw.takenBy);
+  const purpose = realText(raw.purpose);
   if (!id || !validCustodyDate(date) || !exportKind || !takenBy || !purpose) return null;
   return {
     id,
@@ -63,7 +71,7 @@ export function normalizeCustodyEntry(raw) {
     takenBy,
     purpose,
     confirmation: normalizeCustodyConfirmation(raw.confirmation),
-    note: cleanText(raw.note),
+    note: realText(raw.note),
   };
 }
 
@@ -73,38 +81,38 @@ export function normalizeCustodyList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeCustodyEntry(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(entry.id.toLowerCase())) continue;
+    seen.add(entry.id.toLowerCase());
     out.push(entry);
   }
   return out;
 }
 
 export function findCustodyExport(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanText(id).toLowerCase();
   if (!clean) return null;
-  return normalizeCustodyList(list).find((entry) => entry.id === clean) ?? null;
+  return normalizeCustodyList(list).find((entry) => entry.id.toLowerCase() === clean) ?? null;
 }
 
 export function recordCustodyExport(list, entry) {
   const clean = normalizeCustodyList(list);
   const next = normalizeCustodyEntry(entry);
   if (!next) return clean;
-  if (clean.some((entry) => entry.id === next.id)) return clean;
+  if (clean.some((entry) => entry.id.toLowerCase() === next.id.toLowerCase())) return clean;
   return [...clean, next];
 }
 
 export function removeCustodyExport(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanText(id).toLowerCase();
   if (!clean) return normalizeCustodyList(list);
-  return normalizeCustodyList(list).filter((entry) => entry.id !== clean);
+  return normalizeCustodyList(list).filter((entry) => entry.id.toLowerCase() !== clean);
 }
 
 export function confirmCustodyExport(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanText(id).toLowerCase();
   if (!clean) return normalizeCustodyList(list);
   return normalizeCustodyList(list).map((entry) =>
-    entry.id === clean ? { ...entry, confirmation: 'confirmed' } : entry,
+    entry.id.toLowerCase() === clean ? { ...entry, confirmation: 'confirmed' } : entry,
   );
 }
 
@@ -148,7 +156,8 @@ function escapeHtml(value) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 export function custodyHtml(entry) {
@@ -166,8 +175,9 @@ export function custodyAllHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function custodyCsv(list) {

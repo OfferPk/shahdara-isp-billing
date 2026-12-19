@@ -1,5 +1,19 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{const n=_strictNum(typeof v==='string'?_foldDigits(v).replace(/,/g,''):v);return n!==null&&n>=0?n:null};
+const _flagOrNull=v=>{if(v===true||v===1)return true;if(v===false||v===0)return false;if(typeof v==='string'){const s=_foldDigits(v).trim().toLowerCase();if(['true','yes','1'].includes(s))return true;if(['false','no','0'].includes(s))return false}return null};
+const _flag=v=>_flagOrNull(v)===true;
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const _csvCell=(v,force=false)=>{let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s.trimStart())&&!/^-\d+(\.\d+)?$/.test(s.trim()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
+const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+
 /**
  * Metro Ethernet Ring Protection Switching (ITU-T G.8032 / Y.1344 ERPS v1/v2) Matrix
  * Area: agent1 (shahdara-dashboard) - KPIs, Charts, Sub-50ms Ring Protection & Carrier Telemetry
@@ -203,129 +217,100 @@ export const SHAHDARA_ERPS_RINGS = [
  * @returns {Object} Calculated ERPS dynamics
  */
 export function calculateErpsDynamics(ringConfig, options = {}) {
-  const ring = ringConfig || SHAHDARA_ERPS_RINGS[0];
-  const failedSpanId = options.failedSpanId || null;
-  const detectionModeKey = options.detectionMode || ring.detectionMode || 'los';
-  const detConfig = ERPS_CONSTANTS.DETECTION_MODES[detectionModeKey.toUpperCase().replace(/[-.]/g, '_')]
-    || Object.values(ERPS_CONSTANTS.DETECTION_MODES).find(m => m.id === detectionModeKey)
-    || ERPS_CONSTANTS.DETECTION_MODES.HARDWARE_LOS;
-
-  const wtrMinutes = typeof options.wtrMinutes === 'number' && options.wtrMinutes >= 1
-    ? options.wtrMinutes
-    : ERPS_CONSTANTS.DEFAULT_WTR_MINUTES;
-
-  // Determine current operating state
-  let currentState = ERPS_CONSTANTS.STATES.IDLE;
-  if (options.forcedState) {
-    currentState = options.forcedState;
-  } else if (failedSpanId) {
-    currentState = ERPS_CONSTANTS.STATES.PROTECTION;
-  } else if (options.isPending) {
-    currentState = ERPS_CONSTANTS.STATES.PENDING;
+  const opts = _obj(options);
+  const rawRing = ringConfig && typeof ringConfig === 'object' ? ringConfig : SHAHDARA_ERPS_RINGS[0];
+  let invalid = opts.invalidEvidence === true;
+  const nodes = Array.isArray(rawRing.nodes) ? rawRing.nodes.filter(n => n && typeof n === 'object') : [];
+  const spans = Array.isArray(rawRing.spans) ? rawRing.spans.filter(x => x && typeof x === 'object') : [];
+  if (nodes.length < 2 || spans.length < 1) invalid = true;
+  const circRaw = _strictNum(rawRing.totalCircumferenceKm);
+  const circValid = circRaw !== null && circRaw > 0;
+  if (!circValid) invalid = true;
+  const fdbRaw = _strictNum(rawRing.activeFdbEntries);
+  if (fdbRaw === null || fdbRaw < 0) invalid = true;
+  const lineRaw = _strictNum(rawRing.lineRateGbps);
+  if (lineRaw === null || lineRaw <= 0) invalid = true;
+  const loadRaw = _strictNum(rawRing.offeredLoadPct);
+  if (loadRaw === null || loadRaw < 0 || loadRaw > 100) invalid = true;
+  const subsRaw = _strictNum(rawRing.subscribersCount);
+  if (subsRaw === null || subsRaw < 0) invalid = true;
+  const revRaw = _strictMoney(rawRing.monthlyRevenuePkr);
+  if (revRaw === null) invalid = true;
+  const ring = { ...rawRing, nodes, spans,
+    totalCircumferenceKm: circValid ? circRaw : 0,
+    activeFdbEntries: fdbRaw !== null && fdbRaw >= 0 ? fdbRaw : 0,
+    lineRateGbps: lineRaw !== null && lineRaw > 0 ? lineRaw : 0,
+    offeredLoadPct: loadRaw !== null ? _clamp(loadRaw, 0, 100) : 100,
+    subscribersCount: subsRaw !== null && subsRaw >= 0 ? subsRaw : 0,
+    monthlyRevenuePkr: revRaw !== null ? revRaw : 0 };
+  const detKeyRaw = opts.detectionMode !== undefined ? opts.detectionMode : (ring.detectionMode || 'los');
+  let detConfig = null;
+  if (typeof detKeyRaw === 'string') {
+    detConfig = Object.values(ERPS_CONSTANTS.DETECTION_MODES).find(m => m.id === detKeyRaw.trim().toLowerCase())
+      || (Object.prototype.hasOwnProperty.call(ERPS_CONSTANTS.DETECTION_MODES, detKeyRaw.trim().toUpperCase().replace(/[-.]/g, '_'))
+        ? ERPS_CONSTANTS.DETECTION_MODES[detKeyRaw.trim().toUpperCase().replace(/[-.]/g, '_')] : null);
   }
-
-  // Find failed span object if any
-  const failedSpan = failedSpanId
-    ? ring.spans.find(s => s.id === failedSpanId) || null
-    : null;
-
-  // 1. Defect Detection Time (t_detect)
+  if (!detConfig) { invalid = true; detConfig = { id: 'unknown', label: 'UNKNOWN detection mode', detectionTimeMs: 100 }; }
+  let wtrMinutes = ERPS_CONSTANTS.DEFAULT_WTR_MINUTES;
+  if (opts.wtrMinutes !== undefined) {
+    const w = _strictNum(opts.wtrMinutes);
+    if (w !== null && w >= 1) wtrMinutes = Math.min(60, w);
+  }
+  const failedSpanId = (typeof opts.failedSpanId === 'string' && opts.failedSpanId.trim()) ? opts.failedSpanId.trim() : null;
+  let failedSpan = null;
+  if (failedSpanId) {
+    failedSpan = spans.find(x => x.id === failedSpanId) || null;
+    if (!failedSpan) { invalid = true; failedSpan = { id: failedSpanId, label: 'UNKNOWN failed span (' + failedSpanId + ')', lengthKm: 0, isRpl: false }; }
+  }
+  let currentState = ERPS_CONSTANTS.STATES.IDLE;
+  if (opts.forcedState !== undefined && opts.forcedState !== null && opts.forcedState !== '') {
+    if (Object.values(ERPS_CONSTANTS.STATES).includes(opts.forcedState)) currentState = opts.forcedState;
+    else { invalid = true; currentState = ERPS_CONSTANTS.STATES.PROTECTION; }
+  } else if (failedSpanId) currentState = ERPS_CONSTANTS.STATES.PROTECTION;
+  else if (_flag(opts.isPending)) currentState = ERPS_CONSTANTS.STATES.PENDING;
   const tDetectMs = detConfig.detectionTimeMs;
-
-  // 2. R-APS Message Generation Time (t_gen)
   const tGenMs = ERPS_CONSTANTS.RAPS_GEN_DELAY_MS;
-
-  // 3. Propagation Time (t_prop)
-  // One-way optical propagation along the worst-case circumference path
-  const worstCaseFiberKm = ring.totalCircumferenceKm;
-  const tPropMs = (worstCaseFiberKm * ERPS_CONSTANTS.MICROSEC_PER_KM) / 1000;
-
-  // 4. Switch Processing Delay (t_proc)
-  const nodeCount = ring.nodes.length;
-  const tProcMs = (nodeCount * ERPS_CONSTANTS.TRANSIT_NODE_DELAY_US) / 1000;
-
-  // 5. Hardware MAC Table FDB Flush Time (t_flush)
-  // Unlearning stale MAC addresses to prevent traffic blackholing
-  const fdbEntries = ring.activeFdbEntries || 10000;
-  const tFlushMs = Math.min(6.0, Math.max(0.5, (fdbEntries * 0.04) / 1000));
-
-  // 6. Total Switchover Time (T_switch)
+  const tPropMs = circValid ? (circRaw * ERPS_CONSTANTS.MICROSEC_PER_KM) / 1000 : 100;
+  const tProcMs = (nodes.length * ERPS_CONSTANTS.TRANSIT_NODE_DELAY_US) / 1000;
+  const tFlushMs = (fdbRaw !== null && fdbRaw >= 0)
+    ? Math.min(6.0, Math.max(0.5, (fdbRaw * 0.04) / 1000)) : 6.0;
   const tSwitchMs = +(tDetectMs + tGenMs + tPropMs + tProcMs + tFlushMs).toFixed(3);
-
-  // ITU-T G.8032 Sub-50ms Benchmark Check
   let complianceStatus = 'PASS';
   let complianceLabel = 'Carrier Grade (<50ms)';
-  let complianceColor = '#10b981'; // Emerald
-
-  if (tSwitchMs > ERPS_CONSTANTS.BENCHMARK_MAX_SWITCHOVER_MS) {
-    if (tSwitchMs <= 100.0) {
-      complianceStatus = 'WARNING';
-      complianceLabel = 'Degraded (>50ms)';
-      complianceColor = '#f59e0b'; // Amber
+  let complianceColor = '#10b981';
+  if (invalid || tSwitchMs > ERPS_CONSTANTS.BENCHMARK_MAX_SWITCHOVER_MS) {
+    if (!invalid && tSwitchMs <= 100.0) {
+      complianceStatus = 'WARNING'; complianceLabel = 'Degraded (>50ms)'; complianceColor = '#f59e0b';
     } else {
       complianceStatus = 'FAIL';
-      complianceLabel = 'Non-Compliant (>100ms)';
-      complianceColor = '#ef4444'; // Red
+      complianceLabel = invalid ? 'Non-Compliant (invalid evidence)' : 'Non-Compliant (>100ms)';
+      complianceColor = '#ef4444';
     }
   }
-
-  // 7. Impact Assessment & Frame Loss
-  const lineRateGbps = ring.lineRateGbps || 10;
-  const offeredLoadPct = ring.offeredLoadPct || 65;
-  const activeTrafficThroughputGbps = +(lineRateGbps * (offeredLoadPct / 100)).toFixed(2);
-
-  // Frame loss during the outage window (T_switch)
+  const activeTrafficThroughputGbps = +(ring.lineRateGbps * (ring.offeredLoadPct / 100)).toFixed(2);
   const lostMegabits = +((activeTrafficThroughputGbps * 1000) * (tSwitchMs / 1000)).toFixed(2);
-  const avgFrameSizeBytes = 800; // Standard Internet blend (IMIX)
-  const lostFramesCount = Math.round((lostMegabits * 1e6) / (avgFrameSizeBytes * 8));
-
-  // RPL details
-  const rplSpan = ring.spans.find(s => s.isRpl) || ring.spans[0];
+  const lostFramesCount = Math.round((lostMegabits * 1e6) / (800 * 8));
+  const rplSpan = spans.find(x => x.isRpl) || spans[0] || { id: 'unknown', label: 'UNKNOWN RPL span', lengthKm: 0, isRpl: false };
+  if (!spans.some(x => x.isRpl)) invalid = true;
   const rplStatus = currentState === ERPS_CONSTANTS.STATES.PROTECTION ? 'UNBLOCKED' : 'BLOCKED';
-  const rplProtectionOverheadPct = +((rplSpan.lengthKm / ring.totalCircumferenceKm) * 100).toFixed(1);
-
-  // Affected Subscribers & Monthly Revenue at risk during link cut
-  const subscribersCount = ring.subscribersCount || 350;
-  const monthlyRevenuePkr = ring.monthlyRevenuePkr || 1200000;
-
+  const rplLen = _strictNum(rplSpan.lengthKm);
+  const rplProtectionOverheadPct = circValid && rplLen !== null && rplLen >= 0
+    ? +_clamp((rplLen / circRaw) * 100, 0, 100).toFixed(1) : 100;
+  const marginRaw = +(ERPS_CONSTANTS.BENCHMARK_MAX_SWITCHOVER_MS - tSwitchMs).toFixed(3);
   return {
-    ring,
-    failedSpanId,
-    failedSpan,
-    currentState,
-    detectionMode: detConfig,
-    wtrMinutes,
-    rplSpan,
-    rplStatus,
-    rplProtectionOverheadPct,
-
-    // Timing breakdown
+    ring, failedSpanId, failedSpan, currentState, detectionMode: detConfig, wtrMinutes,
+    rplSpan, rplStatus, rplProtectionOverheadPct, invalidEvidence: invalid,
     timingBreakdown: {
-      detectMs: +tDetectMs.toFixed(3),
-      genMs: +tGenMs.toFixed(3),
-      propMs: +tPropMs.toFixed(3),
-      procMs: +tProcMs.toFixed(3),
-      flushMs: +tFlushMs.toFixed(3),
-      totalSwitchMs: tSwitchMs
+      detectMs: +tDetectMs.toFixed(3), genMs: +tGenMs.toFixed(3), propMs: +tPropMs.toFixed(3),
+      procMs: +tProcMs.toFixed(3), flushMs: +tFlushMs.toFixed(3), totalSwitchMs: tSwitchMs
     },
-
-    // Compliance
     compliance: {
-      status: complianceStatus,
-      label: complianceLabel,
-      color: complianceColor,
-      isSub50ms: tSwitchMs <= ERPS_CONSTANTS.BENCHMARK_MAX_SWITCHOVER_MS,
-      marginMs: +(ERPS_CONSTANTS.BENCHMARK_MAX_SWITCHOVER_MS - tSwitchMs).toFixed(3)
+      status: complianceStatus, label: complianceLabel, color: complianceColor,
+      isSub50ms: !invalid && tSwitchMs <= ERPS_CONSTANTS.BENCHMARK_MAX_SWITCHOVER_MS,
+      marginMs: invalid ? Math.min(marginRaw, -0.001) : marginRaw
     },
-
-    // Traffic telemetry
-    activeTrafficThroughputGbps,
-    lostMegabits,
-    lostFramesCount,
-
-    // Impact
-    subscribersCount,
-    monthlyRevenuePkr
+    activeTrafficThroughputGbps, lostMegabits, lostFramesCount,
+    subscribersCount: ring.subscribersCount, monthlyRevenuePkr: ring.monthlyRevenuePkr
   };
 }
 
@@ -336,10 +321,12 @@ export function calculateErpsDynamics(ringConfig, options = {}) {
  * @returns {Object} Aggregated metrics
  */
 export function calculateErpsMetrics(state, params = {}) {
-  const selectedRingId = params.ringId || ERPS_CONSTANTS.DEFAULT_RING_ID;
-  const ring = SHAHDARA_ERPS_RINGS.find(r => r.id === selectedRingId) || SHAHDARA_ERPS_RINGS[0];
+  const opts = _obj(params);
+  const selectedRingId = (typeof opts.ringId === 'string' && opts.ringId.trim()) ? opts.ringId.trim() : ERPS_CONSTANTS.DEFAULT_RING_ID;
+  const foundRing = SHAHDARA_ERPS_RINGS.find(r => r.id === selectedRingId);
+  const ring = foundRing || SHAHDARA_ERPS_RINGS[0];
 
-  const dynamics = calculateErpsDynamics(ring, params);
+  const dynamics = calculateErpsDynamics(ring, foundRing ? opts : { ...opts, invalidEvidence: true });
 
   // Calculate global portfolio statistics
   const totalRings = SHAHDARA_ERPS_RINGS.length;
@@ -350,12 +337,14 @@ export function calculateErpsMetrics(state, params = {}) {
   // Correlate with current customer ledger if provided
   let actualCustomersInArea = 0;
   if (state && Array.isArray(state.customers)) {
-    const primary = ring.primaryArea.toLowerCase();
-    const secondaries = (ring.secondaryAreas || []).map(a => a.toLowerCase());
+    const areas = new Set([_area(ring.primaryArea), ...(ring.secondaryAreas || []).map(a => _area(a))].filter(Boolean));
+    const seen = new Set();
     actualCustomersInArea = state.customers.filter(c => {
-      if (c.archived) return false;
-      const area = (c.area || '').toLowerCase();
-      return area === primary || secondaries.includes(area);
+      if (!c || typeof c !== 'object' || _flag(c.archived)) return false;
+      const key = _idKey(c);
+      if (key) { if (seen.has(key)) return false; seen.add(key); }
+      const area = _area(c.area);
+      return area !== '' && areas.has(area);
     }).length;
   }
 
@@ -378,19 +367,32 @@ export function calculateErpsMetrics(state, params = {}) {
  * @returns {string} Pure SVG string
  */
 export function renderErpsDiagramSvg(dynamics, options = {}) {
-  const {
-    ring,
-    failedSpanId,
-    currentState,
-    rplSpan,
-    rplStatus,
-    timingBreakdown,
-    compliance
-  } = dynamics;
-
-  const width = options.width || 760;
-  const height = options.height || 440;
-  const isDark = options.isDarkMode !== false;
+  const opts = _obj(options);
+  const d0 = dynamics && typeof dynamics === 'object' && dynamics.ring && typeof dynamics.ring === 'object'
+    ? dynamics : calculateErpsDynamics();
+  const ring = { ...d0.ring,
+    nodes: Array.isArray(d0.ring.nodes) ? d0.ring.nodes.filter(n => n && typeof n === 'object') : [],
+    spans: Array.isArray(d0.ring.spans) ? d0.ring.spans.filter(x => x && typeof x === 'object') : [] };
+  const failedSpanId = typeof d0.failedSpanId === 'string' ? d0.failedSpanId : null;
+  const currentState = Object.values(ERPS_CONSTANTS.STATES).includes(d0.currentState) ? d0.currentState : 'UNKNOWN';
+  const rplStatus = d0.rplStatus === 'UNBLOCKED' ? 'UNBLOCKED' : 'BLOCKED';
+  const tb0 = _obj(d0.timingBreakdown);
+  const timingBreakdown = {
+    detectMs: _clamp(_fin(tb0.detectMs, 100), 0, 1000), genMs: _clamp(_fin(tb0.genMs, 0), 0, 1000),
+    propMs: _clamp(_fin(tb0.propMs, 0), 0, 1000), procMs: _clamp(_fin(tb0.procMs, 0), 0, 1000),
+    flushMs: _clamp(_fin(tb0.flushMs, 0), 0, 1000), totalSwitchMs: _clamp(_fin(tb0.totalSwitchMs, 100), 0, 1000) };
+  const comp0 = _obj(d0.compliance);
+  const compliance = {
+    status: ['PASS', 'WARNING', 'FAIL'].includes(comp0.status) ? comp0.status : 'FAIL',
+    label: typeof comp0.label === 'string' && !/[<>]/.test(comp0.label) ? comp0.label : 'Non-Compliant (invalid evidence)',
+    color: ['#10b981', '#f59e0b', '#ef4444'].includes(comp0.color) ? comp0.color : '#ef4444',
+    marginMs: _fin(comp0.marginMs, -1) };
+  const safeDynamics = { ...d0, ring, subscribersCount: _fin(d0.subscribersCount, 0),
+    lostMegabits: _clamp(_fin(d0.lostMegabits, 0), 0, 1e9), lostFramesCount: _clamp(_fin(d0.lostFramesCount, 0), 0, 1e12),
+    detectionMode: { label: _obj(d0.detectionMode).label && !/[<>]/.test(String(d0.detectionMode.label)) ? String(d0.detectionMode.label) : 'UNKNOWN' } };
+  const width = _clamp(_fin(opts.width, 760), 320, 1200);
+  const height = _clamp(_fin(opts.height, 440), 240, 900);
+  const isDark = _flagOrNull(opts.isDarkMode) !== false;
 
   // Theme palettes
   const bg = isDark ? '#0f172a' : '#f8fafc';
@@ -528,9 +530,9 @@ export function renderErpsDiagramSvg(dynamics, options = {}) {
       <g class="erps-node" transform="translate(${x}, ${y})">
         <circle r="18" fill="${surface}" stroke="${ringStroke}" stroke-width="3" />
         <circle r="6" fill="${ringStroke}" />
-        <text y="3" font-size="8.5" font-weight="700" fill="${textMain}" text-anchor="middle">${node.id.replace('NODE-', 'N')}</text>
+        <text y="3" font-size="8.5" font-weight="700" fill="${textMain}" text-anchor="middle">${_esc(String(node.id ?? '').replace('NODE-', 'N'))}</text>
       </g>
-      <text x="${lx}" y="${ly}" font-size="9" font-weight="600" fill="${textMain}" text-anchor="middle">${node.name}</text>
+      <text x="${lx}" y="${ly}" font-size="9" font-weight="600" fill="${textMain}" text-anchor="middle">${_esc(node.name ?? 'UNKNOWN')}</text>
       <text x="${lx}" y="${ly + 10}" font-size="7.5" font-weight="700" fill="${badgeFill}" text-anchor="middle">${badgeText}</text>
     `;
   }).join('');
@@ -584,8 +586,8 @@ export function renderErpsDiagramSvg(dynamics, options = {}) {
 
       <!-- Ring Sub-panel Container -->
       <rect x="20" y="20" width="415" height="375" rx="8" fill="url(#erpsGradSurface)" stroke="${borderCol}" stroke-width="1" />
-      <text x="35" y="42" font-size="12" font-weight="700" fill="${textMain}">${ring.name}</text>
-      <text x="35" y="58" font-size="9" fill="${textMuted}">${ring.nodes.length} Nodes • ${ring.totalCircumferenceKm} km • ${ring.lineRateGbps}G • ${dynamics.subscribersCount} Subscribers</text>
+      <text x="35" y="42" font-size="12" font-weight="700" fill="${textMain}">${_esc(ring.name ?? 'UNKNOWN ring')}</text>
+      <text x="35" y="58" font-size="9" fill="${textMuted}">${ring.nodes.length} Nodes • ${_fin(ring.totalCircumferenceKm, 0)} km • ${_fin(ring.lineRateGbps, 0)}G • ${safeDynamics.subscribersCount} Subscribers</text>
 
       <!-- Ring Diagram Spans & Nodes -->
       ${spansSvg}
@@ -617,7 +619,7 @@ export function renderErpsDiagramSvg(dynamics, options = {}) {
         <!-- Detection Mode -->
         <rect x="0" y="0" width="118" height="42" rx="4" fill="${bg}" stroke="${borderCol}" stroke-width="1" />
         <text x="8" y="14" font-size="8" fill="${textMuted}">Detection Mode</text>
-        <text x="8" y="30" font-size="9.5" font-weight="700" fill="${textMain}">${dynamics.detectionMode.label.split(' ')[0]}</text>
+        <text x="8" y="30" font-size="9.5" font-weight="700" fill="${textMain}">${_esc(safeDynamics.detectionMode.label.split(' ')[0])}</text>
 
         <!-- Compliance Margin -->
         <rect x="127" y="0" width="118" height="42" rx="4" fill="${bg}" stroke="${borderCol}" stroke-width="1" />
@@ -667,7 +669,7 @@ export function renderErpsDiagramSvg(dynamics, options = {}) {
       <g transform="translate(${panelX + 15}, 338)">
         <rect x="0" y="0" width="245" height="42" rx="4" fill="${bg}" stroke="${borderCol}" stroke-width="1" />
         <text x="10" y="15" font-size="8" fill="${textMuted}">Failover Data Loss Window</text>
-        <text x="10" y="31" font-size="9.5" font-weight="700" fill="${amberCol}">${dynamics.lostMegabits} Mb (~${dynamics.lostFramesCount.toLocaleString()} frames)</text>
+        <text x="10" y="31" font-size="9.5" font-weight="700" fill="${amberCol}">${safeDynamics.lostMegabits} Mb (~${safeDynamics.lostFramesCount.toLocaleString()} frames)</text>
       </g>
     </svg>
   `;
@@ -679,10 +681,30 @@ export function renderErpsDiagramSvg(dynamics, options = {}) {
  * @returns {string} Formatted audit report text
  */
 export function generateErpsReport(metrics) {
-  const d = metrics.dynamics || metrics;
-  const ring = d.ring;
-  const t = d.timingBreakdown;
-  const c = d.compliance;
+  const m0 = _obj(metrics);
+  const d = (m0.dynamics && typeof m0.dynamics === 'object') ? m0.dynamics
+    : (m0.ring ? m0 : calculateErpsDynamics());
+  const ring = { ..._obj(d.ring),
+    nodes: Array.isArray(_obj(d.ring).nodes) ? d.ring.nodes.filter(n => n && typeof n === 'object') : [],
+    spans: Array.isArray(_obj(d.ring).spans) ? d.ring.spans.filter(x => x && typeof x === 'object') : [],
+    secondaryAreas: Array.isArray(_obj(d.ring).secondaryAreas) ? d.ring.secondaryAreas : [] };
+  const t = { detectMs: _fin(_obj(d.timingBreakdown).detectMs, 100), genMs: _fin(_obj(d.timingBreakdown).genMs, 0),
+    propMs: _fin(_obj(d.timingBreakdown).propMs, 0), procMs: _fin(_obj(d.timingBreakdown).procMs, 0),
+    flushMs: _fin(_obj(d.timingBreakdown).flushMs, 0), totalSwitchMs: _fin(_obj(d.timingBreakdown).totalSwitchMs, 100) };
+  const c = { status: typeof _obj(d.compliance).status === 'string' ? d.compliance.status : 'FAIL',
+    label: typeof _obj(d.compliance).label === 'string' ? d.compliance.label : 'Non-Compliant (invalid evidence)',
+    marginMs: _fin(_obj(d.compliance).marginMs, -1) };
+  const dd = { ...d, ring, timingBreakdown: t, compliance: c,
+    subscribersCount: _fin(d.subscribersCount, 0), monthlyRevenuePkr: _fin(d.monthlyRevenuePkr, 0),
+    rplSpan: { label: 'UNKNOWN RPL span', lengthKm: 0, ..._obj(d.rplSpan) },
+    detectionMode: { label: 'UNKNOWN', ..._obj(d.detectionMode) },
+    rplStatus: d.rplStatus === 'UNBLOCKED' ? 'UNBLOCKED' : 'BLOCKED',
+    currentState: typeof d.currentState === 'string' ? d.currentState : 'UNKNOWN',
+    rplProtectionOverheadPct: _fin(d.rplProtectionOverheadPct, 100),
+    activeTrafficThroughputGbps: _fin(d.activeTrafficThroughputGbps, 0),
+    lostMegabits: _fin(d.lostMegabits, 0), lostFramesCount: _fin(d.lostFramesCount, 0),
+    wtrMinutes: _fin(d.wtrMinutes, ERPS_CONSTANTS.DEFAULT_WTR_MINUTES),
+    failedSpan: d.failedSpan && typeof d.failedSpan === 'object' ? d.failedSpan : null };
 
   return `========================================================================
 SHAHDARA ISP METRO OPTICAL NETWORK - ITU-T G.8032 ERPS AUDIT REPORT
@@ -695,30 +717,30 @@ Standard: ITU-T G.8032 / Y.1344 (Ethernet Ring Protection Switching)
 Ring Name:            ${ring.name}
 Ring Identifier:      ${ring.id}
 Coverage Area:        ${ring.primaryArea} (${(ring.secondaryAreas || []).join(', ')})
-Total Circumference:  ${ring.totalCircumferenceKm} km (Silica SMF-28)
+Total Circumference:  ${_fin(ring.totalCircumferenceKm, 0)} km (Silica SMF-28)
 Node Count:           ${ring.nodes.length} Switches/OLTs
 Physical Spans:       ${ring.spans.length} Optical Spans
-Line Rate:            ${ring.lineRateGbps} Gbps
-Active Subscriptions: ${d.subscribersCount} Customers
-Protected MRR:        PKR ${d.monthlyRevenuePkr.toLocaleString()}
+Line Rate:            ${_fin(ring.lineRateGbps, 0)} Gbps
+Active Subscriptions: ${dd.subscribersCount} Customers
+Protected MRR:        PKR ${dd.monthlyRevenuePkr.toLocaleString()}
 
 2. RPL CONFIGURATION & ROLES
 ------------------------------------------------------------------------
-RPL Span:             ${d.rplSpan.label} (${d.rplSpan.lengthKm} km)
+RPL Span:             ${dd.rplSpan.label} (${_fin(dd.rplSpan.lengthKm, 0)} km)
 RPL Owner Node:       ${ring.nodes.find(n => n.role === ERPS_CONSTANTS.NODE_ROLES.RPL_OWNER)?.name || 'N/A'}
 RPL Neighbor Node:    ${ring.nodes.find(n => n.role === ERPS_CONSTANTS.NODE_ROLES.RPL_NEIGHBOR)?.name || 'N/A'}
-Current RPL State:    ${d.rplStatus}
-Current Ring State:   ${d.currentState}
-Protection Overhead:  ${d.rplProtectionOverheadPct}% of ring capacity
+Current RPL State:    ${dd.rplStatus}
+Current Ring State:   ${dd.currentState}
+Protection Overhead:  ${dd.rplProtectionOverheadPct}% of ring capacity
 
 3. SUB-50MS PROTECTION SWITCHOVER BUDGET
 ------------------------------------------------------------------------
-Detection Mechanism:  ${d.detectionMode.label}
+Detection Mechanism:  ${dd.detectionMode.label}
 Fault Detection (t_det):   ${t.detectMs} ms
 R-APS Generation (t_gen):  ${t.genMs} ms
-Optical Propagation (t_pr):${t.propMs} ms (${ring.totalCircumferenceKm} km @ 4.897 us/km)
+Optical Propagation (t_pr):${t.propMs} ms (${_fin(ring.totalCircumferenceKm, 0)} km @ 4.897 us/km)
 Switch Transit (t_proc):   ${t.procMs} ms (${ring.nodes.length} nodes @ 2.5 us/node)
-MAC FDB Flush (t_flush):   ${t.flushMs} ms (${ring.activeFdbEntries} MAC table entries)
+MAC FDB Flush (t_flush):   ${t.flushMs} ms (${_fin(ring.activeFdbEntries, 0)} MAC table entries)
 ------------------------------------------------------------------------
 TOTAL SWITCHOVER TIME:     ${t.totalSwitchMs} ms
 ITU-T G.8032 BENCHMARK:    50.000 ms
@@ -727,10 +749,10 @@ HEADROOM MARGIN:           ${c.marginMs > 0 ? '+' : ''}${c.marginMs} ms
 
 4. FAULT & TRAFFIC IMPACT ANALYSIS
 ------------------------------------------------------------------------
-Simulated Fault:      ${d.failedSpan ? d.failedSpan.label : 'None (Ring Healthy / All Spans Up)'}
-Active Ingress Load:  ${d.activeTrafficThroughputGbps} Gbps (${ring.offeredLoadPct}% capacity)
-Estimated Data Loss:  ${d.lostMegabits} Megabits (~${d.lostFramesCount.toLocaleString()} Ethernet frames)
-WTR Timer Setting:    ${d.wtrMinutes} minutes
+Simulated Fault:      ${dd.failedSpan ? d.failedSpan.label : 'None (Ring Healthy / All Spans Up)'}
+Active Ingress Load:  ${dd.activeTrafficThroughputGbps} Gbps (${_fin(ring.offeredLoadPct, 0)}% capacity)
+Estimated Data Loss:  ${dd.lostMegabits} Megabits (~${dd.lostFramesCount.toLocaleString()} Ethernet frames)
+WTR Timer Setting:    ${dd.wtrMinutes} minutes
 
 Recommendations:
 - Maintain hardware LOS or fast CFM CCM (3.3ms) across all metro ring spans to uphold sub-50ms carrier SLA.
@@ -744,28 +766,30 @@ Recommendations:
  * @returns {string} JSON formatted string
  */
 export function exportErpsJson(metrics) {
-  const d = metrics.dynamics || metrics;
+  const m0 = _obj(metrics);
+  const d = (m0.dynamics && typeof m0.dynamics === 'object') ? m0.dynamics : (m0.ring ? m0 : calculateErpsDynamics());
+  const ring = _obj(d.ring);
   return JSON.stringify({
     timestamp: new Date().toISOString(),
     standard: 'ITU-T G.8032 / Y.1344 ERPS',
     ring: {
-      id: d.ring.id,
-      name: d.ring.name,
-      primaryArea: d.ring.primaryArea,
-      totalCircumferenceKm: d.ring.totalCircumferenceKm,
-      nodeCount: d.ring.nodes.length,
-      lineRateGbps: d.ring.lineRateGbps
+      id: typeof ring.id === 'string' ? ring.id : 'unknown',
+      name: typeof ring.name === 'string' ? ring.name : 'UNKNOWN ring',
+      primaryArea: typeof ring.primaryArea === 'string' ? ring.primaryArea : 'UNKNOWN',
+      totalCircumferenceKm: _fin(ring.totalCircumferenceKm, 0),
+      nodeCount: Array.isArray(ring.nodes) ? ring.nodes.length : 0,
+      lineRateGbps: _fin(ring.lineRateGbps, 0)
     },
-    state: d.currentState,
-    rplStatus: d.rplStatus,
-    timingBreakdown: d.timingBreakdown,
-    compliance: d.compliance,
+    state: typeof d.currentState === 'string' ? d.currentState : 'UNKNOWN',
+    rplStatus: d.rplStatus === 'UNBLOCKED' ? 'UNBLOCKED' : 'BLOCKED',
+    timingBreakdown: { detectMs: _fin(_obj(d.timingBreakdown).detectMs, 100), genMs: _fin(_obj(d.timingBreakdown).genMs, 0), propMs: _fin(_obj(d.timingBreakdown).propMs, 0), procMs: _fin(_obj(d.timingBreakdown).procMs, 0), flushMs: _fin(_obj(d.timingBreakdown).flushMs, 0), totalSwitchMs: _fin(_obj(d.timingBreakdown).totalSwitchMs, 100) },
+    compliance: { status: typeof _obj(d.compliance).status === 'string' ? d.compliance.status : 'FAIL', label: typeof _obj(d.compliance).label === 'string' ? d.compliance.label : 'Non-Compliant (invalid evidence)', marginMs: _fin(_obj(d.compliance).marginMs, -1) },
     impact: {
-      activeThroughputGbps: d.activeTrafficThroughputGbps,
-      lostMegabits: d.lostMegabits,
-      lostFramesCount: d.lostFramesCount,
-      subscribersCount: d.subscribersCount,
-      monthlyRevenuePkr: d.monthlyRevenuePkr
+      activeThroughputGbps: _fin(d.activeTrafficThroughputGbps, 0),
+      lostMegabits: _fin(d.lostMegabits, 0),
+      lostFramesCount: _fin(d.lostFramesCount, 0),
+      subscribersCount: _fin(d.subscribersCount, 0),
+      monthlyRevenuePkr: _fin(d.monthlyRevenuePkr, 0)
     }
   }, null, 2);
 }
@@ -776,9 +800,12 @@ export function exportErpsJson(metrics) {
  * @returns {string} CSV formatted string
  */
 export function exportErpsCsv(metrics) {
-  const d = metrics.dynamics || metrics;
-  const r = d.ring;
-  const t = d.timingBreakdown;
+  const m0 = _obj(metrics);
+  const d = (m0.dynamics && typeof m0.dynamics === 'object') ? m0.dynamics : (m0.ring ? m0 : calculateErpsDynamics());
+  const r = _obj(d.ring);
+  const t = { detectMs: _fin(_obj(d.timingBreakdown).detectMs, 100), genMs: _fin(_obj(d.timingBreakdown).genMs, 0),
+    propMs: _fin(_obj(d.timingBreakdown).propMs, 0), procMs: _fin(_obj(d.timingBreakdown).procMs, 0),
+    flushMs: _fin(_obj(d.timingBreakdown).flushMs, 0), totalSwitchMs: _fin(_obj(d.timingBreakdown).totalSwitchMs, 100) };
 
   const headers = [
     'Ring_ID',
@@ -805,27 +832,20 @@ export function exportErpsCsv(metrics) {
   ];
 
   const values = [
-    `"${r.id}"`,
-    `"${r.name}"`,
-    `"${r.primaryArea}"`,
-    r.totalCircumferenceKm,
-    r.nodes.length,
-    r.lineRateGbps,
-    `"${d.currentState}"`,
-    `"${d.rplStatus}"`,
-    `"${d.failedSpan ? d.failedSpan.label : 'None'}"`,
-    `"${d.detectionMode.label}"`,
-    t.detectMs,
-    t.genMs,
-    t.propMs,
-    t.procMs,
-    t.flushMs,
-    t.totalSwitchMs,
-    `"${d.compliance.status}"`,
-    d.lostMegabits,
-    d.lostFramesCount,
-    d.subscribersCount,
-    d.monthlyRevenuePkr
+    _csvCell(r.id ?? 'unknown', true),
+    _csvCell(r.name ?? 'UNKNOWN ring', true),
+    _csvCell(r.primaryArea ?? 'UNKNOWN', true),
+    _fin(r.totalCircumferenceKm, 0),
+    Array.isArray(r.nodes) ? r.nodes.length : 0,
+    _fin(r.lineRateGbps, 0),
+    _csvCell(d.currentState ?? 'UNKNOWN', true),
+    _csvCell(d.rplStatus === 'UNBLOCKED' ? 'UNBLOCKED' : 'BLOCKED', true),
+    _csvCell(d.failedSpan && typeof d.failedSpan === 'object' ? (d.failedSpan.label ?? 'UNKNOWN') : 'None', true),
+    _csvCell(_obj(d.detectionMode).label ?? 'UNKNOWN', true),
+    t.detectMs, t.genMs, t.propMs, t.procMs, t.flushMs, t.totalSwitchMs,
+    _csvCell(_obj(d.compliance).status ?? 'FAIL', true),
+    _fin(d.lostMegabits, 0), _fin(d.lostFramesCount, 0),
+    _fin(d.subscribersCount, 0), _fin(d.monthlyRevenuePkr, 0)
   ];
 
   return `${headers.join(',')}\r\n${values.join(',')}\r\n`;
@@ -837,12 +857,16 @@ export function exportErpsCsv(metrics) {
  * @param {Object} options - Environment options (document, onFilterArea, onToast)
  * @returns {Object} Modal controller
  */
+const _erpsWiredDocs = new WeakSet();
 export function setupErpsModal(state, options = {}) {
-  const doc = options.document || (typeof document !== 'undefined' ? document : null);
-  if (!doc) return null;
+  const opts = _obj(options);
+  const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+  if (!doc || typeof doc.getElementById !== 'function') return null;
+  const alreadyWired = _erpsWiredDocs.has(doc);
+  if (!alreadyWired) _erpsWiredDocs.add(doc);
 
-  const onToast = typeof options.onToast === 'function'
-    ? options.onToast
+  const onToast = typeof opts.onToast === 'function'
+    ? opts.onToast
     : (msg) => { if (typeof alert === 'function') alert(msg); };
 
   // Elements
@@ -963,6 +987,7 @@ export function setupErpsModal(state, options = {}) {
   }
 
   function loadRing(ringId) {
+    if (!SHAHDARA_ERPS_RINGS.some(r => r.id === ringId)) return;
     currentRingId = ringId;
     const ring = SHAHDARA_ERPS_RINGS.find(r => r.id === ringId) || SHAHDARA_ERPS_RINGS[0];
     simulatedFailedSpanId = null;
@@ -983,7 +1008,8 @@ export function setupErpsModal(state, options = {}) {
   populateSpanSelect(initialRing);
   recalculate();
 
-  // Event Listeners
+  // Event Listeners (duplicate wiring guard)
+  if (!alreadyWired) {
   if (openBtn) {
     openBtn.addEventListener('click', () => {
       if (modal) {
@@ -1026,7 +1052,7 @@ export function setupErpsModal(state, options = {}) {
 
   if (wtrInput) {
     wtrInput.addEventListener('input', () => {
-      currentWtrMinutes = parseFloat(wtrInput.value) || ERPS_CONSTANTS.DEFAULT_WTR_MINUTES;
+      const wv = _strictNum(wtrInput.value); currentWtrMinutes = wv !== null && wv >= 1 ? Math.min(60, wv) : ERPS_CONSTANTS.DEFAULT_WTR_MINUTES;
       recalculate();
     });
   }
@@ -1120,8 +1146,8 @@ export function setupErpsModal(state, options = {}) {
   if (filterAreaBtn) {
     filterAreaBtn.addEventListener('click', () => {
       const ring = SHAHDARA_ERPS_RINGS.find(r => r.id === currentRingId) || SHAHDARA_ERPS_RINGS[0];
-      if (typeof options.onFilterArea === 'function') {
-        options.onFilterArea(ring.primaryArea);
+      if (typeof opts.onFilterArea === 'function') {
+        opts.onFilterArea(ring.primaryArea);
       }
       if (modal) {
         if (typeof modal.close === 'function') modal.close();
@@ -1130,6 +1156,7 @@ export function setupErpsModal(state, options = {}) {
     });
   }
 
+  }
   return {
     open: () => {
       if (modal) {

@@ -68,7 +68,7 @@ test('G14f9-4: naming only — no sheet rides the new names yet', () => {
   assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 22) // G14h5 size ride; // G14g9 size rides // G14g6 size rides // G14g5 close
   const dash = strip(read('dashboard.css'));
   assert.equal((dash.match(/var\(--space-4-5\)/g) || []).length, 6);
-  assert.equal((dash.match(/var\(--space-3-5\)/g) || []).length, 1); // G14g7: 62px button sum
+  assert.equal((dash.match(/var\(--space-3-5\)/g) || []).length, 3); // G14g7: 62px button sum
   for (const f of ['components.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));

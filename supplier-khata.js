@@ -89,26 +89,59 @@ export const SUPPLIER_EXPENSE_CATEGORY_BY_ITEM = Object.freeze({
 
 /** The EXPENSE_CATEGORIES value a purchase's cash-outs post under. */
 export function supplierExpenseCategory(itemId) {
-  const category = SUPPLIER_EXPENSE_CATEGORY_BY_ITEM[itemId];
+  const key = typeof itemId === 'string' ? itemId.trim().toLowerCase() : '';
+  const category = Object.prototype.hasOwnProperty.call(SUPPLIER_EXPENSE_CATEGORY_BY_ITEM, key)
+    ? SUPPLIER_EXPENSE_CATEGORY_BY_ITEM[key] : '';
   return EXPENSE_CATEGORIES.includes(category) ? category : 'Other expenses';
 }
 
+const SUPPLIER_PLACEHOLDERS = new Set(['-', '--', '---', '...', '?', 'n/a', 'na', 'none', 'null', 'unknown', 'not known']);
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\ufeff\u00ad]/g, '').replace(/\s+/g, ' ').trim();
+}
+function cleanName(value) {
+  const text = cleanText(value);
+  return SUPPLIER_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
+    if (code >= 0x06f0) return String(code - 0x06f0);
+    return String(code - 0x0660);
+  });
 }
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
     .replace(/&/g, '&amp;')
-    .replace(/</g, '&gt;')
-    .replace(/>/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
 
+// Strict money: a real finite number, or a plain digit string (Urdu /
+// Arabic / fullwidth digits folded, thousands commas allowed). Bool,
+// array, hex, scientific and valueOf objects are fake rakam — refuse.
+function strictRupees(value) {
+  let n = null;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const folded = foldDigits(value).replace(/[,\u066c\s]/g, '');
+    if (/^-?\d+(\.\d+)?$/.test(folded)) n = Number(folded);
+  }
+  if (n === null || !Number.isFinite(n) || Math.abs(n) > Number.MAX_SAFE_INTEGER) return null;
+  return Math.round(n * 100) / 100;
+}
 function rupeesOf(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  const n = strictRupees(value);
+  return n === null ? 0 : n;
+}
+function cleanDateKey(value) {
+  return foldDigits(cleanText(value));
 }
 
 function isValidDateKey(value) {
@@ -119,7 +152,7 @@ function isValidDateKey(value) {
 
 /** Whole rupees grouped, e.g. 6500 -> "Rs. 6,500"; paise only when nonzero. */
 export function formatSupplierPKR(rupees) {
-  const value = Number(rupees) || 0;
+  const value = rupeesOf(rupees);
   return `Rs. ${value.toLocaleString('en-PK', {
     minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
     maximumFractionDigits: 2
@@ -131,7 +164,7 @@ export function nextSupplierPurchaseId(records) {
   let max = 100;
   for (const record of Array.isArray(records) ? records : []) {
     const match = PURCHASE_ID_RE.exec(String(record?.purchaseId || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    if (match && match[1].length <= 9) max = Math.max(max, Number(match[1]));
   }
   return `SUP-${max + 1}`;
 }
@@ -146,7 +179,10 @@ function sanitizePayments(value, purchaseId, totalBillPKR) {
     if (!entry || typeof entry !== 'object') continue;
     const amountPKR = rupeesOf(entry.amountPKR);
     if (!(amountPKR > 0)) continue;
-    if (!isValidDateKey(entry.date)) continue;
+    const kindFold = cleanText(entry.kind).toLowerCase();
+    if (['void', 'voided', 'cancelled', 'canceled', 'archived', 'deleted', 'reversed', 'refunded'].includes(kindFold)) continue;
+    const payDate = cleanDateKey(entry.date);
+    if (!isValidDateKey(payDate)) continue;
     // A stored payment list can never exceed the bill: keep entries in
     // stored order only while the running total stays within the bill,
     // so the derived payable is never negative.
@@ -160,10 +196,10 @@ function sanitizePayments(value, purchaseId, totalBillPKR) {
     used.add(payoutId);
     out.push({
       payoutId,
-      kind: entry.kind === 'upfront' ? 'upfront' : 'payout',
-      date: entry.date,
+      kind: kindFold === 'upfront' ? 'upfront' : 'payout',
+      date: payDate,
       amountPKR,
-      note: cleanText(entry.note).slice(0, 200),
+      note: cleanName(entry.note).slice(0, 200),
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
     });
   }
@@ -174,26 +210,32 @@ function sanitizePayments(value, purchaseId, totalBillPKR) {
 export function sanitizeSupplierKhata(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenPurchaseIds = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const supplierName = cleanText(entry.supplierName).slice(0, 100);
+    const supplierName = cleanName(entry.supplierName).slice(0, 100);
     if (!supplierName) continue;
     const itemId = cleanText(entry.itemId);
     if (!inventoryItemById(itemId)) continue;
     if (!isValidMovementQty(itemId, entry.qty)) continue;
     const totalBillPKR = rupeesOf(entry.totalBillPKR);
     if (!(totalBillPKR > 0)) continue;
-    if (!isValidDateKey(entry.date)) continue;
-    const purchaseId = PURCHASE_ID_RE.test(String(entry.purchaseId || '')) ? String(entry.purchaseId) : '';
+    const purchaseDate = cleanDateKey(entry.date);
+    if (!isValidDateKey(purchaseDate)) continue;
+    const rawId = String(entry.purchaseId || '');
+    const purchaseId = PURCHASE_ID_RE.test(rawId) && rawId.length <= 13 ? rawId : '';
+    // A duplicated purchase id is one purchase, never double payable.
+    if (purchaseId && seenPurchaseIds.has(purchaseId)) continue;
+    if (purchaseId) seenPurchaseIds.add(purchaseId);
     out.push({
       purchaseId,
       supplierName,
       itemId,
       qty: Number(entry.qty),
       totalBillPKR,
-      date: entry.date,
-      note: cleanText(entry.note).slice(0, 300),
-      stockMovementId: cleanText(entry.stockMovementId),
+      date: purchaseDate,
+      note: cleanName(entry.note).slice(0, 300),
+      stockMovementId: cleanName(entry.stockMovementId),
       payments: [],
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
     });
@@ -219,7 +261,10 @@ export function sanitizeSupplierKhata(value) {
 /** Total cash recorded against a purchase (upfront + payouts). */
 export function supplierPaidTotal(record) {
   const payments = record && Array.isArray(record.payments) ? record.payments : [];
-  return Math.round(payments.reduce((sum, p) => sum + (Number(p?.amountPKR) || 0), 0) * 100) / 100;
+  return Math.round(payments.reduce((sum, p) => {
+    const amount = strictRupees(p?.amountPKR);
+    return sum + (amount !== null && amount > 0 ? amount : 0);
+  }, 0) * 100) / 100;
 }
 
 /**
@@ -257,21 +302,23 @@ export function supplierKhataSummary(records) {
 
 /** Validates a purchase form payload; throws with a plain message. */
 export function buildSupplierPurchaseFields(input) {
-  const supplierName = cleanText(input?.supplierName).slice(0, 100);
+  const supplierName = cleanName(input?.supplierName).slice(0, 100);
   if (!supplierName) throw new Error('Supplier name is required.');
   const itemId = cleanText(input?.itemId);
   if (!inventoryItemById(itemId)) throw new Error('Choose a stock item for this purchase.');
   if (!isValidMovementQty(itemId, input?.qty)) {
     throw new Error('Quantity must be positive (whole units for unit items).');
   }
-  const totalBillPKR = rupeesOf(input?.totalBillPKR);
-  if (!(totalBillPKR > 0)) throw new Error('Total bill is required — enter the full bill amount (Rs.).');
-  const amountPaidNowPKR = input?.amountPaidNowPKR === undefined || input?.amountPaidNowPKR === null || input?.amountPaidNowPKR === ''
+  const totalBillPKR = strictRupees(input?.totalBillPKR);
+  if (totalBillPKR === null || !(totalBillPKR > 0)) throw new Error('Total bill is required — enter the full bill amount (Rs.).');
+  const paidNowRaw = input?.amountPaidNowPKR;
+  const amountPaidNowPKR = paidNowRaw === undefined || paidNowRaw === null || (typeof paidNowRaw === 'string' && paidNowRaw.trim() === '')
     ? 0
-    : rupeesOf(input.amountPaidNowPKR);
+    : strictRupees(paidNowRaw);
+  if (amountPaidNowPKR === null) throw new Error('Amount paid now must be a plain amount (Rs.).');
   if (amountPaidNowPKR < 0) throw new Error('Amount paid now cannot be negative.');
   if (amountPaidNowPKR > totalBillPKR) throw new Error('Amount paid now cannot exceed the total bill.');
-  const date = cleanText(input?.date);
+  const date = cleanDateKey(input?.date);
   if (!isValidDateKey(date)) throw new Error('Purchase date is required.');
   return {
     supplierName,
@@ -280,7 +327,7 @@ export function buildSupplierPurchaseFields(input) {
     totalBillPKR,
     amountPaidNowPKR,
     date,
-    note: cleanText(input?.note).slice(0, 300)
+    note: cleanName(input?.note).slice(0, 300)
   };
 }
 
@@ -326,16 +373,17 @@ export function buildSupplierPayoutFields(record, input) {
   if (!record) throw new Error('Supplier purchase not found.');
   const payable = supplierPayable(record);
   if (!(payable > 0)) throw new Error('This purchase is fully paid — nothing is owed.');
-  const amountPKR = input?.amountPKR === undefined || input?.amountPKR === null || input?.amountPKR === ''
+  const amountRaw = input?.amountPKR;
+  const amountPKR = amountRaw === undefined || amountRaw === null || (typeof amountRaw === 'string' && amountRaw.trim() === '')
     ? payable
-    : rupeesOf(input.amountPKR);
-  if (!(amountPKR > 0)) throw new Error('Payout amount must be greater than zero.');
+    : strictRupees(amountRaw);
+  if (amountPKR === null || !(amountPKR > 0)) throw new Error('Payout amount must be greater than zero.');
   if (amountPKR > payable) {
     throw new Error(`Payout exceeds the balance owed (${formatSupplierPKR(payable)}). It was not recorded.`);
   }
-  const date = cleanText(input?.date);
+  const date = cleanDateKey(input?.date);
   if (!isValidDateKey(date)) throw new Error('Payout date is required.');
-  return { amountPKR, date, note: cleanText(input?.note).slice(0, 200) };
+  return { amountPKR, date, note: cleanName(input?.note).slice(0, 200) };
 }
 
 /**
@@ -376,7 +424,7 @@ export function buildSupplierExpenseNote(purchase, payment) {
   const item = inventoryItemById(purchase?.itemId);
   const itemLabel = item ? `${item.name} ×${purchase.qty}` : String(purchase?.itemId || '');
   const kindLabel = payment?.kind === 'upfront' ? 'upfront payment' : 'balance payout';
-  return `Supplier khata ${purchase?.purchaseId || ''} · ${purchase?.supplierName || ''} · ${itemLabel} · ${kindLabel}`;
+  return `Supplier khata ${cleanText(purchase?.purchaseId)} · ${cleanName(purchase?.supplierName)} · ${itemLabel} · ${kindLabel}`;
 }
 
 /** One desired expense row for one khata payment entry. */

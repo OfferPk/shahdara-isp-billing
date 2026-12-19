@@ -1,5 +1,18 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
+const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const _csvCell=(v,force=false)=>{let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s.trimStart()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
+
 /**
  * Core MPLS Traffic Engineering (RSVP-TE / Fast Reroute 1:1 Facility Bypass)
  * Headroom & LSP Protection Matrix (RFC 3209 / RFC 4090 / RFC 4124)
@@ -170,7 +183,7 @@ export function getMplsTeFrrMode() {
 }
 
 export function setMplsTeFrrMode(mode) {
-  if (Object.keys(MPLS_TE_CONSTANTS.FRR_MODES).includes(mode)) {
+  if (_own(MPLS_TE_CONSTANTS.FRR_MODES, mode)) {
     simFrrMode = mode;
   }
 }
@@ -180,8 +193,8 @@ export function getMplsTeCongestionPct() {
 }
 
 export function setMplsTeCongestionPct(val) {
-  const num = parseInt(val, 10);
-  if (!Number.isNaN(num) && num >= 0 && num <= 100) {
+  const num = _strictNum(val);
+  if (num !== null && Number.isInteger(num) && num >= 0 && num <= 100) {
     simCongestionPct = num;
   }
 }
@@ -191,7 +204,9 @@ export function getMplsTeLinkCutInjected() {
 }
 
 export function setMplsTeLinkCutInjected(val) {
-  simLinkCutInjected = Boolean(val);
+  if (typeof val === 'boolean') simLinkCutInjected = val;
+  else if (_clean(val) === 'true') simLinkCutInjected = true;
+  else if (_clean(val) === 'false') simLinkCutInjected = false;
 }
 
 export function resetMplsTeSimState() {
@@ -205,11 +220,20 @@ export function resetMplsTeSimState() {
  * Calculates physical RSVP-TE and FRR dynamics for an active tunnel.
  */
 export function calculateMplsTeDynamics(params = {}) {
-  const tunnelId = params.tunnelId || MPLS_TE_CONSTANTS.DEFAULT_TUNNEL_ID;
+  if (!params || typeof params !== 'object') params = {};
+  let _invalid = false;
+  const tunnelId = params.tunnelId !== undefined ? params.tunnelId : MPLS_TE_CONSTANTS.DEFAULT_TUNNEL_ID;
   const tunnel = SHAHDARA_TE_TUNNELS.find(t => t.id === tunnelId) || SHAHDARA_TE_TUNNELS[0];
-  const frrMode = params.frrMode && MPLS_TE_CONSTANTS.FRR_MODES[params.frrMode] ? params.frrMode : MPLS_TE_CONSTANTS.DEFAULT_FRR_MODE;
-  const congestionPct = Math.max(0, Math.min(100, parseInt(params.congestionPct ?? 0, 10)));
-  const isLinkCut = Boolean(params.isLinkCut);
+  if (!SHAHDARA_TE_TUNNELS.some(t => t.id === tunnelId)) _invalid = true;
+  if (params.frrMode !== undefined && !_own(MPLS_TE_CONSTANTS.FRR_MODES, params.frrMode)) _invalid = true;
+  const frrMode = _own(MPLS_TE_CONSTANTS.FRR_MODES, params.frrMode) ? params.frrMode : MPLS_TE_CONSTANTS.DEFAULT_FRR_MODE;
+  const _congRaw = _strictNum(params.congestionPct ?? 0);
+  if (_congRaw === null || !Number.isInteger(_congRaw) || _congRaw < 0 || _congRaw > 100) _invalid = true;
+  const congestionPct = _clamp(Math.round(_congRaw ?? 0), 0, 100);
+  let isLinkCut = false;
+  if (typeof params.isLinkCut === 'boolean') isLinkCut = params.isLinkCut;
+  else if (_clean(params.isLinkCut) === 'true') isLinkCut = true;
+  else if (params.isLinkCut !== undefined && _clean(params.isLinkCut) !== 'false') _invalid = true;
 
   const physicalCapacityMbps = tunnel.physicalCapacityMbps;
   const nominalReservedMbps = tunnel.reservedBandwidthMbps;
@@ -233,17 +257,17 @@ export function calculateMplsTeDynamics(params = {}) {
   const capacityDeficitMbps = Math.max(0, activeTrafficLoadMbps - activeCapacityMbps);
 
   // Status determination
-  let status = MPLS_TE_CONSTANTS.STATUS.OPTIMAL;
-  let statusReason = 'RSVP-TE LSP operating with optimal headroom and FRR facility bypass protection ready.';
+  let status = _invalid ? MPLS_TE_CONSTANTS.STATUS.CRITICAL : MPLS_TE_CONSTANTS.STATUS.OPTIMAL;
+  let statusReason = _invalid ? 'Invalid MPLS-TE input (tunnel, FRR mode, congestion or link-cut flag) — cannot certify this LSP healthy.' : 'RSVP-TE LSP operating with optimal headroom and FRR facility bypass protection ready.';
 
-  if (capacityDeficitMbps > 0 || utilizationPct >= MPLS_TE_CONSTANTS.HEADROOM_CRITICAL_UTIL_PCT) {
+  if (!_invalid && (capacityDeficitMbps > 0 || utilizationPct >= MPLS_TE_CONSTANTS.HEADROOM_CRITICAL_UTIL_PCT)) {
     status = MPLS_TE_CONSTANTS.STATUS.CRITICAL;
     if (capacityDeficitMbps > 0) {
       statusReason = `Critical traffic overload (${activeTrafficLoadMbps} Mbps exceeds ${activeCapacityMbps} Mbps capacity). Packet drops occurring on LSP!`;
     } else {
       statusReason = `Critical LSP utilization (${utilizationPct}%). Unreserved headroom depleted below 10%.`;
     }
-  } else if (isProtectionActive || utilizationPct >= MPLS_TE_CONSTANTS.HEADROOM_WARNING_UTIL_PCT) {
+  } else if (!_invalid && (isProtectionActive || utilizationPct >= MPLS_TE_CONSTANTS.HEADROOM_WARNING_UTIL_PCT)) {
     status = MPLS_TE_CONSTANTS.STATUS.WARNING;
     if (isProtectionActive) {
       statusReason = `Link cut detected! Traffic rerouted via ${tunnel.backupBypassTunnel.name} in ${failoverLatencyMs.toFixed(1)} ms. Local repair active.`;
@@ -276,8 +300,10 @@ export function calculateMplsTeDynamics(params = {}) {
  * Correlates MPLS-TE metrics with live Shahdara subscriber state and MRR.
  */
 export function calculateMplsTeMetrics(state = {}, options = {}) {
-  const tunnelId = options.tunnelId || simSelectedTunnelId;
-  const frrMode = options.frrMode || simFrrMode;
+  if (!state || typeof state !== 'object') state = {};
+  if (!options || typeof options !== 'object') options = {};
+  const tunnelId = options.tunnelId !== undefined ? options.tunnelId : simSelectedTunnelId;
+  const frrMode = options.frrMode !== undefined ? options.frrMode : simFrrMode;
   const congestionPct = options.congestionPct !== undefined ? options.congestionPct : simCongestionPct;
   const isLinkCut = options.isLinkCut !== undefined ? options.isLinkCut : simLinkCutInjected;
 
@@ -298,19 +324,25 @@ export function calculateMplsTeMetrics(state = {}, options = {}) {
   let activeLinkedSubscribers = 0;
   let monthlyRecurringRevenuePkr = 0;
 
+  const _seenCust = new Set();
+  const _areaSet = new Set(allAffectedAreas.map(_area).filter(Boolean));
   for (const c of customers) {
-    if (c.archived) continue;
-    const area = (c.area || '').trim();
-    const isAffected = allAffectedAreas.some(a => a.toLowerCase() === area.toLowerCase());
-    if (isAffected) {
-      totalLinkedSubscribers++;
-      const isActive = (c.serviceStatus || '').toLowerCase() === 'active';
-      if (isActive) {
-        activeLinkedSubscribers++;
-        const bills = Array.isArray(c.bills) ? c.bills : [];
-        const latestBill = bills.length > 0 ? bills[bills.length - 1] : null;
-        const billAmount = latestBill && latestBill.dueAmount ? Number(latestBill.dueAmount) : 0;
-        monthlyRecurringRevenuePkr += (!Number.isNaN(billAmount) && billAmount > 0) ? billAmount : 1800;
+    if (!c || typeof c !== 'object' || _flag(c.archived)) continue;
+    const _cid = _idKey(c);
+    if (_cid) { if (_seenCust.has(_cid)) continue; _seenCust.add(_cid); }
+    if (!_areaSet.has(_area(c.area))) continue;
+    totalLinkedSubscribers++;
+    if (_clean(c.serviceStatus) === 'active') {
+      activeLinkedSubscribers++;
+      const bills = Array.isArray(c.bills) ? c.bills : [];
+      const _seenBill = new Set();
+      for (let i = bills.length - 1; i >= 0; i--) {
+        const bill = bills[i];
+        if (!bill || typeof bill !== 'object' || _flag(bill.voided)) continue;
+        const _bid = _idKey(bill);
+        if (_bid) { if (_seenBill.has(_bid)) continue; _seenBill.add(_bid); }
+        const amt = _strictMoney(bill.dueAmount);
+        if (amt !== null && amt > 0) { monthlyRecurringRevenuePkr += amt; break; }
       }
     }
   }
@@ -340,9 +372,20 @@ export function calculateMplsTeMetrics(state = {}, options = {}) {
  * Headroom Capacity Bar, and Sub-50ms Protection Status.
  */
 export function renderMplsTeDiagramSvg(metrics, options = {}) {
+  if (!metrics || typeof metrics !== 'object') metrics = {};
+  if (!options || typeof options !== 'object') options = {};
   const isCompact = !!options.compact;
-  const d = metrics.dynamics;
-  const t = metrics.tunnel;
+  const _d0 = (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {};
+  const d = { ..._d0, status: typeof _d0.status === 'string' && _d0.status ? _d0.status : 'Critical',
+    isLinkCut: _d0.isLinkCut === true, isProtectionActive: _d0.isProtectionActive === true,
+    utilizationPct: _clamp(_fin(_d0.utilizationPct), 0, 100),
+    activeTrafficLoadMbps: Math.max(0, _fin(_d0.activeTrafficLoadMbps)),
+    activeCapacityMbps: Math.max(0, _fin(_d0.activeCapacityMbps)),
+    failoverLatencyMs: Math.max(0, _fin(_d0.failoverLatencyMs)),
+    unreservedHeadroomMbps: Math.max(0, _fin(_d0.unreservedHeadroomMbps)),
+    frrMode: typeof _d0.frrMode === 'string' && _d0.frrMode ? _d0.frrMode : 'UNKNOWN' };
+  const t = (metrics.tunnel && typeof metrics.tunnel === 'object') ? metrics.tunnel : { name: 'Unknown LSP' };
+  metrics = { ...metrics, activeLinkedSubscribers: Math.max(0, Math.round(_fin(metrics.activeLinkedSubscribers))), revenueAtRiskPkr: Math.max(0, _fin(metrics.revenueAtRiskPkr)) };
   const width = isCompact ? 720 : 860;
   const height = isCompact ? 300 : 380;
 
@@ -380,12 +423,12 @@ export function renderMplsTeDiagramSvg(metrics, options = {}) {
   return `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="mpls-te-diagram-svg dash-svg-card">
       <!-- Title Header -->
-      <text x="60" y="${titleY}" fill="var(--ink, #182e2a)" font-size="13" font-weight="700">
-        MPLS Traffic Engineering (RSVP-TE &amp; FRR Protection): ${t.name}
+      <text x="60" y="${titleY}" fill="var(--ink, #182e2a)" font-size="13" font-weight="700" textLength="${width - 210}" lengthAdjust="spacingAndGlyphs">
+        MPLS Traffic Engineering (RSVP-TE &amp; FRR Protection): ${_esc(t.name)}
       </text>
       <rect x="${width - 130}" y="${titleY - 14}" width="95" height="20" rx="4" fill="${statusColor}22" stroke="${statusColor}" stroke-width="1"/>
       <text x="${width - 82}" y="${titleY}" fill="${statusColor}" font-size="11" font-weight="700" text-anchor="middle">
-        ${d.status.toUpperCase()}
+        ${_esc(d.status.toUpperCase())}
       </text>
 
       <!-- Primary Path Link -->
@@ -423,10 +466,10 @@ export function renderMplsTeDiagramSvg(metrics, options = {}) {
       <rect x="${gaugeX}" y="${gaugeY}" width="${fillW}" height="${gaugeH}" rx="7" fill="${statusColor}"/>
 
       <!-- Footer Quick Summary -->
-      <text x="60" y="${footerY}" fill="var(--muted, #60756c)" font-size="10.5">
+      <text x="60" y="${footerY}" fill="var(--muted, #60756c)" font-size="10.5" textLength="${width - 120}" lengthAdjust="spacingAndGlyphs">
         FRR Latency: <tspan font-weight="700" fill="#10b981">${d.failoverLatencyMs.toFixed(1)} ms</tspan> &bull;
         Unreserved Headroom: <tspan font-weight="700" fill="var(--ink, #182e2a)">${d.unreservedHeadroomMbps} Mbps</tspan> &bull;
-        Protection Mode: <tspan font-weight="700">${d.frrMode}</tspan> &bull;
+        Protection Mode: <tspan font-weight="700">${_esc(d.frrMode)}</tspan> &bull;
         Subscribers: <tspan font-weight="700">${metrics.activeLinkedSubscribers} Active</tspan> &bull;
         Revenue at Risk: <tspan font-weight="700" fill="${metrics.revenueAtRiskPkr > 0 ? '#ef4444' : '#10b981'}">${formatPKR(metrics.revenueAtRiskPkr)}</tspan>
       </text>
@@ -438,15 +481,17 @@ export function renderMplsTeDiagramSvg(metrics, options = {}) {
  * Generates comprehensive MPLS-TE briefing report for clipboard copying.
  */
 export function generateMplsTeReport(metrics) {
+  if (!metrics || typeof metrics !== 'object' || !metrics.dynamics || typeof metrics.dynamics !== 'object' || !metrics.tunnel || typeof metrics.tunnel !== 'object') return 'MPLS-TE report unavailable: invalid metrics.';
   const d = metrics.dynamics;
   const t = metrics.tunnel;
+  if (!t.backupBypassTunnel || !Array.isArray(d.activePath) || !Array.isArray(t.primaryEroHops) || !Array.isArray(t.backupBypassTunnel.backupEroHops) || !Array.isArray(metrics.allAffectedAreas) || !_own(MPLS_TE_CONSTANTS.FRR_MODES, d.frrMode) || ![d.activeCapacityMbps, d.nominalReservedMbps, d.dynamicCongestionMbps, d.activeTrafficLoadMbps, d.unreservedHeadroomMbps, d.utilizationPct, d.capacityDeficitMbps, d.failoverLatencyMs, d.congestionPct, metrics.activeLinkedSubscribers, metrics.totalLinkedSubscribers, metrics.monthlyRecurringRevenuePkr, metrics.revenueAtRiskPkr].every(v => _strictNum(v) !== null)) return 'MPLS-TE report unavailable: invalid metrics.';
 
   return `========================================================================
 SHAHDARA METRO MPLS-TE & FAST REROUTE (FRR) PROTECTION BRIEFING
 RFC 3209 (RSVP-TE) / RFC 4090 (Fast Reroute Local Repair Facility Bypass)
 ========================================================================
 LSP Identifier           : ${t.id}
-LSP Name                 : ${t.name}
+LSP Name                 : ${_esc(t.name)}
 Ingress LER (PLR)        : ${t.ingressRouter}
 Egress LER (MP)          : ${t.egressRouter}
 Operational Role         : ${t.operationalRole}
@@ -457,7 +502,7 @@ PATH ROUTING & EXPLICIT ROUTE OBJECTS (ERO)
 Active Path In-Use       : ${d.activePath.join(' -> ')}
 Primary ERO Route        : ${t.primaryEroHops.join(' -> ')}
 FRR Backup Bypass ERO    : ${t.backupBypassTunnel.backupEroHops.join(' -> ')}
-FRR Protection Mechanism : ${d.frrMode} (${MPLS_TE_CONSTANTS.FRR_MODES[d.frrMode]})
+FRR Protection Mechanism : ${_esc(d.frrMode)} (${MPLS_TE_CONSTANTS.FRR_MODES[d.frrMode]})
 Local Repair Latency     : ${d.failoverLatencyMs.toFixed(1)} ms (Sub-50ms Carrier SLA Target: Pass)
 Link Fault Simulation    : ${d.isLinkCut ? 'ACTIVE LINK CUT (PROTECTION IN-USE)' : 'Normal Primary Operation'}
 
@@ -473,7 +518,7 @@ Capacity Deficit Drops   : ${d.capacityDeficitMbps} Mbps
 
 OPERATIONAL STATUS & DIAGNOSTICS
 ------------------------------------------------------------------------
-Operational Status       : ${d.status.toUpperCase()}
+Operational Status       : ${_esc(d.status.toUpperCase())}
 Diagnostic Assessment    : ${d.statusReason}
 
 SUBSCRIBER REVENUE AT RISK

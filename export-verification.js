@@ -58,8 +58,23 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', 'placeholder', '?']);
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function usableText(value) {
+  const cleaned = text(value);
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function refKey(value) {
@@ -73,28 +88,31 @@ function isLeapYear(year) {
 /** Strict calendar day: YYYY-MM-DD that really exists, or false. */
 export function validExportVerificationDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
 
 /** A whole record count of zero or more, from a number or a digit string, or null. */
 function wholeCount(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
-  return null;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value.trim());
+  if (!/^\d+$/.test(folded) && !/^\d{1,3}(,\d{3})+$/.test(folded)) return null;
+  const count = Number(folded.replace(/,/g, ''));
+  return Number.isSafeInteger(count) ? count : null;
 }
 
 /** A result folded to match, mismatch, or unchecked; anything missing or unknown reads as unchecked. */
 export function foldExportVerificationResult(value) {
   const folded = text(value).toLowerCase();
-  if (folded === 'match' || folded === 'matched' || folded === 'ok') return 'match';
-  if (folded === 'mismatch' || folded === 'mismatched' || folded === 'different') return 'mismatch';
+  if (['match', 'matched', 'ok', 'verified', 'pass', 'passed', 'true', 'yes'].includes(folded)) return 'match';
+  if (['mismatch', 'mismatched', 'different', 'failed', 'fail', 'false', 'no'].includes(folded)) return 'mismatch';
   return 'unchecked';
 }
 
@@ -107,13 +125,13 @@ export function foldExportVerificationResult(value) {
  */
 export function normalizeExportVerificationChecklist(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const exportRef = text(raw.exportRef);
+  const id = usableText(raw.id);
+  const exportRef = usableText(raw.exportRef);
   const expectedCount = wholeCount(raw.expectedCount);
   const foundCount = wholeCount(raw.foundCount);
-  const dateFrom = text(raw.dateFrom);
-  const dateTo = text(raw.dateTo);
-  const checker = text(raw.checker);
+  const dateFrom = foldDigits(text(raw.dateFrom));
+  const dateTo = foldDigits(text(raw.dateTo));
+  const checker = usableText(raw.checker);
   if (!id || !exportRef || expectedCount === null || foundCount === null) return null;
   if (!validExportVerificationDay(dateFrom) || !validExportVerificationDay(dateTo)) return null;
   if (dateTo < dateFrom) return null;
@@ -125,11 +143,15 @@ export function normalizeExportVerificationChecklist(raw) {
 export function normalizeExportVerificationChecklistList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenContent = new Set();
   const out = [];
   for (const raw of list) {
     const checklist = normalizeExportVerificationChecklist(raw);
     if (!checklist || seen.has(checklist.id)) continue;
+    const contentKey = [checklist.exportRef.toLowerCase(), checklist.expectedCount, checklist.foundCount, checklist.dateFrom, checklist.dateTo, checklist.result].join('|');
+    if (seenContent.has(contentKey)) continue;
     seen.add(checklist.id);
+    seenContent.add(contentKey);
     out.push(checklist);
   }
   return out;
@@ -296,8 +318,9 @@ export function uncheckedExportVerificationChecklistsHtml(list) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (typeof value === 'string' && /^[=+@-]/.test(cell.trimStart())) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 /** Checklists as CSV, earliest covered start date first, with a fixed header. */

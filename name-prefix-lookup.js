@@ -25,24 +25,62 @@ function escapeHtml(text) {
     .replace(/'/g, '&#39;');
 }
 
+
+// Counter-entry guards (2026-12-19 QC batch): invisible-only or
+// placeholder text is never a name, id, or mohalla; Urdu, Arabic,
+// and fullwidth digits fold to plain digits before any compare.
+function stripInvisible(value) {
+  return String(value ?? '').replace(/[\u200b\u200c\u200d\ufeff\u00ad\u2060]/g, '');
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanText(value) {
+  return stripInvisible(value).trim().replace(/\s+/g, ' ');
+}
+function isPlaceholderText(value) {
+  const clean = cleanText(value);
+  if (!clean) return true;
+  if (/^(n\/a|na|null|undefined|none|unknown)$/i.test(clean)) return true;
+  return /^[\s\p{P}\p{S}]+$/u.test(clean);
+}
+function isArchivedFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') return ['true', 'yes', 'archived', '1'].includes(cleanText(value).toLowerCase());
+  return false;
+}
+
 function normalizeName(value) {
-  return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+  return foldDigits(stripInvisible(value)).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 // The mohalla shown beside a name: the record's own mohalla first,
 // the legacy area field second, and the app's established placeholder
 // when neither is recorded — never a guessed mohalla.
 export function namePrefixLookupMohalla(customer) {
-  const mohalla = String(customer?.mohalla ?? '').trim();
-  if (mohalla) return mohalla;
-  const area = String(customer?.area ?? '').trim();
-  if (area) return area;
+  const mohalla = cleanText(customer?.mohalla);
+  if (mohalla && !isPlaceholderText(mohalla)) return mohalla;
+  const area = cleanText(customer?.area);
+  if (area && !isPlaceholderText(area)) return area;
   return NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT;
 }
 
 function customerNumberOrZero(customer) {
-  const number = Number(customer?.customerNumber);
-  return Number.isFinite(number) ? number : 0;
+  const raw = customer?.customerNumber;
+  if (typeof raw === 'number') return Number.isSafeInteger(raw) ? raw : 0;
+  if (typeof raw === 'string') {
+    const folded = foldDigits(cleanText(raw));
+    if (/^\d+$/.test(folded)) {
+      const number = Number(folded);
+      return Number.isSafeInteger(number) ? number : 0;
+    }
+  }
+  return 0;
 }
 
 // Every customer with a name word starting with every typed
@@ -56,11 +94,15 @@ export function namePrefixLookupMatches(customers, prefix) {
   if (needle.length < NAME_PREFIX_LOOKUP_MIN_LETTERS) return [];
   const tokens = needle.split(' ');
   const matches = [];
+  const seenIds = new Set();
   for (const customer of (Array.isArray(customers) ? customers : [])) {
-    if (!customer || customer.archived) continue;
-    const id = String(customer.id ?? '').trim();
-    const name = String(customer.name ?? '').trim();
-    if (!id || !name) continue;
+    if (!customer || typeof customer !== 'object' || isArchivedFlag(customer.archived)) continue;
+    const id = cleanText(customer.id);
+    const name = cleanText(customer.name);
+    if (!id || !name || isPlaceholderText(id) || isPlaceholderText(name)) continue;
+    const idKey = id.toLowerCase();
+    if (seenIds.has(idKey)) continue;
+    seenIds.add(idKey);
     const words = normalizeName(name).split(' ');
     if (!tokens.every((token) => words.some((word) => word.startsWith(token)))) continue;
     matches.push({
@@ -80,7 +122,9 @@ export function namePrefixLookupMatches(customers, prefix) {
 
 // One plain-words line for a match: name, then mohalla.
 export function namePrefixLookupLineText(match) {
-  return `${String(match?.name ?? '').trim()} — ${String(match?.mohalla ?? '').trim() || NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT}`;
+  const name = cleanText(match?.name);
+  const mohalla = cleanText(match?.mohalla);
+  return `${name} — ${mohalla && !isPlaceholderText(mohalla) ? mohalla : NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT}`;
 }
 
 // Plan 488: the dues-and-status text for one row, when the caller
@@ -93,7 +137,9 @@ function namePrefixLookupDuesText(match, duesTextById) {
   const id = String(match?.id ?? '').trim();
   if (!id) return '';
   const text = typeof duesTextById.get === 'function' ? duesTextById.get(id) : duesTextById[id];
-  return typeof text === 'string' ? text : '';
+  if (typeof text !== 'string') return '';
+  const clean = cleanText(text);
+  return clean && !isPlaceholderText(clean) ? clean : '';
 }
 
 // QC search + colours (user instruction 2026-12-08): the status
@@ -108,7 +154,10 @@ function namePrefixLookupStatusLabels(match, statusLabelsById) {
   const id = String(match?.id ?? '').trim();
   if (!id) return [];
   const labels = typeof statusLabelsById.get === 'function' ? statusLabelsById.get(id) : statusLabelsById[id];
-  return Array.isArray(labels) ? labels.map((label) => String(label ?? '').trim()).filter(Boolean) : [];
+  const list = Array.isArray(labels) ? labels : (typeof labels === 'string' ? [labels] : []);
+  return list
+    .map((label) => cleanText(label).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' '))
+    .filter(Boolean);
 }
 
 // The live list markup: one row per match, each row carrying the
@@ -124,11 +173,24 @@ function namePrefixLookupStatusLabels(match, statusLabelsById) {
 // change, so the row keeps its shape and ellipsis in both themes.
 export function namePrefixLookupHtml(matches, duesTextById, statusLabelsById) {
   if (!Array.isArray(matches) || matches.length === 0) return '';
-  return matches.map((match) => {
+  const seenIds = new Set();
+  const rows = [];
+  for (const raw of matches) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = cleanText(raw.id);
+    const name = cleanText(raw.name);
+    if (!id || !name || isPlaceholderText(id) || isPlaceholderText(name)) continue;
+    const idKey = id.toLowerCase();
+    if (seenIds.has(idKey)) continue;
+    seenIds.add(idKey);
+    const mohalla = cleanText(raw.mohalla);
+    rows.push({ ...raw, id, name, mohalla: mohalla && !isPlaceholderText(mohalla) ? mohalla : NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT });
+  }
+  return rows.map((match) => {
     const duesText = namePrefixLookupDuesText(match, duesTextById);
     const labels = namePrefixLookupStatusLabels(match, statusLabelsById);
-    const isOverdue = labels.includes('Overdue');
-    const isPaidUp = labels.includes('Paid up');
+    const isOverdue = labels.includes('overdue');
+    const isPaidUp = labels.includes('paid up');
     const label = duesText ? `${namePrefixLookupLineText(match)} · ${duesText}` : namePrefixLookupLineText(match);
     return `\n      <button type="button"\n              class="qc-customer-card npl-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="Pick ${escapeHtml(label)}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name${isPaidUp ? ' qc-name-paid-up' : ''}">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta qc-mohalla">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta${isOverdue ? ' qc-dues-overdue' : ''}">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
   }).join('');

@@ -35,7 +35,27 @@
 //     removed — never silently rewritten.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b\u200c\u200d\ufeff\u00ad\u2060]/g, '').trim().replace(/\s+/g, ' ')
+    : '';
+}
+
+// Counter-entry guards (2026-12-19 QC batch): invisible-only or
+// placeholder text is never an id or tool name, and a CSV cell
+// that would run as a formula is neutralised while a plain
+// negative number stays exactly as entered.
+function isPlaceholderText(value) {
+  const clean = text(value);
+  if (!clean) return true;
+  if (/^(n\/a|na|null|undefined|none|unknown)$/i.test(clean)) return true;
+  return /^[\s\p{P}\p{S}]+$/u.test(clean);
+}
+function optionalText(value) {
+  const clean = text(value);
+  return clean && !isPlaceholderText(clean) ? clean : '';
+}
+function idKey(value) {
+  return text(value).toLowerCase();
 }
 
 function lower(value) {
@@ -47,11 +67,17 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  const trimmed = cell.trim();
+  if (/^[=+@|%]/.test(trimmed) || (/^-/.test(trimmed) && !/^-\d+(\.\d+)?$/.test(trimmed))) {
+    cell = `'${cell}`;
+  }
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -77,18 +103,18 @@ function normalizeLicence(raw) {
   const id = text(raw.id);
   const toolName = text(raw.toolName);
   const renewalDate = text(raw.renewalDate);
-  if (!id || !toolName) return null;
+  if (!id || !toolName || isPlaceholderText(id) || isPlaceholderText(toolName)) return null;
   if (!isStrictDate(renewalDate)) return null;
-  const status = text(raw.status) === 'renewed' ? 'renewed' : 'active';
+  const status = lower(raw.status) === 'renewed' ? 'renewed' : 'active';
   const renewedDate = text(raw.renewedDate);
   if (renewedDate && !isStrictDate(renewedDate)) return null;
   return {
     id,
     toolName,
-    provider: text(raw.provider),
+    provider: optionalText(raw.provider),
     renewalDate,
-    cost: text(raw.cost),
-    renewalNote: text(raw.renewalNote),
+    cost: optionalText(raw.cost),
+    renewalNote: optionalText(raw.renewalNote),
     status,
     renewedDate: status === 'renewed' ? renewedDate : '',
   };
@@ -101,8 +127,8 @@ function normalizeLicenceList(raw) {
   for (const item of raw) {
     const licence = normalizeLicence(item);
     if (!licence) continue;
-    if (seenIds.has(licence.id)) continue;
-    seenIds.add(licence.id);
+    if (seenIds.has(idKey(licence.id))) continue;
+    seenIds.add(idKey(licence.id));
     out.push(licence);
   }
   return out;
@@ -110,20 +136,20 @@ function normalizeLicenceList(raw) {
 
 function findLicence(list, id) {
   const licences = normalizeLicenceList(list);
-  return licences.find((licence) => licence.id === text(id)) || null;
+  return licences.find((licence) => idKey(licence.id) === idKey(id)) || null;
 }
 
 function recordLicence(list, raw) {
   const licences = normalizeLicenceList(list);
   const licence = normalizeLicence(raw);
   if (!licence) return licences;
-  if (licences.some((item) => item.id === licence.id)) return licences;
+  if (licences.some((item) => idKey(item.id) === idKey(licence.id))) return licences;
   return [...licences, licence];
 }
 
 function removeLicence(list, id) {
   const licences = normalizeLicenceList(list);
-  return licences.filter((licence) => licence.id !== text(id));
+  return licences.filter((licence) => idKey(licence.id) !== idKey(id));
 }
 
 function markLicenceRenewed(list, id, renewedDate) {
@@ -131,7 +157,7 @@ function markLicenceRenewed(list, id, renewedDate) {
   const date = text(renewedDate);
   if (date && !isStrictDate(date)) return licences;
   return licences.map((licence) => {
-    if (licence.id !== text(id)) return licence;
+    if (idKey(licence.id) !== idKey(id)) return licence;
     if (licence.status === 'renewed') return licence;
     return { ...licence, status: 'renewed', renewedDate: date };
   });

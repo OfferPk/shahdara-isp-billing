@@ -37,7 +37,7 @@ test('G13j8-1: 12px shorthand sites use the exact xs token', () => {
   for (const sel of XS_SELECTORS) {
     assert.match(ruleBody(sel), /font:\s*\d+ var\(--text-xs\)/, sel);
   }
-  assert.equal((bare.match(/var\(--text-xs\)/g) || []).length, 111) // staff-perf toolbar controls raised to the 16px floor (text-md);
+  assert.equal((bare.match(/var\(--text-xs\)/g) || []).length, 115) // staff-perf toolbar controls raised to the 16px floor (text-md);
 });
 
 test('G13j8-2: 13px shorthand sites use the exact tab token', () => {
@@ -55,7 +55,7 @@ test('G13j8-3: 16px shorthand site uses the exact md token', () => {
   // input floor on specificity, so iPhone Safari auto-zoomed on focus.
   assert.match(ruleBody('.sim-number-input'), /font-size:\s*var\(--text-md\);/);
   assert.equal((bare.match(/var\(--text-sm\)/g) || []).length, 8); // slot4 hisaab-metric phone size
-  assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 21); // fuel month + staff-perf + sim number 16px floors
+  assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 22); // fuel month + staff-perf + sim number 16px floors
 });
 
 test('G13j8-4: no exact-step shorthand px literal remains', () => {
@@ -68,7 +68,7 @@ test('G13j8-4: no exact-step shorthand px literal remains', () => {
 });
 
 test('G13j8-5: clip and colour census unmoved by the font slice', () => {
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 357); // G13z8: twelve descendant filter/badge/tile/print sites upgraded // G13x5: nine sections + three home cards upgraded // G13x2: eleven modal cards + charts region upgraded // G13y3: twelve descendant prose/cell sites upgraded // G13y9: twelve more descendant prose/cell sites upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 368); // G13z8: twelve descendant filter/badge/tile/print sites upgraded // G13x5: nine sections + three home cards upgraded // G13x2: eleven modal cards + charts region upgraded // G13y3: twelve descendant prose/cell sites upgraded // G13y9: twelve more descendant prose/cell sites upgraded
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
   assert.equal((bare.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0); // G13k2: print ink respelled, hex census zero
   assert.equal((bare.match(/rgba?\(/g) || []).length, 3); // G13k8: shadow/accent hues named in tokens.css; dark info twin pair + print ink remain

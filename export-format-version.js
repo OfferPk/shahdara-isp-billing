@@ -22,19 +22,38 @@ function isExportFormatVersionLeapYear(year) {
 
 export function validExportFormatVersionDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(exportFormatVersionFoldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let lastDay = EXPORT_FORMAT_VERSION_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isExportFormatVersionLeapYear(year)) lastDay = 29;
   return day >= 1 && day <= lastDay;
 }
 
+const EXPORT_FORMAT_VERSION_PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', 'placeholder', '?']);
+
+function exportFormatVersionFoldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 function exportFormatVersionText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function exportFormatVersionUsableText(value) {
+  const cleaned = exportFormatVersionText(value);
+  return EXPORT_FORMAT_VERSION_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
+function exportFormatVersionKey(value) {
+  return exportFormatVersionText(value).toLowerCase();
 }
 
 function exportFormatVersionWordList(value) {
@@ -42,9 +61,10 @@ function exportFormatVersionWordList(value) {
   const seen = new Set();
   const out = [];
   for (const entry of raw) {
-    const word = exportFormatVersionText(entry);
-    if (word && !seen.has(word)) {
-      seen.add(word);
+    const word = exportFormatVersionUsableText(entry);
+    const key = word.toLowerCase();
+    if (word && !seen.has(key)) {
+      seen.add(key);
       out.push(word);
     }
   }
@@ -53,15 +73,15 @@ function exportFormatVersionWordList(value) {
 
 export function normalizeExportFormatVersion(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = exportFormatVersionText(raw.id);
-  const format = exportFormatVersionText(raw.format);
-  const version = exportFormatVersionText(raw.version);
-  const dateAdopted = exportFormatVersionText(raw.dateAdopted);
+  const id = exportFormatVersionUsableText(raw.id);
+  const format = exportFormatVersionUsableText(raw.format);
+  const version = exportFormatVersionUsableText(raw.version);
+  const dateAdopted = exportFormatVersionFoldDigits(exportFormatVersionText(raw.dateAdopted));
   const fields = exportFormatVersionWordList(raw.fields);
   if (!id || !format || !version || !validExportFormatVersionDay(dateAdopted)) return null;
   if (fields.length === 0) return null;
   const supersededVersions = exportFormatVersionWordList(raw.supersededVersions)
-    .filter((entry) => entry !== version);
+    .filter((entry) => entry.toLowerCase() !== version.toLowerCase());
   return { id, format, version, fields, dateAdopted, supersededVersions };
 }
 
@@ -89,7 +109,7 @@ export function recordExportFormatVersion(list, note) {
   const next = normalizeExportFormatVersion(note);
   if (!next) return clean;
   if (clean.some((entry) => entry.id === next.id)) return clean;
-  if (clean.some((entry) => entry.format.toLowerCase() === next.format.toLowerCase() && entry.version === next.version)) return clean;
+  if (clean.some((entry) => entry.format.toLowerCase() === next.format.toLowerCase() && entry.version.toLowerCase() === next.version.toLowerCase())) return clean;
   return [...clean, next];
 }
 
@@ -175,8 +195,9 @@ export function exportFormatVersionsHtml(list) {
 }
 
 function exportFormatVersionCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^[=+@-]/.test(text.trimStart())) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 
@@ -203,11 +224,11 @@ export function exportFormatVersionFilename() {
 
 export function normalizeExportFormatStamp(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = exportFormatVersionText(raw.id);
-  const exportRef = exportFormatVersionText(raw.exportRef);
-  const format = exportFormatVersionText(raw.format);
-  const version = exportFormatVersionText(raw.version);
-  const date = exportFormatVersionText(raw.date);
+  const id = exportFormatVersionUsableText(raw.id);
+  const exportRef = exportFormatVersionUsableText(raw.exportRef);
+  const format = exportFormatVersionUsableText(raw.format);
+  const version = exportFormatVersionUsableText(raw.version);
+  const date = exportFormatVersionFoldDigits(exportFormatVersionText(raw.date));
   if (!id || !exportRef || !format || !version || !validExportFormatVersionDay(date)) return null;
   return { id, exportRef, format, version, date };
 }
@@ -231,9 +252,9 @@ export function stampExportFormat(stamps, versions, stamp) {
   const next = normalizeExportFormatStamp(stamp);
   if (!next) return cleanStamps;
   if (cleanStamps.some((entry) => entry.id === next.id)) return cleanStamps;
-  if (cleanStamps.some((entry) => entry.exportRef === next.exportRef)) return cleanStamps;
+  if (cleanStamps.some((entry) => entry.exportRef.toLowerCase() === next.exportRef.toLowerCase())) return cleanStamps;
   const known = normalizeExportFormatVersionList(versions);
-  const match = known.some((note) => note.format.toLowerCase() === next.format.toLowerCase() && note.version === next.version);
+  const match = known.some((note) => note.format.toLowerCase() === next.format.toLowerCase() && note.version.toLowerCase() === next.version.toLowerCase());
   if (!match) return cleanStamps;
   return [...cleanStamps, next];
 }

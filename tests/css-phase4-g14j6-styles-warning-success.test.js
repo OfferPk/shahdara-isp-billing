@@ -26,7 +26,7 @@ test('G14j6-1: census — warning/success pair closes, distinct falls by two', (
 test('G14j6-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-warning-border-soft)').length - 1, 10);
   assert.equal(styles.split('var(--color-success-ink-deep)').length - 1, 8);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7181 /* CSS finisher batch token reads +12 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7182 /* CSS finisher batch token reads +13 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

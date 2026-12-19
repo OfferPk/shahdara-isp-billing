@@ -39,8 +39,30 @@
 //     "success" or "partial" is stored as "failed", so a drill
 //     can never look successful on bad input.
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', '-', '--', 'null', 'undefined', 'unknown', 'none', 'nil', 'tbd']);
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+// Bidi, zero-width and control characters never make a field real and
+// never ride into a record, a page, or a CSV cell.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function realText(value) {
+  const cleaned = text(value);
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function escapeHtml(value) {
@@ -48,11 +70,15 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value).replace(/[\r\n\u2028\u2029]+/g, ' ');
+  // A cell a spreadsheet would run as a formula is quoted as text.
+  if (/^[=+\-@\t]/.test(cell) && !/^-\d+(\.\d+)?$/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -62,9 +88,10 @@ function isLeapYear(year) {
 }
 
 function normalizeDate(value) {
-  const date = text(value);
+  const date = foldDigits(text(value));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const year = Number(date.slice(0, 4));
+  if (year < 1) return null;
   const month = Number(date.slice(5, 7));
   const day = Number(date.slice(8, 10));
   if (month < 1 || month > 12) return null;
@@ -81,10 +108,10 @@ function normalizeOutcome(value) {
 
 function normalizeDrill(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  const id = realText(raw.id);
   const drillDate = normalizeDate(raw.drillDate);
-  const backupRef = text(raw.backupRef);
-  const practisedBy = text(raw.practisedBy);
+  const backupRef = realText(raw.backupRef);
+  const practisedBy = realText(raw.practisedBy);
   if (!id || !drillDate || !backupRef || !practisedBy) return null;
   return {
     id,
@@ -92,8 +119,10 @@ function normalizeDrill(raw) {
     backupRef,
     practisedBy,
     outcome: normalizeOutcome(raw.outcome),
-    issuesFound: text(raw.issuesFound),
-    followUpNote: text(raw.followUpNote),
+    issuesFound: realText(raw.issuesFound),
+    // A placeholder follow-up is no follow-up: a failed drill stays
+    // open until a real note is recorded.
+    followUpNote: realText(raw.followUpNote),
   };
 }
 
@@ -104,8 +133,9 @@ function normalizeDrillList(raw) {
   for (const entry of raw) {
     const drill = normalizeDrill(entry);
     if (!drill) continue;
-    if (seen.has(drill.id)) continue;
-    seen.add(drill.id);
+    const key = drill.id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push(drill);
   }
   return out;
@@ -114,29 +144,29 @@ function normalizeDrillList(raw) {
 function findDrill(list, id) {
   const wanted = text(id);
   if (!wanted) return null;
-  return normalizeDrillList(list).find((entry) => entry.id === wanted) || null;
+  return normalizeDrillList(list).find((entry) => entry.id.toLowerCase() === wanted.toLowerCase()) || null;
 }
 
 function recordDrill(list, raw) {
   const entries = normalizeDrillList(list);
   const drill = normalizeDrill(raw);
   if (!drill) return entries;
-  if (entries.some((entry) => entry.id === drill.id)) return entries;
+  if (entries.some((entry) => entry.id.toLowerCase() === drill.id.toLowerCase())) return entries;
   return [...entries, drill];
 }
 
 function removeDrill(list, id) {
   const wanted = text(id);
   if (!wanted) return normalizeDrillList(list);
-  return normalizeDrillList(list).filter((entry) => entry.id !== wanted);
+  return normalizeDrillList(list).filter((entry) => entry.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 function noteDrillFollowUp(list, id, note) {
   const wanted = text(id);
-  const followUpNote = text(note);
+  const followUpNote = realText(note);
   if (!wanted || !followUpNote) return normalizeDrillList(list);
   return normalizeDrillList(list).map((entry) =>
-    entry.id === wanted ? { ...entry, followUpNote } : entry
+    entry.id.toLowerCase() === wanted.toLowerCase() ? { ...entry, followUpNote } : entry
   );
 }
 

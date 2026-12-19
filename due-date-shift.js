@@ -38,14 +38,14 @@ function idText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return foldDigits(String(value));
   return foldDigits(text(value));
 }
-const PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'نامعلوم']);
+const PLACEHOLDERS = new Set(['', '—', '-', '–', '--', '?', '...', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'tbd', 'to be decided', 'not decided', 'نامعلوم']);
 function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase()); }
 function isGone(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = (v) => v === true || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()));
-  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted)) return true;
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y'].includes(text(v).toLowerCase()));
+  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted) || flag(value.voided) || flag(value.reversed)) return true;
   const status = text(value.status || value.state).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive'].includes(status);
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive', 'void', 'voided', 'reversed', 'refunded', 'settled', 'paid', 'closed', 'removed'].includes(status);
 }
 function textVal(value) {
   return (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) ? String(value) : '';
@@ -96,12 +96,13 @@ export function weekdayOf(date) {
 }
 
 function normalizeWeekdays(raw) {
+  if (typeof raw === 'string') raw = raw.split(/[,;\s]+/).filter(Boolean);
   if (!Array.isArray(raw)) return null;
   const out = [];
   const seen = new Set();
-  const NAMES = { sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2, wed: 3, wednesday: 3, thu: 4, thur: 4, thurs: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6 };
+  const NAMES = { sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2, wed: 3, wednesday: 3, thu: 4, thur: 4, thurs: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6, 'اتوار': 0, 'پیر': 1, 'منگل': 2, 'بدھ': 3, 'جمعرات': 4, 'جمعہ': 5, 'ہفتہ': 6 };
   for (const item of raw) {
-    const dayText = typeof item === 'string' ? foldDigits(text(item)).toLowerCase() : '';
+    const dayText = typeof item === 'string' ? foldDigits(text(item)).toLowerCase().replace(/\.+$/, '') : '';
     const day = typeof item === 'number' ? item : (/^[0-6]$/.test(dayText) ? Number(dayText) : (dayText in NAMES ? NAMES[dayText] : NaN));
     if (!Number.isInteger(day) || day < 0 || day > 6 || seen.has(day)) {
       if (!Number.isInteger(day) || day < 0 || day > 6) return null;
@@ -134,8 +135,8 @@ export const SHIFT_DIRECTIONS = ['forward', 'back'];
 export function normalizeShiftRule(raw) {
   if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = idText(raw.id);
-  const dirRaw = text(raw.direction).toLowerCase();
-  const direction = ['forward', 'next', 'after'].includes(dirRaw) ? 'forward' : ['back', 'backward', 'previous', 'prev', 'before'].includes(dirRaw) ? 'back' : dirRaw;
+  const dirRaw = text(raw.direction).toLowerCase().replace(/[\s_]+/g, '-');
+  const direction = ['forward', 'next', 'after', 'next-day', 'next-working-day', 'fwd'].includes(dirRaw) ? 'forward' : ['back', 'backward', 'previous', 'prev', 'before', 'previous-day', 'prev-day', 'previous-working-day'].includes(dirRaw) ? 'back' : dirRaw;
   const effectiveDate = validShiftDate(raw.effectiveDate);
   if (!id || isPlaceholder(id) || !SHIFT_DIRECTIONS.includes(direction) || !effectiveDate) return null;
   const closedWeekdays = normalizeWeekdays(raw.closedWeekdays);

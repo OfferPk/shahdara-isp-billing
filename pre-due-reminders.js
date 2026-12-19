@@ -71,10 +71,10 @@ const PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undef
 function isPlaceholder(value) { return PLACEHOLDERS.has(cleanText(value).toLowerCase()); }
 function isGone(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = (v) => v === true || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()));
-  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted)) return true;
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y'].includes(cleanText(v).toLowerCase()));
+  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted) || flag(value.voided) || flag(value.reversed)) return true;
   const status = cleanText(value.status || value.state).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive', 'paid'].includes(status);
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive', 'void', 'voided', 'reversed', 'refunded', 'settled', 'paid', 'closed', 'removed'].includes(status);
 }
 function datePart(value) {
   const s = foldDigits(cleanText(value));
@@ -156,12 +156,17 @@ function text(value) {
   return cleanText(value);
 }
 
+function moneyText(value) {
+  return foldDigits(value).trim().replace(/[\u066c\u060c\uff0c]/g, ',').replace(/\u066b/g, '.');
+}
+const GROUPED = '(\\d+|\\d{1,3}(,\\d{3})+|\\d{1,2}(,\\d{2})*,\\d{3})';
+
 function money(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) {
     if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return null;
     n = value;
-  } else if (typeof value === 'string' && /^-?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim().replace(/,/g, ''));
+  } else if (typeof value === 'string' && new RegExp('^-?' + GROUPED + '(\\.\\d{1,2})?$').test(moneyText(value))) n = Number(moneyText(value).replace(/,/g, ''));
   return n === null || !Number.isSafeInteger(Math.round(n * 100)) ? null : n;
 }
 
@@ -208,14 +213,15 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
     if (!dueRaw || isPlaceholder(dueRaw)) { counts.excludedUndated += 1; continue; }
     const dueDate = datePart(dueRaw);
     if (!dueDate) { counts.excludedUnparseable += 1; continue; }
-    const billKey = [customerId.toLowerCase(), idText(bill?.id || bill?.billId), text(bill?.billMonth), dueDate, balanceDue].join('|');
+    const customerKey = /^\d+$/.test(customerId) ? customerId.replace(/^0+(?=\d)/, '') : customerId.toLowerCase();
+    const billKey = [customerKey, idText(bill?.id || bill?.billId), text(bill?.billMonth), dueDate, balanceDue].join('|');
     if (seenBills.has(billKey)) { counts.excludedInvalid += 1; continue; }
     seenBills.add(billKey);
     const daysLeft = preDueDaysBetween(todayPart, dueDate);
     if (daysLeft < 0) { counts.excludedOverdue += 1; continue; }
     if (daysLeft > window) { counts.excludedOutsideWindow += 1; continue; }
     counts.includedBills += 1;
-    let row = byCustomer.get(customerId);
+    let row = byCustomer.get(customerKey);
     if (!row) {
       row = {
         customerId,
@@ -227,7 +233,7 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
         billCount: 0,
         bills: [],
       };
-      byCustomer.set(customerId, row);
+      byCustomer.set(customerKey, row);
     }
     row.amount += balanceDue;
     row.billCount += 1;
@@ -256,9 +262,11 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
 
 export function buildPreDueReminderDraft(row, variant = PRE_DUE_DRAFT_VARIANTS.ROMAN) {
   const name = isPlaceholder(row?.customerName) ? '—' : text(row?.customerName);
-  const amount = formatPreDueAmount(row?.amount);
+  const rawAmount = money(row?.amount);
+  const amount = rawAmount !== null && rawAmount < 0 ? '' : formatPreDueAmount(row?.amount);
   const due = formatPreDueDate(row?.dueDate);
-  if (text(variant).toLowerCase() === PRE_DUE_DRAFT_VARIANTS.URDU) {
+  const variantKey = text(variant).toLowerCase().replace(/[\s_-]+/g, '');
+  if (variantKey === PRE_DUE_DRAFT_VARIANTS.URDU || variantKey === 'urduscript' || variantKey === 'اردو') {
     return {
       variant: PRE_DUE_DRAFT_VARIANTS.URDU,
       text: `السلام علیکم ${name}، یاد دہانی: آپ کا بل ${amount} ${due} تک ادا کرنا ہے۔ برائے مہربانی وقت پر ادا فرما دیں۔ شکریہ — شاہدرہ فائبر نیٹ۔`,
@@ -289,13 +297,23 @@ export function logReminderSent(log, { customerId, sentAt, channel } = {}) {
   return list;
 }
 
+function sentAtInstant(value) {
+  const s = validSentAt(value);
+  if (!s) return null;
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00Z`
+    : /(Z|[+-]\d{2}:?\d{2})$/.test(s) ? s.replace(' ', 'T') : `${s.replace(' ', 'T')}Z`;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : null;
+}
 export function reminderSentAt(log, customerId) {
   const id = idText(customerId).toLowerCase();
   if (!id || !Array.isArray(log)) return null;
   let found = null;
+  let foundMs = null;
   for (const entry of log) {
     const time = validSentAt(entry?.sentAt);
-    if (idText(entry?.customerId).toLowerCase() === id && time && (!found || time > found)) found = time;
+    const ms = sentAtInstant(entry?.sentAt);
+    if (idText(entry?.customerId).toLowerCase() === id && time && ms !== null && (foundMs === null || ms > foundMs)) { found = time; foundMs = ms; }
   }
   return found;
 }
@@ -304,7 +322,8 @@ function latestChannel(log, customerId) {
   let best = null;
   for (const entry of Array.isArray(log) ? log : []) {
     const time = validSentAt(entry?.sentAt);
-    if (idText(entry?.customerId).toLowerCase() === id && time && (!best || time > best.time)) best = { time, channel: isPlaceholder(entry?.channel) ? '' : text(entry?.channel) };
+    const ms = sentAtInstant(entry?.sentAt);
+    if (idText(entry?.customerId).toLowerCase() === id && time && ms !== null && (!best || ms > best.ms)) best = { time, ms, channel: isPlaceholder(entry?.channel) ? '' : text(entry?.channel) };
   }
   return best ? best.channel : '';
 }
@@ -336,7 +355,8 @@ export function preDueReminderHtml(queue, sentLog = []) {
     const sentAt = reminderSentAt(sentLog, row.customerId);
     const draft = buildPreDueReminderDraft(row);
     const draftUrdu = buildPreDueReminderDraft(row, PRE_DUE_DRAFT_VARIANTS.URDU);
-    return `<tr><td><strong>${escapeHtml(row.customerName)}</strong>${row.mohalla ? `<br><small>${escapeHtml(row.mohalla)}</small>` : ''}</td><td>${formatPreDueAmount(row.amount)}</td><td>${escapeHtml(formatPreDueDate(row.dueDate))}<br><small>${row.daysLeft === 0 ? 'Due today' : `in ${row.daysLeft} day${row.daysLeft === 1 ? '' : 's'}`}</small></td><td><small>${escapeHtml(draft.text)}</small><details><summary>Urdu draft</summary><small>${escapeHtml(draftUrdu.text)}</small></details></td><td>${sentAt ? `<small>Sent ${escapeHtml(formatSentAt(sentAt))}</small>` : '<small>Not sent</small>'}<br><button class="secondary-button btn-sm pre-due-send-btn" type="button" data-customer-id="${escapeHtml(row.customerId)}">📲 Send via WhatsApp</button></td></tr>`;
+    const daysLeft = typeof row.daysLeft === 'number' && Number.isFinite(row.daysLeft) ? row.daysLeft : text(row.daysLeft);
+    return `<tr><td><strong>${escapeHtml(row.customerName)}</strong>${row.mohalla ? `<br><small>${escapeHtml(row.mohalla)}</small>` : ''}</td><td>${formatPreDueAmount(row.amount)}</td><td>${escapeHtml(formatPreDueDate(row.dueDate))}<br><small>${daysLeft === 0 ? 'Due today' : `in ${escapeHtml(String(daysLeft))} day${daysLeft === 1 ? '' : 's'}`}</small></td><td><small>${escapeHtml(draft.text)}</small><details><summary>Urdu draft</summary><small>${escapeHtml(draftUrdu.text)}</small></details></td><td>${sentAt ? `<small>Sent ${escapeHtml(formatSentAt(sentAt))}</small>` : '<small>Not sent</small>'}<br><button class="secondary-button btn-sm pre-due-send-btn" type="button" data-customer-id="${escapeHtml(row.customerId)}">📲 Send via WhatsApp</button></td></tr>`;
   }).join('');
   return `<table class="pre-due-reminders-table"><thead><tr><th>Customer</th><th>Amount due</th><th>Due date</th><th>Reminder draft</th><th>Send</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -346,9 +366,10 @@ export function preDueReminderCsv(queue, sentLog = []) {
   for (const row of Array.isArray(queue?.rows) ? queue.rows : []) {
     const sentAt = reminderSentAt(sentLog, row.customerId);
     const channel = latestChannel(sentLog, row.customerId);
+    const numCell = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : csvCell(text(v)));
     lines.push([
-      csvCell(row.customerName), csvCell(row.mohalla), row.amount,
-      csvCell(row.dueDate), row.daysLeft, row.billCount,
+      csvCell(row.customerName), csvCell(row.mohalla), numCell(row.amount),
+      csvCell(row.dueDate), numCell(row.daysLeft), numCell(row.billCount),
       csvCell(sentAt ?? ''), csvCell(channel),
     ].join(','));
   }

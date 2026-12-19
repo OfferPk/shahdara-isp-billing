@@ -38,18 +38,27 @@ export const PLAN_DATE_ERROR = 'Enter a valid connection date.';
 export function parsePlanFee(value) {
   if (value === null || value === undefined) return null;
   if (typeof value === 'number') return value;
-  const text = String(value).trim()
+  // Forged non-text fee is junk, never an empty box.
+  if (typeof value !== 'string') return NaN;
+  const typed = value.normalize('NFKC').trim();
+  if (!typed) return null;
+  const text = typed
     .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
     .replace(/٫/g, '.')
+    // Currency marks: "Rs 1,500" / "PKR 1500/-" = 1500.
+    .replace(/^(?:rs\.?|pkr|₨)\s*:?\s*/i, '')
+    .replace(/\s*(?:\/-|rs\.?|pkr|rupees?)$/i, '')
     .replace(/[٬,\s]/g, '');
-  return text === '' ? null : Number(text);
+  // Plain decimal only: hex/scientific spellings are junk.
+  return /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
 }
 
 /** Fee in whole paisa, like core checkPositiveAmount; rounds-to-zero is no fee. */
 function cleanFeeAmount(amount) {
   const rounded = Math.round(Number(amount) * 100) / 100;
-  if (!Number.isFinite(amount) || amount <= 0 || rounded <= 0) throw new Error(PLAN_FEE_ERROR);
+  // Importer ceiling: an extra zero must not bill a million-plus.
+  if (!Number.isFinite(amount) || amount <= 0 || rounded <= 0 || rounded > 999999) throw new Error(PLAN_FEE_ERROR);
   return rounded;
 }
 
@@ -71,8 +80,15 @@ function cleanConnectionDate(value) {
 
 /** Read the plan fields. Returns null when nothing billing-related was entered. */
 export function normalizePlan({ packageId = '', fee = '', connectionDate = '' } = {}) {
-  const packageKey = String(packageId ?? '').trim().toLowerCase();
-  const plan = packageKey ? BILL_PACKAGES.find(p => p.id.toLowerCase() === packageKey) : null;
+  const packageKey = String(packageId ?? '').normalize('NFKC').trim().toLowerCase();
+  // Fullwidth/label/spacing variants of a package still match.
+  const squash = s => String(s).normalize('NFKC')
+    .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\s/_-]+/g, '').toLowerCase();
+  const plan = packageKey
+    ? BILL_PACKAGES.find(p => p.id.toLowerCase() === packageKey || squash(p.id) === squash(packageKey) || squash(p.label) === squash(packageKey))
+    : null;
   if (packageKey && !plan) throw new Error(PLAN_PACKAGE_ERROR);
   const date = cleanConnectionDate(connectionDate);
   const parsedFee = parsePlanFee(fee);
@@ -107,8 +123,9 @@ export function applyCustomerPlan(state, customerId, plan, referenceDate = new D
   // Duplicate-save guard: the exact plan is already on the customer and
   // this month's bill exists, so a second apply (double submit, submit
   // + continue-anyway) is a no-op the caller can skip committing.
+  const storedLabel = String(current?.packageSpeed ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
   if (current
-    && (!packageLabel || current.packageSpeed === packageLabel)
+    && (!packageLabel || storedLabel === packageLabel.replace(/\s+/g, ' ').toLowerCase())
     && (fee === null || Number(current.monthlySellingAmount) === fee)
     && (!connectionDate || current.connectionDate === connectionDate)
     && (fee === null || currentBill)) {

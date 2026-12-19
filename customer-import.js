@@ -37,15 +37,22 @@ export async function readPdfText(file, { importer = url => import(/* @vite-igno
   } catch {
     throw new Error('Could not load the PDF reader — it needs internet the first time. Open the PDF, copy the customer list and paste it in the box instead (or save it as .csv / .txt).');
   }
-  const data = new Uint8Array(await file.arrayBuffer());
-  const doc = await pdfjs.getDocument({ data }).promise;
+  let doc;
+  try {
+    const data = new Uint8Array(await file.arrayBuffer());
+    doc = await pdfjs.getDocument({ data }).promise;
+  } catch {
+    throw new Error('Could not read that PDF on this device. Open the PDF, copy the customer list and paste it in the box instead (or save it as .csv / .txt).');
+  }
   const lines = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const content = await (await doc.getPage(n)).getTextContent();
     // Group text items into lines by their y position (PDF tables come out item by item).
     const rows = new Map();
-    for (const item of content.items) {
-      if (!item.str?.trim()) continue;
+    for (const item of content.items ?? []) {
+      // One malformed item (no text/position) must not lose the page.
+      if (!item?.str?.trim() || !Array.isArray(item.transform)
+        || !Number.isFinite(item.transform[4]) || !Number.isFinite(item.transform[5])) continue;
       const y = Math.round(item.transform[5]);
       const key = [...rows.keys()].find(k => Math.abs(k - y) <= 2) ?? y;
       if (!rows.has(key)) rows.set(key, []);
@@ -172,10 +179,17 @@ export function setupCustomerImport({ win = window, doc = document, getControlle
     const field = e.target.dataset.ciField;
     if (field === 'packageLabel') rows[i] = updateRowPackage(rows[i], e.target.value);
     else if (field === 'fee') {
-      const raw = normalizeDigits(e.target.value).trim();
-      const n = raw === '' ? null : Number(raw);
-      const valid = n != null && Number.isFinite(n) && n > 0 && n <= MAX_IMPORT_FEE;
-      rows[i] = { ...rows[i], fee: valid ? Math.round(n) : null, feeInvalid: raw !== '' && !valid, feeFromPackage: false };
+      // Grouped/currency fee parses; junk/zero/over-cap invalid.
+      const raw = normalizeDigits(e.target.value).normalize('NFKC').trim();
+      const cleaned = raw
+        .replace(/^(?:rs\.?|pkr|₨)\s*:?\s*/i, '')
+        .replace(/\s*(?:\/-|rs\.?|pkr|rupees?)$/i, '')
+        .replace(/[,\s]/g, '');
+      const n = cleaned === '' ? null
+        : (/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned) ? Number(cleaned) : NaN);
+      const rounded = n == null ? null : Math.round(n);
+      const valid = rounded != null && Number.isFinite(rounded) && rounded >= 1 && rounded <= MAX_IMPORT_FEE;
+      rows[i] = { ...rows[i], fee: valid ? rounded : null, feeInvalid: raw !== '' && !valid, feeFromPackage: false };
     }
     else if (field === 'phone') rows[i] = { ...rows[i], phone: normPhone(e.target.value) || e.target.value.trim() };
     else if (field) rows[i] = { ...rows[i], [field]: e.target.value.trim() };

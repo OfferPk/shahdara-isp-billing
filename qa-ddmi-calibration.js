@@ -4,6 +4,18 @@
  * Area: Shahdara ISP Subscriber Optical Demarcation & CPE Health Engineering
  */
 
+
+const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/٫/g,'.').replace(/−/g,'-');if(!s)return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;};
+const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
+const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
+const _str=(v,f='')=>typeof v==='string'&&v.trim()?v.trim():(typeof v==='number'&&Number.isFinite(v)?String(v):f);
+const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=_str(v,'');if(/^[=+\-@\t\r]/.test(s.trimStart()))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const _rows=list=>{if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r of list){if(!_isObj(r))continue;const id=_str(r.id,'');if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;};
+const _id=(v,cat)=>{if(typeof v!=='string')return null;const k=v.trim().toUpperCase().replace(/[\s/-]+/g,'_');return Object.prototype.hasOwnProperty.call(cat,k)?k:null;};
+const _date=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?null:d;};
+
 export const DDMI_CERT_STORAGE_KEY = 'shahdara_ddmi_certs_v1';
 
 export const DDMI_TRANSCEIVER_TYPES = {
@@ -101,11 +113,12 @@ export const DDMI_SEVERITY_LEVELS = {
  * based on Arrhenius thermal acceleration model and laser bias degradation.
  */
 export function estimateLaserRulMonths(temperatureC = 25, txBiasCurrentMa = 15, spec = DDMI_TRANSCEIVER_TYPES.GPON_CLASS_B_PLUS) {
-  const temp = Number(temperatureC) || 25;
-  const bias = Number(txBiasCurrentMa) || 15;
+  const temp = _num(temperatureC);
+  const bias = _num(txBiasCurrentMa);
   const baselineLifeMonths = 60;
-  const nominalBias = spec?.txBiasRangeMa?.nominal ?? 15.0;
-  const eolBias = spec?.txBiasRangeMa?.eol ?? 50.0;
+  const nominalBias = _num(spec?.txBiasRangeMa?.nominal);
+  const eolBias = _num(spec?.txBiasRangeMa?.eol);
+  if (![temp,bias,nominalBias,eolBias].every(Number.isFinite) || eolBias <= nominalBias) return 1;
   const biasDegradationRatio = Math.max(0, Math.min(1.0, (bias - nominalBias) / (eolBias - nominalBias)));
   let thermalDegradationFactor = 1.0;
   if (temp > 25) {
@@ -144,8 +157,10 @@ export const DDMI_STATUS_VERDICTS = {
 /**
  * Checks a scalar value against standard 4-threshold SFF-8472 DDMI window.
  */
-export function checkThreshold(value, { minAlarm, minWarn, maxWarn, maxAlarm }) {
-  const v = Number(value);
+export function checkThreshold(value, range = {}) {
+  const { minAlarm, minWarn, maxWarn, maxAlarm } = _isObj(range) ? range : {};
+  const v = _num(value);
+  if (![v,_num(minAlarm),_num(minWarn),_num(maxWarn),_num(maxAlarm)].every(Number.isFinite)) return 'ALARM_LOW';
   if (v <= minAlarm) return 'ALARM_LOW';
   if (v <= minWarn) return 'WARN_LOW';
   if (v >= maxAlarm) return 'ALARM_HIGH';
@@ -157,7 +172,8 @@ export function checkThreshold(value, { minAlarm, minWarn, maxWarn, maxAlarm }) 
  * Calculates channel score (0-100%) based on deviation from nominal center.
  */
 function scoreChannel(val, minWarn, maxWarn, minAlarm, maxAlarm) {
-  const v = Number(val);
+  const v = _num(val);
+  if (![v,_num(minWarn),_num(maxWarn),_num(minAlarm),_num(maxAlarm)].every(Number.isFinite)) return 0;
   if (v < minAlarm || v > maxAlarm) return 0;
   if (v >= minWarn && v <= maxWarn) return 100;
   if (v < minWarn) {
@@ -172,21 +188,27 @@ function scoreChannel(val, minWarn, maxWarn, minAlarm, maxAlarm) {
  * Evaluates full DDMI 5-channel analog telemetry:
  * Temperature, DC Voltage, Laser Tx Bias, Tx Launch Power, and Rx Optical Power.
  */
-export function evaluateDdmiTelemetry({
-  temperatureC = 42.0,
-  voltageV = 3.31,
-  txBiasCurrentMa = 16.5,
-  txPowerDbm = 2.4,
-  rxPowerDbm = -18.2,
-  transceiverTypeId = 'GPON_CLASS_B_PLUS'
-} = {}) {
-  const spec = DDMI_TRANSCEIVER_TYPES[transceiverTypeId] || DDMI_TRANSCEIVER_TYPES.GPON_CLASS_B_PLUS;
-
-  const temp = Math.round(Number(temperatureC) * 10) / 10;
-  const volt = Math.round(Number(voltageV) * 100) / 100;
-  const bias = Math.round(Number(txBiasCurrentMa) * 10) / 10;
-  const tx = Math.round(Number(txPowerDbm) * 10) / 10;
-  const rx = Math.round(Number(rxPowerDbm) * 10) / 10;
+export function evaluateDdmiTelemetry(input = {}) {
+  const src = _isObj(input) ? input : {};
+  const {
+    temperatureC = 42.0,
+    voltageV = 3.31,
+    txBiasCurrentMa = 16.5,
+    txPowerDbm = 2.4,
+    rxPowerDbm = -18.2,
+    transceiverTypeId = 'GPON_CLASS_B_PLUS'
+  } = src;
+  const typeId = _id(transceiverTypeId, DDMI_TRANSCEIVER_TYPES);
+  const invalidFields = [];
+  if (!typeId) invalidFields.push('transceiverTypeId');
+  const spec = DDMI_TRANSCEIVER_TYPES[typeId] || DDMI_TRANSCEIVER_TYPES.GPON_CLASS_B_PLUS;
+  const raw = { temperatureC:_num(temperatureC), voltageV:_num(voltageV), txBiasCurrentMa:_num(txBiasCurrentMa), txPowerDbm:_num(txPowerDbm), rxPowerDbm:_num(rxPowerDbm) };
+  for (const [k,v] of Object.entries(raw)) if (!Number.isFinite(v)) invalidFields.push(k);
+  const temp = Number.isFinite(raw.temperatureC) ? Math.round(raw.temperatureC * 10) / 10 : 0;
+  const volt = Number.isFinite(raw.voltageV) ? Math.round(raw.voltageV * 100) / 100 : 0;
+  const bias = Number.isFinite(raw.txBiasCurrentMa) ? Math.round(raw.txBiasCurrentMa * 10) / 10 : 0;
+  const tx = Number.isFinite(raw.txPowerDbm) ? Math.round(raw.txPowerDbm * 10) / 10 : 0;
+  const rx = Number.isFinite(raw.rxPowerDbm) ? Math.round(raw.rxPowerDbm * 10) / 10 : 0;
 
   // Threshold evaluations
   const tempStatus = checkThreshold(temp, spec.tempRangeC);
@@ -196,16 +218,21 @@ export function evaluateDdmiTelemetry({
   const rxStatus = checkThreshold(rx, spec.rxPowerRangeDbm);
 
   const statuses = [tempStatus, voltStatus, biasStatus, txStatus, rxStatus];
-  const hasAlarm = statuses.some(s => s.startsWith('ALARM'));
+  const hasAlarm = invalidFields.length > 0 || statuses.some(s => s.startsWith('ALARM'));
   const hasWarn = statuses.some(s => s.startsWith('WARN'));
 
   // Channel Sub-Scores
-  const tempScore = scoreChannel(temp, spec.tempRangeC.minWarn, spec.tempRangeC.maxWarn, spec.tempRangeC.minAlarm, spec.tempRangeC.maxAlarm);
-  const voltScore = scoreChannel(volt, spec.voltageRange.minWarn, spec.voltageRange.maxWarn, spec.voltageRange.minAlarm, spec.voltageRange.maxAlarm);
-  const biasScore = scoreChannel(bias, spec.txBiasRangeMa.minWarn, spec.txBiasRangeMa.maxWarn, spec.txBiasRangeMa.minAlarm, spec.txBiasRangeMa.maxAlarm);
-  const txScore = scoreChannel(tx, spec.txPowerRangeDbm.minWarn, spec.txPowerRangeDbm.maxWarn, spec.txPowerRangeDbm.minAlarm, spec.txPowerRangeDbm.maxAlarm);
-  const rxScore = scoreChannel(rx, spec.rxPowerRangeDbm.minWarn, spec.rxPowerRangeDbm.maxWarn, spec.rxPowerRangeDbm.minAlarm, spec.rxPowerRangeDbm.maxAlarm);
+  let tempScore = scoreChannel(temp, spec.tempRangeC.minWarn, spec.tempRangeC.maxWarn, spec.tempRangeC.minAlarm, spec.tempRangeC.maxAlarm);
+  let voltScore = scoreChannel(volt, spec.voltageRange.minWarn, spec.voltageRange.maxWarn, spec.voltageRange.minAlarm, spec.voltageRange.maxAlarm);
+  let biasScore = scoreChannel(bias, spec.txBiasRangeMa.minWarn, spec.txBiasRangeMa.maxWarn, spec.txBiasRangeMa.minAlarm, spec.txBiasRangeMa.maxAlarm);
+  let txScore = scoreChannel(tx, spec.txPowerRangeDbm.minWarn, spec.txPowerRangeDbm.maxWarn, spec.txPowerRangeDbm.minAlarm, spec.txPowerRangeDbm.maxAlarm);
+  let rxScore = scoreChannel(rx, spec.rxPowerRangeDbm.minWarn, spec.rxPowerRangeDbm.maxWarn, spec.rxPowerRangeDbm.minAlarm, spec.rxPowerRangeDbm.maxAlarm);
 
+  if (invalidFields.includes('temperatureC')) tempScore = 0;
+  if (invalidFields.includes('voltageV')) voltScore = 0;
+  if (invalidFields.includes('txBiasCurrentMa')) biasScore = 0;
+  if (invalidFields.includes('txPowerDbm')) txScore = 0;
+  if (invalidFields.includes('rxPowerDbm')) rxScore = 0;
   // Weighted overall health index
   // Tx Bias and Rx Power have highest weighting in optical transponders
   const compositeScore = Math.round(
@@ -223,10 +250,10 @@ export function evaluateDdmiTelemetry({
     verdict = DDMI_STATUS_VERDICTS.ACCEPTABLE_MONITOR;
   }
 
-  const estimatedRulMonths = estimateLaserRulMonths(temp, bias, spec);
+  const estimatedRulMonths = invalidFields.length ? 1 : estimateLaserRulMonths(temp, bias, spec);
 
   // Diagnostic warnings and recommendations
-  const warnings = [];
+  const warnings = invalidFields.length ? [`Invalid DDMI input (${invalidFields.join(', ')}); telemetry cannot be certified.`] : [];
   const recommendations = [];
 
   if (tempStatus === 'ALARM_HIGH' || tempStatus === 'WARN_HIGH') {
@@ -253,7 +280,10 @@ export function evaluateDdmiTelemetry({
   }
 
   return {
-    pass: verdict.pass,
+    pass: invalidFields.length ? false : verdict.pass,
+    invalidInput: invalidFields.length > 0,
+    invalidFields,
+    transceiverTypeId: spec.id,
     transceiverType: spec,
     temperatureC: temp,
     voltageV: volt,
@@ -285,21 +315,22 @@ export function evaluateDdmiTelemetry({
 /**
  * Builds a validated, sequential DDMI inspection certificate record.
  */
-export function buildDdmiCertRecord({
-  customerName = '',
-  customerId = '',
-  area = 'Shahdara Town',
-  onuModel = 'Huawei EchoLife HG8546M',
-  onuSerialNumber = 'HWTC-4829104A',
-  temperatureC = 42.0,
-  voltageV = 3.31,
-  txBiasCurrentMa = 16.5,
-  txPowerDbm = 2.4,
-  rxPowerDbm = -18.2,
-  transceiverTypeId = 'GPON_CLASS_B_PLUS',
-  inspectedBy = 'Shahdara ISP Field QA Engineer',
-  linemanNotes = ''
-} = {}) {
+export function buildDdmiCertRecord(input = {}) {
+  const {
+    customerName = '',
+    customerId = '',
+    area = 'Shahdara Town',
+    onuModel = 'Huawei EchoLife HG8546M',
+    onuSerialNumber = 'HWTC-4829104A',
+    temperatureC = 42.0,
+    voltageV = 3.31,
+    txBiasCurrentMa = 16.5,
+    txPowerDbm = 2.4,
+    rxPowerDbm = -18.2,
+    transceiverTypeId = 'GPON_CLASS_B_PLUS',
+    inspectedBy = 'Shahdara ISP Field QA Engineer',
+    linemanNotes = ''
+  } = _isObj(input) ? input : {};
   const evalResult = evaluateDdmiTelemetry({
     temperatureC,
     voltageV,
@@ -317,12 +348,13 @@ export function buildDdmiCertRecord({
   return {
     id: certId,
     timestamp: now.toISOString(),
-    customerName: String(customerName || 'Shahdara Subscriber').trim(),
-    customerId: String(customerId || '').trim(),
-    area: String(area || 'Shahdara Town').trim(),
-    onuModel: String(onuModel || 'Huawei EchoLife HG8546M').trim(),
-    onuSerialNumber: String(onuSerialNumber || 'HWTC-4829104A').trim(),
-    transceiverTypeId,
+    customerName: _str(customerName, 'Shahdara Subscriber'),
+    customerId: _str(customerId, ''),
+    area: _str(area, 'Shahdara Town'),
+    onuModel: _str(onuModel, 'Huawei EchoLife HG8546M'),
+    onuSerialNumber: _str(onuSerialNumber, 'HWTC-4829104A'),
+    transceiverTypeId: evalResult.transceiverType.id,
+    invalidInput: evalResult.invalidInput,
     transceiverName: evalResult.transceiverType.name,
     temperatureC: evalResult.temperatureC,
     voltageV: evalResult.voltageV,
@@ -334,8 +366,8 @@ export function buildDdmiCertRecord({
     verdictId: evalResult.verdict.id,
     verdictLabel: evalResult.verdict.label,
     pass: evalResult.verdict.pass,
-    inspectedBy: String(inspectedBy || 'Shahdara ISP Field QA Engineer').trim(),
-    linemanNotes: String(linemanNotes || '').trim(),
+    inspectedBy: _str(inspectedBy, 'Shahdara ISP Field QA Engineer'),
+    linemanNotes: _str(linemanNotes, ''),
     status: 'ACTIVE'
   };
 }
@@ -350,7 +382,7 @@ export function getSavedDdmiCerts(storage = null) {
     const raw = store.getItem(DDMI_CERT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return _rows(parsed);
   } catch (_) {
     return [];
   }
@@ -361,7 +393,7 @@ export function getSavedDdmiCerts(storage = null) {
  */
 export function saveDdmiCert(certRecord, storage = null) {
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-  if (!store || !certRecord) return false;
+  if (!store || !_isObj(certRecord) || !_str(certRecord.id,'')) return false;
   try {
     const current = getSavedDdmiCerts(store);
     const updated = [certRecord, ...current.filter(c => c.id !== certRecord.id)].slice(0, 50);
@@ -377,14 +409,14 @@ export function saveDdmiCert(certRecord, storage = null) {
  */
 export function updateDdmiCertStatus(certId, newStatus, resolutionNotes = '', storage = null) {
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-  if (!store || !certId) return false;
+  if (!store || !certId || !['ACTIVE','RESOLVED','REPLACED','ARCHIVED','ACTION_REQUIRED'].includes(newStatus)) return false;
   try {
     const current = getSavedDdmiCerts(store);
     const idx = current.findIndex(c => c.id === certId);
     if (idx === -1) return false;
     current[idx].status = newStatus;
     if (resolutionNotes) {
-      current[idx].resolutionNotes = String(resolutionNotes).trim();
+      current[idx].resolutionNotes = _str(resolutionNotes, '');
     }
     store.setItem(DDMI_CERT_STORAGE_KEY, JSON.stringify(current));
     return true;
@@ -411,7 +443,7 @@ export function clearDdmiCerts(storage = null) {
  * Computes summary KPI metrics across saved DDMI inspection records.
  */
 export function calculateDdmiCertMetrics(certs = []) {
-  const list = Array.isArray(certs) ? certs : [];
+  const list = _rows(certs);
   const total = list.length;
   if (total === 0) {
     return {
@@ -434,15 +466,13 @@ export function calculateDdmiCertMetrics(certs = []) {
   let eolWarnings = 0;
 
   list.forEach(c => {
-    scoreSum += Number(c.healthScore) || 0;
-    biasSum += Number(c.txBiasCurrentMa) || 0;
-    if (c.verdictId === 'CERTIFIED_HEALTHY') certified++;
-    else if (c.verdictId === 'ACCEPTABLE_MONITOR') marginal++;
+    scoreSum += _clamp(c.healthScore, 0, 100, 0);
+    biasSum += _clamp(c.txBiasCurrentMa, 0, 100, 0);
+    if (c.verdictId === 'CERTIFIED_HEALTHY' && c.pass !== false && c.invalidInput !== true) certified++;
+    else if (c.verdictId === 'ACCEPTABLE_MONITOR' && c.pass !== false && c.invalidInput !== true) marginal++;
     else critical++;
-
-    if (Number(c.txBiasCurrentMa) >= 35 || Number(c.estimatedRulMonths) <= 12) {
-      eolWarnings++;
-    }
+    const bias = _num(c.txBiasCurrentMa), rul = _num(c.estimatedRulMonths);
+    if (!Number.isFinite(bias) || !Number.isFinite(rul) || bias >= 35 || rul <= 12) eolWarnings++;
   });
 
   return {
@@ -460,43 +490,51 @@ export function calculateDdmiCertMetrics(certs = []) {
 /**
  * Formats a bilingual WhatsApp dispatch message for NOC and customer records.
  */
-export function formatDdmiCertWhatsApp(certRecord) {
-  const cert = certRecord || {};
-  const evalResult = evaluateDdmiTelemetry({
-    temperatureC: cert.temperatureC,
-    voltageV: cert.voltageV,
-    txBiasCurrentMa: cert.txBiasCurrentMa,
-    txPowerDbm: cert.txPowerDbm,
-    rxPowerDbm: cert.rxPowerDbm,
-    transceiverTypeId: cert.transceiverTypeId
-  });
 
-  const dateStr = cert.timestamp ? new Date(cert.timestamp).toISOString().replace('T', ' ').slice(0, 19) + ' PKT' : 'N/A';
+function _safeDdmiCert(certRecord) {
+  const cert = _isObj(certRecord) ? certRecord : {};
+  const fields = ['temperatureC','voltageV','txBiasCurrentMa','txPowerDbm','rxPowerDbm','transceiverTypeId'];
+  const missing = fields.filter(k => cert[k] === undefined);
+  const evalResult = evaluateDdmiTelemetry({
+    temperatureC: missing.includes('temperatureC') ? 'invalid' : cert.temperatureC,
+    voltageV: missing.includes('voltageV') ? 'invalid' : cert.voltageV,
+    txBiasCurrentMa: missing.includes('txBiasCurrentMa') ? 'invalid' : cert.txBiasCurrentMa,
+    txPowerDbm: missing.includes('txPowerDbm') ? 'invalid' : cert.txPowerDbm,
+    rxPowerDbm: missing.includes('rxPowerDbm') ? 'invalid' : cert.rxPowerDbm,
+    transceiverTypeId: missing.includes('transceiverTypeId') ? 'INVALID' : cert.transceiverTypeId
+  });
+  const d = _date(cert.timestamp);
+  return { cert, evalResult, dateStr: d ? d.toISOString().replace('T',' ').slice(0,19) : 'N/A' };
+}
+
+export function formatDdmiCertWhatsApp(certRecord) {
+  const { cert, evalResult, dateStr: _d } = _safeDdmiCert(certRecord);
+  const dateStr = _d === 'N/A' ? 'N/A' : _d + ' PKT';
 
   return [
     `🔬 *SHAHDARA ISP - ONU OPTICAL TELEMETRY & DDMI CERTIFICATE* 🔬`,
     `📋 آپٹیکل ٹرانسیور تشخیصی رپورٹ (SFF-8472 Compliance)`,
-    `📜 Cert ID: ${cert.id || 'DDMI-PENDING'}`,
+    `📜 Cert ID: ${_str(cert.id,'DDMI-PENDING')}`,
     `📅 Date/Time: ${dateStr}`,
-    `👤 Customer: ${cert.customerName || 'Shahdara Subscriber'} (${cert.area || 'Shahdara Town'})`,
-    `📟 Equipment: ${cert.onuModel || 'GPON ONT'} (S/N: ${cert.onuSerialNumber || 'N/A'})`,
-    `📡 Transceiver: ${cert.transceiverName || 'GPON Class B+'}`,
+    `👤 Customer: ${_str(cert.customerName,'Shahdara Subscriber')} (${_str(cert.area,'Shahdara Town')})`,
+    `📟 Equipment: ${_str(cert.onuModel,'GPON ONT')} (S/N: ${_str(cert.onuSerialNumber,'N/A')})`,
+    `📡 Transceiver: ${evalResult.transceiverType.name}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `📊 *SFF-8472 CALIBRATED TELEMETRY*`,
-    `• Internal Temperature: ${cert.temperatureC}°C [${evalResult.thresholds.temperature}]`,
-    `• DC Supply Voltage: ${cert.voltageV} V [${evalResult.thresholds.voltage}]`,
-    `• Laser Diode Tx Bias: ${cert.txBiasCurrentMa} mA [${evalResult.thresholds.txBias}]`,
-    `• Tx Optical Launch Power: ${cert.txPowerDbm} dBm [${evalResult.thresholds.txPower}]`,
-    `• Rx Optical Received Power: ${cert.rxPowerDbm} dBm [${evalResult.thresholds.rxPower}]`,
+    `• Internal Temperature: ${evalResult.temperatureC}°C [${evalResult.thresholds.temperature}]`,
+    `• DC Supply Voltage: ${evalResult.voltageV} V [${evalResult.thresholds.voltage}]`,
+    `• Laser Diode Tx Bias: ${evalResult.txBiasCurrentMa} mA [${evalResult.thresholds.txBias}]`,
+    `• Tx Optical Launch Power: ${evalResult.txPowerDbm} dBm [${evalResult.thresholds.txPower}]`,
+    `• Rx Optical Received Power: ${evalResult.rxPowerDbm} dBm [${evalResult.thresholds.rxPower}]`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `🩺 *HARDWARE HEALTH & LASER LIFESPAN*`,
-    `• Overall Health Score: ${cert.healthScore || evalResult.scores.overall}% / 100%`,
-    `• Laser Expected Life: ~${cert.estimatedRulMonths || evalResult.estimatedRulMonths} Months`,
+    `• Overall Health Score: ${evalResult.scores.overall}% / 100%`,
+    `• Laser Expected Life: ~${evalResult.estimatedRulMonths} Months`,
     `• Quality Verdict: ${evalResult.verdict.label}`,
     `• اردو نتیجہ: ${evalResult.verdict.urduLabel}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-    `👨‍🔧 Inspected By: ${cert.inspectedBy || 'Shahdara ISP Field QA Engineer'}`,
-    `📝 Notes: ${cert.linemanNotes || 'Telemetry calibrated within carrier thresholds.'}`,
+    `👨‍🔧 Inspected By: ${_str(cert.inspectedBy,'Shahdara ISP Field QA Engineer')}`,
+    `📝 Notes: ${_str(cert.linemanNotes,'Telemetry calibrated within carrier thresholds.')}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Shahdara Fiber Network - Quality Assurance & Telemetry Lab`
   ].join('\n');
@@ -507,17 +545,7 @@ export function formatDdmiCertWhatsApp(certRecord) {
  * Formal A4 Optical Laboratory Accreditation Certificate and 80mm POS Thermal Field Slip.
  */
 export function generateDdmiCertHtml(certRecord, format = 'standard') {
-  const cert = certRecord || {};
-  const evalResult = evaluateDdmiTelemetry({
-    temperatureC: cert.temperatureC,
-    voltageV: cert.voltageV,
-    txBiasCurrentMa: cert.txBiasCurrentMa,
-    txPowerDbm: cert.txPowerDbm,
-    rxPowerDbm: cert.rxPowerDbm,
-    transceiverTypeId: cert.transceiverTypeId
-  });
-
-  const dateStr = cert.timestamp ? new Date(cert.timestamp).toISOString().replace('T', ' ').slice(0, 19) : new Date().toISOString().slice(0, 19);
+  const { cert, evalResult, dateStr } = _safeDdmiCert(certRecord);
 
   if (format === 'thermal') {
     return `
@@ -528,26 +556,26 @@ export function generateDdmiCertHtml(certRecord, format = 'standard') {
           <p style="margin: 2px 0; font-size: 9px;">${dateStr} PKT</p>
         </div>
         <div style="margin-bottom: 6px;">
-          <div><strong>CERT:</strong> ${cert.id}</div>
-          <div><strong>CLIENT:</strong> ${cert.customerName}</div>
-          <div><strong>AREA:</strong> ${cert.area}</div>
-          <div><strong>ONU:</strong> ${cert.onuModel}</div>
-          <div><strong>S/N:</strong> ${cert.onuSerialNumber}</div>
+          <div><strong>CERT:</strong> ${_esc(cert.id)}</div>
+          <div><strong>CLIENT:</strong> ${_esc(cert.customerName)}</div>
+          <div><strong>AREA:</strong> ${_esc(cert.area)}</div>
+          <div><strong>ONU:</strong> ${_esc(cert.onuModel)}</div>
+          <div><strong>S/N:</strong> ${_esc(cert.onuSerialNumber)}</div>
         </div>
         <div style="border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 4px 0; margin-bottom: 6px;">
-          <div style="display: flex; justify-content: space-between;"><span>TEMP:</span><span>${cert.temperatureC}°C</span></div>
-          <div style="display: flex; justify-content: space-between;"><span>VOLT:</span><span>${cert.voltageV} V</span></div>
-          <div style="display: flex; justify-content: space-between;"><span>TX BIAS:</span><span>${cert.txBiasCurrentMa} mA</span></div>
-          <div style="display: flex; justify-content: space-between;"><span>TX PWR:</span><span>${cert.txPowerDbm} dBm</span></div>
-          <div style="display: flex; justify-content: space-between;"><span>RX PWR:</span><span>${cert.rxPowerDbm} dBm</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>TEMP:</span><span>${evalResult.temperatureC}°C</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>VOLT:</span><span>${evalResult.voltageV} V</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>TX BIAS:</span><span>${evalResult.txBiasCurrentMa} mA</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>TX PWR:</span><span>${evalResult.txPowerDbm} dBm</span></div>
+          <div style="display: flex; justify-content: space-between;"><span>RX PWR:</span><span>${evalResult.rxPowerDbm} dBm</span></div>
         </div>
         <div style="text-align: center; margin-bottom: 6px;">
-          <div style="font-size: 13px; font-weight: bold;">HEALTH: ${cert.healthScore}%</div>
-          <div style="font-size: 11px;">RUL: ~${cert.estimatedRulMonths} MONTHS</div>
-          <div style="margin-top: 4px; font-weight: bold;">[${cert.pass ? 'CERTIFIED PASS' : 'CRITICAL DEFECT'}]</div>
+          <div style="font-size: 13px; font-weight: bold;">HEALTH: ${evalResult.scores.overall}%</div>
+          <div style="font-size: 11px;">RUL: ~${evalResult.estimatedRulMonths} MONTHS</div>
+          <div style="margin-top: 4px; font-weight: bold;">[${evalResult.pass ? 'CERTIFIED PASS' : 'CRITICAL DEFECT'}]</div>
         </div>
         <div style="font-size: 9px; text-align: center; border-top: 1px dashed #000; padding-top: 4px;">
-          Audited by: ${cert.inspectedBy}
+          Audited by: ${_esc(cert.inspectedBy)}
         </div>
       </div>
     `;
@@ -566,21 +594,21 @@ export function generateDdmiCertHtml(certRecord, format = 'standard') {
           <span style="display: inline-block; padding: 6px 12px; background: #f0fdf4; border: 1px solid #86efac; color: #166534; font-weight: 800; font-size: 13px; border-radius: 6px;">
             ${evalResult.verdict.label}
           </span>
-          <div style="font-size: 11px; color: #94a3b8; margin-top: 4px; font-family: monospace;">CERT: ${cert.id}</div>
+          <div style="font-size: 11px; color: #94a3b8; margin-top: 4px; font-family: monospace;">CERT: ${_esc(cert.id)}</div>
         </div>
       </div>
 
       <!-- Subscriber & Device Meta -->
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; background: #f8fafc; padding: 16px; border-radius: 6px; margin-bottom: 20px; font-size: 13px;">
         <div>
-          <div style="margin-bottom: 4px;"><strong>Customer Name:</strong> ${cert.customerName}</div>
-          <div style="margin-bottom: 4px;"><strong>Customer ID:</strong> ${cert.customerId || 'N/A'}</div>
-          <div><strong>Area:</strong> ${cert.area}</div>
+          <div style="margin-bottom: 4px;"><strong>Customer Name:</strong> ${_esc(cert.customerName)}</div>
+          <div style="margin-bottom: 4px;"><strong>Customer ID:</strong> ${_esc(cert.customerId, 'N/A')}</div>
+          <div><strong>Area:</strong> ${_esc(cert.area)}</div>
         </div>
         <div>
-          <div style="margin-bottom: 4px;"><strong>ONU Model:</strong> ${cert.onuModel}</div>
-          <div style="margin-bottom: 4px;"><strong>Serial Number:</strong> <span style="font-family: monospace;">${cert.onuSerialNumber}</span></div>
-          <div><strong>Transceiver Standard:</strong> ${cert.transceiverName}</div>
+          <div style="margin-bottom: 4px;"><strong>ONU Model:</strong> ${_esc(cert.onuModel)}</div>
+          <div style="margin-bottom: 4px;"><strong>Serial Number:</strong> <span style="font-family: monospace;">${_esc(cert.onuSerialNumber)}</span></div>
+          <div><strong>Transceiver Standard:</strong> ${_esc(evalResult.transceiverType.name)}</div>
         </div>
       </div>
 
@@ -598,35 +626,35 @@ export function generateDdmiCertHtml(certRecord, format = 'standard') {
         <tbody>
           <tr style="border-bottom: 1px solid #e2e8f0;">
             <td style="padding: 8px 12px;"><strong>Transceiver Temperature</strong></td>
-            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${cert.temperatureC} °C</td>
+            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${evalResult.temperatureC} °C</td>
             <td style="padding: 8px 12px;">25.0 °C to 45.0 °C</td>
             <td style="padding: 8px 12px;">${evalResult.transceiverType.tempRangeC.minWarn}°C to ${evalResult.transceiverType.tempRangeC.maxWarn}°C</td>
             <td style="padding: 8px 12px;"><span style="color: ${evalResult.thresholds.temperature === 'NORMAL' ? '#16a34a' : '#dc2626'}; font-weight: bold;">${evalResult.thresholds.temperature}</span></td>
           </tr>
           <tr style="border-bottom: 1px solid #e2e8f0;">
             <td style="padding: 8px 12px;"><strong>Internal DC Supply Voltage</strong></td>
-            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${cert.voltageV} V</td>
+            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${evalResult.voltageV} V</td>
             <td style="padding: 8px 12px;">3.30 V</td>
             <td style="padding: 8px 12px;">${evalResult.transceiverType.voltageRange.minWarn}V to ${evalResult.transceiverType.voltageRange.maxWarn}V</td>
             <td style="padding: 8px 12px;"><span style="color: ${evalResult.thresholds.voltage === 'NORMAL' ? '#16a34a' : '#dc2626'}; font-weight: bold;">${evalResult.thresholds.voltage}</span></td>
           </tr>
           <tr style="border-bottom: 1px solid #e2e8f0;">
             <td style="padding: 8px 12px;"><strong>Laser Diode Tx Bias Current</strong></td>
-            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${cert.txBiasCurrentMa} mA</td>
+            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${evalResult.txBiasCurrentMa} mA</td>
             <td style="padding: 8px 12px;">${evalResult.transceiverType.txBiasRangeMa.nominal} mA</td>
             <td style="padding: 8px 12px;">&lt; ${evalResult.transceiverType.txBiasRangeMa.maxWarn} mA</td>
             <td style="padding: 8px 12px;"><span style="color: ${evalResult.thresholds.txBias === 'NORMAL' ? '#16a34a' : '#dc2626'}; font-weight: bold;">${evalResult.thresholds.txBias}</span></td>
           </tr>
           <tr style="border-bottom: 1px solid #e2e8f0;">
             <td style="padding: 8px 12px;"><strong>Transmitter Optical Launch Power</strong></td>
-            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${cert.txPowerDbm} dBm</td>
+            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${evalResult.txPowerDbm} dBm</td>
             <td style="padding: 8px 12px;">${evalResult.transceiverType.txPowerRangeDbm.nominal} dBm</td>
             <td style="padding: 8px 12px;">${evalResult.transceiverType.txPowerRangeDbm.minWarn} to ${evalResult.transceiverType.txPowerRangeDbm.maxWarn} dBm</td>
             <td style="padding: 8px 12px;"><span style="color: ${evalResult.thresholds.txPower === 'NORMAL' ? '#16a34a' : '#dc2626'}; font-weight: bold;">${evalResult.thresholds.txPower}</span></td>
           </tr>
           <tr style="border-bottom: 1px solid #e2e8f0;">
             <td style="padding: 8px 12px;"><strong>Receiver Optical Input Power</strong></td>
-            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${cert.rxPowerDbm} dBm</td>
+            <td style="padding: 8px 12px; font-weight: bold; font-family: monospace;">${evalResult.rxPowerDbm} dBm</td>
             <td style="padding: 8px 12px;">${evalResult.transceiverType.rxPowerRangeDbm.nominal} dBm</td>
             <td style="padding: 8px 12px;">${evalResult.transceiverType.rxPowerRangeDbm.minWarn} to ${evalResult.transceiverType.rxPowerRangeDbm.maxWarn} dBm</td>
             <td style="padding: 8px 12px;"><span style="color: ${evalResult.thresholds.rxPower === 'NORMAL' ? '#16a34a' : '#dc2626'}; font-weight: bold;">${evalResult.thresholds.rxPower}</span></td>
@@ -638,29 +666,29 @@ export function generateDdmiCertHtml(certRecord, format = 'standard') {
       <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 20px;">
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 6px; text-align: center;">
           <div style="font-size: 11px; color: #64748b; font-weight: 700;">OVERALL HEALTH INDEX</div>
-          <div style="font-size: 24px; font-weight: 800; color: #0284c7; margin-top: 4px;">${cert.healthScore}%</div>
+          <div style="font-size: 24px; font-weight: 800; color: #0284c7; margin-top: 4px;">${evalResult.scores.overall}%</div>
         </div>
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 6px; text-align: center;">
           <div style="font-size: 11px; color: #64748b; font-weight: 700;">ESTIMATED REMAINING LIFE</div>
-          <div style="font-size: 24px; font-weight: 800; color: #16a34a; margin-top: 4px;">~${cert.estimatedRulMonths} Mos</div>
+          <div style="font-size: 24px; font-weight: 800; color: #16a34a; margin-top: 4px;">~${evalResult.estimatedRulMonths} Mos</div>
         </div>
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 6px; text-align: center;">
           <div style="font-size: 11px; color: #64748b; font-weight: 700;">AUDIT COMPLIANCE</div>
-          <div style="font-size: 18px; font-weight: 800; color: ${cert.pass ? '#16a34a' : '#dc2626'}; margin-top: 8px;">
-            ${cert.pass ? 'PASS ✓' : 'REJECT ✗'}
+          <div style="font-size: 18px; font-weight: 800; color: ${evalResult.pass ? '#16a34a' : '#dc2626'}; margin-top: 8px;">
+            ${evalResult.pass ? 'PASS ✓' : 'REJECT ✗'}
           </div>
         </div>
       </div>
 
       <!-- Recommendations / Notes -->
       <div style="background: #f1f5f9; padding: 12px 16px; border-radius: 6px; font-size: 12px; margin-bottom: 20px;">
-        <strong>Field Technician Notes &amp; Actions:</strong> ${cert.linemanNotes || 'All analog telemetry parameters verified within Telcordia and SFF-8472 carrier operating standards.'}
+        <strong>Field Technician Notes &amp; Actions:</strong> ${_esc(cert.linemanNotes, 'All analog telemetry parameters verified within Telcordia and SFF-8472 carrier operating standards.')}
       </div>
 
       <!-- Sign-off Footer -->
       <div style="display: flex; justify-content: space-between; border-top: 1px solid #e2e8f0; padding-top: 16px; font-size: 11px; color: #64748b;">
         <div>
-          Certified By: <strong>${cert.inspectedBy}</strong><br>
+          Certified By: <strong>${_esc(cert.inspectedBy)}</strong><br>
           Inspection Timestamp: ${dateStr} PKT
         </div>
         <div style="text-align: right;">
@@ -676,84 +704,23 @@ export function generateDdmiCertHtml(certRecord, format = 'standard') {
  * Generates an RFC-4180 compliant CSV export with UTF-8 BOM.
  */
 export function generateDdmiCertsCsv(certs = []) {
-  const list = Array.isArray(certs) ? certs : [];
-  const headers = [
-    'Certificate ID',
-    'Date / Time (ISO)',
-    'Customer Name',
-    'Customer ID',
-    'Area',
-    'ONU Model',
-    'Serial Number',
-    'Transceiver Standard',
-    'Temperature (C)',
-    'Voltage (V)',
-    'Tx Bias (mA)',
-    'Tx Power (dBm)',
-    'Rx Power (dBm)',
-    'Health Score (%)',
-    'Estimated RUL (Months)',
-    'Verdict',
-    'Pass / Fail',
-    'Inspected By',
-    'Notes'
-  ];
-
-  function escapeCsv(str) {
-    const s = String(str ?? '');
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  }
-
-  const rows = list.map(c => [
-    escapeCsv(c.id),
-    escapeCsv(c.timestamp),
-    escapeCsv(c.customerName),
-    escapeCsv(c.customerId),
-    escapeCsv(c.area),
-    escapeCsv(c.onuModel),
-    escapeCsv(c.onuSerialNumber),
-    escapeCsv(c.transceiverName),
-    c.temperatureC,
-    c.voltageV,
-    c.txBiasCurrentMa,
-    c.txPowerDbm,
-    c.rxPowerDbm,
-    c.healthScore,
-    c.estimatedRulMonths,
-    escapeCsv(c.verdictLabel),
-    c.pass ? 'PASS' : 'FAIL',
-    escapeCsv(c.inspectedBy),
-    escapeCsv(c.linemanNotes)
-  ].join(','));
-
-  const BOM = '\uFEFF';
-  return BOM + [headers.join(','), ...rows].join('\r\n');
+  const list = _rows(certs);
+  const headers = ['Certificate ID','Date / Time (ISO)','Customer Name','Customer ID','Area','ONU Model','Serial Number','Transceiver Standard','Temperature (C)','Voltage (V)','Tx Bias (mA)','Tx Power (dBm)','Rx Power (dBm)','Health Score (%)','Estimated RUL (Months)','Verdict','Pass / Fail','Inspected By','Notes'];
+  const rows = list.map(c => {
+    const { evalResult } = _safeDdmiCert(c);
+    return [_csv(c.id),_csv(c.timestamp),_csv(c.customerName),_csv(c.customerId),_csv(c.area),_csv(c.onuModel),_csv(c.onuSerialNumber),_csv(evalResult.transceiverType.name),_csv(evalResult.temperatureC),_csv(evalResult.voltageV),_csv(evalResult.txBiasCurrentMa),_csv(evalResult.txPowerDbm),_csv(evalResult.rxPowerDbm),_csv(evalResult.scores.overall),_csv(evalResult.estimatedRulMonths),_csv(evalResult.verdict.label),evalResult.pass?'PASS':'FAIL',_csv(c.inspectedBy),_csv(c.linemanNotes)].join(',');
+  });
+  return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
 
-/**
- * Renders an accessible, pure vector SVG telemetry dashboard with 5 analog gauges
- * and real-time health readout.
- */
 export function renderDdmiTelemetrySvg(certRecord) {
-  const cert = certRecord || {};
-  const evalResult = evaluateDdmiTelemetry({
-    temperatureC: cert.temperatureC,
-    voltageV: cert.voltageV,
-    txBiasCurrentMa: cert.txBiasCurrentMa,
-    txPowerDbm: cert.txPowerDbm,
-    rxPowerDbm: cert.rxPowerDbm,
-    transceiverTypeId: cert.transceiverTypeId
-  });
-
+  const { evalResult } = _safeDdmiCert(certRecord);
   const width = 640;
   const height = 240;
 
   // Helper to calculate gauge needle angle
   function getGaugeNeedle(val, minVal, maxVal, cx, cy, radius = 28) {
-    const clamped = Math.max(minVal, Math.min(maxVal, Number(val)));
+    const clamped = Math.max(minVal, Math.min(maxVal, _fin(val, minVal)));
     const ratio = (clamped - minVal) / (maxVal - minVal);
     const angleDeg = -135 + (ratio * 270);
     const rad = (angleDeg * Math.PI) / 180;

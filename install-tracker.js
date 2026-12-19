@@ -109,8 +109,57 @@ export const REASON_NOT_RECORDED = 'Reason not recorded';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const REQUEST_ID_RE = /^IR-(\d+)$/;
 
+const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+function foldDigits(text) {
+  return text.replace(/[۰-۹٠-٩]/g, (ch) => {
+    const u = URDU_DIGITS.indexOf(ch);
+    return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
+  });
+}
+const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(BIDI_RE, '').trim() : '';
+}
+function isPlaceholder(text) {
+  return /^(n\/?a|null|undefined|none|-+)$/i.test(text);
+}
+function cleanName(value) {
+  const name = cleanText(value);
+  return name && !isPlaceholder(name) ? name : '';
+}
+// Strict decimal: real number or plain digit string (Urdu/Arabic
+// digits and thousand commas folded). true->[1], '0x10'->[16],
+// [500]->[500] inventions are refused, never recorded as money/qty.
+function strictDecimal(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const trimmed = foldDigits(value.trim()).replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : null;
+}
+function validDate(value) {
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(value.trim());
+  if (!DATE_RE.test(text)) return '';
+  const parsed = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text ? text : '';
+}
+function validStamp(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  const match = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(text);
+  if (!match || !validDate(match[1])) return '';
+  return Number.isNaN(Date.parse(text)) ? '' : text;
+}
+function strictCustomerNumber(value) {
+  const n = strictDecimal(value);
+  return n !== null && Number.isInteger(n) && n > 0 ? n : null;
+}
+function foldPayMethod(value) {
+  const key = cleanText(value).toLowerCase().replace(/[\s_-]+/g, '');
+  return PAY_METHOD_IDS.find((id) => id.replace(/[\s_-]+/g, '') === key) || '';
 }
 
 // Card labels that live in plain spans never reach the visible-text
@@ -149,29 +198,33 @@ export function installTrackerToday(referenceDate = new Date()) {
 
 /** YYYY-MM month of a YYYY-MM-DD date. */
 export function monthOf(date) {
-  return DATE_RE.test(String(date || '')) ? String(date).slice(0, 7) : '';
+  const valid = validDate(date);
+  return valid ? valid.slice(0, 7) : '';
 }
 
 /** Whole days from dateA to dateB (UTC, timezone-safe); null when unusable. */
 export function wholeDaysBetween(dateA, dateB) {
-  if (!DATE_RE.test(String(dateA || '')) || !DATE_RE.test(String(dateB || ''))) return null;
+  const a = validDate(dateA);
+  const b = validDate(dateB);
+  if (!a || !b) return null;
   const toUtc = (d) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
-  return Math.round((toUtc(dateB) - toUtc(dateA)) / 86400000);
+  return Math.round((toUtc(b) - toUtc(a)) / 86400000);
 }
 
 export function payMethodLabel(methodId) {
-  return PAY_METHODS.find((m) => m.id === methodId)?.label || methodId || '—';
+  const id = foldPayMethod(methodId);
+  return PAY_METHODS.find((m) => m.id === id)?.label || '—';
 }
 
 /** Display name: snapshot name, or linked customer name, or '—'. */
 export function requestNameLabel(request) {
   if (!request) return '—';
-  return request.requesterName || request.customerName || '—';
+  return cleanName(request.requesterName) || cleanName(request.customerName) || '—';
 }
 
 /** Derived status: 'Installed' when installDate is set, else 'Pending'. */
 export function requestStatus(request) {
-  return request && DATE_RE.test(String(request.installDate || '')) ? 'Installed' : 'Pending';
+  return request && validDate(request.installDate) ? 'Installed' : 'Pending';
 }
 
 /**
@@ -180,7 +233,7 @@ export function requestStatus(request) {
  * requests return null — they have no delay yet, only days-so-far.
  */
 export function delayDays(request) {
-  if (!request || !DATE_RE.test(String(request.installDate || ''))) return null;
+  if (!request || !validDate(request.installDate)) return null;
   const days = wholeDaysBetween(request.requestDate, request.installDate);
   return days === null || days < 0 ? null : days;
 }
@@ -191,14 +244,14 @@ export function delayDays(request) {
  * requests return null — use delayDays for them.
  */
 export function daysSoFar(request, today) {
-  if (!request || DATE_RE.test(String(request.installDate || ''))) return null;
+  if (!request || validDate(request.installDate)) return null;
   const days = wholeDaysBetween(request.requestDate, today || installTrackerToday());
   return days === null || days < 0 ? 0 : days;
 }
 
 /** Reason to display: stored text, or the "not recorded" fallback. */
 export function delayReasonLabel(request) {
-  const reason = cleanText(request?.delayReason);
+  const reason = cleanName(request?.delayReason);
   return reason || REASON_NOT_RECORDED;
 }
 
@@ -219,8 +272,8 @@ const INSTALL_STOCK_ITEM_IDS = INSTALL_COMPLETION_STOCK.map((line) => line.itemI
 
 function moneyOrNull(value) {
   if (value === '' || value === null || value === undefined) return null;
-  const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+  const n = strictDecimal(value);
+  return n !== null && n >= 0 ? Math.round(n * 100) / 100 : null;
 }
 
 // SISP-137: the quality-gate review record stamped when the operator
@@ -232,9 +285,12 @@ const INSTALL_GATE_CHECK_KEYS = ['splitter', 'signal', 'custody', 'dropCable', '
 
 export function sanitizeGateReview(value) {
   if (!value || typeof value !== 'object') return null;
-  const at = typeof value.at === 'string' ? value.at : '';
+  const at = validStamp(value.at);
   if (!at) return null;
-  const keys = (list) => (Array.isArray(list) ? list : []).filter((key) => INSTALL_GATE_CHECK_KEYS.includes(key));
+  const keys = (list) => [...new Set((Array.isArray(list) ? list : [])
+    .map((key) => INSTALL_GATE_CHECK_KEYS.find(
+      (known) => known.toLowerCase() === cleanText(key).toLowerCase().replace(/[\s_-]+/g, '')))
+    .filter(Boolean))];
   const failedChecks = keys(value.failedChecks);
   const warnedChecks = keys(value.warnedChecks);
   if (failedChecks.length === 0 && warnedChecks.length === 0) return null;
@@ -242,8 +298,8 @@ export function sanitizeGateReview(value) {
 }
 
 function qtyOrZero(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && Number.isInteger(n) && n > 0 ? n : 0;
+  const n = strictDecimal(value);
+  return n !== null && Number.isInteger(n) && n > 0 ? n : 0;
 }
 
 /**
@@ -255,22 +311,29 @@ function qtyOrZero(value) {
  */
 export function sanitizeInstallCompletion(value) {
   if (!value || typeof value !== 'object') return null;
-  const stockDeductedAt = typeof value.stockDeductedAt === 'string' ? value.stockDeductedAt : '';
+  const stockDeductedAt = validStamp(value.stockDeductedAt);
   if (!stockDeductedAt) return null;
   const gateReview = sanitizeGateReview(value.gateReview);
-  const lines = (list) => (Array.isArray(list) ? list : [])
-    .filter((line) => line && typeof line === 'object' && INSTALL_STOCK_ITEM_IDS.includes(cleanText(line.itemId)))
-    .map((line) => ({ itemId: cleanText(line.itemId), qty: Number(line.qty) }))
-    .filter((line) => Number.isFinite(line.qty) && line.qty > 0);
+  const lines = (list) => {
+    // Duplicate lines for one item are one deduction: quantities add.
+    const byItem = new Map();
+    for (const line of Array.isArray(list) ? list : []) {
+      if (!line || typeof line !== 'object') continue;
+      const itemId = INSTALL_STOCK_ITEM_IDS.find(
+        (id) => id === cleanText(line.itemId).toLowerCase().replace(/[\s_]+/g, '-'));
+      const qty = strictDecimal(line.qty);
+      if (!itemId || qty === null || qty <= 0) continue;
+      byItem.set(itemId, Math.round(((byItem.get(itemId) || 0) + qty) * 100) / 100);
+    }
+    return [...byItem.entries()].map(([itemId, qty]) => ({ itemId, qty }));
+  };
   return {
     connectionFee: moneyOrNull(value.connectionFee),
     routerModel: cleanText(value.routerModel).slice(0, 100),
     routerPrice: moneyOrNull(value.routerPrice),
     fiberMeters: (() => {
-      const n = Number(value.fiberMeters);
-      return value.fiberMeters === '' || value.fiberMeters === null || value.fiberMeters === undefined || !Number.isFinite(n) || n < 0
-        ? null
-        : Math.round(n * 10) / 10;
+      const n = strictDecimal(value.fiberMeters);
+      return n === null || n < 0 ? null : Math.round(n * 10) / 10;
     })(),
     routerQty: qtyOrZero(value.routerQty),
     mediaConverterQty: qtyOrZero(value.mediaConverterQty),
@@ -278,8 +341,8 @@ export function sanitizeInstallCompletion(value) {
     stockWarnings: lines(value.stockWarnings).map((line) => {
       const raw = (Array.isArray(value.stockWarnings) ? value.stockWarnings : [])
         .find((w) => w && cleanText(w.itemId) === line.itemId);
-      const available = Number(raw?.available);
-      return { ...line, available: Number.isFinite(available) && available >= 0 ? available : 0, reason: cleanText(raw?.reason) || 'insufficient' };
+      const available = strictDecimal(raw?.available);
+      return { ...line, available: available !== null && available >= 0 ? available : 0, reason: cleanName(raw?.reason) || 'insufficient' };
     }),
     stockDeductedAt,
     // SISP-137: present only when the completion proceeded past a
@@ -293,40 +356,46 @@ export function sanitizeInstallCompletion(value) {
 export function sanitizeInstallRequests(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const indexById = new Map();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const requesterName = cleanText(entry.requesterName) || cleanText(entry.customerName);
+    const requesterName = cleanName(entry.requesterName) || cleanName(entry.customerName);
     if (!requesterName) continue;
-    const requestDate = DATE_RE.test(String(entry.requestDate || '')) ? String(entry.requestDate) : '';
+    const requestDate = validDate(entry.requestDate);
     if (!requestDate) continue;
-    const amount = Number(entry.amountPaid);
-    if (!Number.isFinite(amount) || amount < 0) continue;
-    const payMethod = PAY_METHOD_IDS.includes(entry.payMethod) ? entry.payMethod : 'other';
+    const amount = strictDecimal(entry.amountPaid);
+    if (amount === null || amount < 0) continue;
+    const payMethod = foldPayMethod(entry.payMethod) || 'other';
     // A bad install date never kills the request: it stays pending.
-    let installDate = DATE_RE.test(String(entry.installDate || '')) ? String(entry.installDate) : '';
+    let installDate = validDate(entry.installDate);
     if (installDate && wholeDaysBetween(requestDate, installDate) < 0) installDate = '';
-    out.push({
+    const record = {
       id: cleanText(entry.id),
       requesterName,
       customerId: cleanText(entry.customerId),
-      customerName: cleanText(entry.customerName),
-      customerNumber: entry.customerNumber === null || entry.customerNumber === undefined || entry.customerNumber === ''
-        ? null
-        : entry.customerNumber,
+      customerName: cleanName(entry.customerName),
+      customerNumber: strictCustomerNumber(entry.customerNumber),
       phone: cleanText(entry.phone),
       requestDate,
       amountPaid: Math.round(amount * 100) / 100,
       payMethod,
       payReference: cleanText(entry.payReference),
       installDate,
-      delayReason: cleanText(entry.delayReason),
+      delayReason: cleanName(entry.delayReason),
       // SISP-57 completion stamp (null until the pipeline completes the
       // request): survives sanitize + backup round-trips so the stock
       // deduction can never run twice for one request.
       completedCustomerId: cleanText(entry.completedCustomerId),
       completion: sanitizeInstallCompletion(entry.completion),
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
-    });
+      createdAt: validStamp(entry.createdAt)
+    };
+    // Same request id twice (merged backup) is one request: last wins.
+    const key = record.id && !isPlaceholder(record.id) ? record.id.toLowerCase() : '';
+    if (key && indexById.has(key)) out[indexById.get(key)] = record;
+    else {
+      if (key) indexById.set(key, out.length);
+      out.push(record);
+    }
   }
   return out;
 }
@@ -389,36 +458,34 @@ export function resolveDelayReason(preset, custom) {
  * mutated.
  */
 export function buildRequestFields(input, { customers = [], existing = null } = {}) {
-  const requesterName = cleanText(input.requesterName);
+  const fields = input && typeof input === 'object' ? input : {};
+  const requesterName = cleanName(fields.requesterName);
   if (!requesterName) throw new Error('Requester name is required — who asked for the connection?');
-  const requestDate = DATE_RE.test(String(input.requestDate || '')) ? String(input.requestDate) : '';
+  const requestDate = validDate(fields.requestDate);
   if (!requestDate) throw new Error('A valid request date is required.');
-  if (input.amountPaid === null || input.amountPaid === undefined || input.amountPaid === '') {
+  if (fields.amountPaid === null || fields.amountPaid === undefined || fields.amountPaid === '') {
     throw new Error('Amount paid (PKR) is required — enter 0 if nothing was paid yet.');
   }
-  const amountPaid = Number(input.amountPaid);
-  if (!Number.isFinite(amountPaid) || amountPaid < 0) throw new Error('Amount paid must be a PKR number of 0 or more.');
-  const payMethod = PAY_METHOD_IDS.includes(input.payMethod) ? input.payMethod : null;
+  const amountPaid = strictDecimal(fields.amountPaid);
+  if (amountPaid === null || amountPaid < 0) throw new Error('Amount paid must be a PKR number of 0 or more.');
+  const payMethod = foldPayMethod(fields.payMethod) || null;
   if (!payMethod) throw new Error('A valid payment method is required.');
-  const installDate = DATE_RE.test(String(input.installDate || '')) ? String(input.installDate) : '';
+  const installDate = validDate(fields.installDate);
+  if (fields.installDate && !installDate) throw new Error('A valid install date is required.');
   if (installDate && wholeDaysBetween(requestDate, installDate) < 0) {
     throw new Error('Install date cannot be before the request date.');
   }
-  const customerId = cleanText(input.customerId);
+  const customerId = cleanText(fields.customerId);
   let customerName = '';
   let customerNumber = null;
   if (customerId) {
     const customer = customers.find((c) => String(c.id) === customerId);
     if (customer) {
-      customerName = cleanText(customer.name);
-      customerNumber = customer.customerNumber === null || customer.customerNumber === undefined
-        ? null
-        : customer.customerNumber;
+      customerName = cleanName(customer.name);
+      customerNumber = strictCustomerNumber(customer.customerNumber);
     } else if (existing && String(existing.customerId) === customerId) {
-      customerName = cleanText(existing.customerName);
-      customerNumber = existing.customerNumber === null || existing.customerNumber === undefined
-        ? null
-        : existing.customerNumber;
+      customerName = cleanName(existing.customerName);
+      customerNumber = strictCustomerNumber(existing.customerNumber);
     } else {
       throw new Error('Pick a customer from the list — or leave it blank for a not-yet-customer.');
     }
@@ -428,13 +495,13 @@ export function buildRequestFields(input, { customers = [], existing = null } = 
     customerId,
     customerName,
     customerNumber,
-    phone: cleanText(input.phone),
+    phone: cleanText(fields.phone),
     requestDate,
     amountPaid: Math.round(amountPaid * 100) / 100,
     payMethod,
-    payReference: cleanText(input.payReference),
+    payReference: cleanText(fields.payReference),
     installDate,
-    delayReason: cleanText(input.delayReason)
+    delayReason: cleanName(fields.delayReason)
   };
 }
 
@@ -497,8 +564,8 @@ export function markInstallRequestInstalled(requests, id, { installDate, delayRe
   const index = clean.findIndex((r) => String(r.id) === String(id));
   if (index === -1) throw new Error(t('insttrk_not_found'));
   const request = clean[index];
-  if (DATE_RE.test(String(request.installDate || ''))) throw new Error('This connection is already marked installed.');
-  const date = DATE_RE.test(String(installDate || '')) ? String(installDate) : '';
+  if (validDate(request.installDate)) throw new Error('This connection is already marked installed.');
+  const date = validDate(installDate);
   if (!date) throw new Error('A valid install date is required.');
   if (wholeDaysBetween(request.requestDate, date) < 0) {
     throw new Error('Install date cannot be before the request date.');
@@ -512,15 +579,15 @@ export function markInstallRequestInstalled(requests, id, { installDate, delayRe
 
 function completionMoney(value, label) {
   if (value === '' || value === null || value === undefined) return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) throw new Error(`${label} must be a PKR number of 0 or more.`);
+  const n = strictDecimal(value);
+  if (n === null || n < 0) throw new Error(`${label} must be a PKR number of 0 or more.`);
   return Math.round(n * 100) / 100;
 }
 
 function completionQty(value, label) {
   if (value === '' || value === null || value === undefined) return 0;
-  const n = Number(value);
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) throw new Error(`${label} must be a whole number of 0 or more.`);
+  const n = strictDecimal(value);
+  if (n === null || !Number.isInteger(n) || n < 0) throw new Error(`${label} must be a whole number of 0 or more.`);
   return n;
 }
 
@@ -528,11 +595,12 @@ function completionQty(value, label) {
 function completionAvailable(movements, itemId) {
   let available = 0;
   for (const m of Array.isArray(movements) ? movements : []) {
-    if (!m || m.itemId !== itemId) continue;
-    const qty = Number(m.qty);
-    if (!Number.isFinite(qty)) continue;
-    if (m.kind === 'in') available += qty;
-    else if (m.kind === 'out') available -= qty;
+    if (!m || cleanText(m.itemId).toLowerCase() !== itemId) continue;
+    const qty = strictDecimal(m.qty);
+    if (qty === null || qty < 0) continue;
+    const kind = cleanText(m.kind).toLowerCase();
+    if (kind === 'in') available += qty;
+    else if (kind === 'out') available -= qty;
   }
   return Math.round(available * 100) / 100;
 }
@@ -571,7 +639,7 @@ function completionAvailable(movements, itemId) {
  */
 export function buildInstallCompletionPlan(request, input = {}, { customers = [], movements = null, inventoryItemIds = null } = {}) {
   if (!request || typeof request !== 'object') throw new Error(t('insttrk_not_found'));
-  const installDate = DATE_RE.test(String(input.installDate || '')) ? String(input.installDate) : '';
+  const installDate = validDate(input.installDate);
   if (!installDate) throw new Error('A valid install date is required.');
   if (wholeDaysBetween(request.requestDate, installDate) < 0) {
     throw new Error('Install date cannot be before the request date.');
@@ -593,15 +661,15 @@ export function buildInstallCompletionPlan(request, input = {}, { customers = []
       warnings: []
     };
   }
-  if (DATE_RE.test(String(request.installDate || ''))) throw new Error('This connection is already marked installed.');
+  if (validDate(request.installDate)) throw new Error('This connection is already marked installed.');
 
   const connectionFee = completionMoney(input.connectionFee, 'Connection fee');
   const routerPrice = completionMoney(input.routerPrice, 'Router price');
   const routerModel = cleanText(input.routerModel).slice(0, 100);
   let fiberMeters = null;
   if (input.fiberMeters !== '' && input.fiberMeters !== null && input.fiberMeters !== undefined) {
-    const n = Number(input.fiberMeters);
-    if (!Number.isFinite(n) || n < 0) throw new Error('Fiber meters must be a number of 0 or more.');
+    const n = strictDecimal(input.fiberMeters);
+    if (n === null || n < 0) throw new Error('Fiber meters must be a number of 0 or more.');
     fiberMeters = Math.round(n * 10) / 10;
   }
   const routerQty = completionQty(input.routerQty, 'Routers used');
@@ -773,7 +841,7 @@ export function openInstallRequests(requests, today) {
   // Installation Tracker headline and the Zone Field Dispatch Board
   // must agree on one queue.
   for (const r of [...sortedRequestLog(requests)].reverse()) {
-    if (DATE_RE.test(String(r?.installDate || ''))) continue;
+    if (validDate(r?.installDate)) continue;
     open.push({ id: r.id, name: requestNameLabel(r), requestDate: r.requestDate, daysSoFar: daysSoFar(r, day) || 0 });
   }
   return open;
@@ -796,7 +864,7 @@ export function buildMonthlyInstallSummary(requests, month, today) {
   const pending = [];
   for (const r of monthRequests) {
     const name = requestNameLabel(r);
-    if (DATE_RE.test(String(r.installDate || ''))) {
+    if (validDate(r.installDate)) {
       const days = delayDays(r);
       installed.push({
         id: r.id,

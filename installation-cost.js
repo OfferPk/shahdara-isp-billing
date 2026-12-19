@@ -37,13 +37,26 @@ const roundMoney = value => Math.round(value * 100) / 100;
 // alone would invent figures from other shapes: true -> 1 (a recorded
 // 1-rupee fee), ' ' -> 0 (a recorded free connection), [500] -> 500,
 // '0x10' -> 16. None of those was ever entered as an amount.
+const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+function foldDigits(text) {
+  return text.replace(/[۰-۹٠-٩]/g, (ch) => {
+    const u = URDU_DIGITS.indexOf(ch);
+    return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
+  });
+}
 function decimalOrNull(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
+  // Urdu/Arabic digits and thousand commas are how the amount was
+  // typed on the phone keypad; fold them, refuse everything else.
+  const trimmed = foldDigits(value.trim()).replace(/,/g, '');
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
   const number = Number(trimmed);
   return Number.isFinite(number) ? number : null;
+}
+function safeField(source, key) {
+  try { return source?.[key]; } catch { return undefined; }
 }
 
 function moneyOrNull(value) {
@@ -63,13 +76,15 @@ function metersOrNull(value) {
 export function calculateInstallationCost(customer = {}, options = {}) {
   const source = customer && typeof customer === 'object' ? customer : {};
   const opts = options && typeof options === 'object' ? options : {};
-  const connectionFee = moneyOrNull(source.connectionFee);
-  const routerPrice = moneyOrNull(source.routerPrice);
-  const mediaConverterCost = moneyOrNull(source.mediaConverterCost);
-  const linemanInstallFee = moneyOrNull(source.linemanInstallFee);
-  const otherInstallCost = moneyOrNull(source.otherInstallCost);
-  const fiberMeters = metersOrNull(source.fiberMeters);
-  const fiberPerMeterRate = moneyOrNull(opts.perMeterRate ?? source.fiberPerMeterRate);
+  const connectionFee = moneyOrNull(safeField(source, 'connectionFee'));
+  const routerPrice = moneyOrNull(safeField(source, 'routerPrice'));
+  const mediaConverterCost = moneyOrNull(safeField(source, 'mediaConverterCost'));
+  const linemanInstallFee = moneyOrNull(safeField(source, 'linemanInstallFee'));
+  const otherInstallCost = moneyOrNull(safeField(source, 'otherInstallCost'));
+  const fiberMeters = metersOrNull(safeField(source, 'fiberMeters'));
+  // A junk override must not erase the stored rate: fall back to it.
+  const fiberPerMeterRate = moneyOrNull(safeField(opts, 'perMeterRate'))
+    ?? moneyOrNull(safeField(source, 'fiberPerMeterRate'));
   // Fiber cost is known only when both the length and the rate are known.
   // Zero meters cost nothing whatever the rate, so they never flag unknown.
   const fiberProduct = fiberMeters !== null && fiberPerMeterRate !== null
@@ -97,7 +112,8 @@ export function calculateInstallationCost(customer = {}, options = {}) {
           ? 'subsidy'
           : 'break-even';
   const subsidy = net !== null && net < 0 ? -net : 0;
-  const monthlyAmount = moneyOrNull(opts.monthlyAmount ?? source.monthlySellingAmount);
+  const monthlyAmount = moneyOrNull(safeField(opts, 'monthlyAmount'))
+    ?? moneyOrNull(safeField(source, 'monthlySellingAmount'));
   const breakEvenMonths = subsidy > 0 && monthlyAmount !== null && monthlyAmount > 0
     ? Math.ceil(subsidy / monthlyAmount)
     : null;
@@ -138,7 +154,7 @@ const SUMMARY_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function summaryMonthOfDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   // A real calendar date only: 2026-02-99 is not a join date, so it
   // must not claim February — the next fallback source gets its turn.
@@ -152,13 +168,13 @@ function summaryMonthOfDate(value) {
 export function installationJoinMonth(customer) {
   if (!customer) return null;
   const billMonths = (Array.isArray(customer.bills) ? customer.bills : [])
-    .map(bill => bill?.month)
-    .filter(month => typeof month === 'string' && SUMMARY_MONTH_RE.test(month));
+    .map(bill => (typeof bill?.month === 'string' ? foldDigits(bill.month.trim()) : ''))
+    .filter(month => SUMMARY_MONTH_RE.test(month));
+  const billingMonth = typeof customer.billingStartMonth === 'string'
+    ? foldDigits(customer.billingStartMonth.trim()) : '';
   return summaryMonthOfDate(customer.addedOn)
     ?? summaryMonthOfDate(customer.connectionDate)
-    ?? (typeof customer.billingStartMonth === 'string' && SUMMARY_MONTH_RE.test(customer.billingStartMonth)
-      ? customer.billingStartMonth
-      : null)
+    ?? (SUMMARY_MONTH_RE.test(billingMonth) ? billingMonth : null)
     ?? (billMonths.length ? billMonths.sort()[0] : null);
 }
 
@@ -179,8 +195,10 @@ function dedupeCustomers(customers) {
   const byId = new Map();
   const anonymous = [];
   for (const customer of Array.isArray(customers) ? customers : []) {
-    const id = customer && (typeof customer.id === 'string'
+    const rawId = customer && (typeof customer.id === 'string'
       || typeof customer.id === 'number') ? String(customer.id).trim() : '';
+    // Case variants are one customer; a placeholder id matches nobody.
+    const id = /^(n\/?a|null|undefined|none|-+)$/i.test(rawId) ? '' : rawId.toLowerCase();
     if (id) byId.set(id, customer);
     else anonymous.push(customer);
   }
@@ -191,7 +209,10 @@ function dedupeCustomers(customers) {
 // (an import that wrote words instead of booleans) must not make a
 // paying customer vanish from the installation totals.
 function isArchived(customer) {
-  return customer?.archived === true;
+  const value = safeField(customer, 'archived');
+  if (value === true) return true;
+  // An import that wrote words: 'true'/'yes' archived, 'false' never.
+  return typeof value === 'string' && /^(true|yes)$/i.test(value.trim());
 }
 
 export function buildMonthlyInstallationSummary(customers, month) {

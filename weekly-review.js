@@ -42,6 +42,20 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// A placeholder dash or 'n/a' is not a written note, and an Urdu or
+// Arabic-Indic digit week date is the same week typed on an Urdu
+// keyboard, so it folds to the plain ISO week instead of refusing.
+const PLACEHOLDERS = new Set(['-', '--', '—', '–', 'n/a', 'na', 'nil', 'none', '...']);
+function noteText(value) {
+  const t = text(value);
+  return PLACEHOLDERS.has(t.toLowerCase()) ? '' : t;
+}
+function foldWeekDigits(value) {
+  return text(value)
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -68,12 +82,12 @@ export function validWeeklyReviewDate(value) {
  */
 export function normalizeWeeklyReview(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const week = text(raw.week);
-  const collectionsNote = text(raw.collectionsNote);
-  const faultsNote = text(raw.faultsNote);
-  const decisions = text(raw.decisions);
-  const actions = text(raw.actions);
+  const id = noteText(raw.id);
+  const week = foldWeekDigits(raw.week);
+  const collectionsNote = noteText(raw.collectionsNote);
+  const faultsNote = noteText(raw.faultsNote);
+  const decisions = noteText(raw.decisions);
+  const actions = noteText(raw.actions);
   if (!id) return null;
   if (!validWeeklyReviewDate(week)) return null;
   if (!collectionsNote && !faultsNote && !decisions && !actions) return null;
@@ -198,7 +212,11 @@ export function weeklyReviewAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const raw = String(value);
+  // Spreadsheet formula guard: a note starting with = + - @ must open
+  // as text, never as a formula, in the exported CSV.
+  const guarded = /^[=+\-@\t\r]/.test(raw.trimStart()) ? `'${raw}` : raw;
+  return `"${guarded.replace(/"/g, '""')}"`;
 }
 
 export function weeklyReviewCsv(list) {

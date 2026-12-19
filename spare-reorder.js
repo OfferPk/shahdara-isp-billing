@@ -53,16 +53,37 @@
 //     until the rule is removed and re-added.
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b\u200c\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
 }
 
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+
+function isPlaceholder(value) {
+  return !value || /^[-\u2013\u2014_.\s]+$/.test(value)
+    || /^(n\/?a|none|null|nil|unknown|tbd)$/i.test(value);
+}
+
+// Strict whole numbers: Urdu/fullwidth digits fold, but hex,
+// scientific, decimal-spelling, boolean, and array inputs refuse,
+// and an unsafe magnitude never becomes a stock figure.
 function wholeNumber(value) {
   if (typeof value === 'number') {
-    return Number.isInteger(value) ? value : null;
+    return Number.isSafeInteger(value) ? value : null;
   }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value.trim());
-    return Number.isInteger(parsed) ? parsed : null;
+  if (typeof value === 'string') {
+    const cleaned = foldDigits(value.trim());
+    if (!/^\d+$/.test(cleaned)) return null;
+    const parsed = Number(cleaned);
+    return Number.isSafeInteger(parsed) ? parsed : null;
   }
   return null;
 }
@@ -81,7 +102,7 @@ export function normalizeSpareReorder(record) {
   const minimumLevel = wholeNumber(record.minimumLevel);
   const reorderQuantity = wholeNumber(record.reorderQuantity);
   const onHand = wholeNumber(record.onHand);
-  if (!id || !part) return null;
+  if (isPlaceholder(id) || isPlaceholder(part)) return null;
   if (minimumLevel === null || minimumLevel < 0) return null;
   if (reorderQuantity === null || reorderQuantity < 1) return null;
   if (onHand === null || onHand < 0) return null;
@@ -99,18 +120,28 @@ export function normalizeSpareReorder(record) {
 export function normalizeSpareReorderList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenParts = new Set();
   for (const item of list) {
     const rule = normalizeSpareReorder(item);
-    if (rule) out.push(rule);
+    if (!rule) continue;
+    // One rule per id and per part, case/spacing variants included:
+    // a raw list can never double-count a part in counts or low.
+    const idKey = rule.id.toLowerCase();
+    const partKey = rule.part.toLowerCase();
+    if (seenIds.has(idKey) || seenParts.has(partKey)) continue;
+    seenIds.add(idKey);
+    seenParts.add(partKey);
+    out.push(rule);
   }
   return out;
 }
 
 /** Find one rule by id, or null. */
 export function findSpareReorder(list, id) {
-  const key = cleanText(id);
+  const key = cleanText(id).toLowerCase();
   if (!key) return null;
-  return normalizeSpareReorderList(list).find((rule) => rule.id === key) ?? null;
+  return normalizeSpareReorderList(list).find((rule) => rule.id.toLowerCase() === key) ?? null;
 }
 
 /**
@@ -123,7 +154,7 @@ export function upsertSpareReorder(list, record) {
   const base = normalizeSpareReorderList(list);
   const rule = normalizeSpareReorder(record);
   if (!rule) return base;
-  const sameId = base.find((item) => item.id === rule.id);
+  const sameId = base.find((item) => item.id.toLowerCase() === rule.id.toLowerCase());
   if (sameId) {
     // An identical re-save leaves the list unchanged, and a
     // re-save with different figures is refused outright: there
@@ -138,9 +169,9 @@ export function upsertSpareReorder(list, record) {
 /** Remove one rule by id; an unknown id leaves the list unchanged. */
 export function removeSpareReorder(list, id) {
   const base = normalizeSpareReorderList(list);
-  const key = cleanText(id);
+  const key = cleanText(id).toLowerCase();
   if (!key) return base;
-  return base.filter((rule) => rule.id !== key);
+  return base.filter((rule) => rule.id.toLowerCase() !== key);
 }
 
 /** Derived status: 'ordered', 'low', or 'ok'. */
@@ -166,9 +197,9 @@ export function lowSpareReorders(list) {
  */
 export function markSpareOrdered(list, id) {
   const base = normalizeSpareReorderList(list);
-  const key = cleanText(id);
+  const key = cleanText(id).toLowerCase();
   if (!key) return base;
-  return base.map((rule) => (rule.id === key ? { ...rule, ordered: true } : rule));
+  return base.map((rule) => (rule.id.toLowerCase() === key ? { ...rule, ordered: true } : rule));
 }
 
 /** Counts of rules by status. */
@@ -202,8 +233,10 @@ export function spareReorderHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value);
+  // Spreadsheet formula guard for text cells; plain numbers stay.
+  if (/^\s*[=+\-@\t\r]/.test(text) && !/^\s*-\d+(\.\d+)?\s*$/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of rules. */

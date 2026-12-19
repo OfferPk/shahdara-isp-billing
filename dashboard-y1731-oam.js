@@ -1,5 +1,16 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
+const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+
 /**
  * ITU-T Y.1731 / IEEE 802.1ag Carrier Ethernet OAM & Performance Monitoring (PM) Matrix
  * Area: agent1 (shahdara-dashboard) - Microsecond Frame Delay (DMM/DMR), Delay Variation (FDV),
@@ -149,29 +160,47 @@ export const SHAHDARA_Y1731_SERVICES = [
  * @returns {Object} Calculated Y.1731 telemetry dynamics
  */
 export function calculateY1731Dynamics(serviceConfig, options = {}) {
-  const s = serviceConfig || SHAHDARA_Y1731_SERVICES[0];
-  const sla = Y1731_OAM_CONSTANTS.SLA_PROFILES[s.slaProfileKey] || Y1731_OAM_CONSTANTS.SLA_PROFILES.HIGH_CRITICAL;
+  if (!options || typeof options !== 'object') options = {};
+  const _cfgValid = serviceConfig && typeof serviceConfig === 'object';
+  const s = _cfgValid ? serviceConfig : SHAHDARA_Y1731_SERVICES[0];
+  let _invalid = !_cfgValid && serviceConfig !== undefined;
+  if (s.slaProfileKey !== undefined && !_own(Y1731_OAM_CONSTANTS.SLA_PROFILES, s.slaProfileKey)) _invalid = true;
+  const sla = _own(Y1731_OAM_CONSTANTS.SLA_PROFILES, s.slaProfileKey) ? Y1731_OAM_CONSTANTS.SLA_PROFILES[s.slaProfileKey] : Y1731_OAM_CONSTANTS.SLA_PROFILES.HIGH_CRITICAL;
 
-  const ccmKey = options.ccmIntervalKey || s.ccmIntervalKey || 'MEDIUM_10MS';
-  const ccm = Y1731_OAM_CONSTANTS.CCM_INTERVALS[ccmKey] || Y1731_OAM_CONSTANTS.CCM_INTERVALS.MEDIUM_10MS;
+  const ccmKey = options.ccmIntervalKey !== undefined ? options.ccmIntervalKey : (s.ccmIntervalKey || 'MEDIUM_10MS');
+  if (!_own(Y1731_OAM_CONSTANTS.CCM_INTERVALS, ccmKey)) _invalid = true;
+  const ccm = _own(Y1731_OAM_CONSTANTS.CCM_INTERVALS, ccmKey) ? Y1731_OAM_CONSTANTS.CCM_INTERVALS[ccmKey] : Y1731_OAM_CONSTANTS.CCM_INTERVALS.MEDIUM_10MS;
+
+  const _spanRaw = _strictNum(s.spanLengthKm);
+  if (_spanRaw === null || _spanRaw < 0) _invalid = true;
+  const _spanKm = Math.max(0, _spanRaw ?? 0);
+  const _mipsRaw = _strictNum(s.intermediateMips ?? 0);
+  if (_mipsRaw === null || _mipsRaw < 0 || !Number.isInteger(_mipsRaw)) _invalid = true;
+  const _mips = Math.max(0, Math.round(_mipsRaw ?? 0));
+  const _revRaw = _strictMoney(s.monthlyRevenuePkr ?? 0);
+  if (_revRaw === null) _invalid = true;
+  const _monthlyRevenuePkr = _revRaw ?? 0;
+  const _subsRaw = _strictNum(s.subscribersCount ?? 0);
+  if (_subsRaw === null || _subsRaw < 0) _invalid = true;
+  const _subscribersCount = Math.max(0, Math.round(_subsRaw ?? 0));
 
   // Injected simulation variables
-  const injectedQueueDelayMs = typeof options.injectedQueueDelayMs === 'number'
-    ? Math.max(0, options.injectedQueueDelayMs)
-    : s.baselineQueueDelayMs;
+  const _qRaw = _strictNum(options.injectedQueueDelayMs !== undefined ? options.injectedQueueDelayMs : s.baselineQueueDelayMs);
+  if (_qRaw === null || _qRaw < 0) _invalid = true;
+  const injectedQueueDelayMs = Math.max(0, _qRaw ?? 0);
 
-  const injectedLossPct = typeof options.injectedLossPct === 'number'
-    ? Math.max(0, options.injectedLossPct)
-    : s.baselineLossPct;
+  const _lossRaw = _strictNum(options.injectedLossPct !== undefined ? options.injectedLossPct : s.baselineLossPct);
+  if (_lossRaw === null || _lossRaw < 0) _invalid = true;
+  const injectedLossPct = Math.min(100, Math.max(0, _lossRaw ?? 0));
 
   // 1. Physical Propagation Delay in Optical Fiber (SMF-28 silica)
   // Distance * (1.4682 / c) = ~4.897 us/km one-way
-  const oneWayOpticalTransitUs = s.spanLengthKm * Y1731_OAM_CONSTANTS.MICROSEC_PER_KM;
+  const oneWayOpticalTransitUs = _spanKm * Y1731_OAM_CONSTANTS.MICROSEC_PER_KM;
   const twoWayOpticalTransitUs = 2 * oneWayOpticalTransitUs;
 
   // 2. Switch/PHY Timestamp Processing Delay (MEPs and intermediate MIPs)
   // Total hops = 2 MEPs + N MIPs
-  const totalHops = 2 + (s.intermediateMips || 0);
+  const totalHops = 2 + _mips;
   const totalHopsDelayUs = 2 * (totalHops * Y1731_OAM_CONSTANTS.MEP_TRANSIT_DELAY_US);
 
   // 3. Queue Buffer Congestion Delay (Two-Way)
@@ -234,6 +263,16 @@ export function calculateY1731Dynamics(serviceConfig, options = {}) {
     }
   }
 
+  if (_invalid && availabilityState === Y1731_OAM_CONSTANTS.AVAILABILITY_STATES.AVAILABLE) {
+    availabilityState = Y1731_OAM_CONSTANTS.AVAILABILITY_STATES.DEGRADED;
+    availabilityColor = '#f59e0b';
+  }
+  if (_invalid && slaVerdict === 'SLA_COMPLIANT_OPTIMAL') {
+    slaVerdict = 'SLA_VIOLATION_MARGINAL';
+    slaVerdictLabel = 'Invalid Input — SLA Cannot Be Certified';
+    slaVerdictColor = '#f59e0b';
+  }
+
   // Headroom margin against SLA threshold (One-Way Delay)
   const delayMarginMs = +(sla.maxDelayMs - oneWayDelayMs).toFixed(4);
   const jitterMarginMs = +(sla.maxDelayVariationMs - peakJitter99thMs).toFixed(4);
@@ -248,14 +287,14 @@ export function calculateY1731Dynamics(serviceConfig, options = {}) {
   let penaltyCreditPct = 0;
   if (slaVerdict === 'SLA_BREACH_OUTAGE') penaltyCreditPct = 25;
   else if (slaVerdict === 'SLA_VIOLATION_MARGINAL') penaltyCreditPct = 10;
-  const penaltyPkr = Math.round((s.monthlyRevenuePkr * penaltyCreditPct) / 100);
+  const penaltyPkr = Math.round((_monthlyRevenuePkr * penaltyCreditPct) / 100);
 
   return {
     service: s,
     slaProfile: sla,
     ccmInterval: ccm,
-    spanLengthKm: s.spanLengthKm,
-    intermediateMips: s.intermediateMips,
+    spanLengthKm: _spanKm,
+    intermediateMips: _mips,
 
     // Timing Dynamics
     propagationDelay: {
@@ -304,8 +343,8 @@ export function calculateY1731Dynamics(serviceConfig, options = {}) {
     // Financial Exposure
     penaltyCreditPct,
     penaltyPkr,
-    monthlyRevenuePkr: s.monthlyRevenuePkr,
-    subscribersCount: s.subscribersCount
+    monthlyRevenuePkr: _monthlyRevenuePkr,
+    subscribersCount: _subscribersCount
   };
 }
 
@@ -330,13 +369,14 @@ export function calculateY1731Metrics(state, params = {}) {
   // Correlate with current customer ledger if provided
   let actualCustomersInArea = 0;
   if (state && Array.isArray(state.customers)) {
-    const primary = service.primaryArea.toLowerCase();
-    const secondaries = (service.secondaryAreas || []).map(a => a.toLowerCase());
-    actualCustomersInArea = state.customers.filter(c => {
-      if (c.archived) return false;
-      const area = (c.area || '').toLowerCase();
-      return area === primary || secondaries.includes(area);
-    }).length;
+    const _areas = new Set([service.primaryArea, ...(service.secondaryAreas || [])].map(_area).filter(Boolean));
+    const _seen = new Set();
+    for (const c of state.customers) {
+      if (!c || typeof c !== 'object' || _flag(c.archived)) continue;
+      const _cid = _idKey(c);
+      if (_cid) { if (_seen.has(_cid)) continue; _seen.add(_cid); }
+      if (_areas.has(_area(c.area))) actualCustomersInArea++;
+    }
   }
 
   return {
@@ -358,6 +398,31 @@ export function calculateY1731Metrics(state, params = {}) {
  * @returns {string} Pure SVG string
  */
 export function renderY1731DiagramSvg(dynamics, options = {}) {
+  if (!dynamics || typeof dynamics !== 'object') dynamics = {};
+  if (!options || typeof options !== 'object') options = {};
+  dynamics = { service: {}, slaProfile: { maxDelayMs: 4 }, timestamps: {}, availabilityState: 'DEGRADED', slaVerdictLabel: 'Invalid Input', ...dynamics };
+  if (!dynamics.service || typeof dynamics.service !== 'object') dynamics.service = {};
+  if (!dynamics.slaProfile || typeof dynamics.slaProfile !== 'object') dynamics.slaProfile = { maxDelayMs: 4 };
+  if (!dynamics.timestamps || typeof dynamics.timestamps !== 'object') dynamics.timestamps = {};
+  for (const _k of ['oneWayDelayMs','twoWayDelayMs','peakJitter99thMs','flrPct','delayMarginMs']) dynamics[_k] = _fin(dynamics[_k]);
+  dynamics.slaProfile = { id: 'invalid', ...dynamics.slaProfile, maxDelayMs: _fin(dynamics.slaProfile.maxDelayMs, 4) || 4 };
+  dynamics.service = { name: 'Unknown service', spanLengthKm: 0, monthlyRevenuePkr: 0, intermediateMips: 0, ...dynamics.service,
+    sourceMep: { id: '-', domain: '-', ...(dynamics.service.sourceMep || {}) },
+    targetMep: { id: '-', ...(dynamics.service.targetMep || {}) } };
+  dynamics.service.name = _esc(dynamics.service.name); dynamics.service.sourceMep.id = _esc(dynamics.service.sourceMep.id);
+  dynamics.service.targetMep.id = _esc(dynamics.service.targetMep.id); dynamics.service.sourceMep.domain = _esc(dynamics.service.sourceMep.domain);
+  dynamics.service.spanLengthKm = _fin(dynamics.service.spanLengthKm); dynamics.service.monthlyRevenuePkr = _fin(dynamics.service.monthlyRevenuePkr);
+  dynamics.subscribersCount = _fin(dynamics.subscribersCount);
+  for (const _k of ['t1Us','t2Us','t3Us','t4Us']) dynamics.timestamps[_k] = _fin(dynamics.timestamps[_k]);
+  dynamics.availabilityColor = /^#[0-9a-f]{6}$/i.test(dynamics.availabilityColor || '') ? dynamics.availabilityColor : '#f59e0b';
+  dynamics.slaVerdictColor = /^#[0-9a-f]{6}$/i.test(dynamics.slaVerdictColor || '') ? dynamics.slaVerdictColor : '#f59e0b';
+  dynamics.slaVerdictLabel = _esc(dynamics.slaVerdictLabel || 'Invalid Input');
+  dynamics.availabilityState = _esc(dynamics.availabilityState || 'DEGRADED');
+  dynamics.ccmInterval = { label: '-', ...((dynamics.ccmInterval && typeof dynamics.ccmInterval === 'object') ? dynamics.ccmInterval : {}) };
+  dynamics.ccmInterval.label = _esc(dynamics.ccmInterval.label);
+  dynamics.propagationDelay = { oneWayUs: 0, hopsTransitDelayUs: 0, queueDelayUs: 0, ...((dynamics.propagationDelay && typeof dynamics.propagationDelay === 'object') ? dynamics.propagationDelay : {}) };
+  for (const _k of ['oneWayUs','hopsTransitDelayUs','queueDelayUs']) dynamics.propagationDelay[_k] = _fin(dynamics.propagationDelay[_k]);
+  for (const _k of ['twoWayDelayUs','oneWayDelayUs','peakJitter99thUs','lostFramesCount','penaltyCreditPct','penaltyPkr']) dynamics[_k] = _fin(dynamics[_k]);
   const {
     service,
     slaProfile,
@@ -572,7 +637,9 @@ export function renderY1731DiagramSvg(dynamics, options = {}) {
  * @returns {string} Formatted audit report text
  */
 export function generateY1731Report(metrics) {
+  if (!metrics || typeof metrics !== 'object') return 'Y.1731 report unavailable: invalid metrics.';
   const d = metrics.dynamics || metrics;
+  if (!d || !d.service || !d.slaProfile || !d.propagationDelay || !d.ccmInterval) return 'Y.1731 report unavailable: invalid metrics.';
   const s = d.service;
   const sla = d.slaProfile;
 
@@ -637,16 +704,18 @@ Recommendations:
  * @returns {string} JSON formatted string
  */
 export function exportY1731Json(metrics) {
-  const d = metrics.dynamics || metrics;
+  const d = (metrics && typeof metrics === 'object' && metrics.dynamics) || metrics || {};
+  const _svc = (d.service && typeof d.service === 'object') ? d.service : {};
+  const _sla = (d.slaProfile && typeof d.slaProfile === 'object') ? d.slaProfile : {};
   return JSON.stringify({
     timestamp: new Date().toISOString(),
     standard: 'ITU-T Y.1731 / IEEE 802.1ag Carrier Ethernet OAM',
     service: {
-      id: d.service.id,
-      name: d.service.name,
-      primaryArea: d.service.primaryArea,
-      spanLengthKm: d.service.spanLengthKm,
-      slaProfile: d.slaProfile.id
+      id: _svc.id ?? null,
+      name: _svc.name ?? null,
+      primaryArea: _svc.primaryArea ?? null,
+      spanLengthKm: _fin(_svc.spanLengthKm),
+      slaProfile: _sla.id ?? null
     },
     performance: {
       twoWayDelayMs: d.twoWayDelayMs,
@@ -676,8 +745,9 @@ export function exportY1731Json(metrics) {
  * @returns {string} CSV formatted string
  */
 export function exportY1731Csv(metrics) {
-  const d = metrics.dynamics || metrics;
-  const s = d.service;
+  const d = (metrics && typeof metrics === 'object' && metrics.dynamics) || metrics || {};
+  const s = (d.service && typeof d.service === 'object') ? d.service : {};
+  const _csv = v => { let str = String(v ?? '').replace(/[\r\n]+/g, ' '); if (/^[=+\-@\t]/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) str = "'" + str; return '"' + str.replace(/"/g, '""') + '"'; };
 
   const headers = [
     'Service_ID',
@@ -699,22 +769,11 @@ export function exportY1731Csv(metrics) {
   ];
 
   const values = [
-    `"${s.id}"`,
-    `"${s.name}"`,
-    `"${s.primaryArea}"`,
-    s.spanLengthKm,
-    `"${d.slaProfile.id}"`,
-    `"${d.ccmInterval.id}"`,
-    d.twoWayDelayMs,
-    d.oneWayDelayMs,
-    d.peakJitter99thMs,
-    d.flrPct,
-    `"${d.availabilityState}"`,
-    `"${d.slaVerdict}"`,
-    d.delayMarginMs,
-    d.penaltyCreditPct,
-    d.penaltyPkr,
-    d.monthlyRevenuePkr
+    _csv(s.id), _csv(s.name), _csv(s.primaryArea), _fin(s.spanLengthKm),
+    _csv(d.slaProfile && d.slaProfile.id), _csv(d.ccmInterval && d.ccmInterval.id),
+    _fin(d.twoWayDelayMs), _fin(d.oneWayDelayMs), _fin(d.peakJitter99thMs), _fin(d.flrPct),
+    _csv(d.availabilityState), _csv(d.slaVerdict), _fin(d.delayMarginMs),
+    _fin(d.penaltyCreditPct), _fin(d.penaltyPkr), _fin(d.monthlyRevenuePkr)
   ];
 
   return `${headers.join(',')}\r\n${values.join(',')}\r\n`;

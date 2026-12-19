@@ -69,9 +69,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validEscalationDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 1) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
@@ -84,19 +85,37 @@ export const ESCALATION_STAGES = ['open', 'watch', 'escalated'];
 const STAGE_RANK = { open: 0, watch: 1, escalated: 2 };
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+function foldDigits(text) {
+  return text.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
+  });
+}
+
+const PLACEHOLDER_IDS = new Set(['unknown', 'null', 'undefined', 'none', 'n/a', '-']);
+
+function cleanId(value) {
+  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanText(value);
+  return PLACEHOLDER_IDS.has(text.toLowerCase()) ? '' : text;
+}
+
+function cleanKey(value) {
+  return foldDigits(cleanText(value)).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function cleanStage(value) {
-  const stage = cleanText(value);
+  const stage = cleanText(value).toLowerCase();
   return ESCALATION_STAGES.includes(stage) ? stage : 'open';
 }
 
 function cleanDays(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    const parsed = Number(value.trim());
-    if (Number.isInteger(parsed) && parsed > 0) return parsed;
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 3650) return value;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) {
+    const parsed = Number(foldDigits(value.trim()));
+    if (Number.isInteger(parsed) && parsed > 0 && parsed <= 3650) return parsed;
   }
   return null;
 }
@@ -129,6 +148,7 @@ export function escalationAgeDays(openedDate, refDate) {
 
 /** Stage the thresholds alone give at the reference date. */
 export function thresholdStage(record, refDate) {
+  if (!record || typeof record !== 'object') return 'open';
   const age = escalationAgeDays(record.openedDate, refDate);
   if (age === null) return 'open';
   if (age >= record.escalatedDays) return 'escalated';
@@ -145,8 +165,8 @@ function thresholdChangedDate(record, stage) {
 /** Normalize one raw record, or null when half-formed. */
 export function normalizeEscalation(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const ticket = cleanText(raw.ticket);
+  const id = cleanId(raw.id);
+  const ticket = cleanId(raw.ticket);
   const openedDate = validEscalationDate(raw.openedDate);
   const watchDays = cleanDays(raw.watchDays);
   const escalatedDays = cleanDays(raw.escalatedDays);
@@ -156,7 +176,8 @@ export function normalizeEscalation(raw) {
     ? openedDate
     : validEscalationDate(raw.stageChangedDate);
   if (!stageChangedDate) return null;
-  const status = cleanText(raw.status) === 'closed' ? 'closed' : 'open';
+  const cleanStageChangedDate = stageChangedDate < openedDate ? openedDate : stageChangedDate;
+  const status = cleanText(raw.status).toLowerCase() === 'closed' ? 'closed' : 'open';
   return {
     id,
     ticket,
@@ -164,28 +185,32 @@ export function normalizeEscalation(raw) {
     watchDays,
     escalatedDays,
     stage: cleanStage(raw.stage),
-    stageChangedDate,
+    stageChangedDate: cleanStageChangedDate,
     status,
     note: cleanText(raw.note),
   };
 }
 
-/** Normalize a list: drop half-formed rows and duplicate ids (first wins). */
+/** Normalize a list: drop half-formed rows, duplicate ids, and a second open record for one ticket (first wins). */
 export function normalizeEscalationList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const openTickets = new Set();
   const out = [];
   for (const raw of list) {
     const record = normalizeEscalation(raw);
     if (!record || seen.has(record.id)) continue;
+    const ticketKey = cleanKey(record.ticket);
+    if (record.status !== 'closed' && openTickets.has(ticketKey)) continue;
     seen.add(record.id);
+    if (record.status !== 'closed') openTickets.add(ticketKey);
     out.push(record);
   }
   return out;
 }
 
 export function findEscalation(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return null;
   return normalizeEscalationList(list).find((item) => item.id === clean) || null;
 }
@@ -202,14 +227,14 @@ export function upsertEscalation(list, raw) {
   const existing = clean.find((item) => item.id === record.id);
   if (existing) return clean;
   const openForTicket = clean.some(
-    (item) => item.ticket === record.ticket && item.status !== 'closed',
+    (item) => cleanKey(item.ticket) === cleanKey(record.ticket) && item.status !== 'closed',
   );
   if (openForTicket) return clean;
   return [...clean, record];
 }
 
 export function removeEscalation(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return normalizeEscalationList(list);
   return normalizeEscalationList(list).filter((item) => item.id !== clean);
 }
@@ -221,6 +246,9 @@ export function removeEscalation(list, id) {
  * (the threshold crossing date when the threshold wins).
  */
 export function effectiveEscalation(record, refDate) {
+  if (!record || typeof record !== 'object') {
+    return { stage: 'open', stageChangedDate: validEscalationDate(refDate) || '' };
+  }
   const threshold = thresholdStage(record, refDate);
   if (STAGE_RANK[threshold] > STAGE_RANK[record.stage]) {
     return { stage: threshold, stageChangedDate: thresholdChangedDate(record, threshold) };
@@ -236,13 +264,14 @@ export function effectiveEscalation(record, refDate) {
  */
 export function recordEscalationStage(list, id, stage, date) {
   const clean = normalizeEscalationList(list);
-  const target = cleanText(stage);
+  const target = cleanText(stage).toLowerCase();
   const changedDate = validEscalationDate(date);
   if (!ESCALATION_STAGES.includes(target) || !changedDate) return clean;
   let changed = false;
   const next = clean.map((item) => {
-    if (item.id !== cleanText(id)) return item;
+    if (item.id !== cleanId(id)) return item;
     if (item.status === 'closed') return item;
+    if (changedDate < item.openedDate || changedDate < item.stageChangedDate) return item;
     if (STAGE_RANK[target] < STAGE_RANK[item.stage]) return item;
     if (target === item.stage && changedDate === item.stageChangedDate) return item;
     changed = true;
@@ -256,7 +285,7 @@ export function closeEscalation(list, id) {
   const clean = normalizeEscalationList(list);
   let changed = false;
   const next = clean.map((item) => {
-    if (item.id !== cleanText(id) || item.status === 'closed') return item;
+    if (item.id !== cleanId(id) || item.status === 'closed') return item;
     changed = true;
     return { ...item, status: 'closed' };
   });
@@ -322,15 +351,16 @@ function escalationTableHtml(rows) {
 
 /** Ageing list as HTML, optionally filtered to one ticket (blank shows all). */
 export function escalationHtml(list, refDate, ticketFilter) {
-  const filter = cleanText(ticketFilter);
+  const filter = cleanKey(ticketFilter);
   const rows = ageingEscalations(list, refDate)
-    .filter((item) => !filter || item.ticket === filter);
+    .filter((item) => !filter || cleanKey(item.ticket) === filter);
   if (rows.length === 0) return '<p>No open ticket is ageing. A closed ticket leaves this list.</p>';
   return escalationTableHtml(rows);
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

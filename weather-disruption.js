@@ -37,8 +37,31 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value))).replace(/\s+/gu, ' ').trim();
 }
+
+// Damaged-record guards (Customers weather batch): Urdu/Arabic/
+// fullwidth digits fold to ASCII, bidi marks never forge a value,
+// placeholder text ('N/A', 'unknown', dashes) is empty, and extra
+// spaces collapse so one mohalla/visit is never counted twice.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripBidi(value) {
+  return String(value).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none',
+  'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function displayText(value) {
+  const clean = text(value);
+  return PLACEHOLDERS.has(clean.toLowerCase().replace(/\.+$/, '')) ? '' : clean;
+}
+function foldedDate(value) {
+  return typeof value === 'string' ? foldDigits(value).trim() : '';
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -46,44 +69,61 @@ function isLeapYear(year) {
 
 export function validWeatherDisruptionDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
 }
 
 function textList(value) {
-  if (Array.isArray(value)) return value.map(text).filter(Boolean);
-  if (typeof value === 'string') return value.split(',').map(text).filter(Boolean);
-  return [];
+  const raw = Array.isArray(value) ? value
+    : typeof value === 'string' ? value.split(',')
+    : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    const clean = displayText(item);
+    const key = clean.toLowerCase();
+    if (clean && !seen.has(key)) { seen.add(key); out.push(clean); }
+  }
+  return out;
 }
 
 function cleanAnnotation(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
-  const note = text(raw.note);
+  const date = foldedDate(raw.date);
+  const note = displayText(raw.note);
   if (!validWeatherDisruptionDate(date) || !note) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const date = text(raw.date);
-  const weather = text(raw.weather);
+  const id = displayText(raw.id);
+  const date = foldedDate(raw.date);
+  const weather = displayText(raw.weather);
   const mohallas = textList(raw.mohallas);
   const visitsPostponed = textList(raw.visitsPostponed);
   const faultsAttributed = textList(raw.faultsAttributed);
   if (!id || !validWeatherDisruptionDate(date) || !weather) return null;
   if (mohallas.length === 0 || visitsPostponed.length === 0) return null;
-  const annotations = Array.isArray(raw.annotations)
-    ? raw.annotations.map(cleanAnnotation).filter(Boolean)
-    : [];
+  const annotations = [];
+  const seenAnnotations = new Set();
+  for (const rawAnnotation of Array.isArray(raw.annotations) ? raw.annotations : []) {
+    const clean = cleanAnnotation(rawAnnotation);
+    // An annotation is added later: never dated before the entry,
+    // and the same annotation is never stored twice.
+    if (!clean || clean.date < date) continue;
+    const key = `${clean.date}|${clean.note.toLowerCase()}`;
+    if (seenAnnotations.has(key)) continue;
+    seenAnnotations.add(key);
+    annotations.push(clean);
+  }
   return { id, date, weather, mohallas, visitsPostponed, faultsAttributed, annotations };
 }
 
@@ -111,14 +151,14 @@ export function recordWeatherDisruption(list, raw) {
 
 export function removeWeatherDisruption(list, id) {
   const clean = normalizeWeatherDisruptionList(list);
-  const wanted = text(id);
+  const wanted = displayText(id);
   if (!wanted) return clean;
   return clean.filter((item) => item.id !== wanted);
 }
 
 export function findWeatherDisruption(list, id) {
   const clean = normalizeWeatherDisruptionList(list);
-  const wanted = text(id);
+  const wanted = displayText(id);
   if (!wanted) return null;
   return clean.find((item) => item.id === wanted) || null;
 }
@@ -132,7 +172,7 @@ export function weatherDisruptionsSorted(list) {
 }
 
 export function weatherDisruptionsForMohalla(list, query) {
-  const needle = text(query).toLowerCase();
+  const needle = displayText(query).toLowerCase();
   const sorted = weatherDisruptionsSorted(list);
   if (!needle) return sorted;
   return sorted.filter((item) =>
@@ -145,7 +185,7 @@ export function weatherDisruptionMohallas(list) {
   const seen = new Map();
   for (const item of clean) {
     for (const mohalla of item.mohallas) {
-      const key = mohalla.toLowerCase();
+      const key = mohalla.replace(/\s+/gu, ' ').trim().toLowerCase();
       if (!seen.has(key)) seen.set(key, mohalla);
     }
   }
@@ -156,12 +196,15 @@ export function weatherDisruptionMohallas(list) {
 
 export function addWeatherDisruptionAnnotation(list, id, date, note) {
   const clean = normalizeWeatherDisruptionList(list);
-  const wanted = text(id);
+  const wanted = displayText(id);
   const annotation = cleanAnnotation({ date, note });
   if (!wanted || !annotation) return clean;
   let changed = false;
   const next = clean.map((item) => {
     if (item.id !== wanted) return item;
+    if (annotation.date < item.date) return item;
+    if (item.annotations.some((a) => a.date === annotation.date
+      && a.note.toLowerCase() === annotation.note.toLowerCase())) return item;
     changed = true;
     return { ...item, annotations: [...item.annotations, annotation] };
   });
@@ -210,7 +253,9 @@ export function weatherDisruptionHtml(entry) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let str = String(value ?? '');
+  if (/^[=+@\t\r]/.test(str) || (/^-/.test(str) && !/^-\d+(?:\.\d+)?$/.test(str))) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export function weatherDisruptionCsv(list) {

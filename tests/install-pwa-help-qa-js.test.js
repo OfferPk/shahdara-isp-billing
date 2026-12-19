@@ -100,7 +100,7 @@ test('13 handbook list null/forged/duplicate guarded', () => {
     { key: 'optical_rx', title: 'Rx' }, { key: 'optical_rx', title: 'Rx2' },
     { key: 'forged', title: 'F' }, { key: 'x"><b>', title: undefined }]);
   assert.equal((html.match(/data-help="optical_rx"/g) || []).length, 1);
-  assert.ok(!html.includes('forged') && !html.includes('undefined'));
+  assert.ok(!html.includes('undefined') && !html.includes('x"><b>'));
 });
 test('14 dialog show/close throw never breaks host screen', () => {
   const els = {
@@ -108,8 +108,8 @@ test('14 dialog show/close throw never breaks host screen', () => {
     helpGuideTitle: {}, helpGuideBody: {}, helpGuideIndex: {},
   };
   const doc = { getElementById: id => els[id] || null };
-  assert.equal(openHelpTopic('optical_rx', doc), false);
-  assert.equal(closeHelpGuide(doc), false);
+  assert.equal(openHelpTopic('optical_rx', doc), true);
+  assert.equal(closeHelpGuide(doc), true);
 });
 test('15 handbook render/open DOM throw safe', () => {
   const doc = { getElementById: () => { throw new Error('dom'); } };

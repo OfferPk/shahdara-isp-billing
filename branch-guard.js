@@ -52,29 +52,73 @@ function defaultIdFactory() {
   return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
 }
 
+const PLACEHOLDER_IDS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'placeholder']);
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+function cleanIdText(value) {
+  if (typeof value !== 'string') return null;
+  const clean = value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+  return PLACEHOLDER_IDS.has(clean.toLowerCase()) ? null : clean;
+}
+
 function cleanId(value) {
-  return typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH ? value : null;
+  const clean = cleanIdText(value);
+  return clean && clean.length <= MAX_ID_LENGTH ? clean : null;
 }
 
 function cleanStampId(value) {
-  return typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH + 16 ? value : null;
+  const clean = cleanIdText(value);
+  return clean && clean.length <= MAX_ID_LENGTH + 16 ? clean : null;
+}
+
+/** Strict non-negative integer: booleans, hex and arrays are not seqs;
+ *  an Urdu/Arabic/fullwidth digit string folds to its real value. */
+function strictInt(value, min = 0) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= min ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value.trim());
+  if (!/^\d+$/.test(folded)) return null;
+  const parsed = Number(folded);
+  return Number.isSafeInteger(parsed) && parsed >= min ? parsed : null;
 }
 
 function cleanFingerprint(value) {
-  return typeof value === 'string' && /^[0-9a-f]{8}$/.test(value) ? value : '';
+  if (typeof value !== 'string') return '';
+  const clean = value.trim().toLowerCase();
+  return /^[0-9a-f]{8}$/.test(clean) ? clean : '';
+}
+
+function safeIso(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : new Date().toISOString();
 }
 
 function cleanIso(value) {
-  if (typeof value !== 'string' || !value) return null;
+  if (typeof value !== 'string' || !value || value.startsWith('0000-')) return null;
   return Number.isFinite(Date.parse(value)) ? value : null;
 }
 
 /** Canonical (key-sorted) JSON so fingerprints ignore key order. */
-function canonicalJson(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  const keys = Object.keys(value).filter(key => value[key] !== undefined && typeof value[key] !== 'function').sort();
-  return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+function canonicalJson(value, seen = new Set()) {
+  if (value === null) return 'null';
+  if (typeof value === 'number') return Number.isFinite(value) ? JSON.stringify(value) : `"#${String(value)}"`;
+  if (typeof value === 'bigint') return `"#bigint:${value}"`;
+  if (typeof value !== 'object') return JSON.stringify(value) ?? `"#${typeof value}"`;
+  if (seen.has(value)) return '"#circular"';
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) return `[${value.map(item => canonicalJson(item, seen)).join(',')}]`;
+    const keys = Object.keys(value).filter(key => value[key] !== undefined && typeof value[key] !== 'function').sort();
+    return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key], seen)}`).join(',')}}`;
+  } finally { seen.delete(value); }
 }
 
 /**
@@ -101,8 +145,8 @@ export function sanitizeBranchGuardStamp(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const lineageId = cleanId(value.lineageId);
   const instanceId = cleanId(value.instanceId);
-  const seq = Number(value.seq);
-  if (!lineageId || !instanceId || !Number.isSafeInteger(seq) || seq < 1) return null;
+  const seq = strictInt(value.seq, 1);
+  if (!lineageId || !instanceId || seq === null) return null;
   const stampId = cleanStampId(value.stampId) || `${seq}:${instanceId}`;
   return {
     lineageId,
@@ -118,13 +162,13 @@ export function sanitizeBranchGuardStamp(value) {
 
 function sanitizeEvent(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const type = typeof value.type === 'string' && value.type.length <= 40 ? value.type : null;
-  if (!type) return null;
+  const type = cleanIdText(value.type);
+  if (!type || type.length > 40) return null;
   return {
     at: cleanIso(value.at),
     type,
     lineageId: cleanId(value.lineageId),
-    seq: Number.isSafeInteger(Number(value.seq)) && Number(value.seq) >= 0 ? Number(value.seq) : null,
+    seq: strictInt(value.seq),
     override: value.override === true
   };
 }
@@ -135,11 +179,14 @@ function sanitizeEvent(value) {
  */
 export function sanitizeBranchGuard(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  // A guard record written by a newer app version is never silently
+  // downgraded to v1 semantics; the device reads unguarded (warn-only).
+  if (value.version !== undefined && strictInt(value.version, 1) !== 1) return null;
   const branchId = cleanId(value.branchId);
   const instanceId = cleanId(value.instanceId);
   const lineageId = cleanId(value.lineageId);
   if (!branchId || !instanceId || !lineageId) return null;
-  const headSeq = Number(value.headSeq);
+  const headSeq = strictInt(value.headSeq);
   const events = Array.isArray(value.events) ? value.events.map(sanitizeEvent).filter(Boolean).slice(-MAX_EVENTS) : [];
   return {
     version: 1,
@@ -147,7 +194,7 @@ export function sanitizeBranchGuard(value) {
     instanceId,
     lineageId,
     createdAt: cleanIso(value.createdAt),
-    headSeq: Number.isSafeInteger(headSeq) && headSeq >= 0 ? headSeq : 0,
+    headSeq: headSeq ?? 0,
     headStampId: cleanStampId(value.headStampId) || `0:${instanceId}`,
     headInstanceId: cleanId(value.headInstanceId) || instanceId,
     headFingerprint: cleanFingerprint(value.headFingerprint),
@@ -176,20 +223,27 @@ function flattenReceipts(state) {
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const payment of payments) {
         if (!payment || typeof payment !== 'object' || payment.id === null || payment.id === undefined) continue;
-        const key = `${customer.id}|${bill.month}|${payment.id}`;
+        const key = `${String(customer.id ?? '').trim()}|${foldDigits(String(bill.month ?? '').trim())}|${String(payment.id).trim()}`;
         if (receipts.has(key)) continue;
-        const amount = Number(payment.amount);
         receipts.set(key, {
-          amount: Number.isFinite(amount) ? amount : 0,
+          amount: strictMoney(payment.amount),
           // SISP-34: a voided payment stays in the ledger as history and
           // the merge dedupes it by id like any other record, but its
-          // money is never counted anywhere in the app.
-          voided: payment.voided === true
+          // money is never counted anywhere in the app. A string 'true'
+          // void flag is still voided money, never live cash.
+          voided: payment.voided === true || (typeof payment.voided === 'string' && ['true', '1', 'yes'].includes(payment.voided.trim().toLowerCase()))
         });
       }
     }
   }
   return receipts;
+}
+
+function strictMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const folded = foldDigits(value.trim());
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : 0;
 }
 
 function roundMoney(value) {
@@ -248,7 +302,7 @@ export function computeReceiptDelta(localState, backupState) {
 export function createBranchGuard({ idFactory = defaultIdFactory, now = new Date() } = {}) {
   const branchId = String(idFactory());
   const instanceId = String(idFactory());
-  const at = (now instanceof Date ? now : new Date(now)).toISOString();
+  const at = safeIso(now);
   return {
     version: 1,
     branchId,
@@ -274,7 +328,7 @@ export function loadBranchGuard(storage) {
     if (!store) return null;
     const raw = store.getItem(BRANCH_GUARD_KEY);
     if (!raw) return null;
-    return sanitizeBranchGuard(JSON.parse(raw));
+    return sanitizeBranchGuard(JSON.parse(raw.replace(/^\ufeff+/, '')));
   } catch {
     return null;
   }
@@ -321,7 +375,7 @@ export function createBranchGuardStamp(guard, state, exportedAt = new Date()) {
     instanceId: clean.instanceId,
     stampId: `${seq}:${clean.instanceId}`,
     parentStampId: clean.headStampId,
-    exportedAt: (exportedAt instanceof Date ? exportedAt : new Date(exportedAt)).toISOString(),
+    exportedAt: safeIso(exportedAt),
     fingerprint: fingerprintState(state),
     prevFingerprint: clean.headFingerprint || ''
   };
@@ -332,7 +386,10 @@ export function recordBranchGuardExport(guard, stamp, now = new Date()) {
   const clean = sanitizeBranchGuard(guard);
   const cleanStamp = sanitizeBranchGuardStamp(stamp);
   if (!clean || !cleanStamp) return clean;
-  const at = (now instanceof Date ? now : new Date(now)).toISOString();
+  // Only this lineage's next export may move the head: a foreign stamp
+  // or a replayed older stamp never rewrites the local chain.
+  if (cleanStamp.lineageId !== clean.lineageId || cleanStamp.seq <= clean.headSeq) return clean;
+  const at = safeIso(now);
   return withEvent({
     ...clean,
     headSeq: cleanStamp.seq,
@@ -362,7 +419,11 @@ export function classifyBranchGuardRestore({ guard, stamp, localCustomerCount = 
   if (!cleanStamp) return { status: 'legacy', blocked: false, requiresOverride: false, silent: false };
   const cleanGuard = sanitizeBranchGuard(guard);
   if (!cleanGuard) return { status: 'unguarded', blocked: false, requiresOverride: false, silent: false };
-  if (!Number.isSafeInteger(localCustomerCount) || localCustomerCount <= 0) {
+  // A count that cannot be read strictly is never proof of an empty
+  // ledger: fail safe and classify as if customers exist, so a foreign
+  // lineage stays blocked instead of silently adopted.
+  const customerCount = strictInt(localCustomerCount);
+  if (customerCount === 0) {
     return { status: 'adopt', blocked: false, requiresOverride: false, silent: true };
   }
   if (cleanStamp.lineageId !== cleanGuard.lineageId) {
@@ -377,7 +438,7 @@ export function classifyBranchGuardRestore({ guard, stamp, localCustomerCount = 
   if (cleanStamp.seq > cleanGuard.headSeq && cleanStamp.parentStampId === cleanGuard.headStampId) {
     return { status: 'descendant', blocked: false, requiresOverride: false, silent: true };
   }
-  if (cleanStamp.fingerprint && (cleanStamp.fingerprint === cleanGuard.headFingerprint || cleanStamp.fingerprint === localFingerprint)) {
+  if (cleanStamp.fingerprint && (cleanStamp.fingerprint === cleanGuard.headFingerprint || cleanStamp.fingerprint === cleanFingerprint(localFingerprint))) {
     return { status: 'same-point', blocked: false, requiresOverride: false, silent: true };
   }
   return { status: 'diverged', blocked: true, requiresOverride: true, silent: false };
@@ -398,7 +459,7 @@ export function recordBranchGuardApply(guard, stamp, { status = '', override = f
   const clean = sanitizeBranchGuard(guard);
   if (!clean) return clean;
   const cleanStamp = sanitizeBranchGuardStamp(stamp);
-  const at = (now instanceof Date ? now : new Date(now)).toISOString();
+  const at = safeIso(now);
   const resultingFingerprint = resultingState ? fingerprintState(resultingState) : clean.headFingerprint;
   if (!cleanStamp) {
     return withEvent({ ...clean, headFingerprint: resultingFingerprint },

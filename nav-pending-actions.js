@@ -45,6 +45,59 @@ export const COLLECTION_PROMISES_STORAGE_KEY = 'shahdara_collection_promises_v1'
 export const OFFLINE_PAYMENT_QUEUE_KEY = 'shahdara_offline_payment_queue';
 export const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 
+// Damaged-shape guards: stored/imported rows can carry Urdu digits,
+// bidi marks, placeholder ids, string flags and duplicate ids. Money
+// and dates are parsed strictly (boolean/hex/scientific is not money,
+// an impossible day is not a date) so a damaged row can never hide a
+// promise, invent a receipt, or double-count a bill month.
+const PA_INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+function paFoldDigits(value) {
+  return String(value ?? '')
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
+    .replace(/[０-９]/g, d => String(d.charCodeAt(0) - 0xFF10));
+}
+function paCleanText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string' ? value.replace(PA_INVISIBLE_RE, '').trim() : '';
+}
+const PA_PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'unknown', 'null', 'undefined', 'none', 'tbd', '-', '--']);
+function paCleanId(value) {
+  const clean = paCleanText(value);
+  return PA_PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+function paMoney(value, signed = false) {
+  if (typeof value === 'number') return Number.isFinite(value) ? (signed ? value : Math.max(0, value)) : 0;
+  if (typeof value !== 'string') return 0;
+  const clean = paFoldDigits(value).replace(PA_INVISIBLE_RE, '').trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(clean)) return 0;
+  const num = Number(clean);
+  return Number.isFinite(num) ? (signed ? num : Math.max(0, num)) : 0;
+}
+function paDate(value) {
+  const clean = paFoldDigits(paCleanText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match) return '';
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return '';
+  const last = [31, ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= last ? clean : '';
+}
+function paFlag(value) {
+  if (value === true || value === 1) return true;
+  const clean = paCleanText(value).toLowerCase();
+  return clean === 'true' || clean === 'yes' || clean === '1';
+}
+function paStatus(value) {
+  const clean = paCleanText(value).toLowerCase();
+  if (clean === 'fulfilled' || clean === 'done' || clean === 'paid' || clean === 'complete' || clean === 'completed') return 'fulfilled';
+  if (clean === 'cancelled' || clean === 'canceled' || clean === 'dismissed') return 'cancelled';
+  return 'pending';
+}
+function paFlatText(value) {
+  return paCleanText(value).replace(/\s+/g, ' ');
+}
+
 /**
  * Returns today's date formatted as YYYY-MM-DD in Pakistan Standard Time (Asia/Karachi).
  * @param {Date} [date]
@@ -79,13 +132,11 @@ export const getPendingActionsDateString = getTodayDateString;
  * @returns {string}
  */
 export function formatDisplayDate(dateStr) {
-  if (!dateStr || typeof dateStr !== 'string') return '';
-  const parts = dateStr.split('-');
-  if (parts.length !== 3) return dateStr;
+  const clean = paDate(dateStr);
+  if (!clean) return '';
+  const parts = clean.split('-');
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const monthIdx = parseInt(parts[1], 10) - 1;
-  const monthName = monthNames[monthIdx] || parts[1];
-  return `${parseInt(parts[2], 10)} ${monthName} ${parts[0]}`;
+  return `${parseInt(parts[2], 10)} ${monthNames[parseInt(parts[1], 10) - 1]} ${parts[0]}`;
 }
 
 /**
@@ -96,15 +147,10 @@ export function formatDisplayDate(dateStr) {
  * @returns {number}
  */
 export function calculateDaysDifference(dateStr1, dateStr2) {
-  if (!dateStr1 || !dateStr2) return 0;
-  try {
-    const d1 = new Date(`${dateStr1}T00:00:00Z`);
-    const d2 = new Date(`${dateStr2}T00:00:00Z`);
-    const diffMs = d1.getTime() - d2.getTime();
-    return Math.round(diffMs / (1000 * 60 * 60 * 24));
-  } catch {
-    return 0;
-  }
+  const a = paDate(dateStr1), b = paDate(dateStr2);
+  if (!a || !b) return 0;
+  const diffMs = new Date(`${a}T00:00:00Z`).getTime() - new Date(`${b}T00:00:00Z`).getTime();
+  return Number.isFinite(diffMs) ? Math.round(diffMs / (1000 * 60 * 60 * 24)) : 0;
 }
 
 /**
@@ -120,7 +166,23 @@ export function getCollectionPromises(storage = (typeof localStorage !== 'undefi
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.sort((a, b) => String(a.promisedDate || '').localeCompare(String(b.promisedDate || '')));
+    const seen = new Set();
+    const rows = [];
+    for (const row of parsed) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const id = paCleanId(row.id);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      rows.push({
+        ...row,
+        id,
+        customerId: paCleanId(row.customerId),
+        promisedDate: paDate(row.promisedDate),
+        promisedAmount: paMoney(row.promisedAmount),
+        status: paStatus(row.status)
+      });
+    }
+    return rows.sort((a, b) => a.promisedDate.localeCompare(b.promisedDate));
   } catch {
     return [];
   }
@@ -134,27 +196,28 @@ export function getCollectionPromises(storage = (typeof localStorage !== 'undefi
  * @returns {Object|null}
  */
 export function saveCollectionPromise(promiseData, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!promiseData || !promiseData.customerId || !promiseData.promisedDate) {
-    return null;
-  }
+  if (!promiseData || typeof promiseData !== 'object') return null;
+  const cleanCustomerId = paCleanId(promiseData.customerId);
+  const cleanPromisedDate = paDate(promiseData.promisedDate);
+  if (!cleanCustomerId || !cleanPromisedDate) return null;
   if (!storage || typeof storage.setItem !== 'function') return null;
 
   try {
     const promises = getCollectionPromises(storage);
-    const id = promiseData.id || `prom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const id = paCleanId(promiseData.id) || `prom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const nowIso = new Date().toISOString();
 
     const record = {
       id,
-      customerId: String(promiseData.customerId),
-      customerNumber: promiseData.customerNumber != null ? Number(promiseData.customerNumber) : null,
-      customerName: String(promiseData.customerName || 'Customer').trim(),
-      phone: String(promiseData.phone || '').trim(),
-      area: String(promiseData.area || '').trim(),
-      promisedDate: String(promiseData.promisedDate),
-      promisedAmount: Math.max(0, Number(promiseData.promisedAmount || 0)),
-      note: String(promiseData.note || '').trim(),
-      status: promiseData.status || 'pending',
+      customerId: cleanCustomerId,
+      customerNumber: promiseData.customerNumber != null && paCleanText(promiseData.customerNumber) !== '' ? paMoney(promiseData.customerNumber, true) : null,
+      customerName: paFlatText(promiseData.customerName) || 'Customer',
+      phone: paCleanText(promiseData.phone),
+      area: paCleanText(promiseData.area),
+      promisedDate: cleanPromisedDate,
+      promisedAmount: paMoney(promiseData.promisedAmount),
+      note: paCleanText(promiseData.note),
+      status: paStatus(promiseData.status),
       createdAt: promiseData.createdAt || nowIso,
       updatedAt: nowIso,
       fulfilledAt: promiseData.fulfilledAt || null,
@@ -184,11 +247,12 @@ export function saveCollectionPromise(promiseData, storage = (typeof localStorag
  * @returns {Object|null}
  */
 export function fulfillCollectionPromise(promiseId, paymentId = null, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!promiseId || !storage || typeof storage.getItem !== 'function') return null;
+  const cleanId = paCleanId(promiseId);
+  if (!cleanId || !storage || typeof storage.getItem !== 'function') return null;
   try {
     const promises = getCollectionPromises(storage);
-    const target = promises.find(p => p.id === promiseId);
-    if (!target) return null;
+    const target = promises.find(p => p.id === cleanId);
+    if (!target || target.status !== 'pending') return null;
 
     target.status = 'fulfilled';
     target.fulfilledAt = new Date().toISOString();
@@ -211,11 +275,12 @@ export function fulfillCollectionPromise(promiseId, paymentId = null, storage = 
  * @returns {Object|null}
  */
 export function cancelCollectionPromise(promiseId, reason = '', storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!promiseId || !storage || typeof storage.getItem !== 'function') return null;
+  const cleanId = paCleanId(promiseId);
+  if (!cleanId || !storage || typeof storage.getItem !== 'function') return null;
   try {
     const promises = getCollectionPromises(storage);
-    const target = promises.find(p => p.id === promiseId);
-    if (!target) return null;
+    const target = promises.find(p => p.id === cleanId);
+    if (!target || target.status !== 'pending') return null;
 
     target.status = 'cancelled';
     target.cancelledReason = String(reason || '');
@@ -237,14 +302,16 @@ export function cancelCollectionPromise(promiseId, reason = '', storage = (typeo
  * @returns {Object|null}
  */
 export function rescheduleCollectionPromise(promiseId, newDateStr, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!promiseId || !newDateStr || !storage || typeof storage.getItem !== 'function') return null;
+  const cleanId = paCleanId(promiseId);
+  const cleanDate = paDate(newDateStr);
+  if (!cleanId || !cleanDate || !storage || typeof storage.getItem !== 'function') return null;
   try {
     const promises = getCollectionPromises(storage);
-    const target = promises.find(p => p.id === promiseId);
-    if (!target) return null;
+    const target = promises.find(p => p.id === cleanId);
+    if (!target || target.status !== 'pending') return null;
 
     target.previousPromisedDate = target.promisedDate;
-    target.promisedDate = newDateStr;
+    target.promisedDate = cleanDate;
     target.status = 'pending';
     target.updatedAt = new Date().toISOString();
 
@@ -274,27 +341,32 @@ export function clearCollectionPromises(storage = (typeof localStorage !== 'unde
 export function getAllPaymentsFromState(state) {
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const results = [];
+  const seenPayments = new Set();
   for (const c of customers) {
-    if (c.archived) continue;
+    if (!c || typeof c !== 'object' || paFlag(c.archived)) continue;
     const bills = Array.isArray(c.bills) ? c.bills : [];
     for (const b of bills) {
+      if (!b || typeof b !== 'object') continue;
       const payments = Array.isArray(b.payments) ? b.payments : [];
       for (const p of payments) {
-        if (!p || !p.id) continue;
+        if (!p || typeof p !== 'object' || paFlag(p.voided)) continue;
+        const paymentId = paCleanId(p.id);
+        if (!paymentId || seenPayments.has(paymentId)) continue;
+        seenPayments.add(paymentId);
         results.push({
-          id: p.id,
-          paymentId: p.id,
-          customerId: c.id,
+          id: paymentId,
+          paymentId,
+          customerId: paCleanId(c.id),
           customerNumber: c.customerNumber ?? null,
-          customerName: c.name || 'Subscriber',
-          customerPhone: c.phone || '',
-          customerArea: c.area || c.mohalla || c.address || '',
-          amount: Number(p.amount || 0),
-          date: p.date || '',
-          method: p.method || 'cash',
-          month: b.month || '',
-          paidBy: p.paidBy || '',
-          billAmount: b.dueAmount != null ? Number(b.dueAmount) : null
+          customerName: paFlatText(c.name) || 'Subscriber',
+          customerPhone: paCleanText(c.phone),
+          customerArea: paCleanText(c.area || c.mohalla || c.address),
+          amount: paMoney(p.amount, true),
+          date: paDate(p.date),
+          method: paCleanText(p.method) || 'cash',
+          month: paFoldDigits(paCleanText(b.month)),
+          paidBy: paCleanText(p.paidBy),
+          billAmount: b.dueAmount != null ? paMoney(b.dueAmount, true) : null
         });
       }
     }
@@ -315,11 +387,12 @@ export function getAllPaymentsFromState(state) {
 export function getPendingActionsSummary(state, options = {}) {
   const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   const refDate = options.referenceDate instanceof Date ? options.referenceDate : new Date();
-  const todayStr = options.todayString || getTodayDateString(refDate);
-  const lookbackDays = options.includeOlderReceiptsDays ?? 30;
+  const todayStr = paDate(options.todayString) || getTodayDateString(refDate);
+  const lookbackRaw = options.includeOlderReceiptsDays;
+  const lookbackDays = typeof lookbackRaw === 'number' && Number.isFinite(lookbackRaw) && lookbackRaw >= 0 ? lookbackRaw : 30;
 
   const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const customerMap = new Map(customers.map(c => [c.id, c]));
+  const customerMap = new Map(customers.filter(c => c && typeof c === 'object').map(c => [paCleanId(c.id), c]));
 
   // Calculate cutoff date for receipts
   let cutoffDateStr = '';
@@ -382,14 +455,28 @@ export function getPendingActionsSummary(state, options = {}) {
     const isOverdue = diffDays > 0;
 
     // Check if customer exists and calculate their balance
-    const cust = customerMap.get(prom.customerId);
+    const cust = customerMap.get(paCleanId(prom.customerId));
     let currentBalance = 0;
     if (cust && Array.isArray(cust.bills)) {
-      currentBalance = cust.bills.reduce((sum, b) => {
-        const due = Number(b.dueAmount || 0);
-        const paid = (b.payments || []).reduce((pSum, p) => pSum + Number(p.amount || 0), 0);
-        return sum + Math.max(0, due - paid);
-      }, 0);
+      // A duplicate bill month is one bill: due counted once, its
+      // payments deduped by id, voided payments never paid.
+      const byMonth = new Map();
+      for (const b of cust.bills) {
+        if (!b || typeof b !== 'object') continue;
+        const monthKey = paFoldDigits(paCleanText(b.month)) || paCleanId(b.id) || `bill-${byMonth.size}`;
+        if (!byMonth.has(monthKey)) byMonth.set(monthKey, { due: 0, paidById: new Map() });
+        const group = byMonth.get(monthKey);
+        group.due = Math.max(group.due, paMoney(b.dueAmount));
+        for (const p of (Array.isArray(b.payments) ? b.payments : [])) {
+          if (!p || typeof p !== 'object' || paFlag(p.voided)) continue;
+          const pid = paCleanId(p.id);
+          if (pid && !group.paidById.has(pid)) group.paidById.set(pid, paMoney(p.amount, true));
+        }
+      }
+      for (const group of byMonth.values()) {
+        const paid = [...group.paidById.values()].reduce((sum, amount) => sum + amount, 0);
+        currentBalance += Math.max(0, group.due - paid);
+      }
     }
 
     // Include if due today or overdue
@@ -452,9 +539,12 @@ export function getPendingActionsSummary(state, options = {}) {
 export function markAllReceiptsSharedInQueue(receipts, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!Array.isArray(receipts) || !storage) return 0;
   let count = 0;
+  const seen = new Set();
   for (const r of receipts) {
-    if (!r || !r.paymentId) continue;
-    markReceiptShared(r.paymentId, {
+    const paymentId = r && typeof r === 'object' ? paCleanId(r.paymentId) : '';
+    if (!paymentId || seen.has(paymentId)) continue;
+    seen.add(paymentId);
+    markReceiptShared(paymentId, {
       method: 'bulk_cleared',
       phone: r.customerPhone,
       customerId: r.customerId,
@@ -474,8 +564,28 @@ export function markAllReceiptsSharedInQueue(receipts, storage = (typeof localSt
  * @returns {string} Plain-text report
  */
 export function generatePendingActionsDigest(summary, options = {}) {
-  const isUrdu = options.language === 'ur';
-  const today = summary.todayDate || getTodayDateString();
+  const safe = summary && typeof summary === 'object' ? summary : {};
+  const receipts = (Array.isArray(safe.unsharedReceipts) ? safe.unsharedReceipts : [])
+    .filter(r => r && typeof r === 'object')
+    .map(r => ({ ...r, customerName: paFlatText(r.customerName) || 'Subscriber', amount: paMoney(r.amount, true), method: paFlatText(r.method) || 'cash' }));
+  const promises = (Array.isArray(safe.promisesDue) ? safe.promisesDue : [])
+    .filter(p => p && typeof p === 'object')
+    .map(p => ({ ...p, customerName: paFlatText(p.customerName) || 'Subscriber', promisedAmount: paMoney(p.promisedAmount), note: paFlatText(p.note) }));
+  const rawCounts = safe.counts && typeof safe.counts === 'object' ? safe.counts : {};
+  const countOf = (value, fallback) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback);
+  summary = {
+    ...safe,
+    unsharedReceipts: receipts,
+    promisesDue: promises,
+    counts: {
+      unsharedReceipts: countOf(rawCounts.unsharedReceipts, receipts.length),
+      promisesDue: countOf(rawCounts.promisesDue, promises.length),
+      offlineQueue: countOf(rawCounts.offlineQueue, 0),
+      total: countOf(rawCounts.total, receipts.length + promises.length + countOf(rawCounts.offlineQueue, 0))
+    }
+  };
+  const isUrdu = options && options.language === 'ur';
+  const today = paDate(summary.todayDate) || getTodayDateString();
   const displayDate = formatDisplayDate(today);
 
   if (isUrdu) {

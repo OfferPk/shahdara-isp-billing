@@ -48,8 +48,40 @@ export const EMERGENCY_RUNBOOK_LABEL_CAP = 80;
 export const EMERGENCY_RUNBOOK_PHONE_CAP = 40;
 
 function cleanText(value, cap) {
-  return typeof value === 'string' ? value.trim().slice(0, cap) : '';
+  if (typeof value !== 'string') return '';
+  const clean = foldDigits(stripBidi(value)).replace(/\s+/gu, ' ').trim();
+  return isPlaceholder(clean) ? '' : clean.slice(0, cap);
 }
+
+// Damaged-record guards (Customers runbook batch): Urdu/Arabic/
+// fullwidth digits fold to ASCII, bidi marks never forge a value,
+// placeholder text ('N/A', 'unknown', dashes) is empty, and extra
+// spaces collapse so one shop/customer is never two rows.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripBidi(value) {
+  return String(value).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none',
+  'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function isPlaceholder(clean) {
+  return PLACEHOLDERS.has(clean.toLowerCase().replace(/\.+$/, ''));
+}
+function strictPositiveInt(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value > 0 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim();
+    if (!/^\d+$/.test(folded)) return null;
+    const parsed = Number(folded);
+    return parsed > 0 ? parsed : null;
+  }
+  return null;
+}
+
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -83,11 +115,15 @@ function sanitizeContact(value) {
 export function sanitizeEmergencyRunbook(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const shops = [];
+  const seenShops = new Set();
   if (Array.isArray(source.shops)) {
     for (const entry of source.shops) {
       if (shops.length >= EMERGENCY_RUNBOOK_SHOP_CAP) break;
       const clean = sanitizeContact(entry);
       if (!clean.label && !clean.phone) continue;
+      const key = `${clean.label.toLowerCase()}|${clean.phone}`;
+      if (seenShops.has(key)) continue;
+      seenShops.add(key);
       shops.push(clean);
     }
   }
@@ -145,17 +181,27 @@ export function saveEmergencyRunbook(runbook, storage) {
  * exactly as recorded ('' when unset, never invented).
  */
 export function buildTopRootHomes(customers, limit = 10) {
-  const list = Array.isArray(customers) ? customers : [];
-  const cap = Number.isInteger(limit) && limit > 0 ? limit : 10;
+  const rawList = Array.isArray(customers) ? customers : [];
+  const cap = strictPositiveInt(limit) ?? 10;
+  // One row per customer: duplicate records and placeholder ids
+  // never rank twice, and the trace sees the deduped list too.
+  const seenIds = new Set();
+  const list = [];
+  for (const customer of rawList) {
+    if (!customer || typeof customer !== 'object') continue;
+    if (typeof customer.id !== 'string' && typeof customer.id !== 'number') continue;
+    const id = foldDigits(stripBidi(String(customer.id))).replace(/\s+/gu, ' ').trim();
+    if (!id || isPlaceholder(id) || seenIds.has(id)) continue;
+    seenIds.add(id);
+    list.push(customer);
+  }
   const rows = [];
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object' || customer.id === null || customer.id === undefined) continue;
     const downstreamCount = traceDownstreamImpact(list, customer.id).length;
     if (downstreamCount < 1) continue;
-    const number = Number(customer.customerNumber);
     rows.push({
-      customerId: String(customer.id),
-      customerNumber: Number.isFinite(number) ? number : null,
+      customerId: foldDigits(stripBidi(String(customer.id))).replace(/\s+/gu, ' ').trim(),
+      customerNumber: strictPositiveInt(customer.customerNumber),
       name: cleanText(customer.name, 200),
       mohalla: cleanText(customer.mohalla, 200),
       phone: cleanText(customer.phone, 100),
@@ -175,8 +221,22 @@ export function buildTopRootHomes(customers, limit = 10) {
 
 /** PKT stamp for the sheet header, e.g. "30 Oct 2026, 02:30 PKT". */
 export function formatRunbookGeneratedAt(value = new Date()) {
-  const date = value instanceof Date ? value : new Date(value);
-  const safe = Number.isNaN(date.getTime()) ? new Date() : date;
+  let date = null;
+  if (value instanceof Date) date = value;
+  else if (typeof value === 'number' && Number.isFinite(value) && value > 0) date = new Date(value);
+  else if (typeof value === 'string') {
+    // An impossible calendar date (2026-02-30) must not roll over
+    // into a real-looking stamp; junk falls back to now.
+    const folded = foldDigits(value).trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(folded);
+    if (match) {
+      const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+      const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+      const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+      if (y >= 1 && m >= 1 && m <= 12 && d >= 1 && d <= limit) date = new Date(folded);
+    }
+  }
+  const safe = !date || Number.isNaN(date.getTime()) ? new Date() : date;
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Karachi',
     day: '2-digit', month: 'short', year: 'numeric',

@@ -14,21 +14,33 @@ function isAnonymisationNoteLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function foldAnonymisationNoteDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 export function validAnonymisationNoteDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldAnonymisationNoteDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let lastDay = ANONYMISATION_NOTE_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isAnonymisationNoteLeapYear(year)) lastDay = 29;
   return day >= 1 && day <= lastDay;
 }
 
+const ANONYMISATION_NOTE_PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'none', 'null', 'not set', 'tbd', 'unknown']);
+
 function cleanAnonymisationNoteText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? value
+    : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+  return raw.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function isAnonymisationNotePlaceholder(value) {
+  return ANONYMISATION_NOTE_PLACEHOLDERS.has(value.toLowerCase());
 }
 
 export function normalizeAnonymisationNoteFields(value) {
@@ -37,7 +49,7 @@ export function normalizeAnonymisationNoteFields(value) {
   const seen = new Set();
   for (const part of parts) {
     const clean = cleanAnonymisationNoteText(part);
-    if (!clean) continue;
+    if (!clean || isAnonymisationNotePlaceholder(clean)) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -52,18 +64,24 @@ export function normalizeAnonymisationNote(raw) {
   const copyRef = cleanAnonymisationNoteText(raw.copyRef);
   const fields = normalizeAnonymisationNoteFields(raw.fields);
   const method = cleanAnonymisationNoteText(raw.method);
-  const dateMade = cleanAnonymisationNoteText(raw.dateMade);
+  const dateMade = foldAnonymisationNoteDigits(cleanAnonymisationNoteText(raw.dateMade));
   const holder = cleanAnonymisationNoteText(raw.holder);
   if (!id || !copyRef || !fields.length || !method || !validAnonymisationNoteDay(dateMade) || !holder) return null;
+  if ([id, copyRef, method, holder].some(isAnonymisationNotePlaceholder)) return null;
   return { id, copyRef, fields, method, dateMade, holder };
 }
 
 export function normalizeAnonymisationNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const raw of list) {
     const clean = normalizeAnonymisationNote(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const key = clean.id.toLowerCase();
+    if (seenIds.has(key)) continue;
+    seenIds.add(key);
+    out.push(clean);
   }
   return out;
 }
@@ -72,7 +90,7 @@ export function recordAnonymisationNote(list, note) {
   const clean = normalizeAnonymisationNote(note);
   if (!clean) return list;
   const known = normalizeAnonymisationNoteList(list);
-  if (known.some((entry) => entry.id === clean.id)) return list;
+  if (known.some((entry) => entry.id.toLowerCase() === clean.id.toLowerCase())) return list;
   return [...known, clean];
 }
 
@@ -106,7 +124,7 @@ export function normalizeAnonymisationNoteCopyRefs(value) {
   const seen = new Set();
   for (const part of parts) {
     const clean = cleanAnonymisationNoteText(part);
-    if (!clean) continue;
+    if (!clean || isAnonymisationNotePlaceholder(clean)) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -197,8 +215,9 @@ export function anonymisationNoteUnapprovedHtml(list, copyRefs) {
 }
 
 function anonymisationNoteCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  if (/^[=+\-@]/.test(text.trim()) && !/^-\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

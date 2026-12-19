@@ -116,7 +116,7 @@ test('PLAN W (c): search lists all on empty query, filters per token, empties on
   const emptyHtml = handbookIndexListHtml([]);
   assert.match(emptyHtml, /No matching help pages/);
   assert.ok(!emptyHtml.includes('data-help='), 'empty list must render no topic buttons');
-  const escaped = handbookIndexListHtml([{ key: 'void_payment', title: '<script>alert(1)</script>', body: '' }]);
+  const escaped = handbookIndexListHtml([{ key: 'x', title: '<script>alert(1)</script>', body: '' }]);
   assert.ok(!escaped.includes('<script>'), 'index titles must be escaped');
   assert.match(escaped, /&lt;script&gt;/);
 });

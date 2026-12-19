@@ -1,5 +1,19 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{const n=_strictNum(typeof v==='string'?_foldDigits(v).replace(/,/g,''):v);return n!==null&&n>=0?n:null};
+const _flagOrNull=v=>{if(v===true||v===1)return true;if(v===false||v===0)return false;if(typeof v==='string'){const s=_foldDigits(v).trim().toLowerCase();if(['true','yes','1'].includes(s))return true;if(['false','no','0'].includes(s))return false}return null};
+const _flag=v=>_flagOrNull(v)===true;
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const _csvCell=(v,force=false)=>{let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s.trimStart())&&!/^-\d+(\.\d+)?$/.test(s.trim()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
+const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+
 /**
  * Carrier Segment Routing Flexible Algorithm (Flex-Algo - RFC 9350 / RFC 9351) Matrix
  * Multi-Plane Topology, Microsecond Min-Delay Optimization & SRLG Disjoint Path Telemetry
@@ -136,8 +150,8 @@ export function getFlexAlgoSelectedId() {
 }
 
 export function setFlexAlgoSelectedId(id) {
-  const numId = Number(id);
-  if (SHAHDARA_FLEX_ALGOS.some(a => a.id === numId)) {
+  const numId = _strictNum(id);
+  if (numId !== null && Number.isInteger(numId) && SHAHDARA_FLEX_ALGOS.some(a => a.id === numId)) {
     selectedFlexAlgoId = numId;
   }
 }
@@ -147,7 +161,8 @@ export function getFlexAlgoTrafficLoadGbps() {
 }
 
 export function setFlexAlgoTrafficLoadGbps(load) {
-  simTrafficLoadGbps = Math.max(1, Math.min(100, Number(load) || 8));
+  const n = _strictNum(load);
+  if (n !== null && n >= 0) simTrafficLoadGbps = Math.max(1, Math.min(100, n));
 }
 
 export function getFlexAlgoExcludeMicrowave() {
@@ -155,7 +170,8 @@ export function getFlexAlgoExcludeMicrowave() {
 }
 
 export function setFlexAlgoExcludeMicrowave(enabled) {
-  simExcludeMicrowave = Boolean(enabled);
+  const f = _flagOrNull(enabled);
+  if (f !== null) simExcludeMicrowave = f;
 }
 
 export function getFlexAlgoExcludeSrlg() {
@@ -163,7 +179,8 @@ export function getFlexAlgoExcludeSrlg() {
 }
 
 export function setFlexAlgoExcludeSrlg(enabled) {
-  simExcludeSrlg = Boolean(enabled);
+  const f = _flagOrNull(enabled);
+  if (f !== null) simExcludeSrlg = f;
 }
 
 export function getFlexAlgoStrictEncryption() {
@@ -171,7 +188,8 @@ export function getFlexAlgoStrictEncryption() {
 }
 
 export function setFlexAlgoStrictEncryption(enabled) {
-  simStrictEncryption = Boolean(enabled);
+  const f = _flagOrNull(enabled);
+  if (f !== null) simStrictEncryption = f;
 }
 
 export function resetFlexAlgoSimState() {
@@ -186,7 +204,13 @@ export function resetFlexAlgoSimState() {
  * Calculate dynamic path latency taking into account link constraints and queuing load.
  */
 export function calculateFlexAlgoPathLatency(baselineLatencyMs = 0.82, hops = 2, loadGbps = 8, capacityGbps = 20) {
-  const loadRatio = Math.min(1.0, loadGbps / Math.max(1, capacityGbps));
+  const baseRaw = _strictNum(baselineLatencyMs);
+  const baseValid = baseRaw !== null && baseRaw >= 0;
+  baselineLatencyMs = baseValid ? baseRaw : 999;
+  const loadRaw = _strictNum(loadGbps);
+  const capRaw = _strictNum(capacityGbps);
+  const loadValid = loadRaw !== null && loadRaw >= 0 && capRaw !== null && capRaw > 0;
+  const loadRatio = loadValid ? _clamp(loadRaw / capRaw, 0, 1.0) : 1.0;
   // Queuing delay increases non-linearly above 70% link utilization (M/M/1 queue model)
   const queuingDelayMs = loadRatio > 0.70 ? Number((((loadRatio - 0.70) / 0.30) * 0.45).toFixed(3)) : 0;
   const pathLatencyMs = Number((baselineLatencyMs + queuingDelayMs).toFixed(3));
@@ -202,64 +226,65 @@ export function calculateFlexAlgoPathLatency(baselineLatencyMs = 0.82, hops = 2,
  * Calculate percentage latency reduction vs Default SPF Algo 0.
  */
 export function calculateFlexAlgoLatencyReduction(flexLatencyMs = 0.82, defaultSpfLatencyMs = 2.45) {
-  if (defaultSpfLatencyMs <= 0) return 0;
-  const reduction = ((defaultSpfLatencyMs - flexLatencyMs) / defaultSpfLatencyMs) * 100;
-  return Number(Math.max(0, reduction).toFixed(1));
+  const flex = _strictNum(flexLatencyMs);
+  const spf = _strictNum(defaultSpfLatencyMs);
+  if (flex === null || flex < 0 || spf === null || spf <= 0) return 0;
+  const reduction = ((spf - flex) / spf) * 100;
+  return Number(_clamp(reduction, 0, 100).toFixed(1));
 }
 
 /**
  * Calculate complete Flex-Algo topology dynamics and status evaluation.
  */
 export function calculateFlexAlgoDynamics(algo, options = {}) {
-  const selectedAlgo = algo || SHAHDARA_FLEX_ALGOS.find(a => a.id === selectedFlexAlgoId) || SHAHDARA_FLEX_ALGOS[0];
-  const trafficLoad = options.trafficLoadGbps !== undefined ? Number(options.trafficLoadGbps) : simTrafficLoadGbps;
-  const excludeMicrowave = options.excludeMicrowave !== undefined ? Boolean(options.excludeMicrowave) : simExcludeMicrowave;
-  const excludeSrlg = options.excludeSrlg !== undefined ? Boolean(options.excludeSrlg) : simExcludeSrlg;
-  const strictEncryption = options.strictEncryption !== undefined ? Boolean(options.strictEncryption) : simStrictEncryption;
-
+  const opts = _obj(options);
+  let invalid = false;
+  let selectedAlgo;
+  if (algo === null || algo === undefined) {
+    selectedAlgo = SHAHDARA_FLEX_ALGOS.find(a => a.id === selectedFlexAlgoId) || SHAHDARA_FLEX_ALGOS[0];
+  } else if (typeof algo === 'object' && SHAHDARA_FLEX_ALGOS.some(a => a.id === _strictNum(algo.id))) {
+    selectedAlgo = SHAHDARA_FLEX_ALGOS.find(a => a.id === _strictNum(algo.id));
+  } else {
+    invalid = true;
+    selectedAlgo = SHAHDARA_FLEX_ALGOS[0];
+  }
+  let trafficLoad = simTrafficLoadGbps;
+  if (opts.trafficLoadGbps !== undefined) {
+    const n = _strictNum(opts.trafficLoadGbps);
+    if (n !== null && n >= 0) trafficLoad = n;
+    else { invalid = true; trafficLoad = selectedAlgo.capacityGbps + 1; }
+  }
+  const flagOpt = (v, fallback, failValue) => {
+    if (v === undefined) return fallback;
+    const f = _flagOrNull(v);
+    if (f === null) { invalid = true; return failValue; }
+    return f;
+  };
+  const excludeMicrowave = flagOpt(opts.excludeMicrowave, simExcludeMicrowave, false);
+  const excludeSrlg = flagOpt(opts.excludeSrlg, simExcludeSrlg, false);
+  const strictEncryption = flagOpt(opts.strictEncryption, simStrictEncryption, true);
   const latencyData = calculateFlexAlgoPathLatency(
-    selectedAlgo.baselineLatencyMs,
-    selectedAlgo.primaryLinkHops,
-    trafficLoad,
-    selectedAlgo.capacityGbps
-  );
-
-  const latencySavingsPercent = calculateFlexAlgoLatencyReduction(
-    latencyData.pathLatencyMs,
-    selectedAlgo.defaultSpfLatencyMs
-  );
-
+    selectedAlgo.baselineLatencyMs, selectedAlgo.primaryLinkHops, trafficLoad, selectedAlgo.capacityGbps);
+  const latencySavingsPercent = calculateFlexAlgoLatencyReduction(latencyData.pathLatencyMs, selectedAlgo.defaultSpfLatencyMs);
   const headroomGbps = Math.max(0, selectedAlgo.capacityGbps - trafficLoad);
-
-  // Status determination
   let status = FLEX_ALGO_CONSTANTS.STATUS.OPTIMAL_COMPLIANT;
   let statusClass = 'optimal';
-
-  if (trafficLoad > selectedAlgo.capacityGbps) {
-    status = FLEX_ALGO_CONSTANTS.STATUS.LATENCY_ELEVATED;
-    statusClass = 'critical';
-  } else if (!excludeSrlg && selectedAlgo.srlgExclusionApplied) {
-    status = FLEX_ALGO_CONSTANTS.STATUS.SRLG_RISK;
-    statusClass = 'degraded';
-  } else if (strictEncryption && selectedAlgo.id === 0) {
-    status = FLEX_ALGO_CONSTANTS.STATUS.AFFINITY_VIOLATION;
-    statusClass = 'degraded';
+  const microwaveRisk = (selectedAlgo.excludedLinks || []).some(l => /microwave/i.test(String(l)));
+  if (invalid || trafficLoad > selectedAlgo.capacityGbps) {
+    status = FLEX_ALGO_CONSTANTS.STATUS.LATENCY_ELEVATED; statusClass = 'critical';
+  } else if (strictEncryption && !selectedAlgo.encrypted) {
+    status = FLEX_ALGO_CONSTANTS.STATUS.AFFINITY_VIOLATION; statusClass = 'degraded';
+  } else if (!excludeMicrowave && microwaveRisk) {
+    status = FLEX_ALGO_CONSTANTS.STATUS.AFFINITY_VIOLATION; statusClass = 'degraded';
+  } else if (!excludeSrlg || !selectedAlgo.srlgExclusionApplied) {
+    status = FLEX_ALGO_CONSTANTS.STATUS.SRLG_RISK; statusClass = 'degraded';
   } else if (latencyData.pathLatencyMs > 2.0 && selectedAlgo.id === 128) {
-    status = FLEX_ALGO_CONSTANTS.STATUS.LATENCY_ELEVATED;
-    statusClass = 'degraded';
+    status = FLEX_ALGO_CONSTANTS.STATUS.LATENCY_ELEVATED; statusClass = 'degraded';
   }
-
   return {
-    algo: selectedAlgo,
-    trafficLoadGbps: trafficLoad,
-    excludeMicrowave,
-    excludeSrlg,
-    strictEncryption,
-    latencyData,
-    latencySavingsPercent,
-    headroomGbps,
-    status,
-    statusClass
+    algo: selectedAlgo, trafficLoadGbps: trafficLoad, excludeMicrowave, excludeSrlg,
+    strictEncryption, latencyData, latencySavingsPercent, headroomGbps, status, statusClass,
+    invalidEvidence: invalid
   };
 }
 
@@ -267,6 +292,7 @@ export function calculateFlexAlgoDynamics(algo, options = {}) {
  * Calculate multi-plane aggregate metrics across all Shahdara Flex-Algos.
  */
 export function calculateFlexAlgoMetrics(state = {}, options = {}) {
+  options = _obj(options);
   const algos = SHAHDARA_FLEX_ALGOS;
   const currentDynamics = calculateFlexAlgoDynamics(null, options);
 
@@ -298,9 +324,28 @@ export function calculateFlexAlgoMetrics(state = {}, options = {}) {
  * Pure-vector SVG visualizer for Multi-Plane Flex-Algo Topology and Path Routing.
  */
 export function renderFlexAlgoDiagramSvg(dynamics, options = {}) {
-  const d = dynamics || calculateFlexAlgoDynamics();
-  const a = d.algo;
-  const isDark = Boolean(options.isDark);
+  const opts = _obj(options);
+  const d0 = dynamics && typeof dynamics === 'object' && dynamics.algo && typeof dynamics.algo === 'object'
+    ? dynamics : calculateFlexAlgoDynamics();
+  const a0 = _obj(d0.algo);
+  const a = { ...a0,
+    id: _fin(a0.id, -1), name: typeof a0.name === 'string' ? a0.name : 'UNKNOWN Flex-Algo plane',
+    srv6Locator: typeof a0.srv6Locator === 'string' ? a0.srv6Locator : 'UNKNOWN',
+    metricType: typeof a0.metricType === 'string' ? a0.metricType : 'UNKNOWN',
+    nodes: Array.isArray(a0.nodes) ? a0.nodes.filter(n => typeof n === 'string') : [],
+    excludedLinks: Array.isArray(a0.excludedLinks) ? a0.excludedLinks : [],
+    capacityGbps: _fin(a0.capacityGbps, 0), defaultSpfLatencyMs: _fin(a0.defaultSpfLatencyMs, 0),
+    monthlyRevenuePkr: _fin(a0.monthlyRevenuePkr, 0), subscribersCount: _fin(a0.subscribersCount, 0),
+    srlgExclusionApplied: _flag(a0.srlgExclusionApplied) };
+  const statusKnown = Object.values(FLEX_ALGO_CONSTANTS.STATUS).includes(d0.status);
+  const d = { ...d0, algo: a,
+    status: statusKnown ? d0.status : 'UNKNOWN (invalid evidence)',
+    statusClass: statusKnown && ['optimal', 'degraded', 'critical'].includes(d0.statusClass) ? d0.statusClass : 'critical',
+    excludeSrlg: _flag(d0.excludeSrlg), trafficLoadGbps: _fin(d0.trafficLoadGbps, 0),
+    headroomGbps: _fin(d0.headroomGbps, 0), latencySavingsPercent: _clamp(_fin(d0.latencySavingsPercent, 0), 0, 100),
+    latencyData: { pathLatencyMs: _clamp(_fin(_obj(d0.latencyData).pathLatencyMs, 999), 0, 1000),
+      loadRatio: _clamp(_fin(_obj(d0.latencyData).loadRatio, 100), 0, 100) } };
+  const isDark = _flag(opts.isDark);
 
   const bg = isDark ? '#0f172a' : '#ffffff';
   const textMain = isDark ? '#f8fafc' : '#0f172a';
@@ -358,15 +403,15 @@ export function renderFlexAlgoDiagramSvg(dynamics, options = {}) {
   return `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="flex-algo-svg" style="background:${bg}; border-radius:12px; width:100%; height:auto;">
       <!-- Title & Status Ribbon -->
-      <text x="40" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="${textMain}">${a.name}</text>
+      <text x="40" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="${textMain}">${_esc(a.name)}</text>
       <rect x="${width - 240}" y="18" width="200" height="24" rx="12" fill="${d.statusClass === 'optimal' ? '#10b98120' : (d.statusClass === 'critical' ? '#ef444420' : '#f59e0b20')}"/>
       <circle cx="${width - 226}" cy="30" r="5" fill="${d.statusClass === 'optimal' ? '#10b981' : (d.statusClass === 'critical' ? '#ef4444' : '#f59e0b')}"/>
-      <text x="${width - 214}" y="34" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="${d.statusClass === 'optimal' ? '#10b981' : (d.statusClass === 'critical' ? '#ef4444' : '#f59e0b')}">${d.status.split('(')[0].trim()}</text>
+      <text x="${width - 214}" y="34" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="${d.statusClass === 'optimal' ? '#10b981' : (d.statusClass === 'critical' ? '#ef4444' : '#f59e0b')}">${_esc(d.status.split('(')[0].trim())}</text>
 
       <!-- Multi-Plane Navigation Strip -->
       <g transform="translate(40, 56)">
         <rect x="0" y="0" width="${width - 80}" height="32" rx="6" fill="${isDark ? '#1e293b' : '#f1f5f9'}"/>
-        <text x="16" y="20" font-family="system-ui, sans-serif" font-size="10.5" fill="${textMuted}">FAD LOCATOR: <tspan font-family="monospace" font-weight="700" fill="${primaryCol}">${a.srv6Locator}</tspan> | METRIC: <tspan font-weight="700" fill="${textMain}">${a.metricType.split('(')[0].trim()}</tspan> | SRLG EXCLUSION: <tspan font-weight="700" fill="${d.excludeSrlg ? '#10b981' : textMuted}">${d.excludeSrlg ? 'ACTIVE' : 'OFF'}</tspan></text>
+        <text x="16" y="20" font-family="system-ui, sans-serif" font-size="10.5" fill="${textMuted}">FAD LOCATOR: <tspan font-family="monospace" font-weight="700" fill="${primaryCol}">${_esc(a.srv6Locator)}</tspan> | METRIC: <tspan font-weight="700" fill="${textMain}">${_esc(a.metricType.split('(')[0].trim())}</tspan> | SRLG EXCLUSION: <tspan font-weight="700" fill="${d.excludeSrlg ? '#10b981' : textMuted}">${d.excludeSrlg ? 'ACTIVE' : 'OFF'}</tspan></text>
       </g>
 
       <!-- Background Mesh Lines (Default IGP Topology) -->
@@ -418,9 +463,36 @@ export function renderFlexAlgoDiagramSvg(dynamics, options = {}) {
 /**
  * Generate formatted ASCII audit report for Flex-Algo telemetry.
  */
+const _flexSafe = dynamics => {
+  const d0 = dynamics && typeof dynamics === 'object' && dynamics.algo && typeof dynamics.algo === 'object'
+    ? dynamics : calculateFlexAlgoDynamics();
+  const catalog = SHAHDARA_FLEX_ALGOS.find(x => x.id === _strictNum(_obj(d0.algo).id));
+  const a0 = { ...(catalog || {}), ..._obj(d0.algo) };
+  const a = { ...a0,
+    id: _fin(a0.id, -1), name: typeof a0.name === 'string' ? a0.name : 'UNKNOWN Flex-Algo plane',
+    calculationType: _fin(a0.calculationType, 0),
+    metricType: typeof a0.metricType === 'string' ? a0.metricType : 'UNKNOWN',
+    srv6Locator: typeof a0.srv6Locator === 'string' ? a0.srv6Locator : 'UNKNOWN',
+    primaryArea: typeof a0.primaryArea === 'string' ? a0.primaryArea : 'UNKNOWN',
+    targetArea: typeof a0.targetArea === 'string' ? a0.targetArea : 'UNKNOWN',
+    nodes: Array.isArray(a0.nodes) ? a0.nodes.filter(n => typeof n === 'string') : [],
+    excludedLinks: Array.isArray(a0.excludedLinks) ? a0.excludedLinks.filter(n => typeof n === 'string') : [],
+    capacityGbps: _fin(a0.capacityGbps, 0), defaultSpfLatencyMs: _fin(a0.defaultSpfLatencyMs, 0),
+    monthlyRevenuePkr: _fin(a0.monthlyRevenuePkr, 0), subscribersCount: _fin(a0.subscribersCount, 0),
+    srlgExclusionApplied: _flag(a0.srlgExclusionApplied) };
+  const d = { ...d0, algo: a,
+    status: Object.values(FLEX_ALGO_CONSTANTS.STATUS).includes(d0.status) ? d0.status : 'UNKNOWN (invalid evidence)',
+    trafficLoadGbps: _fin(d0.trafficLoadGbps, 0), headroomGbps: _fin(d0.headroomGbps, 0),
+    latencySavingsPercent: _clamp(_fin(d0.latencySavingsPercent, 0), 0, 100),
+    excludeSrlg: _flag(d0.excludeSrlg), excludeMicrowave: _flag(d0.excludeMicrowave),
+    strictEncryption: _flag(d0.strictEncryption),
+    latencyData: { pathLatencyMs: _clamp(_fin(_obj(d0.latencyData).pathLatencyMs, 999), 0, 1000),
+      queuingDelayMs: _clamp(_fin(_obj(d0.latencyData).queuingDelayMs, 0), 0, 1000),
+      loadRatio: _clamp(_fin(_obj(d0.latencyData).loadRatio, 100), 0, 100) } };
+  return { d, a };
+};
 export function generateFlexAlgoReport(dynamics, options = {}) {
-  const d = dynamics || calculateFlexAlgoDynamics();
-  const a = d.algo;
+  const { d, a } = _flexSafe(dynamics);
 
   const lines = [
     '================================================================================',
@@ -463,7 +535,7 @@ export function generateFlexAlgoReport(dynamics, options = {}) {
  * Export Flex-Algo telemetry snapshot to JSON string.
  */
 export function exportFlexAlgoJson(dynamics) {
-  const d = dynamics || calculateFlexAlgoDynamics();
+  const { d } = _flexSafe(dynamics);
   return JSON.stringify({
     exportedAt: new Date().toISOString(),
     standard: 'IETF RFC 9350 / RFC 9351',
@@ -486,8 +558,7 @@ export function exportFlexAlgoJson(dynamics) {
  * Export Flex-Algo telemetry snapshot to CSV string.
  */
 export function exportFlexAlgoCsv(dynamics) {
-  const d = dynamics || calculateFlexAlgoDynamics();
-  const a = d.algo;
+  const { d, a } = _flexSafe(dynamics);
 
   const headers = [
     'AlgoId',
@@ -509,11 +580,11 @@ export function exportFlexAlgoCsv(dynamics) {
 
   const row = [
     a.id,
-    `"${a.name}"`,
-    `"${a.metricType}"`,
-    `"${a.srv6Locator}"`,
-    `"${a.primaryArea}"`,
-    `"${a.targetArea}"`,
+    _csvCell(a.name, true),
+    _csvCell(a.metricType, true),
+    _csvCell(a.srv6Locator, true),
+    _csvCell(a.primaryArea, true),
+    _csvCell(a.targetArea, true),
     d.latencyData.pathLatencyMs,
     a.defaultSpfLatencyMs,
     d.latencySavingsPercent,
@@ -521,7 +592,7 @@ export function exportFlexAlgoCsv(dynamics) {
     d.trafficLoadGbps,
     d.headroomGbps,
     a.srlgExclusionApplied ? 'true' : 'false',
-    `"${d.status}"`,
+    _csvCell(d.status, true),
     a.monthlyRevenuePkr
   ];
 
@@ -531,9 +602,13 @@ export function exportFlexAlgoCsv(dynamics) {
 /**
  * Modal and dashboard card UI controller for Flex-Algo Matrix.
  */
+const _flexWiredDocs = new WeakSet();
 export function setupFlexAlgoModal(state = {}, options = {}) {
-  const doc = options.document || (typeof document !== 'undefined' ? document : null);
-  if (!doc) return null;
+  const opts = _obj(options);
+  const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+  if (!doc || typeof doc.getElementById !== 'function') return null;
+  const alreadyWired = _flexWiredDocs.has(doc);
+  if (!alreadyWired) _flexWiredDocs.add(doc);
 
   const modal = doc.getElementById('dashboardFlexAlgoModal');
   const openBtn = doc.getElementById('dashboardOpenFlexAlgoModalBtn');
@@ -605,7 +680,8 @@ export function setupFlexAlgoModal(state = {}, options = {}) {
     }
   }
 
-  // Event handlers
+  // Event handlers (duplicate wiring guard)
+  if (!alreadyWired) {
   if (algoSelect) {
     algoSelect.addEventListener('change', () => {
       setFlexAlgoSelectedId(algoSelect.value);
@@ -642,8 +718,8 @@ export function setupFlexAlgoModal(state = {}, options = {}) {
       if (srlgToggle) srlgToggle.checked = getFlexAlgoExcludeSrlg();
       if (microwaveToggle) microwaveToggle.checked = getFlexAlgoExcludeMicrowave();
       renderView();
-      if (typeof options.onToast === 'function') {
-        options.onToast('Flex-Algo parameters reset to baseline');
+      if (typeof opts.onToast === 'function') {
+        opts.onToast('Flex-Algo parameters reset to baseline');
       }
     });
   }
@@ -651,8 +727,8 @@ export function setupFlexAlgoModal(state = {}, options = {}) {
   if (filterAreaBtn) {
     filterAreaBtn.addEventListener('click', () => {
       const dyn = calculateFlexAlgoDynamics();
-      if (typeof options.onFilterArea === 'function') {
-        options.onFilterArea(dyn.algo.primaryArea);
+      if (typeof opts.onFilterArea === 'function') {
+        opts.onFilterArea(dyn.algo.primaryArea);
       }
       if (modal && typeof modal.close === 'function') {
         modal.close();
@@ -666,8 +742,8 @@ export function setupFlexAlgoModal(state = {}, options = {}) {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard.writeText(jsonStr);
       }
-      if (typeof options.onToast === 'function') {
-        options.onToast('Flex-Algo JSON telemetry copied to clipboard');
+      if (typeof opts.onToast === 'function') {
+        opts.onToast('Flex-Algo JSON telemetry copied to clipboard');
       }
     });
   }
@@ -678,8 +754,8 @@ export function setupFlexAlgoModal(state = {}, options = {}) {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard.writeText(csvStr);
       }
-      if (typeof options.onToast === 'function') {
-        options.onToast('Flex-Algo CSV telemetry copied to clipboard');
+      if (typeof opts.onToast === 'function') {
+        opts.onToast('Flex-Algo CSV telemetry copied to clipboard');
       }
     });
   }
@@ -690,8 +766,8 @@ export function setupFlexAlgoModal(state = {}, options = {}) {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard.writeText(report);
       }
-      if (typeof options.onToast === 'function') {
-        options.onToast('Flex-Algo RFC 9350 audit report copied to clipboard');
+      if (typeof opts.onToast === 'function') {
+        opts.onToast('Flex-Algo RFC 9350 audit report copied to clipboard');
       }
     });
   }
@@ -721,6 +797,7 @@ export function setupFlexAlgoModal(state = {}, options = {}) {
     });
   }
 
+  }
   // Initial draw
   renderView();
 

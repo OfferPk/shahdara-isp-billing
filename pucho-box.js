@@ -89,6 +89,30 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const PLACEHOLDERS = new Set(['—', '–', '-', 'unknown', 'n/a', 'na', 'null', 'none', 'no mohalla recorded']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
+  const num = Number(folded);
+  return Number.isFinite(num) ? num : null;
+}
+function flagTrue(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(foldDigits(value).trim().toLowerCase());
+}
+function foldKey(value) {
+  return text(value).toLowerCase().replace(/[\s-]+/g, '_');
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -99,18 +123,23 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  // Spreadsheet formula injection: a leading = + - @ (or tab/CR) is
+  // neutralised with a quote, except a plain negative figure/note.
+  if (/^[=+@\t\r]/.test(cell) || (/^-/.test(cell) && !/^-\d+(\.\d+)?(\s|$)/.test(cell))) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 // Strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validPuchoDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
+  if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(raw)) return null;
   const datePart = raw.slice(0, 10);
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
+  if (year < 1) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -135,19 +164,20 @@ function addDays(dateStr, days) {
 // blank, non-finite, and (for dues/payments) non-positive amounts
 // are never zero-filled.
 function moneyCents(centsValue, pkrValue, { allowZero = false } = {}) {
-  const check = (num, alreadyCents) => {
-    if (!Number.isFinite(num)) return null;
+  const check = (rawNum, alreadyCents) => {
+    const num = strictNumber(rawNum);
+    if (num === null) return null;
     const rounded = Math.round(alreadyCents ? num : num * 100);
     if (allowZero ? rounded < 0 : rounded <= 0) return null;
     return rounded;
   };
   if (centsValue !== null && centsValue !== undefined && !(typeof centsValue === 'string' && centsValue.trim() === '')) {
     if (typeof centsValue === 'boolean') return null;
-    return check(Number(centsValue), true);
+    return check(centsValue, true);
   }
   if (pkrValue === null || pkrValue === undefined || (typeof pkrValue === 'string' && pkrValue.trim() === '')) return null;
   if (typeof pkrValue === 'boolean') return null;
-  return check(Number(pkrValue), false);
+  return check(pkrValue, false);
 }
 
 function fromCents(cents) {
@@ -161,11 +191,13 @@ function fromCents(cents) {
 // folded label, never rewritten.
 export function puchoMohallaKey(value) {
   const raw = text(value);
-  if (!raw) return null;
+  if (!raw || isPlaceholder(raw)) return null;
   const stripped = raw.replace(/^mohalla\s+/i, '').trim();
   if (!stripped) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
-  const aliased = MOHALLA_ALIASES[folded.replace(/\s+/g, '')] ?? MOHALLA_ALIASES[folded];
+  const compact = folded.replace(/\s+/g, '');
+  const aliased = (Object.prototype.hasOwnProperty.call(MOHALLA_ALIASES, compact) ? MOHALLA_ALIASES[compact] : undefined)
+    ?? (Object.prototype.hasOwnProperty.call(MOHALLA_ALIASES, folded) ? MOHALLA_ALIASES[folded] : undefined);
   if (aliased) return aliased;
   return stripped.toUpperCase();
 }
@@ -280,7 +312,7 @@ function ignoredInsight(ignored, what) {
 }
 
 function normList(value) {
-  return Array.isArray(value) ? value.filter((row) => row && typeof row === 'object') : [];
+  return Array.isArray(value) ? value.filter((row) => row && typeof row === 'object' && !Array.isArray(row)) : [];
 }
 
 function buildExpiryWeek(data, entry) {
@@ -397,7 +429,7 @@ function normSuspense(data) {
   const rows = [];
   let ignored = 0;
   for (const row of normList(data.suspense)) {
-    if (row.claimed === true) continue;
+    if (flagTrue(row.claimed)) continue;
     const date = validPuchoDate(row.date);
     if (!date || !today) { ignored += 1; continue; }
     const ageDays = Math.max(0, daysBetween(date, today) ?? 0);
@@ -426,13 +458,13 @@ function normOpenTickets(data) {
   const rows = [];
   let ignored = 0;
   for (const row of normList(data.tickets)) {
-    const status = text(row.status).toLowerCase();
+    const status = foldKey(row.status);
     if (!TICKET_OPEN_STATUSES.includes(status)) continue;
-    const priority = text(row.priority).toLowerCase();
-    const rank = PRIORITY_RANK[priority] ?? 2;
+    const priority = foldKey(row.priority);
+    const rank = Object.prototype.hasOwnProperty.call(PRIORITY_RANK, priority) ? PRIORITY_RANK[priority] : 2;
     const reported = validPuchoDate(row.reportedDate);
     if (row.reportedDate && !reported) ignored += 1;
-    rows.push({ id: text(row.id), customerId: text(row.customerId), customerName: text(row.customerName) || text(row.customerId), mohalla: puchoMohallaLabel(row.mohalla), category: text(row.category), priority: PRIORITY_RANK[priority] !== undefined ? priority : 'medium', rank, status, reportedDate: reported });
+    rows.push({ id: text(row.id), customerId: text(row.customerId), customerName: text(row.customerName) || text(row.customerId), mohalla: puchoMohallaLabel(row.mohalla), category: text(row.category), priority: Object.prototype.hasOwnProperty.call(PRIORITY_RANK, priority) ? priority : 'medium', rank, status, reportedDate: reported });
   }
   rows.sort((a, b) => (a.rank - b.rank)
     || ((a.reportedDate ?? '9999') < (b.reportedDate ?? '9999') ? -1 : (a.reportedDate ?? '9999') > (b.reportedDate ?? '9999') ? 1 : 0)
@@ -468,8 +500,13 @@ function buildRepeatFaults(data, entry) {
     customerName: text(row.customerName) || text(row.customerId),
     mohalla: puchoMohallaLabel(row.mohalla),
     category: text(row.category),
-    count: Number(row.count) || 0,
-    ticketIds: Array.isArray(row.ticketIds) ? row.ticketIds.map(String) : (Array.isArray(row.tickets) ? row.tickets.map((t) => String(t.id || t)) : []),
+    count: (() => { const n = strictNumber(row.count); return n !== null && Number.isInteger(n) && n > 0 ? n : 0; })(),
+    ticketIds: (Array.isArray(row.ticketIds) ? row.ticketIds : (Array.isArray(row.tickets) ? row.tickets : []))
+      .map((t) => {
+        const raw = t && typeof t === 'object' && !Array.isArray(t) ? t.id : t;
+        return typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : '';
+      })
+      .filter((id) => id && !isPlaceholder(id)),
   })).filter((r) => r.count > 0);
   rows.sort((a, b) => (b.count - a.count) || nameCompare(a.customerName, b.customerName));
   if (rows.length === 0) return emptyAnswer(entry, 'Repeat-fault flags mein koi flagged customer nahi.');
@@ -487,7 +524,10 @@ function buildAtRisk(data, entry) {
     customerId: text(row.customerId),
     customerName: text(row.customerName) || text(row.customerId),
     mohalla: puchoMohallaLabel(row.mohalla),
-    signals: Array.isArray(row.signals) ? row.signals.map((s) => (typeof s === 'string' ? s : (s.label || s.text || ''))).filter(Boolean) : [],
+    signals: Array.isArray(row.signals)
+      ? row.signals.map((s) => (typeof s === 'string' ? s.trim() : (s && typeof s === 'object' && !Array.isArray(s) ? text(s.label) || text(s.text) : '')))
+        .filter((s) => s && !isPlaceholder(s))
+      : [],
   })).filter((r) => r.signals.length > 0);
   rows.sort((a, b) => (b.signals.length - a.signals.length) || nameCompare(a.customerName, b.customerName));
   if (rows.length === 0) return emptyAnswer(entry, 'At-risk list mein koi flagged customer nahi.');
@@ -504,7 +544,7 @@ function buildDisputedBills(data, entry) {
   const rows = [];
   let ignored = 0;
   for (const row of normList(data.disputes)) {
-    const status = text(row.status).toLowerCase();
+    const status = foldKey(row.status);
     if (!DISPUTE_OPEN_STATUSES.includes(status)) continue;
     const total = moneyCents(row.totalCents, row.total, { allowZero: true });
     const disputed = moneyCents(row.disputedCents, row.disputed, { allowZero: true });
@@ -536,7 +576,7 @@ function buildCollections(data, entry) {
   const monthRows = [];
   let ignored = 0;
   for (const row of normList(data.payments)) {
-    if (row.voided === true) continue;
+    if (flagTrue(row.voided)) continue;
     const date = validPuchoDate(row.date);
     const cents = moneyCents(row.amountCents, row.amount);
     if (!date || cents === null) { ignored += 1; continue; }
@@ -582,7 +622,7 @@ function buildMohallaAttention(data, entry) {
     ensure(groupKey, key === null ? 'No mohalla recorded' : (puchoMohallaLabel(row.mohalla) || key)).waadaCount += 1;
   }
   for (const row of normList(data.tickets)) {
-    const status = text(row.status).toLowerCase();
+    const status = foldKey(row.status);
     if (!TICKET_OPEN_STATUSES.includes(status)) continue;
     const key = puchoMohallaKey(row.mohalla);
     const groupKey = key === null ? '__unassigned__' : key;
@@ -766,35 +806,39 @@ export function answerPucho(question, data = {}) {
 }
 
 export function puchoAnswerHtml(answer) {
-  if (!answer) return '<p class="empty-state">Koi jawab nahi.</p>';
+  if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return '<p class="empty-state">Koi jawab nahi.</p>';
+  const insights = Array.isArray(answer.insights) ? answer.insights.filter((x) => typeof x === 'string') : [];
+  const rows = Array.isArray(answer.rows) ? answer.rows.filter(Array.isArray) : [];
+  const columns = Array.isArray(answer.columns) ? answer.columns : [];
+  const actions = Array.isArray(answer.actions) ? answer.actions.filter((a) => a && typeof a === 'object' && !Array.isArray(a) && text(a.label)) : [];
   let html = `<article class="pucho-answer"><h4>${escapeHtml(answer.title)}</h4>`;
   html += `<p><strong>${escapeHtml(answer.headline)}</strong></p>`;
-  if (answer.insights.length) {
-    html += `<p>Key insights</p><ul>${answer.insights.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`;
+  if (insights.length) {
+    html += `<p>Key insights</p><ul>${insights.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`;
   }
-  if (!answer.empty && answer.rows.length) {
+  if (!answer.empty && rows.length) {
     // Owner 5-part fix: the answer table scrolls inside its own card
     // on a phone — the unified card's answer host is not a scrolling
     // Body div, so a wide answer table would clip instead of scroll.
-    html += `<div class="table-scroll"><table class="pucho-answer-table"><thead><tr>${answer.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>`;
-    html += answer.rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('');
+    html += `<div class="table-scroll"><table class="pucho-answer-table"><thead><tr>${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>`;
+    html += rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('');
     html += '</tbody></table></div>';
   }
   html += `<p><small>Source: ${escapeHtml(answer.sourceScreen)}</small></p>`;
-  if (answer.actions.length) {
-    html += `<p>${answer.actions.map((a) => `<button class="secondary-button btn-sm pucho-action-btn" type="button" data-pucho-action="${escapeHtml(a.label)}" data-pucho-source="${escapeHtml(answer.sourceScreen)}">${escapeHtml(a.label)}</button>`).join(' ')}</p>`;
+  if (actions.length) {
+    html += `<p>${actions.map((a) => `<button class="secondary-button btn-sm pucho-action-btn" type="button" data-pucho-action="${escapeHtml(a.label)}" data-pucho-source="${escapeHtml(answer.sourceScreen)}">${escapeHtml(a.label)}</button>`).join(' ')}</p>`;
   }
   html += '</article>';
   return html;
 }
 
 export function puchoHtml(result) {
-  if (!result) return '<p class="empty-state">Koi sawaal nahi poocha gaya.</p>';
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return '<p class="empty-state">Koi sawaal nahi poocha gaya.</p>';
   if (result.unmatched) {
     return `<p>${escapeHtml(result.unmatchedMessage)}</p>`
-      + `<p>Supported questions:</p><ul>${result.catalogue.map((q) => `<li>${escapeHtml(q.title)}</li>`).join('')}</ul>`;
+      + `<p>Supported questions:</p><ul>${(Array.isArray(result.catalogue) ? result.catalogue : []).filter((q) => q && typeof q === 'object').map((q) => `<li>${escapeHtml(q.title)}</li>`).join('')}</ul>`;
   }
-  return result.matched.map(puchoAnswerHtml).join('');
+  return (Array.isArray(result.matched) ? result.matched : []).map(puchoAnswerHtml).join('');
 }
 
 export function puchoCatalogueHtml() {

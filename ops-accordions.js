@@ -26,47 +26,67 @@ export const OPS_ACCORDION_SECTIONS = Object.freeze([
   { heading: 'balanceConfHeading', summary: 'balanceConfSummary' },
 ]);
 
+// Sections already wired by an earlier setup call, so a second call
+// never adds a second toggle or re-collapses a section the operator
+// has opened.
+const wiredSections = new WeakMap();
+
 export function setupOpsAccordions(root = typeof document !== 'undefined' ? document : null) {
   const wired = [];
   if (!root || typeof root.getElementById !== 'function') return { sections: wired, toggle: () => false };
   for (const { heading, summary } of OPS_ACCORDION_SECTIONS) {
-    const headingEl = root.getElementById(heading);
-    if (!headingEl) continue;
-    const section = headingEl.closest ? headingEl.closest('section') : null;
-    if (!section) continue;
-    section.classList.add('ops-accordion');
-    section.setAttribute('data-collapsed', 'true');
-    const summaryEl = summary ? root.getElementById(summary) : null;
-    if (summaryEl) summaryEl.classList.add('ops-accordion-summary');
-    // The long explanatory paragraph becomes an 'ℹ️ Info' toggle.
-    const caption = section.querySelector('.table-heading .chart-caption');
-    if (caption && !caption.closest('details')) {
-      const details = root.createElement('details');
-      details.className = 'ops-info';
-      const sum = root.createElement('summary');
-      sum.textContent = 'ℹ️ Info';
-      details.append(sum);
-      caption.parentNode.replaceChild(details, caption);
-      details.append(caption);
-    }
-    const tableHeading = section.querySelector('.table-heading');
-    if (!tableHeading) continue;
-    const actionArea = tableHeading.querySelector(':scope > div:last-child');
-    const toggle = root.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'ops-accordion-toggle secondary-button btn-sm';
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.setAttribute('aria-controls', heading);
-    const setLabel = () => { toggle.textContent = section.getAttribute('data-collapsed') === 'true' ? '▸ Show' : '▾ Hide'; };
-    setLabel();
-    toggle.addEventListener('click', () => {
-      const collapsed = section.getAttribute('data-collapsed') === 'true';
-      section.setAttribute('data-collapsed', String(!collapsed));
-      toggle.setAttribute('aria-expanded', String(collapsed));
+    // One broken section (a throwing lookup, a missing createElement, an
+    // orphan caption) must never stop the remaining panels wiring.
+    try {
+      const headingEl = root.getElementById(heading);
+      if (!headingEl) continue;
+      const section = headingEl.closest ? headingEl.closest('section') : null;
+      if (!section) continue;
+      const existing = wiredSections.get(section);
+      if (existing) { wired.push(existing); continue; }
+      if (typeof root.createElement !== 'function') continue;
+      const tableHeading = section.querySelector('.table-heading');
+      if (!tableHeading) continue;
+      section.classList.add('ops-accordion');
+      // A section already marked expanded stays expanded; only an
+      // unmarked section starts collapsed.
+      if (section.getAttribute('data-collapsed') === null) {
+        section.setAttribute('data-collapsed', 'true');
+      }
+      const summaryEl = summary ? root.getElementById(summary) : null;
+      if (summaryEl) summaryEl.classList.add('ops-accordion-summary');
+      // The long explanatory paragraph becomes an 'ℹ️ Info' toggle.
+      try {
+        const caption = section.querySelector('.table-heading .chart-caption');
+        if (caption && caption.parentNode && !(caption.closest && caption.closest('details'))) {
+          const details = root.createElement('details');
+          details.className = 'ops-info';
+          const sum = root.createElement('summary');
+          sum.textContent = 'ℹ️ Info';
+          details.append(sum);
+          caption.parentNode.replaceChild(details, caption);
+          details.append(caption);
+        }
+      } catch { /* caption stays as written; the toggle still wires */ }
+      const actionArea = tableHeading.querySelector(':scope > div:last-child');
+      const toggle = root.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'ops-accordion-toggle secondary-button btn-sm';
+      toggle.setAttribute('aria-expanded', String(section.getAttribute('data-collapsed') !== 'true'));
+      toggle.setAttribute('aria-controls', heading);
+      const setLabel = () => { toggle.textContent = section.getAttribute('data-collapsed') === 'true' ? '▸ Show' : '▾ Hide'; };
       setLabel();
-    });
-    (actionArea ?? tableHeading).append(toggle);
-    wired.push({ heading, section, toggle });
+      toggle.addEventListener('click', () => {
+        const collapsed = section.getAttribute('data-collapsed') === 'true';
+        section.setAttribute('data-collapsed', String(!collapsed));
+        toggle.setAttribute('aria-expanded', String(collapsed));
+        setLabel();
+      });
+      (actionArea ?? tableHeading).append(toggle);
+      const entry = { heading, section, toggle };
+      wiredSections.set(section, entry);
+      wired.push(entry);
+    } catch { /* this section stays unwired; the rest still wire */ }
   }
   return {
     sections: wired,

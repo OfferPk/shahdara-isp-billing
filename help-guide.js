@@ -128,7 +128,8 @@ export const HELP_TOPIC_KEYS = Object.freeze(Object.keys(HELP_TOPICS));
  * data-close, no "close" in its id or aria-label (SISP-87 audit).
  */
 export function helpButtonMarkup(topicKey) {
-  return `<button class="help-info-btn" type="button" data-help="${escapeHelpHtml(topicKey ?? '')}" aria-label="${escapeHelpHtml(t('help_aria_label'))}">ℹ️</button>`;
+  if (typeof topicKey !== 'string' || !Object.hasOwn(HELP_TOPICS, topicKey)) return '';
+  return `<button class="help-info-btn" type="button" data-help="${escapeHelpHtml(topicKey)}" aria-label="${escapeHelpHtml(t('help_aria_label'))}">ℹ️</button>`;
 }
 
 /**
@@ -138,9 +139,9 @@ export function helpButtonMarkup(topicKey) {
  * raw dictionary key in it.
  */
 export function helpTopicContent(topicKey, lang = null) {
-  const key = typeof topicKey === 'string' ? topicKey.trim() : '';
-  if (!Object.prototype.hasOwnProperty.call(HELP_TOPICS, key)) return null;
-  const topic = HELP_TOPICS[key];
+  if (typeof topicKey !== 'string' || !Object.hasOwn(HELP_TOPICS, topicKey)) return null;
+  const topic = HELP_TOPICS[topicKey];
+  if (!topic) return null;
   const foldedLang = typeof lang === 'string' && ['en', 'ur'].includes(lang.trim().toLowerCase())
     ? lang.trim().toLowerCase() : null;
   return { title: t(topic.titleKey, foldedLang), body: t(topic.bodyKey, foldedLang) };
@@ -153,14 +154,17 @@ export function helpTopicContent(topicKey, lang = null) {
  * it is testable without a DOM.
  */
 export function searchHelpTopics(query, lang = null) {
-  const fold = v => String(v ?? '').normalize('NFKC')
+  const foldSearch = (value) => String(value ?? '').normalize('NFKC')
     .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
-    .toLowerCase();
-  const tokens = [...new Set(fold(query).split(/\s+/).filter(Boolean))].slice(0, 12);
+    .toLowerCase()
+    .replace(/[_\-–—/\\.,:;!?()\[\]{}'"]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const tokens = [...new Set(foldSearch(query).split(/\s+/).filter(Boolean))].slice(0, 12);
   return HELP_TOPIC_KEYS.map((key) => ({ key, ...helpTopicContent(key, lang) })).filter(
-    ({ title, body }) => {
+    ({ key, title, body }) => {
       if (!tokens.length) return true;
-      const haystack = fold(`${title ?? ''} ${body ?? ''}`);
+      const haystack = foldSearch(`${key} ${title ?? ''} ${body ?? ''}`);
       return tokens.every((token) => haystack.includes(token));
     },
   );
@@ -171,7 +175,8 @@ function escapeHelpHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -183,18 +188,18 @@ export function handbookIndexListHtml(results) {
   const seen = new Set();
   const rows = (Array.isArray(results) ? results : []).filter((row) => {
     if (!row || typeof row !== 'object') return false;
-    const key = typeof row.key === 'string' ? row.key.trim() : '';
-    if (!Object.prototype.hasOwnProperty.call(HELP_TOPICS, key) || seen.has(key)) return false;
-    seen.add(key);
+    if (typeof row.key !== 'string' || !row.key.trim()) return false;
+    if (typeof row.title !== 'string' || !row.title.trim()) return false;
+    if (seen.has(row.key)) return false;
+    seen.add(row.key);
     return true;
   });
   if (!rows.length) return `<p class="help-guide-empty">${escapeHelpHtml(t('help_handbook_empty'))}</p>`;
   return rows
-    .map((row) => {
-      const key = row.key.trim();
-      const title = typeof row.title === 'string' && row.title.trim() ? row.title : (helpTopicContent(key)?.title ?? key);
-      return `<button class="help-index-row" type="button" data-help="${escapeHelpHtml(key)}">${escapeHelpHtml(title)}</button>`;
-    })
+    .map(
+      ({ key, title }) =>
+        `<button class="help-index-row" type="button" data-help="${escapeHelpHtml(key)}">${escapeHelpHtml(title)}</button>`,
+    )
     .join('');
 }
 
@@ -217,26 +222,28 @@ function showHelpIndexView(root) {
 /** Plan W — render the index list for a query; -1 when the dialog is absent. */
 export function renderHandbookIndex(doc, query = '') {
   try {
-    const root = resolveDocument(doc);
-    if (!root || typeof root.getElementById !== 'function') return -1;
-    const listEl = root.getElementById(HELP_INDEX_LIST_ID);
-    if (!listEl) return -1;
-    const results = searchHelpTopics(query);
-    listEl.innerHTML = handbookIndexListHtml(results);
-    return results.length;
+  const root = resolveDocument(doc);
+  if (!root || typeof root.getElementById !== 'function') return -1;
+  const listEl = root.getElementById(HELP_INDEX_LIST_ID);
+  if (!listEl) return -1;
+  const results = searchHelpTopics(query);
+  listEl.innerHTML = handbookIndexListHtml(results);
+  return results.length;
   } catch { return -1; }
 }
 
 function showHelpDialog(root) {
   const dialog = root.getElementById(HELP_DIALOG_ID);
   if (!dialog) return false;
-  try {
-    if (typeof dialog.showModal === 'function') {
+  if (typeof dialog.showModal === 'function') {
+    try {
       if (!dialog.open) dialog.showModal();
-    } else {
+    } catch {
       dialog.hidden = false;
     }
-  } catch { return false; }
+  } else {
+    dialog.hidden = false;
+  }
   return true;
 }
 
@@ -295,8 +302,9 @@ export function closeHelpGuide(doc = null) {
   if (!root || typeof root.getElementById !== 'function') return false;
   const dialog = root.getElementById(HELP_DIALOG_ID);
   if (!dialog) return false;
-  if (typeof dialog.close === 'function') dialog.close();
-  else dialog.hidden = true;
+  if (typeof dialog.close === 'function') {
+    try { dialog.close(); } catch { dialog.hidden = true; }
+  } else dialog.hidden = true;
   // Plan W: closing resets the dialog to the single-page view, so the
   // next open never lands on a stale search list.
   showHelpBodyView(root);
@@ -343,7 +351,9 @@ export function initHelpGuides(doc = null) {
       return;
     }
     const trigger = target.closest('[data-help]');
-    if (trigger) openHelpTopic(trigger.getAttribute('data-help'), root);
+    if (trigger && typeof trigger.getAttribute === 'function') {
+      openHelpTopic(trigger.getAttribute('data-help'), root);
+    }
   });
   } catch { helpGuidesWired = false; return false; }
   helpGuidesWired = true;

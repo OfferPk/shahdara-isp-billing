@@ -81,9 +81,31 @@ const MOHALLA_ALIASES = {
 };
 
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim();
 }
+// Add-Customer JS batch (2026-12-19): shared record hygiene, mirrored
+// per module so each stays import-free. Urdu/Arabic digits fold to
+// ASCII, placeholder words count as empty, shaped values (object /
+// array / boolean) never stringify into a record, and zero-width /
+// bidi marks cannot forge a second identity for the same id.
+const PLACEHOLDER_RE = /^(?:not[\s_-]*set|n\/?a|none|null|undefined|unknown|unassigned|no mohalla set|-{1,2}|\u2014)$/i;
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+function cleanField(value) {
+  const raw = text(value);
+  return PLACEHOLDER_RE.test(raw) ? '' : raw;
+}
+function enumField(value, allowed) {
+  const folded = text(value).toLowerCase().replace(/[\s-]+/g, '_');
+  return allowed.includes(folded) ? folded : '';
+}
+function sameList(a, b) {
+  return Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b);
+}
+
 
 function escapeHtml(value) {
   return text(value)
@@ -94,16 +116,22 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const raw = text(value);
+  let raw = text(value);
+  // Spreadsheet formula guard: a name/address starting with = + - @
+  // must open as text, never as a formula.
+  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
   if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validMoveDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  if (!DATE_RE.test(datePart)) return null;
+  // Exact date, or a real ISO datetime after it — a garbage suffix
+  // is not a date just because its first ten characters look like one.
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!match) return null;
+  const datePart = match[1];
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
@@ -115,7 +143,7 @@ function pad(value) {
 }
 
 function monthBounds(month) {
-  const match = MONTH_RE.exec(text(month));
+  const match = MONTH_RE.exec(foldDigits(text(month)));
   if (!match) return null;
   const year = Number(match[1]);
   const monthNumber = Number(match[2]);
@@ -124,21 +152,19 @@ function monthBounds(month) {
 }
 
 function toCents(raw) {
-  if (raw === null || raw === undefined || raw === '') return null;
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) return null;
-    return Math.round(raw * 100);
-  }
-  const cleaned = String(raw).replace(/,/g, '').trim();
-  if (!cleaned || !/^-?\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? Math.round(raw * 100) : null;
+  if (typeof raw !== 'string') return null;
+  const cleaned = foldDigits(raw).replace(/,/g, '').trim();
+  if (!/^-?\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   return Math.round(parseFloat(cleaned) * 100);
 }
 
 function centsField(raw) {
-  if (raw === null || raw === undefined || raw === '') return null;
-  const num = typeof raw === 'number' ? raw : Number(String(raw).replace(/,/g, '').trim());
-  if (!Number.isFinite(num) || !Number.isInteger(num)) return null;
-  return num;
+  if (typeof raw === 'number') return Number.isInteger(raw) ? raw : null;
+  if (typeof raw !== 'string') return null;
+  const cleaned = foldDigits(raw).replace(/,/g, '').trim();
+  if (!/^-?\d+$/.test(cleaned)) return null;
+  return Number(cleaned);
 }
 
 // The retention charge, from either spelling: a *Cents field is
@@ -153,8 +179,11 @@ function retentionChargeCents(raw) {
 
 export function moveMohallaKey(value) {
   const raw = text(value).toLowerCase().replace(/^mohalla\s+/i, '').trim();
-  if (!raw) return '__unassigned__';
-  return MOHALLA_ALIASES[raw] ?? text(value).trim().toUpperCase();
+  if (!raw || PLACEHOLDER_RE.test(raw)) return '__unassigned__';
+  const squashed = raw.replace(/\s+/g, '');
+  if (Object.hasOwn(MOHALLA_ALIASES, squashed)) return MOHALLA_ALIASES[squashed];
+  if (Object.hasOwn(MOHALLA_ALIASES, raw)) return MOHALLA_ALIASES[raw];
+  return raw.toUpperCase();
 }
 
 export function moveMohallaLabel(value) {
@@ -165,14 +194,14 @@ export function moveMohallaLabel(value) {
 
 export function normalizeMove(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customerId = text(raw.customerId);
+  const id = cleanField(raw.id);
+  const customerId = cleanField(raw.customerId);
   const pauseStartDate = validMoveDate(raw.pauseStartDate);
   const expectedReconnectDate = validMoveDate(raw.expectedReconnectDate);
-  const status = text(raw.status);
-  const treatment = text(raw.treatment);
-  const oldAddress = text(raw.oldAddress);
-  const newAddress = text(raw.newAddress);
+  const status = enumField(raw.status, MOVE_STATUSES);
+  const treatment = enumField(raw.treatment, MOVE_TREATMENTS);
+  const oldAddress = cleanField(raw.oldAddress);
+  const newAddress = cleanField(raw.newAddress);
   if (!id || !customerId) return null;
   if (!pauseStartDate || !expectedReconnectDate) return null;
   // A move must span at least into a later day: the expected
@@ -201,9 +230,9 @@ export function normalizeMove(raw) {
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
-    requestId: text(raw.requestId),
-    connectionId: text(raw.connectionId),
+    customerName: cleanField(raw.customerName),
+    requestId: cleanField(raw.requestId),
+    connectionId: cleanField(raw.connectionId),
     oldMohalla: moveMohallaLabel(raw.oldMohalla),
     oldMohallaKey: moveMohallaKey(raw.oldMohalla),
     oldAddress,
@@ -216,7 +245,7 @@ export function normalizeMove(raw) {
     treatment,
     retentionCents,
     status,
-    note: text(raw.note),
+    note: cleanField(raw.note),
   };
 }
 
@@ -225,7 +254,7 @@ export function normalizeMoveList(list) {
   const byId = new Map();
   for (const row of list) {
     const entry = normalizeMove(row);
-    if (entry) byId.set(entry.id, entry);
+    if (entry && !byId.has(entry.id)) byId.set(entry.id, entry);
   }
   return [...byId.values()];
 }
@@ -247,7 +276,8 @@ export function upsertMove(list, record) {
 
 export function removeMove(list, id) {
   const entries = normalizeMoveList(list);
-  return entries.filter((entry) => entry.id !== text(id));
+  const kept = entries.filter((entry) => entry.id !== text(id));
+  return kept.length === entries.length && sameList(list, entries) ? list : kept;
 }
 
 // The date a move stops covering: the actual reconnect date
@@ -272,11 +302,12 @@ export function moveGapTreatment(move, month) {
   const [first, last] = bounds;
   const end = effectiveEndDate(entry);
   const fullyInside = entry.pauseStartDate <= first && last <= end;
-  if (!fullyInside) return { month: text(month), treatment: 'ordinary', chargeCents: null, fullyInside: false };
+  const monthKey = foldDigits(text(month));
+  if (!fullyInside) return { month: monthKey, treatment: 'ordinary', chargeCents: null, fullyInside: false };
   if (entry.treatment === 'retention') {
-    return { month: text(month), treatment: 'retention', chargeCents: entry.retentionCents, fullyInside: true };
+    return { month: monthKey, treatment: 'retention', chargeCents: entry.retentionCents, fullyInside: true };
   }
-  return { month: text(month), treatment: 'no_bill', chargeCents: 0, fullyInside: true };
+  return { month: monthKey, treatment: 'no_bill', chargeCents: 0, fullyInside: true };
 }
 
 export function moveGapTreatmentText(result) {
@@ -295,11 +326,12 @@ export function moveGapTreatmentText(result) {
 export function reconnectMove(list, id, actualReconnectDate) {
   const entries = normalizeMoveList(list);
   const at = entries.findIndex((entry) => entry.id === text(id));
-  if (at < 0) return entries;
+  const unchanged = () => (sameList(list, entries) ? list : entries);
+  if (at < 0) return unchanged();
   const current = entries[at];
-  if (current.status !== 'pending') return entries;
+  if (current.status !== 'pending') return unchanged();
   const moved = normalizeMove({ ...current, status: 'reconnected', actualReconnectDate: actualReconnectDate ?? '' });
-  if (!moved) return entries;
+  if (!moved) return unchanged();
   entries[at] = moved;
   return entries;
 }
@@ -310,14 +342,15 @@ export function reconnectMove(list, id, actualReconnectDate) {
 export function reopenMove(list, id) {
   const entries = normalizeMoveList(list);
   const at = entries.findIndex((entry) => entry.id === text(id));
-  if (at < 0) return entries;
+  if (at < 0) return sameList(list, entries) ? list : entries;
   const current = entries[at];
   if (current.status !== 'pending') {
     const moved = normalizeMove({ ...current, status: 'pending', actualReconnectDate: '' });
-    if (!moved) return entries;
+    if (!moved) return sameList(list, entries) ? list : entries;
     entries[at] = moved;
+    return entries;
   }
-  return entries;
+  return sameList(list, entries) ? list : entries;
 }
 
 function byPauseThenId(a, b) {
@@ -327,8 +360,8 @@ function byPauseThenId(a, b) {
 
 export function movesFiltered(list, filters = {}) {
   const entries = normalizeMoveList(list);
-  const status = text(filters.status);
-  const treatment = text(filters.treatment);
+  const status = enumField(filters.status, MOVE_STATUSES) || text(filters.status);
+  const treatment = enumField(filters.treatment, MOVE_TREATMENTS) || text(filters.treatment);
   const mohalla = moveMohallaKey(filters.mohalla);
   return entries
     .filter((entry) => {
@@ -354,6 +387,8 @@ export function buildMoveSummary(list) {
   for (const entry of entries) {
     if (entry.status === 'pending') summary.pending += 1;
     if (entry.status === 'reconnected') summary.reconnected += 1;
+    // The retention total was a dead zero; report the real sum.
+    if (entry.treatment === 'retention') summary.retentionCents += entry.retentionCents;
   }
   return summary;
 }
@@ -394,14 +429,15 @@ export function movesToResumeRelocations(list) {
 }
 
 export function moveHtml(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return '<p class="muted">No moves in view.</p>';
-  const body = rows.map((row) => `<tr><td>${escapeHtml(row.id)}</td><td>${escapeHtml(row.customerName || row.customerId)}</td><td>${escapeHtml(row.oldMohalla)} — ${escapeHtml(row.oldAddress)}</td><td>${escapeHtml(row.newMohalla)} — ${escapeHtml(row.newAddress)}</td><td>${escapeHtml(row.pauseStartDate)}</td><td>${escapeHtml(row.expectedReconnectDate)}</td><td>${escapeHtml(row.actualReconnectDate || '—')}</td><td>${escapeHtml(MOVE_TREATMENT_LABELS[row.treatment] ?? row.treatment)}</td><td>${escapeHtml(MOVE_STATUS_LABELS[row.status] ?? row.status)}</td></tr>`).join('');
+  const entries = normalizeMoveList(rows);
+  if (entries.length === 0) return '<p class="muted">No moves in view.</p>';
+  const body = entries.map((row) => `<tr><td>${escapeHtml(row.id)}</td><td>${escapeHtml(row.customerName || row.customerId)}</td><td>${escapeHtml(row.oldMohalla)} — ${escapeHtml(row.oldAddress)}</td><td>${escapeHtml(row.newMohalla)} — ${escapeHtml(row.newAddress)}</td><td>${escapeHtml(row.pauseStartDate)}</td><td>${escapeHtml(row.expectedReconnectDate)}</td><td>${escapeHtml(row.actualReconnectDate || '—')}</td><td>${escapeHtml(MOVE_TREATMENT_LABELS[row.treatment] ?? row.treatment)}</td><td>${escapeHtml(MOVE_STATUS_LABELS[row.status] ?? row.status)}</td></tr>`).join('');
   return `<table class="data-table"><thead><tr><th>Move id</th><th>Customer</th><th>Old address</th><th>New address</th><th>Pause start</th><th>Expected reconnect</th><th>Reconnected</th><th>Gap treatment</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 export function moveCsv(rows) {
   const header = 'move_id,customer,old_mohalla,old_address,new_mohalla,new_address,pause_start,expected_reconnect,actual_reconnect,treatment,status';
-  const lines = (Array.isArray(rows) ? rows : []).map((row) => [
+  const lines = normalizeMoveList(rows).map((row) => [
     row.id, row.customerName || row.customerId, row.oldMohalla, row.oldAddress,
     row.newMohalla, row.newAddress, row.pauseStartDate, row.expectedReconnectDate,
     row.actualReconnectDate || '', row.treatment, row.status,

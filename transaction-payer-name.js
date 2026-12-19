@@ -29,9 +29,26 @@ function escapeTransactionPayerHtml(value) {
  * trimmed, capped at 100 characters (the same cap the payment record
  * enforces). '' when there is no name to show.
  */
-export function normalizeTransactionPayerName(value) {
+const PAYER_PLACEHOLDERS = new Set(['n/a', 'na', 'not set', 'notset', 'none', 'null', 'unknown', '-', '--', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+function cleanPayerText(value) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, TRANSACTION_PAYER_NAME_MAX_LENGTH);
+  // Bidi overrides and zero-width marks never belong in a printed
+  // name; the Urdu joining marks stay, they shape the script.
+  const text = value
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return PAYER_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+
+export function normalizeTransactionPayerName(value) {
+  const text = cleanPayerText(value);
+  if (!text) return '';
+  // Cap without splitting a surrogate pair or leaving a tail space.
+  return text.slice(0, TRANSACTION_PAYER_NAME_MAX_LENGTH)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd();
 }
 
 /** The payer name recorded on a payment, or '' when none was given. */
@@ -60,5 +77,6 @@ export function transactionPayerReceiptField(receipt) {
 export function transactionPayerReceiptFieldHtml(receipt, label) {
   const name = transactionPayerNameOf(receipt);
   if (!name) return '';
-  return `<div class="receipt-field"><dt>${escapeTransactionPayerHtml(label)}:</dt><dd>${escapeTransactionPayerHtml(name)}</dd></div>`;
+  const cleanLabel = cleanPayerText(label) || 'Paid by';
+  return `<div class="receipt-field"><dt>${escapeTransactionPayerHtml(cleanLabel)}:</dt><dd>${escapeTransactionPayerHtml(name)}</dd></div>`;
 }

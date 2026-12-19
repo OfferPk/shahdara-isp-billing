@@ -40,7 +40,7 @@ const ruleBody = (css, sel) => {
 };
 
 const DEMOTED = [
-  'summary:not(.help-icon)',
+  'summary:not(.help-icon):not(.primary-button)', // slot-css-1657 primary summary dark label
   '.danger, [data-theme="dark"] .text-button.danger',
   '.text-button.danger',
   ':is(.primary-button, #srPrimaryAction, .skip-link)',

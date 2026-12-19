@@ -53,7 +53,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -65,8 +65,32 @@ function strictDate(value) {
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'not set', 'not-set', 'none', 'null', 'undefined', '-', '--', '—', 'unknown']);
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹٠-٩]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldDigits(value)
+    .replace(/[\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\u200b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldDigits(value)
+    .replace(/[\u202a-\u202e\u2066-\u2069\ufeff\u200b]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function isPlaceholder(text) { return PLACEHOLDERS.has(text.toLowerCase()); }
+function aliasKey(text) { return idText(text).toLowerCase(); }
+function csvFormulaGuard(text) {
+  return /^[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
 }
 
 function compareText(a, b) {
@@ -78,12 +102,13 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const text = csvFormulaGuard(String(value ?? ''));
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /**
@@ -99,20 +124,24 @@ export const COMPLAINT_ACK_NEXT_STEPS = {
   'under-review': 'Your complaint is under review; we will update you once it has been checked.',
 };
 
+function canonicalNextStep(value) {
+  const key = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+  return Object.prototype.hasOwnProperty.call(COMPLAINT_ACK_NEXT_STEPS, key) ? key : '';
+}
 export function complaintAckNextStepText(key) {
-  return COMPLAINT_ACK_NEXT_STEPS[key] ?? '';
+  return COMPLAINT_ACK_NEXT_STEPS[canonicalNextStep(key)] ?? '';
 }
 
 /** Normalize one acknowledgement, or null when it must be refused. */
 export function normalizeComplaintAck(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customerId = cleanText(record.customerId);
+  const id = idText(record.id);
+  const customerId = idText(record.customerId);
   const dateReceived = strictDate(record.dateReceived);
   const complaint = cleanText(record.complaint);
-  const nextStep = cleanText(record.nextStep);
-  if (!id || !customerId || !dateReceived || !complaint) return null;
-  if (!Object.prototype.hasOwnProperty.call(COMPLAINT_ACK_NEXT_STEPS, nextStep)) return null;
+  const nextStep = canonicalNextStep(record.nextStep);
+  if (isPlaceholder(id) || isPlaceholder(customerId) || !dateReceived || isPlaceholder(complaint)) return null;
+  if (!nextStep) return null;
   return { id, customerId, dateReceived, complaint, nextStep };
 }
 
@@ -121,15 +150,15 @@ export function normalizeComplaintAckList(list) {
   const out = [];
   for (const item of list) {
     const record = normalizeComplaintAck(item);
-    if (record && !out.some((entry) => entry.id === record.id)) out.push(record);
+    if (record && !out.some((entry) => aliasKey(entry.id) === aliasKey(record.id))) out.push(record);
   }
   return out;
 }
 
 export function findComplaintAck(list, id) {
-  const clean = cleanText(id);
-  if (!clean) return null;
-  return normalizeComplaintAckList(list).find((item) => item.id === clean) ?? null;
+  const clean = idText(id);
+  if (isPlaceholder(clean)) return null;
+  return normalizeComplaintAckList(list).find((item) => aliasKey(item.id) === aliasKey(clean)) ?? null;
 }
 
 /**
@@ -141,24 +170,24 @@ export function upsertComplaintAck(list, record) {
   const clean = normalizeComplaintAckList(list);
   const next = normalizeComplaintAck(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id === next.id);
+  const existing = clean.find((item) => aliasKey(item.id) === aliasKey(next.id));
   if (existing) return clean;
   return [...clean, next];
 }
 
 export function removeComplaintAck(list, id) {
-  const clean = cleanText(id);
-  if (!clean) return normalizeComplaintAckList(list);
-  return normalizeComplaintAckList(list).filter((item) => item.id !== clean);
+  const clean = idText(id);
+  if (isPlaceholder(clean)) return normalizeComplaintAckList(list);
+  return normalizeComplaintAckList(list).filter((item) => aliasKey(item.id) !== aliasKey(clean));
 }
 
 /** Acknowledgements for one customer, newest first, then id A-Z. */
 export function acknowledgementsForCustomer(list, customerId) {
-  const clean = cleanText(customerId);
-  if (!clean) return [];
-  const lower = clean.toLowerCase();
+  const clean = idText(customerId);
+  if (isPlaceholder(clean)) return [];
+  const lower = aliasKey(clean);
   return normalizeComplaintAckList(list)
-    .filter((item) => item.customerId.toLowerCase() === lower)
+    .filter((item) => aliasKey(item.customerId) === lower)
     .sort((a, b) => compareText(b.dateReceived, a.dateReceived) || compareText(a.id, b.id));
 }
 
@@ -166,7 +195,7 @@ export function acknowledgementsForCustomer(list, customerId) {
 export function acknowledgedCustomers(list) {
   const seen = new Map();
   for (const item of normalizeComplaintAckList(list)) {
-    const key = item.customerId.toLowerCase();
+    const key = aliasKey(item.customerId);
     if (!seen.has(key)) seen.set(key, item.customerId);
   }
   return [...seen.values()].sort(compareText);
@@ -178,11 +207,11 @@ export function acknowledgedCustomers(list) {
  */
 export function unacknowledgedCustomers(customerIds, list) {
   if (!Array.isArray(customerIds)) return [];
-  const known = new Set(normalizeComplaintAckList(list).map((item) => item.customerId.toLowerCase()));
+  const known = new Set(normalizeComplaintAckList(list).map((item) => aliasKey(item.customerId)));
   const out = [];
   for (const raw of customerIds) {
-    const customer = cleanText(raw);
-    if (customer && !known.has(customer.toLowerCase()) && !out.some((entry) => entry.toLowerCase() === customer.toLowerCase())) out.push(customer);
+    const customer = idText(raw);
+    if (!isPlaceholder(customer) && !known.has(aliasKey(customer)) && !out.some((entry) => aliasKey(entry) === aliasKey(customer))) out.push(customer);
   }
   return out.sort(compareText);
 }

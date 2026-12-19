@@ -91,14 +91,48 @@ export const PARTNER_LEDGER_TYPES = Object.freeze(['drawing', 'capital']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+// Strict money: a real number, or a plain numeric string (Urdu/Arabic
+// digits folded). Booleans, arrays, hex and scientific strings are
+// forged shapes, never rupees — Number(true) must not become Rs. 1.
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function strictMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
 function moneyValue(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  const n = strictMoney(value);
+  return n === null ? 0 : n;
 }
 
 function wholeRupees(value) {
-  const n = Number(value || 0);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  const n = strictMoney(value);
+  return n === null ? 0 : Math.round(n);
+}
+
+const PLACEHOLDER_RE = /^(n\/?a|na|none|null|unknown|-|—|–|\.)$/i;
+const BIDI_RE = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g;
+
+function cleanNote(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(BIDI_RE, '').trim().slice(0, 500);
+  return PLACEHOLDER_RE.test(cleaned) ? '' : cleaned;
+}
+
+function cleanId(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(BIDI_RE, '').trim();
+  return PLACEHOLDER_RE.test(cleaned) ? '' : cleaned;
 }
 
 function validDate(value) {
@@ -134,8 +168,8 @@ function escapeHtml(str) {
 
 export function formatPartnerPKR(value) {
   if (value === null || value === undefined || value === '') return 'Not set';
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return 'Not set';
+  const amount = strictMoney(value);
+  if (amount === null) return 'Not set';
   const formatter = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2
@@ -195,15 +229,19 @@ export function savePartnerSettings(settings, storage) {
 export function sanitizePartnerLedgerEntries(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
     const partner = canonicalPartner(entry.partner);
     const type = String(entry.type ?? '').trim().toLowerCase();
-    const amount = Number(entry.amount);
+    const amount = strictMoney(entry.amount);
     if (!partner) continue;
     if (type !== 'drawing' && type !== 'capital') continue;
-    if (!Number.isFinite(amount) || amount <= 0) continue;
+    if (amount === null || wholeRupees(amount) < 1) continue;
     if (!validDate(entry.date)) continue;
+    const id = cleanId(entry.id) || entryId();
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
     // SISP-68: shop-pickup mirror entries carry their link back to the
     // SISP-1 settlement record (source + settlementId) so the reconcile
     // below can own them. Manual entries never carry these fields.
@@ -212,13 +250,13 @@ export function sanitizePartnerLedgerEntries(value) {
       ? { source: SHOP_PICKUP_SOURCE, settlementId: entry.settlementId }
       : {};
     out.push({
-      id: typeof entry.id === 'string' && entry.id ? entry.id : entryId(),
+      id,
       partner,
       type,
       amount: wholeRupees(amount),
       date: entry.date,
       month: entry.date.slice(0, 7),
-      note: typeof entry.note === 'string' ? entry.note : '',
+      note: cleanNote(entry.note),
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '',
       ...linked
     });
@@ -261,17 +299,17 @@ export function cleanPartnerLedgerEntry(input, existingId = null) {
   if (!partner) throw new Error('Choose a partner: Nasir or Aqib.');
   const type = String(input?.type ?? '').trim().toLowerCase();
   if (type !== 'drawing' && type !== 'capital') throw new Error('Choose a type: drawing or capital outlay.');
-  const amount = Number(input?.amount);
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
+  const amount = strictMoney(input?.amount);
+  if (amount === null || wholeRupees(amount) < 1) throw new Error('Enter an amount greater than zero.');
   if (!validDate(input?.date)) throw new Error('Choose a valid date.');
   return {
-    id: typeof existingId === 'string' && existingId ? existingId : entryId(),
+    id: cleanId(existingId) || entryId(),
     partner,
     type,
     amount: wholeRupees(amount),
     date: input.date,
     month: input.date.slice(0, 7),
-    note: typeof input?.note === 'string' ? input.note.trim().slice(0, 500) : '',
+    note: cleanNote(input?.note),
     createdAt: typeof input?.createdAt === 'string' && input.createdAt ? input.createdAt : new Date().toISOString()
   };
 }
@@ -336,7 +374,7 @@ function pickupForSettlement(record) {
     partner,
     amount,
     date: record.date,
-    shop: typeof record.shop === 'string' && record.shop ? record.shop : 'Shop',
+    shop: cleanNote(record.shop) || 'Shop',
     createdAt: typeof record.createdAt === 'string' ? record.createdAt : ''
   };
 }
@@ -529,23 +567,29 @@ export function buildPartnerSettlementReport(state, selectedMonth, entries, refe
 export function sanitizePartnerSettlements(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenMonths = new Set();
   for (const record of value) {
-    if (!record || typeof record !== 'object') continue;
+    if (!record || typeof record !== 'object' || Array.isArray(record)) continue;
     if (!MONTH_RE.test(String(record.month || ''))) continue;
+    if (seenMonths.has(record.month)) continue;
     const rows = Array.isArray(record.perPartner) ? record.perPartner : [];
     const perPartner = [];
+    const seenPartners = new Set();
     for (const row of rows) {
-      if (!row || typeof row !== 'object') continue;
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const partner = canonicalPartner(row.partner);
-      if (!partner) continue;
-      const share = Number(row.share);
-      const drawings = Number(row.drawings);
-      const capital = Number(row.capital);
-      const netPayout = Number(row.netPayout);
-      if (![share, drawings, capital, netPayout].every(Number.isFinite)) continue;
+      if (!partner || seenPartners.has(partner)) continue;
+      const share = strictMoney(row.share);
+      const drawings = strictMoney(row.drawings);
+      const capital = strictMoney(row.capital);
+      const netPayout = strictMoney(row.netPayout);
+      if ([share, drawings, capital, netPayout].some((n) => n === null)) continue;
+      if (share < 0 || drawings < 0 || capital < 0) continue;
+      seenPartners.add(partner);
       perPartner.push({ partner, share: wholeRupees(share), drawings: wholeRupees(drawings), capital: wholeRupees(capital), netPayout: wholeRupees(netPayout) });
     }
     if (perPartner.length === 0) continue;
+    seenMonths.add(record.month);
     const slip = {
       id: typeof record.id === 'string' && record.id ? record.id : `partner-settle-${record.month}`,
       month: record.month,
@@ -558,7 +602,7 @@ export function sanitizePartnerSettlements(value) {
       installationSubsidy: wholeRupees(record.installationSubsidy),
       installationCapexIncluded: record.installationCapexIncluded === true,
       perPartner,
-      note: typeof record.note === 'string' ? record.note : '',
+      note: cleanNote(record.note),
       status: record.status === 'reopened' ? 'reopened' : 'confirmed',
       confirmedAt: typeof record.confirmedAt === 'string' ? record.confirmedAt : '',
       reopenedAt: typeof record.reopenedAt === 'string' ? record.reopenedAt : '',
@@ -567,8 +611,8 @@ export function sanitizePartnerSettlements(value) {
     // SISP-114: a slip keeps its charity reserve audit figures only
     // when a reserve was genuinely set aside for that month; legacy
     // slips sanitize byte-identically (no new keys appear).
-    const slipCharityPct = Number(record.charityReservePct);
-    const slipCharityAmount = Number(record.charityReserve);
+    const slipCharityPct = strictMoney(record.charityReservePct);
+    const slipCharityAmount = strictMoney(record.charityReserve);
     if (Number.isFinite(slipCharityPct) && slipCharityPct > 0 && Number.isFinite(slipCharityAmount) && slipCharityAmount > 0) {
       slip.charityReservePct = sanitizeCharityReservePct(slipCharityPct);
       slip.charityReserve = wholeRupees(slipCharityAmount);
@@ -616,7 +660,20 @@ export function settlementForMonth(settlements, month) {
  */
 export function createPartnerSettlement(report, { note = '', confirmedAt = null } = {}) {
   if (!report || !MONTH_RE.test(String(report.month || ''))) throw new Error('Choose a valid month to settle.');
-  const now = confirmedAt || new Date().toISOString();
+  const rowsIn = Array.isArray(report.perPartner) ? report.perPartner : [];
+  const seenPartners = new Set();
+  for (const row of rowsIn) {
+    const partner = canonicalPartner(row?.partner);
+    if (!partner || seenPartners.has(partner)) throw new Error('That settlement slip is not valid.');
+    seenPartners.add(partner);
+    const figures = [row.share, row.drawings, row.capital, row.netPayout].map(strictMoney);
+    if (figures.some((n) => n === null) || figures[0] < 0 || figures[1] < 0 || figures[2] < 0) {
+      throw new Error('That settlement slip is not valid.');
+    }
+  }
+  if (rowsIn.length === 0) throw new Error('That settlement slip is not valid.');
+  const stampOk = typeof confirmedAt === 'string' && Number.isFinite(Date.parse(confirmedAt));
+  const now = stampOk ? confirmedAt : new Date().toISOString();
   const slip = {
     id: `partner-settle-${report.month}`,
     month: report.month,
@@ -632,7 +689,7 @@ export function createPartnerSettlement(report, { note = '', confirmedAt = null 
       capital: wholeRupees(row.capital),
       netPayout: wholeRupees(row.netPayout)
     })),
-    note: String(note || '').trim().slice(0, 500),
+    note: cleanNote(typeof note === 'string' ? note : ''),
     status: 'confirmed',
     confirmedAt: now,
     reopenedAt: '',
@@ -705,7 +762,8 @@ export function generatePartnerSettlementWhatsAppText(report, settlement = null)
   lines.push(`Total drawings / کل ڈرائنگ: ${formatPartnerPKR(report.totalDrawings)} · Total out-of-pocket / کل ذاتی خرچ: ${formatPartnerPKR(report.totalCapital)}`);
   if (settlement) {
     lines.push(`Settlement status / سیٹلمنٹ: ${settlement.status === 'reopened' ? 'Re-opened / دوبارہ کھولا گیا' : 'Confirmed / تصدیق شدہ'}`);
-    if (settlement.note) lines.push(`Note / نوٹ: ${settlement.note}`);
+    const slipNote = cleanNote(settlement.note);
+    if (slipNote) lines.push(`Note / نوٹ: ${slipNote}`);
   }
   lines.push('Figures are from saved receipts and dated expenses; the slip changes no bill, receipt or expense.');
   return lines.join('\n');

@@ -83,7 +83,7 @@ export function isStrictHistoryDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const lastDay = month === 2 && isLeapHistoryYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day <= lastDay;
 }
@@ -111,10 +111,17 @@ function isStrictHistoryMonth(value) {
     && /^(\d{4})-(\d{2})$/.test(foldHistoryDigits(value).trim());
 }
 
+const HISTORY_PLACEHOLDERS = new Set(['n/a', 'na', 'unknown', '-', '--', 'null', 'undefined', 'none', 'tbd', '?']);
+function stripHistoryBidi(text) {
+  return text.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0000-\u001F\u007F]/g, '');
+}
 function cleanHistoryKey(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   if (typeof value === 'number' && !Number.isFinite(value)) return '';
-  return foldHistoryDigits(value).trim().toLowerCase().replace(/\s+/g, ' ');
+  const cleaned = stripHistoryBidi(foldHistoryDigits(value)).trim().toLowerCase().replace(/\s+/g, ' ');
+  // A placeholder id ("N/A", "unknown") is no customer: it must
+  // never match a credit/refund ghost row.
+  return HISTORY_PLACEHOLDERS.has(cleaned) ? '' : cleaned;
 }
 
 function cleanHistoryText(value) {
@@ -122,7 +129,10 @@ function cleanHistoryText(value) {
   // "[object Object]" or "true" on the customer's history.
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   if (typeof value === 'number' && !Number.isFinite(value)) return '';
-  return String(value).replace(/\s+/g, ' ').trim();
+  const cleaned = stripHistoryBidi(String(value)).replace(/\s+/g, ' ').trim();
+  // Bidi/control marks never print on the customer's history, and a
+  // placeholder note/method/ref ("N/A") reads as absent, not text.
+  return HISTORY_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 // One strict figure reader for every money field: grouped and
@@ -133,8 +143,9 @@ function parseHistoryFigure(value) {
   if (typeof value !== 'string') return null;
   const text = foldHistoryDigits(value).trim()
     .replace(/^(?:pkr|rs\.?|روپے)\s*/i, '')
+    .replace(/\s*(?:pkr|rs\.?|روپے)$/i, '')
     .replace(/[,\u066C\s]/g, '');
-  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
 }
@@ -174,7 +185,7 @@ function historyEntryDate(value, month) {
     if (isStrictHistoryDate(text)) return text;
     // A datetime stamp keeps its real day; falling back to the bill
     // month re-dated the payment to the 1st and broke the order.
-    const stamp = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text);
+    const stamp = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(text);
     if (stamp && isStrictHistoryDate(stamp[1])
       && Number(stamp[2]) <= 23 && Number(stamp[3]) <= 59
       && (stamp[4] === undefined || Number(stamp[4]) <= 59)) return stamp[1];
@@ -188,7 +199,12 @@ function historyEntryDate(value, month) {
 // a negative amount is money returned, an advance kind is an advance,
 // and a refund or adjustment tag is a refund or an adjustment.
 function paymentHistoryType(payment) {
-  if (Number(payment?.amount) < 0) return 'refund';
+  // The strict figure reader decides the sign: a grouped/Urdu/
+  // currency negative ("-3,000", "PKR -500") is money returned,
+  // exactly like a numeric -500 — Number() read those as NaN and
+  // the refund reduced the balance instead of adding to it.
+  const figure = parseHistoryFigure(payment?.amount);
+  if (figure !== null && figure < 0) return 'refund';
   if (cleanHistoryKey(payment?.kind) === 'advance') return 'advance';
   const tag = cleanHistoryKey(payment?.categoryTag);
   if (tag === 'refund') return 'refund';
@@ -249,6 +265,12 @@ export function fullHistoryEntries(input = {}) {
   // them, and it stays import-free.
   const manualBaqayaEntries = Array.isArray(input.manualBaqayaEntries) ? input.manualBaqayaEntries : [];
   const entries = [];
+  // A damaged list carrying the same payment/credit/refund id twice
+  // is one movement, not two: first record wins, the balance moves
+  // once. Id-less rows keep listing (nothing to dedupe on).
+  const seenPaymentIds = new Set();
+  const seenCreditIds = new Set();
+  const seenRefundIds = new Set();
 
   for (const bill of bills) {
     if (!bill || typeof bill !== 'object') continue;
@@ -272,7 +294,7 @@ export function fullHistoryEntries(input = {}) {
     // appears. Either way the bill's payments are listed below:
     // they are real cash, and a later bill settles against them, so
     // dropping them would leave the final balance above the dues.
-    if (chargeCents !== null) {
+    if (chargeCents !== null && chargeCents >= 0) {
       entries.push({
         type: 'charge',
         date: billDate,
@@ -355,6 +377,11 @@ export function fullHistoryEntries(input = {}) {
       // delta 0) instead of disappearing; only a figure that is
       // not a number is dropped.
       if (amountCents === null) continue;
+      const paymentIdKey = cleanHistoryKey(payment.id);
+      if (paymentIdKey) {
+        if (seenPaymentIds.has(paymentIdKey)) continue;
+        seenPaymentIds.add(paymentIdKey);
+      }
       const type = paymentHistoryType(payment);
       // The payment's own recorded connection first; a payment
       // recorded on a bill of one connection belongs to that
@@ -363,7 +390,7 @@ export function fullHistoryEntries(input = {}) {
       const paymentConnectionTag = paymentConnection ? { connection: paymentConnection } : {};
       const isVoided = payment.voided === true || payment.voided === 1
         || (typeof payment.voided === 'string'
-          && ['true', 'yes', 'void', 'voided'].includes(payment.voided.trim().toLowerCase()));
+          && ['true', 'yes', 'y', '1', 'void', 'voided'].includes(payment.voided.trim().toLowerCase()));
       entries.push({
         type,
         date: historyEntryDate(payment.date, bill.month),
@@ -450,10 +477,17 @@ export function fullHistoryEntries(input = {}) {
     // payment — each one is its own adjustment line on its own
     // date, or an adjusted baqaya would never reconcile.
     const baqayaAdjustments = Array.isArray(baqayaEntry.adjustments) ? baqayaEntry.adjustments : [];
+    // Owner adjustments clamp against what is left of the baqaya,
+    // the same discipline as the seven bill fields: stacked
+    // adjustments larger than the baqaya never drive it negative.
+    let baqayaRemainingCents = baqayaCents;
     for (const adjustment of baqayaAdjustments) {
       if (!adjustment || typeof adjustment !== 'object') continue;
-      const adjustmentCents = rupeesToCents(adjustment.amount);
-      if (adjustmentCents === null || adjustmentCents <= 0) continue;
+      const rawAdjustmentCents = rupeesToCents(adjustment.amount);
+      if (rawAdjustmentCents === null || rawAdjustmentCents <= 0) continue;
+      const adjustmentCents = Math.min(rawAdjustmentCents, baqayaRemainingCents);
+      if (adjustmentCents <= 0) continue;
+      baqayaRemainingCents -= adjustmentCents;
       const adjustmentNote = cleanHistoryText(adjustment.note);
       entries.push({
         type: 'adjustment',
@@ -478,6 +512,11 @@ export function fullHistoryEntries(input = {}) {
     // or a negative one, is dropped. A zero-amount credit stays
     // visible (PKR 0, delta 0).
     if (amountCents === null || amountCents < 0) continue;
+    const creditIdKey = cleanHistoryKey(credit.id);
+    if (creditIdKey) {
+      if (seenCreditIds.has(creditIdKey)) continue;
+      seenCreditIds.add(creditIdKey);
+    }
     const source = cleanHistoryKey(credit.source);
     entries.push({
       type: 'credit',
@@ -498,6 +537,11 @@ export function fullHistoryEntries(input = {}) {
     if (cleanHistoryKey(refund.customerId) !== customerId) continue;
     const amountCents = finiteCents(refund.amountCents);
     if (amountCents === null || amountCents <= 0) continue;
+    const refundIdKey = cleanHistoryKey(refund.id);
+    if (refundIdKey) {
+      if (seenRefundIds.has(refundIdKey)) continue;
+      seenRefundIds.add(refundIdKey);
+    }
     entries.push({
       type: 'refund',
       date: historyEntryDate(refund.refundDate, ''),

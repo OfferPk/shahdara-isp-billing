@@ -5,6 +5,14 @@
  * Area: agent3 (shahdara-forms-qa) - Tables, Forms, Receipts, QA & Certification
  */
 
+
+const _oNum=v=>{if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='string'){v=v.trim().replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x0660));if(!v)return NaN;}const n=Number(v);return Number.isFinite(n)?n:NaN;};
+const _oFin=(v,f=0)=>{const n=_oNum(v);return Number.isFinite(n)?n:f;};
+const _oTxt=(v,f)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(n\/a|na|null|undefined|-|\u2014)$/i.test(s)?s:f;};
+const _oEsc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _oCsv=v=>{if(typeof v==='number'&&Number.isFinite(v))return String(v);let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+const _oClean=(arr,key)=>{const seen=new Set();return (Array.isArray(arr)?arr:[]).filter(r=>r&&typeof r==='object'&&r[key]!=null&&r[key]!==''&&!seen.has(String(r[key]))&&seen.add(String(r[key])));};
+
 export const BIDIRECTIONAL_OTDR_STORAGE_KEY = 'shahdara_otdr_bidirectional_certs_v1';
 
 export const OTDR_WAVELENGTHS = {
@@ -193,10 +201,13 @@ export function calculateBidirectionalAveraging({
   wavelengthNm = 1550,
   customAttenuationDbPerKm = null
 } = {}) {
-  const lengthKm = Math.max(0.1, Number(fiberLengthKm) || 10.0);
-  const wlConfig = OTDR_WAVELENGTHS[String(wavelengthNm)] || OTDR_WAVELENGTHS['1550'];
-  const fiberAttenuationRate = typeof customAttenuationDbPerKm === 'number' && customAttenuationDbPerKm > 0
-    ? customAttenuationDbPerKm
+  const _lenRaw=_oNum(fiberLengthKm), _wlRaw=_oNum(wavelengthNm);
+  const _custRaw=(customAttenuationDbPerKm===null||customAttenuationDbPerKm===undefined)?null:_oNum(customAttenuationDbPerKm);
+  let invalidInput=!Number.isFinite(_lenRaw)||_lenRaw<=0||_lenRaw>500||!OTDR_WAVELENGTHS[String(_wlRaw)]||(_custRaw!==null&&(!Number.isFinite(_custRaw)||_custRaw<=0||_custRaw>5));
+  const lengthKm = Number.isFinite(_lenRaw)&&_lenRaw>0?Math.min(500,_lenRaw):10.0;
+  const wlConfig = OTDR_WAVELENGTHS[String(_wlRaw)] || OTDR_WAVELENGTHS['1550'];
+  const fiberAttenuationRate = _custRaw!==null&&Number.isFinite(_custRaw)&&_custRaw>0&&_custRaw<=5
+    ? _custRaw
     : wlConfig.standardFiberAttenuation;
 
   const evaluatedEvents = [];
@@ -209,11 +220,17 @@ export function calculateBidirectionalAveraging({
 
   const list = Array.isArray(events) ? events : [];
 
-  list.forEach((ev, idx) => {
-    const distanceKm = Math.max(0, Number(ev.distanceKm) || 0);
-    const lossAtoB = Number(ev.lossAtoB) || 0;
-    const lossBtoA = Number(ev.lossBtoA) || 0;
-    const eventTypeKey = ev.type && OTDR_EVENT_TYPES[ev.type] ? ev.type : 'FUSION_SPLICE';
+  list.forEach((ev0, idx) => {
+    const ev=(ev0&&typeof ev0==='object')?ev0:{};
+    const _dRaw=_oNum(ev.distanceKm), _aRaw=_oNum(ev.lossAtoB), _bRaw=_oNum(ev.lossBtoA);
+    const _typeKey=typeof ev.type==='string'?ev.type.trim().toUpperCase().replace(/[\s-]+/g,'_'):'';
+    const _reflRaw=(ev.reflectanceDb===null||ev.reflectanceDb===undefined)?null:_oNum(ev.reflectanceDb);
+    const _evInvalid=!ev0||typeof ev0!=='object'||!Number.isFinite(_dRaw)||_dRaw<0||_dRaw>lengthKm||!Number.isFinite(_aRaw)||!Number.isFinite(_bRaw)||Math.abs(_aRaw)>50||Math.abs(_bRaw)>50||!OTDR_EVENT_TYPES[_typeKey]||(_reflRaw!==null&&(!Number.isFinite(_reflRaw)||_reflRaw>0||_reflRaw<-100));
+    if(_evInvalid){invalidInput=true;criticalCount++;}
+    const distanceKm = Number.isFinite(_dRaw)?Math.max(0,Math.min(lengthKm,_dRaw)):0;
+    const lossAtoB = Number.isFinite(_aRaw)?_aRaw:0;
+    const lossBtoA = Number.isFinite(_bRaw)?_bRaw:0;
+    const eventTypeKey = OTDR_EVENT_TYPES[_typeKey] ? _typeKey : 'FUSION_SPLICE';
     const typeMeta = OTDR_EVENT_TYPES[eventTypeKey];
 
     // Arithmetic bidirectional average eliminates Rayleigh backscatter difference
@@ -235,7 +252,10 @@ export function calculateBidirectionalAveraging({
     let eventVerdict = 'PASS';
     let statusNote = 'Compliant';
 
-    if (isGainer && trueLossDb < 0) {
+    if (_evInvalid) {
+      eventVerdict = 'FAULT';
+      statusNote = 'Invalid event reading (distance/type/loss/reflectance). Re-measure; not certified.';
+    } else if (isGainer && trueLossDb < 0) {
       eventVerdict = 'FAULT';
       statusNote = 'Unphysical persistent negative loss. Check trace normalization / OTDR launch fiber calibration.';
       criticalCount++;
@@ -297,7 +317,7 @@ export function calculateBidirectionalAveraging({
       isGainer,
       isGainerAtoB,
       isGainerBtoA,
-      reflectanceDb: ev.reflectanceDb !== null && ev.reflectanceDb !== undefined ? Number(ev.reflectanceDb) : null,
+      reflectanceDb: _reflRaw !== null && Number.isFinite(_reflRaw) ? _reflRaw : null,
       description: ev.description || `${typeMeta.name} @ ${distanceKm.toFixed(2)} km`,
       verdict: eventVerdict,
       statusNote
@@ -313,7 +333,9 @@ export function calculateBidirectionalAveraging({
 
   // Determine Overall Verdict
   let overallVerdict;
-  if (criticalCount > 0) {
+  if (invalidInput) {
+    overallVerdict = BIDIRECTIONAL_QA_VERDICTS.CRITICAL_FAULT;
+  } else if (criticalCount > 0) {
     overallVerdict = BIDIRECTIONAL_QA_VERDICTS.CRITICAL_FAULT;
   } else if (respliceRequiredCount > 0) {
     overallVerdict = BIDIRECTIONAL_QA_VERDICTS.RESPLICE_ADVISORY;
@@ -336,6 +358,8 @@ export function calculateBidirectionalAveraging({
     apparentLossAtoBDb,
     apparentLossBtoADb,
     meanAttenuationDbPerKm,
+    invalidInput,
+    isPass: overallVerdict.id==='CERTIFIED_PASS'||overallVerdict.id==='ACCEPTABLE_PASS',
     gainerCount,
     respliceRequiredCount,
     criticalCount,
@@ -363,6 +387,8 @@ export function renderBidirectionalOtdrSvg({
   width = 720,
   height = 280
 } = {}) {
+  width=Number.isFinite(_oNum(width))?Math.max(200,Math.min(1600,_oNum(width))):720;
+  height=Number.isFinite(_oNum(height))?Math.max(120,Math.min(900,_oNum(height))):280;
   const result = calculateBidirectionalAveraging({ events, fiberLengthKm, wavelengthNm });
   const spanKm = Math.max(0.1, result.fiberLengthKm);
 
@@ -544,9 +570,10 @@ export function renderBidirectionalOtdrSvg({
  * @returns {Object} Complete cert record
  */
 export function buildBidirectionalOtdrCertRecord(data = {}, existingRecords = []) {
-  const count = Array.isArray(existingRecords) ? existingRecords.length : 0;
+  const _exist=_oClean(existingRecords,'id');
+  const _maxSuffix=_exist.reduce((m,r)=>{const mm=String(r.id).match(/-(\d+)$/);return mm?Math.max(m,parseInt(mm[1],10)):m;},0);
   const now = new Date();
-  const certId = `OTDR-BI-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${String(count + 1).padStart(4, '0')}`;
+  const certId = `OTDR-BI-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-${String(Math.max(_exist.length,_maxSuffix) + 1).padStart(4, '0')}`;
 
   const calc = calculateBidirectionalAveraging({
     events: data.events || [],
@@ -559,7 +586,7 @@ export function buildBidirectionalOtdrCertRecord(data = {}, existingRecords = []
     id: certId,
     timestamp: now.toISOString(),
     customerNumber: data.customerNumber || '—',
-    customerName: data.customerName || 'Shahdara Network Subscriber',
+    customerName: _oTxt(data.customerName,'Shahdara Network Subscriber'),
     customerPhone: data.customerPhone || '—',
     area: data.area || 'Shahdara Area',
     routeName: data.routeName || 'Baradari Trunk Feeder to Ring-A',
@@ -580,7 +607,7 @@ export function buildBidirectionalOtdrCertRecord(data = {}, existingRecords = []
     verdictLabel: calc.overallVerdict.label,
     verdictBadgeClass: calc.overallVerdict.badgeClass,
     verdictColorHex: calc.overallVerdict.colorHex,
-    technicianName: data.technicianName || 'Shahdara Optical QA Field Tech',
+    technicianName: _oTxt(data.technicianName,'Shahdara Optical QA Field Tech'),
     notes: data.notes || '',
     events: calc.events.map(ev => ({
       id: ev.id,
@@ -609,7 +636,7 @@ export function getSavedBidirectionalOtdrCerts(storage = (typeof localStorage !=
     const raw = storage.getItem(BIDIRECTIONAL_OTDR_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return _oClean(parsed,'id');
   } catch (err) {
     console.error('Error reading bidirectional OTDR certificates from storage:', err);
     return [];
@@ -626,7 +653,7 @@ export function saveBidirectionalOtdrCert(cert, storage = (typeof localStorage !
   if (!storage || !cert) return [];
   try {
     const existing = getSavedBidirectionalOtdrCerts(storage);
-    const updated = [cert, ...existing.filter(item => item.id !== cert.id)];
+    const updated = [cert, ...existing.filter(item => item.id !== cert.id)].slice(0,200);
     storage.setItem(BIDIRECTIONAL_OTDR_STORAGE_KEY, JSON.stringify(updated));
     return updated;
   } catch (err) {
@@ -654,8 +681,11 @@ export function clearBidirectionalOtdrCerts(storage = (typeof localStorage !== '
  * @returns {string} Plaintext formatted for WhatsApp
  */
 export function formatBidirectionalOtdrCertWhatsApp(record) {
-  if (!record) return '';
-  const dateStr = record.timestamp ? new Date(record.timestamp).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : 'N/A';
+  if (!record||typeof record!=='object') return '';
+  const _calc=calculateBidirectionalAveraging({events:Array.isArray(record.events)?record.events:[],fiberLengthKm:record.fiberLengthKm,wavelengthNm:record.wavelengthNm});
+  record={...record,verdict:_calc.overallVerdict.id,verdictLabel:_calc.overallVerdict.label,gainerCount:_calc.gainerCount,totalTrueLossDb:_calc.totalTrueLossDb,apparentLossAtoBDb:_calc.apparentLossAtoBDb,apparentLossBtoADb:_calc.apparentLossBtoADb,meanAttenuationDbPerKm:_calc.meanAttenuationDbPerKm,events:_calc.events};
+  const _ts=Date.parse(record.timestamp);
+  const dateStr = Number.isFinite(_ts) ? new Date(_ts).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : 'N/A';
   const gainerText = record.gainerCount > 0
     ? `⚠️ *False Gainers Eliminated:* ${record.gainerCount} joint(s) corrected via bidirectional math`
     : `✅ *Zero Gainers:* Mode field diameter matched along entire link`;
@@ -701,9 +731,12 @@ _Shahdara ISP Network Operations Center - Baradari Road, Shahdara, Islamabad_`;
  * @returns {string}
  */
 export function generateBidirectionalOtdrCertHtml(record, options = {}) {
-  if (!record) return '<div>No record provided.</div>';
+  if (!record||typeof record!=='object') return '<div>No record provided.</div>';
+  const _calc=calculateBidirectionalAveraging({events:Array.isArray(record.events)?record.events:[],fiberLengthKm:record.fiberLengthKm,wavelengthNm:record.wavelengthNm});
+  record={...record,id:_oEsc(record.id),customerName:_oEsc(_oTxt(record.customerName,'Shahdara Network Subscriber')),customerNumber:_oEsc(record.customerNumber||'—'),area:_oEsc(record.area||''),routeName:_oEsc(record.routeName||''),originNode:_oEsc(record.originNode||''),terminusNode:_oEsc(record.terminusNode||''),technicianName:_oEsc(_oTxt(record.technicianName,'Shahdara Optical QA Field Tech')),notes:_oEsc(record.notes||''),verdict:_calc.overallVerdict.id,verdictLabel:_calc.overallVerdict.label,verdictColorHex:_calc.overallVerdict.colorHex,gainerCount:_calc.gainerCount,totalTrueLossDb:_calc.totalTrueLossDb,apparentLossAtoBDb:_calc.apparentLossAtoBDb,apparentLossBtoADb:_calc.apparentLossBtoADb,meanAttenuationDbPerKm:_calc.meanAttenuationDbPerKm,fiberLengthKm:_calc.fiberLengthKm,wavelengthNm:_calc.wavelengthNm,events:_calc.events};
   const format = options.format || 'sheet';
-  const dateStr = record.timestamp ? new Date(record.timestamp).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : 'N/A';
+  const _ts=Date.parse(record.timestamp);
+  const dateStr = Number.isFinite(_ts) ? new Date(_ts).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : 'N/A';
   const svgChart = renderBidirectionalOtdrSvg({
     events: record.events || [],
     fiberLengthKm: record.fiberLengthKm,
@@ -918,16 +951,16 @@ export function generateBidirectionalOtdrCsv(records = []) {
     'Notes'
   ];
 
-  const rows = (Array.isArray(records) ? records : []).map(r => {
+  const rows = _oClean(records,'id').map(r => {
     return [
-      `"${r.id || ''}"`,
-      `"${r.timestamp || ''}"`,
-      `"${r.customerNumber || ''}"`,
-      `"${(r.customerName || '').replace(/"/g, '""')}"`,
-      `"${(r.area || '').replace(/"/g, '""')}"`,
-      `"${(r.routeName || '').replace(/"/g, '""')}"`,
-      `"${(r.originNode || '').replace(/"/g, '""')}"`,
-      `"${(r.terminusNode || '').replace(/"/g, '""')}"`,
+      _oCsv(r.id),
+      _oCsv(r.timestamp),
+      _oCsv(r.customerNumber),
+      _oCsv(r.customerName),
+      _oCsv(r.area),
+      _oCsv(r.routeName),
+      _oCsv(r.originNode),
+      _oCsv(r.terminusNode),
       Number(r.fiberLengthKm || 0).toFixed(2),
       r.wavelengthNm || 1550,
       Number(r.totalTrueLossDb || 0).toFixed(2),
@@ -935,9 +968,9 @@ export function generateBidirectionalOtdrCsv(records = []) {
       Number(r.apparentLossBtoADb || 0).toFixed(2),
       Number(r.meanAttenuationDbPerKm || 0).toFixed(3),
       r.gainerCount || 0,
-      `"${r.verdict || ''}"`,
-      `"${(r.technicianName || '').replace(/"/g, '""')}"`,
-      `"${(r.notes || '').replace(/"/g, '""')}"`
+      _oCsv(r.verdict),
+      _oCsv(r.technicianName),
+      _oCsv(r.notes)
     ].join(',');
   });
 

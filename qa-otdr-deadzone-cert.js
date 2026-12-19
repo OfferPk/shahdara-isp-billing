@@ -5,6 +5,14 @@
  * Area: agent3 (shahdara-forms-qa) - Tables, Forms, Receipts, QA & Metrology Certification
  */
 
+
+const _oNum=v=>{if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='string'){v=v.trim().replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x0660));if(!v)return NaN;}const n=Number(v);return Number.isFinite(n)?n:NaN;};
+const _oFin=(v,f=0)=>{const n=_oNum(v);return Number.isFinite(n)?n:f;};
+const _oTxt=(v,f)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(n\/a|na|null|undefined|-|\u2014)$/i.test(s)?s:f;};
+const _oEsc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _oCsv=v=>{if(typeof v==='number'&&Number.isFinite(v))return String(v);let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+const _oClean=(arr,key)=>{const seen=new Set();return (Array.isArray(arr)?arr:[]).filter(r=>r&&typeof r==='object'&&r[key]!=null&&r[key]!==''&&!seen.has(String(r[key]))&&seen.add(String(r[key])));};
+
 export const OTDR_DEADZONE_CERT_STORAGE_KEY = 'shahdara_otdr_deadzone_certs_v1';
 
 export const SPEED_OF_LIGHT_VACUUM_MPS = 299792458; // m/s
@@ -220,22 +228,26 @@ export const OTDR_SPAN_PRESETS = [
  * Calculates spatial pulse length and theoretical dead-zones based on pulse width and refractive index
  */
 export function calculatePulseWidthDeadZones(pulseWidthNs, wavelengthNm = 1550, fiberIndex = STANDARD_FIBER_REFRACTIVE_INDEX) {
-  const tauSec = Number(pulseWidthNs) * 1e-9;
-  const n = Number(fiberIndex) || STANDARD_FIBER_REFRACTIVE_INDEX;
+  const _pw=_oNum(pulseWidthNs), _wl=_oNum(wavelengthNm), _nRaw=_oNum(fiberIndex);
+  const invalidInput=!Number.isFinite(_pw)||_pw<=0||_pw>100000||!OTDR_WAVELENGTH_METRICS[String(_wl)]||!Number.isFinite(_nRaw)||_nRaw<1||_nRaw>2;
+  const _pwSafe=Number.isFinite(_pw)&&_pw>0?Math.min(100000,_pw):10;
+  const tauSec = _pwSafe * 1e-9;
+  const n = Number.isFinite(_nRaw)&&_nRaw>=1&&_nRaw<=2?_nRaw:STANDARD_FIBER_REFRACTIVE_INDEX;
   
   // Spatial pulse length in fiber: L_spatial = (c * tau) / (2 * n)
   const spatialLengthM = (SPEED_OF_LIGHT_VACUUM_MPS * tauSec) / (2 * n);
   
   // Find closest standard configuration or interpolate
-  const matchingConfig = Object.values(OTDR_PULSE_CONFIGS).find(c => c.pulseWidthNs === Number(pulseWidthNs));
+  const matchingConfig = Object.values(OTDR_PULSE_CONFIGS).find(c => c.pulseWidthNs === _pwSafe);
   
   let edzM = matchingConfig ? matchingConfig.eventDeadZoneM : Math.max(0.5, spatialLengthM * 1.6);
   let adzM = matchingConfig ? matchingConfig.attenuationDeadZoneM : Math.max(2.0, spatialLengthM * 4.5);
-  let drDb = matchingConfig ? matchingConfig.dynamicRangeDb : (15 + 10 * Math.log10(pulseWidthNs));
+  let drDb = matchingConfig ? matchingConfig.dynamicRangeDb : (15 + 10 * Math.log10(_pwSafe));
 
   return {
-    pulseWidthNs: Number(pulseWidthNs),
-    wavelengthNm: Number(wavelengthNm),
+    invalidInput,
+    pulseWidthNs: _pwSafe,
+    wavelengthNm: OTDR_WAVELENGTH_METRICS[String(_wl)]?_wl:1550,
     fiberIndex: n,
     spatialLengthM: parseFloat(spatialLengthM.toFixed(3)),
     eventDeadZoneM: parseFloat(edzM.toFixed(2)),
@@ -249,22 +261,28 @@ export function calculatePulseWidthDeadZones(pulseWidthNs, wavelengthNm = 1550, 
  * and calculates event resolvability along the span under test
  */
 export function evaluateOtdrDeadzoneCalibration(options = {}) {
-  const pulseWidthId = options.pulseWidthId || '10ns';
-  const pulseConfig = OTDR_PULSE_CONFIGS[pulseWidthId] || OTDR_PULSE_CONFIGS['10ns'];
-  const wavelengthNm = Number(options.wavelengthNm) || 1550;
-  const wlData = OTDR_WAVELENGTH_METRICS[String(wavelengthNm)] || OTDR_WAVELENGTH_METRICS['1550'];
-  
-  const spanLengthKm = Number(options.spanLengthKm) || 6.2;
+  const _pidRaw=options.pulseWidthId===undefined?'10ns':(typeof options.pulseWidthId==='string'?options.pulseWidthId.trim().toLowerCase():'');
+  const _wlRaw=options.wavelengthNm===undefined?1550:_oNum(options.wavelengthNm);
+  const _spanRaw=options.spanLengthKm===undefined?6.2:_oNum(options.spanLengthKm);
+  const _launchRaw=options.launchBoxLengthM===undefined?500:_oNum(options.launchBoxLengthM);
+  const _tailRaw=options.tailBoxLengthM===undefined?300:_oNum(options.tailBoxLengthM);
+  const _nearRaw=options.nearEndReflectanceDb===undefined?-52:_oNum(options.nearEndReflectanceDb);
+  const _farRaw=options.farEndReflectanceDb===undefined?-48:_oNum(options.farEndReflectanceDb);
+  let invalidInput=!OTDR_PULSE_CONFIGS[_pidRaw]||!OTDR_WAVELENGTH_METRICS[String(_wlRaw)]||!Number.isFinite(_spanRaw)||_spanRaw<=0||_spanRaw>500||!Number.isFinite(_launchRaw)||_launchRaw<0||_launchRaw>100000||!Number.isFinite(_tailRaw)||_tailRaw<0||_tailRaw>100000||!Number.isFinite(_nearRaw)||_nearRaw>0||_nearRaw<-100||!Number.isFinite(_farRaw)||_farRaw>0||_farRaw<-100;
+  const pulseWidthId = OTDR_PULSE_CONFIGS[_pidRaw]?_pidRaw:'10ns';
+  const pulseConfig = OTDR_PULSE_CONFIGS[pulseWidthId];
+  const wavelengthNm = OTDR_WAVELENGTH_METRICS[String(_wlRaw)]?_wlRaw:1550;
+  const wlData = OTDR_WAVELENGTH_METRICS[String(wavelengthNm)];
+  const spanLengthKm = Number.isFinite(_spanRaw)&&_spanRaw>0?Math.min(500,_spanRaw):6.2;
   const spanLengthM = spanLengthKm * 1000;
-  
-  const launchBoxLengthM = options.launchBoxLengthM !== undefined ? Number(options.launchBoxLengthM) : 500;
-  const tailBoxLengthM = options.tailBoxLengthM !== undefined ? Number(options.tailBoxLengthM) : 300;
+  const launchBoxLengthM = Number.isFinite(_launchRaw)?Math.max(0,_launchRaw):0;
+  const tailBoxLengthM = Number.isFinite(_tailRaw)?Math.max(0,_tailRaw):0;
   
   const launchBoxId = options.launchBoxId || 'LB-SMF28-500M-01';
   const tailBoxId = options.tailBoxId || 'TB-SMF28-300M-04';
   
-  const nearEndReflectanceDb = Number(options.nearEndReflectanceDb) || -52.0;
-  const farEndReflectanceDb = Number(options.farEndReflectanceDb) || -48.0;
+  const nearEndReflectanceDb = Number.isFinite(_nearRaw)?_nearRaw:-52.0;
+  const farEndReflectanceDb = Number.isFinite(_farRaw)?_farRaw:-48.0;
 
   const rawEvents = Array.isArray(options.events) ? options.events : [];
   
@@ -299,9 +317,14 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
   const resolvedEvents = [];
   let maskedEventCount = 0;
   
+  let _prevDist=-Infinity;
   for (let i = 0; i < rawEvents.length; i++) {
-    const ev = rawEvents[i];
-    let isMasked = false;
+    const ev0 = rawEvents[i];
+    const ev = (ev0&&typeof ev0==='object')?{...ev0,distanceM:_oFin(ev0.distanceM,0),lossDb:_oFin(ev0.lossDb,0)}:{distanceM:0,lossDb:0};
+    const _evBad=!ev0||typeof ev0!=='object'||!Number.isFinite(_oNum(ev0.distanceM))||_oNum(ev0.distanceM)<0||_oNum(ev0.distanceM)>spanLengthM||!Number.isFinite(_oNum(ev0.lossDb))||_oNum(ev0.lossDb)<0||_oNum(ev0.lossDb)>50||ev.distanceM<_prevDist;
+    if(_evBad)invalidInput=true;
+    _prevDist=ev.distanceM;
+    let isMasked = _evBad;
     let distanceToPrevM = null;
     let distanceToNextM = null;
     
@@ -312,7 +335,7 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
       }
     }
     if (i < rawEvents.length - 1) {
-      distanceToNextM = rawEvents[i + 1].distanceM - ev.distanceM;
+      distanceToNextM = _oFin(rawEvents[i + 1]&&rawEvents[i + 1].distanceM,ev.distanceM) - ev.distanceM;
       if (distanceToNextM < pulseConfig.eventDeadZoneM) {
         isMasked = true;
       }
@@ -334,7 +357,7 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
   const launchBoxLossDb = (launchBoxLengthM / 1000) * wlData.standardAttenuationDbPerKm + 0.15;
   const tailBoxLossDb = (tailBoxLengthM / 1000) * wlData.standardAttenuationDbPerKm + 0.15;
   
-  const eventsLossTotalDb = rawEvents.reduce((acc, ev) => acc + (Number(ev.lossDb) || 0), 0);
+  const eventsLossTotalDb = rawEvents.reduce((acc, ev) => acc + Math.max(0,_oFin(ev&&ev.lossDb,0)), 0);
   const totalSpanLossDb = fiberAttenuationDb + eventsLossTotalDb;
   const totalMeasuredLinkLossDb = totalSpanLossDb + launchBoxLossDb + tailBoxLossDb;
   
@@ -347,8 +370,8 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
   let overallVerdictLabel = 'IEC 61746-1 Metrology Certified (Pass)';
   let overallBadgeColor = '#10b981'; // Green
   
-  if (launchAdequacy !== 'VERIFIED_PASS' || tailAdequacy !== 'VERIFIED_PASS' || maskedEventCount > 0 || dynamicRangeMarginDb < 0) {
-    if (dynamicRangeMarginDb < 0 || launchAdequacy.startsWith('FAIL')) {
+  if (invalidInput || launchAdequacy !== 'VERIFIED_PASS' || tailAdequacy !== 'VERIFIED_PASS' || maskedEventCount > 0 || dynamicRangeMarginDb < 0) {
+    if (invalidInput || dynamicRangeMarginDb < 0 || launchAdequacy.startsWith('FAIL') || tailAdequacy.startsWith('FAIL')) {
       overallVerdict = 'FAIL_CALIBRATION_REJECT';
       overallVerdictLabel = 'Calibration Rejected (Dead Zone / DR Limit)';
       overallBadgeColor = '#ef4444'; // Red
@@ -398,6 +421,8 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
     },
     events: resolvedEvents,
     maskedEventCount,
+    invalidInput,
+    isPass: overallVerdict==='CERTIFIED_CALIBRATION_PASS',
     overallVerdict,
     overallVerdictLabel,
     overallBadgeColor
@@ -607,7 +632,15 @@ export function renderOtdrDeadzoneSvg(analysis, options = {}) {
  * 1. Standard A4 ISO/IEC Accreditation Certificate
  * 2. 80mm POS field technician thermal slip
  */
+
+function _deadBind(analysis){
+  if(!analysis||typeof analysis!=='object')return analysis;
+  const bad=analysis.invalidInput===true||(analysis.launchBox&&analysis.launchBox.adequacy&&analysis.launchBox.adequacy!=='VERIFIED_PASS')||(analysis.tailBox&&analysis.tailBox.adequacy&&analysis.tailBox.adequacy!=='VERIFIED_PASS')||_oFin(analysis.maskedEventCount,0)>0||_oFin(analysis.dynamicRangeMarginDb,0)<0;
+  if(bad&&analysis.overallVerdict==='CERTIFIED_CALIBRATION_PASS')return {...analysis,overallVerdict:'FAIL_CALIBRATION_REJECT',overallVerdictLabel:'Calibration Rejected (Dead Zone / DR Limit)',overallBadgeColor:'#ef4444'};
+  return analysis;
+}
 export function generateOtdrDeadzoneCertHtml(analysis, format = 'a4') {
+  analysis=_deadBind(analysis); if(analysis&&typeof analysis==='object')analysis={...analysis,certId:_oEsc(analysis.certId),spanName:_oEsc(analysis.spanName),technicianName:_oEsc(analysis.technicianName),subscriberName:_oEsc(analysis.subscriberName),originPoP:_oEsc(analysis.originPoP),terminusPoP:_oEsc(analysis.terminusPoP)};
   if (format === 'thermal') {
     return generateOtdrDeadzoneThermalHtml(analysis);
   }
@@ -839,6 +872,7 @@ function generateOtdrDeadzoneThermalHtml(analysis) {
  * Formats bilingual Urdu & English WhatsApp notification for technician dispatch
  */
 export function formatOtdrDeadzoneCertWhatsApp(analysis) {
+  analysis=_deadBind(analysis);
   const isPass = analysis.overallVerdict === 'CERTIFIED_CALIBRATION_PASS';
   const icon = isPass ? '✅' : '⚠️';
   
@@ -890,13 +924,8 @@ export function generateOtdrDeadzoneCertsCsv(certs = []) {
     'Overall Verdict'
   ];
 
-  const escapeCsv = (val) => {
-    if (val === null || val === undefined) return '""';
-    const str = String(val).replace(/"/g, '""');
-    return `"${str}"`;
-  };
-
-  const rows = certs.map(c => [
+  const escapeCsv = _oCsv;
+  const rows = _oClean(certs,'certId').map(c => [
     escapeCsv(c.certId),
     escapeCsv(c.timestamp),
     escapeCsv(c.spanName),
@@ -930,7 +959,7 @@ export function getSavedOtdrDeadzoneCerts(storage = (typeof localStorage !== 'un
   if (!storage) return [];
   try {
     const raw = storage.getItem(OTDR_DEADZONE_CERT_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    return raw ? _oClean(JSON.parse(raw),'certId') : [];
   } catch (err) {
     console.error('Failed to parse saved OTDR dead zone certs', err);
     return [];
@@ -966,6 +995,8 @@ export function updateOtdrDeadzoneCertStatus(certId, newStatus, storage = (typeo
     const existing = getSavedOtdrDeadzoneCerts(storage);
     const item = existing.find(c => c.certId === certId);
     if (!item) return false;
+    if (!['CERTIFIED_CALIBRATION_PASS','CONDITIONAL_PASS','FAIL_CALIBRATION_REJECT'].includes(newStatus)) return false;
+    if (newStatus==='CERTIFIED_CALIBRATION_PASS' && item.overallVerdict!=='CERTIFIED_CALIBRATION_PASS') return false;
     item.overallVerdict = newStatus;
     storage.setItem(OTDR_DEADZONE_CERT_STORAGE_KEY, JSON.stringify(existing));
     return true;
@@ -975,11 +1006,12 @@ export function updateOtdrDeadzoneCertStatus(certId, newStatus, storage = (typeo
 }
 
 export function calculateOtdrDeadzoneMetrics(certs = []) {
+  certs=_oClean(certs,'certId');
   const total = certs.length;
   const certified = certs.filter(c => c.overallVerdict === 'CERTIFIED_CALIBRATION_PASS').length;
   const conditional = certs.filter(c => c.overallVerdict === 'CONDITIONAL_PASS').length;
   const rejected = certs.filter(c => c.overallVerdict === 'FAIL_CALIBRATION_REJECT').length;
-  const passRate = total > 0 ? parseFloat(((certified / total) * 100).toFixed(1)) : 100;
+  const passRate = total > 0 ? parseFloat(((certified / total) * 100).toFixed(1)) : 0;
   
   return {
     total,

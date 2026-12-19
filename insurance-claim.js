@@ -47,8 +47,36 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b\u200c\u200d\ufeff\u00ad\u2060]/g, '').trim().replace(/\s+/g, ' ')
+    : '';
 }
+// Counter-entry guards (2026-12-19 QC batch): invisible-only or
+// placeholder text is never an id or asset; Urdu, Arabic, and
+// fullwidth digits fold before money and date compares; a CSV
+// cell that would run as a formula is neutralised, while a plain
+// negative number stays exactly as entered.
+function stripInvisible(value) {
+  return String(value ?? '').replace(/[\u200b\u200c\u200d\ufeff\u00ad\u2060]/g, '');
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    return String(code - 0xff10);
+  });
+}
+function isPlaceholderText(value) {
+  const clean = text(value);
+  if (!clean) return true;
+  if (/^(n\/a|na|null|undefined|none|unknown)$/i.test(clean)) return true;
+  return /^[\s\p{P}\p{S}]+$/u.test(clean);
+}
+function idKey(value) {
+  return text(value).toLowerCase();
+}
+
 
 function lower(value) {
   return text(value).toLowerCase();
@@ -61,7 +89,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validInsuranceClaimDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(text(value)));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -74,8 +102,14 @@ export function validInsuranceClaimDay(value) {
 
 /** Whole rupees: an integer number, or a digit string, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value === 'string') {
+    const folded = foldDigits(text(value));
+    if (/^\d+$/.test(folded)) {
+      const number = Number(folded);
+      return Number.isSafeInteger(number) ? number : null;
+    }
+  }
   return null;
 }
 
@@ -85,7 +119,9 @@ function wholeRupees(value) {
  * yet is still only filed.
  */
 export function foldInsuranceClaimStatus(value) {
-  const word = lower(value);
+  const word = lower(typeof value === 'number' ? String(value) : value)
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ');
   if (['filed', 'submit', 'submitted', 'lodged', 'raised', '1'].includes(word)) return 'filed';
   if (['in review', 'under review', 'reviewing', 'processing', 'in progress', '2'].includes(word)) return 'in review';
   if (['approved', 'approve', 'accepted', 'sanctioned', '3'].includes(word)) return 'approved';
@@ -109,22 +145,22 @@ export function normalizeInsuranceClaim(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const assetRef = text(raw.assetRef);
-  const incidentDate = text(raw.incidentDate);
-  const claimDate = text(raw.claimDate);
+  const incidentDate = foldDigits(text(raw.incidentDate));
+  const claimDate = foldDigits(text(raw.claimDate));
   const amountClaimed = wholeRupees(raw.amountClaimed);
   const status = foldInsuranceClaimStatus(raw.status);
   const settledRaw = raw.amountSettled;
-  const amountSettled =
-    settledRaw === undefined || settledRaw === null || settledRaw === ''
-      ? null
-      : wholeRupees(settledRaw);
-  if (!id) return null;
-  if (!assetRef) return null;
+  const settledBlank =
+    settledRaw === undefined || settledRaw === null ||
+    (typeof settledRaw === 'string' && text(settledRaw) === '');
+  const amountSettled = settledBlank ? null : wholeRupees(settledRaw);
+  if (!id || isPlaceholderText(id)) return null;
+  if (!assetRef || isPlaceholderText(assetRef)) return null;
   if (!validInsuranceClaimDay(incidentDate)) return null;
   if (!validInsuranceClaimDay(claimDate)) return null;
   if (claimDate < incidentDate) return null;
   if (amountClaimed === null || amountClaimed < 1) return null;
-  if (settledRaw !== undefined && settledRaw !== null && settledRaw !== '' && amountSettled === null) return null;
+  if (!settledBlank && amountSettled === null) return null;
   if (amountSettled !== null && amountSettled < 0) return null;
   return {
     id,
@@ -145,8 +181,8 @@ export function normalizeInsuranceClaimList(list) {
   for (const raw of list) {
     const claim = normalizeInsuranceClaim(raw);
     if (!claim) continue;
-    if (seenIds.has(claim.id)) continue;
-    seenIds.add(claim.id);
+    if (seenIds.has(idKey(claim.id))) continue;
+    seenIds.add(idKey(claim.id));
     out.push(claim);
   }
   return out;
@@ -154,9 +190,9 @@ export function normalizeInsuranceClaimList(list) {
 
 export function findInsuranceClaim(list, id) {
   const clean = normalizeInsuranceClaimList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((claim) => claim.id === wanted) ?? null;
+  return clean.find((claim) => idKey(claim.id) === wanted) ?? null;
 }
 
 /**
@@ -168,15 +204,15 @@ export function recordInsuranceClaim(list, raw) {
   const clean = normalizeInsuranceClaimList(list);
   const claim = normalizeInsuranceClaim(raw);
   if (!claim) return clean;
-  if (clean.some((item) => item.id === claim.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(claim.id))) return clean;
   return [...clean, claim];
 }
 
 export function removeInsuranceClaim(list, id) {
   const clean = normalizeInsuranceClaimList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((claim) => claim.id !== wanted);
+  return clean.filter((claim) => idKey(claim.id) !== wanted);
 }
 
 /** Claims by claim date, then asset reference A-Z, then id, so the same list always reads the same way. */
@@ -266,7 +302,12 @@ export function insuranceClaimsForAssetHtml(list, assetRef) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  const trimmed = cell.trim();
+  if (/^[=+@|%]/.test(trimmed) || (/^-/.test(trimmed) && !/^-\d+(\.\d+)?$/.test(trimmed))) {
+    cell = `'${cell}`;
+  }
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function insuranceClaimCsv(list) {

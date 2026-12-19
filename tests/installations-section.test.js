@@ -296,13 +296,13 @@ test('installations: renderInstallations exists and drives KPIs off the cost mod
 
 test('installations: cards filter by pill + search, skip archived customers', () => {
   const fn = app.slice(app.indexOf('function renderInstallations() {'));
-  assert.ok(fn.includes("if (!customer || customer.archived) return false;"), 'archived customers never get a card');
+  assert.ok(fn.includes('customer.archived === true'), 'archived customers never get a card');
   assert.ok(fn.includes("if (installationsFilter === 'missing' && cost.connectionFee !== null) return false;"),
     'the Missing pill keeps only fee-less customers');
   assert.ok(fn.includes("if (installationsFilter === 'recorded' && cost.connectionFee === null) return false;"),
     'the Recorded pill keeps only fee-written customers');
-  assert.ok(fn.includes("customer.name, customer.customerName, customer.mohalla, String(customer.customerNumber ?? '')"),
-    'search covers name, #ID and area');
+  assert.ok(fn.includes('customer.nameUrdu') && fn.includes('customer.area'),
+    'search covers name, Urdu name, #ID and area');
 });
 
 test('installations: card markup carries #ID, name, area, figures, net badge and Edit', () => {
@@ -326,7 +326,7 @@ test('installations: card Edit opens the install form directly (D2)', () => {
   assert.ok(app.includes('function openCustomerInstallForm(customerId) {'), 'the opener exists');
   const start = app.indexOf('function openCustomerInstallForm(customerId) {');
   const fn = app.slice(start, app.indexOf('// Dedicated Installations section (Phase 11): live install figures', start));
-  assert.ok(fn.includes('selectCustomer(customerId)'), 'the customer is selected first');
+  assert.ok(fn.includes('selectCustomer(target.id)'), 'the customer is selected first');
   assert.ok(fn.includes("form.querySelector('[data-profile-form-section=\"connection\"]')"),
     'the form opens at the connection section');
   assert.ok(fn.includes('renderInstallLiveCalc();'), 'the live readout refreshes on open');

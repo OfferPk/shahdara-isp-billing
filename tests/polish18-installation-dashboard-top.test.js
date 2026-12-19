@@ -185,13 +185,13 @@ test('tile: the wiring calls the callback when the tile is tapped', () => {
   }
 });
 
-test('tile: app.js opens Analytics and scrolls to the installation panel', () => {
+test('tile: app.js opens Installation list and scrolls to its heading', () => {
   const call = appJs.slice(appJs.indexOf('onInstallationDashboard:'));
   assert.ok(call.startsWith('onInstallationDashboard: () => {'), 'app.js passes the callback');
-  const body = call.slice(0, 400);
-  assert.ok(body.includes("switchView('analytics')"), 'callback opens the Analytics view');
-  assert.ok(body.includes('renderAnalytics()'), 'callback renders Analytics');
-  assert.ok(body.includes('idaHeading'), 'callback targets the installation heading');
+  const body = call.slice(0, 700);
+  assert.ok(body.includes("switchView('installations')"), 'callback opens the Installation list');
+  assert.ok(body.includes('renderInstallations()'), 'callback renders the Installation list');
+  assert.ok(body.includes('installationsHeading'), 'callback targets the installation heading');
   assert.ok(body.includes('scrollIntoView'), 'callback scrolls the panel into view');
 });
 

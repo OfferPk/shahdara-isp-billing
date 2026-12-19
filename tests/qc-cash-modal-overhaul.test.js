@@ -104,7 +104,7 @@ test('picker header is one 58px row: eyebrow hidden, 16px ellipsised title', () 
 
 // --- (1) Bulk Collect + Tag 2-column compact card row ------------------------
 
-test('bulk + tag share one 2-column 36px button row, found or created by class', () => {
+test('bulk + tag share one 2-column 44px button row, found or created by class', () => {
   const row = ruleBlock(stylesSrc, '.qc-top-actions {');
   assert.ok(row.includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'), 'the top-actions row must be two equal columns');
   assert.ok(row.includes('gap: var(--space-2)'), 'the two cards must keep an 8px gap');
@@ -118,7 +118,7 @@ test('bulk + tag share one 2-column 36px button row, found or created by class',
   // label's final 's' crowded the right edge. No fixed height —
   // the button grows past 36px instead of clipping.
   const rowBtns = ruleBlock(stylesSrc, '#quickCollectModal .qc-top-actions .bc-open-btn,');
-  assert.ok(rowBtns.includes('min-height: 36px !important'), 'the row buttons must be 36px');
+  assert.ok(rowBtns.includes('min-height: 44px !important'), 'the row buttons must be 44px');
   assert.ok(!/(^|[;\n])\s*height\s*:/.test(rowBtns.replace(/\/\*[\s\S]*?\*\//g, '')), 'the row buttons must carry NO fixed height declaration');
   assert.ok(rowBtns.includes('font-size: 11.5px'), 'the 11.5px label keeps the titles on one line in the 153px columns');
   assert.ok(rowBtns.includes('white-space: nowrap'), 'the labels must stay on one line');
@@ -338,7 +338,7 @@ test('round total + today collected + Day Summary share one compact 3-cell grid 
   const btn = ruleBlock(stylesSrc, '.qc-round-banner .eds-summary-button {');
   assert.ok(btn.includes('grid-row: 1 / span 2'), 'the Day Summary button must span both banner rows');
   assert.ok(btn.includes('align-self: center'), 'the Day Summary button must centre vertically against the two lines');
-  assert.ok(btn.includes('min-height: 32px !important'), 'the banner button must be compact at 32px');
+  assert.ok(btn.includes('min-height: 44px !important'), 'the banner button must reach the 44px tap floor');
 });
 
 test('end-of-day summary is a Day Summary button inside the banner; New customer is gone', () => {
@@ -351,7 +351,7 @@ test('end-of-day summary is a Day Summary button inside the banner; New customer
   // ds-icons.js, BarChart3 is the canonical bar-chart icon. QC
   // Modal Overhaul 2: the button moved INTO the banner as its third
   // cell (the separate .qc-picker-actions-row is gone) and is
-  // compact (32px) instead of full-width 40px. The expanded summary
+  // 44px instead of full-width 40px. The expanded summary
   // still sits full-width BELOW the banner, never a cell.
   const bannerAt = html.indexOf('class="qc-round-banner"');
   assert.ok(bannerAt >= 0, 'the banner must exist');
@@ -363,8 +363,8 @@ test('end-of-day summary is a Day Summary button inside the banner; New customer
   assert.ok(!html.includes('class="qc-picker-actions-row"'), 'the actions row must be gone');
   assert.ok(!html.includes('id="qc-picker-actions-row"'), 'the row wrapper must not be a new element id');
   const btn = ruleBlock(stylesSrc, '.qc-round-banner .eds-summary-button {');
-  assert.ok(btn.includes('min-height: 32px !important'), 'the banner button must be 32px (the global 44px floor needs !important to beat)');
-  assert.ok(btn.includes('height: 32px'), 'the banner button must be exactly 32px tall');
+  assert.ok(btn.includes('min-height: 44px !important'), 'the banner button must be 44px');
+  assert.ok(btn.includes('height: 44px'), 'the banner button must be exactly 44px tall');
   // The label is the compact "Day Summary" with a BarChart3 SVG —
   // the Moon ds-icon, the 📊 emoji and the overflowing
   // "End-of-day summary" label are gone. wireDsIcons renders the

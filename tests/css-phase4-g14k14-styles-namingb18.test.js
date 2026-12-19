@@ -23,8 +23,8 @@ const lower = styles.toLowerCase();
 
 test('G14k14-1: census — three-site band continues, distinct falls by five', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 544 /* Customers C3 row-sub rides muted-ink token */ /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 349 /* Customers C3 row-sub rides muted-ink token */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 536 /* QC payable CSS batch hex -8 */ /* Customers C3 row-sub rides muted-ink token */ /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 348 /* QC payable CSS batch distinct -1 */ /* Customers C3 row-sub rides muted-ink token */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */, 'distinct hex');
   assert.equal(lower.split('#155b49').length - 1, 0, 'myrtle ink literals left');
   assert.equal(lower.split('#e6ede9').length - 1, 0, 'lichen mist literals left');
   assert.equal(lower.split('#477561').length - 1, 0, 'eucalyptus ink literals left');
@@ -40,7 +40,7 @@ test('G14k14-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-eucalyptus-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-seafoam-mist)').length - 1, 3);
   assert.equal(styles.split('var(--color-graphite-ink)').length - 1, 3);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7161 /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7169 /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

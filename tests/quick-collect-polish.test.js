@@ -209,8 +209,8 @@ test('G3 settled: the Advance button is a distinct tonal pill, not a Collect res
   // break the qc-modal-fix test (6) regex, so it is not used.
   const rule = baseRule(styles, '.qc3-advance');
   assert.equal(decl(rule, 'min-height'), '40px !important');
-  assert.equal(decl(rule, 'background'), '#dcfce7');
-  assert.equal(decl(rule, 'color'), 'var(--color-success-ink-deep)'); // G14j6 success-ink ride
+  assert.equal(decl(rule, 'background'), 'var(--ds-success-bg)'); // QC payable CSS batch: pale slab flipped to ds pair
+  assert.equal(decl(rule, 'color'), 'var(--ds-success)'); // QC payable CSS batch ds pair (was G14j6 success-ink ride)
 });
 
 test('G3 settled: the Advance button still posts through the collect action', () => {

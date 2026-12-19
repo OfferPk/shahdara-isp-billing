@@ -76,7 +76,7 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const hasStandaloneHeight = (block) => /(^|[;\n])\s*height\s*:/.test(stripComments(block));
 
 // --- Item 1: top buttons ----------------------------------------------
-test('C1 top buttons are sleek single-line 11.5px at 36px; no fixed height, nowrap icon inline-left', () => {
+test('C1 top buttons are sleek single-line 11.5px at 44px; no fixed height, nowrap icon inline-left', () => {
   // QC list polish (2026-12-05, item 1, parent D1): 12px single-line
   // buttons at 36px — a modal-local density exception to the 44px
   // floor (user-specified). Single-line IS achievable at 12px (the
@@ -89,7 +89,7 @@ test('C1 top buttons are sleek single-line 11.5px at 36px; no fixed height, nowr
   // display: inline-flex is REQUIRED: gap is inert without a flex
   // container.
   const tiles = ruleBlock(styles, '#quickCollectModal .qc-top-actions .bc-open-btn,');
-  assert.ok(tiles.includes('min-height: 36px !important'), 'the tiles must be 36px (the modal-local density exception)');
+  assert.ok(tiles.includes('min-height: 44px !important'), 'the tiles must be 44px');
   assert.ok(!hasStandaloneHeight(tiles), 'the tiles must carry NO fixed height declaration — the button grows past 36px instead of clipping');
   assert.ok(tiles.includes('flex-wrap: nowrap'), 'the icon must sit inline-left, not on its own line');
   assert.ok(tiles.includes('white-space: nowrap'), 'the label must stay on one line');
@@ -225,7 +225,7 @@ test('C5 the banner is a grid: Today over Round on the left, Day Summary spannin
   assert.ok(button.includes('grid-row: 1 / span 2'), 'the button must span both rows');
   assert.ok(button.includes('align-self: center'), 'the button must centre vertically against the two lines');
   assert.ok(button.includes('padding: 0 var(--space-2)'), 'the button padding must be tightened to 0 8px');
-  assert.ok(button.includes('min-height: 32px !important'), 'the button must stay 32px');
+  assert.ok(button.includes('min-height: 44px !important'), 'the button must reach 44px');
   assert.ok(html.includes('Day Summary'), 'the Day Summary label must stay');
 });
 

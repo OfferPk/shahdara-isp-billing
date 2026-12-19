@@ -92,5 +92,5 @@ test('G14e8: sheet fences unmoved by the audit', () => {
   assert.equal(count(css, /overflow-wrap: anywhere/g), 427);
   // G14f2: two more mono rides over the audit total.
   // QC dark/date-chip overrides in bulk-collect add eight var reads.
-  assert.equal(count(css, /var\(--/g), 1884); // Customers E ui-feedback +3 and F7 install disclosure +10 var reads; QC contrast nine + customers compact rows and stack disclosures twenty-one
+  assert.equal(count(css, /var\(--/g), 1887 /* Dashboard/Expenses batch overdue vars +3 */); // Customers E ui-feedback +3 and F7 install disclosure +10 var reads; QC contrast nine + customers compact rows and stack disclosures twenty-one
 });

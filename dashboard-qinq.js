@@ -20,7 +20,7 @@ const _ledger=(customers,aliases,statusOf)=>{const seen=new Set(),bseen=new Set(
   total++;linked.push(c);if(statusOf(c))active++;
   for(const bill of Array.isArray(c.bills)?c.bills:[]){if(!bill||typeof bill!=='object'||_void(bill))continue;
    const bid=_txt(bill.id);if(bid&&bseen.has(bid))continue;if(bid)bseen.add(bid);
-   const due=_sNum(bill.dueAmount);if(due===null||due<0)continue;
+   const due=_sNum(bill.dueAmount)??_sNum(bill.amount);if(due===null||due<0)continue;
    let paid=0,hasPay=false;for(const p of Array.isArray(bill.payments)?bill.payments:[]){const a=_sNum(p&&p.amount);if(a!==null&&a>0){paid+=a;hasPay=true}}
    if(!hasPay){const pa=_sNum(bill.paidAmount);if(pa!==null&&pa>0)paid=pa}
    revenue+=due;dues+=Math.max(0,due-Math.min(paid,due))}}

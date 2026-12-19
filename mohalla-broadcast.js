@@ -97,8 +97,18 @@ export const DEFAULT_BROADCAST_TEMPLATES = Object.freeze({
   }),
 });
 
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '?']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase());
+}
 function normalizedText(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return foldDigits(String(value ?? '')).normalize('NFKC').replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\s+/gu, ' ').trim();
 }
 
 function text(value) {
@@ -129,7 +139,7 @@ function readableLabel(value) {
 // Returns { key, label, stored } or null when blank.
 export function canonicalBroadcastMohalla(value) {
   const raw = normalizedText(value);
-  if (!raw) return null;
+  if (!raw || isPlaceholder(raw)) return null;
   const stripped = stripMohallaPrefix(raw);
   const key = comparisonKey(stripped);
   const canonical = DEFAULT_MOHALLAS.find((name) => comparisonKey(stripMohallaPrefix(name)) === key) ?? MOHALLA_ALIASES[key];
@@ -186,7 +196,7 @@ export function buildBroadcastMohallaOptions({ customers, standardMohallas } = {
   const seen = new Map();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || typeof customer !== 'object') continue;
-    const canon = canonicalBroadcastMohalla(customer.mohalla ?? customer.area ?? '');
+    const canon = canonicalBroadcastMohalla(customer.mohalla) ?? canonicalBroadcastMohalla(customer.area);
     if (canon && !seen.has(canon.key)) seen.set(canon.key, canon);
   }
   const standards = Array.isArray(standardMohallas) && standardMohallas.length > 0 ? standardMohallas : DEFAULT_MOHALLAS;
@@ -203,16 +213,28 @@ export function buildBroadcastMohallaOptions({ customers, standardMohallas } = {
 // Archived customers are counted separately, never silently dropped
 // from the counts object.
 export function buildBroadcastAudience({ customers, mohallas } = {}) {
-  const addressed = new Map((Array.isArray(mohallas) ? mohallas : []).map((m) => [m.key, { ...m, customerCount: 0, archivedCount: 0 }]));
+  const addressed = new Map();
+  for (const m of Array.isArray(mohallas) ? mohallas : []) {
+    const canon = canonicalBroadcastMohalla(m?.key ?? m?.label ?? m);
+    if (canon && !addressed.has(canon.key)) addressed.set(canon.key, { ...canon, customerCount: 0, archivedCount: 0 });
+  }
   let unaddressed = 0;
   let totalCustomers = 0;
+  const seenIds = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || typeof customer !== 'object') continue;
+    // A duplicated customer row is one customer, never two addressed.
+    const rawId = customer.id ?? customer.customerId;
+    const id = isPlaceholder(rawId) ? '' : normalizedText(rawId);
+    if (id) { if (seenIds.has(id)) continue; seenIds.add(id); }
     totalCustomers += 1;
-    const canon = canonicalBroadcastMohalla(customer.mohalla ?? customer.area ?? '');
+    const canon = canonicalBroadcastMohalla(customer.mohalla) ?? canonicalBroadcastMohalla(customer.area);
     const row = canon ? addressed.get(canon.key) : undefined;
     if (!row) { unaddressed += 1; continue; }
-    if (customer.archived === true) row.archivedCount += 1;
+    const archived = customer.archived === true || customer.archived === 1
+      || ['true', 'yes', 'archived'].includes(comparisonKey(customer.archived))
+      || ['archived', 'deleted'].includes(comparisonKey(customer.status));
+    if (archived) row.archivedCount += 1;
     else row.customerCount += 1;
   }
   return {
@@ -232,20 +254,21 @@ export function normalizeBroadcastTemplates(custom = {}) {
   for (const kind of Object.keys(DEFAULT_BROADCAST_TEMPLATES)) {
     const customKind = custom && typeof custom === 'object' && !Array.isArray(custom) ? custom[kind] : undefined;
     out[kind] = {
-      roman: text(customKind?.roman) || DEFAULT_BROADCAST_TEMPLATES[kind].roman,
-      urdu: text(customKind?.urdu) || DEFAULT_BROADCAST_TEMPLATES[kind].urdu,
+      roman: isPlaceholder(customKind?.roman) ? DEFAULT_BROADCAST_TEMPLATES[kind].roman : text(customKind.roman),
+      urdu: isPlaceholder(customKind?.urdu) ? DEFAULT_BROADCAST_TEMPLATES[kind].urdu : text(customKind.urdu),
     };
   }
   return out;
 }
 
 function normalizeBroadcastKind(kind) {
-  const key = comparisonKey(kind);
-  return Object.values(BROADCAST_TEMPLATE_KINDS).includes(key) ? key : BROADCAST_TEMPLATE_KINDS.GENERAL;
+  const key = comparisonKey(kind).replace(/[\s-]+/g, '_');
+  const alias = { pricechange: 'price_change', price: 'price_change' }[key] ?? key;
+  return Object.values(BROADCAST_TEMPLATE_KINDS).includes(alias) ? alias : BROADCAST_TEMPLATE_KINDS.GENERAL;
 }
 
 function normalizeBroadcastVariant(variant) {
-  return variant === BROADCAST_DRAFT_VARIANTS.URDU ? BROADCAST_DRAFT_VARIANTS.URDU : BROADCAST_DRAFT_VARIANTS.ROMAN;
+  return comparisonKey(variant).startsWith('urdu') ? BROADCAST_DRAFT_VARIANTS.URDU : BROADCAST_DRAFT_VARIANTS.ROMAN;
 }
 
 function formatMohallaList(mohallas, variant) {
@@ -272,10 +295,10 @@ export function buildBroadcastDraft({ kind, variant, templates, detail, selectio
   const merged = normalizeBroadcastTemplates(templates);
   const template = merged[resolvedKind][resolvedVariant];
   const mohallaText = formatMohallaList(resolved.mohallas, resolvedVariant);
-  let draftText = template.includes('{{mohallas}}')
-    ? template.replace(/\{\{mohallas\}\}/g, mohallaText)
+  let draftText = /\{\{\s*mohallas\s*\}\}/i.test(template)
+    ? template.replace(/\{\{\s*mohallas\s*\}\}/gi, mohallaText)
     : `${template} (${mohallaText}).`;
-  const detailText = text(detail);
+  const detailText = isPlaceholder(detail) ? '' : text(detail);
   if (detailText) draftText = `${draftText} ${detailText}`;
   const footer = resolvedVariant === BROADCAST_DRAFT_VARIANTS.URDU
     ? 'شکریہ — شاہدرہ فائبر نیٹ۔'
@@ -312,18 +335,34 @@ export function broadcastWhatsAppUrl(draftText) {
 // from customer, billing, and payment records by construction.
 // Returns a NEW array; an entry set without mohallas or without a
 // send time is not recorded. Duplicates in one call collapse by key.
+function validSentAt(value) {
+  const time = foldDigits(text(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(time);
+  if (!match) return '';
+  const month = Number(match[2]); const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
+  const probe = new Date(Date.UTC(Number(match[1]), month - 1, day));
+  if (probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) return '';
+  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return '';
+  return time;
+}
 export function logBroadcastSent(log, { mohallas, sentAt, channel, kind } = {}) {
   const list = Array.isArray(log) ? [...log] : [];
-  const time = text(sentAt);
+  const time = validSentAt(sentAt);
   const resolved = resolveBroadcastMohallas(mohallas);
   if (!time || resolved.mohallas.length === 0) return list;
-  const resolvedKind = kind ? normalizeBroadcastKind(kind) : null;
+  const resolvedKind = kind && !isPlaceholder(kind) ? normalizeBroadcastKind(kind) : null;
   for (const mohalla of resolved.mohallas) {
+    // A double-tap re-logging the same send is one send, not two.
+    const duplicate = list.some((entry) => entry
+      && (canonicalBroadcastMohalla(entry.mohallaKey) ?? canonicalBroadcastMohalla(entry.mohallaLabel))?.key === mohalla.key
+      && validSentAt(entry.sentAt) === time);
+    if (duplicate) continue;
     list.push({
       mohallaKey: mohalla.key,
       mohallaLabel: mohalla.label,
       sentAt: time,
-      channel: text(channel) || 'whatsapp',
+      channel: isPlaceholder(channel) ? 'whatsapp' : text(channel),
       ...(resolvedKind ? { kind: resolvedKind } : {}),
     });
   }
@@ -336,7 +375,11 @@ export function broadcastSentAt(log, mohalla) {
   if (!canon || !Array.isArray(log)) return null;
   let found = null;
   for (const entry of log) {
-    if (text(entry?.mohallaKey) === canon.key && text(entry?.sentAt)) found = entry.sentAt;
+    const entryCanon = canonicalBroadcastMohalla(entry?.mohallaKey) ?? canonicalBroadcastMohalla(entry?.mohallaLabel);
+    const time = validSentAt(entry?.sentAt);
+    // Latest by send time wins, whatever order the log was stored in;
+    // a stored uppercase key still matches the canonical key.
+    if (entryCanon?.key === canon.key && time && (!found || time > found)) found = time;
   }
   return found;
 }
@@ -344,14 +387,14 @@ export function broadcastSentAt(log, mohalla) {
 // Coverage over exactly the addressed mohallas: which were covered,
 // when each was last covered, and how many remain uncovered.
 export function broadcastCoverage(log, mohallas) {
-  const rows = (Array.isArray(mohallas) ? mohallas : []).map((m) => {
+  const seen = new Set();
+  const rows = [];
+  for (const m of Array.isArray(mohallas) ? mohallas : []) {
     const canon = canonicalBroadcastMohalla(m?.key ?? m?.label ?? m);
-    return {
-      key: canon?.key ?? '',
-      label: canon?.label ?? '',
-      sentAt: canon ? broadcastSentAt(log, canon.key) : null,
-    };
-  });
+    if (!canon || seen.has(canon.key)) continue;
+    seen.add(canon.key);
+    rows.push({ key: canon.key, label: canon.label, sentAt: broadcastSentAt(log, canon.key) });
+  }
   const covered = rows.filter((row) => row.sentAt).length;
   return { rows, covered, uncovered: rows.length - covered, total: rows.length };
 }
@@ -360,12 +403,15 @@ export function broadcastSummaryText(draft) {
   if (!draft || !Array.isArray(draft.mohallas)) return 'Broadcast draft unavailable.';
   if (draft.mohallas.length === 0) return 'No mohalla selected — no draft prepared.';
   const audience = draft.audience?.addressedCustomers;
-  const audienceNote = typeof audience === 'number' ? `, ${audience} customer${audience === 1 ? '' : 's'} addressed` : '';
-  return `Broadcast draft ready for ${draft.mohallas.length} mohalla${draft.mohallas.length === 1 ? '' : 's'} (${draft.mohallaLabels.join(', ')})${audienceNote}. Nothing sent yet.`;
+  const audienceNote = typeof audience === 'number' && Number.isFinite(audience) ? `, ${Math.max(0, Math.round(audience))} customer${audience === 1 ? '' : 's'} addressed` : '';
+  const labels = (Array.isArray(draft.mohallaLabels) ? draft.mohallaLabels : draft.mohallas.map((m) => m?.label ?? m?.key ?? ''))
+    .filter((label) => !isPlaceholder(label));
+  return `Broadcast draft ready for ${draft.mohallas.length} mohalla${draft.mohallas.length === 1 ? '' : 's'} (${labels.join(', ')})${audienceNote}. Nothing sent yet.`;
 }
 
 export function broadcastFilename(today) {
-  const day = typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : 'unknown-date';
+  const folded = foldDigits(typeof today === 'string' ? today.trim() : '');
+  const day = validSentAt(folded) && /^\d{4}-\d{2}-\d{2}$/.test(folded) ? folded : 'unknown-date';
   return `mohalla-broadcasts-${day}.csv`;
 }
 
@@ -376,7 +422,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  let str = String(value ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(str)) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -405,12 +452,13 @@ export function broadcastCsv(draft, sentLog = []) {
   for (const row of coverage.rows) {
     const audienceRow = draft?.audience?.mohallas?.find((m) => m.key === row.key);
     const sentEntry = Array.isArray(sentLog)
-      ? [...sentLog].reverse().find((e) => text(e?.mohallaKey) === row.key)
+      ? sentLog.filter((e) => (canonicalBroadcastMohalla(e?.mohallaKey) ?? canonicalBroadcastMohalla(e?.mohallaLabel))?.key === row.key && validSentAt(e?.sentAt))
+        .sort((a, b) => (validSentAt(a.sentAt) < validSentAt(b.sentAt) ? -1 : 1)).pop()
       : undefined;
     lines.push([
       csvCell(row.label),
       audienceRow ? audienceRow.customerCount : '',
-      csvCell(sentEntry?.sentAt ?? ''),
+      csvCell(sentEntry ? validSentAt(sentEntry.sentAt) : ''),
       csvCell(sentEntry?.channel ?? ''),
       csvCell(draft?.kind ?? ''),
     ].join(','));

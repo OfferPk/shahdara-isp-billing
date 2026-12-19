@@ -30,6 +30,17 @@ import { loadVisitLog, visitLogDates, visitLogEntriesForDate, visitHistoryDayHtm
 import { appendAuditEntry, normalizeAuditLog, AUDIT_LOG_STORAGE_KEY } from './audit-log.js';
 import { formatPKR } from './core.js';
 
+
+const foldDigitsQc=(v)=>String(v).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,(ch)=>{const c=ch.charCodeAt(0);return String(c>=0xff10?c-0xff10:c>=0x06f0?c-0x06f0:c-0x0660);});
+const strictNumQc=(v)=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const t=foldDigitsQc(v).trim();if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(t))return null;const n=Number(t.replace(/,/g,''));return Number.isFinite(n)?n:null;};
+const truthyQc=(v)=>v===true||v===1||(typeof v==='string'&&['true','yes','on','1'].includes(v.trim().toLowerCase()));
+const PLACEHOLDER_QC=new Set(['','-','null','undefined','none','n/a','__proto__','constructor','prototype']);
+const cleanIdQc=(v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const t=String(v).trim();return PLACEHOLDER_QC.has(t.toLowerCase())?null:t;};
+const validDateQc=(v)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00.000Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;};
+
+const textQc=(v)=>typeof v==='string'?v:(typeof v==='number'&&Number.isFinite(v)?String(v):'');
+const flatQc=(v)=>textQc(v).replace(/[\r\n\u2028\u2029]+/g,' ').trim();
+const outcomeQc=(v)=>{const t=textQc(v).trim().toLowerCase().replace(/[\s-]+/g,'_');return ['pending','paid','partial','promised','not_home','refused','dispute','no_answer','call_later'].includes(t)?t:'pending';};
 export const COLLECTION_PROMISES_STORAGE_KEY = 'shahdara_collection_promises_v1';
 export const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 
@@ -123,7 +134,9 @@ export function getFieldRouteProgress(storage, dateStr) {
     if (!raw) return { date: targetDate, collectedIds: [] };
     const parsed = JSON.parse(raw);
     if (parsed && parsed.date === targetDate && Array.isArray(parsed.collectedIds)) {
-      return { date: targetDate, collectedIds: parsed.collectedIds };
+      const seen=new Set();const ids=[];
+      for(const raw of parsed.collectedIds){const id=cleanIdQc(raw);if(id&&!seen.has(id)){seen.add(id);ids.push(id);}}
+      return { date: targetDate, collectedIds: ids };
     }
     return { date: targetDate, collectedIds: [] };
   } catch {
@@ -144,10 +157,13 @@ export function markRouteStopCollected(customerId, collected = true, storage, da
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const progress = getFieldRouteProgress(store, targetDate);
   const set = new Set(progress.collectedIds || []);
-  if (collected) {
-    set.add(customerId);
+  const cid = cleanIdQc(customerId);
+  if (!cid) return progress;
+  const isCollected = collected === true || collected === 1 || (typeof collected === 'string' && ['true','yes','on','1'].includes(collected.trim().toLowerCase()));
+  if (isCollected) {
+    set.add(cid);
   } else {
-    set.delete(customerId);
+    set.delete(cid);
   }
   const updated = {
     date: targetDate,
@@ -195,8 +211,10 @@ export function getFieldRouteNotes(storage, dateStr) {
     const raw = store.getItem(FIELD_ROUTE_NOTES_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.date === targetDate && typeof parsed.notes === 'object' && parsed.notes !== null) {
-      return parsed.notes;
+    if (parsed && parsed.date === targetDate && typeof parsed.notes === 'object' && parsed.notes !== null && !Array.isArray(parsed.notes)) {
+      const clean={};
+      for(const [k,v] of Object.entries(parsed.notes)){const id=cleanIdQc(k);if(id&&(typeof v==='string'||typeof v==='number'))clean[id]=String(v);}
+      return clean;
     }
     return {};
   } catch {
@@ -216,11 +234,13 @@ export function saveFieldRouteNote(customerId, note, storage, dateStr) {
   const targetDate = dateStr || getTodayDateString();
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const currentNotes = getFieldRouteNotes(store, targetDate);
-  const trimmed = (note || '').trim();
+  const cid = cleanIdQc(customerId);
+  if (!cid) return currentNotes;
+  const trimmed = textQc(note).trim();
   if (trimmed) {
-    currentNotes[customerId] = trimmed;
+    currentNotes[cid] = trimmed;
   } else {
-    delete currentNotes[customerId];
+    delete currentNotes[cid];
   }
   const payload = {
     date: targetDate,
@@ -250,11 +270,12 @@ export function getFieldRouteOutcomes(storage, dateStr) {
     const raw = store.getItem(FIELD_ROUTE_OUTCOMES_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
+    const cleanOutcomes=(src)=>{const clean={};if(!src||typeof src!=='object'||Array.isArray(src))return clean;for(const [k,v] of Object.entries(src)){const id=cleanIdQc(k);if(id&&v&&typeof v==='object')clean[id]={...v,outcome:outcomeQc(v.outcome)};}return clean;};
     if (parsed && parsed.date === targetDate && typeof parsed.outcomes === 'object' && parsed.outcomes !== null) {
-      return parsed.outcomes;
+      return cleanOutcomes(parsed.outcomes);
     }
     if (parsed && typeof parsed === 'object' && parsed[targetDate] && typeof parsed[targetDate] === 'object') {
-      return parsed[targetDate];
+      return cleanOutcomes(parsed[targetDate]);
     }
     return {};
   } catch {
@@ -281,12 +302,10 @@ export function saveFieldRouteOutcome(customerId, outcomeData, storage, dateStr,
   const targetDate = dateStr || getTodayDateString();
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const currentOutcomes = getFieldRouteOutcomes(store, targetDate);
-
-  let rawOutcome = typeof outcomeData === 'string' ? outcomeData : (outcomeData?.outcome || 'pending');
-  rawOutcome = String(rawOutcome).trim().toLowerCase();
-
-  const validOutcomes = ['pending', 'paid', 'partial', 'promised', 'not_home', 'refused', 'dispute', 'no_answer', 'call_later'];
-  const outcome = validOutcomes.includes(rawOutcome) ? rawOutcome : 'pending';
+  const cid = cleanIdQc(customerId);
+  if (!cid) return { outcome: 'pending' };
+  customerId = cid;
+  const outcome = outcomeQc(typeof outcomeData === 'string' ? outcomeData : (outcomeData?.outcome || 'pending'));
 
   const noteVal = typeof outcomeData === 'object'
     ? String(outcomeData?.note || outcomeData?.visitNote || '').trim()
@@ -295,15 +314,15 @@ export function saveFieldRouteOutcome(customerId, outcomeData, storage, dateStr,
   const nowIso = new Date().toISOString();
   const record = {
     outcome,
-    promiseDate: typeof outcomeData === 'object' && outcomeData?.promiseDate ? String(outcomeData.promiseDate) : null,
-    promiseAmount: typeof outcomeData === 'object' && outcomeData?.promiseAmount ? Math.max(0, Number(outcomeData.promiseAmount)) : null,
+    promiseDate: typeof outcomeData === 'object' && validDateQc(outcomeData?.promiseDate) ? outcomeData.promiseDate : null,
+    promiseAmount: typeof outcomeData === 'object' && strictNumQc(outcomeData?.promiseAmount) !== null ? Math.max(0, strictNumQc(outcomeData.promiseAmount)) : null,
     note: noteVal,
     visitNote: noteVal,
     // Plan 2 (Plan 1-100): the follow-up date for this visit, used
     // by visit-outcomes.js buildNextActionQueue. Stored as recorded;
     // the queue derives a date when none is given.
-    nextActionDate: typeof outcomeData === 'object' && outcomeData?.nextActionDate ? String(outcomeData.nextActionDate) : null,
-    amount: typeof outcomeData === 'object' && outcomeData?.amount ? Number(outcomeData.amount) : null,
+    nextActionDate: typeof outcomeData === 'object' && validDateQc(outcomeData?.nextActionDate) ? outcomeData.nextActionDate : null,
+    amount: typeof outcomeData === 'object' && strictNumQc(outcomeData?.amount) !== null ? Math.max(0, strictNumQc(outcomeData.amount)) : null,
     timestamp: nowIso
   };
 
@@ -342,12 +361,12 @@ export function saveFieldRouteOutcome(customerId, outcomeData, storage, dateStr,
       const promiseEntry = {
         id: promiseId,
         customerId: String(customerId),
-        customerNumber: custObj.customerNumber != null ? Number(custObj.customerNumber) : null,
+        customerNumber: strictNumQc(custObj.customerNumber),
         customerName: String(custObj.name || options.name || 'Subscriber').trim(),
         phone: String(custObj.phone || options.phone || '').trim(),
         area: String(custObj.area || custObj.sector || options.area || '').trim(),
         promisedDate: record.promiseDate,
-        promisedAmount: record.promiseAmount || Math.max(0, Number(custObj.totalDue || 0)),
+        promisedAmount: record.promiseAmount || Math.max(0, strictNumQc(custObj.totalDue) || 0),
         note: record.note || 'Promise recorded on route visit',
         status: 'pending',
         createdAt: nowIso,
@@ -440,7 +459,10 @@ export function getFieldRouteCustomOrder(sector = 'All', storage) {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
       const key = sector || 'All';
-      return Array.isArray(parsed[key]) ? parsed[key] : [];
+      if (!Array.isArray(parsed[key])) return [];
+      const seen=new Set();const ids=[];
+      for(const raw of parsed[key]){const id=cleanIdQc(raw);if(id&&!seen.has(id)){seen.add(id);ids.push(id);}}
+      return ids;
     }
     return [];
   } catch {
@@ -456,6 +478,9 @@ export function getFieldRouteCustomOrder(sector = 'All', storage) {
  * @returns {Array<string>}
  */
 export function saveFieldRouteCustomOrder(sector = 'All', orderedIds = [], storage) {
+  const seenIds=new Set();const cleanIds=[];
+  for(const raw of Array.isArray(orderedIds)?orderedIds:[]){const id=cleanIdQc(raw);if(id&&!seenIds.has(id)){seenIds.add(id);cleanIds.push(id);}}
+  orderedIds = cleanIds;
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!store || typeof store.setItem !== 'function') return orderedIds;
   try {
@@ -465,7 +490,7 @@ export function saveFieldRouteCustomOrder(sector = 'All', orderedIds = [], stora
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') currentMap = parsed;
     }
-    currentMap[sector || 'All'] = Array.isArray(orderedIds) ? orderedIds : [];
+    currentMap[sector || 'All'] = orderedIds;
     store.setItem(FIELD_ROUTE_ORDER_KEY, JSON.stringify(currentMap));
     return currentMap[sector || 'All'];
   } catch {
@@ -548,8 +573,12 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
   const allAreas = new Set();
   const candidateStops = [];
 
+  const seenCustomers = new Set();
   for (const c of customers) {
-    if (c.archived) continue;
+    if (!c || typeof c !== 'object' || truthyQc(c.archived)) continue;
+    const custId = cleanIdQc(c.id);
+    if (custId && seenCustomers.has(custId)) continue;
+    if (custId) seenCustomers.add(custId);
 
     let totalDue = 0;
     let overdueBillsCount = 0;
@@ -558,8 +587,8 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
 
     if (Array.isArray(c.bills)) {
       for (const b of c.bills) {
-        const amt = Number(b.dueAmount) || 0;
-        if (amt > 0 && b.status !== 'paid') {
+        const amt = strictNumQc(b?.dueAmount) || 0;
+        if (amt > 0 && textQc(b?.status).trim().toLowerCase() !== 'paid') {
           totalDue += amt;
           overdueBillsCount++;
           unpaidMonthsCount++;
@@ -569,13 +598,13 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
         }
       }
     } else if (c.balance != null || c.totalDue != null) {
-      totalDue = Math.max(0, Number(c.balance || c.totalDue || 0));
+      totalDue = Math.max(0, strictNumQc(c.balance) ?? strictNumQc(c.totalDue) ?? 0);
       if (totalDue > 0) overdueBillsCount = 1;
     }
 
-    const areaName = (c.area || 'Unassigned').trim();
-    const mohallaName = (c.mohalla || '').trim();
-    const sector = (c.area ? (c.mohalla ? `${c.area} - ${c.mohalla}` : c.area) : (c.mohalla || 'Unassigned')).trim();
+    const areaName = textQc(c.area).trim() || 'Unassigned';
+    const mohallaName = textQc(c.mohalla).trim();
+    const sector = (textQc(c.area).trim() ? (mohallaName ? `${textQc(c.area).trim()} - ${mohallaName}` : textQc(c.area).trim()) : (mohallaName || 'Unassigned')).trim();
 
     if (sector) allSectors.add(sector);
     if (areaName) allAreas.add(areaName);
@@ -584,30 +613,30 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
       continue;
     }
 
-    const isCollected = collectedSet.has(c.id);
-    const outcomeData = outcomesMap[c.id];
-    const outcome = outcomeData?.outcome || (isCollected ? 'paid' : 'pending');
+    const isCollected = custId ? collectedSet.has(custId) : collectedSet.has(c.id);
+    const outcomeData = outcomesMap[custId] || outcomesMap[c.id];
+    const outcome = outcomeData ? outcomeQc(outcomeData.outcome) : (isCollected ? 'paid' : 'pending');
     const promiseDate = outcomeData?.promiseDate || null;
     const promiseAmount = outcomeData?.promiseAmount != null ? outcomeData.promiseAmount : null;
-    const visitNote = outcomeData?.note || notesMap[c.id] || '';
+    const visitNote = textQc(outcomeData?.note) || notesMap[custId] || notesMap[c.id] || '';
     const visitTimestamp = outcomeData?.timestamp || null;
 
-    const isOffline = c.status === 'offline';
-    const isSuspended = c.status === 'suspended';
+    const isOffline = textQc(c.status).trim().toLowerCase() === 'offline';
+    const isSuspended = textQc(c.status).trim().toLowerCase() === 'suspended';
 
     let urgencyScore = totalDue;
     if (isOffline) urgencyScore += 2500;
     if (isSuspended) urgencyScore += 1500;
     if (overdueBillsCount > 1) urgencyScore += overdueBillsCount * 500;
 
-    const rawPhone = (c.phone || '').trim();
+    const rawPhone = foldDigitsQc(textQc(c.phone)).trim();
     const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
     // SISP-118: WhatsApp drafts prefer the customer's dedicated WhatsApp
     // number when it carries a plausible number of digits; otherwise the
     // primary phone drives the link exactly as before. (This module is
     // import-free by design, so the preference is applied at the source
     // instead of through core's whatsappPhoneFor seam.)
-    const waCandidate = String(c.whatsappPhone ?? '').trim().replace(/[^\d+]/g, '');
+    const waCandidate = foldDigitsQc(textQc(c.whatsappPhone)).trim().replace(/[^\d+]/g, '');
     let whatsappPhone = waCandidate.replace(/\D/g, '').length >= 10 ? waCandidate : cleanPhone;
     if (whatsappPhone.startsWith('03')) {
       whatsappPhone = '92' + whatsappPhone.slice(1);
@@ -618,7 +647,7 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
     // Compose polite bilingual payment reminder draft for field technician WhatsApp dispatch
     const reminderLines = [
       `*SHAHDARA ISP - FIELD COLLECTION REMINDER*`,
-      `Assalam-o-Alaikum ${c.name || 'Valued Subscriber'},`,
+      `Assalam-o-Alaikum ${flatQc(c.name) || 'Valued Subscriber'},`,
       `Account: #${c.customerNumber || c.id}`,
       `Area: ${areaName}${mohallaName ? ` (${mohallaName})` : ''}`,
       `Outstanding Due: *PKR ${Number(totalDue).toLocaleString()}*`,
@@ -635,17 +664,17 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
     const whatsappUrl = whatsappPhone ? `https://wa.me/${whatsappPhone}` : null;
     const phoneUrl = cleanPhone ? `tel:${cleanPhone}` : null;
     // SISP-118: a recorded alternate number gets its own Call target.
-    const cleanAlternatePhone = String(c.alternatePhone ?? '').replace(/[^\d+]/g, '');
+    const cleanAlternatePhone = foldDigitsQc(textQc(c.alternatePhone)).replace(/[^\d+]/g, '');
     const alternatePhoneUrl = cleanAlternatePhone ? `tel:${cleanAlternatePhone}` : null;
 
-    const encodedAddr = encodeURIComponent(`${c.address || ''} ${sector} Shahdara Islamabad`.trim());
+    const encodedAddr = encodeURIComponent(`${textQc(c.address)} ${sector} Shahdara Islamabad`.trim());
     const mapsQueryUrl = `https://www.google.com/maps/search/?api=1&query=${encodedAddr}`;
 
     candidateStops.push({
-      id: c.id,
+      id: custId || c.id,
       customerNumber: c.customerNumber || null,
-      name: c.name || 'Unnamed Subscriber',
-      username: c.username || c.id,
+      name: textQc(c.name) || 'Unnamed Subscriber',
+      username: textQc(c.username) || textQc(c.id),
       phone: rawPhone,
       cleanPhone,
       whatsappPhone,
@@ -655,12 +684,12 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
       phoneUrl,
       alternatePhoneUrl,
       mapsQueryUrl,
-      address: c.address || 'Address on file',
+      address: textQc(c.address) || 'Address on file',
       area: areaName,
       mohalla: mohallaName,
       sector,
-      plan: c.plan || c.package || 'Standard',
-      status: c.status || 'active',
+      plan: textQc(c.plan) || textQc(c.package) || 'Standard',
+      status: textQc(c.status) || 'active',
       isOffline,
       isSuspended,
       totalDue,
@@ -673,7 +702,7 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
       promiseAmount,
       visitNote,
       visitTimestamp,
-      fieldNote: visitNote || notesMap[c.id] || '',
+      fieldNote: visitNote || notesMap[custId] || notesMap[c.id] || '',
       urgencyScore
     });
   }
@@ -717,7 +746,7 @@ export function calculateFieldCollectionRoutes(state, options = {}) {
       const matchSector = stop.sector.toLowerCase().includes(filterQuery);
       const matchArea = stop.area.toLowerCase().includes(filterQuery);
       const matchMohalla = stop.mohalla.toLowerCase().includes(filterQuery);
-      const matchId = String(stop.customerNumber || '').includes(filterQuery) || stop.id.toLowerCase().includes(filterQuery);
+      const matchId = String(stop.customerNumber || '').includes(filterQuery) || String(stop.id || '').toLowerCase().includes(filterQuery);
       if (!matchName && !matchUser && !matchPhone && !matchAddr && !matchSector && !matchArea && !matchMohalla && !matchId) {
         return false;
       }
@@ -990,12 +1019,12 @@ export function generateFieldRouteManifestText(routeData, options = {}) {
       else if (stop.isCollected) statusIcon = '✅ [COLLECTED]';
       else if (stop.isOffline) statusIcon = '🔴 [OFFLINE]';
 
-      lines.push(`${stop.stopNumber}. ${statusIcon} ${stop.name} (@${stop.username})`);
-      lines.push(`   💰 Due: ${formatPKR(Number(stop.totalDue || 0))} | 📞 ${stop.phone || 'No phone'}`);
+      lines.push(`${stop.stopNumber}. ${statusIcon} ${flatQc(stop.name)} (@${flatQc(stop.username)})`);
+      lines.push(`   💰 Due: ${formatPKR(strictNumQc(stop.totalDue) || 0)} | 📞 ${flatQc(stop.phone) || 'No phone'}`);
       if (stop.visitNote) {
-        lines.push(`   📝 Visit Note: ${stop.visitNote}`);
+        lines.push(`   📝 Visit Note: ${flatQc(stop.visitNote)}`);
       }
-      lines.push(`   🏠 ${stop.address} [${stop.sector}]`);
+      lines.push(`   🏠 ${flatQc(stop.address)} [${flatQc(stop.sector)}]`);
     });
   }
 
@@ -1020,7 +1049,7 @@ export function generateFieldRouteSlipHtml(routeData) {
 
   const rows = stops.map(s => `
     <tr style="border-bottom: 1px solid #cbd5e1;">
-      <td style="padding: 6px 4px; text-align: center; font-size: 11px;">[ ] #${s.stopNumber}</td>
+      <td style="padding: 6px 4px; text-align: center; font-size: 11px;">[ ] #${escapeHtml(s.stopNumber)}</td>
       <td style="padding: 6px 4px;">
         <strong style="font-size: 12px;">${escapeHtml(s.name)}</strong>
         <div style="font-size: 10px; color: #64748b;">${escapeHtml(s.address)} · ${escapeHtml(s.phone || 'No phone')}</div>

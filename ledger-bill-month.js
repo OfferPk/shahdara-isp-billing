@@ -51,6 +51,15 @@ function formatLedgerBillMonthPkrTotal(rupees) {
 
 const STRICT_BILL_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII, so a month
+// typed on an Urdu keyboard is the same month, not a blank filter.
+function asciiDigits(text) {
+  return text.replace(/[۰-۹٠-٩]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 /**
  * One strict bill month (YYYY-MM) as the month input gives it, or
  * null when the value is blank, malformed, or not a real month. No
@@ -59,7 +68,7 @@ const STRICT_BILL_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
  */
 export function normalizeLedgerBillMonth(value) {
   if (typeof value !== 'string') return null;
-  const text = value.trim();
+  const text = asciiDigits(value.trim());
   if (!STRICT_BILL_MONTH.test(text)) return null;
   return text;
 }
@@ -90,7 +99,7 @@ export function formatLedgerBillMonth(value) {
 export function ledgerBillMonthMatches(entry, month) {
   const target = normalizeLedgerBillMonth(month);
   if (!target) return false;
-  return String(entry?.month ?? '') === target;
+  return normalizeLedgerBillMonth(entry?.month) === target;
 }
 
 /**
@@ -116,10 +125,19 @@ export function ledgerBillMonthSummary(entries) {
   const list = Array.isArray(entries) ? entries : [];
   let count = 0;
   let total = 0;
+  const seenPayments = new Set();
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    // Voided rows are history in every stored shape, not only boolean.
+    if (entry?.voided === true || entry?.voided === 1 || entry?.voided === 'true'
+      || String(entry?.status ?? '').trim().toLowerCase() === 'voided') continue;
+    // The same payment recorded twice is one collected payment.
+    const paymentId = typeof entry?.paymentId === 'string' ? entry.paymentId.trim() : '';
+    if (paymentId) {
+      if (seenPayments.has(paymentId)) continue;
+      seenPayments.add(paymentId);
+    }
     count += 1;
-    total += Number(entry?.amount) || 0;
+    total += ledgerEntryAmount(entry?.amount);
   }
   return { count, total };
 }
@@ -137,6 +155,16 @@ export function ledgerBillMonthSummaryText(entries, month) {
   const summary = ledgerBillMonthSummary(entries);
   const entriesWord = summary.count === 1 ? 'entry' : 'entries';
   return `${label}: ${summary.count} ${entriesWord} · ${formatLedgerBillMonthPkrTotal(summary.total)} total`;
+}
+
+// One entry amount in rupees: a finite number as-is, or a typed string
+// with commas, spaces, an Rs/PKR prefix, or Urdu digits. Booleans,
+// Infinity, and unreadable text contribute nothing, never poison.
+function ledgerEntryAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const text = asciiDigits(value.trim()).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/[,\s]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : 0;
 }
 
 /** The plain message for a bill month that has no entries. */

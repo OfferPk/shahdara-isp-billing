@@ -41,7 +41,24 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Bidi overrides and control characters never ride into a record:
+  // they can make one connection read as another on screen.
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim()
+    : '';
+}
+
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII in dates.
+function asciiDateText(value) {
+  return text(value).replace(/[۰-۹٠-٩]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+// Placeholder words are not a customer or a connection.
+function isPlaceholder(value) {
+  return /^(?:null|undefined|n\/?a|none|-|—)$/i.test(value);
 }
 
 function isLeapYear(year) {
@@ -50,7 +67,7 @@ function isLeapYear(year) {
 
 export function validBillingLinkDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDateText(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -70,8 +87,11 @@ function escapeHtml(value) {
 }
 
 function escapeCsv(value) {
-  const cell = String(value);
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value);
+  // A cell starting with = + - @ or a tab is a spreadsheet formula,
+  // never a customer name: quote it inert with a leading apostrophe.
+  if (/^[=+@\t]/.test(cell) || /^-[^\d]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 function isActive(record) {
@@ -84,12 +104,14 @@ export function normalizeBillingLink(raw) {
   const customer = text(raw.customer);
   const primaryConnection = text(raw.primaryConnection);
   const linkedConnection = text(raw.linkedConnection);
-  const linkDate = text(raw.linkDate);
+  const linkDate = asciiDateText(raw.linkDate);
   if (!id || !customer || !primaryConnection || !linkedConnection) return null;
+  if (isPlaceholder(customer) || isPlaceholder(primaryConnection) || isPlaceholder(linkedConnection)) return null;
   if (!validBillingLinkDate(linkDate)) return null;
   if (primaryConnection.toLowerCase() === linkedConnection.toLowerCase()) return null;
-  const dateUnlinked = text(raw.dateUnlinked);
+  const dateUnlinked = asciiDateText(raw.dateUnlinked);
   if (dateUnlinked && !validBillingLinkDate(dateUnlinked)) return null;
+  if (dateUnlinked && dateUnlinked < linkDate) return null;
   return {
     id,
     customer,
@@ -138,11 +160,11 @@ export function recordBillingLink(list, raw) {
 export function unlinkBillingLink(list, id, dateUnlinked) {
   const clean = normalizeBillingLinkList(list);
   const key = text(id);
-  const date = text(dateUnlinked);
+  const date = asciiDateText(dateUnlinked);
   if (!key || !validBillingLinkDate(date)) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id === key && isActive(item)) {
+    if (item.id === key && isActive(item) && date >= item.linkDate) {
       changed = true;
       return { ...item, dateUnlinked: date };
     }
@@ -215,14 +237,17 @@ export function billingLinkCombinedDues(link, duesRows) {
   const record = normalizeBillingLink(link);
   if (!record) return null;
   const rows = Array.isArray(duesRows) ? duesRows : [];
-  const findRow = (connectionId) => rows.find((row) => row && typeof row === 'object' && text(row.connectionId) === connectionId) || null;
+  const findRow = (connectionId) => rows.find((row) => row && typeof row === 'object'
+    && text(row.connectionId).toLowerCase() === connectionId.toLowerCase()) || null;
   const primaryRow = findRow(record.primaryConnection);
   const linkedRow = findRow(record.linkedConnection);
-  const missing = [];
-  if (!primaryRow) missing.push(record.primaryConnection);
-  if (!linkedRow) missing.push(record.linkedConnection);
   const primaryCents = primaryRow ? billingLinkDuesCents(primaryRow) : null;
   const linkedCents = linkedRow ? billingLinkDuesCents(linkedRow) : null;
+  // A row whose amount cannot be read is missing plainly, never a
+  // silent zero that understates the combined dues.
+  const missing = [];
+  if (primaryCents === null) missing.push(record.primaryConnection);
+  if (linkedCents === null) missing.push(record.linkedConnection);
   return {
     customer: record.customer,
     primaryConnection: record.primaryConnection,
@@ -235,6 +260,9 @@ export function billingLinkCombinedDues(link, duesRows) {
 }
 
 export function billingLinkText(record) {
+  const clean = normalizeBillingLink(record);
+  if (!clean) return '';
+  record = clean;
   const note = record.linkNote ? ` Note: ${record.linkNote}` : '';
   const unlinked = record.dateUnlinked ? ` Unlinked on ${record.dateUnlinked}.` : '';
   return `${record.customer} — ${record.primaryConnection} linked with ${record.linkedConnection} (from ${record.linkDate}).${note}${unlinked}`;

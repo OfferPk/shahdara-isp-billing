@@ -76,6 +76,40 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Damaged-record guards (Customers next20): Urdu/Arabic digits fold to
+// ASCII, bidi marks never make a second identity, and placeholder text
+// ('N/A', 'not set', ...) is empty — never a customer, zone, or note.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripBidi(value) {
+  return String(value).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none',
+  'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function nameKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value).normalize('NFKC')))
+    .replace(/\u200B/g, ' ').replace(/[\u200C\u200D]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function cleanField(value) {
+  if (typeof value !== 'string') return '';
+  const clean = stripBidi(value).replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function idKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value))).replace(/\u200B/g, '').trim().toUpperCase();
+}
+
+function canonicalDay(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(stripBidi(value)).trim();
+  return validComplaintEscalationOwnerDay(folded) ? folded : '';
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -99,9 +133,14 @@ export function validComplaintEscalationOwnerDay(value) {
  * them. A missing outcome reads as open.
  */
 export function foldComplaintEscalationOwnerOutcome(value) {
-  const key = text(value).toLowerCase();
+  const key = nameKey(value).replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!key) return 'open';
-  return OUTCOME_ALIASES[key] ?? null;
+  const aliases = {
+    open: 'open', pending: 'open', awaiting: 'open',
+    resolved: 'resolved', settled: 'resolved', done: 'resolved',
+    closed: 'closed', 'referred back': 'referred back', referred: 'referred back',
+  };
+  return Object.hasOwn(aliases, key) ? aliases[key] : null;
 }
 
 /**
@@ -114,17 +153,17 @@ export function foldComplaintEscalationOwnerOutcome(value) {
  */
 export function normalizeComplaintEscalationOwnerNote(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const complaintRef = text(raw.complaintRef);
-  const escalatedBy = text(raw.escalatedBy);
-  const date = text(raw.date);
-  const reason = text(raw.reason);
-  const ownerResponse = text(raw.ownerResponse);
+  const id = cleanField(raw.id);
+  const complaintRef = cleanField(raw.complaintRef);
+  const escalatedBy = cleanField(raw.escalatedBy);
+  const date = canonicalDay(raw.date);
+  const reason = cleanField(raw.reason);
+  const ownerResponse = cleanField(raw.ownerResponse);
   const outcome = foldComplaintEscalationOwnerOutcome(raw.outcome);
   if (!id) return null;
   if (!complaintRef) return null;
   if (!escalatedBy) return null;
-  if (!validComplaintEscalationOwnerDay(date)) return null;
+  if (!date) return null;
   if (!reason) return null;
   if (outcome === null) return null;
   return { id, complaintRef, escalatedBy, date, reason, ownerResponse, outcome };
@@ -137,8 +176,8 @@ export function normalizeComplaintEscalationOwnerNoteList(list) {
   const out = [];
   for (const raw of list) {
     const note = normalizeComplaintEscalationOwnerNote(raw);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (!note || seen.has(idKey(note.id))) continue;
+    seen.add(idKey(note.id));
     out.push(note);
   }
   return out;
@@ -146,9 +185,9 @@ export function normalizeComplaintEscalationOwnerNoteList(list) {
 
 export function findComplaintEscalationOwnerNote(list, id) {
   const clean = normalizeComplaintEscalationOwnerNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((note) => note.id === wanted) ?? null;
+  return clean.find((note) => idKey(note.id) === wanted) ?? null;
 }
 
 /**
@@ -160,15 +199,15 @@ export function recordComplaintEscalationOwnerNote(list, raw) {
   const clean = normalizeComplaintEscalationOwnerNoteList(list);
   const note = normalizeComplaintEscalationOwnerNote(raw);
   if (!note) return clean;
-  if (clean.some((item) => item.id === note.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(note.id))) return clean;
   return [...clean, note];
 }
 
 export function removeComplaintEscalationOwnerNote(list, id) {
   const clean = normalizeComplaintEscalationOwnerNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((note) => note.id !== wanted);
+  return clean.filter((note) => idKey(note.id) !== wanted);
 }
 
 /**
@@ -181,12 +220,15 @@ export function removeComplaintEscalationOwnerNote(list, id) {
  */
 export function answerComplaintEscalationOwnerNote(list, id, ownerResponse, outcome) {
   const clean = normalizeComplaintEscalationOwnerNoteList(list);
-  const wanted = text(id);
-  const response = text(ownerResponse);
+  const wanted = idKey(id);
+  const response = cleanField(ownerResponse);
+  // A blank outcome in an ANSWER is not 'open': silently reopening a
+  // resolved escalation would undo the owner decision. Refuse it.
+  if (!nameKey(outcome)) return clean;
   const folded = foldComplaintEscalationOwnerOutcome(outcome);
   if (!wanted || !response || folded === null) return clean;
   return clean.map((note) => (
-    note.id === wanted ? { ...note, ownerResponse: response, outcome: folded } : note
+    idKey(note.id) === wanted ? { ...note, ownerResponse: response, outcome: folded } : note
   ));
 }
 
@@ -202,10 +244,10 @@ export function complaintEscalationOwnerNotesSorted(list) {
 
 /** Escalation notes for one complaint reference, earliest first. */
 export function complaintEscalationOwnerNotesForComplaint(list, complaintRef) {
-  const wanted = text(complaintRef).toLowerCase();
-  if (!wanted) return [];
+  const wanted = idKey(complaintRef);
+  if (!wanted || PLACEHOLDERS.has(nameKey(complaintRef))) return [];
   return complaintEscalationOwnerNotesSorted(list)
-    .filter((note) => note.complaintRef.toLowerCase() === wanted);
+    .filter((note) => idKey(note.complaintRef) === wanted);
 }
 
 /** Escalations still open — waiting on the owner answer. */
@@ -219,7 +261,7 @@ export function complaintEscalationOwnerComplaintRefs(list) {
   const clean = normalizeComplaintEscalationOwnerNoteList(list);
   const byLower = new Map();
   for (const note of clean) {
-    const key = note.complaintRef.toLowerCase();
+    const key = idKey(note.complaintRef);
     if (!byLower.has(key)) byLower.set(key, note.complaintRef);
   }
   return [...byLower.values()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
@@ -273,7 +315,8 @@ export function complaintEscalationOwnerNotesForComplaintHtml(list, complaintRef
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

@@ -20,8 +20,26 @@ export const HISTORY_YEARLY_SUMMARY_EMPTY_TEXT = 'No transactions yet';
 
 export const HISTORY_YEARLY_SUMMARY_UNDATED_LABEL = 'Year not recorded';
 
+function foldYearlySummaryDigits(value) {
+  // Urdu/Arabic-Indic digits fold to ASCII so a month or figure typed
+  // on an Urdu keyboard reads the same as its ASCII spelling.
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
 function cleanYearlySummaryKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string') return '';
+  return foldYearlySummaryDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function isYearlySummaryVoided(entry) {
+  const v = entry.voided;
+  if (v === true || v === 1) return true;
+  const key = cleanYearlySummaryKey(v);
+  return key === 'true' || key === 'yes' || key === 'voided';
 }
 
 function finiteYearlySummaryCents(value) {
@@ -30,10 +48,18 @@ function finiteYearlySummaryCents(value) {
   // a subtotal out of nothing.
   if (value === null || value === undefined) return null;
   if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string') {
+    const text = foldYearlySummaryDigits(value.normalize('NFKC')).trim();
+    // Only a plain decimal figure is money: hex (0x10) and exponent
+    // (1e5) spellings must not invent a subtotal.
+    if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+    const parsed = Number(text);
+    if (!Number.isFinite(parsed) || Math.abs(parsed) > 999999999999999) return null;
+    return Math.round(parsed);
+  }
+  if (!Number.isFinite(value) || Math.abs(value) > 999999999999999) return null;
+  return Math.round(value);
 }
 
 export function isStrictYearlySummaryYear(value) {
@@ -52,9 +78,13 @@ function isStrictYearlySummaryDate(value) {
   if (typeof value !== 'string') return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
+  const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth;
 }
 
 // The year an entry belongs to: the year of the entry's own month
@@ -62,10 +92,12 @@ function isStrictYearlySummaryDate(value) {
 // date, else no year at all. A month-only date (YYYY-MM) is its
 // own year.
 export function historyYearlySummaryYearOf(entry) {
-  if (!entry || typeof entry !== 'object') return '';
-  if (isStrictYearlySummaryMonth(entry.month)) return entry.month.slice(0, 4);
-  if (isStrictYearlySummaryDate(entry.date)) return entry.date.slice(0, 4);
-  if (isStrictYearlySummaryMonth(entry.date)) return entry.date.slice(0, 4);
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
+  const month = typeof entry.month === 'string' ? foldYearlySummaryDigits(entry.month.normalize('NFKC')).trim() : '';
+  const date = typeof entry.date === 'string' ? foldYearlySummaryDigits(entry.date.normalize('NFKC')).trim() : '';
+  if (isStrictYearlySummaryMonth(month)) return month.slice(0, 4);
+  if (isStrictYearlySummaryDate(date)) return date.slice(0, 4);
+  if (isStrictYearlySummaryMonth(date)) return date.slice(0, 4);
   return '';
 }
 
@@ -79,10 +111,12 @@ export function historyYearlySummaryYearOf(entry) {
 // listed but moves nothing. A missing or non-finite amount is not
 // a number, never zero-filled into a movement: it moves nothing.
 export function historyYearlySummaryDelta(entry) {
-  if (!entry || typeof entry !== 'object') return 0;
-  if (entry.voided === true) return 0;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return 0;
+  if (isYearlySummaryVoided(entry)) return 0;
   const amountCents = finiteYearlySummaryCents(entry.amountCents);
-  if (amountCents === null) return 0;
+  // A negative figure would flip sides (a negative charge counted
+  // as paid); a damaged sign moves nothing.
+  if (amountCents === null || amountCents <= 0) return 0;
   const type = cleanYearlySummaryKey(entry.type);
   if (type === 'charge' || type === 'refund') return amountCents;
   if (type === 'payment' || type === 'advance' || type === 'adjustment') return -amountCents;
@@ -96,10 +130,29 @@ export function historyYearlySummaryDelta(entry) {
 // in advance is still a payment), that was not voided. A voided
 // payment was recorded and then undone, so it never counts.
 function isYearlySummaryPayment(entry) {
-  if (!entry || typeof entry !== 'object') return false;
-  if (entry.voided === true) return false;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  if (isYearlySummaryVoided(entry)) return false;
   const type = cleanYearlySummaryKey(entry.type);
-  return type === 'payment' || type === 'advance';
+  if (type !== 'payment' && type !== 'advance') return false;
+  // Only a real positive figure is a payment made; a zero, missing
+  // or negative amount must not inflate the payment count.
+  const amountCents = finiteYearlySummaryCents(entry.amountCents);
+  return amountCents !== null && amountCents > 0;
+}
+
+// The owed wording (billing & ledger redesign §6.3, same as the
+// monthly grouping): a year that paid more than it billed is a
+// credit year, never a negative "Still owed".
+function yearlySummaryOwedCellText(cents) {
+  const owed = finiteYearlySummaryCents(cents);
+  if (owed === null || owed >= 0) return formatYearlySummaryAmount(owed ?? 0);
+  return `Credit ${formatYearlySummaryAmount(-owed)}`;
+}
+
+function yearlySummaryOwedLineText(cents) {
+  const owed = finiteYearlySummaryCents(cents);
+  if (owed === null || owed >= 0) return `Still owed ${formatYearlySummaryAmount(owed ?? 0)}`;
+  return `Credit ${formatYearlySummaryAmount(-owed)}`;
 }
 
 // Amounts print with no decimals for whole rupees (PKR 1,500) and
@@ -252,9 +305,8 @@ export function historyYearlySummaryText(summary) {
   const label = historyYearlySummaryYearLabel(summary.year);
   const billedCents = finiteYearlySummaryCents(summary.billedCents) ?? 0;
   const paidCents = finiteYearlySummaryCents(summary.paidCents) ?? 0;
-  const stillOwedCents = finiteYearlySummaryCents(summary.stillOwedCents) ?? billedCents - paidCents;
-  const paymentCount = finiteYearlySummaryCents(summary.paymentCount) ?? 0;
-  return `${label} · Billed ${formatYearlySummaryAmount(billedCents)} · Paid ${formatYearlySummaryAmount(paidCents)} · Still owed ${formatYearlySummaryAmount(stillOwedCents)} · ${paymentCount} payment${paymentCount === 1 ? '' : 's'}`;
+  const paymentCount = Math.max(0, finiteYearlySummaryCents(summary.paymentCount) ?? 0);
+  return `${label} · Billed ${formatYearlySummaryAmount(billedCents)} · Paid ${formatYearlySummaryAmount(paidCents)} · ${yearlySummaryOwedLineText(billedCents - paidCents)} · ${paymentCount} payment${paymentCount === 1 ? '' : 's'}`;
 }
 
 export function historyYearlySummarySummaryText(shownEntries, allEntries) {
@@ -265,11 +317,12 @@ export function historyYearlySummarySummaryText(shownEntries, allEntries) {
   const totals = historyYearlySummaryTotals(shownEntries);
   const years = summaries.filter((summary) => summary.year !== '').length;
   const yearWord = years === 1 ? '1 year' : `${years} years`;
-  const line = `${yearWord} · Billed ${formatYearlySummaryAmount(totals.billedCents)} · Paid ${formatYearlySummaryAmount(totals.paidCents)} · Still owed ${formatYearlySummaryAmount(totals.stillOwedCents)} · ${totals.paymentCount} payment${totals.paymentCount === 1 ? '' : 's'}`;
+  const line = `${yearWord} · Billed ${formatYearlySummaryAmount(totals.billedCents)} · Paid ${formatYearlySummaryAmount(totals.paidCents)} · ${yearlySummaryOwedLineText(totals.stillOwedCents)} · ${totals.paymentCount} payment${totals.paymentCount === 1 ? '' : 's'}`;
   const full = Array.isArray(allEntries) ? allEntries : shownEntries;
-  if (full.length === shownEntries.length) return line;
+  const fullCheck = historyYearlySummaryTotals(full);
+  if (fullCheck.billedCents === totals.billedCents && fullCheck.paidCents === totals.paidCents) return line;
   const fullTotals = historyYearlySummaryTotals(full);
-  return `${line} · Full history: Billed ${formatYearlySummaryAmount(fullTotals.billedCents)} · Paid ${formatYearlySummaryAmount(fullTotals.paidCents)} · Still owed ${formatYearlySummaryAmount(fullTotals.stillOwedCents)} · ${fullTotals.paymentCount} payment${fullTotals.paymentCount === 1 ? '' : 's'}`;
+  return `${line} · Full history: Billed ${formatYearlySummaryAmount(fullTotals.billedCents)} · Paid ${formatYearlySummaryAmount(fullTotals.paidCents)} · ${yearlySummaryOwedLineText(fullTotals.stillOwedCents)} · ${fullTotals.paymentCount} payment${fullTotals.paymentCount === 1 ? '' : 's'}`;
 }
 
 function escapeYearlySummaryHtml(value) {
@@ -295,15 +348,16 @@ export function historyYearlySummaryHtml(shownEntries, allEntries) {
   const totals = historyYearlySummaryTotals(shownEntries);
   const body = summaries.map((summary) => {
     const owedClass = summary.stillOwedCents > 0 ? 'is-due' : 'is-settled';
-    return `<tr><td>${escapeYearlySummaryHtml(summary.label)}</td><td class="col-num">${escapeYearlySummaryHtml(String(summary.paymentCount))}</td><td class="col-num">${escapeYearlySummaryHtml(formatYearlySummaryAmount(summary.billedCents))}</td><td class="col-num">${escapeYearlySummaryHtml(formatYearlySummaryAmount(summary.paidCents))}</td><td class="col-num balance-num ${owedClass}">${escapeYearlySummaryHtml(formatYearlySummaryAmount(summary.stillOwedCents))}</td></tr>`;
+    return `<tr><td>${escapeYearlySummaryHtml(summary.label)}</td><td class="col-num">${escapeYearlySummaryHtml(String(summary.paymentCount))}</td><td class="col-num">${escapeYearlySummaryHtml(formatYearlySummaryAmount(summary.billedCents))}</td><td class="col-num">${escapeYearlySummaryHtml(formatYearlySummaryAmount(summary.paidCents))}</td><td class="col-num balance-num ${owedClass}">${escapeYearlySummaryHtml(yearlySummaryOwedCellText(summary.stillOwedCents))}</td></tr>`;
   }).join('');
   const totalsOwedClass = totals.stillOwedCents > 0 ? 'is-due' : 'is-settled';
-  let footer = `<tr><td><strong>Totals</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(String(totals.paymentCount))}</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(totals.billedCents))}</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(totals.paidCents))}</strong></td><td class="col-num balance-num ${totalsOwedClass}"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(totals.stillOwedCents))}</strong></td></tr>`;
+  let footer = `<tr><td><strong>Totals</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(String(totals.paymentCount))}</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(totals.billedCents))}</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(totals.paidCents))}</strong></td><td class="col-num balance-num ${totalsOwedClass}"><strong>${escapeYearlySummaryHtml(yearlySummaryOwedCellText(totals.stillOwedCents))}</strong></td></tr>`;
   const full = Array.isArray(allEntries) ? allEntries : shownEntries;
-  if (full.length !== shownEntries.length) {
+  const fullCheck = historyYearlySummaryTotals(full);
+  if (fullCheck.billedCents !== totals.billedCents || fullCheck.paidCents !== totals.paidCents) {
     const fullTotals = historyYearlySummaryTotals(full);
     const fullOwedClass = fullTotals.stillOwedCents > 0 ? 'is-due' : 'is-settled';
-    footer += `<tr><td><strong>Full history</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(String(fullTotals.paymentCount))}</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(fullTotals.billedCents))}</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(fullTotals.paidCents))}</strong></td><td class="col-num balance-num ${fullOwedClass}"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(fullTotals.stillOwedCents))}</strong></td></tr>`;
+    footer += `<tr><td><strong>Full history</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(String(fullTotals.paymentCount))}</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(fullTotals.billedCents))}</strong></td><td class="col-num"><strong>${escapeYearlySummaryHtml(formatYearlySummaryAmount(fullTotals.paidCents))}</strong></td><td class="col-num balance-num ${fullOwedClass}"><strong>${escapeYearlySummaryHtml(yearlySummaryOwedCellText(fullTotals.stillOwedCents))}</strong></td></tr>`;
   }
   return `<table class="statement-table"><thead><tr><th>Year</th><th class="col-num">Payments</th><th class="col-num">Billed</th><th class="col-num">Paid</th><th class="col-num">Still owed</th></tr></thead><tbody>${body}</tbody><tfoot>${footer}</tfoot></table>`;
 }

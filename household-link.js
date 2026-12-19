@@ -13,7 +13,20 @@ export const HOUSEHOLD_LINK_RELATIONSHIP_MAX_LENGTH = 80;
 const HOUSEHOLD_LINK_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanHouseholdLinkText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Bidi overrides, zero-width marks and newlines pasted from a
+  // chat app must never forge a second line or split a name.
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
+      .replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+const HOUSEHOLD_LINK_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isHouseholdLinkPlaceholder(value) {
+  return HOUSEHOLD_LINK_PLACEHOLDERS.has(
+    cleanHouseholdLinkText(value).toLowerCase().replace(/[\s./_-]+/g, ''));
 }
 
 function cleanHouseholdLinkKey(value) {
@@ -23,23 +36,38 @@ function cleanHouseholdLinkKey(value) {
 // Ids only: zero-width joiners/marks pasted from a phone must not
 // forge a second identity for the same customer or link.
 function cleanHouseholdLinkId(value) {
-  return cleanHouseholdLinkText(value).replace(/[\u200b\u200c\u200d\ufeff]/g, '');
+  // A numeric customer id is the same customer as its string form.
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  // Invisible marks are removed, not spaced: a zero-width mark must
+  // never forge a second id or dodge the self-link check.
+  if (typeof value === 'string') {
+    value = value.replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+  }
+  return cleanHouseholdLinkText(value);
 }
 
 function foldHouseholdLinkDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, ch =>
-    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+  return String(value)
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, ch =>
+      String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+    .replace(/[\uff10-\uff19]/g, ch => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function isHouseholdLinkArchived(customer) {
-  const v = customer && customer.archived;
-  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+  if (!customer || typeof customer !== 'object') return false;
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string'
+      && /^(?:true|yes|1|archived|deleted|removed)$/i.test(cleanHouseholdLinkText(v)));
+  if (flag(customer.archived) || flag(customer.deleted)) return true;
+  const status = cleanHouseholdLinkText(customer.status).toLowerCase();
+  return status === 'archived' || status === 'deleted' || status === 'removed';
 }
 
 function firstHouseholdLinkText(...values) {
+  // A placeholder first alias must not block a real second alias.
   for (const v of values) {
     const t = cleanHouseholdLinkText(v);
-    if (t) return t;
+    if (t && !isHouseholdLinkPlaceholder(t)) return t;
   }
   return '';
 }
@@ -54,6 +82,7 @@ export function isStrictHouseholdLinkDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldHouseholdLinkDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 2000) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -82,8 +111,12 @@ export function normalizeHouseholdLink(raw) {
     .slice(0, HOUSEHOLD_LINK_RELATIONSHIP_MAX_LENGTH).join('');
   const dateNoted = foldHouseholdLinkDigits(cleanHouseholdLinkText(raw.dateNoted));
   if (!id || !customerA || !customerB) return null;
+  // Placeholder spellings are not a link, a customer, or a
+  // relationship in plain words.
+  if (isHouseholdLinkPlaceholder(id) || isHouseholdLinkPlaceholder(customerA)
+    || isHouseholdLinkPlaceholder(customerB)) return null;
   if (cleanHouseholdLinkKey(customerA) === cleanHouseholdLinkKey(customerB)) return null;
-  if (!relationship) return null;
+  if (!relationship || isHouseholdLinkPlaceholder(relationship)) return null;
   if (!isStrictHouseholdLinkDate(dateNoted)) return null;
   return { id, customerA, customerB, relationship, dateNoted };
 }

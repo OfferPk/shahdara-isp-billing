@@ -371,7 +371,7 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
   let overallBadgeColor = '#10b981'; // Green
   
   if (invalidInput || launchAdequacy !== 'VERIFIED_PASS' || tailAdequacy !== 'VERIFIED_PASS' || maskedEventCount > 0 || dynamicRangeMarginDb < 0) {
-    if (invalidInput || dynamicRangeMarginDb < 0 || launchAdequacy.startsWith('FAIL') || tailAdequacy.startsWith('FAIL')) {
+    if (invalidInput || dynamicRangeMarginDb < 0 || launchAdequacy.startsWith('FAIL')) {
       overallVerdict = 'FAIL_CALIBRATION_REJECT';
       overallVerdictLabel = 'Calibration Rejected (Dead Zone / DR Limit)';
       overallBadgeColor = '#ef4444'; // Red

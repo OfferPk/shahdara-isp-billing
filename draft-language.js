@@ -52,12 +52,26 @@ export const DRAFT_LANGUAGE_LABELS = {
   urdu: 'Urdu script',
 };
 
+const PLACEHOLDER_TEXT = new Set(['undefined', 'null', 'n/a', 'na', '-', '--', 'unknown', 'none', 'nil', 'customer', 'draft type', 'language']);
+const FORGE_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(FORGE_CHARS, '').replace(/\s+/g, ' ').trim() : '';
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase());
+}
+
+function foldFullwidth(value) {
+  return cleanText(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
 
 function normalizeLanguage(value) {
-  const text = cleanText(value).toLowerCase();
+  const text = foldFullwidth(value).toLowerCase();
+  if (text === 'urdu script' || text === 'urdu-script') return 'urdu';
+  if (text === 'roman urdu' || text === 'roman-urdu') return 'roman';
   return DRAFT_LANGUAGES.includes(text) ? text : '';
 }
 
@@ -68,6 +82,7 @@ export function normalizeDraftLanguage(raw) {
   const draftType = cleanText(raw.draftType).toLowerCase();
   const language = normalizeLanguage(raw.language);
   if (!id || !customer || !draftType || !language) return null;
+  if (isPlaceholder(id) || isPlaceholder(customer) || isPlaceholder(draftType)) return null;
   return { id, customer, draftType, language };
 }
 
@@ -91,7 +106,9 @@ export function normalizeDraftLanguageList(list) {
 
 export function findDraftLanguage(list, id) {
   const records = normalizeDraftLanguageList(list);
-  return records.find((record) => record.id === id) || null;
+  const wanted = cleanText(id);
+  if (!wanted || isPlaceholder(wanted)) return null;
+  return records.find((record) => record.id === wanted) || null;
 }
 
 export function upsertDraftLanguage(list, raw) {
@@ -109,7 +126,8 @@ export function upsertDraftLanguage(list, raw) {
 }
 
 export function removeDraftLanguage(list, id) {
-  return normalizeDraftLanguageList(list).filter((record) => record.id !== id);
+  const wanted = cleanText(id);
+  return normalizeDraftLanguageList(list).filter((record) => record.id !== wanted);
 }
 
 // Change one customer's preference for one draft type, leaving every
@@ -119,12 +137,15 @@ export function removeDraftLanguage(list, id) {
 export function changeDraftLanguage(list, raw) {
   const record = normalizeDraftLanguage(raw);
   if (!record) return normalizeDraftLanguageList(list);
-  const kept = normalizeDraftLanguageList(list).filter((item) => !(
+  const records = normalizeDraftLanguageList(list);
+  // An id that belongs to a different customer/type pair is never
+  // stolen by a change; the same id on the same pair is the change.
+  const owner = records.find((item) => item.id === record.id);
+  if (owner && !(owner.customer.toLowerCase() === record.customer.toLowerCase()
+    && owner.draftType === record.draftType)) return records;
+  const kept = records.filter((item) => !(
     item.customer.toLowerCase() === record.customer.toLowerCase()
-    && item.draftType === record.draftType
-    && item.id !== record.id));
-  const existing = kept.find((item) => item.id === record.id);
-  if (existing) return kept;
+    && item.draftType === record.draftType));
   return [...kept, record];
 }
 
@@ -145,8 +166,10 @@ export function preferenceFor(list, customer, draftType) {
 // is never left blank by a missing translation.
 export function applyDraftLanguage(list, customer, draftType, romanText, urduText) {
   const language = preferenceFor(list, customer, draftType);
-  if (language === 'urdu' && cleanText(urduText)) return cleanText(urduText);
-  return cleanText(romanText);
+  const urdu = cleanText(urduText);
+  const roman = cleanText(romanText);
+  if (language === 'urdu' && urdu && !isPlaceholder(urdu)) return urdu;
+  return roman && !isPlaceholder(roman) ? roman : '';
 }
 
 export function draftLanguageForCustomer(list, customer) {
@@ -203,15 +226,18 @@ export function draftLanguageAllHtml(list) {
 export function draftLanguageCustomerHtml(list, customer) {
   const records = draftLanguageForCustomer(list, customer);
   if (records.length === 0) {
-    return `<p>No draft language preference recorded for ${escapeHtml(customer)} — drafts for this customer fall back to Roman Urdu.</p>`;
+    const who = cleanText(customer);
+    if (!who || isPlaceholder(who)) return '<p>Pick a customer to see its draft language preferences.</p>';
+    return `<p>No draft language preference recorded for ${escapeHtml(who)} — drafts for this customer fall back to Roman Urdu.</p>`;
   }
   return '<table><thead><tr><th>Customer</th><th>Draft type</th><th>Language</th><th>Id</th></tr></thead><tbody>'
     + records.map(preferenceRowHtml).join('') + '</tbody></table>';
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+@\t\r-]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function draftLanguageCsv(list) {

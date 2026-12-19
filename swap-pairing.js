@@ -58,11 +58,19 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function foldDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+}
+
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 1) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return null;
@@ -72,8 +80,16 @@ function strictDate(value) {
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+const PLACEHOLDER_TEXT = new Set(['undefined', 'null', 'n/a', 'na', '-', '--', 'unknown', 'none', 'nil', 'customer']);
+const FORGE_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(FORGE_CHARS, '').replace(/\s+/g, ' ').trim() : '';
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase());
 }
 
 function compareText(a, b) {
@@ -89,7 +105,11 @@ export function normalizeSwapPairing(record) {
   const newUnit = cleanText(record.newUnit);
   const date = strictDate(record.date);
   if (!id || !customer || !oldUnit || !newUnit || !date) return null;
-  return { id, customer, oldUnit, newUnit, date, reason: cleanText(record.reason) };
+  if (isPlaceholder(id) || isPlaceholder(customer)
+    || isPlaceholder(oldUnit) || isPlaceholder(newUnit)) return null;
+  if (oldUnit.toLowerCase() === newUnit.toLowerCase()) return null;
+  const reason = cleanText(record.reason);
+  return { id, customer, oldUnit, newUnit, date, reason: isPlaceholder(reason) ? '' : reason };
 }
 
 /** Normalize a list: half-formed records dropped, order kept. */
@@ -107,6 +127,7 @@ export function normalizeSwapPairingList(list) {
 export function findSwapPairing(list, id) {
   const clean = normalizeSwapPairingList(list);
   const want = cleanText(id);
+  if (!want || isPlaceholder(want)) return null;
   return clean.find((item) => item.id === want) || null;
 }
 
@@ -141,7 +162,7 @@ export function removeSwapPairing(list, id) {
 /** Swaps for one customer (case-insensitive), in date order, then id A-Z. */
 export function customerSwaps(list, customer) {
   const want = cleanText(customer).toLowerCase();
-  if (!want) return [];
+  if (!want || isPlaceholder(want)) return [];
   const clean = normalizeSwapPairingList(list).filter((item) => item.customer.toLowerCase() === want);
   clean.sort((a, b) => compareText(a.date, b.date) || compareText(a.id, b.id));
   return clean;
@@ -170,7 +191,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function swapRowHtml(item) {
@@ -200,7 +222,7 @@ export function swapPairingCustomerHtml(list, customer) {
   const records = customerSwaps(list, customer);
   if (records.length === 0) {
     const want = cleanText(customer);
-    return want
+    return want && !isPlaceholder(want)
       ? `<p>No equipment swap recorded for ${esc(want)}. This customer's unit history is unbroken so far.</p>`
       : '<p>Pick a customer to see its swap pairs.</p>';
   }
@@ -210,8 +232,9 @@ export function swapPairingCustomerHtml(list, customer) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+@\t\r-]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of swap records. */

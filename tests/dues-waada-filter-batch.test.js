@@ -122,5 +122,7 @@ test('CSV revoke delayed; customerNumber/rank escaped; en-PK locale everywhere',
     assert.ok(dash.includes(frag), frag);
   }
   assert.ok(!dash.includes('.toLocaleString()'), 'no bare locale left');
-  assert.ok(dash.split(".toLocaleString('en-PK')").length - 1 >= 21, 'en-PK at every figure');
+  // Residual batch routed print/briefing/WA figures through pkrText()
+  // (same en-PK formatting + damaged guard), so count both spellings.
+  assert.ok((dash.split(".toLocaleString('en-PK')").length - 1) + (dash.split('pkrText(').length - 1) >= 21, 'en-PK at every figure');
 });

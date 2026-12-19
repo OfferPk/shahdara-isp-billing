@@ -201,7 +201,9 @@ test('Dues list tile opens the customer dues list (Top Defaulters modal)', () =>
   assert.ok(ctrlSrc.includes('showModalOnce()'), 'controller open must guard showModal against an already-open dialog');
   // Due manual-add (2026-12-16) populates the dropdown inside open()
   // before renderContent — window widened, intent unchanged.
-  const openBlock = ctrlSrc.slice(ctrlSrc.indexOf('open: () => {'), ctrlSrc.indexOf('open: () => {') + 260);
+  // Residual batch (2026-12-19) added the stale-date refresh inside
+  // open() — window widened again, intent unchanged.
+  const openBlock = ctrlSrc.slice(ctrlSrc.indexOf('open: () => {'), ctrlSrc.indexOf('open: () => {') + 420);
   assert.ok(openBlock.includes('showModalOnce()'), 'controller open() must use the guard');
   assert.ok(openBlock.includes('renderContent()'), 'controller open() must render the dues list');
 });

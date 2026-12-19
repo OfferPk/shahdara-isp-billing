@@ -42,7 +42,8 @@
 function text(value) {
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .normalize('NFC')
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -50,21 +51,29 @@ function text(value) {
 function asciiDigits(value) {
   return value
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function idValue(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : '';
   return text(value);
 }
 
 function idKey(value) {
   const id = idValue(value);
-  return id === '' ? '' : asciiDigits(String(id)).toLowerCase();
+  if (id === '') return '';
+  const key = asciiDigits(String(id)).toLowerCase();
+  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
+}
+
+function isPlaceholder(value) {
+  const word = foldKey(value).replace(/[.\s]+$/, '');
+  return ['n/a', 'na', 'unknown', 'tbd', 'none', 'nil', '-', '--', 'not known', 'not applicable'].includes(word);
 }
 
 function foldKey(value) {
-  return text(value).replace(/\u200c/g, '').toLowerCase();
+  return asciiDigits(text(value)).replace(/\u200c/g, '').toLowerCase();
 }
 
 function escapeHtml(value) {
@@ -124,18 +133,19 @@ function normalizeAgeingItem(raw) {
   const id = idValue(raw.id);
   const item = text(raw.item);
   const purchaseDate = normalizeDate(raw.purchaseDate);
-  if (id === '' || !item || !purchaseDate) return null;
+  if (id === '' || isPlaceholder(id) || !item || isPlaceholder(item) || !purchaseDate) return null;
   const rawLife = raw.expectedLifeYears;
   const lifePresent = !(rawLife === undefined || rawLife === null || (typeof rawLife === 'string' && rawLife.trim() === ''));
   const expectedLifeYears = normalizeExpectedLife(rawLife);
   if (lifePresent && expectedLifeYears === null) return null;
+  if (expectedLifeYears !== null && Number(purchaseDate.slice(0, 4)) + expectedLifeYears > 9999) return null;
   return {
     id,
     item,
     purchaseDate,
     expectedLifeYears,
-    conditionNote: text(raw.conditionNote),
-    reserveNote: text(raw.reserveNote),
+    conditionNote: isPlaceholder(raw.conditionNote) ? '' : text(raw.conditionNote),
+    reserveNote: isPlaceholder(raw.reserveNote) ? '' : text(raw.reserveNote),
   };
 }
 
@@ -180,6 +190,7 @@ function replacementDueDate(item) {
   const clean = normalizeAgeingItem(item);
   if (!clean || clean.expectedLifeYears === null) return null;
   const year = Number(clean.purchaseDate.slice(0, 4)) + clean.expectedLifeYears;
+  if (year > 9999) return null;
   const month = clean.purchaseDate.slice(5, 7);
   let day = Number(clean.purchaseDate.slice(8, 10));
   if (month === '02' && day === 29 && !isLeapYear(year)) day = 28;
@@ -226,6 +237,7 @@ function ageingForItem(list, query) {
 function ageingSummaryText(list, today) {
   const items = normalizeAgeingList(list);
   if (items.length === 0) return 'No equipment items recorded.';
+  if (!normalizeDate(today)) return `${items.length} equipment items recorded, past-life check needs a real date.`;
   const past = pastLifeItems(list, today).length;
   if (past === 0) return `${items.length} equipment items recorded, none past expected life.`;
   return `${items.length} equipment items recorded, ${past} past expected life.`;
@@ -270,7 +282,7 @@ function equipmentAgeingCsv(list, today) {
       item.purchaseDate,
       item.expectedLifeYears === null ? '' : item.expectedLifeYears,
       replacementDueDate(item) || '',
-      isPastExpectedLife(item, today) ? 'yes' : 'no',
+      normalizeDate(today) ? (isPastExpectedLife(item, today) ? 'yes' : 'no') : 'unknown',
       item.conditionNote,
       item.reserveNote,
     ]);

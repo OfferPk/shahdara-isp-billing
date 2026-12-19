@@ -34,7 +34,16 @@ const foldDigits = (value) => String(value).replace(/[\u0660-\u0669\u06f0-\u06f9
 function plainNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value).trim().replace(/,/g, '');
+  // Invisible marks inside a copied number, a leading plus and the
+  // Arabic decimal separator name the same plain number.
+  let text = foldDigits(value)
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\u066B/g, '.').trim();
+  if (text.startsWith('+')) text = text.slice(1);
+  // Grouping commas only where grouping belongs: a stray comma is
+  // a corrupt value, never a number to guess at.
+  if (text.includes(',') && !/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) return null;
+  text = text.replace(/,/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
   const number = Number(text);
   return Number.isFinite(number) ? number : null;
@@ -57,7 +66,9 @@ export function healthScoreBandClass(score) {
   // A null/undefined/empty/boolean score is "no score", never zero —
   // Number(null) is 0, and a missing score must never read as a red
   // low band (the money formatter's finiteCents lesson).
-  const value = plainNumber(score);
+  // A score written with its percent sign is still that score.
+  const value = plainNumber(typeof score === 'string'
+    ? score.trim().replace(/[%\u066A]$/, '') : score);
   if (value === null || value < 0 || value > 100) return '';
   if (value >= 70) return 'health-score-high';
   if (value >= 40) return 'health-score-mid';

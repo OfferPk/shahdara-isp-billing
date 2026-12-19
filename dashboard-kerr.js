@@ -1,5 +1,16 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
+const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+
 /**
  * Optical Fiber Nonlinear Kerr Effects (Self-Phase Modulation - SPM,
  * Cross-Phase Modulation - XPM, Four-Wave Mixing - FWM) Threshold & Crosstalk Estimator
@@ -192,7 +203,7 @@ export function getKerrSelectedFiberType() {
 }
 
 export function setKerrSelectedFiberType(key) {
-  if (FIBER_PROFILES[key]) {
+  if (_own(FIBER_PROFILES, key)) {
     simSelectedFiberKey = key;
   }
 }
@@ -202,8 +213,8 @@ export function getKerrLaunchPowerDbm() {
 }
 
 export function setKerrLaunchPowerDbm(val) {
-  const num = Number(val);
-  if (!Number.isNaN(num) && num >= -5.0 && num <= 12.0) {
+  const num = _strictNum(val);
+  if (num !== null && num >= -5.0 && num <= 12.0) {
     simLaunchPowerDbm = Math.round(num * 10) / 10;
   }
 }
@@ -213,8 +224,8 @@ export function getKerrChannelCount() {
 }
 
 export function setKerrChannelCount(val) {
-  const num = parseInt(val, 10);
-  if (!Number.isNaN(num) && num >= 1 && num <= 48) {
+  const num = _strictNum(val);
+  if (num !== null && Number.isInteger(num) && num >= 1 && num <= 48) {
     simChannelCount = num;
   }
 }
@@ -224,8 +235,8 @@ export function getKerrGridSpacingGhz() {
 }
 
 export function setKerrGridSpacingGhz(val) {
-  const num = parseInt(val, 10);
-  if ([50, 100, 200].includes(num)) {
+  const num = _strictNum(val);
+  if (num !== null && [50, 100, 200].includes(num)) {
     simGridSpacingGhz = num;
   }
 }
@@ -243,12 +254,23 @@ export function resetKerrSimState() {
  * Calculates physical Kerr nonlinear parameters (SPM, XPM, FWM) for a given span.
  */
 export function calculateKerrDynamics(params = {}) {
-  const lengthKm = Math.max(0.1, Number(params.lengthKm ?? 28.5));
-  const fiberKey = params.fiberKey && FIBER_PROFILES[params.fiberKey] ? params.fiberKey : KERR_CONSTANTS.DEFAULT_FIBER_KEY;
+  if (!params || typeof params !== 'object') params = {};
+  let _invalid = false;
+  const _lenRaw = _strictNum(params.lengthKm ?? 28.5);
+  if (_lenRaw === null || _lenRaw <= 0 || _lenRaw > 200) _invalid = true;
+  const lengthKm = Math.min(200, Math.max(0.1, _lenRaw ?? 28.5));
+  if (params.fiberKey !== undefined && !_own(FIBER_PROFILES, params.fiberKey)) _invalid = true;
+  const fiberKey = _own(FIBER_PROFILES, params.fiberKey) ? params.fiberKey : KERR_CONSTANTS.DEFAULT_FIBER_KEY;
   const fiber = FIBER_PROFILES[fiberKey];
-  const launchPowerDbm = Number(params.launchPowerDbm ?? KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM);
-  const channels = Math.max(1, parseInt(params.channels ?? KERR_CONSTANTS.DEFAULT_CHANNEL_COUNT, 10));
-  const gridGhz = [50, 100, 200].includes(Number(params.gridGhz)) ? Number(params.gridGhz) : KERR_CONSTANTS.DEFAULT_GRID_SPACING_GHZ;
+  const _powRaw = _strictNum(params.launchPowerDbm ?? KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM);
+  if (_powRaw === null || _powRaw < -5 || _powRaw > 12) _invalid = true;
+  const launchPowerDbm = Math.min(12, Math.max(-5, _powRaw ?? KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM));
+  const _chRaw = _strictNum(params.channels ?? KERR_CONSTANTS.DEFAULT_CHANNEL_COUNT);
+  if (_chRaw === null || !Number.isInteger(_chRaw) || _chRaw < 1 || _chRaw > 48) _invalid = true;
+  const channels = Math.min(48, Math.max(1, Math.round(_chRaw ?? KERR_CONSTANTS.DEFAULT_CHANNEL_COUNT)));
+  const _gridRaw = _strictNum(params.gridGhz ?? KERR_CONSTANTS.DEFAULT_GRID_SPACING_GHZ);
+  if (_gridRaw === null || ![50, 100, 200].includes(_gridRaw)) _invalid = true;
+  const gridGhz = [50, 100, 200].includes(_gridRaw) ? _gridRaw : KERR_CONSTANTS.DEFAULT_GRID_SPACING_GHZ;
 
   // Optical wavelength lambda in meters
   const lambda = KERR_CONSTANTS.OPTICAL_WAVELENGTH_M;
@@ -351,10 +373,10 @@ export function calculateKerrDynamics(params = {}) {
   const osnrPenaltyDb = Math.min(8.0, 10.0 * Math.log10(1.0 + nliTerm + fwmTerm));
 
   // Determine overall span Kerr status
-  let status = KERR_CONSTANTS.STATUS.OPTIMAL;
-  let statusReason = 'Kerr nonlinear phase shifts and FWM crosstalk remain well within safe optical margins.';
+  let status = _invalid ? KERR_CONSTANTS.STATUS.CRITICAL : KERR_CONSTANTS.STATUS.OPTIMAL;
+  let statusReason = _invalid ? 'Invalid Kerr input (span, fiber, power, channels or grid) — cannot certify this span healthy.' : 'Kerr nonlinear phase shifts and FWM crosstalk remain well within safe optical margins.';
 
-  if (phiSpmRad >= KERR_CONSTANTS.SPM_PHASE_THRESHOLD_RAD || fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_CRITICAL_DBC || osnrPenaltyDb >= KERR_CONSTANTS.OSNR_PENALTY_CRITICAL_DB) {
+  if (!_invalid && (phiSpmRad >= KERR_CONSTANTS.SPM_PHASE_THRESHOLD_RAD || fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_CRITICAL_DBC || osnrPenaltyDb >= KERR_CONSTANTS.OSNR_PENALTY_CRITICAL_DB)) {
     status = KERR_CONSTANTS.STATUS.CRITICAL;
     if (fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_CRITICAL_DBC) {
       statusReason = `Critical Four-Wave Mixing crosstalk (${fwmCrosstalkDbc.toFixed(1)} dBc) exceeding threshold. Low dispersion or tight spacing causing channel intermodulation!`;
@@ -406,13 +428,16 @@ export function calculateKerrDynamics(params = {}) {
  * Correlates Kerr dynamics with live Shahdara subscriber state and recurring revenue.
  */
 export function calculateKerrMetrics(state = {}, options = {}) {
+  if (!state || typeof state !== 'object') state = {};
+  if (!options || typeof options !== 'object') options = {};
   const linkId = options.linkId || simSelectedLinkId;
   const link = SHAHDARA_KERR_LINKS.find(l => l.id === linkId) || SHAHDARA_KERR_LINKS[0];
+  const _unknownLink = options.linkId !== undefined && !SHAHDARA_KERR_LINKS.some(l => l.id === options.linkId);
 
-  const fiberKey = options.fiberKey || simSelectedFiberKey;
-  const launchPowerDbm = options.launchPowerDbm !== undefined ? Number(options.launchPowerDbm) : simLaunchPowerDbm;
-  const channels = options.channels !== undefined ? parseInt(options.channels, 10) : simChannelCount;
-  const gridGhz = options.gridGhz !== undefined ? Number(options.gridGhz) : simGridSpacingGhz;
+  const fiberKey = options.fiberKey !== undefined ? options.fiberKey : simSelectedFiberKey;
+  const launchPowerDbm = options.launchPowerDbm !== undefined ? options.launchPowerDbm : simLaunchPowerDbm;
+  const channels = options.channels !== undefined ? options.channels : simChannelCount;
+  const gridGhz = options.gridGhz !== undefined ? options.gridGhz : simGridSpacingGhz;
 
   const dynamics = calculateKerrDynamics({
     lengthKm: link.lengthKm,
@@ -421,6 +446,7 @@ export function calculateKerrMetrics(state = {}, options = {}) {
     channels,
     gridGhz
   });
+  if (_unknownLink) { dynamics.status = KERR_CONSTANTS.STATUS.CRITICAL; dynamics.statusReason = 'Unknown Kerr link — cannot certify this span healthy.'; }
 
   const customers = Array.isArray(state.customers) ? state.customers : [];
   const primaryArea = link.primaryArea;
@@ -431,19 +457,25 @@ export function calculateKerrMetrics(state = {}, options = {}) {
   let activeLinkedSubscribers = 0;
   let monthlyRecurringRevenuePkr = 0;
 
+  const _seenCust = new Set();
+  const _areaSet = new Set(allAffectedAreas.map(_area).filter(Boolean));
   for (const c of customers) {
-    if (c.archived) continue;
-    const area = (c.area || '').trim();
-    const isAffected = allAffectedAreas.some(a => a.toLowerCase() === area.toLowerCase());
-    if (isAffected) {
-      totalLinkedSubscribers++;
-      const isActive = (c.serviceStatus || '').toLowerCase() === 'active';
-      if (isActive) {
-        activeLinkedSubscribers++;
-        const bills = Array.isArray(c.bills) ? c.bills : [];
-        const latestBill = bills.length > 0 ? bills[bills.length - 1] : null;
-        const billAmount = latestBill && latestBill.dueAmount ? Number(latestBill.dueAmount) : 0;
-        monthlyRecurringRevenuePkr += (!Number.isNaN(billAmount) && billAmount > 0) ? billAmount : 1800; // default ARPU
+    if (!c || typeof c !== 'object' || _flag(c.archived)) continue;
+    const _cid = _idKey(c);
+    if (_cid) { if (_seenCust.has(_cid)) continue; _seenCust.add(_cid); }
+    if (!_areaSet.has(_area(c.area))) continue;
+    totalLinkedSubscribers++;
+    if (_clean(c.serviceStatus) === 'active') {
+      activeLinkedSubscribers++;
+      const bills = Array.isArray(c.bills) ? c.bills : [];
+      const _seenBill = new Set();
+      for (let i = bills.length - 1; i >= 0; i--) {
+        const bill = bills[i];
+        if (!bill || typeof bill !== 'object' || _flag(bill.voided)) continue;
+        const _bid = _idKey(bill);
+        if (_bid) { if (_seenBill.has(_bid)) continue; _seenBill.add(_bid); }
+        const amt = _strictMoney(bill.dueAmount);
+        if (amt !== null && amt > 0) { monthlyRecurringRevenuePkr += amt; break; }
       }
     }
   }
@@ -473,9 +505,18 @@ export function calculateKerrMetrics(state = {}, options = {}) {
  * XPM modulation envelope, FWM intermodulation products, and Kerr phase threshold.
  */
 export function renderKerrDiagramSvg(metrics, options = {}) {
+  if (!metrics || typeof metrics !== 'object') metrics = {};
+  if (!options || typeof options !== 'object') options = {};
   const isCompact = !!options.compact;
-  const dynamics = metrics.dynamics;
-  const link = metrics.link;
+  const _d0 = (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {};
+  const dynamics = { ..._d0, status: typeof _d0.status === 'string' && _d0.status ? _d0.status : 'Critical',
+    gridGhz: [50,100,200].includes(_fin(_d0.gridGhz,100)) ? _fin(_d0.gridGhz,100) : 100,
+    channels: Math.min(48, Math.max(1, Math.round(_fin(_d0.channels,16)))),
+    phiSpmRad: _fin(_d0.phiSpmRad), phiXpmRad: _fin(_d0.phiXpmRad), fwmCrosstalkDbc: _fin(_d0.fwmCrosstalkDbc,-60),
+    osnrPenaltyDb: _fin(_d0.osnrPenaltyDb), spmThresholdDbm: _fin(_d0.spmThresholdDbm), spmThresholdMarginDb: _fin(_d0.spmThresholdMarginDb),
+    launchPowerDbm: _fin(_d0.launchPowerDbm),
+    fiber: (_d0.fiber && typeof _d0.fiber === 'object' && typeof _d0.fiber.name === 'string') ? _d0.fiber : { name: 'Unknown fiber' } };
+  const link = (metrics.link && typeof metrics.link === 'object') ? metrics.link : { name: 'Unknown link' };
   const width = isCompact ? 720 : 860;
   const height = isCompact ? 300 : 380;
 
@@ -571,11 +612,11 @@ export function renderKerrDiagramSvg(metrics, options = {}) {
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="kerr-diagram-svg dash-svg-card">
       <!-- Title Header -->
       <text x="${graphX}" y="${titleY}" fill="var(--ink, #182e2a)" font-size="13" font-weight="700">
-        Optical Kerr Nonlinear Spectrum &amp; Intermodulation Matrix: ${link.name}
+        Optical Kerr Nonlinear Spectrum &amp; Intermodulation Matrix: ${_esc(link.name)}
       </text>
       <rect x="${width - 130}" y="${titleY - 14}" width="95" height="20" rx="4" fill="${statusColor}22" stroke="${statusColor}" stroke-width="1"/>
       <text x="${width - 82}" y="${titleY}" fill="${statusColor}" font-size="11" font-weight="700" text-anchor="middle">
-        ${dynamics.status.toUpperCase()}
+        ${_esc(dynamics.status.toUpperCase())}
       </text>
 
       <!-- Background Plot Area -->
@@ -595,7 +636,7 @@ export function renderKerrDiagramSvg(metrics, options = {}) {
 
       <!-- X-Axis Legend -->
       <text x="${graphX + graphW / 2}" y="${graphY + graphH + 28}" fill="var(--muted, #60756c)" font-size="11" text-anchor="middle">
-        Optical Wavelength &lambda; (nm) [DWDM C-Band &bull; ${dynamics.gridGhz} GHz Grid &bull; ${dynamics.fiber.name}]
+        Optical Wavelength &lambda; (nm) [DWDM C-Band &bull; ${dynamics.gridGhz} GHz Grid &bull; ${_esc(dynamics.fiber.name)}]
       </text>
 
       <!-- Footer Quick Summary -->
@@ -614,8 +655,10 @@ export function renderKerrDiagramSvg(metrics, options = {}) {
  * Generates comprehensive engineering briefing text for clipboard copying.
  */
 export function generateKerrReport(metrics) {
+  if (!metrics || typeof metrics !== 'object' || !metrics.dynamics || !metrics.link) return 'Kerr report unavailable: invalid metrics.';
   const d = metrics.dynamics;
   const l = metrics.link;
+  if (!d.fiber || typeof d.fiber !== 'object') return 'Kerr report unavailable: invalid fiber data.';
 
   return `========================================================================
 SHAHDARA METRO OPTICAL TRANSPORT - KERR NONLINEARITY BRIEFING

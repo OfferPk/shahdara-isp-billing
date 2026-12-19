@@ -43,25 +43,39 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+const foldExportDigits = (value) => String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
+  (ch) => String(ch.charCodeAt(0) % 16));
+const EXPORT_PLACEHOLDERS = new Set(['-', '--', 'unknown', 'n/a', 'na', 'none', 'null', 'undefined']);
+const isExportPlaceholder = (value) => EXPORT_PLACEHOLDERS.has(String(value ?? '').trim().toLowerCase());
+const isExportFlag = (value) => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+
 export function validExportDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldExportDigits(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
+// Strict money: bool/hex/array/exponent/blank never become a fake
+// figure; an Urdu/Arabic digit string still counts.
 function finiteAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
+  if (typeof value !== 'string') return null;
+  const raw = foldExportDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(raw)) return null;
+  return Number(raw);
+}
+
+function exportMonth(value) {
+  const raw = foldExportDigits(text(value));
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : '';
 }
 
 function text(value) {
@@ -69,7 +83,25 @@ function text(value) {
 }
 
 function customerNameOf(customer) {
-  return text(customer.name) || text(customer.customerName) || '';
+  const name = text(customer.name) || text(customer.customerName) || '';
+  return isExportPlaceholder(name) ? '' : name;
+}
+
+// Duplicate customer ids (any case) and placeholder ids never
+// export twice or as a real customer: first real row wins.
+function dedupeCustomers(customers) {
+  const seen = new Set();
+  const list = [];
+  for (const customer of Array.isArray(customers) ? customers : []) {
+    if (!customer || typeof customer !== 'object') { list.push(customer); continue; }
+    const id = customerIdOf(customer);
+    if (id && isExportPlaceholder(id)) continue;
+    const key = id.toLowerCase();
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    list.push(customer);
+  }
+  return list;
 }
 
 function customerIdOf(customer) {
@@ -88,7 +120,8 @@ export const EXPORT_PACK_SECTIONS = Object.freeze([
   'expenses',
 ]);
 
-function buildCustomerRows(customers) {
+function buildCustomerRows(rawCustomers) {
+  const customers = dedupeCustomers(rawCustomers);
   const rows = [];
   let excluded = 0;
   for (const customer of Array.isArray(customers) ? customers : []) {
@@ -107,7 +140,7 @@ function buildCustomerRows(customers) {
       mohalla: text(customer.mohalla) || text(customer.area) || '',
       package: text(customer.packageSpeed) || text(customer.package) || '',
       monthlyAmount: finiteAmount(customer.monthlySellingAmount ?? customer.monthlyAmount),
-      archived: customer.archived === true,
+      archived: isExportFlag(customer.archived),
       billCount: bills.length,
       paymentCount,
     });
@@ -115,7 +148,8 @@ function buildCustomerRows(customers) {
   return { rows: sortRows(rows, (a, b) => a.customerName.localeCompare(b.customerName) || a.customerId.localeCompare(b.customerId)), excluded };
 }
 
-function buildBillRows(customers) {
+function buildBillRows(rawCustomers) {
+  const customers = dedupeCustomers(rawCustomers);
   const rows = [];
   let excluded = 0;
   let total = 0;
@@ -123,15 +157,19 @@ function buildBillRows(customers) {
     if (!customer || typeof customer !== 'object') continue;
     const id = customerIdOf(customer);
     if (!id) continue;
+    const seenMonths = new Set();
     for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-      if (!bill || typeof bill !== 'object' || !text(bill.month)) { excluded += 1; continue; }
+      if (!bill || typeof bill !== 'object' || !exportMonth(bill.month)) { excluded += 1; continue; }
+      const monthKey = exportMonth(bill.month);
+      if (seenMonths.has(monthKey)) { excluded += 1; continue; }
+      seenMonths.add(monthKey);
       const amount = finiteAmount(bill.dueAmount ?? bill.amount);
       if (amount !== null) total += amount;
       else excluded += 1;
       rows.push({
         customerId: id,
         customerName: customerNameOf(customer),
-        month: text(bill.month),
+        month: exportMonth(bill.month),
         dueAmount: amount,
         dueDate: validExportDate(bill.dueDate) ?? '',
         paymentCount: Array.isArray(bill.payments) ? bill.payments.length : 0,
@@ -145,7 +183,8 @@ function buildBillRows(customers) {
   };
 }
 
-function buildPaymentRows(customers) {
+function buildPaymentRows(rawCustomers) {
+  const customers = dedupeCustomers(rawCustomers);
   const rows = [];
   let excluded = 0;
   let total = 0;
@@ -159,7 +198,7 @@ function buildPaymentRows(customers) {
       for (const payment of Array.isArray(bill.payments) ? bill.payments : []) {
         if (!payment || typeof payment !== 'object') { excluded += 1; continue; }
         const amount = finiteAmount(payment.amount);
-        const voided = payment.voided === true;
+        const voided = isExportFlag(payment.voided);
         if (amount !== null) {
           if (voided) voidedTotal += amount;
           else total += amount;
@@ -169,7 +208,7 @@ function buildPaymentRows(customers) {
         rows.push({
           customerId: id,
           customerName: customerNameOf(customer),
-          billMonth: text(bill.month),
+          billMonth: exportMonth(bill.month),
           date: validExportDate(payment.date) ?? '',
           amount,
           method: text(payment.method),
@@ -187,7 +226,8 @@ function buildPaymentRows(customers) {
   };
 }
 
-function buildWaadaRows(customers) {
+function buildWaadaRows(rawCustomers) {
+  const customers = dedupeCustomers(rawCustomers);
   const rows = [];
   let total = 0;
   for (const customer of Array.isArray(customers) ? customers : []) {
@@ -249,8 +289,8 @@ function buildSnapshotRows(snapshots) {
   let excluded = 0;
   for (const snapshot of Array.isArray(snapshots) ? snapshots : []) {
     if (!snapshot || typeof snapshot !== 'object') { excluded += 1; continue; }
-    const month = text(snapshot.month);
-    const closeDate = text(snapshot.closeDate);
+    const month = exportMonth(snapshot.month);
+    const closeDate = validExportDate(snapshot.closeDate) ?? '';
     if (!month || !closeDate) { excluded += 1; continue; }
     for (const row of Array.isArray(snapshot.customers) ? snapshot.customers : []) {
       if (!row || typeof row !== 'object') { excluded += 1; continue; }
@@ -258,6 +298,7 @@ function buildSnapshotRows(snapshots) {
       const customerName = text(row.customerName);
       const closing = finiteAmount(row.closing ?? row.closingBalance);
       if (!customerId || !customerName || closing === null) { excluded += 1; continue; }
+      if (isExportPlaceholder(customerId) || isExportPlaceholder(customerName)) { excluded += 1; continue; }
       rows.push({ month, closeDate, customerId, customerName, mohalla: text(row.mohalla), closingBalance: closing });
     }
   }
@@ -315,9 +356,28 @@ export function buildExportPack({ customers = [], expenses = [], exportDate = ''
   };
 }
 
+const strictPackCount = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
+const strictPackTotal = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+function safePack(pack) {
+  const counts = pack && typeof pack === 'object' && pack.counts && typeof pack.counts === 'object' ? pack.counts : {};
+  const totals = pack && typeof pack === 'object' && pack.totals && typeof pack.totals === 'object' ? pack.totals : {};
+  return {
+    counts: {
+      customers: strictPackCount(counts.customers), bills: strictPackCount(counts.bills),
+      payments: strictPackCount(counts.payments), waadas: strictPackCount(counts.waadas),
+      expenses: strictPackCount(counts.expenses),
+    },
+    totals: {
+      billTotal: strictPackTotal(totals.billTotal), paymentTotal: strictPackTotal(totals.paymentTotal),
+      voidedPaymentTotal: strictPackTotal(totals.voidedPaymentTotal),
+      waadaTotal: strictPackTotal(totals.waadaTotal), expenseTotal: strictPackTotal(totals.expenseTotal),
+    },
+  };
+}
+
 export function exportPackSummaryText(pack) {
-  if (!pack) return 'No export pack built yet.';
-  const { counts, totals } = pack;
+  if (!pack || typeof pack !== 'object') return 'No export pack built yet.';
+  const { counts, totals } = safePack(pack);
   const range = pack.dateRange ? `${pack.dateRange.start} to ${pack.dateRange.end}` : 'no dated rows';
   return `Export ${pack.exportDate ?? 'date not recorded'} · ${range} · ${counts.customers} customers, ${counts.bills} bills (PKR ${totals.billTotal.toLocaleString()}), ${counts.payments} payments (PKR ${totals.paymentTotal.toLocaleString()} collected, PKR ${totals.voidedPaymentTotal.toLocaleString()} voided), ${counts.waadas} Waada records, ${counts.expenses} expenses (PKR ${totals.expenseTotal.toLocaleString()}). Re-importing is out of scope; exporting creates no record.`;
 }
@@ -332,8 +392,8 @@ function escapeExportHtml(value) {
 }
 
 export function exportPackHtml(pack) {
-  if (!pack) return '<p class="empty-state">No export pack built yet.</p>';
-  const { counts, totals } = pack;
+  if (!pack || typeof pack !== 'object') return '<p class="empty-state">No export pack built yet.</p>';
+  const { counts, totals } = safePack(pack);
   const range = pack.dateRange ? `${pack.dateRange.start} to ${pack.dateRange.end}` : 'No dated rows';
   const months = pack.billMonthRange ? `${pack.billMonthRange.first} to ${pack.billMonthRange.last}` : 'No bills';
   return `<table class="export-pack-table"><thead><tr><th>Section</th><th>Rows</th><th>Total</th></tr></thead><tbody>`
@@ -347,8 +407,9 @@ export function exportPackHtml(pack) {
 
 function csvCell(value) {
   if (value === null || value === undefined) return '';
-  const textValue = String(value);
-  return /[",\n]/.test(textValue) ? `"${textValue.replaceAll('"', '""')}"` : textValue;
+  let textValue = String(value);
+  if (/^[=+\-@\t]/.test(textValue)) textValue = `'${textValue}`;
+  return /[",\n\r]/.test(textValue) ? `"${textValue.replaceAll('"', '""')}"` : textValue;
 }
 
 function rowsToCsv(header, rows, pick) {
@@ -356,7 +417,15 @@ function rowsToCsv(header, rows, pick) {
 }
 
 export function exportPackCsv(pack, section) {
-  if (!pack) return '';
+  if (!pack || typeof pack !== 'object') return '';
+  const rowsOf = (rows) => (Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object') : []);
+  pack = {
+    ...pack,
+    customers: rowsOf(pack.customers), bills: rowsOf(pack.bills),
+    payments: rowsOf(pack.payments), waadas: rowsOf(pack.waadas),
+    expenses: rowsOf(pack.expenses), snapshots: rowsOf(pack.snapshots),
+    counts: safePack(pack).counts, totals: safePack(pack).totals,
+  };
   switch (section) {
     case 'customers':
       return rowsToCsv('customerId,customerName,phone,mohalla,package,monthlyAmount,archived,billCount,paymentCount', pack.customers, (r) => [r.customerId, r.customerName, r.phone, r.mohalla, r.package, r.monthlyAmount, r.archived ? 'yes' : 'no', r.billCount, r.paymentCount]);

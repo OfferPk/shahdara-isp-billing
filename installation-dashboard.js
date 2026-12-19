@@ -40,8 +40,34 @@ export const INSTALLATION_FEE_PIE_COLORS = Object.freeze([
   '#64748b'
 ]);
 
+const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+function foldDigits(text) {
+  return text.replace(/[۰-۹٠-٩]/g, (ch) => {
+    const u = URDU_DIGITS.indexOf(ch);
+    return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
+  });
+}
+const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 function cleanText(value) {
-  return String(value ?? '').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(BIDI_RE, '').trim();
+}
+function isPlaceholder(text) {
+  return /^(n\/?a|null|undefined|none|-+)$/i.test(text);
+}
+function cleanName(value) {
+  const name = cleanText(value);
+  return name && !isPlaceholder(name) ? name : '';
+}
+function strictCount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  }
+  if (typeof value !== 'string') return 0;
+  const trimmed = foldDigits(value.trim()).replace(/,/g, '');
+  return /^\d+$/.test(trimmed) ? Number(trimmed) : 0;
 }
 
 function cleanKey(value) {
@@ -58,7 +84,7 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  let text = String(value ?? '');
+  let text = cleanText(value) || (typeof value === 'number' ? String(value) : '');
   if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
@@ -92,8 +118,9 @@ function recordedFee(value) {
   // and [500] must not become Rs 500 — none was entered as a fee.
   let n = null;
   if (typeof value === 'number') n = value;
-  else if (typeof value === 'string' && /^\d+(\.\d+)?$/.test(value.trim())) {
-    n = Number(value.trim());
+  else if (typeof value === 'string') {
+    const trimmed = foldDigits(value.trim()).replace(/,/g, '');
+    if (/^\d+(\.\d+)?$/.test(trimmed)) n = Number(trimmed);
   }
   if (n === null || !Number.isFinite(n) || n < 0) return null;
   const rounded = roundMoney(n);
@@ -105,9 +132,21 @@ function recordedFee(value) {
 // recorded" everywhere instead of poisoning a total with NaN or
 // forming a negative-fee pie slice.
 function cleanRows(rows) {
-  return (Array.isArray(rows) ? rows : [])
-    .filter((row) => row && typeof row === 'object')
-    .map((row) => ({ ...row, fee: recordedFee(row.fee) }));
+  const out = [];
+  const indexById = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== 'object') continue;
+    const clean = { ...row, id: cleanText(row.id), name: cleanName(row.name), fee: recordedFee(row.fee) };
+    // Same customer twice is one fee everywhere (totals/pie/csv/html):
+    // last row wins, placeholder ids match nobody.
+    const key = clean.id && !isPlaceholder(clean.id) ? clean.id.toLowerCase() : '';
+    if (key && indexById.has(key)) out[indexById.get(key)] = clean;
+    else {
+      if (key) indexById.set(key, out.length);
+      out.push(clean);
+    }
+  }
+  return out;
 }
 
 /**
@@ -119,7 +158,7 @@ function cleanRows(rows) {
  */
 function normalizeInstallationFeeRow(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const name = cleanText(entry.name);
+  const name = cleanName(entry.name);
   if (!name) return null;
   return {
     id: cleanText(entry.id),
@@ -137,10 +176,11 @@ export function normalizeInstallationFeeList(customers) {
     if (!row) continue;
     // The same customer twice (a roster merged twice) is one
     // installation fee, not two: the last row wins, in place.
-    if (row.id && indexById.has(row.id)) {
-      out[indexById.get(row.id)] = row;
+    const key = row.id && !isPlaceholder(row.id) ? row.id.toLowerCase() : '';
+    if (key && indexById.has(key)) {
+      out[indexById.get(key)] = row;
     } else {
-      if (row.id) indexById.set(row.id, out.length);
+      if (key) indexById.set(key, out.length);
       out.push(row);
     }
   }
@@ -245,7 +285,17 @@ export function installationFeePie(rows) {
 
 /** Plain-words summary of the dashboard totals. */
 export function installationFeeSummaryText(totals) {
-  const base = totals && typeof totals === 'object' ? totals : installationFeeTotals([]);
+  const raw = totals && typeof totals === 'object' ? totals : installationFeeTotals([]);
+  // Forged totals never print: counts are strict, withFee cannot pass
+  // the customer count, withoutFee is recomputed, fees strict money.
+  const totalCustomers = strictCount(raw.totalCustomers);
+  const withFee = Math.min(strictCount(raw.withFee), totalCustomers);
+  const base = {
+    totalCustomers,
+    withFee,
+    withoutFee: totalCustomers - withFee,
+    totalFees: recordedFee(raw.totalFees) ?? 0
+  };
   if (!base.totalCustomers) return 'No customers recorded yet.';
   const customerWord = base.totalCustomers === 1 ? 'customer' : 'customers';
   const feeWord = base.withFee === 1 ? 'customer' : 'customers';
@@ -260,7 +310,7 @@ export function installationFeeSummaryText(totals) {
 /** Plain-words line for one customer's row. */
 export function installationFeeRowText(row) {
   if (!row || typeof row !== 'object') return '';
-  const name = cleanText(row.name) || 'Customer';
+  const name = cleanName(row.name) || 'Customer';
   const fee = recordedFee(row.fee);
   if (fee === null) return `${name} — no fee recorded.`;
   return `${name} — ${formatRupees(fee)}.`;
@@ -290,8 +340,9 @@ export function installationFeeHtml(totals, rows, monthly) {
   const base = totals && typeof totals === 'object' ? totals : installationFeeTotals([]);
   const list = cleanRows(rows);
   const slices = installationFeePie(list);
-  const rowsHtml = list.length
-    ? `<ul class="ds-plain-list">${list.map((row) => {
+  const named = list.filter((row) => row.name);
+  const rowsHtml = named.length
+    ? `<ul class="ds-plain-list">${named.map((row) => {
       const fee = row.fee === null || row.fee === undefined
         ? '<span class="ds-status-bad">no fee recorded</span>'
         : `<strong>${escapeHtml(formatRupees(row.fee))}</strong>`;
@@ -319,17 +370,21 @@ export function installationFeeHtml(totals, rows, monthly) {
 export function installationFeeMonthlyHtml(monthly) {
   if (!monthly || !Array.isArray(monthly.rows) || !monthly.rows.length) return '';
   const heading = cleanText(monthly.heading) || 'Installation fees by join month';
-  const rowsHtml = monthly.rows.map((entry) => {
-    const label = cleanText(entry?.label) || cleanText(entry?.month) || '';
-    if (!label) return '';
-    const rawCount = Number(entry?.count);
-    const count = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0;
-    const fees = recordedFee(entry?.totalFees) ?? 0;
-    return `<li class="ds-list-row"><strong>${escapeHtml(label)}</strong> — ${count} customers · <strong>${escapeHtml(formatRupees(fees))}</strong></li>`;
-  }).join('');
+  // Duplicate month rows are one month: counts and fees add up once.
+  const byLabel = new Map();
+  for (const entry of monthly.rows) {
+    const label = cleanName(entry?.label) || cleanText(entry?.month) || '';
+    if (!label || isPlaceholder(label)) continue;
+    const prev = byLabel.get(label) || { count: 0, fees: 0 };
+    prev.count += strictCount(entry?.count);
+    prev.fees = roundMoney(prev.fees + (recordedFee(entry?.totalFees) ?? 0));
+    byLabel.set(label, prev);
+  }
+  const rowsHtml = [...byLabel.entries()].map(([label, row]) =>
+    `<li class="ds-list-row"><strong>${escapeHtml(label)}</strong> — ${row.count} customers · <strong>${escapeHtml(formatRupees(row.fees))}</strong></li>`).join('');
   if (!rowsHtml) return '';
   const undatedNote = cleanText(monthly.undatedNote);
-  const undated = monthly.undatedCount && undatedNote
+  const undated = strictCount(monthly.undatedCount) > 0 && undatedNote
     ? `<p>${escapeHtml(undatedNote)}</p>` : '';
   return `<h4>${escapeHtml(heading)}</h4><ul class="ds-plain-list">${rowsHtml}</ul>${undated}`;
 }

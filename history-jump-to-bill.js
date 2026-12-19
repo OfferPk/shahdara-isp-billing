@@ -29,12 +29,19 @@ export const HISTORY_JUMP_TO_BILL_HIGHLIGHT_CLASS = 'hjb-highlight';
 // History entry types that come from a payment on a bill. A charge is
 // the bill itself and a credit belongs to no bill, so neither is a
 // payment line.
-export const HISTORY_JUMP_TO_BILL_PAYMENT_TYPES = ['payment', 'advance', 'adjustment', 'refund'];
+export const HISTORY_JUMP_TO_BILL_PAYMENT_TYPES = Object.freeze(['payment', 'advance', 'adjustment', 'refund']);
 
-function cleanHistoryJumpText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+function foldHistoryJumpDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 }
-
+function cleanHistoryJumpText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return foldHistoryJumpDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+}
 function cleanHistoryJumpKey(value) {
   return cleanHistoryJumpText(value).toLowerCase();
 }
@@ -49,7 +56,7 @@ export function isStrictHistoryJumpMonth(value) {
 // Whether a history entry is a payment line: one of the types that
 // come from a payment recorded on a bill.
 export function historyJumpToBillIsPaymentEntry(entry) {
-  if (!entry || typeof entry !== 'object') return false;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   return HISTORY_JUMP_TO_BILL_PAYMENT_TYPES.includes(cleanHistoryJumpKey(entry.type));
 }
 
@@ -66,14 +73,15 @@ export function historyJumpToBillTarget(entry, bills) {
   if (ref === '') return null;
   const list = Array.isArray(bills) ? bills : [];
   const matches = list.filter((bill) => bill
-    && typeof bill === 'object'
+    && typeof bill === 'object' && !Array.isArray(bill)
     && cleanHistoryJumpText(bill.month) === month);
   if (matches.length !== 1) return null;
   const payments = Array.isArray(matches[0].payments) ? matches[0].payments : [];
-  const payment = payments.find((item) => item
-    && typeof item === 'object'
+  const found = payments.filter((item) => item
+    && typeof item === 'object' && !Array.isArray(item)
     && cleanHistoryJumpText(item.id) === ref);
-  if (!payment) return null;
+  if (found.length !== 1) return null;
+  const payment = found[0];
   return { month, paymentId: cleanHistoryJumpText(payment.id) };
 }
 
@@ -86,5 +94,5 @@ export function historyJumpToBillShownEntry(shown, index) {
   if (typeof index !== 'number' || !Number.isInteger(index)) return null;
   if (index < 0 || index >= shown.length) return null;
   const entry = shown[index];
-  return entry && typeof entry === 'object' ? entry : null;
+  return entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : null;
 }

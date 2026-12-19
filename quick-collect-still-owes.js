@@ -37,19 +37,46 @@ const STILL_OWES_MONTH_PATTERN = /^(\d{4})-(\d{2})$/;
 export const STILL_OWES_FULLY_PAID_TEXT = 'Bill dues fully paid';
 export const STILL_OWES_STILL_OWED_TEXT = 'Bill dues still owed';
 
+const STILL_OWES_PLACEHOLDERS = new Set([
+  '', 'n/a', 'na', 'unknown', 'tbd', '-', '--', 'none', 'null',
+  'undefined', 'not set', 'not-set', 'unassigned',
+]);
 function cleanStillOwesText(value) {
-  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'string') {
+    return value.normalize('NFC')
+      .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
 }
-
-/** Strict YYYY-MM month (01–12). */
-export function stillOwesIsStrictMonth(value) {
-  if (typeof value !== 'string') return false;
-  const match = STILL_OWES_MONTH_PATTERN.exec(value);
-  if (!match) return false;
+function canonicalStillOwesId(value) {
+  const text = cleanStillOwesText(value);
+  if (STILL_OWES_PLACEHOLDERS.has(text.toLowerCase())) return '';
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+}
+function foldStillOwesDigits(text) {
+  return text
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10));
+}
+// The canonical YYYY-MM of a bill month, or '' when it is not a
+// real month: Urdu/fullwidth digits and stray spaces fold, a
+// year-0000 month is no bill month at all.
+function canonicalStillOwesMonth(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldStillOwesDigits(value).trim();
+  const match = STILL_OWES_MONTH_PATTERN.exec(folded);
+  if (!match) return '';
+  const year = Number(match[1]);
   const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+  if (year < 1 || month < 1 || month > 12) return '';
+  return folded;
+}
+
+/** Strict YYYY-MM month (01–12, real year). */
+export function stillOwesIsStrictMonth(value) {
+  return canonicalStillOwesMonth(value) !== '';
 }
 
 // A figure counts as cents only when it is a finite number: null,
@@ -88,31 +115,45 @@ export function formatStillOwesAmount(amount) {
  * @returns {number|null} whole cents of dues left, or null.
  */
 export function stillOwesCents(customer, allocations, manualBaqayaCents) {
-  if (!customer || typeof customer !== 'object') return null;
-  const customerId = cleanStillOwesText(customer.id);
-  if (!customerId) return null;
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
-  const forMonth = allocations && typeof allocations.forMonth === 'function'
-    ? allocations.forMonth
-    : null;
-  if (!forMonth) return null;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  let customerId = '';
+  let bills = [];
+  let forMonth = null;
+  try {
+    customerId = canonicalStillOwesId(customer.id);
+    bills = Array.isArray(customer.bills) ? customer.bills : [];
+    forMonth = allocations && typeof allocations.forMonth === 'function'
+      ? allocations.forMonth
+      : null;
+  } catch {
+    return null;
+  }
+  if (!customerId || !forMonth) return null;
   let totalCents = 0;
-  const ordered = bills
-    .filter((bill) => bill && typeof bill === 'object' && stillOwesIsStrictMonth(bill.month))
-    .sort((a, b) => a.month.localeCompare(b.month));
+  const months = [];
+  try {
+    for (const bill of bills) {
+      if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+      const month = canonicalStillOwesMonth(bill.month);
+      if (month) months.push(month);
+    }
+  } catch {
+    return null;
+  }
+  months.sort((a, b) => a.localeCompare(b));
   const seenMonths = new Set();
-  for (const bill of ordered) {
+  for (const month of months) {
     // A duplicated bill row for one month is one month's balance,
-    // never twice the dues.
-    if (seenMonths.has(bill.month)) continue;
-    seenMonths.add(bill.month);
-    let summary = null;
+    // never twice the dues — folded spellings included.
+    if (seenMonths.has(month)) continue;
+    seenMonths.add(month);
+    let balanceCents = null;
     try {
-      summary = forMonth(customerId, bill.month);
+      const summary = forMonth(customerId, month);
+      balanceCents = stillOwesFigureCents(summary?.balanceDueCents);
     } catch {
       return null;
     }
-    const balanceCents = stillOwesFigureCents(summary?.balanceDueCents);
     if (balanceCents === null || balanceCents <= 0) continue;
     totalCents += balanceCents;
   }
@@ -142,24 +183,32 @@ export function stillOwesLine(customer, allocations, manualBaqayaCents) {
 // dues fully paid. The label names bill dues (Plan 526) because
 // the figure is dues only — pending ticket and boost charges are
 // not dues and never enter it.
+// Whole cents still owed, or null for an unusable line. A
+// sub-paisa figure rounds to no cents at all, so it can never
+// print as a still-owed PKR 0.
+function stillOwesLineCents(line) {
+  if (!line || typeof line !== 'object' || Array.isArray(line)) return null;
+  if (typeof line.stillOwed !== 'number' || !Number.isFinite(line.stillOwed)) return null;
+  return Math.round(line.stillOwed * 100);
+}
 export function stillOwesLineText(line) {
-  if (!line || typeof line !== 'object') return '';
-  if (typeof line.stillOwed !== 'number' || !Number.isFinite(line.stillOwed)) return '';
-  if (line.stillOwed <= 0) return STILL_OWES_FULLY_PAID_TEXT;
-  return `${STILL_OWES_STILL_OWED_TEXT} PKR ${formatStillOwesAmount(line.stillOwed)}`;
+  const cents = stillOwesLineCents(line);
+  if (cents === null) return '';
+  if (cents <= 0) return STILL_OWES_FULLY_PAID_TEXT;
+  return `${STILL_OWES_STILL_OWED_TEXT} PKR ${formatStillOwesAmount(cents / 100)}`;
 }
 
 // The line markup: one prominent line, reusing the receipt card's
 // own balance classes, so no new colour enters the stylesheet —
 // red while something is still owed, green when fully paid.
 export function stillOwesLineHtml(line) {
-  if (!line || typeof line !== 'object') return '';
-  if (typeof line.stillOwed !== 'number' || !Number.isFinite(line.stillOwed)) return '';
-  if (line.stillOwed <= 0) {
+  const cents = stillOwesLineCents(line);
+  if (cents === null) return '';
+  if (cents <= 0) {
     // Polish 17 (Req 2 S1): the merged status row shows the settled line
     // as a "✓ Bill dues fully paid" pill next to the saved badge. The plain-text
     // line (stillOwesLineText) stays "Bill dues fully paid" for screen readers.
     return `<strong class="qc-meta-val zero-balance">✓ ${STILL_OWES_FULLY_PAID_TEXT}</strong>`;
   }
-  return `<strong class="qc-meta-val has-balance">${STILL_OWES_STILL_OWED_TEXT} PKR ${formatStillOwesAmount(line.stillOwed)}</strong>`;
+  return `<strong class="qc-meta-val has-balance">${STILL_OWES_STILL_OWED_TEXT} PKR ${formatStillOwesAmount(cents / 100)}</strong>`;
 }

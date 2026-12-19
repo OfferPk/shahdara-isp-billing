@@ -88,6 +88,7 @@ export function normalizeEscalationThresholds(value) {
   const defaults = { ...DEFAULT_ESCALATION_THRESHOLDS };
   if (!value || typeof value !== 'object') return defaults;
   const field = (raw, fallback) => {
+    if (typeof raw !== 'number' && typeof raw !== 'string') return fallback;
     const n = Number(raw);
     if (!Number.isFinite(n)) return fallback;
     const days = Math.floor(n);
@@ -114,8 +115,8 @@ export function escalationDaysBetween(fromStr, toStr) {
 }
 
 export function formatEscalationAmount(value) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return '';
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return '';
+  const amount = value;
   const formatter = new Intl.NumberFormat('en-PK', {
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
     maximumFractionDigits: 2,
@@ -130,12 +131,28 @@ export function formatEscalationDate(value) {
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function foldDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+// Strict money: a finite number or a digit string (Urdu digits and
+// thousands commas folded) with at most two decimal places. Booleans,
+// objects, garbage, and finer fractions are refused (null), never
+// silently rounded into a dues figure.
 function money(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).replace(/,/g, '').trim();
+    if (!/^-?\d+(\.\d{1,2})?$/.test(folded)) return null;
+    value = Number(folded);
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return null;
+  return Math.round(value);
 }
 
 function escapeHtml(value) {
@@ -145,15 +162,16 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // Exactly one step per days-overdue figure, or null when the figure
 // is below the gentle threshold (not yet on the ladder at all).
 export function stepForDaysOverdue(daysOverdue, thresholds) {
-  const days = Number(daysOverdue);
-  if (!Number.isFinite(days) || days < 0) return null;
+  if (typeof daysOverdue !== 'number' || !Number.isInteger(daysOverdue) || daysOverdue < 0) return null;
+  const days = daysOverdue;
   const t = normalizeEscalationThresholds(thresholds);
   if (days < t.gentleDays) return null;
   if (days < t.firmDays) return ESCALATION_STEPS.GENTLE;
@@ -180,12 +198,20 @@ export function buildEscalationLadder({ today, thresholds, bills } = {}) {
     };
   }
   const byCustomer = new Map();
+  const seenBills = new Set();
   for (const bill of Array.isArray(bills) ? bills : []) {
     counts.totalBills += 1;
     const customerId = text(bill?.customerId);
     if (!customerId) { counts.excludedInvalid += 1; continue; }
     const balanceDue = money(bill?.balanceDue);
+    if (balanceDue === null) { counts.excludedInvalid += 1; continue; }
     if (!(balanceDue > 0)) { counts.excludedZeroBalance += 1; continue; }
+    const billMonthKey = text(bill?.billMonth);
+    if (billMonthKey) {
+      const dupKey = `${customerId}|${billMonthKey}`;
+      if (seenBills.has(dupKey)) { counts.excludedInvalid += 1; continue; }
+      seenBills.add(dupKey);
+    }
     const dueDate = text(bill?.dueDate);
     if (!dueDate) { counts.excludedUndated += 1; continue; }
     if (!isValidEscalationDate(dueDate)) { counts.excludedUnparseable += 1; continue; }
@@ -250,7 +276,8 @@ export function buildEscalationDraft(row, variant = ESCALATION_DRAFT_VARIANTS.RO
   const name = text(row?.customerName) || '—';
   const amount = formatEscalationAmount(row?.amount);
   const due = formatEscalationDate(row?.dueDate);
-  const days = Number(row?.daysOverdue);
+  const days = typeof row?.daysOverdue === 'number' && Number.isInteger(row.daysOverdue) && row.daysOverdue >= 0
+    ? row.daysOverdue : NaN;
   const step = Object.values(ESCALATION_STEPS).includes(row?.step)
     ? row.step
     : stepForDaysOverdue(days, DEFAULT_ESCALATION_THRESHOLDS) || ESCALATION_STEPS.GENTLE;
@@ -296,11 +323,21 @@ export function buildEscalationDraft(row, variant = ESCALATION_DRAFT_VARIANTS.RO
 // construction — appending here touches none of them. Returns a NEW
 // array; an entry without a customer, a valid step, or a send time
 // is not recorded.
+function validSentAt(value) {
+  if (isValidEscalationDate(value)) return true;
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(value);
+  if (!m || !isValidEscalationDate(m[1])) return false;
+  return Number(m[2]) <= 23 && Number(m[3]) <= 59 && (m[4] === undefined || Number(m[4]) <= 59);
+}
+
 export function logEscalationSent(log, { customerId, step, sentAt, channel } = {}) {
   const list = Array.isArray(log) ? [...log] : [];
   const id = text(customerId);
   const time = text(sentAt);
-  if (!id || !time || !Object.values(ESCALATION_STEPS).includes(step)) return list;
+  if (!id || !validSentAt(time) || !Object.values(ESCALATION_STEPS).includes(step)) return list;
+  const duplicate = list.some((entry) => text(entry?.customerId) === id
+    && entry?.step === step && text(entry?.sentAt) === time);
+  if (duplicate) return list;
   list.push({ customerId: id, step, sentAt: time, channel: text(channel) || 'whatsapp' });
   return list;
 }
@@ -310,7 +347,11 @@ export function lastEscalationSent(log, customerId) {
   if (!id || !Array.isArray(log)) return null;
   let found = null;
   for (const entry of log) {
-    if (text(entry?.customerId) === id && text(entry?.sentAt)) found = entry;
+    if (text(entry?.customerId) !== id) continue;
+    if (!Object.values(ESCALATION_STEPS).includes(entry?.step)) continue;
+    const time = text(entry?.sentAt);
+    if (!validSentAt(time)) continue;
+    if (!found || time > text(found.sentAt)) found = entry;
   }
   return found;
 }

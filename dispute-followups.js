@@ -42,7 +42,9 @@ export const ESCALATION_STEP_LABELS = {
 };
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function escapeHtml(value) {
@@ -54,7 +56,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -107,12 +110,16 @@ export function normalizeFollowUp(raw) {
 
 export function normalizeFollowUpList(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  const byCase = new Map();
   for (const raw of list) {
     const item = normalizeFollowUp(raw);
-    if (item) out.push(item);
+    if (!item) continue;
+    for (const [key, existing] of byCase) {
+      if (key === item.caseId || existing.id === item.id) byCase.delete(key);
+    }
+    byCase.set(item.caseId, item);
   }
-  return out;
+  return [...byCase.values()];
 }
 
 export function findFollowUp(list, caseId) {
@@ -146,7 +153,7 @@ export function followUpsForOwner(list, owner) {
   const key = text(owner);
   const base = normalizeFollowUpList(list);
   if (!key) return base;
-  return base.filter((entry) => entry.owner === key);
+  return base.filter((entry) => entry.owner.toLowerCase() === key.toLowerCase());
 }
 
 // Build the queue from caller-supplied open cases and follow-up
@@ -165,12 +172,14 @@ export function buildFollowUpQueue(cases, followups, today) {
     if (!byCase.has(f.caseId)) byCase.set(f.caseId, f);
   }
   const queue = [];
+  const seenCases = new Set();
   for (const c of caseList) {
     if (!c || typeof c !== 'object') continue;
     const status = text(c.status).toLowerCase().replace(/[\s-]+/g, '_');
     if (!FOLLOWUP_OPEN_STATUSES.includes(status)) continue;
     const caseId = text(c.id);
-    if (!caseId) continue;
+    if (!caseId || seenCases.has(caseId)) continue;
+    seenCases.add(caseId);
     const f = byCase.get(caseId) ?? null;
     const nextDate = f ? f.nextFollowUpDate : null;
     const overdueDays = nextDate ? daysBetween(nextDate, day) : null;
@@ -211,7 +220,9 @@ export function buildFollowUpSummary(queue) {
   return {
     openCases: list.length,
     overdueCases: overdue.length,
-    mostOverdueDays: overdue.length ? Math.max(...overdue.map((entry) => entry.daysOverdue)) : 0,
+    mostOverdueDays: overdue.length
+      ? Math.max(...overdue.map((entry) => (Number.isFinite(entry.daysOverdue) && entry.daysOverdue > 0 ? entry.daysOverdue : 0)))
+      : 0,
     withoutNextDate: unset.length,
   };
 }

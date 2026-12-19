@@ -541,7 +541,7 @@ test('unpaid cards: Call / Map / Collect are ds-icons SVGs, Collect is solid Eme
   assert.ok(!collect.includes('flex:'), 'modal Collect must carry no flex sizing anymore — the grid sizes it');
   const base = ruleBlock(stylesSrc, '.qc3-collect {');
   assert.ok(base.includes('linear-gradient'), 'the base Collect gradient must stay for Field Mode');
-  assert.ok(base.includes('var(--qc-collect-from)'), 'the base Collect must still start from the collect token');
+  assert.ok(base.includes('var(--color-emerald-dark)'), 'the base Collect must start from the deep emerald token (white label AA)');
   assert.ok(base.includes('color: var(--white)'), 'Collect text must be white on the Emerald');
   assert.ok(base.includes('font-weight: 600'), 'Collect must be weight 600 per the user palette');
   assert.ok(!base.includes('var(--green)'), 'the old green outline accent must be gone from Collect');

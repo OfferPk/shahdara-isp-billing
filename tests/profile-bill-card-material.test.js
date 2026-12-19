@@ -99,7 +99,7 @@ test('C3: late-fee button is a full-width 48px tonal button with no blue capsule
   assert.ok(/width:\s*100%/.test(btn), 'late-fee button must be full-width');
   assert.ok(/min-height:\s*48px/.test(btn), 'late-fee button must be 48dp tall');
   assert.ok(/border-radius:\s*var\(--ds-radius\)/.test(btn), 'late-fee button must be rounded-xl, not 4px');
-  assert.ok(/background:\s*(#f59e0b|var\(--qc-amber-strong-border\))/.test(btn), 'late-fee button keeps the amber-500 fill');
+  assert.ok(/background:\s*var\(--ds-warning\)/.test(btn), 'late-fee button keeps an amber fill dark enough for its white label (AA)');
 });
 
 test('C4: snapshot note is a 1-line footnote, not the 3-line blue info box', () => {

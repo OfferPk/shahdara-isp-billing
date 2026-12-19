@@ -27,7 +27,7 @@ const body = strip(raw);
 const tokens = strip(read('tokens.css'));
 
 test('G42af: line sites ride the bare token', () => {
-  assert.equal(body.split('var(--line)').length - 1, 221 /* Quick Collect file border joins */ /* top-defaulters modal/chart borders */);
+  assert.equal(body.split('var(--line)').length - 1, 222 /* QC CSS batch 2026-12-19: concession select border joins */ /* Quick Collect file border joins */ /* top-defaulters modal/chart borders */);
   assert.ok(!/var\(--line\s*,\s*#/.test(raw),
     'dead line fallback remains');
 });

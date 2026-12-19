@@ -10152,8 +10152,8 @@ html, body {
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
-  background: #dcfce7;
-  color: var(--color-success-ink-deep);
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 /* QC-2 — priority badge + one-line scorer reason on the collection
@@ -10428,7 +10428,10 @@ html, body {
 .qc-box-amt {
   font-size: 1.15rem;
   font-weight: 800;
-  color: var(--td-risk-moderate-deep);
+  /* Payable figure: the deep-amber token read 3.05:1 on the pale
+     header bar (dhundli); warning token passes 4.5:1 in light and
+     flips pale in dark. */
+  color: var(--ds-warning);
 }
 
 .qc-form {
@@ -10995,7 +10998,9 @@ button:not([hidden]).qc-date-chip {
   padding: 14px;
   font-size: 1.05rem;
   font-weight: 700;
-  background: #16a34a;
+  /* Emerald-dark, not bright green: white label 3.30:1 -> 5.48:1,
+     and the token does not flip pale under white text in dark. */
+  background: var(--color-emerald-dark);
   color: var(--color-neutral-0);
   border: none;
   border-radius: var(--radius-xs);
@@ -11093,7 +11098,7 @@ button:not([hidden]).qc-date-chip {
 .qc-receipt-amount {
   font-size: 1.5rem;
   font-weight: 800;
-  color: #16a34a;
+  color: var(--ds-success);
 }
 
 /* QC Success Card Polish (2026-11-13): the Amount row is one green
@@ -11229,11 +11234,11 @@ button:not([hidden]).qc-date-chip {
 }
 
 .qc-meta-val.has-balance {
-  color: var(--td-risk-moderate-deep);
+  color: var(--ds-warning);
 }
 
 .qc-meta-val.zero-balance {
-  color: #16a34a;
+  color: var(--ds-success);
 }
 
 /* LIVE FIX 3: the receipt's Mobile Number row — a saved number shows
@@ -11241,7 +11246,7 @@ button:not([hidden]).qc-date-chip {
    and the inline editor's input + error + Save/Cancel actions. No new
    hex: #16a34a and #dc2626 are already used in this file. */
 .qc-meta-val.qc-phone-saved {
-  color: #16a34a;
+  color: var(--ds-success);
 }
 
 .qc-phone-input {
@@ -11280,7 +11285,9 @@ button:not([hidden]).qc-date-chip {
 }
 
 .qc-wa-btn {
-  background: var(--small-whatsapp-bright);
+  /* Base fill (success step overrides with its gradient): white on
+     the bright WhatsApp green was 1.98:1. */
+  background: var(--color-emerald-dark);
   color: var(--color-neutral-0);
   border: none;
   padding: var(--space-3);
@@ -11292,7 +11299,7 @@ button:not([hidden]).qc-date-chip {
 
 
   .qc-wa-btn:hover {
-    background: #20ba5a;
+    background: var(--green-dark);
   }
 }
 
@@ -11554,7 +11561,10 @@ button:not([hidden]).qc-date-chip {
      states (non-success 34px and success 36px rules outrank it). */
   margin-inline-start: 0;
   flex-shrink: 0;
+  position: relative;
 }
+/* 34/36px visual, 44px tap area in both modal states. */
+#quickCollectModal .help-info-btn::before { content: ''; position: absolute; inset: -5px; }
 #quickCollectModal .help-info-btn [data-ds-icon] { display: inline-flex; }
 #quickCollectModal .help-info-btn [data-ds-icon] svg { display: block; }
 
@@ -11744,7 +11754,7 @@ button:not([hidden]).qc-date-chip {
 }
 #quickCollectModal .qc-top-actions .bc-open-btn,
 #quickCollectModal .qc-top-actions .nct-open-btn {
-  min-height: 36px !important;
+  min-height: 44px !important;
   flex-wrap: nowrap;
   white-space: nowrap;
   padding: 7px var(--space-2);
@@ -12442,7 +12452,7 @@ button:not([hidden]).eds-panel-dismiss {
    positioned ::before to its border box, so without it the 36px hit area
    never exists (probe: below/right hit-tests missed until this was added). */
 #quickCollectModal.qc-success-open .qc-change-pill { position: relative; overflow: visible; background: var(--phs-dues-zero-bg); color: var(--color-success); border: 1px solid var(--phs-dues-zero-border); border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-#quickCollectModal.qc-success-open .qc-change-pill::before { content: ''; position: absolute; inset: -8px -5px; }
+#quickCollectModal.qc-success-open .qc-change-pill::before { content: ''; position: absolute; inset: -11px -5px; }
 #quickCollectModal.qc-success-open .qc-change-pill:active { transform: scale(0.96); transition: transform 0.1s ease; }
 /* QC success modal 6 fixes (2026-12-05, item 6): the customer-name
    pencil is an icon-only Change pill — inline-flex centres the 12px
@@ -12457,7 +12467,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-method-mark--jazzcash { background: #dc2626; }
 .qc-method-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px var(--space-2) 2px 2px; border-radius: 6px; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
 .qc-method-badge--easypaisa { background: var(--color-success-bg); color: var(--roster-all-active); }
-.qc-method-badge--jazzcash { background: #fee2e2; color: var(--color-danger-ink-deep); }
+.qc-method-badge--jazzcash { background: var(--ds-danger-bg); color: var(--ds-danger); }
 .qc-method-badge--cash { background: #f1f5f9; color: var(--color-slate-600); }
 .qc-method-badge--raast { background: var(--color-warning-bg); color: var(--color-warning); }
 .qc-method-badge--bank { background: var(--color-info-soft); color: var(--color-info-dark); }
@@ -12467,6 +12477,9 @@ button:not([hidden]).eds-panel-dismiss {
    global 44px button floor (the unscoped rule lost on specificity). */
 #quickCollectModal.qc-success-open .qc-copy-btn { width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; border: 1px solid #e2e8f0; border-radius: 6px; background: var(--color-neutral-0); color: var(--color-slate-500); font-size: 13px; line-height: 1; cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
 #quickCollectModal.qc-success-open .qc-copy-btn:active { transform: scale(0.96); transition: transform 0.1s ease; }
+/* 28px visual, 44px tap area. */
+#quickCollectModal.qc-success-open .qc-copy-btn { position: relative; }
+#quickCollectModal.qc-success-open .qc-copy-btn::before { content: ''; position: absolute; inset: -8px; }
 .qc-urdu-copy { position: absolute; top: 8px; inset-inline-end: 0; }
 /* TID block (16:18 item 6). */
 .qc-tid-block { background: var(--color-slate-50); border: 1px solid var(--ds-line); border-radius: var(--radius-xs); padding: var(--space-2) var(--space-3); }
@@ -12518,7 +12531,7 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,
 #quickCollectModal.qc-success-open .qc-phone-actions .text-button { position: relative; overflow: visible; background: var(--phs-dues-zero-bg); color: var(--color-success); border: 1px solid var(--phs-dues-zero-border); border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button::before,
-#quickCollectModal.qc-success-open .qc-phone-actions .text-button::before { content: ''; position: absolute; inset: -8px -5px; }
+#quickCollectModal.qc-success-open .qc-phone-actions .text-button::before { content: ''; position: absolute; inset: -11px -5px; }
 /* I23: gold VIP badge (replaces the raw crown emoji; crown SVG only, no "VIP"
    text — the crown is unconditional, see prep D-23). */
 .qc-vip-badge { display: inline-flex; align-items: center; gap: 3px; background: var(--color-warning-bg); color: var(--ds-warning); border: 1px solid var(--ds-warning-border); border-radius: 6px; padding: 2px 6px; font-size: 11px; font-weight: 700; line-height: 1.2; vertical-align: middle; flex-shrink: 0; }
@@ -12808,8 +12821,8 @@ dialog .modal-heading[hidden] { display: none; }
    .eds-summary-button override below. */
 .qc-round-banner .eds-summary-button {
   width: auto;
-  min-height: 32px !important;
-  height: 32px;
+  min-height: 44px !important;
+  height: 44px;
   margin: 0;
   grid-column: 2;
   grid-row: 1 / span 2;
@@ -13139,9 +13152,9 @@ dialog .modal-heading[hidden] { display: none; }
 .qc3-advance {
   flex: 1 1 auto;
   min-height: 40px !important;
-  background: #dcfce7;
+  background: var(--ds-success-bg);
   border-color: transparent;
-  color: var(--color-success-ink-deep);
+  color: var(--ds-success);
   font-weight: 600;
   border-radius: var(--radius-sm);
 }
@@ -13234,7 +13247,7 @@ dialog .modal-heading[hidden] { display: none; }
 }
 .qc-picker-footer .qc-footer-btn {
   flex: 1 1 50%;
-  min-height: 40px !important;
+  min-height: 44px !important;
   margin: 0;
   border-color: transparent;
   background: transparent;

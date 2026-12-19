@@ -82,15 +82,17 @@ test('G14i0-4: only muted ink, the partial trio, brand-border-soft, brand-bg-sof
       } else if (f === 'styles.css' && n === '--color-focus-border') {
         assert.equal(txt.split('var(' + n + ')').length - 1, 15, f + ' ' + n); // G14j1 ride
       } else if (f === 'styles.css' && n === '--color-danger-ink-deep') {
-        assert.equal(txt.split('var(' + n + ')').length - 1, 15, f + ' ' + n); // G14j2 ride
+        assert.equal(txt.split('var(' + n + ')').length - 1, 14, f + ' ' + n); // G14j2 ride
       } else if (f === 'styles.css' && n === '--color-danger-border-soft') {
         assert.equal(txt.split('var(' + n + ')').length - 1, 13, f + ' ' + n); // G14j3 ride
       } else if (f === 'styles.css' && n === '--color-success-border-soft') {
         assert.equal(txt.split('var(' + n + ')').length - 1, 13, f + ' ' + n); // G14j4 ride
       } else if (f === 'styles.css' && (n === '--color-pending-ink' || n === '--color-pending-border')) {
         assert.equal(txt.split('var(' + n + ')').length - 1, 10, f + ' ' + n); // G14j5 ride
-      } else if (f === 'styles.css' && (n === '--color-warning-border-soft' || n === '--color-success-ink-deep')) {
+      } else if (f === 'styles.css' && n === '--color-warning-border-soft') {
         assert.equal(txt.split('var(' + n + ')').length - 1, 10, f + ' ' + n); // G14j6 ride
+      } else if (f === 'styles.css' && n === '--color-success-ink-deep') {
+        assert.equal(txt.split('var(' + n + ')').length - 1, 8, f + ' ' + n); // QC payable batch: settled/advance ride ds-success
       } else if (f === 'styles.css' && n.startsWith('--color-partial-')) {
         assert.equal(txt.split('var(' + n + ')').length - 1,
           { '--color-partial-ink': 25, '--color-partial-border': 24,

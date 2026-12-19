@@ -129,13 +129,22 @@ function isObject(value) {
 // strict string equality left those rows behind as orphans.
 // Case is preserved: 'C1' and 'c1' may be different customers.
 const HISTORY_INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const HISTORY_PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', '-', '{id}', '{customerid}']);
 function historyIdText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
-  return value.replace(HISTORY_INVISIBLE_RE, '').trim()
+  const text = value.replace(HISTORY_INVISIBLE_RE, '').trim()
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
+  // A placeholder names nobody: purging by it would delete every
+  // orphan row that carries the same placeholder.
+  if (HISTORY_PLACEHOLDER_IDS.has(text.toLowerCase())) return '';
+  // A purely numeric id reads the same with leading zeros.
+  return /^\d+$/.test(text) ? (text.replace(/^0+(?=\d)/, '')) : text;
+}
+function isHistoryRow(value) {
+  return value !== null && typeof value === 'object';
 }
 function sameHistoryId(value, customerId) {
   const id = historyIdText(value);
@@ -143,12 +152,12 @@ function sameHistoryId(value, customerId) {
 }
 
 function rowBelongsToCustomer(row, entry, customerId) {
-  if (!isObject(row)) return false;
+  if (!isHistoryRow(row)) return false;
   switch (entry.match) {
     case 'customerId': return sameHistoryId(row.customerId, customerId);
     case 'customer': return sameHistoryId(row.customer, customerId);
     case 'either': return sameHistoryId(row.customerA, customerId) || sameHistoryId(row.customerB, customerId);
-    case 'nestedCustomer': return isObject(row.customer) && sameHistoryId(row.customer.id, customerId);
+    case 'nestedCustomer': return isHistoryRow(row.customer) && sameHistoryId(row.customer.id, customerId);
     default: return false;
   }
 }
@@ -176,7 +185,12 @@ function purgeRouteMapStore(value, containerField, customerId) {
   if (keys.length === 0) return { kept: value, removed: null };
   const keptContainer = { ...value[containerField] };
   const removed = {};
-  for (const key of keys) { removed[key] = keptContainer[key]; delete keptContainer[key]; }
+  // defineProperty so a '__proto__' note is an own bundle key that
+  // survives JSON, not a prototype write that vanishes.
+  for (const key of keys) {
+    Object.defineProperty(removed, key, { value: keptContainer[key], enumerable: true, writable: true, configurable: true });
+    delete keptContainer[key];
+  }
   return { kept: { ...value, [containerField]: keptContainer }, removed };
 }
 
@@ -218,7 +232,7 @@ export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, 
   if (customerId === '') return { stores: next, removed };
   // An empty ref names no complaint; it must never purge rows whose
   // ref is blank. Numeric/padded/Urdu-digit refs read as their id.
-  const complaintRefSet = new Set((Array.isArray(complaintRefs) ? complaintRefs : [])
+  const complaintRefSet = new Set((Array.isArray(complaintRefs) ? complaintRefs : [complaintRefs])
     .map(historyIdText).filter((ref) => ref !== ''));
   const disputeCaseIds = new Set();
 
@@ -240,7 +254,7 @@ export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, 
     removed[entry.key] = result.removed;
     if (entry.key === DISPUTE_CASES_KEY) {
       for (const { row } of result.removed) {
-        const caseId = isObject(row) ? historyIdText(row.id) : '';
+        const caseId = isHistoryRow(row) ? historyIdText(row.id) : '';
         if (caseId !== '') disputeCaseIds.add(caseId);
       }
     }
@@ -254,7 +268,7 @@ export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, 
     const field = entry.match;
     const ids = (field === 'complaintRef' || field === 'ticketId') ? complaintRefSet : disputeCaseIds;
     if (ids.size === 0) continue;
-    const result = purgeArrayStore(source[entry.key], row => isObject(row) && ids.has(historyIdText(row[field])));
+    const result = purgeArrayStore(source[entry.key], row => isHistoryRow(row) && ids.has(historyIdText(row[field])));
     if (result === null || result.removed.length === 0) continue;
     next[entry.key] = result.kept;
     removed[entry.key] = result.removed;
@@ -284,7 +298,11 @@ export function restoreCustomerHistoryStores(stores, removed) {
       // under the same key; it only fills keys still missing.
       const merged = { ...base[field] };
       for (const key of Object.keys(taken)) {
-        if (!(key in merged)) merged[key] = taken[key];
+        // Own-key check: 'constructor'/'__proto__' are inherited on
+        // every object, so `in` would block their restore forever.
+        if (!Object.prototype.hasOwnProperty.call(merged, key)) {
+          Object.defineProperty(merged, key, { value: taken[key], enumerable: true, writable: true, configurable: true });
+        }
       }
       base[field] = merged;
       next[entry.key] = base;
@@ -310,7 +328,7 @@ export function restoreCustomerHistoryStores(stores, removed) {
       const kept = Array.isArray(value) ? [...value] : [];
       const ordered = [...taken].sort((a, b) => a.index - b.index);
       for (const { index, row } of ordered) {
-        if (!isObject(row) || !Number.isInteger(index)) continue;
+        if (!isHistoryRow(row) || !Number.isInteger(index)) continue;
         const at = Math.max(0, Math.min(index, kept.length));
         // Undo tapped twice must not duplicate the row: if the exact
         // row already sits at its recorded position, it is restored.
@@ -337,7 +355,8 @@ function readStore(storage, key) {
 function writeStore(storage, key, value) {
   try {
     storage?.setItem?.(key, JSON.stringify(value));
-  } catch { /* a failed write leaves the previous value in place */ }
+    return true;
+  } catch { return false; /* a failed write leaves the previous value in place */ }
 }
 
 /**
@@ -355,8 +374,14 @@ export function purgeCustomerHistoryFromStorage(storage, { customerId, complaint
     if (present) parsed[entry.key] = value;
   }
   const { stores, removed } = purgeCustomerHistoryStores(parsed, { customerId, complaintRefs });
-  for (const key of Object.keys(removed)) writeStore(storage, key, stores[key]);
-  return { removed };
+  // Only a store that actually wrote is claimed removed: a failed
+  // write left its rows in place, so its Undo bundle must not
+  // pretend they were taken out.
+  const written = {};
+  for (const key of Object.keys(removed)) {
+    if (writeStore(storage, key, stores[key])) written[key] = removed[key];
+  }
+  return { removed: written };
 }
 
 /**

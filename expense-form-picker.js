@@ -63,10 +63,49 @@ function expenseFormChips() {
 
 // Mirror the selected option's text into the trigger label (the #1689
 // syncWorkOrderFilterTrigger shape). One sync point for the label.
+
+// Option hygiene: a rebuilt select can carry duplicate rows, disabled
+// rows, placeholder values ('undefined'/'null') and invisible-only
+// labels. The picker must offer each real value once, never a disabled
+// or placeholder row, and never a blank-looking label.
+function cleanPickerLabel(text, fallback) {
+  const clean = (v) => (typeof v === 'string'
+    ? v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '');
+  const label = clean(text);
+  if (label && !/^(undefined|null|nan|\[object object\])$/i.test(label)) return label;
+  const fb = clean(fallback);
+  return /^(undefined|null|nan|\[object object\])$/i.test(fb) ? '' : fb;
+}
+
+function cleanPickerOptions(rawOptions) {
+  const seen = new Set();
+  const out = [];
+  for (const o of rawOptions || []) {
+    if (!o || typeof o.value !== 'string' || o.disabled) continue;
+    if (/^(undefined|null|nan)$/i.test(o.value.trim())) continue;
+    const key = o.value.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ value: o.value, label: cleanPickerLabel(o.textContent ?? o.label, o.value) || o.value });
+  }
+  return out;
+}
+
+// A pick is only honoured when it is a string naming a live, enabled
+// option: a stale picker (options rebuilt while it was open) or a
+// non-string value must never clear or corrupt the select.
+function isLivePickerValue(select, next, snapshotOptions) {
+  if (typeof next !== 'string') return false;
+  const live = Array.from(select?.options || []);
+  if (live.length) return live.some((o) => o && o.value === next && !o.disabled);
+  return (snapshotOptions || []).some((o) => o.value === next);
+}
+
 function syncExpensePickerTrigger(select, trigger, labelEl) {
   if (!select || !trigger || !labelEl) return;
   const selected = select.options ? select.options[select.selectedIndex] : null;
-  labelEl.textContent = selected ? selected.textContent : '';
+  labelEl.textContent = selected ? cleanPickerLabel(selected.textContent, selected.value) : '';
 }
 
 function syncExpensePickerTriggers() {
@@ -88,7 +127,9 @@ function syncExpensePickerTriggers() {
 function syncExpenseDateChips() {
   const dateInput = expenseFormEl('expenseDate');
   if (!dateInput || typeof expenseFormGetToday !== 'function') return;
-  const active = paymentDateChipForDate(dateInput.value, expenseFormGetToday());
+  let today;
+  try { today = expenseFormGetToday(); } catch { return; }
+  const active = paymentDateChipForDate(dateInput.value, today);
   expenseFormChips().forEach((chip) => {
     if (!chip.classList || typeof chip.classList.toggle !== 'function') return;
     chip.classList.toggle('is-active', chip.getAttribute('data-expense-date-chip') === active);
@@ -106,23 +147,35 @@ export function syncExpenseFormControls() {
 }
 
 function categoryPickerOptions() {
-  return EXPENSE_CATEGORIES.map((name) => ({ value: name, label: name }));
+  return cleanPickerOptions(EXPENSE_CATEGORIES.map((name) => ({ value: name, textContent: name })));
 }
 
 function areaPickerOptions() {
   const areaSelect = expenseFormEl('expenseArea');
-  return Array.from(areaSelect?.options || []).map((o) => ({ value: o.value, label: o.textContent }));
+  return cleanPickerOptions(Array.from(areaSelect?.options || []));
 }
 
 async function openExpenseFormPicker(select, trigger, title, options) {
   if (!select || !trigger) return;
   const onSelect = (next) => {
-    if (next == null) return;
+    // Empty category fails the form's own validation and a stale or
+    // non-string pick must never clear the select.
+    if (!isLivePickerValue(select, next, options)) return;
     select.value = next;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
+  const fallback = () => {
+    select.hidden = false;
+    trigger.hidden = true;
+    if (typeof select.focus === 'function') select.focus();
+  };
   if (typeof expenseFormOpenPicker === 'function') {
-    expenseFormOpenPicker({ title, options, value: select.value, onSelect });
+    try {
+      const opened = expenseFormOpenPicker({ title, options, value: select.value, onSelect });
+      if (opened && typeof opened.catch === 'function') opened.catch(fallback);
+    } catch {
+      fallback();
+    }
     return;
   }
   try {
@@ -134,9 +187,7 @@ async function openExpenseFormPicker(select, trigger, title, options) {
   } catch {
     // Picker module not present on this tree yet — fall through below.
   }
-  select.hidden = false;
-  trigger.hidden = true;
-  if (typeof select.focus === 'function') select.focus();
+  fallback();
 }
 
 export function setupExpenseFormPickers({ openPicker = null, getToday } = {}) {
@@ -153,38 +204,44 @@ export function setupExpenseFormPickers({ openPicker = null, getToday } = {}) {
   const areaTrigger = expenseFormEl('expenseAreaTrigger');
   const dateInput = expenseFormEl('expenseDate');
 
-  if (categoryTrigger && typeof categoryTrigger.addEventListener === 'function') {
-    categoryTrigger.addEventListener('click', () => {
-      openExpenseFormPicker(categorySelect, categoryTrigger, 'Category', categoryPickerOptions());
-    });
-  }
-  if (areaTrigger && typeof areaTrigger.addEventListener === 'function') {
-    areaTrigger.addEventListener('click', () => {
-      openExpenseFormPicker(areaSelect, areaTrigger, 'Area / Mohalla', areaPickerOptions());
-    });
-  }
-  if (categorySelect && typeof categorySelect.addEventListener === 'function') {
-    categorySelect.addEventListener('change', () => syncExpensePickerTriggers());
-  }
-  if (areaSelect && typeof areaSelect.addEventListener === 'function') {
-    areaSelect.addEventListener('change', () => syncExpensePickerTriggers());
-  }
+  const wireOnce = (el, type, fn) => {
+    if (!el || typeof el.addEventListener !== 'function') return;
+    const key = `expenseFormWired${type}`;
+    if (el.dataset && el.dataset[key]) return;
+    if (el.dataset) el.dataset[key] = '1';
+    el.addEventListener(type, fn);
+  };
+  wireOnce(categoryTrigger, 'click', () => {
+    openExpenseFormPicker(expenseFormEl('expenseCategory') || categorySelect, categoryTrigger, 'Category', categoryPickerOptions());
+  });
+  wireOnce(areaTrigger, 'click', () => {
+    openExpenseFormPicker(expenseFormEl('expenseArea') || areaSelect, areaTrigger, 'Area / Mohalla', areaPickerOptions());
+  });
+  wireOnce(categorySelect, 'change', () => syncExpensePickerTriggers());
+  wireOnce(areaSelect, 'change', () => syncExpensePickerTriggers());
 
   expenseFormChips().forEach((chip) => {
     if (typeof chip.addEventListener !== 'function') return;
+    if (chip.dataset && chip.dataset.expenseFormWiredClick) return;
+    if (chip.dataset) chip.dataset.expenseFormWiredClick = '1';
     chip.addEventListener('click', () => {
-      if (!dateInput || typeof expenseFormGetToday !== 'function') return;
+      const liveDateInput = expenseFormEl('expenseDate') || dateInput;
+      if (!liveDateInput || typeof expenseFormGetToday !== 'function') return;
+      let today;
+      try { today = expenseFormGetToday(); } catch { return; }
       const chipKind = chip.getAttribute('data-expense-date-chip');
-      const value = computePaymentDateChip(chipKind, expenseFormGetToday(), dateInput.value);
+      const value = computePaymentDateChip(chipKind, today, liveDateInput.value);
       if (value) {
-        dateInput.value = value;
-        dateInput.dispatchEvent(new Event('input', { bubbles: true }));
-        dateInput.dispatchEvent(new Event('change', { bubbles: true }));
+        liveDateInput.value = value;
+        liveDateInput.dispatchEvent(new Event('input', { bubbles: true }));
+        liveDateInput.dispatchEvent(new Event('change', { bubbles: true }));
         syncExpenseDateChips();
       }
     });
   });
-  if (dateInput && typeof dateInput.addEventListener === 'function') {
+  if (dateInput && typeof dateInput.addEventListener === 'function'
+    && !(dateInput.dataset && dateInput.dataset.expenseFormWiredDate)) {
+    if (dateInput.dataset) dateInput.dataset.expenseFormWiredDate = '1';
     dateInput.addEventListener('change', () => syncExpenseDateChips());
     dateInput.addEventListener('input', () => syncExpenseDateChips());
   }

@@ -57,11 +57,26 @@ export function isValidOwnerPinFormat(pin) {
 }
 
 function cleanHex(value, length) {
-  return typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value) ? value : null;
+  if (typeof value !== 'string' || value.length !== length) return null;
+  // Uppercase hex is the same salt/hash written by another tool: fold
+  // it instead of silently disabling the lock (fail-open). An all-zero
+  // value is a placeholder, never a real salt or SHA-256 hash.
+  const folded = value.toLowerCase();
+  if (!/^[0-9a-f]+$/.test(folded) || /^0+$/.test(folded)) return null;
+  return folded;
 }
 
 function cleanIso(value) {
   if (typeof value !== 'string' || !value) return null;
+  // Date.parse alone rolls 2026-02-30 into March and accepts '1' as a
+  // year: only a full ISO timestamp naming a real calendar day counts.
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!m) return null;
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (month < 1 || month > 12 || Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6]) > 59) return null;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day < 1 || day > daysInMonth) return null;
   return Number.isFinite(Date.parse(value)) ? value : null;
 }
 
@@ -80,7 +95,11 @@ export function sanitizeOwnerPinRecord(value) {
     version: 1,
     salt,
     hash,
-    restrictedMode: value.restrictedMode === true,
+    // A stored 'true' string is the owner turning the lock ON through
+    // another writer: honour it instead of silently unlocking ('yes'
+    // and every other value still mean OFF).
+    restrictedMode: value.restrictedMode === true
+      || (typeof value.restrictedMode === 'string' && value.restrictedMode.trim().toLowerCase() === 'true'),
     updatedAt: cleanIso(value.updatedAt)
   };
 }
@@ -158,7 +177,10 @@ export async function hashOwnerPin(pin, salt, subtle) {
   try {
     const data = new TextEncoder().encode(`${salt}:${pin}`);
     const digest = await cryptoSubtle.digest('SHA-256', data);
-    return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const bytes = new Uint8Array(digest);
+    // A short/non-SHA-256 digest must never become a stored hash.
+    if (bytes.length !== HASH_HEX_LENGTH / 2) return null;
+    return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
   } catch {
     return null;
   }
@@ -170,6 +192,8 @@ export async function hashOwnerPin(pin, salt, subtle) {
  * caller must refuse setup rather than store anything weaker.
  */
 export async function createOwnerPinRecord(pin, { restrictedMode = false, now = new Date(), subtle } = {}) {
+  const when = now instanceof Date ? now : (now == null ? null : new Date(now));
+  if (!when || !Number.isFinite(when.getTime())) return null;
   const salt = generateOwnerPinSalt();
   const hash = await hashOwnerPin(pin, salt, subtle);
   if (!hash) return null;
@@ -178,7 +202,7 @@ export async function createOwnerPinRecord(pin, { restrictedMode = false, now = 
     salt,
     hash,
     restrictedMode: restrictedMode === true,
-    updatedAt: (now instanceof Date ? now : new Date(now)).toISOString()
+    updatedAt: when.toISOString()
   });
 }
 
@@ -222,7 +246,12 @@ export function ownerPinStatus(record) {
  *   pin-required    — the ONLY blocking outcome.
  */
 export function guardDecision(record, action, { sessionUnlocked = false } = {}) {
-  if (!RESTRICTED_ACTIONS.includes(action)) return { blocked: false, reason: 'not-restricted' };
+  // ' Payment_Void ' is the same restricted action: case, spacing and
+  // separator variants must never slip past the gate as not-restricted.
+  const canonical = typeof action === 'string'
+    ? action.trim().toLowerCase().replace(/[\s_]+/g, '-')
+    : '';
+  if (!RESTRICTED_ACTIONS.includes(canonical)) return { blocked: false, reason: 'not-restricted' };
   const status = ownerPinStatus(record);
   if (!status.hasPin) return { blocked: false, reason: 'no-pin' };
   if (!status.restrictedMode) return { blocked: false, reason: 'mode-off' };
@@ -260,6 +289,8 @@ export function setupOwnerPinGuard({ storage = null, onToast = null } = {}) {
   const removeBtn = $('ownerPinRemoveBtn');
 
   let sessionUnlocked = false;
+  let failedAttempts = 0;
+  let lockoutUntil = 0;
   let pendingPrompt = null; // { resolve } while a prompt is open
   let dialogMode = 'prompt'; // 'prompt' | 'settings'
 
@@ -296,6 +327,9 @@ export function setupOwnerPinGuard({ storage = null, onToast = null } = {}) {
   /** Ask for the PIN; resolves true only on a verified entry. */
   function promptForPin() {
     if (sessionUnlocked) return Promise.resolve(true);
+    // Brute-force brake: after repeated wrong entries the prompt
+    // refuses for a short cooldown instead of guessing forever.
+    if (Date.now() < lockoutUntil) return Promise.resolve(false);
     if (pendingPrompt) return pendingPrompt.promise;
     let resolve;
     const promise = new Promise(res => { resolve = res; });
@@ -395,7 +429,10 @@ export function setupOwnerPinGuard({ storage = null, onToast = null } = {}) {
       settingsFail(t('pin_current_wrong'));
       return;
     }
-    clearOwnerPinRecord(storage);
+    if (!clearOwnerPinRecord(storage)) {
+      settingsFail(t('pin_unavailable'));
+      return;
+    }
     sessionUnlocked = false;
     toast(t('pin_removed'), { type: 'success' });
     hideDialog();
@@ -407,13 +444,21 @@ export function setupOwnerPinGuard({ storage = null, onToast = null } = {}) {
     const candidate = promptInput ? promptInput.value : '';
     const ok = await verifyOwnerPin(loadRecord(), candidate);
     if (ok) {
+      failedAttempts = 0;
       sessionUnlocked = true;
       if (promptInput) promptInput.value = '';
       hideDialog();
       settlePrompt(true);
     } else {
+      failedAttempts += 1;
       if (promptInput) { promptInput.value = ''; promptInput.focus(); }
       if (promptError) { promptError.textContent = t('pin_wrong'); promptError.hidden = false; }
+      if (failedAttempts >= 5) {
+        failedAttempts = 0;
+        lockoutUntil = Date.now() + 30000;
+        hideDialog();
+        settlePrompt(false);
+      }
     }
   });
   const promptCancelBtn = $('ownerPinPromptCancelBtn');

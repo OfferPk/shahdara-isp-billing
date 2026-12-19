@@ -45,10 +45,50 @@ function expenseFilterEl(id) {
 // Mirror the selected option's text into the trigger label (the
 // expense-form-picker syncExpensePickerTrigger shape). One sync point
 // for the label.
+
+// Option hygiene: a rebuilt select can carry duplicate rows, disabled
+// rows, placeholder values ('undefined'/'null') and invisible-only
+// labels. The picker must offer each real value once, never a disabled
+// or placeholder row, and never a blank-looking label.
+function cleanPickerLabel(text, fallback) {
+  const clean = (v) => (typeof v === 'string'
+    ? v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '');
+  const label = clean(text);
+  if (label && !/^(undefined|null|nan|\[object object\])$/i.test(label)) return label;
+  const fb = clean(fallback);
+  return /^(undefined|null|nan|\[object object\])$/i.test(fb) ? '' : fb;
+}
+
+function cleanPickerOptions(rawOptions) {
+  const seen = new Set();
+  const out = [];
+  for (const o of rawOptions || []) {
+    if (!o || typeof o.value !== 'string' || o.disabled) continue;
+    if (/^(undefined|null|nan)$/i.test(o.value.trim())) continue;
+    const key = o.value.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ value: o.value, label: cleanPickerLabel(o.textContent ?? o.label, o.value) || o.value });
+  }
+  return out;
+}
+
+// A pick is only honoured when it is a string naming a live, enabled
+// option: a stale picker (options rebuilt while it was open) or a
+// non-string value must never clear or corrupt the select.
+function isLivePickerValue(select, next, snapshotOptions) {
+  if (typeof next !== 'string') return false;
+  const live = Array.from(select?.options || []);
+  if (live.length) return live.some((o) => o && o.value === next && !o.disabled);
+  return (snapshotOptions || []).some((o) => o.value === next);
+}
+
 function syncExpenseFilterTrigger(select, trigger, labelEl) {
   if (!select || !trigger || !labelEl) return;
   const selected = select.options ? select.options[select.selectedIndex] : null;
-  labelEl.textContent = selected ? selected.textContent : '';
+  // An invisible-only option label must not leave a blank trigger.
+  labelEl.textContent = selected ? cleanPickerLabel(selected.textContent, selected.value) : '';
 }
 
 export function syncExpenseFilterTriggers() {
@@ -70,19 +110,29 @@ export function syncExpenseFilterTriggers() {
 }
 
 function selectPickerOptions(select) {
-  return Array.from(select?.options || []).map((o) => ({ value: o.value, label: o.textContent }));
+  return cleanPickerOptions(Array.from(select?.options || []));
 }
 
 async function openExpenseFilterPicker(select, trigger, title) {
   if (!select || !trigger) return;
   const options = selectPickerOptions(select);
   const onSelect = (next) => {
-    if (next == null) return;
+    if (!isLivePickerValue(select, next, options)) return;
     select.value = next;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
+  const fallback = () => {
+    select.hidden = false;
+    trigger.hidden = true;
+    if (typeof select.focus === 'function') select.focus();
+  };
   if (typeof expenseFilterOpenPicker === 'function') {
-    expenseFilterOpenPicker({ title, options, value: select.value, onSelect });
+    try {
+      const opened = expenseFilterOpenPicker({ title, options, value: select.value, onSelect });
+      if (opened && typeof opened.catch === 'function') opened.catch(fallback);
+    } catch {
+      fallback();
+    }
     return;
   }
   try {
@@ -94,9 +144,7 @@ async function openExpenseFilterPicker(select, trigger, title) {
   } catch {
     // Picker module not present on this tree — fall through below.
   }
-  select.hidden = false;
-  trigger.hidden = true;
-  if (typeof select.focus === 'function') select.focus();
+  fallback();
 }
 
 export function setupExpenseFilterPickers({ openPicker = null } = {}) {
@@ -114,12 +162,18 @@ export function setupExpenseFilterPickers({ openPicker = null } = {}) {
   for (const [selectId, triggerId, title] of pairs) {
     const select = expenseFilterEl(selectId);
     const trigger = expenseFilterEl(triggerId);
-    if (trigger && typeof trigger.addEventListener === 'function') {
+    // Setup can run again after a re-render: wiring the same element
+    // twice would open the picker twice per tap.
+    if (trigger && typeof trigger.addEventListener === 'function'
+      && !(trigger.dataset && trigger.dataset.expenseFilterWired)) {
+      if (trigger.dataset) trigger.dataset.expenseFilterWired = '1';
       trigger.addEventListener('click', () => {
-        openExpenseFilterPicker(select, trigger, title);
+        openExpenseFilterPicker(expenseFilterEl(selectId) || select, trigger, title);
       });
     }
-    if (select && typeof select.addEventListener === 'function') {
+    if (select && typeof select.addEventListener === 'function'
+      && !(select.dataset && select.dataset.expenseFilterWired)) {
+      if (select.dataset) select.dataset.expenseFilterWired = '1';
       select.addEventListener('change', () => syncExpenseFilterTriggers());
     }
   }

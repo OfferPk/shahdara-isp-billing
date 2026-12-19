@@ -104,7 +104,7 @@ test('G13aa0-2: every uncovered plain descendant is categorised, none is a text 
     'state-colour-icon': 11,
     'form-controls': 10,
     'heading-size-override': 1,
-    'layout-flex': 9,
+    'layout-flex': 8,
     'pseudo-content': 2,
     'dot-progress-geometry': 2,
     'urdu-tracking-reset': 5,

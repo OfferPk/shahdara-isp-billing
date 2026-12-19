@@ -188,12 +188,13 @@ export function newCustomersSectionHtml(summary) {
  */
 export function renderNewCustomers(doc, summary) {
   if (!doc || !summary) return;
-  // The badge counts the rows actually shown; a junk stored count
-  // never disagrees with the strip under it.
+  // A usable stored count carries the badge (reports-closing pin);
+  // a junk count falls back to the rows actually shown, never NaN.
   const stored = plainNumber(summary.customerCount);
-  const count = Array.isArray(summary.customers)
-    ? summary.customers.filter((c) => c && typeof c === 'object').length
-    : (stored === null || stored < 0 ? 0 : Math.round(stored));
+  const count = stored !== null && stored >= 0
+    ? Math.round(stored)
+    : (Array.isArray(summary.customers)
+      ? summary.customers.filter((c) => c && typeof c === 'object').length : 0);
   const totalEl = doc.getElementById('ncmNewTotal');
   if (totalEl) totalEl.textContent = String(count);
   // Reports Closing polish: the "#ncmNewLine" count line is removed —

@@ -30,7 +30,21 @@ export function validOperatorNotePinDay(value) {
 }
 
 function cleanOperatorNotePinText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Collapse CR/LF/tab runs too: a stored newline would split the CSV
+  // export into phantom rows and break the one-line pin text.
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
+const OPERATOR_NOTE_PIN_PLACEHOLDERS = new Set([
+  '-', '--', '---', '...', 'n/a', 'na', 'none', 'null', 'unknown', 'tbd',
+]);
+
+function isOperatorNotePinPlaceholder(value) {
+  const text = cleanOperatorNotePinText(value);
+  if (!text) return true;
+  // Invisible-only text (zero-width, BOM, soft hyphen) is not a name.
+  if (!text.replace(/[\u200b-\u200f\ufeff\u00ad]/g, '').trim()) return true;
+  return OPERATOR_NOTE_PIN_PLACEHOLDERS.has(text.toLowerCase());
 }
 
 export function normalizeOperatorNotePin(raw) {
@@ -39,29 +53,45 @@ export function normalizeOperatorNotePin(raw) {
   const noteRef = cleanOperatorNotePinText(raw.noteRef);
   const pinnedBy = cleanOperatorNotePinText(raw.pinnedBy);
   const datePinned = cleanOperatorNotePinText(raw.datePinned);
-  if (!id || !noteRef || !pinnedBy || !validOperatorNotePinDay(datePinned)) return null;
+  if (isOperatorNotePinPlaceholder(id) || isOperatorNotePinPlaceholder(noteRef)
+    || isOperatorNotePinPlaceholder(pinnedBy) || !validOperatorNotePinDay(datePinned)) return null;
+  // Forged years (0001 / 9999) are not real pin dates.
+  const pinnedYear = Number(datePinned.slice(0, 4));
+  if (pinnedYear < 2000 || pinnedYear > 2100) return null;
   const unpinDate = cleanOperatorNotePinText(raw.unpinDate);
-  const unpinReason = cleanOperatorNotePinText(raw.unpinReason);
+  const rawReason = cleanOperatorNotePinText(raw.unpinReason);
   return {
     id,
     noteRef,
     pinnedBy,
     datePinned,
-    unpinDate: validOperatorNotePinDay(unpinDate) ? unpinDate : '',
-    unpinReason,
+    // An unpin dated before the pin itself is forged — drop it, the
+    // pin stays active instead of silently vanishing from the top.
+    unpinDate: validOperatorNotePinDay(unpinDate) && unpinDate >= datePinned ? unpinDate : '',
+    unpinReason: isOperatorNotePinPlaceholder(rawReason) ? '' : rawReason,
   };
 }
 
 export function normalizeOperatorNotePinList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const activeNotes = new Set();
   const out = [];
   for (const raw of list) {
     const pin = normalizeOperatorNotePin(raw);
-    if (pin && !seen.has(pin.id)) {
-      seen.add(pin.id);
-      out.push(pin);
-    }
+    if (!pin) continue;
+    // Case-variant ids are the same pin, not two.
+    const idKey = pin.id.toLowerCase();
+    if (seen.has(idKey)) continue;
+    // Two active pins for one note (case/space variants) would show
+    // the note twice at the top — keep the first active pin only.
+    // Unpinned history for the same note is kept.
+    const noteKey = pin.noteRef.toLowerCase();
+    const active = !pin.unpinDate && !pin.unpinReason;
+    if (active && activeNotes.has(noteKey)) continue;
+    seen.add(idKey);
+    if (active) activeNotes.add(noteKey);
+    out.push(pin);
   }
   return out;
 }
@@ -83,7 +113,7 @@ export function recordOperatorNotePin(list, pin) {
   const clean = normalizeOperatorNotePinList(list);
   const next = normalizeOperatorNotePin(pin);
   if (!next) return clean;
-  if (clean.some((item) => item.id === next.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return clean;
   if (findOperatorNotePin(clean, next.noteRef)) return clean;
   return [...clean, next];
 }
@@ -93,14 +123,19 @@ export function unpinOperatorNotePin(list, noteRef, details) {
   const wanted = cleanOperatorNotePinText(noteRef);
   if (!wanted) return clean;
   const unpinDate = details && typeof details === 'object' ? cleanOperatorNotePinText(details.unpinDate) : '';
-  const unpinReason = details && typeof details === 'object' ? cleanOperatorNotePinText(details.unpinReason) : '';
+  const rawReason = details && typeof details === 'object' ? cleanOperatorNotePinText(details.unpinReason) : '';
+  const unpinReason = isOperatorNotePinPlaceholder(rawReason) ? '' : rawReason;
   if (!validOperatorNotePinDay(unpinDate) && !unpinReason) return clean;
   const at = clean.findIndex((pin) => pin.noteRef.toLowerCase() === wanted.toLowerCase() && isOperatorNotePinActive(pin));
   if (at < 0) return clean;
   const out = [...clean];
+  // An unpin dated before the pin is forged; without a real reason
+  // the pin stays active rather than disappearing.
+  const datedOk = validOperatorNotePinDay(unpinDate) && unpinDate >= clean[at].datePinned;
+  if (!datedOk && !unpinReason) return clean;
   out[at] = {
     ...clean[at],
-    unpinDate: validOperatorNotePinDay(unpinDate) ? unpinDate : '',
+    unpinDate: datedOk ? unpinDate : '',
     unpinReason,
   };
   return out;
@@ -215,8 +250,14 @@ export function operatorNotePinsInDisplayOrderHtml(list, notes = []) {
 }
 
 function operatorNotePinCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  // Spreadsheet formula guard: a leading = + @ (or - that is not a
+  // plain negative number) must never execute when the CSV is opened,
+  // quoted or not.
+  if (/^[=+@]/.test(text) || (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text))) {
+    text = `'${text}`;
+  }
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

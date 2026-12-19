@@ -49,7 +49,26 @@ let transcriberPromise = null;
 let readyDevice = null;
 
 function overallProgress(loaded, total) {
-  return total > 0 ? Math.min(1, loaded / total) : 0;
+  // NaN/Infinity/negative progress must never reach the sheet as a
+  // NaN percent; clamp to a plain 0..1 fraction.
+  if (!Number.isFinite(loaded) || !Number.isFinite(total) || total <= 0) return 0;
+  return Math.min(1, Math.max(0, loaded / total));
+}
+
+// 16 kHz mono: two minutes is far beyond a spoken payment; anything
+// longer is a stuck mic, not a payment, and must not hang the worker.
+const MAX_AUDIO_SAMPLES = 16000 * 120;
+
+function cleanAudioSamples(raw) {
+  const audio = raw instanceof Float32Array ? raw : new Float32Array(raw || []);
+  if (audio.length === 0) throw new Error('No voice was recorded. Try again.');
+  if (audio.length > MAX_AUDIO_SAMPLES) throw new Error('That recording is too long. Keep it under two minutes.');
+  const clean = new Float32Array(audio.length);
+  for (let i = 0; i < audio.length; i += 1) {
+    const sample = audio[i];
+    clean[i] = Number.isFinite(sample) ? Math.min(1, Math.max(-1, sample)) : 0;
+  }
+  return clean;
 }
 
 async function loadTranscriber() {
@@ -105,9 +124,7 @@ self.onmessage = async (event) => {
     }
     if (data.type === 'transcribe') {
       const transcriber = await loadTranscriber();
-      const audio = data.audio instanceof Float32Array
-        ? data.audio
-        : new Float32Array(data.audio || []);
+      const audio = cleanAudioSamples(data.audio);
       // Force Urdu: auto-detect mislabels Urdu as Hindi. The parser handles
       // both Urdu script and Roman Urdu transcripts.
       const output = await transcriber(audio, {
@@ -118,13 +135,20 @@ self.onmessage = async (event) => {
       self.postMessage({ type: 'result', text: String(text).trim() });
       return;
     }
+    // An unknown message must still get a reply — silence would leave
+    // the voice sheet waiting forever.
+    throw new Error('Unknown voice worker message.');
   } catch (err) {
     // A failed load must not poison later taps: drop the promise so the
     // next mic tap retries (e.g. after the user switches to WiFi).
-    if (data.type === 'load' || data.type === 'transcribe') transcriberPromise = null;
+    if (data.type === 'load' || data.type === 'transcribe') {
+      transcriberPromise = null;
+      readyDevice = null;
+    }
     self.postMessage({
       type: 'error',
-      message: (err && err.message) ? String(err.message) : 'Transcription failed.',
+      message: typeof err === 'string' && err ? err
+        : (err && err.message) ? String(err.message) : 'Transcription failed.',
     });
   }
 };

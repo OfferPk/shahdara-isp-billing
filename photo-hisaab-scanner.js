@@ -81,10 +81,63 @@ function validCalendarDate(value) {
  * both shapes resolve here.
  */
 export function resolveCreateWorker(mod) {
-  if (!mod) return null;
-  if (typeof mod.createWorker === 'function') return mod.createWorker;
-  if (mod.default && typeof mod.default.createWorker === 'function') return mod.default.createWorker;
+  if (!mod || (typeof mod !== 'object' && typeof mod !== 'function')) return null;
+  try {
+    if (typeof mod.createWorker === 'function') return mod.createWorker;
+  } catch { /* a throwing getter must not kill the scan */ }
+  try {
+    const def = mod.default;
+    if (def && typeof def.createWorker === 'function') return def.createWorker;
+  } catch { /* same guard for the default shape */ }
   return null;
+}
+
+const PHOTO_HISAAB_DIGIT_FOLD = {
+  '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
+  '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+  '０': '0', '１': '1', '２': '2', '３': '3', '４': '4', '５': '5', '６': '6', '７': '7', '８': '8', '９': '9',
+  '٬': ',', '٫': '.',
+};
+
+/**
+ * Strict scanned-amount parse: Urdu/Arabic/fullwidth digits fold to
+ * ASCII, but bool/array/hex/scientific/valueOf fakes are refused
+ * (Number(true) === 1 must never prefill a payment). Returns NaN for
+ * anything that is not a plain decimal amount.
+ */
+export function parsePhotoHisaabAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const folded = value.trim().replace(/[۰-۹٠-٩０-９٬٫]/g, (ch) => PHOTO_HISAAB_DIGIT_FOLD[ch] ?? ch)
+    .replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return NaN;
+  const amount = Number(folded);
+  return Number.isFinite(amount) ? amount : NaN;
+}
+
+/** Mean OCR word confidence, clamped to 0-100; fake words ignored. */
+export function photoHisaabConfidence(words) {
+  if (!Array.isArray(words)) return 0;
+  const values = words
+    .map((w) => (w && typeof w.confidence === 'number' && Number.isFinite(w.confidence)
+      ? Math.min(100, Math.max(0, w.confidence)) : null))
+    .filter((v) => v !== null);
+  return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0;
+}
+
+function isPlaceholderPhotoText(value) {
+  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!text) return true;
+  if (!text.replace(/[\u200b-\u200f\ufeff\u00ad]/g, '').trim()) return true;
+  return ['-', '--', '---', '...', 'n/a', 'na', 'none', 'null', 'unknown', 'tbd']
+    .includes(text.toLowerCase());
+}
+
+function isArchivedCustomer(customer) {
+  // A forged archived:'false' string must not hide a live customer.
+  const flag = customer?.archived;
+  return flag === true || flag === 1
+    || (typeof flag === 'string' && flag.trim().toLowerCase() === 'true');
 }
 
 let photoHisaabWorkerPromise = null;
@@ -141,8 +194,9 @@ function encodeBlobDefault(canvas, quality) {
 }
 
 function planSize(srcWidth, srcHeight, maxDimension) {
-  const width = Number(srcWidth);
-  const height = Number(srcHeight);
+  // Real image dimensions are numbers; bool/string-hex fakes refuse.
+  const width = typeof srcWidth === 'number' ? srcWidth : NaN;
+  const height = typeof srcHeight === 'number' ? srcHeight : NaN;
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
   const scale = Math.min(1, maxDimension / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
@@ -152,8 +206,8 @@ async function renderImage(file, maxDimension, deps) {
   const decodeImage = deps.decodeImage ?? decodeImageDefault;
   const drawCanvas = deps.drawCanvas ?? drawCanvasDefault;
   const image = await decodeImage(file);
-  const srcWidth = Number(image?.width ?? image?.naturalWidth);
-  const srcHeight = Number(image?.height ?? image?.naturalHeight);
+  const srcWidth = image?.width ?? image?.naturalWidth;
+  const srcHeight = image?.height ?? image?.naturalHeight;
   try {
     const plan = planSize(srcWidth, srcHeight, maxDimension);
     if (!plan) throw new Error('Photo could not be read.');
@@ -169,7 +223,7 @@ export async function compressPhotoHisaabThumb(file, deps = {}) {
   const canvas = await renderImage(file, PHOTO_HISAAB_THUMB_MAX_DIMENSION, deps);
   for (const quality of PHOTO_HISAAB_THUMB_QUALITIES) {
     const dataUrl = await encodeDataUrl(canvas, quality);
-    if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/jpeg')) {
+    if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/jpeg;base64,')) {
       const approxBytes = Math.floor((dataUrl.length * 3) / 4);
       if (approxBytes <= PHOTO_HISAAB_THUMB_MAX_BYTES) return dataUrl;
     }
@@ -189,13 +243,9 @@ export async function recognizePhotoText(file, { onProgress } = {}) {
   const worker = await loadPhotoHisaabWorker({ onProgress });
   const blob = await downscaleImageForOcr(file);
   const result = await worker.recognize(blob);
-  const text = result?.data?.text || '';
-  const words = Array.isArray(result?.data?.words) ? result.data.words : [];
-  const confidences = words.map(w => Number(w.confidence)).filter(Number.isFinite);
-  const confidence = confidences.length
-    ? confidences.reduce((sum, value) => sum + value, 0) / confidences.length
-    : 0;
-  return { text, confidence };
+  const rawText = result?.data?.text;
+  const text = typeof rawText === 'string' ? rawText : '';
+  return { text, confidence: photoHisaabConfidence(result?.data?.words) };
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +403,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
     const model = current.model;
     if (model.type !== 'payment') { host.innerHTML = ''; return; }
     const state = getState() ?? {};
-    const customers = (state.customers ?? []).filter(c => !c.archived)
+    const customers = (state.customers ?? []).filter(c => !isArchivedCustomer(c))
       .slice().sort((a, b) => Number(a.customerNumber ?? 0) - Number(b.customerNumber ?? 0));
     const matched = model.customer?.match;
     const options = `<option value="">—</option>` + customers.map(c =>
@@ -460,7 +510,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
 
   async function handleFile(file) {
     if (!file) return;
-    if (!file.type || !String(file.type).startsWith('image/')) {
+    if (!file.type || !/^image\/(png|jpeg|jpg|webp|heic|heif|gif|bmp)$/i.test(String(file.type).trim())) {
       onToast('Choose a photo of the bill or receipt.', { type: 'error' });
       return;
     }
@@ -525,7 +575,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
       if (!mode) throw new Error('Scan mode is not set.');
       if (model.type === 'nayatel') {
         if (mode !== 'expense') throw new Error('A Nayatel bill is scanned from Expenses.');
-        const amount = Number(edited.amount);
+        const amount = parsePhotoHisaabAmount(edited.amount);
         if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Enter the bill amount.'), { field: 'amount' });
         if (!validCalendarDate(edited.date)) throw Object.assign(new Error('Enter a valid bill date.'), { field: 'date' });
         if (!MONTH_RE.test(edited.billMonth || '')) throw Object.assign(new Error('Enter a valid bill month.'), { field: 'billMonth' });
@@ -537,7 +587,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
         });
       } else if (model.type === 'electricity') {
         if (mode !== 'expense') throw new Error('An electricity bill is scanned from Expenses.');
-        const amount = Number(edited.amount);
+        const amount = parsePhotoHisaabAmount(edited.amount);
         if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Enter the bill amount.'), { field: 'amount' });
         if (!validCalendarDate(edited.date)) throw Object.assign(new Error('Enter a valid bill date.'), { field: 'date' });
         if (!MONTH_RE.test(edited.billMonth || '')) throw Object.assign(new Error('Enter a valid bill month.'), { field: 'billMonth' });
@@ -549,7 +599,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
         });
       } else if (model.type === 'shop') {
         if (mode !== 'expense') throw new Error('A shop bill is scanned from Expenses.');
-        const amount = Number(edited.total);
+        const amount = parsePhotoHisaabAmount(edited.total);
         if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Enter the bill total.'), { field: 'total' });
         if (!validCalendarDate(edited.date)) throw Object.assign(new Error('Enter a valid bill date.'), { field: 'date' });
         if (!edited.lines?.length) throw Object.assign(new Error('Add at least one item line.'), { field: 'total' });
@@ -570,7 +620,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
         });
       } else if (model.type === 'payment') {
         if (mode !== 'payment') throw new Error('A payment receipt is scanned from Quick Collect.');
-        const amount = Number(edited.txn?.amount);
+        const amount = parsePhotoHisaabAmount(edited.txn?.amount);
         if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Enter the payment amount.'), { field: 'amount' });
         if (!validCalendarDate(edited.txn?.date)) throw Object.assign(new Error('Enter a valid payment date.'), { field: 'date' });
         const senderNumber = normalizeEasypaisaPhone(edited.txn?.senderNumber || '');
@@ -578,14 +628,14 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
         // structurally absent — it is required only when no customer is
         // picked and no name match exists.
         if (!senderNumber && !customerId && !model.customer?.match) throw Object.assign(new Error('Enter the sender phone number.'), { field: 'senderNumber' });
-        if (!edited.txn?.txnId) throw Object.assign(new Error('Enter the transaction ID.'), { field: 'tid' });
+        if (isPlaceholderPhotoText(edited.txn?.txnId)) throw Object.assign(new Error('Enter the transaction ID.'), { field: 'tid' });
         if (!MONTH_RE.test(edited.month || '')) throw Object.assign(new Error('Enter a valid bill month.'), { field: 'month' });
         if (!customerId) throw Object.assign(new Error(t('photo_hisaab_customer_not_found')), { field: '__customer' });
         const customer = (state.customers ?? []).find(c => c.id === customerId);
-        if (!customer || customer.archived) throw Object.assign(new Error(t('photo_hisaab_customer_not_found')), { field: '__customer' });
+        if (!customer || isArchivedCustomer(customer)) throw Object.assign(new Error(t('photo_hisaab_customer_not_found')), { field: '__customer' });
         const receiver = checkPaymentReceiver(edited.txn, resolveOperatorNumbers(getDigitalPaymentsSettings()));
         if (!receiver.ok) throw Object.assign(new Error(t('photo_hisaab_wrong_receiver')), { field: 'receiverNumber' });
-        if (edited.txn?.direction === 'Sent') throw Object.assign(new Error('This receipt shows money sent out, not received — it was not recorded.'), { field: 'tid' });
+        if (String(edited.txn?.direction ?? '').trim().toLowerCase() === 'sent') throw Object.assign(new Error('This receipt shows money sent out, not received — it was not recorded.'), { field: 'tid' });
         const dup = findDuplicatePaymentReference(state, edited.txn.txnId);
         if (dup) throw Object.assign(new Error(t('photo_hisaab_dup_tid', null, { number: dup.customerNumber, name: dup.customerName, month: dup.month })), { field: 'tid' });
         const month = edited.month || findCandidateBillMonth(customer, edited.txn.date, new Date());

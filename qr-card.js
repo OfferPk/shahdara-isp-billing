@@ -30,6 +30,47 @@ export const KHATA_ISP_NAME = 'Shahdara ISP';
 export const QR_EC_LEVEL = 'M';
 export const QR_MAX_VERSION = 6;
 
+
+const QR_PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'notset',
+  '-', '--', '\u2014', 'null', 'undefined', 'tbd', '.']);
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function cleanText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const cleaned = String(value)
+    .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const probe = cleaned.replace(/[\u200B\u200C\u2060]/g, '').trim().toLowerCase();
+  return QR_PLACEHOLDERS.has(probe) ? '' : cleaned;
+}
+
+function cleanId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return cleanText(foldDigits(String(value)));
+}
+
+function safeRate(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  if (typeof value === 'string' && !value.trim()) return null;
+  const n = Number(foldDigits(String(value)).replace(/,/g, '').trim());
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function cleanShops(shops) {
+  if (!Array.isArray(shops)) return KHATA_PAYMENT_SHOPS;
+  const out = [];
+  for (const shop of shops) {
+    const name = cleanText(shop);
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- deep link
 
 /** Canonical base URL for QR deep links: the live Pages URL, or the current
@@ -39,8 +80,10 @@ export const QR_MAX_VERSION = 6;
 export function resolveQrBaseUrl(href) {
   try {
     const url = new URL(href || '');
+    const host = url.hostname.toLowerCase();
     if ((url.protocol === 'http:' || url.protocol === 'https:') &&
-        url.hostname !== 'localhost' && url.hostname !== '127.0.0.1' && url.hostname !== '[::1]') {
+        host !== 'localhost' && !host.endsWith('.localhost') &&
+        host !== '127.0.0.1' && host !== '0.0.0.0' && host !== '[::1]' && host !== '::1') {
       let path = url.pathname || '/';
       if (!path.endsWith('/')) {
         const last = path.split('/').pop();
@@ -55,13 +98,13 @@ export function resolveQrBaseUrl(href) {
 /** Build the shop-counter deep link for one customer. action 'pay' opens the
  *  payment modal on load; any other action opens the customer profile. */
 export function buildKhataDeepLink(customerId, { baseUrl = KHATA_APP_URL, action = 'pay' } = {}) {
-  const id = String(customerId ?? '').trim();
+  const id = cleanId(customerId);
   if (!id) return null;
-  const base = String(baseUrl || KHATA_APP_URL).endsWith('/')
-    ? String(baseUrl || KHATA_APP_URL)
-    : `${baseUrl}/`;
+  const rawBase = typeof baseUrl === 'string' ? baseUrl.trim() : '';
+  const safeBase = /^https?:\/\//i.test(rawBase) ? rawBase : KHATA_APP_URL;
+  const base = safeBase.endsWith('/') ? safeBase : `${safeBase}/`;
   const params = `customer=${encodeURIComponent(id)}` +
-    (action === 'pay' ? '&action=pay' : '');
+    (String(action ?? '').trim().toLowerCase() === 'pay' ? '&action=pay' : '');
   return `${base}?${params}`;
 }
 
@@ -73,9 +116,10 @@ export function parseCustomerDeepLink(search) {
     const query = String(search || '').trim().replace(/^[?#]/, '');
     if (!query) return null;
     const params = new URLSearchParams(query);
-    const customerId = (params.get('customer') || '').trim();
+    const customerId = cleanId(params.get('customer') || '');
     if (!customerId) return null;
-    return { customerId, action: params.get('action') === 'pay' ? 'pay' : 'profile' };
+    const action = String(params.get('action') || '').trim().toLowerCase();
+    return { customerId, action: action === 'pay' ? 'pay' : 'profile' };
   } catch {
     return null;
   }
@@ -87,12 +131,12 @@ export function parseCustomerDeepLink(search) {
  *  never a different customer's record. */
 export function resolveDeepLinkCustomer(customers, rawId) {
   const list = Array.isArray(customers) ? customers : [];
-  const raw = String(rawId ?? '').trim();
+  const raw = cleanId(rawId);
   if (!raw) return null;
-  return list.find((c) => c && (
-    String(c.id) === raw ||
-    String(c.customerNumber) === raw ||
-    String(c.id) === `cust-${raw}`
+  return list.find((c) => c && typeof c === 'object' && (
+    cleanId(c.id) === raw ||
+    cleanId(c.customerNumber) === raw ||
+    cleanId(c.id) === `cust-${raw}`
   )) || null;
 }
 
@@ -102,24 +146,23 @@ export function resolveDeepLinkCustomer(customers, rawId) {
  *  saved selling amount (null when not set); formatting stays with the caller
  *  (formatAmount) so this module has no UI dependency. */
 export function buildKhataCardModel(customer, { baseUrl = KHATA_APP_URL, shops = KHATA_PAYMENT_SHOPS } = {}) {
-  if (!customer || typeof customer !== 'object') return null;
-  const id = String(customer.id ?? '').trim();
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  const id = cleanId(customer.id);
   if (!id) return null;
-  const rate = customer.monthlySellingAmount === null || customer.monthlySellingAmount === undefined ||
-    customer.monthlySellingAmount === ''
-    ? null : Number(customer.monthlySellingAmount);
+  const numberText = cleanId(customer.customerNumber);
+  const number = /^\d+$/.test(numberText) && Number.isSafeInteger(Number(numberText))
+    ? Number(numberText) : null;
   return {
     ispName: KHATA_ISP_NAME,
-    customerName: String(customer.name ?? '').trim() || 'Unnamed customer',
+    customerName: cleanText(customer.name) || 'Unnamed customer',
     customerId: id,
-    connectionId: Number.isSafeInteger(customer.customerNumber) ? customer.customerNumber : null,
-    connectionLabel: Number.isSafeInteger(customer.customerNumber)
-      ? `#${customer.customerNumber}` : id,
-    packageSpeed: String(customer.packageSpeed ?? '').trim(),
-    monthlyPackageRate: Number.isFinite(rate) ? rate : null,
-    areaZone: [String(customer.mohalla ?? '').trim(), String(customer.zone ?? '').trim()]
-      .filter(Boolean).join(' · '),
-    shops: Array.isArray(shops) ? shops.filter(Boolean) : KHATA_PAYMENT_SHOPS,
+    connectionId: number,
+    connectionLabel: number !== null ? `#${number}` : id,
+    packageSpeed: cleanText(customer.packageSpeed),
+    monthlyPackageRate: safeRate(customer.monthlySellingAmount),
+    areaZone: [cleanText(customer.mohalla), cleanText(customer.zone)]
+      .filter(Boolean).join(' \u00b7 '),
+    shops: cleanShops(shops),
     deepLink: buildKhataDeepLink(id, { baseUrl, action: 'pay' })
   };
 }
@@ -157,18 +200,43 @@ const qrkhFill = (template, params = {}) =>
   );
 
 function resolveQrKhataLabels(labels) {
-  return { ...QRKH_DEFAULT_LABELS, ...(labels ?? {}) };
+  const out = { ...QRKH_DEFAULT_LABELS };
+  if (labels && typeof labels === 'object' && !Array.isArray(labels)) {
+    for (const key of Object.keys(QRKH_DEFAULT_LABELS)) {
+      if (key === 'formatMoney') {
+        if (typeof labels[key] === 'function') out[key] = labels[key];
+      } else if (typeof labels[key] === 'string' && labels[key]) {
+        out[key] = labels[key];
+      }
+    }
+  }
+  return out;
 }
 
 export function buildKhataCardPrintHtml(model, qrDataUrl, labels) {
-  const m = model || {};
+  const raw = model && typeof model === 'object' && !Array.isArray(model) ? model : {};
+  const rate = safeRate(raw.monthlyPackageRate);
+  const deepLink = typeof raw.deepLink === 'string' && /^https?:\/\//i.test(raw.deepLink.trim())
+    ? raw.deepLink.trim() : '';
+  const qrSrc = typeof qrDataUrl === 'string' && /^data:image\//i.test(qrDataUrl.trim())
+    ? qrDataUrl.trim() : '';
+  const m = {
+    ispName: cleanText(raw.ispName) || KHATA_ISP_NAME,
+    customerName: cleanText(raw.customerName),
+    connectionLabel: cleanText(raw.connectionLabel),
+    monthlyPackageRate: rate,
+    packageSpeed: cleanText(raw.packageSpeed),
+    areaZone: cleanText(raw.areaZone),
+    shops: cleanShops(raw.shops),
+    deepLink,
+  };
   const L = resolveQrKhataLabels(labels);
   const format = typeof L.formatMoney === 'function' ? L.formatMoney : QRKH_DEFAULT_LABELS.formatMoney;
-  const rateLine = m.monthlyPackageRate === null || m.monthlyPackageRate === undefined
+  const rateLine = rate === null
     ? L.rateNotSet
-    : qrkhFill(L.rate, { amount: format(m.monthlyPackageRate) });
-  const speedLine = m.packageSpeed ? ` · ${escapeHtml(m.packageSpeed)}` : '';
-  const shopsLine = (m.shops || []).map(escapeHtml).join(' · ') || '—';
+    : qrkhFill(L.rate, { amount: format(rate) });
+  const speedLine = m.packageSpeed ? ` \u00b7 ${escapeHtml(m.packageSpeed)}` : '';
+  const shopsLine = m.shops.map(escapeHtml).join(' \u00b7 ') || '\u2014';
   const connectionLine = qrkhFill(L.connection, { label: `<strong>${escapeHtml(m.connectionLabel || '')}</strong>` });
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(qrkhFill(L.printTitle, { name: m.customerName || '' }))}</title>
 <style>body{font-family:system-ui,sans-serif;color:#111;margin:0;padding:8px}.card{width:58mm;margin:0 auto;border:2px solid #111;border-radius:10px;padding:12px;text-align:center}.card h1{font-size:17px;margin:0 0 2px}.card .sub{font-size:11px;color:#444;margin:0 0 10px}.card h2{font-size:15px;margin:8px 0 2px}.card p{font-size:12px;margin:3px 0}.card img.qr{width:52mm;height:52mm;margin:8px auto;display:block}.card .link{font-size:9px;word-break:break-all;color:#444}.card .foot{font-size:10px;color:#444;margin-top:10px;border-top:1px dashed #999;padding-top:6px}</style></head><body>
@@ -177,7 +245,7 @@ export function buildKhataCardPrintHtml(model, qrDataUrl, labels) {
 <p>${connectionLine}</p>
 <p>${rateLine}${speedLine}</p>
 ${m.areaZone ? `<p>${escapeHtml(m.areaZone)}</p>` : ''}
-${qrDataUrl ? `<img class="qr" src="${escapeHtml(qrDataUrl)}" alt="QR code for shop counter lookup">` : `<p>${L.noQr}</p>`}
+${qrSrc ? `<img class="qr" src="${escapeHtml(qrSrc)}" alt="QR code for shop counter lookup">` : `<p>${L.noQr}</p>`}
 <p>${qrkhFill(L.payAt, { shops: shopsLine })}</p>
 <p class="foot">${L.scanNote}</p>
 ${m.deepLink ? `<p class="link">${escapeHtml(m.deepLink)}</p>` : ''}</div>

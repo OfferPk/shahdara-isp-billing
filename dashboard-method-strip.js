@@ -38,7 +38,34 @@ import { formatPKR } from './core.js';
 import { t } from './nav-language.js';
 
 function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+  // A damaged receipt amount (boolean, blank, non-finite, negative)
+  // is not collected money: refuse it instead of minting cents.
+  if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
+  if (typeof amount === 'string' && !amount.trim()) return null;
+  const value = Number(amount);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100);
+}
+
+function cleanMethod(value) {
+  return String(value ?? '')
+    .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function safeCount(value) {
+  const n = typeof value === 'boolean' ? NaN : Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function safeCents(value) {
+  const n = typeof value === 'boolean' ? NaN : Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+function safeLabel(value) {
+  return typeof value === 'string' ? value : '';
 }
 
 /**
@@ -76,10 +103,18 @@ export function calculateMethodStrip(state, referenceDate) {
   const daily = calculateDailyClosingSummary(state ?? {}, referenceDate, { selectedDate: today });
   const receipts = Array.isArray(daily.receipts) ? daily.receipts : [];
   const byGroup = new Map(summary.methods.map((method) => [method.group, method]));
+  const seenReceipts = new Set();
   for (const receipt of receipts) {
-    const slot = byGroup.get(ledgerMethodGroup(receipt?.method));
+    const slot = byGroup.get(ledgerMethodGroup(cleanMethod(receipt?.method)));
     if (!slot) continue;
     const cents = toCents(receipt?.amount);
+    if (cents === null || cents === 0) continue;
+    const receiptId = typeof receipt?.id === 'string' || typeof receipt?.id === 'number'
+      ? String(receipt.id).trim() : '';
+    if (receiptId) {
+      if (seenReceipts.has(receiptId)) continue;
+      seenReceipts.add(receiptId);
+    }
     slot.amountCents += cents;
     slot.count += 1;
     summary.totalCents += cents;
@@ -99,13 +134,15 @@ export function calculateMethodStrip(state, referenceDate) {
  */
 export function methodStripSectionHtml(summary) {
   const methods = Array.isArray(summary?.methods) ? summary.methods : [];
-  return methods.filter((method) => (method.amountCents ?? 0) > 0 || (method.count ?? 0) > 0).map((method) => {
-    const countText = t(method.count === 1 ? 'dash_methodstrip_payments_sing' : 'dash_methodstrip_payments_plur', null, { count: method.count });
+  return methods.filter((method) => method && typeof method === 'object'
+    && (safeCents(method.amountCents) > 0 || safeCount(method.count) > 0)).map((method) => {
+    const count = safeCount(method.count);
+    const countText = t(count === 1 ? 'dash_methodstrip_payments_sing' : 'dash_methodstrip_payments_plur', null, { count });
     // Collect Tab polish: each method renders as a .ds-stat-box cell
     // in the 2-column #dmsMethodRows grid (components.css) instead of
     // a full-width stacked box. Label, figure and count text are
     // unchanged.
-    return `<li class="ds-stat-box"><span class="ds-stat-box__label">${escapeHtml(method.label)}</span><strong class="ds-stat-box__value">${escapeHtml(formatPKR((method.amountCents ?? 0) / 100))}</strong><span class="ds-stat-box__meta">${escapeHtml(countText)}</span></li>`;
+    return `<li class="ds-stat-box"><span class="ds-stat-box__label">${escapeHtml(safeLabel(method.label))}</span><strong class="ds-stat-box__value">${escapeHtml(formatPKR(safeCents(method.amountCents) / 100))}</strong><span class="ds-stat-box__meta">${escapeHtml(countText)}</span></li>`;
   }).join('');
 }
 
@@ -118,14 +155,14 @@ export function methodStripSectionHtml(summary) {
 export function renderMethodStrip(doc, summary) {
   if (!doc || !summary) return;
   const totalEl = doc.getElementById('dmsMethodTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.totalCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(safeCents(summary.totalCents) / 100);
   const lineEl = doc.getElementById('dmsMethodLine');
   if (lineEl) {
-    const count = summary.totalCount ?? 0;
+    const count = safeCount(summary.totalCount);
     lineEl.textContent = t(count === 1 ? 'dash_methodstrip_count_sing' : 'dash_methodstrip_count_plur', null, { count });
   }
   const rowsEl = doc.getElementById('dmsMethodRows');
   if (rowsEl) rowsEl.innerHTML = methodStripSectionHtml(summary);
   const emptyEl = doc.getElementById('dmsMethodEmpty');
-  if (emptyEl) emptyEl.hidden = (summary.totalCount ?? 0) > 0;
+  if (emptyEl) emptyEl.hidden = safeCount(summary.totalCount) > 0;
 }

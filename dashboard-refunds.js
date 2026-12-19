@@ -55,8 +55,8 @@ export function calculateRefundsThisMonth(refunds, referenceDate) {
   // folds a bad date to today for display surfaces, so this summary
   // validates its own reference before reading the month from it.
   if (referenceDate !== undefined) {
-    const parsed = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
-    if (!Number.isFinite(parsed.getTime())) return { month: '', amountCents: 0, count: 0 };
+    const parsedMs = referenceDate instanceof Date ? referenceDate.getTime() : Date.parse(referenceDate);
+    if (!Number.isFinite(parsedMs)) return { month: '', amountCents: 0, count: 0 };
   }
   let month = '';
   let today = '';

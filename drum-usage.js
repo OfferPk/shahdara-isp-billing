@@ -31,7 +31,27 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b\u200c\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+
+function isPlaceholder(value) {
+  return !value || /^[-\u2013\u2014_.\s]+$/.test(value)
+    || /^(n\/?a|none|null|nil|unknown|tbd)$/i.test(value);
+}
+
+function dateText(value) {
+  return foldDigits(text(value));
 }
 
 function isLeapYear(year) {
@@ -40,7 +60,7 @@ function isLeapYear(year) {
 
 export function validDrumUsageDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateText(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -51,18 +71,40 @@ export function validDrumUsageDate(value) {
   return day <= limit;
 }
 
+// Strict quantities: Urdu/fullwidth digits fold, but hex,
+// scientific, boolean, and array spellings refuse, and an unsafe
+// magnitude never becomes a usage figure.
 function quantity(value) {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string' && value.trim() !== '') return Number(value);
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER ? value : NaN;
+  }
+  if (typeof value === 'string') {
+    const cleaned = foldDigits(value.trim());
+    if (!/^\d+(\.\d+)?$/.test(cleaned)) return NaN;
+    const parsed = Number(cleaned);
+    return parsed <= Number.MAX_SAFE_INTEGER ? parsed : NaN;
+  }
   return NaN;
 }
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = dateText(raw.date);
   const note = text(raw.note);
-  if (!validDrumUsageDate(date) || !note) return null;
+  if (!validDrumUsageDate(date) || isPlaceholder(note)) return null;
   return { date, note };
+}
+
+function dedupeFollowups(list) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const key = `${item.date}|${item.note.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
 }
 
 function normalizeEntry(raw) {
@@ -70,14 +112,14 @@ function normalizeEntry(raw) {
   const id = text(raw.id);
   const jobRef = text(raw.jobRef);
   const drum = text(raw.drum);
-  const date = text(raw.date);
+  const date = dateText(raw.date);
   const used = quantity(raw.quantityUsed);
   const remaining = quantity(raw.quantityRemaining);
-  if (!id || !jobRef || !drum || !validDrumUsageDate(date)) return null;
+  if (isPlaceholder(id) || isPlaceholder(jobRef) || isPlaceholder(drum) || !validDrumUsageDate(date)) return null;
   if (!Number.isFinite(used) || used <= 0) return null;
   if (!Number.isFinite(remaining) || remaining < 0) return null;
   const followups = Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
+    ? dedupeFollowups(raw.followups.map(cleanFollowup).filter(Boolean))
     : [];
   return { id, jobRef, drum, quantityUsed: used, quantityRemaining: remaining, date, followups };
 }
@@ -88,8 +130,8 @@ export function normalizeDrumUsageList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeEntry(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(entry.id.toLowerCase())) continue;
+    seen.add(entry.id.toLowerCase());
     out.push(entry);
   }
   return out;
@@ -99,34 +141,37 @@ export function recordDrumUsage(list, raw) {
   const clean = normalizeDrumUsageList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   return [...clean, entry];
 }
 
 export function removeDrumUsage(list, id) {
   const clean = normalizeDrumUsageList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => item.id.toLowerCase() !== wanted);
 }
 
 export function findDrumUsage(list, id) {
   const clean = normalizeDrumUsageList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => item.id.toLowerCase() === wanted) || null;
 }
 
 export function addDrumUsageFollowup(list, id, date, note) {
   const clean = normalizeDrumUsageList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (item.id.toLowerCase() !== wanted) return item;
+    // The same dated note twice is one correction, never two.
+    const merged = dedupeFollowups([...item.followups, followup]);
+    if (merged.length === item.followups.length) return item;
     changed = true;
-    return { ...item, followups: [...item.followups, followup] };
+    return { ...item, followups: merged };
   });
   return changed ? out : clean;
 }
@@ -144,13 +189,13 @@ export function drumUsageSorted(list) {
 
 export function drumUsageForJob(list, jobRef) {
   const wanted = text(jobRef).toLowerCase();
-  if (!wanted) return [];
+  if (isPlaceholder(wanted)) return [];
   return drumUsageSorted(list).filter((item) => item.jobRef.toLowerCase() === wanted);
 }
 
 export function drumUsageForDrum(list, drum) {
   const wanted = text(drum).toLowerCase();
-  if (!wanted) return [];
+  if (isPlaceholder(wanted)) return [];
   return drumUsageSorted(list).filter((item) => item.drum.toLowerCase().includes(wanted));
 }
 
@@ -227,7 +272,10 @@ export function drumUsageHtml(entry) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let str = String(value ?? '');
+  // Spreadsheet formula guard for text cells; plain numbers stay.
+  if (/^\s*[=+\-@\t\r]/.test(str) && !/^\s*-\d+(\.\d+)?\s*$/.test(str)) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export function drumUsageCsv(list) {

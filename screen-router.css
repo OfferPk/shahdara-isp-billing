@@ -926,4 +926,48 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 .overdue-view-all-link { position: relative; }
 .overdue-view-all-link::after { content: ''; position: absolute; inset: calc(var(--space-3-5) * -1) 0; }
 
+/* CSS batch 2026-12-19 (slot-css-1657): verified bugs whose home sheets
+   (styles/dashboard/components) are held by open PRs #2978/#2999/#3001;
+   this sheet loads after styles/dashboard/nav in the same layer, so
+   equal-specificity rules win, and the voucher selects use higher
+   specificity to beat components.css. Token-only, no new hex. */
+/* First-run banner shipped with no CSS at all: browser margins, a bare
+   list and default buttons on the Dashboard for a fresh business. */
+.first-run-banner { margin: 0 0 var(--space-4); padding: var(--space-4); border-radius: var(--ds-radius); background: var(--surface-soft); color: var(--ink); }
+.first-run-empty h3 { margin: 0 0 var(--space-2); }
+.first-run-empty p { margin: 0 0 var(--space-2); color: var(--muted); }
+.first-run-empty ul { margin: 0 0 var(--space-3); padding-inline-start: var(--space-4); display: grid; gap: var(--space-1); }
+.first-run-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.first-run-actions button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); font-weight: 700; cursor: pointer; }
+/* QC success Saved pill: collect-from green on white was 3.30:1 at 12px;
+   the emerald-text token is 5.48:1 in light and already the dark value. */
+.osb-saved-badge { color: var(--qc-emerald-text); }
+/* Voucher month/select controls were 42px, under the 44px tap floor. */
+.expense-voucher-controls .expense-voucher-select { min-height: 44px; }
+.bill-voucher-controls .bill-voucher-select, .bill-voucher-controls .bill-voucher-month-input { min-height: 44px; }
+/* Recovery WhatsApp fallback summary was an ~18px tap target. */
+.recovery-whatsapp-toggle summary { min-height: 44px; }
+/* QC standing-instruction host p kept browser 16+16px margins. */
+.sin-standing-line { margin: 0; }
+/* Top-3 Overdue WhatsApp/Collect pills stay 32px visually (A4 design)
+   but gain a 44px hit area so a thumb miss does not open the wrong one. */
+.overdue-wa-link, .overdue-collect-link { position: relative; }
+.overdue-wa-link::after, .overdue-collect-link::after { content: ''; position: absolute; inset: calc(var(--space-1-5) * -1) 0; }
+/* Split-receipt Area select pushed its grid column past the card edge. */
+.qc-receipt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.qc-receipt-item { min-width: 0; }
+.qc-receipt-grid .qc-area-pill { min-width: 0; }
+.qc-receipt-grid .qc-area-select { min-width: 0; max-width: 100%; }
+/* Recovery cards reserved 176px but render ~240px, so the list jumped
+   as each card scrolled into view. */
+@media screen { .recovery-customer-card { contain-intrinsic-size: auto 240px; } }
+/* QC success WhatsApp icon link was a bare 28x28px anchor target. */
+.qc-wa-icon { position: relative; }
+.qc-wa-icon::before { content: ''; position: absolute; inset: calc(var(--space-2) * -1) calc(var(--space-0-5) * -1); }
+/* Fiber/PON modal title + filter group could not share one row at
+   360px and the last filter button left the card; wrap instead. */
+.modal-controls-bar { flex-wrap: wrap; gap: var(--space-2); }
+/* Fast-search count badge kept a light hex background in dark mode
+   (1.36:1); the slate token is the same hex in light and flips dark. */
+.fcs-count-badge { background: var(--color-slate-100); }
 }

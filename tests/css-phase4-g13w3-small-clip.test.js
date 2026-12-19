@@ -91,9 +91,12 @@ test('G13w3: remaining unwrapped single-class rules, by sheet', () => {
      '.profile-action-group', '.profile-completion-bar',
      '.profile-completion-fill', '.profile-status-stack']);
   assert.deepEqual(unwrapped('screen-router.css'),
-    ['.expenses-recorded-heading', '.mobile-bottom-nav', '.sr-filter-jump',
-     '.sr-loading-bar', '.table-filter-clear', '.table-filter-input',
-     '.table-filter-select']);
+    ['.expenses-recorded-heading', '.fcs-count-badge', '.first-run-actions',
+     '.first-run-banner', '.mobile-bottom-nav', '.modal-controls-bar',
+     '.osb-saved-badge', '.qc-receipt-grid', '.qc-receipt-item',
+     '.qc-wa-icon', '.recovery-customer-card', '.sin-standing-line',
+     '.sr-filter-jump', '.sr-loading-bar', '.table-filter-clear',
+     '.table-filter-input', '.table-filter-select']); // slot-css-1657 controls/cards, no prose lines
   assert.deepEqual(unwrapped('ui-feedback.css'),
     ['.btn-spinner', '.topbar', '.tsx', '.tsx-close', '.tsx-progress']);
 });
@@ -103,7 +106,7 @@ test('G13w3: no prose candidate hides in the remaining rules', () => {
   // hidden rule, separator, grid cell, or a media-only container
   // override; none is a text line a long word could clip.
   const all = SMALL.flatMap(unwrapped);
-  assert.equal(all.length, 44);
+  assert.equal(all.length, 54); // slot-css-1657 +10 control/card rules
   for (const prose of ['-title', '-label', '-note', '-text',
     '-meta', '-summary', '-desc', '-message', '-content', '-body'])
     assert.ok(!all.some((s) => s.endsWith(prose)), prose);

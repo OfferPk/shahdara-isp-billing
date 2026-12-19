@@ -98,6 +98,13 @@ const TICKET_PRESET_GROUPS = {
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
+const PLACEHOLDERS = new Set(['—', '–', '-', 'unknown', 'n/a', 'na', 'null', 'none']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(cleanText(value).toLowerCase()); }
+function foldDigits(value) {
+  return String(value ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+function foldLabel(value) { return cleanText(value).replace(/\s+/g, ' ').toLowerCase(); }
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -111,11 +118,18 @@ function escapeHtml(str) {
 
 /** Parse a ledger "YYYY-MM-DDTHH:MM" stamp; null when missing/invalid. */
 function parseLedgerTime(value) {
-  const text = cleanText(value);
+  const text = foldDigits(cleanText(value));
   if (!DATE_TIME_RE.test(text)) return null;
+  const [datePart, timePart] = text.split('T');
+  const [year, month, day] = datePart.split('-').map(Number);
+  const [hour, minute] = timePart.split(':').map(Number);
+  if (year < 1 || hour > 23 || minute > 59) return null;
+  const built = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   const ts = Date.parse(text);
   return Number.isFinite(ts) ? ts : null;
 }
+function ledgerDateText(value) { return foldDigits(cleanText(value)); }
 
 function referenceTime(referenceDate) {
   if (referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())) {
@@ -129,17 +143,20 @@ function referenceTime(referenceDate) {
 }
 
 /** Fault group key for a register complaint (its recorded category). */
+const KNOWN_CATEGORIES = [...Object.keys(ROOT_CAUSE_FIX_KEYS), 'Other', 'Main Uplink / NayaPay Down'];
 export function complaintFaultGroup(complaint) {
-  const category = cleanText(complaint?.issueCategory);
-  return category || null;
+  const category = cleanText(complaint?.issueCategory).replace(/\s+/g, ' ');
+  if (!category || isPlaceholder(category)) return null;
+  const known = KNOWN_CATEGORIES.find((k) => foldLabel(k) === foldLabel(category));
+  return known || category;
 }
 
 /** Fault group key for a field ticket (recorded preset only). */
 export function ticketFaultGroup(ticket) {
-  const preset = cleanText(ticket?.faultPreset);
-  return Object.prototype.hasOwnProperty.call(TICKET_PRESET_GROUPS, preset)
-    ? TICKET_PRESET_GROUPS[preset]
-    : null;
+  const preset = cleanText(ticket?.faultPreset).replace(/\s+/g, ' ');
+  if (!preset || isPlaceholder(preset)) return null;
+  const key = Object.keys(TICKET_PRESET_GROUPS).find((k) => foldLabel(k) === foldLabel(preset));
+  return key ? TICKET_PRESET_GROUPS[key] : null;
 }
 
 /**
@@ -149,8 +166,8 @@ export function ticketFaultGroup(ticket) {
  * list contributes NO event — the complaint is the event.
  */
 export function faultEventsForCustomer(complaints, tickets, customerId) {
-  const wanted = String(customerId ?? '');
-  if (!wanted || wanted === AREA_OUTAGE_CUSTOMER_ID) return [];
+  const wanted = String(customerId ?? '').trim();
+  if (!wanted || isPlaceholder(wanted) || wanted === AREA_OUTAGE_CUSTOMER_ID) return [];
   const complaintList = Array.isArray(complaints) ? complaints : [];
   const ticketList = Array.isArray(tickets) ? tickets : [];
   const knownComplaintIds = new Set(
@@ -158,24 +175,32 @@ export function faultEventsForCustomer(complaints, tickets, customerId) {
   );
   const events = [];
   for (const complaint of complaintList) {
-    if (!complaint || String(complaint.customerId ?? '') !== wanted) continue;
+    if (!complaint || String(complaint.customerId ?? '').trim() !== wanted) continue;
     const group = complaintFaultGroup(complaint);
     if (!group) continue;
     const ts = parseLedgerTime(complaint.reportedAt);
     if (ts === null) continue;
-    events.push({ group, date: cleanText(complaint.reportedAt), ts, source: 'complaint', id: cleanText(complaint.id) });
+    events.push({ group, date: ledgerDateText(complaint.reportedAt), ts, source: 'complaint', id: cleanText(complaint.id) });
   }
   for (const ticket of ticketList) {
-    if (!ticket || String(ticket.customerId ?? '') !== wanted) continue;
+    if (!ticket || String(ticket.customerId ?? '').trim() !== wanted) continue;
     const link = cleanText(ticket.complaintId);
     if (link && knownComplaintIds.has(link)) continue; // SISP-44 pair = one fault
     const group = ticketFaultGroup(ticket);
     if (!group) continue;
     const ts = parseLedgerTime(ticket.createdAt);
     if (ts === null) continue;
-    events.push({ group, date: cleanText(ticket.createdAt), ts, source: 'ticket', id: cleanText(ticket.id) });
+    events.push({ group, date: ledgerDateText(ticket.createdAt), ts, source: 'ticket', id: cleanText(ticket.id) });
   }
-  return events.sort((a, b) => b.ts - a.ts || String(b.id).localeCompare(String(a.id)));
+  const seen = new Set();
+  const deduped = events.filter((event) => {
+    if (!event.id || isPlaceholder(event.id)) return true;
+    const key = `${event.source}:${event.id.toLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return deduped.sort((a, b) => b.ts - a.ts || String(b.id).localeCompare(String(a.id)));
 }
 
 /**
@@ -198,7 +223,7 @@ export function rootCauseAdviceForCustomer(ledgers, customerId, referenceDate = 
   }
   const advice = [];
   for (const [group, groupEvents] of byGroup) {
-    const fixKey = ROOT_CAUSE_FIX_KEYS[group];
+    const fixKey = Object.prototype.hasOwnProperty.call(ROOT_CAUSE_FIX_KEYS, group) ? ROOT_CAUSE_FIX_KEYS[group] : null;
     if (!fixKey) continue; // no honest permanent fix mapped -> no banner
     if (groupEvents.length < 2) continue;
     const [latest, previous] = groupEvents;
@@ -221,7 +246,15 @@ export function rootCauseAdviceForCustomer(ledgers, customerId, referenceDate = 
  * advice to the card's own fault group and reuse the same markup.
  */
 export function rootCauseBannerHtml(adviceList) {
-  const entries = Array.isArray(adviceList) ? adviceList : [];
+  const validFixKeys = new Set(Object.values(ROOT_CAUSE_FIX_KEYS));
+  const entries = (Array.isArray(adviceList) ? adviceList : []).filter((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const count = typeof entry.count === 'string' && /^\d+$/.test(foldDigits(entry.count).trim())
+      ? Number(foldDigits(entry.count).trim()) : entry.count;
+    if (!Number.isInteger(count) || count < 2) return false;
+    entry = { ...entry, count };
+    return cleanText(entry.category) && !isPlaceholder(entry.category) && validFixKeys.has(entry.fixKey);
+  }).map((entry) => ({ ...entry, count: Number(foldDigits(String(entry.count)).trim()) }));
   if (!entries.length) return '';
   return entries.map((entry) => `
     <div class="root-cause-banner" role="alert">

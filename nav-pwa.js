@@ -41,9 +41,10 @@ let pwaStatusModalControllerInstance = null;
 export function isStandaloneMode(win = (typeof window !== 'undefined' ? window : null)) {
   if (!win) return false;
   try {
-    const isStandaloneMedia = win.matchMedia && win.matchMedia('(display-mode: standalone)').matches;
-    const isNavigatorStandalone = Boolean(win.navigator && win.navigator.standalone);
-    const isAndroidApp = Boolean(win.document && win.document.referrer && win.document.referrer.includes('android-app://'));
+    const isStandaloneMedia = Boolean(win.matchMedia) && win.matchMedia('(display-mode: standalone)')?.matches === true;
+    const isNavigatorStandalone = Boolean(win.navigator) && win.navigator.standalone === true;
+    const referrer = typeof win.document?.referrer === 'string' ? win.document.referrer.trim() : '';
+    const isAndroidApp = referrer.startsWith('android-app://');
     return isStandaloneMedia || isNavigatorStandalone || isAndroidApp;
   } catch {
     return false;
@@ -106,9 +107,11 @@ export function parsePwaActionFromUrl(urlOrHash = '') {
   }
 
   // 1. Check query parameter: ?action=...
-  const queryMatch = target.match(/[?&]action=([a-zA-Z0-9_-]+)/);
+  const queryMatch = target.match(/[?&]action=([^&#\s]+)/);
   if (queryMatch) {
-    const action = queryMatch[1].toLowerCase();
+    let decoded = queryMatch[1];
+    try { decoded = decodeURIComponent(decoded); } catch { /* keep raw */ }
+    const action = decoded.trim().toLowerCase().replace(/_/g, '-');
     if (['quick-collect', 'add-customer', 'today-dues', 'dues', 'collection-rounds', 'pending-actions', 'fast-search', 'pwa-status', 'payments-inbox', 'easypaisa'].includes(action)) {
       if (action === 'dues') return 'today-dues';
       if (action === 'easypaisa') return 'payments-inbox';
@@ -117,7 +120,9 @@ export function parsePwaActionFromUrl(urlOrHash = '') {
   }
 
   // 2. Check hash route: #quick-collect, #/easypaisa, etc.
-  const cleanHash = (target.match(/#\/?([a-zA-Z0-9_-]+)/)?.[1] || '').toLowerCase();
+  let hashSegment = target.match(/#\/?([^\/?#\s]+)/)?.[1] || '';
+  try { hashSegment = decodeURIComponent(hashSegment); } catch { /* keep raw */ }
+  const cleanHash = hashSegment.trim().toLowerCase().replace(/_/g, '-');
   if (['quick-collect', 'add-customer', 'today-dues', 'dues', 'collection-rounds', 'pending-actions', 'fast-search', 'pwa-status', 'payments-inbox', 'easypaisa'].includes(cleanHash)) {
     if (cleanHash === 'dues') return 'today-dues';
     if (cleanHash === 'easypaisa') return 'payments-inbox';
@@ -142,7 +147,12 @@ export function parsePwaCustomerIdFromUrl(urlOrHash = '') {
   }
   const match = target.match(/#\/?quick-collect\/([^\s/?#]+)/i);
   if (!match) return null;
-  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+  let id;
+  try { id = decodeURIComponent(match[1]).trim(); } catch { return null; }
+  if (!id || id.length > 128) return null;
+  if (/[\s/\\\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(id)) return null;
+  if (['undefined', 'null', 'nan', '__proto__', 'constructor', 'prototype'].includes(id.toLowerCase())) return null;
+  return id;
 }
 
 /**
@@ -162,9 +172,10 @@ export function parsePwaCustomerIdFromUrl(urlOrHash = '') {
  * @returns {boolean} True if an action was recognized and executed
  */
 export function executePwaAction(action, context = {}) {
-  if (!action || typeof context !== 'object') return false;
+  if (!context || typeof context !== 'object' || Array.isArray(context)) return false;
+  const normalized = typeof action === 'string' ? action.trim().toLowerCase().replace(/_/g, '-') : '';
 
-  switch (action) {
+  switch (normalized) {
     case 'quick-collect':
       if (typeof context.onQuickCollect === 'function') {
         // A #quick-collect/<id> deep link preselects that customer.
@@ -249,8 +260,12 @@ export function executePwaAction(action, context = {}) {
  * @param {number} [options.delay=600] - Fallback timeout in ms
  * @param {number} [options.timeout=2500] - Max deadline for requestIdleCallback
  */
-export function deferLowPriorityInit(fn, { delay = 600, timeout = 2500 } = {}) {
+export function deferLowPriorityInit(fn, options = {}) {
   if (typeof fn !== 'function') return;
+  const opts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+  const clampMs = (v, fallback) => Number.isFinite(v) ? Math.min(60000, Math.max(0, v)) : fallback;
+  const delay = clampMs(opts.delay, 600);
+  const timeout = clampMs(opts.timeout, 2500);
 
   if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(() => {
@@ -307,6 +322,7 @@ export function createLazyModalController(factoryFn) {
 
   return new Proxy({}, {
     get(target, prop) {
+      if (typeof prop === 'symbol' || prop === 'then' || prop === 'catch' || prop === 'finally' || prop === 'toJSON') return undefined;
       if (prop === 'isInitialized') {
         return Boolean(instance);
       }
@@ -551,10 +567,12 @@ export function swUpdateCheckDay(nowMs) {
  * minimum gap. Returns the record to persist when allowed.
  */
 export function decideSwUpdateCheck({ now = Date.now(), record = null } = {}) {
+  if (!Number.isFinite(now) || now <= 0) return { allowed: false, reason: 'invalid-now', record };
   const day = swUpdateCheckDay(now);
-  const sameDay = record && record.day === day;
-  const count = sameDay ? Number(record.count) || 0 : 0;
-  const last = sameDay ? Number(record.last) || 0 : 0;
+  const sameDay = record && typeof record === 'object' && !Array.isArray(record) && record.day === day;
+  const count = sameDay && Number.isInteger(record.count) && record.count >= 0 ? record.count : 0;
+  const rawLast = sameDay && Number.isFinite(record.last) && record.last >= 0 ? record.last : 0;
+  const last = rawLast > now ? 0 : rawLast;
   if (count >= SW_UPDATE_MAX_CHECKS_PER_DAY) return { allowed: false, reason: 'daily-cap', record };
   if (last && now - last < SW_UPDATE_CHECK_INTERVAL_MS) return { allowed: false, reason: 'too-soon', record };
   return { allowed: true, reason: 'ok', record: { day, count: count + 1, last: now } };
@@ -564,7 +582,11 @@ export function readSwUpdateCheckRecord(storage) {
   try {
     const raw = storage?.getItem(SW_UPDATE_CHECK_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (typeof parsed.day !== 'string' || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(parsed.day)) return null;
+    if (!Number.isInteger(parsed.count) || parsed.count < 0) return null;
+    if (!Number.isFinite(parsed.last) || parsed.last < 0) return null;
+    return parsed;
   } catch { return null; }
 }
 
@@ -620,7 +642,8 @@ export function swUpdateVersionFromScriptUrl(scriptUrl) {
     return new URL(raw).searchParams.get('v') || raw;
   } catch {
     const match = raw.match(/[?&]v=([^&#]+)/);
-    return match ? decodeURIComponent(match[1]) : raw;
+    if (!match) return raw;
+    try { return decodeURIComponent(match[1]).trim(); } catch { return match[1].trim(); }
   }
 }
 
@@ -663,10 +686,11 @@ export function swUpdateVersionFromCacheName(cacheName) {
  * @returns {boolean}
  */
 export function decideSwUpdatePrompt({ waitingVersion = '', dismissedVersion = '', shownVersion = '' } = {}) {
-  const version = String(waitingVersion ?? '');
+  const clean = v => String(v ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+  const version = clean(waitingVersion);
   if (!version) return false;
-  if (dismissedVersion && dismissedVersion === version) return false;
-  if (shownVersion && shownVersion === version) return false;
+  if (clean(dismissedVersion) === version && clean(dismissedVersion)) return false;
+  if (clean(shownVersion) === version && clean(shownVersion)) return false;
   return true;
 }
 
@@ -719,7 +743,7 @@ export function clearSwUpdatePromptShown(storage) {
  * defers the prompt; it does not dismiss it.
  */
 export function isSwUpdatePromptBusy({ hasOpenDialog = false, hasUnsavedChanges = false } = {}) {
-  return Boolean(hasOpenDialog || hasUnsavedChanges);
+  return hasOpenDialog === true || hasUnsavedChanges === true;
 }
 
 /**
@@ -751,7 +775,7 @@ export function defaultSwUpdateBusyCheck(win) {
  */
 export function requestSwUpdateActivation(waitingWorker) {
   if (!waitingWorker || typeof waitingWorker.postMessage !== 'function') return false;
-  waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+  try { waitingWorker.postMessage({ type: 'SKIP_WAITING' }); } catch { return false; }
   return true;
 }
 
@@ -766,7 +790,9 @@ export function createSwUpdateReloadGuard() {
     reloadOnce(reloadFn) {
       if (reloaded) return false;
       reloaded = true;
-      if (typeof reloadFn === 'function') reloadFn();
+      try {
+        if (typeof reloadFn === 'function') reloadFn();
+      } catch { reloaded = false; return false; }
       return true;
     }
   };

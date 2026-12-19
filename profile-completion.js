@@ -32,8 +32,9 @@ import {
 export const PROFILE_COMPLETION_EXCLUDED_KEYS = Object.freeze(['prefersSms', 'paused']);
 
 const PROFILE_PLACEHOLDERS = new Set([
-  '', 'not set', 'not-set', 'not_set', 'notset', '-', '\u2013', '\u2014',
-  'null', 'undefined', 'n/a',
+  '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
+  'null', 'undefined', 'n/a', 'unknown', 'false', 'true', 'nan', 'tbd',
+  'نامعلوم', 'کوئی نہیں',
 ]);
 
 export function isProfileFieldFilled(value) {
@@ -42,7 +43,9 @@ export function isProfileFieldFilled(value) {
     // are spaced or wrapped in forge characters, are unfilled. ZWNJ /
     // ZWJ count as invisible only for this emptiness check; real Urdu
     // text around them still counts.
-    const cleaned = stripProfileForge(value)
+    // NFKC first: a fullwidth placeholder spelling is the same
+    // placeholder, never a filled field.
+    const cleaned = stripProfileForge(value.normalize('NFKC'))
       .replace(/[\u200c\u200d]/g, '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -79,7 +82,7 @@ export function countProfileCompletionFromControls(controls) {
     && typeof controls[Symbol.iterator] === 'function' ? controls : [];
   for (const control of list) {
     if (!isPlainProfileControl(control)) continue;
-    const id = canonicalProfileFieldId(control.id);
+    const id = canonicalProfileFieldId(typeof control.id === 'string' ? control.id.normalize('NFKC') : control.id);
     if (!id) continue;
     const key = PROFILE_FIELD_SAVE_MAP[id];
     const value = isProfileCheckbox(control) ? control.checked === true : control.value;
@@ -100,9 +103,11 @@ function profileCompletionCount(value) {
   if (typeof value !== 'string') return 0;
   // Plain/grouped decimal in ASCII, Urdu or Arabic-Indic digits only;
   // hex, exponent and other garbage read as 0, never a figure.
-  const folded = foldProfileDigits(value).trim();
-  if (!/^(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d*)(\.\d+)?$/.test(folded)) return 0;
-  const parsed = Number(folded.replace(/,/g, ''));
+  const folded = foldProfileDigits(value).trim().replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ');
+  // Space-grouped counts (1 000) are the same figure; a malformed
+  // grouping (10 00) still reads as no figure.
+  if (!/^(0|[1-9]\d{0,2}([, ]\d{3})+|[1-9]\d*)(\.\d+)?$/.test(folded)) return 0;
+  const parsed = Number(folded.replace(/[, ]/g, ''));
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 

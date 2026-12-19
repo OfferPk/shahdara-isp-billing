@@ -35,10 +35,86 @@ import {
 import { loadTickets } from './complaint-tickets.js';
 import { traceDownstreamImpact } from './outage-impact.js';
 
-const MONTH_RE = /^\d{4}-\d{2}$/;
-
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+function foldDigits(text) {
+  return String(text).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
+  });
+}
+
+function foldKey(value) {
+  return foldDigits(cleanText(value)).toLowerCase().replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const PLACEHOLDER_IDS = new Set(['unknown', 'null', 'undefined', 'none', 'n/a', '-']);
+
+/** Strict YYYY-MM (real month, year >= 1); Urdu/Arabic digits fold. '' when invalid. */
+function strictMonth(value) {
+  const text = foldDigits(cleanText(value));
+  const match = /^(\d{4})-(\d{2})$/.exec(text);
+  if (!match || Number(match[1]) < 1) return '';
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12 ? text : '';
+}
+
+function isLeapYear(year) {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+
+/** YYYY-MM of a real calendar date prefix, else '' (junk/impossible dates never count). */
+function validMonthOf(value) {
+  const text = foldDigits(cleanText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12) return '';
+  const limit = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day >= 1 && day <= limit ? `${match[1]}-${match[2]}` : '';
+}
+
+function isResolved(record) {
+  return cleanText(record?.status).toLowerCase() === 'resolved';
+}
+
+/** Strict stored hours: real number or plain decimal string; bool/hex/junk -> null. */
+function strictHours(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : null;
+  if (typeof raw === 'string') {
+    const text = foldDigits(raw.trim());
+    if (/^\d+(\.\d+)?$/.test(text)) return Number(text);
+  }
+  return null;
+}
+
+function categoryOf(complaint) {
+  const key = foldKey(complaint?.issueCategory);
+  return COMPLAINT_CATEGORIES.find((category) => foldKey(category) === key) || 'Other';
+}
+
+function isPlaceholderCustomer(complaint) {
+  const id = cleanText(complaint?.customerId === null || complaint?.customerId === undefined ? '' : String(complaint.customerId));
+  if (id) return PLACEHOLDER_IDS.has(id.toLowerCase());
+  const name = cleanText(complaint?.customerName);
+  return !name || PLACEHOLDER_IDS.has(name.toLowerCase());
+}
+
+/** Same complaint/ticket id twice counts once (first wins); id-less rows stay. */
+function dedupeById(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).filter((row) => {
+    if (!row || typeof row !== 'object') return false;
+    const id = cleanText(row.id === null || row.id === undefined ? '' : String(row.id)).toLowerCase();
+    if (!id || PLACEHOLDER_IDS.has(id)) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 function escapeHtml(str) {
@@ -55,18 +131,20 @@ function round2(value) {
   return Math.round(value * 100) / 100;
 }
 
-/** Downtime a complaint contributes: finite non-negative hours, else 0. */
+/** Downtime a complaint contributes: resolved only, strict hours, else 0. */
 function downtimeOf(complaint) {
-  const n = Number(complaint?.downtimeHours);
-  return Number.isFinite(n) && n >= 0 ? n : 0;
+  const status = cleanText(complaint?.status).toLowerCase();
+  if (status && status !== 'resolved') return 0;
+  return strictHours(complaint?.downtimeHours) ?? 0;
 }
 
 function monthOf(complaint) {
-  return String(complaint?.reportedAt || '').slice(0, 7);
+  return validMonthOf(complaint?.reportedAt);
 }
 
 function isAreaOutage(complaint) {
-  return complaint?.customerId === AREA_OUTAGE_CUSTOMER_ID;
+  const id = cleanText(complaint?.customerId === null || complaint?.customerId === undefined ? '' : String(complaint.customerId));
+  return id.toUpperCase().replace(/[-\s]+/g, '_') === AREA_OUTAGE_CUSTOMER_ID;
 }
 
 /**
@@ -74,10 +152,21 @@ function isAreaOutage(complaint) {
  * COMPLAINT_CATEGORIES order. Returns '' when the map is empty.
  */
 export function primaryIssueTag(categoryCounts) {
+  const folded = {};
+  if (categoryCounts && typeof categoryCounts === 'object') {
+    for (const [key, raw] of Object.entries(categoryCounts)) {
+      const category = COMPLAINT_CATEGORIES.find((c) => foldKey(c) === foldKey(key));
+      if (!category) continue;
+      const count = typeof raw === 'number' && Number.isInteger(raw) && raw > 0
+        ? raw
+        : (typeof raw === 'string' && /^\d+$/.test(foldDigits(raw.trim())) ? Number(foldDigits(raw.trim())) : 0);
+      folded[category] = (folded[category] || 0) + count;
+    }
+  }
   let best = '';
   let bestCount = 0;
   for (const category of COMPLAINT_CATEGORIES) {
-    const count = Number(categoryCounts?.[category]) || 0;
+    const count = folded[category] || 0;
     if (count > bestCount) {
       best = category;
       bestCount = count;
@@ -103,15 +192,15 @@ function sortCauseRows(rows) {
  * month must be YYYY-MM; anything else yields a zeroed result for ''.
  */
 export function buildMonthlyDowntimeAnalytics(list, month) {
-  const validMonth = MONTH_RE.test(String(month || '')) ? String(month) : '';
-  const rows = (Array.isArray(list) ? list : []).filter((c) => c && typeof c === 'object' && validMonth && monthOf(c) === validMonth);
+  const validMonth = strictMonth(month);
+  const rows = dedupeById(list).filter((c) => validMonth && monthOf(c) === validMonth);
   const causeMap = new Map(COMPLAINT_CATEGORIES.map((c) => [c, { category: c, incidents: 0, totalDowntime: 0 }]));
   const customerMap = new Map();
   let areaOutageComplaints = 0;
   let areaOutageDowntime = 0;
 
   for (const complaint of rows) {
-    const category = COMPLAINT_CATEGORIES.includes(complaint.issueCategory) ? complaint.issueCategory : 'Other';
+    const category = categoryOf(complaint);
     const hours = downtimeOf(complaint);
     const cause = causeMap.get(category);
     cause.incidents += 1;
@@ -121,6 +210,7 @@ export function buildMonthlyDowntimeAnalytics(list, month) {
       areaOutageDowntime = round2(areaOutageDowntime + hours);
       continue;
     }
+    if (isPlaceholderCustomer(complaint)) continue;
     const key = complaint.customerId !== null && complaint.customerId !== undefined && String(complaint.customerId) !== ''
       ? `id:${complaint.customerId}`
       : `name:${complaint.customerName || 'Unknown customer'}`;
@@ -134,6 +224,9 @@ export function buildMonthlyDowntimeAnalytics(list, month) {
         categoryCounts: {}
       };
       customerMap.set(key, entry);
+    }
+    if (entry.customerName === 'Unknown customer' && cleanText(complaint.customerName)) {
+      entry.customerName = cleanText(complaint.customerName);
     }
     entry.complaintCount += 1;
     entry.totalDowntime = round2(entry.totalDowntime + hours);
@@ -216,11 +309,14 @@ export const ROOT_CAUSE_BUCKET_LABELS = Object.freeze({
 });
 
 function rootBucketForCategory(category) {
-  return ROOT_CAUSE_CATEGORY_BUCKETS[category] || 'other';
+  const canonical = COMPLAINT_CATEGORIES.find((c) => foldKey(c) === foldKey(category));
+  return (canonical && ROOT_CAUSE_CATEGORY_BUCKETS[canonical]) || 'other';
 }
 
 function rootBucketForTicket(ticket) {
-  return ROOT_CAUSE_PRESET_BUCKETS[ticket?.faultPreset] || 'other';
+  const preset = Object.keys(ROOT_CAUSE_PRESET_BUCKETS)
+    .find((key) => foldKey(key) === foldKey(ticket?.faultPreset));
+  return (preset && ROOT_CAUSE_PRESET_BUCKETS[preset]) || 'other';
 }
 
 /** Minutes for a closed complaint, or null when no valid duration exists. */
@@ -230,8 +326,10 @@ function complaintDurationMinutes(complaint) {
   // 0 is a real recorded figure (resolved within the minute) and stays
   // measurable; only a missing figure falls through to derivation.
   const raw = complaint?.downtimeHours;
-  const stored = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
-  if (Number.isFinite(stored) && stored >= 0) return Math.round(stored * 60);
+  if (raw !== null && raw !== undefined && raw !== '') {
+    const stored = strictHours(raw);
+    return stored === null ? null : Math.round(stored * 60);
+  }
   const computed = computeDowntimeHours(complaint?.reportedAt, complaint?.resolvedAt);
   return computed === null ? null : Math.round(computed * 60);
 }
@@ -253,24 +351,24 @@ function sharePct(minutes, totalMinutes) {
  * YYYY-MM (anything else yields a zeroed result, like SISP-16).
  */
 export function buildPowerOutageCorrelation(sources = {}, month) {
-  const validMonth = MONTH_RE.test(String(month || '')) ? String(month) : '';
-  const complaints = Array.isArray(sources?.complaints) ? sources.complaints : [];
-  const tickets = Array.isArray(sources?.tickets) ? sources.tickets : [];
+  const validMonth = strictMonth(month);
+  const complaints = dedupeById(sources?.complaints);
+  const tickets = dedupeById(sources?.tickets);
   const customers = Array.isArray(sources?.customers) ? sources.customers : [];
 
   const closedComplaints = complaints.filter((c) =>
-    c && typeof c === 'object' && c.status === 'Resolved' && validMonth && monthOf(c) === validMonth);
-  const closedComplaintIds = new Set(closedComplaints.map((c) => String(c.id)));
+    isResolved(c) && validMonth && monthOf(c) === validMonth);
+  const closedComplaintIds = new Set(closedComplaints.map((c) => String(c.id).trim().toLowerCase()));
   const standaloneTickets = tickets.filter((tk) =>
-    tk && typeof tk === 'object' && tk.status === 'Resolved' && validMonth &&
-    String(tk.createdAt || '').slice(0, 7) === validMonth &&
-    !(tk.complaintId && closedComplaintIds.has(String(tk.complaintId))));
+    isResolved(tk) && validMonth &&
+    validMonthOf(tk.createdAt) === validMonth &&
+    !(tk.complaintId && closedComplaintIds.has(String(tk.complaintId).trim().toLowerCase())));
 
   const incidents = [
     ...closedComplaints.map((c) => ({
       customerId: c.customerId ?? null,
       customerName: cleanText(c.customerName),
-      bucket: rootBucketForCategory(COMPLAINT_CATEGORIES.includes(c.issueCategory) ? c.issueCategory : 'Other'),
+      bucket: rootBucketForCategory(categoryOf(c)),
       minutes: complaintDurationMinutes(c),
       areaOutage: isAreaOutage(c)
     })),
@@ -308,7 +406,8 @@ export function buildPowerOutageCorrelation(sources = {}, month) {
   for (const incident of incidents) {
     if (incident.areaOutage || incident.minutes === null) continue;
     const customerId = incident.customerId;
-    if (customerId === null || customerId === undefined || String(customerId) === '') continue;
+    if (customerId === null || customerId === undefined || String(customerId).trim() === ''
+      || PLACEHOLDER_IDS.has(String(customerId).trim().toLowerCase())) continue;
     const key = String(customerId);
     let entry = houseMap.get(key);
     if (!entry) {
@@ -317,7 +416,10 @@ export function buildPowerOutageCorrelation(sources = {}, month) {
       entry = {
         customerId,
         customerName: cleanText(record?.name) || incident.customerName || 'Unknown customer',
-        customerNumber: Number.isSafeInteger(record?.customerNumber) ? record.customerNumber : null,
+        customerNumber: Number.isSafeInteger(record?.customerNumber)
+          ? record.customerNumber
+          : (typeof record?.customerNumber === 'string' && /^\d+$/.test(foldDigits(record.customerNumber.trim()))
+            ? Number(foldDigits(record.customerNumber.trim())) : null),
         incidents: 0,
         downstreamCount,
         impactCustomerMinutes: 0
@@ -358,11 +460,13 @@ export function buildPowerOutageCorrelation(sources = {}, month) {
  * Returns zeros + '' tag when the customer has no complaints in scope.
  */
 export function buildCustomerDowntimeSummary(list, customerId, month = '') {
-  const validMonth = month === '' ? '' : (MONTH_RE.test(String(month)) ? String(month) : null);
-  if (validMonth === null) {
+  const validMonth = month === '' ? '' : (strictMonth(month) || null);
+  const idText = cleanText(customerId === null || customerId === undefined ? '' : String(customerId));
+  if (validMonth === null || !idText || PLACEHOLDER_IDS.has(idText.toLowerCase())
+    || idText.toUpperCase().replace(/[-\s]+/g, '_') === AREA_OUTAGE_CUSTOMER_ID) {
     return { customerId: customerId ?? null, customerName: '', complaintCount: 0, totalDowntime: 0, primaryIssueTag: '', byCause: emptyCauseRows() };
   }
-  const rows = (Array.isArray(list) ? list : []).filter((c) => {
+  const rows = dedupeById(list).filter((c) => {
     if (!c || typeof c !== 'object' || isAreaOutage(c)) return false;
     if (String(c.customerId) !== String(customerId)) return false;
     if (validMonth && monthOf(c) !== validMonth) return false;
@@ -372,14 +476,14 @@ export function buildCustomerDowntimeSummary(list, customerId, month = '') {
   let totalDowntime = 0;
   let customerName = '';
   for (const complaint of rows) {
-    const category = COMPLAINT_CATEGORIES.includes(complaint.issueCategory) ? complaint.issueCategory : 'Other';
+    const category = categoryOf(complaint);
     categoryCounts[category] = (categoryCounts[category] || 0) + 1;
     totalDowntime = round2(totalDowntime + downtimeOf(complaint));
     if (!customerName) customerName = cleanText(complaint.customerName);
   }
   const causeMap = new Map(COMPLAINT_CATEGORIES.map((c) => [c, { category: c, incidents: 0, totalDowntime: 0 }]));
   for (const complaint of rows) {
-    const category = COMPLAINT_CATEGORIES.includes(complaint.issueCategory) ? complaint.issueCategory : 'Other';
+    const category = categoryOf(complaint);
     const cause = causeMap.get(category);
     cause.incidents += 1;
     cause.totalDowntime = round2(cause.totalDowntime + downtimeOf(complaint));
@@ -491,7 +595,7 @@ export function setupDowntimeAnalyticsModal(getState, { onToast } = {}) {
 
   return {
     open(prefilter = {}) {
-      if (MONTH_RE.test(String(prefilter.month || ''))) month = String(prefilter.month);
+      if (strictMonth(prefilter.month)) month = strictMonth(prefilter.month);
       if (monthInput) monthInput.value = month;
       render();
       dialog.showModal();

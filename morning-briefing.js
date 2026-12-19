@@ -70,9 +70,25 @@ function formatBriefingBackupDate(dateStr) {
   }
 }
 
+const foldDigits = (value) => String(value ?? '')
+  .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+  .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const cleanLine = (value) => String(value ?? '')
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+const safeCount = (value) => (Number.isFinite(Number(value)) && typeof value !== 'boolean'
+  ? Math.max(0, Math.floor(Number(value))) : 0);
+function parseMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldDigits(value).replace(/,/g, '').replace(/\s+/g, '').replace(/^(?:PKR|Rs\.?)/i, '');
+  return /^\d+(\.\d+)?$/.test(clean) ? Number(clean) : null;
+}
+const isArchivedValue = (value) => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', 'archived'].includes(value.trim().toLowerCase()));
+
 /** Accepts a Date, a YYYY-MM-DD string, or nothing (→ PKT today). */
 export function morningBriefingDateStr(today) {
-  if (typeof today === 'string' && isValidWaadaDate(today.trim())) return today.trim();
+  if (typeof today === 'string' && isValidWaadaDate(foldDigits(today.trim()))) return foldDigits(today.trim());
   if (today instanceof Date && !Number.isNaN(today.getTime())) return getWaadaTodayString(today);
   return getWaadaTodayString(new Date());
 }
@@ -82,11 +98,16 @@ export function morningBriefingDateStr(today) {
 // amount when the engine has no priced balance for that month.
 function customerOutstandingCents(allocations, customer) {
   let cents = 0;
+  const seenMonths = new Set();
   for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
+    if (!bill || typeof bill !== 'object') continue;
+    const monthKey = String(bill.month ?? '');
+    if (monthKey && seenMonths.has(monthKey)) continue;
+    if (monthKey) seenMonths.add(monthKey);
     const summary = allocations?.forMonth?.(customer.id, bill.month);
-    const balance = summary?.balanceDueCents !== null && summary?.balanceDueCents !== undefined
+    const balance = typeof summary?.balanceDueCents === 'number' && Number.isFinite(summary.balanceDueCents)
       ? summary.balanceDueCents
-      : Math.round(Number(bill.dueAmount || bill.amount || 0) * 100);
+      : Math.round((parseMoney(bill.dueAmount ?? bill.amount) ?? 0) * 100);
     if (balance > 0) cents += balance;
   }
   return cents;
@@ -106,23 +127,54 @@ export function buildMorningBriefing(state = {}, today = new Date(), extras = {}
     : (today instanceof Date && !Number.isNaN(today.getTime()) ? today : new Date());
 
   // --- 1. Waadas expiring today -------------------------------------------
-  const allocations = calculatePaymentAllocations({ customers: Array.isArray(safeState.customers) ? safeState.customers : [] });
+  const seenAllocCustomers = new Set();
+  const allocationCustomers = (Array.isArray(safeState.customers) ? safeState.customers : [])
+    .filter((customer) => {
+      if (!customer || typeof customer !== 'object') return false;
+      const key = customer.id !== null && customer.id !== undefined && String(customer.id) !== ''
+        ? `id:${String(customer.id)}`
+        : (customer.customerNumber !== null && customer.customerNumber !== undefined ? `num:${String(customer.customerNumber)}` : null);
+      if (key && seenAllocCustomers.has(key)) return false;
+      if (key) seenAllocCustomers.add(key);
+      return true;
+    })
+    .map((customer) => {
+      const seenMonths = new Set();
+      const bills = (Array.isArray(customer.bills) ? customer.bills : []).filter((bill) => {
+        if (!bill || typeof bill !== 'object') return false;
+        const monthKey = String(bill.month ?? '');
+        if (monthKey && seenMonths.has(monthKey)) return false;
+        if (monthKey) seenMonths.add(monthKey);
+        return true;
+      });
+      return bills.length === (Array.isArray(customer.bills) ? customer.bills.length : 0)
+        ? customer : { ...customer, bills };
+    });
+  const allocations = calculatePaymentAllocations({ customers: allocationCustomers });
   const waadaEntries = [];
+  const seenCustomers = new Set();
   for (const customer of Array.isArray(safeState.customers) ? safeState.customers : []) {
-    if (!customer || customer.archived) continue;
-    const promiseDate = typeof customer.promiseDate === 'string' ? customer.promiseDate.trim() : '';
+    if (!customer || typeof customer !== 'object' || isArchivedValue(customer.archived)) continue;
+    const promiseDate = typeof customer.promiseDate === 'string' ? foldDigits(customer.promiseDate.trim()) : '';
     if (!promiseDate || !isValidWaadaDate(promiseDate) || promiseDate !== dateStr) continue;
+    const dedupeKey = customer.id !== null && customer.id !== undefined && String(customer.id) !== ''
+      ? `id:${String(customer.id)}`
+      : (customer.customerNumber !== null && customer.customerNumber !== undefined ? `num:${String(customer.customerNumber)}` : null);
+    if (dedupeKey && seenCustomers.has(dedupeKey)) continue;
+    if (dedupeKey) seenCustomers.add(dedupeKey);
     if (customerOutstandingCents(allocations, customer) <= 0) continue;
-    const amount = Number(customer.promiseAmount);
+    const amount = parseMoney(customer.promiseAmount);
+    const number = parseMoney(customer.customerNumber);
     waadaEntries.push({
       customerId: customer.id,
-      customerNumber: customer.customerNumber ?? null,
-      name: String(customer.name ?? ''),
-      nameUrdu: String(customer.nameUrdu ?? ''),
-      promiseAmount: Number.isFinite(amount) && amount > 0 ? amount : null
+      customerNumber: number !== null && Number.isInteger(number) ? number : null,
+      name: cleanLine(customer.name),
+      nameUrdu: cleanLine(customer.nameUrdu),
+      promiseAmount: amount !== null && amount > 0 ? amount : null
     });
   }
-  waadaEntries.sort((a, b) => Number(a.customerNumber ?? 0) - Number(b.customerNumber ?? 0));
+  waadaEntries.sort((a, b) => (a.customerNumber ?? Number.MAX_SAFE_INTEGER) - (b.customerNumber ?? Number.MAX_SAFE_INTEGER)
+    || a.name.localeCompare(b.name));
   const waadas = {
     count: waadaEntries.length,
     totalPromised: waadaEntries.reduce((sum, entry) => sum + (entry.promiseAmount ?? 0), 0),
@@ -131,31 +183,55 @@ export function buildMorningBriefing(state = {}, today = new Date(), extras = {}
 
   // --- 2. Open complaints & pending installs -------------------------------
   const complaintSummary = buildComplaintSummary(Array.isArray(extras?.complaints) ? extras.complaints : [], now);
+  const seenInstalls = new Set();
   const pendingInstalls = (Array.isArray(extras?.installRequests) ? extras.installRequests : [])
-    .filter((request) => requestStatus(request) === 'Pending').length;
+    .filter((request) => {
+      if (!request || typeof request !== 'object' || requestStatus(request) !== 'Pending') return false;
+      const key = request.id !== null && request.id !== undefined && String(request.id) !== '' ? String(request.id) : null;
+      if (key && seenInstalls.has(key)) return false;
+      if (key) seenInstalls.add(key);
+      return true;
+    }).length;
   const work = {
-    openComplaints: complaintSummary.open,
-    inProgressComplaints: complaintSummary.inProgress,
-    openTotal: complaintSummary.open + complaintSummary.inProgress,
+    openComplaints: safeCount(complaintSummary?.open),
+    inProgressComplaints: safeCount(complaintSummary?.inProgress),
+    openTotal: safeCount(complaintSummary?.open) + safeCount(complaintSummary?.inProgress),
     pendingInstalls
   };
 
   // --- 3. Unsettled shop cash (shops derived from recorded payments) -------
   const shopSummaries = buildShopSummaries(safeState, Array.isArray(extras?.settlements) ? extras.settlements : [], now);
-  const shopLines = shopSummaries
-    .filter((summary) => Number(summary.unsettled) > 0)
-    .map((summary) => ({ shop: summary.shop, unsettled: Math.round(Number(summary.unsettled) * 100) / 100 }));
+  const shopByFold = new Map();
+  for (const summary of Array.isArray(shopSummaries) ? shopSummaries : []) {
+    const unsettled = typeof summary?.unsettled === 'number' && Number.isFinite(summary.unsettled)
+      ? Math.round(summary.unsettled * 100) / 100 : 0;
+    if (unsettled <= 0) continue;
+    const shop = cleanLine(summary.shop);
+    if (!shop) continue;
+    const fold = shop.toLowerCase();
+    const existing = shopByFold.get(fold);
+    if (existing) existing.unsettled = Math.round((existing.unsettled + unsettled) * 100) / 100;
+    else shopByFold.set(fold, { shop, unsettled });
+  }
+  const shopLines = [...shopByFold.values()];
   const shops = {
     totalUnsettled: Math.round(shopLines.reduce((sum, line) => sum + line.unsettled, 0) * 100) / 100,
     lines: shopLines
   };
 
   // --- 4. Backup health (app.js top-bar badge derivation, unchanged) -------
-  const record = extras?.backupRecord && typeof extras.backupRecord === 'object'
+  const rawRecord = extras?.backupRecord && typeof extras.backupRecord === 'object'
     ? extras.backupRecord
     : { lastExportAt: null, paymentCountAtExport: null };
+  const exportStamp = typeof rawRecord.lastExportAt === 'string' ? rawRecord.lastExportAt.trim() : '';
+  const exportDate = exportStamp ? new Date(exportStamp) : null;
+  const record = {
+    lastExportAt: exportDate && !Number.isNaN(exportDate.getTime()) && isValidWaadaDate(exportStamp.slice(0, 10))
+      ? exportStamp : null,
+    paymentCountAtExport: rawRecord.paymentCountAtExport
+  };
   let paymentsSinceExport = null;
-  if (Number.isSafeInteger(record.paymentCountAtExport)) {
+  if (Number.isSafeInteger(record.paymentCountAtExport) && record.paymentCountAtExport >= 0) {
     paymentsSinceExport = Math.max(0, countAllPayments(safeState) - record.paymentCountAtExport);
   } else if (record.lastExportAt) {
     paymentsSinceExport = countPaymentsAfterDate(safeState, String(record.lastExportAt).slice(0, 10));
@@ -189,8 +265,50 @@ export function morningBriefingBackupLabel(briefing, lang = null) {
  * both. Contains names + connection numbers for today's waadas and the
  * per-shop unsettled lines — never any phone number.
  */
+function safeBriefing(briefing) {
+  const b = briefing && typeof briefing === 'object' ? briefing : {};
+  const waadas = b.waadas && typeof b.waadas === 'object' ? b.waadas : {};
+  const work = b.work && typeof b.work === 'object' ? b.work : {};
+  const shops = b.shops && typeof b.shops === 'object' ? b.shops : {};
+  const backup = b.backup && typeof b.backup === 'object' ? b.backup : {};
+  const stateKey = ['never', 'safe', 'due', 'critical'].includes(backup.stateKey) ? backup.stateKey : 'never';
+  return {
+    dateStr: cleanLine(b.dateStr),
+    waadas: {
+      count: safeCount(waadas.count),
+      totalPromised: parseMoney(waadas.totalPromised) ?? 0,
+      entries: (Array.isArray(waadas.entries) ? waadas.entries : [])
+        .filter((entry) => entry && typeof entry === 'object')
+        .map((entry) => ({
+          customerNumber: entry.customerNumber ?? null,
+          name: cleanLine(entry.name),
+          nameUrdu: cleanLine(entry.nameUrdu),
+          promiseAmount: parseMoney(entry.promiseAmount)
+        }))
+    },
+    work: {
+      openComplaints: safeCount(work.openComplaints),
+      inProgressComplaints: safeCount(work.inProgressComplaints),
+      openTotal: safeCount(work.openTotal),
+      pendingInstalls: safeCount(work.pendingInstalls)
+    },
+    shops: {
+      totalUnsettled: parseMoney(shops.totalUnsettled) ?? 0,
+      lines: (Array.isArray(shops.lines) ? shops.lines : [])
+        .filter((line) => line && typeof line === 'object' && cleanLine(line.shop))
+        .map((line) => ({ shop: cleanLine(line.shop), unsettled: parseMoney(line.unsettled) ?? 0 }))
+    },
+    backup: {
+      stateKey,
+      lastExportAt: typeof backup.lastExportAt === 'string' && isValidWaadaDate(backup.lastExportAt.slice(0, 10))
+        ? backup.lastExportAt : null
+    }
+  };
+}
+
 export function buildMorningBriefingText(briefing) {
-  if (!briefing) return '';
+  if (!briefing || typeof briefing !== 'object') return '';
+  briefing = safeBriefing(briefing);
   const block = (lang) => {
     const lines = [t('brief_text_title', lang, { date: briefing.dateStr })];
     if (briefing.waadas.count > 0) {
@@ -227,7 +345,8 @@ export function buildMorningBriefingText(briefing) {
  * renderHomeTodaySummary pattern). Returns false when the strip is absent.
  */
 export function renderMorningBriefing(doc = document, briefing) {
-  if (!doc || !briefing) return false;
+  if (!doc || typeof doc.getElementById !== 'function' || !briefing || typeof briefing !== 'object') return false;
+  briefing = safeBriefing(briefing);
   const root = doc.getElementById('morningBriefingSection');
   if (!root) return false;
 

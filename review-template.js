@@ -32,7 +32,15 @@
 //     neighbouring month.
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+const PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', 'tbd', '?']);
+function realText(value) {
+  const clean = text(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
 }
 
 function lower(value) {
@@ -40,7 +48,7 @@ function lower(value) {
 }
 
 function slug(value) {
-  return lower(value).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return lower(value).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
 }
 
 function escapeHtml(value) {
@@ -48,38 +56,46 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  if (/^\s*[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export function isReviewMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value.trim());
+  if (typeof value !== 'string' || !MONTH_RE.test(value.trim())) return false;
+  const year = Number(value.trim().slice(0, 4));
+  return year >= 2000 && year <= 2100;
 }
 
 function normalizeSection(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const heading = text(raw.heading);
+  const heading = realText(raw.heading);
   if (!heading) return null;
   const key = text(raw.key) || slug(heading);
   if (!key) return null;
-  return { key, heading, source: text(raw.source) };
+  return { key, heading, source: realText(raw.source) };
 }
 
 function normalizeSections(raw) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
+  const seenHeadings = new Set();
   const out = [];
   for (const item of raw) {
     const section = normalizeSection(item);
     if (!section) continue;
-    const dedupe = lower(section.key);
-    if (seen.has(dedupe)) continue;
+    const dedupe = lower(section.key).replace(/[\s_]+/g, '-');
+    const headingKey = lower(section.heading);
+    if (seen.has(dedupe) || seenHeadings.has(headingKey)) continue;
     seen.add(dedupe);
+    seenHeadings.add(headingKey);
     out.push(section);
   }
   return out;
@@ -87,8 +103,8 @@ function normalizeSections(raw) {
 
 export function normalizeReviewTemplate(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const name = text(raw.name);
+  const id = realText(raw.id);
+  const name = realText(raw.name);
   if (!id || !name) return null;
   const sections = normalizeSections(raw.sections);
   if (!sections.length) return null;
@@ -200,7 +216,7 @@ export function reviewTemplateHtml(template) {
   const entry = normalizeReviewTemplate(template);
   if (!entry) return '';
   const rows = reviewTemplateSections(entry)
-    .map((section) => `<li>${section.position}. ${escapeHtml(section.heading)} — ${section.source ? `Source report: ${escapeHtml(section.source)}.` : 'No source report for this section.'}</li>`)
+    .map((section) => `<li>${escapeHtml(section.heading)} — ${section.source ? `Source report: ${escapeHtml(section.source)}.` : 'No source report for this section.'}</li>`)
     .join('');
   return `<div><strong>${escapeHtml(entry.name)}</strong><ol>${rows}</ol></div>`;
 }

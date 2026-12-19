@@ -7532,3 +7532,39 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   }
 }
 }
+
+/* Dues + Dashboard CSS batch (2026-12-19, css-bug-log verified):
+   token-only, no new hex. Recent Payments pill count was opacity
+   .75 on muted (3.26:1); KPI grid typo class, sim controls card,
+   QA dashboard-table, status tones, briefing grid, aerial pill
+   aliases, kpi-mini, pre-due table and fdt-table had no rules. */
+.recent-payment-pill-count { opacity: 1; }
+.recent-payment-pill.is-active .recent-payment-pill-count { opacity: 1; }
+.ltv-kpis-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-2-5); margin-bottom: var(--space-3-5); overflow-wrap: anywhere; }
+.sim-controls-card { background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.sim-control-header { font-weight: 700; color: var(--ink); margin-bottom: var(--space-1); overflow-wrap: anywhere; }
+.sim-control-desc { color: var(--muted); font-size: var(--text-xs); margin-bottom: var(--space-2); overflow-wrap: anywhere; }
+.dashboard-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
+.dashboard-table th, .dashboard-table td { padding: var(--space-1-5) var(--space-2); border-bottom: var(--border-width) solid var(--line); text-align: start; overflow-wrap: anywhere; }
+.dashboard-table th { color: var(--muted); font-weight: 700; }
+.status-pill.status-good { background: var(--ds-success-bg); color: var(--ds-success); }
+.status-pill.status-watchlist { background: var(--ds-warning-bg); color: var(--ds-warning); }
+.status-pill.status-delinquent { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.status-pill.status-pill-active { background: var(--ds-success-bg); color: var(--ds-success); }
+.status-pill.status-pill-pending { background: var(--ds-warning-bg); color: var(--ds-warning); }
+.status-pill.status-pill-offline { background: var(--ds-danger-bg); color: var(--ds-danger); }
+@media (max-width: 640px) {
+  .briefing-grid-2 { grid-template-columns: 1fr; }
+  #workListModal .worklist-item { contain-intrinsic-size: auto 91px; }
+}
+.kpi-mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--space-2); overflow-wrap: anywhere; }
+.kpi-mini-item { background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); overflow-wrap: anywhere; }
+.kpi-mini-label { display: block; color: var(--muted); font-size: var(--text-xs); font-weight: 700; overflow-wrap: anywhere; }
+.kpi-mini-value { display: block; color: var(--ink); font-weight: 800; overflow-wrap: anywhere; }
+.pre-due-reminders-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
+.pre-due-reminders-table th, .pre-due-reminders-table td { padding: var(--space-1-5) var(--space-2); border-bottom: var(--border-width) solid var(--line); text-align: start; overflow-wrap: anywhere; }
+.fdt-table { width: 100%; border-collapse: collapse; color: var(--color-neutral-0); }
+.fdt-table th, .fdt-table td { padding: var(--space-1-5) var(--space-2); overflow-wrap: anywhere; }
+.upsell-offer-btn { background: var(--ds-success); color: var(--color-neutral-0); min-height: var(--btn-min-h); display: flex; align-items: center; justify-content: center; }
+.staff-perf-svg-host { --chart-bg: var(--surface-soft); }
+.late-fee-policy-grid input[type="number"], .late-fee-policy-grid input[type="text"] { font-size: var(--text-md); }

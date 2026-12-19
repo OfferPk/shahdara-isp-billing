@@ -16,8 +16,20 @@ export const MOVE_HISTORY_ANNOTATION_MAX_LENGTH = 200;
 
 const MOVE_HISTORY_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const MOVE_HISTORY_PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+
+function foldMoveHistoryDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 function cleanMoveHistoryText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? foldMoveHistoryDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function isMoveHistoryPlaceholder(value) {
+  return MOVE_HISTORY_PLACEHOLDERS.has(cleanMoveHistoryKey(value));
 }
 
 function cleanMoveHistoryKey(value) {
@@ -31,7 +43,7 @@ function isMoveHistoryLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictMoveHistoryDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldMoveHistoryDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -47,29 +59,45 @@ function escapeMoveHistoryHtml(value) {
 }
 
 function normalizeMoveHistoryAnnotation(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const text = cleanMoveHistoryText(raw.text).slice(0, MOVE_HISTORY_ANNOTATION_MAX_LENGTH);
   const date = cleanMoveHistoryText(raw.date);
-  if (!text) return null;
+  if (!text || isMoveHistoryPlaceholder(text)) return null;
   if (!isStrictMoveHistoryDate(date)) return null;
   return { text, date };
 }
 
 export function normalizeMoveHistoryEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanMoveHistoryText(raw.id);
   const customerId = cleanMoveHistoryText(raw.customerId);
-  const oldMohalla = cleanMoveHistoryText(raw.oldMohalla).slice(0, MOVE_HISTORY_MOHALLA_MAX_LENGTH);
-  const oldAddress = cleanMoveHistoryText(raw.oldAddress).slice(0, MOVE_HISTORY_ADDRESS_MAX_LENGTH);
-  const newMohalla = cleanMoveHistoryText(raw.newMohalla).slice(0, MOVE_HISTORY_MOHALLA_MAX_LENGTH);
-  const newAddress = cleanMoveHistoryText(raw.newAddress).slice(0, MOVE_HISTORY_ADDRESS_MAX_LENGTH);
+  const oldMohallaRaw = cleanMoveHistoryText(raw.oldMohalla);
+  const oldMohalla = isMoveHistoryPlaceholder(oldMohallaRaw) ? '' : oldMohallaRaw.slice(0, MOVE_HISTORY_MOHALLA_MAX_LENGTH);
+  const oldAddressRaw = cleanMoveHistoryText(raw.oldAddress);
+  const oldAddress = isMoveHistoryPlaceholder(oldAddressRaw) ? '' : oldAddressRaw.slice(0, MOVE_HISTORY_ADDRESS_MAX_LENGTH);
+  const newMohallaRaw = cleanMoveHistoryText(raw.newMohalla);
+  const newMohalla = isMoveHistoryPlaceholder(newMohallaRaw) ? '' : newMohallaRaw.slice(0, MOVE_HISTORY_MOHALLA_MAX_LENGTH);
+  const newAddressRaw = cleanMoveHistoryText(raw.newAddress);
+  const newAddress = isMoveHistoryPlaceholder(newAddressRaw) ? '' : newAddressRaw.slice(0, MOVE_HISTORY_ADDRESS_MAX_LENGTH);
   const moveDate = cleanMoveHistoryText(raw.moveDate);
-  if (!id || !customerId) return null;
+  if (!id || !customerId || isMoveHistoryPlaceholder(id) || isMoveHistoryPlaceholder(customerId)) return null;
   if (!oldMohalla && !oldAddress && !newMohalla && !newAddress) return null;
+  if ((oldMohalla || oldAddress) && (newMohalla || newAddress)
+    && cleanMoveHistoryKey(oldMohalla) === cleanMoveHistoryKey(newMohalla)
+    && cleanMoveHistoryKey(oldAddress) === cleanMoveHistoryKey(newAddress)) return null;
   if (!isStrictMoveHistoryDate(moveDate)) return null;
-  const annotations = Array.isArray(raw.annotations)
-    ? raw.annotations.map(normalizeMoveHistoryAnnotation).filter(Boolean)
-    : [];
+  const annotations = [];
+  if (Array.isArray(raw.annotations)) {
+    const seenNotes = new Set();
+    for (const rawNote of raw.annotations) {
+      const note = normalizeMoveHistoryAnnotation(rawNote);
+      if (!note) continue;
+      const noteKey = note.text.toLowerCase() + '|' + note.date;
+      if (seenNotes.has(noteKey)) continue;
+      seenNotes.add(noteKey);
+      annotations.push(note);
+    }
+  }
   return { id, customerId, oldMohalla, oldAddress, newMohalla, newAddress, moveDate, annotations };
 }
 
@@ -104,17 +132,20 @@ export function recordMoveHistoryEntry(list, entry) {
  * real calendar date.
  */
 export function annotateMoveHistoryEntry(list, id, text, date) {
-  const normalized = normalizeMoveHistoryList(list);
   const note = normalizeMoveHistoryAnnotation({ text, date });
-  if (!note) return normalized;
+  if (!note) return list;
+  const normalized = normalizeMoveHistoryList(list);
   const idKey = cleanMoveHistoryKey(id);
+  const target = normalized.find(entry => cleanMoveHistoryKey(entry.id) === idKey);
+  if (target && target.annotations.some(existing =>
+    existing.text.toLowerCase() === note.text.toLowerCase() && existing.date === note.date)) return list;
   let changed = false;
   const out = normalized.map(entry => {
     if (cleanMoveHistoryKey(entry.id) !== idKey) return entry;
     changed = true;
     return { ...entry, annotations: [...entry.annotations, note] };
   });
-  return changed ? out : normalized;
+  return changed ? out : list;
 }
 
 function compareMoveHistoryEntries(a, b) {
@@ -141,22 +172,23 @@ export function currentAddressForCustomer(list, customerId) {
   return { mohalla: latest.newMohalla, address: latest.newAddress };
 }
 
-export function moveHistoryRowText(entry) {
-  if (!entry || typeof entry !== 'object') return '';
-  const from = [cleanMoveHistoryText(entry.oldMohalla), cleanMoveHistoryText(entry.oldAddress)].filter(Boolean).join(', ') || 'previous address not recorded';
-  const to = [cleanMoveHistoryText(entry.newMohalla), cleanMoveHistoryText(entry.newAddress)].filter(Boolean).join(', ') || 'new address not recorded';
-  return `${to} — moved ${cleanMoveHistoryText(entry.moveDate)} — from ${from}`;
+export function moveHistoryRowText(rawEntry) {
+  const entry = normalizeMoveHistoryEntry(rawEntry);
+  if (!entry) return '';
+  const from = [entry.oldMohalla, entry.oldAddress].filter(Boolean).join(', ') || 'previous address not recorded';
+  const to = [entry.newMohalla, entry.newAddress].filter(Boolean).join(', ') || 'new address not recorded';
+  return `${to} — moved ${entry.moveDate} — from ${from}`;
 }
 
 export function moveHistorySummaryText(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = normalizeMoveHistoryList(entries);
   if (list.length === 0) return 'No move recorded yet.';
   if (list.length === 1) return '1 move recorded.';
   return `${list.length} moves recorded.`;
 }
 
 export function moveHouseHistorySectionHtml(customer, entries) {
-  if (!customer || typeof customer !== 'object') return '';
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return '';
   const moves = moveHistoryForCustomer(entries, customer.id);
   const current = currentAddressForCustomer(entries, customer.id);
   const currentLine = moves.length

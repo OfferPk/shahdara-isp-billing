@@ -1,13 +1,14 @@
 import { formatPKR } from './core.js';
 
-const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660));return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
 const _fin=(v,f=0)=>{const n=_num(v);return n===null?f:n;};
 const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=String(v??'');if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
 const _flag=v=>v===true||v===1||v==='1'||(typeof v==='string'&&v.trim().toLowerCase()==='true')?true:v===false||v===0||v==='0'||v===null||v===undefined||(typeof v==='string'&&v.trim().toLowerCase()==='false')?false:null;
 const _wired=new WeakMap();
 const _wire=(el,ev,fn)=>{if(!el||typeof el.addEventListener!=='function')return;let s=_wired.get(el);if(!s){s=new Set();_wired.set(el,s);}if(s.has(ev))return;s.add(ev);el.addEventListener(ev,fn);};
 const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+const _bd=v=>String(v??'').replace(/[\u202A-\u202E\u2066-\u2069]/g,'');
 
 /**
  * Optical Transport Network (OTN - ITU-T G.709 / G.798) Multi-Rate Framing & FEC Gain Matrix
@@ -519,7 +520,7 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
     <!-- Header Section -->
     <g transform="translate(30, 28)">
       <text x="0" y="0" font-family="'DM Sans', system-ui, sans-serif" font-size="14" font-weight="700" fill="${textPrimary}">
-        ${_esc(trunk.name || 'Unknown trunk')}
+        ${_esc(String(trunk.name || 'Unknown trunk').slice(0,48))}
       </text>
       <text x="0" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="500" fill="${textMuted}">
         ${_esc(rateInfo.name || 'Unknown rate')} · ${_esc(fecProfile.name || 'Unknown FEC')} · Span: ${_fin(trunk.distanceKm, 0)} km · Revenue: ${formatPKR(_fin(trunk.monthlyRevenuePkr, 0))}
@@ -685,11 +686,11 @@ export function exportOtnJson(state = {}) {
     timestamp: new Date().toISOString(),
     selectedTrunk: {
       id: dyn.trunk.id,
-      name: dyn.trunk.name,
+      name: _bd(dyn.trunk.name),
       rate: dyn.trunk.rate,
       distanceKm: dyn.trunk.distanceKm,
-      primaryArea: dyn.trunk.primaryArea,
-      targetArea: dyn.trunk.targetArea,
+      primaryArea: _bd(dyn.trunk.primaryArea),
+      targetArea: _bd(dyn.trunk.targetArea),
       capacityGbps: dyn.trunk.capacityGbps,
       allocatedTributarySlots: dyn.trunk.allocatedTributarySlots,
       totalTributarySlots: dyn.trunk.totalTributarySlots,

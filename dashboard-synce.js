@@ -1,13 +1,14 @@
 import { formatPKR } from './core.js';
 
-const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660));return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
 const _fin=(v,f=0)=>{const n=_num(v);return n===null?f:n;};
 const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const _flag=v=>v===true||v===1||v==='1'||(typeof v==='string'&&v.trim().toLowerCase()==='true')?true:v===false||v===0||v==='0'||v===null||v===undefined||(typeof v==='string'&&v.trim().toLowerCase()==='false')?false:null;
 const _wired=new WeakMap();
 const _wire=(el,ev,fn)=>{if(!el||typeof el.addEventListener!=='function')return;let s=_wired.get(el);if(!s){s=new Set();_wired.set(el,s);}if(s.has(ev))return;s.add(ev);el.addEventListener(ev,fn);};
 const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
-const _money=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660));return /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(s)?Number(s.replace(/,/g,'')):null;};
+const _money=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(s)?Number(s.replace(/,/g,'')):null;};
+const _fh=(o,ns)=>[o].concat(ns||[]).some(n=>_num(_obj(n).effectivePhaseErrorNs)===null);
 const _areaMatch=(area,aliases)=>{if(typeof area!=='string'||!Array.isArray(aliases))return false;const a=area.trim().toLowerCase();if(!a||['n/a','na','unknown','none','-','--'].includes(a))return false;return aliases.some(al=>{if(typeof al!=='string'||!al.trim())return false;const esc=al.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});};
 
 /**
@@ -493,13 +494,13 @@ export function renderSyncEClockSvg(syncData, opts = {}) {
   }
 
   const rawSel = _obj(syncData.selectedNode);
-  const selectedNode = { ...rawSel, name: String(rawSel.name || 'Unknown clock node'),
+  const selectedNode = { ...rawSel, name: String(rawSel.name || 'Unknown clock node').slice(0,48),
     effectivePhaseErrorNs: _fin(rawSel.effectivePhaseErrorNs, 999), absPhaseErrorNs: Math.abs(_fin(rawSel.absPhaseErrorNs, 999)),
     syncStateLabel: String(rawSel.syncStateLabel || 'OUT OF SPEC (Unknown Telemetry)'),
     effectiveSsm: String(rawSel.effectiveSsm || 'DNU'), oscillatorType: String(rawSel.oscillatorType || 'UNKNOWN'),
     effectiveJitterUs: _fin(rawSel.effectiveJitterUs, 9.99), holdoverDriftNs: _fin(rawSel.holdoverDriftNs, 9999),
     isHoldoverActive: rawSel.isHoldoverActive === true };
-  const healthIndex = Math.min(100, Math.max(0, _fin(syncData.healthIndex, 0)));
+  const healthIndex = _fh(rawSel,syncData.nodes)?0:Math.min(100, Math.max(0, _fin(syncData.healthIndex, 0)));
   const fleetBadgeClass = syncData.fleetBadgeClass;
   const safeNodes = (Array.isArray(syncData.nodes) ? syncData.nodes : []).map(n => { const r = _obj(n); return { ...r,
     id: String(r.id || 'unknown'), name: String(r.name || 'Unknown clock node'),
@@ -739,7 +740,7 @@ export function generateSyncEReport(syncData) {
     role: _esc(r.role || 'Unknown'), name: _esc(r.name || 'Unknown clock node'), effectiveSsm: _esc(r.effectiveSsm || 'DNU'),
     effectivePhaseErrorNs: _fin(r.effectivePhaseErrorNs, 999), effectiveJitterUs: _fin(r.effectiveJitterUs, 9.99),
     syncStateLabel: _esc(r.syncStateLabel || 'OUT OF SPEC (Unknown Telemetry)'), atRiskRevenue: _fin(r.atRiskRevenue, 0) }; });
-  const healthIndex = Math.min(100, Math.max(0, _fin(syncData.healthIndex, 0)));
+  const healthIndex = _fh(rs,syncData.nodes)?0:Math.min(100, Math.max(0, _fin(syncData.healthIndex, 0)));
   const totalRevenueRisk = _fin(syncData.totalRevenueRisk, 0);
   syncData = { ...syncData, lockedCount: _fin(syncData.lockedCount, 0), holdoverCount: _fin(syncData.holdoverCount, 0),
     degradedCount: _fin(syncData.degradedCount, 0), outOfSpecCount: _fin(syncData.outOfSpecCount, 0) };
@@ -747,7 +748,7 @@ export function generateSyncEReport(syncData) {
   const lines = [
     '====================================================================',
     '📡 SHAHDARA ISP — SYNCHRONOUS ETHERNET & PTP CLOCK AUDIT BRIEFING',
-    `Report Time: ${new Date().toISOString()} PKT`,
+    `Report Time: ${new Date().toISOString()} (UTC)`,
     'Standards: ITU-T G.8262 (SyncE) / G.8264 (ESMC) / G.8275.1 (PTP Phase)',
     '====================================================================',
     '',

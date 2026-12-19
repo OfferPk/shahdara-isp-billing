@@ -42,8 +42,27 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    : '';
 }
+
+const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '--', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
+    if (code >= 0x06F0) return String(code - 0x06F0);
+    return String(code - 0x0660);
+  });
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+function csvFormulaGuard(cell) {
+  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+}
+
 
 function lower(value) {
   return text(value).toLowerCase();
@@ -56,9 +75,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validCompetitorPriceDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -69,10 +89,10 @@ export function validCompetitorPriceDay(value) {
 
 /** Whole rupees of at least one rupee, from a number or digit string, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 1) return value;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    const amount = Number(value.trim());
-    if (Number.isInteger(amount) && amount >= 1) return amount;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1) return value;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) {
+    const amount = Number(foldDigits(value.trim()));
+    if (Number.isSafeInteger(amount) && amount >= 1) return amount;
   }
   return null;
 }
@@ -90,16 +110,16 @@ export function normalizeCompetitorPriceNote(raw) {
   const competitor = text(raw.competitor);
   const packageSeen = text(raw.package);
   const price = wholeRupees(raw.price);
-  const dateSeen = text(raw.dateSeen);
+  const dateSeen = foldDigits(text(raw.dateSeen));
   const source = text(raw.source);
   const recordedBy = text(raw.recordedBy);
-  if (!id) return null;
-  if (!competitor) return null;
-  if (!packageSeen) return null;
+  if (!id || isPlaceholder(id)) return null;
+  if (!competitor || isPlaceholder(competitor)) return null;
+  if (!packageSeen || isPlaceholder(packageSeen)) return null;
   if (price === null) return null;
   if (!validCompetitorPriceDay(dateSeen)) return null;
-  if (!source) return null;
-  if (!recordedBy) return null;
+  if (!source || isPlaceholder(source)) return null;
+  if (!recordedBy || isPlaceholder(recordedBy)) return null;
   return {
     id,
     competitor,
@@ -115,12 +135,17 @@ export function normalizeCompetitorPriceNote(raw) {
 export function normalizeCompetitorPriceNoteList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
+  const seenSightings = new Set();
   const out = [];
   for (const raw of list) {
-    const note = normalizeCompetitorPriceNote(raw);
+    let note = null;
+    try { note = normalizeCompetitorPriceNote(raw); } catch { note = null; }
     if (!note) continue;
     if (seenIds.has(note.id)) continue;
+    const sighting = `${note.competitor.toLowerCase()}|${note.package.toLowerCase()}|${note.price}|${note.dateSeen}`;
+    if (seenSightings.has(sighting)) continue;
     seenIds.add(note.id);
+    seenSightings.add(sighting);
     out.push(note);
   }
   return out;
@@ -142,6 +167,8 @@ export function recordCompetitorPriceNote(list, raw) {
   const note = normalizeCompetitorPriceNote(raw);
   if (!note) return clean;
   if (clean.some((item) => item.id === note.id)) return clean;
+  const sighting = `${note.competitor.toLowerCase()}|${note.package.toLowerCase()}|${note.price}|${note.dateSeen}`;
+  if (clean.some((item) => `${item.competitor.toLowerCase()}|${item.package.toLowerCase()}|${item.price}|${item.dateSeen}` === sighting)) return clean;
   return [...clean, note];
 }
 
@@ -223,7 +250,7 @@ export function competitorPriceNotesForCompetitorHtml(list, competitor) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${csvFormulaGuard(String(value)).replace(/"/g, '""')}"`;
 }
 
 export function competitorPriceNoteCsv(list) {

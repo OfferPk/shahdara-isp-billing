@@ -45,8 +45,47 @@ export const PENDING_WORKS_KEY = 'sisp_pending_works_v1';
 
 const ID_RE = /^PW-(\d+)$/;
 
+
+const PLACEHOLDERS = new Set(['unknown','n/a','na','none','null','-','--','---','tbd','not recorded','not available']);
+function foldDigits(value) {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+function meaningfulText(value) {
+  const text = cleanText(value);
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function canonicalId(value) { return foldDigits(cleanText(value)).toUpperCase(); }
+function truthyFlag(value) {
+  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted'].includes(cleanText(value).toLowerCase()));
+}
+function strictThresholdNumber(value, { floor = false } = {}) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const text = foldDigits(value).trim();
+    if (!/^\d+(\.\d+)?$/.test(text)) return null;
+    n = Number(text);
+  } else return null;
+  if (!Number.isFinite(n) || n <= 0 || n > 1000000000) return null;
+  if (floor) n = Math.floor(n);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+function cleanCreatedAt(value) {
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(text);
+  if (!match) return '';
+  const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+  if (year < 1900 || month < 1 || month > 12 || day < 1) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit || Number.isNaN(Date.parse(text))) return '';
+  return text;
 }
 
 function escapeHtml(str) {
@@ -61,9 +100,9 @@ function escapeHtml(str) {
 
 /** Threshold from form input: ''/blank -> null; positive whole number or throw. */
 export function parseThreshold(value) {
-  if (value === null || value === undefined || String(value).trim() === '') return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0 || Math.floor(n) !== n) {
+  if (value === null || value === undefined || (typeof value === 'string' && cleanText(value) === '')) return null;
+  const n = strictThresholdNumber(value);
+  if (n === null) {
     throw new Error('Customer threshold must be a positive whole number, or left blank for a plain note.');
   }
   return n;
@@ -73,22 +112,22 @@ export function parseThreshold(value) {
 export function sanitizePendingWorks(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const note = cleanText(entry.note);
+    if (truthyFlag(entry.deleted) || truthyFlag(entry.archived) || truthyFlag(entry.voided)) continue;
+    const note = meaningfulText(entry.note);
     if (!note) continue;
-    let threshold = null;
-    if (entry.threshold !== null && entry.threshold !== undefined && entry.threshold !== '') {
-      const n = Number(entry.threshold);
-      if (Number.isFinite(n) && n > 0) threshold = Math.floor(n);
-    }
+    const id = canonicalId(entry.id);
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
     out.push({
-      id: cleanText(entry.id),
+      id,
       note,
-      source: cleanText(entry.source),
-      threshold,
-      status: entry.status === 'done' ? 'done' : 'pending',
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
+      source: meaningfulText(entry.source),
+      threshold: strictThresholdNumber(entry.threshold, { floor: true }),
+      status: cleanText(entry.status).toLowerCase() === 'done' ? 'done' : 'pending',
+      createdAt: cleanCreatedAt(entry.createdAt)
     });
   }
   return out;
@@ -111,7 +150,7 @@ export function loadPendingWorks(storage) {
 export function savePendingWorks(items, storage) {
   try {
     const store = storage || (typeof globalThis !== 'undefined' ? globalThis.localStorage : null);
-    if (!store) return false;
+    if (!store || !Array.isArray(items)) return false;
     store.setItem(PENDING_WORKS_KEY, JSON.stringify(sanitizePendingWorks(items)));
     return true;
   } catch {
@@ -122,8 +161,8 @@ export function savePendingWorks(items, storage) {
 function nextWorkId(items) {
   let max = 0;
   for (const item of items) {
-    const match = ID_RE.exec(String(item.id || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    const match = ID_RE.exec(canonicalId(item.id));
+    if (match && match[1].length <= 9) max = Math.max(max, Number(match[1]));
   }
   return `PW-${max + 1}`;
 }
@@ -134,7 +173,17 @@ function nextWorkId(items) {
  *  different number and must never be substituted for this one. */
 export function countActiveCustomers(customers) {
   if (!Array.isArray(customers)) return 0;
-  return customers.filter((c) => c && !c.archived).length;
+  const seen = new Set();
+  let count = 0;
+  for (const c of customers) {
+    if (!c || typeof c !== 'object') continue;
+    if (truthyFlag(c.archived) || truthyFlag(c.deleted)) continue;
+    const id = canonicalId(c.id);
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+    count += 1;
+  }
+  return count;
 }
 
 /**
@@ -143,8 +192,11 @@ export function countActiveCustomers(customers) {
  * always report due: false, remaining: null.
  */
 export function progressFor(item, customerCount) {
-  const current = Number.isFinite(Number(customerCount)) ? Math.max(0, Math.floor(Number(customerCount))) : 0;
-  const threshold = item && item.threshold !== null && item.threshold !== undefined ? item.threshold : null;
+  const parsedCount = typeof customerCount === 'string' && /^\d+(\.\d+)?$/.test(foldDigits(customerCount).trim())
+    ? Number(foldDigits(customerCount).trim())
+    : (typeof customerCount === 'number' ? customerCount : NaN);
+  const current = Number.isFinite(parsedCount) ? Math.max(0, Math.floor(parsedCount)) : 0;
+  const threshold = item ? strictThresholdNumber(item.threshold, { floor: true }) : null;
   if (threshold === null) return { current, threshold: null, remaining: null, due: false };
   return {
     current,
@@ -174,14 +226,15 @@ export function progressLabel(item, customerCount) {
  * never seeds example notes.
  */
 export function addPendingWork(items, input) {
+  if (!Array.isArray(items)) throw new Error('Pending works list is not readable — nothing was overwritten.');
   const clean = sanitizePendingWorks(items);
-  const note = cleanText(input.note);
+  const note = meaningfulText(input && input.note);
   if (!note) throw new Error('Write the note — every pending work needs its text.');
   const threshold = parseThreshold(input.threshold);
   const record = {
     id: nextWorkId(clean),
     note,
-    source: cleanText(input.source),
+    source: meaningfulText(input.source),
     threshold,
     status: 'pending',
     createdAt: new Date().toISOString()
@@ -195,16 +248,17 @@ export function addPendingWork(items, input) {
  * threshold. Returns the new list (input untouched).
  */
 export function updatePendingWork(items, id, input) {
+  if (!Array.isArray(items)) throw new Error('Pending works list is not readable — nothing was overwritten.');
   const clean = sanitizePendingWorks(items);
-  const index = clean.findIndex((item) => String(item.id) === String(id));
+  const index = clean.findIndex((item) => item.id && item.id === canonicalId(id));
   if (index === -1) throw new Error('That pending work was not found.');
-  const note = cleanText(input.note);
+  const note = meaningfulText(input && input.note);
   if (!note) throw new Error('Write the note — every pending work needs its text.');
   const threshold = parseThreshold(input.threshold);
   const updated = {
     ...clean[index],
     note,
-    source: cleanText(input.source),
+    source: meaningfulText(input.source),
     threshold
   };
   return clean.map((item, i) => (i === index ? updated : item));
@@ -215,8 +269,9 @@ export function updatePendingWork(items, id, input) {
  * toggling. Throws on an unknown id. Returns the new list.
  */
 export function togglePendingWorkStatus(items, id) {
+  if (!Array.isArray(items)) throw new Error('Pending works list is not readable — nothing was overwritten.');
   const clean = sanitizePendingWorks(items);
-  const index = clean.findIndex((item) => String(item.id) === String(id));
+  const index = clean.findIndex((item) => item.id && item.id === canonicalId(id));
   if (index === -1) throw new Error('That pending work was not found.');
   return clean.map((item, i) => (i === index
     ? { ...item, status: item.status === 'done' ? 'pending' : 'done' }
@@ -225,8 +280,9 @@ export function togglePendingWorkStatus(items, id) {
 
 /** Removes one item. Throws on an unknown id. The UI confirms before calling this. */
 export function deletePendingWork(items, id) {
+  if (!Array.isArray(items)) throw new Error('Pending works list is not readable — nothing was overwritten.');
   const clean = sanitizePendingWorks(items);
-  const index = clean.findIndex((item) => String(item.id) === String(id));
+  const index = clean.findIndex((item) => item.id && item.id === canonicalId(id));
   if (index === -1) throw new Error('That pending work was not found.');
   return clean.filter((_, i) => i !== index);
 }
@@ -246,6 +302,8 @@ export function sortedPendingWorks(items, customerCount) {
   return [...clean].sort((a, b) => {
     const rankDiff = rank(a) - rank(b);
     if (rankDiff !== 0) return rankDiff;
+    if (!a.createdAt && b.createdAt) return 1;
+    if (a.createdAt && !b.createdAt) return -1;
     if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
     return 0;
   });
@@ -254,6 +312,7 @@ export function sortedPendingWorks(items, customerCount) {
 /** Filtered list: 'all' | 'due' | 'pending' | 'done', in sorted order. */
 export function filterPendingWorks(items, customerCount, filter = 'all') {
   const sorted = sortedPendingWorks(items, customerCount);
+  filter = cleanText(filter).toLowerCase();
   if (filter === 'due') return sorted.filter((item) => isDue(item, customerCount));
   if (filter === 'pending') return sorted.filter((item) => item.status === 'pending');
   if (filter === 'done') return sorted.filter((item) => item.status === 'done');
@@ -410,7 +469,7 @@ export function setupPendingWorksModal(getState, { onWorksChanged, onToast, onCo
           return;
         }
         if (editBtn) {
-          const item = loadPendingWorks().find((entry) => String(entry.id) === String(editBtn.dataset.pendingEdit));
+          const item = loadPendingWorks().find((entry) => entry.id === canonicalId(editBtn.dataset.pendingEdit));
           if (!item) return;
           const noteInput = $('pendingWorksNote');
           const sourceInput = $('pendingWorksSource');
@@ -427,7 +486,7 @@ export function setupPendingWorksModal(getState, { onWorksChanged, onToast, onCo
           return;
         }
         if (deleteBtn) {
-          const item = loadPendingWorks().find((entry) => String(entry.id) === String(deleteBtn.dataset.pendingDelete));
+          const item = loadPendingWorks().find((entry) => entry.id === canonicalId(deleteBtn.dataset.pendingDelete));
           if (!item) return;
           if (typeof onConfirm === 'function') {
             const confirmed = await onConfirm({

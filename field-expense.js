@@ -33,9 +33,25 @@ export const FIELD_EXPENSE_FILENAME = 'field-expenses.csv';
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+
+const PLACEHOLDERS = new Set(['unknown','n/a','na','none','null','-','--','---','tbd','not recorded','not available']);
+function foldDigits(value) {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
 }
+function text(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+function meaningfulText(value) {
+  const cleaned = text(value);
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function canonicalId(value) { return foldDigits(text(value)).toUpperCase(); }
+function truthyFlag(value) {
+  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted'].includes(text(value).toLowerCase()));
+}
+function visitKey(value) { return foldDigits(meaningfulText(value)).toLowerCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, '-'); }
+function roundMoney(value) { return Math.round((value + Number.EPSILON) * 100) / 100; }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -43,9 +59,10 @@ function isLeapYear(year) {
 
 export function validFieldExpenseDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -54,42 +71,58 @@ export function validFieldExpenseDate(value) {
   return day <= limit;
 }
 
-function validMonth(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
-  if (!match) return false;
+function cleanMonth(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})$/.exec(folded);
+  if (!match || Number(match[1]) < 1900) return '';
   const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+  return month >= 1 && month <= 12 ? folded : '';
 }
 
 function amount(value) {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string' && value.trim() !== '') return Number(value);
-  return NaN;
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const cleaned = foldDigits(value).trim().replace(/,/g, '');
+    if (!/^\d+(\.\d+)?$/.test(cleaned)) return NaN;
+    n = Number(cleaned);
+  } else return NaN;
+  if (!Number.isFinite(n) || n > 1000000000) return NaN;
+  return roundMoney(n);
 }
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
-  const note = text(raw.note);
+  const date = foldDigits(text(raw.date));
+  const note = meaningfulText(raw.note);
   if (!validFieldExpenseDate(date) || !note) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const visitRef = text(raw.visitRef);
-  const expense = text(raw.expense);
-  const date = text(raw.date);
-  const paidBy = text(raw.paidBy);
+  if (truthyFlag(raw.deleted) || truthyFlag(raw.archived) || truthyFlag(raw.voided)) return null;
+  const id = canonicalId(raw.id);
+  const visitRef = meaningfulText(raw.visitRef);
+  const expense = meaningfulText(raw.expense);
+  const date = foldDigits(text(raw.date));
+  const paidBy = meaningfulText(raw.paidBy);
   const value = amount(raw.amount);
   if (!id || !visitRef || !expense || !paidBy) return null;
   if (!validFieldExpenseDate(date)) return null;
   if (!Number.isFinite(value) || value <= 0) return null;
-  const followups = Array.isArray(raw.followups)
+  const seenFollowups = new Set();
+  const followups = (Array.isArray(raw.followups)
     ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+    : [])
+    .filter((f) => {
+      const key = `${f.date}|${f.note.toLowerCase()}`;
+      if (seenFollowups.has(key)) return false;
+      seenFollowups.add(key);
+      return true;
+    })
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return { id, visitRef, expense, amount: value, date, paidBy, followups };
 }
 
@@ -107,6 +140,7 @@ export function normalizeFieldExpenseList(list) {
 }
 
 export function recordFieldExpense(list, raw) {
+  if (!Array.isArray(list)) return [];
   const clean = normalizeFieldExpenseList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
@@ -116,28 +150,29 @@ export function recordFieldExpense(list, raw) {
 
 export function removeFieldExpense(list, id) {
   const clean = normalizeFieldExpenseList(list);
-  const wanted = text(id);
+  const wanted = canonicalId(id);
   if (!wanted) return clean;
   return clean.filter((item) => item.id !== wanted);
 }
 
 export function findFieldExpense(list, id) {
   const clean = normalizeFieldExpenseList(list);
-  const wanted = text(id);
+  const wanted = canonicalId(id);
   if (!wanted) return null;
   return clean.find((item) => item.id === wanted) || null;
 }
 
 export function addFieldExpenseFollowup(list, id, date, note) {
   const clean = normalizeFieldExpenseList(list);
-  const wanted = text(id);
+  const wanted = canonicalId(id);
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
+    if (item.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
     changed = true;
-    return { ...item, followups: [...item.followups, followup] };
+    return { ...item, followups: [...item.followups, followup].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) };
   });
   return changed ? out : clean;
 }
@@ -154,16 +189,16 @@ export function fieldExpenseSorted(list) {
 }
 
 export function fieldExpensesForVisit(list, visitRef) {
-  const wanted = text(visitRef).toLowerCase();
+  const wanted = visitKey(visitRef);
   if (!wanted) return [];
-  return fieldExpenseSorted(list).filter((item) => item.visitRef.toLowerCase() === wanted);
+  return fieldExpenseSorted(list).filter((item) => visitKey(item.visitRef) === wanted);
 }
 
 export function fieldExpenseVisits(list) {
   const seen = new Set();
   const out = [];
   for (const item of fieldExpenseSorted(list)) {
-    const key = item.visitRef.toLowerCase();
+    const key = visitKey(item.visitRef);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.visitRef);
@@ -174,18 +209,19 @@ export function fieldExpenseVisits(list) {
 // The totals are counted from the same rows they report on, so a
 // total can never disagree with the notes listed.
 export function fieldExpenseTotalForVisit(list, visitRef) {
-  return fieldExpensesForVisit(list, visitRef)
-    .reduce((sum, item) => sum + item.amount, 0);
+  return roundMoney(fieldExpensesForVisit(list, visitRef)
+    .reduce((sum, item) => sum + item.amount, 0));
 }
 
 export function fieldExpensesForMonth(list, month) {
-  if (!validMonth(month)) return [];
-  return fieldExpenseSorted(list).filter((item) => item.date.slice(0, 7) === month);
+  const clean = cleanMonth(month);
+  if (!clean) return [];
+  return fieldExpenseSorted(list).filter((item) => item.date.slice(0, 7) === clean);
 }
 
 export function fieldExpenseTotalForMonth(list, month) {
-  return fieldExpensesForMonth(list, month)
-    .reduce((sum, item) => sum + item.amount, 0);
+  return roundMoney(fieldExpensesForMonth(list, month)
+    .reduce((sum, item) => sum + item.amount, 0));
 }
 
 export function fieldExpenseMonthTotals(list) {
@@ -196,14 +232,14 @@ export function fieldExpenseMonthTotals(list) {
   }
   return [...totals.entries()]
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .map(([month, total]) => ({ month, total }));
+    .map(([month, total]) => ({ month, total: roundMoney(total) }));
 }
 
 export function fieldExpenseSummaryText(list) {
   const clean = normalizeFieldExpenseList(list);
   const visits = fieldExpenseVisits(list).length;
   if (!clean.length) return 'No field expenses recorded.';
-  const total = clean.reduce((sum, item) => sum + item.amount, 0);
+  const total = roundMoney(clean.reduce((sum, item) => sum + item.amount, 0));
   return `${clean.length} expense note${clean.length === 1 ? '' : 's'} across ${visits} visit${visits === 1 ? '' : 's'}, ${total} in total.`;
 }
 
@@ -241,7 +277,9 @@ export function fieldExpenseAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let textValue = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(textValue) && !/^\-\d+(\.\d+)?$/.test(textValue)) textValue = `'${textValue}`;
+  return `"${textValue.replace(/"/g, '""')}"`;
 }
 
 export function fieldExpenseCsv(list) {

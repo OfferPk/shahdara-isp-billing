@@ -21,7 +21,7 @@ test('load-speed: navigation is cache-first, network only on a shell miss', () =
 test('load-speed: versioned assets fall through to the cache-first branch', () => {
   assert.ok(!/isAssetRequest\(event\.request\) && new URL\(event\.request\.url\)\.search/.test(sw),
     'the versioned-asset network-first branch is gone');
-  assert.ok(sw.includes('caches.match(event.request, { ignoreSearch:true })'),
+  assert.ok(sw.includes('ignoreSearch: /\\.(?:js|css)$/i.test'),
     'assets match the precache ignoring the version query');
 });
 

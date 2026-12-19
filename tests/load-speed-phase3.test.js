@@ -49,8 +49,8 @@ test('phase 3: new logo cache-busted, icon cache match is exact', async () => {
 });
 
 test('phase 3: phone dashboard top is compact, KPI in first screen', async () => {
-  const css = await read('dashboard.css');
-  assert.ok(css.includes('#billingDashboard > .dashboard-units { display: none; }'));
-  assert.ok(css.includes('#billingDashboard > .home-kpi-strip { order: -1; }'),
+  const css = await read('index.html');
+  assert.ok(css.includes('#billingDashboard>.dashboard-units{display:none}'));
+  assert.ok(css.includes('#billingDashboard>.home-kpi-strip{order:-1}'),
     'KPI cards directly after the heading, banners/tiles/briefing below');
 });

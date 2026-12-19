@@ -98,7 +98,7 @@ test('web shell assets share the package version and worker updates before app s
   assert.match(index, /No country code is guessed/);
   assert.match(styles, /font-variant-numeric:\s*tabular-nums/);
   assert.match(styles, /text-align:\s*right/);
-  assert.match(worker, /caches\.match\(event\.request\s*,\s*\{\s*ignoreSearch\s*:\s*true\s*\}\)/);
+  assert.ok(worker.includes('ignoreSearch: /\\.(?:js|css)$/i.test'), 'ignoreSearch only js/css; versioned icon fetches new logo');
   for (const asset of ['./','./index.html','./styles.css','./app.js','./profile-labels.js','./profile-ui.js','./receipt.js','./package-catalog.js','./core.js','./phase3.js','./owner-insights.js','./owner-ui.js','./backup-store.js','./duplicate-detection.js','./manifest.webmanifest','./icon-192.png']) assert.ok(worker.includes(`'${asset}'`), `offline cache includes ${asset}`);
   assert.match(app, /data-print-receipt/);
   assert.match(app, /Balance due after this payment/);

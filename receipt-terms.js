@@ -89,7 +89,12 @@ const CALL_ICON_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" fill="non
  * @param {{ contactActions?: boolean }} [options]
  * @returns {string}
  */
-export function receiptTermsNoteHtml({ contactActions = false } = {}) {
+export function receiptTermsNoteHtml(options = {}) {
+  // A written 'false'/'0' flag (settings round-trip) must never switch
+  // the contact actions on, and a null options bag must not crash the
+  // receipt: only a real true (or the string 'true') enables them.
+  const rawFlag = options && typeof options === 'object' ? options.contactActions : false;
+  const contactActions = rawFlag === true || rawFlag === 'true';
   const numberMatch = RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/);
   const numberText = numberMatch ? numberMatch[0] : '';
   const labelText = numberMatch ? RECEIPT_SUPPORT_LINE.slice(0, numberMatch.index) : RECEIPT_SUPPORT_LINE;

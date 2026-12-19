@@ -38,8 +38,29 @@
 //     else is plainly marked incomplete, with the missing and
 //     sourceless figures named.
 
+// Placeholder spellings mean "nothing recorded", never a real figure,
+// source, name or period: a source of 'N/A' must not complete a pack.
+const PLACEHOLDERS = new Set(['-', '--', '—', '–', 'n/a', 'na', 'null', 'none', 'nil', '?', '.']);
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // A numeric id/period/figure typed at the counter is real text, not
+  // a missing field; booleans/objects still count as absent.
+  const raw = typeof value === 'string' ? value
+    : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+  // Strip control and bidi-override characters so a pasted name can
+  // never reorder or hide printed checklist text.
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
+// Urdu/Arabic-Indic/fullwidth digits fold for dedupe keys, so
+// 'Figure 1' and 'Figure ۱' are the same figure, kept once.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const base = code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660;
+    return String(code - base);
+  });
 }
 
 function lower(value) {
@@ -51,15 +72,23 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeCsv(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  // Formula guard: a cell starting = + - @ (or tab/CR) would run as a
+  // spreadsheet formula when the accountant opens the CSV; the leading
+  // apostrophe keeps it plain text.
+  const cell = String(value);
+  const guarded = /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+  return `"${guarded.replace(/"/g, '""')}"`;
 }
 
 function normalizeStatus(value) {
-  return lower(value) === 'ready' ? 'ready' : 'missing';
+  // 'ready.' / 'ready!' typed at the counter still means ready; any
+  // other word stays missing, never ready.
+  return lower(value).replace(/[.!,]+$/, '') === 'ready' ? 'ready' : 'missing';
 }
 
 function normalizeFigure(raw) {
@@ -81,7 +110,7 @@ function normalizeFigures(raw) {
   for (const item of raw) {
     const entry = normalizeFigure(item);
     if (!entry) continue;
-    const dedupe = lower(entry.figure);
+    const dedupe = foldDigits(lower(entry.figure));
     if (seen.has(dedupe)) continue;
     seen.add(dedupe);
     out.push(entry);

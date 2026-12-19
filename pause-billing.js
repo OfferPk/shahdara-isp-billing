@@ -31,9 +31,20 @@
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII, and stray
+// spaces are ignored, so a hold typed on an Urdu keyboard still holds.
+function normalizePauseText(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/[۰-۹٠-٩]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 function isRealCalendarDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
+  const text = normalizePauseText(value);
+  if (!DATE_RE.test(text)) return false;
+  const [year, month, day] = text.split('-').map(Number);
   const probe = new Date(Date.UTC(year, month - 1, day));
   return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
 }
@@ -43,7 +54,17 @@ export function isValidPauseDate(value) {
 }
 
 export function isValidPauseMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+  return MONTH_RE.test(normalizePauseText(value));
+}
+
+function normalizePauseMonth(value) {
+  const text = normalizePauseText(value);
+  return MONTH_RE.test(text) ? text : null;
+}
+
+function normalizePauseDate(value) {
+  const text = normalizePauseText(value);
+  return isRealCalendarDate(text) ? text : null;
 }
 
 // Normalize the four hold fields from any stored shape. Unknown or
@@ -52,12 +73,12 @@ export function isValidPauseMonth(value) {
 export function sanitizePauseFields(customer) {
   const record = customer && typeof customer === 'object' ? customer : {};
   const skipped = Array.isArray(record.pauseSkippedMonths)
-    ? [...new Set(record.pauseSkippedMonths.filter((month) => isValidPauseMonth(month)))].sort()
+    ? [...new Set(record.pauseSkippedMonths.map(normalizePauseMonth).filter(Boolean))].sort()
     : [];
   return {
     paused: record.paused === true,
-    pauseStartDate: isValidPauseDate(record.pauseStartDate) ? record.pauseStartDate : null,
-    autoResumeDate: isValidPauseDate(record.autoResumeDate) ? record.autoResumeDate : null,
+    pauseStartDate: normalizePauseDate(record.pauseStartDate),
+    autoResumeDate: normalizePauseDate(record.autoResumeDate),
     pauseSkippedMonths: skipped
   };
 }
@@ -65,10 +86,12 @@ export function sanitizePauseFields(customer) {
 // Validate a hold as the profile edit form saves it. Returns an error
 // message, or null when the hold is valid. Not paused => always valid.
 export function validatePauseFields(fields) {
-  const { paused, pauseStartDate, autoResumeDate } = fields || {};
+  const { paused } = fields || {};
+  const pauseStartDate = normalizePauseText(fields?.pauseStartDate);
+  const autoResumeDate = normalizePauseText(fields?.autoResumeDate);
   if (paused !== true) return null;
   if (!isValidPauseDate(pauseStartDate)) return 'Set a pause start date for the vacation hold.';
-  if (autoResumeDate !== null && autoResumeDate !== undefined && autoResumeDate !== '' && !isValidPauseDate(autoResumeDate)) {
+  if (autoResumeDate !== '' && !isValidPauseDate(autoResumeDate)) {
     return 'Auto-resume date is not a valid date.';
   }
   if (isValidPauseDate(autoResumeDate) && autoResumeDate <= pauseStartDate) {
@@ -87,9 +110,11 @@ function shiftMonth(month, delta) {
 // is empty or reversed; capped so a corrupt range cannot loop forever.
 export function pauseMonthsBetween(startMonth, endMonthExclusive) {
   const months = [];
-  if (!isValidPauseMonth(startMonth) || !isValidPauseMonth(endMonthExclusive)) return months;
-  let current = startMonth;
-  while (current < endMonthExclusive && months.length <= 120) {
+  const start = normalizePauseMonth(startMonth);
+  const end = normalizePauseMonth(endMonthExclusive);
+  if (!start || !end) return months;
+  let current = start;
+  while (current < end && months.length < 120) {
     months.push(current);
     current = shiftMonth(current, 1);
   }
@@ -101,8 +126,9 @@ export function pauseMonthsBetween(startMonth, endMonthExclusive) {
 // hold window. A month with an existing bill is handled by the callers
 // (existing bills are adopted, never rewritten), so this answers only
 // the "may a NEW charge be created" question.
-export function isBillingPaused(customer, month) {
-  if (!isValidPauseMonth(month)) return false;
+export function isBillingPaused(customer, rawMonth) {
+  const month = normalizePauseMonth(rawMonth);
+  if (!month) return false;
   const { paused, pauseStartDate, autoResumeDate, pauseSkippedMonths } = sanitizePauseFields(customer);
   if (pauseSkippedMonths.includes(month)) return true;
   if (paused !== true || !pauseStartDate) return false;
@@ -129,9 +155,10 @@ export function isBillingPaused(customer, month) {
 export function vacationHoldState(customer, todayStr) {
   const { paused, pauseStartDate, autoResumeDate } = sanitizePauseFields(customer);
   if (paused !== true || !pauseStartDate) return 'none';
-  if (isValidPauseDate(todayStr)) {
-    if (todayStr < pauseStartDate) return 'scheduled';
-    if (autoResumeDate && todayStr >= autoResumeDate) return 'expired';
+  const today = normalizePauseDate(todayStr);
+  if (today) {
+    if (today < pauseStartDate) return 'scheduled';
+    if (autoResumeDate && today >= autoResumeDate) return 'expired';
   }
   return 'active';
 }
@@ -159,16 +186,22 @@ export function pauseStatusLabel(customer) {
 export function buildExpiredVacationHoldQueue(customers, todayStr) {
   const list = Array.isArray(customers) ? customers : [];
   const rows = [];
+  const seenIds = new Set();
   for (const customer of list) {
     if (!customer || typeof customer !== 'object') continue;
     if (customer.archived === true) continue;
+    const queueId = customer.id === null || customer.id === undefined ? '' : String(customer.id).trim();
+    if (queueId) {
+      if (seenIds.has(queueId)) continue;
+      seenIds.add(queueId);
+    }
     if (vacationHoldState(customer, todayStr) !== 'expired') continue;
     const { pauseStartDate, autoResumeDate } = sanitizePauseFields(customer);
     rows.push({
       customer,
       id: customer.id,
       customerNumber: customer.customerNumber,
-      name: String(customer.name ?? ''),
+      name: String(customer.name ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ''),
       pauseStartDate,
       autoResumeDate
     });
@@ -183,11 +216,12 @@ export function buildExpiredVacationHoldQueue(customers, todayStr) {
 // month from the pause month up to — but not including — the resume
 // month, minus months that already have a bill (a bill created before
 // the pause is legitimate and must never be flagged as a skipped month).
-export function pauseSkippedMonthsOnResume(customer, resumeMonth) {
+export function pauseSkippedMonthsOnResume(customer, rawResumeMonth) {
   const { paused, pauseStartDate, pauseSkippedMonths } = sanitizePauseFields(customer);
-  if (paused !== true || !pauseStartDate || !isValidPauseMonth(resumeMonth)) return pauseSkippedMonths;
+  const resumeMonth = normalizePauseMonth(rawResumeMonth);
+  if (paused !== true || !pauseStartDate || !resumeMonth) return pauseSkippedMonths;
   const billedMonths = new Set(
-    (Array.isArray(customer?.bills) ? customer.bills : []).map((bill) => bill?.month).filter((month) => isValidPauseMonth(month))
+    (Array.isArray(customer?.bills) ? customer.bills : []).map((bill) => normalizePauseMonth(bill?.month)).filter(Boolean)
   );
   const newlySkipped = pauseMonthsBetween(pauseStartDate.slice(0, 7), resumeMonth)
     .filter((month) => !billedMonths.has(month));

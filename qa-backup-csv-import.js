@@ -9,7 +9,24 @@
  * 5. Non-destructive merge-only CSV customer import engine.
  * 6. Downloadable starter CSV template for ISP owners migrating from spreadsheets.
  */
-import { stripBackupBom } from './backup-health.js';
+import { stripBackupBom, classifyBackupFormatVersion } from './backup-health.js';
+
+// Spreadsheet exports from Urdu-locale tools carry Urdu/Arabic-Indic
+// digits, placeholder words and bidi marks; fold them before judging
+// a value, and never let a placeholder pose as a real record.
+const foldDigits = (v) => String(v ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) % 16));
+const cleanText = (v) => typeof v === 'string'
+  ? v.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim() : '';
+const PLACEHOLDER_NAMES = new Set(['name', 'customer', 'customer name', 'unknown', 'n/a', 'na', '-', 'null', 'undefined', 'test']);
+const isPlaceholderName = (v) => PLACEHOLDER_NAMES.has(cleanText(v).toLowerCase());
+const foldFormatTag = (v) => cleanText(v).toLowerCase();
+function validDateKey(v) {
+  const t = foldDigits(cleanText(v));
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m || Number(m[1]) < 1900) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+}
 
 export const STORAGE_KEYS_CATALOG = Object.freeze([
   { key: 'shahdara-isp-billing-v1', label: 'Primary Ledger & Customer Store', critical: true, category: 'billing' },
@@ -66,9 +83,22 @@ export function inspectBackupFileHeader(backupText) {
   if (!parsed || typeof parsed !== 'object') {
     return { valid: false, error: 'Backup content must be a JSON object.', version: null, format: null };
   }
-  if (parsed.format === 'shahdara-isp-billing-encrypted-backup') {
-    const version = Number(parsed.formatVersion);
-    if (version > 1) {
+  const formatTag = foldFormatTag(parsed.format);
+  if (formatTag === 'shahdara-isp-billing-encrypted-backup') {
+    // Same verdict as the restore preview: Urdu-digit newer refuses,
+    // junk (bool/fraction/0/placeholder) is invalid, missing is legacy.
+    const verdict = classifyBackupFormatVersion(parsed);
+    const version = verdict === 'legacy' ? 1
+      : Number(foldDigits(String(parsed.formatVersion)).trim());
+    if (verdict === 'invalid') {
+      return {
+        valid: false,
+        error: `Encrypted backup format version (${parsed.formatVersion}) is invalid.`,
+        version: null,
+        format: parsed.format
+      };
+    }
+    if (verdict === 'newer') {
       return {
         valid: false,
         error: `Encrypted backup format version ${version} is newer than supported by this app (version 1). Please update the app first.`,
@@ -80,7 +110,7 @@ export function inspectBackupFileHeader(backupText) {
       valid: true,
       encrypted: true,
       error: null,
-      version: version || 1,
+      version,
       format: parsed.format,
       hint: parsed.hint || null,
       cipher: parsed.cipher || 'AES-GCM',
@@ -88,7 +118,7 @@ export function inspectBackupFileHeader(backupText) {
       customerCount: null
     };
   }
-  if (parsed.format !== 'shahdara-isp-billing-backup') {
+  if (formatTag !== 'shahdara-isp-billing-backup') {
     return {
       valid: false,
       error: `Unrecognized backup format "${parsed.format || 'unknown'}". Expected "shahdara-isp-billing-backup" or "shahdara-isp-billing-encrypted-backup".`,
@@ -96,8 +126,13 @@ export function inspectBackupFileHeader(backupText) {
       format: parsed.format ?? null
     };
   }
-  const version = Number(parsed.formatVersion);
-  if (version > 1) {
+  // Pre-flight must judge the version exactly like the restore
+  // preview, or it rejects legacy files the preview accepts and
+  // waves through junk the preview refuses.
+  const verdict = classifyBackupFormatVersion(parsed);
+  const version = verdict === 'legacy' ? 1
+    : Number(foldDigits(String(parsed.formatVersion)).trim());
+  if (verdict === 'newer') {
     return {
       valid: false,
       error: `Backup format version ${version} is newer than supported by this app (version 1). Please update the app first.`,
@@ -105,11 +140,11 @@ export function inspectBackupFileHeader(backupText) {
       format: parsed.format
     };
   }
-  if (version < 1 || isNaN(version)) {
+  if (verdict === 'invalid') {
     return {
       valid: false,
-      error: `Legacy or unsupported backup format version (${parsed.formatVersion}).`,
-      version,
+      error: `Backup format version (${parsed.formatVersion}) is invalid.`,
+      version: null,
       format: parsed.format
     };
   }
@@ -307,9 +342,12 @@ export function mapCustomerCsvHeaders(headerRow) {
   };
 
   headerRow.forEach((col, index) => {
-    const normalized = col.toLowerCase().replace(/[^a-z0-9_# ]/g, '').trim();
+    if (typeof col !== 'string') return;
+    const normalized = cleanText(col).toLowerCase()
+      .replace(/[-_]+/g, ' ').replace(/[^a-z0-9# ]/g, '').replace(/\s+/g, ' ').trim();
+    const underscored = normalized.replace(/ /g, '_');
     for (const [key, aliases] of Object.entries(synonyms)) {
-      if (aliases.includes(normalized) && mapping[key] === undefined) {
+      if ((aliases.includes(normalized) || aliases.includes(underscored)) && mapping[key] === undefined) {
         mapping[key] = index;
         break;
       }
@@ -323,9 +361,12 @@ export function mapCustomerCsvHeaders(headerRow) {
  * Normalizes phone numbers to Pakistani standard format (e.g. 03001234567 or +923001234567).
  */
 export function normalizeImportPhone(rawPhone) {
+  if (typeof rawPhone === 'number' && Number.isFinite(rawPhone)) rawPhone = String(Math.trunc(rawPhone));
   if (!rawPhone || typeof rawPhone !== 'string') return '';
-  const cleaned = rawPhone.replace(/[^\d+]/g, '');
+  let cleaned = foldDigits(cleanText(rawPhone)).replace(/[^\d+]/g, '');
   if (!cleaned) return '';
+  if (cleaned.startsWith('0092')) cleaned = `+${cleaned.slice(2)}`;
+  if (/^3\d{9}$/.test(cleaned)) cleaned = `0${cleaned}`;
   if (cleaned.startsWith('03') && cleaned.length === 11) return cleaned;
   if (cleaned.startsWith('923') && cleaned.length === 12) return `+${cleaned}`;
   if (cleaned.startsWith('+923') && cleaned.length === 13) return cleaned;
@@ -336,12 +377,13 @@ export function normalizeImportPhone(rawPhone) {
  * Normalizes Pakistani 13-digit CNIC into formatted XXXXX-XXXXXXX-X.
  */
 export function normalizeImportCnic(rawCnic) {
+  if (typeof rawCnic === 'number' && Number.isFinite(rawCnic)) rawCnic = String(Math.trunc(rawCnic));
   if (!rawCnic || typeof rawCnic !== 'string') return '';
-  const digits = rawCnic.replace(/\D/g, '');
+  const digits = foldDigits(cleanText(rawCnic)).replace(/\D/g, '');
   if (digits.length === 13) {
     return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`;
   }
-  return rawCnic.trim().slice(0, 20);
+  return cleanText(rawCnic).slice(0, 20);
 }
 
 /**
@@ -349,12 +391,16 @@ export function normalizeImportCnic(rawCnic) {
  */
 export function normalizeImportAmount(rawVal) {
   if (rawVal === undefined || rawVal === null || rawVal === '') return null;
-  const s = String(rawVal).trim();
+  if (typeof rawVal === 'boolean' || typeof rawVal === 'object') return null;
+  if (typeof rawVal === 'number') return Number.isFinite(rawVal) && rawVal >= 0 ? rawVal : null;
+  const s = foldDigits(cleanText(rawVal));
   const cleaned = s
     .replace(/^(?:rs\.?|pkr|pk)\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr|pk)$/i, '')
     .replace(/\/-$/, '')
-    .replace(/[,\s]/g, '');
-  if (!cleaned) return null;
+    .replace(/[,\u066C\s]/g, '');
+  // Strict digits only: hex/scientific/junk must not become money.
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
   const num = Number(cleaned);
   return Number.isFinite(num) && num >= 0 ? num : null;
 }
@@ -386,14 +432,21 @@ export function parseCustomerCsvImport(csvText, existingState = { customers: [],
     };
   }
 
-  const existingCustomers = Array.isArray(existingState?.customers) ? existingState.customers : [];
-  const existingByNumber = new Map(existingCustomers.map(c => [Number(c.customerNumber), c]));
-  const existingByName = new Map(existingCustomers.map(c => [c.name.trim().toLowerCase(), c]));
-  const existingByPhone = new Map(existingCustomers.filter(c => c.phone).map(c => [c.phone.replace(/\D/g, ''), c]));
-  const existingByCnic = new Map(existingCustomers.filter(c => c.cnic).map(c => [c.cnic.replace(/\D/g, ''), c]));
+  const existingCustomers = (Array.isArray(existingState?.customers) ? existingState.customers : [])
+    .filter(c => c && typeof c === 'object');
+  const existingName = (c) => cleanText(c.name).toLowerCase();
+  const phoneKey = (v) => normalizeImportPhone(v).replace(/\D/g, '').replace(/^92/, '0');
+  const cnicKey = (v) => foldDigits(cleanText(typeof v === 'number' ? String(v) : v)).replace(/\D/g, '');
+  const existingByNumber = new Map(existingCustomers
+    .filter(c => Number.isInteger(Number(c.customerNumber)) && Number(c.customerNumber) > 0)
+    .map(c => [Number(c.customerNumber), c]));
+  const existingByName = new Map(existingCustomers.filter(c => existingName(c)).map(c => [existingName(c), c]));
+  const existingByPhone = new Map(existingCustomers.filter(c => phoneKey(c.phone)).map(c => [phoneKey(c.phone), c]));
+  const existingByCnic = new Map(existingCustomers.filter(c => cnicKey(c.cnic)).map(c => [cnicKey(c.cnic), c]));
 
   const inFileInputNumbers = new Set();
   const inFileInputNames = new Set();
+  const inFileInputPhones = new Set();
   const parsedRows = [];
 
   for (let rowIndex = 1; rowIndex < rows.length; rowIndex++) {
@@ -419,7 +472,7 @@ export function parseCustomerCsvImport(csvText, existingState = { customers: [],
     const rawAddedOn = getVal(colMap.addedOn);
 
     // Validate Name
-    if (!rawName) {
+    if (!rawName || isPlaceholderName(rawName)) {
       errors.push('Customer name is required.');
     } else if (rawName.length > 100) {
       errors.push('Customer name exceeds 100 characters limit.');
@@ -428,8 +481,11 @@ export function parseCustomerCsvImport(csvText, existingState = { customers: [],
     // Validate Customer Number (if provided)
     let parsedCustNum = null;
     if (rawCustNum) {
-      const num = parseInt(rawCustNum.replace(/\D/g, ''), 10);
-      if (isNaN(num) || num <= 0) {
+      // Whole digits only (Urdu folded): 1.5 / A1 must not silently
+      // become customer 15 / 1 by stripping non-digits.
+      const folded = foldDigits(cleanText(rawCustNum));
+      const num = /^\d+$/.test(folded) ? Number(folded) : NaN;
+      if (!Number.isSafeInteger(num) || num <= 0) {
         errors.push(`Invalid customer number "${rawCustNum}".`);
       } else {
         parsedCustNum = num;
@@ -454,7 +510,8 @@ export function parseCustomerCsvImport(csvText, existingState = { customers: [],
     if (rawStatus) {
       if (['active', 'offline', 'not-set'].includes(rawStatus)) {
         serviceStatus = rawStatus;
-      } else if (rawStatus.includes('off') || rawStatus.includes('disc') || rawStatus.includes('inact')) {
+      } else if (rawStatus.includes('off') || rawStatus.includes('disc') || rawStatus.includes('inact')
+        || rawStatus.includes('paus') || rawStatus.includes('suspend') || rawStatus.includes('stop')) {
         serviceStatus = 'offline';
       } else {
         serviceStatus = 'active';
@@ -468,12 +525,20 @@ export function parseCustomerCsvImport(csvText, existingState = { customers: [],
       }
       inFileInputNumbers.add(parsedCustNum);
     }
-    const normName = rawName.toLowerCase();
+    const normName = cleanText(rawName).toLowerCase();
     if (normName) {
       if (inFileInputNames.has(normName)) {
         errors.push(`Customer name "${rawName}" appears multiple times in this CSV file.`);
       }
       inFileInputNames.add(normName);
+    }
+
+    const rowPhoneKey = phoneKey(phone);
+    if (rowPhoneKey) {
+      if (inFileInputPhones.has(rowPhoneKey)) {
+        errors.push(`Phone ${phone} appears multiple times in this CSV file.`);
+      }
+      inFileInputPhones.add(rowPhoneKey);
     }
 
     // Determine Action: error | conflict | enrich | add
@@ -486,7 +551,7 @@ export function parseCustomerCsvImport(csvText, existingState = { customers: [],
       // Check customer number collision
       if (parsedCustNum && existingByNumber.has(parsedCustNum)) {
         const existing = existingByNumber.get(parsedCustNum);
-        if (existing.name.trim().toLowerCase() === normName) {
+        if (existingName(existing) === normName) {
           // Number matches and Name matches: Enrich existing customer with non-blank fields
           action = 'enrich';
           matchedCustomer = existing;
@@ -494,8 +559,17 @@ export function parseCustomerCsvImport(csvText, existingState = { customers: [],
           // Conflict: Number is already taken by a different customer!
           action = 'conflict';
           matchedCustomer = existing;
-          errors.push(`Customer #${parsedCustNum} is already assigned to "${existing.name}". Cannot overwrite.`);
+          errors.push(`Customer #${parsedCustNum} is already assigned to "${cleanText(existing.name)}". Cannot overwrite.`);
         }
+      } else if ((rowPhoneKey && existingByPhone.has(rowPhoneKey)
+          && existingName(existingByPhone.get(rowPhoneKey)) !== normName)
+        || (cnicKey(cnic) && existingByCnic.has(cnicKey(cnic))
+          && existingName(existingByCnic.get(cnicKey(cnic))) !== normName)) {
+        // Same phone/CNIC under a different name is one person or a
+        // data clash — never a silent second customer.
+        action = 'conflict';
+        matchedCustomer = existingByPhone.get(rowPhoneKey) || existingByCnic.get(cnicKey(cnic));
+        errors.push(`Phone/CNIC already belongs to "${cleanText(matchedCustomer.name)}". Cannot add a duplicate.`);
       } else if (existingByName.has(normName)) {
         // Name matches an existing customer: Enrich non-blank fields
         action = 'enrich';
@@ -539,7 +613,7 @@ export function parseCustomerCsvImport(csvText, existingState = { customers: [],
       ispProvider: rawIsp.slice(0, 100),
       serviceStatus,
       notes: rawNotes.slice(0, 1000),
-      addedOn: rawAddedOn || new Date().toISOString().slice(0, 10),
+      addedOn: validDateKey(rawAddedOn) || new Date().toISOString().slice(0, 10),
       errors,
       matchedCustomer: matchedCustomer ? { id: matchedCustomer.id, customerNumber: matchedCustomer.customerNumber, name: matchedCustomer.name } : null,
       fieldsToEnrich
@@ -580,8 +654,10 @@ export function applyCustomerCsvImport(existingState, importPreview, options = {
   current.customers = current.customers ?? [];
   let nextCustNum = Number(current.nextCustomerNumber) || (Math.max(0, ...current.customers.map(c => c.customerNumber)) + 1);
 
+  current.customers = current.customers.filter(c => c && typeof c === 'object');
   const existingByNumber = new Map(current.customers.map(c => [Number(c.customerNumber), c]));
-  const existingByName = new Map(current.customers.map(c => [c.name.trim().toLowerCase(), c]));
+  const existingByName = new Map(current.customers
+    .filter(c => cleanText(c.name)).map(c => [cleanText(c.name).toLowerCase(), c]));
 
   let addedCount = 0;
   let enrichedCount = 0;
@@ -639,10 +715,10 @@ export function applyCustomerCsvImport(existingState, importPreview, options = {
 
       current.customers.push(newCust);
       existingByNumber.set(newCust.customerNumber, newCust);
-      existingByName.set(newCust.name.trim().toLowerCase(), newCust);
+      existingByName.set(cleanText(newCust.name).toLowerCase(), newCust);
       addedCount++;
     } else if (row.action === 'enrich' && options.enrichExisting) {
-      const match = (row.customerNumber && existingByNumber.get(row.customerNumber)) || existingByName.get(row.name.trim().toLowerCase());
+      const match = (row.customerNumber && existingByNumber.get(row.customerNumber)) || existingByName.get(cleanText(row.name).toLowerCase());
       if (match) {
         let changed = false;
         const enrichKeys = ['phone', 'cnic', 'mohalla', 'zone', 'address', 'packageSpeed', 'ispProvider'];

@@ -12,6 +12,15 @@
 
 export const REF_JUMPERS_STORAGE_KEY = 'shahdara_reference_jumpers_audits_v1';
 
+// Strict input helpers: explicit unknown/invalid never falls back to a
+// best-case default that could certify a verdict. Missing inputs keep
+// their documented defaults; Urdu/Arabic digits are parsed.
+function normDigits(v){return String(v).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');}
+function strictNum(v){if(typeof v==='number')return v;if(typeof v!=='string')return NaN;const t=normDigits(v).trim();return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)?Number(t):NaN;}
+function keyNorm(v){return typeof v==='string'?normDigits(v).trim().toUpperCase().replace(/[\s-]+/g,'_'):'';}
+function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return String(v);if(typeof v==='boolean')return String(v);let t=v===undefined||v===null?'':String(v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
+function dispNum(v,def=0){const n=strictNum(v);return Number.isFinite(n)?n:def;}
+
 export const REFERENCING_METHODS = {
   METHOD_A_1_JUMPER: {
     id: 'METHOD_A_1_JUMPER',
@@ -144,25 +153,49 @@ export const REF_JUMPERS_PRESETS = [
  * Calculates optical link attenuation and evaluates TRC reference jumper compliance.
  */
 export function calculateReferenceJumpersMetrics(params = {}) {
-  const methodId = params.method || 'METHOD_A_1_JUMPER';
-  const method = REFERENCING_METHODS[methodId] || REFERENCING_METHODS.METHOD_A_1_JUMPER;
+  if (!params || typeof params !== 'object') params = {};
+  const methodKey = params.method === undefined ? 'METHOD_A_1_JUMPER' : keyNorm(params.method);
+  const methodValid = Object.prototype.hasOwnProperty.call(REFERENCING_METHODS, methodKey);
+  const method = methodValid ? REFERENCING_METHODS[methodKey] : {
+    id: methodKey || 'UNKNOWN_METHOD',
+    name: 'Unknown referencing method (not verified)',
+    standard: 'Not verified',
+    jumpersUsed: 0,
+    description: 'Unknown method cannot certify a reference baseline.',
+    terminalConnectionsIncluded: 0,
+    formula: 'Not verified'
+  };
 
-  const launchGradeId = params.launchJumper || 'SC_APC_REF';
-  const tailGradeId = params.tailJumper || 'SC_APC_REF';
-  const launchJumper = JUMPER_GRADES[launchGradeId] || JUMPER_GRADES.SC_APC_REF;
-  const tailJumper = JUMPER_GRADES[tailGradeId] || JUMPER_GRADES.SC_APC_REF;
+  const gradeOf = (v) => {
+    const key = v === undefined ? 'SC_APC_REF' : keyNorm(v);
+    if (Object.prototype.hasOwnProperty.call(JUMPER_GRADES, key)) return { grade: JUMPER_GRADES[key], valid: true };
+    return { grade: { id: key || 'UNKNOWN_GRADE', name: 'Unknown jumper (not reference grade)', maxInsertionLossDb: 0.40, minReturnLossDb: 0, concentricityMicrons: 0, ferruleMaterial: 'Unknown', isReferenceGrade: false }, valid: false };
+  };
+  const launch = gradeOf(params.launchJumper);
+  const tail = gradeOf(params.tailJumper);
+  const launchJumper = launch.grade;
+  const tailJumper = tail.grade;
 
-  const wavelengthNm = parseInt(params.wavelengthNm, 10) || 1310;
-  const referencePowerDbm = parseFloat(params.referencePowerDbm) || -3.00;
-  const trcVerificationLossDb = parseFloat(params.trcVerificationLossDb) || 0.08;
-  const measuredLinkPowerDbm = parseFloat(params.measuredLinkPowerDbm) || -18.45;
+  const wavelengthNum = params.wavelengthNm === undefined ? 1310 : strictNum(params.wavelengthNm);
+  const wavelengthValid = [850, 1270, 1310, 1490, 1550, 1625, 1650].includes(wavelengthNum);
+  const wavelengthNm = Number.isFinite(wavelengthNum) ? wavelengthNum : 0;
+  const refNum = params.referencePowerDbm === undefined ? -3.00 : strictNum(params.referencePowerDbm);
+  const refValid = Number.isFinite(refNum) && refNum >= -60 && refNum <= 20;
+  const referencePowerDbm = Number.isFinite(refNum) ? refNum : 0;
+  const trcNum = params.trcVerificationLossDb === undefined ? 0.08 : strictNum(params.trcVerificationLossDb);
+  const trcValid = Number.isFinite(trcNum) && trcNum >= 0;
+  const trcVerificationLossDb = Number.isFinite(trcNum) ? trcNum : 0;
+  const measNum = params.measuredLinkPowerDbm === undefined ? -18.45 : strictNum(params.measuredLinkPowerDbm);
+  const measValid = Number.isFinite(measNum) && measNum >= -80 && measNum <= 20;
+  const measuredLinkPowerDbm = Number.isFinite(measNum) ? measNum : 0;
 
-  // Maximum allowed verification loss for reference cords mated pair (IEC standard <= 0.20 dB for SMF)
   const maxAllowedVerificationLossDb = 0.20;
-  const trcVerificationPass = trcVerificationLossDb <= maxAllowedVerificationLossDb;
+  const trcVerificationPass = trcValid && trcVerificationLossDb <= maxAllowedVerificationLossDb;
 
-  let trcQualityRating = 'EXCELLENT';
-  if (trcVerificationLossDb <= 0.10) {
+  let trcQualityRating;
+  if (!trcValid) {
+    trcQualityRating = 'REJECTED (Invalid verification reading)';
+  } else if (trcVerificationLossDb <= 0.10) {
     trcQualityRating = 'EXCELLENT (Ultra-Low Loss Grade-A TRC)';
   } else if (trcVerificationLossDb <= maxAllowedVerificationLossDb) {
     trcQualityRating = 'ACCEPTABLE (Within Standard 0.20 dB Limit)';
@@ -172,11 +205,11 @@ export function calculateReferenceJumpersMetrics(params = {}) {
     trcQualityRating = 'REJECTED (Worn / Contaminated / Non-TRC Cord)';
   }
 
-  // Calculated link attenuation
-  // Link Loss (dB) = Reference Power (dBm) - Measured Link Power (dBm)
-  const calculatedLinkLossDb = Math.round((referencePowerDbm - measuredLinkPowerDbm) * 100) / 100;
+  const powersValid = refValid && measValid;
+  const rawLoss = powersValid ? Math.round((referencePowerDbm - measuredLinkPowerDbm) * 100) / 100 : NaN;
+  const lossValid = powersValid && rawLoss >= 0;
+  const calculatedLinkLossDb = lossValid ? rawLoss : NaN;
 
-  // Accuracy penalty if TRC is not reference grade
   let measurementUncertaintyDb = 0.15;
   if (!launchJumper.isReferenceGrade || !tailJumper.isReferenceGrade) {
     measurementUncertaintyDb += 0.35;
@@ -185,12 +218,14 @@ export function calculateReferenceJumpersMetrics(params = {}) {
     measurementUncertaintyDb += 0.50;
   }
 
-  // Pass / fail evaluation for typical FTTH drop span budget (target <= 20.0 dB)
   const maxSpanLossBudgetDb = 20.0;
-  const spanLossPass = calculatedLinkLossDb <= maxSpanLossBudgetDb;
+  const spanLossPass = lossValid && calculatedLinkLossDb <= maxSpanLossBudgetDb;
+  const inputValid = methodValid && launch.valid && tail.valid && wavelengthValid && trcValid && lossValid;
 
   let status = 'COMPLIANT';
-  if (!trcVerificationPass) {
+  if (!inputValid) {
+    status = 'INVALID_INPUT';
+  } else if (!trcVerificationPass) {
     status = 'TRC_REJECTED';
   } else if (!spanLossPass) {
     status = 'LINK_EXCESSIVE_LOSS';
@@ -213,6 +248,7 @@ export function calculateReferenceJumpersMetrics(params = {}) {
     measurementUncertaintyDb: Math.round(measurementUncertaintyDb * 100) / 100,
     maxSpanLossBudgetDb,
     spanLossPass,
+    inputValid,
     status
   };
 }
@@ -221,8 +257,24 @@ export function calculateReferenceJumpersMetrics(params = {}) {
  * Renders pure-vector SVG schematic depicting OLTS Light Source, TRC cords, reference adapters, and OPM.
  */
 export function renderReferenceJumpersSvg(metrics, options = {}) {
-  const isDark = options.isDark ?? false;
-  const m = metrics || calculateReferenceJumpersMetrics();
+  const isDark = (options && options.isDark) ?? false;
+  const base = (metrics && typeof metrics === 'object') ? metrics : calculateReferenceJumpersMetrics();
+  const m = {
+    ...base,
+    method: (base.method && typeof base.method === 'object') ? { name: 'Unknown method', standard: 'Not verified', jumpersUsed: 0, terminalConnectionsIncluded: 0, ...base.method } : { name: 'Unknown method', standard: 'Not verified', jumpersUsed: 0, terminalConnectionsIncluded: 0 },
+    launchJumper: (base.launchJumper && typeof base.launchJumper === 'object') ? { name: 'Unknown', ...base.launchJumper } : { name: 'Unknown' },
+    tailJumper: (base.tailJumper && typeof base.tailJumper === 'object') ? { name: 'Unknown', ...base.tailJumper } : { name: 'Unknown' },
+    wavelengthNm: dispNum(base.wavelengthNm),
+    referencePowerDbm: dispNum(base.referencePowerDbm),
+    trcVerificationLossDb: dispNum(base.trcVerificationLossDb),
+    maxAllowedVerificationLossDb: dispNum(base.maxAllowedVerificationLossDb, 0.20),
+    measuredLinkPowerDbm: dispNum(base.measuredLinkPowerDbm),
+    calculatedLinkLossDb: Number.isFinite(strictNum(base.calculatedLinkLossDb)) ? strictNum(base.calculatedLinkLossDb) : '—',
+    measurementUncertaintyDb: dispNum(base.measurementUncertaintyDb),
+    trcQualityRating: typeof base.trcQualityRating === 'string' ? base.trcQualityRating : 'REJECTED',
+    trcVerificationPass: base.trcVerificationPass === true,
+    status: typeof base.status === 'string' ? base.status : 'INVALID_INPUT'
+  };
 
   const width = 760;
   const height = 280;
@@ -234,8 +286,8 @@ export function renderReferenceJumpersSvg(metrics, options = {}) {
   const textMuted = isDark ? '#94a3b8' : '#64748b';
 
   // Quality indicator color
-  let trcColor = '#10b981'; // Green
-  if (m.trcVerificationLossDb > m.maxAllowedVerificationLossDb) {
+  let trcColor = m.trcVerificationPass ? '#10b981' : '#ef4444';
+  if (!m.trcVerificationPass || m.trcVerificationLossDb > m.maxAllowedVerificationLossDb) {
     trcColor = '#ef4444'; // Red
   } else if (m.trcVerificationLossDb > 0.10) {
     trcColor = '#f59e0b'; // Amber
@@ -257,7 +309,7 @@ export function renderReferenceJumpersSvg(metrics, options = {}) {
         ${m.method.name}
       </text>
       <text x="0" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="10.5" font-weight="500" fill="${textMuted}">
-        Wavelength: ${m.wavelengthNm} nm · Reference Power P_ref: ${m.referencePowerDbm.toFixed(2)} dBm · Standard: ${m.method.standard}
+        Wavelength: ${m.wavelengthNm} nm · Reference Power P_ref: ${m.referencePowerDbm.toFixed(2)} dBm · Standard: ${String(m.method.standard).split(' / ')[0]}
       </text>
       <!-- TRC Verification Badge -->
       <g transform="translate(${width - 270}, -10)">
@@ -365,7 +417,8 @@ export function loadReferenceJumpersAuditLog(storage = (typeof localStorage !== 
   if (!storage) return [];
   try {
     const raw = storage.getItem(REF_JUMPERS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object') : [];
   } catch {
     return [];
   }
@@ -377,7 +430,7 @@ export function loadReferenceJumpersAuditLog(storage = (typeof localStorage !== 
 export function saveReferenceJumpersAuditLog(records = [], storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage) return;
   try {
-    storage.setItem(REF_JUMPERS_STORAGE_KEY, JSON.stringify(records.slice(0, 50)));
+    storage.setItem(REF_JUMPERS_STORAGE_KEY, JSON.stringify((Array.isArray(records) ? records : []).slice(0, 50)));
   } catch {}
 }
 
@@ -395,8 +448,11 @@ export function clearReferenceJumpersAuditLog(storage = (typeof localStorage !==
  * Generates bilingual WhatsApp text for field dispatch.
  */
 export function formatReferenceJumpersWhatsAppText(record) {
+  if (!record || typeof record !== 'object' || !record.metrics || typeof record.metrics !== 'object' || !record.metrics.method) {
+    return '*SHAHDARA ISP - OPTICAL TRC REFERENCING AUDIT* ❌\nTRC verification NOT VERIFIED: audit record is missing or damaged.';
+  }
   const m = record.metrics;
-  const statusEmoji = m.trcVerificationPass ? '✅' : '❌';
+  const statusEmoji = m.trcVerificationPass === true ? '✅' : '❌';
 
   return `*SHAHDARA ISP - OPTICAL TRC REFERENCING AUDIT* ${statusEmoji}
 ----------------------------------------
@@ -410,7 +466,7 @@ export function formatReferenceJumpersWhatsAppText(record) {
 - Wavelength: ${m.wavelengthNm} nm
 - Reference Power (P_ref): ${m.referencePowerDbm} dBm
 - TRC Mated Verification Loss: ${m.trcVerificationLossDb} dB (Max: ${m.maxAllowedVerificationLossDb} dB)
-- TRC Verification Status: ${m.trcVerificationPass ? 'PASSED (Reference Grade Validated)' : 'FAILED (Worn / Contaminated Cord)'}
+- TRC Verification Status: ${m.trcVerificationPass === true ? 'PASSED (Reference Grade Validated)' : 'FAILED (Worn / Contaminated Cord)'}
 - TRC Quality Rating: ${m.trcQualityRating}
 
 *INSTALLED LINK ATTENUATION:*
@@ -420,7 +476,7 @@ export function formatReferenceJumpersWhatsAppText(record) {
 - Compliance Status: ${m.status}
 
 *URDU SUMMARY / خلاصہ:*
-آپٹیکل ٹیسٹ ریفرنس کارڈ (TRC) زیرو-لاس کیلیبریشن ${m.trcVerificationPass ? 'کامیاب رہی' : 'فیل ہو گئی ہے، کیبل تبدیل کریں'}۔ کل لنک لاس ${m.calculatedLinkLossDb} dB ریکارڈ ہوا۔
+آپٹیکل ٹیسٹ ریفرنس کارڈ (TRC) زیرو-لاس کیلیبریشن ${m.trcVerificationPass === true ? 'کامیاب رہی' : 'فیل ہو گئی ہے، کیبل تبدیل کریں'}۔ کل لنک لاس ${m.calculatedLinkLossDb} dB ریکارڈ ہوا۔
 ----------------------------------------
 _Shahdara Tier-1 OLTS Certification Dispatch_`;
 }
@@ -446,23 +502,25 @@ export function generateReferenceJumpersCsv(records = []) {
     'Notes'
   ];
 
-  const rows = records.map(r => {
+  const rows = (Array.isArray(records) ? records : [])
+    .filter(r => r && typeof r === 'object' && r.metrics && typeof r.metrics === 'object')
+    .map(r => {
     const m = r.metrics;
     return [
-      r.id,
-      `"${r.date}"`,
-      `"${r.area}"`,
-      `"${r.technician}"`,
-      `"${m.method.id}"`,
-      m.wavelengthNm,
-      m.referencePowerDbm,
-      m.trcVerificationLossDb,
-      m.trcVerificationPass,
-      m.measuredLinkPowerDbm,
-      m.calculatedLinkLossDb,
-      m.measurementUncertaintyDb,
-      `"${m.status}"`,
-      `"${(r.notes || '').replace(/"/g, '""')}"`
+      csvCell(r.id),
+      csvCell(r.date),
+      csvCell(r.area),
+      csvCell(r.technician),
+      csvCell(m.method && m.method.id),
+      csvCell(m.wavelengthNm),
+      csvCell(m.referencePowerDbm),
+      csvCell(m.trcVerificationLossDb),
+      csvCell(m.trcVerificationPass === true),
+      csvCell(m.measuredLinkPowerDbm),
+      csvCell(Number.isFinite(strictNum(m.calculatedLinkLossDb)) ? m.calculatedLinkLossDb : ''),
+      csvCell(m.measurementUncertaintyDb),
+      csvCell(m.status),
+      csvCell(r.notes)
     ].join(',');
   });
 

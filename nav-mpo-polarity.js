@@ -12,6 +12,16 @@
 
 export const MPO_POLARITY_STORAGE_KEY = 'shahdara_mpo_polarity_audits_v1';
 
+// Strict input helpers: explicit unknown/invalid never falls back to a
+// best-case default that could certify a safety verdict. Missing inputs
+// keep their documented defaults; Urdu/Arabic digits are parsed.
+function normDigits(v){return String(v).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');}
+function strictNum(v){if(typeof v==='number')return v;if(typeof v!=='string')return NaN;const t=normDigits(v).trim();return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)?Number(t):NaN;}
+function keyNorm(v){return typeof v==='string'?normDigits(v).trim().toUpperCase().replace(/[\s-]+/g,'_'):'';}
+function flagVal(v,def){if(v===undefined||v===null)return def;if(typeof v==='boolean')return v;if(v===1||v===0)return v===1;if(typeof v==='string'){const t=v.trim().toLowerCase();if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;}return null;}
+function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return String(v);if(typeof v==='boolean')return String(v);let t=v===undefined||v===null?'':String(v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
+function safeHex(v,def){return typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v)?v:def;}
+
 export const TIA598_COLOR_CODES = [
   { index: 1, name: 'Blue', hex: '#2563eb', textColor: '#ffffff' },
   { index: 2, name: 'Orange', hex: '#ea580c', textColor: '#ffffff' },
@@ -128,21 +138,32 @@ export function calculateMpoChannelMapping({
   genderB = 'FEMALE_UNPINNED',
   directMating = true
 } = {}) {
-  const count = parseInt(fiberCount, 10) === 24 ? 24 : 12;
-  const method = POLARITY_METHODS[methodId] || POLARITY_METHODS.METHOD_B;
-  const gA = CONNECTOR_GENDERS[genderA] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
-  const gB = CONNECTOR_GENDERS[genderB] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
+  const methodKey = keyNorm(methodId);
+  const methodValid = Object.prototype.hasOwnProperty.call(POLARITY_METHODS, methodKey);
+  const method = methodValid ? POLARITY_METHODS[methodKey] : POLARITY_METHODS.METHOD_B;
+  const gAKey = keyNorm(genderA);
+  const gBKey = keyNorm(genderB);
+  const genderValid = Object.prototype.hasOwnProperty.call(CONNECTOR_GENDERS, gAKey)
+    && Object.prototype.hasOwnProperty.call(CONNECTOR_GENDERS, gBKey);
+  const gA = CONNECTOR_GENDERS[gAKey] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
+  const gB = CONNECTOR_GENDERS[gBKey] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
+  const countNum = strictNum(fiberCount);
+  const countValid = countNum === 12 || countNum === 24;
+  const count = countValid ? countNum : 12;
+  const directFlag = flagVal(directMating, true);
+  const directValid = directFlag !== null;
+  const direct = directValid ? directFlag : true;
+  const inputValid = methodValid && genderValid && countValid && directValid;
 
-  // Gender Mating Rule
-  // If directMating is true (connecting Connector A directly to Connector B inside an adapter sleeve):
-  // Must be ONE MALE + ONE FEMALE.
-  // Male + Male = CATASTROPHIC DAMAGE (pins collide).
-  // Female + Female = SEVERE LOSS (no alignment pins, >10 dB loss).
   let matingSafety = 'SAFE';
   let matingMessage = 'Valid Male-to-Female mating pair. Alignment pins properly seated.';
   let matingColor = '#10b981';
 
-  if (directMating) {
+  if (!inputValid) {
+    matingSafety = 'INVALID_INPUT';
+    matingMessage = 'NOT VERIFIED: polarity method, connector gender, fiber count or mating mode is unknown/invalid. Do not mate until both ends are identified.';
+    matingColor = '#ef4444';
+  } else if (direct) {
     if (gA.hasPins && gB.hasPins) {
       matingSafety = 'DANGER_PIN_COLLISION';
       matingMessage = 'CATASTROPHIC HAZARD: Two Male (Pinned) connectors cannot be mated! Guide pins will collide and shatter the ceramic ferrule.';
@@ -156,35 +177,24 @@ export function calculateMpoChannelMapping({
     matingMessage = 'Trunk-to-Trunk jumper connection mediated via intermediate patch panel or cassette.';
   }
 
-  // Generate Channel Mapping
   const channels = [];
   for (let i = 1; i <= count; i++) {
     const colorIndex = ((i - 1) % 12);
     const colorInfo = TIA598_COLOR_CODES[colorIndex];
-
     let endBIndex = i;
-    if (methodId === 'METHOD_B') {
-      // Inverted: 1 -> count, 2 -> count - 1
+    if (method.id === 'METHOD_B') {
       endBIndex = (count - i) + 1;
-    } else if (methodId === 'METHOD_C') {
-      // Pair-flipped: 1->2, 2->1, 3->4, 4->3
+    } else if (method.id === 'METHOD_C') {
       endBIndex = (i % 2 === 1) ? i + 1 : i - 1;
     } else {
-      // Method A: Straight 1 -> 1
       endBIndex = i;
     }
-
-    // Role in 40G/100G-SR4:
-    // Fibers 1-4: Tx 1 to 4
-    // Fibers 5-8: Unused / Dark
-    // Fibers 9-12: Rx 4 to 1
     let sr4Role = 'DATA';
     if (count === 12) {
       if (i <= 4) sr4Role = `Tx ${i}`;
       else if (i >= 9) sr4Role = `Rx ${13 - i}`;
       else sr4Role = 'Dark';
     }
-
     channels.push({
       channelIndex: i,
       endAPort: i,
@@ -197,7 +207,9 @@ export function calculateMpoChannelMapping({
   }
 
   let advisoryUrdu = '';
-  if (matingSafety === 'DANGER_PIN_COLLISION') {
+  if (matingSafety === 'INVALID_INPUT') {
+    advisoryUrdu = 'انتباہ: پولرٹی یا کنیکٹر کی قسم معلوم نہیں۔ پہچان مکمل ہونے تک کنیکٹر آپس میں نہ لگائیں۔';
+  } else if (matingSafety === 'DANGER_PIN_COLLISION') {
     advisoryUrdu = 'خطرہ: دونوں کنیکٹر میل (پن والے) ہیں۔ آپس میں لگانے سے گائیڈ پنیں ٹکرا کر ٹوٹ جائیں گی۔';
   } else if (matingSafety === 'WARNING_UNPINNED') {
     advisoryUrdu = 'انتباہ: دونوں کنیکٹر فیمیل (بغیر پن) ہیں۔ بغیر گائیڈ پن کے سگنل ختم یا ڈراپ ہو جائے گا۔';
@@ -210,7 +222,8 @@ export function calculateMpoChannelMapping({
     method,
     genderA: gA,
     genderB: gB,
-    directMating,
+    directMating: direct,
+    inputValid,
     matingSafety,
     matingMessage,
     matingColor,
@@ -231,12 +244,17 @@ export function renderMpoPolaritySvg({
   matingSafety = 'SAFE',
   trunkName = 'Shahdara MPO Trunk'
 } = {}) {
-  const count = mapping.length || fiberCount;
-  const gA = CONNECTOR_GENDERS[genderA] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
-  const gB = CONNECTOR_GENDERS[genderB] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
+  const rows = (Array.isArray(mapping) ? mapping : []).filter(ch => ch && typeof ch === 'object');
+  const countNum = strictNum(fiberCount);
+  const count = rows.length === 24 || countNum === 24 ? 24 : 12;
+  const step = count === 24 ? 4.75 : 9.5;
+  const portY = port => 70 + (Math.min(count, Math.max(1, Math.round(strictNum(port)) || 1)) - 1) * step;
+  const gA = CONNECTOR_GENDERS[keyNorm(genderA)] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
+  const gB = CONNECTOR_GENDERS[keyNorm(genderB)] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
+  const safety = ['SAFE', 'DANGER_PIN_COLLISION', 'WARNING_UNPINNED'].includes(matingSafety) ? matingSafety : 'INVALID_INPUT';
 
   const keyA = 'KEY-UP';
-  const keyB = methodId === 'METHOD_B' ? 'KEY-UP' : 'KEY-DOWN';
+  const keyB = keyNorm(methodId) === 'METHOD_B' ? 'KEY-UP' : 'KEY-DOWN';
 
   return `
     <svg viewBox="0 0 760 320" class="mpo-svg" role="img" aria-label="MPO Ribbon Polarity & Pinning Schematic" xmlns="http://www.w3.org/2000/svg">
@@ -254,9 +272,9 @@ export function renderMpoPolaritySvg({
       <g transform="translate(24, 28)">
         <text x="0" y="0" fill="#94a3b8" font-size="11" font-weight="700" letter-spacing="1">TIA-568.3-D / IEC 61754-7 MPO/MTP POLARITY &amp; PINNING</text>
         <text x="0" y="20" fill="#f8fafc" font-size="16" font-weight="700">${escapeXml(trunkName)}</text>
-        <rect x="520" y="-12" width="190" height="28" rx="6" fill="${matingSafety === 'SAFE' ? '#10b98122' : '#ef444422'}" stroke="${matingSafety === 'SAFE' ? '#10b981' : '#ef4444'}" stroke-width="1.5" />
-        <text x="615" y="6" fill="${matingSafety === 'SAFE' ? '#10b981' : '#ef4444'}" font-size="11" font-weight="800" text-anchor="middle">
-          ${matingSafety === 'SAFE' ? 'PINNING: COMPLIANT' : (matingSafety === 'DANGER_PIN_COLLISION' ? 'HAZARD: PIN CLASH' : 'WARNING: UNPINNED')}
+        <rect x="520" y="-12" width="190" height="28" rx="6" fill="${safety === 'SAFE' ? '#10b98122' : '#ef444422'}" stroke="${safety === 'SAFE' ? '#10b981' : '#ef4444'}" stroke-width="1.5" />
+        <text x="615" y="6" fill="${safety === 'SAFE' ? '#10b981' : '#ef4444'}" font-size="11" font-weight="800" text-anchor="middle">
+          ${safety === 'SAFE' ? 'PINNING: COMPLIANT' : (safety === 'DANGER_PIN_COLLISION' ? 'HAZARD: PIN CLASH' : (safety === 'WARNING_UNPINNED' ? 'WARNING: UNPINNED' : 'INVALID: NOT VERIFIED'))}
         </text>
       </g>
 
@@ -283,11 +301,11 @@ export function renderMpoPolaritySvg({
         `}
 
         <!-- 12 Optical Fibers Array -->
-        ${Array.from({ length: 12 }).map((_, idx) => {
-          const cy = 70 + (idx * 9.5);
-          const ch = mapping[idx] || {};
+        ${Array.from({ length: count }).map((_, idx) => {
+          const cy = 70 + (idx * step);
+          const ch = rows[idx] || {};
           return `
-            <circle cx="90" cy="${cy}" r="3.2" fill="${ch.colorHex || '#38bdf8'}" stroke="#090d16" stroke-width="0.5" />
+            <circle cx="90" cy="${cy}" r="3.2" fill="${safeHex(ch.colorHex, '#38bdf8')}" stroke="#090d16" stroke-width="0.5" />
             <text x="60" y="${cy + 2.5}" fill="#94a3b8" font-size="7" font-weight="700">#${idx + 1}</text>
           `;
         }).join('')}
@@ -296,14 +314,14 @@ export function renderMpoPolaritySvg({
       <!-- Center: Ribbon Fiber Channel Traces -->
       <g transform="translate(215, 75)">
         <rect width="330" height="215" rx="10" fill="#0f172a" stroke="#334155" stroke-width="1" />
-        <text x="165" y="20" fill="#94a3b8" font-size="10" font-weight="700" text-anchor="middle">POLARITY METHOD: ${escapeXml(methodId)}</text>
+        <text x="165" y="20" fill="#94a3b8" font-size="10" font-weight="700" text-anchor="middle">POLARITY METHOD: ${escapeXml(keyNorm(methodId) || 'UNKNOWN')}</text>
 
         <!-- Ribbon Wire Traces -->
-        ${mapping.slice(0, 12).map((ch, idx) => {
-          const y1 = 70 + (ch.endAPort - 1) * 9.5;
-          const y2 = 70 + (ch.endBPort - 1) * 9.5;
+        ${rows.slice(0, count).map((ch) => {
+          const y1 = portY(ch.endAPort);
+          const y2 = portY(ch.endBPort);
           return `
-            <path d="M 15 ${y1} C 120 ${y1}, 210 ${y2}, 315 ${y2}" fill="none" stroke="${ch.colorHex}" stroke-width="2.5" opacity="0.9" />
+            <path d="M 15 ${y1} C 120 ${y1}, 210 ${y2}, 315 ${y2}" fill="none" stroke="${safeHex(ch.colorHex, '#38bdf8')}" stroke-width="2.5" opacity="0.9" />
           `;
         }).join('')}
       </g>
@@ -336,11 +354,11 @@ export function renderMpoPolaritySvg({
         `}
 
         <!-- 12 Optical Fibers Array on End B -->
-        ${Array.from({ length: 12 }).map((_, idx) => {
-          const cy = 70 + (idx * 9.5);
-          const found = mapping.find(m => m.endBPort === idx + 1);
+        ${Array.from({ length: count }).map((_, idx) => {
+          const cy = 70 + (idx * step);
+          const found = rows.find(m => Math.round(strictNum(m.endBPort)) === idx + 1);
           return `
-            <circle cx="90" cy="${cy}" r="3.2" fill="${found?.colorHex || '#fbbf24'}" stroke="#090d16" stroke-width="0.5" />
+            <circle cx="90" cy="${cy}" r="3.2" fill="${safeHex(found?.colorHex, '#fbbf24')}" stroke="#090d16" stroke-width="0.5" />
             <text x="110" y="${cy + 2.5}" fill="#94a3b8" font-size="7" font-weight="700">#${idx + 1}</text>
           `;
         }).join('')}
@@ -353,7 +371,9 @@ export function renderMpoPolaritySvg({
  * Generate Comprehensive Engineering Audit Report
  */
 export function generateMpoPolarityReport(data = {}) {
-  const dateStr = data.timestamp ? new Date(data.timestamp).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString();
+  if (!data || typeof data !== 'object') data = {};
+  const safety = ['SAFE', 'DANGER_PIN_COLLISION', 'WARNING_UNPINNED'].includes(data.matingSafety) ? data.matingSafety : 'NOT_VERIFIED';
+  const dateStr = data.timestamp && !Number.isNaN(new Date(data.timestamp).getTime()) ? new Date(data.timestamp).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString();
   return `
 ======================================================================
 SHAHDARA ISP - MPO/MTP RIBBON TRUNK POLARITY & PINNING AUDIT
@@ -370,13 +390,13 @@ TRUNK CONFIGURATION:
 - End A Gender    : ${data.genderAName || 'Female (Unpinned)'}
 - End B Gender    : ${data.genderBName || 'Female (Unpinned)'}
 - Direct Mating?  : ${data.directMating ? 'Yes (Adapter Sleeve)' : 'No (Cassette/Panel)'}
-- Pinning Safety  : [ ${data.matingSafety || 'SAFE'} ]
+- Pinning Safety  : [ ${safety} ]
 
 SAFETY & MATING ADVISORY:
 ${data.matingMessage || ''}
 
 CHANNEL MAPPING TABLE (End A -> End B):
-${(data.channels || []).map(ch => `Port ${ch.endAPort.toString().padStart(2, ' ')} [${ch.colorName.padEnd(6, ' ')}] ➔ Port ${ch.endBPort.toString().padStart(2, ' ')} (${ch.sr4Role})`).join('\n')}
+${(Array.isArray(data.channels) ? data.channels : []).filter(ch => ch && typeof ch === 'object').map(ch => `Port ${String(ch.endAPort ?? '?').padStart(2, ' ')} [${String(ch.colorName || '?').padEnd(6, ' ')}] ➔ Port ${String(ch.endBPort ?? '?').padStart(2, ' ')} (${ch.sr4Role || '?'})`).join('\n')}
 
 Urdu Technician Advisory:
 ${data.advisoryUrdu || ''}
@@ -388,6 +408,7 @@ ${data.advisoryUrdu || ''}
  * Generate WhatsApp Field Dispatch Message
  */
 export function generateMpoPolarityWhatsAppDispatch(data = {}) {
+  if (!data || typeof data !== 'object') data = {};
   const emoji = data.matingSafety === 'SAFE' ? '✅' : '🚨';
   return `*SHAHDARA ISP - MPO TRUNK POLARITY AUDIT* ${emoji}
 ----------------------------------------
@@ -396,7 +417,7 @@ export function generateMpoPolarityWhatsAppDispatch(data = {}) {
 📐 *Method:* ${data.methodName || 'Method B'} | 🧵 *Fibers:* ${data.fiberCount || 12}F
 🔌 *Genders:* End A: ${data.genderAName || 'Female'} | End B: ${data.genderBName || 'Female'}
 
-📊 *PINNING RESULT:* *${data.matingSafety === 'SAFE' ? 'PASSED (Compliant)' : 'HAZARD / MISMATCH'}*
+📊 *PINNING RESULT:* *${data.matingSafety === 'SAFE' ? 'PASSED (Compliant)' : (['DANGER_PIN_COLLISION', 'WARNING_UNPINNED'].includes(data.matingSafety) ? 'HAZARD / MISMATCH' : 'NOT VERIFIED')}*
 📋 *Advisory:*
 ${data.advisoryUrdu || ''}
 ----------------------------------------
@@ -413,7 +434,7 @@ export function loadMpoPolarityAuditLog(storage = null) {
     const raw = s.getItem(MPO_POLARITY_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object') : [];
   } catch (e) {
     console.error('Failed to load MPO audit log:', e);
     return [];
@@ -425,6 +446,7 @@ export function saveMpoPolarityAuditLog(record, storage = null) {
     const s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
     if (!s) return [];
     const list = loadMpoPolarityAuditLog(s);
+    if (!record || typeof record !== 'object') return list;
     const newRecord = {
       id: 'MPO_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
       timestamp: new Date().toISOString(),
@@ -460,17 +482,17 @@ export function exportMpoPolarityAuditsCsv(records = []) {
     'Mating Safety'
   ];
 
-  const rows = records.map(r => [
-    r.id,
-    r.timestamp,
-    `"${(r.trunkName || '').replace(/"/g, '""')}"`,
-    `"${(r.technician || '').replace(/"/g, '""')}"`,
-    `"${(r.location || '').replace(/"/g, '""')}"`,
-    r.methodName,
-    r.fiberCount,
-    r.genderAName,
-    r.genderBName,
-    r.matingSafety
+  const rows = (Array.isArray(records) ? records : []).filter(r => r && typeof r === 'object').map(r => [
+    csvCell(r.id),
+    csvCell(r.timestamp),
+    csvCell(r.trunkName),
+    csvCell(r.technician),
+    csvCell(r.location),
+    csvCell(r.methodName),
+    csvCell(r.fiberCount),
+    csvCell(r.genderAName),
+    csvCell(r.genderBName),
+    csvCell(r.matingSafety)
   ]);
 
   return [headers.join(','), ...rows.map(row => row.join(','))].join('\r\n');
@@ -629,9 +651,9 @@ export function setupMobileMpoModal(state = {}, options = {}) {
         <td>${escapeXml(timeStr)}</td>
         <td>${item.fiberCount || 12}F</td>
         <td>${escapeXml(item.methodName || '')}</td>
-        <td><span style="color: ${color}; font-weight: bold;">${item.matingSafety}</span></td>
+        <td><span style="color: ${color}; font-weight: bold;">${escapeXml(item.matingSafety || 'NOT_VERIFIED')}</span></td>
         <td>
-          <button type="button" class="btn-table-action" data-action="whatsapp" data-id="${item.id}" title="Send WhatsApp">WA</button>
+          <button type="button" class="btn-table-action" data-action="whatsapp" data-id="${escapeXml(item.id || '')}" title="Send WhatsApp">WA</button>
         </td>
       `;
       historyTbody.appendChild(tr);

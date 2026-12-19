@@ -12,6 +12,15 @@
 
 export const RIBBON_SEPARATOR_STORAGE_KEY = 'shahdara_ribbon_separator_audits_v1';
 
+// Strict input helpers: explicit unknown/invalid never falls back to a
+// most-permissive default that could certify a verdict. Missing inputs
+// keep their documented defaults; Urdu/Arabic digits are parsed.
+function normDigits(v){return String(v).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');}
+function strictNum(v){if(typeof v==='number')return v;if(typeof v!=='string')return NaN;const t=normDigits(v).trim();return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)?Number(t):NaN;}
+function keyNorm(v){return typeof v==='string'?normDigits(v).trim().toUpperCase().replace(/[\s-]+/g,'_'):'';}
+function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return String(v);if(typeof v==='boolean')return String(v);let t=v===undefined||v===null?'':String(v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
+function dispNum(v,def=0){const n=strictNum(v);return Number.isFinite(n)?n:def;}
+
 export const RIBBON_COLOR_CODES = [
   { index: 1, name: 'Blue', hex: '#2563eb', urdu: 'نیلا' },
   { index: 2, name: 'Orange', hex: '#ea580c', urdu: 'نارنجی' },
@@ -125,57 +134,89 @@ export const RIBBON_PRESETS = [
  * Calculates ribbon separation metrics, peeling integrity, and fiber safety indices.
  */
 export function calculateRibbonSeparatorMetrics(params = {}) {
-  const methodId = params.deRibbonMethod || 'MECHANICAL_COMB';
-  const method = DE_RIBBON_METHODS[methodId] || DE_RIBBON_METHODS.MECHANICAL_COMB;
+  if (!params || typeof params !== 'object') params = {};
+  const methodKey = params.deRibbonMethod === undefined ? 'MECHANICAL_COMB' : keyNorm(params.deRibbonMethod);
+  const methodValid = Object.prototype.hasOwnProperty.call(DE_RIBBON_METHODS, methodKey);
+  const method = methodValid ? DE_RIBBON_METHODS[methodKey] : {
+    id: methodKey || 'UNKNOWN_METHOD',
+    name: 'Unknown de-ribbon method (strictest limits applied)',
+    description: 'Unknown method cannot certify separation integrity.',
+    recommendedPeelForceMaxN: DE_RIBBON_METHODS.SOLVENT_ASSISTED.recommendedPeelForceMaxN,
+    matrixResidueMaxUm: DE_RIBBON_METHODS.SOLVENT_ASSISTED.matrixResidueMaxUm,
+    thermalPreheat: false
+  };
 
-  const ribbonNumber = parseInt(params.ribbonNumber, 10) || 1;
-  const cableFiberCount = parseInt(params.cableFiberCount, 10) || 144;
-  const totalRibbonsInCable = parseInt(params.totalRibbonsInCable, 10) || Math.ceil(cableFiberCount / 12);
-  const peelLengthMm = parseFloat(params.peelLengthMm) || 75;
-  const measuredPeelForceN = parseFloat(params.measuredPeelForceN) || 1.8;
-  const matrixResidueUm = parseFloat(params.matrixResidueUm) || 12;
-  const targetCore = params.targetCore || 'ALL_12_CORES';
+  const ribbonNum = params.ribbonNumber === undefined ? 1 : strictNum(params.ribbonNumber);
+  const cableNum = params.cableFiberCount === undefined ? 144 : strictNum(params.cableFiberCount);
+  const cableValid = Number.isInteger(cableNum) && cableNum >= 12 && cableNum <= 1152 && cableNum % 12 === 0;
+  const derivedTotal = cableValid ? cableNum / 12 : 12;
+  const totalNum = params.totalRibbonsInCable === undefined ? derivedTotal : strictNum(params.totalRibbonsInCable);
+  const totalValid = Number.isInteger(totalNum) && totalNum >= 1 && (!cableValid || totalNum === derivedTotal);
+  const ribbonValid = Number.isInteger(ribbonNum) && ribbonNum >= 1 && (!totalValid || ribbonNum <= totalNum);
+  const ribbonNumber = Number.isFinite(ribbonNum) ? ribbonNum : 0;
+  const cableFiberCount = Number.isFinite(cableNum) ? cableNum : 0;
+  const totalRibbonsInCable = Number.isFinite(totalNum) ? totalNum : 0;
 
-  // Standard ribbon specifications (TIA-598-D)
-  const fiberPitchUm = 250; // Center-to-center nominal pitch
-  const ribbonThicknessUm = 290; // Nominal thickness including UV acrylate matrix
-  const ribbonWidthMm = 3.05; // 12 x 250µm + edges = ~3.05 mm
-  const standardStrippingAngleDeg = 45; // Recommended peeling angle
+  const peelNum = params.peelLengthMm === undefined ? 75 : strictNum(params.peelLengthMm);
+  const peelValid = Number.isFinite(peelNum) && peelNum > 0 && peelNum <= 1000;
+  const peelLengthMm = Number.isFinite(peelNum) ? peelNum : 0;
+  const forceNum = params.measuredPeelForceN === undefined ? 1.8 : strictNum(params.measuredPeelForceN);
+  const forceValid = Number.isFinite(forceNum) && forceNum > 0;
+  const measuredPeelForceN = Number.isFinite(forceNum) ? forceNum : 0;
+  const residueNum = params.matrixResidueUm === undefined ? 12 : strictNum(params.matrixResidueUm);
+  const residueValid = Number.isFinite(residueNum) && residueNum >= 0;
+  const matrixResidueUm = Number.isFinite(residueNum) ? residueNum : 0;
 
-  // Verification thresholds
-  const isForcePass = measuredPeelForceN <= method.recommendedPeelForceMaxN;
-  const isResiduePass = matrixResidueUm <= method.matrixResidueMaxUm;
-  const isOverallPass = isForcePass && isResiduePass;
+  const fiberPitchUm = 250;
+  const ribbonThicknessUm = 290;
+  const ribbonWidthMm = 3.05;
+  const standardStrippingAngleDeg = 45;
 
-  // Fiber core integrity score (0 - 100)
+  const isForcePass = forceValid && measuredPeelForceN <= method.recommendedPeelForceMaxN;
+  const isResiduePass = residueValid && matrixResidueUm <= method.matrixResidueMaxUm;
+
+  // Target core: number or "5_SLATE" / "ALL_12_CORES"; colour must match index.
+  const rawTarget = params.targetCore === undefined ? 'ALL_12_CORES' : params.targetCore;
+  const targetText = typeof rawTarget === 'number' ? String(rawTarget) : keyNorm(rawTarget);
+  let targetCore = targetText;
+  let targetValid = true;
+  let targetCoreLabel = 'All 12 Cores (Full Breakout)';
+  if (targetText !== 'ALL_12_CORES') {
+    const m = /^(\d{1,2})(?:_([A-Z]+))?$/.exec(targetText);
+    const colorObj = m ? RIBBON_COLOR_CODES.find(c => c.index === Number(m[1])) : null;
+    if (!colorObj || (m[2] && m[2] !== colorObj.name.toUpperCase())) {
+      targetValid = false;
+      targetCoreLabel = 'Invalid target core (not verified)';
+    } else {
+      targetCore = `${colorObj.index}_${colorObj.name.toUpperCase()}`;
+      targetCoreLabel = `Core #${colorObj.index} - ${colorObj.name} (${colorObj.urdu})`;
+    }
+  }
+
+  const inputValid = methodValid && ribbonValid && cableValid && totalValid && peelValid && forceValid && residueValid && targetValid;
+  const isOverallPass = inputValid && isForcePass && isResiduePass;
+
   let integrityScore = 100;
   if (!isForcePass) {
-    const forceExcess = measuredPeelForceN - method.recommendedPeelForceMaxN;
+    const forceExcess = Math.max(0, measuredPeelForceN - method.recommendedPeelForceMaxN);
     integrityScore -= Math.min(40, Math.round(forceExcess * 25));
   }
   if (!isResiduePass) {
-    const residueExcess = matrixResidueUm - method.matrixResidueMaxUm;
+    const residueExcess = Math.max(0, matrixResidueUm - method.matrixResidueMaxUm);
     integrityScore -= Math.min(30, Math.round(residueExcess * 2));
   }
+  if (!inputValid) integrityScore = Math.min(integrityScore, 49);
   integrityScore = Math.max(10, integrityScore);
 
   let verdict = 'OPTIMAL_SEPARATION';
   let ratingText = 'Optimal Separation (Safe for Furcation & Splicing)';
-  if (integrityScore < 50) {
-    verdict = 'CRITICAL_RISK_COATING_DAMAGE';
-    ratingText = 'Critical Risk! Glass Micro-Fracture / Coating Delamination';
-  } else if (integrityScore < 75) {
-    verdict = 'MARGINAL_HIGH_FORCE';
-    ratingText = 'Marginal: High Peel Force / Adhesive Clumping';
-  }
-
-  // Target core label
-  let targetCoreLabel = 'All 12 Cores (Full Breakout)';
-  if (targetCore !== 'ALL_12_CORES') {
-    const coreIdx = parseInt(targetCore.split('_')[0], 10);
-    const colorObj = RIBBON_COLOR_CODES.find(c => c.index === coreIdx);
-    if (colorObj) {
-      targetCoreLabel = `Core #${colorObj.index} - ${colorObj.name} (${colorObj.urdu})`;
+  if (!isOverallPass) {
+    if (integrityScore < 50) {
+      verdict = 'CRITICAL_RISK_COATING_DAMAGE';
+      ratingText = 'Critical Risk! Glass Micro-Fracture / Coating Delamination';
+    } else {
+      verdict = 'MARGINAL_HIGH_FORCE';
+      ratingText = 'Marginal: High Peel Force / Adhesive Clumping';
     }
   }
 
@@ -196,6 +237,7 @@ export function calculateRibbonSeparatorMetrics(params = {}) {
     isForcePass,
     isResiduePass,
     isOverallPass,
+    inputValid,
     integrityScore,
     verdict,
     ratingText
@@ -206,8 +248,22 @@ export function calculateRibbonSeparatorMetrics(params = {}) {
  * Pure-vector SVG schematic depicting 12-fiber ribbon cross section, de-matrixing comb, and fan-out fibers.
  */
 export function renderRibbonSeparatorSvg(metrics, options = {}) {
-  const isDark = options.isDark ?? false;
-  const m = metrics || calculateRibbonSeparatorMetrics();
+  const isDark = (options && options.isDark) ?? false;
+  const base = (metrics && typeof metrics === 'object') ? metrics : calculateRibbonSeparatorMetrics();
+  const m = {
+    ...base,
+    method: (base.method && typeof base.method === 'object') ? { name: 'Unknown method', recommendedPeelForceMaxN: 0, matrixResidueMaxUm: 0, ...base.method } : { name: 'Unknown method', recommendedPeelForceMaxN: 0, matrixResidueMaxUm: 0 },
+    ribbonNumber: dispNum(base.ribbonNumber),
+    peelLengthMm: dispNum(base.peelLengthMm),
+    measuredPeelForceN: dispNum(base.measuredPeelForceN),
+    matrixResidueUm: dispNum(base.matrixResidueUm),
+    integrityScore: dispNum(base.integrityScore),
+    targetCoreLabel: typeof base.targetCoreLabel === 'string' ? base.targetCoreLabel : 'Not verified',
+    verdict: typeof base.verdict === 'string' ? base.verdict : 'INVALID_INPUT',
+    isOverallPass: base.isOverallPass === true,
+    isForcePass: base.isForcePass === true,
+    isResiduePass: base.isResiduePass === true
+  };
 
   const width = 760;
   const height = 300;
@@ -245,7 +301,7 @@ export function renderRibbonSeparatorSvg(metrics, options = {}) {
     <!-- Header Section -->
     <g transform="translate(30, 24)">
       <text x="0" y="0" font-family="'DM Sans', system-ui, sans-serif" font-size="13" font-weight="700" fill="${textPrimary}">
-        Ribbon #${m.ribbonNumber} Breakout · ${m.method.name}
+        Ribbon #${m.ribbonNumber} Breakout · ${String(m.method.name).split(' (')[0]}
       </text>
       <text x="0" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="10.5" font-weight="500" fill="${textMuted}">
         Peel Length: ${m.peelLengthMm} mm · Target: ${m.targetCoreLabel} · TIA-598-D 12-Color Sequence
@@ -323,7 +379,8 @@ export function loadRibbonSeparatorAuditLog(storage = (typeof localStorage !== '
   if (!storage) return [];
   try {
     const raw = storage.getItem(RIBBON_SEPARATOR_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object') : [];
   } catch {
     return [];
   }
@@ -335,7 +392,7 @@ export function loadRibbonSeparatorAuditLog(storage = (typeof localStorage !== '
 export function saveRibbonSeparatorAuditLog(records = [], storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage) return;
   try {
-    storage.setItem(RIBBON_SEPARATOR_STORAGE_KEY, JSON.stringify(records.slice(0, 50)));
+    storage.setItem(RIBBON_SEPARATOR_STORAGE_KEY, JSON.stringify((Array.isArray(records) ? records : []).slice(0, 50)));
   } catch {}
 }
 
@@ -353,8 +410,11 @@ export function clearRibbonSeparatorAuditLog(storage = (typeof localStorage !== 
  * Generates bilingual WhatsApp text for technician field dispatch.
  */
 export function formatRibbonSeparatorWhatsAppText(record) {
+  if (!record || typeof record !== 'object' || !record.metrics || typeof record.metrics !== 'object' || !record.metrics.method) {
+    return '*SHAHDARA ISP - RIBBON FIBER SEPARATOR AUDIT* ⚠️\nSeparation NOT VERIFIED: audit record is missing or damaged.';
+  }
   const m = record.metrics;
-  const statusEmoji = m.isOverallPass ? '✅' : '⚠️';
+  const statusEmoji = m.isOverallPass === true ? '✅' : '⚠️';
 
   return `*SHAHDARA ISP - RIBBON FIBER SEPARATOR AUDIT* ${statusEmoji}
 ----------------------------------------
@@ -369,11 +429,11 @@ export function formatRibbonSeparatorWhatsAppText(record) {
 - Active Ribbon: Ribbon #${m.ribbonNumber}
 - Target Core: ${m.targetCoreLabel}
 - Peel Length: ${m.peelLengthMm} mm
-- Furcation / Fan-out Kit: ${record.params.fanOutKitType || 'Standard 900µm Tubing'}
+- Furcation / Fan-out Kit: ${(record.params && record.params.fanOutKitType) || 'Standard 900µm Tubing'}
 
 *SEPARATION METROLOGY & INTEGRITY:*
-- Measured Peel Force: ${m.measuredPeelForceN} N (Max Allowed: ${m.method.recommendedPeelForceMaxN} N) -> ${m.isForcePass ? 'PASS' : 'HIGH FORCE ALERT'}
-- Residual Matrix Coating: ${m.matrixResidueUm} µm (Max Allowed: ${m.method.matrixResidueMaxUm} µm) -> ${m.isResiduePass ? 'CLEAN' : 'RESIDUE CLUMPING'}
+- Measured Peel Force: ${m.measuredPeelForceN} N (Max Allowed: ${m.method.recommendedPeelForceMaxN} N) -> ${m.isForcePass === true ? 'PASS' : 'HIGH FORCE ALERT'}
+- Residual Matrix Coating: ${m.matrixResidueUm} µm (Max Allowed: ${m.method.matrixResidueMaxUm} µm) -> ${m.isResiduePass === true ? 'CLEAN' : 'RESIDUE CLUMPING'}
 - Core Integrity Score: ${m.integrityScore} / 100
 - Separation Verdict: ${m.ratingText}
 
@@ -406,25 +466,27 @@ export function generateRibbonSeparatorCsv(records = []) {
     'Notes'
   ];
 
-  const rows = records.map(r => {
+  const rows = (Array.isArray(records) ? records : [])
+    .filter(r => r && typeof r === 'object' && r.metrics && typeof r.metrics === 'object')
+    .map(r => {
     const m = r.metrics;
     return [
-      r.id,
-      `"${r.date}"`,
-      `"${r.area}"`,
-      `"${r.technician}"`,
-      `"${m.method.id}"`,
-      m.ribbonNumber,
-      m.cableFiberCount,
-      `"${m.targetCore}"`,
-      m.peelLengthMm,
-      m.measuredPeelForceN,
-      m.isForcePass,
-      m.matrixResidueUm,
-      m.isResiduePass,
-      m.integrityScore,
-      `"${m.verdict}"`,
-      `"${(r.notes || '').replace(/"/g, '""')}"`
+      csvCell(r.id),
+      csvCell(r.date),
+      csvCell(r.area),
+      csvCell(r.technician),
+      csvCell(m.method && m.method.id),
+      csvCell(m.ribbonNumber),
+      csvCell(m.cableFiberCount),
+      csvCell(m.targetCore),
+      csvCell(m.peelLengthMm),
+      csvCell(m.measuredPeelForceN),
+      csvCell(m.isForcePass === true),
+      csvCell(m.matrixResidueUm),
+      csvCell(m.isResiduePass === true),
+      csvCell(m.integrityScore),
+      csvCell(m.verdict),
+      csvCell(r.notes)
     ].join(',');
   });
 

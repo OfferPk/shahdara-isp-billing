@@ -82,7 +82,22 @@ const ID_RE = /^TRF-(\d+)$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : '';
+}
+
+// Damaged-flag canonical form: only true / 'true' / 1 mean yes, so a
+// stored 'false' string can never pose as archived/free (or hide one).
+function flagOn(value) {
+  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+
+// Money as a plain decimal only: booleans, hex/scientific strings and
+// unsafe magnitudes are refused; Urdu/Arabic digits read as typed.
+function moneyNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16));
+  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
 }
 
 function escapeHtml(str) {
@@ -97,7 +112,8 @@ function escapeHtml(str) {
 
 /** Whole rupees grouped, e.g. 6500 -> "Rs. 6,500"; paise shown only when nonzero. */
 export function formatTransferPKR(rupees) {
-  const value = Number(rupees) || 0;
+  const parsed = moneyNumber(rupees);
+  const value = Number.isFinite(parsed) && Math.abs(parsed) <= Number.MAX_SAFE_INTEGER / 100 ? parsed : 0;
   return `Rs. ${value.toLocaleString('en-PK', {
     minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
     maximumFractionDigits: 2
@@ -105,13 +121,13 @@ export function formatTransferPKR(rupees) {
 }
 
 function rupeesOf(amount) {
-  const n = Number(amount);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  const n = moneyNumber(amount);
+  return Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER / 100 ? Math.round(n * 100) / 100 : 0;
 }
 
 function centsOf(rupees) {
-  const n = Number(rupees);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  const n = moneyNumber(rupees);
+  return Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER / 100 ? Math.round(n * 100) : 0;
 }
 
 function isValidDateKey(value) {
@@ -129,7 +145,7 @@ export function nextCreditTransferId(entries) {
   let max = 100;
   for (const entry of Array.isArray(entries) ? entries : []) {
     const match = ID_RE.exec(String(entry?.transferId || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    if (match && Number.isSafeInteger(Number(match[1]))) max = Math.max(max, Number(match[1]));
   }
   return `TRF-${max + 1}`;
 }
@@ -137,16 +153,21 @@ export function nextCreditTransferId(entries) {
 function sanitizeShares(value, withPayment) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const byKey = new Map();
   for (const share of value) {
     if (!share || typeof share !== 'object') continue;
     const amount = rupeesOf(share.amount);
     if (!(amount > 0) || !isValidMonthKey(share.month)) continue;
-    if (withPayment) {
-      const paymentId = cleanText(share.paymentId);
-      if (!paymentId) continue;
-      out.push({ paymentId, month: share.month, amount });
+    const paymentId = withPayment ? cleanText(share.paymentId) || (Number.isSafeInteger(share.paymentId) ? String(share.paymentId) : '') : '';
+    if (withPayment && !paymentId) continue;
+    const key = withPayment ? `${paymentId}|${share.month}` : share.month;
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.amount = Math.round((existing.amount + amount) * 100) / 100;
     } else {
-      out.push({ month: share.month, amount });
+      const row = withPayment ? { paymentId, month: share.month, amount } : { month: share.month, amount };
+      byKey.set(key, row);
+      out.push(row);
     }
   }
   return out;
@@ -167,24 +188,35 @@ export function sanitizeCreditTransfers(value) {
     const consumedFrom = sanitizeShares(entry.consumedFrom, true);
     const appliedTo = sanitizeShares(entry.appliedTo, false);
     if (!consumedFrom.length || !appliedTo.length) continue;
+    const shareCents = (rows) => rows.reduce((sum, row) => sum + centsOf(row.amount), 0);
+    if (shareCents(consumedFrom) !== shareCents(appliedTo)) continue;
+    const reconciledAmount = shareCents(consumedFrom) / 100;
     out.push({
       transferId: ID_RE.test(String(entry.transferId || '')) ? String(entry.transferId) : '',
       fromCustomerId,
-      fromCustomerNumber: Number.isSafeInteger(Number(entry.fromCustomerNumber)) && Number(entry.fromCustomerNumber) > 0 ? Number(entry.fromCustomerNumber) : null,
+      fromCustomerNumber: Number.isSafeInteger(entry.fromCustomerNumber) && entry.fromCustomerNumber > 0 ? entry.fromCustomerNumber : null,
       fromCustomerName: cleanText(entry.fromCustomerName).slice(0, 100),
       toCustomerId,
-      toCustomerNumber: Number.isSafeInteger(Number(entry.toCustomerNumber)) && Number(entry.toCustomerNumber) > 0 ? Number(entry.toCustomerNumber) : null,
+      toCustomerNumber: Number.isSafeInteger(entry.toCustomerNumber) && entry.toCustomerNumber > 0 ? entry.toCustomerNumber : null,
       toCustomerName: cleanText(entry.toCustomerName).slice(0, 100),
-      amount,
+      amount: reconciledAmount,
       date: entry.date,
       note: cleanText(entry.note).slice(0, 200),
-      status: entry.status === 'reversed' ? 'reversed' : 'active',
+      status: typeof entry.status === 'string' && entry.status.trim().toLowerCase() === 'reversed' ? 'reversed' : 'active',
       consumedFrom,
       appliedTo,
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '',
       reversedAt: typeof entry.reversedAt === 'string' ? entry.reversedAt : '',
       reversalNote: cleanText(entry.reversalNote).slice(0, 200)
     });
+  }
+  // A duplicated register id is one transfer recorded twice: keep the
+  // first, so summaries and reversal can never double-count it.
+  const seenIds = new Set();
+  for (let i = 0; i < out.length; i++) {
+    if (!out[i].transferId) continue;
+    if (seenIds.has(out[i].transferId)) { out.splice(i, 1); i--; }
+    else seenIds.add(out[i].transferId);
   }
   // Fill in ids for rows that arrived without one, in stored order.
   let next = 101;
@@ -247,10 +279,13 @@ export function availableCreditSources(allocations, customerId, throughMonth) {
   if (!allocations || typeof allocations.byPaymentId?.values !== 'function') return out;
   for (const ledger of allocations.byPaymentId.values()) {
     if (!ledger || String(ledger.customerId) !== String(customerId)) continue;
-    if (!(ledger.unappliedCreditCents > 0)) continue;
+    if (!Number.isSafeInteger(ledger.unappliedCreditCents) || !(ledger.unappliedCreditCents > 0)) continue;
+    const paymentId = cleanText(ledger.paymentId) || (Number.isSafeInteger(ledger.paymentId) ? String(ledger.paymentId) : '');
+    if (!paymentId || !isValidMonthKey(ledger.originMonth)) continue;
+    if (ledger.targetMonth && !isValidMonthKey(ledger.targetMonth)) continue;
     if (ledger.targetMonth && throughMonth && ledger.targetMonth > throughMonth) continue;
     out.push({
-      paymentId: ledger.paymentId,
+      paymentId,
       month: ledger.originMonth,
       amountCents: ledger.unappliedCreditCents,
       targetMonth: ledger.targetMonth ?? null
@@ -268,12 +303,13 @@ export function availableCreditCents(allocations, customerId, throughMonth) {
 export function pendingBillBalances(allocations, customer) {
   const out = [];
   if (!allocations || typeof allocations.forMonth !== 'function') return out;
+  const seenMonths = new Set();
   const bills = [...(Array.isArray(customer?.bills) ? customer.bills : [])]
-    .filter((bill) => bill && isValidMonthKey(bill.month))
+    .filter((bill) => bill && isValidMonthKey(bill.month) && !seenMonths.has(bill.month) && seenMonths.add(bill.month))
     .sort((a, b) => a.month.localeCompare(b.month));
   for (const bill of bills) {
     const summary = allocations.forMonth(customer.id, bill.month);
-    if (summary && typeof summary.balanceDueCents === 'number' && summary.balanceDueCents > 0) {
+    if (summary && Number.isSafeInteger(summary.balanceDueCents) && summary.balanceDueCents > 0) {
       out.push({ month: bill.month, balanceDueCents: summary.balanceDueCents });
     }
   }
@@ -300,10 +336,10 @@ function billHistoryEntry(date, fields) {
 export function executeCreditTransfer({ fromCustomer, toCustomer, allocations, transfers = [], amount, date, note = '', createdAt = '' } = {}) {
   if (!fromCustomer || !toCustomer) throw new Error('Both the source and the target customer are required.');
   if (String(fromCustomer.id) === String(toCustomer.id)) throw new Error('Source and target must be different customers.');
-  if (fromCustomer.archived) throw new Error('Archived customers hold no transferable credit. Unarchive the customer first.');
-  if (toCustomer.archived) throw new Error('Archived customers cannot receive a credit transfer. Unarchive the customer first.');
-  if (fromCustomer.isFreeConnection) throw new Error('Free connections hold no advance credit to transfer.');
-  if (toCustomer.isFreeConnection) throw new Error('Free connections never carry a pending bill to settle.');
+  if (flagOn(fromCustomer.archived)) throw new Error('Archived customers hold no transferable credit. Unarchive the customer first.');
+  if (flagOn(toCustomer.archived)) throw new Error('Archived customers cannot receive a credit transfer. Unarchive the customer first.');
+  if (flagOn(fromCustomer.isFreeConnection)) throw new Error('Free connections hold no advance credit to transfer.');
+  if (flagOn(toCustomer.isFreeConnection)) throw new Error('Free connections never carry a pending bill to settle.');
   if (!isValidDateKey(date)) throw new Error('Enter a valid transfer date.');
   const amountRupees = rupeesOf(amount);
   if (!(amountRupees > 0)) throw new Error('Amount must be greater than zero.');
@@ -457,8 +493,9 @@ export function reverseCreditTransfer({ transfers = [], transferId, fromCustomer
   if (record.status !== 'active') throw new Error(`Transfer ${record.transferId} is already reversed.`);
   if (!fromCustomer || String(fromCustomer.id) !== record.fromCustomerId) throw new Error('The source customer record is missing or does not match the transfer.');
   if (!toCustomer || String(toCustomer.id) !== record.toCustomerId) throw new Error('The target customer record is missing or does not match the transfer.');
-  if (fromCustomer.archived || toCustomer.archived) throw new Error('A transfer involving an archived customer cannot be reversed here. Unarchive the customer first.');
+  if (flagOn(fromCustomer.archived) || flagOn(toCustomer.archived)) throw new Error('A transfer involving an archived customer cannot be reversed here. Unarchive the customer first.');
   if (!isValidDateKey(date)) throw new Error('Enter a valid reversal date.');
+  if (date < record.date) throw new Error('The reversal date cannot be before the transfer date.');
 
   const fromBills = Array.isArray(fromCustomer.bills) ? fromCustomer.bills : [];
   for (const share of record.consumedFrom) {
@@ -600,7 +637,7 @@ export function setupCreditTransferModal(getState, deps = {}) {
 
   function targetOptions(allocations) {
     return stateCustomers()
-      .filter((c) => c && String(c.id) !== String(sourceId) && !c.archived && !c.isFreeConnection)
+      .filter((c) => c && String(c.id) !== String(sourceId) && !flagOn(c.archived) && !flagOn(c.isFreeConnection))
       .map((customer) => ({ customer, dueCents: pendingBillBalances(allocations, customer).reduce((s, b) => s + b.balanceDueCents, 0) }))
       .filter((row) => row.dueCents > 0)
       .sort((a, b) => (a.customer.customerNumber ?? 0) - (b.customer.customerNumber ?? 0));

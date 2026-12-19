@@ -43,24 +43,30 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-const PLACEHOLDERS = new Set(['not set','not recorded','n/a','na','none','null','unknown','tbd','missing','no name','-','--','?']);
+const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown', 'not set', 'tbd', 'missing', 'no name', '--', '?']);
 function foldDigits(value) {
-  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+  if (typeof value !== 'string') return value;
+  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
+  });
 }
-function cleanText(value) {
-  if (typeof value !== 'string') return '';
-  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
-    .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
 }
-function isPlaceholder(value) { return PLACEHOLDERS.has(cleanText(value).toLowerCase()); }
-function realText(value) { const clean = cleanText(value); return isPlaceholder(clean) ? '' : clean; }
+function cleanDisplay(value) {
+  const clean = text(value)
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
 function idText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
-  return realText(value);
+  return cleanDisplay(value);
 }
-function safeCount(value) {
-  const n = typeof value === 'number' ? value : NaN;
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+function formulaSafe(cell) {
+  return /^[=+\-@]/.test(cell.replace(/^\s+/, '')) ? `'${cell}` : cell;
 }
 
 
@@ -70,13 +76,12 @@ function isLeapYear(year) {
 
 export function validWinbackOutcomeDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(cleanText(value)));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -84,38 +89,33 @@ export function validWinbackOutcomeDate(value) {
 
 function cleanOutcome(raw) {
   if (typeof raw !== 'string') return undefined;
-  const value = cleanText(raw).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
+  const value = raw.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
   return OUTCOMES.includes(value) ? value : undefined;
-}
-function canonicalDate(value) {
-  const clean = foldDigits(cleanText(value));
-  return validWinbackOutcomeDate(clean) ? clean : null;
 }
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = canonicalDate(raw.date);
-  const note = realText(raw.note);
-  if (!date || !note) return null;
+  const date = foldDigits(text(raw.date));
+  const note = cleanDisplay(raw.note);
+  if (!validWinbackOutcomeDate(date) || !note || isPlaceholder(note)) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = idText(raw.id);
-  const customer = realText(raw.customer);
-  const attemptDate = canonicalDate(raw.attemptDate);
-  const note = realText(raw.note);
-  if (!id || !customer || !note) return null;
-  if (!attemptDate) return null;
+  const id = foldDigits(idText(raw.id));
+  const customer = cleanDisplay(raw.customer);
+  const attemptDate = foldDigits(text(raw.attemptDate));
+  const note = cleanDisplay(raw.note);
+  if (!id || isPlaceholder(id) || !customer || !note || isPlaceholder(note)) return null;
+  if (!validWinbackOutcomeDate(attemptDate)) return null;
   const outcome = cleanOutcome(raw.outcome);
   if (outcome === undefined) return null;
   const seenFollowups = new Set();
-  const followups = (Array.isArray(raw.followups) ? raw.followups : [])
-    .map(cleanFollowup).filter(Boolean)
+  const followups = (Array.isArray(raw.followups) ? raw.followups.map(cleanFollowup).filter(Boolean) : [])
     .filter((followup) => {
       if (followup.date < attemptDate) return false;
-      const key = `${followup.date}|${followup.note.toLowerCase()}`;
+      const key = `${followup.date}\u0000${followup.note}`;
       if (seenFollowups.has(key)) return false;
       seenFollowups.add(key);
       return true;
@@ -152,28 +152,28 @@ export function recordWinbackOutcome(list, raw) {
 
 export function removeWinbackOutcome(list, id) {
   const clean = normalizeWinbackOutcomeList(list);
-  const wanted = idText(id);
+  const wanted = foldDigits(idText(id));
   if (!wanted) return clean;
   return clean.filter((item) => item.id !== wanted);
 }
 
 export function findWinbackOutcome(list, id) {
   const clean = normalizeWinbackOutcomeList(list);
-  const wanted = idText(id);
+  const wanted = foldDigits(idText(id));
   if (!wanted) return null;
   return clean.find((item) => item.id === wanted) || null;
 }
 
 export function addWinbackOutcomeNote(list, id, date, note) {
   const clean = normalizeWinbackOutcomeList(list);
-  const wanted = idText(id);
+  const wanted = foldDigits(idText(id));
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
     if (followup.date < item.attemptDate) return item;
-    if (item.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
+    if (item.followups.some((f) => f.date === followup.date && f.note === followup.note)) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -183,7 +183,8 @@ export function addWinbackOutcomeNote(list, id, date, note) {
 function compareEntries(a, b) {
   if (a.attemptDate !== b.attemptDate) return a.attemptDate < b.attemptDate ? -1 : 1;
   if (a.customer !== b.customer) return a.customer < b.customer ? -1 : 1;
-  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  // Same customer, same date: keep recorded order (stable sort), so
+  // the latest outcome is the last one recorded, not the highest id.
   return 0;
 }
 
@@ -192,7 +193,7 @@ export function winbackOutcomeSorted(list) {
 }
 
 export function attemptsForCustomer(list, customer) {
-  const wanted = realText(customer).toLowerCase();
+  const wanted = cleanDisplay(customer).toLowerCase();
   if (!wanted) return [];
   return winbackOutcomeSorted(list).filter((item) => item.customer.toLowerCase() === wanted);
 }
@@ -230,7 +231,7 @@ export function openWinbackCustomers(list, customers) {
   const seen = new Set();
   const out = [];
   for (const raw of customers) {
-    const customer = realText(raw);
+    const customer = cleanDisplay(raw);
     if (!customer) continue;
     const key = customer.toLowerCase();
     if (seen.has(key) || returned.has(key)) continue;
@@ -283,9 +284,7 @@ export function winbackOutcomeAllHtml(list) {
 }
 
 function csvCell(value) {
-  let cell = cleanText(typeof value === 'number' ? String(value) : value) || String(value ?? '');
-  if (/^[=+\-@]/.test(cell)) cell = `'${cell}`;
-  return `"${cell.replace(/"/g, '""')}"`;
+  return `"${formulaSafe(String(value ?? '')).replace(/"/g, '""')}"`;
 }
 
 export function winbackOutcomeCsv(list) {

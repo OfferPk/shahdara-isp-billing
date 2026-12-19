@@ -10,6 +10,14 @@
  * and field lineman WhatsApp dispatch reports.
  */
 
+
+const _num=(v)=>{if(typeof v==='boolean'||v===null||v===undefined||Array.isArray(v))return NaN;
+ if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/[−–]/g,'-').replace(/^\+/,'');
+  return /^-?\d+(\.\d+)?$/.test(s)?Number(s):NaN;}
+ return typeof v==='number'?v:NaN;};
+const _txt=(v,f='')=>{const s=String(v??'').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim();return s||f;};
+const _esc=(v)=>_txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
 export const OPTICAL_BUDGET_STORAGE_KEY = 'shahdara_optical_budget_logs_v1';
 
 export const PON_OPTICAL_STANDARDS = [
@@ -174,19 +182,27 @@ export const SHAHDARA_FEEDER_PRESETS = [
  * Calculates fiber distance attenuation in dB.
  */
 export function calculateFiberDistanceLoss(distanceMeters, wavelengthNm = '1490') {
-  const dKm = Math.max(0, Number(distanceMeters) || 0) / 1000;
-  const wl = String(wavelengthNm);
-  const info = WAVELENGTH_ATTENUATION_TABLE[wl] || WAVELENGTH_ATTENUATION_TABLE['1490'];
+  const raw = _num(distanceMeters);
+  const dKm = (Number.isFinite(raw) ? Math.min(100000, Math.max(0, raw)) : 100000) / 1000;
+  const wlNum = _num(wavelengthNm);
+  const wl = Number.isFinite(wlNum) ? String(Math.trunc(wlNum)) : '';
+  const info = WAVELENGTH_ATTENUATION_TABLE[wl] || WAVELENGTH_ATTENUATION_TABLE['1310'];
   return Number((dKm * info.coeffDbKm).toFixed(3));
+}
+function _splitterEntry(splitterRatio) {
+  const key = String(splitterRatio ?? '').trim()
+    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/：/g, ':').replace(/\s+/g, '').toUpperCase();
+  return SPLITTER_LOSS_TABLE[key] || null;
 }
 
 /**
  * Calculates optical splitter insertion loss.
  */
 export function calculateSplitterLoss(splitterRatio) {
-  const key = String(splitterRatio || 'NONE').trim();
-  const entry = SPLITTER_LOSS_TABLE[key] || SPLITTER_LOSS_TABLE['NONE'];
-  return entry.lossDb;
+  const entry = _splitterEntry(splitterRatio);
+  return entry ? entry.lossDb : SPLITTER_LOSS_TABLE['1:64'].lossDb;
 }
 
 /**
@@ -194,9 +210,10 @@ export function calculateSplitterLoss(splitterRatio) {
  * and SC/APC connector pairs (0.35 dB each).
  */
 export function calculateSplicesAndConnectorsLoss(fusionCount = 2, mechanicalCount = 0, connectorPairsCount = 2) {
-  const f = Math.max(0, parseInt(fusionCount, 10) || 0);
-  const m = Math.max(0, parseInt(mechanicalCount, 10) || 0);
-  const c = Math.max(0, parseInt(connectorPairsCount, 10) || 0);
+  const cnt = (v) => { const n = _num(v); return Number.isFinite(n) ? Math.min(200, Math.max(0, Math.ceil(n))) : 200; };
+  const f = cnt(fusionCount);
+  const m = cnt(mechanicalCount);
+  const c = cnt(connectorPairsCount);
 
   const fusionLoss = f * 0.08;
   const mechLoss = m * 0.25;
@@ -218,8 +235,11 @@ export function calculateSplicesAndConnectorsLoss(fusionCount = 2, mechanicalCou
  * Evaluates optical budget quality grade and safety headroom margin.
  */
 export function evaluateOpticalBudgetQuality(expectedRxDbm, minSensitivityDbm) {
-  const rx = Number(expectedRxDbm);
-  const sens = Number(minSensitivityDbm);
+  const rx = _num(expectedRxDbm);
+  const sens = _num(minSensitivityDbm);
+  if (!Number.isFinite(rx) || !Number.isFinite(sens)) {
+    return { ...BUDGET_QUALITY_GRADES.CRITICAL_FAIL, headroomDb: -999 };
+  }
   const headroomDb = Number((rx - sens).toFixed(2));
 
   if (headroomDb >= 4.0) {
@@ -248,12 +268,15 @@ export function calculateOpticalLinkBudget({
   connectorPairs = 2,
   customTxPowerDbm = null
 } = {}) {
-  const standard = PON_OPTICAL_STANDARDS.find(s => s.id === ponStandardId) || PON_OPTICAL_STANDARDS[0];
-  const txPower = customTxPowerDbm !== null && !isNaN(Number(customTxPowerDbm))
-    ? Number(customTxPowerDbm)
+  const standard = PON_OPTICAL_STANDARDS.find(s => s.id === _txt(ponStandardId).toUpperCase()) || PON_OPTICAL_STANDARDS[0];
+  const txRaw = _num(customTxPowerDbm);
+  const txPower = customTxPowerDbm !== null && Number.isFinite(txRaw) && txRaw >= -10 && txRaw <= 15
+    ? txRaw
     : standard.txPowerNominalDbm;
+  const distRaw = _num(distanceMeters);
+  const safeDistanceMeters = Number.isFinite(distRaw) ? Math.min(100000, Math.max(0, distRaw)) : 100000;
 
-  const fiberLossDb = calculateFiberDistanceLoss(distanceMeters, wavelengthNm);
+  const fiberLossDb = calculateFiberDistanceLoss(safeDistanceMeters, wavelengthNm);
   const primarySplitterLossDb = calculateSplitterLoss(primarySplitter);
   const secondarySplitterLossDb = calculateSplitterLoss(secondarySplitter);
   const jointLoss = calculateSplicesAndConnectorsLoss(fusionSplices, mechanicalSplices, connectorPairs);
@@ -264,15 +287,15 @@ export function calculateOpticalLinkBudget({
   const expectedRxPowerDbm = Number((txPower - totalAttenuationDb).toFixed(2));
   const evaluation = evaluateOpticalBudgetQuality(expectedRxPowerDbm, standard.rxSensitivityDbm);
 
-  const primarySplitCount = (SPLITTER_LOSS_TABLE[primarySplitter] || SPLITTER_LOSS_TABLE['NONE']).splitCount;
-  const secondarySplitCount = (SPLITTER_LOSS_TABLE[secondarySplitter] || SPLITTER_LOSS_TABLE['NONE']).splitCount;
+  const primarySplitCount = (_splitterEntry(primarySplitter) || SPLITTER_LOSS_TABLE['1:64']).splitCount;
+  const secondarySplitCount = (_splitterEntry(secondarySplitter) || SPLITTER_LOSS_TABLE['1:64']).splitCount;
   const totalSubscribersPerPort = primarySplitCount * secondarySplitCount;
 
   return {
     standard,
-    wavelengthNm: String(wavelengthNm),
-    distanceMeters: Number(distanceMeters),
-    distanceKm: Number((distanceMeters / 1000).toFixed(3)),
+    wavelengthNm: _txt(wavelengthNm, '1490'),
+    distanceMeters: safeDistanceMeters,
+    distanceKm: Number((safeDistanceMeters / 1000).toFixed(3)),
     txPowerDbm: txPower,
     fiberLossDb,
     primarySplitter,
@@ -299,7 +322,7 @@ export function getOpticalBudgetStore(storage = (typeof window !== 'undefined' ?
     const raw = storage.getItem(OPTICAL_BUDGET_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object' && !Array.isArray(r)) : [];
   } catch {
     return [];
   }
@@ -311,7 +334,7 @@ export function getOpticalBudgetStore(storage = (typeof window !== 'undefined' ?
 export function saveOpticalBudgetStore(records, storage = (typeof window !== 'undefined' ? window.localStorage : null)) {
   if (!storage) return false;
   try {
-    const list = Array.isArray(records) ? records.slice(-50) : [];
+    const list = Array.isArray(records) ? records.filter(r => r && typeof r === 'object' && !Array.isArray(r)).slice(0, 50) : [];
     storage.setItem(OPTICAL_BUDGET_STORAGE_KEY, JSON.stringify(list));
     return true;
   } catch {
@@ -325,9 +348,9 @@ export function saveOpticalBudgetStore(records, storage = (typeof window !== 'un
 export function recordOpticalBudgetCalculation(record, storage) {
   const store = getOpticalBudgetStore(storage);
   const entry = {
+    ...(record && typeof record === 'object' && !Array.isArray(record) ? record : {}),
     id: `opt-budget-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-    timestamp: new Date().toISOString(),
-    ...record
+    timestamp: new Date().toISOString()
   };
   store.unshift(entry);
   saveOpticalBudgetStore(store, storage);
@@ -350,8 +373,15 @@ export function clearOpticalBudgetStore(storage) {
 /**
  * Renders pure client-side SVG waterfall power budget chart.
  */
+function _validBudget(b) {
+  return b && typeof b === 'object' && b.evaluation && b.jointLoss
+    && [b.txPowerDbm, b.fiberLossDb, b.primarySplitterLossDb, b.secondarySplitterLossDb,
+        b.totalSplitterLossDb, b.jointLoss.totalJointLossDb, b.expectedRxPowerDbm,
+        b.rxSensitivityDbm, b.headroomMarginDb].every(v => Number.isFinite(_num(v)));
+}
+const _signed = (v, d = 2) => { const n = _num(v); const x = Number.isFinite(n) ? n : 0; return `${x > 0 ? '+' : ''}${x.toFixed(d)}`; };
 export function renderMobileOpticalBudgetSvg(budgetResult, { compact = false } = {}) {
-  const b = budgetResult || calculateOpticalLinkBudget();
+  const b = _validBudget(budgetResult) ? budgetResult : calculateOpticalLinkBudget();
   const width = compact ? 560 : 760;
   const height = compact ? 220 : 320;
   const padLeft = compact ? 50 : 65;
@@ -460,7 +490,7 @@ export function renderMobileOpticalBudgetSvg(budgetResult, { compact = false } =
       <g transform="translate(${width - padRight - (compact ? 130 : 160)}, ${padTop - 15})">
         <rect x="0" y="0" width="${compact ? 130 : 160}" height="${compact ? 22 : 26}" rx="4" fill="${statusColor}" fill-opacity="0.15" stroke="${statusColor}" stroke-width="1" />
         <text x="${compact ? 65 : 80}" y="${compact ? 15 : 17}" font-size="${compact ? 9 : 11}" font-weight="700" fill="${statusColor}" text-anchor="middle">
-          Margin: +${b.headroomMarginDb} dB
+          Margin: ${_signed(b.headroomMarginDb)} dB
         </text>
       </g>
     </svg>
@@ -475,7 +505,7 @@ export function generateOpticalBudgetWhatsAppReport(budgetResult, {
   poleLocation = 'Pole #14, Main Road',
   technicianName = 'Field Lineman'
 } = {}) {
-  const b = budgetResult || calculateOpticalLinkBudget();
+  const b = _validBudget(budgetResult) ? budgetResult : calculateOpticalLinkBudget();
   const dateStr = new Date().toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' });
   const timeStr = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
 
@@ -483,14 +513,14 @@ export function generateOpticalBudgetWhatsAppReport(budgetResult, {
     `*SHAHDARA FIBER NET · OPTICAL LINK BUDGET REPORT* 📡⚡`,
     `----------------------------------------`,
     `📅 *Date & Time:* ${dateStr} at ${timeStr}`,
-    `👤 *Technician:* ${technicianName}`,
-    `🏢 *Location / Pole:* ${poleLocation}`,
-    `🎯 *Customer / Feeder:* ${customerName}`,
+    `👤 *Technician:* ${_txt(technicianName, 'Field Lineman')}`,
+    `🏢 *Location / Pole:* ${_txt(poleLocation, 'Field Feeder Pole')}`,
+    `🎯 *Customer / Feeder:* ${_txt(customerName, 'Shahdara Subscriber')}`,
     `----------------------------------------`,
     `📶 *PON Standard:* ${b.standard.name}`,
     `⚡ *Wavelength:* ${b.wavelengthNm} nm`,
     `📏 *Fiber Distance:* ${b.distanceMeters} m (${b.distanceKm} km)`,
-    `🔘 *Tx OLT Launch:* +${b.txPowerDbm.toFixed(1)} dBm`,
+    `🔘 *Tx OLT Launch:* ${_signed(b.txPowerDbm, 1)} dBm`,
     `----------------------------------------`,
     `*LINK LOSS BREAKDOWN:*`,
     `• Fiber Span Loss: -${b.fiberLossDb.toFixed(2)} dB`,
@@ -503,7 +533,7 @@ export function generateOpticalBudgetWhatsAppReport(budgetResult, {
     `*CUSTOMER ONT RECEPTION VERIFICATION:*`,
     `📥 *Expected Rx Power:* ${b.expectedRxPowerDbm.toFixed(2)} dBm`,
     `📊 *ONT Sensitivity Floor:* ${b.rxSensitivityDbm.toFixed(1)} dBm`,
-    `🛡️ *Optical Headroom Margin:* +${b.headroomMarginDb.toFixed(2)} dB`,
+    `🛡️ *Optical Headroom Margin:* ${_signed(b.headroomMarginDb)} dB`,
     `🚦 *Certification Status:* ${b.evaluation.pass ? '✅ PASS' : '❌ DEFICIT / WARNING'} (${b.evaluation.id})`,
     `ℹ️ *Note:* ${b.evaluation.desc}`,
     `----------------------------------------`,
@@ -553,16 +583,21 @@ export function setupMobileOpticalBudgetModal({
   const historyListEl = document.getElementById('opticalBudgetHistoryList');
 
   function getFormValues() {
+    const numVal = (el, def) => {
+      if (!el || el.value === '' || el.value === null || el.value === undefined) return def;
+      const n = _num(el.value);
+      return Number.isFinite(n) ? n : def;
+    };
     return {
       ponStandardId: standardSelect ? standardSelect.value : 'GPON_CLASS_B_PLUS',
       wavelengthNm: wavelengthSelect ? wavelengthSelect.value : '1490',
-      distanceMeters: distanceInput ? Number(distanceInput.value) || 2500 : 2500,
+      distanceMeters: numVal(distanceInput, 2500),
       primarySplitter: primarySplitterSelect ? primarySplitterSelect.value : '1:8',
       secondarySplitter: secondarySplitterSelect ? secondarySplitterSelect.value : '1:8',
-      fusionSplices: fusionSpliceInput ? Number(fusionSpliceInput.value) || 3 : 3,
-      mechanicalSplices: mechSpliceInput ? Number(mechSpliceInput.value) || 0 : 0,
-      connectorPairs: connPairsInput ? Number(connPairsInput.value) || 2 : 2,
-      customTxPowerDbm: txPowerInput && txPowerInput.value ? Number(txPowerInput.value) : null
+      fusionSplices: numVal(fusionSpliceInput, 3),
+      mechanicalSplices: numVal(mechSpliceInput, 0),
+      connectorPairs: numVal(connPairsInput, 2),
+      customTxPowerDbm: txPowerInput && txPowerInput.value !== '' && txPowerInput.value != null ? numVal(txPowerInput, null) : null
     };
   }
 
@@ -577,12 +612,12 @@ export function setupMobileOpticalBudgetModal({
     historyListEl.innerHTML = records.map(r => `
       <li class="history-item">
         <div class="history-item-header">
-          <strong>${r.feederName || 'Link Budget'} · ${r.distanceMeters}m</strong>
-          <span class="sim-delta-badge ${r.evaluation.pass ? 'badge-success' : 'badge-danger'}">${r.evaluation.id}</span>
+          <strong>${_esc(r.feederName || 'Link Budget')} · ${_esc(r.distanceMeters)}m</strong>
+          <span class="sim-delta-badge ${r.evaluation?.pass ? 'badge-success' : 'badge-danger'}">${_esc(r.evaluation?.id || 'UNKNOWN')}</span>
         </div>
         <div class="history-item-body">
           <span>Expected Rx: <strong>${r.expectedRxPowerDbm} dBm</strong></span> | 
-          <span>Margin: <strong>+${r.headroomMarginDb} dB</strong></span> | 
+          <span>Margin: <strong>${_signed(r.headroomMarginDb)} dB</strong></span> | 
           <span>Loss: <strong>-${r.totalAttenuationDb} dB</strong></span>
         </div>
         <div class="history-item-sub">
@@ -601,7 +636,7 @@ export function setupMobileOpticalBudgetModal({
       kpiRxPower.style.color = result.evaluation.pass ? '#10b981' : '#ef4444';
     }
     if (kpiMargin) {
-      kpiMargin.textContent = `+${result.headroomMarginDb.toFixed(2)} dB`;
+      kpiMargin.textContent = `${_signed(result.headroomMarginDb)} dB`;
       kpiMargin.style.color = result.headroomMarginDb >= 4.0 ? '#10b981' : result.headroomMarginDb >= 1.5 ? '#0284c7' : '#f59e0b';
     }
     if (kpiTotalLoss) {

@@ -78,8 +78,24 @@ export const STATUS_REPLY_REQUEST_STATUS_LABELS = Object.freeze({
 });
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
+
+const PLACEHOLDER_WORDS = new Set(['-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not recorded', 'not-recorded', '?']);
+function isPlaceholder(value) {
+  return PLACEHOLDER_WORDS.has(text(value).toLowerCase());
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+function foldKey(value) {
+  return text(value).toLowerCase().replace(/[\s-]+/g, '_');
+}
+
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -93,15 +109,16 @@ function escapeHtml(value) {
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function validStatusReplyDate(value) {
-  const str = text(value);
+  const str = foldDigits(text(value));
   if (!DATE_RE.test(str)) return null;
+  if (Number(str.slice(0, 4)) < 1) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
 }
 
 export function normalizeStatusReplyVariant(value) {
-  return text(value) === STATUS_REPLY_VARIANTS.URDU
+  return text(value).toLowerCase() === STATUS_REPLY_VARIANTS.URDU
     ? STATUS_REPLY_VARIANTS.URDU
     : STATUS_REPLY_VARIANTS.ROMAN;
 }
@@ -113,12 +130,12 @@ export function normalizeStatusReplyVariant(value) {
 function normalizeOpenTicket(entry, customerId) {
   if (!entry || typeof entry !== 'object') return null;
   if (text(entry.customerId) !== customerId) return null;
-  const status = text(entry.status);
+  const status = foldKey(entry.status);
   if (!STATUS_REPLY_TICKET_OPEN_STATUSES.includes(status)) return null;
-  const category = text(entry.category);
+  const category = foldKey(entry.category);
   return {
     kind: 'ticket',
-    id: text(entry.id),
+    id: isPlaceholder(entry.id) ? '' : text(entry.id),
     category,
     categoryLabel: STATUS_REPLY_TICKET_CATEGORY_LABELS[category] || category || 'Fault ticket',
     priority: text(entry.priority),
@@ -140,7 +157,7 @@ function openOutageForTicket(outages, ticketId) {
   if (!wanted || !Array.isArray(outages)) return null;
   for (const entry of outages) {
     if (!entry || typeof entry !== 'object') continue;
-    const status = text(entry.status);
+    const status = foldKey(entry.status);
     if (status !== 'open' && status !== 'in_progress') continue;
     const ids = Array.isArray(entry.ticketIds) ? entry.ticketIds.map(text) : [];
     if (!ids.includes(wanted)) continue;
@@ -162,12 +179,12 @@ function openOutageForTicket(outages, ticketId) {
 function normalizeOpenRequest(entry, customerId) {
   if (!entry || typeof entry !== 'object') return null;
   if (text(entry.customerId) !== customerId) return null;
-  const status = text(entry.status);
+  const status = foldKey(entry.status);
   if (!STATUS_REPLY_REQUEST_OPEN_STATUSES.includes(status)) return null;
-  const type = text(entry.type);
+  const type = foldKey(entry.type);
   return {
     kind: 'request',
-    id: text(entry.id),
+    id: isPlaceholder(entry.id) ? '' : text(entry.id),
     type,
     typeLabel: STATUS_REPLY_REQUEST_TYPE_LABELS[type] || type || 'Request',
     status,
@@ -286,7 +303,7 @@ export function buildStatusReply({
   variant,
 } = {}) {
   const id = text(customerId);
-  if (!id) return null;
+  if (!id || isPlaceholder(id)) return null;
   const cleanVariant = normalizeStatusReplyVariant(variant);
   const items = [];
   for (const entry of Array.isArray(tickets) ? tickets : []) {
@@ -302,6 +319,16 @@ export function buildStatusReply({
     request.sortDate = request.dateRequested || '9999-12-31';
     items.push(request);
   }
+  const seenItems = new Set();
+  const deduped = items.filter((item) => {
+    if (!item.id) return true;
+    const key = `${item.kind}:${item.id.toLowerCase()}`;
+    if (seenItems.has(key)) return false;
+    seenItems.add(key);
+    return true;
+  });
+  items.length = 0;
+  items.push(...deduped);
   items.sort((a, b) => {
     if (a.sortDate !== b.sortDate) return a.sortDate < b.sortDate ? -1 : 1;
     if (a.kind !== b.kind) return a.kind === 'ticket' ? -1 : 1;
@@ -352,7 +379,8 @@ export function statusReplySentText(sends, labels = DEFAULT_STATUS_REPLY_LABELS)
   if (list.length === 0) return srLabel(labels, 'notSent');
   const last = list[list.length - 1];
   const plural = list.length === 1 ? '' : 's';
-  if (last && last.sentAt) return srFill(srLabel(labels, 'sentDate'), { count: list.length, plural, date: last.sentAt.slice(0, 10) });
+  const lastDate = last && typeof last.sentAt === 'string' ? validStatusReplyDate(last.sentAt.slice(0, 10)) : null;
+  if (lastDate) return srFill(srLabel(labels, 'sentDate'), { count: list.length, plural, date: lastDate });
   return srFill(srLabel(labels, 'sentNoDate'), { count: list.length, plural });
 }
 
@@ -360,10 +388,11 @@ export function logStatusReplySent(list, entry) {
   const clean = Array.isArray(list) ? list.slice() : [];
   if (!entry || typeof entry !== 'object') return clean;
   const customerId = text(entry.customerId);
-  if (!customerId) return clean;
+  if (!customerId || isPlaceholder(customerId)) return clean;
+  const sentAt = text(entry.sentAt);
   clean.push({
     customerId,
-    sentAt: text(entry.sentAt),
+    sentAt: validStatusReplyDate(sentAt.slice(0, 10)) ? sentAt : '',
     channel: text(entry.channel) || 'whatsapp',
     variant: normalizeStatusReplyVariant(entry.variant),
   });
@@ -372,7 +401,7 @@ export function logStatusReplySent(list, entry) {
 
 export function findStatusReplySends(list, customerId) {
   const wanted = text(customerId);
-  if (!wanted || !Array.isArray(list)) return [];
+  if (!wanted || isPlaceholder(wanted) || !Array.isArray(list)) return [];
   return list.filter((entry) => entry && text(entry.customerId) === wanted);
 }
 

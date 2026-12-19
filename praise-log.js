@@ -30,35 +30,53 @@ export const PRAISE_LOG_FILENAME = 'praise-log.csv';
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
 }
+
+const PLACEHOLDER_WORDS = new Set(['-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not recorded', 'not-recorded', '?']);
+function isPlaceholder(value) {
+  return PLACEHOLDER_WORDS.has(text(value).toLowerCase());
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-export function validPraiseLogDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
+function canonicalPraiseLogDate(value) {
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
-  return day <= limit;
+  return day <= limit ? folded : null;
+}
+
+export function validPraiseLogDate(value) {
+  return canonicalPraiseLogDate(value) !== null;
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const customer = text(raw.customer);
-  const date = text(raw.date);
+  const date = canonicalPraiseLogDate(raw.date);
   const description = text(raw.description);
-  const subject = text(raw.subject);
-  if (!id || !customer || !description) return null;
-  if (!validPraiseLogDate(date)) return null;
+  const subject = isPlaceholder(raw.subject) ? '' : text(raw.subject);
+  if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer)) return null;
+  if (!description || !/[\p{L}\p{N}]/u.test(description)) return null;
+  if (!date) return null;
   return { id, customer, date, description, subject };
 }
 
@@ -69,8 +87,9 @@ export function normalizePraiseLogList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    seenIds.add(entry.id);
+    const key = entry.id.toLowerCase();
+    if (seenIds.has(key)) continue;
+    seenIds.add(key);
     out.push(entry);
   }
   return out;
@@ -80,7 +99,7 @@ export function recordPraiseLog(list, raw) {
   const clean = normalizePraiseLogList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   return [...clean, entry];
 }
 
@@ -187,7 +206,9 @@ export function praiseLogAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const str = String(value ?? '');
+  const guarded = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${guarded.replace(/"/g, '""')}"`;
 }
 
 export function praiseLogCsv(list) {

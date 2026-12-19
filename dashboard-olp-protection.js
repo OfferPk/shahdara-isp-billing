@@ -1,5 +1,37 @@
 import { formatPKR } from './core.js';
 
+// Strict evidence guards: invalid/damaged input must never certify healthy.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') {
+    const s = v.trim()
+      .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660));
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+function strictMoney(v) { const n = strictNum(v); return n !== null && n >= 0 ? n : null; }
+function isArchivedRow(c) { return c.archived === true || (typeof c.archived === 'string' && c.archived.trim().toLowerCase() === 'true'); }
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'unknown', '-', '--', 'none', 'null', 'undefined', 'tbd']);
+function cleanText(v) { return typeof v === 'string' ? v.trim().toLowerCase() : ''; }
+function liveCustomers(state) {
+  const rows = Array.isArray(state?.customers) ? state.customers : [];
+  const seen = new Set(); const out = [];
+  for (const c of rows) {
+    if (!c || typeof c !== 'object' || isArchivedRow(c)) continue;
+    const id = (typeof c.id === 'string' && c.id.trim()) ? c.id.trim() : (typeof c.id === 'number' && Number.isFinite(c.id) ? String(c.id) : null);
+    if (id !== null) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(c);
+  }
+  return out;
+}
+
+function isCutFlag(v) { return v === true || (typeof v === 'string' && v.trim().toLowerCase() === 'true'); }
+function escapeHtml(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
 /**
  * Carrier Optical Line Protection (OLP - ITU-T G.873.1 / G.873.2 / Telcordia GR-253)
  * 1+1 Dual-Fed / Selective-Receiving & Fast Optical Switch Protection Matrix
@@ -123,7 +155,7 @@ export function getOlpSwitchMode() {
 }
 
 export function setOlpSwitchMode(mode) {
-  if (OLP_CONSTANTS.SWITCH_MODES[mode]) {
+  if (typeof mode === 'string' && Object.prototype.hasOwnProperty.call(OLP_CONSTANTS.SWITCH_MODES, mode)) {
     olpSwitchMode = mode;
   }
 }
@@ -133,7 +165,7 @@ export function getOlpRevertiveMode() {
 }
 
 export function setOlpRevertiveMode(mode) {
-  if (OLP_CONSTANTS.REVERTIVE_MODES[mode]) {
+  if (typeof mode === 'string' && Object.prototype.hasOwnProperty.call(OLP_CONSTANTS.REVERTIVE_MODES, mode)) {
     olpRevertiveMode = mode;
   }
 }
@@ -143,7 +175,7 @@ export function getOlpWorkingFiberCut() {
 }
 
 export function setOlpWorkingFiberCut(active) {
-  olpWorkingFiberCutActive = !!active;
+  olpWorkingFiberCutActive = isCutFlag(active);
 }
 
 export function getOlpProtectionFiberCut() {
@@ -151,7 +183,7 @@ export function getOlpProtectionFiberCut() {
 }
 
 export function setOlpProtectionFiberCut(active) {
-  olpProtectionFiberCutActive = !!active;
+  olpProtectionFiberCutActive = isCutFlag(active);
 }
 
 export function resetOlpSimState() {
@@ -175,14 +207,26 @@ export function calculateOlpSwitchDynamics({
   revertiveMode = 'REVERTIVE',
   degradationDb = 0
 } = {}) {
-  // Base optical powers
-  let powerWorkingDbm = Number((span.workingNominalDbm - degradationDb).toFixed(1));
-  let powerProtectionDbm = span.protectionNominalDbm;
+  const safeSpan = (span && typeof span === 'object') ? span : OLP_CONSTANTS.SPANS[0];
+  const workNom = strictNum(safeSpan.workingNominalDbm);
+  const protNom = strictNum(safeSpan.protectionNominalDbm);
+  // Nominal receive power outside a plausible window is damaged evidence, not pristine.
+  const workValid = workNom !== null && workNom <= 0 && workNom >= -40;
+  const protValid = protNom !== null && protNom <= 0 && protNom >= -40;
+  const degNum = strictNum(degradationDb);
+  const degValid = degNum !== null && degNum >= 0;
+  const cutWorking = isCutFlag(isWorkingCut);
+  const cutProtection = isCutFlag(isProtectionCut);
+  const modeKnown = typeof switchMode === 'string' && Object.prototype.hasOwnProperty.call(OLP_CONSTANTS.SWITCH_MODES, switchMode);
+  const revertiveKnown = typeof revertiveMode === 'string' && Object.prototype.hasOwnProperty.call(OLP_CONSTANTS.REVERTIVE_MODES, revertiveMode);
+  // Base optical powers: invalid evidence reads as LOS (fail-side), finite always.
+  let powerWorkingDbm = (workValid && degValid) ? Number((workNom - degNum).toFixed(1)) : -45.0;
+  let powerProtectionDbm = protValid ? protNom : -45.0;
 
-  if (isWorkingCut) {
+  if (cutWorking) {
     powerWorkingDbm = -45.0; // Complete optical loss (LOS)
   }
-  if (isProtectionCut) {
+  if (cutProtection) {
     powerProtectionDbm = -45.0;
   }
 
@@ -196,7 +240,12 @@ export function calculateOlpSwitchDynamics({
   let badgeColor = '#10b981';
 
   // State machine evaluation
-  if (switchMode === 'FORCED_WORKING') {
+  if (!modeKnown || !revertiveKnown) {
+    activePath = 'NONE';
+    switchReason = 'Unknown switch/revertive mode (unverified); protection state cannot be certified.';
+    healthVerdict = 'UNKNOWN_MODE_CRITICAL';
+    badgeColor = '#ef4444';
+  } else if (switchMode === 'FORCED_WORKING') {
     activePath = 'WORKING';
     switchReason = 'Manual forced switch to Working path';
     healthVerdict = isWorkingLos ? 'CRITICAL_LOS_FORCED' : 'FORCED_WORKING';
@@ -209,8 +258,8 @@ export function calculateOlpSwitchDynamics({
   } else if (switchMode === 'LOCKOUT_OF_PROTECTION') {
     activePath = 'WORKING';
     switchReason = 'Lockout of Protection (LOP active)';
-    healthVerdict = isWorkingLos ? 'DOUBLE_FAULT_CRITICAL' : 'OPTIMAL_WORKING';
-    badgeColor = isWorkingLos ? '#ef4444' : '#10b981';
+    healthVerdict = isWorkingLos ? 'DOUBLE_FAULT_CRITICAL' : (isProtectionLos ? 'PROTECTION_LOS_WARNING' : 'OPTIMAL_WORKING');
+    badgeColor = isWorkingLos ? '#ef4444' : (isProtectionLos ? '#f59e0b' : '#10b981');
   } else {
     // AUTOMATIC Protection Switching (APS ITU-T G.873.1)
     if (isWorkingLos && isProtectionLos) {
@@ -222,6 +271,12 @@ export function calculateOlpSwitchDynamics({
       activePath = 'PROTECTION';
       switchReason = `Working route LOS (${powerWorkingDbm} dBm). Automated hitless switchover (<15ms).`;
       healthVerdict = 'PROTECTION_ACTIVE';
+      badgeColor = '#f59e0b';
+    } else if (isProtectionLos) {
+      // Working route carries traffic but redundancy is gone: never "optimal".
+      activePath = 'WORKING';
+      switchReason = 'Working route active but Protection route LOS; redundancy lost.';
+      healthVerdict = 'PROTECTION_LOS_WARNING';
       badgeColor = '#f59e0b';
     } else {
       activePath = 'WORKING';
@@ -241,13 +296,13 @@ export function calculateOlpSwitchDynamics({
   const activeReceivedPowerDbm = activePath === 'WORKING' ? powerWorkingDbm : (activePath === 'PROTECTION' ? powerProtectionDbm : -45.0);
 
   return {
-    span,
+    span: safeSpan,
     powerWorkingDbm,
     powerProtectionDbm,
     activeReceivedPowerDbm,
     activePath,
-    isWorkingCut,
-    isProtectionCut,
+    isWorkingCut: cutWorking,
+    isProtectionCut: cutProtection,
     isWorkingLos,
     isProtectionLos,
     switchMode,
@@ -264,6 +319,7 @@ export function calculateOlpSwitchDynamics({
  * Computes full OLP metrics across spans and state.
  */
 export function calculateOlpMetrics(state = {}, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
   const spanId = options.spanId || olpSelectedSpanId;
   const span = OLP_CONSTANTS.SPANS.find(s => s.id === spanId) || OLP_CONSTANTS.SPANS[0];
 
@@ -281,10 +337,13 @@ export function calculateOlpMetrics(state = {}, options = {}) {
     degradationDb: olpDegradationDeltaDb
   });
 
-  const totalCustomers = Array.isArray(state?.customers) ? state.customers.length : 0;
-  const activeCustomers = Array.isArray(state?.customers)
-    ? state.customers.filter(c => c.status === 'ACTIVE' || c.status === 'Active').length
-    : 0;
+  const live = liveCustomers(state);
+  const totalCustomers = live.length;
+  const activeCustomers = live.filter(c => {
+    const svc = cleanText(c.serviceStatus);
+    const st = PLACEHOLDER_TEXT.has(svc) ? cleanText(c.status) : svc;
+    return st === 'active';
+  }).length;
 
   return {
     span,
@@ -300,6 +359,9 @@ export function calculateOlpMetrics(state = {}, options = {}) {
  * fast 2x1 optical switch prism position, and live optical power bars.
  */
 export function renderOlpDiagramSvg(metrics, { isDark = false, compact = false } = {}) {
+  if (!metrics || typeof metrics !== 'object' || !metrics.span || !metrics.dynamics) {
+    return '<div class="otdr-empty-chart">No Optical Line Protection metrics available.</div>';
+  }
   const width = compact ? 560 : 780;
   const height = compact ? 220 : 320;
 
@@ -325,7 +387,7 @@ export function renderOlpDiagramSvg(metrics, { isDark = false, compact = false }
         Optical Line Protection (OLP 1+1 Dual-Fed / Selective-Receiving)
       </text>
       <text x="30" y="${compact ? 42 : 46}" font-size="${compact ? 9 : 10}" fill="${textSub}">
-        ${span.name} · Switch Time: &lt;${dynamics.switchTimeMs} ms · Active: ${dynamics.activePath}
+        ${escapeHtml(span.name)} · Switch Time: &lt;${dynamics.switchTimeMs} ms · Active: ${escapeHtml(dynamics.activePath)}
       </text>
 
       <!-- Transmitter Section (Tx 1x2 Splitter) -->
@@ -403,7 +465,11 @@ export function renderOlpDiagramSvg(metrics, { isDark = false, compact = false }
  * Generates plain-text Outside Plant Engineering OLP Audit Report.
  */
 export function generateOlpReport(metrics) {
+  if (!metrics || typeof metrics !== 'object' || !metrics.span || !metrics.dynamics) {
+    return 'No Optical Line Protection data recorded.';
+  }
   const { span, dynamics } = metrics;
+  const protectedOk = dynamics.activePath !== 'NONE' && dynamics.healthVerdict !== 'DOUBLE_FAULT_CRITICAL' && dynamics.healthVerdict !== 'UNKNOWN_MODE_CRITICAL' && dynamics.healthVerdict !== 'CRITICAL_LOS_FORCED';
   const now = new Date().toISOString();
 
   return `================================================================================
@@ -443,8 +509,8 @@ Overall Health Verdict: ${dynamics.healthVerdict}
 --------------------------------------------------------------------------------
 Connected Subscribers on Span: ${span.connectedSubscribers}
 Monthly Revenue Exposure: ${metrics.revenueExposureFormatted}
-SLA Uptime Commitment: 99.999% (Five-Nines Protected)
-Zero Traffic Blackout: Verified hitless sub-20ms optical path switch.
+SLA Uptime Commitment: ${protectedOk ? '99.999% (Five-Nines Protected)' : 'NOT MET - protection verdict ' + dynamics.healthVerdict}
+Zero Traffic Blackout: ${protectedOk ? 'Verified hitless sub-20ms optical path switch.' : 'NOT VERIFIED - active path ' + dynamics.activePath + ', repair required.'}
 ================================================================================
 `;
 }

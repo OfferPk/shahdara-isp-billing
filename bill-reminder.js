@@ -500,7 +500,8 @@ const MODAL_CSS = `
 .bill-reminder-field input{padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
 .bill-reminder-chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bill-reminder-chip{padding:8px 12px;border-radius:999px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:700;cursor:pointer;min-height:38px}
-.bill-reminder-check{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600}
+.bill-reminder-check{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;min-height:44px}
+.bill-reminder-check input[type="checkbox"]{width:18px;height:18px;min-height:18px;flex:none;accent-color:var(--green)}
 .bill-reminder-actions{flex:0 0 auto;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--border,#d8dee0);background:var(--surface,#fff)}
 .bill-reminder-share{flex:1.4;padding:13px;border:0;border-radius:14px;background:#0e7a5f;color:#fff;font-weight:800;font-size:16px;cursor:pointer;min-height:50px}
 .bill-reminder-done{flex:1;padding:13px;border-radius:14px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:800;cursor:pointer;min-height:50px}

@@ -43,11 +43,21 @@ function isLeapYear(year) {
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) =>
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+}
+const PLACEHOLDER_RE = /^(?:n\/?a|na|null|none|unknown|-+|\.+)$/i;
+function realText(value) {
+  const t = typeof value === 'string' ? value.trim().replace(/[\u200E\u200F\u202A-\u202E]/g, '').replace(/\s+/g, ' ') : '';
+  return PLACEHOLDER_RE.test(t) ? '' : t;
+}
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 1) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
@@ -68,7 +78,7 @@ function text(value) {
 /** Rating from the fixed three only; space/underscore spellings fold to hyphens. */
 function normalizeRating(value) {
   if (typeof value !== 'string') return null;
-  const folded = value.trim().toLowerCase().replace(/[\s_]+/g, '-');
+  const folded = value.trim().toLowerCase().replace(/[.!,]+$/g, '').replace(/[\s_]+/g, '-');
   if (folded === 'partly') return 'partly-satisfied';
   if (folded === 'not') return 'not-satisfied';
   return FEEDBACK_TREND_RATINGS.includes(folded) ? folded : null;
@@ -77,11 +87,11 @@ function normalizeRating(value) {
 /** One trend row, or null when half-formed. Never mutates its input. */
 export function normalizeFeedbackTrendRow(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
-  const mohalla = text(row.mohalla);
+  const mohalla = realText(row.mohalla);
   const date = strictDate(row.date);
   const rating = normalizeRating(row.rating);
   if (!mohalla || !date || !rating) return null;
-  return { mohalla, date, rating, comment: text(row.comment) };
+  return { mohalla, date, rating, comment: realText(row.comment) };
 }
 
 /** Normalised rows only; bad rows are dropped, order is kept. */
@@ -176,13 +186,30 @@ export function feedbackTrendMohallas(rows) {
     .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
 }
 
+function safeTrend(trend) {
+  if (!trend || typeof trend !== 'object') return null;
+  const num = (v) => (Number.isFinite(Number(v)) && typeof v !== 'boolean' ? Number(v) : 0);
+  return {
+    ...trend,
+    mohalla: typeof trend.mohalla === 'string' ? trend.mohalla : '',
+    from: typeof trend.from === 'string' ? trend.from : '',
+    to: typeof trend.to === 'string' ? trend.to : '',
+    total: num(trend.total), satisfied: num(trend.satisfied),
+    partlySatisfied: num(trend.partlySatisfied), notSatisfied: num(trend.notSatisfied),
+    themes: (Array.isArray(trend.themes) ? trend.themes : [])
+      .filter((t) => t && typeof t === 'object' && typeof t.theme === 'string')
+      .map((t) => ({ theme: t.theme, count: num(t.count) })),
+    hasFeedback: trend.hasFeedback === true
+  };
+}
 function themeText(themes) {
   if (!themes.length) return '';
   return ` Most common notes: ${themes.map((t) => `\u201c${t.theme}\u201d \u00d7${t.count}`).join('; ')}.`;
 }
 
 /** Plain-words text for one trend; a mohalla with no feedback says so plainly. */
-export function feedbackTrendText(trend) {
+export function feedbackTrendText(input) {
+  const trend = safeTrend(input);
   if (!trend) return 'Give a mohalla and a real period to see its feedback trend.';
   if (!trend.hasFeedback) {
     return `No feedback recorded for ${trend.mohalla} from ${trend.from} to ${trend.to}.`;
@@ -216,7 +243,8 @@ function escapeHtml(value) {
 }
 
 /** Escaped HTML for one trend. */
-export function feedbackTrendHtml(trend) {
+export function feedbackTrendHtml(input) {
+  const trend = safeTrend(input);
   if (!trend) return '<p>Give a mohalla and a real period to see its feedback trend.</p>';
   if (!trend.hasFeedback) {
     return `<p>No feedback recorded for ${escapeHtml(trend.mohalla)} from ${escapeHtml(trend.from)} to ${escapeHtml(trend.to)}.</p>`;
@@ -236,14 +264,17 @@ export function feedbackTrendsHtml(trends) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (/^\s*[=+\-@\t]/.test(cell) && !/^\s*-?\d+(\.\d+)?\s*$/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 /** CSV for a list of trends, one row per mohalla. */
 export function feedbackTrendCsv(trends) {
   const lines = ['mohalla,from,to,total,satisfied,partly_satisfied,not_satisfied,top_theme,top_theme_count'];
-  for (const trend of Array.isArray(trends) ? trends : []) {
+  for (const rawTrend of Array.isArray(trends) ? trends : []) {
+    const trend = safeTrend(rawTrend);
+    if (!trend) continue;
     const top = trend.themes && trend.themes.length ? trend.themes[0] : null;
     lines.push([
       trend.mohalla, trend.from, trend.to, trend.total,

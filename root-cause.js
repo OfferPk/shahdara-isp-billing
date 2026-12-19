@@ -56,6 +56,14 @@ const CATEGORIES = ['cable', 'power', 'equipment', 'customer-side', 'other'];
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
+const PLACEHOLDER_RE = /^(?:n\/?a|na|null|none|unknown|-+|\.+)$/i;
+function realText(value) {
+  const t = cleanText(typeof value === 'number' && Number.isFinite(value) ? String(value) : value);
+  return PLACEHOLDER_RE.test(t) ? '' : t;
+}
+function canonicalCode(value) {
+  return realText(value).toUpperCase().replace(/[\s_]+/g, '-');
+}
 
 function compareText(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -63,15 +71,15 @@ function compareText(a, b) {
 
 /** Normalize a category to cable, power, equipment, customer-side, or other. */
 export function cleanRootCauseCategory(value) {
-  const category = cleanText(value).toLowerCase();
+  const category = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
   return CATEGORIES.includes(category) ? category : 'other';
 }
 
 /** Normalize one root-cause code, or null when half-formed (no code or no meaning). */
 export function normalizeRootCauseCode(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const code = cleanText(raw.code).toUpperCase();
-  const meaning = cleanText(raw.meaning);
+  const code = canonicalCode(raw.code);
+  const meaning = realText(raw.meaning);
   if (!code || !meaning) return null;
   return {
     code,
@@ -96,7 +104,7 @@ export function normalizeRootCauseCodeList(list) {
 
 /** Find one code by its short code (case-insensitive), or null. */
 export function findRootCauseCode(list, code) {
-  const clean = cleanText(code).toUpperCase();
+  const clean = canonicalCode(code);
   if (!clean) return null;
   return normalizeRootCauseCodeList(list).find((item) => item.code === clean) || null;
 }
@@ -118,7 +126,7 @@ export function upsertRootCauseCode(list, raw) {
  * that pointed at it. Returns { codes, links }.
  */
 export function removeRootCauseCode(list, links, code) {
-  const clean = cleanText(code).toUpperCase();
+  const clean = canonicalCode(code);
   const codes = normalizeRootCauseCodeList(list).filter((item) => item.code !== clean);
   const kept = normalizeRootCauseLinkList(links).filter((item) => item.code !== clean);
   return { codes, links: kept };
@@ -127,22 +135,28 @@ export function removeRootCauseCode(list, links, code) {
 /** Normalize one ticket link, or null when half-formed (no id, no ticket, or no code). */
 export function normalizeRootCauseLink(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const ticketId = cleanText(raw.ticketId);
-  const code = cleanText(raw.code).toUpperCase();
+  const id = realText(raw.id);
+  const ticketId = realText(raw.ticketId);
+  const code = canonicalCode(raw.code);
   if (!id || !ticketId || !code) return null;
   return { id, ticketId, code };
 }
 
-/** Normalize a link list: drop half-formed links and duplicate ids (first wins). */
+/** Normalize a link list: drop half-formed links, duplicate ids and
+ * second links for one ticket (first wins — one link per ticket). */
 export function normalizeRootCauseLinkList(list) {
   if (!Array.isArray(list)) return [];
-  const seen = new Set();
+  const seenIds = new Set();
+  const seenTickets = new Set();
   const out = [];
   for (const raw of list) {
     const link = normalizeRootCauseLink(raw);
-    if (!link || seen.has(link.id)) continue;
-    seen.add(link.id);
+    if (!link) continue;
+    const idKey = link.id.toLowerCase();
+    const ticketKey = link.ticketId.toLowerCase();
+    if (seenIds.has(idKey) || seenTickets.has(ticketKey)) continue;
+    seenIds.add(idKey);
+    seenTickets.add(ticketKey);
     out.push(link);
   }
   return out;
@@ -157,15 +171,15 @@ export function upsertRootCauseLink(list, raw) {
   const clean = normalizeRootCauseLinkList(list);
   const link = normalizeRootCauseLink(raw);
   if (!link) return clean;
-  if (clean.some((item) => item.ticketId === link.ticketId)) return clean;
+  if (clean.some((item) => item.ticketId.toLowerCase() === link.ticketId.toLowerCase())) return clean;
   return [...clean, link];
 }
 
 /** Remove one link by id. Returns a new list. */
 export function removeRootCauseLink(list, id) {
-  const clean = cleanText(id);
+  const clean = realText(id).toLowerCase();
   if (!clean) return normalizeRootCauseLinkList(list);
-  return normalizeRootCauseLinkList(list).filter((item) => item.id !== clean);
+  return normalizeRootCauseLinkList(list).filter((item) => item.id.toLowerCase() !== clean);
 }
 
 /**
@@ -174,7 +188,7 @@ export function removeRootCauseLink(list, id) {
  * catalogue returns no tickets.
  */
 export function faultsForRootCauseCode(links, codes, code) {
-  const clean = cleanText(code).toUpperCase();
+  const clean = canonicalCode(code);
   if (!clean || !findRootCauseCode(codes, clean)) return [];
   return normalizeRootCauseLinkList(links)
     .filter((item) => item.code === clean)
@@ -240,8 +254,9 @@ export function rootCauseCountHtml(links, codes) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^\s*[=+\-@\t]/.test(text) && !/^\s*-?\d+(\.\d+)?\s*$/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for the catalogue with fault counts. */

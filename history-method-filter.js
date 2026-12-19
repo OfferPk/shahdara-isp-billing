@@ -54,8 +54,11 @@ const METHOD_CASH_ALIASES = new Set(['cash']);
 const METHOD_BANK_ALIASES = new Set(['bank transfer', 'banktransfer', 'bank_transfer', 'raast']);
 const METHOD_WALLET_ALIASES = new Set([
   'jazzcash',
+  'jazz cash',
   'easypaisa',
+  'easy paisa',
   'nayapay',
+  'naya pay',
   'mobile wallet',
   'mobilewallet',
   'mobile_wallet',
@@ -80,15 +83,42 @@ function isStrictMethodDate(value) {
   return day <= lastDay;
 }
 
+function foldMethodDateText(value) {
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u200B-\u200F\uFEFF\u00AD\u2060]/g, '')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) & 0xF))
+    .trim();
+}
+
 function normalizeMethodDateRange(from, to) {
-  return {
-    from: isStrictMethodDate(from) ? from : '',
-    to: isStrictMethodDate(to) ? to : '',
+  const clean = (v) => {
+    const folded = foldMethodDateText(v);
+    return isStrictMethodDate(folded) && folded !== '1970-01-01' && !folded.startsWith('0000-') ? folded : '';
   };
+  return { from: clean(from), to: clean(to) };
+}
+
+// Real rows only, each once, and strict money: only safe-integer
+// cents count, so a forged string/boolean/fraction never subtotals.
+function cleanMethodEntries(entries) {
+  const seen = new Set();
+  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || seen.has(entry)) return false;
+    seen.add(entry);
+    return true;
+  });
+}
+
+function strictMethodCents(value) {
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
 }
 
 function foldMethodLabel(value) {
-  return typeof value === 'string' ? value.trim().toLowerCase().replace(/[\s-]+/g, ' ').trim() : '';
+  return typeof value === 'string'
+    ? value.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF\u00AD\u2060]/g, '')
+      .trim().toLowerCase().replace(/[\s_-]+/g, ' ').replace(/[.!]+$/, '').trim()
+    : '';
 }
 
 /**
@@ -108,7 +138,7 @@ export function historyMethodGroup(method) {
 }
 
 function foldHistoryMethodFilter(value) {
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return foldMethodLabel(value).replace(/ /g, '_');
 }
 
 /** True for 'all' or one of the four method groups. */
@@ -136,7 +166,7 @@ export function normalizeHistoryMethodFilter(value) {
  * array.
  */
 export function filterHistoryEntriesByMethod(entries, method) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = cleanMethodEntries(entries);
   const filter = normalizeHistoryMethodFilter(method);
   if (filter === HISTORY_METHOD_FILTER_ALL) return [...list];
   return list.filter((entry) => historyMethodGroup(entry?.method) === filter);
@@ -148,7 +178,7 @@ export function filterHistoryEntriesByMethod(entries, method) {
  * reachable through exactly one filter option.
  */
 export function historyMethodCounts(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = cleanMethodEntries(entries);
   const counts = { total: list.length };
   for (const method of HISTORY_METHOD_FILTER_METHODS) counts[method] = 0;
   for (const entry of list) {
@@ -173,11 +203,10 @@ export function historyMethodFilterOptions(entries) {
  * matches exactly the entries shown.
  */
 export function historyMethodSubtotalCents(entries) {
-  const list = Array.isArray(entries) ? entries : [];
   let total = 0;
-  for (const entry of list) {
-    const amount = Number(entry?.amountCents);
-    if (Number.isFinite(amount)) total += Math.round(amount);
+  for (const entry of cleanMethodEntries(entries)) {
+    const amount = strictMethodCents(entry.amountCents);
+    if (amount !== null) total += amount;
   }
   return total;
 }
@@ -186,8 +215,8 @@ export function historyMethodSubtotalCents(entries) {
 // one decimal for a paisa remainder (PKR 1,500.5), the same shape
 // the entry-screen formatters use.
 export function formatMethodAmount(cents) {
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return 'PKR 0';
+  const amount = strictMethodCents(cents);
+  if (amount === null) return 'PKR 0';
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -241,20 +270,23 @@ export function historyMethodFilterEmptyText(method) {
 export function historyMethodFilterSummaryText(shown, entries, method, from, to, type) {
   const filter = normalizeHistoryMethodFilter(method);
   if (filter === HISTORY_METHOD_FILTER_ALL) return '';
-  const shownList = Array.isArray(shown) ? shown : [];
-  const fullList = Array.isArray(entries) ? entries : [];
+  const shownList = cleanMethodEntries(shown);
+  const fullList = cleanMethodEntries(entries);
+  const fullCount = Math.max(fullList.length, shownList.length);
   const count = shownList.length === 1
-    ? `1 entry of ${fullList.length}`
-    : `${shownList.length} of ${fullList.length} entries`;
+    ? `1 entry of ${fullCount}`
+    : `${shownList.length} of ${fullCount} entries`;
   const range = normalizeMethodDateRange(from, to);
-  const span = range.from !== '' && range.to !== ''
+  const span = range.from !== '' && range.to !== '' && range.from > range.to
+    ? ' (from date after to date)'
+    : range.from !== '' && range.to !== ''
     ? ` in ${range.from} – ${range.to}`
     : range.from !== ''
       ? ` from ${range.from}`
       : range.to !== ''
         ? ` up to ${range.to}`
         : '';
-  const foldedType = typeof type === 'string' ? type.trim().toLowerCase() : '';
+  const foldedType = foldMethodLabel(type);
   const typePart = foldedType !== '' && foldedType !== 'all' && HISTORY_METHOD_TYPE_LABELS[foldedType]
     ? ` · ${HISTORY_METHOD_TYPE_LABELS[foldedType]} only`
     : '';

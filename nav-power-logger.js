@@ -10,6 +10,12 @@
  * - LocalStorage persistence (shahdara_power_logger_audits_v1), bilingual WhatsApp dispatch, and RFC-4180 CSV export
  */
 
+
+function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+function finiteOr(v,f){const n=strictNum(v);return n===null?f:n;}
+function cleanText(v,f=''){if(typeof v!=='string'&&typeof v!=='number')return f;const s=String(v).replace(/[\r\n]+/g,' ').trim();return (!s||['-','--','n/a','null','undefined'].includes(s.toLowerCase()))?f:s.slice(0,160);}
+function escapeXml(v){return cleanText(v,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
+
 export const POWER_LOGGER_STORAGE_KEY = 'shahdara_power_logger_audits_v1';
 
 export const POWER_LOGGER_PRESETS = [
@@ -93,8 +99,8 @@ export function calculatePowerLoggerMetrics({
   samplingIntervalSec = 1.0,
   receiverSensitivityDbm = -27.0
 } = {}) {
-  const interval = Math.max(0.1, Number(samplingIntervalSec) || 1.0);
-  const sensitivity = Number.isFinite(Number(receiverSensitivityDbm)) ? Number(receiverSensitivityDbm) : -27.0;
+  const interval = Math.max(0.1, Math.min(60, finiteOr(samplingIntervalSec,1.0)));
+  const sensitivity = Math.max(-60, Math.min(10, finiteOr(receiverSensitivityDbm,-27.0)));
 
   if (!Array.isArray(samplesDbm) || samplesDbm.length === 0) {
     return {
@@ -118,7 +124,8 @@ export function calculatePowerLoggerMetrics({
     };
   }
 
-  const validSamples = samplesDbm.map(s => Number(s)).filter(s => Number.isFinite(s));
+  const validSamples = samplesDbm.map(s => strictNum(s)).filter(s => s !== null && s >= -60 && s <= 10);
+  if (validSamples.length === 0) return calculatePowerLoggerMetrics({samplesDbm:[],samplingIntervalSec:interval,receiverSensitivityDbm:sensitivity});
   const sampleCount = validSamples.length;
   const durationSec = Math.round((sampleCount - 1) * interval * 10) / 10;
 
@@ -216,7 +223,13 @@ export function calculatePowerLoggerMetrics({
 /**
  * Generates pure-vector SVG oscilloscope strip-chart of optical power over time.
  */
-export function renderPowerLoggerSvg(metrics, { width = 720, height = 280 } = {}) {
+export function renderPowerLoggerSvg(metrics, options = {}) {
+  const opts = options && typeof options==='object' ? options : {};
+  const width = Math.max(320, Math.min(960, finiteOr(opts.width,720)));
+  const height = Math.max(180, Math.min(420, finiteOr(opts.height,280)));
+  if (metrics && typeof metrics==='object' && Array.isArray(metrics.processedSamples)) {
+    metrics = {...metrics, receiverSensitivityDbm:finiteOr(metrics.receiverSensitivityDbm,-27), minPowerDbm:finiteOr(metrics.minPowerDbm,-30), maxPowerDbm:finiteOr(metrics.maxPowerDbm,-15), avgPowerDbm:finiteOr(metrics.avgPowerDbm,-20), stdDevDb:finiteOr(metrics.stdDevDb,0), powerRippleDb:finiteOr(metrics.powerRippleDb,0), flappingEventsCount:finiteOr(metrics.flappingEventsCount,0), durationSec:Math.max(0,finiteOr(metrics.durationSec,0)), sampleCount:finiteOr(metrics.sampleCount,metrics.processedSamples.length), status:['PASS','WARNING','FAIL'].includes(metrics.status)?metrics.status:'FAIL', processedSamples:metrics.processedSamples.filter(s=>s&&typeof s==='object'&&strictNum(s.powerDbm)!==null).map(s=>({timeSec:Math.max(0,finiteOr(s.timeSec,0)),powerDbm:strictNum(s.powerDbm),isFlap:!!s.isFlap,isDropout:!!s.isDropout}))};
+  }
   if (!metrics || !Array.isArray(metrics.processedSamples) || metrics.processedSamples.length === 0) {
     return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="No Power Logger Data">
       <rect width="${width}" height="${height}" fill="#0f172a" rx="8"/>
@@ -325,7 +338,10 @@ export function renderPowerLoggerSvg(metrics, { width = 720, height = 280 } = {}
  * Formats bilingual WhatsApp field dispatch message (English / Urdu).
  */
 export function formatPowerLoggerWhatsApp(record) {
-  const m = record.metrics || {};
+  const rec = record && typeof record==='object' ? record : {};
+  const rawM = rec.metrics && typeof rec.metrics==='object' ? rec.metrics : {};
+  const m = {...rawM, status:['PASS','WARNING','FAIL'].includes(rawM.status)?rawM.status:'FAIL', statusLabel:cleanText(rawM.statusLabel,'No telemetry'), durationSec:finiteOr(rawM.durationSec,0), sampleCount:finiteOr(rawM.sampleCount,0), samplingIntervalSec:finiteOr(rawM.samplingIntervalSec,1), avgPowerDbm:finiteOr(rawM.avgPowerDbm,0), minPowerDbm:finiteOr(rawM.minPowerDbm,0), maxPowerDbm:finiteOr(rawM.maxPowerDbm,0), powerRippleDb:finiteOr(rawM.powerRippleDb,0), stdDevDb:finiteOr(rawM.stdDevDb,0), flappingEventsCount:finiteOr(rawM.flappingEventsCount,0), dropoutsCount:finiteOr(rawM.dropoutsCount,0), receiverSensitivityDbm:finiteOr(rawM.receiverSensitivityDbm,-27)};
+  record = {...rec, area:cleanText(rec.area,'Shahdara Network'), wavelengthNm:finiteOr(rec.wavelengthNm,1490), technician:cleanText(rec.technician,'Shahdara Field Tech'), notes:cleanText(rec.notes,'Routine continuous optical power stability inspection.'), timestamp:cleanText(rec.timestamp,new Date().toISOString())};
   const statusEmoji = m.status === 'PASS' ? '✅' : m.status === 'WARNING' ? '⚠️' : '🚨';
 
   return `📊 *SHAHDARA ISP - OPTICAL POWER LOG & FLAPPING REPORT* 📊
@@ -367,14 +383,15 @@ export function generatePowerLoggerCsv(records = []) {
   ];
 
   const escapeField = str => {
-    const val = str === null || str === undefined ? '' : String(str);
-    if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+    let val = str === null || str === undefined ? '' : String(str);
+    if (/^[=+\-@|%]/.test(val.trim())) val = "'" + val;
+    if (val.includes(',') || val.includes('"') || val.includes('\n') || val.includes('\r')) {
       return `"${val.replace(/"/g, '""')}"`;
     }
     return val;
   };
 
-  const rows = records.map(r => {
+  const rows = (Array.isArray(records)?records:[]).filter(r=>r&&typeof r==='object').map(r => {
     const m = r.metrics || {};
     return [
       r.id || '',
@@ -399,30 +416,24 @@ export function generatePowerLoggerCsv(records = []) {
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
 
+function sanitizeAuditLog(parsed){if(!Array.isArray(parsed))return[];const seen=new Set(),out=[];for(const r of parsed){if(!r||typeof r!=='object'||Array.isArray(r))continue;const id=(typeof r.id==='string'||typeof r.id==='number')?String(r.id).trim():'';if(!id||seen.has(id)||!r.metrics||typeof r.metrics!=='object')continue;seen.add(id);out.push({...r,id,area:cleanText(r.area,'Shahdara Network'),technician:cleanText(r.technician,'Technician'),notes:cleanText(r.notes,'')});}return out;}
 export function loadPowerLoggerAuditLog(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
   if (!storage) return [];
   try {
     const raw = storage.getItem(POWER_LOGGER_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
+    if (raw) return sanitizeAuditLog(JSON.parse(raw));
   } catch {}
   return [];
 }
 
 export function savePowerLoggerAuditLog(records, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
-  if (!storage) return;
-  try {
-    storage.setItem(POWER_LOGGER_STORAGE_KEY, JSON.stringify(records));
-  } catch {}
+  if (!storage || !Array.isArray(records)) return false;
+  try { storage.setItem(POWER_LOGGER_STORAGE_KEY, JSON.stringify(sanitizeAuditLog(records))); return true; } catch { return false; }
 }
 
 export function clearPowerLoggerAuditLog(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
-  if (!storage) return;
-  try {
-    storage.removeItem(POWER_LOGGER_STORAGE_KEY);
-  } catch {}
+  if (!storage) return false;
+  try { storage.removeItem(POWER_LOGGER_STORAGE_KEY); return true; } catch { return false; }
 }
 
 /**
@@ -537,11 +548,11 @@ export function setupMobilePowerLoggerModal(state, { storage = typeof localStora
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td class="nav-inline-mono-cell">${(rec.timestamp || '').slice(0, 16).replace('T', ' ')}</td>
-        <td>${rec.area || '-'}</td>
+        <td>${escapeXml(rec.area || '-')}</td>
         <td>${rec.wavelengthNm || 1490} nm</td>
         <td><strong>${m.powerRippleDb || 0} dB</strong> (σ ${m.stdDevDb || 0})</td>
         <td>${m.flappingEventsCount || 0} flaps / ${m.dropoutsCount || 0} drops</td>
-        <td><span class="audit-status-badge ${m.status === 'PASS' ? 'audit-pill-clean' : m.status === 'WARNING' ? 'audit-pill-review' : 'audit-pill-error'}">${m.status}</span></td>
+        <td><span class="audit-status-badge ${m.status === 'PASS' ? 'audit-pill-clean' : m.status === 'WARNING' ? 'audit-pill-review' : 'audit-pill-error'}">${escapeXml(m.status || 'FAIL')}</span></td>
       `;
       historyTbody.appendChild(tr);
     });

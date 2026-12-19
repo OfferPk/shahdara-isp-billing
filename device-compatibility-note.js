@@ -15,28 +15,58 @@ function isDeviceCompatibilityNoteLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+const DEVICE_COMPATIBILITY_NOTE_PLACEHOLDERS = new Set([
+  'test', 'unknown', 'n/a', 'na', 'none', '-', '--', 'sample', 'example',
+  'tbd', 'placeholder', 'xxx', 'null', 'undefined', 'dummy',
+]);
+
+function foldDeviceCompatibilityNoteDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function isDeviceCompatibilityNotePlaceholder(value) {
+  return DEVICE_COMPATIBILITY_NOTE_PLACEHOLDERS.has(value.toLowerCase());
+}
+
 export function validDeviceCompatibilityNoteDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDeviceCompatibilityNoteDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let lastDay = DEVICE_COMPATIBILITY_NOTE_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isDeviceCompatibilityNoteLeapYear(year)) lastDay = 29;
   return day >= 1 && day <= lastDay;
 }
 
 function cleanDeviceCompatibilityNoteText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanDeviceCompatibilityNoteVersion(value) {
+  const clean = cleanDeviceCompatibilityNoteText(value);
+  return /^v\d/i.test(clean) ? clean.slice(1) : clean;
 }
 
 export function foldDeviceCompatibilityNoteResult(value) {
-  const clean = cleanDeviceCompatibilityNoteText(value).toLowerCase();
+  const clean = cleanDeviceCompatibilityNoteText(value)
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (clean === 'works well' || clean === 'well') return 'works well';
   if (clean === 'works with issues' || clean === 'with issues' || clean === 'issues') return 'works with issues';
-  if (clean === 'does not work' || clean === 'not working' || clean === 'broken') return 'does not work';
+  if (clean === 'does not work' || clean === "doesn't work" || clean === 'doesnt work' || clean === 'not working' || clean === 'broken') return 'does not work';
   return null;
 }
 
@@ -44,11 +74,14 @@ export function normalizeDeviceCompatibilityNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = cleanDeviceCompatibilityNoteText(raw.id);
   const device = cleanDeviceCompatibilityNoteText(raw.device);
-  const appVersion = cleanDeviceCompatibilityNoteText(raw.appVersion);
+  const appVersion = cleanDeviceCompatibilityNoteVersion(raw.appVersion);
   const result = foldDeviceCompatibilityNoteResult(raw.result);
-  const issueNote = cleanDeviceCompatibilityNoteText(raw.issueNote);
-  const dateTested = cleanDeviceCompatibilityNoteText(raw.dateTested);
+  const rawIssueNote = cleanDeviceCompatibilityNoteText(raw.issueNote);
+  const issueNote = isDeviceCompatibilityNotePlaceholder(rawIssueNote) ? '' : rawIssueNote;
+  const dateTested = foldDeviceCompatibilityNoteDigits(cleanDeviceCompatibilityNoteText(raw.dateTested));
   if (!id || !device || !appVersion || !result) return null;
+  if (isDeviceCompatibilityNotePlaceholder(id) || isDeviceCompatibilityNotePlaceholder(device)
+    || isDeviceCompatibilityNotePlaceholder(appVersion)) return null;
   if (!validDeviceCompatibilityNoteDay(dateTested)) return null;
   return { id, device, appVersion, result, issueNote, dateTested };
 }
@@ -56,9 +89,15 @@ export function normalizeDeviceCompatibilityNote(raw) {
 export function normalizeDeviceCompatibilityNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const raw of list) {
     const clean = normalizeDeviceCompatibilityNote(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const idKey = clean.id.toLowerCase();
+    if (seenIds.has(idKey)) continue;
+    if (out.some((entry) => deviceCompatibilityNoteSamePair(entry, clean))) continue;
+    seenIds.add(idKey);
+    out.push(clean);
   }
   return out;
 }
@@ -72,7 +111,7 @@ export function recordDeviceCompatibilityNote(list, note) {
   const clean = normalizeDeviceCompatibilityNote(note);
   if (!clean) return list;
   const known = normalizeDeviceCompatibilityNoteList(list);
-  if (known.some((entry) => entry.id === clean.id)) return list;
+  if (known.some((entry) => entry.id.toLowerCase() === clean.id.toLowerCase())) return list;
   if (known.some((entry) => deviceCompatibilityNoteSamePair(entry, clean))) return list;
   return [...known, clean];
 }
@@ -80,7 +119,7 @@ export function recordDeviceCompatibilityNote(list, note) {
 export function deviceCompatibilityNoteForPair(list, device, appVersion) {
   const clean = normalizeDeviceCompatibilityNoteList(list);
   const wantedDevice = cleanDeviceCompatibilityNoteText(device).toLowerCase();
-  const wantedVersion = cleanDeviceCompatibilityNoteText(appVersion).toLowerCase();
+  const wantedVersion = cleanDeviceCompatibilityNoteVersion(appVersion).toLowerCase();
   if (!wantedDevice || !wantedVersion) return null;
   return clean.find((entry) => entry.device.toLowerCase() === wantedDevice && entry.appVersion.toLowerCase() === wantedVersion) ?? null;
 }
@@ -122,7 +161,7 @@ export function deviceCompatibilityDevices(list) {
 
 export function deviceCompatibilityPairText(list, device, appVersion) {
   const deviceText = cleanDeviceCompatibilityNoteText(device);
-  const versionText = cleanDeviceCompatibilityNoteText(appVersion);
+  const versionText = cleanDeviceCompatibilityNoteVersion(appVersion);
   if (!deviceText || !versionText) return 'Give a device and an app version to look up.';
   const note = deviceCompatibilityNoteForPair(list, deviceText, versionText);
   if (!note) return `Not tested: ${deviceText} with app version ${versionText} has no compatibility note.`;
@@ -204,8 +243,9 @@ export function deviceCompatibilityNotesForDeviceHtml(list, device) {
 }
 
 function deviceCompatibilityNoteCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

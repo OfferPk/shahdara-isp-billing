@@ -42,8 +42,8 @@ test('G13i4: the three sheets use the half-step tokens', () => {
   assert.equal(profile.split('var(--space-0-5)').length - 1, 3);
   assert.equal(profile.split('var(--space-1-5)').length - 1, 4);
   assert.equal(router.split('var(--space-0-25)').length - 1, 2);
-  assert.equal(router.split('var(--space-0-5)').length - 1, 6);
-  assert.equal(router.split('var(--space-1-5)').length - 1, 7);
+  assert.equal(router.split('var(--space-0-5)').length - 1, 7); // slot-css-1657 qc-wa hit inset
+  assert.equal(router.split('var(--space-1-5)').length - 1, 8); // slot-css-1657 overdue hit inset
 });
 
 test('G13i4: no convertible spacing literal left in the three sheets', () => {

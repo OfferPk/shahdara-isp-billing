@@ -51,8 +51,41 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function isPlaceholder(value) {
+  const clean = cleanText(value).toLowerCase();
+  return !clean || ['-', '--', '---', 'n/a', 'na', 'none', 'null', 'unknown', 'tbd', '?'].includes(clean);
+}
+
+function foldDigits(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE_RE, '').trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u09e6-\u09ef]/g, (d) => String(d.charCodeAt(0) - 0x9e6))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+}
+
+function csvFormulaGuard(cell) {
+  const text = String(cell);
+  if (/^\s*[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text.trim())) return `'${text}`;
+  return text;
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
+}
+
+function naturalKey(note) {
+  return [note.staffMember.toLowerCase(), note.date, note.achievement.toLowerCase(), note.recognisedBy.toLowerCase()].join('|');
 }
 
 function staffKey(value) {
@@ -65,13 +98,12 @@ function isLeapYear(year) {
 
 /** Strict calendar day: YYYY-MM-DD that really exists, or false. */
 export function validStaffRecognitionDay(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
@@ -86,9 +118,9 @@ export function normalizeStaffRecognitionNote(raw) {
   const id = text(raw.id);
   const staffMember = text(raw.staffMember);
   const achievement = text(raw.achievement);
-  const date = text(raw.date);
+  const date = foldDigits(raw.date);
   const recognisedBy = text(raw.recognisedBy);
-  if (!id || !staffMember || !achievement || !validStaffRecognitionDay(date) || !recognisedBy) return null;
+  if (isPlaceholder(id) || isPlaceholder(staffMember) || isPlaceholder(achievement) || !validStaffRecognitionDay(date) || isPlaceholder(recognisedBy)) return null;
   return { id, staffMember, achievement, date, recognisedBy };
 }
 
@@ -96,11 +128,13 @@ export function normalizeStaffRecognitionNote(raw) {
 export function normalizeStaffRecognitionNoteList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenNatural = new Set();
   const out = [];
   for (const raw of list) {
     const note = normalizeStaffRecognitionNote(raw);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (!note || seen.has(note.id.toLowerCase()) || seenNatural.has(naturalKey(note))) continue;
+    seen.add(note.id.toLowerCase());
+    seenNatural.add(naturalKey(note));
     out.push(note);
   }
   return out;
@@ -110,7 +144,7 @@ export function normalizeStaffRecognitionNoteList(list) {
 export function findStaffRecognitionNote(list, id) {
   const notes = normalizeStaffRecognitionNoteList(list);
   const wanted = text(id);
-  return notes.find((note) => note.id === wanted) ?? null;
+  return notes.find((note) => note.id.toLowerCase() === wanted.toLowerCase()) ?? null;
 }
 
 /**
@@ -121,7 +155,7 @@ export function recordStaffRecognitionNote(list, raw) {
   const notes = normalizeStaffRecognitionNoteList(list);
   const note = normalizeStaffRecognitionNote(raw);
   if (!note) return notes;
-  if (notes.some((entry) => entry.id === note.id)) return notes;
+  if (notes.some((entry) => entry.id.toLowerCase() === note.id.toLowerCase() || naturalKey(entry) === naturalKey(note))) return notes;
   return [...notes, note];
 }
 
@@ -129,7 +163,7 @@ export function recordStaffRecognitionNote(list, raw) {
 export function removeStaffRecognitionNote(list, id) {
   const notes = normalizeStaffRecognitionNoteList(list);
   const wanted = text(id);
-  return notes.filter((note) => note.id !== wanted);
+  return notes.filter((note) => note.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 function noteOrder(a, b) {
@@ -213,8 +247,8 @@ export function staffRecognitionNotesForStaffHtml(list, staffMember) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  const cell = csvFormulaGuard(value ?? '');
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 /** Notes as CSV, earliest date first, with a fixed header. */

@@ -16,11 +16,20 @@ function isDashboardWidgetOrderLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+const DASHBOARD_WIDGET_ORDER_INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+function foldDashboardWidgetOrderDigits(value) {
+  return String(value ?? '')
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0))
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660))
+    .replace(/[０-９]/g, d => String(d.charCodeAt(0) - 0xFF10));
+}
 export function validDashboardWidgetOrderDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const clean = foldDashboardWidgetOrderDigits(value.replace(DASHBOARD_WIDGET_ORDER_INVISIBLE_RE, '').trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -30,7 +39,11 @@ export function validDashboardWidgetOrderDay(value) {
 }
 
 function cleanDashboardWidgetOrderText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(DASHBOARD_WIDGET_ORDER_INVISIBLE_RE, '').trim() : '';
+}
+const DASHBOARD_WIDGET_ORDER_PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'unknown', 'null', 'undefined', 'none', 'tbd', '-', '--']);
+function isDashboardWidgetOrderPlaceholder(value) {
+  return DASHBOARD_WIDGET_ORDER_PLACEHOLDERS.has(cleanDashboardWidgetOrderText(value).toLowerCase());
 }
 
 export function foldDashboardWidgetOrderStatus(value) {
@@ -51,7 +64,7 @@ export function normalizeDashboardWidgetOrderWidgets(raw) {
   const seen = new Map();
   for (const value of values) {
     const widget = cleanDashboardWidgetOrderText(value);
-    if (!widget) continue;
+    if (!widget || isDashboardWidgetOrderPlaceholder(widget)) continue;
     const key = widget.toLowerCase();
     if (!seen.has(key)) seen.set(key, widget);
   }
@@ -62,8 +75,8 @@ export function normalizeDashboardWidgetOrderPreference(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanDashboardWidgetOrderText(raw.id);
   const operator = cleanDashboardWidgetOrderText(raw.operator);
-  const dateSet = cleanDashboardWidgetOrderText(raw.dateSet);
-  if (!id || !operator || !validDashboardWidgetOrderDay(dateSet)) return null;
+  const dateSet = foldDashboardWidgetOrderDigits(cleanDashboardWidgetOrderText(raw.dateSet));
+  if (!id || !operator || isDashboardWidgetOrderPlaceholder(id) || isDashboardWidgetOrderPlaceholder(operator) || !validDashboardWidgetOrderDay(dateSet)) return null;
   const status = foldDashboardWidgetOrderStatus(raw.status);
   const widgets = normalizeDashboardWidgetOrderWidgets(raw.widgets);
   if (status === 'active' && !widgets.length) return null;
@@ -76,8 +89,8 @@ export function normalizeDashboardWidgetOrderPreferenceList(list) {
   const out = [];
   for (const raw of list) {
     const pref = normalizeDashboardWidgetOrderPreference(raw);
-    if (pref && !seen.has(pref.id)) {
-      seen.add(pref.id);
+    if (pref && !seen.has(pref.id.toLowerCase())) {
+      seen.add(pref.id.toLowerCase());
       out.push(pref);
     }
   }
@@ -122,7 +135,7 @@ export function recordDashboardWidgetOrderPreference(list, pref) {
   const clean = normalizeDashboardWidgetOrderPreferenceList(list);
   const next = normalizeDashboardWidgetOrderPreference(pref);
   if (!next) return clean;
-  if (clean.some((item) => item.id === next.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return clean;
   return [...clean, next];
 }
 
@@ -133,7 +146,7 @@ export function resetDashboardWidgetOrder(list, operator, details) {
   const id = details && typeof details === 'object' ? cleanDashboardWidgetOrderText(details.id) : '';
   const resetDate = details && typeof details === 'object' ? cleanDashboardWidgetOrderText(details.resetDate) : '';
   if (!id || !validDashboardWidgetOrderDay(resetDate)) return clean;
-  if (clean.some((item) => item.id === id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === id.toLowerCase())) return clean;
   if (!dashboardWidgetOrderForOperator(clean, wanted)) return clean;
   return [...clean, { id, operator: wanted, widgets: [], dateSet: resetDate, status: 'reset' }];
 }
@@ -229,8 +242,11 @@ export function dashboardWidgetsInPreferredOrderHtml(widgets, preference) {
 }
 
 function dashboardWidgetOrderCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  // Spreadsheet formula guard: a leading = + - @ (or tab/CR before
+  // one) is neutralised, while a plain negative number stays plain.
+  if (/^[=+@]/.test(text) || /^[-+](?!\d+(\.\d+)?$)/.test(text) || /^[\t\r]/.test(text)) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

@@ -10,15 +10,102 @@
  * unclear rather than guessed. Pure and import-free: no storage, no
  * DOM, no network, no other module. Inputs are never mutated. */
 
-export function buildClearDuesConfirm(defaults, { formatAmount, title } = {}) {
-  const money = typeof formatAmount === 'function'
-    ? formatAmount
-    : (value) => `PKR ${Number(value || 0).toLocaleString('en-PK')}`;
-  const totalDues = Number(defaults?.totalDues) || 0;
-  const ticketChargesPending = Number(defaults?.ticketChargesPending) || 0;
-  const addonChargesPending = Number(defaults?.addonChargesPending) || 0;
-  const manualBaqayaPending = Number(defaults?.manualBaqayaPending) || 0;
-  const payableTotal = Number(defaults?.payableTotal) || 0;
+const CLEAR_DUES_PLACEHOLDERS = new Set([
+  '', 'not set', 'n/a', 'na', 'null', 'undefined', '-', '--', 'none',
+  'unknown', 'nil',
+]);
+
+function foldClearDuesDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    return String(code - 0xff10);
+  });
+}
+
+function cleanClearDuesText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isClearDuesPlaceholder(value) {
+  return CLEAR_DUES_PLACEHOLDERS.has(cleanClearDuesText(value).toLowerCase());
+}
+
+function safeClearDuesGet(object, key) {
+  try {
+    return object?.[key];
+  } catch {
+    return undefined;
+  }
+}
+
+// Plain money only: a boolean, array, object, junk suffix, or
+// non-finite figure is never rupees. Urdu/Arabic/fullwidth digits
+// and grouped commas fold. Returns null when not plain money.
+function plainClearDuesMoney(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const folded = foldClearDuesDigits(value.trim());
+  if (/^-?\d+(\.\d+)?$/.test(folded)) return Number(folded);
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)) {
+    return Number(folded.replace(/,/g, ''));
+  }
+  return null;
+}
+
+function clearDuesMoneyField(value) {
+  const number = plainClearDuesMoney(value);
+  return number !== null && number > 0 ? number : 0;
+}
+
+function clearDuesMoneyFn(formatAmount) {
+  const fallback = (value) => `PKR ${Number(value || 0).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  if (typeof formatAmount !== 'function') return fallback;
+  return (value) => {
+    let rendered;
+    try {
+      rendered = formatAmount(value);
+    } catch {
+      return fallback(value);
+    }
+    const cleaned = cleanClearDuesText(
+      typeof rendered === 'string' ? rendered : '',
+    );
+    return cleaned && !isClearDuesPlaceholder(cleaned)
+      ? cleaned
+      : fallback(value);
+  };
+}
+
+export function buildClearDuesConfirm(defaults, options = {}) {
+  const opts = options && typeof options === 'object' && !Array.isArray(options)
+    ? options
+    : {};
+  const money = clearDuesMoneyFn(safeClearDuesGet(opts, 'formatAmount'));
+  const source = defaults && typeof defaults === 'object' && !Array.isArray(defaults)
+    ? defaults
+    : {};
+  const totalDues = clearDuesMoneyField(safeClearDuesGet(source, 'totalDues'));
+  const ticketChargesPending = clearDuesMoneyField(safeClearDuesGet(source, 'ticketChargesPending'));
+  const addonChargesPending = clearDuesMoneyField(safeClearDuesGet(source, 'addonChargesPending'));
+  const manualBaqayaPending = clearDuesMoneyField(safeClearDuesGet(source, 'manualBaqayaPending'));
+  const breakdownTotal = totalDues + ticketChargesPending
+    + addonChargesPending + manualBaqayaPending;
+  // The Pay figure never undercuts its own breakdown: a missing,
+  // zero, or damaged payable total falls back to the breakdown sum,
+  // while a larger payable (charges beyond the lines) is kept.
+  const payableTotal = Math.max(
+    clearDuesMoneyField(safeClearDuesGet(source, 'payableTotal')),
+    breakdownTotal,
+  );
   const lines = [];
   if (totalDues > 0) lines.push(`Bills: ${money(totalDues)}`);
   if (ticketChargesPending > 0) lines.push(`Ticket charges: ${money(ticketChargesPending)}`);
@@ -26,15 +113,23 @@ export function buildClearDuesConfirm(defaults, { formatAmount, title } = {}) {
   if (manualBaqayaPending > 0) lines.push(`Additional (baqaya): ${money(manualBaqayaPending)}`);
   lines.push(`Total due: ${money(payableTotal)}`);
   const subjectParts = [];
-  if (defaults?.customerNumber !== undefined && defaults?.customerNumber !== null && String(defaults.customerNumber).trim() !== '') subjectParts.push(`#${defaults.customerNumber}`);
-  if (defaults?.name) subjectParts.push(String(defaults.name));
+  const rawNumber = safeClearDuesGet(source, 'customerNumber');
+  const foldedNumber = typeof rawNumber === 'number' && Number.isFinite(rawNumber)
+    ? String(Math.trunc(rawNumber))
+    : foldClearDuesDigits(cleanClearDuesText(rawNumber));
+  if (/^\d+$/.test(foldedNumber) && Number(foldedNumber) > 0) {
+    subjectParts.push(`#${Number(foldedNumber)}`);
+  }
+  const name = cleanClearDuesText(safeClearDuesGet(source, 'name'));
+  if (name && !isClearDuesPlaceholder(name)) subjectParts.push(name);
+  const rawTitle = cleanClearDuesText(safeClearDuesGet(opts, 'title'));
   return {
-    title: title || 'Clear dues',
+    title: rawTitle && !isClearDuesPlaceholder(rawTitle) ? rawTitle : 'Clear dues',
     subject: subjectParts.join(' '),
     // The themed confirm dialog renders its message as flowing text
     // (no preserved line breaks), so the breakdown joins with middots
     // instead of newlines — the figures stay scannable in one paragraph.
-    message: `${lines.join(' · ')}. One Cash payment settles the full due, oldest months first.`,
+    message: `${lines.join(' \u00b7 ')}. One Cash payment settles the full due, oldest months first.`,
     confirmLabel: `Pay ${money(payableTotal)}`
   };
 }
@@ -46,11 +141,18 @@ export function buildClearDuesConfirm(defaults, { formatAmount, title } = {}) {
  * is left; a non-finite figure is never printed as a number.
  */
 export function clearDuesRemainderLine(receipt, formatAmount) {
-  const money = typeof formatAmount === 'function'
-    ? formatAmount
-    : (value) => `PKR ${Number(value || 0).toLocaleString('en-PK')}`;
-  const remaining = Number(receipt?.payableRemaining);
-  if (!Number.isFinite(remaining)) return 'Remainder unclear — check the ledger.';
-  if (remaining > 0) return `Still owes ${money(remaining)}.`;
+  const money = clearDuesMoneyFn(formatAmount);
+  const source = receipt && typeof receipt === 'object' && !Array.isArray(receipt)
+    ? receipt
+    : {};
+  const remaining = plainClearDuesMoney(
+    safeClearDuesGet(source, 'payableRemaining'),
+  );
+  if (remaining === null) return 'Remainder unclear \u2014 check the ledger.';
+  if (remaining > 0) {
+    // Round up to the paisa so a tiny remainder never reads PKR 0.
+    const shown = Math.ceil((remaining - 1e-9) * 100) / 100;
+    return `Still owes ${money(shown)}.`;
+  }
   return 'Fully paid.';
 }

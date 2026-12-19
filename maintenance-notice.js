@@ -57,6 +57,7 @@ function isStrictDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -66,11 +67,25 @@ function isStrictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+function foldDigits(text) {
+  return text.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
+  });
 }
 
 function cleanKey(value) {
-  return cleanText(value).toLowerCase();
+  return foldDigits(cleanText(value)).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const PLACEHOLDER_IDS = new Set(['unknown', 'null', 'undefined', 'none', 'n/a', '-']);
+
+function cleanId(value) {
+  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanText(value);
+  return PLACEHOLDER_IDS.has(text.toLowerCase()) ? '' : text;
 }
 
 function sameRecord(a, b) {
@@ -85,18 +100,20 @@ function sameRecord(a, b) {
 
 export function normalizeMaintenanceNotice(notice) {
   if (!notice || typeof notice !== 'object' || Array.isArray(notice)) return null;
-  const id = cleanText(notice.id);
+  const id = cleanId(notice.id);
   const workItem = cleanText(notice.workItem);
   const expectedDate = cleanText(notice.expectedDate);
   const timeWindow = cleanText(notice.timeWindow);
   const mohalla = cleanText(notice.mohalla);
   if (!id || !workItem || !expectedDate || !timeWindow || !mohalla) return null;
   if (!isStrictDate(expectedDate)) return null;
-  const sent = notice.sent === true;
+  const sent = notice.sent === true
+    || (typeof notice.sent === 'string' && ['true', 'yes', 'sent'].includes(cleanText(notice.sent).toLowerCase()));
   let sentDate = '';
-  if (notice.sentDate !== undefined && notice.sentDate !== null && notice.sentDate !== '') {
-    if (!isStrictDate(notice.sentDate)) return null;
-    sentDate = notice.sentDate;
+  const rawSentDate = typeof notice.sentDate === 'string' ? notice.sentDate.trim() : notice.sentDate;
+  if (rawSentDate !== undefined && rawSentDate !== null && rawSentDate !== '') {
+    if (!isStrictDate(rawSentDate)) return null;
+    sentDate = sent ? rawSentDate : '';
   }
   return { id, workItem, expectedDate, timeWindow, mohalla, sent, sentDate };
 }
@@ -120,7 +137,7 @@ export function normalizeMaintenanceNoticeList(list) {
 }
 
 export function findMaintenanceNotice(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return null;
   for (const record of normalizeMaintenanceNoticeList(list)) {
     if (record.id === clean) return record;
@@ -165,28 +182,29 @@ export function copyMaintenanceNotice(list, id, mohalla, newId) {
 }
 
 export function removeMaintenanceNotice(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return normalizeMaintenanceNoticeList(list);
   return normalizeMaintenanceNoticeList(list).filter((item) => item.id !== clean);
 }
 
 export function markMaintenanceSent(list, id, sentDate) {
   const clean = normalizeMaintenanceNoticeList(list);
-  const target = cleanText(id);
+  const target = cleanId(id);
   if (!target) return clean;
   let date = '';
-  if (sentDate !== undefined && sentDate !== null && sentDate !== '') {
-    if (!isStrictDate(sentDate)) return clean;
-    date = sentDate;
+  const rawDate = typeof sentDate === 'string' ? sentDate.trim() : sentDate;
+  if (rawDate !== undefined && rawDate !== null && rawDate !== '') {
+    if (!isStrictDate(rawDate)) return clean;
+    date = rawDate;
   }
   return clean.map((item) => (item.id === target
-    ? { ...item, sent: true, sentDate: date }
+    ? { ...item, sent: true, sentDate: date || item.sentDate }
     : item));
 }
 
 export function markMaintenanceUnsent(list, id) {
   const clean = normalizeMaintenanceNoticeList(list);
-  const target = cleanText(id);
+  const target = cleanId(id);
   if (!target) return clean;
   return clean.map((item) => (item.id === target
     ? { ...item, sent: false, sentDate: '' }
@@ -288,7 +306,8 @@ export function maintenanceNoticeMohallaHtml(list, mohalla) {
 }
 
 function csvCell(value) {
-  const text = String(value);
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

@@ -39,8 +39,41 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanGuardText(value);
 }
+
+function cleanGuardText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function isPlaceholderText(value) {
+  const word = cleanGuardText(value).toLowerCase();
+  return word === '' || word === 'n/a' || word === 'na' || word === 'n.a.' || word === 'unknown'
+    || word === 'none' || word === 'null' || word === 'nil' || word === 'tbd' || word === '?'
+    || /^[-.]+$/.test(word);
+}
+function foldGuardDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
+    if (code >= 0x06f0) return String(code - 0x06f0);
+    return String(code - 0x0660);
+  });
+}
+function foldGuardDay(value, validFn) {
+  if (typeof value !== 'string') return '';
+  const day = foldGuardDigits(value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000-')) return '';
+  return validFn(day) ? day : '';
+}
+function guardCsvText(value) {
+  const text = String(value ?? '').replace(/\r/g, '');
+  if (/^[=+@\t]/.test(text)) return `'${text}`;
+  if (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text.trim())) return `'${text}`;
+  return text;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -49,7 +82,9 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validDelegationNoteDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldGuardDigits(value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (match && match[1] === '0000') return false;
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -63,7 +98,7 @@ export function validDelegationNoteDate(value) {
 function foldAcknowledged(value) {
   if (value === true) return true;
   if (typeof value === 'number') return value === 1;
-  const word = text(value).toLowerCase();
+  const word = text(value).toLowerCase().replace(/_+$/g, '').replace(/\.+$/g, '');
   return word === 'true' || word === 'yes' || word === 'acknowledged' || word === 'ack' || word === '1';
 }
 
@@ -79,13 +114,13 @@ export function normalizeDelegationNote(raw) {
   const task = text(raw.task);
   const delegatedTo = text(raw.delegatedTo);
   const delegatedBy = text(raw.delegatedBy);
-  const date = text(raw.date);
-  const dueDate = text(raw.dueDate);
+  const date = foldGuardDay(raw.date, validDelegationNoteDate);
+  const dueDate = foldGuardDay(raw.dueDate, validDelegationNoteDate);
   const acknowledged = foldAcknowledged(raw.acknowledged);
-  if (!id) return null;
-  if (!task) return null;
-  if (!delegatedTo) return null;
-  if (!delegatedBy) return null;
+  if (isPlaceholderText(id)) return null;
+  if (isPlaceholderText(task)) return null;
+  if (isPlaceholderText(delegatedTo)) return null;
+  if (isPlaceholderText(delegatedBy)) return null;
   if (!validDelegationNoteDate(date)) return null;
   if (!validDelegationNoteDate(dueDate)) return null;
   if (dueDate < date) return null;
@@ -99,8 +134,8 @@ export function normalizeDelegationNoteList(list) {
   const out = [];
   for (const raw of list) {
     const note = normalizeDelegationNote(raw);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (!note || seen.has(note.id.toLowerCase())) continue;
+    seen.add(note.id.toLowerCase());
     out.push(note);
   }
   return out;
@@ -110,7 +145,7 @@ export function findDelegationNote(list, id) {
   const clean = normalizeDelegationNoteList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((note) => note.id === wanted) ?? null;
+  return clean.find((note) => note.id.toLowerCase() === wanted.toLowerCase()) ?? null;
 }
 
 /**
@@ -121,7 +156,7 @@ export function recordDelegationNote(list, raw) {
   const clean = normalizeDelegationNoteList(list);
   const note = normalizeDelegationNote(raw);
   if (!note) return clean;
-  if (clean.some((item) => item.id === note.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === note.id.toLowerCase())) return clean;
   return [...clean, note];
 }
 
@@ -129,7 +164,7 @@ export function removeDelegationNote(list, id) {
   const clean = normalizeDelegationNoteList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((note) => note.id !== wanted);
+  return clean.filter((note) => note.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 /**
@@ -141,7 +176,7 @@ export function markDelegationNoteAcknowledged(list, id) {
   const clean = normalizeDelegationNoteList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.map((note) => (note.id === wanted ? { ...note, acknowledged: true } : note));
+  return clean.map((note) => (note.id.toLowerCase() === wanted.toLowerCase() ? { ...note, acknowledged: true } : note));
 }
 
 /** Notes by due date, then delegated-to person, then id, so the same list always reads the same way. */
@@ -182,8 +217,8 @@ export function delegationNoteStaff(list) {
 /** Not-yet-acknowledged notes whose due date is before the caller-supplied as-of date. */
 export function delegationNotesOverdue(list, asOf) {
   const clean = normalizeDelegationNoteList(list);
-  const day = text(asOf);
-  if (!validDelegationNoteDate(day)) return [];
+  const day = foldGuardDay(asOf, validDelegationNoteDate);
+  if (!day) return [];
   return delegationNoteSorted(
     clean.filter((note) => !note.acknowledged && note.dueDate < day),
   );
@@ -246,13 +281,13 @@ export function delegationNotesForStaffHtml(list, staff) {
 
 export function delegationNotesOverdueHtml(list, asOf) {
   const rows = delegationNotesOverdue(list, asOf);
-  if (!validDelegationNoteDate(text(asOf))) return '<p>Give a real date to see overdue delegations.</p>';
+  if (!foldGuardDay(asOf, validDelegationNoteDate)) return '<p>Give a real date to see overdue delegations.</p>';
   if (!rows.length) return '<p>No overdue delegations.</p>';
   return `<ul>${rows.map((note) => `<li>${escapeHtml(delegationNoteEntryText(note))}</li>`).join('')}</ul>`;
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${guardCsvText(value).replace(/"/g, '""')}"`;
 }
 
 export function delegationNoteCsv(list) {

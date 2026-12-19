@@ -59,14 +59,70 @@ export const BOTTLENECK_RECURRING_COMPLAINTS = 2;
 /** The weak-signal line, re-exported from the SISP-24 source of truth. */
 export const BOTTLENECK_WEAK_RX_DBM = WEAK_RX_DBM_THRESHOLD;
 
+
+// Damaged-record guards (Add Customer hardware-audit batch):
+// placeholder text is never a customer/name/phone, bidi/ZW forge is
+// stripped, status/archived spellings fold, Urdu-digit customer
+// numbers fold, duplicate customers/complaints/tickets count once,
+// and a damaged summary row is skipped instead of crashing.
+function foldAuditDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripAuditForge(value) {
+  return String(value).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const AUDIT_PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set',
+  'not recorded', 'none', 'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function auditCleanText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  const clean = stripAuditForge(value.normalize('NFKC')).replace(/\s+/g, ' ').trim();
+  return AUDIT_PLACEHOLDERS.has(clean.toLowerCase().replace(/\.+$/, '')) ? '' : clean;
+}
+function auditArchived(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'archived', '1'].includes(stripAuditForge(value).trim().toLowerCase());
+}
+function auditCustomerNumber(value) {
+  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldAuditDigits(stripAuditForge(value)).trim().replace(/,/g, '');
+  return /^\d+$/.test(clean) ? Number(clean) : null;
+}
+function auditDedupeById(rows) {
+  const seen = new Set();
+  const out = [];
+  for (const row of rows) {
+    const id = row && typeof row === 'object' ? auditCleanText(row.id) : '';
+    if (id) {
+      if (seen.has(id.toLowerCase())) continue;
+      seen.add(id.toLowerCase());
+    }
+    out.push(row);
+  }
+  return out;
+}
+function auditLedgers(options) {
+  const opts = options && typeof options === 'object' ? options : {};
+  return {
+    complaints: auditDedupeById(Array.isArray(opts.complaints) ? opts.complaints : []),
+    tickets: auditDedupeById(Array.isArray(opts.tickets) ? opts.tickets : [])
+  };
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return auditCleanText(value);
 }
 
 function evaluateCustomer(customer, { complaints, tickets }) {
-  if (!customer || typeof customer !== 'object') return null;
-  if (customer.archived === true) return null;
-  if ((customer.serviceStatus ?? 'not-set') !== 'active') return null;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  if (!auditCleanText(customer.id)) return null;
+  if (auditArchived(customer.archived)) return null;
+  const status = typeof customer.serviceStatus === 'string'
+    ? stripAuditForge(customer.serviceStatus).trim().toLowerCase() : '';
+  if (status !== 'active') return null;
   // (a) catalogue-provable speed >= 15 Mbps — no catalogue match, no flag.
   const info = currentPackageInfo(customer);
   if (info.speedMbps === null || info.speedMbps < BOTTLENECK_MIN_SPEED_MBPS) return null;
@@ -77,8 +133,8 @@ function evaluateCustomer(customer, { complaints, tickets }) {
   // (c) corroboration only — counted, reported, never gating.
   const complaintCounts = countSlowSpeedComplaints(customer, { complaints, tickets });
   return {
-    customerId: customer.id,
-    customerNumber: customer.customerNumber ?? null,
+    customerId: auditCleanText(customer.id),
+    customerNumber: auditCustomerNumber(customer.customerNumber),
     customerName: text(customer.name),
     phone: text(customer.phone),
     mohalla: text(customer.mohalla),
@@ -100,37 +156,43 @@ function evaluateCustomer(customer, { complaints, tickets }) {
  * line is the first one to fix), then most slow-speed complaints, then
  * lowest customer number. Pure and read-only.
  */
-export function buildBottleneckSuspects(state, { complaints = [], tickets = [] } = {}) {
-  const customers = state && Array.isArray(state.customers) ? state.customers : [];
-  const ledgers = {
-    complaints: Array.isArray(complaints) ? complaints : [],
-    tickets: Array.isArray(tickets) ? tickets : []
-  };
+export function buildBottleneckSuspects(state, options = {}) {
+  const customers = state && typeof state === 'object' && Array.isArray(state.customers)
+    ? state.customers : [];
+  const ledgers = auditLedgers(options);
+  const seen = new Set();
   const out = [];
   for (const customer of customers) {
+    const id = customer && typeof customer === 'object'
+      ? auditCleanText(customer.id).toLowerCase() : '';
+    if (id) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
     const row = evaluateCustomer(customer, ledgers);
     if (row) out.push(row);
   }
   out.sort((a, b) => (a.lastRxDbm - b.lastRxDbm)
     || (b.slowSpeedComplaints - a.slowSpeedComplaints)
-    || (Number(a.customerNumber ?? 0) - Number(b.customerNumber ?? 0)));
+    || ((a.customerNumber ?? Number.MAX_SAFE_INTEGER)
+      - (b.customerNumber ?? Number.MAX_SAFE_INTEGER)));
   return out;
 }
 
 /** One customer's suspect row, or null when they are not flagged. */
-export function bottleneckForCustomer(customer, { complaints = [], tickets = [] } = {}) {
-  return evaluateCustomer(customer, {
-    complaints: Array.isArray(complaints) ? complaints : [],
-    tickets: Array.isArray(tickets) ? tickets : []
-  });
+export function bottleneckForCustomer(customer, options = {}) {
+  return evaluateCustomer(customer, auditLedgers(options));
 }
 
 /** Headline figures for the dashboard panel header. */
 export function buildBottleneckSummary(suspects) {
-  const list = Array.isArray(suspects) ? suspects : [];
+  const list = (Array.isArray(suspects) ? suspects : [])
+    .filter((row) => row && typeof row === 'object' && !Array.isArray(row));
+  const readings = list.map((row) => row.lastRxDbm)
+    .filter((value) => typeof value === 'number' && Number.isFinite(value));
   return {
     count: list.length,
-    recurringCount: list.filter((row) => row.recurringComplaints).length,
-    weakestRxDbm: list.length ? Math.min(...list.map((row) => row.lastRxDbm)) : null
+    recurringCount: list.filter((row) => row.recurringComplaints === true).length,
+    weakestRxDbm: readings.length ? Math.min(...readings) : null
   };
 }

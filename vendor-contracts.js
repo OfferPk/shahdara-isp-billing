@@ -31,7 +31,32 @@
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b\u200c\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+
+function isPlaceholder(value) {
+  return !value || /^[-\u2013\u2014_.\s]+$/.test(value)
+    || /^(n\/?a|none|null|nil|unknown|tbd)$/i.test(value);
+}
+
+function dateText(value) {
+  return foldDigits(text(value));
+}
+
+function optionalText(value) {
+  const cleaned = text(value);
+  return isPlaceholder(cleaned) ? '' : cleaned;
 }
 
 function escapeHtml(value) {
@@ -41,17 +66,33 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  // Spreadsheet formula guard: a text cell starting = + - @ is
+  // neutralised; a plain negative number stays a number.
+  if (/^\s*[=+\-@\t\r]/.test(str) && !/^\s*-\d+(\.\d+)?\s*$/.test(str)) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 function money(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
-  return Math.round(value * 100) / 100;
+  if (value > Number.MAX_SAFE_INTEGER) return null;
+  const rounded = Math.round(value * 100) / 100;
+  return rounded > 0 ? rounded : null;
+}
+
+// Strict money input: Urdu/fullwidth digits fold, but hex,
+// scientific, boolean, and array spellings never become a rate.
+function moneyValue(value) {
+  if (typeof value === 'string') {
+    const cleaned = foldDigits(value.trim());
+    if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+    return money(Number(cleaned));
+  }
+  return money(value);
 }
 
 function parseDateParts(value) {
-  const match = DATE_PATTERN.exec(text(value));
+  const match = DATE_PATTERN.exec(dateText(value));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -90,8 +131,13 @@ function daysBetween(from, to) {
 
 function normalizeNoticeDays(value) {
   if (value === null || value === undefined || value === '') return null;
-  const num = typeof value === 'string' ? Number(value) : value;
-  if (!Number.isInteger(num) || num < 0) return null;
+  let num = value;
+  if (typeof value === 'string') {
+    const cleaned = foldDigits(value.trim());
+    if (!/^\d+$/.test(cleaned)) return null;
+    num = Number(cleaned);
+  }
+  if (!Number.isSafeInteger(num) || num < 0) return null;
   return num;
 }
 
@@ -100,10 +146,10 @@ function normalizeRateHistory(list) {
   const out = [];
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue;
-    const rate = money(typeof entry.rate === 'string' ? Number(entry.rate) : entry.rate);
+    const rate = moneyValue(entry.rate);
     if (rate === null) continue;
-    const from = entry.from === null || entry.from === undefined || entry.from === '' ? null : text(entry.from);
-    const to = entry.to === null || entry.to === undefined || entry.to === '' ? null : text(entry.to);
+    const from = entry.from === null || entry.from === undefined || entry.from === '' ? null : dateText(entry.from);
+    const to = entry.to === null || entry.to === undefined || entry.to === '' ? null : dateText(entry.to);
     if (from !== null && !isValidContractDate(from)) continue;
     if (to !== null && !isValidContractDate(to)) continue;
     out.push({ rate, from, to });
@@ -115,19 +161,19 @@ export function normalizeVendorContract(row) {
   if (!row || typeof row !== 'object') return null;
   const id = text(row.id);
   const vendor = text(row.vendor);
-  if (!id || !vendor) return null;
-  const service = text(row.service);
-  const startDate = row.startDate === null || row.startDate === undefined || row.startDate === '' ? null : text(row.startDate);
-  const endDate = row.endDate === null || row.endDate === undefined || row.endDate === '' ? null : text(row.endDate);
+  if (isPlaceholder(id) || isPlaceholder(vendor)) return null;
+  const service = optionalText(row.service);
+  const startDate = row.startDate === null || row.startDate === undefined || row.startDate === '' ? null : dateText(row.startDate);
+  const endDate = row.endDate === null || row.endDate === undefined || row.endDate === '' ? null : dateText(row.endDate);
   if (startDate !== null && !isValidContractDate(startDate)) return null;
   if (endDate !== null && !isValidContractDate(endDate)) return null;
   if (startDate !== null && endDate !== null && endDate < startDate) return null;
   let rate = null;
   if (row.rate !== null && row.rate !== undefined && row.rate !== '') {
-    rate = money(typeof row.rate === 'string' ? Number(row.rate) : row.rate);
+    rate = moneyValue(row.rate);
     if (rate === null) return null;
   }
-  const rateEffectiveDate = row.rateEffectiveDate === null || row.rateEffectiveDate === undefined || row.rateEffectiveDate === '' ? null : text(row.rateEffectiveDate);
+  const rateEffectiveDate = row.rateEffectiveDate === null || row.rateEffectiveDate === undefined || row.rateEffectiveDate === '' ? null : dateText(row.rateEffectiveDate);
   if (rateEffectiveDate !== null && !isValidContractDate(rateEffectiveDate)) return null;
   const noticeDays = normalizeNoticeDays(row.noticeDays);
   if (row.noticeDays !== null && row.noticeDays !== undefined && row.noticeDays !== '' && noticeDays === null) return null;
@@ -140,7 +186,7 @@ export function normalizeVendorContract(row) {
     rate,
     rateEffectiveDate,
     noticeDays,
-    renewalNote: text(row.renewalNote),
+    renewalNote: optionalText(row.renewalNote),
     rateHistory: normalizeRateHistory(row.rateHistory),
   };
 }
@@ -148,33 +194,39 @@ export function normalizeVendorContract(row) {
 export function normalizeVendorContracts(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const row of list) {
     const contract = normalizeVendorContract(row);
-    if (contract) out.push(contract);
+    if (!contract) continue;
+    // One contract per id, case-variant spellings included.
+    const key = contract.id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(contract);
   }
   return out;
 }
 
 export function findVendorContract(list, id) {
-  const key = text(id);
+  const key = text(id).toLowerCase();
   if (!key) return null;
-  return normalizeVendorContracts(list).find((row) => row.id === key) ?? null;
+  return normalizeVendorContracts(list).find((row) => row.id.toLowerCase() === key) ?? null;
 }
 
 // Last write wins per contract id; inputs are never mutated.
 export function upsertVendorContract(list, row) {
   const contract = normalizeVendorContract(row);
   if (!contract) return normalizeVendorContracts(list);
-  const kept = normalizeVendorContracts(list).filter((entry) => entry.id !== contract.id);
+  const kept = normalizeVendorContracts(list).filter((entry) => entry.id.toLowerCase() !== contract.id.toLowerCase());
   kept.push(contract);
   kept.sort((a, b) => a.vendor.localeCompare(b.vendor) || a.service.localeCompare(b.service) || a.id.localeCompare(b.id));
   return kept;
 }
 
 export function removeVendorContract(list, id) {
-  const key = text(id);
+  const key = text(id).toLowerCase();
   if (!key) return normalizeVendorContracts(list);
-  return normalizeVendorContracts(list).filter((entry) => entry.id !== key);
+  return normalizeVendorContracts(list).filter((entry) => entry.id.toLowerCase() !== key);
 }
 
 // Editing a rate keeps the previous rate and its dates in history:
@@ -186,10 +238,10 @@ export function removeVendorContract(list, id) {
 // duplicate history entry.
 export function updateContractRate(list, id, newRate, effectiveDate) {
   const contracts = normalizeVendorContracts(list);
-  const contract = contracts.find((row) => row.id === text(id));
+  const contract = contracts.find((row) => row.id.toLowerCase() === text(id).toLowerCase());
   if (!contract) return contracts;
-  const rate = money(typeof newRate === 'string' ? Number(newRate) : newRate);
-  const effective = text(effectiveDate);
+  const rate = moneyValue(newRate);
+  const effective = dateText(effectiveDate);
   if (rate === null || !isValidContractDate(effective)) return contracts;
   if (contract.rate === rate) return contracts;
   const previous = {
@@ -221,7 +273,7 @@ export function sharedVendorNames(contracts, schedules) {
   if (Array.isArray(schedules)) {
     for (const schedule of schedules) {
       const vendor = text(schedule?.vendor);
-      if (!vendor) continue;
+      if (isPlaceholder(vendor)) continue;
       const key = vendor.toLowerCase();
       if (!seen.has(key)) seen.set(key, vendor);
     }
@@ -235,12 +287,12 @@ export function sharedVendorNames(contracts, schedules) {
 // window — a bad window never hides the list or widens it silently
 // into "all contracts".
 export function buildRenewalList(contracts, options = {}) {
-  const today = text(options.today);
+  const today = dateText(options?.today);
   if (!isValidContractDate(today)) return [];
   let windowDays = 30;
   if (options.windowDays !== null && options.windowDays !== undefined && options.windowDays !== '') {
-    const num = typeof options.windowDays === 'string' ? Number(options.windowDays) : options.windowDays;
-    if (Number.isInteger(num) && num >= 0) windowDays = num;
+    const num = normalizeNoticeDays(options.windowDays);
+    if (num !== null) windowDays = num;
   }
   const windowEnd = addDays(today, windowDays);
   const rows = [];
@@ -260,10 +312,31 @@ export function buildRenewalList(contracts, options = {}) {
   return rows;
 }
 
+// A renewal row is only trusted after the same validation a
+// contract gets, plus a real days-remaining figure: a forged or
+// null row never crashes the summary or the HTML and never counts.
+function validRenewalRows(renewalList) {
+  if (!Array.isArray(renewalList)) return [];
+  const out = [];
+  for (const row of renewalList) {
+    const contract = normalizeVendorContract(row);
+    if (!contract || contract.endDate === null) continue;
+    if (!Number.isSafeInteger(row.daysRemaining) || row.daysRemaining < 0) continue;
+    const noticeDueDate = row.noticeDueDate === null || row.noticeDueDate === undefined || row.noticeDueDate === ''
+      ? null : dateText(row.noticeDueDate);
+    if (noticeDueDate !== null && !isValidContractDate(noticeDueDate)) continue;
+    out.push({ ...contract, daysRemaining: row.daysRemaining, noticeDueDate, noticeDue: row.noticeDue === true });
+  }
+  return out;
+}
+
 export function renewalSummaryText(contracts, renewalList, windowDays = 30) {
-  const dated = normalizeVendorContracts(contracts).filter((row) => row.endDate !== null).length;
-  const noticeDue = renewalList.filter((row) => row.noticeDue).length;
-  return `${contracts.length} vendor contract(s) on file (${dated} with an end date). ${renewalList.length} ending within ${windowDays} day(s)${noticeDue ? `, ${noticeDue} with notice already due` : ''}.`;
+  const clean = normalizeVendorContracts(contracts);
+  const dated = clean.filter((row) => row.endDate !== null).length;
+  const renewals = validRenewalRows(renewalList);
+  const noticeDue = renewals.filter((row) => row.noticeDue).length;
+  const window = normalizeNoticeDays(windowDays) ?? 30;
+  return `${clean.length} vendor contract(s) on file (${dated} with an end date). ${renewals.length} ending within ${window} day(s)${noticeDue ? `, ${noticeDue} with notice already due` : ''}.`;
 }
 
 function contractRowHtml(row) {
@@ -279,6 +352,7 @@ function contractRowHtml(row) {
 
 export function vendorContractsHtml(contracts, renewalList) {
   contracts = normalizeVendorContracts(contracts);
+  renewalList = validRenewalRows(renewalList);
   const allRows = contracts.length === 0
     ? '<tr><td colspan="7">No vendor contracts yet.</td></tr>'
     : contracts.map(contractRowHtml).join('');

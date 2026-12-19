@@ -15,10 +15,19 @@ function isTestDataSeparationLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function foldTestDataDigits(value) {
+  return String(value ?? '').replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
 export function validTestDataSeparationDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldTestDataDigits(value).trim());
+  if (!match || match[1] === '0000') return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
@@ -28,8 +37,19 @@ export function validTestDataSeparationDay(value) {
   return day >= 1 && day <= lastDay;
 }
 
+const TEST_DATA_PLACEHOLDERS = new Set(['-', '—', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'not set']);
+
 function cleanTestDataSeparationText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  if (typeof raw !== 'string') return '';
+  // Invisible/bidi/newline forging never rides into a label or export.
+  const clean = raw.replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return TEST_DATA_PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function foldTestDataDay(value) {
+  const clean = foldTestDataDigits(cleanTestDataSeparationText(value));
+  return validTestDataSeparationDay(clean) ? clean : clean;
 }
 
 export function normalizeTestDataSeparationRecords(value) {
@@ -53,8 +73,8 @@ export function normalizeTestDataSeparationNote(raw) {
   const setRef = cleanTestDataSeparationText(raw.setRef);
   const records = normalizeTestDataSeparationRecords(raw.records);
   const method = cleanTestDataSeparationText(raw.method);
-  const dateCreated = cleanTestDataSeparationText(raw.dateCreated);
-  const dateCleared = cleanTestDataSeparationText(raw.dateCleared);
+  const dateCreated = foldTestDataDay(raw.dateCreated);
+  const dateCleared = foldTestDataDay(raw.dateCleared);
   if (!id || !setRef || !records.length || !method || !validTestDataSeparationDay(dateCreated)) return null;
   if (dateCleared && (!validTestDataSeparationDay(dateCleared) || dateCleared < dateCreated)) return null;
   return { id, setRef, records, method, dateCreated, dateCleared };
@@ -63,9 +83,14 @@ export function normalizeTestDataSeparationNote(raw) {
 export function normalizeTestDataSeparationNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const raw of list) {
     const clean = normalizeTestDataSeparationNote(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const key = clean.id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
   }
   return out;
 }
@@ -74,7 +99,7 @@ export function recordTestDataSeparationNote(list, note) {
   const clean = normalizeTestDataSeparationNote(note);
   if (!clean) return list;
   const known = normalizeTestDataSeparationNoteList(list);
-  if (known.some((entry) => entry.id === clean.id)) return list;
+  if (known.some((entry) => entry.id.toLowerCase() === clean.id.toLowerCase())) return list;
   return [...known, clean];
 }
 
@@ -82,7 +107,7 @@ export function testDataSeparationNoteForSet(list, setRef) {
   const clean = normalizeTestDataSeparationNoteList(list);
   const wanted = cleanTestDataSeparationText(setRef).toLowerCase();
   if (!wanted) return null;
-  return clean.find((note) => note.setRef.toLowerCase() === wanted) ?? null;
+  return clean.find((note) => cleanTestDataSeparationText(note.setRef).toLowerCase() === wanted) ?? null;
 }
 
 function testDataSeparationCompareDate(a, b) {
@@ -100,18 +125,18 @@ export function openTestDataSeparationNotes(list) {
 
 export function clearTestDataSeparationNote(list, id, dateCleared) {
   const known = normalizeTestDataSeparationNoteList(list);
-  const wanted = cleanTestDataSeparationText(id);
-  const cleared = cleanTestDataSeparationText(dateCleared);
-  const target = known.find((note) => note.id === wanted);
+  const wanted = cleanTestDataSeparationText(id).toLowerCase();
+  const cleared = foldTestDataDay(dateCleared);
+  const target = known.find((note) => note.id.toLowerCase() === wanted);
   if (!target || target.dateCleared) return list;
   if (!validTestDataSeparationDay(cleared) || cleared < target.dateCreated) return list;
-  return known.map((note) => (note.id === wanted ? { ...note, dateCleared: cleared } : note));
+  return known.map((note) => (note.id.toLowerCase() === wanted ? { ...note, dateCleared: cleared } : note));
 }
 
 function normalizeTestDataSeparationLedgerRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const ref = cleanTestDataSeparationText(raw.ref);
-  const amount = typeof raw.amount === 'number' && Number.isInteger(raw.amount) && raw.amount >= 0 ? raw.amount : null;
+  const amount = typeof raw.amount === 'number' && Number.isSafeInteger(raw.amount) && raw.amount >= 0 ? raw.amount : null;
   if (!ref || amount === null) return null;
   return { ref, amount };
 }
@@ -119,9 +144,14 @@ function normalizeTestDataSeparationLedgerRecord(raw) {
 export function normalizeTestDataSeparationLedgerRecords(records) {
   if (!Array.isArray(records)) return [];
   const out = [];
+  const seen = new Set();
   for (const raw of records) {
     const clean = normalizeTestDataSeparationLedgerRecord(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const key = clean.ref.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
   }
   return out;
 }
@@ -220,8 +250,9 @@ export function testDataSeparationOpenHtml(list) {
 }
 
 function testDataSeparationCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  if (/^[=+@\t\r]/.test(text) || (text.startsWith('-') && !/^\-\d+(\.\d+)?$/.test(text))) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

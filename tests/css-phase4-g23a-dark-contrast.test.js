@@ -34,7 +34,9 @@ test('G23a: receipt actions exclude .tx-details and regain outside hover', () =>
 });
 
 test('G23a: secondary/toggle group and danger button regain dark hover', () => {
-  assert.ok(dark.includes(':not([aria-current="page"]):hover {'),
+  // slot-css-1657: the sweep also excludes .td-prelock-btn so the Top
+  // Defaulters prelock WhatsApp primary keeps its green in dark.
+  assert.ok(dark.includes(':not([aria-current="page"]):not(.td-prelock-btn):hover {'),
     'group hover rule present');
   assert.ok(dark.includes(
     // G44h demoted the danger hover flag (no rival hover rule).

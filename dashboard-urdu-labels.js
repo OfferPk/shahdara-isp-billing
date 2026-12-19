@@ -61,8 +61,12 @@ export const DASHBOARD_LABELS_TOGGLE_ID = 'dulLabelsToggle';
  * means "read as the app reads" — Roman while the app is in
  * English, Urdu script while the app is in Urdu.
  */
+const DASHBOARD_LABEL_INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+function cleanDashboardLabelText(value) {
+  return typeof value === 'string' ? value.replace(DASHBOARD_LABEL_INVISIBLE_RE, '').trim() : '';
+}
 export function sanitizeDashboardLabelScript(value) {
-  const cleaned = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const cleaned = cleanDashboardLabelText(value).toLowerCase();
   return cleaned === 'urdu' || cleaned === 'roman' ? cleaned : null;
 }
 
@@ -101,7 +105,8 @@ export function setDashboardLabelScript(storage, script) {
     if (cleaned === null) storage.removeItem(DASHBOARD_LABELS_STORAGE_KEY);
     else storage.setItem(DASHBOARD_LABELS_STORAGE_KEY, cleaned);
   } catch {
-    /* the choice stays unset when the store refuses it */
+    /* the store refused it: never claim a choice that was not kept */
+    return null;
   }
   return cleaned;
 }
@@ -126,7 +131,8 @@ export function dashboardLabelsToggleText(script) {
  */
 export function resolveDashboardLabelLanguage(script, appLanguage = 'en') {
   if (sanitizeDashboardLabelScript(script) === 'urdu') return 'ur';
-  return appLanguage === 'ur' ? 'ur' : 'en';
+  const app = cleanDashboardLabelText(appLanguage).toLowerCase();
+  return app === 'ur' || app === 'urdu' ? 'ur' : 'en';
 }
 
 /**
@@ -198,7 +204,12 @@ function setLabelScript(el, lang) {
  */
 export function applyDashboardLabels(doc, script, appLanguage = 'en') {
   if (!doc || typeof doc.getElementById !== 'function') return 0;
-  const dashboard = doc.getElementById(DASHBOARD_SECTION_ID);
+  let dashboard = null;
+  try {
+    dashboard = doc.getElementById(DASHBOARD_SECTION_ID);
+  } catch {
+    return 0;
+  }
   if (!dashboard || typeof dashboard.querySelectorAll !== 'function') return 0;
   const target = resolveDashboardLabelLanguage(script, appLanguage);
   if (target === 'ur') {
@@ -239,8 +250,14 @@ export function applyDashboardLabels(doc, script, appLanguage = 'en') {
   }
   for (const el of keyed) {
     if (!el || typeof el.getAttribute !== 'function') continue;
-    const key = el.getAttribute('data-i18n');
-    if (typeof key !== 'string' || !key.startsWith('dash_')) continue;
+    let key = null;
+    try {
+      key = el.getAttribute('data-i18n');
+    } catch {
+      continue;
+    }
+    key = cleanDashboardLabelText(key);
+    if (!key.startsWith('dash_')) continue;
     if (!hasDashboardLabel(key, target)) continue;
     if (el.children && el.children.length > 0) continue;
     const text = t(key, target);
@@ -267,7 +284,7 @@ export function applyDashboardLabels(doc, script, appLanguage = 'en') {
   for (const el of leaves) {
     if (!el || el.id === DASHBOARD_LABELS_TOGGLE_ID) continue;
     if (el.children && el.children.length > 0) continue;
-    const current = typeof el.textContent === 'string' ? el.textContent : '';
+    const current = typeof el.textContent === 'string' ? el.textContent.replace(DASHBOARD_LABEL_INVISIBLE_RE, '').trim() : '';
     if (current === '') continue;
     if (target === 'ur') {
       const urdu = toUrdu.get(current);

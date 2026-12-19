@@ -95,6 +95,39 @@ function arrayOf(value) {
   return Array.isArray(value) ? value : [];
 }
 
+// Urdu/Arabic/fullwidth digits fold to ASCII for ids, numbers and months
+// typed on an Urdu keyboard.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
+const PLACEHOLDER_TEXT = new Set(['undefined', 'null', 'nan', '[object object]']);
+
+// A visible identifier only: placeholder words and invisible-only text
+// are never a box, shop or record id, so they can never match each other.
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  const cleaned = foldDigits(value).replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDER_TEXT.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
+// Strict whole number: a safe integer, or a plain digit string (Urdu
+// digits folded). Booleans, hex and decimals never become a number.
+function strictWholeNumber(value) {
+  if (Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    if (/^\d+$/.test(folded) && Number.isSafeInteger(Number(folded))) return Number(folded);
+  }
+  return null;
+}
+
 function allBills(state) {
   return arrayOf(state?.customers).flatMap((customer) => arrayOf(customer?.bills));
 }
@@ -107,7 +140,7 @@ function allPayments(state) {
 export function countSplitterBoxes(state) {
   const boxes = new Set();
   for (const customer of arrayOf(state?.customers)) {
-    const boxId = typeof customer?.splitterBoxId === 'string' ? customer.splitterBoxId.trim() : '';
+    const boxId = cleanId(customer?.splitterBoxId).toLowerCase();
     if (boxId) boxes.add(boxId);
   }
   return boxes.size;
@@ -121,12 +154,15 @@ export function countSplitterBoxes(state) {
 function shopBreakdown(entries) {
   const counts = new Map();
   for (const entry of arrayOf(entries)) {
-    const shop = typeof entry?.shop === 'string' ? entry.shop.trim() : '';
+    const shop = cleanId(entry?.shop);
     if (!shop) continue;
-    counts.set(shop, (counts.get(shop) ?? 0) + 1);
+    // 'Test Shop' and 'test shop' are one shop, shown as first written.
+    const key = shop.toLowerCase();
+    const existing = counts.get(key);
+    if (existing) existing.count += 1;
+    else counts.set(key, { label: shop, count: 1 });
   }
-  return [...counts.entries()]
-    .map(([label, count]) => ({ label, count }))
+  return [...counts.values()]
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
@@ -177,7 +213,16 @@ export function storeRecordedTimestamp(parsed) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
   for (const field of ['updatedAt', 'lastModified', 'savedAt']) {
     const value = parsed[field];
-    if (typeof value === 'string' && value.trim() && Number.isFinite(Date.parse(value))) return value;
+    if (typeof value !== 'string') continue;
+    // A real calendar day (optionally with a real time) only —
+    // '2026-02-30' and '1' are not stamps, however Date.parse reads them.
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(foldDigits(value.trim()));
+    if (!match) continue;
+    const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+    const daysInMonth = [31, (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    if (year < 1 || month < 1 || month > 12 || day < 1 || day > daysInMonth) continue;
+    if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) continue;
+    return value;
   }
   return null;
 }
@@ -331,8 +376,9 @@ export function runMasterIntegrityCheck({ state = null, storage = null } = {}) {
   } else {
     const numberCounts = new Map();
     for (const customer of customers) {
-      if (Number.isSafeInteger(customer?.customerNumber)) {
-        numberCounts.set(customer.customerNumber, (numberCounts.get(customer.customerNumber) ?? 0) + 1);
+      const number = strictWholeNumber(customer?.customerNumber);
+      if (number !== null) {
+        numberCounts.set(number, (numberCounts.get(number) ?? 0) + 1);
       }
     }
     const duplicateNumbers = [...numberCounts.values()].filter((count) => count > 1).length;
@@ -340,14 +386,16 @@ export function runMasterIntegrityCheck({ state = null, storage = null } = {}) {
 
     let duplicateBillMonthCustomers = 0;
     for (const customer of customers) {
-      const months = arrayOf(customer?.bills).map((bill) => bill?.month).filter((month) => typeof month === 'string' && month);
+      const months = arrayOf(customer?.bills)
+        .map((bill) => foldDigits(typeof bill?.month === 'string' ? bill.month.trim() : ''))
+        .filter((month) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && Number(month.slice(0, 4)) >= 1);
       if (new Set(months).size !== months.length) duplicateBillMonthCustomers++;
     }
     if (duplicateBillMonthCustomers > 0) add('warning', 'duplicate_bill_month', 'bills', duplicateBillMonthCustomers);
 
-    const itemIds = new Set(arrayOf(state.inventoryItems).map((item) => String(item?.id ?? '')).filter(Boolean));
+    const itemIds = new Set(arrayOf(state.inventoryItems).map((item) => cleanId(item?.id)).filter(Boolean));
     const orphanMovements = arrayOf(state.inventoryMovements)
-      .filter((movement) => !itemIds.has(String(movement?.itemId ?? ''))).length;
+      .filter((movement) => !itemIds.has(cleanId(movement?.itemId))).length;
     if (orphanMovements > 0) add('error', 'orphan_inventory_movement', 'inventory-movements', orphanMovements);
 
     // Splitter one-customer-per-port: assignments beyond the first on
@@ -355,9 +403,9 @@ export function runMasterIntegrityCheck({ state = null, storage = null } = {}) {
     const portOwners = new Map();
     let portConflicts = 0;
     for (const customer of customers) {
-      const boxId = typeof customer?.splitterBoxId === 'string' ? customer.splitterBoxId.trim() : '';
-      const port = Number(customer?.splitterPort);
-      if (!boxId || !Number.isInteger(port) || port < 1 || port > 16) continue;
+      const boxId = cleanId(customer?.splitterBoxId).toLowerCase();
+      const port = strictWholeNumber(customer?.splitterPort);
+      if (!boxId || port === null || port < 1 || port > 16) continue;
       const slot = `${boxId}#${port}`;
       if (portOwners.has(slot)) portConflicts++;
       else portOwners.set(slot, true);
@@ -367,14 +415,18 @@ export function runMasterIntegrityCheck({ state = null, storage = null } = {}) {
 
   // 3) Cross-store reference checks (counts only — no names, no ids in
   //    the findings themselves).
-  const customerIds = new Set(customers.map((customer) => String(customer?.id ?? '')).filter(Boolean));
+  const customerIds = new Set(customers.map((customer) => cleanId(customer?.id)).filter(Boolean));
   if (customerIds.size || parsedStores.get('billing-groups')?.present) {
     const groups = parsedStores.get('billing-groups');
     if (groups && !groups.error && Array.isArray(groups.parsed)) {
       let orphans = 0;
       for (const group of groups.parsed) {
+        const seenMembers = new Set();
         for (const memberId of arrayOf(group?.memberIds)) {
-          if (!customerIds.has(String(memberId))) orphans++;
+          const member = cleanId(memberId);
+          if (seenMembers.has(member)) continue;
+          seenMembers.add(member);
+          if (!customerIds.has(member)) orphans++;
         }
       }
       if (orphans > 0) add('warning', 'orphan_group_member', 'billing-groups', orphans);
@@ -383,9 +435,13 @@ export function runMasterIntegrityCheck({ state = null, storage = null } = {}) {
     if (referrals && !referrals.error && Array.isArray(referrals.parsed)) {
       let orphans = 0;
       for (const entry of referrals.parsed) {
-        const referrer = String(entry?.referrerCustomerId ?? '');
-        const referred = String(entry?.referredCustomerId ?? '');
-        if ((referrer && !customerIds.has(referrer)) || (referred && !customerIds.has(referred))) orphans++;
+        const referrer = cleanId(entry?.referrerCustomerId);
+        const referred = cleanId(entry?.referredCustomerId);
+        const rawReferrer = entry?.referrerCustomerId;
+        const rawReferred = entry?.referredCustomerId;
+        const referrerBad = (rawReferrer !== undefined && rawReferrer !== null && rawReferrer !== '') && !customerIds.has(referrer);
+        const referredBad = (rawReferred !== undefined && rawReferred !== null && rawReferred !== '') && !customerIds.has(referred);
+        if (referrerBad || referredBad) orphans++;
       }
       if (orphans > 0) add('warning', 'orphan_referral_party', 'referral-credits', orphans);
     }

@@ -1,5 +1,19 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{const n=_strictNum(typeof v==='string'?_foldDigits(v).replace(/,/g,''):v);return n!==null&&n>=0?n:null};
+const _flagOrNull=v=>{if(v===true||v===1)return true;if(v===false||v===0)return false;if(typeof v==='string'){const s=_foldDigits(v).trim().toLowerCase();if(['true','yes','1'].includes(s))return true;if(['false','no','0'].includes(s))return false}return null};
+const _flag=v=>_flagOrNull(v)===true;
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+const _csvCell=(v,force=false)=>{let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s.trimStart())&&!/^-\d+(\.\d+)?$/.test(s.trim()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
+const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+
 /**
  * Carrier Ethernet E-Line / E-LAN (MEF 6.2 / MEF 10.3 / MEF 23.1 Class of Service)
  * Bandwidth Profile & Color-Aware Dual-Rate Token Bucket (CIR/EIR/CBS/EBS - RFC 2698 / RFC 4115) Matrix
@@ -112,28 +126,32 @@ export const SHAHDARA_MEF_SERVICES = [
  * Calculates RFC 2698 / RFC 4115 two-rate three-color token bucket conditioning dynamics.
  */
 export function calculateMefEthernetDynamics(params = {}) {
-  const serviceId = params.serviceId || MEF_ETHERNET_CONSTANTS.DEFAULT_SERVICE_ID;
-  const service = SHAHDARA_MEF_SERVICES.find(s => s.id === serviceId) || SHAHDARA_MEF_SERVICES[0];
-
-  const cirMbps = Number.isFinite(Number(params.cirMbps)) && Number(params.cirMbps) >= 0
-    ? Number(params.cirMbps)
-    : service.cirMbps;
-  const eirMbps = Number.isFinite(Number(params.eirMbps)) && Number(params.eirMbps) >= 0
-    ? Number(params.eirMbps)
-    : service.eirMbps;
-  const cbsKbytes = Number.isFinite(Number(params.cbsKbytes)) && Number(params.cbsKbytes) > 0
-    ? Number(params.cbsKbytes)
-    : service.cbsKbytes;
-  const ebsKbytes = Number.isFinite(Number(params.ebsKbytes)) && Number(params.ebsKbytes) > 0
-    ? Number(params.ebsKbytes)
-    : service.ebsKbytes;
-
-  const offeredMbps = Number.isFinite(Number(params.offeredMbps)) && Number(params.offeredMbps) >= 0
-    ? Number(params.offeredMbps)
-    : service.baselineOfferedMbps;
-
-  const couplingFlag = Boolean(params.couplingFlag);
-  const colorAware = params.colorAware !== undefined ? Boolean(params.colorAware) : true;
+  const opts = _obj(params);
+  let invalid = false;
+  const serviceId = (typeof opts.serviceId === 'string' && opts.serviceId.trim())
+    ? opts.serviceId.trim() : MEF_ETHERNET_CONSTANTS.DEFAULT_SERVICE_ID;
+  const foundService = SHAHDARA_MEF_SERVICES.find(s => s.id === serviceId);
+  if (!foundService) invalid = true;
+  const service = foundService || SHAHDARA_MEF_SERVICES[0];
+  const numParam = (v, fallback, min, exclusiveMin = false) => {
+    if (v === undefined) return fallback;
+    const n = _strictNum(v);
+    if (n === null || (exclusiveMin ? n <= min : n < min)) { invalid = true; return fallback; }
+    return n;
+  };
+  const cirMbps = numParam(opts.cirMbps, service.cirMbps, 0);
+  const eirMbps = numParam(opts.eirMbps, service.eirMbps, 0);
+  const cbsKbytes = numParam(opts.cbsKbytes, service.cbsKbytes, 0, true);
+  const ebsKbytes = numParam(opts.ebsKbytes, service.ebsKbytes, 0, true);
+  const offeredMbps = numParam(opts.offeredMbps, service.baselineOfferedMbps, 0);
+  const flagParam = (v, fallback, failValue) => {
+    if (v === undefined) return fallback;
+    const f = _flagOrNull(v);
+    if (f === null) { invalid = true; return failValue; }
+    return f;
+  };
+  const couplingFlag = flagParam(opts.couplingFlag, false, false);
+  const colorAware = flagParam(opts.colorAware, true, true);
 
   // Effective EIR with coupling flag: if CF=1 and CIR is underutilized, unused CIR capacity spills into EIR
   const unusedCirMbps = Math.max(0, cirMbps - offeredMbps);
@@ -190,8 +208,23 @@ export function calculateMefEthernetDynamics(params = {}) {
     badgeColor = '#10b981';
   }
 
+  if (frameDelayMs > MEF_ETHERNET_CONSTANTS.MAX_ONE_WAY_DELAY_MS
+      || frameJitterMs > MEF_ETHERNET_CONSTANTS.MAX_FRAME_JITTER_MS) {
+    if (status === MEF_ETHERNET_CONSTANTS.STATUS.OPTIMAL || status === MEF_ETHERNET_CONSTANTS.STATUS.CONGESTED) {
+      status = MEF_ETHERNET_CONSTANTS.STATUS.DEGRADED;
+      badgeColor = '#f59e0b';
+    }
+    if (redDropMbps === 0 && yellowMbps === 0) slaVerdict = 'SLA_VIOLATION_DELAY_JITTER';
+  }
+  if (invalid) {
+    status = MEF_ETHERNET_CONSTANTS.STATUS.CRITICAL;
+    slaVerdict = 'SLA_VIOLATION_INVALID_EVIDENCE';
+    badgeColor = '#ef4444';
+  }
+
   return {
-    serviceId: service.id,
+    invalidEvidence: invalid,
+    serviceId,
     serviceName: service.name,
     serviceType: service.serviceType,
     primaryArea: service.primaryArea,
@@ -229,6 +262,7 @@ export function calculateMefEthernetDynamics(params = {}) {
  * Correlates MEF services with active customer base and financial revenue at risk.
  */
 export function calculateMefEthernetMetrics(state = {}, options = {}) {
+  options = _obj(options);
   const serviceId = options.serviceId || MEF_ETHERNET_CONSTANTS.DEFAULT_SERVICE_ID;
   const dynamics = calculateMefEthernetDynamics({
     serviceId,
@@ -242,14 +276,18 @@ export function calculateMefEthernetMetrics(state = {}, options = {}) {
   });
 
   const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const areas = new Set([_area(dynamics.primaryArea), ...(dynamics.secondaryAreas || []).map(a => _area(a))].filter(Boolean));
+  const seen = new Set();
   const linkedCustomers = customers.filter(c => {
-    if (c.archived) return false;
-    const a = c.area || '';
-    return a === dynamics.primaryArea || dynamics.secondaryAreas.includes(a);
+    if (!c || typeof c !== 'object' || _flag(c.archived)) return false;
+    const key = _idKey(c);
+    if (key) { if (seen.has(key)) return false; seen.add(key); }
+    const a = _area(c.area);
+    return a !== '' && areas.has(a);
   });
 
-  const totalDuesPkr = linkedCustomers.reduce((acc, c) => acc + (Number(c.balance) > 0 ? Number(c.balance) : 0), 0);
-  const monthlyRevenuePkr = linkedCustomers.reduce((acc, c) => acc + (Number(c.packagePrice) || 0), 0);
+  const totalDuesPkr = linkedCustomers.reduce((acc, c) => acc + (_strictMoney(c.balance) || 0), 0);
+  const monthlyRevenuePkr = linkedCustomers.reduce((acc, c) => acc + (_strictMoney(c.packagePrice) || 0), 0);
 
   // Revenue at risk proportional to drop rate
   const revenueAtRiskPkr = Math.round(monthlyRevenuePkr * (dynamics.dropPct / 100));
@@ -267,11 +305,39 @@ export function calculateMefEthernetMetrics(state = {}, options = {}) {
  * Pure-vector SVG visualizer rendering dual token buckets, ingress rate meter,
  * trTCM three-color bandwidth gauge, and telemetry HUD.
  */
+const _mefSafe = metrics => {
+  const m0 = metrics && typeof metrics === 'object' && typeof metrics.serviceName === 'string'
+    ? metrics : calculateMefEthernetMetrics({});
+  const pct = v => _clamp(_fin(v, 0), 0, 100);
+  return { ...m0,
+    serviceId: typeof m0.serviceId === 'string' ? m0.serviceId : 'unknown',
+    serviceName: typeof m0.serviceName === 'string' ? m0.serviceName : 'UNKNOWN MEF service',
+    serviceType: typeof m0.serviceType === 'string' ? m0.serviceType : 'UNKNOWN',
+    primaryArea: typeof m0.primaryArea === 'string' ? m0.primaryArea : 'UNKNOWN',
+    secondaryAreas: Array.isArray(m0.secondaryAreas) ? m0.secondaryAreas.filter(a => typeof a === 'string') : [],
+    cosProfile: typeof m0.cosProfile === 'string' ? m0.cosProfile : 'UNKNOWN',
+    cirMbps: _fin(m0.cirMbps, 0), eirMbps: _fin(m0.eirMbps, 0), effectiveEirMbps: _fin(m0.effectiveEirMbps, _fin(m0.eirMbps, 0)),
+    cbsKbytes: _fin(m0.cbsKbytes, 0), ebsKbytes: _fin(m0.ebsKbytes, 0),
+    offeredMbps: _fin(m0.offeredMbps, 0), greenMbps: _fin(m0.greenMbps, 0),
+    yellowMbps: _fin(m0.yellowMbps, 0), redDropMbps: _fin(m0.redDropMbps, 0),
+    totalForwardedMbps: _fin(m0.totalForwardedMbps, 0),
+    dropPct: pct(m0.dropPct), greenPct: pct(m0.greenPct), yellowPct: pct(m0.yellowPct), redPct: pct(m0.redPct),
+    cbsFillPct: pct(m0.cbsFillPct), ebsFillPct: pct(m0.ebsFillPct),
+    frameDelayMs: _fin(m0.frameDelayMs, 0), frameJitterMs: _fin(m0.frameJitterMs, 0),
+    flrPct: pct(m0.flrPct), availabilitySlaPct: _clamp(_fin(m0.availabilitySlaPct, 0), 0, 100),
+    couplingFlag: _flag(m0.couplingFlag), colorAware: _flagOrNull(m0.colorAware) !== false,
+    status: Object.values(MEF_ETHERNET_CONSTANTS.STATUS).includes(m0.status) ? m0.status : 'Critical',
+    slaVerdict: typeof m0.slaVerdict === 'string' && !/[<>]/.test(m0.slaVerdict) ? m0.slaVerdict : 'SLA_VIOLATION_INVALID_EVIDENCE',
+    badgeColor: ['#10b981', '#f59e0b', '#ef4444', '#facc15'].includes(m0.badgeColor) ? m0.badgeColor : '#ef4444',
+    linkedCustomerCount: _fin(m0.linkedCustomerCount, 0), monthlyRevenuePkr: _fin(m0.monthlyRevenuePkr, 0),
+    totalDuesPkr: _fin(m0.totalDuesPkr, 0), revenueAtRiskPkr: _fin(m0.revenueAtRiskPkr, 0) };
+};
 export function renderMefCarrierEthernetSvg(metrics, options = {}) {
-  const isCompact = Boolean(options.compact);
-  const width = options.width || (isCompact ? 540 : 840);
-  const height = options.height || (isCompact ? 220 : 340);
-
+  const opts = _obj(options);
+  metrics = _mefSafe(metrics);
+  const isCompact = _flag(opts.compact);
+  const width = _clamp(_fin(opts.width, isCompact ? 540 : 840), 280, 1400);
+  const height = _clamp(_fin(opts.height, isCompact ? 220 : 340), 160, 900);
   const statusColor = metrics.badgeColor;
 
   if (isCompact) {
@@ -286,7 +352,7 @@ export function renderMefCarrierEthernetSvg(metrics, options = {}) {
   <rect x="0" y="0" width="${width}" height="${height}" rx="8" fill="url(#mefCompactBg)" stroke="#334155" stroke-width="1.2" />
 
   <text x="16" y="24" fill="#f8fafc" font-size="12" font-weight="700" font-family="system-ui, sans-serif">CARRIER ETHERNET TRTCM BANDWIDTH PROFILE</text>
-  <text x="16" y="38" fill="#94a3b8" font-size="10">${metrics.serviceName.slice(0, 42)}</text>
+  <text x="16" y="38" fill="#94a3b8" font-size="10">${_esc(metrics.serviceName.slice(0, 42))}</text>
 
   <!-- 3-Color Bandwidth Distribution Bar -->
   <g transform="translate(16, 52)">
@@ -359,7 +425,7 @@ export function renderMefCarrierEthernetSvg(metrics, options = {}) {
 
   <!-- Left Header -->
   <text x="24" y="32" fill="#f8fafc" font-size="14" font-weight="700" font-family="system-ui, sans-serif">CARRIER ETHERNET DUAL-RATE TOKEN BUCKET (MEF 10.3 / RFC 4115)</text>
-  <text x="24" y="48" fill="#94a3b8" font-size="11" font-family="system-ui, sans-serif">${metrics.serviceName} • CoS: ${metrics.cosProfile}</text>
+  <text x="24" y="48" fill="#94a3b8" font-size="11" font-family="system-ui, sans-serif">${_esc(metrics.serviceName)} • CoS: ${_esc(metrics.cosProfile)}</text>
 
   <!-- Section 1: Ingress Traffic Meter (Left) -->
   <g transform="translate(30, 80)">
@@ -479,7 +545,8 @@ export function renderMefCarrierEthernetSvg(metrics, options = {}) {
  * Generates structured text report suitable for clipboard sharing and NOC briefings.
  */
 export function generateMefEthernetReport(metrics, options = {}) {
-  const dateStr = options.referenceDate || new Date().toISOString().slice(0, 10);
+  metrics = _mefSafe(metrics);
+  const dateStr = _obj(options).referenceDate || new Date().toISOString().slice(0, 10);
 
   return `
 ================================================================================
@@ -534,6 +601,8 @@ ${metrics.redDropMbps > 0
  * Export metrics as JSON string suitable for automated NOC ingestion.
  */
 export function exportMefEthernetJson(metrics, options = {}) {
+  metrics = _mefSafe(metrics);
+  options = _obj(options);
   const payload = {
     standard: 'MEF 6.2 / MEF 10.3 / RFC 4115',
     timestamp: options.timestamp || new Date().toISOString(),
@@ -585,6 +654,7 @@ export function exportMefEthernetJson(metrics, options = {}) {
  * Export metrics as CSV rows for spreadsheet analysis.
  */
 export function exportMefEthernetCsv(metrics) {
+  metrics = _mefSafe(metrics);
   const headers = [
     'Service_ID',
     'Service_Name',
@@ -605,10 +675,10 @@ export function exportMefEthernetCsv(metrics) {
     'Revenue_Risk_PKR'
   ];
   const row = [
-    `"${metrics.serviceId}"`,
-    `"${metrics.serviceName.replace(/"/g, '""')}"`,
-    `"${metrics.serviceType}"`,
-    `"${metrics.cosProfile}"`,
+    _csvCell(metrics.serviceId, true),
+    _csvCell(metrics.serviceName, true),
+    _csvCell(metrics.serviceType, true),
+    _csvCell(metrics.cosProfile, true),
     metrics.cirMbps,
     metrics.cbsKbytes,
     metrics.eirMbps,
@@ -620,7 +690,7 @@ export function exportMefEthernetCsv(metrics) {
     metrics.frameDelayMs,
     metrics.frameJitterMs,
     metrics.availabilitySlaPct,
-    `"${metrics.slaVerdict}"`,
+    _csvCell(metrics.slaVerdict, true),
     metrics.revenueAtRiskPkr
   ];
   return `${headers.join(',')}\r\n${row.join(',')}`;
@@ -629,11 +699,15 @@ export function exportMefEthernetCsv(metrics) {
 /**
  * Controller to wire and manage the Carrier Ethernet MEF modal dialog.
  */
+const _mefWiredDocs = new WeakSet();
 export function setupMefEthernetModal(state, options = {}) {
-  const doc = options.document || (typeof document !== 'undefined' ? document : null);
-  const onToast = options.onToast || ((msg) => console.log(msg));
+  const opts = _obj(options);
+  const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+  const onToast = typeof opts.onToast === 'function' ? opts.onToast : ((msg) => console.log(msg));
 
-  if (!doc) return null;
+  if (!doc || typeof doc.getElementById !== 'function') return null;
+  const alreadyWired = _mefWiredDocs.has(doc);
+  if (!alreadyWired) _mefWiredDocs.add(doc);
 
   const modal = doc.getElementById('dashboardMefEthernetModal');
   const closeBtn = doc.getElementById('dashboardMefEthernetModalCloseBtn');
@@ -660,14 +734,15 @@ export function setupMefEthernetModal(state, options = {}) {
   const copyReportBtn = doc.getElementById('mefEthernetCopyReportBtn');
 
   function getSimulationParams() {
+    const numOr = (v, fallback) => { const n = _strictNum(v); return n !== null && n >= 0 ? n : fallback; };
     return {
       serviceId: serviceSelect?.value || MEF_ETHERNET_CONSTANTS.DEFAULT_SERVICE_ID,
-      offeredMbps: Number(offeredSlider?.value) || 100,
-      cirMbps: Number(cirInput?.value) || 100,
-      eirMbps: Number(eirInput?.value) || 20,
-      cbsKbytes: Number(cbsInput?.value) || 64,
-      ebsKbytes: Number(ebsInput?.value) || 32,
-      couplingFlag: Boolean(couplingCheck?.checked),
+      offeredMbps: numOr(offeredSlider?.value, 100),
+      cirMbps: numOr(cirInput?.value, 100),
+      eirMbps: numOr(eirInput?.value, 20),
+      cbsKbytes: numOr(cbsInput?.value, 64),
+      ebsKbytes: numOr(ebsInput?.value, 32),
+      couplingFlag: _flag(couplingCheck?.checked),
       colorAware: colorModeSelect?.value !== 'color-blind'
     };
   }
@@ -725,7 +800,8 @@ export function setupMefEthernetModal(state, options = {}) {
     recalculate();
   }
 
-  // Listeners
+  // Listeners (duplicate wiring guard)
+  if (!alreadyWired) {
   const openBtn = doc.getElementById('dashboardOpenMefEthernetModalBtn');
   if (openBtn) {
     openBtn.addEventListener('click', () => {
@@ -825,8 +901,8 @@ export function setupMefEthernetModal(state, options = {}) {
     filterAreaBtn.addEventListener('click', () => {
       const params = getSimulationParams();
       const s = SHAHDARA_MEF_SERVICES.find(item => item.id === params.serviceId) || SHAHDARA_MEF_SERVICES[0];
-      if (typeof options.onFilterArea === 'function') {
-        options.onFilterArea(s.primaryArea);
+      if (typeof opts.onFilterArea === 'function') {
+        opts.onFilterArea(s.primaryArea);
       }
       if (modal) {
         if (typeof modal.close === 'function') modal.close();
@@ -835,6 +911,7 @@ export function setupMefEthernetModal(state, options = {}) {
     });
   }
 
+  }
   return {
     open: () => {
       if (modal) {

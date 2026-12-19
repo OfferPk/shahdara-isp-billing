@@ -1,4 +1,40 @@
 import { formatPKR } from './core.js';
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+function strictFlag(v, fallback = false) {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (['true', 'yes', '1'].includes(s)) return true;
+    if (['false', 'no', '0', ''].includes(s)) return false;
+  }
+  if (v === 1) return true;
+  if (v === 0) return false;
+  return fallback;
+}
+function canonKey(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .trim().replace(/\s+/g, ' ').toLowerCase();
+}
+function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function nonNeg(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : Math.max(0, n); }
+function safeText(v, fallback = '') {
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = String(v).replace(/[\r\n]+/g, ' ').trim();
+  return s || fallback;
+}
+
 
 /**
  * Carrier-Grade NAT (CGNAT / NAT444 - RFC 6598 / RFC 6888 / RFC 7422) Matrix
@@ -114,8 +150,10 @@ export const SHAHDARA_CGNAT_POOLS = [
  * @returns {number} Total simultaneous subscriber blocks supported
  */
 export function calculatePortBlockCapacity(publicIpCount, portBlockSize) {
-  const ips = Math.max(1, Number(publicIpCount) || 1);
-  const size = Math.max(64, Number(portBlockSize) || CGNAT_CONSTANTS.DEFAULT_PORT_BLOCK_SIZE);
+  const ipsRaw = strictNum(publicIpCount);
+  const ips = Math.max(1, ipsRaw === null ? 1 : ipsRaw);
+  const sizeRaw = strictNum(portBlockSize);
+  const size = Math.min(CGNAT_CONSTANTS.USABLE_PORTS_PER_IP, Math.max(64, sizeRaw === null || sizeRaw <= 0 ? CGNAT_CONSTANTS.DEFAULT_PORT_BLOCK_SIZE : sizeRaw));
   const blocksPerIp = Math.floor(CGNAT_CONSTANTS.USABLE_PORTS_PER_IP / size);
   return ips * blocksPerIp;
 }
@@ -127,23 +165,22 @@ export function calculatePortBlockCapacity(publicIpCount, portBlockSize) {
  * @returns {Object} Calculated pool dynamics and SLA metrics
  */
 export function calculateCgnatDynamics(pool, overrides = {}) {
-  const p = pool || SHAHDARA_CGNAT_POOLS[0];
-
-  const blockSize = overrides.blockSize !== undefined
-    ? Number(overrides.blockSize)
-    : (p.defaultBlockSize || CGNAT_CONSTANTS.DEFAULT_PORT_BLOCK_SIZE);
-
-  const subscriberCount = overrides.subscriberCount !== undefined
-    ? Number(overrides.subscriberCount)
-    : p.activeSubscribers;
-
-  const sessionLoad = overrides.sessionLoad !== undefined
-    ? Number(overrides.sessionLoad)
-    : CGNAT_CONSTANTS.DEFAULT_SESSION_LOAD;
-
-  const peakMultiplier = overrides.peakMultiplier !== undefined
-    ? Number(overrides.peakMultiplier)
-    : CGNAT_CONSTANTS.DEFAULT_PEAK_MULTIPLIER;
+  const base = plainObj(pool) ? pool : SHAHDARA_CGNAT_POOLS[0];
+  const ov = plainObj(overrides) ? overrides : {};
+  const p = {
+    ...base,
+    publicIpCount: nonNeg(base.publicIpCount),
+    monthlyRevenuePkr: nonNeg(base.monthlyRevenuePkr),
+    activeSubscribers: nonNeg(base.activeSubscribers),
+    allocationMode: safeText(base.allocationMode, 'Dynamic Port-Block Allocation'),
+    secondaryAreas: Array.isArray(base.secondaryAreas) ? base.secondaryAreas.filter(a => safeText(a)) : []
+  };
+  const pick = (v, fallback) => { const n = strictNum(v); return n === null ? fallback : n; };
+  const blockSizeRaw = ov.blockSize !== undefined ? pick(ov.blockSize, p.defaultBlockSize || CGNAT_CONSTANTS.DEFAULT_PORT_BLOCK_SIZE) : pick(p.defaultBlockSize, CGNAT_CONSTANTS.DEFAULT_PORT_BLOCK_SIZE);
+  const blockSize = Math.min(CGNAT_CONSTANTS.USABLE_PORTS_PER_IP, Math.max(64, blockSizeRaw <= 0 ? CGNAT_CONSTANTS.DEFAULT_PORT_BLOCK_SIZE : blockSizeRaw));
+  const subscriberCount = Math.max(0, ov.subscriberCount !== undefined ? pick(ov.subscriberCount, p.activeSubscribers) : p.activeSubscribers);
+  const sessionLoad = Math.max(0, ov.sessionLoad !== undefined ? pick(ov.sessionLoad, CGNAT_CONSTANTS.DEFAULT_SESSION_LOAD) : CGNAT_CONSTANTS.DEFAULT_SESSION_LOAD);
+  const peakMultiplier = Math.max(0, ov.peakMultiplier !== undefined ? pick(ov.peakMultiplier, CGNAT_CONSTANTS.DEFAULT_PEAK_MULTIPLIER) : CGNAT_CONSTANTS.DEFAULT_PEAK_MULTIPLIER);
 
   const effectiveSessionsPerSub = Math.round(sessionLoad * peakMultiplier);
   const blocksPerIp = Math.floor(CGNAT_CONSTANTS.USABLE_PORTS_PER_IP / blockSize);
@@ -173,7 +210,7 @@ export function calculateCgnatDynamics(pool, overrides = {}) {
 
   // Syslog Generation Rate & Storage Savings
   // Dynamic PBA generates ~4 logs per new connection; Deterministic only logs block assignments
-  const isDeterministic = p.allocationMode.includes('Deterministic');
+  const isDeterministic = canonKey(p.allocationMode).includes('deterministic');
   const dailySyslogVolumeGb = isDeterministic
     ? 0.05 // Tiny log footprint: only block assignment events
     : Math.round((subscriberCount * effectiveSessionsPerSub * 0.00000085 * 24) * 10) / 10;
@@ -252,7 +289,15 @@ export function calculateCgnatDynamics(pool, overrides = {}) {
  * @returns {Object} Fleet metrics
  */
 export function calculateCgnatMetrics(pools = SHAHDARA_CGNAT_POOLS, state = {}) {
-  const poolList = Array.isArray(pools) && pools.length > 0 ? pools : SHAHDARA_CGNAT_POOLS;
+  const rawList = Array.isArray(pools) && pools.length > 0 ? pools : SHAHDARA_CGNAT_POOLS;
+  const seenPools = new Set();
+  const poolList = rawList.filter(p => {
+    if (!plainObj(p)) return false;
+    const key = canonKey(p.id) || canonKey(p.poolCode);
+    if (key && seenPools.has(key)) return false;
+    if (key) seenPools.add(key);
+    return true;
+  });
 
   let totalPublicIps = 0;
   let totalSubscribers = 0;
@@ -468,8 +513,31 @@ export function renderCgnatDiagramSvg(dynamics, options = {}) {
  * @returns {string} Formatted audit report text
  */
 export function generateCgnatReport(dynamics, metrics) {
-  const d = dynamics || calculateCgnatDynamics(SHAHDARA_CGNAT_POOLS[0]);
-  const m = metrics || calculateCgnatMetrics();
+  const rawD = plainObj(dynamics) ? dynamics : calculateCgnatDynamics(SHAHDARA_CGNAT_POOLS[0]);
+  const num = (v, fb = 0) => { const n = strictNum(v); return n === null ? fb : n; };
+  const d = {
+    ...rawD,
+    poolCode: safeText(rawD.poolCode), poolId: safeText(rawD.poolId), poolName: safeText(rawD.poolName),
+    primaryArea: safeText(rawD.primaryArea), routerNode: safeText(rawD.routerNode),
+    sharedPrefix: safeText(rawD.sharedPrefix), publicPrefix: safeText(rawD.publicPrefix),
+    allocationMode: safeText(rawD.allocationMode), status: safeText(rawD.status),
+    secondaryAreas: Array.isArray(rawD.secondaryAreas) ? rawD.secondaryAreas.map(a => safeText(a)).filter(Boolean) : [],
+    publicIpCount: num(rawD.publicIpCount), subscriberCount: num(rawD.subscriberCount),
+    monthlyRevenuePkr: num(rawD.monthlyRevenuePkr), blockSize: num(rawD.blockSize),
+    blocksPerIp: num(rawD.blocksPerIp), totalCapacityBlocks: num(rawD.totalCapacityBlocks),
+    oversubRatio: num(rawD.oversubRatio), poolUtilizationPct: num(rawD.poolUtilizationPct),
+    sessionLoad: num(rawD.sessionLoad), peakMultiplier: num(rawD.peakMultiplier),
+    effectiveSessionsPerSub: num(rawD.effectiveSessionsPerSub), portOverflowSessions: num(rawD.portOverflowSessions),
+    dropRatePct: num(rawD.dropRatePct), dailySyslogVolumeGb: num(rawD.dailySyslogVolumeGb),
+    syslogStorageSavingsPct: num(rawD.syslogStorageSavingsPct), penaltyRebatePct: num(rawD.penaltyRebatePct),
+    penaltyPkr: num(rawD.penaltyPkr), revenueAtRiskPkr: num(rawD.revenueAtRiskPkr)
+  };
+  const rawM = plainObj(metrics) ? metrics : calculateCgnatMetrics();
+  const m = { ...rawM, totalPools: num(rawM.totalPools), totalPublicIps: num(rawM.totalPublicIps),
+    totalSubscribers: num(rawM.totalSubscribers), totalCapacityBlocks: num(rawM.totalCapacityBlocks),
+    fleetUtilizationPct: num(rawM.fleetUtilizationPct), overallOversubRatio: num(rawM.overallOversubRatio),
+    totalRevenuePkr: num(rawM.totalRevenuePkr), totalPenaltiesPkr: num(rawM.totalPenaltiesPkr),
+    optimalCount: num(rawM.optimalCount), warningCount: num(rawM.warningCount), criticalCount: num(rawM.criticalCount) };
 
   const timestamp = new Date().toISOString();
 

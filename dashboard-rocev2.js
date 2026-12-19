@@ -1,4 +1,60 @@
 import { formatPKR } from './core.js';
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+function strictFlag(v, fallback = false) {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (['true', 'yes', '1'].includes(s)) return true;
+    if (['false', 'no', '0', ''].includes(s)) return false;
+  }
+  if (v === 1) return true;
+  if (v === 0) return false;
+  return fallback;
+}
+function canonKey(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .trim().replace(/\s+/g, ' ').toLowerCase();
+}
+function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function nonNeg(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : Math.max(0, n); }
+function fin(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : n; }
+function safeText(v, fallback = '') {
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = String(v).replace(/[\r\n]+/g, ' ').trim();
+  return s || fallback;
+}
+function escHtml(v) {
+  return safeText(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function isArchivedRow(c) { return strictFlag(c.isArchived, false) || strictFlag(c.archived, false); }
+function isVoidedRow(b) {
+  return ['voided', 'void', 'cancelled', 'canceled'].includes(canonKey(b.status)) || strictFlag(b.voided, false);
+}
+function dedupeRows(rows) {
+  const seen = new Set(); const out = [];
+  for (const r of rows) {
+    if (!plainObj(r)) continue;
+    const key = canonKey(r.id);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push(r);
+  }
+  return out;
+}
+
 
 /**
  * Carrier RoCEv2 (RDMA over Converged Ethernet / InfiniBand Architecture)
@@ -128,9 +184,10 @@ export function getRocev2SelectedClusterId() {
 }
 
 export function setRocev2SelectedClusterId(id) {
-  if (ROCEV2_CONSTANTS.CLUSTERS.some(c => c.id === id)) {
-    rocev2SelectedClusterId = id;
-    const cluster = ROCEV2_CONSTANTS.CLUSTERS.find(c => c.id === id);
+  const key = safeText(id);
+  if (ROCEV2_CONSTANTS.CLUSTERS.some(c => c.id === key)) {
+    rocev2SelectedClusterId = key;
+    const cluster = ROCEV2_CONSTANTS.CLUSTERS.find(c => c.id === key);
     if (cluster) {
       rocev2LinkSpeedGbps = cluster.linkSpeedGbps;
     }
@@ -142,8 +199,8 @@ export function getRocev2LinkSpeedGbps() {
 }
 
 export function setRocev2LinkSpeedGbps(speed) {
-  const num = parseInt(speed, 10);
-  if (ROCEV2_CONSTANTS.LINK_SPEEDS[num]) {
+  const num = strictNum(speed);
+  if (num !== null && Object.prototype.hasOwnProperty.call(ROCEV2_CONSTANTS.LINK_SPEEDS, num)) {
     rocev2LinkSpeedGbps = num;
   }
 }
@@ -153,8 +210,9 @@ export function getRocev2EcnKminKb() {
 }
 
 export function setRocev2EcnKminKb(kb) {
-  const val = Math.max(50, Math.min(rocev2EcnKmaxKb - 50, parseInt(kb, 10) || 150));
-  rocev2EcnKminKb = val;
+  const n = strictNum(kb);
+  if (n === null) return;
+  rocev2EcnKminKb = Math.max(50, Math.min(rocev2EcnKmaxKb - 50, n));
 }
 
 export function getRocev2EcnKmaxKb() {
@@ -162,8 +220,9 @@ export function getRocev2EcnKmaxKb() {
 }
 
 export function setRocev2EcnKmaxKb(kb) {
-  const val = Math.max(rocev2EcnKminKb + 50, Math.min(rocev2PfcXoffKb - 50, parseInt(kb, 10) || 600));
-  rocev2EcnKmaxKb = val;
+  const n = strictNum(kb);
+  if (n === null) return;
+  rocev2EcnKmaxKb = Math.max(rocev2EcnKminKb + 50, Math.min(rocev2PfcXoffKb - 50, n));
 }
 
 export function getRocev2CongestionBurst() {
@@ -171,7 +230,7 @@ export function getRocev2CongestionBurst() {
 }
 
 export function setRocev2CongestionBurst(active) {
-  rocev2CongestionBurstActive = !!active;
+  rocev2CongestionBurstActive = strictFlag(active, rocev2CongestionBurstActive);
 }
 
 export function resetRocev2SimState() {
@@ -188,21 +247,22 @@ export function resetRocev2SimState() {
  * Calculates in-flight buffer headroom required to guarantee zero packet loss under PFC.
  * Sizing formula: Headroom = 2 * (t_prop + t_asic) * Bandwidth + 2 * MTU + Safety
  */
-export function calculateRocev2BufferHeadroom({
-  linkSpeedGbps = 100,
-  cableLengthMeters = 50,
-  switchLatencyNs = ROCEV2_CONSTANTS.SWITCH_INGRESS_EGRESS_LATENCY_NS,
-  mtuBytes = 9216
-} = {}) {
+export function calculateRocev2BufferHeadroom(input = {}) {
+  const opts = plainObj(input) ? input : {};
+  const speedRaw = strictNum(opts.linkSpeedGbps);
+  const linkSpeedGbps = speedRaw !== null && speedRaw > 0 ? speedRaw : 100;
+  const cableRaw = strictNum(opts.cableLengthMeters);
+  const cableLengthMeters = cableRaw !== null && cableRaw >= 0 ? cableRaw : 50;
+  const latRaw = strictNum(opts.switchLatencyNs);
+  const switchLatencyNs = latRaw !== null && latRaw >= 0 ? latRaw : ROCEV2_CONSTANTS.SWITCH_INGRESS_EGRESS_LATENCY_NS;
+  const mtuRaw = strictNum(opts.mtuBytes);
+  const mtuBytes = mtuRaw !== null && mtuRaw > 0 ? mtuRaw : 9216;
   const oneWayPropDelayNs = cableLengthMeters * ROCEV2_CONSTANTS.PROPAGATION_SPEED_NS_PER_M;
   const roundTripTimeNs = 2 * oneWayPropDelayNs + 2 * switchLatencyNs;
-  const byteRatePerNs = (linkSpeedGbps * 1e9) / (8 * 1e9); // bytes per nanosecond
-
+  const byteRatePerNs = (linkSpeedGbps * 1e9) / (8 * 1e9);
   const inFlightFlightBytes = Math.round(roundTripTimeNs * byteRatePerNs);
-  // Add 2 frames of MTU drainage buffer and 10% safety margin
   const requiredHeadroomBytes = inFlightFlightBytes + 2 * mtuBytes;
   const requiredHeadroomKb = Math.ceil((requiredHeadroomBytes * 1.1) / 1024);
-
   return {
     oneWayPropDelayNs: Math.round(oneWayPropDelayNs),
     roundTripTimeNs: Math.round(roundTripTimeNs),
@@ -224,6 +284,17 @@ export function evaluateRocev2Congestion({
   pfcXonKb = ROCEV2_CONSTANTS.DEFAULT_PFC_XON_KB,
   linkSpeedGbps = 100
 } = {}) {
+  const queueRaw = strictNum(queueOccupancyKb);
+  const queueInvalid = queueRaw === null || queueRaw < 0;
+  queueOccupancyKb = queueInvalid ? 0 : queueRaw;
+  const pickPos = (v, fb) => { const n = strictNum(v); return n !== null && n > 0 ? n : fb; };
+  ecnKminKb = pickPos(ecnKminKb, ROCEV2_CONSTANTS.DEFAULT_ECN_KMIN_KB);
+  ecnKmaxKb = pickPos(ecnKmaxKb, ROCEV2_CONSTANTS.DEFAULT_ECN_KMAX_KB);
+  if (ecnKmaxKb <= ecnKminKb) { const tmp = ecnKminKb; ecnKminKb = Math.min(tmp, ecnKmaxKb); ecnKmaxKb = Math.max(tmp, ecnKmaxKb) + 50; }
+  pfcXoffKb = pickPos(pfcXoffKb, ROCEV2_CONSTANTS.DEFAULT_PFC_XOFF_KB);
+  pfcXonKb = pickPos(pfcXonKb, ROCEV2_CONSTANTS.DEFAULT_PFC_XON_KB);
+  if (pfcXonKb >= pfcXoffKb) pfcXonKb = Math.max(0, pfcXoffKb - 50);
+  linkSpeedGbps = pickPos(linkSpeedGbps, 100);
   // 1. ECN Random Early Detection Marking Probability P_mark
   let ecnMarkingProb = 0;
   if (queueOccupancyKb <= ecnKminKb) {
@@ -263,7 +334,11 @@ export function evaluateRocev2Congestion({
   let badgeColor = '#10b981';
   let label = 'Lossless Fabric Optimal (Zero Drops · Low Latency)';
 
-  if (pfcActive) {
+  if (queueInvalid) {
+    healthVerdict = 'INVALID_TELEMETRY';
+    badgeColor = '#f59e0b';
+    label = 'Invalid Queue Telemetry (Reading Refused · Never Optimal)';
+  } else if (pfcActive) {
     healthVerdict = 'PFC_PAUSE_ACTIVE';
     badgeColor = '#ef4444';
     label = 'PFC Pause Active (XOFF Sent · Buffer Flow Throttled)';
@@ -297,16 +372,17 @@ export function evaluateRocev2Congestion({
  * Computes complete RoCEv2 metrics across clusters and user state.
  */
 export function calculateRocev2Metrics(state = {}, options = {}) {
-  const clusterId = options.clusterId || rocev2SelectedClusterId;
+  const opts = plainObj(options) ? options : {};
+  const clusterId = safeText(opts.clusterId) || rocev2SelectedClusterId;
   const cluster = ROCEV2_CONSTANTS.CLUSTERS.find(c => c.id === clusterId) || ROCEV2_CONSTANTS.CLUSTERS[0];
-
-  const linkSpeedGbps = options.linkSpeedGbps || rocev2LinkSpeedGbps;
-  const isBurst = options.congestionBurst !== undefined ? options.congestionBurst : rocev2CongestionBurstActive;
-
-  const ecnKminKb = options.ecnKminKb || rocev2EcnKminKb;
-  const ecnKmaxKb = options.ecnKmaxKb || rocev2EcnKmaxKb;
-  const pfcXoffKb = options.pfcXoffKb || rocev2PfcXoffKb;
-  const pfcXonKb = options.pfcXonKb || rocev2PfcXonKb;
+  const speedRaw = opts.linkSpeedGbps !== undefined ? strictNum(opts.linkSpeedGbps) : null;
+  const linkSpeedGbps = speedRaw !== null && Object.prototype.hasOwnProperty.call(ROCEV2_CONSTANTS.LINK_SPEEDS, speedRaw) ? speedRaw : rocev2LinkSpeedGbps;
+  const isBurst = opts.congestionBurst !== undefined ? strictFlag(opts.congestionBurst, rocev2CongestionBurstActive) : rocev2CongestionBurstActive;
+  const pickOpt = (v, fb) => { const n = strictNum(v); return n !== null && n > 0 ? n : fb; };
+  const ecnKminKb = opts.ecnKminKb !== undefined ? pickOpt(opts.ecnKminKb, rocev2EcnKminKb) : rocev2EcnKminKb;
+  const ecnKmaxKb = opts.ecnKmaxKb !== undefined ? pickOpt(opts.ecnKmaxKb, rocev2EcnKmaxKb) : rocev2EcnKmaxKb;
+  const pfcXoffKb = opts.pfcXoffKb !== undefined ? pickOpt(opts.pfcXoffKb, rocev2PfcXoffKb) : rocev2PfcXoffKb;
+  const pfcXonKb = opts.pfcXonKb !== undefined ? pickOpt(opts.pfcXonKb, rocev2PfcXonKb) : rocev2PfcXonKb;
 
   // Compute buffer headroom sizing
   const headroom = calculateRocev2BufferHeadroom({
@@ -331,10 +407,9 @@ export function calculateRocev2Metrics(state = {}, options = {}) {
   });
 
   // Correlate with ISP state customers and monthly revenue
-  const totalCustomers = Array.isArray(state?.customers) ? state.customers.length : 0;
-  const activeCustomers = Array.isArray(state?.customers)
-    ? state.customers.filter(c => c.status === 'ACTIVE' || c.status === 'Active').length
-    : 0;
+  const custRows = dedupeRows(Array.isArray(state?.customers) ? state.customers : []).filter(c => !isArchivedRow(c));
+  const totalCustomers = custRows.length;
+  const activeCustomers = custRows.filter(c => canonKey(c.status) === 'active').length;
 
   return {
     cluster,
@@ -469,7 +544,23 @@ export function renderRocev2DiagramSvg(metrics, { isDark = false, compact = fals
  * Generates plain-text Outside Plant & Data Center Engineering Audit Report.
  */
 export function generateRocev2Report(metrics) {
-  const { cluster, congestion, headroom, linkSpeedGbps } = metrics;
+  const rawM = plainObj(metrics) ? metrics : calculateRocev2Metrics({});
+  const rawCluster = plainObj(rawM.cluster) ? rawM.cluster : ROCEV2_CONSTANTS.CLUSTERS[0];
+  const rawCong = plainObj(rawM.congestion) ? rawM.congestion : {};
+  const rawHead = plainObj(rawM.headroom) ? rawM.headroom : {};
+  const cluster = { ...rawCluster, name: safeText(rawCluster.name), id: safeText(rawCluster.id), nodeType: safeText(rawCluster.nodeType),
+    cableLengthMeters: nonNeg(rawCluster.cableLengthMeters), mtuBytes: nonNeg(rawCluster.mtuBytes),
+    activeFlows: nonNeg(rawCluster.activeFlows), connectedSubscribers: nonNeg(rawCluster.connectedSubscribers) };
+  const congestion = { ...rawCong, queueOccupancyKb: nonNeg(rawCong.queueOccupancyKb), ecnKminKb: nonNeg(rawCong.ecnKminKb),
+    ecnKmaxKb: nonNeg(rawCong.ecnKmaxKb), pfcXoffKb: nonNeg(rawCong.pfcXoffKb), pfcXonKb: nonNeg(rawCong.pfcXonKb),
+    healthVerdict: safeText(rawCong.healthVerdict), label: safeText(rawCong.label), ecnMarkingPct: nonNeg(rawCong.ecnMarkingPct),
+    pfcActive: strictFlag(rawCong.pfcActive, false), dcqcnAlpha: nonNeg(rawCong.dcqcnAlpha),
+    rateThrottlingPct: nonNeg(rawCong.rateThrottlingPct), currentEffectiveRateGbps: nonNeg(rawCong.currentEffectiveRateGbps),
+    queuingDelayUs: nonNeg(rawCong.queuingDelayUs) };
+  const headroom = { ...rawHead, oneWayPropDelayNs: nonNeg(rawHead.oneWayPropDelayNs), roundTripTimeNs: nonNeg(rawHead.roundTripTimeNs),
+    requiredHeadroomKb: nonNeg(rawHead.requiredHeadroomKb), requiredHeadroomBytes: nonNeg(rawHead.requiredHeadroomBytes) };
+  const linkSpeedGbps = nonNeg(rawM.linkSpeedGbps);
+  metrics = { ...rawM, revenueExposureFormatted: safeText(rawM.revenueExposureFormatted) };
   const now = new Date().toISOString();
 
   return `================================================================================
@@ -523,76 +614,51 @@ Lossless Guarantee: 100% Zero-Drop RDMA / RoCEv2 transport maintained.
 /**
  * Exports RoCEv2 metrics as JSON file.
  */
-export function exportRocev2Json(metrics) {
-  const jsonStr = JSON.stringify(metrics, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
+function downloadTextFile(text, filename, type) {
+  if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return text;
+  const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `rocev2-metrics-${metrics.cluster.id}-${Date.now()}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  return text;
+}
+function csvCell(v) {
+  let s = safeText(v);
+  if (/^[=+\-@\t]/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+export function exportRocev2Json(metrics) {
+  const rawM = plainObj(metrics) ? metrics : calculateRocev2Metrics({});
+  const id = safeText(plainObj(rawM.cluster) ? rawM.cluster.id : '', 'cluster').replace(/[^a-zA-Z0-9_-]/g, '-');
+  const jsonStr = JSON.stringify(rawM, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? 0 : v), 2);
+  return downloadTextFile(jsonStr, `rocev2-metrics-${id}-${Date.now()}.json`, 'application/json');
 }
 
 /**
  * Exports RoCEv2 metrics as RFC-4180 CSV file with UTF-8 BOM.
  */
 export function exportRocev2Csv(metrics) {
-  const { cluster, congestion, headroom, linkSpeedGbps } = metrics;
-  const headers = [
-    'Timestamp',
-    'ClusterID',
-    'ClusterName',
-    'LinkSpeedGbps',
-    'CableMeters',
-    'RttNs',
-    'HeadroomKb',
-    'QueueOccupancyKb',
-    'EcnKminKb',
-    'EcnKmaxKb',
-    'PfcXoffKb',
-    'EcnMarkingPct',
-    'PfcActive',
-    'DcqcnAlpha',
-    'EffectiveRateGbps',
-    'LatencyUs',
-    'Verdict',
-    'MonthlyRevenueExposurePKR'
-  ];
-
+  const rawM = plainObj(metrics) ? metrics : calculateRocev2Metrics({});
+  const rawCluster = plainObj(rawM.cluster) ? rawM.cluster : ROCEV2_CONSTANTS.CLUSTERS[0];
+  const rawCong = plainObj(rawM.congestion) ? rawM.congestion : {};
+  const rawHead = plainObj(rawM.headroom) ? rawM.headroom : {};
+  const headers = ['Timestamp','ClusterID','ClusterName','LinkSpeedGbps','CableMeters','RttNs','HeadroomKb','QueueOccupancyKb','EcnKminKb','EcnKmaxKb','PfcXoffKb','EcnMarkingPct','PfcActive','DcqcnAlpha','EffectiveRateGbps','LatencyUs','Verdict','MonthlyRevenueExposurePKR'];
   const row = [
-    new Date().toISOString(),
-    cluster.id,
-    `"${cluster.name.replace(/"/g, '""')}"`,
-    linkSpeedGbps,
-    cluster.cableLengthMeters,
-    headroom.roundTripTimeNs,
-    headroom.requiredHeadroomKb,
-    congestion.queueOccupancyKb,
-    congestion.ecnKminKb,
-    congestion.ecnKmaxKb,
-    congestion.pfcXoffKb,
-    congestion.ecnMarkingPct,
-    congestion.pfcActive ? 'TRUE' : 'FALSE',
-    congestion.dcqcnAlpha,
-    congestion.currentEffectiveRateGbps,
-    congestion.queuingDelayUs,
-    `"${congestion.healthVerdict}"`,
-    cluster.monthlyRevenueExposurePkr
+    new Date().toISOString(), csvCell(rawCluster.id), csvCell(rawCluster.name), nonNeg(rawM.linkSpeedGbps),
+    nonNeg(rawCluster.cableLengthMeters), nonNeg(rawHead.roundTripTimeNs), nonNeg(rawHead.requiredHeadroomKb),
+    nonNeg(rawCong.queueOccupancyKb), nonNeg(rawCong.ecnKminKb), nonNeg(rawCong.ecnKmaxKb), nonNeg(rawCong.pfcXoffKb),
+    nonNeg(rawCong.ecnMarkingPct), strictFlag(rawCong.pfcActive, false) ? 'TRUE' : 'FALSE', nonNeg(rawCong.dcqcnAlpha),
+    nonNeg(rawCong.currentEffectiveRateGbps), nonNeg(rawCong.queuingDelayUs), csvCell(rawCong.healthVerdict),
+    nonNeg(rawCluster.monthlyRevenueExposurePkr)
   ];
-
   const csvContent = '\uFEFF' + headers.join(',') + '\n' + row.join(',') + '\n';
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `rocev2-audit-${cluster.id}-${Date.now()}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const id = safeText(rawCluster.id, 'cluster').replace(/[^a-zA-Z0-9_-]/g, '-');
+  return downloadTextFile(csvContent, `rocev2-audit-${id}-${Date.now()}.csv`, 'text/csv;charset=utf-8;');
 }
 
 /**

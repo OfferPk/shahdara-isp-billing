@@ -33,8 +33,32 @@ import { formatPKR } from './core.js?v=1.11.0';
 import { t } from './nav-language.js?v=1.11.0';
 import { pktMonth } from './phase3.js?v=1.11.0';
 
+function foldTargetDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+// A plain figure only: a finite number, or a decimal string with
+// digits folded and grouping commas allowed. A boolean, a blank, a
+// placeholder or any other damaged value is missing, never a
+// coerced one and never a fake figure.
+function parseTargetFigure(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldTargetDigits(value).trim().replace(/,/g, '');
+  if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(clean)) return null;
+  const figure = Number(clean);
+  return Number.isFinite(figure) ? figure : null;
+}
+
 function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+  const figure = parseTargetFigure(amount);
+  return figure === null ? 0 : Math.round(figure * 100);
+}
+
+// Cents already in cents: whole, or missing when damaged.
+function centsOrNull(value) {
+  const figure = parseTargetFigure(value);
+  return figure === null ? null : Math.round(figure);
 }
 
 /**
@@ -51,6 +75,19 @@ function toCents(amount) {
  *   progress percent, and whether the target is reached
  */
 export function calculateMonthTargetProgress(state, referenceDate, storage = null) {
+  // The reference day is required: a missing or damaged one reads as
+  // no month at all, never a crash and never some other month.
+  if (!(referenceDate instanceof Date) || !Number.isFinite(referenceDate.getTime())) {
+    return {
+      month: '',
+      hasTarget: false,
+      targetCents: null,
+      collectedCents: 0,
+      remainingCents: null,
+      progressPercent: null,
+      isHit: false
+    };
+  }
   const safeState = {
     ...(state ?? {}),
     customers: Array.isArray(state?.customers) ? state.customers : []
@@ -68,7 +105,7 @@ export function calculateMonthTargetProgress(state, referenceDate, storage = nul
     targetCents,
     collectedCents,
     remainingCents,
-    progressPercent: metrics?.progressPercent ?? null,
+    progressPercent: typeof metrics?.progressPercent === 'number' && Number.isFinite(metrics.progressPercent) ? metrics.progressPercent : null,
     isHit
   };
 }
@@ -83,8 +120,19 @@ export function calculateMonthTargetProgress(state, referenceDate, storage = nul
  */
 export function monthTargetRemainingText(summary) {
   if (!summary?.hasTarget) return t('dash_monthtarget_notset');
-  if (summary.isHit) return t('dash_monthtarget_reached');
-  return t('dash_monthtarget_remaining', null, { amount: formatPKR((summary.remainingCents ?? 0) / 100) });
+  const targetCents = centsOrNull(summary.targetCents);
+  const collectedCents = centsOrNull(summary.collectedCents);
+  const statedRemaining = centsOrNull(summary.remainingCents);
+  // The remaining figure follows the target rule even on a damaged
+  // summary: target minus collected, never below zero.
+  const derivedRemaining = targetCents !== null && collectedCents !== null
+    ? Math.max(0, targetCents - collectedCents) : null;
+  const remainingCents = derivedRemaining
+    ?? (statedRemaining === null ? null : Math.max(0, statedRemaining));
+  if (summary.isHit || remainingCents === 0) return t('dash_monthtarget_reached');
+  return t('dash_monthtarget_remaining', null, {
+    amount: remainingCents === null ? formatPKR(null) : formatPKR(remainingCents / 100)
+  });
 }
 
 /**
@@ -96,16 +144,19 @@ export function monthTargetRemainingText(summary) {
  */
 export function renderMonthTarget(doc, summary) {
   if (!doc || !summary) return;
+  const targetCents = centsOrNull(summary.targetCents);
+  const collectedCents = centsOrNull(summary.collectedCents) ?? 0;
+  const showTarget = summary.hasTarget && targetCents !== null;
   const totalEl = doc.getElementById('mtpTargetTotal');
-  if (totalEl) totalEl.textContent = summary.hasTarget ? formatPKR((summary.targetCents ?? 0) / 100) : t('dash_not_set');
+  if (totalEl) totalEl.textContent = showTarget ? formatPKR(targetCents / 100) : t('dash_not_set');
   const lineEl = doc.getElementById('mtpTargetLine');
   if (lineEl) {
-    lineEl.textContent = summary.hasTarget
+    lineEl.textContent = showTarget
       ? t('dash_monthtarget_line', null, {
-          collected: formatPKR((summary.collectedCents ?? 0) / 100),
-          target: formatPKR((summary.targetCents ?? 0) / 100)
+          collected: formatPKR(collectedCents / 100),
+          target: formatPKR(targetCents / 100)
         })
-      : t('dash_monthtarget_collected', null, { collected: formatPKR((summary.collectedCents ?? 0) / 100) });
+      : t('dash_monthtarget_collected', null, { collected: formatPKR(collectedCents / 100) });
   }
   const remainingEl = doc.getElementById('mtpTargetRemaining');
   if (remainingEl) remainingEl.textContent = monthTargetRemainingText(summary);

@@ -138,6 +138,17 @@ export const SHAHDARA_AERIAL_SECTORS = [
   }
 ];
 
+
+// Strict numeric parse: Urdu/Arabic digit fold, comma groups; bool/array/object/empty/Infinity -> null.
+function strictNum(v){
+  if(typeof v==='number') return Number.isFinite(v)?v:null;
+  if(typeof v!=='string') return null;
+  const t=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g,'');
+  if(!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return null;
+  const n=Number(t); return Number.isFinite(n)?n:null;
+}
+function isArchived(v){return v===true||v===1||(typeof v==='string'&&['true','1','yes'].includes(v.trim().toLowerCase()));}
+
 let selectedSectorId = 'wandala-corridor';
 let simulatedWindSpeedKmh = 35; // Default moderate breeze (35 km/h)
 let simulatedTemperatureC = 25; // Standard 25°C baseline
@@ -158,8 +169,8 @@ export function getAerialWindSpeed() {
 }
 
 export function setAerialWindSpeed(kmh) {
-  const num = Number(kmh);
-  if (!isNaN(num)) {
+  const num = strictNum(kmh);
+  if (num !== null) {
     simulatedWindSpeedKmh = Math.max(0, Math.min(130, Math.round(num)));
   }
 }
@@ -169,8 +180,8 @@ export function getAerialTemperature() {
 }
 
 export function setAerialTemperature(degC) {
-  const num = Number(degC);
-  if (!isNaN(num)) {
+  const num = strictNum(degC);
+  if (num !== null) {
     simulatedTemperatureC = Math.max(-10, Math.min(55, Math.round(num)));
   }
 }
@@ -203,12 +214,20 @@ function escapeXml(str) {
  */
 export function calculateAerialTensionMetrics(state, options = {}) {
   const activeSectorId = options.sectorId || selectedSectorId;
-  const sector = SHAHDARA_AERIAL_SECTORS.find(s => s.id === activeSectorId) || SHAHDARA_AERIAL_SECTORS[0];
-
-  const windSpeedKmh = options.windSpeed !== undefined ? Number(options.windSpeed) : simulatedWindSpeedKmh;
-  const tempC = options.temperature !== undefined ? Number(options.temperature) : simulatedTemperatureC;
+  const sectorFound = SHAHDARA_AERIAL_SECTORS.find(s => s.id === activeSectorId);
+  const sector = sectorFound || SHAHDARA_AERIAL_SECTORS[0];
+  const windParsed = options.windSpeed !== undefined ? strictNum(options.windSpeed) : simulatedWindSpeedKmh;
+  const tempParsed = options.temperature !== undefined ? strictNum(options.temperature) : simulatedTemperatureC;
+  const windSpeedKmh = windParsed === null ? 0 : Math.max(0, Math.min(200, windParsed));
+  const tempC = tempParsed === null ? 25 : Math.max(-30, Math.min(70, tempParsed));
   const cableId = options.cableId || simulatedCableTypeId || sector.defaultCableId;
-  const cable = SHAHDARA_CABLE_TYPES.find(c => c.id === cableId) || SHAHDARA_CABLE_TYPES[1];
+  const cableFound = SHAHDARA_CABLE_TYPES.find(c => c.id === cableId);
+  const cable = cableFound || SHAHDARA_CABLE_TYPES[1];
+  const invalidInputs = [];
+  if (!sectorFound) invalidInputs.push('unknown sector');
+  if (!cableFound) invalidInputs.push('unknown cable');
+  if (windParsed === null) invalidInputs.push('invalid wind speed');
+  if (tempParsed === null) invalidInputs.push('invalid temperature');
 
   // 1. Environmental aerodynamics & physics constants
   const airDensity = 1.225; // kg/m^3 standard air density
@@ -295,6 +314,15 @@ export function calculateAerialTensionMetrics(state, options = {}) {
     primaryRiskFactor = `Operating near buffer boundary: ${tensionUtsRatioPercent}% UTS tension load with ${clearanceMarginM.toFixed(2)}m clearance headroom under ${windSpeedKmh} km/h wind gusts.`;
   }
 
+  if (invalidInputs.length && statusTier === 'optimal') {
+    statusTier = 'warning';
+    statusLabel = 'INVALID INPUT — NOT CERTIFIED SAFE';
+    statusBadgeClass = 'badge-warning';
+    primaryRiskFactor = `Unverified input (${invalidInputs.join(', ')}); span cannot be certified safe until corrected.`;
+  } else if (invalidInputs.length) {
+    primaryRiskFactor += ` Also unverified input: ${invalidInputs.join(', ')}.`;
+  }
+
   // 9. Ledger Subscriber & Revenue Correlation
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const sectorAreasSet = new Set(sector.aliasAreas.map(a => a.toLowerCase().trim()));
@@ -304,23 +332,28 @@ export function calculateAerialTensionMetrics(state, options = {}) {
   let offlineSubscribers = 0;
   let totalMonthlyBilledPkr = 0;
 
+  const seenCustomerIds = new Set();
   for (const c of customers) {
-    if (c.archived) continue;
-    const cArea = String(c.area ?? '').toLowerCase().trim();
+    if (!c || typeof c !== 'object' || isArchived(c.archived)) continue;
+    const cid = c.id ?? c.customerId;
+    if (cid !== undefined && cid !== null && cid !== '') {
+      const key = String(cid);
+      if (seenCustomerIds.has(key)) continue;
+      seenCustomerIds.add(key);
+    }
+    const cArea = String(c.area ?? '').toLowerCase().trim().replace(/\s+/g, ' ');
     if (sectorAreasSet.has(cArea)) {
       totalAreaCustomers++;
-      if (c.serviceStatus === 'offline') {
-        offlineSubscribers++;
-      } else {
-        activeSubscribers++;
-      }
-      const monthlyRate = Number(c.monthlyRate ?? c.packageRate ?? 0) || 0;
-      totalMonthlyBilledPkr += monthlyRate;
+      const svc = String(c.serviceStatus ?? '').trim().toLowerCase();
+      if (svc === 'offline') offlineSubscribers++;
+      else if (svc === 'active') activeSubscribers++;
+      const rate = strictNum(c.monthlyRate ?? c.packageRate ?? 0);
+      if (rate !== null && rate > 0) totalMonthlyBilledPkr += rate;
     }
   }
 
   // Estimated feeder drop cables and subscribers traversing this primary pole route:
-  const estimatedDropsCarried = Math.max(1, Math.round(activeSubscribers * 0.85));
+  const estimatedDropsCarried = activeSubscribers > 0 ? Math.max(1, Math.round(activeSubscribers * 0.85)) : 0;
   const monthlyRevenueAtRiskPkr = statusTier === 'critical' || statusTier === 'warning'
     ? totalMonthlyBilledPkr
     : Math.round(totalMonthlyBilledPkr * 0.35);
@@ -407,7 +440,8 @@ export function calculateAerialTensionMetrics(state, options = {}) {
       estimatedDropsCarried,
       monthlyRevenueAtRiskPkr
     },
-    fleetSummary
+    fleetSummary,
+    invalidInputs
   };
 }
 

@@ -23,6 +23,29 @@
 
 import { BILL_PACKAGES, billPackageById, billPackageByLabel } from './package-catalog.js';
 
+// Typed figures may carry Urdu/Arabic/fullwidth digits or thousand
+// commas; only a plain decimal survives (hex/boolean/placeholder text
+// is not a figure, never a fake zero or one).
+function foldDigits(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).replace(/\u066B/g, '.').replace(/[,\u066C]/g, '').trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : null;
+}
+const PLACEHOLDER_TEXT = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined']);
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase());
+}
+
+
 // 19.5% expressed as basis points, so the rate is one integer.
 export const SALES_TAX_RATE_BPS = 1950;
 export const SALES_TAX_RATE_PERCENT = 19.5;
@@ -34,11 +57,8 @@ export const SALES_TAX_RECEIPT_LABEL = 'Sales tax / سیلز ٹیکس (19.5%)';
 // Min-0 decimals, grouped like the other live money lines: 19500
 // cents reads 'PKR 195', 29250 cents reads 'PKR 292.5'.
 export function formatSalesTaxAmount(cents) {
-  if (cents === null || cents === undefined) return 'Not set';
-  if (typeof cents === 'boolean') return 'Not set';
-  if (typeof cents === 'string' && cents.trim() === '') return 'Not set';
-  const value = Number(cents);
-  if (!Number.isFinite(value)) return 'Not set';
+  const value = plainNumber(cents);
+  if (value === null) return 'Not set';
   return `PKR ${(value / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
@@ -47,11 +67,8 @@ export function formatSalesTaxAmount(cents) {
 // tax out of nothing. The value is in rupees; the result is in
 // integer cents.
 function salesTaxPriceCents(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const rupees = Number(value);
-  if (!Number.isFinite(rupees) || rupees <= 0) return null;
+  const rupees = plainNumber(value);
+  if (rupees === null || rupees <= 0) return null;
   return Math.round(rupees * 100);
 }
 
@@ -68,7 +85,7 @@ export function salesTaxCentsForPrice(priceRupees) {
 // The sales tax for one catalog package: { packageId, label,
 // priceCents, taxCents }, or null for an unknown id.
 export function salesTaxForPackage(packageId) {
-  const plan = typeof packageId === 'string' && packageId !== '' ? billPackageById(packageId) : null;
+  const plan = typeof packageId === 'string' && packageId.trim() !== '' ? billPackageById(foldDigits(packageId).trim()) : null;
   if (!plan) return null;
   return {
     packageId: plan.id,
@@ -103,12 +120,8 @@ export function customerSalesTaxCents(customer) {
 // stays exactly as billed. Null when the bill carries no tax.
 export function salesTaxCentsOfBill(bill) {
   if (!bill || typeof bill !== 'object') return null;
-  const cents = bill.salesTaxCents;
-  if (cents === null || cents === undefined) return null;
-  if (typeof cents === 'boolean') return null;
-  if (typeof cents === 'string' && cents.trim() === '') return null;
-  const value = Number(cents);
-  if (!Number.isFinite(value) || value <= 0) return null;
+  const value = plainNumber(bill.salesTaxCents);
+  if (value === null || value <= 0) return null;
   return Math.round(value);
 }
 
@@ -117,14 +130,16 @@ export function salesTaxCentsOfBill(bill) {
 // Polish #23: a tagged month (first month free) carries no tax line
 // either — the whole gross was waived, so 0 tax was collected.
 export function salesTaxReceiptLine(bill) {
-  if (bill && Number(bill.firstMonthWaivedAmount) > 0) return null;
+  if (bill && (plainNumber(bill.firstMonthWaivedAmount) ?? 0) > 0) return null;
   const taxCents = salesTaxCentsOfBill(bill);
   if (taxCents === null) return null;
   return { label: SALES_TAX_RECEIPT_LABEL, taxCents };
 }
 
 function salesTaxRowText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  const text = String(value).trim();
+  return PLACEHOLDER_TEXT.has(text.toLowerCase()) ? '' : text;
 }
 
 // Per-customer rows for the sales-tax dashboard, current month only:
@@ -137,19 +152,25 @@ function salesTaxRowText(value) {
 // by name, then customer number, so the table is stable.
 export function salesTaxDashboardRows(customers, month) {
   const list = Array.isArray(customers) ? customers : [];
-  const monthKey = typeof month === 'string' ? month : '';
+  const monthKey = typeof month === 'string' ? foldDigits(month).trim() : '';
   const rows = [];
   for (const customer of list) {
     if (!customer || typeof customer !== 'object') continue;
-    if (customer.archived === true) continue;
+    if (flagOn(customer.archived)) continue;
+    // A voided/cancelled bill charged no tax; the live bill for the
+    // month (month typed in any digit script) is the charged one. A
+    // written 'false' voided flag stays live.
     const bill = monthKey !== ''
-      ? (Array.isArray(customer.bills) ? customer.bills.find((entry) => entry?.month === monthKey) : undefined)
+      ? (Array.isArray(customer.bills) ? customer.bills.find((entry) => entry && typeof entry === 'object'
+        && foldDigits(entry.month ?? '').trim() === monthKey
+        && !flagOn(entry.voided)
+        && !['void', 'voided', 'cancelled', 'canceled'].includes(String(entry.status ?? '').trim().toLowerCase())) : undefined)
       : undefined;
     // Polish #23: a tagged month was waived in full, so 0 tax was
     // charged on it — the dashboard's charged total must exclude it
     // (the recorded cents stay on the bill as the audit trail). The
     // derived total is unchanged: it sums the per-package taxes.
-    const firstMonthWaived = Boolean(bill && Number(bill.firstMonthWaivedAmount) > 0);
+    const firstMonthWaived = Boolean(bill && (plainNumber(bill.firstMonthWaivedAmount) ?? 0) > 0);
     const billTaxCents = firstMonthWaived ? 0 : salesTaxCentsOfBill(bill);
     const label = salesTaxRowText(customer.packageSpeed);
     const plan = label !== '' ? (billPackageByLabel(label) ?? billPackageById(label)) : null;
@@ -169,7 +190,7 @@ export function salesTaxDashboardRows(customers, month) {
     });
   }
   rows.sort((a, b) => (a.customerName.localeCompare(b.customerName))
-    || (Number(a.customerNumber ?? 0) - Number(b.customerNumber ?? 0)));
+    || ((plainNumber(a.customerNumber) ?? 0) - (plainNumber(b.customerNumber) ?? 0)));
   return rows;
 }
 
@@ -184,22 +205,26 @@ export function salesTaxDashboardTotals(rows) {
   let chargedTotalCents = 0;
   let taxedCustomerCount = 0;
   let noPackageCount = 0;
+  let customerCount = 0;
   for (const row of list) {
     if (!row || typeof row !== 'object') continue;
-    if (typeof row.taxCents === 'number' && Number.isFinite(row.taxCents) && row.taxCents > 0) {
-      derivedTotalCents += Math.round(row.taxCents);
+    customerCount += 1;
+    const taxCents = plainNumber(row.taxCents);
+    if (taxCents !== null && taxCents > 0) {
+      derivedTotalCents += Math.round(taxCents);
       taxedCustomerCount += 1;
     } else {
       noPackageCount += 1;
     }
-    if (typeof row.billTaxCents === 'number' && Number.isFinite(row.billTaxCents) && row.billTaxCents > 0) {
-      chargedTotalCents += Math.round(row.billTaxCents);
+    const billTaxCents = plainNumber(row.billTaxCents);
+    if (billTaxCents !== null && billTaxCents > 0) {
+      chargedTotalCents += Math.round(billTaxCents);
     }
   }
   return {
     derivedTotalCents,
     chargedTotalCents,
-    customerCount: list.length,
+    customerCount,
     taxedCustomerCount,
     noPackageCount,
   };

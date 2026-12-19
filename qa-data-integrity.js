@@ -9,6 +9,56 @@
 
 import { generateReceiptNumber } from './receipt.js';
 
+// Strict numeric fold: Urdu/Arabic digits and thousands commas fold, but
+// booleans, hex, arrays and garbage are never money or a customer number.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+function strictNum(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = foldDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return NaN;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : NaN;
+}
+function countNum(value) {
+  const num = strictNum(value);
+  return Number.isNaN(num) ? 0 : Math.max(0, Math.trunc(num));
+}
+function scoreNum(value) {
+  const num = strictNum(value);
+  return Number.isNaN(num) ? 0 : Math.max(0, Math.min(100, Math.round(num)));
+}
+function idKey(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/[\uFEFF\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0000-\u001F\u007F]/g, '').trim();
+}
+function isVoidedPayment(payment) {
+  return payment?.voided === true || (typeof payment?.voided === 'string' && payment.voided.trim().toLowerCase() === 'true');
+}
+function safeDate(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? new Date() : date;
+}
+function escapeHtml(value) {
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function nextFreeNumber(state, customers) {
+  const declared = normalizeCustomerNumber(state?.nextCustomerNumber) || 1;
+  const highest = customers.reduce((max, c) => Math.max(max, normalizeCustomerNumber(c?.customerNumber) || 0), 0);
+  return Math.max(declared, highest + 1, 1);
+}
+function targetIssuesOf(scanResult, selectedIssueIds) {
+  const issues = Array.isArray(scanResult?.issues) ? scanResult.issues : [];
+  const selected = Array.isArray(selectedIssueIds) ? new Set(selectedIssueIds.map(idKey)) : null;
+  if (selectedIssueIds !== null && selectedIssueIds !== undefined && !selected) return [];
+  return issues.filter(issue => issue && typeof issue === 'object' && issue.canAutoFix && issue.suggestedFix && (!selected || selected.has(idKey(issue.id))));
+}
+
 export const DATA_INTEGRITY_STORAGE_KEY = 'shahdara_data_integrity_audits_v1';
 export const INTEGRITY_BACKUP_PREFIX = 'shahdara_integrity_backup_';
 export const ORPHAN_PAYMENTS_ARCHIVE_KEY = 'shahdara_orphan_payments_v1';
@@ -38,8 +88,7 @@ export const INTEGRITY_RULE_CODES = Object.freeze({
  * @returns {number|null}
  */
 export function normalizeCustomerNumber(value) {
-  if (value === undefined || value === null || value === '') return null;
-  const num = Number(value);
+  const num = strictNum(value);
   return Number.isSafeInteger(num) && num > 0 ? num : null;
 }
 
@@ -69,7 +118,7 @@ export function scanDataIntegrity(state, {
   // 1. Audit Customers & Customer Numbers
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    customersById.set(customer.id, customer);
+    if (idKey(customer.id)) customersById.set(idKey(customer.id), customer);
 
     const normNum = normalizeCustomerNumber(customer.customerNumber);
     if (normNum === null) {
@@ -105,7 +154,8 @@ export function scanDataIntegrity(state, {
 
       // Check Bill without amount
       const rawDue = bill.dueAmount;
-      const hasNoAmount = rawDue === null || rawDue === undefined || rawDue === '' || Number.isNaN(Number(rawDue));
+      const dueNum = strictNum(rawDue);
+      const hasNoAmount = Number.isNaN(dueNum);
       if (hasNoAmount) {
         issues.push({
           id: `ISSUE-BWA-${customer.id}-${bill.month}`,
@@ -119,15 +169,15 @@ export function scanDataIntegrity(state, {
           month: bill.month,
           description: `Bill for month ${bill.month} on customer #${customer.customerNumber ?? '?'} has no due amount configured.`,
           canAutoFix: true,
-          fixDescription: `Backfill monthly package rate (PKR ${customer.monthlySellingAmount || 0}) onto bill.`,
+          fixDescription: `Backfill monthly package rate (PKR ${Math.max(0, strictNum(customer.monthlySellingAmount) || 0)}) onto bill.`,
           suggestedFix: {
             action: 'BACKFILL_BILL_AMOUNT',
             customerId: customer.id,
             month: bill.month,
-            amount: Number(customer.monthlySellingAmount) || 0
+            amount: Math.max(0, strictNum(customer.monthlySellingAmount) || 0)
           }
         });
-      } else if (Number(rawDue) < 0) {
+      } else if (dueNum < 0) {
         issues.push({
           id: `ISSUE-NIB-${customer.id}-${bill.month}`,
           code: INTEGRITY_RULE_CODES.NEGATIVE_OR_IMPOSSIBLE_BALANCE,
@@ -155,9 +205,10 @@ export function scanDataIntegrity(state, {
 
       for (const payment of payments) {
         if (!payment || typeof payment !== 'object') continue;
+        if (isVoidedPayment(payment)) continue;
 
         // Check Payment Amount
-        const pAmount = Number(payment.amount);
+        const pAmount = strictNum(payment.amount);
         if (Number.isNaN(pAmount) || pAmount <= 0) {
           issues.push({
             id: `ISSUE-IPA-${payment.id || Math.random()}`,
@@ -177,7 +228,7 @@ export function scanDataIntegrity(state, {
         }
 
         // Track Receipt Number / ID duplicates
-        const receiptKey = String(payment.receiptNumber || payment.permanentReceiptNumber || payment.id || '').trim();
+        const receiptKey = idKey(payment.receiptNumber || payment.permanentReceiptNumber || payment.id || '').toLowerCase();
         if (receiptKey) {
           if (!receiptRegister.has(receiptKey)) {
             receiptRegister.set(receiptKey, [{
@@ -265,7 +316,7 @@ export function scanDataIntegrity(state, {
         const adjList = Array.isArray(parsedAdj) ? parsedAdj : (Array.isArray(parsedAdj?.vouchers) ? parsedAdj.vouchers : []);
         totalAdjustmentsScanned += adjList.length;
         for (const voucher of adjList) {
-          if (voucher?.customerId && !customersById.has(voucher.customerId)) {
+          if (idKey(voucher?.customerId) && !customersById.has(idKey(voucher.customerId))) {
             issues.push({
               id: `ISSUE-OADJ-${voucher.id || Math.random()}`,
               code: INTEGRITY_RULE_CODES.ORPHAN_ADJUSTMENT,
@@ -295,7 +346,7 @@ export function scanDataIntegrity(state, {
         const parsedRet = JSON.parse(rawRet);
         const retList = Array.isArray(parsedRet) ? parsedRet : [];
         for (const ret of retList) {
-          if (ret?.customerId && !customersById.has(ret.customerId)) {
+          if (idKey(ret?.customerId) && !customersById.has(idKey(ret.customerId))) {
             issues.push({
               id: `ISSUE-OEQ-${ret.id || Math.random()}`,
               code: INTEGRITY_RULE_CODES.ORPHAN_EQUIPMENT_RETRIEVAL,
@@ -347,7 +398,7 @@ export function scanDataIntegrity(state, {
   }
 
   return {
-    scannedAt: referenceDate.toISOString(),
+    scannedAt: safeDate(referenceDate).toISOString(),
     totalEntitiesScanned,
     customerCount: customers.length,
     billCount: totalBillsScanned,
@@ -375,16 +426,11 @@ export function scanDataIntegrity(state, {
 export function previewDataIntegrityFixes(state, scanResult, {
   selectedIssueIds = null
 } = {}) {
-  const issues = Array.isArray(scanResult?.issues) ? scanResult.issues : [];
-  const targetIssues = issues.filter(issue => {
-    if (!issue.canAutoFix || !issue.suggestedFix) return false;
-    if (selectedIssueIds && !selectedIssueIds.includes(issue.id)) return false;
-    return true;
-  });
+  const targetIssues = targetIssuesOf(scanResult, selectedIssueIds);
 
   const previewList = [];
   const customers = Array.isArray(state?.customers) ? state.customers : [];
-  let nextNumber = Math.max(1, Number(state?.nextCustomerNumber) || 1, ...customers.map(c => Number(c.customerNumber) || 0)) + 1;
+  let nextNumber = nextFreeNumber(state, customers);
 
   for (const issue of targetIssues) {
     const fix = issue.suggestedFix;
@@ -405,6 +451,8 @@ export function previewDataIntegrityFixes(state, scanResult, {
         break;
       }
       case 'BACKFILL_BILL_AMOUNT': {
+        const amount = strictNum(fix.amount);
+        if (Number.isNaN(amount) || amount < 0) break;
         previewList.push({
           issueId: issue.id,
           code: issue.code,
@@ -412,8 +460,8 @@ export function previewDataIntegrityFixes(state, scanResult, {
           entityId: `${fix.customerId}-${fix.month}`,
           name: `${issue.customerName} (${fix.month})`,
           beforeValue: 'None / null',
-          afterValue: `PKR ${fix.amount}`,
-          explanation: `Set due amount to customer package rate PKR ${fix.amount}.`
+          afterValue: `PKR ${amount}`,
+          explanation: `Set due amount to customer package rate PKR ${amount}.`
         });
         break;
       }
@@ -493,7 +541,7 @@ export function applyDataIntegrityFixes(state, scanResult, {
   selectedIssueIds = null,
   referenceDate = new Date()
 } = {}) {
-  const timestamp = referenceDate.toISOString();
+  const timestamp = safeDate(referenceDate).toISOString();
   const backupKey = `${INTEGRITY_BACKUP_PREFIX}${timestamp.replace(/[:.]/g, '-')}`;
 
   // 1. Create Pre-Repair Snapshot in Storage
@@ -515,15 +563,10 @@ export function applyDataIntegrityFixes(state, scanResult, {
     }
   }
 
-  const issues = Array.isArray(scanResult?.issues) ? scanResult.issues : [];
-  const targetIssues = issues.filter(issue => {
-    if (!issue.canAutoFix || !issue.suggestedFix) return false;
-    if (selectedIssueIds && !selectedIssueIds.includes(issue.id)) return false;
-    return true;
-  });
+  const targetIssues = targetIssuesOf(scanResult, selectedIssueIds);
 
   let customers = Array.isArray(state?.customers) ? JSON.parse(JSON.stringify(state.customers)) : [];
-  let nextNumber = Math.max(1, Number(state?.nextCustomerNumber) || 1, ...customers.map(c => Number(c.customerNumber) || 0)) + 1;
+  let nextNumber = nextFreeNumber(state, customers);
   const executedFixes = [];
 
   for (const issue of targetIssues) {
@@ -549,11 +592,13 @@ export function applyDataIntegrityFixes(state, scanResult, {
       }
 
       case 'BACKFILL_BILL_AMOUNT': {
+        const amount = strictNum(fix.amount);
+        if (Number.isNaN(amount) || amount < 0) break;
         customers = customers.map(c => {
           if (c.id === fix.customerId) {
             const bills = (c.bills || []).map(b => {
               if (b.month === fix.month) {
-                return { ...b, dueAmount: fix.amount, status: b.status || 'pending' };
+                return { ...b, dueAmount: amount, status: b.status || 'pending' };
               }
               return b;
             });
@@ -565,7 +610,7 @@ export function applyDataIntegrityFixes(state, scanResult, {
           issueId: issue.id,
           action: fix.action,
           entityId: `${fix.customerId}-${fix.month}`,
-          result: `Due amount set to PKR ${fix.amount}`
+          result: `Due amount set to PKR ${amount}`
         });
         break;
       }
@@ -664,16 +709,16 @@ export function applyDataIntegrityFixes(state, scanResult, {
             const raw = storage.getItem('shahdara_customer_adjustments');
             if (raw) {
               const parsed = JSON.parse(raw);
-              const list = Array.isArray(parsed) ? parsed : [];
-              const kept = list.filter(v => v.id !== fix.voucherId);
-              const removed = list.filter(v => v.id === fix.voucherId);
-              storage.setItem('shahdara_customer_adjustments', JSON.stringify(kept));
-
-              // Store into orphan archive
+              const wrapped = !Array.isArray(parsed) && Array.isArray(parsed?.vouchers);
+              const list = Array.isArray(parsed) ? parsed : (wrapped ? parsed.vouchers : []);
+              const kept = list.filter(v => v?.id !== fix.voucherId);
+              const removed = list.filter(v => v?.id === fix.voucherId);
               const rawOrphans = storage.getItem(ORPHAN_ADJUSTMENTS_ARCHIVE_KEY);
-              const orphanList = rawOrphans ? JSON.parse(rawOrphans) : [];
+              let orphanList = [];
+              try { const parsedOrphans = rawOrphans ? JSON.parse(rawOrphans) : []; orphanList = Array.isArray(parsedOrphans) ? parsedOrphans : []; } catch { orphanList = []; }
               orphanList.push(...removed);
               storage.setItem(ORPHAN_ADJUSTMENTS_ARCHIVE_KEY, JSON.stringify(orphanList));
+              storage.setItem('shahdara_customer_adjustments', JSON.stringify(wrapped ? { ...parsed, vouchers: kept } : kept));
             }
           } catch {
             // Storage mutation error handled
@@ -694,7 +739,7 @@ export function applyDataIntegrityFixes(state, scanResult, {
   }
 
   // Update State with modified customers and nextCustomerNumber
-  const finalNextCustomerNumber = Math.max(nextNumber, ...customers.map(c => (Number(c.customerNumber) || 0) + 1));
+  const finalNextCustomerNumber = Math.max(nextNumber, nextFreeNumber(state, customers));
   const updatedState = {
     ...state,
     customers,
@@ -724,12 +769,14 @@ export function renderDataIntegritySvg({
   width = 640,
   height = 300
 } = {}) {
-  const score = Number(scanResult?.integrityScore) || 0;
-  const totalIssues = Number(scanResult?.totalIssues) || 0;
-  const critical = Number(scanResult?.criticalCount) || 0;
-  const warning = Number(scanResult?.warningCount) || 0;
-  const info = Number(scanResult?.infoCount) || 0;
-  const totalScanned = Number(scanResult?.totalEntitiesScanned) || 0;
+  const score = scoreNum(scanResult?.integrityScore);
+  const totalIssues = countNum(scanResult?.totalIssues);
+  const critical = countNum(scanResult?.criticalCount);
+  const warning = countNum(scanResult?.warningCount);
+  const info = countNum(scanResult?.infoCount);
+  const totalScanned = countNum(scanResult?.totalEntitiesScanned);
+  width = Math.max(320, Math.min(1200, countNum(width) || 640));
+  height = Math.max(200, Math.min(800, countNum(height) || 300));
 
   // Arc Gauge Geometry
   const cx = 160;
@@ -810,9 +857,9 @@ export function renderDataIntegritySvg({
     <!-- Bottom Telemetry Ribbon -->
     <line x1="20" y1="255" x2="${width - 20}" y2="255" stroke="var(--border-color, #334155)" stroke-width="1"/>
     <text x="24" y="280" fill="var(--text-muted, #94a3b8)" font-family="system-ui, -apple-system, sans-serif" font-size="11">
-      Clean: <tspan fill="var(--text-main, #f8fafc)" font-weight="700">${scanResult?.cleanEntities || 0}</tspan> ·
+      Clean: <tspan fill="var(--text-main, #f8fafc)" font-weight="700">${countNum(scanResult?.cleanEntities)}</tspan> ·
       Issues: <tspan fill="${totalIssues ? gaugeColor : 'var(--text-main, #f8fafc)'}" font-weight="700">${totalIssues}</tspan> ·
-      Auto-fixable: <tspan fill="#10b981" font-weight="700">${scanResult?.autoFixableCount || 0}</tspan>
+      Auto-fixable: <tspan fill="#10b981" font-weight="700">${countNum(scanResult?.autoFixableCount)}</tspan>
     </text>
     <text x="${width - 24}" y="280" text-anchor="end" fill="var(--text-muted, #94a3b8)" font-family="system-ui, -apple-system, sans-serif" font-size="11">
       Shahdara ISP Offline Engine
@@ -843,7 +890,8 @@ export function generateDataIntegrityReportCsv(scanResult) {
   ];
 
   const escapeCsv = (str) => {
-    const val = String(str ?? '');
+    let val = String(str ?? '');
+    if (/^[=+\-@\t\r]/.test(val)) val = `'${val}`;
     if (val.includes(',') || val.includes('"') || val.includes('\n') || val.includes('\r')) {
       return `"${val.replace(/"/g, '""')}"`;
     }
@@ -853,13 +901,14 @@ export function generateDataIntegrityReportCsv(scanResult) {
   const lines = [headers.join(',')];
 
   for (const issue of issues) {
+    if (!issue || typeof issue !== 'object') continue;
     const row = [
       escapeCsv(issue.id),
       escapeCsv(issue.severity),
       escapeCsv(issue.code),
       escapeCsv(issue.entityType),
       escapeCsv(issue.entityId),
-      escapeCsv(issue.customerNumber !== null ? issue.customerNumber : ''),
+      escapeCsv(issue.customerNumber ?? ''),
       escapeCsv(issue.customerName),
       escapeCsv(issue.month || ''),
       escapeCsv(issue.description),
@@ -880,9 +929,9 @@ export function generateDataIntegrityReportCsv(scanResult) {
  * @returns {string} Printable HTML
  */
 export function generateDataIntegrityCertHtml(scanResult, format = 'a4') {
-  const score = Number(scanResult?.integrityScore) || 0;
-  const issues = Array.isArray(scanResult?.issues) ? scanResult.issues : [];
-  const scannedAt = scanResult?.scannedAt || new Date().toISOString();
+  const score = scoreNum(scanResult?.integrityScore);
+  const issues = (Array.isArray(scanResult?.issues) ? scanResult.issues : []).filter(i => i && typeof i === 'object');
+  const scannedAt = safeDate(scanResult?.scannedAt).toISOString();
 
   if (format === 'thermal-80') {
     return `<!DOCTYPE html>
@@ -905,13 +954,13 @@ export function generateDataIntegrityCertHtml(scanResult, format = 'a4') {
   <div class="divider"></div>
   <div class="row"><span>Scan Date:</span><span>${scannedAt.slice(0, 10)}</span></div>
   <div class="row"><span>Integrity Score:</span><span class="bold">${score}%</span></div>
-  <div class="row"><span>Records Audited:</span><span>${scanResult?.totalEntitiesScanned || 0}</span></div>
-  <div class="row"><span>Total Issues:</span><span>${scanResult?.totalIssues || 0}</span></div>
-  <div class="row"><span>Critical:</span><span>${scanResult?.criticalCount || 0}</span></div>
-  <div class="row"><span>Warnings:</span><span>${scanResult?.warningCount || 0}</span></div>
+  <div class="row"><span>Records Audited:</span><span>${countNum(scanResult?.totalEntitiesScanned)}</span></div>
+  <div class="row"><span>Total Issues:</span><span>${countNum(scanResult?.totalIssues)}</span></div>
+  <div class="row"><span>Critical:</span><span>${countNum(scanResult?.criticalCount)}</span></div>
+  <div class="row"><span>Warnings:</span><span>${countNum(scanResult?.warningCount)}</span></div>
   <div class="divider"></div>
   <div class="bold">ANOMALY SUMMARY:</div>
-  ${issues.slice(0, 5).map(i => `<div>• [${i.severity.toUpperCase()}] ${i.description}</div>`).join('')}
+  ${issues.slice(0, 5).map(i => `<div>• [${escapeHtml(String(i.severity || 'info').toUpperCase())}] ${escapeHtml(i.description)}</div>`).join('')}
   ${issues.length > 5 ? `<div>... and ${issues.length - 5} more issues</div>` : ''}
   <div class="divider"></div>
   <div class="center">Offline Ledger Verification Passed</div>
@@ -966,15 +1015,15 @@ export function generateDataIntegrityCertHtml(scanResult, format = 'a4') {
     </div>
     <div class="kpi-card">
       <div class="kpi-label">RECORDS AUDITED</div>
-      <div class="kpi-value">${scanResult?.totalEntitiesScanned || 0}</div>
+      <div class="kpi-value">${countNum(scanResult?.totalEntitiesScanned)}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">TOTAL ISSUES</div>
-      <div class="kpi-value">${scanResult?.totalIssues || 0}</div>
+      <div class="kpi-value">${countNum(scanResult?.totalIssues)}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">CLEAN ENTITIES</div>
-      <div class="kpi-value">${scanResult?.cleanEntities || 0}</div>
+      <div class="kpi-value">${countNum(scanResult?.cleanEntities)}</div>
     </div>
   </div>
 
@@ -991,10 +1040,10 @@ export function generateDataIntegrityCertHtml(scanResult, format = 'a4') {
     <tbody>
       ${issues.length === 0 ? `<tr><td colspan="4" style="text-align:center; padding: 20px; color: #10b981; font-weight: bold;">✔ All offline database records, customer numbers, bills, and receipts verified 100% clean and consistent.</td></tr>` : issues.map(issue => `
       <tr>
-        <td><span class="pill pill-${issue.severity}">${issue.severity}</span></td>
-        <td><code>${issue.code}</code></td>
-        <td><strong>${issue.customerName || 'N/A'}</strong><br><small>#${issue.customerNumber || '?'} · ${issue.entityType} ${issue.month || ''}</small></td>
-        <td>${issue.description}<br><em style="color: #64748b;">Recommended fix: ${issue.fixDescription}</em></td>
+        <td><span class="pill pill-${['critical', 'warning', 'info'].includes(issue.severity) ? issue.severity : 'info'}">${escapeHtml(issue.severity || 'info')}</span></td>
+        <td><code>${escapeHtml(issue.code)}</code></td>
+        <td><strong>${escapeHtml(issue.customerName || 'N/A')}</strong><br><small>#${escapeHtml(issue.customerNumber ?? '?')} · ${escapeHtml(issue.entityType)} ${escapeHtml(issue.month || '')}</small></td>
+        <td>${escapeHtml(issue.description)}<br><em style="color: #64748b;">Recommended fix: ${escapeHtml(issue.fixDescription)}</em></td>
       </tr>
       `).join('')}
     </tbody>
@@ -1014,17 +1063,18 @@ export function generateDataIntegrityCertHtml(scanResult, format = 'a4') {
  * @returns {string} WhatsApp text
  */
 export function formatDataIntegrityWhatsApp(scanResult) {
-  const score = Number(scanResult?.integrityScore) || 0;
-  const critical = Number(scanResult?.criticalCount) || 0;
-  const warning = Number(scanResult?.warningCount) || 0;
-  const total = Number(scanResult?.totalIssues) || 0;
+  const score = scoreNum(scanResult?.integrityScore);
+  const critical = countNum(scanResult?.criticalCount);
+  const warning = countNum(scanResult?.warningCount);
+  const total = countNum(scanResult?.totalIssues);
+  const health = ['clean', 'good', 'warning', 'critical'].includes(scanResult?.healthStatus) ? scanResult.healthStatus : 'clean';
 
   return [
     `*🛡️ SHAHDARA BROADBAND - DATABASE INTEGRITY AUDIT REPORT*`,
     `*ڈیٹا انٹیگریٹی اور لیجر آڈٹ رپورٹ*`,
     `----------------------------------------`,
-    `📊 *Integrity Score:* ${score}% (${scanResult?.healthStatus?.toUpperCase() || 'CLEAN'})`,
-    `📦 *Total Records Audited:* ${scanResult?.totalEntitiesScanned || 0}`,
+    `📊 *Integrity Score:* ${score}% (${health.toUpperCase()})`,
+    `📦 *Total Records Audited:* ${countNum(scanResult?.totalEntitiesScanned)}`,
     `⚠️ *Total Issues Detected:* ${total}`,
     `  • 🔴 Critical (Orphans/Dups): ${critical}`,
     `  • 🟡 Warnings (Unpriced/Missing #): ${warning}`,

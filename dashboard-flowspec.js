@@ -1,4 +1,31 @@
 import { formatPKR } from './core.js';
+// Invalid/forged evidence guards: strict numbers (Urdu digits ok,
+// bool/''/hex/junk/Infinity refused), escaped text, finite output.
+const _ud=s=>String(s).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16));
+const _sNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;
+ if(typeof v!=='string')return null;const s=_ud(v).trim().replace(/,/g,'');
+ if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null};
+const _fin=(v,f=0)=>{const n=_sNum(v);return n===null?f:n};
+const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _txt=(v,f='')=>typeof v==='string'&&v.trim()?v:(typeof v==='number'&&Number.isFinite(v)?String(v):f);
+const _own=(o,k)=>o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _arch=c=>c.archived===true||c.archived==='true';
+const _void=b=>b.voided===true||b.voided==='true';
+const _areaKey=v=>_txt(v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().toLowerCase();
+const _areaMatch=(area,aliases)=>{const a=_areaKey(area);if(!a||a==='n/a')return false;
+ return (Array.isArray(aliases)?aliases:[]).some(x=>{const k=_areaKey(x);return k&&a===k})};
+const _ledger=(customers,aliases,statusOf)=>{const seen=new Set(),bseen=new Set();let total=0,active=0,revenue=0,dues=0;const linked=[];
+ for(const c of Array.isArray(customers)?customers:[]){if(!c||typeof c!=='object'||_arch(c))continue;
+  const id=_txt(c.id);if(id&&seen.has(id))continue;if(!_areaMatch(c.area,aliases))continue;if(id)seen.add(id);
+  total++;linked.push(c);if(statusOf(c))active++;
+  for(const bill of Array.isArray(c.bills)?c.bills:[]){if(!bill||typeof bill!=='object'||_void(bill))continue;
+   const bid=_txt(bill.id);if(bid&&bseen.has(bid))continue;if(bid)bseen.add(bid);
+   const due=_sNum(bill.dueAmount);if(due===null||due<0)continue;
+   let paid=0,hasPay=false;for(const p of Array.isArray(bill.payments)?bill.payments:[]){const a=_sNum(p&&p.amount);if(a!==null&&a>0){paid+=a;hasPay=true}}
+   if(!hasPay){const pa=_sNum(bill.paidAmount);if(pa!==null&&pa>0)paid=pa}
+   revenue+=due;dues+=Math.max(0,due-Math.min(paid,due))}}
+ return{total,active,revenue,dues,linked}};
+
 
 /**
  * BGP Flowspec (RFC 5575 / RFC 8955) DDoS Mitigation & Dynamic Edge Rate-Limiting Matrix
@@ -233,7 +260,7 @@ export function getFlowspecAttackVector() {
 }
 
 export function setFlowspecAttackVector(vector) {
-  if (FLOWSPEC_CONSTANTS.ATTACK_VECTORS[vector]) {
+  if (_own(FLOWSPEC_CONSTANTS.ATTACK_VECTORS, vector)) {
     currentAttackVector = vector;
     const rule = SHAHDARA_FLOWSPEC_RULES.find(r => r.targetVector === vector);
     if (rule) {
@@ -247,8 +274,8 @@ export function getFlowspecAttackVolumeGbps() {
 }
 
 export function setFlowspecAttackVolumeGbps(vol) {
-  const num = Number(vol);
-  if (!Number.isNaN(num)) {
+  const num = _sNum(vol);
+  if (num !== null) {
     currentAttackVolumeGbps = Math.max(
       FLOWSPEC_CONSTANTS.MIN_ATTACK_VOLUME_GBPS,
       Math.min(FLOWSPEC_CONSTANTS.MAX_ATTACK_VOLUME_GBPS, num)
@@ -261,8 +288,8 @@ export function getFlowspecScrubCapacityGbps() {
 }
 
 export function setFlowspecScrubCapacityGbps(cap) {
-  const num = Number(cap);
-  if (!Number.isNaN(num)) {
+  const num = _sNum(cap);
+  if (num !== null) {
     currentScrubCapacityGbps = Math.max(
       FLOWSPEC_CONSTANTS.MIN_SCRUB_CAPACITY_GBPS,
       Math.min(FLOWSPEC_CONSTANTS.MAX_SCRUB_CAPACITY_GBPS, num)
@@ -282,16 +309,29 @@ export function resetFlowspecSimState() {
  * Calculates flowspec mitigation dynamics, hardware policer performance, and attack suppression.
  */
 export function calculateFlowspecMitigation(gateway, rule, vector, attackVolumeGbps, scrubCapacityGbps) {
-  const safeAttackVol = Math.max(0, attackVolumeGbps);
-  const linkCap = gateway ? gateway.capacityGbps : 100;
+  const atk = _sNum(attackVolumeGbps), scrub = _sNum(scrubCapacityGbps);
+  const cap = gateway && typeof gateway === 'object' ? _sNum(gateway.capacityGbps) : null;
+  const gwOk = cap !== null && cap > 0 && _sNum(gateway.tcamCapacityRules) > 0 && _sNum(gateway.baseLatencyMs) !== null;
+  const ruleOk = rule === null || (rule && typeof rule === 'object' && _own(FLOWSPEC_CONSTANTS.RULE_ACTIONS, rule.action) && _own(FLOWSPEC_CONSTANTS.ATTACK_VECTORS, rule.targetVector) && _sNum(rule.tcamEntries) !== null && _sNum(rule.tcamEntries) >= 0);
+  const invalid = !gwOk || !ruleOk || !_own(FLOWSPEC_CONSTANTS.ATTACK_VECTORS, vector) || atk === null || atk < 0 || scrub === null || scrub < 0;
+  if (invalid) {
+    return { safeAttackVol: atk !== null && atk > 0 ? atk : 0, droppedBandwidthGbps: 0, scrubbedBandwidthGbps: 0,
+      passedAttackBandwidthGbps: atk !== null && atk > 0 ? atk : 0, baselineCleanTrafficGbps: 0, totalOfferedTrafficGbps: 0,
+      linkSaturationPercent: 100, falsePositiveDropPercent: 0, tcamUsedEntries: 0, tcamCapacity: 0, tcamUtilizationPercent: 100,
+      edgeCpuLoadPercent: 100, responseLatencyMs: 0, mitigationEffectivenessPercent: 0,
+      status: FLOWSPEC_CONSTANTS.STATUS.CRITICAL, invalid: true };
+  }
+  const safeAttackVol = atk;
+  scrubCapacityGbps = scrub;
+  const linkCap = cap;
   const isCleanBaseline = vector === 'BASELINE_CLEAN' || safeAttackVol === 0;
 
   let droppedBandwidthGbps = 0;
   let scrubbedBandwidthGbps = 0;
   let passedAttackBandwidthGbps = 0;
   let falsePositiveDropPercent = 0.05;
-  let tcamUsedEntries = rule ? rule.tcamEntries * 8 : 32;
-  let responseLatencyMs = (gateway ? gateway.baseLatencyMs : 5) + (safeAttackVol > linkCap * 0.5 ? 4.5 : 1.2);
+  let tcamUsedEntries = rule ? _fin(rule.tcamEntries) * 8 : 32;
+  let responseLatencyMs = _fin(gateway.baseLatencyMs, 5) + (safeAttackVol > linkCap * 0.5 ? 4.5 : 1.2);
 
   if (isCleanBaseline) {
     droppedBandwidthGbps = 0;
@@ -356,7 +396,7 @@ export function calculateFlowspecMitigation(gateway, rule, vector, attackVolumeG
   const totalOfferedTrafficGbps = baselineCleanTrafficGbps + passedAttackBandwidthGbps;
   const linkSaturationPercent = Math.min(100, Math.round((totalOfferedTrafficGbps / linkCap) * 100));
 
-  const tcamCapacity = gateway ? gateway.tcamCapacityRules : 4000;
+  const tcamCapacity = _fin(gateway.tcamCapacityRules, 4000);
   const tcamUtilizationPercent = Math.min(100, Math.round((tcamUsedEntries / tcamCapacity) * 1000) / 10);
 
   const edgeCpuLoadPercent = Math.min(
@@ -406,42 +446,30 @@ export function calculateFlowspecMetrics(state, options = {}) {
   const attackVol = options.attackVolumeGbps !== undefined ? options.attackVolumeGbps : currentAttackVolumeGbps;
   const scrubCap = options.scrubCapacityGbps !== undefined ? options.scrubCapacityGbps : currentScrubCapacityGbps;
 
-  const gateway = SHAHDARA_FLOWSPEC_GATEWAYS.find(g => g.id === selectedGwId) || SHAHDARA_FLOWSPEC_GATEWAYS[0];
-  const rule = SHAHDARA_FLOWSPEC_RULES.find(r => r.id === selectedRuleId) || SHAHDARA_FLOWSPEC_RULES[0];
+  const gwFound = SHAHDARA_FLOWSPEC_GATEWAYS.find(g => g.id === selectedGwId);
+  const ruleFound = SHAHDARA_FLOWSPEC_RULES.find(r => r.id === selectedRuleId);
+  const gateway = gwFound || SHAHDARA_FLOWSPEC_GATEWAYS[0];
+  const rule = ruleFound || SHAHDARA_FLOWSPEC_RULES[0];
+  const optionsInvalid = !gwFound || !ruleFound || !_own(FLOWSPEC_CONSTANTS.ATTACK_VECTORS, selectedVector) || _sNum(attackVol) === null || _sNum(attackVol) < 0 || _sNum(scrubCap) === null || _sNum(scrubCap) < 0;
 
-  const dynamics = calculateFlowspecMitigation(gateway, rule, selectedVector, attackVol, scrubCap);
+  const dynamics = optionsInvalid
+    ? calculateFlowspecMitigation(null, null, 'constructor', 'junk', 'junk')
+    : calculateFlowspecMitigation(gateway, rule, selectedVector, attackVol, scrubCap);
 
   // Correlate with subscriber ledger in this gateway's sector
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const aliasAreas = gateway.aliasAreas || [gateway.primaryArea];
-
-  const linkedCustomers = customers.filter(c => {
-    if (c.archived) return false;
-    const custArea = String(c.area || '').trim().toLowerCase();
-    return aliasAreas.some(a => custArea === a.toLowerCase() || custArea.includes(a.toLowerCase()));
-  });
-
-  const totalSubscribers = linkedCustomers.length;
-  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').toLowerCase() === 'active').length;
+  const led = _ledger(customers, aliasAreas, c => _areaKey(c.serviceStatus) === 'active');
+  const totalSubscribers = led.total;
+  const activeSubscribers = led.active;
   const offlineSubscribers = totalSubscribers - activeSubscribers;
-
-  // Monthly revenue and total outstanding dues for linked sector
-  let sectorMonthlyRevenue = 0;
-  let sectorTotalDues = 0;
-
-  linkedCustomers.forEach(cust => {
-    const bills = Array.isArray(cust.bills) ? cust.bills : [];
-    bills.forEach(bill => {
-      const due = Number(bill.dueAmount) || 0;
-      const payments = Array.isArray(bill.payments) ? bill.payments : [];
-      const paid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) || (Number(bill.paidAmount) || 0);
-      sectorMonthlyRevenue += due;
-      sectorTotalDues += Math.max(0, due - paid);
-    });
-  });
+  const sectorMonthlyRevenue = led.revenue;
+  const sectorTotalDues = led.dues;
 
   // Revenue at risk if edge link is saturated or collapsed by DDoS attack
-  const riskFraction = dynamics.status === FLOWSPEC_CONSTANTS.STATUS.CRITICAL
+  const riskFraction = dynamics.invalid
+    ? 1.0
+    : dynamics.status === FLOWSPEC_CONSTANTS.STATUS.CRITICAL
     ? 0.90
     : dynamics.status === FLOWSPEC_CONSTANTS.STATUS.MITIGATING
     ? 0.25
@@ -454,7 +482,7 @@ export function calculateFlowspecMetrics(state, options = {}) {
     vector: selectedVector,
     vectorLabel: FLOWSPEC_CONSTANTS.ATTACK_VECTORS[selectedVector] || selectedVector,
     attackVolumeGbps: dynamics.safeAttackVol,
-    scrubCapacityGbps: scrubCap,
+    scrubCapacityGbps: _fin(scrubCap),
     dynamics,
     subscriberCorrelation: {
       totalSubscribers,
@@ -477,7 +505,18 @@ export function renderFlowspecDiagramSvg(metrics, options = {}) {
     return `<div class="otdr-empty-chart">No BGP Flowspec metrics available.</div>`;
   }
 
-  const { gateway, rule, vector, dynamics, attackVolumeGbps } = metrics;
+  const gateway = { id: _esc(_txt(metrics.gateway.id, 'GW')), name: _esc(_txt(metrics.gateway.name, 'Gateway')),
+    routerModel: _esc(_txt(metrics.gateway.routerModel, 'Router')), capacityGbps: _fin(metrics.gateway.capacityGbps) };
+  const rule = metrics.rule && typeof metrics.rule === 'object'
+    ? { id: _esc(_txt(metrics.rule.id, 'NONE')), action: _esc(_txt(metrics.rule.action, 'BYPASS')) } : null;
+  const vector = _esc(_txt(metrics.vector));
+  const _d = metrics.dynamics && typeof metrics.dynamics === 'object' ? metrics.dynamics : {};
+  const dynamics = { status: _esc(_txt(_d.status, 'Critical')), tcamUtilizationPercent: Math.min(100, Math.max(0, _fin(_d.tcamUtilizationPercent))),
+    edgeCpuLoadPercent: Math.min(100, Math.max(0, _fin(_d.edgeCpuLoadPercent))), linkSaturationPercent: Math.min(100, Math.max(0, _fin(_d.linkSaturationPercent))),
+    tcamUsedEntries: _fin(_d.tcamUsedEntries), tcamCapacity: _fin(_d.tcamCapacity), droppedBandwidthGbps: _fin(_d.droppedBandwidthGbps),
+    baselineCleanTrafficGbps: _fin(_d.baselineCleanTrafficGbps), responseLatencyMs: _fin(_d.responseLatencyMs),
+    mitigationEffectivenessPercent: Math.min(100, Math.max(0, _fin(_d.mitigationEffectivenessPercent))) };
+  const attackVolumeGbps = _fin(metrics.attackVolumeGbps);
   const isCompact = Boolean(options.compact);
   const width = isCompact ? 540 : 860;
   const height = isCompact ? 280 : 380;
@@ -552,8 +591,8 @@ export function renderFlowspecDiagramSvg(metrics, options = {}) {
   </g>
 
   <!-- Title / Legend Bar -->
-  <text x="18" y="24" fill="#f8fafc" font-size="${isCompact ? 11 : 13}" font-weight="700" letter-spacing="0.5">BGP FLOWSPEC RFC 5575 / 8955 EDGE MITIGATION ENGINE</text>
-  <text x="${width - 18}" y="24" text-anchor="end" fill="${statusColor}" font-size="${isCompact ? 10 : 12}" font-weight="700">STATUS: ${dynamics.status.toUpperCase()}</text>
+  <text x="18" y="24" textLength="${isCompact ? 300 : 520}" lengthAdjust="spacingAndGlyphs" fill="#f8fafc" font-size="${isCompact ? 11 : 13}" font-weight="700" letter-spacing="0.5">BGP FLOWSPEC RFC 5575 / 8955 EDGE MITIGATION ENGINE</text>
+  <text x="${width - 18}" y="24" text-anchor="end" fill="${statusColor}" font-size="${isCompact ? 10 : 12}" font-weight="700" textLength="110" lengthAdjust="spacingAndGlyphs">STATUS: ${dynamics.status.toUpperCase()}</text>
 
   <!-- 1. Upstream Transit / Attack Source Node -->
   <g class="fs-node fs-node-upstream" transform="translate(${cloudX}, ${cloudY})">
@@ -574,7 +613,7 @@ export function renderFlowspecDiagramSvg(metrics, options = {}) {
   <!-- 3. Edge Border Router & Wire-speed Hardware TCAM -->
   <g class="fs-node fs-node-router" transform="translate(${routerX}, ${routerY})">
     <rect x="${isCompact ? -95 : -130}" y="${isCompact ? -32 : -42}" width="${isCompact ? 190 : 260}" height="${isCompact ? 64 : 84}" rx="10" fill="#0f172a" stroke="${statusColor}" stroke-width="2.2" />
-    <text x="0" y="${isCompact ? -14 : -18}" text-anchor="middle" fill="#f8fafc" font-size="${isCompact ? 10 : 12.5}" font-weight="700">${gateway.name.split(' (')[0]}</text>
+    <text x="0" y="${isCompact ? -14 : -18}" text-anchor="middle" fill="#f8fafc" font-size="${isCompact ? 10 : 12.5}" font-weight="700" textLength="${isCompact ? 180 : 250}" lengthAdjust="spacingAndGlyphs">${gateway.name.split(' (')[0]}</text>
     <text x="0" y="${isCompact ? 0 : 2}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 8 : 10}">${gateway.routerModel}</text>
     <text x="0" y="${isCompact ? 16 : 22}" text-anchor="middle" fill="#38bdf8" font-size="${isCompact ? 8 : 9.5}">TCAM Wire-Speed Policer · ${rule ? rule.action : 'BYPASS'}</text>
   </g>
@@ -638,7 +677,24 @@ export function renderFlowspecDiagramSvg(metrics, options = {}) {
 export function generateFlowspecReport(metrics) {
   if (!metrics || !metrics.gateway) return 'No BGP Flowspec data recorded.';
 
-  const { gateway, rule, vector, dynamics, attackVolumeGbps, subscriberCorrelation } = metrics;
+  const gateway = { name: _txt(metrics.gateway.name, 'Gateway'), routerModel: _txt(metrics.gateway.routerModel, 'Router'),
+    capacityGbps: _fin(metrics.gateway.capacityGbps), primaryArea: _txt(metrics.gateway.primaryArea, 'Sector'),
+    aliasAreas: Array.isArray(metrics.gateway.aliasAreas) ? metrics.gateway.aliasAreas.map(a => _txt(a)).filter(Boolean) : [] };
+  const rule = metrics.rule && typeof metrics.rule === 'object'
+    ? { name: _txt(metrics.rule.name, 'Rule'), matchSpec: _txt(metrics.rule.matchSpec, 'N/A'), actionLabel: _txt(metrics.rule.actionLabel, 'Permit') } : null;
+  const vector = _txt(metrics.vector);
+  const _d = metrics.dynamics && typeof metrics.dynamics === 'object' ? metrics.dynamics : {};
+  const dynamics = { status: _txt(_d.status, 'Critical'), droppedBandwidthGbps: _fin(_d.droppedBandwidthGbps),
+    scrubbedBandwidthGbps: _fin(_d.scrubbedBandwidthGbps), passedAttackBandwidthGbps: _fin(_d.passedAttackBandwidthGbps),
+    baselineCleanTrafficGbps: _fin(_d.baselineCleanTrafficGbps), mitigationEffectivenessPercent: _fin(_d.mitigationEffectivenessPercent),
+    falsePositiveDropPercent: _fin(_d.falsePositiveDropPercent), responseLatencyMs: _fin(_d.responseLatencyMs),
+    tcamUsedEntries: _fin(_d.tcamUsedEntries), tcamCapacity: _fin(_d.tcamCapacity), tcamUtilizationPercent: _fin(_d.tcamUtilizationPercent),
+    edgeCpuLoadPercent: _fin(_d.edgeCpuLoadPercent), linkSaturationPercent: _fin(_d.linkSaturationPercent) };
+  const attackVolumeGbps = _fin(metrics.attackVolumeGbps);
+  const _sc = metrics.subscriberCorrelation && typeof metrics.subscriberCorrelation === 'object' ? metrics.subscriberCorrelation : {};
+  const subscriberCorrelation = { totalSubscribers: _fin(_sc.totalSubscribers), activeSubscribers: _fin(_sc.activeSubscribers),
+    offlineSubscribers: _fin(_sc.offlineSubscribers), sectorMonthlyRevenue: _fin(_sc.sectorMonthlyRevenue),
+    sectorTotalDues: _fin(_sc.sectorTotalDues), revenueAtRisk: _fin(_sc.revenueAtRisk) };
 
   return `
 ================================================================================
@@ -653,7 +709,7 @@ BGP NLRI Session: ${FLOWSPEC_CONSTANTS.AFI_SAFI}
 
 [ INCIDENT THREAT & ATTACK VECTOR ]
 --------------------------------------------------------------------------------
-Attack Classification: ${metrics.vectorLabel}
+Attack Classification: ${_txt(metrics.vectorLabel, vector || 'Unknown')}
 Offered Attack Ingress: ${attackVolumeGbps} Gbps
 Active Flowspec Rule: ${rule ? rule.name : 'NO RULE (Unmitigated)'}
 Match Specification: ${rule ? rule.matchSpec : 'N/A'}

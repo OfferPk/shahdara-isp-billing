@@ -1,4 +1,31 @@
 import { formatPKR } from './core.js';
+// Invalid/forged evidence guards: strict numbers (Urdu digits ok,
+// bool/''/hex/junk/Infinity refused), escaped text, finite output.
+const _ud=s=>String(s).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16));
+const _sNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;
+ if(typeof v!=='string')return null;const s=_ud(v).trim().replace(/,/g,'');
+ if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null};
+const _fin=(v,f=0)=>{const n=_sNum(v);return n===null?f:n};
+const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _txt=(v,f='')=>typeof v==='string'&&v.trim()?v:(typeof v==='number'&&Number.isFinite(v)?String(v):f);
+const _own=(o,k)=>o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _arch=c=>c.archived===true||c.archived==='true';
+const _void=b=>b.voided===true||b.voided==='true';
+const _areaKey=v=>_txt(v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().toLowerCase();
+const _areaMatch=(area,aliases)=>{const a=_areaKey(area);if(!a||a==='n/a')return false;
+ return (Array.isArray(aliases)?aliases:[]).some(x=>{const k=_areaKey(x);return k&&a===k})};
+const _ledger=(customers,aliases,statusOf)=>{const seen=new Set(),bseen=new Set();let total=0,active=0,revenue=0,dues=0;const linked=[];
+ for(const c of Array.isArray(customers)?customers:[]){if(!c||typeof c!=='object'||_arch(c))continue;
+  const id=_txt(c.id);if(id&&seen.has(id))continue;if(!_areaMatch(c.area,aliases))continue;if(id)seen.add(id);
+  total++;linked.push(c);if(statusOf(c))active++;
+  for(const bill of Array.isArray(c.bills)?c.bills:[]){if(!bill||typeof bill!=='object'||_void(bill))continue;
+   const bid=_txt(bill.id);if(bid&&bseen.has(bid))continue;if(bid)bseen.add(bid);
+   const due=_sNum(bill.dueAmount);if(due===null||due<0)continue;
+   let paid=0,hasPay=false;for(const p of Array.isArray(bill.payments)?bill.payments:[]){const a=_sNum(p&&p.amount);if(a!==null&&a>0){paid+=a;hasPay=true}}
+   if(!hasPay){const pa=_sNum(bill.paidAmount);if(pa!==null&&pa>0)paid=pa}
+   revenue+=due;dues+=Math.max(0,due-Math.min(paid,due))}}
+ return{total,active,revenue,dues,linked}};
+
 
 /**
  * Carrier BGP Route Origin Validation (ROV / RFC 6811 / RFC 8210) &
@@ -255,12 +282,12 @@ function loadStoredState() {
       if (data) {
         const parsed = JSON.parse(data);
         return {
-          gatewayId: parsed.gatewayId || inMemorySimState.gatewayId,
-          prefixId: parsed.prefixId || inMemorySimState.prefixId,
-          hijackMode: parsed.hijackMode || inMemorySimState.hijackMode,
-          rovPolicy: parsed.rovPolicy || inMemorySimState.rovPolicy,
-          flapsPerMinute: Number(parsed.flapsPerMinute) || inMemorySimState.flapsPerMinute,
-          elapsedFlapMinutes: Number(parsed.elapsedFlapMinutes) || inMemorySimState.elapsedFlapMinutes
+          gatewayId: SHAHDARA_RPKI_GATEWAYS.some(g => g.id === parsed.gatewayId) ? parsed.gatewayId : inMemorySimState.gatewayId,
+          prefixId: SHAHDARA_RPKI_PREFIXES.some(x => x.id === parsed.prefixId) ? parsed.prefixId : inMemorySimState.prefixId,
+          hijackMode: _own(RPKI_CONSTANTS.HIJACK_MODES, parsed.hijackMode) ? parsed.hijackMode : inMemorySimState.hijackMode,
+          rovPolicy: _own(RPKI_CONSTANTS.ROV_POLICIES, parsed.rovPolicy) ? parsed.rovPolicy : inMemorySimState.rovPolicy,
+          flapsPerMinute: _sNum(parsed.flapsPerMinute) !== null && _sNum(parsed.flapsPerMinute) >= 0 ? Math.min(12, _sNum(parsed.flapsPerMinute)) : inMemorySimState.flapsPerMinute,
+          elapsedFlapMinutes: _sNum(parsed.elapsedFlapMinutes) !== null && _sNum(parsed.elapsedFlapMinutes) >= 0 ? Math.min(60, _sNum(parsed.elapsedFlapMinutes)) : inMemorySimState.elapsedFlapMinutes
         };
       }
     } catch (e) {
@@ -306,7 +333,7 @@ export function getRpkiHijackSimulationMode() {
 }
 
 export function setRpkiHijackSimulationMode(mode) {
-  if (RPKI_CONSTANTS.HIJACK_MODES[mode]) {
+  if (_own(RPKI_CONSTANTS.HIJACK_MODES, mode)) {
     persistSimState({ hijackMode: mode });
   }
 }
@@ -316,7 +343,7 @@ export function getRpkiRovPolicyMode() {
 }
 
 export function setRpkiRovPolicyMode(policy) {
-  if (RPKI_CONSTANTS.ROV_POLICIES[policy]) {
+  if (_own(RPKI_CONSTANTS.ROV_POLICIES, policy)) {
     persistSimState({ rovPolicy: policy });
   }
 }
@@ -326,8 +353,9 @@ export function getRpkiFlapsPerMinute() {
 }
 
 export function setRpkiFlapsPerMinute(flaps) {
-  const num = Math.max(0, Math.min(12, Number(flaps) || 0));
-  persistSimState({ flapsPerMinute: num });
+  const n = _sNum(flaps);
+  if (n === null) return;
+  persistSimState({ flapsPerMinute: Math.max(0, Math.min(12, n)) });
 }
 
 export function getRpkiElapsedFlapMinutes() {
@@ -335,8 +363,9 @@ export function getRpkiElapsedFlapMinutes() {
 }
 
 export function setRpkiElapsedFlapMinutes(minutes) {
-  const num = Math.max(0, Math.min(60, Number(minutes) || 0));
-  persistSimState({ elapsedFlapMinutes: num });
+  const n = _sNum(minutes);
+  if (n === null) return;
+  persistSimState({ elapsedFlapMinutes: Math.max(0, Math.min(60, n)) });
 }
 
 export function resetRpkiSimState() {
@@ -357,8 +386,10 @@ export function resetRpkiSimState() {
  * P(t) = P_0 * 2^(-t / t_half)
  */
 export function calculateRouteFlapDamping(flapsPerMinute = 0, elapsedMinutes = 0) {
-  const flaps = Math.max(0, Number(flapsPerMinute) || 0);
-  const elapsed = Math.max(0, Number(elapsedMinutes) || 0);
+  const fN = _sNum(flapsPerMinute), eN = _sNum(elapsedMinutes);
+  const invalid = fN === null || eN === null || fN < 0 || eN < 0;
+  const flaps = invalid ? RPKI_CONSTANTS.SUPPRESS_THRESHOLD / RPKI_CONSTANTS.PENALTY_PER_FLAP : fN;
+  const elapsed = invalid ? 0 : eN;
 
   const initialPenalty = flaps * RPKI_CONSTANTS.PENALTY_PER_FLAP;
   // Exponential half-life decay: factor = 2^(-elapsed / half_life)
@@ -401,7 +432,8 @@ export function calculateRouteFlapDamping(flapsPerMinute = 0, elapsedMinutes = 0
     isDamped,
     isReusePending,
     minutesToReuse,
-    curvePoints
+    curvePoints,
+    invalid
   };
 }
 
@@ -409,11 +441,25 @@ export function calculateRouteFlapDamping(flapsPerMinute = 0, elapsedMinutes = 0
  * Calculates RFC 6811 BGP Prefix Origin Validation (ROV) state and forwarding disposition.
  */
 export function calculateRovValidationState(prefixObj, hijackMode = 'NORMAL', rovPolicy = 'DROP_INVALID') {
-  if (!prefixObj) return null;
-
-  let announcedAsn = prefixObj.authoritativeAsn;
+  const pfx = prefixObj && typeof prefixObj === 'object' ? prefixObj : {};
+  const lenM = typeof pfx.prefix === 'string' ? pfx.prefix.match(/^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/) : null;
+  const asnN = _sNum(pfx.authoritativeAsn), maxN = _sNum(pfx.maxPrefixLength);
+  const prefixInvalid = !lenM || asnN === null || asnN <= 0 || maxN === null || maxN < 0 || maxN > 32 || Number(lenM[2]) > 32;
+  const modeInvalid = !_own(RPKI_CONSTANTS.HIJACK_MODES, hijackMode);
+  const policyInvalid = !_own(RPKI_CONSTANTS.ROV_POLICIES, rovPolicy);
+  if (prefixInvalid || modeInvalid || policyInvalid) {
+    return { announcedPrefix: _txt(pfx.prefix, 'invalid'), announcedLength: lenM ? Number(lenM[2]) : 0,
+      announcedAsn: asnN !== null && asnN > 0 ? asnN : 0, authoritativeAsn: asnN !== null && asnN > 0 ? asnN : 0,
+      maxPrefixLength: maxN !== null && maxN >= 0 ? maxN : 0, rovState: RPKI_CONSTANTS.ROV_STATUS.INVALID_ASN,
+      isInvalid: true, isValid: false, isNotFound: false, rovPolicy: policyInvalid ? 'DROP_INVALID' : rovPolicy,
+      fibForwardingAction: 'DROPPED', localPreference: 0, invalid: true,
+      explanation: 'ROV INVALID: prefix evidence or policy is damaged/unknown; fail-side drop.',
+      forwardExplanation: 'BGP route rejected: invalid ROV evidence never installs into FIB.' };
+  }
+  prefixObj = pfx;
+  let announcedAsn = asnN;
   let announcedPrefix = prefixObj.prefix;
-  let announcedLength = parseInt(prefixObj.prefix.split('/')[1], 10);
+  let announcedLength = Number(lenM[2]);
   let rovState = RPKI_CONSTANTS.ROV_STATUS.VALID;
   let explanation = 'BGP route announcement strictly conforms to cryptographically verified ROA in RPKI cache.';
 
@@ -491,7 +537,9 @@ export function calculateRpkiDynamics(gateway, prefix, hijackMode, rovPolicy, fl
 
   // Overall system health status
   let overallStatus = RPKI_CONSTANTS.OVERALL_STATUS.OPTIMAL;
-  if (damping.isDamped || (rov.isInvalid && rov.fibForwardingAction === 'INSTALLED')) {
+  if (damping.invalid || rov.invalid || !gateway || typeof gateway !== 'object') {
+    overallStatus = RPKI_CONSTANTS.OVERALL_STATUS.CRITICAL;
+  } else if (damping.isDamped || (rov.isInvalid && rov.fibForwardingAction === 'INSTALLED')) {
     overallStatus = RPKI_CONSTANTS.OVERALL_STATUS.CRITICAL;
   } else if (damping.isReusePending || rov.isInvalid || rov.isNotFound) {
     overallStatus = RPKI_CONSTANTS.OVERALL_STATUS.WARNING;
@@ -501,7 +549,10 @@ export function calculateRpkiDynamics(gateway, prefix, hijackMode, rovPolicy, fl
   let isTrafficForwarded = true;
   let datapathReason = 'Traffic passing normally over verified BGP path.';
 
-  if (damping.isDamped) {
+  if (damping.invalid || rov.invalid || !gateway || typeof gateway !== 'object') {
+    isTrafficForwarded = false;
+    datapathReason = 'Route evidence is invalid/unknown; fail-side not forwarded.';
+  } else if (damping.isDamped) {
     isTrafficForwarded = false;
     datapathReason = 'Route is DAMPED under RFC 2439 penalty suppression. All egress packets dropped.';
   } else if (rov.fibForwardingAction === 'DROPPED') {
@@ -522,11 +573,11 @@ export function calculateRpkiDynamics(gateway, prefix, hijackMode, rovPolicy, fl
     isTrafficForwarded,
     datapathReason,
     rtrCacheHealth: {
-      totalRoas: gateway.totalRoasInCache,
-      validatorHost: gateway.validatorHost,
-      validatorType: gateway.validatorType,
-      rtrLatencyMs: gateway.rtrLatencyMs,
-      rtrProtocolVersion: gateway.rtrProtocolVersion
+      totalRoas: _fin(gateway && gateway.totalRoasInCache),
+      validatorHost: _txt(gateway && gateway.validatorHost, 'unknown'),
+      validatorType: _txt(gateway && gateway.validatorType, 'unknown'),
+      rtrLatencyMs: _fin(gateway && gateway.rtrLatencyMs),
+      rtrProtocolVersion: _txt(gateway && gateway.rtrProtocolVersion, 'unknown')
     }
   };
 }
@@ -543,38 +594,25 @@ export function calculateRpkiMetrics(state = {}, options = {}) {
   const flapsPerMin = options.flapsPerMinute !== undefined ? options.flapsPerMinute : current.flapsPerMinute;
   const elapsedMin = options.elapsedFlapMinutes !== undefined ? options.elapsedFlapMinutes : current.elapsedFlapMinutes;
 
-  const gateway = SHAHDARA_RPKI_GATEWAYS.find(g => g.id === gatewayId) || SHAHDARA_RPKI_GATEWAYS[0];
-  const prefix = SHAHDARA_RPKI_PREFIXES.find(p => p.id === prefixId) || SHAHDARA_RPKI_PREFIXES[0];
+  const gwFound = SHAHDARA_RPKI_GATEWAYS.find(g => g.id === gatewayId);
+  const pfxFound = SHAHDARA_RPKI_PREFIXES.find(p => p.id === prefixId);
+  const gateway = gwFound || SHAHDARA_RPKI_GATEWAYS[0];
+  const prefix = pfxFound || SHAHDARA_RPKI_PREFIXES[0];
+  const optionsInvalid = !gwFound || !pfxFound || !_own(RPKI_CONSTANTS.HIJACK_MODES, hijackMode) || !_own(RPKI_CONSTANTS.ROV_POLICIES, rovPolicy) || _sNum(flapsPerMin) === null || _sNum(flapsPerMin) < 0 || _sNum(elapsedMin) === null || _sNum(elapsedMin) < 0;
 
-  const dynamics = calculateRpkiDynamics(gateway, prefix, hijackMode, rovPolicy, flapsPerMin, elapsedMin);
+  const dynamics = optionsInvalid
+    ? calculateRpkiDynamics(null, null, 'constructor', 'constructor', 'junk', 'junk')
+    : calculateRpkiDynamics(gateway, prefix, hijackMode, rovPolicy, flapsPerMin, elapsedMin);
 
   // Correlate with subscribers in this border gateway's primary/alias sectors
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const aliasAreas = gateway.aliasAreas || [gateway.primaryArea];
-
-  const linkedCustomers = customers.filter(c => {
-    if (c.archived) return false;
-    const custArea = String(c.area || '').trim().toLowerCase();
-    return aliasAreas.some(a => custArea === a.toLowerCase() || custArea.includes(a.toLowerCase()));
-  });
-
-  const totalSubscribers = linkedCustomers.length;
-  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').toLowerCase() === 'active').length;
+  const led = _ledger(customers, aliasAreas, c => _areaKey(c.serviceStatus) === 'active');
+  const totalSubscribers = led.total;
+  const activeSubscribers = led.active;
   const offlineSubscribers = totalSubscribers - activeSubscribers;
-
-  let sectorMonthlyRevenue = 0;
-  let sectorTotalDues = 0;
-
-  linkedCustomers.forEach(cust => {
-    const bills = Array.isArray(cust.bills) ? cust.bills : [];
-    bills.forEach(bill => {
-      const due = Number(bill.dueAmount) || 0;
-      const payments = Array.isArray(bill.payments) ? bill.payments : [];
-      const paid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) || (Number(bill.paidAmount) || 0);
-      sectorMonthlyRevenue += due;
-      sectorTotalDues += Math.max(0, due - paid);
-    });
-  });
+  const sectorMonthlyRevenue = led.revenue;
+  const sectorTotalDues = led.dues;
 
   // Risk fraction calculation based on BGP routing exposure
   let riskFraction = 0.0;
@@ -591,8 +629,8 @@ export function calculateRpkiMetrics(state = {}, options = {}) {
     prefix,
     hijackMode,
     rovPolicy,
-    flapsPerMinute: flapsPerMin,
-    elapsedFlapMinutes: elapsedMin,
+    flapsPerMinute: _fin(flapsPerMin),
+    elapsedFlapMinutes: _fin(elapsedMin),
     dynamics,
     subscriberCorrelation: {
       totalSubscribers,
@@ -622,8 +660,21 @@ export function renderRpkiDiagramSvg(metrics, options = {}) {
   const width = isCompact ? 560 : 860;
   const height = isCompact ? 280 : 380;
 
-  const { gateway, prefix, dynamics } = metrics;
-  const { rov, damping, overallStatus } = dynamics;
+  const gateway = { validatorType: _esc(_txt(metrics.gateway.validatorType, 'Validator')), validatorHost: _esc(_txt(metrics.gateway.validatorHost)),
+    totalRoasInCache: _fin(metrics.gateway.totalRoasInCache), routerModel: _esc(_txt(metrics.gateway.routerModel, 'Router Model')) };
+  const prefix = { trustAnchor: _esc(_txt((metrics.prefix || {}).trustAnchor, 'Anchor')) };
+  const _dyn = metrics.dynamics && typeof metrics.dynamics === 'object' ? metrics.dynamics : {};
+  const _rov = _dyn.rov && typeof _dyn.rov === 'object' ? _dyn.rov : {};
+  const _damp = _dyn.damping && typeof _dyn.damping === 'object' ? _dyn.damping : {};
+  const rov = { rovState: _esc(_txt(_rov.rovState, 'INVALID')), announcedPrefix: _esc(_txt(_rov.announcedPrefix, 'invalid')),
+    announcedAsn: _fin(_rov.announcedAsn), fibForwardingAction: _esc(_txt(_rov.fibForwardingAction, 'DROPPED')),
+    localPreference: _fin(_rov.localPreference), isInvalid: _rov.isInvalid === true, isNotFound: _rov.isNotFound === true };
+  const damping = { currentPenalty: _fin(_damp.currentPenalty), elapsedMinutes: _fin(_damp.elapsedMinutes),
+    flapsPerMinute: _fin(_damp.flapsPerMinute), dampingStatus: _esc(_txt(_damp.dampingStatus, 'DAMPED')),
+    isDamped: _damp.isDamped === true, isReusePending: _damp.isReusePending === true,
+    curvePoints: (Array.isArray(_damp.curvePoints) ? _damp.curvePoints : []).map(pt => ({ minute: Math.min(60, Math.max(0, _fin(pt && pt.minute))), penalty: Math.max(0, _fin(pt && pt.penalty)) })) };
+  const dynamics = { rov, damping };
+  const overallStatus = _esc(_txt(_dyn.overallStatus, 'Critical'));
 
   const bgGradStart = isDark ? '#0f172a' : '#f8fafc';
   const bgGradEnd = isDark ? '#1e293b' : '#e2e8f0';
@@ -727,7 +778,7 @@ export function renderRpkiDiagramSvg(metrics, options = {}) {
 
   <!-- Right: Route Flap Damping Graph Panel -->
   <g id="flapDampingGraph">
-    <text x="${graphX}" y="${graphY - 14}" font-size="${isCompact ? 11 : 13}" font-weight="700" fill="${textColor}">RFC 2439 Route Flap Damping Penalty Decay</text>
+    <text x="${graphX}" y="${graphY - 14}" font-size="${isCompact ? 11 : 13}" font-weight="700" textLength="300" lengthAdjust="spacingAndGlyphs" fill="${textColor}">RFC 2439 Route Flap Damping Penalty Decay</text>
     <text x="${graphX + graphW}" y="${graphY - 14}" text-anchor="end" font-size="${isCompact ? 9 : 10}" fill="${textMuted}">Half-life: 15m · Suppress: 2000 · Reuse: 750</text>
 
     <!-- Graph Canvas Box -->
@@ -779,8 +830,31 @@ export function renderRpkiDiagramSvg(metrics, options = {}) {
 export function generateRpkiReport(metrics) {
   if (!metrics || !metrics.gateway) return 'No RPKI audit metrics available.';
 
-  const { gateway, prefix, dynamics, subscriberCorrelation } = metrics;
-  const { rov, damping, overallStatus } = dynamics;
+  const gateway = { name: _txt(metrics.gateway.name, 'Gateway'), role: _txt(metrics.gateway.role, 'Border'), routerModel: _txt(metrics.gateway.routerModel, 'Router'),
+    primaryArea: _txt(metrics.gateway.primaryArea, 'Sector'), aliasAreas: Array.isArray(metrics.gateway.aliasAreas) ? metrics.gateway.aliasAreas.map(a => _txt(a)).filter(Boolean) : [],
+    capacityGbps: _fin(metrics.gateway.capacityGbps), validatorType: _txt(metrics.gateway.validatorType, 'Validator'),
+    validatorHost: _txt(metrics.gateway.validatorHost, 'unknown'), rtrProtocolVersion: _txt(metrics.gateway.rtrProtocolVersion, 'unknown'),
+    rtrLatencyMs: _fin(metrics.gateway.rtrLatencyMs), totalRoasInCache: _fin(metrics.gateway.totalRoasInCache), rtrRefreshSeconds: _fin(metrics.gateway.rtrRefreshSeconds) };
+  const _pfx = metrics.prefix && typeof metrics.prefix === 'object' ? metrics.prefix : {};
+  const prefix = { prefix: _txt(_pfx.prefix, 'invalid'), description: _txt(_pfx.description, 'Prefix'),
+    authoritativeAsnName: _txt(_pfx.authoritativeAsnName, 'AS'), trustAnchor: _txt(_pfx.trustAnchor, 'Anchor') };
+  const _dyn = metrics.dynamics && typeof metrics.dynamics === 'object' ? metrics.dynamics : {};
+  const _rov = _dyn.rov && typeof _dyn.rov === 'object' ? _dyn.rov : {};
+  const _damp = _dyn.damping && typeof _dyn.damping === 'object' ? _dyn.damping : {};
+  const rov = { announcedPrefix: _txt(_rov.announcedPrefix, 'invalid'), announcedAsn: _fin(_rov.announcedAsn),
+    authoritativeAsn: _fin(_rov.authoritativeAsn), maxPrefixLength: _fin(_rov.maxPrefixLength), announcedLength: _fin(_rov.announcedLength),
+    rovState: _txt(_rov.rovState, 'INVALID'), fibForwardingAction: _txt(_rov.fibForwardingAction, 'DROPPED'),
+    localPreference: _fin(_rov.localPreference), explanation: _txt(_rov.explanation, 'Invalid evidence.') };
+  const damping = { flapsPerMinute: _fin(_damp.flapsPerMinute), currentPenalty: _fin(_damp.currentPenalty),
+    initialPenalty: _fin(_damp.initialPenalty), suppressThreshold: _fin(_damp.suppressThreshold, 2000),
+    reuseThreshold: _fin(_damp.reuseThreshold, 750), halfLifeMinutes: _fin(_damp.halfLifeMinutes, 15),
+    elapsedMinutes: _fin(_damp.elapsedMinutes), dampingStatus: _txt(_damp.dampingStatus, 'DAMPED'), minutesToReuse: _fin(_damp.minutesToReuse) };
+  const dynamics = { isTrafficForwarded: _dyn.isTrafficForwarded === true, datapathReason: _txt(_dyn.datapathReason, 'Not forwarded.') };
+  const overallStatus = _txt(_dyn.overallStatus, 'Critical');
+  const _sc = metrics.subscriberCorrelation && typeof metrics.subscriberCorrelation === 'object' ? metrics.subscriberCorrelation : {};
+  const subscriberCorrelation = { totalSubscribers: _fin(_sc.totalSubscribers), activeSubscribers: _fin(_sc.activeSubscribers),
+    offlineSubscribers: _fin(_sc.offlineSubscribers), sectorMonthlyRevenue: _fin(_sc.sectorMonthlyRevenue),
+    sectorTotalDues: _fin(_sc.sectorTotalDues), revenueAtRisk: _fin(_sc.revenueAtRisk), riskFraction: _fin(_sc.riskFraction) };
 
   return `
 ================================================================================
@@ -810,7 +884,7 @@ Authoritative ROA ASN: AS${rov.authoritativeAsn} (${prefix.authoritativeAsnName}
 Configured ROA MaxLength: /${rov.maxPrefixLength} (Announced: /${rov.announcedLength})
 ROA Trust Anchor: ${prefix.trustAnchor}
 ROV Cryptographic Status: ${rov.rovState}
-Ingress ROV Policy: ${RPKI_CONSTANTS.ROV_POLICIES[metrics.rovPolicy]?.label || metrics.rovPolicy}
+Ingress ROV Policy: ${_own(RPKI_CONSTANTS.ROV_POLICIES, metrics.rovPolicy) ? RPKI_CONSTANTS.ROV_POLICIES[metrics.rovPolicy].label : 'DROP_INVALID (fail-side)'}
 Hardware FIB Disposition: ${rov.fibForwardingAction} (Local-Preference: ${rov.localPreference})
 Technical Evaluation: ${rov.explanation}
 
@@ -851,15 +925,18 @@ ${
  * Exports RPKI simulation data as JSON.
  */
 export function exportRpkiJson(metrics) {
-  const data = {
-    exportedAt: new Date().toISOString(),
-    metrics
-  };
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const text = JSON.stringify({ exportedAt: new Date().toISOString(), metrics: metrics ?? null }, null, 2);
+  _download(text, 'application/json', `shahdara-rpki-rov-matrix-${new Date().toISOString().slice(0, 10)}.json`);
+  return text;
+}
+
+function _download(text, type, filename) {
+  if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return;
+  const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `shahdara-rpki-rov-matrix-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -868,48 +945,36 @@ export function exportRpkiJson(metrics) {
  * Exports RPKI simulation data as CSV.
  */
 export function exportRpkiCsv(metrics) {
-  const { gateway, prefix, dynamics, subscriberCorrelation } = metrics;
-  const { rov, damping } = dynamics;
-
+  const m = metrics && typeof metrics === 'object' ? metrics : {};
+  const gateway = m.gateway && typeof m.gateway === 'object' ? m.gateway : {};
+  const prefix = m.prefix && typeof m.prefix === 'object' ? m.prefix : {};
+  const dynamics = m.dynamics && typeof m.dynamics === 'object' ? m.dynamics : {};
+  const rov = dynamics.rov && typeof dynamics.rov === 'object' ? dynamics.rov : {};
+  const damping = dynamics.damping && typeof dynamics.damping === 'object' ? dynamics.damping : {};
+  const subscriberCorrelation = m.subscriberCorrelation && typeof m.subscriberCorrelation === 'object' ? m.subscriberCorrelation : {};
   const rows = [
     ['Metric', 'Value'],
-    ['Gateway Name', gateway.name],
-    ['Gateway Role', gateway.role],
-    ['Primary Sector', gateway.primaryArea],
-    ['RTR Validator Host', gateway.validatorHost],
-    ['RTR Protocol', gateway.rtrProtocolVersion],
-    ['Cached ROAs', gateway.totalRoasInCache],
-    ['RTR Latency ms', gateway.rtrLatencyMs],
-    ['Prefix', prefix.prefix],
-    ['Announced Prefix', rov.announcedPrefix],
-    ['Announced Origin ASN', rov.announcedAsn],
-    ['Authoritative ASN', rov.authoritativeAsn],
-    ['Authoritative MaxLength', rov.maxPrefixLength],
-    ['ROV Validation State', rov.rovState],
-    ['ROV Enforcement Policy', metrics.rovPolicy],
-    ['FIB Disposition', rov.fibForwardingAction],
-    ['Local-Preference', rov.localPreference],
-    ['Flaps Per Minute', damping.flapsPerMinute],
-    ['Accumulated Penalty', damping.currentPenalty],
-    ['Suppress Threshold', damping.suppressThreshold],
-    ['Reuse Threshold', damping.reuseThreshold],
-    ['Flap State', damping.dampingStatus],
-    ['Minutes to Reuse', damping.minutesToReuse],
-    ['Traffic Forwarded', dynamics.isTrafficForwarded],
-    ['Sector Total Subscribers', subscriberCorrelation.totalSubscribers],
-    ['Sector Active Subscribers', subscriberCorrelation.activeSubscribers],
-    ['Sector Monthly Revenue PKR', subscriberCorrelation.sectorMonthlyRevenue],
-    ['Revenue At Risk PKR', subscriberCorrelation.revenueAtRisk]
+    ['Gateway Name', _txt(gateway.name)], ['Gateway Role', _txt(gateway.role)],
+    ['Primary Sector', _txt(gateway.primaryArea)], ['RTR Validator Host', _txt(gateway.validatorHost)],
+    ['RTR Protocol', _txt(gateway.rtrProtocolVersion)], ['Cached ROAs', _fin(gateway.totalRoasInCache)],
+    ['RTR Latency ms', _fin(gateway.rtrLatencyMs)], ['Prefix', _txt(prefix.prefix)],
+    ['Announced Prefix', _txt(rov.announcedPrefix)], ['Announced Origin ASN', _fin(rov.announcedAsn)],
+    ['Authoritative ASN', _fin(rov.authoritativeAsn)], ['Authoritative MaxLength', _fin(rov.maxPrefixLength)],
+    ['ROV Validation State', _txt(rov.rovState)], ['ROV Enforcement Policy', _txt(m.rovPolicy)],
+    ['FIB Disposition', _txt(rov.fibForwardingAction)], ['Local-Preference', _fin(rov.localPreference)],
+    ['Flaps Per Minute', _fin(damping.flapsPerMinute)], ['Accumulated Penalty', _fin(damping.currentPenalty)],
+    ['Suppress Threshold', _fin(damping.suppressThreshold)], ['Reuse Threshold', _fin(damping.reuseThreshold)],
+    ['Flap State', _txt(damping.dampingStatus)], ['Minutes to Reuse', _fin(damping.minutesToReuse)],
+    ['Traffic Forwarded', dynamics.isTrafficForwarded === true],
+    ['Sector Total Subscribers', _fin(subscriberCorrelation.totalSubscribers)],
+    ['Sector Active Subscribers', _fin(subscriberCorrelation.activeSubscribers)],
+    ['Sector Monthly Revenue PKR', _fin(subscriberCorrelation.sectorMonthlyRevenue)],
+    ['Revenue At Risk PKR', _fin(subscriberCorrelation.revenueAtRisk)]
   ];
-
-  const csvContent = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `shahdara-rpki-rov-matrix-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  const cell = c => { let v = String(c ?? '').replace(/[\r\n]+/g, ' '); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  const csvContent = rows.map(r => r.map(cell).join(',')).join('\n');
+  _download(csvContent, 'text/csv;charset=utf-8;', `shahdara-rpki-rov-matrix-${new Date().toISOString().slice(0, 10)}.csv`);
+  return csvContent;
 }
 
 /**

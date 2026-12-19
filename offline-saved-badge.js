@@ -23,18 +23,46 @@
 // A split collection records two legs of its own in one save; the badge
 // takes the later of the two stamps, so the time shown is the time the
 // save finished.
-const OFFLINE_SAVED_BADGE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/;
+// A whole stamp, never a prefix of one: date, T, hour:minute, then
+// only optional seconds/fraction and an optional zone (Z or a numeric
+// offset). Trailing junk means the stamp is damaged, not guessable.
+const OFFLINE_SAVED_BADGE_TIME = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})?$/;
+const OFFLINE_SAVED_BADGE_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-export function offlineSavedBadgeTime(recordedAt) {
-  if (typeof recordedAt !== 'string') return '';
+function parseOfflineSavedBadgeStamp(recordedAt) {
+  if (typeof recordedAt !== 'string') return null;
   const match = OFFLINE_SAVED_BADGE_TIME.exec(recordedAt.trim());
-  if (!match) return '';
+  if (!match) return null;
+  const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   const hour = Number(match[4]);
   const minute = Number(match[5]);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return '';
-  const pkHour = (hour + 5) % 24;
+  const second = match[6] === undefined ? 0 : Number(match[6]);
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const dayLimit = month === 2 && leap ? 29 : OFFLINE_SAVED_BADGE_DAYS[month - 1];
+  if (day < 1 || day > dayLimit) return null;
+  // No zone (or Z) is the UTC stamp the recorder writes. A numeric
+  // offset is honoured, so a +05:00 stamp is not shifted twice.
+  let offsetMinutes = 0;
+  const zone = match[7];
+  if (zone && zone !== 'Z' && zone !== 'z') {
+    const digits = zone.slice(1).replace(':', '');
+    const offHour = Number(digits.slice(0, 2));
+    const offMinute = Number(digits.slice(2, 4));
+    if (offHour > 14 || offMinute > 59) return null;
+    offsetMinutes = (zone[0] === '-' ? -1 : 1) * (offHour * 60 + offMinute);
+  }
+  return { year, month, day, hour, minute, second, offsetMinutes };
+}
+
+export function offlineSavedBadgeTime(recordedAt) {
+  const stamp = parseOfflineSavedBadgeStamp(recordedAt);
+  if (!stamp) return '';
+  const pkMinutes = ((stamp.hour * 60 + stamp.minute - stamp.offsetMinutes + 5 * 60) % 1440 + 1440) % 1440;
+  const pkHour = Math.floor(pkMinutes / 60);
+  const minute = pkMinutes % 60;
   const period = pkHour < 12 ? 'AM' : 'PM';
   const hour12 = pkHour % 12 === 0 ? 12 : pkHour % 12;
   return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
@@ -49,21 +77,32 @@ export function offlineSavedBadge(recordedAt) {
 export function offlineSavedBadgeLatestTime(recordedAts) {
   if (!Array.isArray(recordedAts)) return '';
   let latest = '';
-  for (const stamp of recordedAts) {
-    if (typeof stamp !== 'string') continue;
-    if (!offlineSavedBadgeTime(stamp)) continue;
-    if (latest === '' || stamp > latest) latest = stamp;
+  let latestKey = null;
+  for (const raw of recordedAts) {
+    const stamp = parseOfflineSavedBadgeStamp(raw);
+    if (!stamp) continue;
+    // Compare the instant each stamp means (offset applied), never
+    // the raw string: '13:30+05:00' sorts after '08:36Z' as text
+    // but is the earlier save.
+    const utcMinutes = ((stamp.year * 372 + stamp.month * 31 + stamp.day) * 1440)
+      + stamp.hour * 60 + stamp.minute - stamp.offsetMinutes;
+    const key = utcMinutes * 60 + stamp.second;
+    if (latestKey === null || key > latestKey) {
+      latestKey = key;
+      latest = raw.trim();
+    }
   }
   return latest;
 }
 
 export function offlineSavedBadgeLineText(badge, options = {}) {
-  if (!badge || typeof badge !== 'object' || typeof badge.time !== 'string' || badge.time === '') return '';
+  if (!badge || typeof badge !== 'object' || typeof badge.time !== 'string' || badge.time.trim() === '') return '';
+  const time = badge.time.trim();
   // Polish 17 (Req 2 S1): the merged status row on the success screen
   // shows the badge as a compact "✓ Saved 8:29 PM" pill. The full line
   // stays the default everywhere else.
-  if (options.compact) return `✓ Saved ${badge.time}`;
-  return `✓ Saved on this device · ${badge.time}`;
+  if (options && typeof options === 'object' && options.compact) return `✓ Saved ${time}`;
+  return `✓ Saved on this device · ${time}`;
 }
 
 function escapeBadgeText(value) {

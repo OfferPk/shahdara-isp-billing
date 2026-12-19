@@ -98,16 +98,36 @@ function cleanText(value) {
 // summary, HTML row and CSV export that carries the record.
 const MAX_IDENTITY = 128;
 const MAX_DISPLAY = 500;
+const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil']);
+function isPlaceholder(text) { return PLACEHOLDERS.has(text.toLowerCase()); }
 function cleanIdentity(value) {
-  const text = cleanText(value);
+  // A float/unsafe numeric identity has already lost its exact
+  // digits; String() would invent a colliding id.
+  if (typeof value === 'number' && (!Number.isSafeInteger(value))) return '';
+  const raw = cleanText(value);
   // Control characters inside an identity (newline, NUL, tab) make
   // it a different record in every export and lookup; refuse it.
   // Display text keeps its pinned CR handling in CSV quoting.
-  if (/[\u0000-\u001F\u007F]/.test(text)) return '';
-  return text.length <= MAX_IDENTITY ? text : '';
+  if (/[\u0000-\u001F\u007F]/.test(raw)) return '';
+  // Urdu/Arabic digits fold and repeated spaces collapse, so the
+  // same identity typed two ways is one record, never two.
+  const text = foldDigits(raw).replace(/ {2,}/g, ' ');
+  if (!text || isPlaceholder(text) || text.length > MAX_IDENTITY) return '';
+  // A purely numeric identity is canonical: 01 and 1 (and the
+  // Urdu-digit spelling) are the same bill/customer, so a bill
+  // can never be written off twice under a leading zero.
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
+  return text;
 }
 function cleanDisplay(value) {
-  return cleanText(value).slice(0, MAX_DISPLAY);
+  const text = cleanText(value);
+  // Placeholder display text (unknown/TBD/n/a) is blank, so the
+  // customer id shows instead of a fake name, and a placeholder
+  // reason/approver refuses the record like a blank one.
+  if (isPlaceholder(text)) return '';
+  const capped = text.slice(0, MAX_DISPLAY);
+  // Never leave a lone high surrogate at the cap boundary.
+  return /[\uD800-\uDBFF]$/.test(capped) ? capped.slice(0, -1) : capped;
 }
 function cleanDate(value) {
   const text = foldDigits(cleanText(value));
@@ -133,7 +153,11 @@ export function writeOffAmountCents(record, centsKey, plainKey) {
     return centsValue !== null && Number.isInteger(centsValue) ? centsValue : null;
   }
   const plain = plainNumber(record[plainKey], { negative: true });
-  return plain === null ? null : Math.round(plain * 100);
+  if (plain === null) return null;
+  // A sub-cent plain amount (Rs. 1.005) has no exact cent figure;
+  // rounding it would book a different amount than was written.
+  const exact = plain * 100;
+  return Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : null;
 }
 
 function normalizeWriteOffBill(line) {
@@ -371,7 +395,9 @@ export function liveCollectionList(bills, writeOffs) {
 }
 
 function formatRs(cents) {
-  const value = plainNumber(cents, { negative: true });
+  // Summary totals are integer cents and may pass the plain-money
+  // input cap; a safe-integer cent total still prints exactly.
+  const value = typeof cents === 'number' && Number.isSafeInteger(cents) ? cents : plainNumber(cents, { negative: true });
   if (value === null) return 'Rs. —';
   const sign = value < 0 ? '-' : '';
   return `${sign}Rs. ${(Math.abs(value) / 100).toFixed(2)}`;

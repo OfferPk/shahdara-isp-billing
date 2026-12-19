@@ -37,26 +37,74 @@ import { getPendingCollectionCustomers } from './nav-quick-collect.js';
 import { formatPKR } from './core.js';
 import { t } from './nav-language.js';
 
-function toCents(rupees) {
-  return Math.round(Number(rupees || 0) * 100);
+function foldDigitsText(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
 }
 
-/**
- * Calculates the field recovery card's figures for one day.
- *
- * @param {Object} state - Application state
- * @param {Date} referenceDate - The day to report on (required; the
- *   caller owns the clock, this module never reads it)
- * @param {Object|null} storage - Storage object for the operator day
- *   target (localStorage in the app, a fake in tests); null reads as
- *   "no operator target set"
- * @returns {Object} { today, todayCollectedCents, todayPaymentCount,
- *   customersVisitedCount, pendingCustomersCount, pendingDuesCents,
- *   operatorTargetCents, targetCents, targetSource, progressPct,
- *   remainingCents, targetReached } — money in integer cents
- */
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldDigitsText(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(clean)) return null;
+  const num = Number(clean);
+  return Number.isFinite(num) ? num : null;
+}
+
+function toCents(rupees) {
+  const num = plainNumber(rupees);
+  if (num === null || num <= 0) return 0;
+  return Math.round(num * 100);
+}
+
+function safeCount(value) {
+  const num = plainNumber(value);
+  return num === null || num <= 0 ? 0 : Math.round(num);
+}
+
+function safeCents(value) {
+  const num = plainNumber(value);
+  return num === null || num <= 0 ? 0 : Math.round(num);
+}
+
+const FIELD_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'unknown', 'null', 'undefined', 'false', 'none']);
+function visitedId(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value)
+    ? String(value)
+    : (typeof value === 'string' ? foldDigitsText(value).trim() : '');
+  return clean && !FIELD_PLACEHOLDERS.has(clean.toLowerCase()) ? clean : '';
+}
+
+// Damaged state never throws the card: non-object customers drop
+// out, a non-array bills list reads as no bills, and a missing
+// state reads as an empty day.
+function safeState(state) {
+  const base = state && typeof state === 'object' ? state : {};
+  const customers = Array.isArray(base.customers)
+    ? base.customers
+      .filter((entry) => entry && typeof entry === 'object')
+      .map((entry) => (Array.isArray(entry.bills) ? entry : { ...entry, bills: [] }))
+    : [];
+  return { ...base, customers };
+}
+
+// The caller owns the clock: anything that is not a usable Date
+// reads as no day (zero summary), never a throw.
+function safeReferenceDate(referenceDate) {
+  return referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
+    ? referenceDate
+    : null;
+}
+
 export function calculateFieldRecoveryToday(state, referenceDate, storage = null) {
-  const today = formatDateYmd(referenceDate);
+  const refDate = safeReferenceDate(referenceDate);
+  const cleanState = safeState(state);
+  let today = '';
+  try { today = refDate ? (formatDateYmd(refDate) || '') : ''; } catch { today = ''; }
   const summary = {
     today,
     todayCollectedCents: 0,
@@ -75,37 +123,39 @@ export function calculateFieldRecoveryToday(state, referenceDate, storage = null
 
   // Collected and payment count come from the today card itself, so
   // this card and the today card always agree on the same day.
-  const todayCard = calculateDashboardTodayCard(state ?? {}, referenceDate);
-  summary.todayCollectedCents = todayCard.todayCollectedCents ?? 0;
-  summary.todayPaymentCount = todayCard.todayPaymentCount ?? 0;
+  const todayCard = calculateDashboardTodayCard(cleanState, refDate);
+  summary.todayCollectedCents = safeCents(todayCard.todayCollectedCents);
+  summary.todayPaymentCount = safeCount(todayCard.todayPaymentCount);
 
   // Customers visited is the one new figure: distinct customers
   // among today's receipts, from the same daily closing summary the
   // today card sums. A customer with two receipts today counts once;
   // a receipt with no customer id counts for nobody. Voided receipts
   // and archived customers never appear in the summary's receipts.
-  const daily = calculateDailyClosingSummary(state ?? {}, referenceDate, { selectedDate: today });
+  const daily = calculateDailyClosingSummary(cleanState, refDate, { selectedDate: today });
   const receipts = Array.isArray(daily.receipts) ? daily.receipts : [];
   const visited = new Set();
   for (const receipt of receipts) {
-    const customerId = receipt?.customerId;
-    if (typeof customerId === 'string' && customerId !== '') visited.add(customerId);
+    const customerId = visitedId(receipt?.customerId);
+    if (customerId) visited.add(customerId);
   }
   summary.customersVisitedCount = visited.size;
 
   // Pending customers and pending dues come from the QC picker pool,
   // so the card's pending count always agrees with the picker.
-  const pending = getPendingCollectionCustomers(state ?? {}, '', 'all-dues', referenceDate);
+  const pending = getPendingCollectionCustomers(cleanState, '', 'all-dues', refDate);
   summary.pendingCustomersCount = pending.length;
   summary.pendingDuesCents = pending.reduce((sum, entry) => sum + toCents(entry?.totalDues), 0);
 
   // The target: the operator-set day target when one is set for
   // today, otherwise today's pending dues at day start (pending now
   // plus collected today — see the module header).
-  const operatorTarget = getDayTarget(storage, today).amount;
-  summary.operatorTargetCents = operatorTarget === null || operatorTarget === undefined
+  let operatorTarget = null;
+  try { operatorTarget = getDayTarget(storage, today).amount; } catch { operatorTarget = null; }
+  const operatorNum = plainNumber(operatorTarget);
+  summary.operatorTargetCents = operatorNum === null || operatorNum <= 0
     ? null
-    : toCents(operatorTarget);
+    : Math.round(operatorNum * 100);
   if (summary.operatorTargetCents !== null) {
     summary.targetSource = 'operator';
     summary.targetCents = summary.operatorTargetCents;
@@ -133,32 +183,40 @@ export function calculateFieldRecoveryToday(state, referenceDate, storage = null
  * @param {Object} summary - Output of calculateFieldRecoveryToday
  */
 export function renderFieldRecoveryTodayCard(doc, summary) {
-  if (!doc || !summary) return;
-  const card = doc.querySelector('.qc5-field-recovery-card');
+  if (!doc || !summary || typeof summary !== 'object') return;
+  let card = null;
+  try { card = doc.querySelector('.qc5-field-recovery-card'); } catch { return; }
   if (!card) return;
+  const collectedCents = safeCents(summary.todayCollectedCents);
+  const targetCents = safeCents(summary.targetCents);
+  const remainingCents = safeCents(summary.remainingCents);
   const setText = (selector, value) => {
-    const el = card.querySelector(selector);
-    if (el) el.textContent = value;
+    try {
+      const el = card.querySelector(selector);
+      if (el) el.textContent = value;
+    } catch { /* a damaged node never breaks the card */ }
   };
-  setText('.qc5-recovered', formatPKR((summary.todayCollectedCents ?? 0) / 100));
-  setText('.qc5-target', formatPKR((summary.targetCents ?? 0) / 100));
+  setText('.qc5-recovered', formatPKR(collectedCents / 100));
+  setText('.qc5-target', formatPKR(targetCents / 100));
   setText('.qc5-target-source', summary.targetSource === 'operator'
     ? t('qc5_target_source_operator')
     : t('qc5_target_source_pending'));
-  setText('.qc5-payments', String(summary.todayPaymentCount ?? 0));
-  setText('.qc5-visited', String(summary.customersVisitedCount ?? 0));
-  setText('.qc5-remaining', formatPKR((summary.remainingCents ?? 0) / 100));
-  setText('.qc5-pending', String(summary.pendingCustomersCount ?? 0));
-  const pct = Math.max(0, Math.min(100, Number(summary.progressPct) || 0));
-  const fill = card.querySelector('.qc5-progress-fill');
-  if (fill) fill.style.width = `${pct}%`;
-  const track = card.querySelector('.qc5-progress-track');
-  if (track && typeof track.setAttribute === 'function') track.setAttribute('aria-valuenow', String(pct));
-  setText('.qc5-progress-text', (summary.targetCents ?? 0) <= 0
+  setText('.qc5-payments', String(safeCount(summary.todayPaymentCount)));
+  setText('.qc5-visited', String(safeCount(summary.customersVisitedCount)));
+  setText('.qc5-remaining', formatPKR(remainingCents / 100));
+  setText('.qc5-pending', String(safeCount(summary.pendingCustomersCount)));
+  const pct = Math.max(0, Math.min(100, safeCount(summary.progressPct)));
+  try {
+    const fill = card.querySelector('.qc5-progress-fill');
+    if (fill && fill.style) fill.style.width = `${pct}%`;
+    const track = card.querySelector('.qc5-progress-track');
+    if (track && typeof track.setAttribute === 'function') track.setAttribute('aria-valuenow', String(pct));
+  } catch { /* progress decoration never breaks the figures */ }
+  setText('.qc5-progress-text', targetCents <= 0
     ? t('qc5_nothing_pending')
     : t('qc5_progress_text', null, {
-      collected: formatPKR((summary.todayCollectedCents ?? 0) / 100),
-      target: formatPKR((summary.targetCents ?? 0) / 100),
+      collected: formatPKR(collectedCents / 100),
+      target: formatPKR(targetCents / 100),
       pct: String(pct),
     }));
 }

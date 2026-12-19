@@ -70,8 +70,41 @@ export const SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT = 'Next due date not recorded';
 export const SUCCESS_NEXT_STEPS_COLLECT_AGAIN_TEXT = 'Collect again — full dues';
 export const SUCCESS_NEXT_STEPS_HEADING_TEXT = 'What is next';
 
+function foldDigitsText(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? foldDigitsText(value).replace(/\s+/g, ' ').trim() : '';
+}
+
+const SUCCESS_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'unknown', 'null', 'undefined', 'false', 'none']);
+function cleanName(value) {
+  const clean = text(value);
+  return SUCCESS_PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+// A plain number only: a finite number, or a digit-folded plain
+// numeric string (commas allowed). Hex, exponent, arrays and
+// booleans are never a figure.
+function plainNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldDigitsText(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(clean)) return null;
+  const num = Number(clean);
+  return Number.isFinite(num) ? num : null;
+}
+
+function canonicalDate(value) {
+  if (typeof value !== 'string') return null;
+  const clean = foldDigitsText(value).trim();
+  return successNextStepsIsStrictDate(clean) ? clean.slice(0, 10) : null;
 }
 
 function escapeHtml(value) {
@@ -92,7 +125,8 @@ function daysInMonth(year, month) {
 // A strict calendar day (YYYY-MM-DD, leap-aware). Anything else has
 // no usable date, so there is no next due date.
 export function successNextStepsIsStrictDate(value) {
-  const match = SUCCESS_NEXT_STEPS_DATE_RE.exec(String(value ?? ''));
+  if (typeof value !== 'string') return false;
+  const match = SUCCESS_NEXT_STEPS_DATE_RE.exec(foldDigitsText(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -106,13 +140,15 @@ export function successNextStepsIsStrictDate(value) {
 // boolean must never read as one cent. (Same defensive rule as the
 // overpayment choice.)
 export function successNextStepsFigureCents(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  return Math.round(value * 100);
+  const num = plainNumber(value);
+  if (num === null || Math.abs(num) > Number.MAX_SAFE_INTEGER / 100) return null;
+  return Math.round(num * 100);
 }
 
 // Format an amount the way the app shows money (min-0 decimals).
 export function formatSuccessNextStepsAmount(amount) {
-  return Number(amount).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const num = plainNumber(amount) ?? 0;
+  return (num === 0 ? 0 : num).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
 // The next due date for the success card: the caller-supplied
@@ -129,9 +165,9 @@ export function formatSuccessNextStepsAmount(amount) {
 // guessed date.
 export function successNextStepsNextDueDate(customer, allocations, fallbackDueDate = null) {
   if (!customer || typeof customer !== 'object') return null;
-  const customerId = text(customer.id);
-  if (!customerId) return null;
-  return successNextStepsIsStrictDate(fallbackDueDate) ? String(fallbackDueDate).slice(0, 10) : null;
+  const customerId = typeof customer.id === 'number' && Number.isFinite(customer.id) ? String(customer.id) : text(customer.id);
+  if (!customerId || SUCCESS_PLACEHOLDERS.has(customerId.toLowerCase())) return null;
+  return canonicalDate(fallbackDueDate);
 }
 
 // Whether ticket or boost charges are still pending after this
@@ -144,9 +180,13 @@ export function successNextStepsNextDueDate(customer, allocations, fallbackDueDa
 // non-numeric field is not pending — never a guessed flag.
 export function successNextStepsChargesPending(receipt) {
   if (!receipt || typeof receipt !== 'object') return false;
-  for (const field of ['ticketChargesPending', 'addonChargesPending']) {
-    const value = receipt[field];
-    if (typeof value === 'number' && Number.isFinite(value) && value > 0) return true;
+  const sources = [receipt];
+  if (receipt.splitTender && typeof receipt.splitTender === 'object') sources.push(receipt.splitTender);
+  for (const source of sources) {
+    for (const field of ['ticketChargesPending', 'addonChargesPending']) {
+      const value = source[field];
+      if (typeof value === 'number' && Number.isFinite(value) && value > 0) return true;
+    }
   }
   return false;
 }
@@ -161,18 +201,25 @@ export function successNextStepsChargesPending(receipt) {
 export function successNextStepsFromReceipt(receipt, nextDueDate) {
   if (!receipt || typeof receipt !== 'object') return null;
   const split = receipt.splitTender && typeof receipt.splitTender === 'object' ? receipt.splitTender : null;
-  const amountCents = split
-    ? successNextStepsFigureCents(split.totalReceived)
-    : successNextStepsFigureCents(receipt.amount);
-  const stillOwedCents = split
-    ? (typeof split.balanceDueCents === 'number' && Number.isFinite(split.balanceDueCents) ? Math.round(split.balanceDueCents) : null)
-    : successNextStepsFigureCents(receipt.payableRemaining ?? receipt.newTotalDues ?? receipt.newBalanceDue ?? null);
+  const firstCents = (values) => {
+    for (const value of values) {
+      const cents = successNextStepsFigureCents(value);
+      if (cents !== null) return cents;
+    }
+    return null;
+  };
+  const amountCents = firstCents(split ? [split.totalReceived] : [receipt.amount]);
+  const splitOwed = split ? plainNumber(split.balanceDueCents) : null;
+  const stillOwedCents = split && splitOwed !== null && Math.abs(splitOwed) <= Number.MAX_SAFE_INTEGER
+    ? Math.round(splitOwed)
+    : firstCents([receipt.payableRemaining, receipt.newTotalDues, receipt.newBalanceDue]);
   if (amountCents === null || amountCents <= 0) return null;
   if (stillOwedCents === null) return null;
-  const dueDate = successNextStepsIsStrictDate(nextDueDate) ? String(nextDueDate).slice(0, 10) : null;
+  const dueDate = canonicalDate(nextDueDate);
+  const rawNumber = plainNumber(receipt.customerNumber);
   return {
-    customerName: text(receipt.customerName),
-    customerNumber: receipt.customerNumber ?? null,
+    customerName: cleanName(receipt.customerName),
+    customerNumber: rawNumber !== null && Number.isInteger(rawNumber) && rawNumber >= 0 ? rawNumber : null,
     amountPaidCents: amountCents,
     amountPaid: amountCents / 100,
     stillOwedCents,
@@ -188,19 +235,25 @@ export function successNextStepsFromReceipt(receipt, nextDueDate) {
 // paid), and the next due date (or that none is recorded). The
 // still-owed part names the pending charges when any are pending
 // (Plan 526), so the line cannot be misread as bill dues alone.
+function flagTrue(value) {
+  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+
 export function successNextStepsLineText(nextSteps) {
   if (!nextSteps || typeof nextSteps !== 'object') return '';
-  if (typeof nextSteps.amountPaid !== 'number' || !Number.isFinite(nextSteps.amountPaid)) return '';
-  if (typeof nextSteps.stillOwed !== 'number' || !Number.isFinite(nextSteps.stillOwed)) return '';
-  const paid = `Paid PKR ${formatSuccessNextStepsAmount(nextSteps.amountPaid)}`;
-  const owedLabel = nextSteps.chargesPending
+  const amountPaid = plainNumber(nextSteps.amountPaid);
+  const stillOwed = plainNumber(nextSteps.stillOwed);
+  if (amountPaid === null || stillOwed === null) return '';
+  const paid = `Paid PKR ${formatSuccessNextStepsAmount(amountPaid)}`;
+  const owedLabel = flagTrue(nextSteps.chargesPending)
     ? SUCCESS_NEXT_STEPS_STILL_OWED_CHARGES_TEXT
     : SUCCESS_NEXT_STEPS_STILL_OWED_TEXT;
-  const owed = nextSteps.fullyPaid
+  const owed = stillOwed <= 0
     ? SUCCESS_NEXT_STEPS_FULLY_PAID_TEXT
-    : `${owedLabel} PKR ${formatSuccessNextStepsAmount(nextSteps.stillOwed)}`;
-  const due = nextSteps.nextDueDate
-    ? `Next due ${nextSteps.nextDueDate}`
+    : `${owedLabel} PKR ${formatSuccessNextStepsAmount(stillOwed)}`;
+  const dueDate = canonicalDate(nextSteps.nextDueDate);
+  const due = dueDate
+    ? `Next due ${dueDate}`
     : SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT;
   return `${paid} · ${owed} · ${due}`;
 }
@@ -213,20 +266,27 @@ export function successNextStepsLineText(nextSteps) {
 // row classes, so no new colour enters the stylesheet.
 export function successNextStepsHtml(nextSteps) {
   if (!nextSteps || typeof nextSteps !== 'object') return '';
-  const name = nextSteps.customerName
-    ? ` · ${escapeHtml(nextSteps.customerName)}${nextSteps.customerNumber !== null && nextSteps.customerNumber !== undefined ? ` (#${escapeHtml(String(nextSteps.customerNumber))})` : ''}`
+  const amountPaid = plainNumber(nextSteps.amountPaid);
+  const stillOwed = plainNumber(nextSteps.stillOwed);
+  if (amountPaid === null || stillOwed === null) return '';
+  const cleanCustomerName = cleanName(nextSteps.customerName);
+  const rawNumber = plainNumber(nextSteps.customerNumber);
+  const customerNumber = rawNumber !== null && Number.isInteger(rawNumber) && rawNumber >= 0 ? rawNumber : null;
+  const name = cleanCustomerName
+    ? ` · ${escapeHtml(cleanCustomerName)}${customerNumber !== null ? ` (#${escapeHtml(String(customerNumber))})` : ''}`
     : '';
-  const owedLabel = nextSteps.chargesPending
+  const owedLabel = flagTrue(nextSteps.chargesPending)
     ? SUCCESS_NEXT_STEPS_STILL_OWED_CHARGES_TEXT
     : SUCCESS_NEXT_STEPS_STILL_OWED_TEXT;
-  const owedRow = nextSteps.fullyPaid
+  const dueDate = canonicalDate(nextSteps.nextDueDate);
+  const owedRow = stillOwed <= 0
     ? `<div class="qc-receipt-item"><span class="qc-meta-label">Still owed</span><strong class="qc-meta-val zero-balance">${escapeHtml(SUCCESS_NEXT_STEPS_FULLY_PAID_TEXT)}</strong></div>`
-    : `<div class="qc-receipt-item"><span class="qc-meta-label">${escapeHtml(owedLabel)}</span><strong class="qc-meta-val has-balance">PKR ${escapeHtml(formatSuccessNextStepsAmount(nextSteps.stillOwed))}</strong></div>`;
-  const dueRow = nextSteps.nextDueDate
-    ? `<div class="qc-receipt-item"><span class="qc-meta-label">Next due date</span><strong class="qc-meta-val">${escapeHtml(nextSteps.nextDueDate)}</strong></div>`
+    : `<div class="qc-receipt-item"><span class="qc-meta-label">${escapeHtml(owedLabel)}</span><strong class="qc-meta-val has-balance">PKR ${escapeHtml(formatSuccessNextStepsAmount(stillOwed))}</strong></div>`;
+  const dueRow = dueDate
+    ? `<div class="qc-receipt-item"><span class="qc-meta-label">Next due date</span><strong class="qc-meta-val">${escapeHtml(dueDate)}</strong></div>`
     : `<div class="qc-receipt-item"><span class="qc-meta-label">Next due date</span><strong class="qc-meta-val">${escapeHtml(SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT)}</strong></div>`;
   return `<div class="qc-receipt-card sns-next-steps" role="region" aria-label="What is next">
-      <div class="qc-receipt-item"><span class="qc-meta-label">Amount paid</span><strong class="qc-meta-val">PKR ${escapeHtml(formatSuccessNextStepsAmount(nextSteps.amountPaid))}</strong></div>
+      <div class="qc-receipt-item"><span class="qc-meta-label">Amount paid</span><strong class="qc-meta-val">PKR ${escapeHtml(formatSuccessNextStepsAmount(amountPaid))}</strong></div>
       ${owedRow}
       ${dueRow}
       <div class="qc-receipt-item full-width"><span class="qc-meta-label">${escapeHtml(SUCCESS_NEXT_STEPS_HEADING_TEXT)}${name}</span><button type="button" class="secondary-button sns-collect-again" data-sns-collect-again>${escapeHtml(SUCCESS_NEXT_STEPS_COLLECT_AGAIN_TEXT)}</button></div>

@@ -13,6 +13,31 @@
  */
 
 export const SPLITTER_TREE_STORAGE_KEY = 'shahdara_splitter_tree_audits_v1';
+// --- strict input helpers (invalid/unknown always fail-side, never best-case) ---
+function _normDigits(v) {
+  return String(v).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c))
+    .replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))
+    .replace(/−/g, '-').replace(/٫/g, '.');
+}
+function _strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v !== 'string') return NaN;
+  const s = _normDigits(v).trim();
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+function _esc(v) {
+  return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function _cleanText(v, fallback = '') {
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = String(v).replace(/[\r\n*`]+/g, ' ').trim();
+  return s || fallback;
+}
+function _isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+
 
 export const BALANCED_SPLITTERS = {
   '1:2': { ratio: '1:2', nominalLossDb: 3.5, maxLossDb: 3.8, outputPorts: 2 },
@@ -126,82 +151,102 @@ export const SHAHDARA_CASCADE_PRESETS = [
 /**
  * Calculates optical splitter attenuation.
  */
+function _splitterKey(splitterType) {
+  if (typeof splitterType !== 'string') return null;
+  const s = _normDigits(splitterType).trim().replace(/\s+/g, '').toUpperCase();
+  if (BALANCED_SPLITTERS[s]) return s;
+  const tap = s.replace(/^TAP[_-]?/, '').replace('_', '/').replace('-', '/');
+  if (TAP_SPLITTERS[tap]) return 'TAP_' + tap.replace('/', '_');
+  return null;
+}
+
 export function calculateSplitterLoss(splitterType, tapLeg = 'tap') {
-  if (BALANCED_SPLITTERS[splitterType]) {
-    return BALANCED_SPLITTERS[splitterType].nominalLossDb;
+  const key = _splitterKey(splitterType);
+  if (key && BALANCED_SPLITTERS[key]) {
+    return BALANCED_SPLITTERS[key].nominalLossDb;
   }
-  if (splitterType.startsWith('TAP_')) {
-    const key = splitterType.replace('TAP_', '').replace('_', '/');
-    if (TAP_SPLITTERS[key]) {
-      return tapLeg === 'through' ? TAP_SPLITTERS[key].throughLossDb : TAP_SPLITTERS[key].tapLossDb;
-    }
+  if (key && key.startsWith('TAP_')) {
+    const tapKey = key.replace('TAP_', '').replace('_', '/');
+    const leg = String(tapLeg || '').trim().toLowerCase();
+    return leg === 'through' ? TAP_SPLITTERS[tapKey].throughLossDb : TAP_SPLITTERS[tapKey].tapLossDb;
   }
-  if (TAP_SPLITTERS[splitterType]) {
-    return tapLeg === 'through' ? TAP_SPLITTERS[splitterType].throughLossDb : TAP_SPLITTERS[splitterType].tapLossDb;
-  }
-  return 10.5; // Default 1:8 loss
+  return 21.2; // unknown splitter: worst known loss, never a mid default
 }
 
 /**
  * Calculates end-to-end optical link loss and received power along a cascaded branch.
  */
 export function calculateCascadedBranchBudget(params = {}) {
-  const feederKm = Number(params.feederFiberKm) || 0;
-  const distKm = Number(params.distributionFiberKm) || 0;
-  const dropKm = Number(params.dropFiberKm) || 0;
+  if (!_isObj(params)) params = {};
+  let invalidInput = false;
+  const numField = (v, dflt, { min = null, integer = false } = {}) => {
+    if (v === undefined) return dflt;
+    const n = _strictNum(v);
+    if (Number.isNaN(n) || (min !== null && n < min) || (integer && !Number.isInteger(n))) {
+      invalidInput = true;
+      return dflt;
+    }
+    return n;
+  };
+
+  const feederKm = numField(params.feederFiberKm, 0, { min: 0 });
+  const distKm = numField(params.distributionFiberKm, 0, { min: 0 });
+  const dropKm = numField(params.dropFiberKm, 0, { min: 0 });
   const totalFiberKm = Math.round((feederKm + distKm + dropKm) * 100) / 100;
 
-  // Fiber attenuation: 0.35 dB/km @ 1310nm (upstream), 0.22 dB/km @ 1490nm (downstream GPON)
-  const wavelength = params.wavelength || 1490;
+  const wavelength = params.wavelength === undefined ? 1490 : _strictNum(params.wavelength);
+  if (![1310, 1490, 1550].includes(wavelength)) invalidInput = true;
   const fiberCoeffDbPerKm = wavelength === 1310 ? 0.35 : (wavelength === 1550 ? 0.20 : 0.22);
   const fiberLossDb = Math.round(totalFiberKm * fiberCoeffDbPerKm * 100) / 100;
 
-  // Passive component loss
-  const splices = Number(params.spliceCount) || 0;
-  const spliceLossDb = Math.round(splices * 0.15 * 100) / 100; // 0.15 dB per fusion splice
+  const splices = numField(params.spliceCount, 0, { min: 0, integer: true });
+  const spliceLossDb = Math.round(splices * 0.15 * 100) / 100;
 
-  const connectors = Number(params.connectorPairs) || 0;
-  const connectorLossDb = Math.round(connectors * 0.35 * 100) / 100; // 0.35 dB per mated pair
+  const connectors = numField(params.connectorPairs, 0, { min: 0, integer: true });
+  const connectorLossDb = Math.round(connectors * 0.35 * 100) / 100;
 
-  // Splitters
-  const primarySplit = params.primarySplitter || '1:4';
+  const primarySplit = params.primarySplitter === undefined ? '1:4' : params.primarySplitter;
+  if (!_splitterKey(primarySplit)) invalidInput = true;
   const primaryLossDb = calculateSplitterLoss(primarySplit, params.tapLeg || 'tap');
 
-  const secondarySplit = params.secondarySplitter || '1:8';
+  const secondarySplit = params.secondarySplitter === undefined ? '1:8' : params.secondarySplitter;
+  if (!_splitterKey(secondarySplit)) invalidInput = true;
   const secondaryLossDb = calculateSplitterLoss(secondarySplit, 'tap');
 
-  const macrobendLossDb = Number(params.macrobendPenaltyDb) || 0;
+  const macrobendLossDb = numField(params.macrobendPenaltyDb, 0, { min: 0 });
 
-  // Total Optical Insertion Loss
   const totalLossDb = Math.round((fiberLossDb + spliceLossDb + connectorLossDb + primaryLossDb + secondaryLossDb + macrobendLossDb) * 100) / 100;
 
-  // Received Optical Power
-  const oltTxPowerDbm = Number(params.oltTxPowerDbm) || 3.5;
+  const oltTxPowerDbm = numField(params.oltTxPowerDbm, 3.5);
   const receivedPowerDbm = Math.round((oltTxPowerDbm - totalLossDb) * 100) / 100;
 
-  // Sensitivity & Margin Evaluation
-  const odnClassKey = params.odnClass || 'CLASS_B_PLUS';
+  const odnClassKey = params.odnClass === undefined ? 'CLASS_B_PLUS' : String(params.odnClass).trim().toUpperCase();
   const odnSpec = ODN_CLASSES[odnClassKey] || ODN_CLASSES.CLASS_B_PLUS;
+  if (!ODN_CLASSES[odnClassKey]) invalidInput = true;
 
   const opticalMarginDb = Math.round((receivedPowerDbm - odnSpec.minRxSensitivityDbm) * 100) / 100;
-  const isPass = receivedPowerDbm >= odnSpec.minRxSensitivityDbm && receivedPowerDbm <= odnSpec.saturationDbm;
+  const isPass = !invalidInput && receivedPowerDbm >= odnSpec.minRxSensitivityDbm && receivedPowerDbm <= odnSpec.saturationDbm;
 
   let healthStatus = 'OPTIMAL';
   let statusColor = '#10b981';
   let badgeLabel = 'HEALTHY (PASS)';
 
-  if (receivedPowerDbm < odnSpec.minRxSensitivityDbm) {
+  if (invalidInput) {
+    healthStatus = 'INVALID_INPUT';
+    statusColor = '#ef4444';
+    badgeLabel = 'INVALID INPUT (FAIL)';
+  } else if (receivedPowerDbm < odnSpec.minRxSensitivityDbm) {
     healthStatus = 'OUT_OF_SERVICE_FAIL';
     statusColor = '#ef4444';
     badgeLabel = 'CRITICAL LOSS (FAIL)';
-  } else if (opticalMarginDb < 2.0) {
-    healthStatus = 'MARGINAL_WARNING';
-    statusColor = '#f59e0b';
-    badgeLabel = 'MARGINAL (LOW HEADROOM)';
   } else if (receivedPowerDbm > odnSpec.saturationDbm) {
     healthStatus = 'OVERLOAD_SATURATION';
     statusColor = '#ef4444';
     badgeLabel = 'OPTICAL SATURATION';
+  } else if (opticalMarginDb < 2.0) {
+    healthStatus = 'MARGINAL_WARNING';
+    statusColor = '#f59e0b';
+    badgeLabel = 'MARGINAL (LOW HEADROOM)';
   }
 
   return {
@@ -220,6 +265,7 @@ export function calculateCascadedBranchBudget(params = {}) {
     odnSpec,
     isPass,
     overallPass: isPass,
+    invalidInput,
     healthStatus,
     statusColor,
     badgeLabel
@@ -241,7 +287,7 @@ export function getSplitterTreeStore(storage = (typeof localStorage !== 'undefin
       return initial;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : getDefaultSplitterTreeAudits();
+    return Array.isArray(parsed) ? parsed.filter(_isObj) : getDefaultSplitterTreeAudits();
   } catch {
     return getDefaultSplitterTreeAudits();
   }
@@ -253,7 +299,7 @@ export function getSplitterTreeStore(storage = (typeof localStorage !== 'undefin
 export function saveSplitterTreeStore(records, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage) return false;
   try {
-    storage.setItem(SPLITTER_TREE_STORAGE_KEY, JSON.stringify(records));
+    storage.setItem(SPLITTER_TREE_STORAGE_KEY, JSON.stringify(Array.isArray(records) ? records.filter(_isObj) : []));
     return true;
   } catch {
     return false;
@@ -264,23 +310,26 @@ export function saveSplitterTreeStore(records, storage = (typeof localStorage !=
  * Appends a new splitter tree audit record.
  */
 export function recordSplitterTreeAudit(entry, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  if (!_isObj(entry)) entry = {};
   const store = getSplitterTreeStore(storage);
   const now = new Date();
+  const numOr = (v, dflt) => { const n = _strictNum(v); return Number.isNaN(n) ? dflt : n; };
+  const statusRaw = String(entry.status || '').trim().toUpperCase();
   const record = {
     id: `TREE-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
     timestamp: now.toISOString(),
     displayTime: now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', hour12: true }),
     displayDate: now.toLocaleDateString('en-PK', { month: 'short', day: 'numeric', year: 'numeric' }),
-    locationArea: entry.locationArea || 'Baradari Road',
-    feederCableTag: entry.feederCableTag || 'FDR-BAR-01',
-    primarySplitter: entry.primarySplitter || '1:4',
-    secondarySplitter: entry.secondarySplitter || '1:8',
-    totalFiberKm: entry.totalFiberKm || 3.35,
-    totalLossDb: entry.totalLossDb || 22.8,
-    receivedPowerDbm: entry.receivedPowerDbm || -19.3,
-    status: entry.status || 'PASS',
-    healthStatus: entry.healthStatus || 'OPTIMAL',
-    technician: entry.technician || 'Lineman Splice Team'
+    locationArea: _cleanText(entry.locationArea, 'Baradari Road'),
+    feederCableTag: _cleanText(entry.feederCableTag, 'FDR-BAR-01'),
+    primarySplitter: _cleanText(entry.primarySplitter, '1:4'),
+    secondarySplitter: _cleanText(entry.secondarySplitter, '1:8'),
+    totalFiberKm: numOr(entry.totalFiberKm, 3.35),
+    totalLossDb: numOr(entry.totalLossDb, 22.8),
+    receivedPowerDbm: numOr(entry.receivedPowerDbm, -19.3),
+    status: statusRaw === 'PASS' || statusRaw === 'FAIL' ? statusRaw : 'FAIL',
+    healthStatus: _cleanText(entry.healthStatus, 'OPTIMAL'),
+    technician: _cleanText(entry.technician, 'Lineman Splice Team')
   };
 
   store.unshift(record);
@@ -357,9 +406,12 @@ export function getDefaultSplitterTreeAudits() {
  * Pure Vector SVG Topology Tree Visualizer.
  */
 export function renderMobileSplitterTreeSvg(budget, options = {}) {
-  const b = budget || calculateCascadedBranchBudget(SHAHDARA_CASCADE_PRESETS[0]);
-  const width = options.width || 420;
-  const height = options.height || 360;
+  const b = _isObj(budget) ? budget : calculateCascadedBranchBudget(SHAHDARA_CASCADE_PRESETS[0]);
+  const wIn = _strictNum(options.width);
+  const hIn = _strictNum(options.height);
+  const width = Number.isNaN(wIn) || wIn < 320 ? 420 : Math.min(wIn, 900);
+  const height = Number.isNaN(hIn) || hIn < 300 ? 360 : Math.min(hIn, 900);
+  const fmt = v => { const n = _strictNum(v); return Number.isNaN(n) ? '—' : String(n); };
 
   const isHealthy = b.isPass && b.healthStatus === 'OPTIMAL';
   const isMarginal = b.healthStatus === 'MARGINAL_WARNING';
@@ -397,12 +449,12 @@ export function renderMobileSplitterTreeSvg(budget, options = {}) {
 
   <!-- Title & Topology HUD Header -->
   <text x="14" y="22" fill="#94a3b8" font-size="10" font-family="monospace">ODN CASCADED SPLITTER TREE</text>
-  <text x="${width - 14}" y="22" text-anchor="end" fill="${rxColor}" font-size="10" font-weight="700" font-family="monospace">${b.badgeLabel}</text>
+  <text x="${width - 14}" y="22" text-anchor="end" fill="${rxColor}" font-size="10" font-weight="700" font-family="monospace">${_esc(b.badgeLabel || 'NOT VERIFIED')}</text>
 
   <!-- Trunk Feeder Fiber Cable Line (OLT to Stage 1) -->
   <path d="M ${rootX} ${rootY} L ${stage1X} ${stage1Y}" stroke="#0284c7" stroke-width="3" stroke-linecap="round" />
-  <text x="${(rootX + stage1X) / 2}" y="${rootY - 10}" text-anchor="middle" fill="#64748b" font-size="8.5" font-family="monospace">
-    ${b.totalFiberKm > 0 ? (b.totalFiberKm * 0.6).toFixed(1) : '2.0'} km (${b.fiberLossDb} dB)
+  <text x="${(rootX + stage1X) / 2}" y="${rootY - 32}" text-anchor="middle" fill="#64748b" font-size="8" font-family="monospace">
+    ${Number.isFinite(_strictNum(b.totalFiberKm)) && _strictNum(b.totalFiberKm) > 0 ? (_strictNum(b.totalFiberKm) * 0.6).toFixed(1) : '—'}km · ${fmt(b.fiberLossDb)}dB
   </text>
 
   <!-- Distribution Lines (Stage 1 to Stage 2 Branches) -->
@@ -415,8 +467,8 @@ export function renderMobileSplitterTreeSvg(budget, options = {}) {
       <!-- Drop Line to End Terminal -->
       <line x1="${stage2X}" y1="${y}" x2="${endUserX}" y2="${y}" stroke="${isSelectedBranch ? rxColor : '#334155'}" stroke-width="${strokeW}" stroke-dasharray="${isSelectedBranch ? 'none' : '3,3'}" />
       <circle cx="${endUserX}" cy="${y}" r="4" fill="${isSelectedBranch ? rxColor : '#475569'}" />
-      <text x="${endUserX + 8}" y="${y + 3}" fill="${isSelectedBranch ? '#f8fafc' : '#64748b'}" font-size="8" font-family="monospace">
-        ${isSelectedBranch ? `${b.receivedPowerDbm} dBm` : 'FAT'}
+      <text x="${isSelectedBranch ? width - 8 : endUserX + 8}" y="${isSelectedBranch ? y - 8 : y + 3}" text-anchor="${isSelectedBranch ? 'end' : 'start'}" fill="${isSelectedBranch ? '#f8fafc' : '#64748b'}" font-size="8" font-family="monospace">
+        ${isSelectedBranch ? `${fmt(b.receivedPowerDbm)} dBm` : 'FAT'}
       </text>
     `;
   }).join('')}
@@ -425,34 +477,34 @@ export function renderMobileSplitterTreeSvg(budget, options = {}) {
   <g transform="translate(${rootX - 35}, ${rootY - 24})" filter="url(#neonBloom)">
     <rect x="0" y="0" width="70" height="48" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="2" />
     <text x="35" y="20" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="800">OLT PORT</text>
-    <text x="35" y="36" text-anchor="middle" fill="#38bdf8" font-size="9" font-family="monospace">+${b.oltTxPowerDbm} dBm</text>
+    <text x="35" y="36" text-anchor="middle" fill="#38bdf8" font-size="9" font-family="monospace">+${fmt(b.oltTxPowerDbm)} dBm</text>
   </g>
 
   <!-- Level 1 Primary Splitter Node -->
   <g transform="translate(${stage1X - 28}, ${stage1Y - 24})">
     <rect x="0" y="0" width="56" height="48" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8" />
     <text x="28" y="19" text-anchor="middle" fill="#f8fafc" font-size="9" font-weight="700">STAGE 1</text>
-    <text x="28" y="34" text-anchor="middle" fill="#e2e8f0" font-size="8" font-family="monospace">-${b.primaryLossDb} dB</text>
+    <text x="28" y="34" text-anchor="middle" fill="#e2e8f0" font-size="8" font-family="monospace">-${fmt(b.primaryLossDb)} dB</text>
   </g>
 
   <!-- Level 2 Secondary Splitter Node (Active Branch) -->
   <g transform="translate(${stage2X - 28}, ${stage2Ys[1] - 24})">
     <rect x="0" y="0" width="56" height="48" rx="8" fill="#0f172a" stroke="${rxColor}" stroke-width="2" />
     <text x="28" y="19" text-anchor="middle" fill="#f8fafc" font-size="9" font-weight="700">STAGE 2</text>
-    <text x="28" y="34" text-anchor="middle" fill="${rxColor}" font-size="8" font-family="monospace">-${b.secondaryLossDb} dB</text>
+    <text x="28" y="34" text-anchor="middle" fill="${rxColor}" font-size="8" font-family="monospace">-${fmt(b.secondaryLossDb)} dB</text>
   </g>
 
   <!-- Bottom HUD Summary Strip -->
   <g transform="translate(14, ${height - 56})">
     <rect x="0" y="0" width="${width - 28}" height="44" rx="8" fill="#0b1120" stroke="#1e293b" stroke-width="1" />
     <text x="14" y="18" fill="#94a3b8" font-size="8.5">Cumulative ODN Loss:</text>
-    <text x="14" y="34" fill="#f8fafc" font-size="12" font-weight="800">${b.totalLossDb} dB</text>
+    <text x="14" y="34" fill="#f8fafc" font-size="12" font-weight="800">${fmt(b.totalLossDb)} dB</text>
 
     <text x="${width / 2 - 20}" y="18" fill="#94a3b8" font-size="8.5">ONT Rx Power:</text>
-    <text x="${width / 2 - 20}" y="34" fill="${rxColor}" font-size="12" font-weight="800">${b.receivedPowerDbm} dBm</text>
+    <text x="${width / 2 - 20}" y="34" fill="${rxColor}" font-size="12" font-weight="800">${fmt(b.receivedPowerDbm)} dBm</text>
 
     <text x="${width - 120}" y="18" fill="#94a3b8" font-size="8.5">Optical Margin:</text>
-    <text x="${width - 120}" y="34" fill="${rxColor}" font-size="12" font-weight="800">${b.opticalMarginDb > 0 ? '+' : ''}${b.opticalMarginDb} dB</text>
+    <text x="${width - 120}" y="34" fill="${rxColor}" font-size="12" font-weight="800">${_strictNum(b.opticalMarginDb) > 0 ? '+' : ''}${fmt(b.opticalMarginDb)} dB</text>
   </g>
 </svg>`;
 }
@@ -461,23 +513,31 @@ export function renderMobileSplitterTreeSvg(budget, options = {}) {
  * Formats WhatsApp dispatch slip for lineman optical tree inspection.
  */
 export function generateSplitterTreeWhatsAppReport(audit) {
-  if (!audit) return 'No optical splitter tree data available.';
+  if (!_isObj(audit)) return 'NOT VERIFIED: No optical splitter tree data available.';
+  const rx = _strictNum(audit.receivedPowerDbm);
+  const loss = _strictNum(audit.totalLossDb);
+  const km = _strictNum(audit.totalFiberKm);
+  if (Number.isNaN(rx) || Number.isNaN(loss) || Number.isNaN(km)
+      || !_cleanText(audit.locationArea) || !_cleanText(audit.primarySplitter) || !_cleanText(audit.secondarySplitter)) {
+    return 'NOT VERIFIED: Splitter tree audit is incomplete. Do not activate a customer from this report.';
+  }
+  const statusPass = String(audit.status || '').trim().toUpperCase() === 'PASS' && rx >= -28 && rx <= -8;
 
   return [
     '🌴 *SHAHDARA ISP CASCADED SPLITTER TREE REPORT*',
     'Standard: ITU-T G.984 / G.9807 Optical Distribution Network',
     '------------------------------------------------',
-    `📍 *Location / Area:* ${audit.locationArea} (${audit.feederCableTag})`,
-    `⚡ *Stage 1 Splitter:* ${audit.primarySplitter}`,
-    `⚡ *Stage 2 Splitter:* ${audit.secondarySplitter}`,
-    `📏 *Total Fiber Span:* ${audit.totalFiberKm} km`,
-    `📉 *Total Optical Loss:* ${audit.totalLossDb} dB`,
-    `📡 *Calculated ONT Rx:* ${audit.receivedPowerDbm} dBm`,
-    `📊 *Branch Result:* ${audit.status === 'PASS' ? '✅ PASS (Healthy Margin)' : '❌ FAIL (Attenuation Exceeded)'}`,
-    `👷 *Technician:* ${audit.technician}`,
-    `🕒 *Timestamp:* ${audit.displayDate} ${audit.displayTime}`,
+    `📍 *Location / Area:* ${_cleanText(audit.locationArea)} (${_cleanText(audit.feederCableTag, 'N/A')})`,
+    `⚡ *Stage 1 Splitter:* ${_cleanText(audit.primarySplitter)}`,
+    `⚡ *Stage 2 Splitter:* ${_cleanText(audit.secondarySplitter)}`,
+    `📏 *Total Fiber Span:* ${km} km`,
+    `📉 *Total Optical Loss:* ${loss} dB`,
+    `📡 *Calculated ONT Rx:* ${rx} dBm`,
+    `📊 *Branch Result:* ${statusPass ? '✅ PASS (Healthy Margin)' : '❌ FAIL (Attenuation Exceeded)'}`,
+    `👷 *Technician:* ${_cleanText(audit.technician, 'Lineman')}`,
+    `🕒 *Timestamp:* ${_cleanText(audit.displayDate, '')} ${_cleanText(audit.displayTime, '')}`.trim(),
     '------------------------------------------------',
-    audit.status === 'PASS'
+    statusPass
       ? '✨ *Action:* Optical path certified within Class B+ sensitivity. Safe for customer activation.'
       : '⚠️ *Action:* Excessive attenuation detected! Inspect primary splitter tray for macrobend or re-splice feeder.'
   ].join('\n');

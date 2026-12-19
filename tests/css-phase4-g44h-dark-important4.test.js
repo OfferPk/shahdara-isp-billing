@@ -52,7 +52,7 @@ const DEMOTED = [
 ];
 
 test('G44h: dark-contrast important census drops by the demoted slice', () => {
-  assert.equal(declCount('dark-contrast.css'), 30 /* G44j: ds-chip borders demoted */);
+  assert.equal(declCount('dark-contrast.css'), 33 /* Dashboard/Expenses batch: +3 load-bearing flags (roznamcha pill, photo-hisaab amber) */);
 });
 
 test('G44h: demoted families carry no flag but keep their values', () => {

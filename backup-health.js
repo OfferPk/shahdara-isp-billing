@@ -28,6 +28,25 @@
 // Synchronous on purpose: `createJsonBackup` / `previewJsonBackupMerge` are
 // synchronous, and CRC is what the spec allows ("SHA-256 / CRC").
 
+
+const foldDigits = (v) => String(v ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) % 16));
+const PLACEHOLDER_WORDS = new Set(['name','customer','customer name','device','label','id','date','version','format','kind','type','unknown','n/a','-','null','undefined','false','true','yes','no']);
+const isPlaceholder = (v) => typeof v === 'string' && PLACEHOLDER_WORDS.has(v.trim().toLowerCase());
+function numFold(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v !== 'string' || isPlaceholder(v)) return NaN;
+  const t = foldDigits(v).trim().replace(/[,\u066C\s]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+function dateKeyFold(v) {
+  if (typeof v !== 'string') return null;
+  const t = foldDigits(v).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m || Number(m[1]) < 1900) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+}
+
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -57,15 +76,20 @@ export function crc32Hex(text) {
 // Canonical JSON: recursively sort object keys so the checksum survives key
 // reordering and pretty-printing (e.g. a backup opened and re-saved by an
 // editor). Mirrors JSON.stringify semantics for undefined/function values.
-export function canonicalize(value) {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(item => canonicalize(item) ?? 'null').join(',')}]`;
+export function canonicalize(value, seen = new Set()) {
+  if (value === null || typeof value !== 'object') {
+    try { return JSON.stringify(value) ?? 'null'; } catch { return undefined; }
+  }
+  if (seen.has(value)) return 'null';
+  seen.add(value);
+  if (Array.isArray(value)) { const out = `[${value.map(item => canonicalize(item, seen) ?? 'null').join(',')}]`; seen.delete(value); return out; }
   const keys = Object.keys(value).sort();
   const parts = [];
   for (const key of keys) {
-    const rendered = canonicalize(value[key]);
+    const rendered = canonicalize(value[key], seen);
     if (rendered !== undefined) parts.push(`${JSON.stringify(key)}:${rendered}`);
   }
+  seen.delete(value);
   return `{${parts.join(',')}}`;
 }
 
@@ -75,6 +99,7 @@ export function canonicalize(value) {
 export function computeBackupChecksum(documentObject) {
   if (!documentObject || typeof documentObject !== 'object' || Array.isArray(documentObject)) return null;
   const { checksum: _ignored, ...rest } = documentObject;
+  try { JSON.stringify(rest); } catch { return null; }
   return `crc32:${crc32Hex(canonicalize(rest))}`;
 }
 
@@ -83,7 +108,10 @@ export function computeBackupChecksum(documentObject) {
 // the checksum covers the canonical parsed document — so strip exactly
 // one before parsing instead of calling a valid backup "not valid JSON".
 export function stripBackupBom(text) {
-  return typeof text === 'string' && text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+  if (typeof text !== 'string') return text;
+  let out = text;
+  while (out.charCodeAt(0) === 0xFEFF) out = out.slice(1);
+  return out;
 }
 
 // The formatVersion verdict shared by the standard restore preview
@@ -97,8 +125,9 @@ export function classifyBackupFormatVersion(documentObject) {
   if (!documentObject || typeof documentObject !== 'object'
     || !Object.hasOwn(documentObject, 'formatVersion')) return 'legacy';
   const value = documentObject.formatVersion;
-  if (value === 1 || value === '1') return 'supported';
-  if ((typeof value === 'number' || typeof value === 'string') && Number(value) > 1) return 'newer';
+  const folded = numFold(value);
+  if (folded === 1) return 'supported';
+  if (Number.isInteger(folded) && folded > 1) return 'newer';
   return 'invalid';
 }
 
@@ -120,7 +149,8 @@ export function verifyBackupChecksum(backupText) {
   if (!Object.hasOwn(documentObject, 'checksum')) {
     return { status: 'unverified', expected: null, actual: null };
   }
-  const expected = documentObject.checksum;
+  const expected = typeof documentObject.checksum === 'string'
+    ? documentObject.checksum.trim().toLowerCase() : documentObject.checksum;
   const actual = computeBackupChecksum(documentObject);
   if (typeof expected !== 'string' || !/^crc32:[0-9a-f]{8}$/.test(expected)) {
     return { status: 'mismatch', expected: typeof expected === 'string' ? expected : null, actual };
@@ -143,7 +173,8 @@ export function countAllPayments(state) {
   if (!state || !Array.isArray(state.customers)) return 0;
   let total = 0;
   for (const customer of state.customers) {
-    for (const bill of customer?.bills ?? []) total += (bill?.payments ?? []).length;
+    if (!Array.isArray(customer?.bills)) continue;
+    for (const bill of customer.bills) if (Array.isArray(bill?.payments)) total += bill.payments.length;
   }
   return total;
 }
@@ -155,12 +186,16 @@ export function countAllPayments(state) {
 // at export time) is exact, and this date fallback is only used until the
 // first new-format export.
 export function countPaymentsAfterDate(state, exportDateKey) {
-  if (!state || !Array.isArray(state.customers) || typeof exportDateKey !== 'string' || !exportDateKey) return 0;
+  const key = dateKeyFold(exportDateKey);
+  if (!state || !Array.isArray(state.customers) || !key) return 0;
   let total = 0;
   for (const customer of state.customers) {
-    for (const bill of customer?.bills ?? []) {
-      for (const payment of bill?.payments ?? []) {
-        if (typeof payment?.date === 'string' && payment.date > exportDateKey) total++;
+    if (!Array.isArray(customer?.bills)) continue;
+    for (const bill of customer.bills) {
+      if (!Array.isArray(bill?.payments)) continue;
+      for (const payment of bill.payments) {
+        const d = dateKeyFold(payment?.date);
+        if (d && d > key) total++;
       }
     }
   }
@@ -179,8 +214,14 @@ export function countPaymentsAfterDate(state, exportDateKey) {
 // and unit-testable; the checksum verdict is reported, never hidden.
 
 // The record persisted under BACKUP_HEALTH_KEY after any off-device export.
+function parseDateValue(v) {
+  if (v instanceof Date) return v;
+  if (typeof v === 'string') return new Date(foldDigits(v).trim());
+  return new Date(v);
+}
 export function createBackupHealthRecord(state, now = new Date()) {
-  const current = now instanceof Date ? now : new Date(now);
+  const current = parseDateValue(now);
+  if (!Number.isFinite(current.getTime())) return null;
   return {
     lastExportAt: current.toISOString(),
     paymentCountAtExport: countAllPayments(state)
@@ -192,6 +233,7 @@ export function createBackupHealthRecord(state, now = new Date()) {
 // so a storage hiccup can never turn a completed share into a failure.
 export function recordBackupHealthExport(storage, state, now = new Date()) {
   const record = createBackupHealthRecord(state, now);
+  if (!record) return null;
   try {
     if (!storage || typeof storage.setItem !== 'function') return null;
     storage.setItem(BACKUP_HEALTH_KEY, JSON.stringify(record));
@@ -222,9 +264,12 @@ export async function shareBackupOffDevice({
     throw new Error('Backup file share handler is unavailable.');
   }
   const checksumStatus = verifyBackupChecksum(backupText).status;
-  const result = await shareFile({ backupText, filename });
+  const rawResult = await shareFile({ backupText, filename });
+  const method = typeof rawResult?.method === 'string' && !isPlaceholder(rawResult.method)
+    ? rawResult.method.trim().toLowerCase() : rawResult?.method;
+  const result = rawResult && typeof rawResult === 'object' ? { ...rawResult, method } : rawResult;
   let healthRecord = null;
-  if (result?.method === 'share' || result?.method === 'download') {
+  if (method === 'share' || method === 'download') {
     healthRecord = recordBackupHealthExport(storage, state, now);
     if (healthRecord && typeof onExported === 'function') {
       try { onExported(healthRecord); } catch { /* the export already counts */ }
@@ -239,8 +284,9 @@ export async function shareBackupOffDevice({
 // Spec thresholds: Safe < 24h; Due 1–3 days; Critical > 3 days, or 10+ new
 // payments since the last export, or never exported.
 export function assessBackupHealth({ lastExportAt, paymentsSinceExport, now = new Date() } = {}) {
-  const current = now instanceof Date ? now : new Date(now);
-  const exported = lastExportAt ? new Date(lastExportAt) : null;
+  const current = parseDateValue(now);
+  const exported = lastExportAt ? parseDateValue(lastExportAt) : null;
+  const paymentsFolded = numFold(paymentsSinceExport);
   if (!exported || Number.isNaN(exported.getTime()) || Number.isNaN(current.getTime())) {
     return {
       status: 'critical', emoji: '🔴', label: 'Backup: Never',
@@ -260,10 +306,10 @@ export function assessBackupHealth({ lastExportAt, paymentsSinceExport, now = ne
       pulse: true
     };
   }
-  if (Number.isFinite(paymentsSinceExport) && paymentsSinceExport >= BACKUP_HEALTH_PAYMENT_THRESHOLD) {
+  if (Number.isFinite(paymentsFolded) && paymentsFolded >= BACKUP_HEALTH_PAYMENT_THRESHOLD) {
     return {
       status: 'critical', emoji: '🔴', label: 'Backup: Critical',
-      title: `${paymentsSinceExport} new payments since the last backup. Tap to download a JSON backup now.`,
+      title: `${Math.floor(paymentsFolded)} new payments since the last backup. Tap to download a JSON backup now.`,
       pulse: true
     };
   }
@@ -302,7 +348,7 @@ export function assessBackupHealth({ lastExportAt, paymentsSinceExport, now = ne
 export function backupPreActionPrompt({ lastExportAt, paymentsSinceExport, now = new Date() } = {}) {
   const health = assessBackupHealth({ lastExportAt, paymentsSinceExport, now });
   if (health.status === 'safe') return null;
-  const exported = lastExportAt ? new Date(lastExportAt) : null;
+  const exported = lastExportAt ? parseDateValue(lastExportAt) : null;
   const never = !exported || Number.isNaN(exported.getTime());
   return { status: health.status, never, emoji: health.emoji, label: health.label, title: health.title };
 }

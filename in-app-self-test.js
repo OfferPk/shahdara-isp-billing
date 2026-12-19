@@ -545,23 +545,59 @@ export const SELF_TEST_CHECKS = Object.freeze([
  * @returns {{ total: number, passed: number, failed: number,
  *   durationMs: number, results: Array<{id, label, ok, detail}> }}
  */
-export function runSelfTests({ checks = SELF_TEST_CHECKS } = {}) {
+
+const SELF_TEST_PLACEHOLDER = new Set(['', '-', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none']);
+function cleanSelfTestText(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+function isPlaceholderSelfTestText(value) {
+  return SELF_TEST_PLACEHOLDER.has(cleanSelfTestText(value).toLowerCase());
+}
+function strictSelfTestDuration(value) {
+  let n = null;
+  if (typeof value === 'number' && Number.isFinite(value)) n = value;
+  else if (typeof value === 'string') {
+    const folded = value.trim()
+      .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+      .replace(/[\uff10-\uff19]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+    if (/^\d+(\.\d+)?$/.test(folded)) n = Number(folded);
+  }
+  return n === null || n < 0 ? 0 : Math.round(n * 10) / 10;
+}
+
+export function runSelfTests(options = {}) {
+  const checks = options && typeof options === 'object'
+    ? (options.checks === undefined ? SELF_TEST_CHECKS : options.checks)
+    : SELF_TEST_CHECKS;
   const started = performance.now();
   const results = [];
-  for (const check of checks) {
+  const seenIds = new Set();
+  for (const check of Array.isArray(checks) ? checks : []) {
+    let id = '';
+    let label = '';
     try {
-      const outcome = check.run();
+      if (!check || typeof check !== 'object') continue;
+      id = cleanSelfTestText(check.id);
+      label = cleanSelfTestText(check.label);
+      if (isPlaceholderSelfTestText(id) || isPlaceholderSelfTestText(label)) continue;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+      const outcome = typeof check.run === 'function' ? check.run() : false;
       if (outcome === true) {
-        results.push({ id: check.id, label: check.label, ok: true, detail: '' });
+        results.push({ id, label, ok: true, detail: '' });
       } else {
-        results.push({ id: check.id, label: check.label, ok: false, detail: 'Check did not confirm its expectation.' });
+        results.push({ id, label, ok: false, detail: typeof check.run === 'function' ? 'Check did not confirm its expectation.' : 'check.run is not a function' });
       }
     } catch (error) {
+      const safeId = id && !isPlaceholderSelfTestText(id) ? id : `check-${results.length + 1}`;
+      seenIds.add(safeId);
       results.push({
-        id: check.id,
-        label: check.label,
+        id: safeId,
+        label: label && !isPlaceholderSelfTestText(label) ? label : 'Unnamed check',
         ok: false,
-        detail: error && error.message ? String(error.message) : 'Check failed.'
+        detail: cleanSelfTestText(error && error.message ? String(error.message) : '') || 'Check failed.'
       });
     }
   }
@@ -579,7 +615,8 @@ function escapeHtml(value) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }
 
 /** The Run button markup (goes into the Health Center's actions row). */
@@ -589,13 +626,24 @@ export function buildSelfTestButtonHtml({ lang = null } = {}) {
 
 /** Results panel markup for a finished run. */
 export function renderSelfTestResultsHtml(report, { lang = null } = {}) {
-  if (!report) return '';
-  const summary = t('selftest_summary', lang, { passed: report.passed, total: report.total });
-  const duration = t('selftest_duration', lang, { ms: report.durationMs });
-  const verdict = report.failed === 0
+  if (!report || typeof report !== 'object') return '';
+  const safeRows = (Array.isArray(report.results) ? report.results : []).map((row) => {
+    if (!row || typeof row !== 'object') return { label: 'Unnamed check', ok: false, detail: 'Check failed.' };
+    return {
+      label: cleanSelfTestText(row.label) && !isPlaceholderSelfTestText(row.label) ? cleanSelfTestText(row.label) : 'Unnamed check',
+      ok: row.ok === true,
+      detail: cleanSelfTestText(row.detail)
+    };
+  });
+  const passed = safeRows.filter((row) => row.ok).length;
+  const total = safeRows.length;
+  const failed = total - passed;
+  const summary = t('selftest_summary', lang, { passed, total });
+  const duration = t('selftest_duration', lang, { ms: strictSelfTestDuration(report.durationMs) });
+  const verdict = failed === 0
     ? `<p class="self-test-verdict self-test-verdict--ok">${escapeHtml(t('selftest_all_passed', lang))}</p>`
-    : `<p class="self-test-verdict self-test-verdict--fail">${escapeHtml(t('selftest_failures', lang, { count: report.failed }))}</p>`;
-  const rows = report.results.map((row) => row.ok
+    : `<p class="self-test-verdict self-test-verdict--fail">${escapeHtml(t('selftest_failures', lang, { count: failed }))}</p>`;
+  const rows = safeRows.map((row) => row.ok
     ? `<li class="self-test-row self-test-row--ok"><span class="self-test-mark" aria-hidden="true">✓</span><span>${escapeHtml(row.label)}</span></li>`
     : `<li class="self-test-row self-test-row--fail"><span class="self-test-mark" aria-hidden="true">✗</span><span>${escapeHtml(row.label)}${row.detail ? ` — <span class="self-test-detail">${escapeHtml(row.detail)}</span>` : ''}</span></li>`
   ).join('');
@@ -615,31 +663,36 @@ export function renderSelfTestResultsHtml(report, { lang = null } = {}) {
  * landed yet. Idempotent: a second call returns the existing mount.
  */
 export function setupInAppSelfTest({ document: doc = (typeof document !== 'undefined' ? document : null), onToast = null } = {}) {
-  if (!doc || typeof doc.querySelector !== 'function') return null;
-  if (doc.querySelector('#systemHealthSelfTestBtn')) return { mounted: true, alreadyMounted: true };
-  const actions = doc.querySelector('#systemHealthModal .system-health-actions');
-  const body = doc.querySelector('#systemHealthModal .modal-body');
-  if (!actions || !body) return null;
+  try {
+    if (!doc || typeof doc.querySelector !== 'function' || typeof doc.createElement !== 'function') return null;
+    if (doc.querySelector('#systemHealthSelfTestBtn')) return { mounted: true, alreadyMounted: true };
+    const actions = doc.querySelector('#systemHealthModal .system-health-actions');
+    const body = doc.querySelector('#systemHealthModal .modal-body');
+    if (!actions || !body) return null;
 
-  const lang = getAppLanguage();
-  const holder = doc.createElement('span');
-  holder.innerHTML = buildSelfTestButtonHtml({ lang });
-  const button = holder.firstElementChild ?? holder.querySelector('button');
-  if (!button) return null;
-  actions.appendChild(button);
+    const lang = getAppLanguage();
+    const holder = doc.createElement('span');
+    holder.innerHTML = buildSelfTestButtonHtml({ lang });
+    const button = holder.firstElementChild ?? holder.querySelector('button');
+    if (!button || typeof button.addEventListener !== 'function') return null;
+    const panel = doc.createElement('div');
+    panel.id = 'systemHealthSelfTestResults';
+    actions.appendChild(button);
+    body.appendChild(panel);
 
-  const panel = doc.createElement('div');
-  panel.id = 'systemHealthSelfTestResults';
-  body.appendChild(panel);
-
-  button.addEventListener('click', () => {
-    const report = runSelfTests();
-    panel.innerHTML = renderSelfTestResultsHtml(report, { lang: getAppLanguage() });
-    if (typeof onToast === 'function') {
-      onToast(report.failed === 0
-        ? t('selftest_all_passed')
-        : t('selftest_failures', null, { count: report.failed }));
-    }
-  });
-  return { mounted: true, alreadyMounted: false, button, panel };
+    button.addEventListener('click', () => {
+      const report = runSelfTests();
+      panel.innerHTML = renderSelfTestResultsHtml(report, { lang: getAppLanguage() });
+      if (typeof onToast === 'function') {
+        try {
+          onToast(report.failed === 0
+            ? t('selftest_all_passed')
+            : t('selftest_failures', null, { count: report.failed }));
+        } catch { /* panel already rendered; a toast fault must not break it */ }
+      }
+    });
+    return { mounted: true, alreadyMounted: false, button, panel };
+  } catch {
+    return null;
+  }
 }

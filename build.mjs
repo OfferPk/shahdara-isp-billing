@@ -379,7 +379,7 @@ export function minifyHtml(html) {
 // Rewrite dist/index.html so it loads the CSS bundle instead of every
 // stylesheet. Module scripts keep their file names (esbuild writes each
 // entry back under the same name, bundled) and their version queries.
-export function rewriteIndexHtml(indexHtml, versionQuery = '') {
+export function rewriteIndexHtml(indexHtml, versionQuery = '', chunkFiles = []) {
   let out = indexHtml;
   let replaced = false;
   out = out.replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>\s*/gi, () => {
@@ -387,6 +387,14 @@ export function rewriteIndexHtml(indexHtml, versionQuery = '') {
     replaced = true;
     return `<link rel="stylesheet" href="./${CSS_BUNDLE}${versionQuery}">\n  `;
   });
+  // Load-speed (babar 2026-12-19): the shared chunks were only
+  // discovered after app.js itself parsed, so their fetch+parse ran
+  // strictly after the entry. Preloading them lets the browser fetch
+  // and parse the whole graph in parallel from the first byte.
+  if (chunkFiles.length) {
+    const preloads = chunkFiles.map(f => `<link rel="modulepreload" href="./${f}${versionQuery}">`).join('');
+    out = out.replace(/(<link rel="modulepreload" href="\.\/screen-router\.js[^>]*>)/, `$1${preloads}`);
+  }
   return minifyHtml(out);
 }
 
@@ -460,6 +468,8 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
     splitting: true,
     format: 'esm',
     minify: true,
+    charset: 'utf8',
+    legalComments: 'none',
     sourcemap: false,
     logLevel: 'silent',
     chunkNames: 'chunk-[hash]',
@@ -482,6 +492,8 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
     splitting: false,
     format: 'esm',
     minify: true,
+    charset: 'utf8',
+    legalComments: 'none',
     sourcemap: false,
     logLevel: 'silent',
   });
@@ -494,7 +506,7 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
     // by this concatenation (there are currently none, kept for safety).
     return source;
   }))).join('\n');
-  const cssResult = await esbuild.transform(cssSource, { loader: 'css', minify: true });
+  const cssResult = await esbuild.transform(cssSource, { loader: 'css', minify: true, charset: 'utf8', legalComments: 'none' });
   await writeFile(path.join(dist, CSS_BUNDLE), cssResult.code);
 
   // 3) Copy the remaining runtime assets (manifest, icon, ...). Stylesheets
@@ -528,7 +540,8 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
 
   // 4) Rewrite + minify index.html to reference the bundles.
   const versionQuery = indexSource.match(/href=["']\.\/styles\.css(\?[^"']*)["']/)?.[1] ?? '';
-  await writeFile(path.join(dist, 'index.html'), rewriteIndexHtml(indexSource, versionQuery));
+  const chunkFiles = (await readdir(dist)).filter(f => /^chunk-[A-Za-z0-9]+\.js$/.test(f)).sort();
+  await writeFile(path.join(dist, 'index.html'), rewriteIndexHtml(indexSource, versionQuery, chunkFiles));
 
   // 5) Service worker precaches exactly the bundled dist files (#210 + #219),
   //    EXCEPT the lazy voice assets (isVoiceLazyFile): the ~67 MB model +

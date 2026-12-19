@@ -18376,6 +18376,13 @@ const runBootSecondaryRenders = () => {
   if (bootSecondaryDone) return;
   bootSecondaryDone = true;
   setupTotalInstallAnimation();
+  // Load-speed phase 2: the four hidden phase-3 views (analytics,
+  // inventory, expenses, home budget) rendered synchronously at boot
+  // although nobody can see them; they now render with the other
+  // deferred secondary renders (flushed on first pointer/key).
+  renderPhase3();
+  initHelpGuides();
+  setupOpsAccordions();
   renderGlobalSearch();
   renderCustomers();
   renderTransactions();
@@ -18442,7 +18449,6 @@ function initContrast() {
   applyContrast(isOn(), false);
 }
 initContrast();
-initHelpGuides();
 
 navDrawer = setupNavigationDrawer({
   onNavigate: target => {
@@ -19452,7 +19458,6 @@ window.pendingActionsController = setupPendingActionsModal({
 
 // Reports Tab Part 4B(2): the ten advanced Operations panels start as
 // collapsed cards whose heading + live summary stay visible.
-setupOpsAccordions();
 
 const topbarPendingBtn = $('#topbarPendingActionsBtn');
 if (topbarPendingBtn) {
@@ -47918,7 +47923,7 @@ $('#showHomeBudgetButton').addEventListener('click',()=>{switchView('homeBudget'
 $('#showLoansButton').addEventListener('click',()=>{switchView('loans');renderLoans();});
 $('#showWaTemplatesButton').addEventListener('click',()=>{switchView('waTemplates');renderWaTemplates();});
 $('#showWadaButton').addEventListener('click',()=>{switchView('wada');renderWadaSection();});
-renderPhase3();
+// renderPhase3() runs in the deferred boot secondary renders above.
 // SISP-88: the group Waada chip reuses the SISP-3 Waada chip dialog,
 // created lazily so it exists only when a partial collection leaves a
 // member owing.

@@ -1,5 +1,16 @@
 import { formatPKR } from './core.js';
 
+const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
+const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
+const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
+const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
+const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
+const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
+const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
+const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+
 /**
  * Microwave Wireless Backhaul Rain Fade Attenuation & Link Budget Forecast
  * Models Point-to-Point (PtP) wireless backhauls across the River Ravi and Shahdara towers,
@@ -120,8 +131,8 @@ export function getMicrowaveRainRate() {
 }
 
 export function setMicrowaveRainRate(mmh) {
-  const num = Number(mmh);
-  if (!isNaN(num)) {
+  const num = _strictNum(mmh);
+  if (num !== null) {
     simulatedRainRateMmH = Math.max(0, Math.min(150, Math.round(num)));
   }
 }
@@ -134,8 +145,8 @@ export function setMicrowaveFrequencyOverride(freq) {
   if (freq === null || freq === undefined || freq === '' || freq === 'default') {
     simulatedFreqOverride = null;
   } else {
-    const num = Number(freq);
-    simulatedFreqOverride = isNaN(num) ? null : num;
+    const num = _strictNum(freq);
+    if (num !== null && num > 0 && num <= 100) simulatedFreqOverride = num;
   }
 }
 
@@ -176,11 +187,17 @@ function getItuRainCoefficients(freqGhz) {
  * fade margin, adaptive modulation throughput, and subscriber revenue at risk.
  */
 export function calculateMicrowaveLinkBudget(state, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
   const activeLinkId = options.linkId || selectedLinkId;
   const link = SHAHDARA_MICROWAVE_LINKS.find(l => l.id === activeLinkId) || SHAHDARA_MICROWAVE_LINKS[0];
+  let _invalid = options.linkId !== undefined && !SHAHDARA_MICROWAVE_LINKS.some(l => l.id === options.linkId);
 
-  const rainRate = options.rainRate !== undefined ? Number(options.rainRate) : simulatedRainRateMmH;
-  const freqGhz = options.frequencyGhz || simulatedFreqOverride || link.carrierFreqGhz;
+  const _rainRaw = _strictNum(options.rainRate !== undefined ? options.rainRate : simulatedRainRateMmH);
+  if (_rainRaw === null || _rainRaw < 0 || _rainRaw > 150) _invalid = true;
+  const rainRate = Math.min(150, Math.max(0, _rainRaw ?? 0));
+  const _freqRaw = _strictNum(options.frequencyGhz !== undefined ? options.frequencyGhz : (simulatedFreqOverride ?? link.carrierFreqGhz));
+  if (_freqRaw === null || _freqRaw <= 0 || _freqRaw > 100) _invalid = true;
+  const freqGhz = (_freqRaw !== null && _freqRaw > 0 && _freqRaw <= 100) ? _freqRaw : link.carrierFreqGhz;
 
   // 1. Free Space Path Loss (FSPL): FSPL = 20*log10(d) + 20*log10(f) + 92.45
   const dKm = link.distanceKm;
@@ -256,30 +273,32 @@ export function calculateMicrowaveLinkBudget(state, options = {}) {
     diagnosticNotes = `Minor rain fade detected; throughput maintained at 80% nominal speed.`;
   }
 
+  if (_invalid && statusTier === 'optimal') {
+    statusTier = 'warning'; statusLabel = 'INVALID INPUT — LINK NOT CERTIFIED'; statusBadgeClass = 'badge-warning';
+    diagnosticNotes = 'Invalid rain/frequency/link input — link budget cannot be certified healthy.';
+    modulationScheme = '16-QAM (Rain Constrained)'; modulationEfficiencyPercent = 55;
+  }
   const effectiveThroughputMbps = Math.round((link.nominalThroughputMbps * modulationEfficiencyPercent) / 100);
 
   // 8. Ledger Integration & Customer Impact
   const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const linkAreasSet = new Set(link.aliasAreas.map(a => a.toLowerCase().trim()));
+  const linkAreasSet = new Set(link.aliasAreas.map(_area).filter(Boolean));
 
   let totalAreaCustomers = 0;
   let activeSubscribers = 0;
   let offlineSubscribers = 0;
   let totalMonthlyBilledPkr = 0;
 
+  const _seenCust = new Set();
   for (const c of customers) {
-    if (c.archived) continue;
-    const cArea = String(c.area ?? '').toLowerCase().trim();
-    if (linkAreasSet.has(cArea)) {
-      totalAreaCustomers++;
-      if (c.serviceStatus === 'offline') {
-        offlineSubscribers++;
-      } else {
-        activeSubscribers++;
-      }
-      const monthlyRate = Number(c.monthlyRate ?? c.packageRate ?? 0) || 0;
-      totalMonthlyBilledPkr += monthlyRate;
-    }
+    if (!c || typeof c !== 'object' || _flag(c.archived)) continue;
+    const _cid = _idKey(c);
+    if (_cid) { if (_seenCust.has(_cid)) continue; _seenCust.add(_cid); }
+    if (!linkAreasSet.has(_area(c.area))) continue;
+    totalAreaCustomers++;
+    if (_clean(c.serviceStatus) === 'offline') offlineSubscribers++; else activeSubscribers++;
+    const monthlyRate = _strictMoney(c.monthlyRate ?? c.packageRate ?? 0);
+    if (monthlyRate !== null) totalMonthlyBilledPkr += monthlyRate;
   }
 
   const revenueAtRiskPkr = statusTier === 'critical'
@@ -376,7 +395,13 @@ export function renderMicrowaveLinkSvg(data) {
     return `<div class="chart-empty-state"><p>No microwave link budget data available.</p></div>`;
   }
 
-  const { link, inputs, budget, risk } = data;
+  const link = { name: 'Unknown link', distanceKm: 0, ...(data.link || {}) };
+  const inputs = { rainRateMmH: _fin(data.inputs && data.inputs.rainRateMmH) };
+  const _b = (data.budget && typeof data.budget === 'object') ? data.budget : {};
+  const budget = { ..._b, midFresnelRadiusMeters: _fin(_b.midFresnelRadiusMeters), totalRainAttenuationDb: _fin(_b.totalRainAttenuationDb),
+    actualRslDbm: _fin(_b.actualRslDbm), actualFadeMarginDb: _fin(_b.actualFadeMarginDb) };
+  const risk = { statusTier: 'warning', statusLabel: 'INVALID INPUT', ...((data.risk && typeof data.risk === 'object') ? data.risk : {}) };
+  link.distanceKm = _fin(link.distanceKm);
   const width = 680;
   const height = 310;
 
@@ -502,7 +527,13 @@ export function renderMicrowaveLinkSvg(data) {
  * Formats an executive telecom outside-plant microwave RF audit report.
  */
 export function generateMicrowaveBriefingReport(data, referenceDate = new Date()) {
-  if (!data) return 'No microwave link budget data available.';
+  if (!data || typeof data !== 'object' || !data.link || !data.budget || !data.risk || !data.ledger || !data.inputs) return 'No microwave link budget data available.';
+  if (!Array.isArray(data.fleetSummary)) data = { ...data, fleetSummary: [] };
+  data = { ...data, link: { name: 'Unknown link', primaryArea: '-', aliasAreas: [], ...data.link } };
+  if (typeof data.link.name !== 'string') data.link.name = 'Unknown link';
+  if (!Array.isArray(data.link.aliasAreas)) data.link.aliasAreas = [];
+  const _req = [data.budget.carrierFreqGhz, data.budget.fsplDb, data.budget.actualRslDbm, data.budget.actualFadeMarginDb, data.inputs.rainRateMmH, data.ledger.totalMonthlyBilledPkr];
+  if (_req.some(v => _strictNum(v) === null) || typeof data.risk.statusLabel !== 'string') return 'No microwave link budget data available.';
 
   const { link, inputs, budget, risk, ledger, fleetSummary } = data;
   const dateStr = referenceDate instanceof Date ? referenceDate.toISOString().slice(0, 19).replace('T', ' ') : String(referenceDate);

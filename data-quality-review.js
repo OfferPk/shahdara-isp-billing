@@ -18,19 +18,35 @@ function isDataQualityReviewLeapYear(year) {
 
 export function validDataQualityReviewDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDataQualityReviewDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let lastDay = DATA_QUALITY_REVIEW_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isDataQualityReviewLeapYear(year)) lastDay = 29;
   return day >= 1 && day <= lastDay;
 }
 
+const DATA_QUALITY_REVIEW_PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', '?', '.']);
+
 function cleanDataQualityReviewText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function dataQualityReviewIdText(value) {
+  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanDataQualityReviewText(value);
+  return DATA_QUALITY_REVIEW_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+
+function dataQualityReviewKey(value) {
+  return dataQualityReviewIdText(value).toLowerCase();
+}
+
+function foldDataQualityReviewDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function normalizeDataQualityReviewAreaList(value) {
@@ -39,7 +55,7 @@ function normalizeDataQualityReviewAreaList(value) {
   const seen = new Set();
   for (const item of raw) {
     const text = cleanDataQualityReviewText(item);
-    if (!text) continue;
+    if (!text || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(text.toLowerCase())) continue;
     const key = text.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -53,14 +69,14 @@ export function normalizeDataQualityReviewIssue(raw) {
     const text = cleanDataQualityReviewText(raw);
     if (!text) return null;
     const colon = text.indexOf(':');
-    if (colon === -1) return { reference: text, description: '' };
-    const reference = text.slice(0, colon).trim();
-    if (!reference) return null;
+    if (colon === -1) return DATA_QUALITY_REVIEW_PLACEHOLDERS.has(text.toLowerCase()) ? null : { reference: text, description: '' };
+    const reference = cleanDataQualityReviewText(text.slice(0, colon));
+    if (!reference || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(dataQualityReviewKey(reference))) return null;
     return { reference, description: text.slice(colon + 1).trim() };
   }
   if (!raw || typeof raw !== 'object') return null;
   const reference = cleanDataQualityReviewText(raw.reference);
-  if (!reference) return null;
+  if (!reference || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(dataQualityReviewKey(reference))) return null;
   return { reference, description: cleanDataQualityReviewText(raw.description) };
 }
 
@@ -71,7 +87,7 @@ export function normalizeDataQualityReviewIssues(value) {
   for (const item of raw) {
     const clean = normalizeDataQualityReviewIssue(item);
     if (!clean) continue;
-    const key = clean.reference.toLowerCase();
+    const key = dataQualityReviewKey(clean.reference);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
@@ -87,8 +103,8 @@ export function normalizeDataQualityReviewCleared(value) {
     const reference = typeof item === 'string'
       ? cleanDataQualityReviewText(item)
       : cleanDataQualityReviewText(item?.reference);
-    if (!reference) continue;
-    const key = reference.toLowerCase();
+    if (!reference || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(dataQualityReviewKey(reference))) continue;
+    const key = dataQualityReviewKey(reference);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(reference);
@@ -98,15 +114,15 @@ export function normalizeDataQualityReviewCleared(value) {
 
 export function normalizeDataQualityReview(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanDataQualityReviewText(raw.id);
-  const roundDate = cleanDataQualityReviewText(raw.roundDate);
+  const id = dataQualityReviewIdText(raw.id);
+  const roundDate = foldDataQualityReviewDigits(cleanDataQualityReviewText(raw.roundDate));
   const reviewer = cleanDataQualityReviewText(raw.reviewer);
   const areasChecked = normalizeDataQualityReviewAreaList(raw.areasChecked);
   const issuesFound = normalizeDataQualityReviewIssues(raw.issuesFound);
   const issuesCleared = normalizeDataQualityReviewCleared(raw.issuesCleared);
   if (!id) return null;
   if (!validDataQualityReviewDay(roundDate)) return null;
-  if (!reviewer) return null;
+  if (!reviewer || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(reviewer.toLowerCase())) return null;
   if (areasChecked.length === 0) return null;
   return { id, roundDate, reviewer, areasChecked, issuesFound, issuesCleared };
 }
@@ -114,9 +130,14 @@ export function normalizeDataQualityReview(raw) {
 export function normalizeDataQualityReviewList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const raw of list) {
     const clean = normalizeDataQualityReview(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const key = dataQualityReviewKey(clean.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
   }
   return out;
 }
@@ -125,23 +146,23 @@ export function recordDataQualityReview(list, round) {
   const clean = normalizeDataQualityReview(round);
   if (!clean) return list;
   const known = normalizeDataQualityReviewList(list);
-  if (known.some((item) => item.id === clean.id)) return list;
+  if (known.some((item) => dataQualityReviewKey(item.id) === dataQualityReviewKey(clean.id))) return list;
   return [...known, clean];
 }
 
 export function dataQualityReviewRoundFor(list, id) {
   const known = normalizeDataQualityReviewList(list);
-  const wanted = cleanDataQualityReviewText(id);
-  return known.find((item) => item.id === wanted) ?? null;
+  const wanted = dataQualityReviewKey(id);
+  return wanted ? known.find((item) => dataQualityReviewKey(item.id) === wanted) ?? null : null;
 }
 
 export function dataQualityReviewCounts(round) {
   const clean = normalizeDataQualityReview(round);
   if (!clean) return { found: 0, cleared: 0, uncleared: 0 };
-  const foundRefs = new Set(clean.issuesFound.map((issue) => issue.reference.toLowerCase()));
+  const foundRefs = new Set(clean.issuesFound.map((issue) => dataQualityReviewKey(issue.reference)));
   let cleared = 0;
   for (const reference of clean.issuesCleared) {
-    if (foundRefs.has(reference.toLowerCase())) cleared += 1;
+    if (foundRefs.has(dataQualityReviewKey(reference))) cleared += 1;
   }
   return { found: clean.issuesFound.length, cleared, uncleared: clean.issuesFound.length - cleared };
 }
@@ -152,7 +173,7 @@ function dataQualityReviewAllIssues(list) {
   const seen = new Set();
   for (const round of [...known].sort((a, b) => (a.roundDate < b.roundDate ? -1 : a.roundDate > b.roundDate ? 1 : a.id < b.id ? -1 : 1))) {
     for (const issue of round.issuesFound) {
-      const key = issue.reference.toLowerCase();
+      const key = dataQualityReviewKey(issue.reference);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({ reference: issue.reference, description: issue.description, roundDate: round.roundDate, roundId: round.id });
@@ -166,7 +187,7 @@ function dataQualityReviewClearedRefs(list) {
   const cleared = new Set();
   for (const round of known) {
     for (const reference of round.issuesCleared) {
-      cleared.add(reference.toLowerCase());
+      cleared.add(dataQualityReviewKey(reference));
     }
   }
   return cleared;
@@ -174,7 +195,7 @@ function dataQualityReviewClearedRefs(list) {
 
 export function dataQualityReviewCarriedForward(list) {
   const cleared = dataQualityReviewClearedRefs(list);
-  return dataQualityReviewAllIssues(list).filter((issue) => !cleared.has(issue.reference.toLowerCase()));
+  return dataQualityReviewAllIssues(list).filter((issue) => !cleared.has(dataQualityReviewKey(issue.reference)));
 }
 
 export function dataQualityReviewCountsAll(list) {
@@ -182,7 +203,7 @@ export function dataQualityReviewCountsAll(list) {
   const clearedRefs = dataQualityReviewClearedRefs(list);
   let cleared = 0;
   for (const issue of found) {
-    if (clearedRefs.has(issue.reference.toLowerCase())) cleared += 1;
+    if (clearedRefs.has(dataQualityReviewKey(issue.reference))) cleared += 1;
   }
   return { rounds: normalizeDataQualityReviewList(list).length, found: found.length, cleared, uncleared: found.length - cleared };
 }
@@ -194,8 +215,10 @@ export function dataQualityReviewSummaryText(list) {
 }
 
 export function dataQualityReviewText(round) {
-  const counts = dataQualityReviewCounts(round);
-  return `${round.roundDate} — reviewed by ${round.reviewer}: ${round.areasChecked.join(', ')} checked, ${counts.found} found, ${counts.cleared} cleared, ${counts.uncleared} still open.`;
+  const clean = normalizeDataQualityReview(round);
+  if (!clean) return '';
+  const counts = dataQualityReviewCounts(clean);
+  return `${clean.roundDate} — reviewed by ${clean.reviewer}: ${clean.areasChecked.join(', ')} checked, ${counts.found} found, ${counts.cleared} cleared, ${counts.uncleared} still open.`;
 }
 
 function escapeDataQualityReviewHtml(value) {
@@ -208,13 +231,14 @@ function escapeDataQualityReviewHtml(value) {
 }
 
 export function dataQualityReviewRoundHtml(round) {
-  const counts = dataQualityReviewCounts(round);
-  const issues = round.issuesFound.map((issue) => {
+  const clean = normalizeDataQualityReview(round);
+  if (!clean) return '';
+  const issues = clean.issuesFound.map((issue) => {
     const detail = issue.description ? `: ${escapeDataQualityReviewHtml(issue.description)}` : '';
     return `<li>${escapeDataQualityReviewHtml(issue.reference)}${detail}</li>`;
   }).join('');
   const issuesPart = issues ? `<ul>${issues}</ul>` : '<p>No issues found in this round.</p>';
-  return `<li>${escapeDataQualityReviewHtml(dataQualityReviewText(round))}${issuesPart}</li>`;
+  return `<li>${escapeDataQualityReviewHtml(dataQualityReviewText(clean))}${issuesPart}</li>`;
 }
 
 function dataQualityReviewRoundCompare(a, b) {
@@ -238,7 +262,9 @@ export function dataQualityReviewCarriedForwardHtml(list) {
 }
 
 function dataQualityReviewCsvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (/^[=+@]/.test(text) && !/^\+?\d[\d\s-]*$/.test(text)) text = `'${text}`;
+  else if (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

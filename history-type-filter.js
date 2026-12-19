@@ -45,7 +45,27 @@ export const HISTORY_TYPE_FILTER_LABELS = Object.freeze({
 export const HISTORY_TYPE_FILTER_EMPTY_TEXT = 'No transactions yet';
 
 function foldHistoryTypeFilter(value) {
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return typeof value === 'string'
+    ? value.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF\u00AD\u2060]/g, '').trim().toLowerCase()
+    : '';
+}
+
+// Real rows only, each once: null/forge rows and a repeated entry
+// object never show or count twice. An entry whose type is unknown
+// or missing reads as 'info', so the per-type counts always sum to
+// the total and every entry stays reachable through one option.
+function cleanHistoryTypeEntries(entries) {
+  const seen = new Set();
+  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || seen.has(entry)) return false;
+    seen.add(entry);
+    return true;
+  });
+}
+
+function historyEntryType(entry) {
+  const folded = foldHistoryTypeFilter(entry?.type);
+  return HISTORY_TYPE_FILTER_TYPES.includes(folded) ? folded : 'info';
 }
 
 /** True for 'all' or one of the seven history entry types. */
@@ -72,10 +92,10 @@ export function normalizeHistoryTypeFilter(value) {
  * its entries are never mutated — the result is a new array.
  */
 export function filterHistoryEntriesByType(entries, type) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = cleanHistoryTypeEntries(entries);
   const filter = normalizeHistoryTypeFilter(type);
   if (filter === HISTORY_TYPE_FILTER_ALL) return [...list];
-  return list.filter((entry) => entry?.type === filter);
+  return list.filter((entry) => historyEntryType(entry) === filter);
 }
 
 /**
@@ -84,12 +104,10 @@ export function filterHistoryEntriesByType(entries, type) {
  * through exactly one filter option.
  */
 export function historyTypeCounts(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = cleanHistoryTypeEntries(entries);
   const counts = { total: list.length };
   for (const type of HISTORY_TYPE_FILTER_TYPES) counts[type] = 0;
-  for (const entry of list) {
-    if (HISTORY_TYPE_FILTER_TYPES.includes(entry?.type)) counts[entry.type] += 1;
-  }
+  for (const entry of list) counts[historyEntryType(entry)] += 1;
   return counts;
 }
 
@@ -141,10 +159,10 @@ export function historyTypeFilterEmptyText(type) {
  * summary counts only.
  */
 export function historyTypeFilterSummaryText(shown, entries, type) {
-  const shownList = Array.isArray(shown) ? shown : [];
-  const fullList = Array.isArray(entries) ? entries : [];
+  const shownList = cleanHistoryTypeEntries(shown);
+  const fullList = cleanHistoryTypeEntries(entries);
   const filter = normalizeHistoryTypeFilter(type);
   const count = shownList.length === 1 ? '1 entry' : `${shownList.length} entries`;
   if (filter === HISTORY_TYPE_FILTER_ALL) return count;
-  return `${count} of ${fullList.length} · ${HISTORY_TYPE_FILTER_LABELS[filter]} only`;
+  return `${count} of ${Math.max(fullList.length, shownList.length)} · ${HISTORY_TYPE_FILTER_LABELS[filter]} only`;
 }

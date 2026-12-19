@@ -66,11 +66,39 @@ function isStrictRangeMonth(value) {
  * a strict date and reads as blank otherwise, so a damaged bound
  * opens that side of the range instead of dropping entries.
  */
+// Bounds and entry dates may arrive with Urdu/Arabic-Indic digits,
+// spaces or invisible marks; fold those to plain ISO text first. A
+// placeholder epoch or zero-year date reads as no date at all.
+function foldRangeDateText(value) {
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u200B-\u200F\uFEFF\u00AD\u2060]/g, '')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) & 0xF))
+    .trim();
+}
+
+function cleanRangeBound(value) {
+  const folded = foldRangeDateText(value);
+  return isStrictRangeDate(folded) && folded !== '1970-01-01' && !folded.startsWith('0000-') ? folded : '';
+}
+
 export function normalizeHistoryDateRange(from, to) {
-  return {
-    from: isStrictRangeDate(from) ? from : '',
-    to: isStrictRangeDate(to) ? to : '',
-  };
+  return { from: cleanRangeBound(from), to: cleanRangeBound(to) };
+}
+
+// Real rows only, each once, and strict money: only safe-integer
+// cents count, so a forged string/boolean/fraction never subtotals.
+function cleanRangeEntries(entries) {
+  const seen = new Set();
+  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || seen.has(entry)) return false;
+    seen.add(entry);
+    return true;
+  });
+}
+
+function strictRangeCents(value) {
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
 }
 
 /** True when at least one bound of the range is set. */
@@ -83,8 +111,9 @@ export function historyDateRangeActive(from, to) {
 // month-only date as the first of that month (the same rule the
 // list uses for ordering), and no date at all as blank.
 function entryRangeDate(entry) {
-  const date = entry?.date;
-  if (isStrictRangeDate(date)) return date;
+  const date = foldRangeDateText(entry?.date);
+  const day = /^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}/.exec(date)?.[1] ?? date;
+  if (isStrictRangeDate(day)) return cleanRangeBound(day);
   if (isStrictRangeMonth(date)) return `${date}-01`;
   return '';
 }
@@ -98,7 +127,7 @@ function entryRangeDate(entry) {
  * mutated — the result is a new array.
  */
 export function filterHistoryEntriesByDateRange(entries, from, to) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = cleanRangeEntries(entries);
   const range = normalizeHistoryDateRange(from, to);
   if (range.from === '' && range.to === '') return [...list];
   return list.filter((entry) => {
@@ -116,11 +145,10 @@ export function filterHistoryEntriesByDateRange(entries, from, to) {
  * matches exactly the entries shown.
  */
 export function historyDateRangeSubtotalCents(entries) {
-  const list = Array.isArray(entries) ? entries : [];
   let total = 0;
-  for (const entry of list) {
-    const amount = Number(entry?.amountCents);
-    if (Number.isFinite(amount)) total += Math.round(amount);
+  for (const entry of cleanRangeEntries(entries)) {
+    const amount = strictRangeCents(entry.amountCents);
+    if (amount !== null) total += amount;
   }
   return total;
 }
@@ -129,8 +157,8 @@ export function historyDateRangeSubtotalCents(entries) {
 // one decimal for a paisa remainder (PKR 1,500.5), the same shape
 // the entry-screen formatters use.
 export function formatDateRangeAmount(cents) {
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return 'PKR 0';
+  const amount = strictRangeCents(cents);
+  if (amount === null) return 'PKR 0';
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -164,6 +192,10 @@ export function historyDateRangeFilterMarkup(from, to) {
  * keeps whatever empty line the type filter already shows.
  */
 export function historyDateRangeEmptyText(from, to) {
+  const range = normalizeHistoryDateRange(from, to);
+  if (range.from !== '' && range.to !== '' && range.from > range.to) {
+    return 'From date is after to date — no transactions in this date range';
+  }
   if (!historyDateRangeActive(from, to)) return '';
   return HISTORY_DATE_RANGE_EMPTY_TEXT;
 }
@@ -179,14 +211,18 @@ export function historyDateRangeEmptyText(from, to) {
 export function historyDateRangeSummaryText(shown, from, to, type) {
   const range = normalizeHistoryDateRange(from, to);
   if (range.from === '' && range.to === '') return '';
-  const shownList = Array.isArray(shown) ? shown : [];
+  const shownList = cleanRangeEntries(shown);
   const count = shownList.length === 1 ? '1 entry' : `${shownList.length} entries`;
-  const span = range.from !== '' && range.to !== ''
+  const span = range.from !== '' && range.to !== '' && range.from > range.to
+    ? 'with from date after to date'
+    : range.from !== '' && range.to !== ''
     ? `in ${range.from} – ${range.to}`
     : range.from !== ''
       ? `from ${range.from}`
       : `up to ${range.to}`;
-  const foldedType = typeof type === 'string' ? type.trim().toLowerCase() : '';
+  const foldedType = typeof type === 'string'
+    ? type.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF\u00AD\u2060]/g, '').trim().toLowerCase()
+    : '';
   const typePart = foldedType !== '' && foldedType !== 'all' && HISTORY_DATE_RANGE_TYPE_LABELS[foldedType]
     ? ` · ${HISTORY_DATE_RANGE_TYPE_LABELS[foldedType]} only`
     : '';

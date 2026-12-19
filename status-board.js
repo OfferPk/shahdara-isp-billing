@@ -86,8 +86,36 @@ export const BOARD_STATUS_LABELS = Object.freeze({
 const STATUS_RANK = Object.freeze({ outage: 0, degraded: 1, maintenance: 2, normal: 3 });
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').trim() : '';
 }
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
+function idKey(value) {
+  return idText(value).replace(/\s+/g, ' ').toLowerCase();
+}
+
+const PLACEHOLDER_NAMES = new Set(['-', '--', 'n/a', 'na', 'unknown', 'none', 'null', 'undefined', 'test', 'نامعلوم']);
+function isPlaceholder(value) {
+  return PLACEHOLDER_NAMES.has(text(value).replace(/\s+/g, ' ').toLowerCase());
+}
+
+function foldStatus(value) {
+  return text(value).toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+function foldBoardDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    return String(code - 0xff10);
+  });
+}
+
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -96,12 +124,13 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (/^[=+@\t\r]/.test(str) || /^-[^0-9]/.test(str)) str = `'${str}`;
+  return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 function normalizedText(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return String(value ?? '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
 }
 
 function stripMohallaPrefix(value) {
@@ -121,7 +150,7 @@ function readableLabel(value) {
 // { key, label, stored } or null when blank.
 export function canonicalBoardMohalla(value) {
   const raw = normalizedText(value);
-  if (!raw) return null;
+  if (!raw || isPlaceholder(raw)) return null;
   const stripped = stripMohallaPrefix(raw);
   const key = stripped.toLowerCase();
   const canonical = MOHALLA_ALIASES[key];
@@ -130,7 +159,7 @@ export function canonicalBoardMohalla(value) {
 }
 
 export function isValidBoardDate(value) {
-  const match = DATE_PATTERN.exec(text(value));
+  const match = DATE_PATTERN.exec(foldBoardDigits(text(value)));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -150,10 +179,11 @@ const WINDOW_STATUS_SET = new Set(['scheduled', 'in_progress', 'completed', 'pos
 export function normalizeBoardOutage(entry) {
   if (!entry || typeof entry !== 'object') return null;
   const area = text(entry.area);
-  if (!area) return null;
-  const status = OUTAGE_STATUS_SET.has(text(entry.status)) ? text(entry.status) : 'open';
+  if (!area || isPlaceholder(area)) return null;
+  const folded = foldStatus(entry.status);
+  const status = OUTAGE_STATUS_SET.has(folded) ? folded : 'open';
   return {
-    id: text(entry.id),
+    id: idText(entry.id),
     area,
     segment: text(entry.segment),
     status,
@@ -165,9 +195,14 @@ export function normalizeBoardOutage(entry) {
 export function normalizeBoardOutages(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of list) {
     const outage = normalizeBoardOutage(entry);
-    if (outage) out.push(outage);
+    if (!outage) continue;
+    const key = idKey(outage.id);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push(outage);
   }
   return out;
 }
@@ -178,9 +213,9 @@ export function normalizeBoardOutages(list) {
 // times still counts when its date and status make it active.
 export function normalizeBoardWindow(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const id = text(entry.id);
-  const date = text(entry.date);
-  const status = text(entry.status);
+  const id = idText(entry.id);
+  const date = foldBoardDigits(text(entry.date));
+  const status = foldStatus(entry.status);
   if (!isValidBoardDate(date) || !WINDOW_STATUS_SET.has(status)) return null;
   const mohallas = [];
   const seen = new Set();
@@ -192,9 +227,14 @@ export function normalizeBoardWindow(entry) {
     }
   }
   const segments = [];
+  const seenSegments = new Set();
   for (const raw of Array.isArray(entry.segments) ? entry.segments : (Array.isArray(entry.splitters) ? entry.splitters : [])) {
-    const clean = text(raw);
-    if (clean) segments.push(clean);
+    const clean = text(raw).replace(/\s+/g, ' ');
+    const key = clean.toLowerCase();
+    if (clean && !isPlaceholder(clean) && !seenSegments.has(key)) {
+      seenSegments.add(key);
+      segments.push(clean);
+    }
   }
   if (mohallas.length === 0 && segments.length === 0) return null;
   return { id, date, status, description: text(entry.description ?? entry.work), mohallas, segments };
@@ -203,9 +243,14 @@ export function normalizeBoardWindow(entry) {
 export function normalizeBoardWindows(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of list) {
     const window = normalizeBoardWindow(entry);
-    if (window) out.push(window);
+    if (!window) continue;
+    const key = idKey(window.id);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push(window);
   }
   return out;
 }
@@ -214,10 +259,10 @@ function segmentMap(segmentsInput) {
   const map = new Map();
   for (const entry of Array.isArray(segmentsInput) ? segmentsInput : []) {
     if (!entry || typeof entry !== 'object') continue;
-    const segmentKey = text(entry.segment).toLowerCase();
-    if (!segmentKey) continue;
-    const covered = [];
-    const seen = new Set();
+    const segmentKey = text(entry.segment).replace(/\s+/g, ' ').toLowerCase();
+    if (!segmentKey || isPlaceholder(segmentKey)) continue;
+    const covered = map.get(segmentKey) || [];
+    const seen = new Set(covered.map((entry2) => entry2.key));
     for (const raw of Array.isArray(entry.mohallas) ? entry.mohallas : []) {
       const canon = canonicalBoardMohalla(raw);
       if (canon && !seen.has(canon.key)) {
@@ -246,14 +291,14 @@ function outageMohallas(outage, segmentMappings) {
       covered.push(entry);
     }
   };
-  const areaMapped = segmentMappings.get(text(outage.area).toLowerCase());
+  const areaMapped = segmentMappings.get(text(outage.area).replace(/\s+/g, ' ').toLowerCase());
   if (areaMapped) {
     for (const entry of areaMapped) add(entry);
   } else {
     const areaCanon = canonicalBoardMohalla(outage.area);
     if (areaCanon) add({ key: areaCanon.key, label: areaCanon.label });
   }
-  const segmentMapped = segmentMappings.get(text(outage.segment).toLowerCase());
+  const segmentMapped = segmentMappings.get(text(outage.segment).replace(/\s+/g, ' ').toLowerCase());
   if (segmentMapped) {
     for (const entry of segmentMapped) add(entry);
   }
@@ -271,7 +316,7 @@ function windowMohallas(window, segmentMappings) {
     }
   }
   for (const raw of window.segments) {
-    const mapped = segmentMappings.get(raw.toLowerCase());
+    const mapped = segmentMappings.get(text(raw).replace(/\s+/g, ' ').toLowerCase());
     if (mapped) {
       for (const entry of mapped) {
         if (!seen.has(entry.key)) {
@@ -294,7 +339,7 @@ function windowIsActive(window, today) {
 // never mutated; the result is fresh on every call, so clearing a
 // source record clears its board entry on the next build.
 export function buildStatusBoard({ mohallas, outages, windows, today, segments } = {}) {
-  const usableToday = isValidBoardDate(today) ? text(today) : null;
+  const usableToday = isValidBoardDate(today) ? foldBoardDigits(text(today)) : null;
   const segmentMappings = segmentMap(segments);
   const rowsByKey = new Map();
   const ensureRow = (canon) => {
@@ -365,9 +410,10 @@ export function buildStatusBoard({ mohallas, outages, windows, today, segments }
 }
 
 export function filterBoardRows(rows, { status, mohalla } = {}) {
-  const statusFilter = text(status);
+  const statusFilter = foldStatus(status);
   const mohallaFilter = canonicalBoardMohalla(mohalla);
   return (Array.isArray(rows) ? rows : []).filter((row) => {
+    if (!row || typeof row !== 'object') return false;
     if (statusFilter && row.status !== statusFilter) return false;
     if (mohallaFilter && row.key !== mohallaFilter.key) return false;
     return true;
@@ -376,7 +422,8 @@ export function filterBoardRows(rows, { status, mohalla } = {}) {
 
 export function boardSummary(board) {
   const counts = { normal: 0, degraded: 0, outage: 0, maintenance: 0, total: 0 };
-  for (const row of board?.rows ?? []) {
+  for (const row of Array.isArray(board?.rows) ? board.rows : []) {
+    if (!row || typeof row !== 'object') continue;
     if (counts[row.status] !== undefined) counts[row.status] += 1;
     counts.total += 1;
   }
@@ -394,10 +441,10 @@ export function boardSummaryText(board) {
 }
 
 export function boardHtml(board) {
-  const rows = board?.rows ?? [];
+  const rows = (Array.isArray(board?.rows) ? board.rows : []).filter((row) => row && typeof row === 'object');
   if (!rows.length) return '<p class="empty-state">No mohallas on the board yet.</p>';
   const body = rows.map((row) => {
-    const sources = row.sources.map((source) => `${source.kind === 'outage' ? 'Outage' : 'Maintenance'}: ${escapeHtml(source.label)} (${escapeHtml(source.detail)})`).join('<br>') || 'No linked record — normal.';
+    const sources = (Array.isArray(row.sources) ? row.sources : []).filter((source) => source && typeof source === 'object').map((source) => `${source.kind === 'outage' ? 'Outage' : 'Maintenance'}: ${escapeHtml(source.label)} (${escapeHtml(source.detail)})`).join('<br>') || 'No linked record — normal.';
     return `<tr><td><strong>${escapeHtml(row.mohalla)}</strong></td><td>${escapeHtml(BOARD_STATUS_LABELS[row.status] ?? row.status)}</td><td>${escapeHtml(row.sourceLabel || '—')}</td><td><small>${sources}</small></td></tr>`;
   }).join('');
   // Owner 5-part fix: the board table scrolls inside its own card on
@@ -407,15 +454,19 @@ export function boardHtml(board) {
 
 export function boardCsv(board) {
   const header = 'mohalla,status,linked_record,linked_sources';
-  const lines = (board?.rows ?? []).map((row) => [
-    csvCell(row.mohalla),
-    csvCell(row.status),
-    csvCell(row.sourceLabel),
-    csvCell(row.sources.map((source) => `${source.kind}:${source.label}`).join('; ')),
-  ].join(','));
+  const lines = (Array.isArray(board?.rows) ? board.rows : [])
+    .filter((row) => row && typeof row === 'object')
+    .map((row) => [
+      csvCell(row.mohalla),
+      csvCell(row.status),
+      csvCell(row.sourceLabel),
+      csvCell((Array.isArray(row.sources) ? row.sources : [])
+        .filter((source) => source && typeof source === 'object')
+        .map((source) => `${source.kind}:${source.label}`).join('; ')),
+    ].join(','));
   return [header, ...lines].join('\n');
 }
 
 export function boardFilename(today) {
-  return isValidBoardDate(today) ? `status-board-${text(today)}.csv` : 'status-board.csv';
+  return isValidBoardDate(today) ? `status-board-${foldBoardDigits(text(today))}.csv` : 'status-board.csv';
 }

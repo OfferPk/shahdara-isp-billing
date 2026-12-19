@@ -15,6 +15,26 @@
 
 export const BARE_FIBER_ADAPTER_STORAGE_KEY = 'shahdara_bare_fiber_adapter_audits_v1';
 
+const _isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const _clean = v => String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+const _text = (v, f = '') => { const s = _clean(typeof v === 'string' || typeof v === 'number' ? v : '').trim(); return s || f; };
+const _esc = v => _clean(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+const _num = (v, f, inv = f) => {
+  if (v === null || v === undefined || v === '') return f;
+  if (typeof v === 'boolean' || typeof v === 'object') return inv;
+  const s = String(v).trim()
+    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/٫/g, '.').replace(/٬/g, '').replace(/−/g, '-').replace(/\s+/g, '');
+  const n = Number(s);
+  return Number.isFinite(n) ? n : inv;
+};
+const _key = v => typeof v === 'string' ? v.trim().toUpperCase().replace(/[\s/-]+/g, '_') : '';
+const _csv = v => { let s = _clean(typeof v === 'string' || typeof v === 'number' ? v : ''); if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s.trimStart(); return '"' + s.replace(/"/g, '""') + '"'; };
+const _color = (v, f) => /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? v : f;
+const _clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+
 export const BFA_CONNECTOR_TYPES = {
   SC_APC: {
     id: 'SC_APC',
@@ -172,14 +192,18 @@ export const BFA_PRESETS = [
  * @param {Object} inputs - User and preset inputs
  * @returns {Object} Calculated metrics
  */
-export function calculateBareFiberAdapterMetrics(inputs = {}) {
-  const connType = BFA_CONNECTOR_TYPES[inputs.connectorType] || BFA_CONNECTOR_TYPES.SC_APC;
-  const imf = INDEX_MATCHING_CONDITIONS[inputs.indexMatching] || INDEX_MATCHING_CONDITIONS.FRESH_IMF;
-  const vgroove = VGROOVE_CONDITIONS[inputs.vgrooveCondition] || VGROOVE_CONDITIONS.PRISTINE;
+export function calculateBareFiberAdapterMetrics(rawInputs = {}) {
+  const inputs = _isObj(rawInputs) ? rawInputs : {};
+  const connType = BFA_CONNECTOR_TYPES[_key(inputs.connectorType)] || BFA_CONNECTOR_TYPES.SC_APC;
+  const imf = INDEX_MATCHING_CONDITIONS[_key(inputs.indexMatching)] || INDEX_MATCHING_CONDITIONS.FRESH_IMF;
+  const vgroove = VGROOVE_CONDITIONS[_key(inputs.vgrooveCondition)] || VGROOVE_CONDITIONS.PRISTINE;
 
-  const stripMm = Number(inputs.bareGlassStripMm) || 12.0;
-  const clampN = Number(inputs.clampRetentionN) || 3.0;
-  const cleaveQuality = inputs.cleaveQuality || 'OPTIMAL';
+  // Missing values keep field defaults; a present-but-invalid measurement
+  // fails safe at 0, and a measured 0 is preserved (never a false PASS).
+  const stripMm = _clamp(_num(inputs.bareGlassStripMm, 12.0, 0), 0, 30);
+  const clampN = _clamp(_num(inputs.clampRetentionN, 3.0, 0), 0, 20);
+  const cleaveKey = _key(inputs.cleaveQuality);
+  const cleaveQuality = ['OPTIMAL', 'ACCEPTABLE', 'CHIPPED'].includes(cleaveKey) ? cleaveKey : 'OPTIMAL';
 
   // 1. Strip Length Gap / Buckle Modeling (Target: 12.0 mm, nominal tolerance 11.0 - 13.0 mm)
   const stripDeltaMm = stripMm - connType.targetStripMm;
@@ -296,7 +320,24 @@ export function calculateBareFiberAdapterMetrics(inputs = {}) {
  * @returns {string} SVG markup string
  */
 export function renderBareFiberAdapterSvg(dynamics, inputs = {}) {
-  const d = dynamics || calculateBareFiberAdapterMetrics();
+  const _base = calculateBareFiberAdapterMetrics();
+  const _raw = _isObj(dynamics) ? dynamics : {};
+  const d = { ..._base, ..._raw,
+    actualStripMm: _clamp(_num(_raw.actualStripMm, _base.actualStripMm, _base.actualStripMm), 0, 30),
+    clampRetentionN: _clamp(_num(_raw.clampRetentionN, _base.clampRetentionN, _base.clampRetentionN), 0, 20),
+    refractiveIndex: _num(_raw.refractiveIndex, _base.refractiveIndex, _base.refractiveIndex),
+    lateralOffsetUm: _num(_raw.lateralOffsetUm, _base.lateralOffsetUm, _base.lateralOffsetUm),
+    estimatedIlDb: _num(_raw.estimatedIlDb, _base.estimatedIlDb, _base.estimatedIlDb),
+    estimatedRlDb: _num(_raw.estimatedRlDb, _base.estimatedRlDb, _base.estimatedRlDb),
+    maxAllowedIlDb: _num(_raw.maxAllowedIlDb, _base.maxAllowedIlDb, _base.maxAllowedIlDb),
+    minRequiredRlDb: _num(_raw.minRequiredRlDb, _base.minRequiredRlDb, _base.minRequiredRlDb),
+    housingColor: _color(_raw.housingColor, _base.housingColor),
+    verdictColor: _color(_raw.verdictColor, _base.verdictColor),
+    isOverallPass: _raw.isOverallPass === undefined ? _base.isOverallPass : !!_raw.isOverallPass,
+    isClampSufficient: _raw.isClampSufficient === undefined ? _base.isClampSufficient : !!_raw.isClampSufficient,
+    isStripPass: _raw.isStripPass === undefined ? _base.isStripPass : !!_raw.isStripPass,
+    isIlPass: _raw.isIlPass === undefined ? _base.isIlPass : !!_raw.isIlPass,
+    isRlPass: _raw.isRlPass === undefined ? _base.isRlPass : !!_raw.isRlPass };
   const width = 640;
   const height = 250;
 
@@ -335,13 +376,13 @@ export function renderBareFiberAdapterSvg(dynamics, inputs = {}) {
     <rect width="${width}" height="${height}" rx="8" fill="var(--bg-card, #1e293b)" stroke="var(--border, #334155)"/>
 
     <!-- TITLE & STATUS -->
-    <text x="25" y="30" fill="${d.housingColor}" font-size="12" font-weight="700">BARE FIBER ADAPTER: ${d.connectorName}</text>
+    <text x="25" y="30" fill="${d.housingColor}" font-size="12" font-weight="700">BARE FIBER ADAPTER: ${_esc(_text(d.connectorName, _base.connectorName))}</text>
     <rect x="${width - 170}" y="14" width="145" height="22" rx="4" fill="${d.verdictColor}" opacity="0.15"/>
-    <text x="${width - 97}" y="29" fill="${d.verdictColor}" font-size="10.5" font-weight="700" text-anchor="middle">${d.statusBadge}</text>
+    <text x="${width - 97}" y="29" fill="${d.verdictColor}" font-size="10.5" font-weight="700" text-anchor="middle">${_esc(_text(d.statusBadge, _base.statusBadge))}</text>
 
     <!-- SECTION 1: Zirconia Ferrule Body -->
     <rect x="50" y="65" width="160" height="110" rx="4" fill="url(#ferruleGrad)" stroke="#475569" stroke-width="1.5"/>
-    <text x="130" y="82" fill="#1e293b" font-size="9" font-weight="700" text-anchor="middle">${d.ferruleType}</text>
+    <text x="130" y="82" fill="#1e293b" font-size="9" font-weight="700" text-anchor="middle">${_esc(_text(d.ferruleType, _base.ferruleType))}</text>
 
     <!-- Internal Bore & Stop -->
     <rect x="50" y="112" width="160" height="16" fill="#0f172a" stroke="#64748b" stroke-width="1"/>
@@ -418,11 +459,26 @@ export function renderBareFiberAdapterSvg(dynamics, inputs = {}) {
  * @param {Object} inputs - Inputs and metadata
  * @returns {string} WhatsApp text
  */
-export function formatBareFiberAdapterWhatsApp(dynamics, inputs = {}) {
-  const d = dynamics || calculateBareFiberAdapterMetrics();
-  const tech = inputs.technicianName || 'Field Linesman';
-  const area = inputs.area || 'Shahdara Town';
-  const notes = inputs.notes || 'None';
+export function formatBareFiberAdapterWhatsApp(dynamics, rawInputs = {}) {
+  const inputs = _isObj(rawInputs) ? rawInputs : {};
+  const _base = calculateBareFiberAdapterMetrics();
+  const _raw = _isObj(dynamics) ? dynamics : {};
+  const d = { ..._base, ..._raw,
+    actualStripMm: _num(_raw.actualStripMm, _base.actualStripMm, _base.actualStripMm),
+    clampRetentionN: _num(_raw.clampRetentionN, _base.clampRetentionN, _base.clampRetentionN),
+    estimatedIlDb: _num(_raw.estimatedIlDb, _base.estimatedIlDb, _base.estimatedIlDb),
+    estimatedRlDb: _num(_raw.estimatedRlDb, _base.estimatedRlDb, _base.estimatedRlDb),
+    maxAllowedIlDb: _num(_raw.maxAllowedIlDb, _base.maxAllowedIlDb, _base.maxAllowedIlDb),
+    minRequiredRlDb: _num(_raw.minRequiredRlDb, _base.minRequiredRlDb, _base.minRequiredRlDb),
+    connectorName: _text(_raw.connectorName, _base.connectorName),
+    indexMatchingName: _text(_raw.indexMatchingName, _base.indexMatchingName),
+    vgrooveName: _text(_raw.vgrooveName, _base.vgrooveName),
+    verdict: _text(_raw.verdict, _base.verdict),
+    statusBadge: _text(_raw.statusBadge, _base.statusBadge),
+    gapWarning: _text(_raw.gapWarning, '') || null };
+  const tech = _text(inputs.technicianName, 'Field Linesman');
+  const area = _text(inputs.area, 'Shahdara Town');
+  const notes = _text(inputs.notes, 'None');
 
   return `*SHAHDARA ISP - BARE FIBER ADAPTER (BFA) AUDIT*
 *شاہدرا آئی ایس پی - بیئر فائبر اڈاپٹر اور عارضی سپلائس رپورٹ*
@@ -456,7 +512,8 @@ export function loadBareFiberAdapterAuditLog(storage = (typeof localStorage !== 
   if (!storage) return [];
   try {
     const raw = storage.getItem(BARE_FIBER_ADAPTER_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(_isObj) : [];
   } catch {
     return [];
   }
@@ -471,6 +528,7 @@ export function loadBareFiberAdapterAuditLog(storage = (typeof localStorage !== 
 export function saveBareFiberAdapterAuditLog(audit, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage) return [];
   const current = loadBareFiberAdapterAuditLog(storage);
+  if (!_isObj(audit)) return current;
   const entry = {
     id: `bfa-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
@@ -516,21 +574,23 @@ export function generateBareFiberAdapterCsv(audits = []) {
     'Notes'
   ];
 
-  const rows = (audits || []).map(a => [
-    `"${a.id || ''}"`,
-    `"${a.timestamp || ''}"`,
-    `"${(a.technicianName || '').replace(/"/g, '""')}"`,
-    `"${(a.area || '').replace(/"/g, '""')}"`,
-    `"${a.connectorType || ''}"`,
-    `"${a.indexMatching || ''}"`,
-    `"${a.vgrooveCondition || ''}"`,
-    a.actualStripMm || a.bareGlassStripMm || 12.0,
-    a.clampRetentionN || 0,
-    a.estimatedIlDb || 0,
-    a.estimatedRlDb || 0,
-    `"${a.verdict || ''}"`,
-    `"${(a.notes || '').replace(/"/g, '""')}"`
-  ].join(','));
+  const rows = (Array.isArray(audits) ? audits : []).map(rawA => {
+    const a = _isObj(rawA) ? rawA : {};
+    return [
+    _csv(a.id),
+    _csv(a.timestamp),
+    _csv(a.technicianName),
+    _csv(a.area),
+    _csv(a.connectorType),
+    _csv(a.indexMatching),
+    _csv(a.vgrooveCondition),
+    _num(a.actualStripMm ?? a.bareGlassStripMm, 12.0, 12.0),
+    _num(a.clampRetentionN, 0, 0),
+    _num(a.estimatedIlDb, 0, 0),
+    _num(a.estimatedRlDb, 0, 0),
+    _csv(a.verdict),
+    _csv(a.notes)
+  ].join(','); });
 
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
@@ -640,9 +700,9 @@ export function setupMobileBareFiberAdapterModal(state, options = {}) {
 
     const filtered = audits.filter(a => {
       const matchSearch = !search ||
-        (a.technicianName && a.technicianName.toLowerCase().includes(search)) ||
-        (a.area && a.area.toLowerCase().includes(search)) ||
-        (a.notes && a.notes.toLowerCase().includes(search));
+        _text(a.technicianName).toLowerCase().includes(search) ||
+        _text(a.area).toLowerCase().includes(search) ||
+        _text(a.notes).toLowerCase().includes(search);
       const matchVerdict = verdictFilter === 'ALL' || a.verdict === verdictFilter;
       return matchSearch && matchVerdict;
     });
@@ -654,14 +714,14 @@ export function setupMobileBareFiberAdapterModal(state, options = {}) {
 
     historyTbody.innerHTML = filtered.map(a => `
       <tr class="nav-audit-row">
-        <td class="nav-audit-cell">${a.timestamp ? a.timestamp.slice(0, 16).replace('T', ' ') : 'Just now'}</td>
-        <td class="nav-audit-cell">${a.technicianName || 'Tech'}</td>
-        <td class="nav-audit-cell">${a.area || 'Shahdara'}</td>
-        <td class="nav-audit-cell">${a.connectorType || 'SC_APC'}</td>
-        <td class="nav-audit-cell nav-audit-strong">${a.estimatedIlDb || 0} dB</td>
-        <td class="nav-audit-cell"><span class="nav-audit-verdict nav-audit-verdict-${a.verdict === 'PASS' ? 'pass' : a.verdict === 'CAUTION' ? 'caution' : 'fail'}">${a.verdict || 'PASS'}</span></td>
+        <td class="nav-audit-cell">${_esc(typeof a.timestamp === 'string' ? a.timestamp.slice(0, 16).replace('T', ' ') : 'Just now')}</td>
+        <td class="nav-audit-cell">${_esc(_text(a.technicianName, 'Tech'))}</td>
+        <td class="nav-audit-cell">${_esc(_text(a.area, 'Shahdara'))}</td>
+        <td class="nav-audit-cell">${_esc(_text(a.connectorType, 'SC_APC'))}</td>
+        <td class="nav-audit-cell nav-audit-strong">${_num(a.estimatedIlDb, 0, 0)} dB</td>
+        <td class="nav-audit-cell"><span class="nav-audit-verdict nav-audit-verdict-${a.verdict === 'PASS' ? 'pass' : a.verdict === 'CAUTION' ? 'caution' : 'fail'}">${_esc(_text(a.verdict, 'PASS'))}</span></td>
         <td class="nav-audit-cell">
-          <button class="bfa-inspect-btn secondary-button nav-audit-inspect" data-audit-id="${a.id}" type="button">Inspect</button>
+          <button class="bfa-inspect-btn secondary-button nav-audit-inspect" data-audit-id="${_esc(a.id)}" type="button">Inspect</button>
         </td>
       </tr>
     `).join('');
@@ -676,8 +736,8 @@ export function setupMobileBareFiberAdapterModal(state, options = {}) {
             connectorType: item.connectorType || 'SC_APC',
             indexMatching: item.indexMatching || 'FRESH_IMF',
             vgrooveCondition: item.vgrooveCondition || 'PRISTINE',
-            bareGlassStripMm: item.actualStripMm || item.bareGlassStripMm || 12.0,
-            clampRetentionN: item.clampRetentionN || 3.5,
+            bareGlassStripMm: item.actualStripMm ?? item.bareGlassStripMm ?? 12.0,
+            clampRetentionN: item.clampRetentionN ?? 3.5,
             cleaveQuality: item.cleaveQuality || 'OPTIMAL',
             technicianName: item.technicianName || 'Tech',
             area: item.area || 'Shahdara Town',

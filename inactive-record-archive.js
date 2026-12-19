@@ -18,28 +18,47 @@ function isInactiveRecordArchiveLeapYear(year) {
 
 export function validInactiveRecordArchiveDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1900 || year > 2199 || month < 1 || month > 12) return false;
   let lastDay = INACTIVE_RECORD_ARCHIVE_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isInactiveRecordArchiveLeapYear(year)) lastDay = 29;
   return day >= 1 && day <= lastDay;
 }
 
 function cleanInactiveRecordArchiveText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanField(value);
 }
+
+const PLACEHOLDER_WORDS = new Set(['', '-', '--', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+}
+function cleanField(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  return PLACEHOLDER_WORDS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function cleanName(value) {
+  const cleaned = cleanField(value);
+  return cleaned.length < 2 ? '' : cleaned;
+}
+function csvGuard(value) {
+  const s = String(value ?? '');
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
 
 export function normalizeInactiveRecordArchive(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = cleanInactiveRecordArchiveText(raw.id);
   const recordRef = cleanInactiveRecordArchiveText(raw.recordRef);
   const reasonInactive = cleanInactiveRecordArchiveText(raw.reasonInactive);
-  const archiveDate = cleanInactiveRecordArchiveText(raw.archiveDate);
-  const archiver = cleanInactiveRecordArchiveText(raw.archiver);
+  const archiveDate = typeof raw.archiveDate === 'string' ? foldDigits(raw.archiveDate.trim()) : '';
+  const archiver = cleanName(raw.archiver);
   const retrievalRef = cleanInactiveRecordArchiveText(raw.retrievalRef);
   if (!id) return null;
   if (!recordRef) return null;
@@ -59,19 +78,26 @@ export function normalizeInactiveRecordArchive(raw) {
 export function normalizeInactiveRecordArchiveList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenRefs = new Set();
   for (const raw of list) {
     const clean = normalizeInactiveRecordArchive(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const refKey = clean.recordRef.toLowerCase();
+    if (seenIds.has(clean.id) || seenRefs.has(refKey)) continue;
+    seenIds.add(clean.id);
+    seenRefs.add(refKey);
+    out.push(clean);
   }
   return out;
 }
 
 export function recordInactiveRecordArchive(list, note) {
-  const clean = normalizeInactiveRecordArchive(note);
-  if (!clean) return list;
   const known = normalizeInactiveRecordArchiveList(list);
-  if (known.some((item) => item.id === clean.id)) return list;
-  if (known.some((item) => item.recordRef.toLowerCase() === clean.recordRef.toLowerCase())) return list;
+  const clean = normalizeInactiveRecordArchive(note);
+  if (!clean) return known;
+  if (known.some((item) => item.id === clean.id)) return known;
+  if (known.some((item) => item.recordRef.toLowerCase() === clean.recordRef.toLowerCase())) return known;
   return [...known, clean];
 }
 
@@ -129,7 +155,9 @@ function normalizeInactiveRecordArchiveRecord(raw) {
       if (!entry || typeof entry !== 'object') continue;
       const text = cleanInactiveRecordArchiveText(entry.text);
       if (!text) continue;
-      history.push({ date: cleanInactiveRecordArchiveText(entry.date), text });
+      const date = typeof entry.date === 'string' ? foldDigits(entry.date.trim()) : '';
+      if (!validInactiveRecordArchiveDay(date)) continue;
+      history.push({ date, text });
     }
   }
   return { reference, history };
@@ -194,7 +222,7 @@ export function inactiveRecordArchiveLiveHtml(list, refs) {
 }
 
 function inactiveRecordArchiveCsvCell(value) {
-  const text = String(value ?? '');
+  const text = csvGuard(value);
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

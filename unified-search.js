@@ -35,9 +35,88 @@ import { paymentDayLabel } from './payments-list.js';
 /** The payments side goes live at three typed characters, the same threshold as the ledger's own live search. */
 export const UNIFIED_SEARCH_MIN_CHARS = 3;
 
+
+const foldUnifiedText = (value) => {
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  return String(value).normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+};
+const UNIFIED_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', '[object object]', 'none', 'n/a', '-', '—']);
+function cleanUnifiedDisplay(value) {
+  const text = foldUnifiedText(value).replace(/\s+/g, ' ').trim();
+  return UNIFIED_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function cleanUnifiedQuery(query) {
+  if (typeof query !== 'string') return '';
+  return foldUnifiedText(query).replace(/\s+/g, ' ').trim();
+}
+// Strict money in rupees -> integer cents, or null: Urdu digits and
+// grouped thousands are real typing; booleans, lists, hex, exponent
+// and sub-cent figures invent an amount nobody recorded.
+function unifiedAmountCents(value) {
+  let rupees;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    rupees = value;
+  } else if (typeof value === 'string') {
+    const text = foldUnifiedText(value).trim();
+    if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return null;
+    rupees = Number(text.replace(/,/g, ''));
+  } else return null;
+  const cents = Math.round(rupees * 100);
+  if (!Number.isSafeInteger(cents) || Math.abs(rupees * 100 - cents) > 1e-6) return null;
+  return cents;
+}
+function unifiedCustomerNumberText(value) {
+  const text = foldUnifiedText(value).trim();
+  if (!/^\d+$/.test(text)) return '—';
+  return text.replace(/^0+(?=\d)/, '');
+}
+const UNIFIED_METHODS = { cash: 'Cash', jazzcash: 'JazzCash', easypaisa: 'Easypaisa', banktransfer: 'Bank Transfer', bank: 'Bank', online: 'Online', cheque: 'Cheque', check: 'Cheque' };
+function unifiedMethodText(value) {
+  const text = cleanUnifiedDisplay(value);
+  if (!text) return 'Other';
+  return UNIFIED_METHODS[text.toLowerCase().replace(/[^a-z]/g, '')] || text;
+}
+function unifiedIsVoided(entry) {
+  const flag = entry?.voided;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'voided', 'void'].includes(flag.trim().toLowerCase())) return true;
+  const status = cleanUnifiedDisplay(entry?.status).toLowerCase();
+  return status === 'voided' || status === 'void';
+}
+// A real calendar day only: Urdu digits and a datetime prefix read
+// fine; an impossible day, year zero or junk reads as no date.
+function unifiedDateText(value) {
+  const text = foldUnifiedText(value).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return '';
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day >= 1 && day <= days ? `${m[1]}-${m[2]}-${m[3]}` : '';
+}
+// Display rows only: a non-record never counts, and the same payment
+// id never lists twice.
+function cleanUnifiedEntries(entries) {
+  const seen = new Set();
+  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const id = cleanUnifiedDisplay(entry.paymentId ?? entry.id).toLowerCase();
+    if (!id) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
 /** The total, formatted the way the ledger's summary bar shows it. */
 function formatUnifiedSearchPkrAmount(amount) {
-  return `PKR ${Math.round(Number(amount) || 0).toLocaleString('en-PK')}`;
+  const cents = unifiedAmountCents(amount);
+  if (cents === null || cents < 0) return 'PKR —';
+  return `PKR ${Math.round(cents / 100).toLocaleString('en-PK')}`;
 }
 
 /** Escapes HTML characters for safe template string interpolation. */
@@ -60,15 +139,15 @@ function escapeUnifiedSearchHtml(value) {
  * entries are never mutated — the result is a new array.
  */
 export function searchUnifiedPayments(state, query) {
-  const search = normalizeLiveLedgerSearch(query);
+  const search = normalizeLiveLedgerSearch(cleanUnifiedQuery(query));
   if (!search.active) return [];
   if (!state || !Array.isArray(state.customers)) return [];
-  return searchLedgerLive(listTransactions(state), search.query);
+  return cleanUnifiedEntries(searchLedgerLive(listTransactions(state), search.query));
 }
 
 /** The plain message for a typed query that matches no payment. */
 export function unifiedPaymentsEmptyText(query) {
-  const search = normalizeLiveLedgerSearch(query);
+  const search = normalizeLiveLedgerSearch(cleanUnifiedQuery(query));
   if (!search.active) return '';
   return `No payments match "${search.query}".`;
 }
@@ -82,11 +161,11 @@ export function unifiedPaymentsEmptyText(query) {
  * voided entry reads Voided on the amount label, never Paid.
  */
 function unifiedPaymentRowHtml(entry, today) {
-  const number = entry?.customerNumber ?? '';
-  const name = String(entry?.customerName ?? entry?.paidBy ?? '').trim();
-  const day = paymentDayLabel(entry?.date, today);
-  const method = String(entry?.method ?? '').trim() || 'Other';
-  const voided = entry?.voided === true;
+  const number = unifiedCustomerNumberText(entry?.customerNumber);
+  const name = cleanUnifiedDisplay(entry?.customerName) || cleanUnifiedDisplay(entry?.paidBy) || 'Customer';
+  const day = paymentDayLabel(unifiedDateText(entry?.date), today);
+  const method = unifiedMethodText(entry?.method);
+  const voided = unifiedIsVoided(entry);
   return `
     <article class="fcs-card">
       <div class="fcs-card-main">
@@ -116,9 +195,9 @@ function unifiedPaymentRowHtml(entry, today) {
  * characters are typed.
  */
 export function unifiedPaymentsSectionHtml(entries, query, today) {
-  const search = normalizeLiveLedgerSearch(query);
+  const search = normalizeLiveLedgerSearch(cleanUnifiedQuery(query));
   if (!search.active) return '';
-  const list = Array.isArray(entries) ? entries : [];
+  const list = cleanUnifiedEntries(entries);
   const countWord = list.length === 1 ? 'payment' : 'payments';
   const rows = list.map((entry) => unifiedPaymentRowHtml(entry, today)).join('');
   return `

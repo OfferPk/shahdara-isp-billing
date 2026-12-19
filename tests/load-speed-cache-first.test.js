@@ -33,7 +33,7 @@ test('load-speed: update flow kept whole-set, no unthrottled check added', () =>
 
 test('load-speed: entry modules are preloaded from head, scripts stay at body end', () => {
   const head = index.slice(0, index.indexOf('</head>'));
-  assert.ok(head.includes('<link rel="modulepreload" href="./app.js?v=1.11.0">'));
+  assert.ok(head.includes('<link rel="modulepreload" href="./app.js?v=1.11.0" fetchpriority="high">')); // phase 2: high priority
   assert.ok(head.includes('<link rel="modulepreload" href="./screen-router.js?v=1.11.0">'));
 });
 

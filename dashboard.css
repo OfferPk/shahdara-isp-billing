@@ -7532,3 +7532,17 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   }
 }
 }
+
+/* Owner first page (2026-12-19): search, Live Summary heading and the
+   KPI cards first on the phone; the units note leaves the top so the
+   cards sit in the first screen, tiles/briefing follow below. */
+@media (max-width: 800px) {
+  #billingDashboard { display: flex; flex-direction: column; }
+  #billingDashboard > .dashboard-heading { order: -2; }
+  #billingDashboard > .home-kpi-strip { order: -1; }
+}
+@media (max-width: 620px) {
+  #billingDashboard > .dashboard-units { display: none; }
+  #billingDashboard .dashboard-heading { margin-bottom: var(--space-1); }
+  #billingDashboard .home-kpi-strip { margin-top: var(--space-1); }
+}

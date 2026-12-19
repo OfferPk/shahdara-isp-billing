@@ -387,6 +387,16 @@ export function rewriteIndexHtml(indexHtml, versionQuery = '', chunkFiles = []) 
     replaced = true;
     return `<link rel="stylesheet" href="./${CSS_BUNDLE}${versionQuery}">\n  `;
   });
+  const secondary = ['bulk-collect.js', 'customer-plan.js', 'customer-import.js', 'collect-setup.js', 'payments-inbox.js'];
+  let deferred = false;
+  for (const file of secondary) {
+    out = out.replace(new RegExp(`<script\\b[^>]*src=["']\\./${file.replace('.', '\\.')}(\\?[^"']*)?["'][^>]*><\\/script>\\s*`, 'i'), () => { deferred = true; return ''; });
+  }
+  if (deferred) {
+    const imports = secondary.map(f => `import('./${f}${versionQuery}')`).join(';');
+    const loader = `<script>(function(){var done=false;function load(){if(done)return;done=true;${imports};}if(window.requestIdleCallback)requestIdleCallback(load,{timeout:2000});else setTimeout(load,0);document.addEventListener('pointerdown',load,{once:true,capture:true});document.addEventListener('keydown',load,{once:true,capture:true});})();<\/script>`;
+    out = out.replace('</body>', loader + '</body>');
+  }
   if (chunkFiles.length) {
     const preloads = chunkFiles.map(f => `<link rel="modulepreload" href="./${f}${versionQuery}">`).join('');
     out = out.replace(/(<link rel="modulepreload" href="\.\/screen-router\.js[^>]*>)/, `$1${preloads}`);

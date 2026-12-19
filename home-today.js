@@ -21,6 +21,33 @@ import { t } from './nav-language.js';
 
 export const OWNER_WHATSAPP_PHONE_KEY = 'shahdara_owner_whatsapp_phone';
 
+// Type-strict money: a real number, or a plain digit string (Urdu/Arabic/
+// fullwidth digits folded, comma groups allowed). Boolean/array/hex/
+// scientific text is never a billed or collected figure.
+function strictMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/,/g, '');
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', '1', 'on', 'void', 'voided'].includes(value.trim().toLowerCase());
+}
+function validDateKey(value) {
+  if (typeof value !== 'string') return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return '';
+  const y = Number(match[1]), m = Number(match[2]), d = Number(match[3]);
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return '';
+  const days = [31, (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  return d <= days ? value.trim() : '';
+}
+
 /**
  * Normalizes phone numbers to international Pakistani WhatsApp format (e.g. 03001234567 -> 923001234567).
  * @param {string} phone
@@ -28,7 +55,11 @@ export const OWNER_WHATSAPP_PHONE_KEY = 'shahdara_owner_whatsapp_phone';
  */
 export function normalizeWhatsAppNumber(phone) {
   if (!phone) return '';
-  const digits = String(phone).replace(/\D/g, '');
+  const digits = String(phone)
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/\D/g, '');
   if (digits.startsWith('03') && digits.length === 11) {
     return '92' + digits.slice(1);
   }
@@ -69,8 +100,16 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
   // reuses it instead of running one pass per customer.
   const allocations = calculatePaymentAllocations(state);
 
-  for (const c of (state.customers ?? [])) {
-    if (c.archived) continue;
+  const seenCustomerIds = new Set();
+  const seenPaymentIds = new Set();
+  for (const c of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!c || typeof c !== 'object') continue;
+    if (flagOn(c.archived)) continue;
+    const customerKey = typeof c.id === 'string' || typeof c.id === 'number' ? String(c.id).trim() : '';
+    if (customerKey) {
+      if (seenCustomerIds.has(customerKey)) continue; // one customer, counted once
+      seenCustomerIds.add(customerKey);
+    }
 
     // Check new connection in this month: the dashboard's own
     // new-connections rule, verbatim — an explicit connection date
@@ -78,8 +117,8 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
     // (Plan 477). The old addedOn-first order counted a customer
     // in the month their profile was typed, not the month they
     // were connected, and disagreed with the KPI strip by one.
-    const connDate = c.connectionDate || c.addedOn || c.createdAt;
-    if (connDate && String(connDate).slice(0, 7) === currentMonth) {
+    const connDate = validDateKey(c.connectionDate) || validDateKey(c.addedOn) || validDateKey(c.createdAt);
+    if (connDate && connDate.slice(0, 7) === currentMonth) {
       newConnectionsThisMonth++;
     }
 
@@ -98,16 +137,24 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
     for (const b of bills) {
       // Current month billed (stays raw: it reads the bill amount
       // directly and its pins expect that — not part of this item).
-      if (b.month === currentMonth && b.dueAmount !== null && b.dueAmount !== undefined) {
-        monthBilledCents += Math.round(Number(b.dueAmount) * 100);
+      if (b?.month === currentMonth) {
+        const billed = strictMoney(b.dueAmount);
+        if (billed !== null && billed > 0) monthBilledCents += Math.round(billed * 100);
       }
 
       // Current month collected (payments dated in current month)
       const payments = Array.isArray(b.payments) ? b.payments : [];
       for (const p of payments) {
-        if (p?.voided === true) continue;
-        if (typeof p.date === 'string' && p.date.slice(0, 7) === currentMonth) {
-          monthCollectedCents += Math.round((Number(p.amount) || 0) * 100);
+        if (!p || typeof p !== 'object' || flagOn(p.voided)) continue;
+        const paymentKey = typeof p.id === 'string' || typeof p.id === 'number' ? String(p.id).trim() : '';
+        if (paymentKey) {
+          if (seenPaymentIds.has(paymentKey)) continue; // one receipt, counted once
+          seenPaymentIds.add(paymentKey);
+        }
+        const paidDate = validDateKey(p.date);
+        const amount = strictMoney(p.amount);
+        if (paidDate && paidDate.slice(0, 7) === currentMonth && amount !== null && amount > 0) {
+          monthCollectedCents += Math.round(amount * 100);
         }
       }
     }
@@ -161,6 +208,24 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
  * @returns {string}
  */
 export function generateOwnerDailySummaryWhatsAppText(summary, ispName = 'Shahdara ISP') {
+  const s = summary && typeof summary === 'object' ? summary : {};
+  const figure = (value) => { const n = strictMoney(value); return n === null ? 0 : n; };
+  summary = {
+    todayStr: validDateKey(s.todayStr) || '',
+    todayCollected: figure(s.todayCollected), todayCount: figure(s.todayCount),
+    cashCollected: figure(s.cashCollected), digitalCollected: figure(s.digitalCollected),
+    targetPct: figure(s.targetPct), monthCollected: figure(s.monthCollected),
+    monthBilled: figure(s.monthBilled), totalDue: figure(s.totalDue),
+    customersWithDuesCount: figure(s.customersWithDuesCount),
+    newCustomersThisMonth: figure(s.newCustomersThisMonth),
+    topOverdue: (Array.isArray(s.topOverdue) ? s.topOverdue : [])
+      .filter((c) => c && typeof c === 'object')
+      .map((c) => ({ customerNumber: figure(c.customerNumber),
+        name: typeof c.name === 'string' && c.name.trim() ? c.name.trim() : 'Customer',
+        mohalla: typeof c.mohalla === 'string' && c.mohalla.trim() ? c.mohalla.trim() : 'Shahdara',
+        balanceDue: figure(c.balanceDue) }))
+  };
+  ispName = typeof ispName === 'string' && ispName.trim() ? ispName.trim() : 'Shahdara ISP';
   const lines = [
     `*💰 ${ispName} — یومیہ خلاصہ برائے مالک*`,
     `*${ispName.toUpperCase()} — OWNER DAILY SUMMARY*`,

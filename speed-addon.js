@@ -39,6 +39,24 @@ import { sanitizeSpeedBoosts } from './core.js';
 import { vacationHoldState } from './pause-billing.js';
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
+// Type-strict figure: a real number, or a plain digit string (Urdu/Arabic/
+// fullwidth digits folded, comma groups allowed). Boolean/array/hex/
+// scientific text is never a speed, a day count, or money.
+function strictFigure(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/,/g, '');
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+}
+// Stored flag spellings: 'false'/'no'/'0' stay live, 'true'/'yes'/'1' block.
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', '1', 'on'].includes(value.trim().toLowerCase());
+}
 
 /** Strict YYYY-MM-DD calendar validation (leap-aware), no Date parsing. */
 export function isValidBoostDate(dateStr) {
@@ -92,16 +110,16 @@ export function nextBoostId(customer) {
  * expiry date and is flagged expired only once expiryDate < today.
  */
 export function createSpeedBoost(customer, fields = {}, referenceDate = new Date()) {
-  const boostMbps = Number(fields.boostMbps);
-  if (!Number.isFinite(boostMbps) || boostMbps <= 0 || boostMbps > 10000) {
+  const boostMbps = strictFigure(fields.boostMbps);
+  if (boostMbps === null || round2(boostMbps) <= 0 || boostMbps > 10000) {
     throw new Error('Enter a valid boost speed in Mbps (greater than zero).');
   }
-  const durationDays = Number(fields.durationDays);
+  const durationDays = strictFigure(fields.durationDays);
   if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 365) {
     throw new Error('Boost duration must be a whole number of days between 1 and 365.');
   }
-  const addonFeePKR = Number(fields.addonFeePKR);
-  if (!Number.isFinite(addonFeePKR) || addonFeePKR <= 0) {
+  const addonFeePKR = strictFigure(fields.addonFeePKR);
+  if (addonFeePKR === null || round2(addonFeePKR) <= 0) {
     throw new Error('Enter a valid add-on fee greater than zero.');
   }
   const startDate = typeof fields.startDate === 'string' && fields.startDate.trim()
@@ -132,8 +150,8 @@ export function createSpeedBoost(customer, fields = {}, referenceDate = new Date
 export function addSpeedBoost(state, customerId, fields = {}, referenceDate = new Date()) {
   const customer = state?.customers?.find((c) => c.id === customerId);
   if (!customer) throw new Error('Customer not found.');
-  if (customer.archived) throw new Error('Archived customers cannot receive speed boosts. Unarchive the customer first.');
-  if (customer.isFreeConnection === true) {
+  if (flagOn(customer.archived)) throw new Error('Archived customers cannot receive speed boosts. Unarchive the customer first.');
+  if (flagOn(customer.isFreeConnection)) {
     throw new Error('FREE connections are never billed — a paid speed boost cannot be added to this customer.');
   }
   const boost = createSpeedBoost(customer, fields, referenceDate);
@@ -152,6 +170,8 @@ export function addSpeedBoost(state, customerId, fields = {}, referenceDate = ne
 
 /** Derived lifecycle of one boost on a given day — never stored. */
 export function speedBoostStatus(boost, todayStr) {
+  if (!boost || typeof boost !== 'object' || !isValidBoostDate(boost.startDate)
+    || !isValidBoostDate(boost.expiryDate) || boost.expiryDate < boost.startDate) return 'unknown';
   const today = isValidBoostDate(todayStr) ? todayStr : boostDateKey();
   if (boost.expiryDate < today) return 'expired';
   if (boost.startDate > today) return 'upcoming';
@@ -183,7 +203,8 @@ export function addonChargesPending(customer) {
  * receipts (the SISP-43 planner rule for ticket charges).
  */
 export function planAddonChargeSettlement(customer, availableCents) {
-  const budget = Math.max(0, Math.floor(Number(availableCents) || 0));
+  const budgetFigure = strictFigure(availableCents);
+  const budget = budgetFigure === null ? 0 : Math.max(0, Math.floor(budgetFigure));
   const lines = [];
   let totalCents = 0;
   for (const line of pendingAddonChargeLines(customer)) {
@@ -204,6 +225,8 @@ export function planAddonChargeSettlement(customer, availableCents) {
  */
 export function settleAddonCharges(customer, lines, paymentId, paidDate = '') {
   const boosts = speedBoostsOf(customer);
+  const stampId = typeof paymentId === 'string' ? paymentId.trim() : '';
+  if (!stampId) return { ...customer, speedBoosts: boosts };
   const wanted = new Map((Array.isArray(lines) ? lines : [])
     .map((line) => [String(line?.boostId || ''), line])
     .filter(([boostId]) => boostId));
@@ -211,12 +234,13 @@ export function settleAddonCharges(customer, lines, paymentId, paidDate = '') {
   const next = boosts.map((boost) => {
     const line = wanted.get(boost.boostId);
     if (!line || boost.chargePaid) return boost;
-    if (Math.round(Number(line.amount) * 100) !== Math.round(boost.addonFeePKR * 100)) return boost;
+    const lineAmount = strictFigure(line.amount);
+    if (lineAmount === null || Math.round(lineAmount * 100) !== Math.round(boost.addonFeePKR * 100)) return boost;
     return {
       ...boost,
       chargePaid: true,
-      chargePaidAt: typeof paidDate === 'string' ? paidDate : '',
-      chargePaymentId: typeof paymentId === 'string' ? paymentId : ''
+      chargePaidAt: isValidBoostDate(paidDate) ? paidDate.trim() : '',
+      chargePaymentId: stampId
     };
   });
   return { ...customer, speedBoosts: next };
@@ -231,11 +255,14 @@ export function settleAddonCharges(customer, lines, paymentId, paidDate = '') {
 export function unsettleAddonChargesForPayment(customer, payment) {
   const lines = Array.isArray(payment?.addonCharges) ? payment.addonCharges : [];
   const ids = new Set(lines.map((line) => String(line?.boostId || '')).filter(Boolean));
-  const paymentId = typeof payment?.id === 'string' ? payment.id : '';
+  const paymentId = typeof payment?.id === 'string' ? payment.id.trim() : '';
+  // No readable payment id: never reopen a settlement that may belong
+  // to a different payment.
+  if (!paymentId) return { customer: { ...customer, speedBoosts: speedBoostsOf(customer) }, reopened: [] };
   const reopened = [];
   const next = speedBoostsOf(customer).map((boost) => {
     if (!ids.has(boost.boostId) || !boost.chargePaid) return boost;
-    if (paymentId && boost.chargePaymentId && boost.chargePaymentId !== paymentId) return boost;
+    if (boost.chargePaymentId && boost.chargePaymentId !== paymentId) return boost;
     reopened.push(boost.boostId);
     return { ...boost, chargePaid: false, chargePaidAt: '', chargePaymentId: '' };
   });

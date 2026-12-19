@@ -128,7 +128,8 @@ export const HELP_TOPIC_KEYS = Object.freeze(Object.keys(HELP_TOPICS));
  * data-close, no "close" in its id or aria-label (SISP-87 audit).
  */
 export function helpButtonMarkup(topicKey) {
-  return `<button class="help-info-btn" type="button" data-help="${topicKey}" aria-label="${t('help_aria_label')}">ℹ️</button>`;
+  if (typeof topicKey !== 'string' || !Object.hasOwn(HELP_TOPICS, topicKey)) return '';
+  return `<button class="help-info-btn" type="button" data-help="${escapeHelpHtml(topicKey)}" aria-label="${escapeHelpHtml(t('help_aria_label'))}">ℹ️</button>`;
 }
 
 /**
@@ -138,6 +139,7 @@ export function helpButtonMarkup(topicKey) {
  * raw dictionary key in it.
  */
 export function helpTopicContent(topicKey, lang = null) {
+  if (typeof topicKey !== 'string' || !Object.hasOwn(HELP_TOPICS, topicKey)) return null;
   const topic = HELP_TOPICS[topicKey];
   if (!topic) return null;
   return { title: t(topic.titleKey, lang), body: t(topic.bodyKey, lang) };
@@ -150,14 +152,17 @@ export function helpTopicContent(topicKey, lang = null) {
  * it is testable without a DOM.
  */
 export function searchHelpTopics(query, lang = null) {
-  const tokens = String(query ?? '')
+  const foldSearch = (value) => String(value ?? '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
+    .replace(/[_\-–—/\\.,:;!?()\[\]{}'"]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const tokens = foldSearch(query).split(/\s+/).filter(Boolean);
   return HELP_TOPIC_KEYS.map((key) => ({ key, ...helpTopicContent(key, lang) })).filter(
-    ({ title, body }) => {
+    ({ key, title, body }) => {
       if (!tokens.length) return true;
-      const haystack = `${title} ${body}`.toLowerCase();
+      const haystack = foldSearch(`${key} ${title} ${body}`);
       return tokens.every((token) => haystack.includes(token));
     },
   );
@@ -168,7 +173,8 @@ function escapeHelpHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -177,8 +183,17 @@ function escapeHelpHtml(value) {
  * click handler opens its topic (which restores the single-page view).
  */
 export function handbookIndexListHtml(results) {
-  if (!results.length) return `<p class="help-guide-empty">${escapeHelpHtml(t('help_handbook_empty'))}</p>`;
-  return results
+  const seen = new Set();
+  const rows = (Array.isArray(results) ? results : []).filter((row) => {
+    if (!row || typeof row !== 'object') return false;
+    if (typeof row.key !== 'string' || !row.key.trim()) return false;
+    if (typeof row.title !== 'string' || !row.title.trim()) return false;
+    if (seen.has(row.key)) return false;
+    seen.add(row.key);
+    return true;
+  });
+  if (!rows.length) return `<p class="help-guide-empty">${escapeHelpHtml(t('help_handbook_empty'))}</p>`;
+  return rows
     .map(
       ({ key, title }) =>
         `<button class="help-index-row" type="button" data-help="${escapeHelpHtml(key)}">${escapeHelpHtml(title)}</button>`,
@@ -217,7 +232,11 @@ function showHelpDialog(root) {
   const dialog = root.getElementById(HELP_DIALOG_ID);
   if (!dialog) return false;
   if (typeof dialog.showModal === 'function') {
-    if (!dialog.open) dialog.showModal();
+    try {
+      if (!dialog.open) dialog.showModal();
+    } catch {
+      dialog.hidden = false;
+    }
   } else {
     dialog.hidden = false;
   }
@@ -274,8 +293,9 @@ export function closeHelpGuide(doc = null) {
   if (!root || typeof root.getElementById !== 'function') return false;
   const dialog = root.getElementById(HELP_DIALOG_ID);
   if (!dialog) return false;
-  if (typeof dialog.close === 'function') dialog.close();
-  else dialog.hidden = true;
+  if (typeof dialog.close === 'function') {
+    try { dialog.close(); } catch { dialog.hidden = true; }
+  } else dialog.hidden = true;
   // Plan W: closing resets the dialog to the single-page view, so the
   // next open never lands on a stale search list.
   showHelpBodyView(root);
@@ -294,7 +314,6 @@ export function initHelpGuides(doc = null) {
   const root = resolveDocument(doc);
   if (!root || helpGuidesWired) return false;
   if (typeof root.addEventListener !== 'function') return false;
-  helpGuidesWired = true;
   // Plan W: the header handbook button opens the searchable index, and
   // typing in the index search box re-renders the list live.
   const handbookBtn = typeof root.getElementById === 'function' ? root.getElementById('handbookButton') : null;
@@ -308,6 +327,7 @@ export function initHelpGuides(doc = null) {
   if (gotItBtn && typeof gotItBtn.addEventListener === 'function') {
     gotItBtn.addEventListener('click', () => closeHelpGuide(root));
   }
+  try {
   root.addEventListener('input', (event) => {
     const target = event && event.target;
     if (!target || target.id !== HELP_SEARCH_ID) return;
@@ -321,7 +341,13 @@ export function initHelpGuides(doc = null) {
       return;
     }
     const trigger = target.closest('[data-help]');
-    if (trigger) openHelpTopic(trigger.getAttribute('data-help'), root);
+    if (trigger && typeof trigger.getAttribute === 'function') {
+      openHelpTopic(trigger.getAttribute('data-help'), root);
+    }
   });
+  } catch {
+    return false;
+  }
+  helpGuidesWired = true;
   return true;
 }

@@ -38,10 +38,17 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 const CONDITIONS = ['good', 'watch', 'retired', 'not recorded'];
 
-function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+const PLACEHOLDERS = new Set(['n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined', 'not recorded', 'tbd']);
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
+function text(value) {
+  if (value === null || value === undefined || typeof value === 'boolean' || Array.isArray(value)) return '';
+  return String(value).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase()); }
+function cleanField(value) { const v = text(value); return isPlaceholder(v) ? '' : v; }
+function idKey(value) { return text(value).toLowerCase(); }
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -50,7 +57,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  let str = String(value ?? '').replace(/\r/g, '');
+  if (/^[=+\-@\t]/.test(str)) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -60,14 +68,14 @@ function isLeapYear(year) {
 
 /** A valid calendar date 'YYYY-MM-DD', or '' when invalid. */
 export function validBackupMediaDay(value) {
-  const clean = text(value);
+  const clean = foldDigits(text(value));
   const match = DAY_RE.exec(clean);
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day >= 1 && day <= limit ? clean : '';
+  return year >= 1 && day >= 1 && day <= limit ? clean : '';
 }
 
 /**
@@ -89,8 +97,8 @@ export function normalizeBackupMediaBackups(value) {
   const raw = Array.isArray(value) ? value : String(value ?? '').split(',');
   const out = [];
   for (const item of raw) {
-    const name = text(item);
-    if (name && !out.includes(name)) out.push(name);
+    const name = cleanField(item);
+    if (name && !out.some((held) => held.toLowerCase() === name.toLowerCase())) out.push(name);
   }
   return out;
 }
@@ -106,15 +114,16 @@ export function normalizeBackupMediaBackups(value) {
  */
 export function normalizeBackupMedium(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const label = text(raw.label);
+  if (Array.isArray(raw)) return null;
+  const id = cleanField(raw.id);
+  const label = cleanField(raw.label);
   if (!id || !label) return null;
   const firstUseDate = raw.firstUseDate ? validBackupMediaDay(raw.firstUseDate) : '';
   return {
     id,
     label,
-    type: text(raw.type),
-    capacity: text(raw.capacity),
+    type: cleanField(raw.type),
+    capacity: cleanField(raw.capacity),
     firstUseDate,
     backupsHeld: normalizeBackupMediaBackups(raw.backupsHeld),
     condition: foldBackupMediaCondition(raw.condition),
@@ -125,9 +134,10 @@ export function normalizeBackupMedium(raw) {
 export function normalizeBackupMediaList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const raw of list) {
     const entry = normalizeBackupMedium(raw);
-    if (entry) out.push(entry);
+    if (entry && !seen.has(idKey(entry.id))) { seen.add(idKey(entry.id)); out.push(entry); }
   }
   return out;
 }
@@ -137,7 +147,7 @@ export function findBackupMedium(list, id) {
   const key = text(id);
   if (!key) return null;
   const entries = normalizeBackupMediaList(list);
-  return entries.find((entry) => entry.id === key) ?? null;
+  return entries.find((entry) => idKey(entry.id) === idKey(key)) ?? null;
 }
 
 /**
@@ -149,7 +159,7 @@ export function recordBackupMedium(list, raw) {
   const clean = normalizeBackupMediaList(list);
   const entry = normalizeBackupMedium(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(entry.id))) return clean;
   return [...clean, entry];
 }
 
@@ -163,9 +173,9 @@ export function removeBackupMedium(list, id) {
   const clean = normalizeBackupMediaList(list);
   const key = text(id);
   if (!key) return clean;
-  const entry = clean.find((item) => item.id === key);
+  const entry = clean.find((item) => idKey(item.id) === idKey(key));
   if (!entry || entry.condition === 'retired') return clean;
-  return clean.filter((item) => item.id !== key);
+  return clean.filter((item) => idKey(item.id) !== idKey(key));
 }
 
 /**
@@ -179,7 +189,7 @@ export function setBackupMediumCondition(list, id, condition) {
   const key = text(id);
   const folded = foldBackupMediaCondition(condition);
   if (!key || folded === 'not recorded') return clean;
-  return clean.map((entry) => (entry.id === key ? { ...entry, condition: folded } : entry));
+  return clean.map((entry) => (idKey(entry.id) === idKey(key) && entry.condition !== 'retired' ? { ...entry, condition: folded } : entry));
 }
 
 /**
@@ -190,18 +200,20 @@ export function setBackupMediumCondition(list, id, condition) {
 export function addBackupToMedium(list, id, backup) {
   const clean = normalizeBackupMediaList(list);
   const key = text(id);
-  const name = text(backup);
+  const name = cleanField(backup);
   if (!key || !name) return clean;
   return clean.map((entry) => {
-    if (entry.id !== key) return entry;
-    if (entry.backupsHeld.includes(name)) return entry;
+    if (idKey(entry.id) !== idKey(key) || entry.condition === 'retired') return entry;
+    if (entry.backupsHeld.some((held) => held.toLowerCase() === name.toLowerCase())) return entry;
     return { ...entry, backupsHeld: [...entry.backupsHeld, name] };
   });
 }
 
 /** Media in one condition, label A-Z, or [] for an unknown condition. */
 export function backupMediaByCondition(list, condition) {
-  const folded = foldBackupMediaCondition(condition);
+  const rawFold = text(condition).toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  if (!CONDITIONS.includes(rawFold)) return [];
+  const folded = rawFold;
   const entries = normalizeBackupMediaList(list);
   const found = entries.filter((entry) => entry.condition === folded);
   found.sort((a, b) => a.label.localeCompare(b.label));
@@ -224,7 +236,7 @@ export function watchBackupMedia(list) {
  * confused with a different one that only sounds similar.
  */
 export function mediaHoldingBackup(list, backup) {
-  const name = text(backup).toLowerCase();
+  const name = cleanField(backup).toLowerCase();
   if (!name) return [];
   const entries = normalizeBackupMediaList(list);
   const found = entries.filter((entry) => entry.backupsHeld.some((held) => held.toLowerCase() === name));

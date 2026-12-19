@@ -207,13 +207,37 @@ const DS_ICON_PATHS = Object.freeze({
 
 export const DS_ICON_NAMES = Object.freeze(Object.keys(DS_ICON_PATHS));
 
+const DS_PLACEHOLDER = new Set(['', '-', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none']);
+function canonicalDsIconName(name) {
+  if (typeof name !== 'string') return null;
+  const cleaned = name.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  if (DS_PLACEHOLDER.has(cleaned.toLowerCase())) return null;
+  if (Object.prototype.hasOwnProperty.call(DS_ICON_PATHS, cleaned)) return cleaned;
+  const folded = DS_ICON_NAMES.find((known) => known.toLowerCase() === cleaned.toLowerCase());
+  return folded ?? null;
+}
+function dsIconPx(size) {
+  let value = null;
+  if (typeof size === 'number' && Number.isFinite(size)) value = size;
+  else if (typeof size === 'string') {
+    const folded = size.trim()
+      .replace(/[\u06f0-\u06f9]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+      .replace(/[\uff10-\uff19]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+    if (/^\d+(\.\d+)?$/.test(folded)) value = Number(folded);
+  }
+  if (value === null || value <= 0) return 20;
+  return Math.min(256, Math.max(1, Math.round(value)));
+}
+
 export function isDsIconName(name) {
-  return typeof name === 'string' && Object.prototype.hasOwnProperty.call(DS_ICON_PATHS, name);
+  return canonicalDsIconName(name) !== null;
 }
 
 export function dsIcon(name, size = 20) {
-  if (!isDsIconName(name)) return '';
-  const px = Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 20;
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + px + '" height="' + px + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.concat(DS_ICON_PATHS[name], '</svg>');
+  const canonical = canonicalDsIconName(name);
+  if (!canonical) return '';
+  const px = dsIconPx(size);
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + px + '" height="' + px + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.concat(DS_ICON_PATHS[canonical], '</svg>');
 }
 

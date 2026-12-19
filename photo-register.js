@@ -34,8 +34,41 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanGuardText(value);
 }
+
+function cleanGuardText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function isPlaceholderText(value) {
+  const word = cleanGuardText(value).toLowerCase();
+  return word === '' || word === 'n/a' || word === 'na' || word === 'n.a.' || word === 'unknown'
+    || word === 'none' || word === 'null' || word === 'nil' || word === 'tbd' || word === '?'
+    || /^[-.]+$/.test(word);
+}
+function foldGuardDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
+    if (code >= 0x06f0) return String(code - 0x06f0);
+    return String(code - 0x0660);
+  });
+}
+function foldGuardDay(value, validFn) {
+  if (typeof value !== 'string') return '';
+  const day = foldGuardDigits(value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith('0000-')) return '';
+  return validFn(day) ? day : '';
+}
+function guardCsvText(value) {
+  const text = String(value ?? '').replace(/\r/g, '');
+  if (/^[=+@\t]/.test(text)) return `'${text}`;
+  if (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text.trim())) return `'${text}`;
+  return text;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -43,7 +76,9 @@ function isLeapYear(year) {
 
 export function validPhotoRegisterDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldGuardDigits(value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  if (match && match[1] === '0000') return false;
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -56,24 +91,30 @@ export function validPhotoRegisterDate(value) {
 
 function cleanAnnotation(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = foldGuardDay(raw.date, validPhotoRegisterDate);
   const note = text(raw.note);
-  if (!validPhotoRegisterDate(date) || !note) return null;
+  if (!date || isPlaceholderText(note)) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
-  const date = text(raw.date);
+  const date = foldGuardDay(raw.date, validPhotoRegisterDate);
   const visitRef = text(raw.visitRef);
   const subject = text(raw.subject);
   const purpose = text(raw.purpose);
   const keptOn = text(raw.keptOn);
-  if (!id || !validPhotoRegisterDate(date) || !visitRef || !subject || !purpose || !keptOn) return null;
-  const annotations = Array.isArray(raw.annotations)
+  if (isPlaceholderText(id) || !date || isPlaceholderText(visitRef) || isPlaceholderText(subject) || isPlaceholderText(purpose) || isPlaceholderText(keptOn)) return null;
+  const seenNotes = new Set();
+  const annotations = (Array.isArray(raw.annotations)
     ? raw.annotations.map(cleanAnnotation).filter(Boolean)
-    : [];
+    : []).filter((a) => {
+      const key = `${a.date}|${a.note.toLowerCase()}`;
+      if (seenNotes.has(key)) return false;
+      seenNotes.add(key);
+      return true;
+    });
   return { id, date, visitRef, subject, purpose, keptOn, annotations };
 }
 
@@ -83,8 +124,8 @@ export function normalizePhotoRegisterList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeEntry(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(entry.id.toLowerCase())) continue;
+    seen.add(entry.id.toLowerCase());
     out.push(entry);
   }
   return out;
@@ -94,7 +135,7 @@ export function recordPhotoRegister(list, raw) {
   const clean = normalizePhotoRegisterList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   return [...clean, entry];
 }
 
@@ -102,14 +143,14 @@ export function removePhotoRegister(list, id) {
   const clean = normalizePhotoRegisterList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => item.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 export function findPhotoRegister(list, id) {
   const clean = normalizePhotoRegisterList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => item.id.toLowerCase() === wanted.toLowerCase()) || null;
 }
 
 export function addPhotoRegisterAnnotation(list, id, date, note) {
@@ -119,9 +160,10 @@ export function addPhotoRegisterAnnotation(list, id, date, note) {
   if (!wanted || !annotation) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (item.id.toLowerCase() !== wanted.toLowerCase()) return item;
     changed = true;
-    return { ...item, annotations: [...item.annotations, annotation] };
+    const dupe = item.annotations.some((a) => a.date === annotation.date && a.note.toLowerCase() === annotation.note.toLowerCase());
+    return dupe ? item : { ...item, annotations: [...item.annotations, annotation] };
   });
   return changed ? out : clean;
 }
@@ -144,8 +186,8 @@ export function photoRegisterForVisit(list, visitRef) {
 }
 
 export function photoRegisterOnDate(list, date) {
-  const wanted = text(date);
-  if (!validPhotoRegisterDate(wanted)) return [];
+  const wanted = foldGuardDay(date, validPhotoRegisterDate);
+  if (!wanted) return [];
   return photoRegisterSorted(list).filter((item) => item.date === wanted);
 }
 
@@ -196,7 +238,7 @@ export function photoRegisterHtml(entry) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  return `"${guardCsvText(value).replace(/"/g, '""')}"`;
 }
 
 export function photoRegisterCsv(list) {

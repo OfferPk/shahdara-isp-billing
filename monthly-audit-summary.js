@@ -90,8 +90,35 @@ const KNOWN_ACTION_ORDER = [
 
 const NOT_RECORDED = 'Not recorded';
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+// Urdu/Arabic/fullwidth digits fold to ASCII so a date or month typed
+// on an Urdu keyboard still counts in its real month.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
+const PLACEHOLDER_TEXT = new Set(['undefined', 'null', 'nan', '[object object]']);
+
+// Visible text only: zero-width/invisible characters and placeholder
+// words ('undefined', 'null') are not an action or an operator name.
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDER_TEXT.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
+// A known action written with different case or separators
+// ('Payment_Recorded', 'payment-recorded') is the same action;
+// unknown actions keep their written form.
+function canonicalAction(value) {
+  const cleaned = cleanText(value);
+  if (!cleaned) return '';
+  const folded = cleaned.toLowerCase().replace(/[\s-]+/g, '_');
+  return folded in ACTION_LABELS ? folded : cleaned;
 }
 
 function isLeapYear(year) {
@@ -101,9 +128,10 @@ function isLeapYear(year) {
 /** Strict calendar day: YYYY-MM-DD that really exists, or false. */
 export function validMonthlyAuditSummaryDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -114,21 +142,27 @@ export function validMonthlyAuditSummaryDay(value) {
 /** A month in YYYY-MM form with a real month number, or false. */
 export function validMonthlyAuditSummaryMonth(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
-  return Boolean(match);
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(foldDigits(value.trim()));
+  return Boolean(match) && Number(match[1]) >= 1;
+}
+
+function canonicalMonth(value) {
+  return validMonthlyAuditSummaryMonth(value) ? foldDigits(value.trim()) : '';
 }
 
 /** Plain-words label for a month, for example "November 2026"; empty for a bad month. */
 export function monthlyAuditSummaryMonthLabel(month) {
-  if (!validMonthlyAuditSummaryMonth(month)) return '';
-  const year = Number(month.slice(0, 4));
-  const monthNumber = Number(month.slice(5, 7));
+  const canonical = canonicalMonth(month);
+  if (!canonical) return '';
+  const year = Number(canonical.slice(0, 4));
+  const monthNumber = Number(canonical.slice(5, 7));
   return `${MONTH_NAMES[monthNumber - 1]} ${year}`;
 }
 
 /** Plain-words label for an action value; unknown actions are shown as written. */
 export function monthlyAuditSummaryActionLabel(action) {
-  return ACTION_LABELS[text(action)] ?? text(action);
+  const canonical = canonicalAction(action);
+  return ACTION_LABELS[canonical] ?? canonical;
 }
 
 /**
@@ -139,9 +173,14 @@ export function monthlyAuditSummaryActionLabel(action) {
  */
 function entryDate(entry) {
   if (!entry || typeof entry !== 'object') return '';
-  if (validMonthlyAuditSummaryDay(entry.date)) return entry.date;
-  const fromTimestamp = typeof entry.timestamp === 'string' ? entry.timestamp.slice(0, 10) : '';
-  return validMonthlyAuditSummaryDay(fromTimestamp) ? fromTimestamp : '';
+  if (validMonthlyAuditSummaryDay(entry.date)) return foldDigits(entry.date.trim());
+  // A timestamp counts only when it is a real day, optionally followed
+  // by a real time — '2026-11-05garbage' or 'T99:99' never counts.
+  const stamp = typeof entry.timestamp === 'string' ? foldDigits(entry.timestamp.trim()) : '';
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(stamp);
+  if (!match || !validMonthlyAuditSummaryDay(match[1])) return '';
+  if (match[2] !== undefined && (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] ?? 0) > 59)) return '';
+  return match[1];
 }
 
 /**
@@ -152,10 +191,11 @@ function entryDate(entry) {
  * are dropped here, so they can never reach a summary.
  */
 function monthlyAuditSummaryRow(entry) {
-  const action = text(entry?.action);
+  const action = canonicalAction(entry?.action);
   const date = entryDate(entry);
   if (!action || !date) return null;
-  return { month: date.slice(0, 7), action, by: text(entry.by) || NOT_RECORDED };
+  const by = cleanText(entry.by) || NOT_RECORDED;
+  return { month: date.slice(0, 7), action, by, byKey: by.toLowerCase() };
 }
 
 /** Months present in the log, earliest first; months with no valid entry never appear. */
@@ -178,17 +218,23 @@ export function monthlyAuditMonths(list) {
  * The input list is never changed.
  */
 export function monthlyAuditSummary(list, month) {
-  if (!validMonthlyAuditSummaryMonth(month)) return null;
+  const canonical = canonicalMonth(month);
+  if (!canonical) return null;
+  month = canonical;
   const rows = Array.isArray(list) ? list : [];
   const byAction = {};
   const byOperator = {};
+  const operatorDisplay = new Map();
   let total = 0;
   for (const entry of rows) {
     const row = monthlyAuditSummaryRow(entry);
     if (!row || row.month !== month) continue;
     total += 1;
     byAction[row.action] = (byAction[row.action] ?? 0) + 1;
-    byOperator[row.by] = (byOperator[row.by] ?? 0) + 1;
+    // 'Aqib', 'aqib' and 'AQIB' are one operator, shown as first written.
+    if (!operatorDisplay.has(row.byKey)) operatorDisplay.set(row.byKey, row.by);
+    const display = operatorDisplay.get(row.byKey);
+    byOperator[display] = (byOperator[display] ?? 0) + 1;
   }
   const orderedByAction = {};
   for (const action of KNOWN_ACTION_ORDER) {
@@ -215,13 +261,28 @@ export function monthlyAuditSummaries(list) {
  * to the summary total, which equals the number of valid entries
  * dated in that month. False for a missing summary.
  */
-export function monthlyAuditSummaryReconciles(list, summary) {
+function validSummaryCounts(summary) {
   if (!summary || !validMonthlyAuditSummaryMonth(summary.month)) return false;
+  if (!Number.isSafeInteger(summary.total) || summary.total < 0) return false;
+  for (const map of [summary.byAction, summary.byOperator]) {
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return false;
+    let sum = 0;
+    for (const count of Object.values(map)) {
+      if (!Number.isSafeInteger(count) || count < 0) return false;
+      sum += count;
+    }
+    if (sum !== summary.total) return false;
+  }
+  return true;
+}
+
+export function monthlyAuditSummaryReconciles(list, summary) {
+  if (!validSummaryCounts(summary)) return false;
   const rows = Array.isArray(list) ? list : [];
   let inMonth = 0;
   for (const entry of rows) {
     const row = monthlyAuditSummaryRow(entry);
-    if (row && row.month === summary.month) inMonth += 1;
+    if (row && row.month === canonicalMonth(summary.month)) inMonth += 1;
   }
   const byActionTotal = Object.values(summary.byAction ?? {}).reduce((sum, count) => sum + count, 0);
   const byOperatorTotal = Object.values(summary.byOperator ?? {}).reduce((sum, count) => sum + count, 0);
@@ -230,7 +291,7 @@ export function monthlyAuditSummaryReconciles(list, summary) {
 
 /** Plain-words summary: the month, the total, and the counts by action type and by operator. */
 export function monthlyAuditSummaryText(summary) {
-  if (!summary || !validMonthlyAuditSummaryMonth(summary.month)) return 'Choose a month to see its audit summary.';
+  if (!validSummaryCounts(summary)) return 'Choose a month to see its audit summary.';
   const label = monthlyAuditSummaryMonthLabel(summary.month);
   if (summary.total === 0) return `${label} — no operator actions logged.`;
   const actionParts = Object.entries(summary.byAction)
@@ -256,7 +317,7 @@ function escapeHtml(value) {
  * customer name, no detail text, and no entry date appears.
  */
 export function monthlyAuditSummaryHtml(summary) {
-  if (!summary || !validMonthlyAuditSummaryMonth(summary.month)) return '<p>Choose a month to see its audit summary.</p>';
+  if (!validSummaryCounts(summary)) return '<p>Choose a month to see its audit summary.</p>';
   const label = monthlyAuditSummaryMonthLabel(summary.month);
   if (summary.total === 0) return `<p>${escapeHtml(label)} — no operator actions logged.</p>`;
   const actionRows = Object.entries(summary.byAction)
@@ -271,25 +332,30 @@ export function monthlyAuditSummaryHtml(summary) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value ?? '');
+  // Spreadsheet formula guard: a name starting with = + - @ (or a tab/CR
+  // before one) must never execute; a plain negative number stays plain.
+  if (/^[=+@\t\r]/.test(cell) || (/^-/.test(cell) && !/^-\d+(\.\d+)?$/.test(cell))) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 /** A summary as CSV: one count row per action type and per operator, with a fixed header. */
 export function monthlyAuditSummaryCsv(summary) {
   const lines = ['month,section,name,count'];
-  if (!summary || !validMonthlyAuditSummaryMonth(summary.month)) return lines.join('\n');
+  if (!validSummaryCounts(summary)) return lines.join('\n');
+  const month = canonicalMonth(summary.month);
   for (const [action, count] of Object.entries(summary.byAction)) {
-    lines.push([summary.month, 'action', monthlyAuditSummaryActionLabel(action), count].map(csvCell).join(','));
+    lines.push([month, 'action', monthlyAuditSummaryActionLabel(action), count].map(csvCell).join(','));
   }
   for (const [operator, count] of Object.entries(summary.byOperator)) {
-    lines.push([summary.month, 'operator', operator, count].map(csvCell).join(','));
+    lines.push([month, 'operator', operator, count].map(csvCell).join(','));
   }
   return lines.join('\n');
 }
 
 /** Fixed filename for one month's summary CSV; empty for a bad month. */
 export function monthlyAuditSummaryFilename(month) {
-  if (!validMonthlyAuditSummaryMonth(month)) return '';
-  return `monthly-audit-summary-${month}.csv`;
+  const canonical = canonicalMonth(month);
+  if (!canonical) return '';
+  return `monthly-audit-summary-${canonical}.csv`;
 }

@@ -38,8 +38,37 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function isPlaceholder(value) {
+  const clean = cleanText(value).toLowerCase();
+  return !clean || ['-', '--', '---', 'n/a', 'na', 'none', 'null', 'unknown', 'tbd', '?'].includes(clean);
+}
+
+function foldDigits(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(INVISIBLE_RE, '').trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u09e6-\u09ef]/g, (d) => String(d.charCodeAt(0) - 0x9e6))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+}
+
+function csvFormulaGuard(cell) {
+  const text = String(cell);
+  if (/^\s*[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text.trim())) return `'${text}`;
+  return text;
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function isLeapYear(year) {
@@ -48,24 +77,23 @@ function isLeapYear(year) {
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validStaffLeaveDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
 
 /** Strict calendar month: YYYY-MM that really exists, or false. */
 export function validStaffLeaveMonth(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
+  const year = Number(match[1]);
   const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+  return year >= 1 && month >= 1 && month <= 12;
 }
 
 /**
@@ -77,10 +105,12 @@ export function validStaffLeaveMonth(value) {
  * is only agreed verbally is not approved yet.
  */
 export function foldStaffLeaveStatus(value) {
-  const raw = text(value).toLowerCase();
-  if (raw === 'approved' || raw === 'approve' || raw === 'yes' || raw === 'true') return 'approved';
-  if (raw === 'taken') return 'taken';
-  if (raw === 'declined' || raw === 'decline' || raw === 'rejected' || raw === 'no' || raw === 'false') return 'declined';
+  if (value === true || value === 1) return 'approved';
+  if (value === false || value === 0) return 'declined';
+  const raw = text(value).toLowerCase().replace(/[\s_-]+/g, ' ');
+  if (['approved', 'approve', 'yes', 'true', 'granted', 'sanctioned', 'ok', 'okay'].includes(raw)) return 'approved';
+  if (['taken', 'availed', 'completed'].includes(raw)) return 'taken';
+  if (['declined', 'decline', 'rejected', 'reject', 'denied', 'refused', 'no', 'false'].includes(raw)) return 'declined';
   return 'pending';
 }
 
@@ -109,8 +139,8 @@ function daysSinceEpoch(date) {
  * calendar object.
  */
 export function staffLeaveDaysBetween(startDate, endDate) {
-  const start = text(startDate);
-  const end = text(endDate);
+  const start = foldDigits(startDate);
+  const end = foldDigits(endDate);
   if (!validStaffLeaveDate(start) || !validStaffLeaveDate(end)) return null;
   const span = daysSinceEpoch(end) - daysSinceEpoch(start);
   if (span < 0) return null;
@@ -128,11 +158,11 @@ export function normalizeStaffLeave(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const staffMember = text(raw.staffMember);
-  const startDate = text(raw.startDate);
-  const endDate = text(raw.endDate);
+  const startDate = foldDigits(raw.startDate);
+  const endDate = foldDigits(raw.endDate);
   const leaveType = text(raw.leaveType);
   const approver = text(raw.approver);
-  if (!id || !staffMember || !leaveType || !approver) return null;
+  if (isPlaceholder(id) || isPlaceholder(staffMember) || isPlaceholder(leaveType) || isPlaceholder(approver)) return null;
   if (staffLeaveDaysBetween(startDate, endDate) === null) return null;
   return {
     id,
@@ -152,8 +182,8 @@ export function normalizeStaffLeaveList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeStaffLeave(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(entry.id.toLowerCase())) continue;
+    seen.add(entry.id.toLowerCase());
     out.push(entry);
   }
   return out;
@@ -163,14 +193,14 @@ export function findStaffLeave(list, id) {
   const clean = normalizeStaffLeaveList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => entry.id.toLowerCase() === wanted.toLowerCase()) ?? null;
 }
 
 export function recordStaffLeave(list, raw) {
   const clean = normalizeStaffLeaveList(list);
   const entry = normalizeStaffLeave(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   return [...clean, entry];
 }
 
@@ -178,7 +208,7 @@ export function removeStaffLeave(list, id) {
   const clean = normalizeStaffLeaveList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => entry.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 /** Inclusive whole days of one leave entry, or null when the entry is half-formed. */
@@ -229,18 +259,30 @@ export function staffLeaveStaffList(list) {
  * Returns [] for a month that is not a real calendar month.
  */
 export function staffLeaveForMonth(list, month) {
-  if (!validStaffLeaveMonth(month)) return [];
-  const year = Number(month.slice(0, 4));
-  const monthNumber = Number(month.slice(5, 7));
-  const firstDay = `${month}-01`;
-  const lastDay = `${month}-${String(daysInMonth(year, monthNumber)).padStart(2, '0')}`;
+  const cleanMonth = foldDigits(month);
+  if (!validStaffLeaveMonth(cleanMonth)) return [];
+  const year = Number(cleanMonth.slice(0, 4));
+  const monthNumber = Number(cleanMonth.slice(5, 7));
+  const firstDay = `${cleanMonth}-01`;
+  const lastDay = `${cleanMonth}-${String(daysInMonth(year, monthNumber)).padStart(2, '0')}`;
   return staffLeaveSorted(list).filter((entry) => entry.startDate <= lastDay && entry.endDate >= firstDay);
 }
 
-/** Whole leave days recorded for one staff member, across every entry. */
+/** Whole leave days recorded for one staff member; overlapping entries count their shared days once. */
 export function staffLeaveTotalDays(list, staffMember) {
-  return staffLeaveForStaff(list, staffMember)
-    .reduce((total, entry) => total + staffLeaveDaysBetween(entry.startDate, entry.endDate), 0);
+  const spans = staffLeaveForStaff(list, staffMember)
+    .map((entry) => [daysSinceEpoch(entry.startDate), daysSinceEpoch(entry.endDate)])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let total = 0;
+  let open = null;
+  for (const span of spans) {
+    if (!open) { open = span; continue; }
+    if (span[0] <= open[1] + 1) { open[1] = Math.max(open[1], span[1]); continue; }
+    total += open[1] - open[0] + 1;
+    open = span;
+  }
+  if (open) total += open[1] - open[0] + 1;
+  return total;
 }
 
 export function staffLeaveSummaryText(list) {
@@ -280,17 +322,21 @@ export function staffLeaveEntryHtml(entry) {
 
 export function staffLeaveStaffHtml(list, staffMember) {
   const rows = staffLeaveForStaff(list, staffMember);
-  if (!rows.length) return `<p>No leave recorded for ${escapeHtml(text(staffMember))}.</p>`;
+  if (!rows.length) {
+    if (isPlaceholder(staffMember)) return '<p>No leave recorded for that staff member.</p>';
+    return `<p>No leave recorded for ${escapeHtml(text(staffMember))}.</p>`;
+  }
   const total = staffLeaveTotalDays(list, staffMember);
   const dayWord = total === 1 ? 'day' : 'days';
   return `<p>${escapeHtml(rows[0].staffMember)} — ${total} ${dayWord} of leave recorded.</p><ul>${rows.map((entry) => `<li>${escapeHtml(staffLeaveEntryText(entry))}</li>`).join('')}</ul>`;
 }
 
 export function staffLeaveMonthHtml(list, month) {
-  if (!validStaffLeaveMonth(month)) return '<p>No leave recorded for this month.</p>';
-  const rows = staffLeaveForMonth(list, month);
-  if (!rows.length) return `<p>No leave recorded for ${escapeHtml(month)}.</p>`;
-  return `<p>Leave in ${escapeHtml(month)}:</p><ul>${rows.map((entry) => `<li>${escapeHtml(staffLeaveEntryText(entry))}</li>`).join('')}</ul>`;
+  const cleanMonth = foldDigits(month);
+  if (!validStaffLeaveMonth(cleanMonth)) return '<p>No leave recorded for this month.</p>';
+  const rows = staffLeaveForMonth(list, cleanMonth);
+  if (!rows.length) return `<p>No leave recorded for ${escapeHtml(cleanMonth)}.</p>`;
+  return `<p>Leave in ${escapeHtml(cleanMonth)}:</p><ul>${rows.map((entry) => `<li>${escapeHtml(staffLeaveEntryText(entry))}</li>`).join('')}</ul>`;
 }
 
 export function staffLeaveAllHtml(list) {
@@ -300,7 +346,7 @@ export function staffLeaveAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${csvFormulaGuard(value).replace(/"/g, '""')}"`;
 }
 
 export function staffLeaveCsv(list) {

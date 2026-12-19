@@ -84,8 +84,19 @@ const DAY_ALIASES = {
 };
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, ' ').trim()
+    : '';
 }
+
+const PLACEHOLDERS = new Set(['-', '--', '.', '?', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'no one', 'nobody']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -94,7 +105,8 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validDutyRosterWeek(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
+  if (match && Number(match[1]) < 1) return false;
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -124,17 +136,17 @@ export function validDutyRosterDay(value) {
 export function normalizeDutyRosterEntry(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const week = text(raw.week);
+  const week = foldDigits(text(raw.week));
   const day = validDutyRosterDay(raw.day);
   const staff = text(raw.staff);
   const duty = text(raw.duty);
   const postedBy = text(raw.postedBy);
-  if (!id) return null;
+  if (!id || isPlaceholder(id)) return null;
   if (!validDutyRosterWeek(week)) return null;
   if (!day) return null;
-  if (!staff) return null;
-  if (!duty) return null;
-  if (!postedBy) return null;
+  if (!staff || isPlaceholder(staff)) return null;
+  if (!duty || isPlaceholder(duty)) return null;
+  if (!postedBy || isPlaceholder(postedBy)) return null;
   return { id, week, day, staff, duty, postedBy };
 }
 
@@ -142,11 +154,15 @@ export function normalizeDutyRosterEntry(raw) {
 export function normalizeDutyRosterEntryList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenDay = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeDutyRosterEntry(raw);
     if (!entry || seen.has(entry.id)) continue;
+    const dayKey = `${entry.week}|${entry.day}`;
+    if (seenDay.has(dayKey)) continue;
     seen.add(entry.id);
+    seenDay.add(dayKey);
     out.push(entry);
   }
   return out;
@@ -162,7 +178,7 @@ export function findDutyRosterEntry(list, id) {
 /** The roster entry for one week and day, or null when that day has nobody posted. */
 export function findDutyRosterEntryForWeekDay(list, week, day) {
   const clean = normalizeDutyRosterEntryList(list);
-  const wantedWeek = text(week);
+  const wantedWeek = foldDigits(text(week));
   const wantedDay = validDutyRosterDay(day);
   if (!wantedWeek || !wantedDay) return null;
   return clean.find((entry) => entry.week === wantedWeek && entry.day === wantedDay) ?? null;
@@ -197,8 +213,8 @@ function dayOrder(day) {
 /** Roster entries for one week, Monday first, so the same week always reads the same way. */
 export function dutyRosterEntriesForWeek(list, week) {
   const clean = normalizeDutyRosterEntryList(list);
-  const wanted = text(week);
-  if (!wanted) return [];
+  const wanted = foldDigits(text(week));
+  if (!wanted || !validDutyRosterWeek(wanted)) return [];
   return clean
     .filter((entry) => entry.week === wanted)
     .sort((a, b) => dayOrder(a.day) - dayOrder(b.day));
@@ -217,7 +233,7 @@ export function dutyRosterWeeks(list) {
  * before the week starts.
  */
 export function dutyRosterWeekCoverage(list, week) {
-  const wanted = text(week);
+  const wanted = foldDigits(text(week));
   if (!wanted || !validDutyRosterWeek(wanted)) return { week: wanted, covered: [], missing: [...DUTY_ROSTER_DAYS] };
   const covered = dutyRosterEntriesForWeek(list, wanted).map((entry) => entry.day);
   const missing = DUTY_ROSTER_DAYS.filter((day) => !covered.includes(day));
@@ -296,7 +312,7 @@ export function dutyRosterEntryHtml(entry) {
  * before the week starts.
  */
 export function dutyRosterWeekHtml(list, week) {
-  const wanted = text(week);
+  const wanted = foldDigits(text(week));
   if (!wanted || !validDutyRosterWeek(wanted)) return '<p>Pick a week to see its duty roster.</p>';
   const entries = dutyRosterEntriesForWeek(list, wanted);
   const byDay = new Map(entries.map((entry) => [entry.day, entry]));
@@ -321,8 +337,9 @@ export function dutyRosterEntriesForStaffHtml(list, staff) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 export function dutyRosterCsv(list) {

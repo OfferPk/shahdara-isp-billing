@@ -90,7 +90,7 @@ export const STORM_MIN_UPSTREAM_DOWNSTREAM = 2;
 export const STORM_UNSET_ZONE_KEY = '__unset__';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TICKET_ID_RE = /^TKT-\d+$/;
+const TICKET_ID_RE = /^TKT-[1-9]\d*$/;
 const ITEM_KEY_RE = /^(feeder|home|splitter):.+$/;
 
 function cleanText(value) {
@@ -107,10 +107,34 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+const PLACEHOLDERS = new Set(['—', '–', '-', 'unknown', 'n/a', 'na', 'null', 'none']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(cleanText(value).toLowerCase()); }
+function foldDigits(value) {
+  return String(value ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+function flagTrue(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(foldDigits(value).trim().toLowerCase());
+}
+function strictCount(value) {
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value).trim();
+  return /^\d+$/.test(folded) ? Number(folded) : null;
+}
+function isValidItemKey(value) {
+  if (typeof value !== 'string') return false;
+  const match = /^(feeder|home|splitter):(.+)$/.exec(value.trim());
+  return Boolean(match) && !/\s/.test(match[2]) && !isPlaceholder(match[2]);
+}
+function foldDateKey(value) { return typeof value === 'string' ? foldDigits(value.trim()) : value; }
 function isValidDateKey(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  const folded = foldDateKey(value);
+  if (typeof folded !== 'string' || !DATE_RE.test(folded)) return false;
+  if (Number(folded.slice(0, 4)) < 1) return false;
+  const parsed = new Date(`${folded}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === folded;
 }
 
 /* ------------------------------------------------------------------ */
@@ -144,7 +168,8 @@ export function stormTicketMarker(itemKey) {
 
 /** The unresolved storm ticket already raised for one item, if any. */
 export function findOpenStormTicket(tickets, itemKey) {
-  const marker = stormTicketMarker(itemKey);
+  if (!isValidItemKey(itemKey)) return null;
+  const marker = stormTicketMarker(itemKey.trim());
   return sanitizeTickets(tickets)
     .find((ticket) => ticket.status !== 'Resolved' && String(ticket.note || '').includes(marker)) ?? null;
 }
@@ -156,7 +181,18 @@ export function findOpenStormTicket(tickets, itemKey) {
  * have an unresolved storm ticket (openTicketId).
  */
 export function buildStormChecklist(customers, { tickets = [] } = {}) {
-  const list = Array.isArray(customers) ? customers : [];
+  const rawList = Array.isArray(customers) ? customers : [];
+  const list = [];
+  const seenIds = new Set();
+  for (const customer of rawList) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    const idKey = customer.id === null || customer.id === undefined ? '' : String(customer.id).trim();
+    if (idKey) {
+      if (seenIds.has(idKey.toLowerCase()) || isPlaceholder(idKey)) continue;
+      seenIds.add(idKey.toLowerCase());
+    }
+    list.push({ ...customer, archived: flagTrue(customer.archived) });
+  }
   const byId = new Map();
   for (const customer of list) {
     if (customer && customer.id !== null && customer.id !== undefined) byId.set(String(customer.id), customer);
@@ -259,9 +295,10 @@ export function buildStormChecklist(customers, { tickets = [] } = {}) {
 
 /** Shared plant (boxes, multi-home nodes) is urgent; a 1-home feeder is not. */
 export function stormTicketPriority(item) {
-  if (!item) return 'Normal';
-  if (item.kind === 'splitter') return 'Urgent';
-  return (item.downstreamCount ?? 0) >= STORM_MIN_UPSTREAM_DOWNSTREAM ? 'Urgent' : 'Normal';
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return 'Normal';
+  if (cleanText(item.kind).toLowerCase() === 'splitter') return 'Urgent';
+  const count = strictCount(item.downstreamCount);
+  return count !== null && count >= STORM_MIN_UPSTREAM_DOWNSTREAM ? 'Urgent' : 'Normal';
 }
 
 function stormTicketNote(item, dateStr) {
@@ -285,7 +322,7 @@ function stormTicketNote(item, dateStr) {
  */
 export function createStormRepairTicket(tickets, item, { technician, referenceDate = new Date() } = {}) {
   const clean = sanitizeTickets(tickets);
-  if (!item || typeof item.key !== 'string' || !ITEM_KEY_RE.test(item.key)) {
+  if (!item || !isValidItemKey(item.key) || !cleanText(String(item.customerId ?? '')) || isPlaceholder(String(item.customerId ?? ''))) {
     throw new Error('Checklist item not found.');
   }
   const existing = findOpenStormTicket(clean, item.key);
@@ -317,21 +354,24 @@ export function sanitizeStormInspections(value) {
     : [];
   const byDate = new Map();
   for (const run of runsIn) {
-    if (!run || typeof run !== 'object' || !isValidDateKey(run.date)) continue;
-    const checks = {};
+    if (!run || typeof run !== 'object' || Array.isArray(run) || !isValidDateKey(run.date)) continue;
+    const date = foldDateKey(run.date);
+    const existing = byDate.get(date);
+    const checks = existing ? { ...existing.checks } : {};
     const rawChecks = (run.checks && typeof run.checks === 'object' && !Array.isArray(run.checks)) ? run.checks : {};
     for (const [itemKey, check] of Object.entries(rawChecks)) {
-      if (!ITEM_KEY_RE.test(itemKey) || !check || typeof check !== 'object') continue;
+      if (!isValidItemKey(itemKey) || !check || typeof check !== 'object' || Array.isArray(check)) continue;
       const at = typeof check.at === 'string' ? check.at : '';
-      if (check.status === 'ok') {
-        checks[itemKey] = { status: 'ok', ticketId: '', at };
-      } else if (check.status === 'ticket' && TICKET_ID_RE.test(String(check.ticketId || ''))) {
-        checks[itemKey] = { status: 'ticket', ticketId: String(check.ticketId), at };
+      const status = cleanText(check.status).toLowerCase();
+      if (status === 'ok') {
+        checks[itemKey.trim()] = { status: 'ok', ticketId: '', at };
+      } else if (status === 'ticket' && TICKET_ID_RE.test(String(check.ticketId || '').trim())) {
+        checks[itemKey.trim()] = { status: 'ticket', ticketId: String(check.ticketId).trim(), at };
       }
     }
-    byDate.set(run.date, {
-      date: run.date,
-      startedAt: typeof run.startedAt === 'string' ? run.startedAt : '',
+    byDate.set(date, {
+      date,
+      startedAt: (existing && existing.startedAt) || (typeof run.startedAt === 'string' ? run.startedAt : ''),
       checks
     });
   }
@@ -360,7 +400,8 @@ export function saveStormInspections(data, storage) {
 /** The run stored for one date, or null when that date has no run yet. */
 export function stormRunForDate(data, dateStr) {
   if (!isValidDateKey(dateStr)) return null;
-  return sanitizeStormInspections(data).runs.find((run) => run.date === dateStr) ?? null;
+  const date = foldDateKey(dateStr);
+  return sanitizeStormInspections(data).runs.find((run) => run.date === date) ?? null;
 }
 
 /**
@@ -371,8 +412,9 @@ export function stormRunForDate(data, dateStr) {
 export function ensureStormRun(data, dateStr, nowIso = '') {
   const clean = sanitizeStormInspections(data);
   if (!isValidDateKey(dateStr)) return clean;
-  if (clean.runs.some((run) => run.date === dateStr)) return clean;
-  const runs = [...clean.runs, { date: dateStr, startedAt: typeof nowIso === 'string' ? nowIso : '', checks: {} }]
+  const date = foldDateKey(dateStr);
+  if (clean.runs.some((run) => run.date === date)) return clean;
+  const runs = [...clean.runs, { date, startedAt: typeof nowIso === 'string' ? nowIso : '', checks: {} }]
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(-STORM_RUNS_KEPT);
   return { runs };
@@ -380,15 +422,23 @@ export function ensureStormRun(data, dateStr, nowIso = '') {
 
 /** Record (or replace) one item's check inside a date's run. Pure. */
 export function recordStormCheck(data, dateStr, itemKey, check, nowIso = '') {
-  if (!ITEM_KEY_RE.test(String(itemKey || ''))) return sanitizeStormInspections(data);
-  const withRun = ensureStormRun(data, dateStr, nowIso);
+  // An invalid/forged check is refused outright — it must never be
+  // recorded as 'ok' (a false healthy tick on shared plant).
+  if (!isValidItemKey(String(itemKey || '')) || !isValidDateKey(dateStr)) return sanitizeStormInspections(data);
+  const status = check && typeof check === 'object' && !Array.isArray(check) ? cleanText(check.status).toLowerCase() : '';
+  const ticketId = check && typeof check === 'object' ? String(check.ticketId || '').trim() : '';
+  if (status !== 'ok' && !(status === 'ticket' && TICKET_ID_RE.test(ticketId))) {
+    return sanitizeStormInspections(data);
+  }
+  const date = foldDateKey(dateStr);
+  const withRun = ensureStormRun(data, date, nowIso);
   const at = (check && typeof check.at === 'string' && check.at) ? check.at : (typeof nowIso === 'string' ? nowIso : '');
-  const entry = check && check.status === 'ticket' && TICKET_ID_RE.test(String(check.ticketId || ''))
-    ? { status: 'ticket', ticketId: String(check.ticketId), at }
+  const entry = status === 'ticket'
+    ? { status: 'ticket', ticketId, at }
     : { status: 'ok', ticketId: '', at };
   return {
-    runs: withRun.runs.map((run) => (run.date === dateStr
-      ? { ...run, checks: { ...run.checks, [itemKey]: entry } }
+    runs: withRun.runs.map((run) => (run.date === date
+      ? { ...run, checks: { ...run.checks, [String(itemKey).trim()]: entry } }
       : run))
   };
 }
@@ -396,9 +446,10 @@ export function recordStormCheck(data, dateStr, itemKey, check, nowIso = '') {
 /** Remove one item's check from a date's run (undo). Pure. */
 export function clearStormCheck(data, dateStr, itemKey) {
   const clean = sanitizeStormInspections(data);
+  const date = foldDateKey(dateStr);
   return {
     runs: clean.runs.map((run) => {
-      if (run.date !== dateStr) return run;
+      if (run.date !== date) return run;
       const checks = { ...run.checks };
       delete checks[itemKey];
       return { ...run, checks };

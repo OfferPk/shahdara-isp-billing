@@ -56,12 +56,25 @@ export const RELEASE_CHECKLIST = [
   { id: 'plans-a-to-y', title: 'Plans A–Y complete', required: true, how: 'every letter A–Y present in the completed-plans list' },
 ];
 
-// All `?v=<semver>` pins in a source string, in order. Bare `?v=`
+function foldReleaseDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+// All `?v=<version>` pins in a source string, in order. Bare `?v=`
 // (as in nav-pwa.js comments) and non-version queries are ignored.
+// A two-part or four-part pin is still a pin: it can never equal the
+// three-part APP_VERSION, so it must surface as stale instead of
+// hiding behind a partial match. Urdu-digit pins fold to plain
+// digits for the same reason.
 export function extractVersionPins(source) {
   if (typeof source !== 'string') return [];
   const pins = [];
-  for (const match of source.matchAll(/\?v=(\d+\.\d+\.\d+)/g)) pins.push(match[1]);
+  const digit = '[0-9\\u06F0-\\u06F9\\u0660-\\u0669]';
+  const pattern = new RegExp(`\\?v=(${digit}+(?:\\.${digit}+){1,3})`, 'g');
+  for (const match of source.matchAll(pattern)) pins.push(foldReleaseDigits(match[1]));
   return pins;
 }
 
@@ -98,7 +111,10 @@ export function checkVersionConsistency({ packageVersion, appVersion, files }) {
 // Which of Plans A–Y are done, and which are still missing. Unknown
 // letters are ignored; duplicates are collapsed; order follows A–Y.
 export function plansCompletionReport(completed) {
-  const done = new Set(Array.isArray(completed) ? completed : []);
+  const done = new Set(
+    (Array.isArray(completed) ? completed : [])
+      .map((letter) => (typeof letter === 'string' ? letter.trim().toUpperCase() : letter)),
+  );
   const completedPlans = PLANS_A_TO_Y.filter((letter) => done.has(letter));
   return {
     completed: completedPlans,
@@ -108,13 +124,34 @@ export function plansCompletionReport(completed) {
 }
 
 function gateStatus(value) {
-  if (value === 'pass') return 'pass';
-  if (value === 'not-run') return 'not-run';
+  const text = typeof value === 'string'
+    ? value.trim().toLowerCase().replace(/[\s_]+/g, '-')
+    : '';
+  if (text === 'pass') return 'pass';
+  if (text === 'not-run') return 'not-run';
   return 'fail';
 }
 
+const RELEASE_PLACEHOLDERS = new Set([
+  '', 'n/a', 'na', 'none', 'unknown', '-', '--', 'not set', 'not-set',
+  'null', 'undefined', 'tbd',
+]);
+
 function blank(value) {
-  return typeof value !== 'string' || value.trim() === '';
+  if (typeof value !== 'string') return true;
+  const text = value
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return RELEASE_PLACEHOLDERS.has(text);
+}
+
+function versionConsistentPasses(value) {
+  if (value === true) return true;
+  if (typeof value !== 'string') return false;
+  const text = value.trim().toLowerCase();
+  return text === 'true' || text === 'yes';
 }
 
 // Evaluate the whole pre-release gate. Nothing here runs a test, a
@@ -125,7 +162,7 @@ export function evaluateReleaseGate(input) {
   const data = input || {};
   const plans = plansCompletionReport(data.plansCompleted);
   const checks = [
-    { id: 'version-consistency', status: data.versionConsistent ? 'pass' : 'fail' },
+    { id: 'version-consistency', status: versionConsistentPasses(data.versionConsistent) ? 'pass' : 'fail' },
     { id: 'unit-gate', status: gateStatus(data.unitGate) },
     { id: 'build-gate', status: gateStatus(data.buildGate) },
     { id: 'e2e-gate', status: gateStatus(data.e2eGate) },
@@ -142,18 +179,33 @@ export function evaluateReleaseGate(input) {
   };
 }
 
-// One auditable text report for a gate verdict.
+function cleanReportText(value) {
+  return String(value ?? '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// One auditable text report for a gate verdict. The verdict is
+// re-derived from the checks themselves: a forged `ready: true`
+// beside a failed check or a named blocker never prints READY.
 export function formatReleaseGateReport(gate) {
-  const verdict = gate && gate.ready ? 'READY' : 'NOT READY';
-  const lines = [`Release gate: ${verdict}`];
-  for (const check of (gate && gate.checks) || []) {
-    lines.push(`${String(check.status).toUpperCase()}: ${check.id}`);
+  const checks = gate && Array.isArray(gate.checks) ? gate.checks : [];
+  const blockers = gate && Array.isArray(gate.blockers) ? gate.blockers : [];
+  const ready = Boolean(gate && gate.ready)
+    && checks.length > 0
+    && checks.every((check) => check && gateStatus(check.status) === 'pass')
+    && blockers.length === 0;
+  const lines = [`Release gate: ${ready ? 'READY' : 'NOT READY'}`];
+  for (const check of checks) {
+    const status = gateStatus(check && check.status);
+    lines.push(`${status.toUpperCase()}: ${cleanReportText(check && check.id)}`);
   }
-  if (gate && gate.blockers && gate.blockers.length) {
-    lines.push(`Blockers: ${gate.blockers.join(', ')}`);
+  if (blockers.length) {
+    lines.push(`Blockers: ${blockers.map(cleanReportText).join(', ')}`);
   }
-  if (gate && gate.missingPlans && gate.missingPlans.length) {
-    lines.push(`Missing plans: ${gate.missingPlans.join(', ')}`);
+  if (gate && Array.isArray(gate.missingPlans) && gate.missingPlans.length) {
+    lines.push(`Missing plans: ${gate.missingPlans.map(cleanReportText).join(', ')}`);
   }
   return lines.join('\n');
 }

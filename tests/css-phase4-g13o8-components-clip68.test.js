@@ -28,7 +28,7 @@ const ANYWHERE_SELECTORS = [
   '.custody-recovered',
   '.custody-pending',
   '.void-payment-effects',
-  '.overheads-stale',
+  '.overheads-posting-row .overheads-stale',
   '.tool-custody-history ul',
   '.bci-attn',
   '.pole-registry-zone',

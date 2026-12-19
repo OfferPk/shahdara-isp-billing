@@ -52,9 +52,27 @@ export const CHARITY_RESERVE_KEY = 'sisp_charity_reserve_v1';
 export const CHARITY_RESERVE_MIN_PCT = 0;
 export const CHARITY_RESERVE_MAX_PCT = 100;
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
 function wholeRupees(value) {
-  const n = Number(value || 0);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  // Strict money: a boolean, array or object is never a profit figure
+  // (true used to read as Rs 1, [100000] as Rs 100000). A digit string
+  // in Urdu/Arabic/fullwidth digits folds to the same rupees.
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : 0;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim();
+    if (!/^[+-]?\d+(\.\d+)?$/.test(folded)) return 0;
+    const n = Number(folded);
+    return Number.isFinite(n) ? Math.round(n) : 0;
+  }
+  return 0;
 }
 
 /**
@@ -63,7 +81,21 @@ function wholeRupees(value) {
  * so stored values never carry float dust (e.g. 2.5 stays 2.5).
  */
 export function sanitizeCharityReservePct(value) {
-  const n = Number(value);
+  // Strict percentage: only a real number or a plain digit string
+  // counts. A boolean/array/object must never switch the reserve on
+  // (true used to become 1%), scientific/hex spellings ('1e2', '0x10')
+  // are refused, Urdu/Arabic/fullwidth digits fold, and a trailing
+  // percent sign ('5%', '۵٪') is the owner's plain typing.
+  let n;
+  if (typeof value === 'number') {
+    n = value;
+  } else if (typeof value === 'string') {
+    const folded = foldDigits(value).trim().replace(/[%\u066A]$/, '').trim();
+    if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(folded)) return 0;
+    n = Number(folded);
+  } else {
+    return 0;
+  }
   if (!Number.isFinite(n)) return 0;
   const clamped = Math.min(CHARITY_RESERVE_MAX_PCT, Math.max(CHARITY_RESERVE_MIN_PCT, n));
   return Math.round(clamped * 100) / 100;
@@ -77,7 +109,9 @@ export function sanitizeCharityReservePct(value) {
  * percentage without a guard.
  */
 export function sanitizeCharityReserveSettings(value) {
-  if (typeof value === 'number') return { charityReservePct: sanitizeCharityReservePct(value) };
+  if (typeof value === 'number' || typeof value === 'string') {
+    return { charityReservePct: sanitizeCharityReservePct(value) };
+  }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { charityReservePct: 0 };
   return { charityReservePct: sanitizeCharityReservePct(value.charityReservePct) };
 }

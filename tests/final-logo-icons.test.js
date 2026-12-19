@@ -48,12 +48,12 @@ test('final logo: manifest lists the PNG icons and shortcut icons resolve', () =
   assert.equal(bySrc.get('./icon-192.png?v=logo2')?.type, 'image/png');
   assert.equal(bySrc.get('./icon-512.png?v=logo2')?.type, 'image/png');
   for (const icon of manifest.icons) {
-    assert.ok(existsSync(path.join(root, icon.src.replace('./', ''))),
+    assert.ok(existsSync(path.join(root, icon.src.replace('./', '').split('?')[0])),
       `manifest icon ${icon.src} exists`);
   }
   for (const shortcut of manifest.shortcuts) {
     for (const icon of shortcut.icons) {
-      assert.ok(existsSync(path.join(root, icon.src.replace('./', ''))),
+      assert.ok(existsSync(path.join(root, icon.src.replace('./', '').split('?')[0])),
         `shortcut ${shortcut.short_name} icon ${icon.src} exists`);
     }
   }
@@ -75,7 +75,7 @@ test('final logo: favicon and apple-touch-icon are the final logo, old icon.svg 
     'apple-touch-icon is the final-logo 192 PNG (iOS home screen)');
   assert.ok(!index.includes('icon.svg'), 'index.html no longer references the old icon');
   const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
-  assert.ok(manifest.icons.every(icon => icon.src.endsWith('.png')),
+  assert.ok(manifest.icons.every(icon => icon.src.split('?')[0].endsWith('.png')),
     'manifest offers only final-logo PNGs (no old svg maskable)');
   const maskable = manifest.icons.filter(icon => (icon.purpose || '').includes('maskable'));
   assert.deepEqual(maskable.map(icon => icon.src), ['./icon-maskable-512.png?v=logo2'],

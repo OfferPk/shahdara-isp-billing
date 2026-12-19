@@ -44,6 +44,69 @@
 
 import { findPaymentsByTid, normalizeTid } from './wallet-reconciliation.js';
 
+
+// Damaged-data guards (QC wallet batch): digit fold, placeholder-as-empty,
+// strict money/counts, real-calendar dates, flag variants. Measured zero
+// stays valid; bool/array/hex never become money.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const zero = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - zero);
+  }).replace(/[\uff21-\uff3a\uff41-\uff5a]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function cleanText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = foldDigits(value)
+    .replace(/[\u0000-\u001f\u007f\u200b\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return /^(null|undefined|n\/a|na|none|nil|-+)$/i.test(text) ? '' : text;
+}
+function strictMoney(value) {
+  let n = null;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const text = foldDigits(value).trim().replace(/,/g, '');
+    if (/^\d+(\.\d{1,2})?$/.test(text)) n = Number(text);
+  }
+  if (n === null || !Number.isFinite(n) || n < 0 || n > 999999999) return null;
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-9) return null;
+  return Math.round(n * 100) / 100;
+}
+function strictCount(value) {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) return Number(foldDigits(value).trim());
+  return 0;
+}
+function validDateKey(value) {
+  const text = cleanText(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? text : '';
+}
+function validMonthKey(value) {
+  const text = cleanText(value);
+  const m = /^(\d{4})-(\d{2})$/.exec(text);
+  return m && Number(m[1]) >= 1 && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? text : '';
+}
+function flagTrue(value) {
+  return value === true || value === 1 || (typeof value === 'string' && /^(true|yes)$/i.test(value.trim()));
+}
+function dateKeyOf(value) {
+  const text = cleanText(value);
+  const direct = validDateKey(text);
+  if (direct) return direct;
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(Z|[+-]\d{2}:?\d{2})?$/.exec(text);
+  if (!m || !validDateKey(m[1])) return '';
+  if (!m[3]) return m[1];
+  const parsed = new Date(text.replace(' ', 'T'));
+  if (Number.isNaN(parsed.getTime())) return '';
+  return new Date(parsed.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 export const RECON_BUCKET_ORDER = Object.freeze([
   'matched',
   'unmatched',
@@ -75,27 +138,24 @@ export const RECON_BUCKET_ACTIONS = Object.freeze({
 });
 
 function amountOf(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  return strictMoney(value) ?? 0;
 }
 
 function textOf(value) {
-  return value === null || value === undefined ? '' : String(value);
+  return cleanText(value);
 }
 
 function dateOf(item) {
-  const direct = textOf(item?.date);
-  if (direct) return direct;
-  const iso = textOf(item?.datetimeIso);
-  return iso ? iso.slice(0, 10) : '';
+  return dateKeyOf(item?.date) || dateKeyOf(item?.datetimeIso);
 }
 
 function inMonth(dateStr, month) {
-  return Boolean(month) && String(dateStr).slice(0, 7) === month;
+  const date = validDateKey(dateStr);
+  return Boolean(month) && Boolean(date) && date.slice(0, 7) === month;
 }
 
 function isValidDateKey(value) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''));
+  return Boolean(validDateKey(value));
 }
 
 /** Settings checklist, display only: which payment channels the owner
@@ -110,7 +170,7 @@ export function describeDigitalSettings(settings) {
     { key: 'raast', label: 'Raast ID', configured: Boolean(textOf(s.ownerRaastId).trim()), action: textOf(s.ownerRaastId).trim() ? ready : add },
     { key: 'till', label: 'Merchant Till ID', configured: Boolean(textOf(s.ownerTillId).trim()), action: textOf(s.ownerTillId).trim() ? ready : add },
     { key: 'bank', label: 'Bank account', configured: Boolean(textOf(s.ownerAccountNumber).trim()), action: textOf(s.ownerAccountNumber).trim() ? ready : add },
-    { key: 'qr', label: 'Static QR code', configured: textOf(s.ownerQrDataUrl).startsWith('data:image/'), action: textOf(s.ownerQrDataUrl).startsWith('data:image/') ? ready : add },
+    { key: 'qr', label: 'Static QR code', configured: /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(s.ownerQrDataUrl ?? '')), action: /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(String(s.ownerQrDataUrl ?? '')) ? ready : add },
     { key: 'phone', label: 'WhatsApp phone', configured: Boolean(textOf(s.ownerPhone).trim()), action: textOf(s.ownerPhone).trim() ? ready : add }
   ];
 }
@@ -158,7 +218,7 @@ function pushRow(buckets, allRows, bucket, row) {
  */
 export function buildWalletReconView({ report, customers = [], inboxItems = [], suspenseEntries = [], settings = null } = {}) {
   if (!report || typeof report !== 'object') return emptyView('');
-  const month = textOf(report.month);
+  const month = validMonthKey(report.month);
   const view = emptyView(month);
   const { buckets } = view;
   const allRows = [];
@@ -170,7 +230,7 @@ export function buildWalletReconView({ report, customers = [], inboxItems = [], 
     const bucket = p.walletVerified === true ? 'matched' : 'unmatched';
     pushRow(buckets, allRows, bucket, {
       source: 'ledger',
-      date: textOf(p.date),
+      date: dateKeyOf(p.date),
       amount: amountOf(p.amount),
       method: textOf(p.method),
       tid: textOf(p.transactionId),
@@ -186,19 +246,21 @@ export function buildWalletReconView({ report, customers = [], inboxItems = [], 
   const groups = Array.isArray(report.duplicateGroups) ? report.duplicateGroups : [];
   for (const group of groups) {
     if (!group || typeof group !== 'object') continue;
-    const members = Array.isArray(group.payments) ? group.payments : [];
+    const rawMembers = Array.isArray(group.payments) ? group.payments : [];
+    const members = rawMembers.filter((m) => m && typeof m === 'object');
+    if (rawMembers.length < 2 || members.length === 0) continue;
     const names = [...new Set(members.map((m) => textOf(m.customerName)).filter(Boolean))];
     pushRow(buckets, allRows, 'disputed', {
       source: 'duplicate',
-      date: textOf(members[0]?.date),
+      date: dateKeyOf(members[0]?.date),
       amount: members.reduce((sum, m) => sum + amountOf(m.amount), 0),
       method: 'Multiple',
       tid: textOf(group.displayTid || group.normalizedTid),
       customerNumber: '',
       customerName: names.join(', '),
       senderLabel: '',
-      paymentCount: members.length,
-      detail: `${members.length} payments share this TID`
+      paymentCount: rawMembers.length,
+      detail: `${rawMembers.length} payments share this TID`
     });
   }
 
@@ -210,10 +272,10 @@ export function buildWalletReconView({ report, customers = [], inboxItems = [], 
     if (!item || typeof item !== 'object') continue;
     const date = dateOf(item);
     if (!inMonth(date, month)) continue;
-    if (String(item.direction ?? '').toLowerCase() !== 'received') continue;
-    if (item.status === 'Needs review') {
+    if (cleanText(item.direction).toLowerCase() !== 'received') continue;
+    if (cleanText(item.status).toLowerCase().replace(/[^a-z]+/g, ' ').trim() === 'needs review') {
       inboxRows.push(['inbox-review', item, date]);
-    } else if (!item.recorded) {
+    } else if (!flagTrue(item.recorded)) {
       inboxRows.push(['inbox-unrecorded', item, date]);
     }
   }
@@ -223,7 +285,7 @@ export function buildWalletReconView({ report, customers = [], inboxItems = [], 
       source: 'inbox',
       date,
       amount: amountOf(item.amount),
-      method: textOf(item.method || item.wallet || 'Easypaisa'),
+      method: textOf(item.method) || textOf(item.wallet) || 'Easypaisa',
       tid: textOf(item.txnId),
       customerNumber: '',
       customerName: textOf(item.senderName),
@@ -239,10 +301,10 @@ export function buildWalletReconView({ report, customers = [], inboxItems = [], 
   const suspenseRows = [];
   for (const entry of suspense) {
     if (!entry || typeof entry !== 'object') continue;
-    if (entry.claimed === true) continue;
+    if (flagTrue(entry.claimed)) continue;
     if (!(amountOf(entry.amount) > 0)) continue;
-    if (!textOf(entry.wallet).trim()) continue;
-    if (!isValidDateKey(entry.date) || !inMonth(entry.date, month)) continue;
+    if (!textOf(entry.wallet)) continue;
+    if (!isValidDateKey(entry.date) || !inMonth(validDateKey(entry.date), month)) continue;
     const tid = textOf(entry.tid);
     const matches = tid && normalizeTid(tid)
       ? findPaymentsByTid(Array.isArray(customers) ? customers : [], tid)
@@ -253,11 +315,11 @@ export function buildWalletReconView({ report, customers = [], inboxItems = [], 
       suspenseRows.push(['suspense-unclaimed', entry, null]);
     }
   }
-  suspenseRows.sort((a, b) => String(b[1].date).localeCompare(String(a[1].date)));
+  suspenseRows.sort((a, b) => validDateKey(b[1].date).localeCompare(validDateKey(a[1].date)));
   for (const [bucket, entry, match] of suspenseRows) {
     pushRow(buckets, allRows, bucket, {
       source: 'suspense',
-      date: textOf(entry.date),
+      date: validDateKey(entry.date),
       amount: amountOf(entry.amount),
       method: textOf(entry.wallet),
       tid: textOf(entry.tid),
@@ -273,7 +335,7 @@ export function buildWalletReconView({ report, customers = [], inboxItems = [], 
   view.openItems = allRows.filter((r) => r.bucket !== 'matched').length;
   view.ledger = {
     digitalTotal: amountOf(report.digitalTotal),
-    digitalCount: Number(report.digitalCount) || 0,
+    digitalCount: strictCount(report.digitalCount),
     pendingVerificationCount: Array.isArray(report.pendingVerification)
       ? report.pendingVerification.length
       : buckets.unmatched.count,
@@ -298,17 +360,18 @@ export function walletReconViewHtml(recon, { bucketFilter = 'All' } = {}) {
   if (!recon || typeof recon !== 'object' || !recon.buckets || !recon.month) {
     return '<p class="wallet-ledger-empty">No reconciliation data for this month.</p>';
   }
-  const shown = RECON_BUCKET_ORDER.filter((b) => bucketFilter === 'All' || b === bucketFilter);
+  const filterKey = cleanText(bucketFilter).toLowerCase();
+  const shown = RECON_BUCKET_ORDER.filter((b) => filterKey === 'all' || b === filterKey);
   const sections = shown.map((bucket) => {
     const b = recon.buckets[bucket];
     if (!b) return '';
     const rowsHtml = b.rows.length === 0
       ? '<p class="wallet-ledger-empty">Nothing here.</p>'
       : `<ul>${b.rows.map((r) => `<li><strong>${escapeHtml(r.customerName || r.tid || '—')}</strong> · ${escapeHtml(r.date)} · ${escapeHtml(r.method)}${r.tid ? ` · TID ${escapeHtml(r.tid)}` : ''} · <strong>${escapeHtml(String(r.amount))}</strong><br><span>${escapeHtml(r.action)}${r.detail ? ` — ${escapeHtml(r.detail)}` : ''}</span></li>`).join('')}</ul>`;
-    return `<article class="wallet-recon-bucket"><h4>${escapeHtml(b.label)}</h4><p>${b.count} entries · ${escapeHtml(String(b.amount))} · ${escapeHtml(b.action)}</p>${rowsHtml}</article>`;
+    return `<article class="wallet-recon-bucket"><h4>${escapeHtml(b.label)}</h4><p>${escapeHtml(String(strictCount(b.count)))} entries · ${escapeHtml(String(amountOf(b.amount)))} · ${escapeHtml(b.action)}</p>${rowsHtml}</article>`;
   }).join('');
   const settingsHtml = Array.isArray(recon.settings) && recon.settings.length > 0
     ? `<article class="wallet-recon-bucket"><h4>Digital payment channels</h4><ul>${recon.settings.map((s) => `<li>${escapeHtml(s.label)}: ${s.configured ? 'Ready' : escapeHtml(s.action)}</li>`).join('')}</ul></article>`
     : '';
-  return `<div class="wallet-recon-view"><p>${recon.openItems} items need action in ${escapeHtml(recon.month)}.</p>${sections}${settingsHtml}</div>`;
+  return `<div class="wallet-recon-view"><p>${escapeHtml(String(strictCount(recon.openItems)))} items need action in ${escapeHtml(validMonthKey(recon.month) || cleanText(recon.month))}.</p>${sections}${settingsHtml}</div>`;
 }

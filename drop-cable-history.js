@@ -35,8 +35,10 @@
 
 const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 function asciiDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
-    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+  return String(value)
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
+      String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -46,9 +48,47 @@ export const DROP_CABLE_HISTORY_FILENAME = 'drop-cable-histories.csv';
 
 function text(value) {
   return typeof value === 'string'
-    ? value.replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFC').replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
 }
+
+const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
+function isPlaceholder(value) {
+  return PLACEHOLDER_RE.test(text(value));
+}
+function storedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+}
+function cleanId(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  const cleaned = text(value);
+  const digits = asciiDigits(cleaned);
+  if (/^\d+$/.test(digits)) {
+    const parsed = Number(digits);
+    return Number.isSafeInteger(parsed) ? String(parsed) : '';
+  }
+  return cleaned;
+}
+function compareNatural(a, b) {
+  const ax = String(a).split(/(\d+)/);
+  const bx = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i++) {
+    const x = ax[i] ?? '';
+    const y = bx[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const xs = x.replace(/^0+/, '') || '0';
+      const ys = y.replace(/^0+/, '') || '0';
+      if (xs.length !== ys.length) return xs.length - ys.length;
+      if (xs !== ys) return xs < ys ? -1 : 1;
+      continue;
+    }
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -87,7 +127,7 @@ function cleanFollowUps(value) {
     if (!item || typeof item !== 'object') continue;
     const date = asciiDigits(text(item.date));
     const note = text(item.note);
-    if (!validDropCableHistoryDate(date) || !note) continue;
+    if (!validDropCableHistoryDate(date) || !note || isPlaceholder(note)) continue;
     if (out.some((u) => u.date === date && u.note === note)) continue;
     out.push({ date, note });
   }
@@ -96,13 +136,14 @@ function cleanFollowUps(value) {
 
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  if (entry.archived === true || entry.deleted === true) return null;
-  const id = text(entry.id);
+  if (storedFlag(entry.archived) || storedFlag(entry.deleted)) return null;
+  const id = cleanId(entry.id);
   const customer = text(entry.customer);
   const date = asciiDigits(text(entry.date));
   const reason = text(entry.reason);
   const replacedBy = text(entry.replacedBy);
-  if (!id || !customer || !reason || !replacedBy) return null;
+  if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer)
+    || !reason || isPlaceholder(reason) || !replacedBy || isPlaceholder(replacedBy)) return null;
   if (!validDropCableHistoryDate(date)) return null;
   return {
     id,
@@ -139,12 +180,12 @@ export function recordDropCableReplacement(list, entry) {
 
 export function removeDropCableReplacement(list, id) {
   const base = normalizeDropCableHistoryList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => item.id !== cleanId(id));
 }
 
 export function findDropCableReplacement(list, id) {
   const base = normalizeDropCableHistoryList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => item.id === cleanId(id)) || null;
 }
 
 // An entry is never edited, only followed by a newer entry or a
@@ -152,17 +193,18 @@ export function findDropCableReplacement(list, id) {
 // original fields stay exactly as recorded.
 export function addDropCableHistoryFollowUp(list, id, followUp) {
   const base = normalizeDropCableHistoryList(list);
-  const target = text(id);
+  const target = cleanId(id);
   if (!followUp || typeof followUp !== 'object') return list;
   const date = asciiDigits(text(followUp.date));
   const note = text(followUp.note);
-  if (!validDropCableHistoryDate(date) || !note) return list;
+  if (!validDropCableHistoryDate(date) || !note || isPlaceholder(note)) return list;
   const found = base.find((item) => item.id === target);
   if (!found) return list;
   if (found.followUps.some((u) => u.date === date && u.note === note)) return base;
   return base.map((item) =>
     item.id === target
-      ? { ...item, followUps: [...item.followUps, { date, note }] }
+      ? { ...item, followUps: [...item.followUps, { date, note }]
+          .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : compareNatural(a.note, b.note))) }
       : item,
   );
 }
@@ -170,12 +212,10 @@ export function addDropCableHistoryFollowUp(list, id, followUp) {
 export function dropCableHistorySorted(list) {
   const base = normalizeDropCableHistoryList(list);
   return [...base].sort((a, b) => {
-    if (a.date !== b.date) return a.date.localeCompare(b.date);
-    const byCustomer = a.customer
-      .toLowerCase()
-      .localeCompare(b.customer.toLowerCase());
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    const byCustomer = compareNatural(a.customer.toLowerCase(), b.customer.toLowerCase());
     if (byCustomer !== 0) return byCustomer;
-    return a.id.localeCompare(b.id);
+    return compareNatural(a.id, b.id);
   });
 }
 
@@ -204,7 +244,7 @@ export function flaggedDropCableCustomers(list) {
     .filter((entry) => entry.count >= 2)
     .sort((a, b) => {
       if (b.count !== a.count) return b.count - a.count;
-      return a.customer.toLowerCase().localeCompare(b.customer.toLowerCase());
+      return compareNatural(a.customer.toLowerCase(), b.customer.toLowerCase());
     });
 }
 

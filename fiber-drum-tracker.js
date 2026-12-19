@@ -59,8 +59,10 @@ export const FIBER_DRUMS_KEY = 'sisp_fiber_drums_v1';
 
 const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 function asciiDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
-    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+  return String(value)
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
+      String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 const DRUM_ID_RE = /^DRUM-(\d+)$/;
@@ -68,8 +70,23 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFC').replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
+}
+
+const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
+function isPlaceholder(value) {
+  return PLACEHOLDER_RE.test(cleanText(value));
+}
+function storedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+}
+function cleanDrumId(value) {
+  const match = /^DRUM-(\d+)$/.exec(asciiDigits(cleanText(value)).toUpperCase());
+  if (!match) return '';
+  const parsed = Number(match[1]);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? `DRUM-${parsed}` : '';
 }
 
 function escapeHtml(str) {
@@ -113,7 +130,7 @@ export function isMeterInventoryItem(itemId) {
 export function nextDrumId(drums) {
   let max = 100;
   for (const drum of Array.isArray(drums) ? drums : []) {
-    const match = DRUM_ID_RE.exec(String(drum?.drumId || ''));
+    const match = DRUM_ID_RE.exec(cleanDrumId(drum?.drumId));
     if (match) max = Math.max(max, Number(match[1]));
   }
   return `DRUM-${max + 1}`;
@@ -125,7 +142,9 @@ function sanitizeCuts(value, drumId, initialLength) {
   let usedSoFar = 0;
   value.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object') return;
-    if (!isValidDateKey(entry.date)) return;
+    if (storedFlag(entry.archived) || storedFlag(entry.deleted)) return;
+    const cutDate = asciiDigits(cleanText(entry.date));
+    if (!isValidDateKey(cutDate)) return;
     const startMark = markOf(entry.startMark);
     const endMark = markOf(entry.endMark);
     if (startMark === null || endMark === null) return;
@@ -137,11 +156,11 @@ function sanitizeCuts(value, drumId, initialLength) {
     usedSoFar = round2(usedSoFar + metersUsed);
     out.push({
       cutId: cleanText(entry.cutId) || `${drumId}-C${index + 1}`,
-      date: entry.date,
+      date: cutDate,
       startMark,
       endMark,
       metersUsed,
-      note: cleanText(entry.note).slice(0, 200),
+      note: isPlaceholder(entry.note) ? '' : cleanText(entry.note).slice(0, 200),
       inventoryMovementId: cleanText(entry.inventoryMovementId)
     });
   });
@@ -160,11 +179,12 @@ export function sanitizeFiberDrums(value) {
   const out = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
+    if (storedFlag(entry.archived) || storedFlag(entry.deleted)) continue;
     const label = cleanText(entry.label).slice(0, 100);
-    if (!label) continue;
+    if (!label || isPlaceholder(label)) continue;
     const initialLength = markOf(entry.initialLength);
     if (initialLength === null || !(initialLength > 0)) continue;
-    let drumId = DRUM_ID_RE.test(String(entry.drumId || '')) ? String(entry.drumId) : '';
+    let drumId = cleanDrumId(entry.drumId);
     if (drumId && out.some((d) => d.drumId === drumId)) drumId = '';
     const inventoryItemId = isMeterInventoryItem(entry.inventoryItemId) ? String(entry.inventoryItemId) : '';
     const startMark = markOf(entry.startJacketMark);
@@ -224,15 +244,15 @@ export function saveFiberDrums(drums, storage) {
 export function drumUsedMeters(drum) {
   const cuts = drum && Array.isArray(drum.cuts) ? drum.cuts : [];
   return round2(cuts.reduce((sum, cut) => {
-    const used = Number(cut?.metersUsed);
-    return sum + (Number.isFinite(used) && used > 0 ? used : 0);
+    const used = cut?.metersUsed;
+    return sum + (typeof used === 'number' && Number.isFinite(used) && used > 0 ? used : 0);
   }, 0));
 }
 
 /** Meters remaining on one drum: initial length minus recorded cuts. Derived, never stored. */
 export function drumRemainingMeters(drum) {
-  const rawInitial = drum ? Number(drum.initialLength) : 0;
-  const initial = Number.isFinite(rawInitial) && rawInitial > 0 ? rawInitial : 0;
+  const rawInitial = drum ? drum.initialLength : 0;
+  const initial = typeof rawInitial === 'number' && Number.isFinite(rawInitial) && rawInitial > 0 ? rawInitial : 0;
   return Math.max(0, round2(initial - drumUsedMeters(drum)));
 }
 
@@ -262,7 +282,7 @@ export function fiberDrumSummary(drums) {
 export function addDrum(drums, input) {
   const clean = sanitizeFiberDrums(drums);
   const label = cleanText(input?.label).slice(0, 100);
-  if (!label) throw new Error('Drum label is required.');
+  if (!label || isPlaceholder(label)) throw new Error('Drum label is required.');
   const initialLength = markOf(input?.initialLength);
   if (initialLength === null || !(initialLength > 0)) throw new Error('Drum length must be a positive number of meters.');
   const startMark = input?.startJacketMark === undefined || input?.startJacketMark === ''
@@ -303,9 +323,10 @@ export function addDrum(drums, input) {
  */
 export function recordCut(drums, movements, input) {
   const clean = sanitizeFiberDrums(drums);
-  const drum = clean.find((d) => String(d.drumId) === String(input?.drumId || ''));
+  const drum = clean.find((d) => d.drumId === cleanDrumId(input?.drumId));
   if (!drum) throw new Error('Drum not found.');
-  if (!isValidDateKey(input?.date)) throw new Error('A valid date is required.');
+  const cutDate = asciiDigits(cleanText(input?.date));
+  if (!isValidDateKey(cutDate)) throw new Error('A valid date is required.');
   const startMark = markOf(input?.startMark);
   const endMark = markOf(input?.endMark);
   if (startMark === null || endMark === null) throw new Error('Jacket marks must be zero or more.');
@@ -326,7 +347,7 @@ export function recordCut(drums, movements, input) {
       itemId: drum.inventoryItemId,
       kind: 'out',
       qty: metersUsed,
-      date: input.date,
+      date: cutDate,
       customerName: '',
       note: `Fiber drum ${drum.label} (${drum.drumId}) cut ${startMark} m → ${endMark} m`
     });
@@ -340,11 +361,11 @@ export function recordCut(drums, movements, input) {
       while (drum.cuts.some((c) => c.cutId === `${drum.drumId}-C${n}`)) n++;
       return `${drum.drumId}-C${n}`;
     })(),
-    date: input.date,
+    date: cutDate,
     startMark,
     endMark,
     metersUsed,
-    note: cleanText(input?.note).slice(0, 200),
+    note: isPlaceholder(input?.note) ? '' : cleanText(input?.note).slice(0, 200),
     inventoryMovementId: movementId
   };
   const nextDrums = clean.map((d) => (d.drumId === drum.drumId ? { ...d, cuts: [...d.cuts, cut] } : d));

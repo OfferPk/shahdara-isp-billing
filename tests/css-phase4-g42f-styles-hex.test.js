@@ -25,7 +25,7 @@ test('G42f: brand/emerald/status hex literals are gone from the body', () => {
 
 test('G42f: the family rides its non-flipping tokens', () => {
   const want = { '--color-brand-600': 92, '--color-brand-700': 4,
-    '--color-emerald-light': 19, '--color-emerald': 20,
+    '--color-emerald-light': 20, /* #3060 CSS finisher */ '--color-emerald': 20,
     '--color-emerald-dark': 24 /* QC payable CSS batch: confirm + WhatsApp base */ /* QC CSS batch 2026-12-19: Save + Collect gradient top stops */, '--color-success': 16,
     '--color-paid': 13 /* G42aa */, '--color-whatsapp': 7 /* Dues prelock gradient deep stop */ };
   for (const [t, n] of Object.entries(want)) {

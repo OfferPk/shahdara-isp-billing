@@ -47,8 +47,20 @@
 const SECOND_CONNECTION_NAME_CAP = 60;
 const SECOND_CONNECTION_METHOD_CAP = 40;
 
+const SECOND_BIDI = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const SECOND_PLACEHOLDERS = new Set(['', '—', '–', '-', 'n/a', 'na', 'null', 'undefined', 'none', 'not set']);
 function cleanSecondConnectionText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(SECOND_BIDI, '').trim().replace(/\s+/g, ' ')
+    : '';
+}
+function secondIsPlaceholder(value) {
+  return SECOND_PLACEHOLDERS.has(cleanSecondConnectionText(value).toLowerCase());
+}
+function secondFlagTrue(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'y', 'voided', 'void', 'archived', 'deleted'].includes(cleanSecondConnectionText(value).toLowerCase());
 }
 
 function foldSecondConnectionId(value) {
@@ -62,17 +74,21 @@ function foldSecondConnectionId(value) {
  */
 export function secondConnectionAmountCents(value) {
   if (!value || typeof value !== 'object') return null;
-  if (Number.isInteger(value.amountCents)) return value.amountCents;
+  if (Number.isSafeInteger(value.amountCents)) return value.amountCents;
   if (typeof value.amount === 'number' && Number.isFinite(value.amount)) {
-    return Math.round(value.amount * 100);
+    const cents = Math.round(value.amount * 100);
+    // A sub-cent figure is damaged, never rounded into real money.
+    return Number.isSafeInteger(cents) && Math.abs(value.amount * 100 - cents) < 1e-9 ? cents : null;
   }
   if (typeof value.amount === 'string' && value.amount.trim() !== '') {
-    const text = value.amount.trim()
+    const text = value.amount.replace(SECOND_BIDI, '').trim()
       .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
-      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
+      .replace(/[,\u066C]/g, '');
     if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
     const parsed = Number(text);
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
+    if (Number.isFinite(parsed) && Number.isSafeInteger(Math.round(parsed * 100))) return Math.round(parsed * 100);
   }
   return null;
 }
@@ -96,11 +112,14 @@ export function secondConnectionValidAmountCents(value) {
 /** Format an amount the way the app shows money (min-0 decimals). */
 export function formatSecondConnectionAmount(amount) {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return 'Not set';
+  if (Math.abs(amount * 100 - Math.round(amount * 100)) >= 1e-9) return 'Not set';
   return `PKR ${Number(amount).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
 function cappedSecondConnectionText(value, cap) {
-  return String(value ?? '').trim().slice(0, cap);
+  let out = cleanSecondConnectionText(value).slice(0, cap);
+  if (/[\uD800-\uDBFF]$/.test(out)) out = out.slice(0, -1);
+  return out.trim();
 }
 
 /**
@@ -111,18 +130,26 @@ function cappedSecondConnectionText(value, cap) {
  */
 export function secondConnectionActiveLink(links, customerId) {
   const wanted = foldSecondConnectionId(customerId);
-  if (!wanted || !Array.isArray(links)) return null;
+  if (!wanted || secondIsPlaceholder(customerId) || !Array.isArray(links)) return null;
+  let found = null;
   for (const raw of links) {
     if (!raw || typeof raw !== 'object') continue;
     if (foldSecondConnectionId(raw.customer) !== wanted) continue;
-    if (cleanSecondConnectionText(raw.dateUnlinked) !== '') continue;
+    if (secondFlagTrue(raw.archived) || secondFlagTrue(raw.deleted)) continue;
+    const status = cleanSecondConnectionText(raw.status).toLowerCase();
+    if (['unlinked', 'inactive', 'archived', 'deleted', 'closed'].includes(status)) continue;
+    // A placeholder unlink date records no unlink; a real one does.
+    if (!secondIsPlaceholder(raw.dateUnlinked)) continue;
     const primary = cappedSecondConnectionText(raw.primaryConnection, SECOND_CONNECTION_NAME_CAP);
     const linked = cappedSecondConnectionText(raw.linkedConnection, SECOND_CONNECTION_NAME_CAP);
-    if (!primary || !linked) continue;
+    if (!primary || !linked || secondIsPlaceholder(primary) || secondIsPlaceholder(linked)) continue;
     if (foldSecondConnectionId(primary) === foldSecondConnectionId(linked)) continue;
-    return { customer: cleanSecondConnectionText(raw.customer), primaryConnection: primary, linkedConnection: linked };
+    const candidate = { customer: cleanSecondConnectionText(raw.customer), primaryConnection: primary, linkedConnection: linked };
+    if (found && (foldSecondConnectionId(found.primaryConnection) !== foldSecondConnectionId(primary)
+      || foldSecondConnectionId(found.linkedConnection) !== foldSecondConnectionId(linked))) return null;
+    found = found || candidate;
   }
-  return null;
+  return found;
 }
 
 /**
@@ -145,10 +172,14 @@ export function secondConnectionActiveLink(links, customerId) {
 export function secondConnectionStep({ links, customerId, firstPayment, remainingDuesCents } = {}) {
   const link = secondConnectionActiveLink(links, customerId);
   if (!link) return null;
+  if (firstPayment && typeof firstPayment === 'object'
+    && (secondFlagTrue(firstPayment.voided) || secondFlagTrue(firstPayment.archived)
+      || secondFlagTrue(firstPayment.deleted) || secondFlagTrue(firstPayment.isReversal)
+      || (firstPayment.reversalLink && typeof firstPayment.reversalLink === 'object'))) return null;
   const firstCents = secondConnectionAmountCents(firstPayment);
   if (firstCents === null || firstCents <= 0) return null;
   const remaining = secondConnectionFigure(remainingDuesCents);
-  if (remaining === null || remaining <= 0) return null;
+  if (remaining === null || remaining <= 0 || !Number.isSafeInteger(Math.floor(remaining))) return null;
   const firstConnectionName = foldSecondConnectionId(firstPayment?.connection);
   let firstConnection = link.primaryConnection;
   let secondConnection = link.linkedConnection;
@@ -172,7 +203,7 @@ export function secondConnectionStep({ links, customerId, firstPayment, remainin
     secondConnection,
     firstPaymentCents: firstCents,
     suggestedCents: Math.max(1, Math.floor(remaining)),
-    method: cappedSecondConnectionText(firstPayment?.method, SECOND_CONNECTION_METHOD_CAP),
+    method: secondIsPlaceholder(firstPayment?.method) ? '' : cappedSecondConnectionText(firstPayment?.method, SECOND_CONNECTION_METHOD_CAP),
   };
 }
 
@@ -182,10 +213,10 @@ export function secondConnectionStep({ links, customerId, firstPayment, remainin
  * customer paid in this visit.
  */
 export function secondConnectionTotalCents(firstPaymentCents, secondAmountCents) {
-  const first = secondConnectionFigure(firstPaymentCents);
-  const second = secondConnectionFigure(secondAmountCents);
-  if (first === null || second === null || first <= 0 || second <= 0) return null;
-  return Math.round(first) + Math.round(second);
+  if (!Number.isSafeInteger(firstPaymentCents) || !Number.isSafeInteger(secondAmountCents)) return null;
+  if (firstPaymentCents <= 0 || secondAmountCents <= 0) return null;
+  const total = firstPaymentCents + secondAmountCents;
+  return Number.isSafeInteger(total) ? total : null;
 }
 
 // The step as one plain-text line, for the screen-reader
@@ -195,13 +226,14 @@ export function secondConnectionTotalCents(firstPaymentCents, secondAmountCents)
 // the line always shows the pair the operator is about to record.
 export function secondConnectionSummaryText(step, secondAmountCents) {
   if (!step || typeof step !== 'object') return '';
-  if (typeof step.firstConnection !== 'string' || step.firstConnection === '') return '';
-  if (typeof step.secondConnection !== 'string' || step.secondConnection === '') return '';
-  const second = secondConnectionFigure(secondAmountCents);
-  const shownSecondCents = second !== null && second > 0 ? Math.round(second) : step.suggestedCents;
+  const firstName = cleanSecondConnectionText(step.firstConnection);
+  const secondName = cleanSecondConnectionText(step.secondConnection);
+  if (!firstName || !secondName || secondIsPlaceholder(firstName) || secondIsPlaceholder(secondName)) return '';
+  const shownSecondCents = Number.isSafeInteger(secondAmountCents) && secondAmountCents > 0
+    ? secondAmountCents : step.suggestedCents;
   const totalCents = secondConnectionTotalCents(step.firstPaymentCents, shownSecondCents);
   if (totalCents === null) return '';
-  return `${step.firstConnection} ${formatSecondConnectionAmount(step.firstPaymentCents / 100)} paid · ${step.secondConnection} ${formatSecondConnectionAmount(shownSecondCents / 100)} → Total paid ${formatSecondConnectionAmount(totalCents / 100)}`;
+  return `${firstName} ${formatSecondConnectionAmount(step.firstPaymentCents / 100)} paid · ${secondName} ${formatSecondConnectionAmount(shownSecondCents / 100)} → Total paid ${formatSecondConnectionAmount(totalCents / 100)}`;
 }
 
 /** Escapes HTML characters for safe template string interpolation. */
@@ -225,19 +257,21 @@ function escapeHtml(value) {
  */
 export function secondConnectionStepHtml(step) {
   if (!step || typeof step !== 'object') return '';
-  if (typeof step.secondConnection !== 'string' || step.secondConnection === '') return '';
-  if (typeof step.firstConnection !== 'string' || step.firstConnection === '') return '';
-  const suggested = typeof step.suggestedCents === 'number' && Number.isFinite(step.suggestedCents)
+  const secondName = cleanSecondConnectionText(step.secondConnection);
+  const firstName = cleanSecondConnectionText(step.firstConnection);
+  if (!secondName || !firstName || secondIsPlaceholder(secondName) || secondIsPlaceholder(firstName)) return '';
+  const suggested = Number.isSafeInteger(step.suggestedCents) && step.suggestedCents > 0
     ? step.suggestedCents / 100
     : null;
-  if (suggested === null || suggested <= 0) return '';
+  if (suggested === null) return '';
   const total = secondConnectionSummaryText(step, step.suggestedCents);
-  const methodLine = typeof step.method === 'string' && step.method !== ''
-    ? `<p class="scc-method">Method: ${escapeHtml(step.method)} (same as the first payment)</p>`
+  const method = secondIsPlaceholder(step.method) ? '' : cleanSecondConnectionText(step.method);
+  const methodLine = method !== ''
+    ? `<p class="scc-method">Method: ${escapeHtml(method)} (same as the first payment)</p>`
     : '';
-  return `<p class="scc-title"><strong>Second connection — ${escapeHtml(step.secondConnection)}</strong></p>`
-    + `<p class="scc-dues">Still owed ${formatSecondConnectionAmount(suggested)} — suggested for ${escapeHtml(step.secondConnection)}. Change the amount when the second connection owes something else.</p>`
-    + `<label class="field-label" for="sccSecondConnectionAmount">Amount for ${escapeHtml(step.secondConnection)}</label>`
+  return `<p class="scc-title"><strong>Second connection — ${escapeHtml(secondName)}</strong></p>`
+    + `<p class="scc-dues">Still owed ${formatSecondConnectionAmount(suggested)} — suggested for ${escapeHtml(secondName)}. Change the amount when the second connection owes something else.</p>`
+    + `<label class="field-label" for="sccSecondConnectionAmount">Amount for ${escapeHtml(secondName)}</label>`
     + `<input id="sccSecondConnectionAmount" class="scc-amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${suggested.toFixed(2)}">`
     + methodLine
     + `<p id="sccSecondConnectionTotal" class="scc-total" aria-live="polite">${escapeHtml(total)}</p>`

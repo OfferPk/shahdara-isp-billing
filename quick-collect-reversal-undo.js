@@ -80,16 +80,30 @@ export function quickCollectReversalUndoSecondsLeft(savedAtMs, nowMs) {
 
 /** The button label for the seconds left: plain words, never a guess. */
 export function quickCollectReversalUndoButtonText(secondsLeft) {
-  if (typeof secondsLeft === 'boolean' || secondsLeft === null || secondsLeft === undefined || secondsLeft === '') {
+  if (typeof secondsLeft !== 'number') {
     return '↩ Undo by reversal — original stays visible';
   }
-  const left = Number(secondsLeft);
+  const left = secondsLeft;
   if (Number.isFinite(left) && left >= 1 && left <= 60) return `↩ Undo by reversal — original stays visible (${Math.floor(left)}s)`;
   return '↩ Undo by reversal — original stays visible';
 }
 
+const REVERSAL_BIDI = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const REVERSAL_PLACEHOLDERS = new Set(['', '—', '–', '-', 'n/a', 'na', 'null', 'undefined', 'none', 'not set']);
 function cleanQuickCollectReversalUndoText(value) {
-  return typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+  return typeof value === 'string'
+    ? value.replace(REVERSAL_BIDI, '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().replace(/\s+/g, ' ')
+    : '';
+}
+function reversalFlagTrue(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'y', 'voided', 'void', 'archived', 'deleted'].includes(cleanQuickCollectReversalUndoText(value).toLowerCase());
+}
+function reversalCapText(text, cap) {
+  let out = text.slice(0, cap);
+  if (/[\uD800-\uDBFF]$/.test(out)) out = out.slice(0, -1);
+  return out.trim();
 }
 
 /**
@@ -101,12 +115,20 @@ function cleanQuickCollectReversalUndoText(value) {
  * reads as not plain, never as empty.
  */
 export function quickCollectReversalUndoIsPlainPayment(facts = {}) {
-  const { ticketCharges, addonCharges, hasWaiver, hasWaadaStamp } = facts || {};
-  if (hasWaiver || hasWaadaStamp) return false;
+  if (facts === null || facts === undefined) facts = {};
+  if (typeof facts !== 'object' || Array.isArray(facts)) return false;
+  const { ticketCharges, addonCharges, hasWaiver, hasWaadaStamp } = facts;
+  for (const flag of [hasWaiver, hasWaadaStamp]) {
+    if (typeof flag === 'string'
+      && ['false', 'no', 'n', '0', ''].includes(cleanQuickCollectReversalUndoText(flag).toLowerCase())) continue;
+    if (flag) return false;
+  }
   for (const list of [ticketCharges, addonCharges]) {
     if (list === undefined || list === null) continue;
     if (!Array.isArray(list)) return false;
-    if (list.length > 0) return false;
+    const real = list.filter((entry) => entry !== null && entry !== undefined && entry !== false
+      && !(typeof entry === 'string' && REVERSAL_PLACEHOLDERS.has(cleanQuickCollectReversalUndoText(entry).toLowerCase())));
+    if (real.length > 0) return false;
   }
   return true;
 }
@@ -127,15 +149,23 @@ export function quickCollectReversalUndoIsPlainPayment(facts = {}) {
  * detail.
  */
 export function quickCollectReversalUndoFields(payment, options = {}) {
-  if (!payment || typeof payment !== 'object') return null;
-  const id = typeof payment.id === 'string' ? payment.id.trim() : '';
-  if (!id) return null;
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return null;
+  // Never reverse a voided/archived row or a row that is itself a
+  // reversal — that would double-reverse money already undone.
+  if (reversalFlagTrue(payment.voided) || reversalFlagTrue(payment.deleted)
+    || reversalFlagTrue(payment.archived) || reversalFlagTrue(payment.isReversal)) return null;
+  const status = cleanQuickCollectReversalUndoText(payment.status).toLowerCase();
+  if (['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled'].includes(status)) return null;
+  if (payment.reversalLink && typeof payment.reversalLink === 'object') return null;
+  if (cleanQuickCollectReversalUndoText(payment.reversesPaymentId)) return null;
+  const id = cleanQuickCollectReversalUndoText(payment.id);
+  if (!id || REVERSAL_PLACEHOLDERS.has(id.toLowerCase())) return null;
   if (typeof payment.amount !== 'number' || !Number.isFinite(payment.amount) || payment.amount <= 0) return null;
   const cents = Math.round(payment.amount * 100);
   if (!Number.isSafeInteger(cents) || cents <= 0) return null;
   if (cents / 100 !== payment.amount) return null;
-  const method = typeof payment.method === 'string' ? payment.method.trim() : '';
-  if (!method) return null;
+  const method = reversalCapText(cleanQuickCollectReversalUndoText(payment.method), 80);
+  if (!method || REVERSAL_PLACEHOLDERS.has(method.toLowerCase())) return null;
   const date = typeof options.date === 'string' ? options.date.trim() : '';
   if (!quickCollectReversalUndoIsStrictDate(date)) return null;
   // Sharafat 3: a payment that cleared a waada is never reversed —
@@ -143,12 +173,20 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   // damaged stamp holding no restorable promise never blocks a
   // reversal. This module stays import-free, so the stamp is read
   // inline here, mirroring voidPayment's own stamp check.
-  const clearedStamp = payment.clearedWaada && typeof payment.clearedWaada === 'object'
-    ? payment.clearedWaada
-    : null;
-  if (clearedStamp && typeof clearedStamp.promiseDate === 'string'
-    && quickCollectReversalUndoIsStrictDate(clearedStamp.promiseDate.trim())) return null;
-  const reason = cleanQuickCollectReversalUndoText(options.reason).slice(0, 200) || QUICK_COLLECT_REVERSAL_UNDO_REASON;
+  // Any recorded cleared-waada stamp (a date string, a list, or an
+  // object naming the promise) blocks the money-only reversal; only
+  // a wholly empty stamp holds no promise to strand.
+  const cleared = payment.clearedWaada;
+  if (typeof cleared === 'string'
+    && !REVERSAL_PLACEHOLDERS.has(cleanQuickCollectReversalUndoText(cleared).toLowerCase())) return null;
+  if (Array.isArray(cleared) && cleared.some((entry) => entry !== null && entry !== undefined && entry !== '')) return null;
+  if (cleared && typeof cleared === 'object' && !Array.isArray(cleared)
+    && Object.values(cleared).some((v) => (typeof v === 'string'
+      && !REVERSAL_PLACEHOLDERS.has(cleanQuickCollectReversalUndoText(v).toLowerCase()))
+      || (typeof v === 'number' && Number.isFinite(v)) || v === true)) return null;
+  const rawReason = cleanQuickCollectReversalUndoText(options.reason);
+  const reason = (REVERSAL_PLACEHOLDERS.has(rawReason.toLowerCase())
+    ? '' : reversalCapText(rawReason, 200)) || QUICK_COLLECT_REVERSAL_UNDO_REASON;
   return {
     date,
     amount: -cents / 100,

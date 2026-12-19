@@ -9,6 +9,12 @@
 
 export const FIBER_CLEAVER_STORAGE_KEY = 'shahdara_fiber_cleaver_audits_v1';
 
+const BIDI_RE=/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+function plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/٫/g,'.').replace(/٬|,/g,'');return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+function cleanText(v,fb=''){const s=(v==null?'':String(v)).replace(BIDI_RE,'').trim();return s||fb;}
+function csvCell(v){let s=cleanText(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+
+
 export const CLEAVER_MODELS = {
   FUJIKURA_CT50: {
     id: 'FUJIKURA_CT50',
@@ -125,20 +131,21 @@ export function calculateCleaverPositionDynamics(params = {}) {
   const modelId = params.modelId || 'FUJIKURA_CT50';
   const model = CLEAVER_MODELS[modelId] || CLEAVER_MODELS.FUJIKURA_CT50;
 
-  const currentPosition = Math.max(1, Math.min(model.totalPositions, Number(params.currentPosition) || 1));
-  const currentHeight = Math.max(1, Math.min(model.heightLevels, Number(params.currentHeight) || 1));
-  const positionCleaves = Math.max(0, Number(params.positionCleaves) || 0);
+  const posN=plainNumber(params.currentPosition),hN=plainNumber(params.currentHeight),pcN=plainNumber(params.positionCleaves);
+  const currentPosition = Math.max(1, Math.min(model.totalPositions, Math.round(posN==null||posN<1?1:posN)));
+  const currentHeight = Math.max(1, Math.min(model.heightLevels, Math.round(hN==null||hN<1?1:hN)));
+  const positionCleaves = Math.max(0, Math.round(pcN==null||pcN<0?0:pcN));
 
   // Total cleaves defaults to prior positions completed + current position
   const estimatedPriorCleaves = (currentPosition - 1) * model.cleavesPerPosition;
-  const totalCleaves = Math.max(positionCleaves, Number(params.totalCleaves) || (estimatedPriorCleaves + positionCleaves));
+  const totN=plainNumber(params.totalCleaves);
+  const totalCleaves = Math.max(positionCleaves, Math.round(totN==null||totN<0?(estimatedPriorCleaves + positionCleaves):totN));
 
-  const measuredCleaveAngle = Number.isFinite(Number(params.measuredCleaveAngle))
-    ? Math.max(0.0, Number(Number(params.measuredCleaveAngle).toFixed(2)))
-    : model.typicalAngleDeg;
+  const angN=plainNumber(params.measuredCleaveAngle);
+  const measuredCleaveAngle = angN==null||angN<0 ? model.typicalAngleDeg : Number(angN.toFixed(2));
 
-  const defectKey = params.observedDefect || (measuredCleaveAngle <= 0.5 ? 'PRISTINE' : measuredCleaveAngle <= 1.0 ? 'ACCEPTABLE_SLANT' : 'HACKLE_CHIP');
-  const defect = CLEAVE_DEFECT_TYPES[defectKey] || CLEAVE_DEFECT_TYPES.PRISTINE;
+  const defectKey = CLEAVE_DEFECT_TYPES[params.observedDefect] ? params.observedDefect : (measuredCleaveAngle <= 0.5 ? 'PRISTINE' : measuredCleaveAngle <= 1.0 ? 'ACCEPTABLE_SLANT' : 'HACKLE_CHIP');
+  const defect = CLEAVE_DEFECT_TYPES[defectKey];
 
   // Position wear percentage
   const positionWearPct = Math.min(100, Number(((positionCleaves / model.cleavesPerPosition) * 100).toFixed(1)));
@@ -261,10 +268,10 @@ export function calculateCleaverPositionDynamics(params = {}) {
 export function calculateCleaverAuditMetrics(state = {}, options = {}) {
   const dynamics = calculateCleaverPositionDynamics(options);
 
-  const technicianName = options.technicianName || 'Shahdara Field Tech';
-  const cleaverSerial = options.cleaverSerial || 'FJK-CT50-PK-8841';
-  const targetSubscriber = options.targetSubscriber || 'General Field Splicing';
-  const targetArea = options.targetArea || 'Shahdara Town';
+  const technicianName = cleanText(options.technicianName,'Shahdara Field Tech');
+  const cleaverSerial = cleanText(options.cleaverSerial,'FJK-CT50-PK-8841');
+  const targetSubscriber = cleanText(options.targetSubscriber,'General Field Splicing');
+  const targetArea = cleanText(options.targetArea,'Shahdara Town');
 
   return {
     ...dynamics,
@@ -519,7 +526,7 @@ export function loadCleaverAuditLog(storageKey = FIBER_CLEAVER_STORAGE_KEY) {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(r=>r&&typeof r==='object'&&!Array.isArray(r)) : [];
   } catch (err) {
     console.warn('Failed to load cleaver audit log:', err);
     return [];
@@ -533,6 +540,7 @@ export function saveCleaverAuditLog(record, storageKey = FIBER_CLEAVER_STORAGE_K
   try {
     if (typeof localStorage === 'undefined') return [];
     const existing = loadCleaverAuditLog(storageKey);
+    if(!record||typeof record!=='object'||Array.isArray(record)) return existing;
     const updated = [record, ...existing].slice(0, 50); // Keep last 50 audits
     localStorage.setItem(storageKey, JSON.stringify(updated));
     return updated;
@@ -577,22 +585,11 @@ export function exportCleaverAuditsCsv(records = []) {
     'Splice_Viability'
   ];
 
-  const rows = records.map(r => [
-    `"${r.timestamp || ''}"`,
-    `"${(r.modelName || '').replace(/"/g, '""')}"`,
-    `"${(r.cleaverSerial || '').replace(/"/g, '""')}"`,
-    `"${(r.technicianName || '').replace(/"/g, '""')}"`,
-    `"${(r.targetArea || '').replace(/"/g, '""')}"`,
-    r.currentPosition ?? r.position ?? 1,
-    r.currentHeight ?? r.height ?? 1,
-    r.positionCleaves ?? 0,
-    r.positionWearPct ?? 0,
-    r.positionRemainingCleaves ?? 0,
-    r.measuredCleaveAngle ?? r.angle ?? 0.4,
-    `"${r.observedDefectName || ''}"`,
-    r.estimatedSpliceLossDb ?? 0.05,
-    `"${r.cleaveQuality || ''}"`,
-    `"${r.spliceViability || ''}"`
+  const rows = (Array.isArray(records)?records:[]).filter(r=>r&&typeof r==='object').map(r => [
+    csvCell(r.timestamp), csvCell(r.modelName), csvCell(r.cleaverSerial), csvCell(r.technicianName), csvCell(r.targetArea),
+    r.currentPosition ?? r.position ?? 1, r.currentHeight ?? r.height ?? 1, r.positionCleaves ?? 0,
+    r.positionWearPct ?? 0, r.positionRemainingCleaves ?? 0, r.measuredCleaveAngle ?? r.angle ?? 0.4,
+    csvCell(r.observedDefectName), r.estimatedSpliceLossDb ?? 0.05, csvCell(r.cleaveQuality), csvCell(r.spliceViability)
   ].join(','));
 
   return [headers.join(','), ...rows].join('\r\n');

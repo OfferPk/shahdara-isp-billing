@@ -39,6 +39,24 @@
 // Pure and import-free; storage is injected, so tests run without it.
 export const RECEIPT_SEQUENCE_KEY = 'shahdara_receipt_sequence_next_v1';
 
+// A stored display string is shown on badges and receipts, so control
+// and bidi marks never ride along and an overlong value is capped.
+const cleanDisplayText = (value) => (typeof value === 'string'
+  ? value.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().slice(0, 80)
+  : '');
+
+// A counter value is a positive safe integer or a plain digit string.
+// Hex, scientific, signed, decimal, boolean, and array shapes are
+// corrupt values, never a number to issue from.
+const strictCounterValue = (value) => {
+  if (Number.isSafeInteger(value) && value > 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const n = Number(value.trim());
+    if (Number.isSafeInteger(n) && n > 0) return n;
+  }
+  return null;
+};
+
 // The display number for one receipt: the global sequence as a
 // zero-padded 4-digit number (#0001 … #0276 … #10000 past 9999).
 // One number everywhere — the badge, the image, WhatsApp text, the
@@ -54,18 +72,22 @@ export const RECEIPT_SEQUENCE_KEY = 'shahdara_receipt_sequence_next_v1';
 // mirrored in the `shahdara_receipt_sequence_next_v1` key — the
 // names are kept as-is, no rename, no migration.
 export function formatReceiptDisplayNumber(receipt) {
-  const seq = typeof receipt === 'number' || typeof receipt === 'string'
-    ? receipt
-    : receipt?.receiptSequence;
-  const n = typeof seq === 'number'
-    ? seq
-    : (typeof seq === 'string' && /^\d+$/.test(seq.trim()) ? Number(seq.trim()) : NaN);
-  if (Number.isSafeInteger(n) && n > 0) return `#${String(n).padStart(4, '0')}`;
-  if (receipt && typeof receipt === 'object') {
-    const stored = typeof receipt.receiptNumber === 'string' && receipt.receiptNumber
-      ? receipt.receiptNumber
-      : (typeof receipt.permanentReceiptNumber === 'string' ? receipt.permanentReceiptNumber : '');
-    if (stored) return stored;
+  try {
+    const seq = typeof receipt === 'number' || typeof receipt === 'string'
+      ? receipt
+      : receipt?.receiptSequence;
+    const n = strictCounterValue(seq);
+    if (n !== null) return `#${String(n).padStart(4, '0')}`;
+    if (receipt && typeof receipt === 'object') {
+      // A whitespace-only or mark-only stored number is no number at
+      // all: fall through to the permanent number instead of showing
+      // a blank badge.
+      const stored = cleanDisplayText(receipt.receiptNumber)
+        || cleanDisplayText(receipt.permanentReceiptNumber);
+      if (stored) return stored;
+    }
+  } catch {
+    return '';
   }
   return '';
 }
@@ -76,8 +98,7 @@ export function readReceiptSequenceCounter(storage) {
   try {
     const raw = storage?.getItem?.(RECEIPT_SEQUENCE_KEY);
     if (raw === null || raw === undefined) return null;
-    const n = Number(raw);
-    return Number.isSafeInteger(n) && n > 0 ? n : null;
+    return strictCounterValue(raw);
   } catch {
     return null;
   }
@@ -88,8 +109,8 @@ export function readReceiptSequenceCounter(storage) {
 // counter's writeTicketCounter rule).
 export function writeReceiptSequenceCounter(storage, nextNumber) {
   try {
-    const n = Number(nextNumber);
-    if (!Number.isSafeInteger(n) || n <= 0) return readReceiptSequenceCounter(storage);
+    const n = strictCounterValue(nextNumber);
+    if (n === null) return readReceiptSequenceCounter(storage);
     const kept = Math.max(readReceiptSequenceCounter(storage) ?? 0, n);
     storage?.setItem?.(RECEIPT_SEQUENCE_KEY, String(kept));
     return kept;
@@ -102,11 +123,16 @@ export function writeReceiptSequenceCounter(storage, nextNumber) {
 // in ledger order (customers, bills, payments as stored).
 export function allReceiptSequences(state) {
   const out = [];
-  for (const customer of (state?.customers ?? [])) {
-    for (const bill of (customer?.bills ?? [])) {
-      for (const payment of (bill?.payments ?? [])) {
-        if (payment && Number.isSafeInteger(payment.receiptSequence) && payment.receiptSequence > 0) {
-          out.push(payment.receiptSequence);
+  const rows = (value) => (Array.isArray(value) ? value : []);
+  for (const customer of rows(state?.customers)) {
+    for (const bill of rows(customer?.bills)) {
+      for (const payment of rows(bill?.payments)) {
+        try {
+          if (payment && Number.isSafeInteger(payment.receiptSequence) && payment.receiptSequence > 0) {
+            out.push(payment.receiptSequence);
+          }
+        } catch {
+          // A damaged row never blocks the counter floor.
         }
       }
     }
@@ -141,9 +167,12 @@ export function seedReceiptSequenceCounter(storage, state) {
 // decide, exactly like nextTicketId without storage.
 export function nextReceiptSequence(state, storage = null) {
   const stored = storage ? readReceiptSequenceCounter(storage) : null;
-  const stateNext = Number.isSafeInteger(state?.receiptSequenceNext) && state.receiptSequenceNext > 0
-    ? state.receiptSequenceNext
-    : 1;
+  let stateNext = 1;
+  try {
+    stateNext = strictCounterValue(state?.receiptSequenceNext) ?? 1;
+  } catch {
+    stateNext = 1;
+  }
   return Math.max(stored ?? 1, maxReceiptSequence(state) + 1, stateNext);
 }
 
@@ -155,33 +184,75 @@ export function nextReceiptSequence(state, storage = null) {
 // permanentReceiptNumber values are never written here. Returns the
 // number of payments backfilled. Idempotent: a second run finds no
 // unsequenced payment and assigns nothing.
+const validPaymentDate = (value) => {
+  if (typeof value !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const max = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (!max || day < 1 || day > max) return null;
+  return value.slice(0, 10);
+};
+
 export function backfillReceiptSequences(state, storage = null) {
   const pending = [];
+  const seen = new Set();
   let ledgerIndex = 0;
-  for (const customer of (state?.customers ?? [])) {
-    for (const bill of (customer?.bills ?? [])) {
-      for (const payment of (bill?.payments ?? [])) {
+  const rows = (value) => (Array.isArray(value) ? value : []);
+  for (const customer of rows(state?.customers)) {
+    for (const bill of rows(customer?.bills)) {
+      for (const payment of rows(bill?.payments)) {
         if (!payment || typeof payment !== 'object') continue;
         ledgerIndex += 1;
-        if (Number.isSafeInteger(payment.receiptSequence) && payment.receiptSequence > 0) continue;
-        const date = typeof payment.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(payment.date)
-          ? payment.date.slice(0, 10)
-          : '9999-12-31';
+        let existing = null;
+        try {
+          existing = strictCounterValue(payment.receiptSequence);
+        } catch {
+          existing = null;
+        }
+        // The first holder of a number keeps it. A later duplicate is
+        // corruption (one number, two receipts), so it is renumbered
+        // from the counter instead of sharing the display identity.
+        if (existing !== null && !seen.has(existing)) {
+          seen.add(existing);
+          continue;
+        }
+        let date = '9999-12-31';
+        try {
+          date = validPaymentDate(payment.date) ?? date;
+        } catch {
+          date = '9999-12-31';
+        }
         pending.push({ payment, date, ledgerIndex });
       }
     }
   }
   pending.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ledgerIndex - b.ledgerIndex));
   let next = nextReceiptSequence(state, storage);
+  let assigned = 0;
   for (const { payment } of pending) {
-    payment.receiptSequence = next;
+    try {
+      payment.receiptSequence = next;
+    } catch {
+      // A frozen or sealed row is skipped, never a boot crash; its
+      // number is not burned for the next payment.
+      continue;
+    }
     next += 1;
+    assigned += 1;
   }
-  if (pending.length > 0 && state && typeof state === 'object') {
-    state.receiptSequenceNext = next;
+  if (assigned > 0 && state && typeof state === 'object') {
+    try {
+      state.receiptSequenceNext = next;
+    } catch {
+      // The mirror below still carries the counter.
+    }
     if (storage) writeReceiptSequenceCounter(storage, next);
   }
-  return pending.length;
+  return assigned;
 }
 
 // Boot entry: backfill once, then hydrate the state field from the
@@ -191,7 +262,11 @@ export function ensureReceiptSequences(state, storage = null) {
   if (!state || typeof state !== 'object') return state;
   backfillReceiptSequences(state, storage);
   const next = nextReceiptSequence(state, storage);
-  state.receiptSequenceNext = next;
+  try {
+    state.receiptSequenceNext = next;
+  } catch {
+    // A frozen state still gets its mirror written below.
+  }
   if (storage) writeReceiptSequenceCounter(storage, next);
   return state;
 }

@@ -85,7 +85,34 @@ export const RECEIPT_DELIVERY_STATUS_LABELS = Object.freeze({
   failed: 'Failed',
 });
 
-const text = (value) => (typeof value === 'string' ? value.trim() : '');
+const text = (value, cap = 120) => (typeof value === 'string'
+  ? value
+    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim()
+    .slice(0, cap)
+  : '');
+
+// A real calendar date (an ISO timestamp keeps its date part), or ''.
+// An impossible date is shown as not recorded, never as a fact.
+const dateText = (value) => {
+  const raw = text(value, 40);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(raw);
+  if (!m) return '';
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const max = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (!max || day < 1 || day > max) return '';
+  return raw.slice(0, 10);
+};
+
+// Delivery and gap statuses canonicalise case and spacing, so a
+// stored ' Sent ' still reads as sent instead of not recorded.
+const canonicalStatus = (value, catalogue) => {
+  const wanted = text(value, 40).toLowerCase();
+  return catalogue.includes(wanted) ? wanted : null;
+};
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 /** True when the value is a positive safe integer receipt number. */
@@ -123,8 +150,13 @@ export function parseReceiptReference(value) {
   const match = /^REC-(\d{4})-(\d{4,})-([A-Za-z0-9]{1,4})$/i.exec(ref);
   if (!match) return null;
   const [, yymm, customer, tailRaw] = match;
+  // The month segment is a real month; 2600 or 2699 is not a run.
+  const month = Number(yymm.slice(2));
+  if (month < 1 || month > 12) return null;
   const tail = /^\d+$/.test(tailRaw) ? tailRaw.padStart(4, '0') : tailRaw.toUpperCase();
-  const tailNumber = /^\d+$/.test(tail) ? Number(tail) : null;
+  // A 0000 tail is not a sequence number (numbers start at 1), so it
+  // is listed as issued and never gap-checked, like a letter tail.
+  const tailNumber = /^\d+$/.test(tail) && Number(tail) > 0 ? Number(tail) : null;
   return {
     ref: `REC-${yymm}-${customer}-${tail}`,
     runKey: `${yymm}-${customer}`,
@@ -136,9 +168,14 @@ export function parseReceiptReference(value) {
 }
 
 /** The stored REC- reference on a row, parsed, or null. */
-const recRefOf = (row) => (isRecord(row)
-  ? parseReceiptReference(row.ref ?? row.receiptNumber ?? row.reference)
-  : null);
+const recRefOf = (row) => {
+  if (!isRecord(row)) return null;
+  try {
+    return parseReceiptReference(row.ref ?? row.receiptNumber ?? row.reference);
+  } catch {
+    return null;
+  }
+};
 
 /** True when the value is one of the three gap statuses. */
 export function isReceiptGapStatus(value) {
@@ -157,7 +194,8 @@ export function receiptGapStatusLabel(status) {
 
 /** Human label for a delivery status; unknown values read as 'Not recorded'. */
 export function receiptDeliveryStatusLabel(status) {
-  return RECEIPT_DELIVERY_STATUS_LABELS[status] || 'Not recorded';
+  const clean = canonicalStatus(status, RECEIPT_DELIVERY_STATUSES);
+  return clean ? RECEIPT_DELIVERY_STATUS_LABELS[clean] : 'Not recorded';
 }
 
 /**
@@ -170,12 +208,12 @@ export function normalizeReceiptEntry(value) {
   if (!isRecord(value)) return null;
   const number = value.number;
   if (!isReceiptNumber(number)) return null;
-  const deliveryStatus = isReceiptDeliveryStatus(value.deliveryStatus) ? value.deliveryStatus : null;
+  const deliveryStatus = canonicalStatus(value.deliveryStatus, RECEIPT_DELIVERY_STATUSES);
   return {
     number,
     customer: text(value.customer),
     customerId: text(value.customerId),
-    date: text(value.date),
+    date: dateText(value.date),
     deliveryStatus,
   };
 }
@@ -208,7 +246,7 @@ export function normalizeRecReceiptEntry(value) {
   if (!isRecord(value)) return null;
   const parsed = recRefOf(value);
   if (!parsed) return null;
-  const deliveryStatus = isReceiptDeliveryStatus(value.deliveryStatus) ? value.deliveryStatus : null;
+  const deliveryStatus = canonicalStatus(value.deliveryStatus, RECEIPT_DELIVERY_STATUSES);
   return {
     ref: parsed.ref,
     runKey: parsed.runKey,
@@ -218,7 +256,7 @@ export function normalizeRecReceiptEntry(value) {
     tailNumber: parsed.tailNumber,
     customer: text(value.customer),
     customerId: text(value.customerId),
-    date: text(value.date),
+    date: dateText(value.date),
     deliveryStatus,
   };
 }
@@ -249,12 +287,12 @@ export function normalizeVoidEntry(value) {
   if (!isRecord(value)) return null;
   const number = value.number;
   if (!isReceiptNumber(number)) return null;
-  const reason = text(value.reason) || text(value.voidReason);
+  const reason = text(value.reason, 300) || text(value.voidReason, 300);
   if (!reason) return null;
   return {
     number,
     reason,
-    date: text(value.date) || text(value.voidedAt),
+    date: dateText(value.date) || dateText(value.voidedAt),
   };
 }
 
@@ -283,7 +321,7 @@ export function normalizeRecVoidEntry(value) {
   if (!isRecord(value)) return null;
   const parsed = recRefOf(value);
   if (!parsed) return null;
-  const reason = text(value.reason) || text(value.voidReason);
+  const reason = text(value.reason, 300) || text(value.voidReason, 300);
   if (!reason) return null;
   return {
     ref: parsed.ref,
@@ -291,7 +329,7 @@ export function normalizeRecVoidEntry(value) {
     tail: parsed.tail,
     tailNumber: parsed.tailNumber,
     reason,
-    date: text(value.date) || text(value.voidedAt),
+    date: dateText(value.date) || dateText(value.voidedAt),
   };
 }
 
@@ -322,7 +360,7 @@ export function normalizeRecVoidEntries(values) {
  */
 export function normalizeExplanation(value) {
   if (!isRecord(value)) return null;
-  const note = text(value.note);
+  const note = text(value.note, 300);
   if (!note) return null;
   if (isReceiptNumber(value.number)) return { number: value.number, note, by: text(value.by) };
   const parsed = parseReceiptReference(value.ref ?? value.reference ?? value.number);
@@ -340,18 +378,19 @@ const byExplanationKey = (a, b) => {
 /** Normalises a list of explanations, one per number or reference (first wins). */
 export function normalizeExplanations(values) {
   if (!Array.isArray(values)) return [];
-  const out = [];
-  const seen = new Set();
+  // One note per number or reference; the later note wins, matching
+  // explainGap's replace rule, so a restored list reads the newest.
+  const byKey = new Map();
   for (const value of values) {
-    const row = normalizeExplanation(value);
-    if (!row) continue;
-    const key = row.ref ?? row.number;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(row);
+    let row = null;
+    try {
+      row = normalizeExplanation(value);
+    } catch {
+      row = null;
+    }
+    if (row) byKey.set(row.ref ?? row.number, row);
   }
-  out.sort(byExplanationKey);
-  return out;
+  return [...byKey.values()].sort(byExplanationKey);
 }
 
 /**
@@ -382,7 +421,8 @@ export function normalizeExplanations(values) {
  *   summary: {issued:number,voided:number,explained:number,
  *   unexplained:number,total:number}, runs: Array}}
  */
-export function buildGapAudit({ receipts = [], voids = [], explanations = [] } = {}) {
+export function buildGapAudit(input = {}) {
+  const { receipts = [], voids = [], explanations = [] } = isRecord(input) ? input : {};
   const plainReceipts = [];
   const recReceipts = [];
   for (const row of Array.isArray(receipts) ? receipts : []) {
@@ -577,8 +617,10 @@ function buildRecRuns(receipts, voids, explanations) {
 /** Gaps of one status only; 'all' (or anything else) returns every gap. */
 export function filterGaps(gaps, status) {
   if (!Array.isArray(gaps)) return [];
-  if (!isReceiptGapStatus(status)) return [...gaps];
-  return gaps.filter((gap) => gap.status === status);
+  const rows = gaps.filter((gap) => isRecord(gap));
+  const wanted = canonicalStatus(status, RECEIPT_GAP_STATUSES);
+  if (!wanted) return rows;
+  return rows.filter((gap) => canonicalStatus(gap.status, RECEIPT_GAP_STATUSES) === wanted);
 }
 
 /** Unexplained gaps only — the numbers still needing an explanation. */
@@ -588,14 +630,23 @@ export function unexplainedGaps(gaps) {
 
 /** One-line summary text for an audit, or a plain empty-range note. */
 export function gapSummaryText(audit) {
-  if (!audit || !audit.range) {
+  const summary = isRecord(audit?.summary) ? audit.summary : {};
+  const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+  const range = isRecord(audit?.range)
+    && Number.isSafeInteger(audit.range.from) && Number.isSafeInteger(audit.range.to)
+    ? audit.range
+    : null;
+  if (!audit || !range) {
     if (audit && audit.runKey) {
-      return `REC-${audit.runKey}: ${audit.summary.issued} issued, no numbered run — non-numeric tails only.`;
+      return `REC-${text(audit.runKey, 40)}: ${count(summary.issued)} issued, no numbered run — non-numeric tails only.`;
     }
     return 'No numbered receipts found — nothing to audit.';
   }
-  const { from, to } = audit.range;
-  const { issued, voided, explained, unexplained } = audit.summary;
+  const { from, to } = range;
+  const issued = count(summary.issued);
+  const voided = count(summary.voided);
+  const explained = count(summary.explained);
+  const unexplained = count(summary.unexplained);
   if (audit.runKey) {
     return `REC-${audit.runKey}: tails ${from}–${to}: ${issued} issued, ${voided} voided, ${explained} explained, ${unexplained} unexplained gap${unexplained === 1 ? '' : 's'}.`;
   }
@@ -620,22 +671,32 @@ export function explainGap(explanations, value) {
 export function removeExplanation(explanations, key) {
   const list = normalizeExplanations(explanations);
   if (isReceiptNumber(key)) return list.filter((entry) => entry.number !== key);
+  // A typed plain number removes its note too.
+  if (typeof key === 'string' && /^\d+$/.test(key.trim())) {
+    const number = Number(key.trim());
+    if (isReceiptNumber(number)) return list.filter((entry) => entry.number !== number);
+  }
   const parsed = parseReceiptReference(key);
   if (!parsed) return list;
   return list.filter((entry) => entry.ref !== parsed.ref);
 }
 
-const escapeHtml = (value) => String(value ?? '')
+const escapeHtml = (value) => String(
+  typeof value === 'string' || typeof value === 'number' ? value : '',
+)
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;');
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
 
 /** HTML table of the gaps, or a plain note when there are none. */
 export function gapAuditHtml(audit) {
-  if (!audit || (!audit.range && !audit.runKey)) return '<p class="phase3-note">No numbered receipts found — nothing to audit.</p>';
+  if (!isRecord(audit) || (!audit.range && !audit.runKey)) return '<p class="phase3-note">No numbered receipts found — nothing to audit.</p>';
+  const gaps = Array.isArray(audit.gaps) ? audit.gaps.filter((gap) => isRecord(gap)) : [];
+  const issuedRows = Array.isArray(audit.issued) ? audit.issued : [];
   if (audit.runKey) {
-    const gapRows = audit.gaps.map((gap) => {
+    const gapRows = gaps.map((gap) => {
       const detail = gap.status === 'voided'
         ? `Void: ${escapeHtml(gap.voidReason)}${gap.voidDate ? ` (${escapeHtml(gap.voidDate)})` : ''}`
         : gap.status === 'explained'
@@ -648,15 +709,15 @@ export function gapAuditHtml(audit) {
     // alongside the gaps so it never disappears.
     const outsideVoids = (audit.voids ?? []).filter((row) => row.tailNumber === null).map((row) => `<tr><td>${escapeHtml(row.ref)}</td><td>Voided</td><td>Void: ${escapeHtml(row.reason)}${row.date ? ` (${escapeHtml(row.date)})` : ''}</td></tr>`).join('');
     if (gapRows === '' && outsideVoids === '') {
-      if (!audit.range) return `<p class="phase3-note">REC-${audit.runKey}: no numbered run — ${audit.issued.length} issued receipt${audit.issued.length === 1 ? '' : 's'} with non-numeric tails, nothing to gap-check.</p>`;
+      if (!audit.range) return `<p class="phase3-note">REC-${escapeHtml(text(audit.runKey, 40))}: no numbered run — ${issuedRows.length} issued receipt${issuedRows.length === 1 ? '' : 's'} with non-numeric tails, nothing to gap-check.</p>`;
       return `<p class="phase3-note">REC-${audit.runKey}: tails ${audit.range.from}–${audit.range.to}: no gaps — every number in the run is accounted for.</p>`;
     }
     return `<table class="phase3-table"><thead><tr><th>Number</th><th>Status</th><th>Detail</th></tr></thead><tbody>${gapRows}${outsideVoids}</tbody></table>`;
   }
-  if (audit.gaps.length === 0) {
+  if (gaps.length === 0) {
     return `<p class="phase3-note">Numbers ${audit.range.from}–${audit.range.to}: no gaps — every number in the run is accounted for.</p>`;
   }
-  const rows = audit.gaps.map((gap) => {
+  const rows = gaps.map((gap) => {
     const detail = gap.status === 'voided'
       ? `Void: ${escapeHtml(gap.voidReason)}${gap.voidDate ? ` (${escapeHtml(gap.voidDate)})` : ''}`
       : gap.status === 'explained'
@@ -669,13 +730,15 @@ export function gapAuditHtml(audit) {
 
 /** HTML table of the issued numbers with their delivery status. */
 export function issuedReceiptsHtml(audit) {
-  if (!audit || audit.issued.length === 0) return '<p class="phase3-note">No issued numbered receipts in this run.</p>';
-  const rows = audit.issued.map((row) => `<tr><td>${audit.runKey ? escapeHtml(row.ref) : row.number}</td><td>${escapeHtml(row.customer || '—')}</td><td>${escapeHtml(row.date || '—')}</td><td>${escapeHtml(receiptDeliveryStatusLabel(row.deliveryStatus))}</td></tr>`).join('');
+  const issuedRows = Array.isArray(audit?.issued) ? audit.issued.filter((row) => isRecord(row)) : [];
+  if (!audit || issuedRows.length === 0) return '<p class="phase3-note">No issued numbered receipts in this run.</p>';
+  const rows = issuedRows.map((row) => `<tr><td>${audit.runKey ? escapeHtml(row.ref) : row.number}</td><td>${escapeHtml(row.customer || '—')}</td><td>${escapeHtml(row.date || '—')}</td><td>${escapeHtml(receiptDeliveryStatusLabel(row.deliveryStatus))}</td></tr>`).join('');
   return `<table class="phase3-table"><thead><tr><th>Number</th><th>Customer</th><th>Date</th><th>Reached customer</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 const csvCell = (value) => {
-  const cell = String(value ?? '');
+  let cell = String(typeof value === 'string' || typeof value === 'number' ? value : '');
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 };
 
@@ -683,13 +746,15 @@ const csvCell = (value) => {
 export function gapAuditCsv(audit) {
   const lines = ['number,status,detail'];
   if (audit && Array.isArray(audit.gaps)) {
-    for (const gap of audit.gaps) {
-      const detail = gap.status === 'voided'
-        ? `Void: ${gap.voidReason}${gap.voidDate ? ` (${gap.voidDate})` : ''}`
-        : gap.status === 'explained'
-          ? `Note: ${gap.note}${gap.by ? ` — ${gap.by}` : ''}`
+    for (const gap of audit.gaps.filter((row) => isRecord(row))) {
+      const status = canonicalStatus(gap.status, RECEIPT_GAP_STATUSES) ?? 'unexplained';
+      const detail = status === 'voided'
+        ? `Void: ${text(gap.voidReason, 300)}${gap.voidDate ? ` (${text(gap.voidDate, 40)})` : ''}`
+        : status === 'explained'
+          ? `Note: ${text(gap.note, 300)}${gap.by ? ` — ${text(gap.by)}` : ''}`
           : 'Unexplained';
-      lines.push([gap.number, gap.status, csvCell(detail)].join(','));
+      const number = isReceiptNumber(gap.number) ? gap.number : text(gap.number, 40);
+      lines.push([csvCell(number), status, csvCell(detail)].join(','));
     }
   }
   return `${lines.join('\n')}\n`;

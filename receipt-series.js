@@ -29,8 +29,12 @@
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+function text(value, cap = 120) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim()
+    .slice(0, cap);
 }
 
 function isLeapYear(year) {
@@ -54,7 +58,21 @@ export function validSeriesDate(value) {
 }
 
 function isPositiveInt(value) {
-  return Number.isInteger(value) && value > 0;
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+// A caller-supplied number list may carry plain digit strings (a
+// typed or restored list); those count, other shapes never do.
+function numberSet(list) {
+  const out = new Set();
+  for (const value of (Array.isArray(list) ? list : [])) {
+    if (isPositiveInt(value)) out.add(value);
+    else if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+      const n = Number(value.trim());
+      if (isPositiveInt(n)) out.add(n);
+    }
+  }
+  return out;
 }
 
 function escapeHtml(value) {
@@ -62,11 +80,14 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // A collector name typed as a spreadsheet formula stays text.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -84,6 +105,9 @@ export function normalizeReceiptSeries(raw) {
   const dateIssued = validSeriesDate(raw.dateIssued ?? raw.issuedDate);
   if (!id || !collector || !isPositiveInt(startNumber) || !isPositiveInt(endNumber)) return null;
   if (endNumber < startNumber) return null;
+  // A receipt book is a physical range; an absurd span is a typed or
+  // restored error, and refusing it keeps every breakdown bounded.
+  if (endNumber - startNumber + 1 > 100000) return null;
   if (!dateIssued) return null;
   let dateReturned = null;
   if (raw.dateReturned !== undefined && raw.dateReturned !== null && text(raw.dateReturned) !== '') {
@@ -106,17 +130,22 @@ export function normalizeReceiptSeriesList(list) {
   const seen = new Set();
   for (const raw of list) {
     const series = normalizeReceiptSeries(raw);
-    if (series && !seen.has(series.id)) {
-      seen.add(series.id);
-      out.push(series);
-    }
+    if (!series || seen.has(series.id)) continue;
+    // A restored list can carry ranges the add gate would have
+    // refused; the first range wins so one number still falls
+    // inside exactly one series.
+    if (out.some((item) => seriesOverlap(item, series))) continue;
+    seen.add(series.id);
+    out.push(series);
   }
   return out;
 }
 
 export function findReceiptSeries(list, id) {
   const clean = normalizeReceiptSeriesList(list);
-  return clean.find((item) => item.id === id) ?? null;
+  const wanted = text(id);
+  if (!wanted) return null;
+  return clean.find((item) => item.id === wanted) ?? null;
 }
 
 export function seriesForCollector(list, collector) {
@@ -128,6 +157,9 @@ export function seriesForCollector(list, collector) {
 // True when two ranges share at least one number. Ranges are
 // inclusive on both ends, so touching at one number is an overlap.
 export function seriesOverlap(a, b) {
+  if (!a || !b) return false;
+  if (!isPositiveInt(a.startNumber) || !isPositiveInt(a.endNumber)) return false;
+  if (!isPositiveInt(b.startNumber) || !isPositiveInt(b.endNumber)) return false;
   return a.startNumber <= b.endNumber && b.startNumber <= a.endNumber;
 }
 
@@ -161,7 +193,7 @@ export function returnReceiptSeries(list, id, dateReturned) {
   const clean = normalizeReceiptSeriesList(list);
   const date = validSeriesDate(dateReturned);
   if (!date) return clean;
-  const index = clean.findIndex((item) => item.id === id);
+  const index = clean.findIndex((item) => item.id === text(id));
   if (index < 0) return clean;
   const series = clean[index];
   if (series.dateReturned) return clean;
@@ -181,7 +213,7 @@ export function normalizeReissue(raw) {
   const number = raw.number;
   const fromSeriesId = text(raw.fromSeriesId);
   const toCollector = text(raw.toCollector);
-  const reason = text(raw.reason);
+  const reason = text(raw.reason, 300);
   const date = validSeriesDate(raw.date ?? raw.reissueDate);
   if (!id || !isPositiveInt(number) || !fromSeriesId || !toCollector || !reason || !date) return null;
   return Object.freeze({ id, number, fromSeriesId, toCollector, reason, date });
@@ -213,10 +245,11 @@ export function reissueUnusedNumber(seriesList, reissueList, usedNumbers, voidNu
   if (!record) return clean;
   const series = findReceiptSeries(seriesList, record.fromSeriesId);
   if (!series || !series.dateReturned) return clean;
+  // A number cannot be reissued before the book it came from was
+  // returned.
+  if (record.date < series.dateReturned) return clean;
   if (record.number < series.startNumber || record.number > series.endNumber) return clean;
-  const used = Array.isArray(usedNumbers) ? usedNumbers : [];
-  const voided = Array.isArray(voidNumbers) ? voidNumbers : [];
-  if (used.includes(record.number) || voided.includes(record.number)) return clean;
+  if (numberSet(usedNumbers).has(record.number) || numberSet(voidNumbers).has(record.number)) return clean;
   if (clean.some((item) => item.number === record.number)) return clean;
   return [...clean, record];
 }
@@ -231,9 +264,14 @@ export function reissueForNumber(list, number) {
 // A series that has not been returned has no breakdown at all —
 // its numbers are still out in the book, not settled.
 export function returnedSeriesBreakdown(series, usedNumbers, voidNumbers) {
-  if (!series || !series.dateReturned) return null;
-  const usedSet = new Set(Array.isArray(usedNumbers) ? usedNumbers.filter(isPositiveInt) : []);
-  const voidSet = new Set(Array.isArray(voidNumbers) ? voidNumbers.filter(isPositiveInt) : []);
+  // A forged or half-formed series has no breakdown: normalising
+  // first refuses reversed ranges, impossible return dates, and
+  // absurd spans before any number is enumerated.
+  const clean = normalizeReceiptSeries(series);
+  if (!clean || !clean.dateReturned) return null;
+  series = clean;
+  const usedSet = numberSet(usedNumbers);
+  const voidSet = numberSet(voidNumbers);
   const used = [];
   const voided = [];
   const unused = [];
@@ -265,11 +303,15 @@ export function receiptSeriesSummaryText(list) {
 }
 
 export function receiptSeriesHtml(item) {
+  item = normalizeReceiptSeries(item);
+  if (!item) return '';
   const status = item.dateReturned ? `Returned ${escapeHtml(item.dateReturned)}` : 'Out with collector';
   return `<div class="series-row"><strong>${escapeHtml(item.collector)}</strong> — numbers ${item.startNumber} to ${item.endNumber} — issued ${escapeHtml(item.dateIssued)} — ${status}</div>`;
 }
 
 export function reissueHtml(item) {
+  item = normalizeReissue(item);
+  if (!item) return '';
   return `<div class="series-row">Number ${item.number} reissued from series ${escapeHtml(item.fromSeriesId)} to ${escapeHtml(item.toCollector)} on ${escapeHtml(item.date)} — reason: ${escapeHtml(item.reason)}</div>`;
 }
 

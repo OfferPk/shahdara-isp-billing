@@ -1098,7 +1098,7 @@ ${statusEmoji} *Ledger Health:* ${overallStatus}
   - ✅ Paid (مکمل ادا شدہ): ${paidBillsCount}
   - 🔄 Partial (جزوی): ${partialBillsCount}
   - ⏳ Pending Due (بقایا): ${pendingBillsCount}
-  - ⚠️ Unpriced / Not Set: ${notSetCount}
+  - ⚠️ Unpriced / Not Set: ${notSetBillsCount}
 
 💰 *Financial Summary (روپے):*
 • Total Billed: PKR ${formatPKR(safeNum(totalBilledAmount))}

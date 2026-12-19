@@ -58,10 +58,31 @@ export function isStrictQueueDate(value) {
 // than two (PKR 3,000 · PKR 1,500.5). A null/undefined/empty/boolean
 // figure is "not a number", never zero — a missing amount must never
 // be printed as PKR 0.
+const foldQueueDigits = (value) => String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
+  (ch) => String(ch.charCodeAt(0) % 16));
+
+// Strict money: bool/hex/array/exponent/blank never become a fake
+// figure; an Urdu/Arabic digit string still counts.
+function strictQueueAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const raw = foldQueueDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(raw)) return null;
+  return Number(raw);
+}
+
+const QUEUE_PLACEHOLDERS = new Set(['-', '--', 'unknown', 'n/a', 'na', 'none', 'null', 'undefined']);
+function isQueuePlaceholder(value) {
+  return typeof value !== 'string' || QUEUE_PLACEHOLDERS.has(value.trim().toLowerCase());
+}
+function isQueueVoided(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+}
+
 export function formatQueueAmount(value) {
-  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return 'Not set';
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return 'Not set';
+  const amount = strictQueueAmount(value);
+  if (amount === null) return 'Not set';
   const formatter = new Intl.NumberFormat('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   return `PKR ${formatter.format(amount)}`;
 }
@@ -78,11 +99,11 @@ export function queueEntryTime(recordedAt) {
   if (typeof recordedAt !== 'string') return '';
   const match = STRICT_QUEUE_TIME.exec(recordedAt.trim());
   if (!match) return '';
-  const month = Number(match[2]);
-  const day = Number(match[3]);
   const hour = Number(match[4]);
   const minute = Number(match[5]);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return '';
+  if (!isStrictQueueDate(`${match[1]}-${match[2]}-${match[3]}`) || hour > 23 || minute > 59) return '';
+  const seconds = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:(\d{2})/.exec(recordedAt.trim());
+  if (seconds && Number(seconds[1]) > 59) return '';
   return `${String((hour + 5) % 24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
@@ -125,21 +146,27 @@ export function todayQueueEntries(rows, todayKey, { deriveReceiptNumber } = {}) 
   if (!isStrictQueueDate(todayKey)) return [];
   if (!Array.isArray(rows)) return [];
   const entries = [];
+  const seenIds = new Set();
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
     if (!isStrictQueueDate(row.date) || row.date !== todayKey) continue;
-    const recordedAt = typeof row.recordedAt === 'string' ? row.recordedAt.trim() : '';
+    const paymentId = String(row.paymentId ?? row.id ?? '').trim();
+    const idKey = paymentId.toLowerCase();
+    if (idKey && seenIds.has(idKey)) continue;
+    if (idKey) seenIds.add(idKey);
+    const rawStamp = typeof row.recordedAt === 'string' ? row.recordedAt.trim() : '';
+    const recordedAt = queueEntryTime(rawStamp) ? rawStamp : '';
     entries.push({
-      paymentId: String(row.paymentId ?? row.id ?? ''),
+      paymentId,
       customerNumber: row.customerNumber ?? null,
-      customerName: String(row.customerName ?? '').trim(),
+      customerName: isQueuePlaceholder(row.customerName) ? '' : row.customerName.trim(),
       amount: row.amount ?? null,
       time: queueEntryTime(recordedAt),
       recordedAt,
       receiptNumber: queueReceiptNumber(row, deriveReceiptNumber),
-      method: String(row.method ?? '').trim(),
+      method: typeof row.method === 'string' ? row.method.trim() : '',
       date: row.date,
-      voided: row.voided === true,
+      voided: isQueueVoided(row.voided),
     });
   }
   entries.sort((a, b) => {
@@ -161,12 +188,13 @@ export function todayQueueEntries(rows, todayKey, { deriveReceiptNumber } = {}) 
  * amount never counts as zero.
  */
 export function offlineQueueSummaryText(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = (Array.isArray(entries) ? entries : [])
+    .filter((entry) => entry && typeof entry === 'object' && !isQueueVoided(entry.voided));
   if (list.length === 0) return '';
   let total = 0;
   for (const entry of list) {
-    const amount = Number(entry?.amount);
-    if (Number.isFinite(amount)) total += amount;
+    const amount = strictQueueAmount(entry.amount);
+    if (amount !== null) total += amount;
   }
   const count = list.length === 1 ? '1 payment' : `${list.length} payments`;
   return `${count} · ${formatQueueAmount(total)}`;
@@ -180,14 +208,16 @@ export function offlineQueueSummaryText(entries) {
  */
 export function offlineQueueRowMarkup(entry) {
   if (!entry || typeof entry !== 'object') return '';
-  const name = escapeQueueHtml(entry.customerName || 'Unknown customer');
-  const number = entry.customerNumber === null || entry.customerNumber === undefined || entry.customerNumber === ''
-    ? '' : `#${escapeQueueHtml(entry.customerNumber)} `;
+  const name = escapeQueueHtml(isQueuePlaceholder(entry.customerName) ? 'Unknown customer' : entry.customerName.trim());
+  const rawNumber = entry.customerNumber;
+  const number = rawNumber === null || rawNumber === undefined || rawNumber === '' || rawNumber === 0
+    || (typeof rawNumber === 'string' && QUEUE_PLACEHOLDERS.has(rawNumber.trim().toLowerCase()))
+    ? '' : `#${escapeQueueHtml(rawNumber)} `;
   const amount = escapeQueueHtml(formatQueueAmount(entry.amount));
-  const time = entry.time ? escapeQueueHtml(entry.time) : 'No time recorded';
-  const receipt = entry.receiptNumber ? escapeQueueHtml(entry.receiptNumber) : 'No receipt number';
-  const method = entry.method ? escapeQueueHtml(entry.method) : 'No method';
-  const voided = entry.voided === true ? ' <span class="oqs-void">VOID</span>' : '';
+  const time = typeof entry.time === 'string' && entry.time ? escapeQueueHtml(entry.time) : 'No time recorded';
+  const receipt = typeof entry.receiptNumber === 'string' && entry.receiptNumber ? escapeQueueHtml(entry.receiptNumber) : 'No receipt number';
+  const method = typeof entry.method === 'string' && entry.method ? escapeQueueHtml(entry.method) : 'No method';
+  const voided = isQueueVoided(entry.voided) ? ' <span class="oqs-void">VOID</span>' : '';
   return `<li class="oqs-row"><span class="oqs-customer">${number}${name}</span><span class="oqs-amount">${amount}</span><span class="oqs-meta">${time} · ${receipt} · ${method}</span>${voided}<span class="oqs-mark">recorded on this device</span></li>`;
 }
 
@@ -197,7 +227,7 @@ export function offlineQueueRowMarkup(entry) {
  * Lists only: no buttons, no sync, no record changes.
  */
 export function offlineQueueSectionHtml(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = Array.isArray(entries) ? entries.filter((entry) => entry && typeof entry === 'object') : [];
   if (list.length === 0) {
     return '<h3 class="oqs-heading">Today on this device</h3><p class="oqs-empty">No payments recorded on this device today.</p>';
   }

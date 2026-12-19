@@ -855,4 +855,6 @@
    in the 3-column grid with its label clipped; span the full row. */
 .recovery-customer-actions .bill-reminder-btn { grid-column: 1 / -1; }
 
+/* Installation F1: dark selected pill white-on-green was 2.52:1; deep ink (view-nav precedent) is 6.41:1. */
+[data-theme="dark"] .installations-pill[aria-pressed="true"], [data-theme="dark"] .installations-pill[aria-pressed="true"] .installations-pill-count { color: var(--dk-bg); }
 }

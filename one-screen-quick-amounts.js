@@ -25,17 +25,54 @@
 // Money is rupees throughout, PKR only, never converted. Inputs
 // are never mutated.
 
-// A usable rupee figure: a finite number greater than zero. A null,
-// undefined, empty, or boolean figure is "not a number", never zero;
-// a zero, negative, or non-numeric figure is not an amount either.
+// Typed figures arrive from whichever keyboard the operator last
+// used: Urdu digits (U+06F0..), Arabic-Indic digits (U+0660..) and
+// full-width digits all name the same rupees as ASCII digits, and
+// the Urdu decimal separator (U+066B) is the same dot. Invisible
+// joiner/space characters ride along on pasted figures and name
+// nothing, so they are dropped. Grouping commas and inner spaces
+// stay rejected exactly as before: a grouped figure is not the
+// plain typed amount these helpers read.
+function foldTypedDigits(text) {
+  return text
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, '.');
+}
+
+// A usable rupee figure: a finite number greater than zero, or a
+// plain typed decimal string naming one. Anything else is "not a
+// number", never a figure: null, undefined, blank, boolean, and
+// every object shape (an array wrapping a figure, a date whose
+// timestamp is a huge positive number, a symbol that would throw
+// on conversion) resolve to null instead of filling the field.
+// Hex, exponent and signed strings are not plain typed amounts
+// either, so they never fill a figure they do not name.
 function finitePositiveRupees(value) {
-  if (value === null || value === undefined || typeof value === 'boolean' || value === '') return null;
-  const amount = Number(value);
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldTypedDigits(value).trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
+  const amount = Number(text);
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
 function formatRupees(amount) {
   return amount.toLocaleString('en-PK');
+}
+
+// The figure a button carries for the tap handler, as plain decimal
+// digits: a very large whole figure must not shrink into exponent
+// text ("1e+21") that no longer reads as the rupees on the label.
+function plainAmountText(amount) {
+  if (Number.isInteger(amount)) return BigInt(amount).toString();
+  const text = String(amount);
+  if (!/[eE]/.test(text)) return text;
+  return amount.toFixed(20).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 function buttonLabel(words, amount) {
@@ -52,7 +89,13 @@ function buttonLabel(words, amount) {
 export function oneScreenQuickAmountFigures(input = {}) {
   const { fullDues, packagePrice } = input ?? {};
   const full = finitePositiveRupees(fullDues);
-  const half = full === null ? null : finitePositiveRupees(Math.round(full / 2));
+  // Half of a single rupee rounds back up to the whole rupee: a
+  // "half" button filling the full dues names a figure it is not,
+  // so that half is unknown and fills nothing instead.
+  const roundedHalf = full === null ? null : Math.round(full / 2);
+  const half = roundedHalf !== null && roundedHalf > 0 && roundedHalf < full
+    ? roundedHalf
+    : null;
   const packageAmount = finitePositiveRupees(packagePrice);
   return { full, half, package: packageAmount };
 }
@@ -76,7 +119,7 @@ export function oneScreenQuickAmountButtonsHtml(figures = {}) {
     { words: 'Package price', amount: finitePositiveRupees(packageAmount), kind: 'package' },
   ];
   return buttons.map(({ words, amount, kind }) => {
-    const data = amount === null ? '' : ` data-qab-amount="${amount}"`;
+    const data = amount === null ? '' : ` data-qab-amount="${plainAmountText(amount)}"`;
     return `<button type="button" class="qab-amount-chip qab-amount-chip--${kind}"${data}>${buttonLabel(words, amount)}</button>`;
   }).join('');
 }

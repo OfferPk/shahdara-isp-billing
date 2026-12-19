@@ -67,11 +67,36 @@ export const SWEEP_STATUSES = Object.freeze({
 const NO_SEGMENT_LABEL = 'No segment recorded';
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value))).replace(/\s+/gu, ' ').trim();
 }
 
+// Damaged-record guards (Customers restoration batch): Urdu/Arabic/
+// fullwidth digits fold to ASCII, bidi marks never forge a value,
+// placeholder text ('N/A', 'unknown', dashes) is empty, and extra
+// spaces collapse so one segment/customer is never two rows.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripBidi(value) {
+  return String(value).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none',
+  'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function displayText(value) {
+  const clean = text(value);
+  return PLACEHOLDERS.has(clean.toLowerCase().replace(/\.+$/, '')) ? '' : clean;
+}
+function isArchivedFlag(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'archived', '1'].includes(foldDigits(value).trim().toLowerCase());
+}
+
+
 function normalizedText(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return stripBidi(String(value ?? '')).normalize('NFKC').replace(/\s+/gu, ' ').trim();
 }
 
 function comparisonKey(value) {
@@ -98,7 +123,7 @@ function readableLabel(value) {
 // Returns { key, label, stored } or null when blank.
 export function canonicalSweepMohalla(value) {
   const raw = normalizedText(value);
-  if (!raw) return null;
+  if (!raw || PLACEHOLDERS.has(raw.toLowerCase().replace(/\.+$/, ''))) return null;
   const stripped = stripMohallaPrefix(raw);
   const key = comparisonKey(stripped);
   const canonical = DEFAULT_MOHALLAS.find((name) => comparisonKey(stripMohallaPrefix(name)) === key) ?? MOHALLA_ALIASES[key];
@@ -118,7 +143,7 @@ function resolveMohallas(values) {
 function resolveSegments(values) {
   const seen = new Map();
   for (const raw of Array.isArray(values) ? values : []) {
-    const label = text(raw);
+    const label = displayText(raw);
     if (!label) continue;
     const key = label.toLowerCase();
     if (!seen.has(key)) seen.set(key, { key, label });
@@ -127,10 +152,17 @@ function resolveSegments(values) {
 }
 
 export function isValidSweepDate(value) {
-  if (typeof value !== 'string' || !DATE_PATTERN.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  if (typeof value !== 'string') return false;
+  const folded = foldDigits(value).trim();
+  if (!DATE_PATTERN.test(folded)) return false;
+  const [y, m, d] = folded.split('-').map(Number);
+  if (y < 1 || m < 1 || m > 12 || d < 1) return false;
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  return d <= limit;
+}
+function foldedDate(value) {
+  return typeof value === 'string' ? foldDigits(value).trim() : '';
 }
 
 function normalizeStatus(value) {
@@ -145,21 +177,21 @@ function normalizeStatus(value) {
 // named. A check without a date or a checker is not a check.
 function normalizeSegmentCheck(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const segment = text(raw.segment);
-  const date = text(raw.date ?? raw.checkedDate);
-  const by = text(raw.by ?? raw.checkedBy);
+  const segment = displayText(raw.segment);
+  const date = foldedDate(raw.date ?? raw.checkedDate);
+  const by = displayText(raw.by ?? raw.checkedBy);
   if (!segment || !isValidSweepDate(date) || !by) return null;
   return { segment, date, by };
 }
 
 function normalizeStillDownCase(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const customerId = text(raw.customerId);
+  const customerId = displayText(raw.customerId);
   if (!customerId) return null;
   return {
     customerId,
-    originalTicketId: text(raw.originalTicketId) || null,
-    note: text(raw.note) || null,
+    originalTicketId: displayText(raw.originalTicketId) || null,
+    note: displayText(raw.note) || null,
   };
 }
 
@@ -170,11 +202,11 @@ function normalizeStillDownCase(raw) {
 // can never be stored through them.
 export function normalizeSweep(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const outageId = text(raw.outageId);
+  const id = displayText(raw.id);
+  const outageId = displayText(raw.outageId);
   const status = normalizeStatus(raw.status);
   if (!id || !outageId || status === null) return null;
-  const date = text(raw.date ?? raw.sweepDate);
+  const date = foldedDate(raw.date ?? raw.sweepDate);
   if (date && !isValidSweepDate(date)) return null;
   const mohallas = resolveMohallas(raw.mohallas ?? raw.areas);
   const segments = resolveSegments(raw.segments ?? raw.splitters);
@@ -192,7 +224,7 @@ export function normalizeSweep(raw) {
   const confirmedIds = [];
   const seenConfirmed = new Set();
   for (const entry of Array.isArray(raw.confirmedCustomerIds) ? raw.confirmedCustomerIds : []) {
-    const clean = text(entry);
+    const clean = displayText(entry);
     if (clean && !seenConfirmed.has(clean)) {
       seenConfirmed.add(clean);
       confirmedIds.push(clean);
@@ -217,7 +249,7 @@ export function normalizeSweep(raw) {
     status,
     mohallas: mohallas.map((m) => m.stored),
     segments: segments.map((s) => s.label),
-    note: text(raw.note) || null,
+    note: displayText(raw.note) || null,
     checks,
     confirmedCustomerIds: confirmed,
     stillDownCases: stillDown,
@@ -226,12 +258,13 @@ export function normalizeSweep(raw) {
 
 export function normalizeSweepList(list) {
   if (!Array.isArray(list)) return [];
-  const out = [];
+  const byId = new Map();
   for (const entry of list) {
     const sweep = normalizeSweep(entry);
-    if (sweep) out.push(sweep);
+    // Duplicate id: last wins (the upsert rule), never two rows.
+    if (sweep) byId.set(sweep.id, sweep);
   }
-  return out;
+  return [...byId.values()];
 }
 
 function compareSweeps(a, b) {
@@ -308,7 +341,7 @@ export function markSegmentChecked(list, sweepId, check, checklistSegments) {
 // sweep or the customer id is unknown; confirming removes the
 // customer from the still-down list, so a customer is never both.
 export function markCustomerConfirmed(list, sweepId, customerId) {
-  const key = text(customerId);
+  const key = displayText(customerId);
   if (!key) return list;
   const current = normalizeSweepList(list);
   const index = current.findIndex((item) => item.id === text(sweepId));
@@ -369,19 +402,19 @@ export function completeSweep(list, sweepId) {
 // rule) or from the customer's own splitter fields when no register
 // row exists. Returns the trimmed splitter name, or null.
 function segmentForCustomer(customer, connections) {
-  const id = text(customer?.id ?? customer?.customerId);
+  const id = displayText(customer?.id ?? customer?.customerId);
   if (!id) return null;
   if (Array.isArray(connections)) {
     let found = null;
     for (const record of connections) {
       if (!record || typeof record !== 'object') continue;
-      const recordId = text(record.customerId ?? record.id);
-      const splitter = text(record.splitter ?? record.splitterId ?? record.splitterBoxId ?? record.box);
+      const recordId = displayText(record.customerId ?? record.id);
+      const splitter = displayText(record.splitter ?? record.splitterId ?? record.splitterBoxId ?? record.box);
       if (recordId === id && splitter) found = splitter;
     }
     if (found) return found;
   }
-  return text(customer.splitter ?? customer.splitterId ?? customer.splitterBoxId ?? customer.box) || null;
+  return displayText(customer.splitter ?? customer.splitterId ?? customer.splitterBoxId ?? customer.box) || null;
 }
 
 // Exactly the customers a sweep covers, on the same fixture: a
@@ -398,8 +431,12 @@ export function sweepAffectedCustomers(sweep, { customers, connections } = {}) {
   const affected = [];
   const archived = [];
   let total = 0;
+  const seenCustomers = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || typeof customer !== 'object') continue;
+    const customerId = displayText(customer.id ?? customer.customerId);
+    if (!customerId || seenCustomers.has(customerId)) continue;
+    seenCustomers.add(customerId);
     total += 1;
     const canon = canonicalSweepMohalla(customer.mohalla ?? customer.area ?? '');
     const segment = segmentForCustomer(customer, connections);
@@ -407,12 +444,12 @@ export function sweepAffectedCustomers(sweep, { customers, connections } = {}) {
     const bySegment = segment !== null && segmentKeys.has(segment.toLowerCase());
     if (!byMohalla && !bySegment) continue;
     const row = {
-      customerId: text(customer.id ?? customer.customerId),
-      customerName: text(customer.customerName ?? customer.name) || text(customer.id ?? customer.customerId),
+      customerId,
+      customerName: displayText(customer.customerName ?? customer.name) || customerId,
       mohallaLabel: canon ? canon.label : null,
       segment: segment || null,
       matchedBy: byMohalla && bySegment ? 'mohalla and segment' : byMohalla ? 'mohalla' : 'segment',
-      archived: customer.archived === true,
+      archived: isArchivedFlag(customer.archived),
     };
     if (row.archived) archived.push(row);
     else affected.push(row);
@@ -469,14 +506,16 @@ export function sweepFollowUpList(sweep, { customers, tickets } = {}) {
   const nameById = new Map();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || typeof customer !== 'object') continue;
-    const id = text(customer.id ?? customer.customerId);
-    if (id) nameById.set(id, text(customer.customerName ?? customer.name) || id);
+    const id = displayText(customer.id ?? customer.customerId);
+    // First real name wins; a placeholder name never becomes the label.
+    if (id && !nameById.has(id)) nameById.set(id, displayText(customer.customerName ?? customer.name) || id);
   }
   const ticketByCustomer = new Map();
   for (const ticket of Array.isArray(tickets) ? tickets : []) {
     if (!ticket || typeof ticket !== 'object') continue;
-    const id = text(ticket.customerId);
-    if (id && !ticketByCustomer.has(id)) ticketByCustomer.set(id, text(ticket.id));
+    const id = displayText(ticket.customerId);
+    const ticketId = displayText(ticket.id);
+    if (id && ticketId && !ticketByCustomer.has(id)) ticketByCustomer.set(id, ticketId);
   }
   const out = normalized.stillDownCases.map((entry) => ({
     customerId: entry.customerId,
@@ -498,13 +537,13 @@ export function sweepFollowUpList(sweep, { customers, tickets } = {}) {
 // the note names the original outage and ticket, so the follow-up
 // is always traceable to the fault it follows from.
 export function followUpTicketDraft(followUpCase, { outageId } = {}) {
-  const customerId = text(followUpCase?.customerId);
+  const customerId = displayText(followUpCase?.customerId);
   if (!customerId) return null;
-  const outage = text(outageId);
-  const ticket = text(followUpCase?.originalTicketId);
+  const outage = displayText(outageId);
+  const ticket = displayText(followUpCase?.originalTicketId);
   const noteParts = [`Follow-up from restoration sweep after outage ${outage || 'not recorded'}: customer still down after the parent fault was resolved.`];
   if (ticket) noteParts.push(`Original ticket: ${ticket}.`);
-  if (text(followUpCase?.note)) noteParts.push(text(followUpCase.note));
+  if (displayText(followUpCase?.note)) noteParts.push(displayText(followUpCase.note));
   return {
     customerId,
     category: 'no_connection',
@@ -521,8 +560,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (/^[=+@\t\r]/.test(str) || (/^-/.test(str) && !/^-\d+(?:\.\d+)?$/.test(str))) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 const STATUS_LABELS = { open: 'Open', completed: 'Completed' };
@@ -575,6 +615,7 @@ export function sweepsCsv(list, detailsById = {}) {
 }
 
 export function sweepFilename(today) {
-  const day = typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : 'unknown-date';
+  const folded = foldedDate(today);
+  const day = isValidSweepDate(folded) ? folded : 'unknown-date';
   return `restoration-sweeps-${day}.csv`;
 }

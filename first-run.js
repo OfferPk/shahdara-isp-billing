@@ -38,6 +38,15 @@
 
 export const DEFAULT_BUSINESS_NAME = 'Shahdara Fiber Net';
 
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/g;
+const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--', 'unknown']);
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripInvisible(value) { return value.replace(INVISIBLE, ''); }
+function isPlaceholder(text) { return PLACEHOLDERS.has(text.trim().toLowerCase()); }
+
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -45,7 +54,9 @@ function escapeHtml(value) {
 }
 
 function cleanText(value, max = 100) {
-  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+  if (typeof value !== 'string') return '';
+  const text = stripInvisible(value).trim();
+  return isPlaceholder(text) ? '' : text.slice(0, max);
 }
 
 /** Business name for display: the owner's title, or the house default. */
@@ -61,10 +72,15 @@ export function sanitizeBusinessName(value) {
  * 03XXXXXXXXX form, and reason is 'empty' | 'invalid' | null.
  */
 export function validateOwnerPhone(value) {
-  const raw = String(value ?? '').replace(/[\s-]/g, '');
-  if (!raw) return { valid: false, normalized: '', reason: 'empty' };
+  if (typeof value !== 'string') {
+    return { valid: false, normalized: '', reason: value == null || value === '' ? 'empty' : 'invalid' };
+  }
+  const raw = foldDigits(stripInvisible(value)).replace(/[\s\-().]/g, '');
+  if (!raw || isPlaceholder(raw)) return { valid: false, normalized: '', reason: 'empty' };
   let digits = raw;
-  if (digits.startsWith('+92')) digits = `0${digits.slice(3)}`;
+  if (digits.startsWith('+')) digits = digits.slice(1);
+  if (digits.startsWith('0092')) digits = digits.slice(2);
+  if (/^9203\d{9}$/.test(digits)) digits = `0${digits.slice(3)}`;
   else if (digits.startsWith('92')) digits = `0${digits.slice(2)}`;
   if (/^03\d{9}$/.test(digits)) return { valid: true, normalized: digits, reason: null };
   return { valid: false, normalized: '', reason: 'invalid' };
@@ -82,7 +98,11 @@ export function businessSetupChecklist(input = {}) {
     input && typeof input === 'object' ? input : {};
   const settings = digitalSettings && typeof digitalSettings === 'object' ? digitalSettings : {};
   const footer = receiptFooter && typeof receiptFooter === 'object' ? receiptFooter : {};
-  const phone = validateOwnerPhone(settings.ownerPhone || ownerWhatsappPhone);
+  let phone = validateOwnerPhone(settings.ownerPhone);
+  if (!phone.valid) {
+    const mirror = validateOwnerPhone(ownerWhatsappPhone);
+    if (mirror.valid) phone = mirror;
+  }
   const steps = [
     {
       key: 'business-name',
@@ -118,7 +138,9 @@ export function businessSetupChecklist(input = {}) {
 export function isFreshBusiness({ customerCount = 0, digitalSettings = {}, receiptFooter = {}, ownerWhatsappPhone = '' } = {}) {
   // Exactly zero customers: negative, non-numeric, and positive counts
   // are all "not a fresh business", never a fresh one.
-  if (Number(customerCount) !== 0) return false;
+  const countOk = customerCount === 0
+    || (typeof customerCount === 'string' && foldDigits(customerCount.trim()) === '0');
+  if (!countOk) return false;
   const checklist = businessSetupChecklist({ digitalSettings, receiptFooter, ownerWhatsappPhone });
   const whatsapp = checklist.steps.find((step) => step.key === 'whatsapp-identity');
   const branding = checklist.steps.find((step) => step.key === 'receipt-branding');
@@ -132,9 +154,12 @@ export function isFreshBusiness({ customerCount = 0, digitalSettings = {}, recei
  */
 export function emptyBusinessHtml({ businessName = '', checklist = null } = {}) {
   const name = sanitizeBusinessName(businessName);
-  const list = checklist && Array.isArray(checklist.steps)
+  const rawList = checklist && Array.isArray(checklist.steps)
     ? checklist.steps
     : businessSetupChecklist().steps;
+  const list = rawList.map((step) => (step && typeof step === 'object'
+    ? { label: typeof step.label === 'string' ? step.label : '', detail: typeof step.detail === 'string' ? step.detail : '', done: step.done === true }
+    : { label: '', detail: '', done: false }));
   const done = list.filter((step) => step.done).length;
   const items = list.map((step) => `<li>${step.done ? '✓' : '○'} ${escapeHtml(step.label)} — ${escapeHtml(step.detail)}</li>`).join('');
   return `<section class="first-run-empty" aria-label="Getting started"><h3>Welcome to ${escapeHtml(name)}</h3>`
@@ -156,16 +181,18 @@ export function firstRunBannerHtml({ businessName = '', checklist = null } = {})
  * them: name, manifest URL, the nav-pwa action that URL must trigger,
  * and the screen it must land on.
  */
-export const MANIFEST_SHORTCUTS = [
+export const MANIFEST_SHORTCUTS = Object.freeze([
   { name: 'Quick Collect (2 Taps)', url: './#quick-collect', action: 'quick-collect', screen: 'Quick Collect' },
   { name: 'Add Customer', url: './#add-customer', action: 'add-customer', screen: 'Add Customer' },
   { name: "Today's Dues & Overdue", url: './#today-dues', action: 'today-dues', screen: "Today's Dues" },
   { name: 'Payments Inbox', url: './#/easypaisa', action: 'payments-inbox', screen: 'Payments Inbox' },
-];
+].map((entry) => Object.freeze(entry)));
 
 /** Resolve a manifest shortcut URL to its nav-pwa action (mirrors nav-pwa.js). */
 export function shortcutActionFromUrl(url = '') {
-  const raw = String(url || '').replace(/^\.\//, '').replace(/^#\/?/, '').trim().toLowerCase();
+  if (typeof url !== 'string') return null;
+  const raw = stripInvisible(url).trim().replace(/^\.\//, '').replace(/^#\/?/, '')
+    .split(/[?#]/)[0].replace(/\/+$/, '').trim().toLowerCase();
   if (raw === 'dues') return 'today-dues';
   if (raw === 'easypaisa') return 'payments-inbox';
   if (['quick-collect', 'add-customer', 'today-dues', 'payments-inbox'].includes(raw)) return raw;
@@ -178,7 +205,8 @@ export function shortcutActionFromUrl(url = '') {
  * exactly, and whether that URL resolves to the action it promises.
  */
 export function manifestShortcutAlignment(manifest = {}) {
-  const declared = Array.isArray(manifest.shortcuts) ? manifest.shortcuts : [];
+  const declared = manifest && typeof manifest === 'object' && Array.isArray(manifest.shortcuts)
+    ? manifest.shortcuts : [];
   return MANIFEST_SHORTCUTS.map((expected) => {
     const found = declared.find((entry) => entry && entry.url === expected.url)
       || declared.find((entry) => entry && entry.name === expected.name)

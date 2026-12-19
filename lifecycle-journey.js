@@ -39,7 +39,17 @@
 // timeline, labelled "Date not recorded" — they are never assigned a
 // date, and therefore never silently reordered into dated history.
 
-const DATE_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/;
+const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u202A-\u202E\u2066-\u2069]/g;
+const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--', 'unknown']);
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripInvisible(value) { return value.replace(INVISIBLE, ''); }
+function isPlaceholder(text) { return PLACEHOLDERS.has(text.trim().toLowerCase()); }
+
 
 // Plan 601 — labels object: the app passes t('prv_lc_*') values; every
 // entry defaults to the exact English string this module used to
@@ -100,11 +110,23 @@ const DEFAULT_LABELS = {
 const fill = (template, params = {}) =>
   String(template ?? '').replaceAll(
     /\{(\w+)\}/g,
-    (match, name) => (params[name] ?? match),
+    (match, name) => (Object.prototype.hasOwnProperty.call(params, name) ? params[name] : match),
   );
 
 function resolveLabels(labels) {
-  return { ...DEFAULT_LABELS, ...(labels ?? {}) };
+  const out = { ...DEFAULT_LABELS };
+  if (labels && typeof labels === 'object') {
+    for (const [key, value] of Object.entries(labels)) {
+      if (typeof value === 'string') out[key] = value;
+    }
+  }
+  return out;
+}
+
+function foldKey(value) {
+  return typeof value === 'string'
+    ? stripInvisible(value).trim().toLowerCase().replace(/[\s_]+/g, '-')
+    : '';
 }
 
 function serviceStatusLabel(status, labels) {
@@ -114,10 +136,11 @@ function serviceStatusLabel(status, labels) {
 }
 
 function disconnectReasonLabel(reason, labels) {
-  if (reason === 'shifted') return labels.reasonShifted;
-  if (reason === 'competitor') return labels.reasonCompetitor;
-  if (reason === 'affordability') return labels.reasonAffordability;
-  if (reason === 'temporary-travel') return labels.reasonTravel;
+  const key = foldKey(reason);
+  if (key === 'shifted') return labels.reasonShifted;
+  if (key === 'competitor') return labels.reasonCompetitor;
+  if (key === 'affordability') return labels.reasonAffordability;
+  if (key === 'temporary-travel') return labels.reasonTravel;
   return labels.notRecorded;
 }
 
@@ -135,18 +158,33 @@ const TYPE_ORDER = Object.freeze({
 
 function datePart(value) {
   if (typeof value !== 'string') return null;
-  const match = DATE_PATTERN.exec(value.trim());
-  return match ? value.trim().slice(0, 10) : null;
+  const text = foldDigits(stripInvisible(value).trim());
+  const match = DATE_PATTERN.exec(text);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12) return null;
+  let limit = DAYS_IN_MONTH[month - 1];
+  if (month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) limit = 29;
+  if (day < 1 || day > limit) return null;
+  return text.slice(0, 10);
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const text = stripInvisible(value).trim();
+  return isPlaceholder(text) ? '' : text;
 }
 
 function moneyLabel(value, labels) {
-  if (value === null || value === undefined || value === '') return labels.notSetMoney;
-  const number = Number(value);
-  return Number.isFinite(number) ? `PKR ${number}` : labels.notSetMoney;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? `PKR ${value}` : labels.notSetMoney;
+  }
+  if (typeof value !== 'string') return labels.notSetMoney;
+  const text = foldDigits(stripInvisible(value).trim());
+  if (!text || isPlaceholder(text) || !/^\d+(\.\d+)?$/.test(text)) return labels.notSetMoney;
+  return `PKR ${Number(text)}`;
 }
 
 function escapeHtml(value) {
@@ -173,7 +211,8 @@ export function resolveLifecycleStatus(customer, labels) {
   }
   const pauseStart = datePart(source.pauseStartDate);
   if (source.paused === true && pauseStart) {
-    const resume = datePart(source.autoResumeDate);
+    const rawResume = datePart(source.autoResumeDate);
+    const resume = rawResume && rawResume >= pauseStart ? rawResume : null;
     return {
       key: 'on-hold',
       label: L.onHold,
@@ -182,8 +221,9 @@ export function resolveLifecycleStatus(customer, labels) {
         : fill(L.holdSince, { date: pauseStart }),
     };
   }
-  const serviceStatus = SERVICE_STATUS_KEYS.includes(source.serviceStatus)
-    ? source.serviceStatus
+  const foldedStatus = foldKey(source.serviceStatus);
+  const serviceStatus = SERVICE_STATUS_KEYS.includes(foldedStatus)
+    ? foldedStatus
     : 'not-set';
   return {
     key: serviceStatus,
@@ -200,7 +240,11 @@ export function buildLifecycleJourney(customer, labels) {
   const source = customer && typeof customer === 'object' ? customer : {};
   const events = [];
   const undatedEvents = [];
+  const seenEvents = new Set();
   const push = (event) => {
+    const key = `${event.type}|${event.date ?? ''}|${event.title}|${event.detail}`;
+    if (seenEvents.has(key)) return;
+    seenEvents.add(key);
     if (event.date) events.push(event);
     else undatedEvents.push(event);
   };
@@ -257,7 +301,8 @@ export function buildLifecycleJourney(customer, labels) {
       if (!entry || typeof entry !== 'object') continue;
       const date = datePart(entry.at);
       if (!date) continue;
-      const status = SERVICE_STATUS_KEYS.includes(entry.status) ? entry.status : null;
+      const folded = foldKey(entry.status);
+      const status = SERVICE_STATUS_KEYS.includes(folded) ? folded : null;
       if (!status) continue;
       push({
         type: 'service-status',
@@ -271,7 +316,8 @@ export function buildLifecycleJourney(customer, labels) {
   // Holds: start is dated; an ended hold has no recorded resume date.
   const pauseStart = datePart(source.pauseStartDate);
   if (pauseStart) {
-    const resume = datePart(source.autoResumeDate);
+    const rawResume = datePart(source.autoResumeDate);
+    const resume = rawResume && rawResume >= pauseStart ? rawResume : null;
     push({
       type: 'hold-started',
       date: pauseStart,
@@ -282,7 +328,9 @@ export function buildLifecycleJourney(customer, labels) {
     });
   }
   const skippedMonths = Array.isArray(source.pauseSkippedMonths)
-    ? source.pauseSkippedMonths.filter((m) => typeof m === 'string' && m.trim())
+    ? [...new Set(source.pauseSkippedMonths
+      .map((m) => (typeof m === 'string' ? foldDigits(stripInvisible(m).trim()) : ''))
+      .filter((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))]
     : [];
   if (source.paused !== true && skippedMonths.length > 0) {
     undatedEvents.push({
@@ -370,8 +418,8 @@ export function buildLifecycleJourney(customer, labels) {
 
   const currentStatus = resolveLifecycleStatus(source, labels);
   return {
-    customerId: source.id ?? null,
-    customerNumber: source.customerNumber ?? null,
+    customerId: typeof source.id === 'string' || typeof source.id === 'number' ? source.id : null,
+    customerNumber: typeof source.customerNumber === 'string' || typeof source.customerNumber === 'number' ? source.customerNumber : null,
     currentStatus,
     archived: source.archived === true,
     events,
@@ -384,9 +432,11 @@ export function buildLifecycleJourney(customer, labels) {
 export function lifecycleJourneyHtml(journey, labels) {
   const L = resolveLabels(labels);
   if (!journey || typeof journey !== 'object') return '';
-  const status = journey.currentStatus ?? { label: L.notSet, detail: '' };
-  const dated = (journey.events ?? []).map((event) => `<li><strong>${escapeHtml(event.date)}</strong> — ${escapeHtml(event.title)}<span>${escapeHtml(event.detail)}</span></li>`).join('');
-  const undated = (journey.undatedEvents ?? []).map((event) => `<li><strong>${escapeHtml(L.dateNotRecorded)}</strong> — ${escapeHtml(event.title)}<span>${escapeHtml(event.detail)}</span></li>`).join('');
+  const rawStatus = journey.currentStatus && typeof journey.currentStatus === 'object' ? journey.currentStatus : {};
+  const status = { label: typeof rawStatus.label === 'string' ? rawStatus.label : L.notSet, detail: typeof rawStatus.detail === 'string' ? rawStatus.detail : '' };
+  const safeEvents = (list) => (Array.isArray(list) ? list.filter((e) => e && typeof e === 'object') : []);
+  const dated = safeEvents(journey.events).map((event) => `<li><strong>${escapeHtml(event.date)}</strong> — ${escapeHtml(event.title)}<span>${escapeHtml(event.detail)}</span></li>`).join('');
+  const undated = safeEvents(journey.undatedEvents).map((event) => `<li><strong>${escapeHtml(L.dateNotRecorded)}</strong> — ${escapeHtml(event.title)}<span>${escapeHtml(event.detail)}</span></li>`).join('');
   const body = dated || undated
     ? `<ol class="lifecycle-timeline">${dated}</ol>${undated ? `<p class="lifecycle-undated-note">${escapeHtml(L.undatedNote)}</p><ol class="lifecycle-timeline lifecycle-undated">${undated}</ol>` : ''}`
     : `<p class="lifecycle-empty">${escapeHtml(L.noEvents)}</p>`;

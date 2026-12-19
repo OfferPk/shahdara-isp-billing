@@ -153,6 +153,26 @@ const MAX_DELTA_BACKUP_CHARACTERS = 25 * 1024 * 1024;
 const deepCopy = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const sameRecord = (a, b) => canonicalize(a) === canonicalize(b);
 const byId = (record) => (typeof record?.id === 'string' ? record.id : '');
+const PLACEHOLDER_KEYS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'placeholder']);
+/** Record identity folds trim/bidi and refuses placeholder ids, so a
+ *  whitespace or 'N/A' variant can never union as a second record. */
+const cleanRecordKey = (value) => {
+  if (typeof value !== 'string') return '';
+  const clean = value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+  return PLACEHOLDER_KEYS.has(clean.toLowerCase()) ? '' : clean;
+};
+const recordKey = (family, record) => cleanRecordKey(family.keyOf(record));
+function strictMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const folded = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : 0;
+}
 
 /**
  * Record-family registry. `key` is the backup `settings` section name (and
@@ -339,7 +359,7 @@ export function planDeltaMergeSections({ backupText, currentSections = {} } = {}
     const currentRecords = familyRecords(family, currentSections?.[family.key]);
     const currentByKey = new Map();
     for (const record of currentRecords) {
-      const id = family.keyOf(record);
+      const id = recordKey(family, record);
       if (id && !currentByKey.has(id)) currentByKey.set(id, record);
     }
     const added = [];
@@ -349,7 +369,7 @@ export function planDeltaMergeSections({ backupText, currentSections = {} } = {}
     let skippedUnkeyed = 0;
     let skippedDuplicates = 0;
     for (const record of incomingRecords) {
-      const id = family.keyOf(record);
+      const id = recordKey(family, record);
       if (!id) { skippedUnkeyed++; continue; }
       if (seenIncoming.has(id)) { skippedDuplicates++; continue; }
       seenIncoming.add(id);
@@ -381,20 +401,22 @@ export function findIncomingVoidNotices(mergedSections, mergedState) {
   const voids = Array.isArray(mergedSections?.voidPayments) ? mergedSections.voidPayments : [];
   if (!voids.length || !Array.isArray(mergedState?.customers)) return [];
   const notices = [];
+  const noticed = new Set();
   for (const entry of voids) {
-    const paymentId = typeof entry?.paymentId === 'string' ? entry.paymentId : '';
-    if (!paymentId) continue;
+    const paymentId = cleanRecordKey(entry?.paymentId);
+    if (!paymentId || noticed.has(paymentId)) continue;
     for (const customer of mergedState.customers) {
-      for (const bill of customer?.bills ?? []) {
-        const payment = (bill?.payments ?? []).find((row) => row?.id === paymentId);
+      for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
+        const payment = (Array.isArray(bill?.payments) ? bill.payments : []).find((row) => typeof row?.id === 'string' && row.id.trim() === paymentId);
         if (payment && payment.voided !== true) {
+          noticed.add(paymentId);
           notices.push({
             paymentId,
             customerId: customer.id ?? null,
             customerNumber: customer.customerNumber ?? null,
             customerName: typeof customer.name === 'string' ? customer.name : '',
             billMonth: bill.month ?? '',
-            amount: Number(payment.amount) || 0,
+            amount: strictMoney(payment.amount),
             voidReason: typeof entry.voidReason === 'string' ? entry.voidReason : '',
             voidedAt: typeof entry.voidedAt === 'string' ? entry.voidedAt : ''
           });
@@ -426,12 +448,12 @@ export function applyDeltaMergeSections({ currentSections = {}, plan, resolution
     const merged = familyRecords(family, currentSections?.[family.key]).map((record) => deepCopy(record));
     const indexByKey = new Map();
     merged.forEach((record, index) => {
-      const id = family.keyOf(record);
+      const id = recordKey(family, record);
       if (id && !indexByKey.has(id)) indexByKey.set(id, index);
     });
     let familyAdded = 0;
     for (const record of familyPlan.added ?? []) {
-      const id = family.keyOf(record);
+      const id = recordKey(family, record);
       if (!id || indexByKey.has(id)) continue;
       indexByKey.set(id, merged.length);
       merged.push(deepCopy(record));
@@ -440,8 +462,10 @@ export function applyDeltaMergeSections({ currentSections = {}, plan, resolution
     let familyResolved = 0;
     let familyKept = 0;
     for (const conflict of familyPlan.conflicts ?? []) {
-      if (resolutions?.[conflict.key] === 'incoming' && indexByKey.has(conflict.id)) {
-        merged[indexByKey.get(conflict.id)] = deepCopy(conflict.incoming);
+      const conflictId = cleanRecordKey(conflict.id);
+      if (resolutions?.[conflict.key] === 'incoming' && conflictId && indexByKey.has(conflictId)
+        && recordKey(family, conflict.incoming) === conflictId) {
+        merged[indexByKey.get(conflictId)] = deepCopy(conflict.incoming);
         familyResolved++;
       } else {
         familyKept++;

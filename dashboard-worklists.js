@@ -38,6 +38,91 @@ export const DEFAULT_WORKLIST_RULES = {
   reconnectMaxBalance: 0
 };
 
+
+const WL_BIDI_RE = /[\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const WL_MAX_MONEY = 10000000;
+function wlFoldDigits(value) {
+  return String(value).normalize('NFKC')
+    .replace(/[٠-٩۰-۹]/g, (d) => String(d.codePointAt(0) - (d.codePointAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+}
+function wlCleanText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return typeof value === 'string'
+    ? value.replace(WL_BIDI_RE, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+}
+function wlFlag(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'archived', 'voided'].includes(value.trim().toLowerCase());
+}
+function wlPlaceholderId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return true;
+  const id = String(value).trim().toLowerCase();
+  return !id || ['null', 'undefined', 'unknown', '-', '—'].includes(id)
+    || id.startsWith('placeholder');
+}
+function wlMoney(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') {
+    const t = wlFoldDigits(value).trim().replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+    n = Number(t);
+  } else return null;
+  return Number.isFinite(n) && n >= 0 && n <= WL_MAX_MONEY ? n : null;
+}
+function wlCount(value) {
+  const n = typeof value === 'string' ? Number(wlFoldDigits(value).trim()) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n > 0
+    ? Math.min(Math.floor(n), 1000000) : 0;
+}
+function wlValidYmd(value) {
+  if (typeof value !== 'string') return null;
+  const t = wlFoldDigits(value).trim();
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return y >= 1 && dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1
+    && dt.getUTCDate() === d ? t : null;
+}
+function wlValidMonth(value) {
+  if (typeof value !== 'string') return null;
+  const t = wlFoldDigits(value).trim();
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(t) && Number(t.slice(0, 4)) >= 1 ? t : null;
+}
+function wlSanitizeRules(rules) {
+  const src = rules && typeof rules === 'object' ? rules : {};
+  const days = wlMoney(src.disconnectOverdueDays);
+  const minBal = wlMoney(src.disconnectMinBalance);
+  const recRaw = src.reconnectMaxBalance;
+  const recNeg = typeof recRaw === 'number' && Number.isFinite(recRaw) && recRaw < 0
+    ? Math.max(recRaw, -WL_MAX_MONEY) : null;
+  const rec = recNeg !== null ? recNeg : wlMoney(recRaw);
+  return {
+    disconnectOverdueDays: days === null
+      ? DEFAULT_WORKLIST_RULES.disconnectOverdueDays : Math.min(Math.floor(days), 3650),
+    disconnectMinBalance: minBal === null
+      ? DEFAULT_WORKLIST_RULES.disconnectMinBalance : minBal,
+    reconnectMaxBalance: rec === null
+      ? DEFAULT_WORKLIST_RULES.reconnectMaxBalance : rec
+  };
+}
+function wlCsvCell(value) {
+  let t = wlCleanText(value);
+  if (/^[=+\-@]/.test(t)) t = `'${t}`;
+  return `"${t.replace(/"/g, '""')}"`;
+}
+function wlRows(value) {
+  return (Array.isArray(value) ? value : []).filter((r) => r && typeof r === 'object');
+}
+function wlRefYmd(value) {
+  const d = value instanceof Date ? value
+    : (value ? new Date(value) : new Date());
+  return formatDateYmd(Number.isNaN(d.getTime()) ? new Date() : d);
+}
+
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -58,7 +143,7 @@ export function escapeXml(str) {
  * @returns {string}
  */
 export function formatDateYmd(date = new Date()) {
-  if (!date || isNaN(date.getTime())) return '';
+  if (!(date instanceof Date) || isNaN(date.getTime())) return '';
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Karachi',
     year: 'numeric',
@@ -78,10 +163,11 @@ export function formatDateYmd(date = new Date()) {
  * @returns {number}
  */
 export function diffCalendarDays(ymdA, ymdB) {
-  if (!ymdA || !ymdB) return 0;
-  const [y1, m1, d1] = ymdA.split('-').map(Number);
-  const [y2, m2, d2] = ymdB.split('-').map(Number);
-  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return 0;
+  const a = wlValidYmd(ymdA);
+  const b = wlValidYmd(ymdB);
+  if (!a || !b) return 0;
+  const [y1, m1, d1] = a.split('-').map(Number);
+  const [y2, m2, d2] = b.split('-').map(Number);
   const utcA = Date.UTC(y1, m1 - 1, d1);
   const utcB = Date.UTC(y2, m2 - 1, d2);
   return Math.floor((utcA - utcB) / (1000 * 60 * 60 * 24));
@@ -95,12 +181,12 @@ export function diffCalendarDays(ymdA, ymdB) {
  * @returns {string|null}
  */
 export function parseBillDueDateString(bill) {
-  if (!bill) return null;
-  if (bill.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(bill.dueDate)) {
-    return bill.dueDate;
-  }
-  if (bill.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month)) {
-    return `${bill.month}-${String(DEFAULT_BILL_DUE_DAY).padStart(2, '0')}`;
+  if (!bill || typeof bill !== 'object') return null;
+  const due = wlValidYmd(bill.dueDate);
+  if (due) return due;
+  const month = wlValidMonth(bill.month);
+  if (month) {
+    return `${month}-${String(DEFAULT_BILL_DUE_DAY).padStart(2, '0')}`;
   }
   return null;
 }
@@ -114,18 +200,7 @@ export function getWorklistRules() {
   try {
     const raw = localStorage.getItem(WORKLIST_RULES_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_WORKLIST_RULES };
-    const parsed = JSON.parse(raw);
-    return {
-      disconnectOverdueDays: Number.isFinite(Number(parsed.disconnectOverdueDays))
-        ? Math.max(0, Math.floor(Number(parsed.disconnectOverdueDays)))
-        : DEFAULT_WORKLIST_RULES.disconnectOverdueDays,
-      disconnectMinBalance: Number.isFinite(Number(parsed.disconnectMinBalance))
-        ? Math.max(0, Number(parsed.disconnectMinBalance))
-        : DEFAULT_WORKLIST_RULES.disconnectMinBalance,
-      reconnectMaxBalance: Number.isFinite(Number(parsed.reconnectMaxBalance))
-        ? Number(parsed.reconnectMaxBalance)
-        : DEFAULT_WORKLIST_RULES.reconnectMaxBalance
-    };
+    return wlSanitizeRules(JSON.parse(raw));
   } catch {
     return { ...DEFAULT_WORKLIST_RULES };
   }
@@ -137,17 +212,7 @@ export function getWorklistRules() {
  * @returns {object} Sanitized saved rules
  */
 export function saveWorklistRules(rules) {
-  const sanitized = {
-    disconnectOverdueDays: Number.isFinite(Number(rules?.disconnectOverdueDays))
-      ? Math.max(0, Math.floor(Number(rules.disconnectOverdueDays)))
-      : DEFAULT_WORKLIST_RULES.disconnectOverdueDays,
-    disconnectMinBalance: Number.isFinite(Number(rules?.disconnectMinBalance))
-      ? Math.max(0, Number(rules.disconnectMinBalance))
-      : DEFAULT_WORKLIST_RULES.disconnectMinBalance,
-    reconnectMaxBalance: Number.isFinite(Number(rules?.reconnectMaxBalance))
-      ? Number(rules.reconnectMaxBalance)
-      : DEFAULT_WORKLIST_RULES.reconnectMaxBalance
-  };
+  const sanitized = wlSanitizeRules(rules);
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(WORKLIST_RULES_STORAGE_KEY, JSON.stringify(sanitized));
@@ -168,25 +233,52 @@ export function saveWorklistRules(rules) {
  * @returns {object} Worklists payload
  */
 export function calculateDisconnectReconnectWorklists(state, options = {}) {
-  const refDate = options.referenceDate
-    ? (options.referenceDate instanceof Date ? options.referenceDate : new Date(options.referenceDate))
-    : new Date();
-  const refYmd = formatDateYmd(refDate);
-
-  const rules = options.rules
-    ? { ...DEFAULT_WORKLIST_RULES, ...options.rules }
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const refYmd = wlRefYmd(safeOptions.referenceDate);
+  const rules = safeOptions.rules
+    ? wlSanitizeRules(safeOptions.rules)
     : getWorklistRules();
-
-  const allocations = calculatePaymentAllocations(state || { customers: [] });
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const safeState = state && typeof state === 'object' ? state : { customers: [] };
+  const customers = Array.isArray(safeState.customers) ? safeState.customers : [];
+  // Core allocation must never see null rows or damaged spellings:
+  // hand it a sanitized copy (archived/voided as booleans, strict money).
+  const allocState = {
+    ...safeState,
+    customers: customers
+      .filter((c) => c && typeof c === 'object' && !wlPlaceholderId(c.id))
+      .map((c) => ({
+        ...c,
+        archived: wlFlag(c.archived),
+        bills: (Array.isArray(c.bills) ? c.bills : [])
+          .filter((b) => b && typeof b === 'object')
+          .map((b) => ({
+            ...b,
+            dueAmount: wlMoney(b.dueAmount !== null && b.dueAmount !== undefined && b.dueAmount !== '' ? b.dueAmount : b.amount) ?? 0,
+            amount: wlMoney(b.amount) ?? 0,
+            payments: (Array.isArray(b.payments) ? b.payments : [])
+              .filter((x) => x && typeof x === 'object')
+              .map((x) => ({
+                ...x,
+                amount: wlMoney(x.amount) ?? 0,
+                date: wlValidYmd(x.date) || '',
+                voided: wlFlag(x.voided)
+              }))
+          }))
+      }))
+  };
+  const allocations = calculatePaymentAllocations(allocState);
 
   const toDisconnect = [];
   const toReconnect = [];
 
   let toDisconnectTotalAmount = 0;
 
+  const seenCustomerIds = new Set();
   for (const c of customers) {
-    if (c.archived) continue;
+    if (!c || typeof c !== 'object' || wlPlaceholderId(c.id)) continue;
+    if (seenCustomerIds.has(String(c.id))) continue;
+    seenCustomerIds.add(String(c.id));
+    if (wlFlag(c.archived)) continue;
 
     let customerDuesCents = 0;
     const unpaidBills = [];
@@ -197,20 +289,34 @@ export function calculateDisconnectReconnectWorklists(state, options = {}) {
     let totalPaymentsCount = 0;
 
     const bills = Array.isArray(c.bills) ? c.bills : [];
+    const seenBillMonths = new Set();
     for (const bill of bills) {
+      if (!bill || typeof bill !== 'object') continue;
+      const billMonth = wlValidMonth(bill.month);
+      if (billMonth) {
+        if (seenBillMonths.has(billMonth)) continue;
+        seenBillMonths.add(billMonth);
+      }
       if (Array.isArray(bill.payments)) {
         for (const p of bill.payments) {
+          if (!p || typeof p !== 'object' || wlFlag(p.voided)) continue;
           totalPaymentsCount++;
-          if (!latestPayment || (p.date && p.date.localeCompare(latestPayment.date) > 0)) {
-            latestPayment = p;
+          const pDate = wlValidYmd(p.date);
+          if (pDate && (!latestPayment || pDate.localeCompare(latestPayment.date) > 0)) {
+            latestPayment = { ...p, date: pDate, amount: wlMoney(p.amount) ?? 0 };
           }
         }
       }
 
       const allocSummary = allocations.forMonth?.(c.id, bill.month);
-      const balanceDueCents = allocSummary?.balanceDueCents !== null && allocSummary?.balanceDueCents !== undefined
-        ? allocSummary.balanceDueCents
-        : Math.round(Number(bill.dueAmount || bill.amount || 0) * 100);
+      const allocCents = allocSummary?.balanceDueCents;
+      const billMoney = wlMoney(
+        bill.dueAmount !== null && bill.dueAmount !== undefined && bill.dueAmount !== ''
+          ? bill.dueAmount : bill.amount);
+      const balanceDueCents = Number.isInteger(allocCents)
+        && Math.abs(allocCents) <= WL_MAX_MONEY * 100
+        ? allocCents
+        : Math.round((billMoney ?? 0) * 100);
 
       if (balanceDueCents > 0) {
         customerDuesCents += balanceDueCents;
@@ -240,7 +346,9 @@ export function calculateDisconnectReconnectWorklists(state, options = {}) {
     }
 
     const totalOutstanding = Math.round(customerDuesCents / 100);
-    const serviceStatus = c.serviceStatus || 'not-set';
+    const rawStatus = wlCleanText(c.serviceStatus).toLowerCase();
+    const serviceStatus = ['active', 'offline', 'not-set'].includes(rawStatus)
+      ? rawStatus : 'not-set';
 
     // 1. Check "To Disconnect" criteria:
     // Customer is NOT already offline
@@ -266,13 +374,13 @@ export function calculateDisconnectReconnectWorklists(state, options = {}) {
 
         toDisconnect.push({
           id: c.id,
-          customerNumber: c.customerNumber,
-          name: c.name || 'Unnamed Subscriber',
-          phone: c.phone || '',
-          area: c.area || c.mohalla || 'Shahdara',
-          mohalla: c.mohalla || '',
-          address: c.address || '',
-          package: c.packageSpeed || c.package || 'Standard',
+          customerNumber: wlCleanText(c.customerNumber),
+          name: wlCleanText(c.name) || 'Unnamed Subscriber',
+          phone: wlCleanText(c.phone),
+          area: wlCleanText(c.area) || wlCleanText(c.mohalla) || 'Shahdara',
+          mohalla: wlCleanText(c.mohalla),
+          address: wlCleanText(c.address),
+          package: wlCleanText(c.packageSpeed) || wlCleanText(c.package) || 'Standard',
           serviceStatus,
           totalOutstanding,
           maxOverdueDays,
@@ -303,18 +411,18 @@ export function calculateDisconnectReconnectWorklists(state, options = {}) {
 
         toReconnect.push({
           id: c.id,
-          customerNumber: c.customerNumber,
-          name: c.name || 'Unnamed Subscriber',
-          phone: c.phone || '',
-          area: c.area || c.mohalla || 'Shahdara',
-          mohalla: c.mohalla || '',
-          address: c.address || '',
-          package: c.packageSpeed || c.package || 'Standard',
+          customerNumber: wlCleanText(c.customerNumber),
+          name: wlCleanText(c.name) || 'Unnamed Subscriber',
+          phone: wlCleanText(c.phone),
+          area: wlCleanText(c.area) || wlCleanText(c.mohalla) || 'Shahdara',
+          mohalla: wlCleanText(c.mohalla),
+          address: wlCleanText(c.address),
+          package: wlCleanText(c.packageSpeed) || wlCleanText(c.package) || 'Standard',
           serviceStatus: 'offline',
           totalOutstanding,
           latestPaymentDate: latestPayment?.date || 'N/A',
-          latestPaymentAmount: latestPayment?.amount || 0,
-          latestPaymentMethod: latestPayment?.method || 'Cash',
+          latestPaymentAmount: wlMoney(latestPayment?.amount) ?? 0,
+          latestPaymentMethod: wlCleanText(latestPayment?.method) || 'Cash',
           whatsappUrl,
           cancellationDate: c.cancellationDate || null,
           actionRequired: 'reconnect'
@@ -354,18 +462,24 @@ export function calculateDisconnectReconnectWorklists(state, options = {}) {
  * @returns {{ newState: object, customer: object, previousStatus: string, action: string }}
  */
 export function markCustomerDisconnected(state, customerId, options = {}) {
-  const refDate = options.referenceDate ? new Date(options.referenceDate) : new Date();
-  const refYmd = formatDateYmd(refDate);
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const refYmd = wlRefYmd(safeOptions.referenceDate);
+  const refDate = new Date(`${refYmd}T12:00:00Z`);
 
-  const customer = (state?.customers ?? []).find(c => c.id === customerId);
-  if (!customer) throw new Error(`Customer #${customerId} not found.`);
+  const customer = (Array.isArray(state?.customers) ? state.customers : [])
+    .find(c => c && c.id === customerId);
+  if (!customer || wlPlaceholderId(customerId) || wlFlag(customer.archived)) {
+    throw new Error(`Customer #${customerId} not found.`);
+  }
 
-  const previousStatus = customer.serviceStatus || 'not-set';
-  const previousCancellationDate = customer.cancellationDate || null;
+  const previousStatus = wlCleanText(customer.serviceStatus).toLowerCase() || 'not-set';
+  const previousCancellationDate = wlValidYmd(customer.cancellationDate);
 
   const newState = updateCustomerProfile(state, customerId, {
     serviceStatus: 'offline',
-    cancellationDate: refYmd
+    // Already offline: keep the original disconnection date.
+    cancellationDate: previousStatus === 'offline' && previousCancellationDate
+      ? previousCancellationDate : refYmd
   }, refDate);
 
   return {
@@ -389,18 +503,23 @@ export function markCustomerDisconnected(state, customerId, options = {}) {
  * @returns {{ newState: object, customer: object, previousStatus: string, action: string }}
  */
 export function markCustomerReconnected(state, customerId, options = {}) {
-  const refDate = options.referenceDate ? new Date(options.referenceDate) : new Date();
-  const refYmd = formatDateYmd(refDate);
+  const safeOptions = options && typeof options === 'object' ? options : {};
+  const refYmd = wlRefYmd(safeOptions.referenceDate);
+  const refDate = new Date(`${refYmd}T12:00:00Z`);
 
-  const customer = (state?.customers ?? []).find(c => c.id === customerId);
-  if (!customer) throw new Error(`Customer #${customerId} not found.`);
+  const customer = (Array.isArray(state?.customers) ? state.customers : [])
+    .find(c => c && c.id === customerId);
+  if (!customer || wlPlaceholderId(customerId) || wlFlag(customer.archived)) {
+    throw new Error(`Customer #${customerId} not found.`);
+  }
 
-  const previousStatus = customer.serviceStatus || 'offline';
-  const previousConnectionDate = customer.connectionDate || null;
+  const previousStatus = wlCleanText(customer.serviceStatus).toLowerCase() || 'offline';
+  const previousConnectionDate = wlValidYmd(customer.connectionDate);
 
   const newState = updateCustomerProfile(state, customerId, {
     serviceStatus: 'active',
-    connectionDate: refYmd,
+    connectionDate: previousStatus === 'active' && previousConnectionDate
+      ? previousConnectionDate : refYmd,
     cancellationDate: null
   }, refDate);
 
@@ -425,16 +544,20 @@ export function markCustomerReconnected(state, customerId, options = {}) {
  * @returns {object} New state
  */
 export function revertCustomerServiceStatus(state, customerId, previousStatus, previousMeta = {}, referenceDate = new Date()) {
+  const meta = previousMeta && typeof previousMeta === 'object' ? previousMeta : {};
+  const status = wlCleanText(previousStatus).toLowerCase();
   const changes = {
-    serviceStatus: previousStatus || 'not-set'
+    serviceStatus: ['active', 'offline', 'not-set'].includes(status) ? status : 'not-set'
   };
-  if ('cancellationDate' in previousMeta) {
-    changes.cancellationDate = previousMeta.cancellationDate;
+  if ('cancellationDate' in meta) {
+    changes.cancellationDate = wlValidYmd(meta.cancellationDate);
   }
-  if ('connectionDate' in previousMeta) {
-    changes.connectionDate = previousMeta.connectionDate;
+  if ('connectionDate' in meta) {
+    changes.connectionDate = wlValidYmd(meta.connectionDate);
   }
-  return updateCustomerProfile(state, customerId, changes, referenceDate);
+  const ref = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
+    ? referenceDate : new Date();
+  return updateCustomerProfile(state, customerId, changes, ref);
 }
 
 /**
@@ -443,17 +566,21 @@ export function revertCustomerServiceStatus(state, customerId, previousStatus, p
  * @returns {string} SVG markup
  */
 export function renderWorklistsSvg(worklistData) {
-  const { kpis, rules, referenceDate } = worklistData || {
-    kpis: { toDisconnectCount: 0, toDisconnectTotalAmount: 0, toReconnectCount: 0 },
-    rules: DEFAULT_WORKLIST_RULES,
-    referenceDate: ''
+  const data = worklistData && typeof worklistData === 'object' ? worklistData : {};
+  const rules = wlSanitizeRules(data.rules);
+  const referenceDate = wlValidYmd(data.referenceDate) || '';
+  const kpis = {
+    toDisconnectCount: wlCount(data.kpis?.toDisconnectCount),
+    toDisconnectTotalAmount: wlMoney(data.kpis?.toDisconnectTotalAmount) ?? 0,
+    toReconnectCount: wlCount(data.kpis?.toReconnectCount)
   };
 
-  const total = (kpis?.toDisconnectCount || 0) + (kpis?.toReconnectCount || 0);
-  const discCount = kpis?.toDisconnectCount || 0;
-  const recCount = kpis?.toReconnectCount || 0;
+  const discCount = kpis.toDisconnectCount;
+  const recCount = kpis.toReconnectCount;
+  const total = discCount + recCount;
 
-  const discWidth = total > 0 ? Math.round((discCount / total) * 360) : 180;
+  const discWidth = total > 0
+    ? Math.max(0, Math.min(360, Math.round((discCount / total) * 360))) : 180;
   const recWidth = total > 0 ? 360 - discWidth : 180;
 
   return `
@@ -487,7 +614,7 @@ export function renderWorklistsSvg(worklistData) {
         <text x="28" y="24" fill="#fca5a5" font-size="11" font-weight="600">TO DISCONNECT</text>
         <text x="16" y="52" fill="#fee2e2" font-size="22" font-weight="800">${discCount}</text>
         <text x="60" y="52" fill="#ef4444" font-size="12" font-weight="600">subscribers</text>
-        <text x="16" y="66" fill="#f87171" font-size="11">${formatPKR(kpis?.toDisconnectTotalAmount || 0)} dues (> ${rules.disconnectOverdueDays}d)</text>
+        <text x="16" y="66" fill="#f87171" font-size="11">${formatPKR(kpis.toDisconnectTotalAmount)} dues (> ${rules.disconnectOverdueDays}d)</text>
       </g>
       
       <!-- Reconnect Metric -->
@@ -509,7 +636,11 @@ export function renderWorklistsSvg(worklistData) {
  * @returns {string} CSV text
  */
 export function generateWorklistsCsv(worklistData) {
-  const { toDisconnect = [], toReconnect = [], referenceDate = '', rules = DEFAULT_WORKLIST_RULES } = worklistData || {};
+  const data = worklistData && typeof worklistData === 'object' ? worklistData : {};
+  const toDisconnect = wlRows(data.toDisconnect);
+  const toReconnect = wlRows(data.toReconnect);
+  const referenceDate = wlValidYmd(data.referenceDate) || '';
+  const rules = wlSanitizeRules(data.rules);
 
   const lines = [
     '\uFEFF"Shahdara ISP Billing - Field Disconnection & Reconnection Worklists"',
@@ -524,15 +655,15 @@ export function generateWorklistsCsv(worklistData) {
   for (const c of toDisconnect) {
     lines.push([
       '"DISCONNECT"',
-      c.customerNumber,
-      `"${String(c.name).replace(/"/g, '""')}"`,
-      `"${c.phone}"`,
-      `"${String(c.area).replace(/"/g, '""')}"`,
-      `"${c.package}"`,
-      c.totalOutstanding,
-      c.maxOverdueDays,
-      `"${c.oldestDueDate}"`,
-      `"${c.serviceStatus}"`
+      wlCsvCell(c.customerNumber),
+      wlCsvCell(c.name),
+      wlCsvCell(c.phone),
+      wlCsvCell(c.area),
+      wlCsvCell(c.package),
+      wlMoney(c.totalOutstanding) ?? 0,
+      wlCount(c.maxOverdueDays),
+      wlCsvCell(wlValidYmd(c.oldestDueDate) || ''),
+      wlCsvCell(c.serviceStatus)
     ].join(','));
   }
 
@@ -544,15 +675,15 @@ export function generateWorklistsCsv(worklistData) {
   for (const c of toReconnect) {
     lines.push([
       '"RECONNECT"',
-      c.customerNumber,
-      `"${String(c.name).replace(/"/g, '""')}"`,
-      `"${c.phone}"`,
-      `"${String(c.area).replace(/"/g, '""')}"`,
-      `"${c.package}"`,
-      c.totalOutstanding,
-      `"${c.latestPaymentDate}"`,
-      c.latestPaymentAmount,
-      `"${c.latestPaymentMethod}"`
+      wlCsvCell(c.customerNumber),
+      wlCsvCell(c.name),
+      wlCsvCell(c.phone),
+      wlCsvCell(c.area),
+      wlCsvCell(c.package),
+      wlMoney(c.totalOutstanding) ?? 0,
+      wlCsvCell(wlValidYmd(c.latestPaymentDate) || ''),
+      wlMoney(c.latestPaymentAmount) ?? 0,
+      wlCsvCell(c.latestPaymentMethod)
     ].join(','));
   }
 
@@ -565,7 +696,16 @@ export function generateWorklistsCsv(worklistData) {
  * @returns {string} HTML string
  */
 export function generateWorklistsPrintHtml(worklistData) {
-  const { toDisconnect = [], toReconnect = [], referenceDate = '', rules = DEFAULT_WORKLIST_RULES, kpis = {} } = worklistData || {};
+  const data = worklistData && typeof worklistData === 'object' ? worklistData : {};
+  const toDisconnect = wlRows(data.toDisconnect);
+  const toReconnect = wlRows(data.toReconnect);
+  const referenceDate = wlValidYmd(data.referenceDate) || '';
+  const rules = wlSanitizeRules(data.rules);
+  const kpis = {
+    toDisconnectCount: wlCount(data.kpis?.toDisconnectCount),
+    toDisconnectTotalAmount: wlMoney(data.kpis?.toDisconnectTotalAmount) ?? 0,
+    toReconnectCount: wlCount(data.kpis?.toReconnectCount)
+  };
 
   return `
     <!DOCTYPE html>
@@ -605,11 +745,11 @@ export function generateWorklistsPrintHtml(worklistData) {
       <div class="kpi-row">
         <div class="kpi-card">
           <span>To Disconnect (منقطع کریں)</span>
-          <strong>${kpis.toDisconnectCount || 0} accounts &bull; ${formatPKR(kpis.toDisconnectTotalAmount || 0)}</strong>
+          <strong>${kpis.toDisconnectCount} accounts &bull; ${formatPKR(kpis.toDisconnectTotalAmount)}</strong>
         </div>
         <div class="kpi-card">
           <span>To Reconnect (بحال کریں)</span>
-          <strong>${kpis.toReconnectCount || 0} accounts &bull; Dues Cleared</strong>
+          <strong>${kpis.toReconnectCount} accounts &bull; Dues Cleared</strong>
         </div>
       </div>
 
@@ -632,13 +772,13 @@ export function generateWorklistsPrintHtml(worklistData) {
           ${toDisconnect.map(c => `
             <tr>
               <td class="check-col"><span class="box"></span></td>
-              <td>${c.customerNumber}</td>
+              <td>${escapeHtml(wlCleanText(c.customerNumber))}</td>
               <td><strong>${escapeHtml(c.name)}</strong></td>
-              <td>${escapeHtml(c.phone)}</td>
-              <td>${escapeHtml(c.area)}</td>
-              <td>${escapeHtml(c.package)}</td>
-              <td><strong>${formatPKR(c.totalOutstanding)}</strong></td>
-              <td>${c.maxOverdueDays}d</td>
+              <td>${escapeHtml(wlCleanText(c.phone))}</td>
+              <td>${escapeHtml(wlCleanText(c.area))}</td>
+              <td>${escapeHtml(wlCleanText(c.package))}</td>
+              <td><strong>${formatPKR(wlMoney(c.totalOutstanding) ?? 0)}</strong></td>
+              <td>${wlCount(c.maxOverdueDays)}d</td>
               <td class="dash-col-100"></td>
             </tr>
           `).join('')}
@@ -665,13 +805,13 @@ export function generateWorklistsPrintHtml(worklistData) {
           ${toReconnect.map(c => `
             <tr>
               <td class="check-col"><span class="box"></span></td>
-              <td>${c.customerNumber}</td>
+              <td>${escapeHtml(wlCleanText(c.customerNumber))}</td>
               <td><strong>${escapeHtml(c.name)}</strong></td>
-              <td>${escapeHtml(c.phone)}</td>
-              <td>${escapeHtml(c.area)}</td>
-              <td>${escapeHtml(c.package)}</td>
-              <td>${escapeHtml(c.latestPaymentDate)}</td>
-              <td><strong>${formatPKR(c.latestPaymentAmount)}</strong></td>
+              <td>${escapeHtml(wlCleanText(c.phone))}</td>
+              <td>${escapeHtml(wlCleanText(c.area))}</td>
+              <td>${escapeHtml(wlCleanText(c.package))}</td>
+              <td>${escapeHtml(wlValidYmd(c.latestPaymentDate) || '')}</td>
+              <td><strong>${formatPKR(wlMoney(c.latestPaymentAmount) ?? 0)}</strong></td>
               <td class="dash-col-100"></td>
             </tr>
           `).join('')}
@@ -689,19 +829,28 @@ export function generateWorklistsPrintHtml(worklistData) {
  * @returns {string} Text summary
  */
 export function generateWorklistsBriefing(worklistData) {
-  const { toDisconnect = [], toReconnect = [], referenceDate = '', kpis = {}, rules = DEFAULT_WORKLIST_RULES } = worklistData || {};
+  const data = worklistData && typeof worklistData === 'object' ? worklistData : {};
+  const toDisconnect = wlRows(data.toDisconnect);
+  const toReconnect = wlRows(data.toReconnect);
+  const referenceDate = wlValidYmd(data.referenceDate) || '';
+  const rules = wlSanitizeRules(data.rules);
+  const kpis = {
+    toDisconnectCount: wlCount(data.kpis?.toDisconnectCount),
+    toDisconnectTotalAmount: wlMoney(data.kpis?.toDisconnectTotalAmount) ?? 0,
+    toReconnectCount: wlCount(data.kpis?.toReconnectCount)
+  };
 
   const lines = [
     `*📋 SHAHDARA ISP - FIELD ACTION MANIFEST*`,
     `📅 Date: *${referenceDate}* (PKT)`,
     `⚙️ Rules: Overdue > ${rules.disconnectOverdueDays}d | Dues > PKR ${rules.disconnectMinBalance}`,
     '',
-    `*⚠️ TO DISCONNECT / منقطع لسٹ:* *${kpis.toDisconnectCount || 0}* accounts (Total: *${formatPKR(kpis.toDisconnectTotalAmount || 0)}*)`
+    `*⚠️ TO DISCONNECT / منقطع لسٹ:* *${kpis.toDisconnectCount}* accounts (Total: *${formatPKR(kpis.toDisconnectTotalAmount)}*)`
   ];
 
   if (toDisconnect.length > 0) {
     toDisconnect.slice(0, 10).forEach((c, i) => {
-      lines.push(`${i + 1}. #${c.customerNumber} ${c.name} (${c.area}) - ${formatPKR(c.totalOutstanding)} [${c.maxOverdueDays}d late] 📞 ${c.phone}`);
+      lines.push(`${i + 1}. #${wlCleanText(c.customerNumber)} ${wlCleanText(c.name)} (${wlCleanText(c.area)}) - ${formatPKR(wlMoney(c.totalOutstanding) ?? 0)} [${wlCount(c.maxOverdueDays)}d late] 📞 ${wlCleanText(c.phone)}`);
     });
     if (toDisconnect.length > 10) {
       lines.push(`... and ${toDisconnect.length - 10} more accounts.`);
@@ -711,11 +860,11 @@ export function generateWorklistsBriefing(worklistData) {
   }
 
   lines.push('');
-  lines.push(`*✅ TO RECONNECT / بحالی لسٹ:* *${kpis.toReconnectCount || 0}* accounts (Dues cleared)`);
+  lines.push(`*✅ TO RECONNECT / بحالی لسٹ:* *${kpis.toReconnectCount}* accounts (Dues cleared)`);
 
   if (toReconnect.length > 0) {
     toReconnect.slice(0, 10).forEach((c, i) => {
-      lines.push(`${i + 1}. #${c.customerNumber} ${c.name} (${c.area}) - Paid ${formatPKR(c.latestPaymentAmount)} on ${c.latestPaymentDate} 📞 ${c.phone}`);
+      lines.push(`${i + 1}. #${wlCleanText(c.customerNumber)} ${wlCleanText(c.name)} (${wlCleanText(c.area)}) - Paid ${formatPKR(wlMoney(c.latestPaymentAmount) ?? 0)} on ${wlValidYmd(c.latestPaymentDate) || ''} 📞 ${wlCleanText(c.phone)}`);
     });
     if (toReconnect.length > 10) {
       lines.push(`... and ${toReconnect.length - 10} more accounts.`);
@@ -831,10 +980,10 @@ export function setupWorklistsModal(getState, options = {}) {
           `;
         } else {
           listEl.innerHTML = filtered.map(c => `
-            <article class="worklist-item worklist-item-disconnect" data-customer-id="${c.id}">
+            <article class="worklist-item worklist-item-disconnect" data-customer-id="${escapeHtml(c.id)}">
               <div class="worklist-item-main">
                 <div class="worklist-item-header">
-                  <span class="worklist-cust-badge">#${c.customerNumber}</span>
+                  <span class="worklist-cust-badge">#${escapeHtml(c.customerNumber)}</span>
                   <strong class="worklist-cust-name">${escapeHtml(c.name)}</strong>
                   <span class="worklist-tag worklist-tag-overdue">${c.maxOverdueDays} days late</span>
                 </div>
@@ -853,7 +1002,7 @@ export function setupWorklistsModal(getState, options = {}) {
                   <a href="${escapeHtml(c.whatsappUrl)}" target="_blank" rel="noopener noreferrer" class="secondary-button btn-sm worklist-wa-btn" title="Send WhatsApp disconnection warning">
                     💬 Notice
                   </a>
-                  <button type="button" class="danger-button btn-sm worklist-mark-btn" data-action="disconnect" data-id="${c.id}" data-name="${escapeHtml(c.name)}" data-num="${c.customerNumber}">
+                  <button type="button" class="danger-button btn-sm worklist-mark-btn" data-action="disconnect" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-num="${escapeHtml(c.customerNumber)}">
                     ✂️ Mark Disconnected
                   </button>
                 </div>
@@ -892,10 +1041,10 @@ export function setupWorklistsModal(getState, options = {}) {
           `;
         } else {
           listEl.innerHTML = filtered.map(c => `
-            <article class="worklist-item worklist-item-reconnect" data-customer-id="${c.id}">
+            <article class="worklist-item worklist-item-reconnect" data-customer-id="${escapeHtml(c.id)}">
               <div class="worklist-item-main">
                 <div class="worklist-item-header">
-                  <span class="worklist-cust-badge">#${c.customerNumber}</span>
+                  <span class="worklist-cust-badge">#${escapeHtml(c.customerNumber)}</span>
                   <strong class="worklist-cust-name">${escapeHtml(c.name)}</strong>
                   <span class="worklist-tag worklist-tag-cleared">Dues Cleared</span>
                 </div>
@@ -914,7 +1063,7 @@ export function setupWorklistsModal(getState, options = {}) {
                   <a href="${escapeHtml(c.whatsappUrl)}" target="_blank" rel="noopener noreferrer" class="secondary-button btn-sm worklist-wa-btn" title="Send WhatsApp reconnection confirmation">
                     💬 Greeting
                   </a>
-                  <button type="button" class="primary-button btn-sm worklist-mark-btn" data-action="reconnect" data-id="${c.id}" data-name="${escapeHtml(c.name)}" data-num="${c.customerNumber}">
+                  <button type="button" class="primary-button btn-sm worklist-mark-btn" data-action="reconnect" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-num="${escapeHtml(c.customerNumber)}">
                     ✅ Mark Reconnected
                   </button>
                 </div>

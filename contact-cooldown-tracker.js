@@ -47,8 +47,22 @@ function pktParts(date) {
 }
 
 function asValidDate(value) {
-  const date = value instanceof Date ? value : new Date(value);
+  // A boolean/array/object clock is not a date: new Date(true) and
+  // new Date([]) fabricate the epoch, and a stamp must never be
+  // invented from a broken clock.
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  if (typeof value === 'number' && !Number.isFinite(value)) return null;
+  const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function foldContactDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
 }
 
 /** PKT calendar date ("YYYY-MM-DD") for a Date, or null when invalid. */
@@ -79,7 +93,7 @@ export function formatContactTimestamp(value = new Date()) {
  */
 export function sanitizeContactTimestamp(value) {
   if (typeof value !== 'string') return null;
-  const match = TIMESTAMP_RE.exec(value.trim());
+  const match = TIMESTAMP_RE.exec(foldContactDigits(value.trim()));
   if (!match) return null;
   const [, year, month, day, hour, minute] = match.map(Number);
   const wallClock = new Date(Date.UTC(year, month - 1, day, hour, minute));
@@ -88,14 +102,24 @@ export function sanitizeContactTimestamp(value) {
     || wallClock.getUTCDate() !== day || wallClock.getUTCHours() !== hour
     || wallClock.getUTCMinutes() !== minute
   ) return null;
-  return value.trim();
+  return foldContactDigits(value.trim());
 }
 
 /** A channel is kept only when it is one of the four known channels. */
+const CONTACT_CHANNEL_ALIASES = Object.freeze({
+  whatsapp: 'whatsapp', call: 'call', sms: 'sms', visit: 'visit',
+  // The Urdu labels the dictionary itself shows, so a record written
+  // from an Urdu surface/import still reads as the same channel.
+  'واٹس ایپ': 'whatsapp', 'واٹسایپ': 'whatsapp', 'کال': 'call',
+  'ایس ایم ایس': 'sms', 'ایسایم ایس': 'sms', 'وزٹ': 'visit',
+});
+
 export function sanitizeContactChannel(value) {
   if (typeof value !== 'string') return null;
-  const cleaned = value.trim().toLowerCase();
-  return CONTACT_CHANNELS.includes(cleaned) ? cleaned : null;
+  const cleaned = value.trim().toLowerCase().replace(/\s+/g, ' ');
+  return CONTACT_CHANNEL_ALIASES[cleaned]
+    ?? CONTACT_CHANNEL_ALIASES[cleaned.replace(/[\s_-]+/g, '')]
+    ?? null;
 }
 
 /**
@@ -128,7 +152,7 @@ export function stampContact(customer, channel, now = new Date()) {
   if (cleanChannel === null) throw new Error(`Unknown contact channel: ${String(channel)}`);
   const at = formatContactTimestamp(now);
   if (at === null) throw new Error('Cannot stamp a contact from an invalid date.');
-  if (!customer || typeof customer !== 'object') return customer;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return customer;
   return { ...customer, lastContactedAt: at, lastContactChannel: cleanChannel };
 }
 
@@ -140,10 +164,20 @@ export function stampContact(customer, channel, now = new Date()) {
  */
 export function stampContactInState(state, customerId, channel, now = new Date()) {
   if (!state || !Array.isArray(state.customers)) return state;
-  if (!state.customers.some(c => String(c?.id) === String(customerId))) return state;
+  // A blank/missing id stamps nobody: String(undefined) used to match
+  // an id-less customer and mark the wrong person contacted.
+  if (typeof customerId !== 'string' && typeof customerId !== 'number') return state;
+  const wanted = foldContactDigits(customerId).trim();
+  if (!wanted) return state;
+  const at = state.customers.findIndex(c => c && typeof c === 'object'
+    && (typeof c.id === 'string' || typeof c.id === 'number')
+    && foldContactDigits(c.id).trim() === wanted);
+  if (at < 0) return state;
+  // Duplicate ids: the first record is the customer (Array.find
+  // rule everywhere else); stamping every duplicate marks ghosts.
   return {
     ...state,
-    customers: state.customers.map(c => (String(c?.id) === String(customerId) ? stampContact(c, channel, now) : c))
+    customers: state.customers.map((c, i) => (i === at ? stampContact(c, channel, now) : c))
   };
 }
 

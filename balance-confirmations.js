@@ -70,7 +70,7 @@ export function validBalanceConfirmationDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 1000 || month < 1 || month > 12 || day < 1) return null;
   // Plan 130 fix: this table previously had 13 entries, shifting every
   // month from August onward by one and wrongly rejecting Aug 31,
   // Oct 31, and Dec 31 (while wrongly accepting Sep 31 and Nov 31).
@@ -91,8 +91,15 @@ export const BALANCE_CONFIRMATION_METHOD_LABELS = {
   paper: 'On paper kept at the shop',
 };
 
+function cleanMethod(value) {
+  const text = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '');
+  if (text === 'inperson') return 'in-person';
+  if (text === 'by-message') return 'message';
+  if (text === 'on-paper' || text === 'paper-kept-at-the-shop') return 'paper';
+  return text;
+}
 export function balanceConfirmationMethodLabel(method) {
-  const key = cleanText(method).toLowerCase();
+  const key = cleanMethod(method);
   return Object.prototype.hasOwnProperty.call(BALANCE_CONFIRMATION_METHOD_LABELS, key)
     ? BALANCE_CONFIRMATION_METHOD_LABELS[key] : 'Not recorded';
 }
@@ -112,10 +119,34 @@ function cleanText(value) {
  */
 export function balanceConfirmationAmountCents(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const cents = plainCents(value.balanceCents, { negative: true });
-  if (cents !== null) return cents;
+  const rawCents = value.balanceCents;
+  const centsPresent = rawCents !== undefined && rawCents !== null
+    && !(typeof rawCents === 'string' && rawCents.trim() === '');
+  if (centsPresent) {
+    // Present-but-corrupt cents refuse outright; falling back to
+    // the rupees field would confirm a different balance.
+    return plainCents(rawCents, { negative: true });
+  }
   const plain = plainNumber(value.balance, { negative: true });
-  return plain === null ? null : Math.round(plain * 100);
+  if (plain === null) return null;
+  const exact = plain * 100;
+  return Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : null;
+}
+const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil']);
+function cleanIdentity(value) {
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
+  const raw = cleanText(value);
+  if (/[\u0000-\u001F\u007F]/.test(raw) || raw.length > 128) return '';
+  const text = foldDigits(raw).replace(/ {2,}/g, ' ');
+  if (!text || PLACEHOLDERS.has(text.toLowerCase())) return '';
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
+  return text;
+}
+function cleanDisplay(value) {
+  const text = cleanText(value);
+  if (PLACEHOLDERS.has(text.toLowerCase())) return '';
+  const capped = text.slice(0, 500);
+  return /[\uD800-\uDBFF]$/.test(capped) ? capped.slice(0, -1) : capped;
 }
 
 // Only these keys ever survive normalisation. Anything else on the
@@ -125,22 +156,22 @@ const BALANCE_CONFIRMATION_KEYS = ['id', 'customer', 'customerName', 'balanceCen
 
 export function normalizeBalanceConfirmation(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customer = cleanText(record.customer);
+  const id = cleanIdentity(record.id);
+  const customer = cleanIdentity(record.customer);
   const balanceCents = balanceConfirmationAmountCents(record);
   const date = validBalanceConfirmationDate(record.date);
-  const method = cleanText(record.method).toLowerCase();
+  const method = cleanMethod(record.method);
   if (!id || !customer || balanceCents === null || !date) return null;
   if (!Object.values(BALANCE_CONFIRMATION_METHODS).includes(method)) return null;
   const out = {
     id,
     customer,
-    customerName: cleanText(record.customerName),
+    customerName: cleanDisplay(record.customerName),
     balanceCents,
     date,
     method,
-    recordedBy: cleanText(record.recordedBy),
-    note: cleanText(record.note),
+    recordedBy: cleanDisplay(record.recordedBy),
+    note: cleanDisplay(record.note),
   };
   // Prove the fence: the normalised record carries exactly the
   // allowed keys, nothing more.
@@ -178,20 +209,20 @@ export function upsertBalanceConfirmation(list, record) {
 }
 
 export function removeBalanceConfirmation(list, id) {
-  const wanted = cleanText(id);
+  const wanted = cleanIdentity(id);
   if (!wanted) return Array.isArray(list) ? normalizeBalanceConfirmationList(list) : [];
   return normalizeBalanceConfirmationList(list).filter((item) => item.id !== wanted);
 }
 
 export function findBalanceConfirmation(list, id) {
-  const wanted = cleanText(id);
+  const wanted = cleanIdentity(id);
   if (!wanted) return null;
   return normalizeBalanceConfirmationList(list).find((item) => item.id === wanted) || null;
 }
 
 /** One customer's confirmations, newest date first, then id A–Z. */
 export function confirmationsForCustomer(list, customer) {
-  const wanted = cleanText(customer);
+  const wanted = cleanIdentity(customer);
   if (!wanted) return [];
   return normalizeBalanceConfirmationList(list)
     .filter((item) => item.customer === wanted)

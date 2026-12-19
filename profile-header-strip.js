@@ -88,6 +88,9 @@ export function validProfileHeaderStripDay(value) {
 }
 
 function text(value) {
+  // A numeric id/name/label (imported record) reads as its digits,
+  // never as a blank; other non-strings stay empty.
+  if (typeof value === 'number' && Number.isFinite(value)) return cleanText(String(value));
   return cleanText(value);
 }
 
@@ -110,8 +113,11 @@ function toLedgerCents(amount) {
   if (typeof amount === 'string') {
     // Plain decimal only, after digit/grouping fold: hex, exponent
     // and sub-cent strings are not ledger figures.
-    const folded = foldDigits(amount.trim()).replace(/[,\u066C\s]/g, '');
-    if (!/^\d+(?:\.\d{1,2})?$/.test(folded)) return null;
+    const spaced = foldDigits(amount.trim()).replace(/\s/g, '');
+    // Grouping separators only in real thousands groups: '1,000' is a
+    // figure, '1,2,3' / '12,34' is damaged text, never a dues figure.
+    if (!/^(?:\d+|\d{1,3}(?:[,\u066C]\d{3})+)(?:\.\d{1,2})?$/.test(spaced)) return null;
+    const folded = spaced.replace(/[,\u066C]/g, '');
     num = Number(folded);
   } else {
     num = Number(amount);
@@ -161,7 +167,7 @@ export function buildProfileHeaderStrip({
   const duesCents = toLedgerCents(outstanding);
   if (duesCents === null) return null;
   const rawLabel = text(packageLabel);
-  const label = !rawLabel || /^not\s+set$/i.test(rawLabel) ? 'Not set' : rawLabel;
+  const label = !rawLabel || /^not[-_\s]+set$/i.test(rawLabel) ? 'Not set' : rawLabel;
   const priceCents = toLedgerCents(packagePrice);
   return {
     customerId: text(customerId),
@@ -220,12 +226,20 @@ function usableStrip(strip) {
   if (!strip || typeof strip !== 'object' || Array.isArray(strip)) return false;
   if (!Number.isSafeInteger(strip.duesCents) || strip.duesCents < 0) return false;
   if (typeof strip.dues !== 'number' || !Number.isFinite(strip.dues) || strip.dues < 0) return false;
+  // A forged strip whose amount disagrees with its cents never
+  // renders: the glance would print a figure the ledger never held.
+  if (Math.round(strip.dues * 100) !== strip.duesCents) return false;
   if (typeof strip.packageLabel !== 'string' || strip.packageLabel.trim() === '') return false;
-  if (strip.packagePriceCents !== null && strip.packagePriceCents !== undefined
-    && (!Number.isSafeInteger(strip.packagePriceCents) || strip.packagePriceCents < 0)) return false;
+  if (strip.packagePriceCents !== null && strip.packagePriceCents !== undefined) {
+    if (!Number.isSafeInteger(strip.packagePriceCents) || strip.packagePriceCents < 0) return false;
+    if (typeof strip.packagePrice !== 'number' || !Number.isFinite(strip.packagePrice)
+      || Math.round(strip.packagePrice * 100) !== strip.packagePriceCents) return false;
+  }
   if (strip.lastPayment !== null && strip.lastPayment !== undefined) {
     const lp = strip.lastPayment;
     if (!lp || typeof lp !== 'object' || !Number.isSafeInteger(lp.amountCents) || lp.amountCents <= 0
+      || typeof lp.amount !== 'number' || !Number.isFinite(lp.amount)
+      || Math.round(lp.amount * 100) !== lp.amountCents
       || !validProfileHeaderStripDay(lp.date)) return false;
   }
   if (strip.nextDueDate !== null && strip.nextDueDate !== undefined
@@ -233,30 +247,60 @@ function usableStrip(strip) {
   return true;
 }
 
+// The label a strip actually prints: forge characters cleaned and a
+// placeholder label reads 'Not set', exactly as build composes it —
+// a forged strip cannot smuggle 'unknown' or a bidi flip on screen.
+function stripPackageLabel(strip, labels) {
+  const cleaned = cleanText(strip.packageLabel);
+  if (!cleaned || /^not[-_\s]+set$/i.test(cleaned)) return labels.notSet;
+  return cleaned;
+}
+
+// A caller formatter that throws (or returns a non-string) falls
+// back to the plain figure; the glance never crashes the profile.
+function safeFormat(format, value) {
+  try {
+    const out = format(value);
+    if (typeof out === 'string' && out !== '') return out;
+    if (typeof out === 'number' && Number.isFinite(out)) return String(out);
+  } catch { /* fall through to the plain figure */ }
+  return defaultFormatAmount(value);
+}
+
+// A throwing/non-string date formatter falls back to the plain ISO
+// day (never a money figure); the glance never crashes the profile.
+function safeFormatDate(formatDay, day) {
+  try {
+    const out = formatDay(day);
+    if (typeof out === 'string' && out !== '') return out;
+  } catch { /* fall through to the plain day */ }
+  return day;
+}
+
 export function profileHeaderStripText(strip, formatAmount = defaultFormatAmount, labels = {}) {
   const L = phsLabels(labels);
   if (!usableStrip(strip)) return L.unavailable;
   const format = typeof formatAmount === 'function' ? formatAmount : defaultFormatAmount;
-  const packageLabel = strip.packageLabel === 'Not set' ? L.notSet : strip.packageLabel;
+  const packageLabel = stripPackageLabel(strip, L);
   // Plan 591 (D6(a)/T8) — the populated sentences end with the same
   // terminator as the translated fallback sentences: '.' in English,
   // '۔' in Urdu. The terminator is derived from the labels object, so
   // no extra key is needed; the fallback sentences carry their own '۔'.
   const end = L.noAmountDueText.endsWith('۔') ? '۔' : '.';
   const parts = [];
-  parts.push(strip.duesCents === 0 ? L.noAmountDueText : `${L.dues} ${format(strip.dues)}${end}`);
+  parts.push(strip.duesCents === 0 ? L.noAmountDueText : `${L.dues} ${safeFormat(format, strip.dues)}${end}`);
   if (strip.packagePriceCents === null || strip.packagePriceCents === undefined) {
     parts.push(`${L.package} ${packageLabel}${end}`);
   } else {
-    parts.push(`${L.package} ${packageLabel} (${format(strip.packagePrice)}${L.perMonth})${end}`);
+    parts.push(`${L.package} ${packageLabel} (${safeFormat(format, strip.packagePrice)}${L.perMonth})${end}`);
   }
   if (strip.lastPayment) {
-    parts.push(`${L.lastPayment} ${format(strip.lastPayment.amount)} on ${strip.lastPayment.date}${end}`);
+    parts.push(`${L.lastPayment} ${safeFormat(format, strip.lastPayment.amount)} on ${validProfileHeaderStripDay(strip.lastPayment.date)}${end}`);
   } else {
     parts.push(L.noPaymentYetText);
   }
   if (strip.nextDueDate) {
-    parts.push(`${L.nextDue} ${strip.nextDueDate}${end}`);
+    parts.push(`${L.nextDue} ${validProfileHeaderStripDay(strip.nextDueDate)}${end}`);
   } else {
     parts.push(L.nextDueNotRecorded);
   }
@@ -268,21 +312,21 @@ export function profileHeaderStripHtml(strip, formatAmount = defaultFormatAmount
   const L = phsLabels(labels);
   const format = typeof formatAmount === 'function' ? formatAmount : defaultFormatAmount;
   const formatDay = typeof formatDate === 'function' ? formatDate : (iso) => iso;
-  const packageLabel = strip.packageLabel === 'Not set' ? L.notSet : strip.packageLabel;
+  const packageLabel = stripPackageLabel(strip, L);
   const dues = strip.duesCents === 0
     ? escapeHtml(L.noAmountDue)
-    : escapeHtml(format(strip.dues));
+    : escapeHtml(safeFormat(format, strip.dues));
   // Customer information card polish (2026-11-22): the package value
   // splits into a bold speed label and a compact price subtitle, so a
   // long 'label · price/month' string no longer stretches the Package
   // cell to three lines; no subtitle without a price (Plan 351:92).
   const packageValue = strip.packagePriceCents === null || strip.packagePriceCents === undefined
     ? `<strong class="phs-value">${escapeHtml(packageLabel)}</strong>`
-    : `<strong class="phs-value">${escapeHtml(packageLabel)}</strong><span class="phs-value-sub">${escapeHtml(format(strip.packagePrice))}${escapeHtml(L.perMonth)}</span>`;
+    : `<strong class="phs-value">${escapeHtml(packageLabel)}</strong><span class="phs-value-sub">${escapeHtml(safeFormat(format, strip.packagePrice))}${escapeHtml(L.perMonth)}</span>`;
   const lastPayment = strip.lastPayment
-    ? `${escapeHtml(format(strip.lastPayment.amount))} · ${escapeHtml(strip.lastPayment.date)}`
+    ? `${escapeHtml(safeFormat(format, strip.lastPayment.amount))} · ${escapeHtml(validProfileHeaderStripDay(strip.lastPayment.date))}`
     : escapeHtml(L.noPaymentYet);
-  const nextDue = strip.nextDueDate ? escapeHtml(formatDay(strip.nextDueDate)) : escapeHtml(L.notRecorded);
+  const nextDue = strip.nextDueDate ? escapeHtml(safeFormatDate(formatDay, validProfileHeaderStripDay(strip.nextDueDate))) : escapeHtml(L.notRecorded);
   // Profile View Polish — the strip is a 2-column grid now (Dues |
   // Package on row 1, Last payment | Next due on row 2), and a zero
   // balance reads soft emerald, not alarm red: the dues pill takes the

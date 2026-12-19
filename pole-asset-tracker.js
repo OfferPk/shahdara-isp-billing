@@ -81,13 +81,43 @@ function foldDigits(value) {
 }
 function cleanText(value) {
   const raw = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  return foldDigits(raw).replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
-    .replace(/\s+/g, ' ').trim();
+  return foldDigits(raw).normalize('NFC').replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function isPlaceholder(value) {
-  return /^(unknown|n\/?a|none|null|-|--|\?+)$/i.test(value);
+  return /^(unknown|tbd|n\/?a|na|none|null|-|--|\?+)[.!]?$/i.test(value);
 }
 function foldKey(value) { return cleanText(value).toLowerCase(); }
+function idKey(value) {
+  return foldKey(value).replace(/\d+/g, run => run.replace(/^0+(?=\d)/, ''));
+}
+function truthyFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(true|1|yes)$/i.test(value.trim()));
+}
+function cleanIdText(value) {
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
+  const text = cleanText(value);
+  return /^\d+\.\d+$/.test(text) ? '' : text;
+}
+function compareNatural(a, b) {
+  const ax = String(a).toLowerCase().split(/(\d+)/);
+  const bx = String(b).toLowerCase().split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i += 1) {
+    const x = ax[i] ?? '';
+    const y = bx[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const xn = x.replace(/^0+(?=\d)/, '');
+      const yn = y.replace(/^0+(?=\d)/, '');
+      if (xn.length !== yn.length) return xn.length - yn.length;
+      if (xn !== yn) return xn < yn ? -1 : 1;
+      continue;
+    }
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
 function canonPoleId(value) {
   const m = /^pole-(\d+)$/i.exec(cleanText(value));
   if (!m) return '';
@@ -96,15 +126,16 @@ function canonPoleId(value) {
   return `POLE-${n}`;
 }
 function canonType(value) {
-  const v = cleanText(value).toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '');
-  if (v === 'isp_iron' || v === 'iron' || v === 'isp') return 'isp_iron';
-  if (v === 'wall_bracket' || v === 'wall' || v === 'bracket') return 'wall_bracket';
+  const words = cleanText(value).toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  if (words.includes('bracket') || words.includes('wall')) return 'wall_bracket';
+  if (words.includes('iron') || words.includes('isp')) return 'isp_iron';
   return 'wapda';
 }
 function canonCreatedAt(value) {
   const t = cleanText(value);
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(t);
   if (!m || Number(m[1]) < 1) return '';
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] || 0) > 59)) return '';
   const month = Number(m[2]);
   const day = Number(m[3]);
   const leap = (Number(m[1]) % 4 === 0 && Number(m[1]) % 100 !== 0) || Number(m[1]) % 400 === 0;
@@ -128,9 +159,9 @@ function cleanIdList(value) {
   const seen = new Set();
   const out = [];
   for (const entry of value) {
-    const id = cleanText(typeof entry === 'string' || typeof entry === 'number' ? String(entry) : '');
-    if (id && !isPlaceholder(id) && !seen.has(foldKey(id))) {
-      seen.add(foldKey(id));
+    const id = cleanIdText(typeof entry === 'string' || typeof entry === 'number' ? entry : '');
+    if (id && !isPlaceholder(id) && !seen.has(idKey(id))) {
+      seen.add(idKey(id));
       out.push(id);
     }
   }
@@ -140,7 +171,7 @@ function cleanIdList(value) {
 /** Canonical stored zone for raw input ('' when blank). */
 export function poleZoneStored(rawZone) {
   const text = cleanText(rawZone);
-  if (!text) return '';
+  if (!text || isPlaceholder(text)) return '';
   return canonicalMohalla(text)?.stored ?? text;
 }
 
@@ -158,7 +189,7 @@ export function sanitizePolesRegistry(value) {
   const seenBoxes = new Set();
   const out = [];
   for (const raw of value) {
-    if (!raw || typeof raw !== 'object' || raw.deleted === true || raw.archived === true) continue;
+    if (!raw || typeof raw !== 'object' || truthyFlag(raw.deleted) || truthyFlag(raw.archived)) continue;
     const poleId = canonPoleId(raw.poleId);
     const label = cleanText(raw.label);
     if (!poleId || !label || isPlaceholder(label) || seenIds.has(poleId)) continue;
@@ -169,17 +200,17 @@ export function sanitizePolesRegistry(value) {
       label,
       zone: poleZoneStored(raw.zone),
       type: canonType(raw.type),
-      landmark: cleanText(raw.landmark),
-      notes: cleanText(raw.notes),
+      landmark: isPlaceholder(cleanText(raw.landmark)) ? '' : cleanText(raw.landmark),
+      notes: isPlaceholder(cleanText(raw.notes)) ? '' : cleanText(raw.notes),
       inventoryItemId: inventoryItemById(inventoryItemId) ? inventoryItemId : '',
       dropCustomerIds: cleanIdList(raw.dropCustomerIds).filter(id => {
-        if (seenDrops.has(foldKey(id))) return false;
-        seenDrops.add(foldKey(id));
+        if (seenDrops.has(idKey(id))) return false;
+        seenDrops.add(idKey(id));
         return true;
       }),
       splitterBoxIds: cleanIdList(raw.splitterBoxIds).filter(id => {
-        if (seenBoxes.has(foldKey(id))) return false;
-        seenBoxes.add(foldKey(id));
+        if (seenBoxes.has(idKey(id))) return false;
+        seenBoxes.add(idKey(id));
         return true;
       }),
       createdAt: canonCreatedAt(raw.createdAt)
@@ -217,7 +248,7 @@ export function nextPoleId(poles) {
     const match = ID_RE.exec(pole.poleId);
     if (match) max = Math.max(max, Number(match[1]));
   }
-  return `POLE-${max + 1}`;
+  return max >= 999999 ? '' : `POLE-${max + 1}`;
 }
 
 /**
@@ -231,13 +262,15 @@ export function addPole(poles, input = {}, todayStr = '') {
   if (!label || isPlaceholder(label)) throw new Error('Pole label is required');
   const current = sanitizePolesRegistry(poles);
   const inventoryItemId = cleanText(input.inventoryItemId);
+  const poleId = nextPoleId(current);
+  if (!poleId) throw new Error('Pole registry is full');
   const record = {
-    poleId: nextPoleId(current),
+    poleId,
     label,
     zone: poleZoneStored(input.zone),
     type: canonType(input.type),
-    landmark: cleanText(input.landmark),
-    notes: cleanText(input.notes),
+    landmark: isPlaceholder(cleanText(input.landmark)) ? '' : cleanText(input.landmark),
+    notes: isPlaceholder(cleanText(input.notes)) ? '' : cleanText(input.notes),
     inventoryItemId: inventoryItemById(inventoryItemId) ? inventoryItemId : '',
     dropCustomerIds: [],
     splitterBoxIds: [],
@@ -253,10 +286,11 @@ export function removePole(poles, poleId) {
 
 function moveAttachment(poles, poleId, listKey, refId) {
   const target = canonPoleId(poleId);
-  const ref = cleanText(typeof refId === 'string' || typeof refId === 'number' ? String(refId) : '');
-  if (!ref) return sanitizePolesRegistry(poles);
-  return sanitizePolesRegistry(poles).map((pole) => {
-    const without = pole[listKey].filter((id) => foldKey(id) !== foldKey(ref));
+  const ref = cleanIdText(typeof refId === 'string' || typeof refId === 'number' ? refId : '');
+  const current = sanitizePolesRegistry(poles);
+  if (!ref || isPlaceholder(ref) || !current.some((pole) => pole.poleId === target)) return current;
+  return current.map((pole) => {
+    const without = pole[listKey].filter((id) => idKey(id) !== idKey(ref));
     return pole.poleId === target
       ? { ...pole, [listKey]: [...without, ref] }
       : { ...pole, [listKey]: without };
@@ -264,9 +298,9 @@ function moveAttachment(poles, poleId, listKey, refId) {
 }
 
 function dropAttachment(poles, poleId, listKey, refId) {
-  const ref = cleanText(typeof refId === 'string' || typeof refId === 'number' ? String(refId) : '');
+  const ref = cleanIdText(typeof refId === 'string' || typeof refId === 'number' ? refId : '');
   return sanitizePolesRegistry(poles).map((pole) => (pole.poleId === canonPoleId(poleId)
-    ? { ...pole, [listKey]: pole[listKey].filter((id) => foldKey(id) !== foldKey(ref)) }
+    ? { ...pole, [listKey]: pole[listKey].filter((id) => idKey(id) !== idKey(ref)) }
     : pole));
 }
 
@@ -306,23 +340,31 @@ export function resolvePoleAttachments(pole, customers) {
   const byId = new Map();
   for (const c of list) {
     if (!c || typeof c !== 'object' || c.id === undefined || c.id === null) continue;
-    const key = foldKey(c.id);
+    const key = idKey(c.id);
     if (!byId.has(key)) byId.set(key, c);
   }
-  const boxesById = new Map(buildSplitterBoxes(list).map((box) => [foldKey(box.boxId), box]));
-  const drops = (pole?.dropCustomerIds ?? []).map((customerId) => {
-    const customer = byId.get(foldKey(customerId));
-    if (!customer || customer.deleted === true) return { customerId: String(customerId), name: '', customerNumber: null, status: 'missing', poleText: '' };
+  const boxesById = new Map(buildSplitterBoxes(list).map((box) => [idKey(box.boxId), box]));
+  const seenDropIds = new Set();
+  const dropIds = (Array.isArray(pole?.dropCustomerIds) ? pole.dropCustomerIds : [])
+    .map((id) => cleanIdText(typeof id === 'string' || typeof id === 'number' ? id : ''))
+    .filter((id) => id && !isPlaceholder(id) && !seenDropIds.has(idKey(id)) && seenDropIds.add(idKey(id)));
+  const drops = dropIds.map((customerId) => {
+    const customer = byId.get(idKey(customerId));
+    if (!customer || truthyFlag(customer.deleted)) return { customerId: String(customerId), name: '', customerNumber: null, status: 'missing', poleText: '' };
     return {
       customerId: String(customerId),
       name: cleanText(customer.name),
       customerNumber: customer.customerNumber ?? null,
-      status: customer.archived === true || customer.archived === 'true' ? 'archived' : 'active',
+      status: truthyFlag(customer.archived) ? 'archived' : 'active',
       poleText: normalizePoleFields(customer).poleNumber
     };
   });
-  const boxes = (pole?.splitterBoxIds ?? []).map((boxId) => {
-    const box = boxesById.get(foldKey(boxId));
+  const seenBoxIds = new Set();
+  const boxIds = (Array.isArray(pole?.splitterBoxIds) ? pole.splitterBoxIds : [])
+    .map((id) => cleanIdText(typeof id === 'string' || typeof id === 'number' ? id : ''))
+    .filter((id) => id && !isPlaceholder(id) && !seenBoxIds.has(idKey(id)) && seenBoxIds.add(idKey(id)));
+  const boxes = boxIds.map((boxId) => {
+    const box = boxesById.get(idKey(boxId));
     if (!box) return { boxId, status: 'missing', portCount: null, occupiedCount: null };
     return { boxId, status: 'present', portCount: box.portCount, occupiedCount: box.occupiedCount };
   });

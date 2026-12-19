@@ -75,26 +75,65 @@ export function validPoleInspectionDate(value) {
 
 function cleanText(value) {
   const raw = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  return foldDigits(raw).replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
-    .replace(/\s+/g, ' ').trim();
+  return foldDigits(raw).normalize('NFC').replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function isPlaceholder(value) {
-  return /^(unknown|n\/?a|none|null|-|--|\?+)$/i.test(value);
+  return /^(unknown|tbd|n\/?a|na|none|null|-|--|\?+)[.!]?$/i.test(value);
 }
 function foldKey(value) { return cleanText(value).toLowerCase(); }
+function idKey(value) {
+  return foldKey(value).replace(/\d+/g, run => run.replace(/^0+(?=\d)/, ''));
+}
+function truthyFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(true|1|yes)$/i.test(value.trim()));
+}
+function cleanIdText(value) {
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
+  const text = cleanText(value);
+  return /^\d+\.\d+$/.test(text) ? '' : text;
+}
+function compareNatural(a, b) {
+  const ax = String(a).toLowerCase().split(/(\d+)/);
+  const bx = String(b).toLowerCase().split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i += 1) {
+    const x = ax[i] ?? '';
+    const y = bx[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const xn = x.replace(/^0+(?=\d)/, '');
+      const yn = y.replace(/^0+(?=\d)/, '');
+      if (xn.length !== yn.length) return xn.length - yn.length;
+      if (xn !== yn) return xn < yn ? -1 : 1;
+      continue;
+    }
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
 
 export function cleanPoleInspectionCondition(value) {
-  const v = cleanText(value).toLowerCase().replace(/[^a-z]/g, '');
-  return v === 'good' || v === 'poor' ? v : 'watch';
+  const words = cleanText(value).toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const negated = words.some((word, i) => (word === 'not' || word === 'no' || word === 'never')
+    && (words[i + 1] === 'good' || words[i + 1] === 'poor'));
+  if (negated) return 'watch';
+  if (words.includes('poor')) return 'poor';
+  if (words.includes('good')) return 'good';
+  return 'watch';
 }
 
 export function cleanPoleInspectionKind(value) {
-  const v = cleanText(value).toLowerCase().replace(/[^a-z]/g, '');
-  return v === 'pole' || v === 'cabinet' ? v : 'other';
+  const words = cleanText(value).toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const negated = words.some((word, i) => (word === 'not' || word === 'no' || word === 'never')
+    && words.slice(i + 1, i + 3).some(next => next === 'pole' || next === 'cabinet'));
+  if (negated) return 'other';
+  const first = words.find(word => word === 'pole' || word === 'cabinet');
+  return first || 'other';
 }
 
 function normalizePoleInspectionItem(raw) {
-  if (!raw || typeof raw !== 'object' || raw.deleted === true || raw.archived === true) return null;
+  if (!raw || typeof raw !== 'object' || truthyFlag(raw.deleted) || truthyFlag(raw.archived)) return null;
   const name = cleanText(raw.name);
   if (!name || isPlaceholder(name)) return null;
   const fixedDate = validPoleInspectionDate(raw.fixedDate);
@@ -102,9 +141,9 @@ function normalizePoleInspectionItem(raw) {
     name,
     kind: cleanPoleInspectionKind(raw.kind),
     condition: cleanPoleInspectionCondition(raw.condition),
-    note: cleanText(raw.note),
-    fixed: raw.fixed === true,
-    fixedDate: raw.fixed === true ? (fixedDate || null) : null,
+    note: isPlaceholder(cleanText(raw.note)) ? '' : cleanText(raw.note),
+    fixed: truthyFlag(raw.fixed),
+    fixedDate: truthyFlag(raw.fixed) ? (fixedDate || null) : null,
   };
 }
 
@@ -122,14 +161,14 @@ export function parsePoleInspectionItems(text) {
       condition: parts[2] || '',
       note: parts.slice(3).join(' | '),
     });
-    if (item) items.push(item);
+    if (item && !items.some(existing => idKey(existing.name) === idKey(item.name))) items.push(item);
   }
   return items;
 }
 
 export function normalizePoleInspectionRound(raw) {
-  if (!raw || typeof raw !== 'object' || raw.deleted === true || raw.archived === true) return null;
-  const id = cleanText(raw.id);
+  if (!raw || typeof raw !== 'object' || truthyFlag(raw.deleted) || truthyFlag(raw.archived)) return null;
+  const id = cleanIdText(raw.id);
   const area = cleanText(raw.area);
   const date = validPoleInspectionDate(raw.date);
   if (!id || !area || !date || isPlaceholder(id) || isPlaceholder(area)) return null;
@@ -139,7 +178,7 @@ export function normalizePoleInspectionRound(raw) {
   const seen = new Set();
   const unique = [];
   for (const item of items) {
-    const key = foldKey(item.name);
+    const key = idKey(item.name);
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(item);
@@ -161,10 +200,10 @@ export function normalizePoleInspectionList(list) {
   for (const raw of list) {
     const round = normalizePoleInspectionRound(raw);
     if (!round) continue;
-    const idKey = foldKey(round.id);
-    const areaKey = `${foldKey(round.area)}|${round.date}`;
-    if (seenIds.has(idKey) || seenAreaDate.has(areaKey)) continue;
-    seenIds.add(idKey);
+    const roundIdKey = idKey(round.id);
+    const areaKey = `${idKey(round.area)}|${round.date}`;
+    if (seenIds.has(roundIdKey) || seenAreaDate.has(areaKey)) continue;
+    seenIds.add(roundIdKey);
     seenAreaDate.add(areaKey);
     out.push(round);
   }
@@ -181,27 +220,27 @@ function sameRound(a, b) {
 
 export function findPoleInspectionRound(list, id) {
   const clean = normalizePoleInspectionList(list);
-  return clean.find(round => foldKey(round.id) === foldKey(id)) || null;
+  return clean.find(round => idKey(round.id) === idKey(id)) || null;
 }
 
 export function upsertPoleInspectionRound(list, raw) {
   const clean = normalizePoleInspectionList(list);
   const round = normalizePoleInspectionRound(raw);
   if (!round) return clean;
-  const byId = clean.findIndex(item => foldKey(item.id) === foldKey(round.id));
+  const byId = clean.findIndex(item => idKey(item.id) === idKey(round.id));
   if (byId >= 0) {
     if (sameRound(clean[byId], round)) return clean;
     return clean;
   }
   const sameAreaDate = clean.some(item =>
-    foldKey(item.area) === foldKey(round.area) && item.date === round.date);
+    idKey(item.area) === idKey(round.area) && item.date === round.date);
   if (sameAreaDate) return clean;
   return [...clean, round];
 }
 
 export function removePoleInspectionRound(list, id) {
   const clean = normalizePoleInspectionList(list);
-  return clean.filter(round => foldKey(round.id) !== foldKey(id));
+  return clean.filter(round => idKey(round.id) !== idKey(id));
 }
 
 /** Record one checked item as fixed; it leaves the action list. */
@@ -210,13 +249,13 @@ export function markPoleInspectionItemFixed(list, roundId, itemName, fixedDate) 
   const name = cleanText(itemName);
   if (!name) return clean;
   return clean.map(round => {
-    if (foldKey(round.id) !== foldKey(roundId)) return round;
+    if (idKey(round.id) !== idKey(roundId)) return round;
     const given = validPoleInspectionDate(fixedDate);
     const date = given && given >= round.date ? given : round.date;
     return {
       ...round,
       items: round.items.map(item =>
-        foldKey(item.name) === foldKey(name)
+        idKey(item.name) === idKey(name)
           ? { ...item, fixed: true, fixedDate: date }
           : item),
     };
@@ -226,8 +265,14 @@ export function markPoleInspectionItemFixed(list, roundId, itemName, fixedDate) 
 export function poleInspectionConditionCounts(round) {
   const counts = { good: 0, watch: 0, poor: 0 };
   if (!round || !Array.isArray(round.items)) return counts;
+  const seen = new Set();
   for (const item of round.items) {
-    if (!item || typeof item !== 'object') continue;
+    if (!item || typeof item !== 'object' || truthyFlag(item.deleted) || truthyFlag(item.archived)) continue;
+    const name = cleanText(item.name);
+    if (name) {
+      if (seen.has(idKey(name))) continue;
+      seen.add(idKey(name));
+    }
     counts[cleanPoleInspectionCondition(item.condition)] += 1;
   }
   return counts;
@@ -238,8 +283,8 @@ export function poleInspectionRoundsSorted(list) {
   const clean = normalizePoleInspectionList(list);
   return [...clean].sort((a, b) =>
     b.date.localeCompare(a.date)
-    || a.area.toLowerCase().localeCompare(b.area.toLowerCase())
-    || a.id.localeCompare(b.id));
+    || compareNatural(a.area, b.area)
+    || compareNatural(a.id, b.id));
 }
 
 /** Watch/poor items not yet fixed: newest round first, then item A-Z. */
@@ -248,7 +293,7 @@ export function poleInspectionActionList(list) {
   for (const round of poleInspectionRoundsSorted(list)) {
     const pending = round.items
       .filter(item => !item.fixed && (item.condition === 'watch' || item.condition === 'poor'))
-      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      .sort((a, b) => compareNatural(a.name, b.name));
     for (const item of pending) {
       out.push({
         roundId: round.id,
@@ -311,6 +356,9 @@ export function poleInspectionCsv(list) {
   const clean = normalizePoleInspectionList(list);
   const lines = ['round_id,area,date,inspector,item,kind,condition,note,fixed,fixed_date'];
   for (const round of clean) {
+    if (!round.items.length) {
+      lines.push([round.id, round.area, round.date, round.inspector, '', '', '', '', 'no', ''].map(csvCell).join(','));
+    }
     for (const item of round.items) {
       lines.push([round.id, round.area, round.date, round.inspector, item.name, item.kind, item.condition, item.note, item.fixed ? 'yes' : 'no', item.fixedDate || ''].map(csvCell).join(','));
     }

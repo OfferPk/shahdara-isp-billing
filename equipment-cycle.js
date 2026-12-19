@@ -74,7 +74,8 @@ export function validEquipmentCycleDate(value) {
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .normalize('NFC')
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -82,21 +83,29 @@ function cleanText(value) {
 function asciiDigits(value) {
   return value
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function idValue(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : '';
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : '';
   return cleanText(value);
 }
 
 function idKey(value) {
   const id = idValue(value);
-  return id === '' ? '' : asciiDigits(String(id)).toLowerCase();
+  if (id === '') return '';
+  const key = asciiDigits(String(id)).toLowerCase();
+  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
+}
+
+function isPlaceholder(value) {
+  const word = foldKey(value).replace(/[.\s]+$/, '');
+  return ['n/a', 'na', 'unknown', 'tbd', 'none', 'nil', '-', '--', 'not known', 'not applicable'].includes(word);
 }
 
 function foldKey(value) {
-  return cleanText(value).replace(/\u200c/g, '').toLowerCase();
+  return asciiDigits(cleanText(value)).replace(/\u200c/g, '').toLowerCase();
 }
 
 /** Positive whole cycle days: a number or a numeric string, or null. */
@@ -140,7 +149,7 @@ export function normalizeEquipmentCycleRecord(raw) {
   const item = cleanText(raw.item);
   const lastCheck = validEquipmentCycleDate(raw.lastCheck);
   const cycleDays = cleanEquipmentCycleDays(raw.cycleDays);
-  if (id === '' || !item || !lastCheck || cycleDays === null) return null;
+  if (id === '' || isPlaceholder(id) || !item || isPlaceholder(item) || !lastCheck || cycleDays === null) return null;
   const nextDue = addEquipmentCycleDays(lastCheck, cycleDays);
   if (!nextDue) return null;
   return {
@@ -149,7 +158,7 @@ export function normalizeEquipmentCycleRecord(raw) {
     lastCheck,
     cycleDays,
     nextDue,
-    note: cleanText(raw.note),
+    note: isPlaceholder(raw.note) ? '' : cleanText(raw.note),
   };
 }
 
@@ -157,11 +166,13 @@ export function normalizeEquipmentCycleRecord(raw) {
 export function normalizeEquipmentCycleList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenItems = new Set();
   const out = [];
   for (const raw of list) {
     const record = normalizeEquipmentCycleRecord(raw);
-    if (!record || seen.has(idKey(record.id))) continue;
+    if (!record || seen.has(idKey(record.id)) || seenItems.has(foldKey(record.item))) continue;
     seen.add(idKey(record.id));
+    seenItems.add(foldKey(record.item));
     out.push(record);
   }
   return out;
@@ -213,10 +224,12 @@ export function recordEquipmentCycleCheck(list, id, checkDate) {
   return clean.map((item) => {
     if (idKey(item.id) !== wanted) return item;
     if (date < item.lastCheck) return item;
+    const nextDue = addEquipmentCycleDays(date, item.cycleDays);
+    if (!nextDue) return item;
     return {
       ...item,
       lastCheck: date,
-      nextDue: addEquipmentCycleDays(date, item.cycleDays),
+      nextDue,
     };
   });
 }
@@ -297,10 +310,12 @@ export function equipmentCycleDueHtml(list, referenceDate, windowDays = 30) {
     ? '<p>No item overdue.</p>'
     : `<p><strong>${overdue.length} overdue item${overdue.length === 1 ? '' : 's'}.</strong></p>`
       + cycleTableHtml(overdue);
-  const dueSoonPart = dueSoon.length === 0
-    ? '<p>No item due soon.</p>'
-    : `<p><strong>${dueSoon.length} item${dueSoon.length === 1 ? '' : 's'} due within ${cleanEquipmentCycleDays(windowDays)} days.</strong></p>`
-      + cycleTableHtml(dueSoon);
+  const dueSoonPart = cleanEquipmentCycleDays(windowDays) === null
+    ? '<p>Pick a real due-soon window in days to see what is due soon.</p>'
+    : dueSoon.length === 0
+      ? '<p>No item due soon.</p>'
+      : `<p><strong>${dueSoon.length} item${dueSoon.length === 1 ? '' : 's'} due within ${cleanEquipmentCycleDays(windowDays)} days.</strong></p>`
+        + cycleTableHtml(dueSoon);
   return `<h4>Overdue (before ${esc(ref)})</h4>${overduePart}`
     + `<h4>Due soon</h4>${dueSoonPart}`;
 }

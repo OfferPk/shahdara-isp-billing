@@ -2251,7 +2251,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .overheads-template-info small { color: var(--muted); overflow-wrap: anywhere; }
 .overheads-posting-row { display: grid; gap: 2px; padding: var(--space-2-5) 0; border-bottom: var(--border-width) solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
 .overheads-posting-row small { color: var(--muted); overflow-wrap: anywhere; }
-.overheads-stale { color: var(--color-overdue); overflow-wrap: anywhere; }
+.overheads-posting-row .overheads-stale { color: var(--color-overdue); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .overheads-template-row { flex-direction: column; align-items: stretch; }
   .overheads-template-row .primary-button { width: 100%; text-align: center; justify-content: center; }
@@ -5709,5 +5709,40 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .customer-card-delete-btn::after{inset:-5px}
 .customer-card-action-btn::after{inset:-4px 0}
 [data-theme=dark] .health-risk.customer-card-health-pill{background:var(--color-pending-bg);color:var(--color-pending)}
+
+/* QC CSS refill batch 2026-12-19 (10 fixes, css-bug-log tail).
+   Lane: components.css loads after styles/ui-feedback/dark-contrast
+   in the same screens layer and is in no fresh open PR (PR 3059 holds
+   ui-feedback, PR 3060 holds styles). Token-only, no new hex, no new
+   important flag, weight-800 untouched. Medium due + search
+   placeholder are already in PR 3059 and are not repeated; velocity
+   delta dark already holds on main, only its bar is fixed here.
+   Keypad toggle and Overheads Post already render 44px tall via
+   the global button floor cascade, so they are not counted. */
+/* (1) QC receipt phone link tap was ~24px; hit area to 44px,
+   row height unchanged (copy/Change pill precedent). */
+.qc-phone-link{position:relative}
+.qc-phone-link::before{content:"";position:absolute;inset:-10px -2px}
+/* (2) QC picker medium due badge was 3.07:1 in light; ds-warning
+   is 4.84:1 on the amber tint and flips to the same dark tone. */
+.qos-due-badge--medium{color:var(--ds-warning)}
+/* (3) Dashboard audit (i) buttons: visual 28px stays (user asked
+   for the shrink), invisible hit area to 44px. */
+.upsell-header .help-info-btn,.revleak-header .help-info-btn,.winback-header .help-info-btn,.hwaudit-header .help-info-btn{position:relative}
+.upsell-header .help-info-btn::before,.revleak-header .help-info-btn::before,.winback-header .help-info-btn::before,.hwaudit-header .help-info-btn::before{content:"";position:absolute;inset:-8px}
+/* (4) Billing guidance tooltip ran 38px off screen both ways at
+   360px; anchor it to the heading (mohalla pattern). */
+.dashboard-heading{position:relative}
+.dashboard-actions .help-tip{position:static}
+/* (5) Late Fee checkboxes stretched 13x44px by the global input
+   floor; scoped 18px exemption (archived-filter precedent). */
+.late-fee-modal input[type="checkbox"]{width:18px;height:18px;min-height:18px;flex:none;accent-color:var(--green)}
+/* (6+7) Saad/Lineman drawer checkboxes stretched 13x44px; same
+   exemption, Saad label rows up like the lineman label. */
+.saad-visits-form input[type="checkbox"],.lineman-payout-drawer input[type="checkbox"]{width:18px;height:18px;min-height:18px;flex:none;accent-color:var(--green)}
+.saad-visits-form label:has(>input[type="checkbox"]){display:flex;align-items:center;gap:var(--space-2)}
+/* (8) Collection Velocity share bar in dark was 1.46:1 on its
+   track; dk-accent reads 7.21:1. Light bar untouched. */
+[data-theme="dark"] .vel-row-bar-fill{background:var(--dk-accent)}
 
 }

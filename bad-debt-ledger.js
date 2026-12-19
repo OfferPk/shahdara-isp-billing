@@ -80,9 +80,27 @@ function cleanText(value, max = 200) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   return typeof value === 'string' ? stripBidi(value.normalize('NFKC')).trim().slice(0, max) : '';
 }
+const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil']);
 function cleanId(value) {
-  const text = cleanText(value, 128);
-  return /[\u0000-\u001F\u007F]/.test(text) ? '' : text;
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
+  const raw = cleanText(value, 100000);
+  // Overlong identities refuse outright: truncating at 128 made
+  // two different customers collide into one register identity.
+  if (/[\u0000-\u001F\u007F]/.test(raw) || raw.length > 128) return '';
+  const text = foldDigits(raw).replace(/ {2,}/g, ' ');
+  if (!text || PLACEHOLDERS.has(text.toLowerCase())) return '';
+  // Purely numeric customer identity is canonical (01 = 1, Urdu
+  // digits fold), so the one-active-entry guard cannot be dodged.
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
+  return text;
+}
+function cleanReason(value) {
+  const text = cleanText(value);
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function cleanStatus(value) {
+  const text = cleanText(value, 32).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '');
+  return text === 'writtenoff' ? 'written-off' : text;
 }
 function cleanMonth(value) {
   const text = foldDigits(cleanText(value, 16));
@@ -172,7 +190,7 @@ export function sanitizeBadDebts(value) {
       ? rupees(bills.reduce((sum, row) => sum + cents(row.amount), 0))
       : cleanAmount(entry.amount);
     if (!(amount > 0)) continue;
-    const rawStatus = cleanText(entry.status, 32).toLowerCase();
+    const rawStatus = cleanStatus(entry.status);
     // A missing status is a legacy entry and stays written-off
     // (pinned); a present-but-unknown status (deleted, void,
     // cancelled, junk) drops the row instead of resurrecting it as
@@ -193,9 +211,11 @@ export function sanitizeBadDebts(value) {
       amount,
       bills,
       writeOffDate: cleanDate(entry.writeOffDate),
-      writeOffReason: cleanText(entry.writeOffReason),
+      writeOffReason: cleanReason(entry.writeOffReason),
       status,
-      restoredAt: status === 'restored' ? cleanDate(entry.restoredAt) : ''
+      // A restore dated before the write-off is corrupt audit
+      // text; clear it rather than print an impossible history.
+      restoredAt: status === 'restored' && !(cleanDate(entry.writeOffDate) && cleanDate(entry.restoredAt) && cleanDate(entry.restoredAt) < cleanDate(entry.writeOffDate)) ? cleanDate(entry.restoredAt) : ''
     });
   }
   return out;
@@ -351,8 +371,12 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
   const archivedDate = cleanDate(cleanText(customer.archivedAt, 32).slice(0, 10));
   if (archivedDate && date < archivedDate) throw new Error('Write-off date is before the customer was archived.');
   if (ordered.some((row) => row.month > date.slice(0, 7))) throw new Error('A future bill month cannot be written off yet.');
-  const cleanReason = cleanText(reason) || DEFAULT_BAD_DEBT_REASON;
+  const cleanReasonText = cleanReason(reason) || DEFAULT_BAD_DEBT_REASON;
   const badDebtId = nextBadDebtId(entries);
+  // The register id space ends at BD-1000000000 (sanitize drops
+  // anything above): stamping bills under an id the register
+  // then drops would strand them with no way back.
+  if (Number(badDebtId.slice(3)) > 1e9) throw new Error('Bad-debt register is full.');
   let remainingC = totalCents;
   const shares = [];
   const bills = (Array.isArray(customer.bills) ? customer.bills : []).map((bill) => ({ ...bill }));
@@ -369,7 +393,7 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
     bills[index] = {
       ...bill,
       badDebtWriteOffAmount: newWriteOff,
-      badDebtWriteOffReason: cleanReason,
+      badDebtWriteOffReason: cleanReasonText,
       badDebtWriteOffAt: date,
       amountHistory: [
         ...(Array.isArray(bill.amountHistory) ? bill.amountHistory : []),
@@ -379,7 +403,7 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
           badDebtId,
           previousBadDebtWriteOff: previousWriteOff,
           badDebtWriteOff: newWriteOff,
-          note: cleanReason
+          note: cleanReasonText
         }
       ]
     };
@@ -400,7 +424,7 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
     amount: rupees(appliedCents),
     bills: shares,
     writeOffDate: date,
-    writeOffReason: cleanReason,
+    writeOffReason: cleanReasonText,
     status: 'written-off',
     restoredAt: ''
   };
@@ -463,6 +487,11 @@ export function restoreBadDebt(entries, customer, { date: rawDate } = {}) {
       ]
     };
   });
+  // Partial restore lock-in: if a recorded share's bill or stamp
+  // is missing, flipping to restored would strand the remainder
+  // with the one-shot guard spent. Refuse whole, stay active.
+  const shareTotalCents = active.bills.reduce((sum, row) => sum + cents(row.amount), 0);
+  if (restoredCents !== shareTotalCents) throw new Error('Bill list changed since the write-off was recorded. Refresh and try again.');
   const nextEntries = sanitizeBadDebts((Array.isArray(entries) ? entries : []).map((entry) =>
     entry.badDebtId === active.badDebtId ? { ...entry, status: 'restored', restoredAt: date } : entry));
   return {

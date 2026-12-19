@@ -93,7 +93,8 @@ export function customerCompletenessFieldLabel(field) {
 }
 
 /** A field counts as present only when it holds a real value, never blank. */
-const PLACEHOLDER_VALUES = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'false', 'undefined', 'nan']);
+const PLACEHOLDER_VALUES = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending', '?', 'xxx',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 
 export function customerCompletenessFieldPresent(value) {
   if (typeof value === 'string') {
@@ -119,25 +120,44 @@ export function customerCompletenessFieldPresent(value) {
  * listed in expected-field order. The input is never
  * mutated.
  */
+// A damaged record whose field getter throws must not crash the
+// shop-wide list; the throwing field reads as not recorded.
+function safeField(record, key) {
+  try { return record[key]; } catch { return undefined; }
+}
+
 export function scoreCustomerCompleteness(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-  const id = idText(record.id);
-  if (!id) return null;
-  // The same fallbacks the rest of the app reads: a phone kept in the
-  // legacy customerPhone alias and a mohalla kept only in area both
+  const rawId = safeField(record, 'id');
+  const id = idText(rawId);
+  // A placeholder, zero or negative id is no customer to score.
+  if (!id || !customerCompletenessFieldPresent(id)) return null;
+  if (typeof rawId === 'number' && (!Number.isInteger(rawId) || rawId <= 0)) return null;
+  // The same fallbacks the rest of the app reads: a name kept in
+  // customerName, a phone kept in the legacy customerPhone alias, a
+  // mohalla kept only in area and a package kept in packageName all
   // count as recorded, not missing.
   const fieldCandidates = {
-    phone: [record.phone, record.customerPhone],
-    mohalla: [record.mohalla, record.area],
+    name: [safeField(record, 'name'), safeField(record, 'customerName')],
+    phone: [safeField(record, 'phone'), safeField(record, 'customerPhone')],
+    mohalla: [safeField(record, 'mohalla'), safeField(record, 'area')],
+    address: [safeField(record, 'address'), safeField(record, 'customerAddress')],
+    package: [safeField(record, 'package'), safeField(record, 'packageName')],
   };
   const missingFields = EXPECTED_FIELDS.filter((field) => {
-    const candidates = fieldCandidates[field] ?? [record[field]];
+    const candidates = fieldCandidates[field];
+    // A numeric name is not a name, even though a positive number
+    // can be a recorded phone or package figure.
+    if (field === 'name') {
+      return !candidates.some((value) => typeof value === 'string'
+        && customerCompletenessFieldPresent(value));
+    }
     return !candidates.some((value) => customerCompletenessFieldPresent(value));
   });
   const present = EXPECTED_FIELDS.length - missingFields.length;
   return {
     id,
-    name: text(record.name),
+    name: text(safeField(record, 'name')) || text(safeField(record, 'customerName')),
     present,
     expected: EXPECTED_FIELDS.length,
     missingFields,
@@ -160,9 +180,14 @@ export function scoreCustomerCompletenessList(records) {
   for (const record of records) {
     // Archived/deleted records are out of the live customers list;
     // scoring them inflates the shop-wide gap with dead records.
-    if (record && typeof record === 'object'
-      && (record.archived === true || record.deleted === true
-        || ['archived', 'deleted'].includes(text(record.status).toLowerCase()))) continue;
+    if (record && typeof record === 'object') {
+      const flag = (v) => v === true || v === 1
+        || (typeof v === 'string'
+          && /^(?:true|yes|1|archived|deleted|removed)$/i.test(text(v)));
+      if (flag(safeField(record, 'archived')) || flag(safeField(record, 'deleted'))
+        || ['archived', 'deleted', 'removed'].includes(
+          text(safeField(record, 'status')).toLowerCase())) continue;
+    }
     const scored = scoreCustomerCompleteness(record);
     if (scored === null) continue;
     const key = scored.id.toLowerCase();

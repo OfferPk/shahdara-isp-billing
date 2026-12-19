@@ -75,17 +75,36 @@ function cleanSavedFilterName(value) {
 const SAVED_FILTER_ALIASES = {
   'pending-dues': 'pending',
   'partial-paid': 'partial',
+  'partially-paid': 'partial',
+  'part-paid': 'partial',
   settled: 'paid',
   'over-due': 'overdue',
+  defaulter: 'overdue',
+  unpaid: 'due',
+  disconnected: 'suspended',
+  inactive: 'suspended',
+  recent: 'new',
   paidup: 'paid-up',
 };
+// A placeholder word is no name, text or mohalla: left in, it makes
+// a button that searches for the word itself.
+const SAVED_FILTER_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', '-', '{name}', '{text}', '__proto__']);
+function cleanSavedFilterField(value, max) {
+  const cleaned = cleanSavedFilterText(value, max);
+  return SAVED_FILTER_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
 
 function foldSavedFilterValue(value, allowed) {
   if (typeof value !== 'string') return 'all';
   let text = stripSavedFilterInvisible(value.normalize('NFKC'))
     .trim().toLowerCase().replace(/[_\s]+/g, '-').replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
+    .replace(/^[.!?]+|[.!?]+$/g, '').replace(/^-|-$/g, '');
   if (SAVED_FILTER_ALIASES[text]) text = SAVED_FILTER_ALIASES[text];
+  // A known filter stored in the other field still names its list,
+  // never the full list.
+  if (allowed === BILLING_FILTERS && text === 'due') text = 'pending';
+  if (allowed === ACCOUNT_FILTERS && (text === 'pending' || text === 'partial')) text = 'due';
+  if (allowed === ACCOUNT_FILTERS && text === 'paid') text = 'paid-up';
   if (text === 'paid-up' && allowed === BILLING_FILTERS) text = 'paid';
   return allowed.includes(text) ? text : 'all';
 }
@@ -95,15 +114,15 @@ function escapeSavedFilterHtml(value) {
 }
 
 export function normalizeSavedSearchFilter(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const name = cleanSavedFilterName(raw.name);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const name = cleanSavedFilterField(raw.name, SAVED_SEARCH_FILTER_NAME_MAX);
   if (!name) return null;
   const entry = {
     name,
-    text: cleanSavedFilterText(raw.text),
+    text: cleanSavedFilterField(raw.text, SAVED_FILTER_TEXT_MAX),
     statusFilter: foldSavedFilterValue(raw.statusFilter, BILLING_FILTERS),
     customerStatus: foldSavedFilterValue(raw.customerStatus, ACCOUNT_FILTERS),
-    mohalla: cleanSavedFilterText(raw.mohalla, SAVED_FILTER_MOHALLA_MAX),
+    mohalla: cleanSavedFilterField(raw.mohalla, SAVED_FILTER_MOHALLA_MAX),
   };
   // A name with nothing behind it is not a filter worth keeping —
   // saving it would fill the list with buttons that only show the
@@ -131,7 +150,7 @@ export function normalizeSavedSearchFilterList(list) {
 export function savedSearchFilterKey(entry) {
   const normalized = normalizeSavedSearchFilter(entry);
   if (!normalized) return '';
-  return normalized.name.toLowerCase();
+  return normalized.name.toLowerCase().replace(/[.!?]+$/, '');
 }
 
 export function saveSavedSearchFilter(list, raw) {
@@ -151,7 +170,15 @@ export function removeSavedSearchFilter(list, nameOrIndex) {
     if (!Number.isInteger(nameOrIndex) || nameOrIndex < 0 || nameOrIndex >= normalized.length) return normalized;
     return normalized.filter((_, index) => index !== nameOrIndex);
   }
-  const key = cleanSavedFilterName(nameOrIndex).toLowerCase();
+  // An index typed as digits (either script) removes that row.
+  if (typeof nameOrIndex === 'string') {
+    const digits = foldSavedFilterDigits(nameOrIndex.trim());
+    if (/^\d+$/.test(digits)) {
+      const at = Number(digits);
+      if (at < normalized.length) return normalized.filter((_, index) => index !== at);
+    }
+  }
+  const key = cleanSavedFilterName(nameOrIndex).toLowerCase().replace(/[.!?]+$/, '');
   if (!key) return normalized;
   return normalized.filter(entry => savedSearchFilterKey(entry) !== key);
 }
@@ -180,7 +207,7 @@ export function savedSearchFilterLabel(entry) {
   if (normalized.customerStatus === 'suspended') parts.push('Suspended');
   if (normalized.customerStatus === 'new') parts.push('New');
   if (normalized.mohalla) parts.push(normalized.mohalla);
-  return parts.join(' · ');
+  return [...new Map(parts.map(part => [part.toLowerCase(), part])).values()].join(' · ');
 }
 
 export function savedSearchFilterRowText(entry) {

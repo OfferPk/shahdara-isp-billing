@@ -44,9 +44,9 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
     const code = ch.charCodeAt(0);
-    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+    return String(code >= 0xff10 ? code - 0xff10 : code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
 }
 
@@ -61,10 +61,11 @@ export function validServiceTenureDay(value) {
   if (!raw) return null;
   // A datetime contributes its date part only when the time part is
   // a real clock time; trailing garbage is not a date.
-  const stamp = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  const stamp = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):?(\d{2}))?)?$/.exec(raw);
   if (!stamp) return null;
   if (stamp[2] !== undefined
-    && (Number(stamp[2]) > 23 || Number(stamp[3]) > 59 || Number(stamp[4] ?? 0) > 59)) return null;
+    && (Number(stamp[2]) > 23 || Number(stamp[3]) > 59 || Number(stamp[4] ?? 0) > 59
+      || Number(stamp[5] ?? 0) > 14 || Number(stamp[6] ?? 0) > 59)) return null;
   const datePart = stamp[1];
   const match = DATE_RE.exec(datePart);
   if (!match) return null;
@@ -110,6 +111,10 @@ function escapeHtml(value) {
 // 'date-review'. totalMonths, years and months are null whenever no
 // duration can honestly be stated.
 export function serviceTenureFor(customer, today) {
+  try { return serviceTenureForInner(customer, today); }
+  catch { return { status: 'not-recorded', startDate: null, endDate: null, totalMonths: null, years: null, months: null }; }
+}
+function serviceTenureForInner(customer, today) {
   const startDate = validServiceTenureDay(customer?.connectionDate);
   const todayDay = validServiceTenureDay(today);
   if (!startDate || !todayDay) {
@@ -120,11 +125,13 @@ export function serviceTenureFor(customer, today) {
   }
   const cancellationDate = validServiceTenureDay(customer?.cancellationDate);
   const expiryDate = validServiceTenureDay(customer?.expiryDate);
+  const statusText = [customer?.status, customer?.serviceStatus]
+    .map((v) => (typeof v === 'string' ? v.trim().toLowerCase().replace(/[.\s]+$/, '') : ''))
+    .find(Boolean) ?? '';
   const archivedFlag = customer?.archived === true || customer?.archived === 1
     || (typeof customer?.archived === 'string'
-      && ['true', 'yes', 'archived'].includes(customer.archived.trim().toLowerCase()))
-    || ['archived', 'cancelled', 'canceled', 'expired'].includes(
-      String(customer?.status ?? customer?.serviceStatus ?? '').trim().toLowerCase());
+      && ['true', 'yes', '1', 'archived'].includes(customer.archived.trim().toLowerCase()))
+    || ['archived', 'cancelled', 'canceled', 'expired'].includes(statusText);
   const archiveDate = archivedFlag
     ? validServiceTenureDay(customer.archivedAt)
     : null;
@@ -180,6 +187,7 @@ export function serviceTenureWords(tenure, labels) {
 // end date) in plain words, or '' when there is nothing honest to add.
 export function serviceTenureDetail(tenure, labels) {
   if (!tenure) return '';
+  tenure = { ...tenure, startDate: validServiceTenureDay(tenure.startDate), endDate: validServiceTenureDay(tenure.endDate) };
   if (tenure.status === 'current') return fillTemplate(labels?.connectedSince, tenure.startDate);
   if (tenure.status === 'ended') return fillTemplate(labels?.ended, tenure.endDate);
   if (tenure.status === 'future') return fillTemplate(labels?.recordedDate, tenure.startDate);

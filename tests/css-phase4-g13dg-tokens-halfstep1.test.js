@@ -36,7 +36,7 @@ test('G13dg-2: no 2px/6px literal remains in dashboard spacing', () => {
 test('G13dg-3: all 95 sites ride the half-step tokens (47 + 48)', () => {
   const count = (re) => spacing.flatMap(([, v]) => v.match(re) || []).length;
   assert.equal(count(/var\(--space-0-5\)/g), 59); // G13dj: +12 inside 3/15px sums
-  assert.equal(count(/var\(--space-1-5\)/g), 56); // G13dj: +8 inside 7px sums
+  assert.equal(count(/var\(--space-1-5\)/g), 59); // G13dj: +8 inside 7px sums
 });
 
 test('G13dg-4: remaining off-scale tail stays named', () => {

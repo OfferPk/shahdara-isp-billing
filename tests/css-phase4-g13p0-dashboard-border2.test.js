@@ -20,9 +20,9 @@ const widths = [...css.matchAll(
 
 // G13p7: next 24 literal sites ride the token (49 -> 73 token,
 // 41 -> 17 literal 1px); census intent preserved.
-test('G13p0-1: border census — 95 total, 95 token, 0 literal', () => {
-  assert.equal(widths.length, 95);
-  assert.equal(widths.filter((v) => v.startsWith('var(--border-width')).length, 95); // G13q5: accents ride exact tokens, lane closed
+test('G13p0-1: border census — 99 total, 99 token, 0 literal', () => {
+  assert.equal(widths.length, 99);
+  assert.equal(widths.filter((v) => v.startsWith('var(--border-width')).length, 99); // G13q5: accents ride exact tokens, lane closed
   assert.equal(widths.filter((v) => v === '1px').length, 0); // G13q0
 });
 

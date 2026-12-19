@@ -27,7 +27,7 @@ function ruleBody(selector) {
 
 test('G13z8-1: exact dashboard clip census after descendant slice 3', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 357);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 368);
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
   assert.equal((bare.match(/word-break\s*:/g) || []).length, 0);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 6);

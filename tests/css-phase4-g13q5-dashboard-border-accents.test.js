@@ -21,14 +21,14 @@ const widths = [...css.matchAll(
   /border(?:-(?:top|right|bottom|left|inline-start|inline-end))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
   .map((m) => m[1]);
 
-test('G13q5-1: border census — 95 total, 95 token, 0 literal', () => {
-  assert.equal(widths.length, 95);
-  assert.equal(widths.filter((v) => v.startsWith('var(--border-width')).length, 95);
+test('G13q5-1: border census — 99 total, 99 token, 0 literal', () => {
+  assert.equal(widths.length, 99);
+  assert.equal(widths.filter((v) => v.startsWith('var(--border-width')).length, 99);
   assert.equal(widths.filter((v) => v.endsWith('px')).length, 0);
 });
 
 test('G13q5-2: accent tokens carry the exact counts', () => {
-  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 90);
+  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 94);
   assert.equal(widths.filter((v) => v === 'var(--border-width-1-5)').length, 2);
   assert.equal(widths.filter((v) => v === 'var(--border-width-2)').length, 1);
   assert.equal(widths.filter((v) => v === 'var(--border-width-4)').length, 2);

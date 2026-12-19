@@ -24,8 +24,29 @@ export const SAME_DAY_CORRECTION_RECORDED_BY_MAX_LENGTH = 60;
 
 const SAME_DAY_CORRECTION_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const SAME_DAY_CORRECTION_PLACEHOLDERS = new Set([
+  '-', '--', '—', '–', '.', 'n/a', 'none', 'nil', 'null', 'unknown',
+]);
+
 function cleanSameDayCorrectionText(value) {
-  return typeof value === 'string' ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+  if (typeof value !== 'string') return '';
+  // One line, plain words: line breaks, tabs and control/bidi marks
+  // fold away and runs of space collapse, so the note reads the same
+  // beside the transaction as it did in the form.
+  const cleaned = value
+    .replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return SAME_DAY_CORRECTION_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
+function capSameDayCorrectionText(text, cap) {
+  if (text.length <= cap) return text;
+  let cut = text.slice(0, cap);
+  // Never leave half an emoji behind at the cap.
+  const last = cut.charCodeAt(cut.length - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) cut = cut.slice(0, -1);
+  return cut.trimEnd();
 }
 
 function isSameDayCorrectionLeapYear(year) {
@@ -69,9 +90,12 @@ export function sameDayCorrectionAllowed(payment, todayDate) {
  */
 export function normalizeSameDayCorrectionNote(raw, paymentDate) {
   if (!raw || typeof raw !== 'object') return null;
-  const wrong = cleanSameDayCorrectionText(raw.wrong).slice(0, SAME_DAY_CORRECTION_WRONG_MAX_LENGTH);
-  const shouldBe = cleanSameDayCorrectionText(raw.shouldBe).slice(0, SAME_DAY_CORRECTION_SHOULD_BE_MAX_LENGTH);
-  const recordedBy = cleanSameDayCorrectionText(raw.recordedBy).slice(0, SAME_DAY_CORRECTION_RECORDED_BY_MAX_LENGTH);
+  const wrong = capSameDayCorrectionText(cleanSameDayCorrectionText(raw.wrong), SAME_DAY_CORRECTION_WRONG_MAX_LENGTH);
+  let shouldBe = capSameDayCorrectionText(cleanSameDayCorrectionText(raw.shouldBe), SAME_DAY_CORRECTION_SHOULD_BE_MAX_LENGTH);
+  const recordedBy = capSameDayCorrectionText(cleanSameDayCorrectionText(raw.recordedBy), SAME_DAY_CORRECTION_RECORDED_BY_MAX_LENGTH);
+  // "Easypaisa, should be Easypaisa" corrects nothing — the echo is
+  // dropped so the note keeps only what actually changed.
+  if (wrong && shouldBe && wrong.toLowerCase() === shouldBe.toLowerCase()) shouldBe = '';
   const date = cleanSameDayCorrectionText(raw.date);
   if (!wrong && !shouldBe) return null;
   if (!isStrictSameDayCorrectionDate(date)) return null;
@@ -113,9 +137,14 @@ const SAME_DAY_CORRECTION_DEFAULT_LABELS = {
 export function sameDayCorrectionNoteLineText(note, labels = {}) {
   const normalized = normalizeSameDayCorrectionNote(note, note?.date);
   if (!normalized) return '';
-  const correctionLabel = typeof labels.correction === 'string' && labels.correction ? labels.correction : SAME_DAY_CORRECTION_DEFAULT_LABELS.correction;
-  const shouldBeLabel = typeof labels.shouldBe === 'string' && labels.shouldBe ? labels.shouldBe : SAME_DAY_CORRECTION_DEFAULT_LABELS.shouldBe;
-  const byLabel = typeof labels.by === 'string' && labels.by ? labels.by : SAME_DAY_CORRECTION_DEFAULT_LABELS.by;
+  const safeLabels = labels && typeof labels === 'object' ? labels : {};
+  const labelOf = (value, fallback) => {
+    const cleaned = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+    return cleaned || fallback;
+  };
+  const correctionLabel = labelOf(safeLabels.correction, SAME_DAY_CORRECTION_DEFAULT_LABELS.correction);
+  const shouldBeLabel = labelOf(safeLabels.shouldBe, SAME_DAY_CORRECTION_DEFAULT_LABELS.shouldBe);
+  const byLabel = labelOf(safeLabels.by, SAME_DAY_CORRECTION_DEFAULT_LABELS.by);
   const parts = [];
   if (normalized.wrong) parts.push(normalized.wrong);
   if (normalized.shouldBe) parts.push(`${shouldBeLabel} ${normalized.shouldBe}`);

@@ -18,7 +18,9 @@
 //     fall back to recordedAt desc.
 //   - Exactly 11 digits in (after normalizeTid), first 7 out. A
 //     shorter, longer or non-numeric latest TID seeds NO prefix —
-//     the field stays empty rather than guessing.
+//     the field stays empty rather than guessing. Urdu/Arabic-Indic
+//     digits fold to ASCII first, so a pasted Urdu-digit TID seeds
+//     the same prefix its ASCII twin would.
 //   - No store, no clock, no network: the prefix is derived from the
 //     payment records the app already keeps. Nothing here writes.
 //   - normalizeTid is imported from wallet-reconciliation.js (not
@@ -37,23 +39,49 @@ import { normalizeTid } from './wallet-reconciliation.js';
  */
 function comparePaymentsByRecency(a, b) {
   const sequenceOf = (payment) => {
-    const n = Number(payment?.receiptSequence);
-    return Number.isFinite(n) ? n : null;
+    // Type first: Number(true), Number('') and Number(null) are all
+    // finite, so a damaged sequence would pose as sequence 0/1 and
+    // beat the recordedAt fallback. Only a real number (or a plain
+    // numeric string) at or above zero counts as a sequence.
+    const raw = payment?.receiptSequence;
+    if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : null;
+    if (typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw.trim())) return Number(raw.trim());
+    return null;
   };
   const seqA = sequenceOf(a);
   const seqB = sequenceOf(b);
   if (seqA !== null && seqB !== null && seqA !== seqB) return seqB - seqA;
-  if (seqA !== null) return -1;
-  if (seqB !== null) return 1;
-  const atA = String(a?.recordedAt ?? '');
-  const atB = String(b?.recordedAt ?? '');
+  if (seqA !== null && seqB === null) return -1;
+  if (seqB !== null && seqA === null) return 1;
+  // Equal sequences (or none on either side) fall through to the
+  // recorded-at stamp, never to iteration order.
+  const atA = typeof a?.recordedAt === 'string' ? a.recordedAt : '';
+  const atB = typeof b?.recordedAt === 'string' ? b.recordedAt : '';
   if (atA !== atB) return atB.localeCompare(atA);
   return 0;
 }
 
+function isVoidedPayment(payment) {
+  const raw = payment?.voided;
+  if (typeof raw === 'string') {
+    const word = raw.trim().toLowerCase();
+    return word !== '' && word !== 'false' && word !== 'no' && word !== '0';
+  }
+  return Boolean(raw);
+}
+
+function tidTextOf(payment) {
+  const primary = typeof payment?.transactionId === 'string' || typeof payment?.transactionId === 'number'
+    ? String(payment.transactionId).trim() : '';
+  if (primary) return primary;
+  return typeof payment?.reference === 'string' || typeof payment?.reference === 'number'
+    ? String(payment.reference).trim() : '';
+}
+
 /**
  * The most recent saved TID for one method across ALL customers, or
- * ''. Exact method-string match ('Easypaisa' / 'JazzCash'); voided
+ * ''. Method match ignores case and stray spaces ('Easypaisa' /
+ * 'JazzCash'); voided
  * payments and TID-less payments (override-recorded) are skipped.
  * A payment with no transactionId falls back to its reference, the
  * same field choice findDuplicatePaymentReference makes.
@@ -63,25 +91,25 @@ function comparePaymentsByRecency(a, b) {
  * @returns {string} the latest TID, or ''
  */
 export function lastTidForMethod(state, method) {
-  const wanted = String(method ?? '').trim();
+  const wanted = typeof method === 'string' ? method.trim().toLowerCase() : '';
   if (!wanted || !state || !Array.isArray(state.customers)) return '';
   let best = null;
   for (const customer of state.customers) {
     if (!customer || typeof customer !== 'object') continue;
-    for (const bill of (customer.bills ?? [])) {
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
       if (!bill || typeof bill !== 'object') continue;
-      for (const payment of (bill.payments ?? [])) {
+      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
         if (!payment || typeof payment !== 'object') continue;
-        if (String(payment.method ?? '') !== wanted) continue;
-        if (payment.voided === true) continue;
-        const tid = String(payment.transactionId ?? payment.reference ?? '').trim();
-        if (!tid) continue;
+        const paymentMethod = typeof payment.method === 'string' ? payment.method.trim().toLowerCase() : '';
+        if (paymentMethod !== wanted) continue;
+        if (isVoidedPayment(payment)) continue;
+        if (!tidTextOf(payment)) continue;
         if (!best || comparePaymentsByRecency(payment, best) < 0) best = payment;
       }
     }
   }
   if (!best) return '';
-  return String(best.transactionId ?? best.reference ?? '').trim();
+  return tidTextOf(best);
 }
 
 /**
@@ -97,6 +125,10 @@ export function lastTidForMethod(state, method) {
 export function tidPrefixForMethod(state, method) {
   const last = lastTidForMethod(state, method);
   if (!last) return '';
-  const clean = normalizeTid(last);
+  const ascii = last.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+  const clean = normalizeTid(ascii);
   return /^\d{11}$/.test(clean) ? clean.slice(0, 7) : '';
 }

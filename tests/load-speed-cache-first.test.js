@@ -21,7 +21,7 @@ test('load-speed: navigation is cache-first, network only on a shell miss', () =
 test('load-speed: versioned assets fall through to the cache-first branch', () => {
   assert.ok(!/isAssetRequest\(event\.request\) && new URL\(event\.request\.url\)\.search/.test(sw),
     'the versioned-asset network-first branch is gone');
-  assert.ok(sw.includes('caches.match(event.request, { ignoreSearch:true })'),
+  assert.ok(sw.includes('ignoreSearch: /\\.(?:js|css)$/i.test'),
     'assets match the precache ignoring the version query');
 });
 
@@ -33,7 +33,7 @@ test('load-speed: update flow kept whole-set, no unthrottled check added', () =>
 
 test('load-speed: entry modules are preloaded from head, scripts stay at body end', () => {
   const head = index.slice(0, index.indexOf('</head>'));
-  assert.ok(head.includes('<link rel="modulepreload" href="./app.js?v=1.11.0">'));
+  assert.ok(head.includes('<link rel="modulepreload" href="./app.js?v=1.11.0" fetchpriority="high">')); // phase 2: high priority
   assert.ok(head.includes('<link rel="modulepreload" href="./screen-router.js?v=1.11.0">'));
 });
 

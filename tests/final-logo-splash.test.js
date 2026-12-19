@@ -61,7 +61,7 @@ test('final logo: PWA maskable padded icon + manifest deep-green splash rang', (
   assert.deepEqual(pngInfo(path.join(root, 'icon-maskable-512.png')).width, 512);
   const manifest = JSON.parse(read('manifest.webmanifest'));
   const maskable = manifest.icons.find(i => (i.purpose || '').includes('maskable'));
-  assert.equal(maskable?.src, './icon-maskable-512.png', 'maskable padded logo hai, text crop nahi hoga');
+  assert.equal(maskable?.src, './icon-maskable-512.png?v=logo2', 'maskable padded logo hai, text crop nahi hoga');
   assert.equal(manifest.background_color, '#02130d', 'PWA splash background logo deep green');
   assert.equal(manifest.theme_color, '#02130d', 'theme logo deep green');
 });
@@ -69,13 +69,13 @@ test('final logo: PWA maskable padded icon + manifest deep-green splash rang', (
 test('final logo: boot splash bara logo, topbar/drawer S ki jagah logo, banner logo', () => {
   const index = read('index.html');
   assert.ok(!index.includes('<div class="brand-mark" aria-hidden="true">S</div>'), 'purana saada S kahin nahi');
-  const brandImgs = index.match(/class="brand-mark"[^>]*><img src="\.\/icon-192\.png"/g) || [];
+  const brandImgs = index.match(/class="brand-mark"[^>]*><img src="\.\/icon-192\.png\?v=logo2"/g) || [];
   assert.equal(brandImgs.length, 2, 'topbar + drawer dono brand-mark final logo');
-  assert.ok(index.includes('id="bootSkeleton" class="boot-skeleton" aria-hidden="true"><img class="boot-skeleton-logo" src="./icon-192.png"'),
+  assert.ok(index.includes('id="bootSkeleton" class="boot-skeleton" aria-hidden="true"><img class="boot-skeleton-logo" src="./icon-192.png?v=logo2"'),
     'loading splash par bara final logo');
   assert.ok(index.includes('.boot-skeleton-logo{width:min(62vw,240px)'), 'splash logo bara, 360px saaf, kata nahi');
-  assert.ok(index.includes('<img class="pwa-banner-icon" src="./icon-192.png"'), 'install banner emoji ki jagah logo');
-  assert.ok(index.includes('<link rel="preload" as="image" href="./icon-192.png" fetchpriority="high">'),
+  assert.ok(index.includes('<img class="pwa-banner-icon" src="./icon-192.png?v=logo2"'), 'install banner emoji ki jagah logo');
+  assert.ok(index.includes('<link rel="preload" as="image" href="./icon-192.png?v=logo2" fetchpriority="high">'),
     'wohi precached icon-192 preload, naya bhari download nahi');
 });
 

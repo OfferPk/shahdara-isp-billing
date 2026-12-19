@@ -269,9 +269,9 @@ export function dashboardWidgetOrderFilename() {
 // or the data-safety aside: only the 13 reorderable content sections.
 export const DASHBOARD_WIDGET_SECTIONS = Object.freeze([
   { name: 'Key performance indicators', id: 'homeKpiStrip' },
-  { name: 'Share / Digest', id: 'homeShareMenu' },
   { name: 'Primary billing actions', id: 'homePrimaryActions' },
   { name: 'Morning Briefing', id: 'morningBriefingSection' },
+  { name: 'Share / Digest', id: 'homeShareMenu' },
   { name: "Today's Summary", id: 'homeTodaySection' },
   // Hisaab H3 (D1(a)): the Hisaab section sits directly after Today's
   // Summary (list index 5, 6th) — the design's "default 4th" is a
@@ -332,5 +332,9 @@ export function dashboardWidgetSectionIdsInPreferredOrder(preference) {
   });
   const orderedNames = dashboardWidgetsInPreferredOrder(defaultNames, { ...pref, widgets: resolved });
   const idByDisplayName = new Map(sections.map((section) => [section.name, section.id]));
-  return orderedNames.map((name) => idByDisplayName.get(name));
+  const ids = orderedNames.map((name) => idByDisplayName.get(name));
+  // Owner order (2026-12-19): the Billing dashboard KPI cards are the
+  // first page — a saved widget order must never put the quick-action
+  // tiles or Morning Briefing above them.
+  return ['homeKpiStrip', ...ids.filter((id) => id !== 'homeKpiStrip')];
 }

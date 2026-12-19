@@ -109,7 +109,7 @@ self.addEventListener('fetch', event => {
     return;
   }
   event.respondWith(
-    caches.match(event.request, { ignoreSearch:true }).then(cached => {
+    caches.match(event.request, { ignoreSearch: /\.(?:js|css)$/i.test(new URL(event.request.url).pathname) }).then(cached => {
       // Self-heal: ignore error responses that older workers stored (e.g. 404s from the pre-#208 build).
       if (cached && (cached.ok !== false)) return cached;
       return fetchAndCache(event.request);

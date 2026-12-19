@@ -43,10 +43,10 @@ test('final logo: root icon PNGs exist at 192 and 512', () => {
 test('final logo: manifest lists the PNG icons and shortcut icons resolve', () => {
   const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
   const bySrc = new Map(manifest.icons.map(icon => [icon.src, icon]));
-  assert.equal(bySrc.get('./icon-192.png')?.sizes, '192x192');
-  assert.equal(bySrc.get('./icon-512.png')?.sizes, '512x512');
-  assert.equal(bySrc.get('./icon-192.png')?.type, 'image/png');
-  assert.equal(bySrc.get('./icon-512.png')?.type, 'image/png');
+  assert.equal(bySrc.get('./icon-192.png?v=logo2')?.sizes, '192x192');
+  assert.equal(bySrc.get('./icon-512.png?v=logo2')?.sizes, '512x512');
+  assert.equal(bySrc.get('./icon-192.png?v=logo2')?.type, 'image/png');
+  assert.equal(bySrc.get('./icon-512.png?v=logo2')?.type, 'image/png');
   for (const icon of manifest.icons) {
     assert.ok(existsSync(path.join(root, icon.src.replace('./', ''))),
       `manifest icon ${icon.src} exists`);
@@ -69,19 +69,19 @@ test('final logo: build ships both PNGs into dist', () => {
 
 test('final logo: favicon and apple-touch-icon are the final logo, old icon.svg gone', () => {
   const index = readFileSync(path.join(root, 'index.html'), 'utf8');
-  assert.ok(index.includes('<link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">'),
+  assert.ok(index.includes('<link rel="icon" href="./icon-192.png?v=logo2" type="image/png" sizes="192x192">'),
     'favicon is the final-logo 192 PNG');
-  assert.ok(index.includes('<link rel="apple-touch-icon" href="./icon-192.png" sizes="192x192">'),
+  assert.ok(index.includes('<link rel="apple-touch-icon" href="./icon-192.png?v=logo2" sizes="192x192">'),
     'apple-touch-icon is the final-logo 192 PNG (iOS home screen)');
   assert.ok(!index.includes('icon.svg'), 'index.html no longer references the old icon');
   const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
   assert.ok(manifest.icons.every(icon => icon.src.endsWith('.png')),
     'manifest offers only final-logo PNGs (no old svg maskable)');
   const maskable = manifest.icons.filter(icon => (icon.purpose || '').includes('maskable'));
-  assert.deepEqual(maskable.map(icon => icon.src), ['./icon-maskable-512.png'],
+  assert.deepEqual(maskable.map(icon => icon.src), ['./icon-maskable-512.png?v=logo2'],
     'sirf padded maskable icon maskable hai (logo 70% safe zone, text crop nahi hoga)');
   assert.ok(manifest.icons.filter(icon => (icon.purpose || '') === 'any')
-    .every(icon => icon.src !== './icon-maskable-512.png'),
+    .every(icon => icon.src !== './icon-maskable-512.png?v=logo2'),
     'full-bleed any icons maskable dawa nahi karte');
   const build = readFileSync(path.join(root, 'build.mjs'), 'utf8');
   assert.ok(!build.includes("'icon.svg'"), 'build no longer ships icon.svg into dist');

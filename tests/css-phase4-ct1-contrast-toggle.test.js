@@ -39,7 +39,7 @@ test('initContrast persists choice and mirrors aria-pressed', () => {
   assert.match(app, /localStorage\.removeItem\('shahdara_contrast'\)/);
   assert.match(app, /btn\.setAttribute\('aria-pressed'/);
   assert.match(app, /initTheme\(\);\nfunction initContrast/);
-  assert.match(app, /initContrast\(\);\ninitHelpGuides/);
+  assert.match(app, /initContrast\(\);/); assert.ok(app.includes('initHelpGuides();'), 'help guides init deferred to boot secondary renders (load-speed phase 2)');
 });
 
 test('token lift is layered, screen-scoped, light + dark + system twin', () => {

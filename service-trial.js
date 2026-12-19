@@ -48,18 +48,74 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd']);
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+}
+
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    .replace(/\u200b/g, ' ')
+    .replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return cleanText(value);
+}
+
+function idKey(value) {
+  const folded = idText(value).toLowerCase();
+  const match = /^([a-z]+[-_ ]?)?0*(\d+)$/.exec(folded);
+  return match ? `${match[1] || ''}${match[2]}` : folded;
+}
+
+function identityKey(value) {
+  return cleanText(value).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+}
+
+function isGone(raw) {
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', '1'].includes(cleanText(v).toLowerCase()));
+  if (flag(raw.deleted) || flag(raw.archived)) return true;
+  return ['deleted', 'archived'].includes(cleanText(raw.status).toLowerCase());
+}
+
+function csvSafe(value) {
+  let str = String(value ?? '').replace(/\r\n?/g, ' ');
+  if (/^\s*[=+\-@\t]/.test(str)) str = `'${str.trimStart()}`;
+  return str;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function foldedTrialDate(value) {
+  return typeof value === 'string' ? foldDigits(value.trim()) : '';
+}
+
 export function validServiceTrialDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldedTrialDate(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -67,8 +123,8 @@ export function validServiceTrialDate(value) {
   return day >= 1 && day <= limit;
 }
 
-const OUTCOME_KEPT = new Set(['kept', 'keep', 'stayed', 'yes', 'true', '1']);
-const OUTCOME_DECLINED = new Set(['declined', 'decline', 'no', 'false', '0']);
+const OUTCOME_KEPT = new Set(['kept', 'keep', 'stayed', 'yes', 'true', '1', 'ہاں']);
+const OUTCOME_DECLINED = new Set(['declined', 'decline', 'no', 'false', '0', 'نہیں']);
 
 export function foldTrialOutcome(value) {
   if (value === true) return 'kept';
@@ -80,14 +136,14 @@ export function foldTrialOutcome(value) {
 }
 
 export function normalizeServiceTrial(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
+  const id = idText(raw.id);
   const customer = text(raw.customer);
   const packageTrialled = text(raw.package);
-  const startDate = text(raw.startDate);
-  const endDate = text(raw.endDate);
-  const note = text(raw.note);
-  if (!id || !customer || !packageTrialled) return null;
+  const startDate = foldedTrialDate(raw.startDate);
+  const endDate = foldedTrialDate(raw.endDate);
+  const note = isPlaceholder(raw.note) ? '' : text(raw.note);
+  if (!id || isPlaceholder(customer) || isPlaceholder(packageTrialled)) return null;
   if (!validServiceTrialDate(startDate)) return null;
   if (!validServiceTrialDate(endDate)) return null;
   if (endDate < startDate) return null;
@@ -108,8 +164,8 @@ export function normalizeServiceTrialList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeServiceTrial(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(idKey(entry.id))) continue;
+    seen.add(idKey(entry.id));
     out.push(entry);
   }
   return out;
@@ -117,24 +173,24 @@ export function normalizeServiceTrialList(list) {
 
 export function findServiceTrial(list, id) {
   const clean = normalizeServiceTrialList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => idKey(entry.id) === wanted) ?? null;
 }
 
 export function recordServiceTrial(list, raw) {
   const clean = normalizeServiceTrialList(list);
   const entry = normalizeServiceTrial(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(entry.id))) return clean;
   return [...clean, entry];
 }
 
 export function removeServiceTrial(list, id) {
   const clean = normalizeServiceTrialList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => idKey(entry.id) !== wanted);
 }
 
 export function serviceTrialSorted(list) {
@@ -150,24 +206,24 @@ export function serviceTrialSorted(list) {
 
 export function serviceTrialsForCustomer(list, customer) {
   const clean = normalizeServiceTrialList(list);
-  const wanted = text(customer).toLowerCase();
+  const wanted = identityKey(customer);
   if (!wanted) return [];
-  return serviceTrialSorted(clean.filter((entry) => entry.customer.toLowerCase() === wanted));
+  return serviceTrialSorted(clean.filter((entry) => identityKey(entry.customer) === wanted));
 }
 
 export function serviceTrialCustomers(list) {
   const clean = normalizeServiceTrialList(list);
   const seen = new Map();
   for (const entry of clean) {
-    const key = entry.customer.toLowerCase();
+    const key = identityKey(entry.customer);
     if (!seen.has(key)) seen.set(key, entry.customer);
   }
   return [...seen.values()];
 }
 
 function trialsOverlap(a, b) {
-  if (a.customer.toLowerCase() !== b.customer.toLowerCase()) return false;
-  if (a.id === b.id) return false;
+  if (identityKey(a.customer) !== identityKey(b.customer)) return false;
+  if (idKey(a.id) === idKey(b.id)) return false;
   return a.startDate <= b.endDate && b.startDate <= a.endDate;
 }
 
@@ -231,7 +287,7 @@ export function serviceTrialAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  return `"${csvSafe(value).replace(/"/g, '""')}"`;
 }
 
 export function serviceTrialCsv(list) {

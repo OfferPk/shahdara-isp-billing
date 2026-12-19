@@ -36,18 +36,73 @@ export const REACTIVATION_NOTE_FILENAME = 'reactivation-notes.csv';
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd']);
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+}
+
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    .replace(/\u200b/g, ' ')
+    .replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return cleanText(value);
+}
+
+function idKey(value) {
+  const folded = idText(value).toLowerCase();
+  const match = /^([a-z]+[-_ ]?)?0*(\d+)$/.exec(folded);
+  return match ? `${match[1] || ''}${match[2]}` : folded;
+}
+
+function identityKey(value) {
+  return cleanText(value).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+}
+
+function isGone(raw) {
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', '1'].includes(cleanText(v).toLowerCase()));
+  if (flag(raw.deleted) || flag(raw.archived)) return true;
+  return ['deleted', 'archived'].includes(cleanText(raw.status).toLowerCase());
+}
+
+function csvSafe(value) {
+  let str = String(value ?? '').replace(/\r\n?/g, ' ');
+  if (/^\s*[=+\-@\t]/.test(str)) str = `'${str.trimStart()}`;
+  return str;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function foldedNoteDate(value) {
+  return typeof value === 'string' ? foldDigits(value.trim()) : '';
+}
+
 export function validReactivationNoteDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldedNoteDate(value));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -58,24 +113,31 @@ export function validReactivationNoteDate(value) {
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = foldedNoteDate(raw.date);
   const note = text(raw.note);
-  if (!validReactivationNoteDate(date) || !note) return null;
+  if (!validReactivationNoteDate(date) || isPlaceholder(note)) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
+  const id = idText(raw.id);
   const customer = text(raw.customer);
-  const returnDate = text(raw.returnDate);
+  const returnDate = foldedNoteDate(raw.returnDate);
   const reason = text(raw.reason);
-  const packageResumed = text(raw.packageResumed);
-  if (!id || !customer || !reason) return null;
+  const packageResumed = isPlaceholder(raw.packageResumed) ? '' : text(raw.packageResumed);
+  if (!id || isPlaceholder(customer) || isPlaceholder(reason)) return null;
   if (!validReactivationNoteDate(returnDate)) return null;
-  const followups = Array.isArray(raw.followups)
+  const followupSeen = new Set();
+  const followups = (Array.isArray(raw.followups)
     ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : [];
+    : []).filter((f) => {
+    if (f.date < returnDate) return false;
+    const key = `${f.date}|${identityKey(f.note)}`;
+    if (followupSeen.has(key)) return false;
+    followupSeen.add(key);
+    return true;
+  });
   return { id, customer, returnDate, reason, packageResumed, followups };
 }
 
@@ -86,8 +148,8 @@ export function normalizeReactivationNoteList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    seenIds.add(entry.id);
+    if (seenIds.has(idKey(entry.id))) continue;
+    seenIds.add(idKey(entry.id));
     out.push(entry);
   }
   return out;
@@ -97,32 +159,35 @@ export function recordReactivationNote(list, raw) {
   const clean = normalizeReactivationNoteList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(entry.id))) return clean;
   return [...clean, entry];
 }
 
 export function removeReactivationNote(list, id) {
   const clean = normalizeReactivationNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => idKey(item.id) !== wanted);
 }
 
 export function findReactivationNote(list, id) {
   const clean = normalizeReactivationNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => idKey(item.id) === wanted) || null;
 }
 
 export function addReactivationNoteFollowup(list, id, date, note) {
   const clean = normalizeReactivationNoteList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (idKey(item.id) !== wanted) return item;
+    if (followup.date < item.returnDate) return item;
+    if (item.followups.some((f) => f.date === followup.date
+      && identityKey(f.note) === identityKey(followup.note))) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -141,16 +206,16 @@ export function reactivationNoteSorted(list) {
 }
 
 export function reactivationNotesForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  const wanted = identityKey(customer);
   if (!wanted) return [];
-  return reactivationNoteSorted(list).filter((item) => item.customer.toLowerCase() === wanted);
+  return reactivationNoteSorted(list).filter((item) => identityKey(item.customer) === wanted);
 }
 
 export function reactivationNoteCustomers(list) {
   const seen = new Set();
   const out = [];
   for (const item of reactivationNoteSorted(list)) {
-    const key = item.customer.toLowerCase();
+    const key = identityKey(item.customer);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.customer);
@@ -174,14 +239,14 @@ export function stillDormantCustomers(list, customers) {
   const clean = normalizeReactivationNoteList(list);
   const reactivated = new Set();
   for (const item of clean) {
-    reactivated.add(item.customer.toLowerCase());
+    reactivated.add(identityKey(item.customer));
   }
   const seen = new Set();
   const out = [];
   for (const raw of customers) {
     const customer = text(raw);
-    if (!customer) continue;
-    const key = customer.toLowerCase();
+    if (!customer || isPlaceholder(customer)) continue;
+    const key = identityKey(customer);
     if (seen.has(key) || reactivated.has(key)) continue;
     seen.add(key);
     out.push(customer);
@@ -228,7 +293,7 @@ export function reactivationNoteAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  return `"${csvSafe(value).replace(/"/g, '""')}"`;
 }
 
 export function reactivationNoteCsv(list) {

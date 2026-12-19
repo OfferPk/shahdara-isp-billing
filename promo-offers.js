@@ -40,14 +40,16 @@ const MOHALLA_ALIASES = Object.freeze({
 
 export function validPromoDate(value) {
   if (typeof value !== 'string') return null;
-  const match = DATE_PATTERN.exec(value);
+  const folded = foldDigits(value.trim());
+  const match = DATE_PATTERN.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 1) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? value : null;
+  return day <= daysInMonth ? folded : null;
 }
 
 function isLeapYear(year) {
@@ -55,8 +57,59 @@ function isLeapYear(year) {
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd']);
+
+function foldDigits(value) {
+  return String(value)
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+}
+
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    .replace(/\u200b/g, ' ')
+    .replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return cleanText(value);
+}
+
+function idKey(value) {
+  const folded = idText(value).toLowerCase();
+  const match = /^([a-z]+[-_ ]?)?0*(\d+)$/.exec(folded);
+  return match ? `${match[1] || ''}${match[2]}` : folded;
+}
+
+function identityKey(value) {
+  return cleanText(value).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+}
+
+function isGone(raw) {
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', '1'].includes(cleanText(v).toLowerCase()));
+  if (flag(raw.deleted) || flag(raw.archived)) return true;
+  return ['deleted', 'archived'].includes(cleanText(raw.status).toLowerCase());
+}
+
+function csvSafe(value) {
+  let str = String(value ?? '').replace(/\r\n?/g, ' ');
+  if (/^\s*[=+\-@\t]/.test(str)) str = `'${str.trimStart()}`;
+  return str;
+}
+
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -65,7 +118,7 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  const str = csvSafe(value);
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -88,10 +141,10 @@ function readableLabel(value) {
 
 // Mirrors the Plan T canonical rule without importing it.
 export function canonicalPromoMohalla(value) {
-  const raw = normalizedText(value);
-  if (!raw) return null;
+  const raw = cleanText(normalizedText(value));
+  if (!raw || isPlaceholder(raw)) return null;
   const stripped = stripMohallaPrefix(raw);
-  const key = stripped.toLowerCase();
+  const key = identityKey(stripped);
   const canonical = MOHALLA_ALIASES[key];
   if (canonical) return { key: canonical.toLowerCase(), label: readableLabel(canonical), stored: canonical };
   return { key, label: readableLabel(stripped), stored: stripped };
@@ -103,8 +156,8 @@ function stringList(value) {
   const out = [];
   for (const item of raw) {
     const itemText = text(item);
-    if (!itemText) continue;
-    const key = itemText.toLowerCase();
+    if (!itemText || isPlaceholder(itemText)) continue;
+    const key = identityKey(itemText);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(itemText);
@@ -120,13 +173,19 @@ const PROMO_KEYS = [
 ];
 
 export function normalizePromo(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = text(record.id);
+  if (!record || typeof record !== 'object' || isGone(record)) return null;
+  const id = idText(record.id);
   const name = text(record.name);
   const benefit = text(record.benefit);
-  if (!id || !name || !benefit) return null;
+  if (!id || isPlaceholder(name) || isPlaceholder(benefit)) return null;
   const packages = stringList(record.packages);
-  const mohallas = stringList(record.mohallas);
+  const mohallaSeen = new Set();
+  const mohallas = stringList(record.mohallas).filter((m) => {
+    const key = canonicalPromoMohalla(m)?.key ?? identityKey(m);
+    if (mohallaSeen.has(key)) return false;
+    mohallaSeen.add(key);
+    return true;
+  });
   if (packages.length === 0 || mohallas.length === 0) return null;
   const startDate = validPromoDate(record.startDate);
   const endDate = validPromoDate(record.endDate);
@@ -138,10 +197,13 @@ export function normalizePromo(record) {
 
 export function normalizePromoList(list) {
   if (!Array.isArray(list)) return [];
+  const seen = new Set();
   const out = [];
   for (const record of list) {
     const normalized = normalizePromo(record);
-    if (normalized) out.push(normalized);
+    if (!normalized || seen.has(idKey(normalized.id))) continue;
+    seen.add(idKey(normalized.id));
+    out.push(normalized);
   }
   return out;
 }
@@ -149,17 +211,17 @@ export function normalizePromoList(list) {
 export function upsertPromo(list, record) {
   const normalized = normalizePromo(record);
   if (!normalized) return normalizePromoList(list);
-  const next = normalizePromoList(list).filter((item) => item.id !== normalized.id);
+  const next = normalizePromoList(list).filter((item) => idKey(item.id) !== idKey(normalized.id));
   next.push(normalized);
   return next;
 }
 
 export function removePromo(list, id) {
-  return normalizePromoList(list).filter((item) => item.id !== text(id));
+  return normalizePromoList(list).filter((item) => idKey(item.id) !== idKey(id));
 }
 
 export function findPromo(list, id) {
-  return normalizePromoList(list).find((item) => item.id === text(id)) || null;
+  return normalizePromoList(list).find((item) => idKey(item.id) === idKey(id)) || null;
 }
 
 // Status on the caller-supplied day: upcoming before the window,
@@ -198,7 +260,7 @@ export function filterPromos(list, filters = {}, today = '') {
   return records
     .filter((item) => !status || promoStatus(item, today) === status)
     .filter((item) => !packageFilter
-      || item.packages.some((pkg) => pkg.toLowerCase() === packageFilter.toLowerCase()))
+      || item.packages.some((pkg) => identityKey(pkg) === identityKey(packageFilter)))
     .filter((item) => {
       if (!mohallaFilter || filterKey === null) return true;
       return item.mohallas.some((m) => canonicalPromoMohalla(m)?.key === filterKey);
@@ -220,27 +282,30 @@ const APPLICATION_KEYS = [
 ];
 
 export function normalizePromoApplication(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = text(record.id);
-  const promotionId = text(record.promotionId);
-  const customer = text(record.customer);
-  const concessionRef = text(record.concessionRef);
-  if (!id || !promotionId || !customer || !concessionRef) return null;
+  if (!record || typeof record !== 'object' || isGone(record)) return null;
+  const id = idText(record.id);
+  const promotionId = idText(record.promotionId);
+  const customer = idText(record.customer);
+  const concessionRef = idText(record.concessionRef);
+  if (!id || !promotionId || isPlaceholder(customer) || isPlaceholder(concessionRef)) return null;
   const date = validPromoDate(record.date);
   if (!date) return null;
   return {
     id, promotionId, customer,
-    customerName: text(record.customerName),
+    customerName: isPlaceholder(record.customerName) ? '' : text(record.customerName),
     concessionRef, date,
   };
 }
 
 export function normalizePromoApplicationList(list) {
   if (!Array.isArray(list)) return [];
+  const seen = new Set();
   const out = [];
   for (const record of list) {
     const normalized = normalizePromoApplication(record);
-    if (normalized) out.push(normalized);
+    if (!normalized || seen.has(idKey(normalized.id))) continue;
+    seen.add(idKey(normalized.id));
+    out.push(normalized);
   }
   return out;
 }
@@ -256,18 +321,18 @@ export function recordPromoApplication(promotions, applications, application) {
   const promo = findPromo(promotions, normalized.promotionId);
   if (!promo) return records;
   if (promoStatus(promo, normalized.date) !== 'active') return records;
-  const next = records.filter((item) => item.id !== normalized.id);
+  const next = records.filter((item) => idKey(item.id) !== idKey(normalized.id));
   next.push(normalized);
   return next;
 }
 
 export function removePromoApplication(list, id) {
-  return normalizePromoApplicationList(list).filter((item) => item.id !== text(id));
+  return normalizePromoApplicationList(list).filter((item) => idKey(item.id) !== idKey(id));
 }
 
 export function applicationsForPromo(applications, promotionId) {
   return normalizePromoApplicationList(applications)
-    .filter((item) => item.promotionId === text(promotionId))
+    .filter((item) => idKey(item.promotionId) === idKey(promotionId))
     .sort((a, b) => {
       if (a.date !== b.date) return a.date < b.date ? -1 : 1;
       return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
@@ -320,6 +385,6 @@ export function promoApplicationCsv(list) {
 }
 
 export function promoFilename(today) {
-  const stamp = validPromoDate(today) ? today : 'undated';
+  const stamp = validPromoDate(today) || 'undated';
   return `promo-offers-${stamp}.csv`;
 }

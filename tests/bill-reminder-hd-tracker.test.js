@@ -74,7 +74,7 @@ test('model: filename, due date, conditional strips', () => {
   assert.equal(m.dueDate, '05/12/2026');
   const bare = computeBillReminderLayout(m);
   const full = computeBillReminderLayout(buildBillReminderModel(cust(), { month: '2026-12', stage: 2, amount: 3200, waada: '2026-12-20', note: 'test note' }));
-  assert.equal(bare.width, 1080);
+  assert.equal(bare.width, 1600);
   assert.ok(full.height > bare.height, 'waada+note strips grow the card');
   const texts = full.commands.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
   assert.match(texts, /SHAHDARA FIBER NETWORK/);

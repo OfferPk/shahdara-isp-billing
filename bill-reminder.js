@@ -14,7 +14,9 @@ import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
 import { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml } from './bill-reminder-tracker.js';
 export { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml };
 
-export const BILL_REMINDER_WIDTH = 1080;
+export const BILL_REMINDER_WIDTH = 1600; // receipt jaisi HD (PNG_RECEIPT_WIDTH)
+const BILL_REMINDER_DESIGN_WIDTH = 1080;
+const BILL_REMINDER_SCALE = BILL_REMINDER_WIDTH / BILL_REMINDER_DESIGN_WIDTH;
 export const BILL_REMINDER_MIME = 'image/png';
 // Published support contact lives only in receipt-terms.js (privacy
 // ratchet); derive the number, never re-type it.
@@ -246,12 +248,14 @@ const EMERALD = '#0e7a5f';
 
 /**
  * Pure layout: model -> draw commands with absolute coordinates.
- * Width is fixed HD 1080; height grows only for the conditional
+ * Render width is fixed HD 1600 (receipt parity); commands stay in
+ * the 1080 design space and render scales them, so no text reflows
+ * or clips. Height grows only for the conditional
  * waada/note strips (hidden completely when empty).
  */
 export function computeBillReminderLayout(model) {
   if (!model || typeof model !== 'object' || !model.theme) model = buildBillReminderModel(null);
-  const W = BILL_REMINDER_WIDTH;
+  const W = BILL_REMINDER_DESIGN_WIDTH;
   const pad = 64;
   const cmds = [];
   const push = (c) => cmds.push(c);
@@ -326,7 +330,7 @@ export function computeBillReminderLayout(model) {
   y += 464;
   push({ type: 'text', text: 'Shahdara ISP Billing & NOC Operations · Automated Bill Reminder · Shukriya!', x: W / 2, y: y + 44, font: `500 27px ${FONT_LATIN}`, fill: MUTED, align: 'center', maxWidth: W - pad * 2 });
   y += 84;
-  return { width: W, height: y, commands: cmds };
+  return { width: BILL_REMINDER_WIDTH, height: Math.round(y * BILL_REMINDER_SCALE), designWidth: W, designHeight: y, scale: BILL_REMINDER_SCALE, commands: cmds };
 }
 
 /** Word wrap by character budget (canvas-free, testable). */
@@ -355,8 +359,12 @@ export function wrapReminderText(value, maxChars) {
 export function renderBillReminder(ctx, layout) {
   if (!ctx) throw new Error('canvas 2d context unavailable');
   if (!layout || !Array.isArray(layout.commands)) layout = computeBillReminderLayout(null);
+  const scale = Number(layout.scale) > 0 ? Number(layout.scale) : 1;
+  const scaled = scale !== 1 && typeof ctx.scale === 'function';
+  if (scaled && typeof ctx.save === 'function') ctx.save();
+  if (scaled) ctx.scale(scale, scale);
   ctx.fillStyle = PAPER;
-  ctx.fillRect(0, 0, layout.width, layout.height);
+  ctx.fillRect(0, 0, scaled ? layout.designWidth : layout.width, scaled ? layout.designHeight : layout.height);
   for (const c of layout.commands) {
     if (c.type === 'rect') { ctx.fillStyle = c.fill; ctx.fillRect(c.x, c.y, c.w, c.h); }
     else if (c.type === 'gradientRect') {
@@ -401,6 +409,7 @@ export function renderBillReminder(ctx, layout) {
       ctx.direction = 'ltr';
     }
   }
+  if (scaled && typeof ctx.restore === 'function') ctx.restore();
 }
 
 /** Browser entry: model -> HD PNG { blob, dataUrl, width, height, filename }. */
@@ -478,7 +487,7 @@ const MODAL_CSS = `
 .bill-reminder-head{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border,#d8dee0)}
 .bill-reminder-head h3{margin:0;font-size:18px;flex:1;min-width:0}
 .bill-reminder-count{background:var(--surface-muted,#eef6f3);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;white-space:nowrap}
-.bill-reminder-close{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f1f5f9);color:inherit;font-size:16px;cursor:pointer}
+.bill-reminder-close{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f1f5f9);color:inherit;font-size:16px;cursor:pointer}
 .bill-reminder-body{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px}
 .bill-reminder-preview{width:100%;height:auto;border:1px solid var(--border,#d8dee0);border-radius:14px;background:#fff}
 .bill-reminder-stages{display:flex;gap:8px}
@@ -487,7 +496,7 @@ const MODAL_CSS = `
 .bill-reminder-stage[data-stage="2"][aria-pressed="true"]{background:#c2410c;border-color:#c2410c}
 .bill-reminder-stage[data-stage="3"][aria-pressed="true"]{background:#dc2626;border-color:#dc2626}
 .bill-reminder-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
-.bill-reminder-field input[data-br-amount]{color:#dc2626;font-weight:800}
+.bill-reminder-field input[data-br-amount]{color:var(--ds-danger-strong,#dc2626);font-weight:800}
 .bill-reminder-field input{padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
 .bill-reminder-chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bill-reminder-chip{padding:8px 12px;border-radius:999px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:700;cursor:pointer;min-height:38px}

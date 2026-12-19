@@ -46,12 +46,64 @@ import { clearanceForPayment } from './payment-clearance.js';
 /** The search goes live at three typed characters. */
 export const LEDGER_REFERENCE_SEARCH_MIN_CHARS = 3;
 
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits fold to ASCII, so a
+// reference typed on an Urdu keyboard finds the printed one.
+const foldDigits = (value) => value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+
+// Zero-width and control characters go, whitespace collapses, digits
+// fold: the typed text and the stored text meet in one shape.
+function cleanText(value) {
+  let text = '';
+  if (typeof value === 'string') text = value;
+  else if (typeof value === 'number' && Number.isFinite(value)) text = String(value);
+  else if (typeof value === 'bigint') text = String(value);
+  else return '';
+  return foldDigits(text.normalize('NFKC'))
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff\u00ad]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// A reference reads the same with or without its separators:
+// 'TRF-2026 1101', 'TRF/2026/1101' and 'TRF20261101' are one
+// reference, so only letters and digits compare.
+const referenceKey = (value) => cleanText(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+// A placeholder is empty, not a reference: 'N/A', '---', 'unknown'
+// and kin never match, however they were typed or stored.
+const PLACEHOLDERS = new Set(['', '-', '--', '---', '.', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'not available']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(cleanText(value).toLocaleLowerCase());
+
+// A damaged row must not break the summary: a throwing getter reads
+// as a missing field.
+function field(entry, key) {
+  try { return entry?.[key]; } catch { return undefined; }
+}
+
+// A plain typed/stored figure only: grouped thousands and Urdu
+// digits read; blank, boolean, array, hex and trailing junk do
+// not — a blank amount is missing, never a measured zero.
+function strictAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  const amount = Number(cleaned.replace(/,/g, ''));
+  return Number.isFinite(amount) ? amount : null;
+}
+
+// Voided in every spelling damaged/imported storage uses; a written
+// 'false' / 'no' / 0 is a live row, never a voided one.
+function isVoided(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', 'void', 'voided'].includes(cleanText(value).toLocaleLowerCase());
+}
+
 /** The total, formatted the way the ledger's summary bar shows it. */
 function formatLedgerReferencePkrTotal(rupees) {
   return `PKR ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
 }
-
-const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
 
 /**
  * The typed reference search as { query, active }: the query is
@@ -61,7 +113,7 @@ const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().t
  */
 export function normalizeLedgerReferenceSearch(query) {
   if (typeof query !== 'string') return { query: '', active: false };
-  const text = query.normalize('NFKC').trim();
+  const text = cleanText(query);
   if (text.length < LEDGER_REFERENCE_SEARCH_MIN_CHARS) return { query: '', active: false };
   return { query: text, active: true };
 }
@@ -83,10 +135,12 @@ export function ledgerReferenceSearchActive(query) {
 export function ledgerReferenceSearchMatches(entry, query) {
   const search = normalizeLedgerReferenceSearch(query);
   if (!search.active) return true;
-  if (!entry || typeof entry !== 'object') return false;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   const reference = paymentMethodReferenceOf(entry);
-  if (!reference) return false;
-  return normalizedText(reference).includes(normalizedText(search.query));
+  if (!reference || isPlaceholder(reference)) return false;
+  const needle = referenceKey(search.query);
+  if (!needle) return false;
+  return referenceKey(reference).includes(needle);
 }
 
 /**
@@ -113,11 +167,12 @@ export function ledgerReferenceSearchSummary(entries) {
   let count = 0;
   let total = 0;
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    if (isVoided(field(entry, 'voided'))) continue;
     count += 1;
-    total += Number(entry?.amount) || 0;
+    total += strictAmount(field(entry, 'amount')) ?? 0;
   }
-  return { count, total };
+  return { count, total: Math.round(total * 100) / 100 };
 }
 
 /**

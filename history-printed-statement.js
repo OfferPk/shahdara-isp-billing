@@ -54,12 +54,24 @@ export function isStrictPrintedStatementDate(value) {
   return day <= lastDay;
 }
 
+const PRINTED_STATEMENT_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none']);
+
+function stripPrintedStatementMarks(value) {
+  return String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 15));
+}
+
 function cleanPrintedStatementKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return stripPrintedStatementMarks(value).trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function cleanPrintedStatementText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  return stripPrintedStatementMarks(value).replace(/\s+/g, ' ').trim();
+}
+
+function cleanPrintedStatementField(value) {
+  const shown = cleanPrintedStatementText(value);
+  return PRINTED_STATEMENT_PLACEHOLDERS.has(shown.toLowerCase()) ? '' : shown;
 }
 
 // A missing, boolean or blank figure is not a number, never zero:
@@ -71,8 +83,9 @@ function cleanPrintedStatementText(value) {
 function finitePrintedStatementCents(value) {
   if (value === null || value === undefined) return null;
   if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
+  const text = typeof value === 'string' ? cleanPrintedStatementField(value) : value;
+  if (text === '') return null;
+  const amount = Number(text);
   if (!Number.isFinite(amount)) return null;
   return Math.round(amount);
 }
@@ -88,11 +101,8 @@ export function formatPrintedStatementAmount(cents) {
   // Sharafat 13: guard the RAW value before Number() — Number(null)
   // is 0, Number('') is 0 and Number(true) is 1. Same guard shape
   // as finitePrintedStatementCents above and formatHistoryAmount.
-  if (cents === null || cents === undefined) return '—';
-  if (typeof cents === 'boolean') return '—';
-  if (typeof cents === 'string' && cents.trim() === '') return '—';
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return '—';
+  const amount = finitePrintedStatementCents(cents);
+  if (amount === null) return '—';
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -104,8 +114,8 @@ export function formatPrintedStatementAmount(cents) {
 // The running-balance note, in the same plain words the list
 // uses: what is still owed, what stands as credit, or settled.
 export function historyPrintedStatementBalanceNote(balanceCents) {
-  const balance = Number(balanceCents);
-  if (!Number.isFinite(balance) || balance === 0) return 'Settled';
+  const balance = finitePrintedStatementCents(balanceCents);
+  if (balance === null || balance === 0) return 'Settled';
   if (balance > 0) return `Still owed ${formatPrintedStatementAmount(balance)}`;
   return `Credit ${formatPrintedStatementAmount(-balance)}`;
 }
@@ -114,7 +124,9 @@ export function historyPrintedStatementBalanceNote(balanceCents) {
 // plainly so the paper never hides that the payment was voided.
 // An unknown type reads as a payment, never a guessed type.
 export function historyPrintedStatementTypeLabel(type, voided) {
-  const label = HISTORY_PRINTED_STATEMENT_TYPE_LABELS[cleanPrintedStatementKey(type)] || 'Payment';
+  const key = cleanPrintedStatementKey(type);
+  const label = Object.prototype.hasOwnProperty.call(HISTORY_PRINTED_STATEMENT_TYPE_LABELS, key)
+    ? HISTORY_PRINTED_STATEMENT_TYPE_LABELS[key] : 'Payment';
   return voided === true ? `${label} (voided)` : label;
 }
 
@@ -217,7 +229,7 @@ export function historyPrintedStatementRowsHtml(entries) {
     }
     const date = entry.date ? cleanPrintedStatementText(entry.date) : HISTORY_PRINTED_STATEMENT_UNDATED_LABEL;
     const label = historyPrintedStatementTypeLabel(entry.type, entry.voided);
-    return `<tr><td>${escapePrintedStatementHtml(date)}</td><td>${escapePrintedStatementHtml(label)}</td><td class="num">${escapePrintedStatementHtml(formatPrintedStatementAmount(entry.amountCents))}</td><td>${escapePrintedStatementHtml(cleanPrintedStatementText(entry.method))}</td><td>${escapePrintedStatementHtml(cleanPrintedStatementText(entry.ref))}</td><td class="num">${escapePrintedStatementHtml(formatPrintedStatementAmount(entry.runningBalanceCents))}</td></tr>`;
+    return `<tr><td>${escapePrintedStatementHtml(date)}</td><td>${escapePrintedStatementHtml(label)}</td><td class="num">${escapePrintedStatementHtml(formatPrintedStatementAmount(entry.amountCents))}</td><td>${escapePrintedStatementHtml(cleanPrintedStatementField(entry.method))}</td><td>${escapePrintedStatementHtml(cleanPrintedStatementField(entry.ref))}</td><td class="num">${escapePrintedStatementHtml(formatPrintedStatementAmount(entry.runningBalanceCents))}</td></tr>`;
   }).join('');
 }
 
@@ -235,10 +247,10 @@ export function buildHistoryPrintedStatementHtml(input = {}) {
   if (!printDate) return null;
   const entries = Array.isArray(input.entries) ? input.entries : [];
   const totals = historyPrintedStatementTotals(entries);
-  const name = cleanPrintedStatementText(input.customerName) || 'Customer';
-  const number = cleanPrintedStatementText(input.customerNumber);
-  const mohalla = cleanPrintedStatementText(input.mohalla);
-  const business = cleanPrintedStatementText(input.businessName) || 'Shahdara ISP';
+  const name = cleanPrintedStatementField(input.customerName) || 'Customer';
+  const number = cleanPrintedStatementField(input.customerNumber);
+  const mohalla = cleanPrintedStatementField(input.mohalla);
+  const business = cleanPrintedStatementField(input.businessName) || 'Shahdara ISP';
   const rows = historyPrintedStatementRowsHtml(entries);
   const body = rows === ''
     ? `<tr><td colspan="6">${escapePrintedStatementHtml(HISTORY_PRINTED_STATEMENT_EMPTY_TEXT)}</td></tr>`

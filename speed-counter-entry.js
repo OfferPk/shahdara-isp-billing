@@ -87,6 +87,32 @@ function escapeHtml(value) {
   }[c]));
 }
 
+// Urdu (۰-۹) / Arabic-Indic (٠-٩) digits fold to ASCII: slips are
+// often written in Urdu digits and must resolve/parse the same.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Strict counter amount: a plain decimal (comma grouping and Urdu
+// digits welcome), never boolean/hex/exponent/sub-paisa coercion.
+function parseSpeedAmount(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return NaN;
+  let num;
+  if (typeof value === 'string') {
+    const cleaned = foldDigits(value).trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return NaN;
+    num = Number(cleaned);
+  } else {
+    num = Number(value);
+  }
+  if (!Number.isFinite(num) || num <= 0) return NaN;
+  if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-6) return NaN;
+  return Math.round(num * 100) / 100;
+}
+
 function normalizeName(value) {
   return String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
 }
@@ -95,14 +121,18 @@ function normalizeName(value) {
 
 /** The real payment method for a speed letter ('c', ' W ', 'b'…), or null. */
 export function methodForSpeedKey(key) {
-  const letter = String(key ?? '').trim().toUpperCase().charAt(0);
+  // Exactly one letter. A whole word must never map by its first
+  // letter ('Bank' is not Balla shop, 'Wallet' is not Waseem shop).
+  const letter = String(key ?? '').trim().toUpperCase();
+  if (letter.length !== 1) return null;
   return Object.hasOwn(SPEED_ENTRY_METHOD_KEYS, letter) ? SPEED_ENTRY_METHOD_KEYS[letter] : null;
 }
 
 /** The speed letter for a real payment method, or null when it has none. */
 export function speedKeyForMethod(method) {
+  const wanted = String(method ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
   for (const [letter, value] of Object.entries(SPEED_ENTRY_METHOD_KEYS)) {
-    if (value === method) return letter;
+    if (value.toLowerCase() === wanted) return letter;
   }
   return null;
 }
@@ -130,13 +160,19 @@ export function resolveSpeedEntryCustomer(state, queryText) {
   // (bill ids, amounts, months), so a missing number could otherwise
   // "resolve" against a random bill id — a digits miss is a hard
   // not-found, deterministically.
-  const numberText = query.replace(/^#\s*/, '').trim();
+  const numberText = foldDigits(query).replace(/^#\s*/, '').trim();
   if (/^\d+$/.test(numberText)) {
-    const byNumber = customers.find((c) => Number(c.customerNumber) === Number(numberText));
-    if (!byNumber) return { status: 'not-found' };
-    return byNumber.archived
-      ? { status: 'archived', customer: byNumber }
-      : { status: 'resolved', customer: byNumber };
+    const byNumber = customers.filter((c) => c && Number(c.customerNumber) === Number(numberText));
+    if (byNumber.length === 0) return { status: 'not-found' };
+    // An archived record sharing the number never blocks the active
+    // customer who now holds it; two active holders stay ambiguous.
+    const activeByNumber = byNumber.filter((c) => !c.archived);
+    if (activeByNumber.length === 1) return { status: 'resolved', customer: activeByNumber[0] };
+    if (activeByNumber.length > 1) {
+      const sorted = [...activeByNumber].sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
+      return { status: 'ambiguous', candidates: sorted };
+    }
+    return { status: 'archived', customer: byNumber[0] };
   }
 
   const matches = searchCustomers(state, query);
@@ -201,8 +237,8 @@ export function validateSpeedEntryRow(state, row) {
     errors.push({ code: 'customer-not-found', message: t('speed_entry_error_not_found') });
   }
 
-  const amount = Number(row?.amount);
-  if (!Number.isFinite(amount) || amount <= 0) {
+  const amount = parseSpeedAmount(row?.amount);
+  if (!Number.isFinite(amount)) {
     errors.push({ code: 'invalid-amount', message: t('speed_entry_error_amount') });
   }
 
@@ -235,10 +271,13 @@ export function summarizeSpeedEntryResults(results) {
   for (const result of Array.isArray(results) ? results : []) {
     if (!result || result.status !== 'recorded') continue;
     const value = Number(result.amount);
-    if (!Number.isFinite(value)) continue;
+    const method = typeof result.method === 'string' ? result.method.trim() : '';
+    // Totals count real recorded money only: no negative/zero rows,
+    // no missing method, no prototype-polluting bucket names.
+    if (!Number.isFinite(value) || value <= 0 || !method || ['__proto__', 'constructor', 'prototype'].includes(method)) continue;
     count += 1;
     amount += value;
-    const bucket = byMethod[result.method] ?? (byMethod[result.method] = { count: 0, amount: 0 });
+    const bucket = byMethod[method] ?? (byMethod[method] = { count: 0, amount: 0 });
     bucket.count += 1;
     bucket.amount += value;
   }
@@ -272,9 +311,17 @@ export function submitSpeedEntryBatch(state, rows, { execute, month, date, refer
   let nextState = state;
   const results = [];
   let recordedCount = 0;
+  const seenRowIds = new Set();
 
   for (const row of Array.isArray(rows) ? rows : []) {
-    if (!row) continue;
+    if (!row) { results.push({ rowId: null, status: 'blank' }); continue; }
+    // The same slip (row id) twice in one batch records once only.
+    const rowKey = row.id === null || row.id === undefined || row.id === '' ? null : String(row.id);
+    if (rowKey !== null && seenRowIds.has(rowKey)) {
+      results.push({ rowId: row.id, status: 'error', errors: [{ code: 'duplicate-row', message: 'Duplicate row in this batch — this slip is recorded once only.' }], candidates: null });
+      continue;
+    }
+    if (rowKey !== null) seenRowIds.add(rowKey);
     if (row.status === 'recorded') {
       // Already in the ledger from an earlier submit in this session:
       // echo it for the totals, never record it twice.
@@ -286,7 +333,7 @@ export function submitSpeedEntryBatch(state, rows, { execute, month, date, refer
         customerId: row.customerId ?? null,
         customerName: row.customerName ?? '',
         customerNumber: row.customerNumber ?? '',
-        amount: Number(row.amount),
+        amount: parseSpeedAmount(row.amount),
         method: methodForSpeedKey(row.methodKey) ?? row.method ?? null
       });
       continue;

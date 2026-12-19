@@ -12,6 +12,14 @@
  * - LocalStorage audit log (shahdara_fast_connector_audits_v1), bilingual WhatsApp dispatch, and CSV export
  */
 
+
+const _urduDigits={'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+function _plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[۰-۹٠-٩]/g,d=>_urduDigits[d]).replace(/[%٪,]/g,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+function _cleanText(v){return String(v??'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _csvCell(v){let s=_cleanText(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function _esc(v){return _cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function _isObj(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
+
 export const FAST_CONNECTOR_STORAGE_KEY = 'shahdara_fast_connector_audits_v1';
 
 export const FAST_CONNECTOR_TYPES = {
@@ -154,31 +162,19 @@ export const FAST_CONNECTOR_PRESETS = [
  * @returns {Object} Calculated metrics and compliance verdicts
  */
 export function calculateFastConnectorMetrics(inputs = {}) {
-  const cTypeKey = inputs.connectorType || 'SC_APC';
+  if (!_isObj(inputs)) inputs = {};
+  const cTypeKey = String(inputs.connectorType || 'SC_APC').trim().toUpperCase();
   const cType = CONNECTOR_TYPES[cTypeKey] || CONNECTOR_TYPES.SC_APC;
 
-  const gelKey = inputs.gelCondition || 'FRESH';
+  const gelKey = String(inputs.gelCondition || 'FRESH').trim().toUpperCase();
   const gel = GEL_CONDITIONS[gelKey] || GEL_CONDITIONS.FRESH;
 
-  const actualCleaveMm = typeof inputs.actualCleaveMm === 'number'
-    ? Math.max(5.0, Math.min(16.0, inputs.actualCleaveMm))
-    : cType.targetCleaveMm;
-
-  const actualBufferMm = typeof inputs.actualBufferMm === 'number'
-    ? Math.max(10.0, Math.min(25.0, inputs.actualBufferMm))
-    : cType.targetBufferMm;
-
-  const deflectionBowMm = typeof inputs.deflectionBowMm === 'number'
-    ? Math.max(0.0, Math.min(6.0, inputs.deflectionBowMm))
-    : 1.5;
-
-  const cleaveAngleDeg = typeof inputs.cleaveAngleDeg === 'number'
-    ? Math.max(0.1, Math.min(6.0, inputs.cleaveAngleDeg))
-    : 0.5;
-
-  const clampingForceN = typeof inputs.clampingForceN === 'number'
-    ? Math.max(5, Math.min(100, Math.round(inputs.clampingForceN)))
-    : 55;
+  const _clamp = (v, lo, hi, dflt) => { const n = _plainNumber(v); return n === null ? dflt : Math.max(lo, Math.min(hi, n)); };
+  const actualCleaveMm = _clamp(inputs.actualCleaveMm, 5.0, 16.0, cType.targetCleaveMm);
+  const actualBufferMm = _clamp(inputs.actualBufferMm, 10.0, 25.0, cType.targetBufferMm);
+  const deflectionBowMm = _clamp(inputs.deflectionBowMm, 0.0, 6.0, 1.5);
+  const cleaveAngleDeg = _clamp(inputs.cleaveAngleDeg, 0.0, 6.0, 0.5);
+  const clampingForceN = Math.round(_clamp(inputs.clampingForceN, 0, 100, 55));
 
   // 1. Cleave Length Delta & Gap Analysis
   // Target is 10.0mm bare fiber
@@ -302,10 +298,11 @@ export function calculateFastConnectorMetrics(inputs = {}) {
  * @returns {string} SVG markup
  */
 export function renderFastConnectorDiagramSvg(dynamics, options = {}) {
-  if (!dynamics) return '';
-
-  const width = options.width || 720;
-  const height = options.height || 260;
+  if (!_isObj(options)) options = {};
+  if (!_isObj(dynamics) || !_isObj(dynamics.connectorType) || !_isObj(dynamics.gelCondition)) dynamics = calculateFastConnectorMetrics(_isObj(dynamics) ? dynamics : {});
+  dynamics = { ...dynamics, deflectionBowMm: _plainNumber(dynamics.deflectionBowMm) ?? 1.5, actualCleaveMm: _plainNumber(dynamics.actualCleaveMm) ?? 10, calculatedIlDb: _plainNumber(dynamics.calculatedIlDb) ?? 0, calculatedRlDb: _plainNumber(dynamics.calculatedRlDb) ?? 0, clampingForceN: _plainNumber(dynamics.clampingForceN) ?? 55, airGapUm: _plainNumber(dynamics.airGapUm) ?? 0, qualityRating: _cleanText(dynamics.qualityRating || 'EXCELLENT'), ratingColor: /^#[0-9a-fA-F]{3,8}$/.test(dynamics.ratingColor || '') ? dynamics.ratingColor : '#10b981' };
+  const width = Math.max(320, Math.min(1200, Math.round(_plainNumber(options.width) ?? 720)));
+  const height = Math.max(160, Math.min(600, Math.round(_plainNumber(options.height) ?? 260)));
 
   const c = dynamics.connectorType;
   const gel = dynamics.gelCondition;
@@ -343,8 +340,8 @@ export function renderFastConnectorDiagramSvg(dynamics, options = {}) {
 
     <!-- Header Details -->
     <g transform="translate(24, 22)">
-      <text x="0" y="0" fill="#f8fafc" font-size="13" font-weight="700" font-family="system-ui, sans-serif">FAST CONNECTOR MECHANICAL ASSEMBLY · ${c.name}</text>
-      <text x="0" y="16" fill="#94a3b8" font-size="11" font-family="system-ui, sans-serif">Standard: IEC 61754-4 · V-Groove Index Gel: <tspan fill="#38bdf8" font-weight="600">${gel.name}</tspan></text>
+      <text x="0" y="0" fill="#f8fafc" font-size="13" font-weight="700" font-family="system-ui, sans-serif">FAST CONNECTOR MECHANICAL ASSEMBLY · ${_esc(c.name)}</text>
+      <text x="0" y="16" fill="#94a3b8" font-size="11" font-family="system-ui, sans-serif">Standard: IEC 61754-4 · V-Groove Index Gel: <tspan fill="#38bdf8" font-weight="600">${_esc(gel.name)}</tspan></text>
     </g>
 
     <!-- Quality Rating Badge Top Right -->
@@ -421,21 +418,21 @@ export function renderFastConnectorDiagramSvg(dynamics, options = {}) {
 
       <!-- Box 2: Return Loss -->
       <rect x="170" y="0" width="160" height="54" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-      <text x="12" y="16" fill="#94a3b8" font-size="10" font-family="system-ui">RETURN LOSS (RL)</text>
-      <text x="12" y="36" fill="${dynamics.isRlPass ? '#38bdf8' : '#ef4444'}" font-size="14" font-weight="800" font-family="system-ui">${dynamics.calculatedRlDb.toFixed(1)} dB</text>
-      <text x="12" y="48" fill="#64748b" font-size="9" font-family="system-ui">Reflectance: ${dynamics.isRlPass ? 'Compliant' : 'Excessive Reflection'}</text>
+      <text x="182" y="16" fill="#94a3b8" font-size="10" font-family="system-ui">RETURN LOSS (RL)</text>
+      <text x="182" y="36" fill="${dynamics.isRlPass ? '#38bdf8' : '#ef4444'}" font-size="14" font-weight="800" font-family="system-ui">${dynamics.calculatedRlDb.toFixed(1)} dB</text>
+      <text x="182" y="48" fill="#64748b" font-size="9" font-family="system-ui">Reflectance: ${dynamics.isRlPass ? 'Compliant' : 'Excessive Reflection'}</text>
 
       <!-- Box 3: Cleave Length Gauge -->
       <rect x="340" y="0" width="170" height="54" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-      <text x="12" y="16" fill="#94a3b8" font-size="10" font-family="system-ui">CLEAVE GAUGE (10mm)</text>
-      <text x="12" y="36" fill="${dynamics.airGapUm > 0 ? '#ef4444' : (dynamics.isCleaveLong ? '#f59e0b' : '#10b981')}" font-size="14" font-weight="800" font-family="system-ui">${dynamics.actualCleaveMm.toFixed(1)} mm</text>
-      <text x="12" y="48" fill="#64748b" font-size="9" font-family="system-ui">${dynamics.airGapUm > 0 ? `Air Gap: ${dynamics.airGapUm} µm` : 'Precision Cleave Stop'}</text>
+      <text x="352" y="16" fill="#94a3b8" font-size="10" font-family="system-ui">CLEAVE GAUGE (10mm)</text>
+      <text x="352" y="36" fill="${dynamics.airGapUm > 0 ? '#ef4444' : (dynamics.isCleaveLong ? '#f59e0b' : '#10b981')}" font-size="14" font-weight="800" font-family="system-ui">${dynamics.actualCleaveMm.toFixed(1)} mm</text>
+      <text x="352" y="48" fill="#64748b" font-size="9" font-family="system-ui">${dynamics.airGapUm > 0 ? `Air Gap: ${dynamics.airGapUm} µm` : 'Precision Cleave Stop'}</text>
 
       <!-- Box 4: Tensile Proof Retention -->
       <rect x="520" y="0" width="150" height="54" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-      <text x="12" y="16" fill="#94a3b8" font-size="10" font-family="system-ui">CLAMPING PROOF (≥50N)</text>
-      <text x="12" y="36" fill="${dynamics.isTensileProofPass ? '#10b981' : '#ef4444'}" font-size="14" font-weight="800" font-family="system-ui">${dynamics.clampingForceN} N</text>
-      <text x="12" y="48" fill="#64748b" font-size="9" font-family="system-ui">${dynamics.isTensileProofPass ? 'Kevlar Wedge Locked' : 'Cable Slip Hazard'}</text>
+      <text x="532" y="16" fill="#94a3b8" font-size="10" font-family="system-ui">CLAMPING PROOF (≥50N)</text>
+      <text x="532" y="36" fill="${dynamics.isTensileProofPass ? '#10b981' : '#ef4444'}" font-size="14" font-weight="800" font-family="system-ui">${dynamics.clampingForceN} N</text>
+      <text x="532" y="48" fill="#64748b" font-size="9" font-family="system-ui">${dynamics.isTensileProofPass ? 'Kevlar Wedge Locked' : 'Cable Slip Hazard'}</text>
     </g>
   </svg>`;
 }
@@ -447,17 +444,20 @@ export function renderFastConnectorDiagramSvg(dynamics, options = {}) {
  * @returns {string} WhatsApp formatted text
  */
 export function formatFastConnectorWhatsApp(dynamics, context = {}) {
+  if (!_isObj(dynamics) || !_isObj(dynamics.connectorType) || !_isObj(dynamics.gelCondition)) dynamics = calculateFastConnectorMetrics(_isObj(dynamics) ? dynamics : {});
+  if (!_isObj(context)) context = {};
+  dynamics = { ...dynamics, calculatedIlDb: _plainNumber(dynamics.calculatedIlDb) ?? 0, calculatedRlDb: _plainNumber(dynamics.calculatedRlDb) ?? 0, actualCleaveMm: _plainNumber(dynamics.actualCleaveMm) ?? 10, deflectionBowMm: _plainNumber(dynamics.deflectionBowMm) ?? 1.5, clampingForceN: _plainNumber(dynamics.clampingForceN) ?? 55, airGapUm: _plainNumber(dynamics.airGapUm) ?? 0 };
   const c = dynamics.connectorType;
   const isPass = dynamics.isOverallPass;
-  const area = context.area || 'Shahdara Out Plant';
-  const tech = context.technicianName || 'Field Linesman';
+  const area = _cleanText(context.area || 'Shahdara Out Plant');
+  const tech = _cleanText(context.technicianName || 'Field Linesman');
 
   return `*SHAHDARA ISP · FTTH MECHANICAL FAST CONNECTOR AUDIT*
 *شاہدہرا آپٹیکل فاسٹ کنیکٹر فیلڈ رپورٹ*
 ----------------------------------------
 📍 *Area / علاقہ:* ${area}
 👷 *Technician:* ${tech}
-🔌 *Connector:* ${c.name}
+🔌 *Connector:* ${_esc(c.name)}
 📊 *Overall Status:* ${isPass ? '✅ PASSED (کامیاب)' : '❌ FAILED (ناکام - دوبارہ کنیکٹر لگائیں)'}
 
 *METROLOGICAL READINGS / ٹیسٹ کے نتائج:*
@@ -496,19 +496,19 @@ export function generateFastConnectorCsv(auditRecords = []) {
     'Pass Status'
   ];
 
-  const rows = auditRecords.map(r => [
-    `"${r.timestamp || new Date().toISOString()}"`,
-    `"${(r.area || '').replace(/"/g, '""')}"`,
-    `"${(r.technicianName || '').replace(/"/g, '""')}"`,
-    `"${r.connectorType || ''}"`,
-    r.actualCleaveMm ?? '',
-    r.deflectionBowMm ?? '',
-    r.cleaveAngleDeg ?? '',
-    `"${(r.gelCondition || '').replace(/"/g, '""')}"`,
-    r.clampingForceN ?? '',
-    r.calculatedIlDb ?? '',
-    r.calculatedRlDb ?? '',
-    `"${r.qualityRating || ''}"`,
+  const rows = (Array.isArray(auditRecords) ? auditRecords.filter(_isObj) : []).map(r => [
+    _csvCell(r.timestamp || new Date().toISOString()),
+    _csvCell(r.area || ''),
+    _csvCell(r.technicianName || ''),
+    _csvCell(r.connectorType || ''),
+    _plainNumber(r.actualCleaveMm) ?? '',
+    _plainNumber(r.deflectionBowMm) ?? '',
+    _plainNumber(r.cleaveAngleDeg) ?? '',
+    _csvCell(r.gelCondition || ''),
+    _plainNumber(r.clampingForceN) ?? '',
+    _plainNumber(r.calculatedIlDb) ?? '',
+    _plainNumber(r.calculatedRlDb) ?? '',
+    _csvCell(r.qualityRating || ''),
     r.isOverallPass ? 'PASS' : 'FAIL'
   ].join(','));
 

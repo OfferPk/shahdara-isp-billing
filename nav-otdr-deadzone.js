@@ -11,6 +11,19 @@
  * - LocalStorage persistence (shahdara_otdr_deadzone_audits_v1), bilingual WhatsApp dispatch (English/Urdu), and RFC-4180 CSV export
  */
 
+
+const _otdrNum=(v)=>{ if(typeof v==='number') return Number.isFinite(v)?v:NaN;
+  if(typeof v!=='string') return NaN;
+  const t=v.trim().replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/−/g,'-').replace(/٫/g,'.').replace(/,/g,'');
+  if(!t||/^0x/i.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
+const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?String(v).replace(/\s+/g,' ').trim():'';
+  return ['','n/a','na','null','undefined','none','-','--','unknown'].includes(t.toLowerCase())?fb:t; };
+const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _otdrBool=(v)=> v===true||v===1||(typeof v==='string'&&['true','yes','1'].includes(v.trim().toLowerCase()));
+const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':String(v).replace(/\s+/g,' ').trim();
+  if(/^[=+\-@]/.test(t)) t="'"+t; return '"'+t.replace(/"/g,'""')+'"'; };
+
 export const OTDR_DEADZONE_STORAGE_KEY = 'shahdara_otdr_deadzone_audits_v1';
 
 export const PULSE_WIDTH_SPECS = {
@@ -171,20 +184,24 @@ let inMemoryAudits = [];
  * Calculates complete dead zone metrics, launch fiber adequacy, and trace parameters.
  */
 export function calculateDeadZoneMetrics(options = {}) {
-  const pulseId = options.pulseId || 'PULSE_3NS';
+  const opts = (options && typeof options === 'object') ? options : {};
+  const pulseId = String(opts.pulseId || 'PULSE_3NS').trim().toUpperCase();
   const spec = PULSE_WIDTH_SPECS[pulseId] || PULSE_WIDTH_SPECS.PULSE_3NS;
-  const fiberLengthMeters = Math.max(10, Number(options.fiberLengthMeters) || 100);
-  const launchLengthMeters = Math.max(0, Number(options.launchLengthMeters) || 0);
-  const hasLaunchCable = Boolean(options.hasLaunchCable);
-  const hasTailCable = Boolean(options.hasTailCable);
-  const wavelengthNm = Number(options.wavelengthNm) || 1310;
+  const fiberIn = _otdrNum(opts.fiberLengthMeters);
+  const fiberLengthMeters = Math.min(100000, Math.max(10, Number.isFinite(fiberIn) ? fiberIn : 100));
+  const launchIn = _otdrNum(opts.launchLengthMeters);
+  const launchLengthMeters = Math.min(10000, Math.max(0, Number.isFinite(launchIn) ? launchIn : 0));
+  const hasLaunchCable = _otdrBool(opts.hasLaunchCable);
+  const hasTailCable = _otdrBool(opts.hasTailCable);
+  const wlIn = _otdrNum(opts.wavelengthNm);
+  const wavelengthNm = [1310, 1490, 1550, 1625, 1650].includes(wlIn) ? wlIn : 1310;
 
   const edzMeters = spec.edzMeters;
   const adzMeters = spec.adzMeters;
   const dynamicRangeDb = spec.dynamicRangeDb;
 
   // Fiber attenuation rate based on wavelength (dB/km)
-  const fiberLossDbPerKm = wavelengthNm === 1310 ? 0.35 : wavelengthNm === 1550 ? 0.20 : 0.24;
+  const fiberLossDbPerKm = { 1310: 0.35, 1490: 0.28, 1550: 0.20, 1625: 0.24, 1650: 0.25 }[wavelengthNm];
   const totalFiberAttenuationDb = Math.round(((fiberLengthMeters / 1000) * fiberLossDbPerKm) * 100) / 100;
 
   // Launch fiber evaluation
@@ -203,6 +220,11 @@ export function calculateDeadZoneMetrics(options = {}) {
     firstConnectorTestable = false;
     unmeasurableBlindZoneMeters = Math.round((adzMeters - launchLengthMeters) * 10) / 10;
     recommendation = `WARNING: Launch cable (${launchLengthMeters}m) is shorter than Attenuation Dead Zone (${adzMeters}m). First connector loss cannot be accurately measured! Increase launch cable to ≥ ${spec.minLaunchCableMeters}m.`;
+  } else if (launchLengthMeters < spec.minLaunchCableMeters) {
+    launchAdequacyVerdict = 'MARGINAL';
+    firstConnectorTestable = true;
+    unmeasurableBlindZoneMeters = 0;
+    recommendation = `MARGINAL: Launch cable (${launchLengthMeters}m) clears the Attenuation Dead Zone (${adzMeters}m) so the first connector is testable, but it is below the recommended ${spec.minLaunchCableMeters}m for this pulse width.`;
   } else {
     launchAdequacyVerdict = 'ADEQUATE';
     firstConnectorTestable = true;
@@ -256,10 +278,14 @@ export function calculateDeadZoneMetrics(options = {}) {
  * Saves dead zone audit record into LocalStorage.
  */
 export function saveDeadZoneAudit(audit) {
+  const src = (audit && typeof audit === 'object' && !Array.isArray(audit)) ? { ...audit } : {};
+  delete src.id; delete src.timestamp;
+  if ('location' in src) src.location = _otdrText(src.location, 'Shahdara ISP Field Network');
+  if ('notes' in src) src.notes = _otdrText(src.notes);
   const record = {
+    ...src,
     id: `dz-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
-    timestamp: new Date().toISOString(),
-    ...audit
+    timestamp: new Date().toISOString()
   };
 
   if (typeof window !== 'undefined' && window.localStorage) {
@@ -285,7 +311,8 @@ export function getSavedDeadZoneAudits() {
     try {
       const raw = window.localStorage.getItem(OTDR_DEADZONE_STORAGE_KEY);
       if (raw) {
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.filter(a => a && typeof a === 'object') : [];
       }
     } catch (e) {
       // Ignore parse errors
@@ -316,9 +343,11 @@ export function renderOtdrDeadzoneTraceSvg(metrics, options = {}) {
     return `<div class="otdr-empty-chart">No OTDR dead zone metrics available.</div>`;
   }
 
-  const isDark = Boolean(options.isDark !== undefined ? options.isDark : true);
-  const width = options.width || 720;
-  const height = options.height || 300;
+  const opts = (options && typeof options === 'object') ? options : {};
+  const isDark = Boolean(opts.isDark !== undefined ? opts.isDark : true);
+  const wIn = _otdrNum(opts.width); const hIn = _otdrNum(opts.height);
+  const width = Number.isFinite(wIn) ? Math.min(1200, Math.max(320, wIn)) : 720;
+  const height = Number.isFinite(hIn) ? Math.min(600, Math.max(200, hIn)) : 300;
 
   const bgGradStart = isDark ? '#0f172a' : '#f8fafc';
   const bgGradEnd = isDark ? '#1e293b' : '#e2e8f0';
@@ -326,7 +355,15 @@ export function renderOtdrDeadzoneTraceSvg(metrics, options = {}) {
   const textColor = isDark ? '#f8fafc' : '#0f172a';
   const textMuted = isDark ? '#94a3b8' : '#64748b';
 
-  const { edzMeters, adzMeters, hasLaunchCable, launchLengthMeters, fiberLengthMeters, launchAdequacyVerdict } = metrics;
+  const mNum = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? Math.max(0, n) : fb; };
+  const edzMeters = mNum(metrics.edzMeters, 0.8);
+  const adzMeters = mNum(metrics.adzMeters, 2.8);
+  const hasLaunchCable = _otdrBool(metrics.hasLaunchCable);
+  const launchLengthMeters = mNum(metrics.launchLengthMeters, 0);
+  const fiberLengthMeters = Math.max(10, mNum(metrics.fiberLengthMeters, 100));
+  const launchAdequacyVerdict = _otdrEsc(_otdrText(metrics.launchAdequacyVerdict, 'NO_LAUNCH_CABLE'));
+  const pulseWidthNs = mNum(metrics.pulseWidthNs, 3);
+  const firstConnectorTestable = _otdrBool(metrics.firstConnectorTestable);
 
   // Coordinate geometry for trace
   const padLeft = 60;
@@ -424,10 +461,10 @@ export function renderOtdrDeadzoneTraceSvg(metrics, options = {}) {
   <!-- Legend & Header HUD -->
   <g transform="translate(${padLeft}, ${padTop - 18})">
     <text x="0" y="0" font-size="12" font-weight="700" fill="${textColor}">
-      Pulse: ${metrics.pulseWidthNs} ns · EDZ: ${edzMeters}m · ADZ: ${adzMeters}m · Launch: ${hasLaunchCable ? launchLengthMeters + 'm' : 'NONE'}
+      Pulse: ${pulseWidthNs} ns · EDZ: ${edzMeters}m · ADZ: ${adzMeters}m · Launch: ${hasLaunchCable ? launchLengthMeters + 'm' : 'NONE'}
     </text>
     <text x="${plotW}" y="0" text-anchor="end" font-size="11" font-weight="700" fill="${statusColor}">
-      Verdict: ${launchAdequacyVerdict} (${metrics.firstConnectorTestable ? '1st Connector TESTABLE' : '1st Connector BLIND'})
+      Verdict: ${launchAdequacyVerdict} (${firstConnectorTestable ? '1st Connector TESTABLE' : '1st Connector BLIND'})
     </text>
   </g>
 
@@ -446,21 +483,22 @@ export function renderOtdrDeadzoneTraceSvg(metrics, options = {}) {
  * Generates bilingual WhatsApp audit report (English / Roman Urdu).
  */
 export function generateDeadzoneWhatsAppReport(metrics, options = {}) {
-  const {
-    pulseWidthNs,
-    edzMeters,
-    adzMeters,
-    dynamicRangeDb,
-    fiberLengthMeters,
-    launchLengthMeters,
-    hasLaunchCable,
-    launchAdequacyVerdict,
-    firstConnectorTestable,
-    recommendation
-  } = metrics;
+  const src = (metrics && typeof metrics === 'object') ? metrics : calculateDeadZoneMetrics({});
+  const opts = (options && typeof options === 'object') ? options : {};
+  const mNum = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? n : fb; };
+  const pulseWidthNs = mNum(src.pulseWidthNs, 3);
+  const edzMeters = mNum(src.edzMeters, 0.8);
+  const adzMeters = mNum(src.adzMeters, 2.8);
+  const dynamicRangeDb = mNum(src.dynamicRangeDb, 14.5);
+  const fiberLengthMeters = mNum(src.fiberLengthMeters, 100);
+  const launchLengthMeters = mNum(src.launchLengthMeters, 0);
+  const hasLaunchCable = _otdrBool(src.hasLaunchCable);
+  const launchAdequacyVerdict = _otdrText(src.launchAdequacyVerdict, 'NO_LAUNCH_CABLE');
+  const firstConnectorTestable = _otdrBool(src.firstConnectorTestable);
+  const recommendation = _otdrText(src.recommendation, 'Attach a launch cable and re-test.');
 
-  const location = options.location || 'Shahdara ISP Field Network';
-  const technician = options.technician || 'Technician';
+  const location = _otdrText(opts.location, 'Shahdara ISP Field Network');
+  const technician = _otdrText(opts.technician, 'Technician');
 
   return `
 *SHAHDARA ISP - OTDR DEAD ZONE & PULSE WIDTH AUDIT*
@@ -514,33 +552,42 @@ export function exportDeadZoneAuditsCsv(audits = []) {
     'Notes'
   ];
 
-  const rows = audits.map(a => [
-    a.timestamp || '',
-    a.location || '',
-    a.pulseWidthNs || '',
-    a.edzMeters || '',
-    a.adzMeters || '',
-    a.fiberLengthMeters || '',
-    a.launchLengthMeters || '',
-    a.launchAdequacyVerdict || '',
-    a.firstConnectorTestable ? 'TRUE' : 'FALSE',
-    a.dynamicRangeDb || '',
-    a.notes || ''
-  ]);
+  const list = Array.isArray(audits) ? audits : [];
+  const rows = list.map(raw => {
+    const a = (raw && typeof raw === 'object') ? raw : {};
+    return [
+      a.timestamp ?? '',
+      a.location ?? '',
+      a.pulseWidthNs ?? '',
+      a.edzMeters ?? '',
+      a.adzMeters ?? '',
+      a.fiberLengthMeters ?? '',
+      a.launchLengthMeters ?? '',
+      a.launchAdequacyVerdict ?? '',
+      a.firstConnectorTestable ? 'TRUE' : 'FALSE',
+      a.dynamicRangeDb ?? '',
+      a.notes ?? ''
+    ];
+  });
 
   const csvContent = [headers, ...rows]
-    .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    .map(row => row.map(cell => _otdrCsv(cell)).join(','))
     .join('\r\n');
 
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `shahdara-otdr-deadzone-audits-${new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+    try {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `shahdara-otdr-deadzone-audits-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) { /* CSV string still returned to caller */ }
+  }
+  return csvContent;
 }
 
 /**

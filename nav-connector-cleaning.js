@@ -11,6 +11,14 @@
  * - LocalStorage persistence (shahdara_connector_cleaning_audits_v1), bilingual WhatsApp dispatch, and RFC-4180 CSV export
  */
 
+
+const _urduDigits={'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+function _plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[۰-۹٠-٩]/g,d=>_urduDigits[d]).replace(/[%٪,]/g,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+function _cleanText(v){return String(v??'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _csvCell(v){let s=_cleanText(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function _esc(v){return _cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function _isObj(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
+
 export const CONNECTOR_CLEANING_STORAGE_KEY = 'shahdara_connector_cleaning_audits_v1';
 export const CLEANER_TOOL_STATE_STORAGE_KEY = 'shahdara_cleaner_tool_counters_v1';
 
@@ -164,12 +172,13 @@ export const CLEANING_PRESETS = [
  * @returns {Object}
  */
 export function evaluateCleaningProtocol(params) {
+  if (!_isObj(params)) params = {};
   const tool = CLEANING_TOOLS[params.toolId] || CLEANING_TOOLS.CLICK_PEN_25;
   const contamination = CONTAMINATION_TYPES[params.contaminationId] || CONTAMINATION_TYPES.DUST_AIRBORNE;
-  const humidity = typeof params.ambientHumidityPercent === 'number'
-    ? Math.max(5, Math.min(95, params.ambientHumidityPercent))
-    : 45;
-  const clicks = Math.max(1, parseInt(params.clicksAttempted, 10) || 1);
+  const _hum = _plainNumber(params.ambientHumidityPercent);
+  const humidity = _hum === null ? 45 : Math.max(5, Math.min(95, _hum));
+  const _clk = _plainNumber(params.clicksAttempted);
+  const clicks = _clk === null ? 1 : Math.max(1, Math.min(20, Math.round(_clk)));
 
   // Static charge risk increases when relative humidity is low (< 35%) and multiple dry clicks are performed
   let staticChargeKv = 0.2;
@@ -245,7 +254,7 @@ export function evaluateCleaningProtocol(params) {
   }
 
   // Adjust success rate based on clicks attempted
-  if (clicks > 3 && !recommendedSolvent && contamination.id === 'SKIN_OIL') {
+  if (clicks > 3 && contamination.id === 'SKIN_OIL' && tool.id !== 'WET_TO_DRY_WIPE' && tool.id !== 'CLEANING_SWAB_25') {
     estimatedSuccessRatePercent = 65; // Dry wiping oil repeatedly smears it!
   } else if (clicks === 2 && recommendedSolvent) {
     estimatedSuccessRatePercent = Math.min(99, estimatedSuccessRatePercent + 4);
@@ -276,11 +285,12 @@ export function evaluateCleaningProtocol(params) {
  * @returns {string} SVG string
  */
 export function renderCleaningSvg(evalResult) {
+  if (!_isObj(evalResult)) evalResult = evaluateCleaningProtocol({});
   const isWetToDry = evalResult.recommendedSolvent;
-  const toolName = evalResult.tool ? evalResult.tool.name : 'Cleaning Pen';
-  const protocol = evalResult.protocolName;
-  const riskColor = evalResult.staticRiskColor;
-  const staticKv = evalResult.staticChargeKv;
+  const toolName = _esc(evalResult.tool ? evalResult.tool.name : 'Cleaning Pen');
+  const protocol = _esc(evalResult.protocolName || '');
+  const riskColor = /^#[0-9a-fA-F]{3,8}$/.test(evalResult.staticRiskColor || '') ? evalResult.staticRiskColor : '#10b981';
+  const staticKv = _plainNumber(evalResult.staticChargeKv) ?? 0.2;
 
   return `
 <svg viewBox="0 0 560 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Connector Cleaning Diagram" class="cleaning-diagram-svg">
@@ -351,9 +361,9 @@ export function renderCleaningSvg(evalResult) {
     <rect x="-18" y="52" width="18" height="26" fill="#475569" stroke="#94a3b8" stroke-width="1" />
 
     <!-- Tool details inside body -->
-    <text x="60" y="52" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">${evalResult.tool.id === 'CASSETTE_REEL' ? 'CASS-REEL' : 'PUSH PEN'}</text>
-    <text x="60" y="68" fill="#bfdbfe" font-size="9" text-anchor="middle">${evalResult.clicks} Click(s) Engaged</text>
-    <text x="60" y="85" fill="#e0f2fe" font-size="8" text-anchor="middle">${evalResult.tool.targetFerrule}</text>
+    <text x="60" y="52" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">${evalResult.tool && evalResult.tool.id === 'CASSETTE_REEL' ? 'CASS-REEL' : 'PUSH PEN'}</text>
+    <text x="60" y="68" fill="#bfdbfe" font-size="9" text-anchor="middle">${_plainNumber(evalResult.clicks) ?? 1} Click(s) Engaged</text>
+    <text x="60" y="85" fill="#e0f2fe" font-size="8" text-anchor="middle">${_esc(evalResult.tool ? evalResult.tool.targetFerrule : '')}</text>
 
     <!-- Spring click arrow -->
     <path d="M 125,65 L 145,65" stroke="#38bdf8" stroke-width="2" />
@@ -364,13 +374,13 @@ export function renderCleaningSvg(evalResult) {
   <g transform="translate(20, 185)">
     <rect x="0" y="0" width="520" height="65" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1" />
     <text x="15" y="22" fill="#f8fafc" font-size="12" font-weight="700">Protocol: ${protocol}</text>
-    <text x="15" y="40" fill="#94a3b8" font-size="10">Contamination: <tspan fill="#facc15" font-weight="600">${evalResult.contamination.name}</tspan> | RH: <tspan fill="#e2e8f0">${evalResult.humidity}%</tspan></text>
-    <text x="15" y="55" fill="#94a3b8" font-size="10">Expected 1st-Pass Success: <tspan fill="#34d399" font-weight="700">${evalResult.estimatedSuccessRatePercent}%</tspan></text>
+    <text x="15" y="40" fill="#94a3b8" font-size="10">Contamination: <tspan fill="#facc15" font-weight="600">${_esc(evalResult.contamination ? evalResult.contamination.name : '')}</tspan> | RH: <tspan fill="#e2e8f0">${_plainNumber(evalResult.humidity) ?? 45}%</tspan></text>
+    <text x="15" y="55" fill="#94a3b8" font-size="10">Expected 1st-Pass Success: <tspan fill="#34d399" font-weight="700">${_plainNumber(evalResult.estimatedSuccessRatePercent) ?? 95}%</tspan></text>
 
     <!-- Static Charge Badge -->
     <rect x="365" y="14" width="140" height="38" rx="4" fill="#0f172a" stroke="${riskColor}" stroke-width="1.5" />
     <text x="435" y="29" fill="${riskColor}" font-size="10" font-weight="700" text-anchor="middle">STATIC CHARGE: ${staticKv} kV</text>
-    <text x="435" y="44" fill="#94a3b8" font-size="8.5" text-anchor="middle">Risk: ${evalResult.staticRiskLevel}</text>
+    <text x="435" y="44" fill="#94a3b8" font-size="8.5" text-anchor="middle">Risk: ${_esc(evalResult.staticRiskLevel || 'LOW')}</text>
   </g>
 </svg>
 `.trim();
@@ -385,7 +395,9 @@ export function renderCleaningSvg(evalResult) {
 export function saveCleaningRecord(record) {
   try {
     const raw = localStorage.getItem(CONNECTOR_CLEANING_STORAGE_KEY);
-    const list = raw ? JSON.parse(raw) : [];
+    const _parsed = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(_parsed) ? _parsed.filter(_isObj) : [];
+    if (!_isObj(record)) record = {};
     const completeRecord = {
       id: record.id || `CLEAN-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
       timestamp: record.timestamp || new Date().toISOString(),
@@ -395,13 +407,13 @@ export function saveCleaningRecord(record) {
       toolName: record.toolName || '2.5mm Push Click Pen',
       contaminationId: record.contaminationId || 'DUST_AIRBORNE',
       contaminationName: record.contaminationName || 'Dry Silica Dust',
-      humidityPercent: record.humidityPercent || 45,
-      clicksAttempted: record.clicksAttempted || 1,
+      humidityPercent: _plainNumber(record.humidityPercent) ?? 45,
+      clicksAttempted: _plainNumber(record.clicksAttempted) ?? 1,
       protocolName: record.protocolName || '1-Click Dry Clean',
       recommendedSolvent: !!record.recommendedSolvent,
-      staticChargeKv: record.staticChargeKv || 0.2,
+      staticChargeKv: _plainNumber(record.staticChargeKv) ?? 0.2,
       staticRiskLevel: record.staticRiskLevel || 'LOW',
-      estimatedSuccessRatePercent: record.estimatedSuccessRatePercent || 95,
+      estimatedSuccessRatePercent: _plainNumber(record.estimatedSuccessRatePercent) ?? 95,
       technicianName: record.technicianName || 'Field Linesman',
       notes: record.notes || ''
     };
@@ -424,7 +436,8 @@ export function saveCleaningRecord(record) {
 export function loadCleaningRecords() {
   try {
     const raw = localStorage.getItem(CONNECTOR_CLEANING_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const _parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(_parsed) ? _parsed.filter(_isObj) : [];
   } catch (err) {
     console.error('Failed to load connector cleaning records:', err);
     return [];
@@ -448,17 +461,18 @@ export function clearCleaningRecords() {
  * @returns {Object}
  */
 export function loadToolCounters() {
+  let stored = {};
   try {
     const raw = localStorage.getItem(CLEANER_TOOL_STATE_STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw);
-    }
+    if (raw) { const _p = JSON.parse(raw); if (_isObj(_p)) stored = _p; }
   } catch (e) {
     console.warn('Could not read tool counters:', e);
   }
   const defaults = {};
   Object.keys(CLEANING_TOOLS).forEach(k => {
-    defaults[k] = CLEANING_TOOLS[k].defaultCapacity;
+    const cap = CLEANING_TOOLS[k].defaultCapacity;
+    const v = _plainNumber(stored[k]);
+    defaults[k] = v === null ? cap : Math.max(0, Math.min(cap, Math.round(v)));
   });
   return defaults;
 }
@@ -471,9 +485,11 @@ export function loadToolCounters() {
  * @returns {number} Remaining count
  */
 export function decrementToolCounter(toolId, count = 1) {
+  if (!CLEANING_TOOLS[toolId]) return 0;
   const counters = loadToolCounters();
-  const current = counters[toolId] !== undefined ? counters[toolId] : (CLEANING_TOOLS[toolId]?.defaultCapacity || 500);
-  const updated = Math.max(0, current - count);
+  const current = counters[toolId];
+  const _n = _plainNumber(count);
+  const updated = Math.max(0, Math.min(CLEANING_TOOLS[toolId].defaultCapacity, current - (_n === null ? 0 : Math.max(0, Math.round(_n)))));
   counters[toolId] = updated;
   try {
     localStorage.setItem(CLEANER_TOOL_STATE_STORAGE_KEY, JSON.stringify(counters));
@@ -526,13 +542,9 @@ export function exportCleaningCsv(records) {
     'Notes'
   ];
 
-  const escapeCell = (val) => {
-    if (val === null || val === undefined) return '""';
-    const str = String(val).replace(/"/g, '""');
-    return `"${str}"`;
-  };
+  const escapeCell = (val) => _csvCell(val ?? '');
 
-  const rows = (records || []).map(r => [
+  const rows = (Array.isArray(records) ? records.filter(_isObj) : []).map(r => [
     escapeCell(r.id),
     escapeCell(r.timestamp),
     escapeCell(r.location),
@@ -560,6 +572,10 @@ export function exportCleaningCsv(records) {
  * @returns {string}
  */
 export function formatCleaningWhatsAppText(record) {
+  if (!_isObj(record)) record = {};
+  record = { ...record, location: _cleanText(record.location || ''), connectorType: _cleanText(record.connectorType || ''), toolName: _cleanText(record.toolName || ''), toolId: _cleanText(record.toolId || ''), contaminationName: _cleanText(record.contaminationName || ''), contaminationId: _cleanText(record.contaminationId || ''), protocolName: _cleanText(record.protocolName || ''), technicianName: _cleanText(record.technicianName || ''), notes: _cleanText(record.notes || '') };
+  const _ts = record.timestamp ? new Date(record.timestamp) : null;
+  const _dateStr = _ts && !Number.isNaN(_ts.getTime()) ? _ts.toLocaleString() : new Date().toLocaleString();
   const solventBadge = record.recommendedSolvent ? '💧 Solvent Wet-to-Dry Required' : '💨 Dry Click Action';
   const complianceBadge = (record.estimatedSuccessRatePercent || 0) >= 85 ? '✅ PASS READY' : '⚠️ HIGH CONTAMINATION';
 
@@ -574,7 +590,7 @@ export function formatCleaningWhatsAppText(record) {
 🧪 *Solvent Method:* ${solventBadge}
 🎯 *1st-Pass Success:* ${record.estimatedSuccessRatePercent}%
 👤 *Tech:* ${record.technicianName || 'Field Linesman'}
-🕒 *Date:* ${record.timestamp ? new Date(record.timestamp).toLocaleString() : new Date().toLocaleString()}
+🕒 *Date:* ${_dateStr}
 ${record.notes ? `📝 *Notes:* ${record.notes}` : ''}
 
 _Telcordia GR-2923-CORE & IEC 62627-01 Certified Sanitation_`.trim();
@@ -662,7 +678,7 @@ export function setupMobileConnectorCleaningModal(options = {}) {
       protocolNameEl.textContent = currentEval.protocolName;
     }
     if (protocolStepsList) {
-      protocolStepsList.innerHTML = currentEval.protocolSteps.map(s => `<li>${s}</li>`).join('');
+      protocolStepsList.innerHTML = currentEval.protocolSteps.map(s => `<li>${_esc(s)}</li>`).join('');
     }
     if (staticBadgeEl) {
       staticBadgeEl.textContent = `${currentEval.staticChargeKv} kV (${currentEval.staticRiskLevel})`;
@@ -689,9 +705,9 @@ export function setupMobileConnectorCleaningModal(options = {}) {
     auditHistoryList.innerHTML = records.slice(0, 15).map(r => `
       <li class="audit-item clean-audit-item">
         <div>
-          <div class="clean-audit-title">${r.location} (${r.connectorType})</div>
-          <div class="clean-audit-meta">${r.toolName || r.toolId} &bull; ${r.protocolName}</div>
-          <div class="clean-audit-time">${new Date(r.timestamp).toLocaleTimeString()} &bull; Tech: ${r.technicianName}</div>
+          <div class="clean-audit-title">${_esc(r.location)} (${_esc(r.connectorType)})</div>
+          <div class="clean-audit-meta">${_esc(r.toolName || r.toolId)} &bull; ${_esc(r.protocolName)}</div>
+          <div class="clean-audit-time">${new Date(r.timestamp).toLocaleTimeString()} &bull; Tech: ${_esc(r.technicianName)}</div>
         </div>
         <div class="nav-inline-end">
           <span class="clean-audit-badge ${r.estimatedSuccessRatePercent >= 85 ? 'clean-audit-badge-ok' : 'clean-audit-badge-low'}">

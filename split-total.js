@@ -24,11 +24,29 @@
  * other leg.
  */
 
+
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits fold to ASCII. Only a
+// plain non-negative decimal figure is a leg: hex, exponent,
+// boolean, array and object input never coerce into money.
+function parseSplitFigure(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : null;
+}
+
 // PKR amounts use the app's min-0 decimals: whole rupees print with
 // no decimals, a paisa figure prints only the decimals it has.
 export function formatSplitTotalAmount(amount) {
-  const value = Number(amount);
-  if (!Number.isFinite(value)) return '';
+  const value = parseSplitFigure(amount);
+  if (value === null) return '';
   return `PKR ${value.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
@@ -37,17 +55,14 @@ export function formatSplitTotalAmount(amount) {
 // contribute nothing — a leg not yet typed must never read as a
 // negative or as a free payment — and neither does a negative figure.
 export function splitTotalLegAmount(value) {
-  if (value === null || value === undefined || typeof value === 'boolean') return 0;
-  const text = String(value).trim().replace(/[,\\s]/g, '');
-  if (text === '') return 0;
-  const number = Number(text);
-  if (!Number.isFinite(number) || number < 0) return 0;
-  return number;
+  const number = parseSplitFigure(value);
+  return number === null ? 0 : number;
 }
 
 // The split total in rupees: leg 1 + leg 2, each as parsed above.
 export function splitTotalAmount(leg1Amount, leg2Amount) {
-  return splitTotalLegAmount(leg1Amount) + splitTotalLegAmount(leg2Amount);
+  // Paisa-exact: 0.10 + 0.20 reads 0.3, never 0.30000000000000004.
+  return Math.round((splitTotalLegAmount(leg1Amount) + splitTotalLegAmount(leg2Amount)) * 100) / 100;
 }
 
 // The line the operator reads, in plain words and figures: the split

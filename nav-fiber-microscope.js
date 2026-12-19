@@ -10,6 +10,14 @@
  * - LocalStorage persistence (shahdara_fiber_microscope_audits_v1), bilingual WhatsApp dispatch, and RFC-4180 CSV export
  */
 
+
+const _urduDigits={'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+function _plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[۰-۹٠-٩]/g,d=>_urduDigits[d]).replace(/[%٪,]/g,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+function _cleanText(v){return String(v??'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _csvCell(v){let s=_cleanText(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function _esc(v){return _cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function _isObj(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
+
 export const FIBER_MICROSCOPE_STORAGE_KEY = 'shahdara_fiber_microscope_audits_v1';
 
 export const INSPECTION_ZONES = {
@@ -128,21 +136,17 @@ export const MICROSCOPE_PRESETS = [
 /**
  * Evaluates IEC 61300-3-35 pass/fail verdict, optical penalties, and cleanliness index.
  */
-export function calculateMicroscopeMetrics({
-  coreScratches = 0,
-  coreDefects = 0,
-  claddingScratches = 0,
-  claddingDefects = 0,
-  epoxyDefects = 0,
-  contactDefects = 0,
-  connectorType = 'SC/APC (8° Angled)'
-} = {}) {
-  const cScratches = Math.max(0, parseInt(coreScratches, 10) || 0);
-  const cDefects = Math.max(0, parseInt(coreDefects, 10) || 0);
-  const cladScratches = Math.max(0, parseInt(claddingScratches, 10) || 0);
-  const cladDefects = Math.max(0, parseInt(claddingDefects, 10) || 0);
-  const epDefects = Math.max(0, parseInt(epoxyDefects, 10) || 0);
-  const contDefects = Math.max(0, parseInt(contactDefects, 10) || 0);
+export function calculateMicroscopeMetrics(params = {}) {
+  if (!_isObj(params)) params = {};
+  let { coreScratches = 0, coreDefects = 0, claddingScratches = 0, claddingDefects = 0, epoxyDefects = 0, contactDefects = 0, connectorType = 'SC/APC (8° Angled)' } = params;
+  if (typeof connectorType !== 'string' || !connectorType.trim()) connectorType = 'SC/APC (8° Angled)';
+  const _cnt = (v) => { const n = _plainNumber(v); if (n === null) return (v === Infinity || v === 'Infinity') ? 999 : 0; return Math.max(0, Math.min(999, Math.ceil(n))); };
+  const cScratches = _cnt(coreScratches);
+  const cDefects = _cnt(coreDefects);
+  const cladScratches = _cnt(claddingScratches);
+  const cladDefects = _cnt(claddingDefects);
+  const epDefects = _cnt(epoxyDefects);
+  const contDefects = _cnt(contactDefects);
 
   // IEC 61300-3-35 Pass/Fail logic:
   // Zone A (Core): Strictly ZERO scratches, ZERO defects
@@ -174,7 +178,7 @@ export function calculateMicroscopeMetrics({
   const estimatedInsertionLossDb = Math.round(lossPenaltyDb * 100) / 100;
 
   // Return Loss penalty (dB)
-  const isApc = connectorType.includes('APC');
+  const isApc = connectorType.toUpperCase().includes('APC');
   let baseRl = isApc ? 65.0 : 52.0;
   if (cDefects > 0 || cScratches > 0) baseRl -= 18.0;
   if (contDefects > 4) baseRl -= 6.0;
@@ -235,7 +239,16 @@ export function renderFiberMicroscopeSvg(metrics, {
   claddingDefects = 0,
   isDark = false
 } = {}) {
-  const m = metrics || calculateMicroscopeMetrics();
+  const _base = calculateMicroscopeMetrics({ coreScratches, coreDefects, claddingDefects, connectorType });
+  const m = _isObj(metrics) ? { ..._base, ...metrics,
+    isOverallPassed: !!metrics.isOverallPassed, isCorePassed: metrics.isCorePassed === undefined ? _base.isCorePassed : !!metrics.isCorePassed,
+    isCladdingPassed: metrics.isCladdingPassed === undefined ? _base.isCladdingPassed : !!metrics.isCladdingPassed,
+    isEpoxyPassed: metrics.isEpoxyPassed === undefined ? _base.isEpoxyPassed : !!metrics.isEpoxyPassed,
+    isContactPassed: metrics.isContactPassed === undefined ? _base.isContactPassed : !!metrics.isContactPassed,
+    estimatedInsertionLossDb: _plainNumber(metrics.estimatedInsertionLossDb) ?? _base.estimatedInsertionLossDb,
+    estimatedReturnLossDb: _plainNumber(metrics.estimatedReturnLossDb) ?? _base.estimatedReturnLossDb,
+    cleanlinessScore: _plainNumber(metrics.cleanlinessScore) ?? _base.cleanlinessScore } : _base;
+  coreScratches = _plainNumber(coreScratches) ?? 0; coreDefects = _plainNumber(coreDefects) ?? 0; claddingDefects = _plainNumber(claddingDefects) ?? 0;
   const bgFill = isDark ? '#0f172a' : '#f8fafc';
   const ferruleFill = isDark ? '#1e293b' : '#f1f5f9';
   const epoxyFill = isDark ? '#334155' : '#e2e8f0';
@@ -372,7 +385,8 @@ export function loadFiberMicroscopeAuditLog(storage = (typeof localStorage !== '
   if (!storage) return [];
   try {
     const raw = storage.getItem(FIBER_MICROSCOPE_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const _p = raw ? JSON.parse(raw) : [];
+    return Array.isArray(_p) ? _p.filter(_isObj) : [];
   } catch (err) {
     console.warn('Failed to load fiber microscope audit log:', err);
     return [];
@@ -383,7 +397,7 @@ export function loadFiberMicroscopeAuditLog(storage = (typeof localStorage !== '
  * Saves a new inspection entry into localStorage audit trail.
  */
 export function saveFiberMicroscopeAuditLog(entry, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !entry) return [];
+  if (!storage || !_isObj(entry)) return storage ? loadFiberMicroscopeAuditLog(storage) : [];
   try {
     const existing = loadFiberMicroscopeAuditLog(storage);
     const updated = [entry, ...existing].slice(0, 50); // Keep last 50 audits
@@ -399,6 +413,8 @@ export function saveFiberMicroscopeAuditLog(entry, storage = (typeof localStorag
  * Formats a bilingual English/Urdu technician WhatsApp report.
  */
 export function formatFiberMicroscopeWhatsAppText(entry) {
+  if (!_isObj(entry)) entry = {};
+  entry = { ...entry, location: _cleanText(entry.location || 'Shahdara Metro Network'), connectorType: _cleanText(entry.connectorType || 'SC/APC'), magnification: _cleanText(entry.magnification || '400x'), cleanlinessScore: _plainNumber(entry.cleanlinessScore) ?? 0, verdictLabel: _cleanText(entry.verdictLabel || (entry.isOverallPassed ? 'PASS' : 'FAIL')), estimatedInsertionLossDb: _plainNumber(entry.estimatedInsertionLossDb) ?? 0, estimatedReturnLossDb: _plainNumber(entry.estimatedReturnLossDb) ?? 0 };
   return `*🔬 SHAHDARA ISP - FIBER MICROSCOPE INSPECTION (IEC 61300-3-35)*
 ------------------------------------------------
 • Location: ${entry.location || 'Shahdara Metro Network'}
@@ -423,20 +439,19 @@ Timestamp: ${entry.timestamp || new Date().toISOString()}`;
  */
 export function generateFiberMicroscopeCsv(logs = []) {
   const headers = ['Timestamp', 'Location', 'Connector Type', 'Magnification', 'Cleanliness Score', 'Verdict', 'Core Passed', 'Clad Passed', 'Est Loss dB', 'Est RL dB', 'Notes'];
-  const rows = logs.map(l => [
-    l.timestamp || '',
-    `"${(l.location || '').replace(/"/g, '""')}"`,
-    `"${(l.connectorType || '').replace(/"/g, '""')}"`,
-    l.magnification || '',
-    l.cleanlinessScore || '',
-    `"${(l.verdictLabel || '').replace(/"/g, '""')}"`,
+  const rows = (Array.isArray(logs) ? logs.filter(_isObj) : []).map(l => [
+    _cleanText(l.timestamp || ''),
+    _csvCell(l.location || ''),
+    _csvCell(l.connectorType || ''),
+    _cleanText(l.magnification || ''),
+    _plainNumber(l.cleanlinessScore) ?? '',
+    _csvCell(l.verdictLabel || ''),
     l.isCorePassed ? 'TRUE' : 'FALSE',
     l.isCladdingPassed ? 'TRUE' : 'FALSE',
-    l.estimatedInsertionLossDb || '',
-    l.estimatedReturnLossDb || '',
-    `"${(l.notes || '').replace(/"/g, '""')}"`
+    _plainNumber(l.estimatedInsertionLossDb) ?? '',
+    _plainNumber(l.estimatedReturnLossDb) ?? '',
+    _csvCell(l.notes || '')
   ]);
-
   return [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
 }
 

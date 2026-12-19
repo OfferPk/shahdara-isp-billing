@@ -12,6 +12,13 @@
 
 export const MECHANICAL_SPLICE_STORAGE_KEY = 'shahdara_mechanical_splice_audits_v1';
 
+const BIDI_RE=/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+function plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/٫/g,'.').replace(/٬|,/g,'');return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+function cleanText(v,fb=''){const s=(v==null?'':String(v)).replace(BIDI_RE,'').trim();return s||fb;}
+function csvCell(v){let s=cleanText(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function meas(v,fb){const n=plainNumber(v);return n==null||n<0?fb:n;}
+
+
 export const SPLICE_ELEMENT_TYPES = {
   FIBRLOK_UNIVERSAL_2529: {
     id: 'FIBRLOK_UNIVERSAL_2529',
@@ -141,11 +148,12 @@ export function calculateMechanicalSpliceMetrics(params = {}) {
   const gelStateId = params.gelState || 'OPTIMAL';
   const gelState = GEL_STATES[gelStateId] || GEL_STATES.OPTIMAL;
 
-  const fiber1CleaveAngle = parseFloat(params.fiber1CleaveAngleDeg) || 0.6;
-  const fiber2CleaveAngle = parseFloat(params.fiber2CleaveAngleDeg) || 0.8;
-  const buttGapMicrons = parseFloat(params.buttGapMicrons) || 4.0;
-  const tensilePullN = parseFloat(params.tensilePullN) || 8.5;
-  const wavelengthNm = parseInt(params.wavelengthNm, 10) || 1310;
+  const fiber1CleaveAngle = meas(params.fiber1CleaveAngleDeg,0.6);
+  const fiber2CleaveAngle = meas(params.fiber2CleaveAngleDeg,0.8);
+  const buttGapMicrons = meas(params.buttGapMicrons,4.0);
+  const tensilePullN = meas(params.tensilePullN,8.5);
+  const waveN=plainNumber(params.wavelengthNm);
+  const wavelengthNm = waveN==null||waveN<=0?1310:Math.round(waveN);
 
   // Fresnel reflection index matching
   const nCore = 1.4682;
@@ -321,7 +329,8 @@ export function loadMechanicalSpliceAuditLog(storage = (typeof localStorage !== 
   if (!storage) return [];
   try {
     const raw = storage.getItem(MECHANICAL_SPLICE_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed=raw?JSON.parse(raw):[];
+    return Array.isArray(parsed)?parsed.filter(r=>r&&typeof r==='object'&&!Array.isArray(r)):[];
   } catch {
     return [];
   }
@@ -333,7 +342,8 @@ export function loadMechanicalSpliceAuditLog(storage = (typeof localStorage !== 
 export function saveMechanicalSpliceAuditLog(records = [], storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage) return;
   try {
-    storage.setItem(MECHANICAL_SPLICE_STORAGE_KEY, JSON.stringify(records.slice(0, 50)));
+    if(!Array.isArray(records)) return;
+    storage.setItem(MECHANICAL_SPLICE_STORAGE_KEY, JSON.stringify(records.filter(r=>r&&typeof r==='object').slice(0, 50)));
   } catch {}
 }
 
@@ -351,15 +361,16 @@ export function clearMechanicalSpliceAuditLog(storage = (typeof localStorage !==
  * Formats bilingual WhatsApp text for mechanical splice dispatch.
  */
 export function formatMechanicalSpliceWhatsAppText(record) {
-  const m = record.metrics;
+  record=(record&&typeof record==='object')?record:{};
+  const m = (record.metrics&&record.metrics.spliceType&&record.metrics.gelState)?record.metrics:calculateMechanicalSpliceMetrics(record.params||{});
   const statusEmoji = m.isOverallPass ? '✅' : '⚠️';
 
   return `*SHAHDARA ISP - MECHANICAL SPLICE RESTORATION AUDIT* ${statusEmoji}
 ----------------------------------------
-*Splice ID:* ${record.id}
-*Date:* ${record.date}
-*Technician:* ${record.technician}
-*Area / Span:* ${record.area}
+*Splice ID:* ${cleanText(record.id,'N/A')}
+*Date:* ${cleanText(record.date,'N/A')}
+*Technician:* ${cleanText(record.technician,'Field Lineman')}
+*Area / Span:* ${cleanText(record.area,'Shahdara Area')}
 *Element Type:* ${m.spliceType.name}
 
 *OPTICAL & MECHANICAL METROLOGY:*
@@ -399,25 +410,13 @@ export function generateMechanicalSpliceCsv(records = []) {
     'Notes'
   ];
 
-  const rows = records.map(r => {
-    const m = r.metrics;
+  const rows = (Array.isArray(records)?records:[]).filter(r=>r&&typeof r==='object').map(r => {
+    const m = (r.metrics&&r.metrics.spliceType&&r.metrics.gelState)?r.metrics:calculateMechanicalSpliceMetrics(r.params||{});
     return [
-      r.id,
-      `"${r.date}"`,
-      `"${r.area}"`,
-      `"${r.technician}"`,
-      `"${m.spliceType.id}"`,
-      `"${m.gelState.id}"`,
-      m.wavelengthNm,
-      m.calculatedLossDb,
-      m.isLossPass,
-      m.orlDb,
-      m.isOrlPass,
-      m.tensilePullN,
-      m.isTensilePass,
-      m.buttGapMicrons,
-      `"${m.qualityRating}"`,
-      `"${(r.notes || '').replace(/"/g, '""')}"`
+      csvCell(r.id), csvCell(r.date), csvCell(r.area), csvCell(r.technician),
+      csvCell(m.spliceType.id), csvCell(m.gelState.id), m.wavelengthNm, m.calculatedLossDb,
+      m.isLossPass, m.orlDb, m.isOrlPass, m.tensilePullN, m.isTensilePass, m.buttGapMicrons,
+      csvCell(m.qualityRating), csvCell(r.notes)
     ].join(',');
   });
 

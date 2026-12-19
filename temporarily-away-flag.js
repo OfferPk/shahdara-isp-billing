@@ -16,12 +16,29 @@ export const TEMPORARILY_AWAY_NOTE_MAX_LENGTH = 200;
 
 const TEMPORARILY_AWAY_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 'none', 'null', 'nil', 'tbd', '?', '.']);
+
 function cleanTemporarilyAwayText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function cleanTemporarilyAwayKey(value) {
-  return cleanTemporarilyAwayText(value).toLowerCase();
+  return idTemporarilyAwayText(value).toLowerCase();
+}
+
+function idTemporarilyAwayText(value) {
+  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanTemporarilyAwayText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function optTemporarilyAwayText(value) {
+  const clean = cleanTemporarilyAwayText(value);
+  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+
+function foldTemporarilyAwayDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function isTemporarilyAwayLeapYear(year) {
@@ -36,7 +53,7 @@ export function isStrictTemporarilyAwayDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = TEMPORARILY_AWAY_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isTemporarilyAwayLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -48,11 +65,11 @@ function escapeTemporarilyAwayHtml(value) {
 
 export function normalizeTemporarilyAwayFlag(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanTemporarilyAwayText(raw.id);
-  const customerId = cleanTemporarilyAwayText(raw.customerId);
-  const awayFrom = cleanTemporarilyAwayText(raw.awayFrom);
-  const returnDate = cleanTemporarilyAwayText(raw.returnDate);
-  const note = cleanTemporarilyAwayText(raw.note).slice(0, TEMPORARILY_AWAY_NOTE_MAX_LENGTH);
+  const id = idTemporarilyAwayText(raw.id);
+  const customerId = idTemporarilyAwayText(raw.customerId);
+  const awayFrom = foldTemporarilyAwayDigits(cleanTemporarilyAwayText(raw.awayFrom));
+  const returnDate = foldTemporarilyAwayDigits(optTemporarilyAwayText(raw.returnDate));
+  const note = [...optTemporarilyAwayText(raw.note)].slice(0, TEMPORARILY_AWAY_NOTE_MAX_LENGTH).join('');
   if (!id || !customerId) return null;
   if (!isStrictTemporarilyAwayDate(awayFrom)) return null;
   // An expected return date is optional, but when one is given it must
@@ -107,6 +124,10 @@ export function recordTemporarilyAwayFlag(list, flag) {
   const fresh = normalizeTemporarilyAwayFlag(flag);
   if (!fresh) return normalized;
   const customerKey = cleanTemporarilyAwayKey(fresh.customerId);
+  const idClash = normalized.some(existing =>
+    cleanTemporarilyAwayKey(existing.id) === cleanTemporarilyAwayKey(fresh.id) &&
+    cleanTemporarilyAwayKey(existing.customerId) !== customerKey);
+  if (idClash) return normalized;
   let replaced = false;
   const out = normalized.map(existing => {
     if (cleanTemporarilyAwayKey(existing.customerId) !== customerKey) return existing;
@@ -144,6 +165,7 @@ export function hasTemporarilyAwayFlag(list, customerId) {
 export function isTemporarilyAwayFlagActive(flag, today) {
   const clean = normalizeTemporarilyAwayFlag(flag);
   if (!clean) return false;
+  today = foldTemporarilyAwayDigits(cleanTemporarilyAwayText(today));
   if (!isStrictTemporarilyAwayDate(today)) return false;
   if (today < clean.awayFrom) return false;
   if (clean.returnDate && today > clean.returnDate) return false;
@@ -153,16 +175,17 @@ export function isTemporarilyAwayFlagActive(flag, today) {
 function fillTemporarilyAwayDate(template, date) {
   const text = cleanTemporarilyAwayText(template);
   if (!text) return date;
-  return text.includes('{date}') ? text.replace('{date}', date) : `${text} ${date}`;
+  return text.includes('{date}') ? text.split('{date}').join(date) : `${text} ${date}`;
 }
 
 /** Plain-words flag text: "away until <date>", or "away since <date>" when no return date is known. */
 export function temporarilyAwayFlagText(flag, labels = {}) {
   const clean = normalizeTemporarilyAwayFlag(flag);
   if (!clean) return '';
-  const until = cleanTemporarilyAwayText(labels.awayUntil) || 'Away until {date}';
-  const since = cleanTemporarilyAwayText(labels.awaySince) || 'Away since {date}';
-  const noReturn = cleanTemporarilyAwayText(labels.noReturnDate) || 'return date not known';
+  if (!labels || typeof labels !== 'object') labels = {};
+  const until = optTemporarilyAwayText(labels.awayUntil) || 'Away until {date}';
+  const since = optTemporarilyAwayText(labels.awaySince) || 'Away since {date}';
+  const noReturn = optTemporarilyAwayText(labels.noReturnDate) || 'return date not known';
   const base = clean.returnDate
     ? fillTemporarilyAwayDate(until, clean.returnDate)
     : `${fillTemporarilyAwayDate(since, clean.awayFrom)} · ${noReturn}`;
@@ -179,16 +202,17 @@ export function temporarilyAwayLineHtml(flag, today, labels = {}) {
 
 export function temporarilyAwayFlagSectionHtml(customer, list, labels = {}) {
   if (!customer || typeof customer !== 'object') return '';
+  if (!labels || typeof labels !== 'object') labels = {};
   const flag = temporarilyAwayFlagForCustomer(list, customer.id);
-  const heading = cleanTemporarilyAwayText(labels.heading) || 'Temporarily away';
-  const intro = cleanTemporarilyAwayText(labels.intro) || 'Away for a few weeks — harvest, family visit, or travel. This flag only marks the customer away; it never changes any bill, payment, due date, or record.';
-  const awayFromLabel = cleanTemporarilyAwayText(labels.awayFrom) || 'Away from';
-  const returnDateLabel = cleanTemporarilyAwayText(labels.returnDate) || 'Expected return';
-  const noteLabel = cleanTemporarilyAwayText(labels.note) || 'Note';
-  const notePlaceholder = cleanTemporarilyAwayText(labels.notePlaceholder) || 'e.g. Harvest in the village';
-  const saveLabel = cleanTemporarilyAwayText(labels.save) || 'Save';
-  const removeLabel = cleanTemporarilyAwayText(labels.remove) || 'Remove';
-  const noneText = cleanTemporarilyAwayText(labels.none) || 'Not away — no flag recorded.';
+  const heading = optTemporarilyAwayText(labels.heading) || 'Temporarily away';
+  const intro = optTemporarilyAwayText(labels.intro) || 'Away for a few weeks — harvest, family visit, or travel. This flag only marks the customer away; it never changes any bill, payment, due date, or record.';
+  const awayFromLabel = optTemporarilyAwayText(labels.awayFrom) || 'Away from';
+  const returnDateLabel = optTemporarilyAwayText(labels.returnDate) || 'Expected return';
+  const noteLabel = optTemporarilyAwayText(labels.note) || 'Note';
+  const notePlaceholder = optTemporarilyAwayText(labels.notePlaceholder) || 'e.g. Harvest in the village';
+  const saveLabel = optTemporarilyAwayText(labels.save) || 'Save';
+  const removeLabel = optTemporarilyAwayText(labels.remove) || 'Remove';
+  const noneText = optTemporarilyAwayText(labels.none) || 'Not away — no flag recorded.';
   const currentHtml = flag
     ? `<p class="taw-current"><strong>🏠 ${escapeTemporarilyAwayHtml(temporarilyAwayFlagText(flag, labels))}</strong></p>`
     : `<p class="taw-none">${escapeTemporarilyAwayHtml(noneText)}</p>`;

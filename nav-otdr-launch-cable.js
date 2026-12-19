@@ -12,6 +12,19 @@
  * - LocalStorage audit log (shahdara_otdr_launch_cable_audits_v1), bilingual WhatsApp dispatch, and CSV export
  */
 
+
+const _otdrNum=(v)=>{ if(typeof v==='number') return Number.isFinite(v)?v:NaN;
+  if(typeof v!=='string') return NaN;
+  const t=v.trim().replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/−/g,'-').replace(/٫/g,'.').replace(/,/g,'');
+  if(!t||/^0x/i.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
+const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?String(v).replace(/\s+/g,' ').trim():'';
+  return ['','n/a','na','null','undefined','none','-','--','unknown'].includes(t.toLowerCase())?fb:t; };
+const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _otdrBool=(v)=> v===true||v===1||(typeof v==='string'&&['true','yes','1'].includes(v.trim().toLowerCase()));
+const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':String(v).replace(/\s+/g,' ').trim();
+  if(/^[=+\-@]/.test(t)) t="'"+t; return '"'+t.replace(/"/g,'""')+'"'; };
+
 export const OTDR_LAUNCH_STORAGE_KEY = 'shahdara_otdr_launch_cable_audits_v1';
 
 export const OTDR_PULSE_WIDTHS = {
@@ -210,38 +223,40 @@ export const OTDR_LAUNCH_PRESETS = [
  * @returns {Object} Comprehensive calculation results
  */
 export function calculateOtdrLaunchMetrics(inputs = {}) {
-  const pulseKey = inputs.pulseWidthKey || 'PULSE_30NS';
+  const inp = (inputs && typeof inputs === 'object') ? inputs : {};
+  const pulseKey = String(inp.pulseWidthKey || 'PULSE_30NS').trim().toUpperCase();
   const pulse = OTDR_PULSE_WIDTHS[pulseKey] || OTDR_PULSE_WIDTHS.PULSE_30NS;
 
-  const fiberKey = inputs.fiberTypeKey || 'G652D';
+  const fiberKey = String(inp.fiberTypeKey || 'G652D').trim().toUpperCase();
   const fiber = FIBER_TYPES[fiberKey] || FIBER_TYPES.G652D;
 
-  const wavelength = Number(inputs.wavelength) || 1310;
+  const wlIn = _otdrNum(inp.wavelength);
+  const wavelength = [1310, 1490, 1550, 1625, 1650].includes(wlIn) ? wlIn : 1310;
   const alphaDbPerKm = fiber.lossCoefficients[wavelength] || 0.35;
 
-  const launchLenM = typeof inputs.launchCableLengthM === 'number'
-    ? Math.max(0, Math.min(3000, inputs.launchCableLengthM))
-    : 500;
+  // Missing value keeps the field default; a present-but-invalid spool length
+  // (boolean/hex) means no usable spool, never a healthy default spool.
+  const spool = (v, dflt) => {
+    if (v === undefined || v === null || v === '') return dflt;
+    const n = _otdrNum(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(3000, n)) : 0;
+  };
+  const launchLenM = spool(inp.launchCableLengthM, 500);
+  const futIn = _otdrNum(inp.futLengthM);
+  const futLenM = Number.isFinite(futIn) ? Math.max(50, Math.min(40000, futIn)) : 2400;
+  const tailLenM = spool(inp.tailCableLengthM, 300);
 
-  const futLenM = typeof inputs.futLengthM === 'number'
-    ? Math.max(50, Math.min(40000, inputs.futLengthM))
-    : 2400;
+  const reflIn = _otdrNum(inp.nearEndReflectanceDb);
+  const nearEndReflectanceDb = Number.isFinite(reflIn)
+    ? Math.min(-14.0, Math.max(-75.0, reflIn)) : -52.0;
 
-  const tailLenM = typeof inputs.tailCableLengthM === 'number'
-    ? Math.max(0, Math.min(3000, inputs.tailCableLengthM))
-    : 300;
-
-  const nearEndReflectanceDb = typeof inputs.nearEndReflectanceDb === 'number'
-    ? Math.min(-14.0, Math.max(-75.0, inputs.nearEndReflectanceDb))
-    : -52.0;
-
-  const nearEndLossDb = typeof inputs.nearEndLossDb === 'number'
-    ? Math.max(0.01, Math.min(3.0, inputs.nearEndLossDb))
-    : 0.25;
-
-  const farEndLossDb = typeof inputs.farEndLossDb === 'number'
-    ? Math.max(0.01, Math.min(3.0, inputs.farEndLossDb))
-    : 0.28;
+  // A measured 0.00 dB connector loss stays 0; only missing/invalid defaults.
+  const loss = (v, dflt) => {
+    const n = _otdrNum(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(3.0, n)) : dflt;
+  };
+  const nearEndLossDb = loss(inp.nearEndLossDb, 0.25);
+  const farEndLossDb = loss(inp.farEndLossDb, 0.28);
 
   // 1. Launch Fiber Verification & Dead Zone Bleed Check
   const hasLaunchCable = launchLenM > 0;
@@ -316,7 +331,7 @@ export function calculateOtdrLaunchMetrics(inputs = {}) {
     qualityRating = 'FAIL (Invalid Measurement Setup)';
     ratingColor = '#ef4444';
     isOverallPass = false;
-  } else if (!isNearEndMeasurable || !isFarEndMeasurable || isHighReflectance || nearEndLossDb > 0.40) {
+  } else if (!isNearEndMeasurable || !isFarEndMeasurable || isHighReflectance || nearEndLossDb > 0.40 || farEndLossDb > 0.40) {
     qualityRating = 'MARGINAL (Action Required)';
     ratingColor = '#f59e0b';
     isOverallPass = false;
@@ -377,10 +392,35 @@ export function calculateOtdrLaunchMetrics(inputs = {}) {
  * @returns {string} SVG markup
  */
 export function renderOtdrLaunchDiagramSvg(dyn, options = {}) {
-  if (!dyn) return '';
+  const base = calculateOtdrLaunchMetrics({});
+  const src = (dyn && typeof dyn === 'object') ? dyn : {};
+  const dNum = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? n : fb; };
+  const safePulse = (src.pulse && typeof src.pulse === 'object')
+    ? { ...base.pulse, durationNs: dNum(src.pulse.durationNs, base.pulse.durationNs),
+        eventDeadZoneM: dNum(src.pulse.eventDeadZoneM, base.pulse.eventDeadZoneM),
+        attenuationDeadZoneM: dNum(src.pulse.attenuationDeadZoneM, base.pulse.attenuationDeadZoneM) }
+    : base.pulse;
+  dyn = { ...base, ...src, pulse: safePulse,
+    wavelength: dNum(src.wavelength, base.wavelength),
+    launchLenM: Math.max(0, dNum(src.launchLenM, base.launchLenM)),
+    futLenM: Math.max(50, dNum(src.futLenM, base.futLenM)),
+    tailLenM: Math.max(0, dNum(src.tailLenM, base.tailLenM)),
+    nearEndLossDb: dNum(src.nearEndLossDb, base.nearEndLossDb),
+    farEndLossDb: dNum(src.farEndLossDb, base.farEndLossDb),
+    nearEndReflectanceDb: dNum(src.nearEndReflectanceDb, base.nearEndReflectanceDb),
+    totalLinkLossDb: dNum(src.totalLinkLossDb, base.totalLinkLossDb),
+    futLossDb: dNum(src.futLossDb, base.futLossDb),
+    alphaDbPerKm: dNum(src.alphaDbPerKm, base.alphaDbPerKm),
+    ghostDistanceM: Math.max(0, dNum(src.ghostDistanceM, 0)),
+    qualityRating: _otdrEsc(_otdrText(src.qualityRating, base.qualityRating)),
+    launchVerdict: _otdrText(src.launchVerdict, base.launchVerdict),
+    ratingColor: /^#[0-9a-fA-F]{6}$/.test(String(src.ratingColor || '')) ? src.ratingColor : base.ratingColor };
+  dyn.totalMeasuredLengthM = Math.max(0, dNum(src.totalMeasuredLengthM, dyn.launchLenM + dyn.futLenM + dyn.tailLenM));
 
-  const width = options.width || 720;
-  const height = options.height || 300;
+  const opts = (options && typeof options === 'object') ? options : {};
+  const wIn = _otdrNum(opts.width); const hIn = _otdrNum(opts.height);
+  const width = Number.isFinite(wIn) ? Math.min(1200, Math.max(360, wIn)) : 720;
+  const height = Number.isFinite(hIn) ? Math.min(600, Math.max(200, hIn)) : 300;
 
   const pulse = dyn.pulse;
   const isPass = dyn.isOverallPass;
@@ -538,21 +578,21 @@ export function renderOtdrLaunchDiagramSvg(dyn, options = {}) {
 
       <!-- Box 2: Near-End Loss & Reflectance -->
       <rect x="170" y="0" width="160" height="48" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-      <text x="10" y="15" fill="#94a3b8" font-size="9" font-family="system-ui">NEAR-END ODF BULKHEAD</text>
-      <text x="10" y="32" fill="${dyn.nearEndLossDb <= 0.40 ? '#10b981' : '#f59e0b'}" font-size="13" font-weight="800" font-family="system-ui">${dyn.nearEndLossDb.toFixed(2)} dB · ${dyn.nearEndReflectanceDb.toFixed(1)} dB</text>
-      <text x="10" y="43" fill="#64748b" font-size="8" font-family="system-ui">${dyn.isHighReflectance ? '⚠️ High Reflection (Ghost Risk)' : 'Clean APC Reflectance'}</text>
+      <text x="180" y="15" fill="#94a3b8" font-size="9" font-family="system-ui">NEAR-END ODF BULKHEAD</text>
+      <text x="180" y="32" fill="${dyn.nearEndLossDb <= 0.40 ? '#10b981' : '#f59e0b'}" font-size="13" font-weight="800" font-family="system-ui">${dyn.nearEndLossDb.toFixed(2)} dB · ${dyn.nearEndReflectanceDb.toFixed(1)} dB</text>
+      <text x="180" y="43" fill="#64748b" font-size="8" font-family="system-ui">${dyn.isHighReflectance ? '⚠️ High Reflection (Ghost Risk)' : 'Clean APC Reflectance'}</text>
 
       <!-- Box 3: Far-End Drop Termination -->
       <rect x="340" y="0" width="160" height="48" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-      <text x="10" y="15" fill="#94a3b8" font-size="9" font-family="system-ui">FAR-END TERMINATION</text>
-      <text x="10" y="32" fill="${dyn.isFarEndMeasurable ? '#10b981' : '#f59e0b'}" font-size="13" font-weight="800" font-family="system-ui">${dyn.isFarEndMeasurable ? `${dyn.farEndLossDb.toFixed(2)} dB` : 'Unverified Tail'}</text>
-      <text x="10" y="43" fill="#64748b" font-size="8" font-family="system-ui">Tail Spool: ${dyn.hasTailCable ? `${dyn.tailLenM}m` : 'Missing'}</text>
+      <text x="350" y="15" fill="#94a3b8" font-size="9" font-family="system-ui">FAR-END TERMINATION</text>
+      <text x="350" y="32" fill="${dyn.isFarEndMeasurable ? '#10b981' : '#f59e0b'}" font-size="13" font-weight="800" font-family="system-ui">${dyn.isFarEndMeasurable ? `${dyn.farEndLossDb.toFixed(2)} dB` : 'Unverified Tail'}</text>
+      <text x="350" y="43" fill="#64748b" font-size="8" font-family="system-ui">Tail Spool: ${dyn.hasTailCable ? `${dyn.tailLenM}m` : 'Missing'}</text>
 
       <!-- Box 4: Total Link Loss Budget -->
       <rect x="510" y="0" width="160" height="48" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
-      <text x="10" y="15" fill="#94a3b8" font-size="9" font-family="system-ui">TOTAL LINK LOSS BUDGET</text>
-      <text x="10" y="32" fill="#38bdf8" font-size="13" font-weight="800" font-family="system-ui">${dyn.totalLinkLossDb.toFixed(2)} dB</text>
-      <text x="10" y="43" fill="#64748b" font-size="8" font-family="system-ui">FUT Fiber: ${dyn.futLossDb.toFixed(2)} dB (${dyn.alphaDbPerKm} dB/km)</text>
+      <text x="520" y="15" fill="#94a3b8" font-size="9" font-family="system-ui">TOTAL LINK LOSS BUDGET</text>
+      <text x="520" y="32" fill="#38bdf8" font-size="13" font-weight="800" font-family="system-ui">${dyn.totalLinkLossDb.toFixed(2)} dB</text>
+      <text x="520" y="43" fill="#64748b" font-size="8" font-family="system-ui">FUT Fiber: ${dyn.futLossDb.toFixed(2)} dB (${dyn.alphaDbPerKm} dB/km)</text>
     </g>
   </svg>`;
 }
@@ -564,10 +604,28 @@ export function renderOtdrLaunchDiagramSvg(dyn, options = {}) {
  * @returns {string} WhatsApp formatted text
  */
 export function formatOtdrLaunchWhatsApp(dyn, context = {}) {
+  const base = calculateOtdrLaunchMetrics({});
+  const src = (dyn && typeof dyn === 'object') ? dyn : {};
+  const dNum = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? n : fb; };
+  dyn = { ...base, ...src,
+    pulse: (src.pulse && typeof src.pulse === 'object' && _otdrText(src.pulse.label)) ? src.pulse : base.pulse,
+    wavelength: dNum(src.wavelength, base.wavelength),
+    futLenM: dNum(src.futLenM, base.futLenM),
+    launchLenM: dNum(src.launchLenM, base.launchLenM),
+    tailLenM: dNum(src.tailLenM, base.tailLenM),
+    nearEndLossDb: dNum(src.nearEndLossDb, base.nearEndLossDb),
+    farEndLossDb: dNum(src.farEndLossDb, base.farEndLossDb),
+    nearEndReflectanceDb: dNum(src.nearEndReflectanceDb, base.nearEndReflectanceDb),
+    totalLinkLossDb: dNum(src.totalLinkLossDb, base.totalLinkLossDb),
+    launchVerdict: _otdrText(src.launchVerdict, base.launchVerdict),
+    tailVerdict: _otdrText(src.tailVerdict, base.tailVerdict),
+    launchWarning: src.launchWarning ? _otdrText(src.launchWarning) : null,
+    ghostDescription: _otdrText(src.ghostDescription, base.ghostDescription) };
   const pulse = dyn.pulse;
   const isPass = dyn.isOverallPass;
-  const area = context.area || 'Shahdara Out Plant';
-  const tech = context.technicianName || 'OTDR Specialist';
+  const ctx = (context && typeof context === 'object') ? context : {};
+  const area = _otdrText(ctx.area, 'Shahdara Out Plant');
+  const tech = _otdrText(ctx.technicianName, 'OTDR Specialist');
 
   return `*SHAHDARA ISP · FTTH OTDR LAUNCH CABLE AUDIT*
 *شاہدہرا آپٹیکل ٹائم ڈومین ریفلیکٹومیٹر لانچ رپورٹ*
@@ -614,23 +672,27 @@ export function generateOtdrLaunchCsv(auditRecords = []) {
     'Pass Status'
   ];
 
-  const rows = auditRecords.map(r => [
-    `"${r.timestamp || new Date().toISOString()}"`,
-    `"${(r.area || '').replace(/"/g, '""')}"`,
-    `"${(r.technicianName || '').replace(/"/g, '""')}"`,
-    r.wavelength ?? 1310,
-    `"${r.pulseWidth || ''}"`,
-    r.launchLenM ?? '',
-    r.futLenM ?? '',
-    r.tailLenM ?? '',
-    r.nearEndLossDb ?? '',
-    r.nearEndReflectanceDb ?? '',
-    r.farEndLossDb ?? '',
-    r.totalLinkLossDb ?? '',
-    r.ghostEchoDetected ? 'YES' : 'NO',
-    `"${r.qualityRating || ''}"`,
-    r.isOverallPass ? 'PASS' : 'FAIL'
-  ].join(','));
+  const list = Array.isArray(auditRecords) ? auditRecords : [];
+  const rows = list.map(raw => {
+    const r = (raw && typeof raw === 'object') ? raw : {};
+    return [
+      _otdrCsv(r.timestamp || new Date().toISOString()),
+      _otdrCsv(r.area ?? ''),
+      _otdrCsv(r.technicianName ?? ''),
+      r.wavelength ?? 1310,
+      _otdrCsv(r.pulseWidth ?? ''),
+      r.launchLenM ?? '',
+      r.futLenM ?? '',
+      r.tailLenM ?? '',
+      r.nearEndLossDb ?? '',
+      r.nearEndReflectanceDb ?? '',
+      r.farEndLossDb ?? '',
+      r.totalLinkLossDb ?? '',
+      r.ghostEchoDetected ? 'YES' : 'NO',
+      _otdrCsv(r.qualityRating ?? ''),
+      r.isOverallPass ? 'PASS' : 'FAIL'
+    ].join(',');
+  });
 
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }

@@ -94,12 +94,30 @@ export function isStrictHistoryStruckThroughDate(value) {
   return day <= lastDay;
 }
 
+const STRUCK_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none']);
+
+function stripStruckMarks(value) {
+  return String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 15));
+}
+
 function cleanStruckKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return stripStruckMarks(value).trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 function cleanStruckText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  return stripStruckMarks(value).replace(/\s+/g, ' ').trim();
+}
+
+function cleanStruckField(value) {
+  const shown = cleanStruckText(value);
+  return STRUCK_PLACEHOLDERS.has(shown.toLowerCase()) ? '' : shown;
+}
+
+function struckTypeLabel(value) {
+  const key = cleanStruckKey(value);
+  return Object.prototype.hasOwnProperty.call(HISTORY_STRUCK_THROUGH_TYPE_LABELS, key)
+    ? HISTORY_STRUCK_THROUGH_TYPE_LABELS[key] : 'Payment';
 }
 
 function capStruckText(value, max) {
@@ -110,15 +128,19 @@ function capStruckText(value, max) {
 // never zero — the same defensive rule the overpayment choice
 // established, because Number(null) is 0 and Number(true) is 1.
 function finiteStruckCents(value) {
-  if (value === null || value === undefined || typeof value === 'boolean' || value === '') return null;
-  const amount = Number(value);
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  const text = typeof value === 'string' ? cleanStruckField(value) : value;
+  if (text === '') return null;
+  const amount = Number(text);
   if (!Number.isFinite(amount)) return null;
   return Math.round(amount);
 }
 
 function rupeesToStruckCents(value) {
-  if (value === null || value === undefined || typeof value === 'boolean' || value === '') return null;
-  const amount = Number(value);
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  const text = typeof value === 'string' ? cleanStruckField(value) : value;
+  if (text === '') return null;
+  const amount = Number(text);
   if (!Number.isFinite(amount)) return null;
   return Math.round(amount * 100);
 }
@@ -127,9 +149,8 @@ function rupeesToStruckCents(value) {
 // decimal for a paisa remainder (PKR 1,500.5), the same shape the
 // entry-screen formatters use.
 export function formatHistoryStruckThroughAmount(cents) {
-  if (cents === null || cents === undefined || typeof cents === 'boolean' || cents === '') return 'PKR 0';
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return 'PKR 0';
+  const amount = finiteStruckCents(cents);
+  if (amount === null) return 'PKR 0';
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -139,9 +160,8 @@ export function formatHistoryStruckThroughAmount(cents) {
 }
 
 export function historyStruckThroughRunningNote(balanceCents) {
-  if (balanceCents === null || balanceCents === undefined || typeof balanceCents === 'boolean' || balanceCents === '') return 'Settled';
-  const balance = Number(balanceCents);
-  if (!Number.isFinite(balance) || balance === 0) return 'Settled';
+  const balance = finiteStruckCents(balanceCents);
+  if (balance === null || balance === 0) return 'Settled';
   if (balance > 0) return `Still owed ${formatHistoryStruckThroughAmount(balance)}`;
   return `Credit ${formatHistoryStruckThroughAmount(-balance)}`;
 }
@@ -173,7 +193,7 @@ function struckPaymentOf(entry, payments) {
 // stored receipt number, else its permanent receipt number. Never
 // derived or fabricated — a payment carrying neither yields ''.
 export function struckReceiptRef(payment) {
-  return cleanStruckText(payment?.receiptNumber ?? payment?.permanentReceiptNumber ?? '');
+  return cleanStruckField(payment?.receiptNumber) || cleanStruckField(payment?.permanentReceiptNumber);
 }
 
 // One reversal link, restated import-free in the same words the
@@ -210,11 +230,11 @@ function normalizeStruckReversalLink(raw, fallbackDate) {
 // the same way — a payment never reverses itself.
 export function struckReversalLinkOf(payment) {
   if (!payment || typeof payment !== 'object') return null;
-  const amount = Number(payment.amount);
-  if (!Number.isFinite(amount) || amount >= 0) return null;
+  const amountCents = rupeesToStruckCents(payment.amount);
+  if (amountCents === null || amountCents >= 0) return null;
   const link = normalizeStruckReversalLink(payment.reversalLink, payment.date);
   if (!link) return null;
-  if (link.reversesPaymentId === payment.id) return null;
+  if (cleanStruckText(link.reversesPaymentId) === cleanStruckText(payment.id)) return null;
   return link;
 }
 
@@ -227,8 +247,8 @@ export function struckReversalEntryOf(originalPayment, payments) {
   const list = Array.isArray(payments) ? payments : [];
   return list.find((entry) => entry
     && typeof entry === 'object'
-    && entry.id !== originalPayment.id
-    && struckReversalLinkOf(entry)?.reversesPaymentId === originalPayment.id) ?? null;
+    && cleanStruckText(entry.id) !== cleanStruckText(originalPayment.id)
+    && cleanStruckText(struckReversalLinkOf(entry)?.reversesPaymentId) === cleanStruckText(originalPayment.id)) ?? null;
 }
 
 // The link in plain words. "Reversed by RCPT-… · {reason} — by
@@ -263,9 +283,9 @@ export function struckCorrectionTextOf(payment) {
   const latest = trail[trail.length - 1];
   const originalCents = rupeesToStruckCents(first.previousAmount);
   const correctedCents = rupeesToStruckCents(latest.newAmount);
-  const date = typeof latest.correctedAt === 'string' && isStrictHistoryStruckThroughDate(latest.correctedAt.slice(0, 10))
-    ? latest.correctedAt.slice(0, 10)
-    : '';
+  const correctedDay = typeof latest.correctedAt === 'string'
+    ? stripStruckMarks(latest.correctedAt).slice(0, 10) : '';
+  const date = isStrictHistoryStruckThroughDate(correctedDay) ? correctedDay : '';
   if (originalCents !== null && correctedCents !== null && originalCents !== correctedCents) {
     return `Corrected from ${formatHistoryStruckThroughAmount(originalCents)} to ${formatHistoryStruckThroughAmount(correctedCents)}${date === '' ? '' : ` · ${date}`}`;
   }
@@ -289,14 +309,11 @@ export function historyStruckThroughOf(entry, payments) {
   if (!entry || typeof entry !== 'object') return null;
   if (entry.voided === true) {
     const payment = struckPaymentOf(entry, payments);
-    const reason = payment && typeof payment.voidReason === 'string' && payment.voidReason.trim() !== ''
-      ? payment.voidReason.trim()
-      : 'No reason recorded';
+    const reason = (payment && cleanStruckField(payment.voidReason)) || 'No reason recorded';
     let text = `Voided: ${reason}`;
-    const voidDate = payment && typeof payment.voidedAt === 'string'
-      && isStrictHistoryStruckThroughDate(payment.voidedAt.slice(0, 10))
-      ? payment.voidedAt.slice(0, 10)
-      : '';
+    const voidDay = payment && typeof payment.voidedAt === 'string'
+      ? stripStruckMarks(payment.voidedAt).slice(0, 10) : '';
+    const voidDate = isStrictHistoryStruckThroughDate(voidDay) ? voidDay : '';
     if (voidDate !== '') text += ` · ${voidDate}`;
     if (payment) {
       const reversing = struckReversalEntryOf(payment, payments);
@@ -396,8 +413,8 @@ function struckAnnotationLineText(annotation) {
 
 function struckDisputedFlagText(entry) {
   if (!entry || typeof entry !== 'object') return '';
-  const ref = entry.disputedCaseRef;
-  if (typeof ref !== 'string' || ref === '') return '';
+  const ref = cleanStruckField(entry.disputedCaseRef);
+  if (ref === '') return '';
   return ` · Disputed · ${ref}`;
 }
 
@@ -417,11 +434,11 @@ export function historyStruckThroughListHtml(entries, payments, annotations, cus
   if (list.length === 0) return '';
   const rows = list.map((entry) => {
     if (!entry || typeof entry !== 'object') return '';
-    const label = HISTORY_STRUCK_THROUGH_TYPE_LABELS[cleanStruckKey(entry.type)] || 'Payment';
-    const date = entry.date ? entry.date : 'date not recorded';
+    const label = struckTypeLabel(entry.type);
+    const date = cleanStruckField(entry.date) || 'date not recorded';
     const amount = formatHistoryStruckThroughAmount(entry.amountCents);
     const note = historyStruckThroughRunningNote(entry.runningBalanceCents);
-    const details = [date, entry.method, entry.note].filter(Boolean).join(' · ');
+    const details = [date, cleanStruckField(entry.method), cleanStruckField(entry.note)].filter(Boolean).join(' · ');
     const voided = entry.voided ? ' · VOID' : '';
     const flagText = struckDisputedFlagText(entry);
     const annotation = struckAnnotationForEntry(annotations, customerId, entry);

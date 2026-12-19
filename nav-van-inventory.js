@@ -10,6 +10,29 @@ import { triggerHaptic } from './nav.js';
 
 export const VEHICLE_STORAGE_KEY = 'shahdara_tech_vehicle_inventory_v1';
 
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const s = v.trim().replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/٫/g, '.');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+function validLat(v) { const n = strictNum(v); return n !== null && n >= -90 && n <= 90 ? n : null; }
+function validLng(v) { const n = strictNum(v); return n !== null && n >= -180 && n <= 180 ? n : null; }
+function cleanText(v, fallback) { const s = String(v ?? '').replace(/[\r\n]+/g, ' ').trim(); return s && s !== '-' ? s : fallback; }
+function validIso(v) {
+  if (typeof v !== 'string') return null;
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const check = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (check.getUTCFullYear() !== +m[1] || check.getUTCMonth() !== +m[2] - 1 || check.getUTCDate() !== +m[3]) return null;
+  const d = new Date(v);
+  return isNaN(d) ? null : d.toISOString();
+}
+function flagVal(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
+
+
 export const SHAHDARA_VEHICLE_FLEET = [
   {
     id: 'warehouse',
@@ -159,12 +182,31 @@ export function getVehicleInventoryStore(storage = null) {
     const raw = storeApi.getItem(VEHICLE_STORAGE_KEY);
     if (!raw) return { transfers: [], vehicleStockOverrides: {} };
     const parsed = JSON.parse(raw);
-    return {
-      transfers: Array.isArray(parsed?.transfers) ? parsed.transfers : [],
-      vehicleStockOverrides: (parsed?.vehicleStockOverrides && typeof parsed.vehicleStockOverrides === 'object')
-        ? parsed.vehicleStockOverrides
-        : {}
-    };
+    const seen = new Set(); const transfers = [];
+    if (Array.isArray(parsed?.transfers)) {
+      for (const tr of parsed.transfers) {
+        if (!tr || typeof tr !== 'object' || typeof tr.id !== 'string' || !tr.id) continue;
+        if (seen.has(tr.id)) continue;
+        const qty = strictNum(tr.quantity);
+        if (qty === null || qty < 1) continue;
+        if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === tr.sourceVehicleId)) continue;
+        if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === tr.destVehicleId)) continue;
+        if (!SHAHDARA_STANDARD_HARDWARE.some(h => h.id === tr.itemId)) continue;
+        seen.add(tr.id);
+        transfers.push({ ...tr, quantity: Math.floor(qty) });
+      }
+    }
+    const overrides = {};
+    const rawOverrides = parsed?.vehicleStockOverrides;
+    if (rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)) {
+      for (const [key, value] of Object.entries(rawOverrides)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        const n = strictNum(value);
+        if (n === null || n < 0) continue;
+        overrides[key] = Math.floor(n);
+      }
+    }
+    return { transfers: transfers.slice(0, 100), vehicleStockOverrides: overrides };
   } catch {
     return { transfers: [], vehicleStockOverrides: {} };
   }
@@ -174,6 +216,7 @@ export function getVehicleInventoryStore(storage = null) {
  * Persists vehicle inventory data into local storage.
  */
 export function saveVehicleInventoryStore(store, storage = null) {
+  if (!store || typeof store !== 'object' || Array.isArray(store)) return false;
   const storeApi = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!storeApi) return false;
 
@@ -189,19 +232,34 @@ export function saveVehicleInventoryStore(store, storage = null) {
  * Records a vehicle-to-vehicle or warehouse-to-vehicle stock transfer.
  */
 export function recordVehicleTransfer(transferInput, storage = null) {
+  if (!transferInput || typeof transferInput !== 'object') return null;
+  const sourceVehicleId = cleanText(transferInput.sourceVehicleId, 'warehouse');
+  const destVehicleId = cleanText(transferInput.destVehicleId, 'van-01');
+  const itemId = cleanText(transferInput.itemId, 'onu-gpon');
+  if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === sourceVehicleId)) return null;
+  if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === destVehicleId)) return null;
+  if (!SHAHDARA_STANDARD_HARDWARE.some(h => h.id === itemId)) return null;
+  if (sourceVehicleId === destVehicleId) return null;
+  const qtyRaw = strictNum(transferInput.quantity === undefined ? 1 : transferInput.quantity);
+  if (qtyRaw === null || qtyRaw < 1) return null;
   const store = getVehicleInventoryStore(storage);
+  const sKey0 = `${sourceVehicleId}_${itemId}`;
+  const available = sourceVehicleId === 'warehouse'
+    ? 1000
+    : Math.max(0, Math.floor(store.vehicleStockOverrides[sKey0] ?? getBaseQuantity(sourceVehicleId, itemId)));
+  const quantity = Math.min(Math.floor(qtyRaw), available);
+  if (quantity < 1) return null;
   const now = new Date();
   const id = `txf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-
   const transfer = {
     id,
-    timestamp: transferInput.timestamp || now.toISOString(),
-    sourceVehicleId: transferInput.sourceVehicleId || 'warehouse',
-    destVehicleId: transferInput.destVehicleId || 'van-01',
-    itemId: transferInput.itemId || 'onu-gpon',
-    quantity: Math.max(1, Number(transferInput.quantity) || 1),
-    transferNote: String(transferInput.transferNote || '').trim(),
-    authorizedBy: String(transferInput.authorizedBy || 'Duty Dispatcher').trim()
+    timestamp: validIso(transferInput.timestamp) || now.toISOString(),
+    sourceVehicleId,
+    destVehicleId,
+    itemId,
+    quantity,
+    transferNote: cleanText(transferInput.transferNote, ''),
+    authorizedBy: cleanText(transferInput.authorizedBy, 'Duty Dispatcher')
   };
 
   store.transfers.unshift(transfer);
@@ -249,11 +307,11 @@ export function calculateVehicleStock(state, vehicleId = 'van-01', storage = nul
 
   const stockRows = SHAHDARA_STANDARD_HARDWARE.map(hardware => {
     const overrideKey = `${vehicle.id}_${hardware.id}`;
-    let onHand = store.vehicleStockOverrides[overrideKey];
-    if (onHand === undefined || onHand === null) {
-      onHand = getBaseQuantity(vehicle.id, hardware.id);
-    }
-    onHand = Number(onHand) || 0;
+    const rawOnHand = store.vehicleStockOverrides[overrideKey];
+    const parsedOnHand = strictNum(rawOnHand);
+    let onHand = parsedOnHand !== null && parsedOnHand >= 0
+      ? Math.floor(parsedOnHand)
+      : getBaseQuantity(vehicle.id, hardware.id);
 
     const minSafe = vehicle.id === 'bike-saad'
       ? Math.max(1, Math.round(hardware.minSafeStock * 0.5))
@@ -320,11 +378,32 @@ export function calculateVehicleStock(state, vehicleId = 'van-01', storage = nul
  * Generates an accessible, theme-aware pure SVG diagram depicting technician van cargo bay rack shelves.
  */
 export function renderVehicleInventorySvg(summary) {
-  if (!summary || !summary.vehicle) {
+  if (!summary || typeof summary !== 'object' || !summary.vehicle || typeof summary.vehicle !== 'object') {
     return `<div class="chart-empty-state">No vehicle inventory summary available.</div>`;
   }
-
-  const { vehicle, stockRows, vehicleStatus } = summary;
+  const vehicle = summary.vehicle;
+  const vehicleStatus = summary.vehicleStatus;
+  const rawRows = Array.isArray(summary.stockRows) ? summary.stockRows : [];
+  const stockRows = rawRows.filter(row => row && typeof row === 'object' && row.hardware && typeof row.hardware === 'object').map(row => {
+    const onHandRaw = strictNum(row.onHand);
+    const minSafeRaw = strictNum(row.minSafe);
+    const valueRaw = strictNum(row.itemValue);
+    const fillRaw = strictNum(row.fillRatio);
+    const onHand = onHandRaw !== null && onHandRaw >= 0 ? Math.floor(onHandRaw) : 0;
+    return {
+      ...row,
+      onHand,
+      minSafe: minSafeRaw !== null && minSafeRaw >= 0 ? Math.floor(minSafeRaw) : 0,
+      itemStatus: ['depleted', 'low-stock', 'optimal'].includes(row.itemStatus) ? row.itemStatus : (onHand === 0 ? 'depleted' : 'optimal'),
+      itemValue: valueRaw !== null && valueRaw >= 0 ? valueRaw : 0,
+      fillRatio: fillRaw !== null ? Math.max(0, Math.min(2, fillRaw)) : 0
+    };
+  });
+  const statusLabel = escapeXml(cleanText(summary.statusLabel, 'Well Stocked'));
+  const lowRaw = strictNum(summary.lowStockCount);
+  const depRaw = strictNum(summary.depletedCount);
+  const lowStockCount = lowRaw !== null && lowRaw >= 0 ? Math.floor(lowRaw) : 0;
+  const depletedCount = depRaw !== null && depRaw >= 0 ? Math.floor(depRaw) : 0;
   const width = 560;
   const height = 300;
 
@@ -354,10 +433,10 @@ export function renderVehicleInventorySvg(summary) {
         
         <!-- Bin Title & SKU -->
         <text x="10" y="18" font-family="'Manrope', system-ui, sans-serif" font-size="11" font-weight="700" fill="var(--ink, #0f172a)">
-          ${escapeXml(row.hardware.name.length > 25 ? row.hardware.name.slice(0, 24) + '…' : row.hardware.name)}
+          ${escapeXml(String(row.hardware.name ?? '').length > 25 ? String(row.hardware.name).slice(0, 24) + '…' : String(row.hardware.name ?? ''))}
         </text>
         <text x="10" y="32" font-family="'DM Sans', system-ui, sans-serif" font-size="9" fill="var(--muted, #64748b)">
-          Min Safe: ${row.minSafe} ${row.hardware.unit} | Value: ${formatPKR(row.itemValue)}
+          Min Safe: ${row.minSafe} ${escapeXml(row.hardware.unit)} | Value: ${formatPKR(row.itemValue)}
         </text>
 
         <!-- Stock level bar gauge -->
@@ -367,7 +446,7 @@ export function renderVehicleInventorySvg(summary) {
         <!-- Quantity Pill -->
         <rect x="155" y="24" width="70" height="24" rx="4" fill="${row.itemStatus === 'depleted' ? '#fee2e2' : (row.itemStatus === 'low-stock' ? '#fef3c7' : 'var(--bg-subtle, #f1f5f9)')}" />
         <text x="190" y="40" font-family="monospace" font-size="12" font-weight="800" text-anchor="middle" fill="${itemColor}">
-          ${row.onHand} <tspan font-size="9" font-weight="500">${row.hardware.unit}</tspan>
+          ${row.onHand} <tspan font-size="9" font-weight="500">${escapeXml(row.hardware.unit)}</tspan>
         </text>
       </g>
     `;
@@ -404,7 +483,7 @@ export function renderVehicleInventorySvg(summary) {
         Custodians: <tspan font-weight="700" fill="var(--ink, #0f172a)">${escapeXml(vehicle.technician)}</tspan>
       </text>
       <text x="350" y="279" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="700" fill="${statusColor}">
-        ${summary.statusLabel} (${summary.lowStockCount} Low / ${summary.depletedCount} Depleted)
+        ${statusLabel} (${lowStockCount} Low / ${depletedCount} Depleted)
       </text>
     </svg>
   `;
@@ -414,19 +493,24 @@ export function renderVehicleInventorySvg(summary) {
  * Generates an official technician stock transfer authorization slip formatted for WhatsApp.
  */
 export function generateVehicleTransferReceipt(transfer) {
-  if (!transfer) return 'No transfer record available.';
-
-  const sVehicle = SHAHDARA_VEHICLE_FLEET.find(v => v.id === transfer.sourceVehicleId) || { name: transfer.sourceVehicleId, technician: 'Unknown' };
-  const dVehicle = SHAHDARA_VEHICLE_FLEET.find(v => v.id === transfer.destVehicleId) || { name: transfer.destVehicleId, technician: 'Unknown' };
-  const hardware = SHAHDARA_STANDARD_HARDWARE.find(h => h.id === transfer.itemId) || { name: transfer.itemId, unit: 'units', unitValuePkr: 0 };
-  const estValuePkr = hardware.unitValuePkr * transfer.quantity;
-
-  const dateStr = transfer.timestamp ? transfer.timestamp.replace('T', ' ').slice(0, 19) : new Date().toISOString().replace('T', ' ').slice(0, 19);
+  if (!transfer || typeof transfer !== 'object') return 'No transfer record available.';
+  const qtyRaw = strictNum(transfer.quantity);
+  const quantity = qtyRaw !== null && qtyRaw >= 1 ? Math.floor(qtyRaw) : 1;
+  const sVehicle = SHAHDARA_VEHICLE_FLEET.find(v => v.id === transfer.sourceVehicleId) || { name: cleanText(transfer.sourceVehicleId, 'Unknown'), technician: 'Unknown' };
+  const dVehicle = SHAHDARA_VEHICLE_FLEET.find(v => v.id === transfer.destVehicleId) || { name: cleanText(transfer.destVehicleId, 'Unknown'), technician: 'Unknown' };
+  const hardware = SHAHDARA_STANDARD_HARDWARE.find(h => h.id === transfer.itemId) || { name: cleanText(transfer.itemId, 'Unknown item'), unit: 'units', unitValuePkr: 0, category: 'General' };
+  const unitRaw = strictNum(hardware.unitValuePkr);
+  const estValuePkr = (unitRaw !== null && unitRaw >= 0 ? unitRaw : 0) * quantity;
+  const iso = validIso(transfer.timestamp) || new Date().toISOString();
+  const dateStr = iso.replace('T', ' ').slice(0, 19);
+  const refId = cleanText(transfer.id, 'N/A');
+  const note = cleanText(transfer.transferNote, 'Road-side emergency restock during active work order.');
+  const approvedBy = cleanText(transfer.authorizedBy, 'Duty Dispatcher');
 
   return [
     `================================================================`,
     `SHAHDARA ISP FIELD STOCK TRANSFER RECEIPT & CUSTODY SLIP`,
-    `Transfer Ref: [${transfer.id}] | Logged: ${dateStr} PKT`,
+    `Transfer Ref: [${refId}] | Logged: ${dateStr} PKT`,
     `================================================================`,
     `ORIGIN / SOURCE VEHICLE:`,
     `  - Unit       : ${sVehicle.name} (${sVehicle.code || 'DEPOT'})`,
@@ -438,13 +522,13 @@ export function generateVehicleTransferReceipt(transfer) {
     ``,
     `TRANSFERRED MATERIAL:`,
     `  - Item Name  : ${hardware.name}`,
-    `  - SKU / Part : ${hardware.sku || 'N/A'} (${hardware.category})`,
-    `  - Quantity   : ${transfer.quantity} ${hardware.unit}`,
+    `  - SKU / Part : ${cleanText(hardware.sku, 'N/A')} (${cleanText(hardware.category, 'General')})`,
+    `  - Quantity   : ${quantity} ${cleanText(hardware.unit, 'units')}`,
     `  - Book Value : ${formatPKR(estValuePkr)}`,
     ``,
     `TRANSFER PURPOSE & DISPATCH NOTES:`,
-    `  - Reason/Note: ${transfer.transferNote || 'Road-side emergency restock during active work order.'}`,
-    `  - Approved By: ${transfer.authorizedBy || 'Duty Dispatcher'}`,
+    `  - Reason/Note: ${note}`,
+    `  - Approved By: ${approvedBy}`,
     `================================================================`,
     `* Digital Chain of Custody Confirmed across Shahdara Mobile Network *`
   ].join('\n');
@@ -454,6 +538,7 @@ export function generateVehicleTransferReceipt(transfer) {
  * Sets up and wires the Technician Vehicle Quick-Transfer Modal dialog.
  */
 export function setupVehicleTransferModal(options = {}) {
+  options = options && typeof options === 'object' ? options : {};
   const {
     getState = () => ({}),
     storage = null,
@@ -493,7 +578,8 @@ export function setupVehicleTransferModal(options = {}) {
   let lastRecordedTransfer = null;
 
   function refreshView() {
-    const state = typeof getState === 'function' ? getState() : {};
+    let state = {};
+    try { state = typeof getState === 'function' ? (getState() || {}) : {}; } catch { state = {}; }
     const summary = calculateVehicleStock(state, activeVehicleId, storage);
 
     if (kpiVehicleName) {
@@ -700,7 +786,8 @@ export function setupVehicleTransferModal(options = {}) {
       const srcId = sourceSelect?.value || 'warehouse';
       const dstId = destSelect?.value || 'van-01';
       const itmId = itemSelect?.value || 'onu-gpon';
-      const qty = Math.max(1, Number(qtyInput?.value) || 1);
+      const qtyParsed = strictNum(qtyInput?.value);
+      const qty = qtyParsed !== null && qtyParsed >= 1 ? Math.floor(qtyParsed) : 1;
       const note = noteInput?.value || '';
 
       if (srcId === dstId) {
@@ -718,11 +805,15 @@ export function setupVehicleTransferModal(options = {}) {
         authorizedBy: 'Technician Field Terminal'
       }, storage);
 
+      if (!transfer) {
+        if (typeof onToast === 'function') onToast('Transfer could not be recorded. Check stock and try again.');
+        refreshView();
+        return;
+      }
       lastRecordedTransfer = transfer;
-
       if (typeof onToast === 'function') {
         const itemObj = SHAHDARA_STANDARD_HARDWARE.find(h => h.id === itmId);
-        onToast(`Transferred ${qty}x ${itemObj?.name || 'hardware'} successfully!`);
+        onToast(`Transferred ${transfer.quantity}x ${itemObj?.name || 'hardware'} successfully!`);
       }
 
       if (qtyInput) qtyInput.value = '1';

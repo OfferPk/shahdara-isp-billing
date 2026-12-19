@@ -9,6 +9,29 @@
 
 export const GPS_BREADCRUMBS_STORAGE_KEY = 'shahdara_technician_gps_breadcrumbs_v1';
 
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const s = v.trim().replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/٫/g, '.');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+function validLat(v) { const n = strictNum(v); return n !== null && n >= -90 && n <= 90 ? n : null; }
+function validLng(v) { const n = strictNum(v); return n !== null && n >= -180 && n <= 180 ? n : null; }
+function cleanText(v, fallback) { const s = String(v ?? '').replace(/[\r\n]+/g, ' ').trim(); return s && s !== '-' ? s : fallback; }
+function validIso(v) {
+  if (typeof v !== 'string') return null;
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const check = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (check.getUTCFullYear() !== +m[1] || check.getUTCMonth() !== +m[2] - 1 || check.getUTCDate() !== +m[3]) return null;
+  const d = new Date(v);
+  return isNaN(d) ? null : d.toISOString();
+}
+function flagVal(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
+
+
 /**
  * Shahdara Outside Plant (OSP) Reference Nodes & Hubs
  */
@@ -84,12 +107,8 @@ export const SHAHDARA_FIELD_NODES = [
  * @returns {number} Distance in meters rounded to 1 decimal place
  */
 export function haversineDistanceMeters(lat1, lon1, lat2, lon2) {
-  if (
-    typeof lat1 !== 'number' || isNaN(lat1) ||
-    typeof lon1 !== 'number' || isNaN(lon1) ||
-    typeof lat2 !== 'number' || isNaN(lat2) ||
-    typeof lon2 !== 'number' || isNaN(lon2)
-  ) {
+  lat1 = validLat(lat1); lon1 = validLng(lon1); lat2 = validLat(lat2); lon2 = validLng(lon2);
+  if (lat1 === null || lon1 === null || lat2 === null || lon2 === null) {
     return 0;
   }
 
@@ -116,12 +135,8 @@ export function haversineDistanceMeters(lat1, lon1, lat2, lon2) {
  * @returns {number} Bearing in degrees (0 to 359)
  */
 export function calculateBearingDegrees(lat1, lon1, lat2, lon2) {
-  if (
-    typeof lat1 !== 'number' || isNaN(lat1) ||
-    typeof lon1 !== 'number' || isNaN(lon1) ||
-    typeof lat2 !== 'number' || isNaN(lat2) ||
-    typeof lon2 !== 'number' || isNaN(lon2)
-  ) {
+  lat1 = validLat(lat1); lon1 = validLng(lon1); lat2 = validLat(lat2); lon2 = validLng(lon2);
+  if (lat1 === null || lon1 === null || lat2 === null || lon2 === null) {
     return 0;
   }
 
@@ -148,14 +163,16 @@ export function calculateBearingDegrees(lat1, lon1, lat2, lon2) {
  * @returns {{ isInside: boolean, distanceMeters: number, thresholdMeters: number }}
  */
 export function evaluateNodeGeofence(techLat, techLng, node, overrideRadius = null) {
-  if (!node || typeof node.lat !== 'number' || typeof node.lng !== 'number') {
-    return { isInside: false, distanceMeters: 0, thresholdMeters: 0 };
+  const oRadius = strictNum(overrideRadius);
+  const nRadius = node && typeof node === 'object' ? strictNum(node.radiusMeters) : null;
+  const threshold = oRadius !== null && oRadius > 0 ? oRadius : (nRadius !== null && nRadius > 0 ? nRadius : 60);
+  const lat = validLat(techLat); const lng = validLng(techLng);
+  const nodeLat = node && typeof node === 'object' ? validLat(node.lat) : null;
+  const nodeLng = node && typeof node === 'object' ? validLng(node.lng) : null;
+  if (lat === null || lng === null || nodeLat === null || nodeLng === null) {
+    return { isInside: false, distanceMeters: 0, thresholdMeters: threshold };
   }
-  const threshold = typeof overrideRadius === 'number' && overrideRadius > 0
-    ? overrideRadius
-    : (node.radiusMeters || 60);
-
-  const dist = haversineDistanceMeters(techLat, techLng, node.lat, node.lng);
+  const dist = haversineDistanceMeters(lat, lng, nodeLat, nodeLng);
   return {
     isInside: dist <= threshold,
     distanceMeters: dist,
@@ -171,14 +188,16 @@ export function evaluateNodeGeofence(techLat, techLng, node, overrideRadius = nu
  * @returns {{ node: object|null, distanceMeters: number, isWithinGeofence: boolean, bearingDegrees: number }}
  */
 export function findNearestFieldNode(lat, lng, nodesList = SHAHDARA_FIELD_NODES) {
-  if (!Array.isArray(nodesList) || nodesList.length === 0) {
+  const vLat = validLat(lat); const vLng = validLng(lng);
+  if (vLat === null || vLng === null || !Array.isArray(nodesList) || nodesList.length === 0) {
     return { node: null, distanceMeters: 0, isWithinGeofence: false, bearingDegrees: 0 };
   }
-
+  lat = vLat; lng = vLng;
   let nearest = null;
   let minDistance = Infinity;
 
   for (const node of nodesList) {
+    if (!node || typeof node !== 'object' || typeof node.lat !== 'number' || typeof node.lng !== 'number' || validLat(node.lat) === null || validLng(node.lng) === null) continue;
     const dist = haversineDistanceMeters(lat, lng, node.lat, node.lng);
     if (dist < minDistance) {
       minDistance = dist;
@@ -222,7 +241,16 @@ export function getGpsBreadcrumbsStore(storage = null) {
     const raw = store.getItem(GPS_BREADCRUMBS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set(); const clean = [];
+    for (const pt of parsed) {
+      if (!pt || typeof pt !== 'object') continue;
+      if (typeof pt.lat !== 'number' || typeof pt.lng !== 'number') continue;
+      if (validLat(pt.lat) === null || validLng(pt.lng) === null) continue;
+      if (pt.id !== undefined && pt.id !== null) { if (seen.has(String(pt.id))) continue; seen.add(String(pt.id)); }
+      clean.push(pt);
+    }
+    return clean.slice(-200);
   } catch (err) {
     console.error('Failed to parse GPS breadcrumbs store:', err);
     return [];
@@ -238,8 +266,9 @@ export function getGpsBreadcrumbsStore(storage = null) {
 export function saveGpsBreadcrumbsStore(breadcrumbs, storage = null) {
   const store = resolveStorage(storage);
   if (!store) return false;
+  if (!Array.isArray(breadcrumbs)) return false;
   try {
-    const list = Array.isArray(breadcrumbs) ? breadcrumbs.slice(-200) : [];
+    const list = breadcrumbs.filter(pt => pt && typeof pt === 'object' && validLat(pt.lat) !== null && validLng(pt.lng) !== null).slice(-200);
     store.setItem(GPS_BREADCRUMBS_STORAGE_KEY, JSON.stringify(list));
     return true;
   } catch (err) {
@@ -273,29 +302,33 @@ export function clearGpsBreadcrumbsStore(storage = null) {
  * @returns {{ success: boolean, point: object|null, reason?: string }}
  */
 export function recordGpsBreadcrumb(fix, storage = null, options = {}) {
-  if (!fix || typeof fix.lat !== 'number' || typeof fix.lng !== 'number') {
+  const opts = options && typeof options === 'object' ? options : {};
+  const lat = fix && typeof fix === 'object' ? validLat(fix.lat) : null;
+  const lng = fix && typeof fix === 'object' ? validLng(fix.lng) : null;
+  if (lat === null || lng === null) {
     return { success: false, point: null, reason: 'Invalid coordinates' };
   }
-
-  const maxAccuracy = options.maxAccuracyMeters || 75;
-  const accuracy = typeof fix.accuracy === 'number' ? fix.accuracy : 10;
-  if (accuracy > maxAccuracy) {
+  const maxRaw = strictNum(opts.maxAccuracyMeters);
+  const maxAccuracy = maxRaw !== null && maxRaw > 0 ? maxRaw : 75;
+  const accuracy = fix.accuracy === undefined || fix.accuracy === null ? 10 : strictNum(fix.accuracy);
+  if (accuracy === null || accuracy < 0 || accuracy > maxAccuracy) {
     return { success: false, point: null, reason: `Fix accuracy ${accuracy}m exceeds threshold ${maxAccuracy}m` };
   }
-
-  const nearest = findNearestFieldNode(fix.lat, fix.lng);
-
+  const nearest = findNearestFieldNode(lat, lng);
+  const speedRaw = strictNum(fix.speed);
+  const headingRaw = strictNum(fix.heading);
+  const batteryRaw = strictNum(fix.batteryLevel);
   const breadcrumb = {
     id: `fix-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    lat: Math.round(fix.lat * 1000000) / 1000000,
-    lng: Math.round(fix.lng * 1000000) / 1000000,
+    lat: Math.round(lat * 1000000) / 1000000,
+    lng: Math.round(lng * 1000000) / 1000000,
     accuracy: Math.round(accuracy * 10) / 10,
-    speed: typeof fix.speed === 'number' ? Math.round(fix.speed * 10) / 10 : null,
-    heading: typeof fix.heading === 'number' ? Math.round(fix.heading) : null,
-    batteryLevel: typeof fix.batteryLevel === 'number' ? Math.max(0, Math.min(100, Math.round(fix.batteryLevel))) : null,
-    technicianId: fix.technicianId || 'TECH-SHAH-01',
-    activeOrderId: fix.activeOrderId || null,
-    timestamp: fix.timestamp || new Date().toISOString(),
+    speed: speedRaw !== null && speedRaw >= 0 ? Math.round(speedRaw * 10) / 10 : null,
+    heading: headingRaw !== null ? ((Math.round(headingRaw) % 360) + 360) % 360 : null,
+    batteryLevel: batteryRaw !== null ? Math.max(0, Math.min(100, Math.round(batteryRaw))) : null,
+    technicianId: cleanText(fix.technicianId, 'TECH-SHAH-01'),
+    activeOrderId: cleanText(fix.activeOrderId, null),
+    timestamp: validIso(fix.timestamp) || new Date().toISOString(),
     nearestNodeId: nearest.node ? nearest.node.id : null,
     nearestNodeDistanceMeters: nearest.distanceMeters,
     isInsideGeofence: nearest.isWithinGeofence
@@ -314,7 +347,11 @@ export function recordGpsBreadcrumb(fix, storage = null, options = {}) {
  * @returns {object} Telemetry summary
  */
 export function calculateBreadcrumbMetrics(breadcrumbs) {
-  if (!Array.isArray(breadcrumbs) || breadcrumbs.length === 0) {
+  const points = Array.isArray(breadcrumbs)
+    ? breadcrumbs.filter(pt => pt && typeof pt === 'object' && validLat(pt.lat) !== null && validLng(pt.lng) !== null)
+    : [];
+  breadcrumbs = points;
+  if (breadcrumbs.length === 0) {
     return {
       totalFixes: 0,
       totalDistanceMeters: 0,
@@ -335,11 +372,12 @@ export function calculateBreadcrumbMetrics(breadcrumbs) {
 
   for (let i = 0; i < breadcrumbs.length; i++) {
     const pt = breadcrumbs[i];
-    if (pt.isInsideGeofence) {
+    if (flagVal(pt.isInsideGeofence)) {
       geofenceCount++;
     }
-    if (typeof pt.speed === 'number' && pt.speed > 0) {
-      speedSum += pt.speed;
+    const spd = strictNum(pt.speed);
+    if (spd !== null && spd > 0) {
+      speedSum += spd;
       speedCount++;
     }
 
@@ -354,23 +392,16 @@ export function calculateBreadcrumbMetrics(breadcrumbs) {
   const latestFix = breadcrumbs[breadcrumbs.length - 1];
 
   let durationMinutes = 0;
-  try {
-    const t0 = new Date(firstFix.timestamp).getTime();
-    const t1 = new Date(latestFix.timestamp).getTime();
-    if (!isNaN(t0) && !isNaN(t1) && t1 >= t0) {
-      durationMinutes = Math.round((t1 - t0) / 60000 * 10) / 10;
-    }
-  } catch {
-    durationMinutes = 0;
+  const iso0 = validIso(firstFix.timestamp); const iso1 = validIso(latestFix.timestamp);
+  if (iso0 && iso1) {
+    const t0 = new Date(iso0).getTime(); const t1 = new Date(iso1).getTime();
+    if (t1 >= t0) durationMinutes = Math.round((t1 - t0) / 60000 * 10) / 10;
   }
-
   let batteryDrain = 0;
-  if (
-    typeof firstFix.batteryLevel === 'number' &&
-    typeof latestFix.batteryLevel === 'number' &&
-    firstFix.batteryLevel >= latestFix.batteryLevel
-  ) {
-    batteryDrain = firstFix.batteryLevel - latestFix.batteryLevel;
+  const bat0 = strictNum(firstFix.batteryLevel); const bat1 = strictNum(latestFix.batteryLevel);
+  if (bat0 !== null && bat1 !== null) {
+    const c0 = Math.max(0, Math.min(100, bat0)); const c1 = Math.max(0, Math.min(100, bat1));
+    batteryDrain = Math.max(0, c0 - c1);
   }
 
   return {
@@ -394,22 +425,25 @@ export function calculateBreadcrumbMetrics(breadcrumbs) {
  * @returns {string} WhatsApp-ready text with Google Maps hyperlink
  */
 export function generateTechnicianLocationShare(fix, nearestNode = null, activeOrderId = null) {
-  if (!fix || typeof fix.lat !== 'number' || typeof fix.lng !== 'number') {
+  const lat = fix && typeof fix === 'object' ? validLat(fix.lat) : null;
+  const lng = fix && typeof fix === 'object' ? validLng(fix.lng) : null;
+  if (lat === null || lng === null) {
     return 'Technician location not available.';
   }
-
-  const techId = fix.technicianId || 'Field Lineman';
-  const orderTag = activeOrderId || fix.activeOrderId || 'General Patrol';
-  const nodeInfo = nearestNode
-    ? `${nearestNode.name} (${Math.round(haversineDistanceMeters(fix.lat, fix.lng, nearestNode.lat, nearestNode.lng))}m)`
+  const techId = cleanText(fix.technicianId, 'Field Lineman');
+  const orderTag = cleanText(activeOrderId, null) || cleanText(fix.activeOrderId, null) || 'General Patrol';
+  const nodeOk = nearestNode && typeof nearestNode === 'object' && validLat(nearestNode.lat) !== null && validLng(nearestNode.lng) !== null;
+  const nodeInfo = nodeOk
+    ? `${cleanText(nearestNode.name, 'Shahdara Network Zone')} (${Math.round(haversineDistanceMeters(lat, lng, nearestNode.lat, nearestNode.lng))}m)`
     : 'Shahdara Network Zone';
-
-  const timeStr = fix.timestamp
-    ? new Date(fix.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const iso = validIso(fix.timestamp);
+  const timeStr = iso
+    ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : 'Just now';
-
-  const batStr = typeof fix.batteryLevel === 'number' ? `${fix.batteryLevel}%` : 'N/A';
-  const accStr = typeof fix.accuracy === 'number' ? `±${fix.accuracy}m` : 'GPS Standard';
+  const batRaw = strictNum(fix.batteryLevel);
+  const batStr = batRaw !== null ? `${Math.max(0, Math.min(100, Math.round(batRaw)))}%` : 'N/A';
+  const accRaw = strictNum(fix.accuracy);
+  const accStr = accRaw !== null && accRaw >= 0 ? `±${Math.round(accRaw * 10) / 10}m` : 'GPS Standard';
 
   return `📍 *Shahdara ISP Field Dispatch - Live Location*
 👤 *Tech:* ${techId}
@@ -417,7 +451,7 @@ export function generateTechnicianLocationShare(fix, nearestNode = null, activeO
 🏢 *Nearest Node:* ${nodeInfo}
 🎯 *GPS Precision:* ${accStr} | 🔋 *Battery:* ${batStr}
 ⏰ *Time:* ${timeStr}
-🗺 *Google Maps:* https://maps.google.com/?q=${fix.lat},${fix.lng}`;
+🗺 *Google Maps:* https://maps.google.com/?q=${lat},${lng}`;
 }
 
 /**
@@ -427,18 +461,15 @@ export function generateTechnicianLocationShare(fix, nearestNode = null, activeO
  * @returns {string} SVG markup string
  */
 export function renderMobileGpsBreadcrumbsSvg(breadcrumbs = [], options = {}) {
-  const width = options.width || 420;
-  const height = options.height || 260;
-
-  // Bounding box calculation covering Shahdara OSP nodes and breadcrumb fixes
-  const allPoints = [...SHAHDARA_FIELD_NODES];
-  if (Array.isArray(breadcrumbs)) {
-    breadcrumbs.forEach(b => {
-      if (typeof b.lat === 'number' && typeof b.lng === 'number') {
-        allPoints.push({ lat: b.lat, lng: b.lng });
-      }
-    });
-  }
+  const opts = options && typeof options === 'object' ? options : {};
+  const wRaw = strictNum(opts.width); const hRaw = strictNum(opts.height);
+  const width = Math.round(Math.max(280, Math.min(1200, wRaw !== null ? wRaw : 420)));
+  const height = Math.round(Math.max(180, Math.min(780, hRaw !== null ? hRaw : 260)));
+  const validPoints = (Array.isArray(breadcrumbs) ? breadcrumbs : [])
+    .filter(b => b && typeof b === 'object' && validLat(b.lat) !== null && validLng(b.lng) !== null)
+    .map(b => ({ ...b, lat: validLat(b.lat), lng: validLng(b.lng) }));
+  breadcrumbs = validPoints;
+  const allPoints = [...SHAHDARA_FIELD_NODES, ...validPoints.map(b => ({ lat: b.lat, lng: b.lng }))];
 
   let minLat = 31.600;
   let maxLat = 31.650;
@@ -500,7 +531,6 @@ export function renderMobileGpsBreadcrumbsSvg(breadcrumbs = [], options = {}) {
 
   if (Array.isArray(breadcrumbs) && breadcrumbs.length > 0) {
     breadcrumbs.forEach((pt, idx) => {
-      if (typeof pt.lat !== 'number' || typeof pt.lng !== 'number') return;
       const px = projectX(pt.lng);
       const py = projectY(pt.lat);
 
@@ -527,7 +557,8 @@ export function renderMobileGpsBreadcrumbsSvg(breadcrumbs = [], options = {}) {
   let latestMarker = '';
   if (latestPoint) {
     const { px, py, pt } = latestPoint;
-    const heading = typeof pt.heading === 'number' ? pt.heading : 0;
+    const headingRaw = strictNum(pt.heading);
+    const heading = headingRaw !== null ? ((Math.round(headingRaw) % 360) + 360) % 360 : 0;
     latestMarker = `
       <g class="gps-svg-live-tech" transform="translate(${px}, ${py})">
         <circle cx="0" cy="0" r="14" fill="#10b981" fill-opacity="0.25">
@@ -585,8 +616,12 @@ export function renderMobileGpsBreadcrumbsSvg(breadcrumbs = [], options = {}) {
  * @param {object} options
  */
 export function setupMobileGpsBreadcrumbsModal(options = {}) {
-  const modal = options.modalElement || document.getElementById('mobileGpsBreadcrumbsModal');
+  const opts = options && typeof options === 'object' ? options : {};
+  options = opts;
+  const modal = opts.modalElement || (typeof document !== 'undefined' ? document.getElementById('mobileGpsBreadcrumbsModal') : null);
   if (!modal) return;
+  if (modal.dataset && modal.dataset.gpsWired === '1') return;
+  if (modal.dataset) modal.dataset.gpsWired = '1';
 
   const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
 

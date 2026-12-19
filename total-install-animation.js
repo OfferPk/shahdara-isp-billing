@@ -27,15 +27,37 @@ function globalOf(name) {
 }
 
 let countUpRafId = null;
+const countUpRafIds = new Set();
+
+function foldDigits(text) {
+  return String(text ?? '')
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/٬/g, ',').replace(/٫/g, '.');
+}
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const s = foldDigits(v).trim();
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
 
 /** Test-only reset (the rAF id is module state). */
 export function resetTotalInstallAnimationForTests() {
+  const cancel = globalOf('cancelAnimationFrame');
+  if (typeof cancel === 'function') {
+    for (const id of countUpRafIds) { try { cancel(id); } catch { /* ignore */ } }
+  }
+  countUpRafIds.clear();
   countUpRafId = null;
 }
 
 function parseBareNumber(text) {
-  const n = Number(String(text || '').replace(/,/g, '').trim());
-  return Number.isFinite(n) ? n : null;
+  const cleaned = foldDigits(text).replace(/,/g, '').trim();
+  if (!cleaned) return null;
+  return strictNum(cleaned);
 }
 
 // The render strips the 'PKR ' prefix the same way (setBareMoney in
@@ -67,12 +89,12 @@ function collectCells(doc) {
   }
   const writtenEl = doc.getElementById('totalInstallWritten');
   if (writtenEl) {
-    const m = String(writtenEl.textContent || '').match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
+    const m = String(writtenEl.textContent || '').match(/^\s*([0-9۰-۹٠-٩]+)\s*\/\s*([0-9۰-۹٠-٩]+)\s*$/);
     if (m) {
       const total = m[2];
       cells.push({
         el: writtenEl,
-        target: Number(m[1]),
+        target: strictNum(m[1]),
         final: writtenEl.textContent,
         format: (v) => `${Math.round(v)} / ${total}`,
       });
@@ -108,25 +130,47 @@ function runCountUp(env, cells) {
     const eased = 1 - Math.pow(1 - p, 3);
     for (const cell of cells) cell.el.textContent = cell.format(cell.target * eased);
     if (p < 1) {
-      countUpRafId = raf(step);
+      try {
+        countUpRafId = raf(step);
+        countUpRafIds.add(countUpRafId);
+      } catch {
+        countUpRafId = null;
+        countUpRafIds.clear();
+        for (const cell of cells) cell.el.textContent = cell.final;
+      }
     } else {
       countUpRafId = null;
+      countUpRafIds.clear();
       for (const cell of cells) cell.el.textContent = cell.final;
     }
   };
-  countUpRafId = raf(step);
+  try {
+    countUpRafId = raf(step);
+    countUpRafIds.add(countUpRafId);
+  } catch {
+    countUpRafId = null;
+  }
 }
 
 // A save mid-animation snaps the values to final: the render calls
 // this before rewriting textContent, so the animation ends early
 // (correctly) instead of re-counting on every render.
 export function cancelTotalInstallCountUp(env = {}) {
-  const cancel = env.cancelAnimationFrame ?? globalOf('cancelAnimationFrame');
-  if (countUpRafId !== null && typeof cancel === 'function') cancel(countUpRafId);
+  const e = env && typeof env === 'object' ? env : {};
+  const cancel = e.cancelAnimationFrame ?? globalOf('cancelAnimationFrame');
+  if (typeof cancel === 'function') {
+    for (const id of [...countUpRafIds]) {
+      try { cancel(id); countUpRafIds.delete(id); } catch { /* keep id so reset can retry */ }
+    }
+    if (countUpRafId !== null && !countUpRafIds.has(countUpRafId)) {
+      try { cancel(countUpRafId); } catch { countUpRafIds.add(countUpRafId); }
+    }
+  }
   countUpRafId = null;
 }
 
 export function setupTotalInstallAnimation(env = {}) {
+  env = env && typeof env === 'object' ? env : {};
   const doc = env.document ?? globalOf('document');
   if (!doc || typeof doc.getElementById !== 'function') return;
   const sectionEl = doc.getElementById(SECTION_ID);
@@ -143,11 +187,14 @@ export function setupTotalInstallAnimation(env = {}) {
     // the width, the aria value and the caption all come from that
     // one number, so they can never disagree.
     if (!fillEl || !trackEl || typeof trackEl.getAttribute !== 'function') return;
-    const pct = trackEl.getAttribute('aria-valuenow');
-    if (pct !== null && pct !== undefined) fillEl.style.width = `${pct}%`;
+    const pct = strictNum(trackEl.getAttribute('aria-valuenow'));
+    if (pct !== null) fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
   };
 
+  let fired = false;
   const fire = () => {
+    if (fired) return;
+    fired = true;
     if (sectionEl.dataset) sectionEl.dataset.totalInstallAnimated = '1';
     if (sectionEl.classList && typeof sectionEl.classList.add === 'function') {
       sectionEl.classList.add(IN_VIEW_CLASS);
@@ -158,14 +205,18 @@ export function setupTotalInstallAnimation(env = {}) {
 
   const IO = env.IntersectionObserver ?? globalOf('IntersectionObserver');
   if (typeof IO === 'function') {
-    const observer = new IO((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        if (typeof observer.disconnect === 'function') observer.disconnect();
-        fire();
-      }
-    });
-    observer.observe(sectionEl);
-    return;
+    try {
+      const observer = new IO((entries) => {
+        if (Array.isArray(entries) && entries.some((entry) => entry && entry.isIntersecting)) {
+          try { if (typeof observer.disconnect === 'function') observer.disconnect(); } catch { /* ignore */ }
+          fire();
+        }
+      });
+      observer.observe(sectionEl);
+      return;
+    } catch {
+      // Fall through to the no-IO final-values path below.
+    }
   }
   // No IntersectionObserver: the values are already final in
   // textContent — set the bar to its final width now (never leave it

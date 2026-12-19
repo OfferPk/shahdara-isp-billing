@@ -25,10 +25,10 @@ test('load-speed: versioned assets fall through to the cache-first branch', () =
     'assets match the precache ignoring the version query');
 });
 
-test('load-speed: update check is idle-scheduled, never blocking first paint', () => {
-  assert.ok(index.includes('registration.update()'), 'update check still runs');
-  assert.ok(index.includes('requestIdleCallback(idleUpdate'), 'update check waits for idle');
-  assert.ok(index.includes("updateViaCache:'none'"), 'worker script itself is never HTTP-cached');
+test('load-speed: update flow kept whole-set, no unthrottled check added', () => {
+  assert.ok(!index.includes('registration.update()'), 'no unthrottled update check on every open (existing pin)');
+  assert.ok(index.includes("updateViaCache:'none'"), 'worker script itself is never HTTP-cached, browser navigation check finds new deploys');
+  assert.ok(index.includes('registration.waiting'), 'waiting worker still surfaces the Refresh bar');
 });
 
 test('load-speed: entry modules are preloaded from head, scripts stay at body end', () => {

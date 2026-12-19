@@ -17,16 +17,57 @@ import { dsIcon } from './ds-icons.js';
 
 const countBills = state => (Array.isArray(state?.customers) ? state.customers : []).reduce((n, c) => n + (Array.isArray(c?.bills) ? c.bills.length : 0), 0);
 
+// Damaged-record guards: invisible/bidi text, placeholder words, and
+// archived spellings from imported data must never be read as real.
+const cleanText = value => String(value ?? '')
+  .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+  .replace(/\s+/g, ' ').trim();
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'not recorded', 'none']);
+const isPlaceholder = value => PLACEHOLDERS.has(cleanText(value).toLowerCase());
+const truthyVariant = value => value === true || value === 1
+  || ['true', 'yes', 'archived', 'deleted'].includes(cleanText(value).toLowerCase());
+const isArchivedCustomer = c => truthyVariant(c?.archived) || truthyVariant(c?.deleted)
+  || ['archived', 'deleted'].includes(cleanText(c?.status).toLowerCase());
+const foldDigits = value => String(value ?? '').normalize('NFKC')
+  .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x06f0))
+  .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+  .replace(/\u066c/g, ',');
+// Strict monthly fee: grouped Urdu/fullwidth digits read as typed, a
+// sub-cent or hex/exponent figure is never a fee.
+function strictFee(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value : NaN;
+  }
+  if (typeof value !== 'string') return NaN;
+  const text = foldDigits(value).trim();
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(text)) return NaN;
+  return Number(text.replace(/,/g, ''));
+}
+
 /** Active customers with no package / monthly fee. */
 export function customersWithoutFee(state) {
-  return (Array.isArray(state?.customers) ? state.customers : [])
-    .filter(c => c && typeof c === 'object' && !c.archived && !customerHasMonthlyFee(c));
+  const seen = new Set();
+  const rows = [];
+  for (const c of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+    if (isArchivedCustomer(c) || customerHasMonthlyFee(c)) continue;
+    const id = cleanText(c.id);
+    const name = cleanText(c.name);
+    if (isPlaceholder(id) || isPlaceholder(name)) continue;
+    const key = id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push(name === c.name ? c : { ...c, name });
+  }
+  return rows;
 }
 
 /** Generate any due monthly bills. Returns { nextState, generated }. */
 export function generateBillsNow(state, referenceDate = new Date()) {
-  const nextState = generateMonthlyBillsThroughCurrentMonth(state, referenceDate);
-  return { nextState, generated: countBills(nextState) - countBills(state) };
+  const when = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  if (!Number.isFinite(when.getTime())) throw new Error('The bill date is not a valid date.');
+  const nextState = generateMonthlyBillsThroughCurrentMonth(state, when);
+  return { nextState, generated: Math.max(0, countBills(nextState) - countBills(state)) };
 }
 
 /**
@@ -34,22 +75,26 @@ export function generateBillsNow(state, referenceDate = new Date()) {
  * generate their bills. Returns { nextState, updated, generated }.
  */
 export function assignPackage(state, customerIds, { packageId = '', fee = null, staffName = '' } = {}, referenceDate = new Date()) {
-  const plan = packageId ? BILL_PACKAGES.find(p => p.id === packageId) : null;
-  if (packageId && !plan) throw new Error('Choose one of the available packages.');
-  const feeText = typeof fee === 'string' ? fee.trim()
-    .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)) : fee;
-  const amount = plan ? plan.price
-    : typeof feeText === 'number' ? feeText
-    : typeof feeText === 'string' && /^\d+(\.\d{1,2})?$/.test(feeText) ? Number(feeText)
-    : NaN;
+  const wantedPackage = cleanText(packageId);
+  const plan = wantedPackage ? BILL_PACKAGES.find(p => cleanText(p.id) === wantedPackage) : null;
+  if (wantedPackage && !plan) throw new Error('Choose one of the available packages.');
+  const amount = plan ? strictFee(plan.price) : strictFee(fee);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 999999) throw new Error('Choose a package or enter a monthly fee greater than zero.');
   if (!Array.isArray(customerIds)) throw new Error('Select at least one customer.');
-  const ids = [...new Map(customerIds.map(id => [String(id ?? '').trim(), id]).filter(([key]) => key)).values()];
+  const seenIds = new Set();
+  const ids = [];
+  for (const rawId of customerIds) {
+    if (typeof rawId !== 'string' && !(typeof rawId === 'number' && Number.isFinite(rawId))) continue;
+    const id = cleanText(rawId);
+    if (isPlaceholder(id) || seenIds.has(id.toLowerCase())) continue;
+    seenIds.add(id.toLowerCase());
+    ids.push(typeof rawId === 'number' ? rawId : id);
+  }
   if (!ids.length) throw new Error('Select at least one customer.');
+  const staff = isPlaceholder(staffName) ? 'Quick Collect setup' : cleanText(staffName);
   let next = state;
   for (const id of ids) {
-    const values = { monthlySellingAmount: amount, packageChangeStaffName: staffName || 'Quick Collect setup' };
+    const values = { monthlySellingAmount: amount, packageChangeStaffName: staff };
     if (plan) values.packageSpeed = plan.label;
     next = updateCustomerProfile(next, id, values, referenceDate);
   }
@@ -111,7 +156,8 @@ export function setupCollectSetup({ win = window, doc = document, getController 
 
   const state = () => getController()?.getState?.();
   const say = (msg, kind = 'info') => { status.textContent = msg; status.dataset.kind = kind; status.hidden = !msg; };
-  const foldDigits = value => String(value ?? '')
+  const foldDigits = value => String(value ?? '').normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
     .replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660));
   const visibleCustomers = () => {
@@ -122,7 +168,7 @@ export function setupCollectSetup({ win = window, doc = document, getController 
     const rows = visibleCustomers();
     list.innerHTML = rows.length ? rows.map(c => `
       <label class="cs-row"><input type="checkbox" data-cs-customer="${esc(c.id)}" ${checked.has(String(c.id)) ? 'checked' : ''}>
-        <span><strong>#${esc(c.customerNumber)} ${esc(c.name)}</strong><small>${esc(c.area || 'Unassigned')}${c.phone ? ' · ' + esc(c.phone) : ''}</small></span></label>`).join('')
+        <span><strong>${isPlaceholder(c.customerNumber) ? '' : '#' + esc(foldDigits(c.customerNumber).trim()) + ' '}${esc(c.name)}</strong><small>${esc(isPlaceholder(c.area) ? 'Unassigned' : cleanText(c.area))}${isPlaceholder(c.phone) ? '' : ' · ' + esc(cleanText(c.phone))}</small></span></label>`).join('')
       : '<p class="cs-empty">Every customer has a package / monthly fee.</p>';
     $('collectSetupCount').textContent = `${checked.size} selected`;
     selectAll.checked = rows.length > 0 && rows.every(c => checked.has(String(c.id)));

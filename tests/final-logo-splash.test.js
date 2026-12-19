@@ -61,7 +61,7 @@ test('final logo: PWA maskable padded icon + manifest deep-green splash rang', (
   assert.deepEqual(pngInfo(path.join(root, 'icon-maskable-512.png')).width, 512);
   const manifest = JSON.parse(read('manifest.webmanifest'));
   const maskable = manifest.icons.find(i => (i.purpose || '').includes('maskable'));
-  assert.equal(maskable?.src, './icon-maskable-512.png', 'maskable padded logo hai, text crop nahi hoga');
+  assert.equal(maskable?.src, './icon-maskable-512.png?v=logo2', 'maskable padded logo hai, text crop nahi hoga');
   assert.equal(manifest.background_color, '#02130d', 'PWA splash background logo deep green');
   assert.equal(manifest.theme_color, '#02130d', 'theme logo deep green');
 });

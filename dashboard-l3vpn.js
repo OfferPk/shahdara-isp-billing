@@ -1,5 +1,14 @@
 import { formatPKR } from './core.js';
 
+// Strict telemetry guards: invalid/forged evidence never certifies Optimal.
+function __strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;let s=v.trim().replace(/[\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/\u066b/g,'.').replace(/,/g,'');if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+function __fin(v,f=0){const n=__strictNum(v);return n===null?f:n;}
+function __flag(v){if(v===true)return true;if(v===false)return false;if(typeof v==='string'){const s=v.trim().toLowerCase();if(['true','1','yes'].includes(s))return true;if(['false','0','no'].includes(s))return false;}return null;}
+function __esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function __csv(v){let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function __own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+
+
 /**
  * Carrier BGP/MPLS IP VPN (L3VPN - RFC 4364 / RFC 4659 / RFC 4360)
  * Multi-VRF Routing, Route Distinguisher (RD) & Route Target (RT) Isolation Telemetry Matrix
@@ -171,9 +180,9 @@ export function getL3VpnPrefixInjectionOffset() {
 }
 
 export function setL3VpnPrefixInjectionOffset(offset) {
-  const num = parseInt(offset, 10);
-  if (!Number.isNaN(num)) {
-    currentPrefixInjectionOffset = num;
+  const num = __strictNum(offset);
+  if (num !== null) {
+    currentPrefixInjectionOffset = Math.round(num);
   }
 }
 
@@ -182,7 +191,7 @@ export function getL3VpnSimulatedProtocol() {
 }
 
 export function setL3VpnSimulatedProtocol(proto) {
-  if (proto === null || L3VPN_CONSTANTS.PE_CE_PROTOCOLS[proto]) {
+  if (proto === null || __own(L3VPN_CONSTANTS.PE_CE_PROTOCOLS, proto)) {
     currentSimulatedProtocol = proto;
   }
 }
@@ -192,7 +201,10 @@ export function getL3VpnSimulatedLeakTarget() {
 }
 
 export function setL3VpnSimulatedLeakTarget(targetRt) {
-  currentSimulatedLeakTarget = targetRt || null;
+  if (targetRt === null) { currentSimulatedLeakTarget = null; return; }
+  if (typeof targetRt !== 'string') return;
+  const s = targetRt.trim();
+  currentSimulatedLeakTarget = s ? s : null;
 }
 
 export function resetL3VpnSimState() {
@@ -206,14 +218,19 @@ export function resetL3VpnSimState() {
  * Calculates VRF prefix capacity, headroom, and thresholds.
  */
 export function calculateVrfPrefixCapacity(activePrefixes, maxPrefixes) {
-  const active = Math.max(0, parseInt(activePrefixes, 10) || 0);
-  const max = Math.max(1, parseInt(maxPrefixes, 10) || 1);
+  const activeRaw = __strictNum(activePrefixes);
+  const maxRaw = __strictNum(maxPrefixes);
+  const invalid = activeRaw === null || maxRaw === null || activeRaw < 0 || maxRaw < 1;
+  const active = Math.max(0, Math.round(activeRaw ?? 0));
+  const max = Math.max(1, Math.round(maxRaw ?? 1));
   const utilizationRatio = Math.round((active / max) * 1000) / 1000;
   const utilizationPercent = Math.round(utilizationRatio * 1000) / 10;
   const headroom = Math.max(0, max - active);
 
   let statusLevel = 'nominal';
-  if (utilizationRatio >= 1.0) {
+  if (invalid) {
+    statusLevel = 'critical';
+  } else if (utilizationRatio >= 1.0) {
     statusLevel = 'critical';
   } else if (utilizationRatio >= L3VPN_CONSTANTS.CRITICAL_PREFIX_RATIO) {
     statusLevel = 'critical';
@@ -227,7 +244,8 @@ export function calculateVrfPrefixCapacity(activePrefixes, maxPrefixes) {
     headroom,
     utilizationRatio,
     utilizationPercent,
-    statusLevel
+    statusLevel,
+    invalid
   };
 }
 
@@ -236,6 +254,12 @@ export function calculateVrfPrefixCapacity(activePrefixes, maxPrefixes) {
  * Outer Transport Label (4B) + Inner VPN Label (4B) + Ethernet MAC (14B) + CRC (4B)
  */
 export function calculateMplsLabelStack(transportLabel, vpnLabel, payloadBytes = 1500) {
+  const tRaw = __strictNum(transportLabel);
+  const vRaw = __strictNum(vpnLabel);
+  const pRaw = __strictNum(payloadBytes);
+  const labelOk = n => n !== null && Number.isInteger(n) && n >= 16 && n <= 1048575;
+  const invalid = !labelOk(tRaw) || !labelOk(vRaw) || pRaw === null || pRaw <= 0 || pRaw > 9000;
+  payloadBytes = invalid || pRaw === null ? 1500 : pRaw;
   const outerLabelBytes = 4;
   const innerLabelBytes = 4;
   const ethernetL2HeaderBytes = 14;
@@ -245,8 +269,9 @@ export function calculateMplsLabelStack(transportLabel, vpnLabel, payloadBytes =
   const payloadEfficiencyPercent = Math.round((payloadBytes / totalFrameBytes) * 1000) / 10;
 
   return {
-    transportLabel: parseInt(transportLabel, 10) || 1000,
-    vpnLabel: parseInt(vpnLabel, 10) || 20000,
+    transportLabel: labelOk(tRaw) ? tRaw : 1000,
+    vpnLabel: labelOk(vRaw) ? vRaw : 20000,
+    invalid,
     outerLabelBytes,
     innerLabelBytes,
     totalMplsOverheadBytes,
@@ -261,15 +286,19 @@ export function calculateMplsLabelStack(transportLabel, vpnLabel, payloadBytes =
  * RFC 4577 Section 4.2.7: Sham-link cost must be strictly lower than backdoor link cost.
  */
 export function calculateShamLinkMetrics(shamLinkCost, backdoorCost) {
-  const sCost = parseInt(shamLinkCost, 10) || 1;
-  const bCost = parseInt(backdoorCost, 10) || 100;
-  const isOptimal = sCost < bCost;
+  const sRaw = __strictNum(shamLinkCost);
+  const bRaw = __strictNum(backdoorCost);
+  const invalid = sRaw === null || bRaw === null || sRaw <= 0 || bRaw <= 0;
+  const sCost = Math.max(0, Math.round(sRaw ?? 0));
+  const bCost = Math.max(0, Math.round(bRaw ?? 0));
+  const isOptimal = !invalid && sCost < bCost;
   const costMargin = bCost - sCost;
 
   return {
     shamLinkCost: sCost,
     backdoorCost: bCost,
     isOptimal,
+    invalid,
     costMargin,
     recommendation: isOptimal 
       ? 'Sham-Link cost is properly calibrated; MPLS superbackbone is preferred.'
@@ -281,21 +310,25 @@ export function calculateShamLinkMetrics(shamLinkCost, backdoorCost) {
  * Evaluates Route Target isolation and detects cross-VRF route leak risks.
  */
 export function evaluateRouteTargetIsolation(activeVrf, candidateVrf, simulatedLeakRt = null) {
-  const activeImports = new Set(activeVrf.rtImport);
-  if (simulatedLeakRt) {
-    activeImports.add(simulatedLeakRt);
+  const aOk = activeVrf && typeof activeVrf === 'object' && Array.isArray(activeVrf.rtImport);
+  const cOk = candidateVrf && typeof candidateVrf === 'object' && Array.isArray(candidateVrf.rtExport);
+  const leakOk = simulatedLeakRt === null || simulatedLeakRt === undefined || (typeof simulatedLeakRt === 'string' && simulatedLeakRt.trim());
+  const invalid = !aOk || !cOk || !leakOk;
+  const activeImports = new Set(aOk ? activeVrf.rtImport.filter(x => typeof x === 'string') : []);
+  if (typeof simulatedLeakRt === 'string' && simulatedLeakRt.trim()) {
+    activeImports.add(simulatedLeakRt.trim());
   }
-
-  const candidateExports = candidateVrf.rtExport;
+  const candidateExports = cOk ? candidateVrf.rtExport.filter(x => typeof x === 'string') : [];
   const intersectingCommunities = candidateExports.filter(rt => activeImports.has(rt));
-  const isIsolated = intersectingCommunities.length === 0;
+  const isIsolated = !invalid && intersectingCommunities.length === 0;
 
   return {
-    sourceVrfId: candidateVrf.id,
-    targetVrfId: activeVrf.id,
+    sourceVrfId: candidateVrf && typeof candidateVrf.id === 'string' ? candidateVrf.id : 'unknown',
+    targetVrfId: activeVrf && typeof activeVrf.id === 'string' ? activeVrf.id : 'unknown',
     intersectingCommunities,
     isIsolated,
-    isExtranetShared: intersectingCommunities.includes('target:65001:999')
+    isExtranetShared: !invalid && intersectingCommunities.includes('target:65001:999'),
+    invalid
   };
 }
 
@@ -303,18 +336,23 @@ export function evaluateRouteTargetIsolation(activeVrf, candidateVrf, simulatedL
  * Computes complete L3VPN dynamics for the selected VRF and carrier-wide aggregations.
  */
 export function calculateL3VpnDynamics(state = {}, options = {}) {
-  const selectedId = options.vrfId || currentSelectedVrfId;
-  const prefixOffset = (options.prefixOffset !== undefined) ? options.prefixOffset : currentPrefixInjectionOffset;
-  const protoOverride = options.protocol || currentSimulatedProtocol;
-  const leakTarget = options.simulatedLeak || currentSimulatedLeakTarget;
-
-  const baseVrf = SHAHDARA_L3VPN_VRFS.find(v => v.id === selectedId) || SHAHDARA_L3VPN_VRFS[0];
+  const opts = options && typeof options === 'object' ? options : {};
+  const selectedId = opts.vrfId !== undefined ? opts.vrfId : currentSelectedVrfId;
+  const prefixOffsetRaw = (opts.prefixOffset !== undefined) ? __strictNum(opts.prefixOffset) : currentPrefixInjectionOffset;
+  const protoOverride = opts.protocol !== undefined ? opts.protocol : currentSimulatedProtocol;
+  const leakTarget = opts.simulatedLeak !== undefined ? opts.simulatedLeak : currentSimulatedLeakTarget;
+  const foundVrf = SHAHDARA_L3VPN_VRFS.find(v => v.id === selectedId);
+  const baseVrf = foundVrf || SHAHDARA_L3VPN_VRFS[0];
+  const invalid = !foundVrf || prefixOffsetRaw === null
+    || (protoOverride !== null && protoOverride !== undefined && !__own(L3VPN_CONSTANTS.PE_CE_PROTOCOLS, protoOverride))
+    || (leakTarget !== null && leakTarget !== undefined && (typeof leakTarget !== 'string' || !leakTarget.trim()));
+  const prefixOffset = prefixOffsetRaw === null ? 0 : Math.round(prefixOffsetRaw);
 
   const effectiveActivePrefixes = Math.max(0, baseVrf.activePrefixes + prefixOffset);
   const prefixCap = calculateVrfPrefixCapacity(effectiveActivePrefixes, baseVrf.maxPrefixes);
 
   const effectiveProtoCode = protoOverride || baseVrf.peCeProtocol;
-  const protoInfo = L3VPN_CONSTANTS.PE_CE_PROTOCOLS[effectiveProtoCode] || L3VPN_CONSTANTS.PE_CE_PROTOCOLS.EBGP;
+  const protoInfo = __own(L3VPN_CONSTANTS.PE_CE_PROTOCOLS, effectiveProtoCode) ? L3VPN_CONSTANTS.PE_CE_PROTOCOLS[effectiveProtoCode] : L3VPN_CONSTANTS.PE_CE_PROTOCOLS.EBGP;
 
   const labelStack = calculateMplsLabelStack(baseVrf.transportLabel, baseVrf.vpnLabel);
 
@@ -334,7 +372,10 @@ export function calculateL3VpnDynamics(state = {}, options = {}) {
   let overallStatus = L3VPN_CONSTANTS.STATUS.OPTIMAL;
   let severity = 'nominal';
 
-  if (hasUnauthorizedLeak) {
+  if (invalid) {
+    overallStatus = 'Security Alert: Invalid L3VPN telemetry (fail-side, never Optimal)';
+    severity = 'critical';
+  } else if (hasUnauthorizedLeak) {
     overallStatus = L3VPN_CONSTANTS.STATUS.LEAK_DETECTED;
     severity = 'critical';
   } else if (prefixCap.statusLevel === 'critical') {
@@ -374,6 +415,7 @@ export function calculateL3VpnDynamics(state = {}, options = {}) {
     isExtranet,
     overallStatus,
     severity,
+    invalid,
     aggregates: {
       totalVrfs: SHAHDARA_L3VPN_VRFS.length,
       totalSubscribedSites,
@@ -382,7 +424,7 @@ export function calculateL3VpnDynamics(state = {}, options = {}) {
       totalBandwidthGbps: Math.round((totalBandwidthMbps / 1000) * 10) / 10,
       totalMaxPrefixCapacity,
       totalActivePrefixes,
-      overallPrefixUtilizationPercent: Math.round((totalActivePrefixes / totalMaxPrefixCapacity) * 1000) / 10
+      overallPrefixUtilizationPercent: totalMaxPrefixCapacity > 0 ? Math.round((totalActivePrefixes / totalMaxPrefixCapacity) * 1000) / 10 : 0
     }
   };
 }
@@ -410,9 +452,31 @@ export function calculateL3VpnMetrics(state = {}) {
  * Pure client-side SVG renderer for L3VPN Architecture & Telemetry.
  */
 export function renderL3VpnDiagramSvg(dynamics, options = {}) {
-  const d = dynamics || calculateL3VpnDynamics();
-  const isDark = !!options.isDark;
-  const compact = !!options.compact;
+  const dRaw = dynamics && typeof dynamics === 'object' && dynamics.selectedVrf ? dynamics : calculateL3VpnDynamics();
+  const vRaw = dRaw.selectedVrf && typeof dRaw.selectedVrf === 'object' ? dRaw.selectedVrf : {};
+  const capRaw = dRaw.prefixCapacity && typeof dRaw.prefixCapacity === 'object' ? dRaw.prefixCapacity : {};
+  const labRaw = dRaw.labelStack && typeof dRaw.labelStack === 'object' ? dRaw.labelStack : {};
+  const protoRaw = dRaw.protocolInfo && typeof dRaw.protocolInfo === 'object' ? dRaw.protocolInfo : {};
+  const d = { ...dRaw,
+    selectedVrf: { ...vRaw, name: typeof vRaw.name === 'string' && vRaw.name ? vRaw.name : 'Unknown VRF',
+      rd: typeof vRaw.rd === 'string' ? vRaw.rd : 'unknown',
+      rtExport: Array.isArray(vRaw.rtExport) ? vRaw.rtExport.filter(x => typeof x === 'string') : [],
+      rtImport: Array.isArray(vRaw.rtImport) ? vRaw.rtImport.filter(x => typeof x === 'string') : [],
+      customerAsn: Math.max(0, __fin(vRaw.customerAsn, 65000)) || 65000,
+      qosClass: typeof vRaw.qosClass === 'string' ? vRaw.qosClass : 'Unknown',
+      bandwidthMbps: Math.max(0, __fin(vRaw.bandwidthMbps)) },
+    prefixCapacity: { activePrefixes: Math.max(0, __fin(capRaw.activePrefixes)), maxPrefixes: Math.max(0, __fin(capRaw.maxPrefixes)),
+      utilizationPercent: Math.max(0, __fin(capRaw.utilizationPercent)), headroom: Math.max(0, __fin(capRaw.headroom)),
+      statusLevel: typeof capRaw.statusLevel === 'string' ? capRaw.statusLevel : 'critical' },
+    labelStack: { transportLabel: Math.max(0, __fin(labRaw.transportLabel)), vpnLabel: Math.max(0, __fin(labRaw.vpnLabel)) },
+    protocolInfo: { code: typeof protoRaw.code === 'string' ? protoRaw.code : 'UNKNOWN',
+      name: typeof protoRaw.name === 'string' ? protoRaw.name : 'Unknown protocol',
+      convergenceMs: Math.max(0, __fin(protoRaw.convergenceMs)) },
+    severity: typeof dRaw.severity === 'string' ? dRaw.severity : 'critical',
+    hasUnauthorizedLeak: dRaw.hasUnauthorizedLeak === true };
+  const opts = options && typeof options === 'object' ? options : {};
+  const isDark = !!opts.isDark;
+  const compact = !!opts.compact;
 
   const bgFill = isDark ? '#0f172a' : '#f8fafc';
   const cardFill = isDark ? '#1e293b' : '#ffffff';
@@ -455,14 +519,14 @@ export function renderL3VpnDiagramSvg(dynamics, options = {}) {
     <g transform="translate(18, 14)">
       <rect width="804" height="42" rx="6" fill="${cardFill}" stroke="${borderCol}" stroke-width="1" />
       <circle cx="16" cy="21" r="6" fill="${statusColor}" />
-      <text x="32" y="25" font-size="13" font-weight="700" fill="${textMain}">
+      <text x="32" y="25" font-size="13" font-weight="700" fill="${textMain}" textLength="500" lengthAdjust="spacingAndGlyphs">
         VRF: ${escapeHtml(vrf.rd)} · ${escapeHtml(vrf.name.substring(0, 38))}
       </text>
       <text x="560" y="25" font-size="12" font-weight="600" fill="${textMuted}">
         Prefixes: <tspan fill="${statusColor}" font-weight="700">${cap.activePrefixes} / ${cap.maxPrefixes}</tspan> (${cap.utilizationPercent}%)
       </text>
       <text x="730" y="25" font-size="11" font-weight="700" fill="${statusColor}">
-        ${cap.statusLevel.toUpperCase()}
+        ${escapeHtml(cap.statusLevel.toUpperCase())}
       </text>
     </g>
 
@@ -488,7 +552,7 @@ export function renderL3VpnDiagramSvg(dynamics, options = {}) {
         <text x="65" y="15" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">PE-1 (Baradari Hub)</text>
         <text x="10" y="38" font-size="9.5" font-weight="700" fill="#8b5cf6">VRF Table:</text>
         <text x="10" y="52" font-size="8.5" fill="${textMuted}">RD: ${escapeHtml(vrf.rd)}</text>
-        <text x="10" y="66" font-size="8.5" fill="${textMuted}">RT Exp: ${escapeHtml(vrf.rtExport[0])}</text>
+        <text x="10" y="66" font-size="8.5" fill="${textMuted}">RT Exp: ${escapeHtml(vrf.rtExport[0] || 'none')}</text>
         <text x="10" y="80" font-size="8.5" font-weight="600" fill="#10b981">VPN Label: ${labels.vpnLabel}</text>
       </g>
 
@@ -505,7 +569,7 @@ export function renderL3VpnDiagramSvg(dynamics, options = {}) {
         <text x="65" y="15" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">PE-2 (Begum Kot)</text>
         <text x="10" y="38" font-size="9.5" font-weight="700" fill="#ec4899">VRF Table:</text>
         <text x="10" y="52" font-size="8.5" fill="${textMuted}">RD: ${escapeHtml(vrf.rd)}</text>
-        <text x="10" y="66" font-size="8.5" fill="${textMuted}">RT Imp: ${escapeHtml(vrf.rtImport[0])}</text>
+        <text x="10" y="66" font-size="8.5" fill="${textMuted}">RT Imp: ${escapeHtml(vrf.rtImport[0] || 'none')}</text>
         <text x="10" y="80" font-size="8.5" font-weight="600" fill="#10b981">Pop &amp; Forward to CE</text>
       </g>
 
@@ -588,10 +652,30 @@ export function renderL3VpnDiagramSvg(dynamics, options = {}) {
  * Generates an executive Outside Plant / Carrier Core Audit Report.
  */
 export function generateL3VpnReport(dynamics) {
-  const d = dynamics || calculateL3VpnDynamics();
-  const v = d.selectedVrf;
-  const c = d.prefixCapacity;
-  const l = d.labelStack;
+  const d = dynamics && typeof dynamics === 'object' && dynamics.selectedVrf ? dynamics : calculateL3VpnDynamics();
+  const vRaw = d.selectedVrf && typeof d.selectedVrf === 'object' ? d.selectedVrf : {};
+  const v = { ...vRaw, name: typeof vRaw.name === 'string' ? vRaw.name : 'Unknown VRF',
+    primaryArea: typeof vRaw.primaryArea === 'string' ? vRaw.primaryArea : 'Unknown',
+    rd: typeof vRaw.rd === 'string' ? vRaw.rd : 'unknown', rdType: typeof vRaw.rdType === 'string' ? vRaw.rdType : 'Unknown',
+    rtExport: Array.isArray(vRaw.rtExport) ? vRaw.rtExport : [], rtImport: Array.isArray(vRaw.rtImport) ? vRaw.rtImport : [],
+    qosClass: typeof vRaw.qosClass === 'string' ? vRaw.qosClass : 'Unknown',
+    bandwidthMbps: Math.max(0, __fin(vRaw.bandwidthMbps)), branchSitesCount: Math.max(0, __fin(vRaw.branchSitesCount)),
+    monthlyRevenuePkr: Math.max(0, __fin(vRaw.monthlyRevenuePkr)) };
+  const cRaw = d.prefixCapacity && typeof d.prefixCapacity === 'object' ? d.prefixCapacity : {};
+  const c = { activePrefixes: Math.max(0, __fin(cRaw.activePrefixes)), maxPrefixes: Math.max(0, __fin(cRaw.maxPrefixes)),
+    utilizationPercent: Math.max(0, __fin(cRaw.utilizationPercent)), headroom: Math.max(0, __fin(cRaw.headroom)),
+    statusLevel: typeof cRaw.statusLevel === 'string' ? cRaw.statusLevel : 'critical' };
+  const lRaw = d.labelStack && typeof d.labelStack === 'object' ? d.labelStack : {};
+  const l = { transportLabel: Math.max(0, __fin(lRaw.transportLabel)), vpnLabel: Math.max(0, __fin(lRaw.vpnLabel)),
+    totalMplsOverheadBytes: Math.max(0, __fin(lRaw.totalMplsOverheadBytes)), requiredMtu: Math.max(0, __fin(lRaw.requiredMtu)),
+    payloadEfficiencyPercent: Math.max(0, __fin(lRaw.payloadEfficiencyPercent)) };
+  const protoName = d.protocolInfo && typeof d.protocolInfo.name === 'string' ? d.protocolInfo.name : 'Unknown';
+  const aggRaw = d.aggregates && typeof d.aggregates === 'object' ? d.aggregates : {};
+  const agg = { totalVrfs: Math.max(0, __fin(aggRaw.totalVrfs)), totalSubscribedSites: Math.max(0, __fin(aggRaw.totalSubscribedSites)),
+    totalBandwidthGbps: Math.max(0, __fin(aggRaw.totalBandwidthGbps)), totalActivePrefixes: Math.max(0, __fin(aggRaw.totalActivePrefixes)),
+    totalMaxPrefixCapacity: Math.max(0, __fin(aggRaw.totalMaxPrefixCapacity)),
+    overallPrefixUtilizationPercent: Math.max(0, __fin(aggRaw.overallPrefixUtilizationPercent)),
+    totalMonthlyRevenue: Math.max(0, __fin(aggRaw.totalMonthlyRevenue)) };
 
   return `========================================================================
 SHAHDARA ISP CARRIER BGP/MPLS IP VPN (L3VPN) AUDIT REPORT
@@ -606,7 +690,7 @@ Date/Time (PKT): ${new Date().toISOString()}
 • Route Distinguisher:  ${v.rd} (${v.rdType})
 • Route Target Export:  ${v.rtExport.join(', ')}
 • Route Target Import:  ${v.rtImport.join(', ')}
-• PE-CE Protocol:       ${d.protocolInfo.name}
+• PE-CE Protocol:       ${protoName}
 • QoS Profile:          ${v.qosClass}
 • Committed Bandwidth:  ${v.bandwidthMbps} Mbps CIR
 • Customer Sites:       ${v.branchSitesCount} Active Branches / Demarcations
@@ -631,17 +715,17 @@ Date/Time (PKT): ${new Date().toISOString()}
 
 4. SECURITY & CROSS-VRF ISOLATION STATUS:
 ------------------------------------------------------------------------
-• Overall Status:       ${d.overallStatus}
+• Overall Status:       ${typeof d.overallStatus === 'string' ? d.overallStatus : 'Unknown'}
 • Inter-VRF Leakage:    ${d.hasUnauthorizedLeak ? 'DETECTED - SECURITY VULNERABILITY' : 'None (Strict Isolation Enforced)'}
 • Extranet Sharing:     ${d.isExtranet ? 'Active (Controlled Extranet Leaking via target:65001:999)' : 'Disabled (Closed Enterprise Intranet)'}
 
 5. CARRIER-WIDE ENTERPRISE L3VPN SUMMARY:
 ------------------------------------------------------------------------
-• Total Active VRFs:    ${d.aggregates.totalVrfs}
-• Total Customer Sites: ${d.aggregates.totalSubscribedSites}
-• Aggregate VPN Traffic: ${d.aggregates.totalBandwidthGbps} Gbps
-• Total Active Routes:  ${d.aggregates.totalActivePrefixes} / ${d.aggregates.totalMaxPrefixCapacity} (${d.aggregates.overallPrefixUtilizationPercent}%)
-• Total VPN Revenue:    ${formatPKR(d.aggregates.totalMonthlyRevenue)} / month
+• Total Active VRFs:    ${agg.totalVrfs}
+• Total Customer Sites: ${agg.totalSubscribedSites}
+• Aggregate VPN Traffic: ${agg.totalBandwidthGbps} Gbps
+• Total Active Routes:  ${agg.totalActivePrefixes} / ${agg.totalMaxPrefixCapacity} (${agg.overallPrefixUtilizationPercent}%)
+• Total VPN Revenue:    ${formatPKR(agg.totalMonthlyRevenue)} / month
 ========================================================================`;
 }
 
@@ -649,63 +733,64 @@ Date/Time (PKT): ${new Date().toISOString()}
  * Exports L3VPN configuration and dynamics to JSON format.
  */
 export function exportL3VpnJson(dynamics) {
-  const d = dynamics || calculateL3VpnDynamics();
+  const d = dynamics && typeof dynamics === 'object' && dynamics.selectedVrf ? dynamics : calculateL3VpnDynamics();
   const jsonStr = JSON.stringify(d, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `shahdara-l3vpn-${d.selectedVrf.id}-${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
+  try {
+    if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `shahdara-l3vpn-${d.selectedVrf && d.selectedVrf.id ? d.selectedVrf.id : 'unknown'}-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+  } catch (err) { /* string return below is the contract */ }
+  return jsonStr;
 }
 
 /**
  * Exports L3VPN metrics to RFC-4180 CSV format.
  */
 export function exportL3VpnCsv(dynamics) {
-  const d = dynamics || calculateL3VpnDynamics();
+  const d = dynamics && typeof dynamics === 'object' && dynamics.selectedVrf ? dynamics : calculateL3VpnDynamics();
   const rows = [
     ['VRF ID', 'VRF Name', 'Primary Area', 'Route Distinguisher', 'PE-CE Protocol', 'Active Prefixes', 'Max Prefixes', 'Utilization %', 'VPN Label', 'Transport Label', 'Bandwidth Mbps', 'Sites', 'Monthly Revenue PKR', 'Status']
   ];
 
   SHAHDARA_L3VPN_VRFS.forEach(v => {
-    const isSelected = v.id === d.selectedVrf.id;
-    const active = isSelected ? d.prefixCapacity.activePrefixes : v.activePrefixes;
-    const util = Math.round((active / v.maxPrefixes) * 1000) / 10;
+    const isSelected = d.selectedVrf && v.id === d.selectedVrf.id;
+    const active = isSelected && d.prefixCapacity ? Math.max(0, __fin(d.prefixCapacity.activePrefixes)) : v.activePrefixes;
+    const util = v.maxPrefixes > 0 ? Math.round((active / v.maxPrefixes) * 1000) / 10 : 0;
     rows.push([
-      v.id,
-      `"${v.name}"`,
-      v.primaryArea,
-      v.rd,
-      isSelected ? d.protocolInfo.code : v.peCeProtocol,
-      active,
-      v.maxPrefixes,
-      util,
-      v.vpnLabel,
-      v.transportLabel,
-      v.bandwidthMbps,
-      v.branchSitesCount,
-      v.monthlyRevenuePkr,
-      isSelected ? `"${d.overallStatus}"` : '"Nominal"'
+      __csv(v.id), __csv(v.name), __csv(v.primaryArea), __csv(v.rd),
+      __csv(isSelected && d.protocolInfo ? d.protocolInfo.code : v.peCeProtocol),
+      active, v.maxPrefixes, util, v.vpnLabel, v.transportLabel,
+      v.bandwidthMbps, v.branchSitesCount, v.monthlyRevenuePkr,
+      __csv(isSelected ? d.overallStatus : 'Nominal')
     ]);
   });
 
   const csvContent = rows.map(r => r.join(',')).join('\r\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `shahdara-l3vpn-matrix-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  try {
+    if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `shahdara-l3vpn-matrix-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+  } catch (err) { /* string return below is the contract */ }
+  return csvContent;
 }
 
 /**
  * Helper to escape HTML characters in dynamic strings.
  */
 function escapeHtml(str) {
-  if (typeof str !== 'string') return '';
+  if (typeof str !== 'string') str = String(str ?? '');
   return str.replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
@@ -777,8 +862,8 @@ export function setupL3VpnModal(state = {}, options = {}) {
     }
   }
 
-  if (openBtn && !openBtn.dataset.wired) {
-    openBtn.dataset.wired = 'true';
+  if (openBtn && !(openBtn.dataset && openBtn.dataset.wired) && !openBtn.__l3Wired) {
+    if (openBtn.dataset) openBtn.dataset.wired = 'true'; openBtn.__l3Wired = true;
     openBtn.addEventListener('click', () => {
       if (typeof modal.showModal === 'function') {
         modal.showModal();
@@ -789,8 +874,8 @@ export function setupL3VpnModal(state = {}, options = {}) {
     });
   }
 
-  if (closeBtn && !closeBtn.dataset.wired) {
-    closeBtn.dataset.wired = 'true';
+  if (closeBtn && !(closeBtn.dataset && closeBtn.dataset.wired) && !closeBtn.__l3Wired) {
+    if (closeBtn.dataset) closeBtn.dataset.wired = 'true'; closeBtn.__l3Wired = true;
     closeBtn.addEventListener('click', () => {
       if (typeof modal.close === 'function') {
         modal.close();
@@ -800,40 +885,40 @@ export function setupL3VpnModal(state = {}, options = {}) {
     });
   }
 
-  if (vrfSelect && !vrfSelect.dataset.wired) {
-    vrfSelect.dataset.wired = 'true';
+  if (vrfSelect && !(vrfSelect.dataset && vrfSelect.dataset.wired) && !vrfSelect.__l3Wired) {
+    if (vrfSelect.dataset) vrfSelect.dataset.wired = 'true'; vrfSelect.__l3Wired = true;
     vrfSelect.addEventListener('change', (e) => {
       setL3VpnSelectedVrfId(e.target.value);
       updateUi();
     });
   }
 
-  if (protoSelect && !protoSelect.dataset.wired) {
-    protoSelect.dataset.wired = 'true';
+  if (protoSelect && !(protoSelect.dataset && protoSelect.dataset.wired) && !protoSelect.__l3Wired) {
+    if (protoSelect.dataset) protoSelect.dataset.wired = 'true'; protoSelect.__l3Wired = true;
     protoSelect.addEventListener('change', (e) => {
       setL3VpnSimulatedProtocol(e.target.value === 'DEFAULT' ? null : e.target.value);
       updateUi();
     });
   }
 
-  if (prefixRange && !prefixRange.dataset.wired) {
-    prefixRange.dataset.wired = 'true';
+  if (prefixRange && !(prefixRange.dataset && prefixRange.dataset.wired) && !prefixRange.__l3Wired) {
+    if (prefixRange.dataset) prefixRange.dataset.wired = 'true'; prefixRange.__l3Wired = true;
     prefixRange.addEventListener('input', (e) => {
       setL3VpnPrefixInjectionOffset(e.target.value);
       updateUi();
     });
   }
 
-  if (simLeakSelect && !simLeakSelect.dataset.wired) {
-    simLeakSelect.dataset.wired = 'true';
+  if (simLeakSelect && !(simLeakSelect.dataset && simLeakSelect.dataset.wired) && !simLeakSelect.__l3Wired) {
+    if (simLeakSelect.dataset) simLeakSelect.dataset.wired = 'true'; simLeakSelect.__l3Wired = true;
     simLeakSelect.addEventListener('change', (e) => {
       setL3VpnSimulatedLeakTarget(e.target.value === 'NONE' ? null : e.target.value);
       updateUi();
     });
   }
 
-  if (resetBtn && !resetBtn.dataset.wired) {
-    resetBtn.dataset.wired = 'true';
+  if (resetBtn && !(resetBtn.dataset && resetBtn.dataset.wired) && !resetBtn.__l3Wired) {
+    if (resetBtn.dataset) resetBtn.dataset.wired = 'true'; resetBtn.__l3Wired = true;
     resetBtn.addEventListener('click', () => {
       resetL3VpnSimState();
       if (vrfSelect) vrfSelect.value = L3VPN_CONSTANTS.DEFAULT_VRF_ID;
@@ -844,8 +929,8 @@ export function setupL3VpnModal(state = {}, options = {}) {
     });
   }
 
-  if (copyReportBtn && !copyReportBtn.dataset.wired) {
-    copyReportBtn.dataset.wired = 'true';
+  if (copyReportBtn && !(copyReportBtn.dataset && copyReportBtn.dataset.wired) && !copyReportBtn.__l3Wired) {
+    if (copyReportBtn.dataset) copyReportBtn.dataset.wired = 'true'; copyReportBtn.__l3Wired = true;
     copyReportBtn.addEventListener('click', async () => {
       const dyn = calculateL3VpnDynamics(state);
       const text = generateL3VpnReport(dyn);
@@ -862,16 +947,16 @@ export function setupL3VpnModal(state = {}, options = {}) {
     });
   }
 
-  if (exportJsonBtn && !exportJsonBtn.dataset.wired) {
-    exportJsonBtn.dataset.wired = 'true';
+  if (exportJsonBtn && !(exportJsonBtn.dataset && exportJsonBtn.dataset.wired) && !exportJsonBtn.__l3Wired) {
+    if (exportJsonBtn.dataset) exportJsonBtn.dataset.wired = 'true'; exportJsonBtn.__l3Wired = true;
     exportJsonBtn.addEventListener('click', () => {
       const dyn = calculateL3VpnDynamics(state);
       exportL3VpnJson(dyn);
     });
   }
 
-  if (exportCsvBtn && !exportCsvBtn.dataset.wired) {
-    exportCsvBtn.dataset.wired = 'true';
+  if (exportCsvBtn && !(exportCsvBtn.dataset && exportCsvBtn.dataset.wired) && !exportCsvBtn.__l3Wired) {
+    if (exportCsvBtn.dataset) exportCsvBtn.dataset.wired = 'true'; exportCsvBtn.__l3Wired = true;
     exportCsvBtn.addEventListener('click', () => {
       const dyn = calculateL3VpnDynamics(state);
       exportL3VpnCsv(dyn);

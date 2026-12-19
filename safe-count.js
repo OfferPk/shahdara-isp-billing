@@ -38,8 +38,27 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
+// Bidi and control marks are stripped so a stored name or note can
+// never reorder the line it is printed on.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'not set', 'tbd', '?', '.', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
 }
 
 function isLeapYear(year) {
@@ -49,11 +68,12 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validSafeCountDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  if (year < 1900 || year > 2100) return false;
   if (month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
@@ -61,8 +81,11 @@ export function validSafeCountDate(value) {
 
 /** Whole rupees only: a number that is an integer, or a string of digits, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) {
+    const number = Number(foldDigits(value).trim());
+    return Number.isSafeInteger(number) ? number : null;
+  }
   return null;
 }
 
@@ -77,17 +100,17 @@ function wholeRupees(value) {
 export function normalizeSafeCount(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const countedBy = text(raw.countedBy);
   const countedAmount = wholeRupees(raw.countedAmount);
   const expectedAmount = wholeRupees(raw.expectedAmount);
   const varianceNote = text(raw.varianceNote);
-  if (!id) return null;
+  if (!id || isPlaceholder(id)) return null;
   if (!validSafeCountDate(date)) return null;
-  if (!countedBy) return null;
+  if (!countedBy || isPlaceholder(countedBy)) return null;
   if (countedAmount === null || countedAmount < 0) return null;
   if (expectedAmount === null || expectedAmount < 0) return null;
-  if (countedAmount !== expectedAmount && !varianceNote) return null;
+  if (countedAmount !== expectedAmount && (!varianceNote || isPlaceholder(varianceNote))) return null;
   return {
     id,
     date,
@@ -105,8 +128,8 @@ export function normalizeSafeCountList(list) {
   const out = [];
   for (const raw of list) {
     const count = normalizeSafeCount(raw);
-    if (!count || seen.has(count.id)) continue;
-    seen.add(count.id);
+    if (!count || seen.has(count.id.toLowerCase())) continue;
+    seen.add(count.id.toLowerCase());
     out.push(count);
   }
   return out;
@@ -116,7 +139,7 @@ export function findSafeCount(list, id) {
   const clean = normalizeSafeCountList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((count) => count.id === wanted) ?? null;
+  return clean.find((count) => count.id.toLowerCase() === wanted.toLowerCase()) ?? null;
 }
 
 /**
@@ -127,7 +150,7 @@ export function recordSafeCount(list, raw) {
   const clean = normalizeSafeCountList(list);
   const count = normalizeSafeCount(raw);
   if (!count) return clean;
-  if (clean.some((item) => item.id === count.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === count.id.toLowerCase())) return clean;
   return [...clean, count];
 }
 
@@ -135,7 +158,7 @@ export function removeSafeCount(list, id) {
   const clean = normalizeSafeCountList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((count) => count.id !== wanted);
+  return clean.filter((count) => count.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 /** Counted minus expected, in whole rupees: negative when short, positive when over. */
@@ -221,7 +244,11 @@ export function safeCountAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  // A text cell that opens like a spreadsheet formula is quoted
+  // with a leading apostrophe; plain numbers stay plain numbers.
+  const raw = String(value);
+  const guarded = typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${guarded.replace(/"/g, '""')}"`;
 }
 
 export function safeCountCsv(list) {

@@ -56,8 +56,87 @@ import { formatDateYmd } from './dashboard-daily-closing.js';
 import { pktMonth } from './phase3.js';
 import { t } from './nav-language.js';
 
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+
+function moneyNumber(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  const text = typeof value === 'string' ? foldDigits(value).trim().replace(/,/g, '') : value;
+  if (text === '') return null;
+  if (typeof text === 'string') {
+    const match = /^-?\d+(\.\d+)?/.exec(text);
+    if (!match || match[0] !== text) return null;
+  }
+  const number = Number(text);
+  if (!Number.isFinite(number) || Math.abs(number) > 90071992547409) return null;
+  return number;
+}
+
 function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+  const number = moneyNumber(amount);
+  return number === null ? 0 : Math.round(number * 100);
+}
+
+function guardCents(value) {
+  const number = moneyNumber(value);
+  return number === null ? 0 : Math.round(number);
+}
+
+function isArchived(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
+}
+
+// A damaged stored row must never crash the glance figures or count
+// twice: the helpers below read a sanitised copy (the caller's state
+// is never mutated) with duplicate customers, bills and payments
+// kept once, archived read canonically ('false' is a live customer),
+// and Urdu-digit due dates and amounts folded to plain figures.
+function cleanState(state) {
+  const source = state && typeof state === 'object' ? state : {};
+  const rows = Array.isArray(source.customers) ? source.customers : [];
+  const seenCustomers = new Set();
+  const customers = [];
+  for (const customer of rows) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    const idKey = customer.id === null || customer.id === undefined ? '' : String(customer.id);
+    if (idKey && seenCustomers.has(idKey)) continue;
+    if (idKey) seenCustomers.add(idKey);
+    const seenBills = new Set();
+    const bills = [];
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+      const billKey = bill.id !== null && bill.id !== undefined && String(bill.id).trim() !== ''
+        ? 'id:' + String(bill.id)
+        : (bill.month ? 'month:' + foldDigits(bill.month).trim() : '');
+      if (billKey && seenBills.has(billKey)) continue;
+      if (billKey) seenBills.add(billKey);
+      const seenPayments = new Set();
+      const payments = [];
+      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        const payKey = payment.id === null || payment.id === undefined ? '' : String(payment.id);
+        if (payKey && seenPayments.has(payKey)) continue;
+        if (payKey) seenPayments.add(payKey);
+        payments.push(payment);
+      }
+      bills.push({
+        ...bill,
+        dueDate: typeof bill.dueDate === 'string' ? foldDigits(bill.dueDate).trim() : bill.dueDate,
+        dueAmount: bill.dueAmount === null || bill.dueAmount === undefined ? bill.dueAmount : moneyNumber(bill.dueAmount),
+        payments
+      });
+    }
+    customers.push({ ...customer, archived: isArchived(customer.archived), bills });
+  }
+  return { ...source, customers };
 }
 
 /**
@@ -75,8 +154,9 @@ function toCents(amount) {
  *   cashInHandCents } — money in integer cents
  */
 export function calculatePrintSummary(state, referenceDate, storage = null) {
-  const today = formatDateYmd(referenceDate);
-  const month = pktMonth(referenceDate);
+  const validDate = referenceDate instanceof Date && Number.isFinite(referenceDate.getTime());
+  const today = validDate ? formatDateYmd(referenceDate) : '';
+  const month = validDate ? pktMonth(referenceDate) : '';
   const summary = {
     today,
     month,
@@ -89,11 +169,12 @@ export function calculatePrintSummary(state, referenceDate, storage = null) {
   if (!today || !month) return summary;
   // Each figure comes from the helper its live section already
   // uses, so the printed page and the screen always agree.
-  summary.todayCollectedCents = calculateDashboardTodayCard(state, referenceDate).todayCollectedCents ?? 0;
-  summary.monthCollectedCents = calculateMonthComparison(state, referenceDate).currentCents ?? 0;
-  summary.totalDuesCents = toCents(calculateDashboard(state, referenceDate).totalDue);
-  summary.overdueTotalCents = calculateOverdueList(state, referenceDate).totalCents ?? 0;
-  summary.cashInHandCents = calculateCashInHand(state, referenceDate, storage).amountCents ?? 0;
+  const clean = cleanState(state);
+  summary.todayCollectedCents = guardCents(calculateDashboardTodayCard(clean, referenceDate).todayCollectedCents);
+  summary.monthCollectedCents = guardCents(calculateMonthComparison(clean, referenceDate).currentCents);
+  summary.totalDuesCents = toCents(calculateDashboard(clean, referenceDate).totalDue);
+  summary.overdueTotalCents = guardCents(calculateOverdueList(clean, referenceDate).totalCents);
+  summary.cashInHandCents = guardCents(calculateCashInHand(clean, referenceDate, storage).amountCents);
   return summary;
 }
 
@@ -108,13 +189,13 @@ export function renderPrintSummary(doc, summary) {
   const dateEl = doc.getElementById('ppsPrintDate');
   if (dateEl) dateEl.textContent = t('dash_printsummary_date', null, { date: summary.today ?? '' });
   const todayEl = doc.getElementById('ppsTodayCollected');
-  if (todayEl) todayEl.textContent = formatPKR((summary.todayCollectedCents ?? 0) / 100);
+  if (todayEl) todayEl.textContent = formatPKR(guardCents(summary.todayCollectedCents) / 100);
   const monthEl = doc.getElementById('ppsMonthCollected');
-  if (monthEl) monthEl.textContent = formatPKR((summary.monthCollectedCents ?? 0) / 100);
+  if (monthEl) monthEl.textContent = formatPKR(guardCents(summary.monthCollectedCents) / 100);
   const duesEl = doc.getElementById('ppsTotalDues');
-  if (duesEl) duesEl.textContent = formatPKR((summary.totalDuesCents ?? 0) / 100);
+  if (duesEl) duesEl.textContent = formatPKR(guardCents(summary.totalDuesCents) / 100);
   const overdueEl = doc.getElementById('ppsOverdueTotal');
-  if (overdueEl) overdueEl.textContent = formatPKR((summary.overdueTotalCents ?? 0) / 100);
+  if (overdueEl) overdueEl.textContent = formatPKR(guardCents(summary.overdueTotalCents) / 100);
   const cashEl = doc.getElementById('ppsCashInHand');
-  if (cashEl) cashEl.textContent = formatPKR((summary.cashInHandCents ?? 0) / 100);
+  if (cashEl) cashEl.textContent = formatPKR(guardCents(summary.cashInHandCents) / 100);
 }

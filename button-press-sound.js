@@ -43,11 +43,27 @@ export const BUTTON_CLICK_VARIANTS = Object.freeze({
 
 // The setting defaults to ON: an absent key, an unreadable value, or a
 // storage access throw (e.g. private mode) all mean feedback is on.
+const BUTTON_SOUND_OFF = new Set(['0', 'false', 'off', 'no']);
+const BUTTON_SOUND_ON = new Set(['1', 'true', 'on', 'yes']);
+// Forged/imported spellings fold the same way everywhere: a stored
+// ' FALSE ', boolean false or number 0 is OFF, never a surprise click;
+// unknown garbage keeps the documented default ON.
+function buttonSoundFlag(value) {
+  if (value === false || value === 0) return false;
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') {
+    const clean = value.trim().toLowerCase();
+    if (BUTTON_SOUND_OFF.has(clean)) return false;
+    if (BUTTON_SOUND_ON.has(clean)) return true;
+  }
+  return null;
+}
+
 export function isButtonSoundEnabled(storage) {
   try {
     const raw = storage ? storage.getItem(BUTTON_SOUND_STORAGE_KEY) : null;
     if (raw === null || raw === undefined) return true;
-    return raw !== '0' && raw !== 'false';
+    return buttonSoundFlag(raw) !== false;
   } catch {
     return true;
   }
@@ -55,7 +71,7 @@ export function isButtonSoundEnabled(storage) {
 
 export function setButtonSoundEnabled(storage, enabled) {
   try {
-    if (storage) storage.setItem(BUTTON_SOUND_STORAGE_KEY, enabled ? '1' : '0');
+    if (storage) storage.setItem(BUTTON_SOUND_STORAGE_KEY, buttonSoundFlag(enabled) === false ? '0' : '1');
   } catch {
     // Private mode / unavailable storage: the in-memory toggle still flips
     // via aria-checked; the preference just does not persist.
@@ -64,8 +80,13 @@ export function setButtonSoundEnabled(storage, enabled) {
 
 export function variantForButton(btn) {
   if (!btn || typeof btn.closest !== 'function') return 'standard';
-  if (btn.closest(PRIMARY_BUTTON_SELECTOR)) return 'primary';
-  if (btn.closest(SOFT_BUTTON_SELECTOR)) return 'soft';
+  try {
+    if (btn.closest(PRIMARY_BUTTON_SELECTOR)) return 'primary';
+    if (btn.closest(SOFT_BUTTON_SELECTOR)) return 'soft';
+  } catch {
+    // A forged closest() must never crash the tap path.
+    return 'standard';
+  }
   return 'standard';
 }
 
@@ -77,7 +98,7 @@ export function variantForButton(btn) {
 // creation fails — the two feedback channels are independent.
 export function playButtonClick(variant, deps) {
   const { audioCtx: injectedCtx, createAudioContext, vibrate, enabled } = deps || {};
-  if (enabled === false) return injectedCtx ?? null;
+  if (buttonSoundFlag(enabled) === false) return injectedCtx ?? null;
   try {
     if (typeof vibrate === 'function') vibrate();
   } catch {
@@ -100,7 +121,8 @@ export function playButtonClick(variant, deps) {
       const resumed = ctx.resume();
       if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
     }
-    const spec = BUTTON_CLICK_VARIANTS[variant] || BUTTON_CLICK_VARIANTS.standard;
+    const spec = Object.prototype.hasOwnProperty.call(BUTTON_CLICK_VARIANTS, variant)
+      ? BUTTON_CLICK_VARIANTS[variant] : BUTTON_CLICK_VARIANTS.standard;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -143,12 +165,14 @@ export function setupButtonPressFeedback(deps) {
 
   const onPointerDown = (event) => {
     try {
-      if (!event || event.button !== 0) return;
+      if (!event || event.button !== 0 || event.isPrimary === false) return;
       const target = event.target;
       if (!target || typeof target.closest !== 'function') return;
       const btn = target.closest(BUTTON_PRESS_SELECTOR);
       if (!btn) return;
-      if (btn.disabled === true || btn.getAttribute('aria-disabled') === 'true') return;
+      const ariaDisabled = typeof btn.getAttribute === 'function'
+        ? String(btn.getAttribute('aria-disabled') || '').trim().toLowerCase() : '';
+      if (btn.disabled === true || btn.disabled === 'true' || ariaDisabled === 'true') return;
       if (!isButtonSoundEnabled(storage)) return;
       audioCtx = playButtonClick(variantForButton(btn), {
         audioCtx,

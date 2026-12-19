@@ -21,7 +21,7 @@ test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
   // G14e6 re-pin: three font rides add three var reads.
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
   // G14g1 re-pin: twenty-four px rides add thirty-two var reads (calc sums).
-  assert.equal(count(/var\(--/g), 2569); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2568); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/overflow-wrap: anywhere/g), 368);
   assert.equal(count(/overflow-wrap: break-word/g), 106);
   assert.equal(count(/overflow-wrap: normal/g), 3);

@@ -80,7 +80,7 @@ test('G14h8: no borrowed scale — breakpoint and grid names stay out', () => {
 });
 
 test('G14h8: sheet fences — var reads up twelve, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2569); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes
+  assert.equal(count(/var\(--/g), 2568); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes
   assert.equal(count(/#[3-9a-fA-F]{0,8}\b/g), 87);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 368);

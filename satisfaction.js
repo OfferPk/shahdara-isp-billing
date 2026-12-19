@@ -78,6 +78,30 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+
+// Urdu/Arabic-Indic digits fold to ASCII so a date or figure typed on
+// an Urdu keyboard is the same record, not a refused one.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Placeholder ids ("unknown", "-", "n/a"...) name nobody: strangers
+// must never share one record through them.
+const PLACEHOLDER_IDS = new Set(['', '-', '--', '?', 'unknown', 'n/a', 'na', 'null', 'none', 'nil', 'not recorded', 'not set']);
+function isPlaceholder(value) {
+  return PLACEHOLDER_IDS.has(String(value ?? '').trim().toLowerCase());
+}
+
+// An id may arrive as a number from one store and a string from
+// another; both spellings are the same id, one group.
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -85,15 +109,18 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
+  let str = String(value ?? '');
+  // Formula guard: a cell starting = + - @ (even after spaces, even
+  // when it will be quoted for a comma) must never execute in a sheet.
+  if (/^[\s\t]*[=+\-@]/.test(str)) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function validSatisfactionDate(value) {
-  const str = text(value);
-  if (!DATE_RE.test(str)) return null;
+  const str = foldDigits(text(value));
+  if (!DATE_RE.test(str) || str.startsWith('0000-')) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -101,8 +128,8 @@ export function validSatisfactionDate(value) {
 
 // A month in YYYY-MM form with a real calendar month (01–12), or null.
 export function validSatisfactionMonth(value) {
-  const str = text(value);
-  if (!MONTH_RE.test(str)) return null;
+  const str = foldDigits(text(value));
+  if (!MONTH_RE.test(str) || str.startsWith('0000-')) return null;
   const month = Number(str.slice(5, 7));
   return month >= 1 && month <= 12 ? str : null;
 }
@@ -114,9 +141,11 @@ export function validSatisfactionMonth(value) {
 // ("date not recorded"), never a guessed date.
 export function normalizeSatisfactionNote(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const ticketId = text(entry.ticketId);
-  if (!ticketId) return null;
-  const rating = text(entry.rating);
+  const ticketId = idText(entry.ticketId);
+  if (!ticketId || isPlaceholder(ticketId)) return null;
+  // Stored rating spellings fold to the canonical three: case and
+  // separators ("Satisfied", "UN-HAPPY") are the same rating.
+  const rating = text(entry.rating).toLowerCase().replace(/[\s_-]+/g, '');
   if (!SATISFACTION_RATINGS.includes(rating)) return null;
   const recordedRaw = text(entry.recordedDate);
   if (recordedRaw && !validSatisfactionDate(recordedRaw)) return null;
@@ -135,15 +164,20 @@ export function normalizeSatisfactionNoteList(list) {
   const out = [];
   for (const entry of list) {
     const note = normalizeSatisfactionNote(entry);
-    if (note) out.push(note);
+    if (!note) continue;
+    // One note per ticket even in a damaged stored list: the last
+    // recording wins, a ticket never counts two ratings.
+    const earlier = out.findIndex((row) => row.ticketId === note.ticketId);
+    if (earlier >= 0) out.splice(earlier, 1);
+    out.push(note);
   }
   return out;
 }
 
 export function findSatisfactionNote(list, ticketId) {
   const clean = normalizeSatisfactionNoteList(list);
-  const id = text(ticketId);
-  if (!id) return null;
+  const id = idText(ticketId);
+  if (!id || isPlaceholder(id)) return null;
   return clean.find((note) => note.ticketId === id) || null;
 }
 
@@ -158,9 +192,9 @@ export function upsertSatisfactionNote(list, raw, eligibleTicketIds = null) {
   const note = normalizeSatisfactionNote(raw);
   if (!note) return clean;
   if (eligibleTicketIds !== null && eligibleTicketIds !== undefined) {
-    const eligible = eligibleTicketIds instanceof Set
-      ? eligibleTicketIds
-      : new Set(Array.from(eligibleTicketIds, (id) => String(id)));
+    const eligible = new Set(
+      Array.from(eligibleTicketIds, (id) => idText(id)).filter((id) => id && !isPlaceholder(id)),
+    );
     if (!eligible.has(note.ticketId)) return clean;
   }
   const next = clean.filter((entry) => entry.ticketId !== note.ticketId);
@@ -171,21 +205,27 @@ export function upsertSatisfactionNote(list, raw, eligibleTicketIds = null) {
 // Remove a note. An unknown ticket id leaves the list unchanged.
 export function removeSatisfactionNote(list, ticketId) {
   const clean = normalizeSatisfactionNoteList(list);
-  const id = text(ticketId);
-  if (!id) return clean;
+  const id = idText(ticketId);
+  if (!id || isPlaceholder(id)) return clean;
   return clean.filter((entry) => entry.ticketId !== id);
 }
 
 // The ticket ids eligible for a note: resolved or closed tickets
 // only. Open work is never rateable.
+function isResolvedStatus(value) {
+  // Stored status spellings fold: "Resolved" / " CLOSED " are the
+  // same resolved ticket, never silently unrateable.
+  return SATISFACTION_RESOLVED_STATUSES.includes(text(value).toLowerCase());
+}
+
 export function satisfactionEligibleTicketIds(tickets) {
   if (!Array.isArray(tickets)) return [];
   const out = [];
   for (const ticket of tickets) {
     if (!ticket || typeof ticket !== 'object') continue;
-    if (!SATISFACTION_RESOLVED_STATUSES.includes(text(ticket.status))) continue;
-    const id = text(ticket.id);
-    if (id) out.push(id);
+    if (!isResolvedStatus(ticket.status)) continue;
+    const id = idText(ticket.id);
+    if (id && !isPlaceholder(id) && !out.includes(id)) out.push(id);
   }
   return out;
 }
@@ -207,7 +247,7 @@ function ticketMohalla(ticket) {
 
 function ticketCategoryLabel(ticket) {
   if (!ticket || typeof ticket !== 'object') return 'Unknown';
-  const category = text(ticket.category);
+  const category = text(ticket.category).toLowerCase().replace(/[\s-]+/g, '_');
   return SATISFACTION_CATEGORY_LABELS[category] || 'Unknown';
 }
 
@@ -248,8 +288,8 @@ export function buildMonthlySatisfaction(notes, tickets, month) {
   const ticketList = Array.isArray(tickets) ? tickets.filter((t) => t && typeof t === 'object') : [];
   const byId = new Map();
   for (const ticket of ticketList) {
-    const id = text(ticket.id);
-    if (id && !byId.has(id)) byId.set(id, ticket);
+    const id = idText(ticket.id);
+    if (id && !isPlaceholder(id) && !byId.has(id)) byId.set(id, ticket);
   }
   const monthNotes = cleanNotes.filter((note) => note.recordedDate && note.recordedDate.slice(0, 7) === cleanMonth);
   const totals = emptyCounts();
@@ -268,10 +308,13 @@ export function buildMonthlySatisfaction(notes, tickets, month) {
     addRating(categoryGroups.get(categoryKey), note.rating);
   }
   const notedIds = new Set(cleanNotes.map((note) => note.ticketId));
+  const seenNoResponse = new Set();
   const noResponseTickets = ticketList.filter((ticket) => {
-    if (!SATISFACTION_RESOLVED_STATUSES.includes(text(ticket.status))) return false;
-    const id = text(ticket.id);
-    return id && !notedIds.has(id);
+    if (!isResolvedStatus(ticket.status)) return false;
+    const id = idText(ticket.id);
+    if (!id || isPlaceholder(id) || notedIds.has(id) || seenNoResponse.has(id)) return false;
+    seenNoResponse.add(id);
+    return true;
   });
   const noResponseMohalla = new Map();
   const noResponseCategory = new Map();

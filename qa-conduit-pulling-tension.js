@@ -7,6 +7,17 @@
 
 export const CONDUIT_PULLING_STORAGE_KEY = 'shahdara_conduit_pulling_certs_v1';
 
+const _miss=v=>v===undefined||v===null||v==='';
+const _num=v=>{if(typeof v==='boolean'||v===null||typeof v==='object')return NaN;const s=String(v).trim().replace(/[\u06F0-\u06F9]/g,d=>'0123456789'['\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)]).replace(/[\u0660-\u0669]/g,d=>'0123456789'['\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)]).replace(/,/g,'');return s===''?NaN:Number(s)};
+const _ph=v=>typeof v!=='string'||/^(sample( customer)?|test|demo|placeholder|unknown|n\/?a|subscriber|customer|technician|tbd|-+)$/i.test(v.trim());
+const _str=(v,f)=>_ph(v)?f:v.trim();
+const _bool=v=>v===true||v===1||v==='true'||v==='1';
+const _csv=v=>{const s=String(v??'');return '"'+(/^[=+\-@\t\r]/.test(s)&&!/^-\d/.test(s)?"'"+s:s).replace(/"/g,'""')+'"'};
+const _clean=(list,id)=>{const seen=new Set(),out=[];for(const r of Array.isArray(list)?list:[]){if(!r||typeof r!=='object')continue;const k=r[id];if(k!=null){if(seen.has(k))continue;seen.add(k)}out.push(r)}return out};
+const _badNum=(v,lo,hi)=>!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi);
+const _cndBad=a=>!!a&&(a.invalidInput||(_num(a.finalPullingTensionN)>_num(a.cableType?.maxPullingLoadN))||(_num(a.maxSwbpNm)>_num(a.cableType?.maxSwbpNm))||a.fillInfo?.isFillCompliant===false||a.fillInfo?.isJamRisk===true||['finalPullingTensionN','maxSwbpNm'].some(k=>a[k]!==undefined&&!Number.isFinite(_num(a[k]))));
+
+
 export const CONDUIT_PULL_CABLE_TYPES = {
   'FTTH_DROP_FLAT_FRP_1F': {
     id: 'FTTH_DROP_FLAT_FRP_1F',
@@ -286,9 +297,9 @@ export const SHAHDARA_CONDUIT_PRESETS = [
  * - 3 or more cables: 40%
  */
 export function calculateConduitFillRatio(innerDiameterMm, cableDiameterMm, cableCount = 1) {
-  const id = Math.max(1.0, Number(innerDiameterMm) || 21.0);
-  const cd = Math.max(0.5, Number(cableDiameterMm) || 3.0);
-  const count = Math.max(1, Math.round(Number(cableCount) || 1));
+  const _id=_num(innerDiameterMm),_cd=_num(cableDiameterMm),_ct=_num(cableCount);
+  if(!(_id>0)||!(_cd>0)||!(_ct>=1)||!Number.isInteger(_ct)) return { innerDiameterMm:_id,cableDiameterMm:_cd,cableCount:_ct,conduitAreaMm2:0,totalCableAreaMm2:0,fillRatioPercent:999,maxAllowedPercent:0,isFillCompliant:false,jamRatio:1.2,isJamRisk:true };
+  const id=_id, cd=_cd, count=_ct;
 
   const conduitArea = (Math.PI * Math.pow(id, 2)) / 4.0;
   const singleCableArea = (Math.PI * Math.pow(cd, 2)) / 4.0;
@@ -326,11 +337,11 @@ export function calculateConduitFillRatio(innerDiameterMm, cableDiameterMm, cabl
  * For multiple cables: WCF = 1 + (4/3) * (d_c / (ID - d_c))^2
  */
 export function calculateWeightCorrectionFactor(innerDiameterMm, cableDiameterMm, cableCount = 1) {
-  const count = Math.max(1, Math.round(Number(cableCount) || 1));
-  if (count === 1) return 1.0;
-
-  const id = Math.max(2.0, Number(innerDiameterMm) || 21.0);
-  const cd = Math.max(0.5, Number(cableDiameterMm) || 3.0);
+  const _ct=_num(cableCount);
+  if(_ct===1) return 1.0;
+  const _id=_num(innerDiameterMm),_cd=_num(cableDiameterMm);
+  if(!(_ct>1)||!(_id>0)||!(_cd>0)||_cd>=_id) return 2.5;
+  const count=_ct, id=_id, cd=_cd;
   const clearance = Math.max(0.5, id - cd);
 
   const ratio = cd / clearance;
@@ -345,17 +356,19 @@ export function calculateWeightCorrectionFactor(innerDiameterMm, cableDiameterMm
  * Sidewall Bearing Pressure: SWBP = T_out / R (in N/m)
  */
 export function calculateConduitPullingTension(params = {}) {
+  if(!params||typeof params!=='object') params={};
+  const _dirs=['HORIZONTAL','DOWNWARD_GRAVITY_ASSIST','UPWARD_VERTICAL'];
+  const invalidInput = (!_miss(params.cableTypeId)&&!CONDUIT_PULL_CABLE_TYPES[params.cableTypeId])||(!_miss(params.conduitTypeId)&&!CONDUIT_TYPES[params.conduitTypeId])||(!_miss(params.lubricantModeId)&&!PULLING_LUBRICANT_MODES[params.lubricantModeId])||(!_miss(params.pullingDirection)&&!_dirs.includes(params.pullingDirection))||_badNum(params.conduitLengthM,1,500)||_badNum(params.bendCount90,0,10)||_badNum(params.bendCount45,0,10)||_badNum(params.bendRadiusMm,20,1500)||_badNum(params.cableCount,1,12)||(!_miss(params.bendCount90)&&!Number.isInteger(_num(params.bendCount90)))||(!_miss(params.bendCount45)&&!Number.isInteger(_num(params.bendCount45)))||(!_miss(params.cableCount)&&!Number.isInteger(_num(params.cableCount)));
   const cableType = CONDUIT_PULL_CABLE_TYPES[params.cableTypeId] || CONDUIT_PULL_CABLE_TYPES['FTTH_DROP_FLAT_FRP_1F'];
   const conduitType = CONDUIT_TYPES[params.conduitTypeId] || CONDUIT_TYPES['PVC_CONDUIT_25MM'];
   const lubricant = PULLING_LUBRICANT_MODES[params.lubricantModeId] || PULLING_LUBRICANT_MODES['POLYMER_LUBRICATED'];
-
-  const lengthM = Math.max(1.0, Number(params.conduitLengthM) || 20.0);
-  const bendCount90 = Math.max(0, Math.round(Number(params.bendCount90) || 0));
-  const bendCount45 = Math.max(0, Math.round(Number(params.bendCount45) || 0));
-  const bendRadiusMm = Math.max(20.0, Number(params.bendRadiusMm) || conduitType.defaultElbowRadiusMm);
+  const lengthM = _miss(params.conduitLengthM)?20.0:(Number.isFinite(_num(params.conduitLengthM))?_num(params.conduitLengthM):20.0);
+  const bendCount90 = _miss(params.bendCount90)?0:(Number.isFinite(_num(params.bendCount90))?Math.max(0,Math.round(_num(params.bendCount90))):0);
+  const bendCount45 = _miss(params.bendCount45)?0:(Number.isFinite(_num(params.bendCount45))?Math.max(0,Math.round(_num(params.bendCount45))):0);
+  const bendRadiusMm = _miss(params.bendRadiusMm)?conduitType.defaultElbowRadiusMm:(Number.isFinite(_num(params.bendRadiusMm))&&_num(params.bendRadiusMm)>0?_num(params.bendRadiusMm):conduitType.defaultElbowRadiusMm);
   const bendRadiusM = bendRadiusMm / 1000.0;
-  const cableCount = Math.max(1, Math.round(Number(params.cableCount) || 1));
-  const pullingDirection = params.pullingDirection || 'HORIZONTAL';
+  const cableCount = _miss(params.cableCount)?1:(Number.isFinite(_num(params.cableCount))?Math.max(1,Math.round(_num(params.cableCount))):1);
+  const pullingDirection = _dirs.includes(params.pullingDirection)?params.pullingDirection:'HORIZONTAL';
 
   // Base friction coefficient
   let baseMu = conduitType.frictionCoeffLubricated;
@@ -462,7 +475,9 @@ export function calculateConduitPullingTension(params = {}) {
 
   // Verdict evaluation
   let verdict = CONDUIT_PULLING_VERDICTS['CERTIFIED_OPTIMAL_PULL'];
-  if (!fillInfo.isFillCompliant || fillInfo.isJamRisk) {
+  if (invalidInput) {
+    verdict = CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD'];
+  } else if (!fillInfo.isFillCompliant || fillInfo.isJamRisk) {
     verdict = CONDUIT_PULLING_VERDICTS['FAILED_CONDUIT_OVERFILL_JAM'];
   } else if (finalPullingTensionN > cableType.maxPullingLoadN || maxSwbpNm > cableType.maxSwbpNm) {
     verdict = CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD'];
@@ -493,6 +508,8 @@ export function calculateConduitPullingTension(params = {}) {
     inducedLossDb: Number(inducedLossDb.toFixed(3)),
     fillInfo,
     tensionProfile,
+    pullingDirection,
+    invalidInput: !!invalidInput,
     verdict
   };
 }
@@ -502,40 +519,44 @@ export function calculateConduitPullingTension(params = {}) {
  */
 export function validateConduitPullingInput(data = {}) {
   const errors = [];
-
-  if (!data.subscriberName || !String(data.subscriberName).trim()) {
+  if(!data||typeof data!=='object') return { isValid:false, errors:['Input is required.'] };
+  if (_ph(data.subscriberName)) {
     errors.push('Subscriber name or organization is required.');
   }
 
-  if (!data.routeDescription || !String(data.routeDescription).trim()) {
+  if (_ph(data.routeDescription)) {
     errors.push('Route description / conduit installation section is required.');
   }
 
-  const length = Number(data.conduitLengthM);
-  if (isNaN(length) || length < 1.0 || length > 500.0) {
+  const length = _num(data.conduitLengthM);
+  if (!Number.isFinite(length) || length < 1.0 || length > 500.0) {
     errors.push('Conduit length must be between 1.0 and 500.0 meters.');
   }
 
-  const b90 = Number(data.bendCount90);
-  if (isNaN(b90) || b90 < 0 || b90 > 10) {
+  const b90 = _num(data.bendCount90);
+  if (!Number.isFinite(b90)||!Number.isInteger(b90) || b90 < 0 || b90 > 10) {
     errors.push('90° bend count must be between 0 and 10.');
   }
 
-  const b45 = Number(data.bendCount45);
-  if (isNaN(b45) || b45 < 0 || b45 > 10) {
+  const b45 = _num(data.bendCount45);
+  if (!Number.isFinite(b45)||!Number.isInteger(b45) || b45 < 0 || b45 > 10) {
     errors.push('45° bend count must be between 0 and 10.');
   }
 
-  const radius = Number(data.bendRadiusMm);
-  if (isNaN(radius) || radius < 20.0 || radius > 1500.0) {
+  const radius = _num(data.bendRadiusMm);
+  if (!Number.isFinite(radius) || radius < 20.0 || radius > 1500.0) {
     errors.push('Elbow bend radius must be between 20.0 and 1500.0 mm.');
   }
 
-  const count = Number(data.cableCount);
-  if (isNaN(count) || count < 1 || count > 12) {
+  const count = _num(data.cableCount);
+  if (!Number.isFinite(count)||!Number.isInteger(count) || count < 1 || count > 12) {
     errors.push('Cable count in conduit must be between 1 and 12.');
   }
 
+  if(!_miss(data.cableTypeId)&&!CONDUIT_PULL_CABLE_TYPES[data.cableTypeId]) errors.push('Unknown cable type.');
+  if(!_miss(data.conduitTypeId)&&!CONDUIT_TYPES[data.conduitTypeId]) errors.push('Unknown conduit type.');
+  if(!_miss(data.lubricantModeId)&&!PULLING_LUBRICANT_MODES[data.lubricantModeId]) errors.push('Unknown lubricant mode.');
+  if(!_miss(data.pullingDirection)&&!['HORIZONTAL','DOWNWARD_GRAVITY_ASSIST','UPWARD_VERTICAL'].includes(data.pullingDirection)) errors.push('Unknown pulling direction.');
   return {
     isValid: errors.length === 0,
     errors
@@ -547,31 +568,32 @@ export function validateConduitPullingInput(data = {}) {
  * Identifier format: CND-YYYYMM-XXXX
  */
 export function buildConduitPullingCertRecord(data = {}) {
+  if(!data||typeof data!=='object') data={};
   const now = new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const certId = data.id || `CND-${yearMonth}-${randomSuffix}`;
+  const certId = (typeof data.id==='string'&&data.id.trim())?data.id.trim():`CND-${yearMonth}-${randomSuffix}`;
 
   const analysis = calculateConduitPullingTension(data);
 
   return {
     id: certId,
-    timestamp: data.timestamp || now.toISOString(),
-    subscriberName: String(data.subscriberName || 'Subscriber').trim(),
-    customerId: data.customerId || null,
-    routeDescription: String(data.routeDescription || 'Shahdara Conduit Route').trim(),
-    cableTypeId: data.cableTypeId || 'FTTH_DROP_FLAT_FRP_1F',
-    conduitTypeId: data.conduitTypeId || 'PVC_CONDUIT_25MM',
-    lubricantModeId: data.lubricantModeId || 'POLYMER_LUBRICATED',
-    conduitLengthM: Number(data.conduitLengthM) || 20.0,
-    bendCount90: Number(data.bendCount90) || 0,
-    bendCount45: Number(data.bendCount45) || 0,
-    bendRadiusMm: Number(data.bendRadiusMm) || 150.0,
-    cableCount: Number(data.cableCount) || 1,
-    pullingDirection: data.pullingDirection || 'HORIZONTAL',
-    technicianName: String(data.technicianName || 'Shahdara Lineman Team').trim(),
-    notes: String(data.notes || '').trim(),
-    status: data.status || 'VERIFIED',
+    timestamp: (typeof data.timestamp==='string'&&!isNaN(Date.parse(data.timestamp)))?data.timestamp:now.toISOString(),
+    subscriberName: _str(data.subscriberName,'Shahdara Network Subscriber'),
+    customerId: (typeof data.customerId==='string'||typeof data.customerId==='number')?data.customerId:null,
+    routeDescription: _str(data.routeDescription,'Shahdara Conduit Route'),
+    cableTypeId: analysis.cableType.id,
+    conduitTypeId: analysis.conduitType.id,
+    lubricantModeId: analysis.lubricant.id,
+    conduitLengthM: analysis.conduitLengthM,
+    bendCount90: analysis.bendCount90,
+    bendCount45: analysis.bendCount45,
+    bendRadiusMm: analysis.bendRadiusMm,
+    cableCount: analysis.cableCount,
+    pullingDirection: analysis.pullingDirection,
+    technicianName: _str(data.technicianName,'Shahdara Lineman Team'),
+    notes: typeof data.notes==='string'?data.notes.trim():'',
+    status: (_cndBad(analysis)||analysis.verdict.id.startsWith('FAILED'))?'ACTION_REQUIRED':'VERIFIED',
     analysis
   };
 }
@@ -644,6 +666,7 @@ export function clearConduitPullingCerts() {
  * Aggregates summary KPI metrics from certified records.
  */
 export function calculateConduitPullingMetrics(records = []) {
+  records = _clean(records,'id');
   const total = records.length;
   if (total === 0) {
     return {
@@ -670,16 +693,17 @@ export function calculateConduitPullingMetrics(records = []) {
   for (const r of records) {
     const a = r.analysis;
     if (a && a.verdict) {
-      if (a.verdict.id === 'CERTIFIED_OPTIMAL_PULL') optimal++;
-      else if (a.verdict.id === 'CONDITIONAL_PASS_MONITOR') conditional++;
+      let vid=a.verdict.id;
+      if(_cndBad(a)&&(vid==='CERTIFIED_OPTIMAL_PULL'||vid==='CONDITIONAL_PASS_MONITOR')) vid='FAILED_OVERTENSION_HAZARD';
+      if (vid === 'CERTIFIED_OPTIMAL_PULL') optimal++;
+      else if (vid === 'CONDITIONAL_PASS_MONITOR') conditional++;
       else failed++;
-    }
+    } else failed++;
     if (a) {
-      const t = a.finalPullingTensionN || 0;
-      sumTension += t;
-      if (t > maxTension) maxTension = t;
+      const t = _num(a.finalPullingTensionN);
+      if(Number.isFinite(t)&&t>=0){ sumTension += t; if (t > maxTension) maxTension = t; }
       if (a.fillInfo) {
-        sumFill += a.fillInfo.fillRatioPercent || 0;
+        const _fl=_num(a.fillInfo.fillRatioPercent); if(Number.isFinite(_fl)&&_fl>=0&&_fl<=1000) sumFill += _fl;
         if (a.fillInfo.isJamRisk) jamRisks++;
       }
     }
@@ -827,7 +851,7 @@ export function generateConduitPullingCertHtml(record, options = {}) {
 <html>
 <head>
 <meta charset="utf-8">
-<title>POS-80 ${record.id}</title>
+<title>POS-80 ${record.id||'-'}</title>
 <style>
   @page { size: 80mm auto; margin: 3mm; }
   body { font-family: monospace, sans-serif; font-size: 11px; color: #000; margin: 0; padding: 4px; }
@@ -845,7 +869,7 @@ export function generateConduitPullingCertHtml(record, options = {}) {
   <div class="divider"></div>
 
   <div class="row"><span>Cert ID:</span><span class="bold">${record.id}</span></div>
-  <div class="row"><span>Date:</span><span>${new Date(record.timestamp).toLocaleDateString()}</span></div>
+  <div class="row"><span>Date:</span><span>${record.timestamp&&!isNaN(Date.parse(record.timestamp))?new Date(record.timestamp).toLocaleDateString():'-'}</span></div>
   <div class="row"><span>Subscriber:</span><span class="bold">${record.subscriberName.slice(0, 18)}</span></div>
   <div class="row"><span>Length:</span><span>${record.conduitLengthM} m</span></div>
   <div class="row"><span>Bends:</span><span>90°: ${record.bendCount90} | 45°: ${record.bendCount45}</span></div>
@@ -863,7 +887,7 @@ export function generateConduitPullingCertHtml(record, options = {}) {
 
   <div class="divider"></div>
   <div class="center bold badge">${v.name.slice(0, 24)}</div>
-  <div class="center" style="margin-top: 6px; font-size: 8px;">Lineman: ${record.technicianName}</div>
+  <div class="center" style="margin-top: 6px; font-size: 8px;">Lineman: ${record.technicianName||'-'}</div>
   <div class="center" style="margin-top: 10px;">_________________________<br>QA Inspector Signature</div>
 </body>
 </html>
@@ -929,8 +953,8 @@ export function generateConduitPullingCertHtml(record, options = {}) {
     <div class="grid">
       <div class="card">
         <div class="card-label">Subscriber / Demarcation Point</div>
-        <div class="card-value">${record.subscriberName}</div>
-        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Route: ${record.routeDescription}</div>
+        <div class="card-value">${record.subscriberName||'-'}</div>
+        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Route: ${record.routeDescription||'-'}</div>
       </div>
       <div class="card">
         <div class="card-label">Field Execution &amp; Lineman Team</div>
@@ -945,7 +969,7 @@ export function generateConduitPullingCertHtml(record, options = {}) {
     <div class="grid">
       <div class="card">
         <div class="card-label">Installed Optical Cable</div>
-        <div class="card-value">${a.cableType.name}</div>
+        <div class="card-value">${a.cableType?.name||'-'}</div>
         <div style="font-size: 10px; color: #64748b; margin-top: 4px;">
           OD: ${a.cableType.effectiveDiameterMm} mm | Weight: ${a.cableType.unitWeightNm} N/m | MAPL: ${a.cableType.maxPullingLoadN} N | Max SWBP: ${a.cableType.maxSwbpNm} N/m
         </div>
@@ -1042,27 +1066,28 @@ export function generateConduitPullingCertHtml(record, options = {}) {
  * Generates a bilingual Urdu/English WhatsApp technician notice.
  */
 export function formatConduitPullingCertWhatsApp(record) {
-  const a = record.analysis;
-  const v = a ? a.verdict : CONDUIT_PULLING_VERDICTS['CERTIFIED_OPTIMAL_PULL'];
+  if(!record||typeof record!=='object') record={};
+  const a = (record.analysis&&typeof record.analysis==='object')?record.analysis:{};
+  const v = _cndBad(a)?CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD']:(CONDUIT_PULLING_VERDICTS[a.verdict?.id]||CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD']);
 
   const statusEmoji = v.id === 'CERTIFIED_OPTIMAL_PULL' ? '✅' : (v.id === 'CONDITIONAL_PASS_MONITOR' ? '⚠️' : '❌');
 
   return `*${statusEmoji} SHAHDARA ISP CONDUIT PULLING QA CERTIFICATE*
 *سرٹیفکیٹ برائے فائبر آپٹک کنڈیوٹ کھینچاو و دباؤ تصدیق*
 
-📄 *Certificate ID:* ${record.id}
-👤 *Subscriber:* ${record.subscriberName}
-📍 *Route:* ${record.routeDescription}
-📅 *Date:* ${new Date(record.timestamp).toLocaleDateString()}
+📄 *Certificate ID:* ${record.id||'-'}
+👤 *Subscriber:* ${record.subscriberName||'-'}
+📍 *Route:* ${record.routeDescription||'-'}
+📅 *Date:* ${record.timestamp&&!isNaN(Date.parse(record.timestamp))?new Date(record.timestamp).toLocaleDateString():'-'}
 
 🔍 *METROLOGICAL RESULTS (نتائج تجزیہ):*
-• *Cable:* ${a.cableType.name}
-• *Conduit:* ${a.conduitType.name} (${record.conduitLengthM}m)
-• *Bends:* 90°: ${record.bendCount90}x | 45°: ${record.bendCount45}x
-• *Pulling Tension:* *${a.finalPullingTensionN} N* (Max MAPL: ${a.cableType.maxPullingLoadN} N)
-• *Sidewall Pressure (SWBP):* *${a.maxSwbpNm} N/m* (Max: ${a.cableType.maxSwbpNm} N/m)
-• *Conduit Fill:* ${a.fillInfo.fillRatioPercent}% (NEC Limit: ${a.fillInfo.maxAllowedPercent}%)
-• *Estimated Loss (Δα):* ≤ ${a.inducedLossDb} dB
+• *Cable:* ${a.cableType?.name||'-'}
+• *Conduit:* ${a.conduitType?.name||'-'} (${record.conduitLengthM??a.conduitLengthM??'-'}m)
+• *Bends:* 90°: ${record.bendCount90??a.bendCount90??'-'}x | 45°: ${record.bendCount45??a.bendCount45??'-'}x
+• *Pulling Tension:* *${a.finalPullingTensionN??'-'} N* (Max MAPL: ${a.cableType?.maxPullingLoadN??'-'} N)
+• *Sidewall Pressure (SWBP):* *${a.maxSwbpNm??'-'} N/m* (Max: ${a.cableType?.maxSwbpNm??'-'} N/m)
+• *Conduit Fill:* ${a.fillInfo?.fillRatioPercent??'-'}% (NEC Limit: ${a.fillInfo?.maxAllowedPercent??'-'}%)
+• *Estimated Loss (Δα):* ≤ ${a.inducedLossDb??'-'} dB
 
 📋 *VERDICT (حتمی فیصلہ):*
 *${v.name}*
@@ -1102,7 +1127,7 @@ export function generateConduitPullingCertsCsv(records = []) {
     'Status'
   ];
 
-  const rows = records.map(r => {
+  const rows = _clean(records,'id').map(r => {
     const a = r.analysis || {};
     const ct = a.cableType || {};
     const cond = a.conduitType || {};
@@ -1130,13 +1155,10 @@ export function generateConduitPullingCertsCsv(records = []) {
       fill.fillRatioPercent,
       fill.jamRatio,
       a.inducedLossDb,
-      v.name || 'UNKNOWN',
+      _cndBad(a)?CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD'].name:(v.name || 'UNKNOWN'),
       r.technicianName,
       r.status
-    ].map(val => {
-      const s = String(val == null ? '' : val).replace(/"/g, '""');
-      return `"${s}"`;
-    }).join(',');
+    ].map(_csv).join(',');
   });
 
   return '\uFEFF' + [headers.map(h => `"${h}"`).join(','), ...rows].join('\r\n');

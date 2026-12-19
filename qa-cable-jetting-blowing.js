@@ -7,6 +7,17 @@
 
 export const CABLE_JETTING_STORAGE_KEY = 'shahdara_cable_jetting_certs_v1';
 
+const _miss=v=>v===undefined||v===null||v==='';
+const _num=v=>{if(typeof v==='boolean'||v===null||typeof v==='object')return NaN;const s=String(v).trim().replace(/[\u06F0-\u06F9]/g,d=>'0123456789'['\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)]).replace(/[\u0660-\u0669]/g,d=>'0123456789'['\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)]).replace(/,/g,'');return s===''?NaN:Number(s)};
+const _ph=v=>typeof v!=='string'||/^(sample( customer)?|test|demo|placeholder|unknown|n\/?a|subscriber|customer|technician|tbd|-+)$/i.test(v.trim());
+const _str=(v,f)=>_ph(v)?f:v.trim();
+const _bool=v=>v===true||v===1||v==='true'||v==='1';
+const _csv=v=>{const s=String(v??'');return '"'+(/^[=+\-@\t\r]/.test(s)&&!/^-\d/.test(s)?"'"+s:s).replace(/"/g,'""')+'"'};
+const _clean=(list,id)=>{const seen=new Set(),out=[];for(const r of Array.isArray(list)?list:[]){if(!r||typeof r!=='object')continue;const k=r[id];if(k!=null){if(seen.has(k))continue;seen.add(k)}out.push(r)}return out};
+const _badNum=(v,lo,hi)=>!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi);
+const _jetBad=a=>!!a&&(a.invalidInput||_num(a.fillRatio?.diameterRatioPct)>80||(_num(a.machinePushForceN)>_num(a.buckling?.criticalBucklingForceN))||_num(a.tensionMatsRatio)>0.95||['fillRatio'].some(k=>a[k]&&a[k].diameterRatioPct!==undefined&&!Number.isFinite(_num(a[k].diameterRatioPct))));
+
+
 export const JETTING_CABLE_TYPES = {
   'MICRO_CABLE_24F_5MM': {
     id: 'MICRO_CABLE_24F_5MM',
@@ -288,8 +299,9 @@ export const SHAH_JETTING_PRESETS = {
  * @returns {{ diameterRatioPct: number, areaRatioPct: number, status: string }}
  */
 export function calculateDuctFillRatio(cableOdMm, ductInnerMm) {
-  const cOd = Math.max(0.1, Number(cableOdMm) || 5.0);
-  const dId = Math.max(0.1, Number(ductInnerMm) || 10.0);
+  const _c=_num(cableOdMm),_d=_num(ductInnerMm);
+  if(!(_c>0)||!(_d>0)) return { diameterRatioPct:99, areaRatioPct:98, status:'OVERFILLED_CHOKED' };
+  const cOd=_c, dId=_d;
 
   const diameterRatioPct = Math.round((cOd / dId) * 1000) / 10;
   const areaRatioPct = Math.round(((cOd * cOd) / (dId * dId)) * 1000) / 10;
@@ -322,11 +334,12 @@ export function calculateDuctFillRatio(cableOdMm, ductInnerMm) {
  * @returns {{ criticalBucklingForceN: number, radialClearanceMm: number }}
  */
 export function calculateCriticalBucklingPushForce(elasticModulusMpa, momentOfInertiaMm4, cableWeightKgPerKm, ductInnerMm, cableOdMm) {
-  const E = Math.max(100.0, Number(elasticModulusMpa) || 8500.0) * 1e6; // Pa
-  const I = Math.max(0.1, Number(momentOfInertiaMm4) || 40.0) * 1e-12; // m^4
-  const w = (Math.max(1.0, Number(cableWeightKgPerKm) || 25.0) * 1e-3) * 9.80665; // N/m
-
-  const radialClearanceMm = Math.max(0.1, (Number(ductInnerMm) - Number(cableOdMm)) / 2.0);
+  const _E=_num(elasticModulusMpa),_I=_num(momentOfInertiaMm4),_W=_num(cableWeightKgPerKm),_D=_num(ductInnerMm),_C=_num(cableOdMm);
+  if(!(_E>0)||!(_I>0)||!(_W>0)||!(_D>0)||!(_C>0)||_C>=_D) return { criticalBucklingForceN:20.0, radialClearanceMm:0 };
+  const E = _E * 1e6; // Pa
+  const I = _I * 1e-12; // m^4
+  const w = (_W * 1e-3) * 9.80665; // N/m
+  const radialClearanceMm = Math.max(0.1, (_D - _C) / 2.0);
   const rMeters = radialClearanceMm * 1e-3;
 
   // Euler crash-test buckling critical compressive thrust inside duct wall constraint
@@ -349,10 +362,9 @@ export function calculateCriticalBucklingPushForce(elasticModulusMpa, momentOfIn
  * @returns {{ totalViscousDragForceN: number, avgPressureBar: number, exitAirVelocityMps: number }}
  */
 export function calculateViscousDragForce(ductInnerMm, cableOdMm, ductLengthM, airPressureBar) {
-  const dId = Math.max(2.0, Number(ductInnerMm) || 10.0) * 1e-3; // m
-  const cOd = Math.max(1.0, Number(cableOdMm) || 5.0) * 1e-3; // m
-  const L = Math.max(10.0, Number(ductLengthM) || 500.0); // m
-  const pBar = Math.max(1.0, Number(airPressureBar) || 10.0);
+  const _d=_num(ductInnerMm),_c=_num(cableOdMm),_L=_num(ductLengthM),_p=_num(airPressureBar);
+  if(!(_d>0)||!(_c>0)||!(_L>0)||!(_p>0)) return { totalViscousDragForceN:10.0, avgPressureBar:0, exitAirVelocityMps:0 };
+  const dId=_d*1e-3, cOd=_c*1e-3, L=_L, pBar=_p;
 
   // Aerodynamic boundary-layer shear force on cable outer sheath
   const tauMeanPa = Math.min(35.0, Math.max(2.0, 1.2 * pBar * Math.sqrt(L / 1000.0)));
@@ -379,13 +391,13 @@ export function calculateViscousDragForce(ductInnerMm, cableOdMm, ductLengthM, a
  * @returns {{ capstanMultiplier: number, totalAngleDegrees: number, totalAngleRadians: number }}
  */
 export function calculateCapstanCurvatureFactor(totalBendsCount, avgBendDegrees, frictionCoeff) {
-  const bends = Math.max(0, Number(totalBendsCount) || 0);
-  const deg = Math.max(0, Number(avgBendDegrees) || 0);
-  const mu = Math.max(0.01, Number(frictionCoeff) || 0.10);
+  const _b=_num(totalBendsCount),_dg=_num(avgBendDegrees),_mu=_num(frictionCoeff);
+  if(!(_b>=0)||!(_dg>=0)||!(_mu>0)) return { capstanMultiplier:10, totalAngleDegrees:0, totalAngleRadians:0 };
+  const bends=_b, deg=_dg, mu=_mu;
 
   const totalAngleDegrees = bends * deg;
   const totalAngleRadians = (totalAngleDegrees * Math.PI) / 180.0;
-  const capstanMultiplier = Math.round(Math.exp(mu * totalAngleRadians) * 1000) / 1000;
+  const capstanMultiplier = Math.min(1000, Math.round(Math.exp(Math.min(7,mu * totalAngleRadians)) * 1000) / 1000);
 
   return {
     capstanMultiplier,
@@ -400,17 +412,19 @@ export function calculateCapstanCurvatureFactor(totalBendsCount, avgBendDegrees,
  * @returns {Object} Comprehensive physics, safety ratios, and quality verdict
  */
 export function evaluateCableJettingPhysics(params = {}) {
+  if(!params||typeof params!=='object') params={};
+  const invalidInput = (!_miss(params.cableTypeId)&&!JETTING_CABLE_TYPES[params.cableTypeId])||(!_miss(params.ductTypeId)&&!JETTING_DUCT_TYPES[params.ductTypeId])||(!_miss(params.equipmentId)&&!JETTING_EQUIPMENT_TYPES[params.equipmentId])||_badNum(params.ductLengthM,10,5000)||_badNum(params.airPressureBar,1,20)||_badNum(params.machinePushForceN,10,1500)||_badNum(params.pushSpeedMPerMin,5,150)||_badNum(params.totalBendsCount,0,50)||_badNum(params.avgBendDegrees,0,180);
   const cable = JETTING_CABLE_TYPES[params.cableTypeId] || JETTING_CABLE_TYPES['MICRO_CABLE_48F_6MM'];
   const duct = JETTING_DUCT_TYPES[params.ductTypeId] || JETTING_DUCT_TYPES['MICRODUCT_12_10'];
   const equipment = JETTING_EQUIPMENT_TYPES[params.equipmentId] || JETTING_EQUIPMENT_TYPES['SCREW_COMPRESSOR_15BAR'];
-
-  const ductLengthM = Math.max(10.0, Number(params.ductLengthM) || 1000.0);
-  const airPressureBar = Math.max(1.0, Math.min(duct.maxPressureBar, Number(params.airPressureBar) || 12.0));
-  const machinePushForceN = Math.max(10.0, Number(params.machinePushForceN) || 300.0);
-  const pushSpeedMPerMin = Math.max(5.0, Number(params.pushSpeedMPerMin) || 60.0);
-  const totalBendsCount = Math.max(0, Number(params.totalBendsCount) || 6);
-  const avgBendDegrees = Math.max(0, Number(params.avgBendDegrees) || 45.0);
-  const isPreLubricated = params.isPreLubricated !== false;
+  const _pick=(v,d)=>_miss(v)?d:(Number.isFinite(_num(v))?_num(v):d);
+  const ductLengthM = _pick(params.ductLengthM,1000.0);
+  const airPressureBar = Math.min(duct.maxPressureBar, _pick(params.airPressureBar,12.0));
+  const machinePushForceN = _pick(params.machinePushForceN,300.0);
+  const pushSpeedMPerMin = _pick(params.pushSpeedMPerMin,60.0);
+  const totalBendsCount = _pick(params.totalBendsCount,6);
+  const avgBendDegrees = _pick(params.avgBendDegrees,45.0);
+  const isPreLubricated = _miss(params.isPreLubricated)?true:_bool(params.isPreLubricated);
 
   // Friction coefficient: 0.08 if pre-lubricated with silicone, 0.28 if unlubricated/dry
   const frictionCoeff = isPreLubricated ? 0.08 : 0.28;
@@ -482,7 +496,10 @@ export function evaluateCableJettingPhysics(params = {}) {
 
   // Verdict selection
   let verdictKey = 'CERTIFIED_OPTIMAL_JETTING';
-  if (fillRatio.diameterRatioPct > 80.0) {
+  if (invalidInput) {
+    verdictKey = 'FAILED_CRASH_BUCKLING_RISK';
+    deficiencyList.push('Invalid or unknown input: jetting run cannot be certified until cable, duct, equipment and measurements are corrected.');
+  } else if (fillRatio.diameterRatioPct > 80.0) {
     verdictKey = 'FAILED_DUCT_OVERFILL_CHOKE';
   } else if (pushBucklingRatio > 1.0) {
     verdictKey = 'FAILED_CRASH_BUCKLING_RISK';
@@ -517,6 +534,7 @@ export function evaluateCableJettingPhysics(params = {}) {
     tensionMatsRatio,
     estimatedMaxBlowingDistanceM,
     deficiencyList,
+    invalidInput: !!invalidInput,
     verdict,
     testedAt: new Date().toISOString()
   };
@@ -529,35 +547,40 @@ export function evaluateCableJettingPhysics(params = {}) {
  */
 export function validateCableJettingInput(input = {}) {
   const errors = [];
-
-  if (!input.customer || !String(input.customer).trim()) {
+  if(!input||typeof input!=='object') return { valid:false, errors:['Input is required.'] };
+  if (_ph(input.customer)) {
     errors.push('Subscriber name or feeder route owner is required.');
   }
 
-  if (!input.route || !String(input.route).trim()) {
+  if (_ph(input.route)) {
     errors.push('Trench route, microduct chamber, or ODF span is required.');
   }
 
-  const len = Number(input.ductLengthM);
-  if (isNaN(len) || len < 10.0 || len > 5000.0) {
+  const len = _num(input.ductLengthM);
+  if (!Number.isFinite(len) || len < 10.0 || len > 5000.0) {
     errors.push('Duct span length must be between 10 and 5,000 meters.');
   }
 
-  const press = Number(input.airPressureBar);
-  if (isNaN(press) || press < 1.0 || press > 20.0) {
+  const press = _num(input.airPressureBar);
+  if (!Number.isFinite(press) || press < 1.0 || press > 20.0) {
     errors.push('Compressor pneumatic pressure must be between 1.0 and 20.0 Bar.');
   }
 
-  const push = Number(input.machinePushForceN);
-  if (isNaN(push) || push < 10.0 || push > 1500.0) {
+  const push = _num(input.machinePushForceN);
+  if (!Number.isFinite(push) || push < 10.0 || push > 1500.0) {
     errors.push('Machine caterpillar push force must be between 10 and 1,500 N.');
   }
 
-  const speed = Number(input.pushSpeedMPerMin);
-  if (isNaN(speed) || speed < 5.0 || speed > 150.0) {
+  const speed = _num(input.pushSpeedMPerMin);
+  if (!Number.isFinite(speed) || speed < 5.0 || speed > 150.0) {
     errors.push('Push blowing speed must be between 5 and 150 m/min.');
   }
 
+  if(!_miss(input.cableTypeId)&&!JETTING_CABLE_TYPES[input.cableTypeId]) errors.push('Unknown cable type.');
+  if(!_miss(input.ductTypeId)&&!JETTING_DUCT_TYPES[input.ductTypeId]) errors.push('Unknown duct type.');
+  if(!_miss(input.equipmentId)&&!JETTING_EQUIPMENT_TYPES[input.equipmentId]) errors.push('Unknown equipment.');
+  if(_badNum(input.totalBendsCount,0,50)) errors.push('Total bends must be between 0 and 50.');
+  if(_badNum(input.avgBendDegrees,0,180)) errors.push('Average bend degrees must be between 0 and 180.');
   return {
     valid: errors.length === 0,
     errors
@@ -571,17 +594,19 @@ export function validateCableJettingInput(input = {}) {
  * @returns {Object} Immutable QA certificate record
  */
 export function buildCableJettingCertRecord(input = {}, analysisResult = null) {
-  const analysis = analysisResult || evaluateCableJettingPhysics(input);
+  if(!input||typeof input!=='object') input={};
+  let analysis = analysisResult || evaluateCableJettingPhysics(input);
+  if(!analysis||typeof analysis!=='object'||!CABLE_JETTING_VERDICTS[analysis.verdict?.id]) analysis={...(analysis&&typeof analysis==='object'?analysis:{}),verdict:CABLE_JETTING_VERDICTS['FAILED_CRASH_BUCKLING_RISK'],invalidInput:true,cable:analysis?.cable||JETTING_CABLE_TYPES['MICRO_CABLE_48F_6MM'],duct:analysis?.duct||JETTING_DUCT_TYPES['MICRODUCT_12_10'],equipment:analysis?.equipment||JETTING_EQUIPMENT_TYPES['SCREW_COMPRESSOR_15BAR']};
   const now = new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const certId = input.certId || `JET-${yearMonth}-${randomSuffix}`;
+  const certId = (typeof input.certId==='string'&&input.certId.trim())?input.certId.trim():`JET-${yearMonth}-${randomSuffix}`;
 
   return {
     certId,
-    customer: String(input.customer || 'Shahdara Network Subscriber').trim(),
-    route: String(input.route || 'Duct Span Chamber').trim(),
-    technicianName: String(input.technicianName || 'Shahdara Lineworker & Jetting Tech').trim(),
+    customer: _str(input.customer,'Shahdara Network Subscriber'),
+    route: _str(input.route,'Duct Span Chamber'),
+    technicianName: _str(input.technicianName,'Shahdara Lineworker & Jetting Tech'),
     cableTypeId: analysis.cable.id,
     ductTypeId: analysis.duct.id,
     equipmentId: analysis.equipment.id,
@@ -593,7 +618,7 @@ export function buildCableJettingCertRecord(input = {}, analysisResult = null) {
     avgBendDegrees: analysis.avgBendDegrees,
     isPreLubricated: analysis.isPreLubricated,
     analysis,
-    status: analysis.verdict.id === 'CERTIFIED_OPTIMAL_JETTING' ? 'VERIFIED' : 'ACTION_REQUIRED',
+    status: (!_jetBad(analysis)&&analysis.verdict.id === 'CERTIFIED_OPTIMAL_JETTING') ? 'VERIFIED' : 'ACTION_REQUIRED',
     createdAt: now.toISOString()
   };
 }
@@ -703,7 +728,7 @@ export function clearCableJettingCerts(state = {}) {
  * @returns {Object} aggregated metrics
  */
 export function calculateCableJettingMetrics(records = []) {
-  const list = Array.isArray(records) ? records : [];
+  const list = _clean(records,'certId');
   const total = list.length;
   let certified = 0;
   let conditional = 0;
@@ -712,19 +737,18 @@ export function calculateCableJettingMetrics(records = []) {
   let maxPressureBarSeen = 0;
 
   list.forEach(r => {
-    const vId = r.analysis?.verdict?.id;
+    let vId = r.analysis?.verdict?.id;
+    const _recBad=(r.ductLengthM!==undefined&&!Number.isFinite(_num(r.ductLengthM)))||(r.airPressureBar!==undefined&&!Number.isFinite(_num(r.airPressureBar)));
+    if((_jetBad(r.analysis)||_recBad)&&(vId==='CERTIFIED_OPTIMAL_JETTING'||vId==='CONDITIONAL_PASS_LUBRICATED')) vId='FAILED_CRASH_BUCKLING_RISK';
     if (vId === 'CERTIFIED_OPTIMAL_JETTING') certified++;
     else if (vId === 'CONDITIONAL_PASS_LUBRICATED') conditional++;
     else failed++;
-
-    const m = Number(r.ductLengthM) || 0;
-    totalBlowingMeters += m;
-
-    const p = Number(r.airPressureBar) || 0;
-    if (p > maxPressureBarSeen) maxPressureBarSeen = p;
+    const m = _num(r.ductLengthM);
+    if(Number.isFinite(m)&&m>0) totalBlowingMeters += m;
+    const p = _num(r.airPressureBar);
+    if(Number.isFinite(p)&&p>maxPressureBarSeen) maxPressureBarSeen = p;
   });
-
-  const passRatePct = total > 0 ? Math.round(((certified + conditional) / total) * 100) : 100;
+  const passRatePct = total > 0 ? Math.round(((certified + conditional) / total) * 100) : 0;
   const avgDistanceM = total > 0 ? Math.round(totalBlowingMeters / total) : 0;
 
   return {
@@ -883,7 +907,7 @@ export function renderCableJettingAnalysisSvg(recordOrAnalysis = {}) {
         <text x="12" y="18" fill="#38bdf8" font-size="9" font-weight="700">PNEUMATIC JETTING METRICS &amp; RATIOS</text>
         <text x="12" y="34" fill="#94a3b8" font-size="8">Duct Fill Ratio: <tspan fill="#f8fafc" font-weight="700">${fillRatio.diameterRatioPct}%</tspan> (${fillRatio.status})</text>
         <text x="12" y="48" fill="#94a3b8" font-size="8">Pre-Lubrication: <tspan fill="${isPreLubricated ? '#10b981' : '#f59e0b'}" font-weight="700">${isPreLubricated ? 'Liquid Silicone Applied (μ=0.08)' : 'Dry Conduit (μ=0.28)'}</tspan></text>
-        <text x="12" y="62" fill="#94a3b8" font-size="8">Est. Max Blowing Reach: <tspan fill="#38bdf8" font-weight="700">${analysis.estimatedMaxBlowingDistanceM} meters</tspan></text>
+        <text x="12" y="62" fill="#94a3b8" font-size="8">Est. Max Blowing Reach: <tspan fill="#38bdf8" font-weight="700">${analysis.estimatedMaxBlowingDistanceM??'-'} meters</tspan></text>
 
         <text x="210" y="34" fill="#94a3b8" font-size="8">Push/Crash Ratio: <tspan fill="${pushBucklingRatio <= 0.85 ? '#10b981' : pushBucklingRatio <= 1.0 ? '#f59e0b' : '#ef4444'}" font-weight="700">${Math.round(pushBucklingRatio * 100)}%</tspan></text>
         <text x="210" y="48" fill="#94a3b8" font-size="8">Euler Crash Limit: <tspan fill="#f8fafc" font-weight="700">${buckling.criticalBucklingForceN} N</tspan></text>
@@ -968,7 +992,7 @@ export function generateCableJettingCertHtml(record, options = {}) {
         </div>
         <div style="margin-bottom: 8px;">
           <div><b>CERT ID:</b> ${certId}</div>
-          <div><b>DATE:</b> ${record.createdAt ? record.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10)}</div>
+          <div><b>DATE:</b> ${typeof record.createdAt==='string'?record.createdAt.slice(0, 10):new Date().toISOString().slice(0, 10)}</div>
           <div><b>TECH:</b> ${record.technicianName || 'Lineworker'}</div>
           <div><b>ROUTE:</b> ${record.route || 'Duct Span'}</div>
         </div>
@@ -977,8 +1001,8 @@ export function generateCableJettingCertHtml(record, options = {}) {
           <div><b>AIR PRESSURE:</b> ${analysis.airPressureBar} Bar</div>
           <div><b>PUSH FORCE:</b> ${analysis.machinePushForceN} N</div>
           <div><b>CRASH LIMIT:</b> ${analysis.buckling.criticalBucklingForceN} N</div>
-          <div><b>VISCOUS DRAG:</b> ${analysis.airDrag.totalViscousDragForceN} N</div>
-          <div><b>FILL RATIO:</b> ${analysis.fillRatio.diameterRatioPct}% (${analysis.fillRatio.status})</div>
+          <div><b>VISCOUS DRAG:</b> ${analysis.airDrag?.totalViscousDragForceN??'-'} N</div>
+          <div><b>FILL RATIO:</b> ${analysis.fillRatio?.diameterRatioPct??'-'}% (${analysis.fillRatio?.status||'-'})</div>
           <div><b>NET TENSION:</b> ${analysis.netInstallationTensionN} N (MATS: ${analysis.cable.matsTensileLimitN}N)</div>
           <div><b>PRE-LUBED:</b> ${analysis.isPreLubricated ? 'YES (Silicone)' : 'NO (Dry Conduit)'}</div>
         </div>
@@ -1081,7 +1105,7 @@ export function generateCableJettingCertHtml(record, options = {}) {
           <tr>
             <td style="padding: 8px 10px;"><b>Estimated Max Blowing Distance</b></td>
             <td style="padding: 8px 10px;">${analysis.estimatedMaxBlowingDistanceM} meters</td>
-            <td style="padding: 8px 10px;">Installed Span: ${analysis.ductLengthM} meters</td>
+            <td style="padding: 8px 10px;">Installed Span: ${analysis.ductLengthM??'-'} meters</td>
             <td style="padding: 8px 10px; font-weight: 700; color: ${analysis.estimatedMaxBlowingDistanceM >= analysis.ductLengthM ? '#16a34a' : '#dc2626'};">
               ${analysis.estimatedMaxBlowingDistanceM >= analysis.ductLengthM ? 'REACH ACHIEVABLE' : 'RISK OF SHORT BLOW'}
             </td>
@@ -1122,31 +1146,33 @@ export function generateCableJettingCertHtml(record, options = {}) {
  * @returns {string} WhatsApp notification text
  */
 export function formatCableJettingCertWhatsApp(record) {
-  const analysis = record.analysis || evaluateCableJettingPhysics(record);
+  if(!record||typeof record!=='object') record={};
+  const analysis = (record.analysis&&typeof record.analysis==='object')?record.analysis:evaluateCableJettingPhysics(record);
   const certId = record.certId || 'JET-202610-0001';
+  const _verdict=_jetBad(analysis)?CABLE_JETTING_VERDICTS['FAILED_CRASH_BUCKLING_RISK']:(CABLE_JETTING_VERDICTS[analysis.verdict?.id]||CABLE_JETTING_VERDICTS['FAILED_CRASH_BUCKLING_RISK']);
 
   return `*SHAHDARA FIBER NETWORK — OSP PNEUMATIC CABLE JETTING QA CERTIFICATE* 💨
 _شہدرہ آپٹیکل فائبر نیٹ ورک — پینومیٹک کیبل جیٹنگ و ایئر بلونگ کوالٹی سرٹیفکیٹ_
 
 *Certificate ID:* ${certId}
-*Date / تاریخ:* ${record.createdAt ? record.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10)}
+*Date / تاریخ:* ${typeof record.createdAt==='string'?record.createdAt.slice(0, 10):new Date().toISOString().slice(0, 10)}
 *Subscriber / Feeder:* ${record.customer || 'Shahdara Network Subscriber'}
 *Duct Route:* ${record.route || 'Duct Span'}
 *Lineworker / فیلڈ لائن مین:* ${record.technicianName || 'Shahdara Jetting Tech'}
 
 *JETTING PARAMETERS / جیٹنگ پیرامیٹرز:*
-• Span Length: ${analysis.ductLengthM} meters
-• Air Pressure: ${analysis.airPressureBar} Bar (${Math.round(analysis.airPressureBar * 14.5038)} PSI)
-• Machine Push Force: ${analysis.machinePushForceN} N (Crash Limit: ${analysis.buckling.criticalBucklingForceN} N)
-• Aerodynamic Air Drag: ${analysis.airDrag.totalViscousDragForceN} N
-• Duct Fill Ratio: ${analysis.fillRatio.diameterRatioPct}% (${analysis.fillRatio.status})
-• Net Cable Tension: ${analysis.netInstallationTensionN} N (MATS Limit: ${analysis.cable.matsTensileLimitN} N)
+• Span Length: ${analysis.ductLengthM??'-'} meters
+• Air Pressure: ${analysis.airPressureBar??'-'} Bar (${Number.isFinite(_num(analysis.airPressureBar))?Math.round(_num(analysis.airPressureBar) * 14.5038):'-'} PSI)
+• Machine Push Force: ${analysis.machinePushForceN??'-'} N (Crash Limit: ${analysis.buckling?.criticalBucklingForceN??'-'} N)
+• Aerodynamic Air Drag: ${analysis.airDrag?.totalViscousDragForceN??'-'} N
+• Duct Fill Ratio: ${analysis.fillRatio?.diameterRatioPct??'-'}% (${analysis.fillRatio?.status||'-'})
+• Net Cable Tension: ${analysis.netInstallationTensionN??'-'} N (MATS Limit: ${analysis.cable?.matsTensileLimitN??'-'} N)
 • Pre-Lubricated: ${analysis.isPreLubricated ? 'YES (Silicone Lubricant)' : 'NO (Dry Conduit)'}
-• Estimated Reach: ${analysis.estimatedMaxBlowingDistanceM} meters
+• Estimated Reach: ${analysis.estimatedMaxBlowingDistanceM??'-'} meters
 
 *QA VERDICT / حتمی نتیجہ:*
-${analysis.verdict.name}
-${analysis.verdict.description}
+${_verdict.name}
+${_verdict.description}
 
 _Official NOC Outside Plant Civil Metrology Record (IEC 60794-1-21 Method E1/E7 / ITU-T L.400)._`;
 }
@@ -1178,14 +1204,14 @@ export function generateCableJettingCertsCsv(records = []) {
     'Verdict'
   ];
 
-  const rows = (Array.isArray(records) ? records : []).map(r => {
+  const rows = _clean(records,'certId').map(r => {
     const a = r.analysis || {};
     return [
       r.certId || '',
-      r.createdAt ? r.createdAt.slice(0, 10) : '',
-      `"${String(r.customer || '').replace(/"/g, '""')}"`,
-      `"${String(r.route || '').replace(/"/g, '""')}"`,
-      `"${String(r.technicianName || '').replace(/"/g, '""')}"`,
+      typeof r.createdAt==='string' ? r.createdAt.slice(0, 10) : '',
+      r.customer || '',
+      r.route || '',
+      r.technicianName || '',
       a.cable?.id || '',
       a.duct?.id || '',
       a.equipment?.id || '',
@@ -1198,8 +1224,8 @@ export function generateCableJettingCertsCsv(records = []) {
       a.netInstallationTensionN || 0,
       a.cable?.matsTensileLimitN || 0,
       a.isPreLubricated ? 'YES' : 'NO',
-      `"${String(a.verdict?.name || '').replace(/"/g, '""')}"`
-    ].join(',');
+      _jetBad(a)?CABLE_JETTING_VERDICTS['FAILED_CRASH_BUCKLING_RISK'].name:(a.verdict?.name || '')
+    ].map(_csv).join(',');
   });
 
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');

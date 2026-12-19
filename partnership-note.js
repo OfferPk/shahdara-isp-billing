@@ -44,10 +44,26 @@
 //     payment, customer, or staff field.
 //   - A duplicate id is never rewritten: the first note stays.
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', '\u2013', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanLine(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanLine(value);
 }
 
 function isLeapYear(year) {
@@ -57,9 +73,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validPartnershipNoteDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -80,8 +97,8 @@ export function normalizePartnershipNote(raw) {
   const partner = text(raw.partner);
   const type = text(raw.type);
   const terms = text(raw.terms);
-  const startDate = text(raw.startDate);
-  const contact = text(raw.contact);
+  const startDate = foldDigits(text(raw.startDate));
+  const contact = foldDigits(text(raw.contact));
   const recordedBy = text(raw.recordedBy);
   if (!id) return null;
   if (!partner) return null;
@@ -105,11 +122,15 @@ export function normalizePartnershipNote(raw) {
 export function normalizePartnershipNoteList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const seenNotes = new Set();
   const out = [];
   for (const raw of list) {
     const note = normalizePartnershipNote(raw);
     if (!note || seen.has(note.id)) continue;
+    const noteKey = [note.partner.toLowerCase(), note.type.toLowerCase(), note.startDate].join('|');
+    if (seenNotes.has(noteKey)) continue;
     seen.add(note.id);
+    seenNotes.add(noteKey);
     out.push(note);
   }
   return out;
@@ -219,7 +240,8 @@ export function partnershipNotesForPartnerHtml(list, partner) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

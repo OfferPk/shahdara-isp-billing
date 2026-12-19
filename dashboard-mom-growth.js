@@ -25,6 +25,39 @@ import {
   addMonths
 } from './phase3.js';
 
+
+// Dues refill2057-a hardening helpers (pattern-fake safe, no new strings).
+const foldDigits = v => String(v ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16));
+const isRow = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+function validMonth(v) {
+  if (typeof v !== 'string') return null;
+  const m = foldDigits(v.trim()).match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const y = Number(m[1]), n = Number(m[2]);
+  return (y >= 1970 && y <= 2100 && n >= 1 && n <= 12) ? `${m[1]}-${m[2]}` : null;
+}
+function validDateMonth(v) {
+  if (typeof v !== 'string') return null;
+  const m = foldDigits(v.trim()).match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/);
+  if (!m || !validMonth(`${m[1]}-${m[2]}`)) return null;
+  const d = Number(m[3]);
+  const last = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate();
+  return (d >= 1 && d <= last) ? `${m[1]}-${m[2]}` : null;
+}
+function money(v) {
+  if (typeof v === 'number') return Number.isFinite(v) && Math.abs(v) <= 1e12 ? v : NaN;
+  if (typeof v !== 'string') return NaN;
+  const t = foldDigits(v.trim()).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
+  if (!/^-?\d+(?:\.\d{1,2})?$/.test(t)) return NaN;
+  const n = Number(t);
+  return Number.isFinite(n) && Math.abs(n) <= 1e12 ? n : NaN;
+}
+function truthyFlag(v) {
+  if (typeof v === 'string') return ['true', '1', 'yes'].includes(v.trim().toLowerCase());
+  return v === true || v === 1;
+}
+const finiteOr0 = v => { const n = money(v); return Number.isFinite(n) ? n : 0; };
+
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str)
@@ -45,7 +78,7 @@ export function escapeXml(str) {
  * @returns {string}
  */
 export function formatDateYmd(date = new Date()) {
-  if (!date || isNaN(date.getTime())) return '';
+  if (!(date instanceof Date) || isNaN(date.getTime())) return '';
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Karachi',
     year: 'numeric',
@@ -73,12 +106,12 @@ export function calculateMomGrowth(state = {}, {
   windowMonths = 6,
   referenceDate = new Date()
 } = {}) {
-  const currentMonth = pktMonth(referenceDate);
-  const activeMonth = (selectedMonth && typeof selectedMonth === 'string' && /^\d{4}-\d{2}$/.test(selectedMonth))
-    ? selectedMonth
-    : currentMonth;
-
-  const validWindow = (windowMonths === 3 || windowMonths === 12) ? windowMonths : 6;
+  const refDate = referenceDate instanceof Date && !isNaN(referenceDate.getTime()) ? referenceDate : new Date();
+  const currentMonth = pktMonth(refDate);
+  const activeMonth = validMonth(selectedMonth) || currentMonth;
+  const windowNum = typeof windowMonths === 'string' && /^\d+$/.test(foldDigits(windowMonths.trim()))
+    ? Number(foldDigits(windowMonths.trim())) : windowMonths;
+  const validWindow = (windowNum === 3 || windowNum === 12) ? windowNum : 6;
 
   // We fetch validWindow + 1 months to compute the baseline delta for the earliest month in the window
   const totalMonthsNeeded = validWindow + 1;
@@ -86,46 +119,57 @@ export function calculateMomGrowth(state = {}, {
     return addMonths(activeMonth, i - (totalMonthsNeeded - 1));
   });
 
-  const customers = Array.isArray(state.customers) ? state.customers : [];
-  const expenses = Array.isArray(state.expenses) ? state.expenses : [];
+  const safeState = isRow(state) ? state : {};
+  const seenIds = new Set();
+  const customers = (Array.isArray(safeState.customers) ? safeState.customers : []).filter(c => {
+    if (!isRow(c)) return false;
+    const id = typeof c.id === 'string' || typeof c.id === 'number'
+      ? String(c.id).replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim().toLowerCase() : '';
+    if (!id) return true;
+    if (seenIds.has(id)) return false;
+    seenIds.add(id);
+    return true;
+  });
+  const expenses = (Array.isArray(safeState.expenses) ? safeState.expenses : []).filter(isRow);
 
   // Pre-index customer joined and archived months for reliable cohort attribution
   const customerCohorts = customers.map(c => {
-    const connMonth = typeof c.connectionDate === 'string' ? c.connectionDate.slice(0, 7) : null;
-    const addedMonth = typeof c.addedOn === 'string' ? c.addedOn.slice(0, 7) : null;
-    const regMonth = typeof c.registrationDate === 'string' ? c.registrationDate.slice(0, 7) : null;
-    const createdMonth = typeof c.createdAt === 'string' ? c.createdAt.slice(0, 7) : null;
+    const connMonth = validDateMonth(c.connectionDate) || validMonth(c.connectionDate);
+    const addedMonth = validDateMonth(c.addedOn) || validMonth(c.addedOn);
+    const regMonth = validDateMonth(c.registrationDate) || validMonth(c.registrationDate);
+    const createdMonth = validDateMonth(c.createdAt) || validMonth(c.createdAt);
 
     // Earliest bill month
     const billMonths = (Array.isArray(c.bills) ? c.bills : [])
-      .map(b => (b && typeof b.month === 'string' ? b.month : null))
+      .map(b => (isRow(b) ? validMonth(b.month) : null))
       .filter(Boolean)
       .sort();
     const firstBillMonth = billMonths[0] || null;
 
     // Earliest payment month
     const paymentMonths = (Array.isArray(c.bills) ? c.bills : [])
-      .flatMap(b => (Array.isArray(b.payments) ? b.payments : []))
-      .map(p => (p && typeof p.date === 'string' ? p.date.slice(0, 7) : null))
+      .flatMap(b => (isRow(b) && Array.isArray(b.payments) ? b.payments : []))
+      .map(p => (isRow(p) ? validDateMonth(p.date) : null))
       .filter(Boolean)
       .sort();
     const firstPaymentMonth = paymentMonths[0] || null;
 
     const joinedMonth = connMonth || addedMonth || regMonth || createdMonth || firstBillMonth || firstPaymentMonth || '1970-01';
 
+    const isArchived = truthyFlag(c.archived);
     let archivedMonth = null;
-    if (c.archived) {
-      if (typeof c.archiveDate === 'string') archivedMonth = c.archiveDate.slice(0, 7);
-      else if (typeof c.archivedAt === 'string') archivedMonth = c.archivedAt.slice(0, 7);
-      else if (billMonths.length > 0) archivedMonth = billMonths[billMonths.length - 1];
-      else archivedMonth = joinedMonth;
+    if (isArchived) {
+      archivedMonth = validDateMonth(c.archiveDate) || validMonth(c.archiveDate)
+        || validDateMonth(c.archivedAt) || validMonth(c.archivedAt);
+      if (!archivedMonth && billMonths.length > 0) archivedMonth = billMonths[billMonths.length - 1];
+      if (!archivedMonth) archivedMonth = joinedMonth;
     }
 
     return {
       customer: c,
       joinedMonth,
       archivedMonth,
-      isArchived: Boolean(c.archived)
+      isArchived
     };
   });
 
@@ -154,10 +198,10 @@ export function calculateMomGrowth(state = {}, {
     for (const c of customers) {
       const bills = Array.isArray(c.bills) ? c.bills : [];
       for (const b of bills) {
-        if (b && b.month === month) {
+        if (isRow(b) && validMonth(b.month) === month) {
           totalBillsCount++;
           const val = b.dueAmount !== undefined ? b.dueAmount : (b.amount !== undefined ? b.amount : b.billAmount);
-          const due = Number(val);
+          const due = money(val);
           if (!isNaN(due) && due > 0) {
             billedAmount += due;
             pricedBillsCount++;
@@ -174,10 +218,10 @@ export function calculateMomGrowth(state = {}, {
     for (const c of customers) {
       const bills = Array.isArray(c.bills) ? c.bills : [];
       for (const b of bills) {
-        const payments = Array.isArray(b.payments) ? b.payments : [];
+        const payments = isRow(b) && Array.isArray(b.payments) ? b.payments : [];
         for (const p of payments) {
-          if (p && typeof p.date === 'string' && p.date.slice(0, 7) === month) {
-            const amt = Number(p.amount);
+          if (isRow(p) && validDateMonth(p.date) === month) {
+            const amt = money(p.amount);
             if (!isNaN(amt) && amt > 0) {
               cashCollections += amt;
               paymentCount++;
@@ -193,8 +237,8 @@ export function calculateMomGrowth(state = {}, {
     let expenseCount = 0;
 
     for (const exp of expenses) {
-      if (exp && typeof exp.date === 'string' && exp.date.slice(0, 7) === month) {
-        const amt = Number(exp.amount);
+      if (validDateMonth(exp.date) === month) {
+        const amt = money(exp.amount);
         if (!isNaN(amt) && amt > 0) {
           operatingExpenses += amt;
           expenseCount++;
@@ -348,7 +392,13 @@ export function calculateMomGrowth(state = {}, {
  * @returns {string} Pure vector SVG markup
  */
 export function renderMomGrowthSvg(momData, { width = 760, height = 300 } = {}) {
-  const months = (momData && Array.isArray(momData.monthlyData)) ? momData.monthlyData : [];
+  width = Number.isFinite(width) && width >= 200 && width <= 4000 ? width : 760;
+  height = Number.isFinite(height) && height >= 120 && height <= 4000 ? height : 300;
+  const months = ((momData && Array.isArray(momData.monthlyData)) ? momData.monthlyData : [])
+    .filter(isRow)
+    .map(m => ({ ...m, month: escapeHtml(String(m.month ?? '')), billedAmount: Math.max(0, finiteOr0(m.billedAmount)),
+      cashCollections: Math.max(0, finiteOr0(m.cashCollections)), operatingExpenses: Math.max(0, finiteOr0(m.operatingExpenses)),
+      netSubscriberGrowth: Math.trunc(finiteOr0(m.netSubscriberGrowth)) }));
   if (months.length === 0) {
     return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="No data available"><text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="#64748b" font-size="14" font-family="system-ui">No Month-over-Month historical data available</text></svg>`;
   }
@@ -488,7 +538,7 @@ export function generateMomGrowthCsv(momData) {
     '\uFEFFMonth,Active Subscribers,New Subscribers,Churned,Net Growth,Billed Charges (PKR),Billed Delta (PKR),Billed MoM %,Cash Collections (PKR),Cash Delta (PKR),Cash MoM %,Collection Efficiency %,Operating Expenses (PKR),Expenses MoM %,Net Cash Profit (PKR),Net Profit MoM %'
   ];
 
-  for (const m of months) {
+  for (const m of months.filter(isRow)) {
     const row = [
       m.month,
       m.activeSubscribers,
@@ -507,7 +557,11 @@ export function generateMomGrowthCsv(momData) {
       m.netProfit,
       m.mom ? `${m.mom.profitGrowthPct}%` : '0%'
     ];
-    lines.push(row.map(val => (typeof val === 'string' && val.includes(',')) ? `"${val}"` : String(val)).join(','));
+    lines.push(row.map(val => {
+      let text = String(val ?? '');
+      if (/^[=+@\t\r]/.test(text) || /^-[^\d]/.test(text)) text = `'${text}`;
+      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    }).join(','));
   }
 
   return lines.join('\r\n');

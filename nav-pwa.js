@@ -43,7 +43,7 @@ export function isStandaloneMode(win = (typeof window !== 'undefined' ? window :
   try {
     const isStandaloneMedia = win.matchMedia && win.matchMedia('(display-mode: standalone)').matches;
     const isNavigatorStandalone = Boolean(win.navigator && win.navigator.standalone);
-    const isAndroidApp = Boolean(win.document && win.document.referrer && win.document.referrer.includes('android-app://'));
+    const isAndroidApp = Boolean(win.document && typeof win.document.referrer === 'string' && win.document.referrer.includes('android-app://'));
     return isStandaloneMedia || isNavigatorStandalone || isAndroidApp;
   } catch {
     return false;
@@ -63,7 +63,7 @@ export function isPwaInstalled(
   if (isStandaloneMode(win)) return true;
   if (!storage) return false;
   try {
-    return storage.getItem(PWA_INSTALLED_STORAGE_KEY) === 'true';
+    return ['true', '1', 'yes'].includes(String(storage.getItem(PWA_INSTALLED_STORAGE_KEY) ?? '').trim().toLowerCase());
   } catch {
     return false;
   }
@@ -87,7 +87,7 @@ export function getPwaInstallState() {
  */
 export function isIosDevice() {
   if (typeof navigator === 'undefined') return false;
-  return /iPad|iPhone|iPod/.test(navigator.userAgent || '') && !(window?.MSStream);
+  return /iPad|iPhone|iPod/.test(navigator.userAgent || '') && !(typeof window !== 'undefined' && window?.MSStream);
 }
 
 /**
@@ -105,10 +105,15 @@ export function parsePwaActionFromUrl(urlOrHash = '') {
     target = `${window.location.search || ''} ${window.location.hash || ''}`;
   }
 
+  const foldAction = v => {
+    let a = String(v ?? '');
+    try { a = decodeURIComponent(a); } catch { /* keep raw */ }
+    return a.trim().toLowerCase().replace(/_/g, '-');
+  };
   // 1. Check query parameter: ?action=...
-  const queryMatch = target.match(/[?&]action=([a-zA-Z0-9_-]+)/);
+  const queryMatch = target.match(/[?&]action=([^&#\s]+)/);
   if (queryMatch) {
-    const action = queryMatch[1].toLowerCase();
+    const action = foldAction(queryMatch[1]);
     if (['quick-collect', 'add-customer', 'today-dues', 'dues', 'collection-rounds', 'pending-actions', 'fast-search', 'pwa-status', 'payments-inbox', 'easypaisa'].includes(action)) {
       if (action === 'dues') return 'today-dues';
       if (action === 'easypaisa') return 'payments-inbox';
@@ -117,7 +122,7 @@ export function parsePwaActionFromUrl(urlOrHash = '') {
   }
 
   // 2. Check hash route: #quick-collect, #/easypaisa, etc.
-  const cleanHash = (target.match(/#\/?([a-zA-Z0-9_-]+)/)?.[1] || '').toLowerCase();
+  const cleanHash = foldAction(target.match(/#\/?([^\/?#\s]+)/)?.[1] || '');
   if (['quick-collect', 'add-customer', 'today-dues', 'dues', 'collection-rounds', 'pending-actions', 'fast-search', 'pwa-status', 'payments-inbox', 'easypaisa'].includes(cleanHash)) {
     if (cleanHash === 'dues') return 'today-dues';
     if (cleanHash === 'easypaisa') return 'payments-inbox';
@@ -142,7 +147,11 @@ export function parsePwaCustomerIdFromUrl(urlOrHash = '') {
   }
   const match = target.match(/#\/?quick-collect\/([^\s/?#]+)/i);
   if (!match) return null;
-  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+  let id = match[1];
+  try { id = decodeURIComponent(id); } catch { /* keep raw */ }
+  id = id.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
+  if (!id || /^(undefined|null|nan|none|n\/a|unknown|-|\{.*\}|\[.*\])$/i.test(id)) return null;
+  return id;
 }
 
 /**
@@ -162,9 +171,10 @@ export function parsePwaCustomerIdFromUrl(urlOrHash = '') {
  * @returns {boolean} True if an action was recognized and executed
  */
 export function executePwaAction(action, context = {}) {
-  if (!action || typeof context !== 'object') return false;
-
-  switch (action) {
+  if (!action || !context || typeof context !== 'object') return false;
+  const normalized = String(action).trim().toLowerCase().replace(/_/g, '-');
+  try {
+  switch (normalized) {
     case 'quick-collect':
       if (typeof context.onQuickCollect === 'function') {
         // A #quick-collect/<id> deep link preselects that customer.
@@ -237,6 +247,7 @@ export function executePwaAction(action, context = {}) {
     default:
       return false;
   }
+  } catch { return false; }
   return false;
 }
 
@@ -251,6 +262,8 @@ export function executePwaAction(action, context = {}) {
  */
 export function deferLowPriorityInit(fn, { delay = 600, timeout = 2500 } = {}) {
   if (typeof fn !== 'function') return;
+  delay = Number.isFinite(delay) ? Math.min(Math.max(delay, 0), 60000) : 600;
+  timeout = Number.isFinite(timeout) ? Math.min(Math.max(timeout, 0), 10000) : 2500;
 
   if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(() => {
@@ -269,7 +282,7 @@ export function deferLowPriorityInit(fn, { delay = 600, timeout = 2500 } = {}) {
       }
     }, delay);
   } else {
-    fn();
+    try { fn(); } catch (err) { console.warn('[PWA Speed] Deferred task error:', err); }
   }
 }
 
@@ -287,6 +300,7 @@ export function createLazyModalController(factoryFn) {
   let isInitializing = false;
 
   function ensureInstance() {
+    if (typeof factoryFn !== 'function') return null;
     if (!instance && !isInitializing) {
       isInitializing = true;
       try {
@@ -307,6 +321,7 @@ export function createLazyModalController(factoryFn) {
 
   return new Proxy({}, {
     get(target, prop) {
+      if (typeof prop === 'symbol' || prop === 'then' || prop === 'toJSON' || prop === 'inspect') return undefined;
       if (prop === 'isInitialized') {
         return Boolean(instance);
       }
@@ -314,7 +329,7 @@ export function createLazyModalController(factoryFn) {
         return ensureInstance;
       }
       const inst = ensureInstance();
-      if (!inst) return undefined;
+      if (!inst || (typeof inst !== 'object' && typeof inst !== 'function')) return undefined;
       const val = inst[prop];
       if (typeof val === 'function') {
         return val.bind(inst);
@@ -542,7 +557,9 @@ export const SW_UPDATE_PENDING_BAR_ID = 'swUpdatePendingBar';
 
 /** Local calendar day identity for the check budget. */
 export function swUpdateCheckDay(nowMs) {
+  if (!Number.isFinite(nowMs)) return '';
   const d = new Date(nowMs);
+  if (isNaN(d.getTime())) return '';
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
@@ -552,9 +569,12 @@ export function swUpdateCheckDay(nowMs) {
  */
 export function decideSwUpdateCheck({ now = Date.now(), record = null } = {}) {
   const day = swUpdateCheckDay(now);
-  const sameDay = record && record.day === day;
-  const count = sameDay ? Number(record.count) || 0 : 0;
-  const last = sameDay ? Number(record.last) || 0 : 0;
+  if (!day) return { allowed: false, reason: 'invalid-time', record };
+  const sameDay = record && typeof record === 'object' && !Array.isArray(record) && record.day === day;
+  const rawCount = sameDay ? Number(record.count) : 0;
+  const count = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : 0;
+  const rawLast = sameDay ? Number(record.last) : 0;
+  const last = Number.isFinite(rawLast) && rawLast > 0 && rawLast <= now ? rawLast : 0;
   if (count >= SW_UPDATE_MAX_CHECKS_PER_DAY) return { allowed: false, reason: 'daily-cap', record };
   if (last && now - last < SW_UPDATE_CHECK_INTERVAL_MS) return { allowed: false, reason: 'too-soon', record };
   return { allowed: true, reason: 'ok', record: { day, count: count + 1, last: now } };
@@ -564,7 +584,10 @@ export function readSwUpdateCheckRecord(storage) {
   try {
     const raw = storage?.getItem(SW_UPDATE_CHECK_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (typeof parsed.day !== 'string' || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(parsed.day)) return null;
+    if (!Number.isFinite(parsed.count) || !Number.isFinite(parsed.last)) return null;
+    return { day: parsed.day, count: Math.max(0, Math.floor(parsed.count)), last: Math.max(0, parsed.last) };
   } catch { return null; }
 }
 
@@ -663,7 +686,9 @@ export function swUpdateVersionFromCacheName(cacheName) {
  * @returns {boolean}
  */
 export function decideSwUpdatePrompt({ waitingVersion = '', dismissedVersion = '', shownVersion = '' } = {}) {
-  const version = String(waitingVersion ?? '');
+  const version = String(waitingVersion ?? '').trim();
+  dismissedVersion = String(dismissedVersion ?? '').trim();
+  shownVersion = String(shownVersion ?? '').trim();
   if (!version) return false;
   if (dismissedVersion && dismissedVersion === version) return false;
   if (shownVersion && shownVersion === version) return false;

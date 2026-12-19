@@ -75,7 +75,25 @@ const MOHALLA_ALIASES = {
 };
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits typed at the counter fold
+// to ASCII before any date/amount parse, so a claim written the way
+// the customer showed it is never refused for its script alone.
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'null', 'undefined', 'n/a', 'na', 'none', '.']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+function canonicalKey(value) {
+  return text(value).toLowerCase().replace(/[\s-]+/g, '_');
 }
 
 function escapeHtml(value) {
@@ -88,15 +106,31 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  // Spreadsheet formula guard: a name/reference starting = + - @ (or a
+  // tab/CR before one) must never execute when the CSV is opened.
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 function toCents(amount) {
   if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  const num = Number(amount);
+  let num;
+  if (typeof amount === 'string') {
+    // Counter spellings: Urdu digits, comma grouping, an Rs/PKR prefix.
+    // Anything else (hex, exponent, words) is not an amount.
+    const cleaned = foldDigits(amount).trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+    num = Number(cleaned);
+  } else {
+    num = Number(amount);
+  }
   if (!Number.isFinite(num) || num <= 0) return null;
-  return Math.round(num * 100);
+  const cents = Math.round(num * 100);
+  // A sub-paisa amount (0.001) rounds to a zero-rupee claim: refuse it,
+  // and refuse fractions finer than one paisa rather than rounding money.
+  if (cents <= 0 || Math.abs(num * 100 - cents) > 1e-6) return null;
+  return cents;
 }
 
 function fromCents(cents) {
@@ -106,8 +140,10 @@ function fromCents(cents) {
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validClaimDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
+  // A datetime keeps its date part; trailing garbage is not a date.
+  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return null;
   const datePart = raw.slice(0, 10);
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
@@ -144,15 +180,15 @@ export function normalizePaymentClaim(raw) {
   const id = text(raw.id);
   const customerId = text(raw.customerId);
   const reference = text(raw.reference);
-  const channel = text(raw.channel);
+  const channel = canonicalKey(raw.channel);
   const cents = toCents(raw.amount);
-  if (!id || !customerId || !reference || !CLAIM_CHANNELS.includes(channel) || cents === null) return null;
-  const outcome = text(raw.outcome) || 'pending';
+  if (isPlaceholder(id) || isPlaceholder(customerId) || isPlaceholder(reference) || !CLAIM_CHANNELS.includes(channel) || cents === null) return null;
+  const outcome = canonicalKey(raw.outcome) || 'pending';
   if (!CLAIM_OUTCOMES.includes(outcome)) return null;
-  const linkedId = text(raw.linkedId);
+  const linkedId = isPlaceholder(raw.linkedId) ? '' : text(raw.linkedId);
   if ((outcome === 'matched_payment' || outcome === 'matched_suspense') && !linkedId) return null;
   const closed = raw.closed === true;
-  const closeReason = text(raw.closeReason);
+  const closeReason = isPlaceholder(raw.closeReason) ? '' : text(raw.closeReason);
   if (closed && outcome === 'not_found' && !closeReason) return null;
   const dateClaimed = raw.dateClaimed === undefined || raw.dateClaimed === null || raw.dateClaimed === ''
     ? null
@@ -179,9 +215,11 @@ export function normalizePaymentClaim(raw) {
 export function normalizePaymentClaimList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seen = new Set();
   for (const entry of list) {
     const claim = normalizePaymentClaim(entry);
-    if (claim) out.push(claim);
+    // A duplicate id never double-counts in summaries: first stays.
+    if (claim && !seen.has(claim.id)) { seen.add(claim.id); out.push(claim); }
   }
   return out;
 }
@@ -209,9 +247,9 @@ export function findPaymentClaim(list, id) {
 // the link is only a stored id, never a payment row.
 export function setClaimOutcome(list, id, outcome, linkedId = '', followUpNote = '') {
   const base = normalizePaymentClaimList(list);
-  if (!CLAIM_OUTCOMES.includes(text(outcome))) return base;
-  const target = text(outcome);
-  const link = text(linkedId);
+  const target = canonicalKey(outcome);
+  if (!CLAIM_OUTCOMES.includes(target)) return base;
+  const link = isPlaceholder(linkedId) ? '' : text(linkedId);
   if ((target === 'matched_payment' || target === 'matched_suspense') && !link) return base;
   return base.map((entry) => {
     if (entry.id !== text(id)) return entry;
@@ -232,9 +270,9 @@ export function closePaymentClaim(list, id, reason = '') {
   const base = normalizePaymentClaimList(list);
   const entry = base.find((item) => item.id === text(id));
   if (!entry || entry.closed) return base;
-  if (entry.outcome === 'not_found' && !text(reason)) return base;
+  if (entry.outcome === 'not_found' && isPlaceholder(reason)) return base;
   return base.map((item) => (item.id === text(id)
-    ? { ...item, closed: true, closeReason: text(reason) }
+    ? { ...item, closed: true, closeReason: isPlaceholder(reason) ? '' : text(reason) }
     : item));
 }
 
@@ -251,8 +289,8 @@ export function reopenPaymentClaim(list, id) {
 // __unassigned__ filter for no-mohalla claims).
 export function openPaymentClaims(list, filters = {}) {
   const base = normalizePaymentClaimList(list).filter((entry) => !entry.closed);
-  const outcome = text(filters.outcome);
-  const channel = text(filters.channel);
+  const outcome = canonicalKey(filters.outcome);
+  const channel = canonicalKey(filters.channel);
   const mohalla = text(filters.mohalla);
   const mohallaKey = mohalla === '__unassigned__' ? '__unassigned__' : claimMohallaKey(mohalla);
   const filtered = base.filter((entry) => {
@@ -311,12 +349,13 @@ export function claimHtml(claims) {
   const rows = normalizePaymentClaimList(claims);
   if (rows.length === 0) return '<p class="empty-note">No claims in this view.</p>';
   const body = rows.map((entry) => {
+    // Raw text here; the cell escapes once below (no double-escape).
     const link = entry.linkedId
-      ? `Linked: ${escapeHtml(entry.linkedId)}`
+      ? `Linked: ${entry.linkedId}`
       : entry.outcome === 'not_found' && entry.followUpNote
-        ? `Follow-up: ${escapeHtml(entry.followUpNote)}`
+        ? `Follow-up: ${entry.followUpNote}`
         : entry.closed && entry.closeReason
-          ? `Closed: ${escapeHtml(entry.closeReason)}`
+          ? `Closed: ${entry.closeReason}`
           : '—';
     return `<tr><td>${escapeHtml(entry.id)}</td><td>${escapeHtml(entry.customerName || entry.customerId)}</td><td>${escapeHtml(entry.dateClaimed || '—')}</td><td>Rs. ${escapeHtml(entry.amount)}</td><td>${escapeHtml(CLAIM_CHANNEL_LABELS[entry.channel])}</td><td>${escapeHtml(entry.reference)}</td><td>${escapeHtml(CLAIM_OUTCOME_LABELS[entry.outcome])}</td><td>${escapeHtml(link)}</td><td>${escapeHtml(claimMohallaLabel(entry.mohalla) || '—')}</td></tr>`;
   }).join('');

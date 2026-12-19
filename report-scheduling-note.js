@@ -16,7 +16,7 @@ function isReportSchedulingNoteLeapYear(year) {
 
 export function validReportSchedulingNoteDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldReportSchedulingNoteDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -31,6 +31,20 @@ function cleanReportSchedulingNoteText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const REPORT_SCHEDULING_PLACEHOLDERS = new Set(['-', '--', '—', '?', '.', 'unknown', 'n/a', 'na', 'none', 'null', 'nil', 'tbd', 'not recorded', 'not available']);
+function realReportSchedulingNoteText(value) {
+  const text = cleanReportSchedulingNoteText(value);
+  return REPORT_SCHEDULING_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function foldReportSchedulingNoteDigits(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    : value;
+}
+function foldReportSchedulingNoteDay(value) {
+  return foldReportSchedulingNoteDigits(cleanReportSchedulingNoteText(value));
+}
+
 export function foldReportSchedulingNoteCycle(value) {
   const clean = cleanReportSchedulingNoteText(value).toLowerCase();
   if (clean === 'weekly' || clean === 'monthly' || clean === 'quarterly' || clean === 'yearly') return clean;
@@ -39,13 +53,13 @@ export function foldReportSchedulingNoteCycle(value) {
 
 export function normalizeReportSchedulingNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanReportSchedulingNoteText(raw.id);
-  const reportName = cleanReportSchedulingNoteText(raw.reportName);
+  const id = realReportSchedulingNoteText(raw.id);
+  const reportName = realReportSchedulingNoteText(raw.reportName);
   const cycle = foldReportSchedulingNoteCycle(raw.cycle);
-  const nextDueDate = cleanReportSchedulingNoteText(raw.nextDueDate);
-  const recipients = cleanReportSchedulingNoteText(raw.recipients);
-  const owner = cleanReportSchedulingNoteText(raw.owner);
-  const lastProducedDate = cleanReportSchedulingNoteText(raw.lastProducedDate);
+  const nextDueDate = foldReportSchedulingNoteDay(raw.nextDueDate);
+  const recipients = realReportSchedulingNoteText(raw.recipients);
+  const owner = realReportSchedulingNoteText(raw.owner);
+  const lastProducedDate = foldReportSchedulingNoteDay(raw.lastProducedDate);
   if (!id || !reportName || !cycle || !validReportSchedulingNoteDay(nextDueDate) || !owner) return null;
   if (lastProducedDate && !validReportSchedulingNoteDay(lastProducedDate)) return null;
   return { id, reportName, cycle, nextDueDate, recipients, owner, lastProducedDate };
@@ -54,9 +68,17 @@ export function normalizeReportSchedulingNote(raw) {
 export function normalizeReportSchedulingNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenNames = new Set();
   for (const raw of list) {
     const clean = normalizeReportSchedulingNote(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const idKey = clean.id.toLowerCase();
+    const nameKey = clean.reportName.toLowerCase();
+    if (seenIds.has(idKey) || seenNames.has(nameKey)) continue;
+    seenIds.add(idKey);
+    seenNames.add(nameKey);
+    out.push(clean);
   }
   return out;
 }
@@ -65,13 +87,14 @@ export function recordReportSchedulingNote(list, note) {
   const clean = normalizeReportSchedulingNote(note);
   if (!clean) return list;
   const known = normalizeReportSchedulingNoteList(list);
-  if (known.some((entry) => entry.id === clean.id)) return list;
+  if (known.some((entry) => entry.id.toLowerCase() === clean.id.toLowerCase())) return list;
+  if (known.some((entry) => entry.reportName.toLowerCase() === clean.reportName.toLowerCase())) return list;
   return [...known, clean];
 }
 
 export function reportSchedulingNoteForReport(list, reportName) {
   const clean = normalizeReportSchedulingNoteList(list);
-  const wanted = cleanReportSchedulingNoteText(reportName).toLowerCase();
+  const wanted = realReportSchedulingNoteText(reportName).toLowerCase();
   if (!wanted) return null;
   return clean.find((note) => note.reportName.toLowerCase() === wanted) ?? null;
 }
@@ -86,7 +109,7 @@ function reportSchedulingNoteCompareDue(a, b) {
 
 export function reportSchedulingNoteDueList(list, asOfDate) {
   const clean = normalizeReportSchedulingNoteList(list);
-  const asOf = validReportSchedulingNoteDay(asOfDate) ? asOfDate : '';
+  const asOf = validReportSchedulingNoteDay(asOfDate) ? foldReportSchedulingNoteDay(asOfDate) : '';
   const sorted = [...clean].sort(reportSchedulingNoteCompareDue);
   return sorted.map((note) => ({ note, overdue: asOf !== '' && note.nextDueDate < asOf }));
 }
@@ -145,14 +168,16 @@ function advanceReportSchedulingNoteDueDate(dayStr, cycle) {
 export function markReportSchedulingNoteProduced(list, id, producedDate) {
   const cleanId = cleanReportSchedulingNoteText(id);
   if (!cleanId || !validReportSchedulingNoteDay(producedDate)) return list;
+  const produced = foldReportSchedulingNoteDay(producedDate);
   const known = normalizeReportSchedulingNoteList(list);
-  const index = known.findIndex((note) => note.id === cleanId);
+  const index = known.findIndex((note) => note.id.toLowerCase() === cleanId.toLowerCase());
   if (index === -1) return list;
   const note = known[index];
+  if (note.lastProducedDate && produced <= note.lastProducedDate) return list;
   const next = {
     ...note,
     nextDueDate: advanceReportSchedulingNoteDueDate(note.nextDueDate, note.cycle),
-    lastProducedDate: producedDate,
+    lastProducedDate: produced,
   };
   const out = [...known];
   out[index] = next;
@@ -227,7 +252,8 @@ export function reportSchedulingNoteDueHtml(list, asOfDate) {
 }
 
 function reportSchedulingNoteCsvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

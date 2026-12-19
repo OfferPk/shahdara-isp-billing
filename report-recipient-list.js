@@ -18,7 +18,7 @@ function isReportRecipientListLeapYear(year) {
 
 export function validReportRecipientListDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldReportRecipientListDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -33,6 +33,17 @@ function cleanReportRecipientListText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const REPORT_RECIPIENT_PLACEHOLDERS = new Set(['-', '--', '—', '?', '.', 'unknown', 'n/a', 'na', 'none', 'null', 'nil', 'tbd', 'not recorded', 'not available']);
+function realReportRecipientListText(value) {
+  const text = cleanReportRecipientListText(value);
+  return REPORT_RECIPIENT_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function foldReportRecipientListDigits(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    : value;
+}
+
 export function foldReportRecipientDeliveryMethod(value) {
   const clean = cleanReportRecipientListText(value).toLowerCase();
   if (clean === 'paper kept at shop' || clean === 'paper' || clean === 'shop') return 'paper kept at shop';
@@ -43,12 +54,12 @@ export function normalizeReportRecipients(value) {
   const parts = Array.isArray(value)
     ? value
     : typeof value === 'string'
-      ? value.split(',')
+      ? value.split(/[,;\u060c]/)
       : [];
   const out = [];
   const seen = new Set();
   for (const part of parts) {
-    const clean = cleanReportRecipientListText(part);
+    const clean = realReportRecipientListText(part);
     if (!clean) continue;
     const key = clean.toLowerCase();
     if (seen.has(key)) continue;
@@ -60,11 +71,11 @@ export function normalizeReportRecipients(value) {
 
 export function normalizeReportRecipientList(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanReportRecipientListText(raw.id);
-  const reportName = cleanReportRecipientListText(raw.reportName);
+  const id = realReportRecipientListText(raw.id);
+  const reportName = realReportRecipientListText(raw.reportName);
   const recipients = normalizeReportRecipients(raw.recipients);
   const deliveryMethod = foldReportRecipientDeliveryMethod(raw.deliveryMethod);
-  const dateSet = cleanReportRecipientListText(raw.dateSet);
+  const dateSet = foldReportRecipientListDigits(cleanReportRecipientListText(raw.dateSet));
   if (!id || !reportName) return null;
   if (!validReportRecipientListDay(dateSet)) return null;
   return { id, reportName, recipients, deliveryMethod, dateSet };
@@ -73,9 +84,17 @@ export function normalizeReportRecipientList(raw) {
 export function normalizeReportRecipientListList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenNames = new Set();
   for (const raw of list) {
     const clean = normalizeReportRecipientList(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    const idKey = clean.id.toLowerCase();
+    const nameKey = clean.reportName.toLowerCase();
+    if (seenIds.has(idKey) || seenNames.has(nameKey)) continue;
+    seenIds.add(idKey);
+    seenNames.add(nameKey);
+    out.push(clean);
   }
   return out;
 }
@@ -84,7 +103,7 @@ export function recordReportRecipientList(list, entry) {
   const clean = normalizeReportRecipientList(entry);
   if (!clean) return list;
   const known = normalizeReportRecipientListList(list);
-  if (known.some((item) => item.id === clean.id)) return list;
+  if (known.some((item) => item.id.toLowerCase() === clean.id.toLowerCase())) return list;
   if (known.some((item) => item.reportName.toLowerCase() === clean.reportName.toLowerCase())) return list;
   return [...known, clean];
 }
@@ -140,10 +159,16 @@ export function reportRecipientListSummaryText(list) {
 }
 
 export function reportRecipientListText(item) {
-  const recipients = item.recipients.length
-    ? item.recipients.join(', ')
-    : 'No recipients — flagged';
-  return `${item.reportName}: ${recipients} (${item.deliveryMethod}, set ${item.dateSet})`;
+  if (!item || typeof item !== 'object') return '';
+  const reportName = realReportRecipientListText(item.reportName);
+  if (!reportName) return '';
+  const recipients = normalizeReportRecipients(item.recipients);
+  const who = recipients.length ? recipients.join(', ') : 'No recipients — flagged';
+  const dateSet = foldReportRecipientListDigits(cleanReportRecipientListText(item.dateSet));
+  const detail = validReportRecipientListDay(dateSet)
+    ? ` (${foldReportRecipientDeliveryMethod(item.deliveryMethod)}, set ${dateSet})`
+    : '';
+  return `${reportName}: ${who}${detail}`;
 }
 
 export function reportRecipientListsText(list) {
@@ -161,10 +186,18 @@ function escapeReportRecipientListHtml(value) {
 }
 
 export function reportRecipientListHtml(item) {
-  const recipients = item.recipients.length
-    ? item.recipients.map(escapeReportRecipientListHtml).join(', ')
+  if (!item || typeof item !== 'object') return '';
+  const reportName = realReportRecipientListText(item.reportName);
+  if (!reportName) return '';
+  const recipients = normalizeReportRecipients(item.recipients);
+  const who = recipients.length
+    ? recipients.map(escapeReportRecipientListHtml).join(', ')
     : '<strong>No recipients — flagged</strong>';
-  return `<li>${escapeReportRecipientListHtml(item.reportName)}: ${recipients} (${escapeReportRecipientListHtml(item.deliveryMethod)}, set ${escapeReportRecipientListHtml(item.dateSet)})</li>`;
+  const dateSet = foldReportRecipientListDigits(cleanReportRecipientListText(item.dateSet));
+  const detail = validReportRecipientListDay(dateSet)
+    ? ` (${escapeReportRecipientListHtml(foldReportRecipientDeliveryMethod(item.deliveryMethod))}, set ${escapeReportRecipientListHtml(dateSet)})`
+    : '';
+  return `<li>${escapeReportRecipientListHtml(reportName)}: ${who}${detail}</li>`;
 }
 
 export function reportRecipientListsHtml(list) {
@@ -174,7 +207,8 @@ export function reportRecipientListsHtml(list) {
 }
 
 function reportRecipientListCsvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

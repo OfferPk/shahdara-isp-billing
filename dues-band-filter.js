@@ -54,14 +54,16 @@ const BAND_2000_MAX_CENTS = 200000;
 
 const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
 const cleanText = (v) => (typeof v === 'string' ? v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
-const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(cleanText(v).toLowerCase()));
+const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(cleanText(v).toLowerCase()));
+// A damaged row whose fields throw on read is skipped, never a crash.
+const safeGet = (o, key) => { try { return o?.[key]; } catch { return undefined; } };
 // Deleted/cancelled/archived/opt-out customers are never listed or
 // totalled in a band, whichever surface asks.
 const isGone = (o) => {
-  if (!o || typeof o !== 'object') return false;
-  if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.optOut) || flagOn(o.optedOut) || flagOn(o.isDeleted)) return true;
-  const status = cleanText(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout'].includes(status);
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return true;
+  if (['deleted', 'cancelled', 'canceled', 'archived', 'optOut', 'optedOut', 'isDeleted'].some((key) => flagOn(safeGet(o, key)))) return true;
+  const status = cleanText(safeGet(o, 'status') || safeGet(o, 'state')).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout'].includes(status);
 };
 // The cents figure is a number (Plan 469 pin: a string figure is
 // unusable and reads as nothing owed); booleans are never money. A
@@ -75,10 +77,12 @@ const safeDuesCents = (customer, allocations) => {
 };
 // The same customer stored twice under a case/zero-width/Urdu-digit
 // id variant is one customer, listed and totalled once.
+const PLACEHOLDER_IDS = new Set(['null', 'undefined', 'n/a', 'na', '-', '--', 'unknown', 'none']);
 const idKey = (customer) => {
-  const raw = customer?.id;
+  const raw = safeGet(customer, 'id');
   const s = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : cleanText(raw);
   const folded = foldDigits(s).toLowerCase();
+  if (PLACEHOLDER_IDS.has(folded)) return '';
   return /^\d+$/.test(folded) ? folded.replace(/^0+(?=\d)/, '') : folded;
 };
 
@@ -86,7 +90,9 @@ const idKey = (customer) => {
 export function normalizeDuesBandFilter(value) {
   const id = foldDigits(cleanText(typeof value === 'string' ? value.normalize('NFKC') : ''))
     .toLocaleLowerCase().replace(/[\u2013\u2014]/g, '-').replace(/[\s_]+/g, '-').replace(/-+/g, '-');
-  if (id === 'upto-1000') return 'up-to-1000';
+  if (id === 'upto-1000' || id === 'upto1000') return 'up-to-1000';
+  if (id === 'over2000') return 'over-2000';
+  if (id === '1001to2000') return '1001-2000';
   return DUES_BAND_FILTERS.includes(id) ? id : 'all';
 }
 
@@ -122,10 +128,10 @@ export function duesBandForCents(duesCents) {
  * clock or storage. An unknown filter is the full list.
  */
 export function duesBandFilterMatches(customer, filter, context = {}) {
-  if (!customer || typeof customer !== 'object' || isGone(customer)) return false;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer) || isGone(customer)) return false;
   const wanted = normalizeDuesBandFilter(filter);
   if (wanted === 'all') return true;
-  const duesCents = safeDuesCents(customer, context?.allocations ?? null);
+  const duesCents = safeDuesCents(customer, safeGet(context, 'allocations') ?? null);
   return duesBandForCents(duesCents) === wanted;
 }
 
@@ -134,7 +140,7 @@ export function filterCustomersByDuesBand(customers, filter, context = {}) {
   const raw = Array.isArray(customers) ? customers : [];
   const seen = new Set();
   const list = raw.filter((customer) => {
-    if (!customer || typeof customer !== 'object' || isGone(customer)) return false;
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer) || isGone(customer)) return false;
     const key = idKey(customer);
     if (!key) return true;
     if (seen.has(key)) return false;
@@ -156,7 +162,7 @@ export function duesBandTotalCents(customers, filter, context = {}) {
   const listed = filterCustomersByDuesBand(customers, filter, context);
   let total = 0;
   for (const customer of listed) {
-    total += safeDuesCents(customer, context?.allocations ?? null);
+    total += safeDuesCents(customer, safeGet(context, 'allocations') ?? null);
     if (total > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
   }
   return total;

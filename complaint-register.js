@@ -416,20 +416,23 @@ export function sanitizeComplaintsWithReport(value) {
   if (!Array.isArray(value)) return { list: [], dropped: [] };
   const list = [];
   const dropped = [];
-  const seenIds = new Set();
+  const seenIds = new Map();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') { dropped.push({ raw: entry === undefined ? null : entry, reason: 'not a record' }); continue; }
     const id = stripBidi(cleanText(entry.id)).trim();
     if (!id || PLACEHOLDERS.has(nameKey(id))) { dropped.push({ raw: entry, reason: 'missing complaint id' }); continue; }
-    if (seenIds.has(idKey(id))) { dropped.push({ raw: entry, reason: 'duplicate complaint id' }); continue; }
-    seenIds.add(idKey(id));
+    // Conflicting duplicate ids: first row stays. Byte-identical
+    // duplicates pass through so backup delta-merge can count them as
+    // skippedDuplicates itself (SISP-102 pin).
     const status = canonicalFrom(COMPLAINT_STATUSES, entry.status) ?? 'Open';
     const reportedAt = validDateTime(entry.reportedAt);
     const resolvedAt = validDateTime(entry.resolvedAt);
     const downtime = strictNumber(entry.downtimeHours);
-    const ticketStamp = idKey(entry.resolvedViaTicketId);
-    const guardStamp = idKey(entry.syncReopenGuard);
-    list.push({
+    const ticketMatch = /^TKT-(\d+)$/.exec(idKey(entry.resolvedViaTicketId));
+    const ticketStamp = ticketMatch ? `TKT-${Number(ticketMatch[1])}` : '';
+    const guardMatch = /^TKT-(\d+)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/.exec(idKey(entry.syncReopenGuard));
+    const guardStamp = guardMatch && validDateTime(guardMatch[2]) ? `TKT-${Number(guardMatch[1])}@${guardMatch[2]}` : '';
+    const row = {
       id,
       customerId: cleanCustomerId(entry.customerId),
       customerName: cleanField(entry.customerName),
@@ -456,13 +459,20 @@ export function sanitizeComplaintsWithReport(value) {
       // SISP-44: "TKT-NNN@<resolvedAt>" while this complaint stands
       // deliberately reopened against that exact ticket resolution —
       // the sync must not slam it shut again (see sync module header).
-      syncReopenGuard: /^TKT-\d+@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(guardStamp) && validDateTime(guardStamp.slice(guardStamp.indexOf('@') + 1)) ? guardStamp : '',
+      syncReopenGuard: guardStamp,
       // SISP-104: post-repair check-in stamp ("YYYY-MM-DDTHH:MM" PKT)
       // or null when no check-in has been sent yet. Never erased by
       // status changes — see the header note.
       followUpSentAt: validDateTime(entry.followUpSentAt) || null,
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
-    });
+    };
+    const seenRow = seenIds.get(idKey(id));
+    if (seenRow !== undefined && seenRow !== JSON.stringify(row)) {
+      dropped.push({ raw: entry, reason: 'duplicate complaint id' });
+      continue;
+    }
+    seenIds.set(idKey(id), JSON.stringify(row));
+    list.push(row);
   }
   return { list, dropped };
 }
@@ -800,7 +810,9 @@ export function filterComplaints(list, filters = {}) {
 
 /** Dashboard summary: open/in-progress/resolved counts + downtime totals. */
 export function buildComplaintSummary(list, referenceDate = new Date()) {
-  const all = sanitizeComplaints(Array.isArray(list) ? list : []);
+  const seenSummaryIds = new Set();
+  const all = sanitizeComplaints(Array.isArray(list) ? list : [])
+    .filter((c) => (seenSummaryIds.has(idKey(c.id)) ? false : seenSummaryIds.add(idKey(c.id))));
   const month = pakistanMonthNow(referenceDate);
   const thisMonth = all.filter((c) => c.reportedAt.slice(0, 7) === month);
   const sumDowntime = (rows) => rows.reduce((sum, c) => sum + (c.downtimeHours ?? 0), 0);

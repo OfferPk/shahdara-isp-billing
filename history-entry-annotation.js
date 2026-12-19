@@ -70,15 +70,22 @@ export function isStrictHistoryEntryAnnotationDate(value) {
 }
 
 function cleanAnnotationKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '';
 }
 
 function cleanAnnotationText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function isAnnotationToken(value) {
+  return typeof value === 'string' && value !== ''
+    && !/[\s\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(value);
 }
 
 function capAnnotationText(value, max) {
-  return cleanAnnotationText(value).slice(0, max);
+  return Array.from(cleanAnnotationText(value)).slice(0, max).join('');
 }
 
 // The entry's own identity: its type and its record reference. An
@@ -89,8 +96,8 @@ export function historyEntryAnnotationKey(entry) {
   if (!entry || typeof entry !== 'object') return '';
   const type = cleanAnnotationKey(entry.type);
   if (!HISTORY_ENTRY_ANNOTATION_TYPES.includes(type)) return '';
-  const ref = cleanAnnotationText(entry.ref);
-  if (ref === '') return '';
+  const ref = typeof entry.ref === 'string' ? entry.ref.trim() : '';
+  if (!isAnnotationToken(ref)) return '';
   return `${type}:${ref}`;
 }
 
@@ -111,8 +118,8 @@ export function normalizeHistoryEntryAnnotations(list) {
     if (customerId === '') continue;
     const type = cleanAnnotationKey(raw.entryType);
     if (!HISTORY_ENTRY_ANNOTATION_TYPES.includes(type)) continue;
-    const ref = cleanAnnotationText(raw.entryRef);
-    if (ref === '') continue;
+    const ref = typeof raw.entryRef === 'string' ? raw.entryRef.trim() : '';
+    if (!isAnnotationToken(ref)) continue;
     const entryKey = `${type}:${ref}`;
     const key = `${customerId}|${entryKey}`;
     if (seen.has(key)) continue;
@@ -120,8 +127,8 @@ export function normalizeHistoryEntryAnnotations(list) {
     if (text === '') continue;
     if (!isStrictHistoryEntryAnnotationDate(raw.date)) continue;
     seen.add(key);
-    let id = cleanAnnotationText(raw.id);
-    if (id === '' || usedIds.has(id)) id = nextAnnotationId(usedIds);
+    let id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    if (!isAnnotationToken(id) || usedIds.has(id)) id = nextAnnotationId(usedIds);
     usedIds.add(id);
     out.push({
       id,
@@ -182,7 +189,7 @@ export function recordHistoryEntryAnnotation(annotations, input = {}) {
   }
   const usedIds = new Set(list.map((item) => item.id));
   const type = cleanAnnotationKey(input.entry.type);
-  const ref = cleanAnnotationText(input.entry.ref);
+  const ref = input.entry.ref.trim();
   return [...list, {
     id: nextAnnotationId(usedIds),
     customerId,
@@ -199,7 +206,7 @@ export function recordHistoryEntryAnnotation(annotations, input = {}) {
 // list passed in, unchanged — and removing an annotation never
 // touches the entry it was attached to.
 export function removeHistoryEntryAnnotation(annotations, annotationId) {
-  const id = cleanAnnotationText(annotationId);
+  const id = typeof annotationId === 'string' ? annotationId.trim() : '';
   if (id === '') return annotations;
   const list = normalizeHistoryEntryAnnotations(annotations);
   if (!list.some((item) => item.id === id)) return annotations;
@@ -219,10 +226,18 @@ export function historyEntryAnnotationLineText(annotation) {
 // decimal for a paisa remainder (PKR 1,500.5), the same shape the
 // entry-screen formatters use. A null, undefined, empty, or boolean
 // figure is not a number, never zero.
+function finiteAnnotationCents(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/^(?:pkr|rs\.?)\s*/i, '').replace(/[,\s]/g, '');
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+
 export function formatHistoryEntryAnnotationAmount(cents) {
-  if (cents === null || cents === undefined || typeof cents === 'boolean' || cents === '') return 'PKR 0';
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return 'PKR 0';
+  const amount = finiteAnnotationCents(cents);
+  if (amount === null) return 'PKR 0';
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -232,9 +247,8 @@ export function formatHistoryEntryAnnotationAmount(cents) {
 }
 
 export function historyEntryAnnotationRunningNote(balanceCents) {
-  if (balanceCents === null || balanceCents === undefined || typeof balanceCents === 'boolean' || balanceCents === '') return 'Settled';
-  const balance = Number(balanceCents);
-  if (!Number.isFinite(balance) || balance === 0) return 'Settled';
+  const balance = finiteAnnotationCents(balanceCents);
+  if (balance === null || balance === 0) return 'Settled';
   if (balance > 0) return `Still owed ${formatHistoryEntryAnnotationAmount(balance)}`;
   return `Credit ${formatHistoryEntryAnnotationAmount(-balance)}`;
 }
@@ -251,14 +265,16 @@ function escapeAnnotationHtml(value) {
 function annotationFlagText(entry) {
   if (!entry || typeof entry !== 'object') return '';
   const ref = entry.disputedCaseRef;
-  if (typeof ref !== 'string' || ref === '') return '';
+  if (!isAnnotationToken(ref)) return '';
   return ` · Disputed · ${ref}`;
 }
 
 export function historyEntryAnnotationOptionText(entry) {
   if (!entry || typeof entry !== 'object') return '';
-  const label = HISTORY_ENTRY_ANNOTATION_TYPE_LABELS[cleanAnnotationKey(entry.type)] || 'Payment';
-  const date = entry.date ? entry.date : 'date not recorded';
+  const typeKey = cleanAnnotationKey(entry.type);
+  const label = Object.prototype.hasOwnProperty.call(HISTORY_ENTRY_ANNOTATION_TYPE_LABELS, typeKey)
+    ? HISTORY_ENTRY_ANNOTATION_TYPE_LABELS[typeKey] : 'Payment';
+  const date = cleanAnnotationText(entry.date) || 'date not recorded';
   const amount = formatHistoryEntryAnnotationAmount(entry.amountCents);
   const voided = entry.voided ? ' · VOID' : '';
   return `${date} · ${label}${voided} · ${amount}`;
@@ -275,11 +291,15 @@ export function historyAnnotatedListHtml(entries, annotations, customerId) {
   if (list.length === 0) return '';
   const rows = list.map((entry) => {
     if (!entry || typeof entry !== 'object') return '';
-    const label = HISTORY_ENTRY_ANNOTATION_TYPE_LABELS[cleanAnnotationKey(entry.type)] || 'Payment';
-    const date = entry.date ? entry.date : 'date not recorded';
+    const typeKey = cleanAnnotationKey(entry.type);
+    const label = Object.prototype.hasOwnProperty.call(HISTORY_ENTRY_ANNOTATION_TYPE_LABELS, typeKey)
+      ? HISTORY_ENTRY_ANNOTATION_TYPE_LABELS[typeKey] : 'Payment';
+    const date = cleanAnnotationText(entry.date) || 'date not recorded';
     const amount = formatHistoryEntryAnnotationAmount(entry.amountCents);
     const note = historyEntryAnnotationRunningNote(entry.runningBalanceCents);
-    const details = [date, entry.method, entry.note].filter(Boolean).join(' · ');
+    const source = typeKey === 'credit' && cleanAnnotationText(entry.source)
+      ? `Source: ${cleanAnnotationText(entry.source)}` : '';
+    const details = [date, cleanAnnotationText(entry.method), source, cleanAnnotationText(entry.note)].filter(Boolean).join(' · ');
     const voided = entry.voided ? ' · VOID' : '';
     const annotation = historyEntryAnnotationForEntry(annotations, customerId, entry);
     const annotationSpan = annotation === null
@@ -298,8 +318,13 @@ export function historyAnnotatedListHtml(entries, annotations, customerId) {
 // form at all.
 export function historyEntryAnnotationFormHtml(entries, annotations, customerId, today) {
   const list = Array.isArray(entries) ? entries : [];
-  const options = list.filter((entry) => historyEntryAnnotationKey(entry) !== ''
-    && historyEntryAnnotationForEntry(annotations, customerId, entry) === null);
+  const seenKeys = new Set();
+  const options = list.filter((entry) => {
+    const key = historyEntryAnnotationKey(entry);
+    if (key === '' || seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return historyEntryAnnotationForEntry(annotations, customerId, entry) === null;
+  });
   if (options.length === 0) return '';
   const dateValue = isStrictHistoryEntryAnnotationDate(today) ? today : '';
   const optionHtml = options.map((entry) => `<option value="${escapeAnnotationHtml(historyEntryAnnotationKey(entry))}">${escapeAnnotationHtml(historyEntryAnnotationOptionText(entry))}</option>`).join('');

@@ -3909,6 +3909,13 @@ button.expense-roznamcha-badge {
   overflow-wrap: anywhere;
 }
 .defaulter-contact-picker[hidden] { display: none; }
+/* Due List card (2026-12-19): Waada/Contacted/Profile one row at
+   360px — minmax(0,1fr) + min-width:0, picker own full row. */
+.defaulter-card-actions-secondary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.defaulter-card-actions-secondary .defaulter-waada-btn,
+.defaulter-card-actions-secondary .defaulter-contact-btn,
+.defaulter-card-actions-secondary .defaulter-view-btn { min-width: 0; width: 100%; }
+.defaulter-card-actions-secondary .defaulter-contact-picker { grid-row: 2; }
 /* Due-list block menu (2026-12-15): option chips wrap under the
    Temporary Block button; token-only, no new colour. */
 .defaulter-card-actions:has(.defaulter-block-menu:not([hidden])) { flex-wrap: wrap; }

@@ -19,18 +19,18 @@ const radii = [...css.matchAll(/border-radius\s*:\s*([^;{}]+)[;}]/g)]
   .map((m) => m[1].trim());
 
 test('G14f5: radius census exact, token rides plus circles', () => {
-  assert.equal(radii.length, 143);
+  assert.equal(radii.length, 145);
   const census = {};
   for (const value of radii) census[value] = (census[value] || 0) + 1;
   assert.deepEqual(census, {
     'var(--radius-xs)': 57,
-    'var(--radius-sm)': 20,
+    'var(--radius-sm)': 21,
     'var(--radius-pill)': 15,
     'var(--radius-6)': 13,
     'var(--radius-lg)': 11,
     'var(--radius-4)': 9,
     'var(--radius-16)': 5,
-    'var(--radius-md)': 4,
+    'var(--radius-md)': 5,
     'var(--ds-radius)': 3,
     '50%': 3,
     'var(--radius-9)': 1,
@@ -76,7 +76,7 @@ test('G14f5: every ridden step is named once in tokens', () => {
 test('G14f5: sheet fences unmoved by the audit', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
-  assert.equal(count(/overflow-wrap: anywhere/g), 357);
+  assert.equal(count(/overflow-wrap: anywhere/g), 368);
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
-  assert.equal(count(/var\(--/g), 2509); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2569); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
 });

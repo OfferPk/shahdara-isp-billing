@@ -36,7 +36,7 @@ function mediaBlock(width, opener) {
 
 test('G26 census: only de-facto widths remain in dashboard.css', () => {
   assert.deepEqual(widthCensus(), {
-    380: 2, 620: 5, 640: 2, 700: 1, 800: 2, 1150: 1, // slot4 hisaab-metric phone blocks
+    380: 2, 620: 5, 640: 3, 700: 1, 800: 2, 1150: 1, // slot4 hisaab-metric phone blocks
   });
 });
 

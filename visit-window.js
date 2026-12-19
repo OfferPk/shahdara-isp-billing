@@ -42,8 +42,30 @@
 //     which keeps the id and the customer and replaces only the
 //     window and the note.
 
+
+const INVISIBLE = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+const INVISIBLE_NOTE = /[\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+const CONTROLS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g;
+const PLACEHOLDERS = new Set(['null','undefined','nan','none','true','false','n/a','n / a','na','-','--','---','\u2013','\u2014','.','?']);
+function foldDigits(value){return value.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,(ch)=>{const c=ch.charCodeAt(0);const z=c>=0xff10?0xff10:c>=0x06f0?0x06f0:0x0660;return String(c-z);});}
+function cleanId(value){
+  if(typeof value==='number') return Number.isSafeInteger(value)&&value>0?String(value):'';
+  if(typeof value!=='string') return '';
+  const text=foldDigits(value.normalize('NFKC')).replace(CONTROLS,'').replace(INVISIBLE,'').replace(/\s+/g,' ').trim();
+  if(!text||PLACEHOLDERS.has(text.toLowerCase())) return '';
+  if(/^\d+$/.test(text)) return text.replace(/^0+/,'');
+  return text;
+}
+function cleanName(value){
+  if(typeof value==='number') return Number.isFinite(value)?String(value):'';
+  if(typeof value!=='string') return '';
+  const text=value.normalize('NFKC').replace(CONTROLS,'').replace(INVISIBLE_NOTE,'').replace(/\s+/g,' ').trim();
+  return PLACEHOLDERS.has(text.toLowerCase())?'':text;
+}
+function idKey(value){return cleanId(value).toLowerCase();}
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanName(value);
 }
 
 function cleanKey(value) {
@@ -60,7 +82,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '').replace(/\r/g, ' ');
+  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -77,44 +100,51 @@ export const VISIT_WINDOW_LABELS = {
 };
 
 function cleanWindow(value) {
-  const key = cleanKey(value);
+  if (typeof value !== 'string') return 'any-time';
+  let key = value.normalize('NFKC').replace(CONTROLS, '').replace(INVISIBLE, '').trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  if (key === 'anytime') key = 'any-time';
   return VISIT_WINDOWS.includes(key) ? key : 'any-time';
 }
 
 export function normalizeVisitWindow(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = cleanText(value.id);
-  const customerId = cleanText(value.customerId);
+  const id = cleanId(value.id);
+  const customerId = cleanId(value.customerId);
   if (!id || !customerId) return null;
   return {
     id,
     customerId,
     window: cleanWindow(value.window),
-    note: cleanText(value.note),
+    note: cleanName(value.note),
   };
 }
 
 export function normalizeVisitWindowList(list) {
   if (!Array.isArray(list)) return [];
+  const seenCustomers = new Set();
   const out = [];
   for (const item of list) {
     const record = normalizeVisitWindow(item);
-    if (record) out.push(record);
+    if (!record) continue;
+    const custK = record.customerId.toLowerCase();
+    if (seenCustomers.has(custK)) continue;
+    seenCustomers.add(custK);
+    out.push(record);
   }
   return out;
 }
 
 export function findVisitWindow(list, id) {
   const records = normalizeVisitWindowList(list);
-  const key = cleanText(id);
-  return records.find((record) => record.id === key) ?? null;
+  const key = idKey(id);
+  return records.find((record) => record.id.toLowerCase() === key) ?? null;
 }
 
 export function recordVisitWindow(list, record) {
   const records = normalizeVisitWindowList(list);
   const next = normalizeVisitWindow(record);
   if (!next) return records;
-  if (records.some((item) => item.id === next.id)) return records;
+  if (records.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return records;
   if (records.some((item) => cleanKey(item.customerId) === cleanKey(next.customerId))) return records;
   return [...records, next];
 }
@@ -124,29 +154,29 @@ export function recordVisitWindow(list, record) {
 // a different customer or merge two customers' records.
 export function updateVisitWindow(list, id, patch) {
   const records = normalizeVisitWindowList(list);
-  const key = cleanText(id);
+  const key = idKey(id);
   if (!patch || typeof patch !== 'object') return records;
   return records.map((record) => {
-    if (record.id !== key) return record;
+    if (record.id.toLowerCase() !== key) return record;
     const updated = { ...record };
     if (patch.window !== undefined) updated.window = cleanWindow(patch.window);
-    if (patch.note !== undefined) updated.note = cleanText(patch.note);
+    if (patch.note !== undefined) updated.note = cleanName(patch.note);
     return updated;
   });
 }
 
 export function removeVisitWindow(list, id) {
   const records = normalizeVisitWindowList(list);
-  const key = cleanText(id);
-  return records.filter((record) => record.id !== key);
+  const key = idKey(id);
+  return records.filter((record) => record.id.toLowerCase() !== key);
 }
 
 // A customer's preferred window, or 'any-time' when no record
 // exists — never a guessed part of the day.
 export function visitWindowForCustomer(list, customerId) {
   const records = normalizeVisitWindowList(list);
-  const key = cleanKey(customerId);
-  const found = records.find((record) => cleanKey(record.customerId) === key);
+  const key = idKey(customerId);
+  const found = records.find((record) => record.customerId.toLowerCase() === key);
   return found ? found.window : 'any-time';
 }
 
@@ -183,7 +213,7 @@ export function orderCustomersByWindow(list, customerIds) {
   const out = [];
   const seen = new Set();
   for (const raw of Array.isArray(customerIds) ? customerIds : []) {
-    const customerId = cleanText(raw);
+    const customerId = cleanId(raw);
     if (!customerId) continue;
     const key = cleanKey(customerId);
     if (seen.has(key)) continue;

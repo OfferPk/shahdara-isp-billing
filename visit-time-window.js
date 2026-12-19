@@ -33,6 +33,28 @@
  * itself, written through core.js.
  */
 
+
+const INVISIBLE = /[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+const INVISIBLE_NOTE = /[\u00ad\u034f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+const CONTROLS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g;
+const PLACEHOLDERS = new Set(['null','undefined','nan','none','true','false','n/a','n / a','na','-','--','---','\u2013','\u2014','.','?']);
+function foldDigits(value){return value.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,(ch)=>{const c=ch.charCodeAt(0);const z=c>=0xff10?0xff10:c>=0x06f0?0x06f0:0x0660;return String(c-z);});}
+function cleanId(value){
+  if(typeof value==='number') return Number.isSafeInteger(value)&&value>0?String(value):'';
+  if(typeof value!=='string') return '';
+  const text=foldDigits(value.normalize('NFKC')).replace(CONTROLS,'').replace(INVISIBLE,'').replace(/\s+/g,' ').trim();
+  if(!text||PLACEHOLDERS.has(text.toLowerCase())) return '';
+  if(/^\d+$/.test(text)) return text.replace(/^0+/,'');
+  return text;
+}
+function cleanName(value){
+  if(typeof value==='number') return Number.isFinite(value)?String(value):'';
+  if(typeof value!=='string') return '';
+  const text=value.normalize('NFKC').replace(CONTROLS,'').replace(INVISIBLE_NOTE,'').replace(/\s+/g,' ').trim();
+  return PLACEHOLDERS.has(text.toLowerCase())?'':text;
+}
+function idKey(value){return cleanId(value).toLowerCase();}
+
 export const VISIT_WINDOW_ANYTIME = 'anytime';
 
 /** Every accepted value of preferredVisitWindow, in display order. */
@@ -71,10 +93,15 @@ export const VISIT_WINDOW_LABEL_KEYS = Object.freeze({
  * four non-anytime enum strings, or null when the value means "no
  * preference" ('anytime', absent, or anything unrecognized).
  */
+function canonicalVisitWindow(value) {
+  if (typeof value !== 'string') return null;
+  const key = foldDigits(value.normalize('NFKC')).replace(CONTROLS, '').replace(INVISIBLE, '').trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  return VISIT_WINDOWS.includes(key) ? key : null;
+}
+
 export function sanitizePreferredVisitWindow(value) {
-  return typeof value === 'string' && value !== VISIT_WINDOW_ANYTIME && VISIT_WINDOWS.includes(value)
-    ? value
-    : null;
+  const canonical = canonicalVisitWindow(value);
+  return canonical && canonical !== VISIT_WINDOW_ANYTIME ? canonical : null;
 }
 
 /** A customer's effective window: the stored preference, else 'anytime'. */
@@ -84,7 +111,8 @@ export function customerVisitWindow(customer) {
 
 /** Saturday (6) and Sunday (0) — the Pakistan weekend. */
 export function isWeekendDate(date) {
-  const day = date?.getDay?.();
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
+  const day = date.getDay();
   return day === 0 || day === 6;
 }
 
@@ -99,7 +127,7 @@ export function isWeekendDate(date) {
  */
 export function visitWindowMatchesAt(window, date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
-  const effective = VISIT_WINDOWS.includes(window) ? window : VISIT_WINDOW_ANYTIME;
+  const effective = canonicalVisitWindow(window) ?? VISIT_WINDOW_ANYTIME;
   if (effective === VISIT_WINDOW_ANYTIME) return true;
   if (effective === 'weekend_only') return isWeekendDate(date);
   const hour = date.getHours();
@@ -137,12 +165,22 @@ export function currentVisitShift(date) {
  * customer appears only under their own shift (and 'all'). An unknown
  * shift behaves as 'all'. Returns a new array; the input is untouched.
  */
+function safeWindowOf(windowOf, item) {
+  try {
+    return canonicalVisitWindow(typeof windowOf === 'function' ? windowOf(item) : null) ?? VISIT_WINDOW_ANYTIME;
+  } catch {
+    return VISIT_WINDOW_ANYTIME;
+  }
+}
+
 export function filterByVisitShift(items, windowOf, shift) {
   const list = Array.isArray(items) ? items : [];
-  if (!VISIT_SHIFT_FILTERS.includes(shift) || shift === 'all') return [...list];
+  if (typeof shift === 'string' && shift.trim().toLowerCase() === 'all') return [...list];
+  const canonicalShift = canonicalVisitWindow(shift);
+  if (!canonicalShift || canonicalShift === VISIT_WINDOW_ANYTIME) return [...list];
   return list.filter((item) => {
-    const window = windowOf(item);
-    return window === shift || window === VISIT_WINDOW_ANYTIME;
+    const window = safeWindowOf(windowOf, item);
+    return window === canonicalShift || window === VISIT_WINDOW_ANYTIME;
   });
 }
 
@@ -156,7 +194,7 @@ export function sortByVisitWindowNowMatch(items, windowOf, date) {
   const matching = [];
   const rest = [];
   for (const item of list) {
-    (visitWindowMatchesAt(windowOf(item), date) ? matching : rest).push(item);
+    (visitWindowMatchesAt(safeWindowOf(windowOf, item), date) ? matching : rest).push(item);
   }
   return [...matching, ...rest];
 }

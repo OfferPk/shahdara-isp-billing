@@ -1,5 +1,34 @@
 import { formatPKR } from './core.js';
 
+// Strict evidence guards: invalid/damaged input must never certify healthy.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') {
+    const s = v.trim()
+      .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660));
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+function strictMoney(v) { const n = strictNum(v); return n !== null && n >= 0 ? n : null; }
+function isArchivedRow(c) { return c.archived === true || (typeof c.archived === 'string' && c.archived.trim().toLowerCase() === 'true'); }
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'unknown', '-', '--', 'none', 'null', 'undefined', 'tbd']);
+function cleanText(v) { return typeof v === 'string' ? v.trim().toLowerCase() : ''; }
+function liveCustomers(state) {
+  const rows = Array.isArray(state?.customers) ? state.customers : [];
+  const seen = new Set(); const out = [];
+  for (const c of rows) {
+    if (!c || typeof c !== 'object' || isArchivedRow(c)) continue;
+    const id = (typeof c.id === 'string' && c.id.trim()) ? c.id.trim() : (typeof c.id === 'number' && Number.isFinite(c.id) ? String(c.id) : null);
+    if (id !== null) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(c);
+  }
+  return out;
+}
+
 /**
  * Reconfigurable Optical Add-Drop Multiplexer (ROADM)
  * Flex-Grid Wavelength Selective Switch (WSS / ITU-T G.694.1)
@@ -241,8 +270,9 @@ export function getRoadmVoaAttenuationDb() {
 }
 
 export function setRoadmVoaAttenuationDb(val) {
-  if (typeof val === 'number' && !Number.isNaN(val)) {
-    currentVoaAttenuationDb = Math.max(0.0, Math.min(15.0, val));
+  const num = strictNum(val);
+  if (num !== null) {
+    currentVoaAttenuationDb = Math.max(0.0, Math.min(15.0, num));
   }
 }
 
@@ -258,11 +288,24 @@ export function resetRoadmSimState() {
  * Calculates optical insertion loss and power budget for a wavelength channel through a ROADM node
  */
 export function calculateChannelOpticalLoss(channel, node, overrides = {}) {
+  if (!overrides || typeof overrides !== 'object') overrides = {};
+  const safeChannel = (channel && typeof channel === 'object') ? channel : SHAHDARA_WAVELENGTH_CHANNELS[0];
+  const safeNode = (node && typeof node === 'object') ? node : SHAHDARA_ROADM_NODES[0];
   const spanCondition = overrides.spanCondition ?? currentSpanCondition;
   const switchingMode = overrides.switchingMode ?? currentSwitchingMode;
-  const voaDb = overrides.voaAttenuationDb ?? currentVoaAttenuationDb;
+  const voaRaw = overrides.voaAttenuationDb ?? currentVoaAttenuationDb;
+  const voaNum = strictNum(voaRaw);
+  const voaValid = voaNum !== null && voaNum >= 0 && voaNum <= ROADM_CONSTANTS.MAX_VOA_ATTENUATION_DB;
+  const voaDb = voaValid ? voaNum : ROADM_CONSTANTS.MAX_VOA_ATTENUATION_DB;
+  const spanKnown = Object.values(ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS).includes(spanCondition);
+  const modeKnown = Object.values(ROADM_CONSTANTS.SWITCHING_MODES).includes(switchingMode);
+  const powerNum = strictNum(safeChannel.baseOpticalPowerDbm);
+  const snrNum = strictNum(safeChannel.snrMarginDb);
+  const latencyNum = strictNum(safeNode.switchingLatencyMs);
+  const channelValid = powerNum !== null && snrNum !== null && (safeChannel.defaultPathType === 'EXPRESS_BYPASS' || safeChannel.defaultPathType === 'ADD_DROP');
+  const evidenceValid = voaValid && spanKnown && modeKnown && channelValid && latencyNum !== null && latencyNum >= 0;
 
-  let activePathType = channel.defaultPathType;
+  let activePathType = safeChannel.defaultPathType;
   let rerouted = false;
   let opticalLossDb = 0.0;
   let protectionLatencyMs = 0;
@@ -280,20 +323,20 @@ export function calculateChannelOpticalLoss(channel, node, overrides = {}) {
       activePathType = 'PROTECTION_WEST_REROUTE';
       rerouted = true;
       opticalLossDb = ROADM_CONSTANTS.BASE_EXPRESS_LOSS_DB + 1.8 + voaDb;
-      protectionLatencyMs = node.switchingLatencyMs;
+      protectionLatencyMs = (latencyNum ?? 0);
     } else if (spanCondition === ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS.WEST_SPAN_CUT) {
       activePathType = 'PROTECTION_EAST_REROUTE';
       rerouted = true;
       opticalLossDb = ROADM_CONSTANTS.BASE_EXPRESS_LOSS_DB + 2.1 + voaDb;
-      protectionLatencyMs = node.switchingLatencyMs;
+      protectionLatencyMs = (latencyNum ?? 0);
     } else {
-      activePathType = channel.defaultPathType;
-      opticalLossDb = (channel.defaultPathType === 'EXPRESS_BYPASS' ? ROADM_CONSTANTS.BASE_EXPRESS_LOSS_DB : ROADM_CONSTANTS.BASE_ADD_DROP_LOSS_DB) + voaDb;
+      activePathType = safeChannel.defaultPathType;
+      opticalLossDb = (safeChannel.defaultPathType === 'EXPRESS_BYPASS' ? ROADM_CONSTANTS.BASE_EXPRESS_LOSS_DB : ROADM_CONSTANTS.BASE_ADD_DROP_LOSS_DB) + voaDb;
     }
   }
 
-  const effectiveOutputPowerDbm = Number((channel.baseOpticalPowerDbm - opticalLossDb).toFixed(2));
-  const effectiveOsnrDb = Number((channel.snrMarginDb + 16.5 - (opticalLossDb * 0.4)).toFixed(2));
+  const effectiveOutputPowerDbm = Number(((powerNum ?? -45) - opticalLossDb).toFixed(2));
+  const effectiveOsnrDb = Number(((snrNum ?? -20) + 16.5 - (opticalLossDb * 0.4)).toFixed(2));
 
   // Determine channel operational health
   let pathStatus = 'OPTIMAL';
@@ -308,20 +351,20 @@ export function calculateChannelOpticalLoss(channel, node, overrides = {}) {
     pathStatus = 'PROTECTED';
     badgeClass = 'badge-warning';
     statusLabel = `REROUTED (${protectionLatencyMs}ms)`;
-  } else if (channel.defaultPathType === 'ADD_DROP') {
+  } else if (safeChannel.defaultPathType === 'ADD_DROP') {
     pathStatus = 'ADD_DROP';
     badgeClass = 'badge-success';
     statusLabel = 'LOCAL ADD/DROP';
   }
 
-  if (effectiveOsnrDb < ROADM_CONSTANTS.MIN_ACCEPTABLE_OSNR_DB) {
+  if (!evidenceValid || effectiveOsnrDb < ROADM_CONSTANTS.MIN_ACCEPTABLE_OSNR_DB) {
     pathStatus = 'DEGRADED';
     badgeClass = 'badge-danger';
-    statusLabel = 'LOW OSNR / ATTENUATION';
+    statusLabel = evidenceValid ? 'LOW OSNR / ATTENUATION' : 'INVALID / DAMAGED EVIDENCE';
   }
 
   return {
-    ...channel,
+    ...safeChannel,
     activePathType,
     rerouted,
     opticalLossDb: Number(opticalLossDb.toFixed(2)),
@@ -339,13 +382,14 @@ export function calculateChannelOpticalLoss(channel, node, overrides = {}) {
  * Calculates aggregate ROADM matrix and subscriber revenue correlations
  */
 export function calculateRoadmMetrics(state, options = {}) {
+  if (!options || typeof options !== 'object') options = {};
   const selectedNodeId = options.selectedNodeId || currentSelectedRoadmNodeId;
   const selectedChannelId = options.selectedChannelId || currentSelectedChannelId;
   const spanCondition = options.spanCondition ?? currentSpanCondition;
   const switchingMode = options.switchingMode ?? currentSwitchingMode;
   const voaAttenuationDb = options.voaAttenuationDb ?? currentVoaAttenuationDb;
 
-  const customers = (state && Array.isArray(state.customers)) ? state.customers : [];
+  const customers = liveCustomers(state);
 
   const selectedNode = SHAHDARA_ROADM_NODES.find(n => n.id === selectedNodeId) || SHAHDARA_ROADM_NODES[0];
 
@@ -362,22 +406,38 @@ export function calculateRoadmMetrics(state, options = {}) {
 
   // Correlate with subscribers
   const matchedCustomers = customers.filter(c => {
-    if (c.archived) return false;
-    const area = (c.area || '').trim().toLowerCase();
+    const area = cleanText(c.area);
+    if (PLACEHOLDER_TEXT.has(area) || /^(not|non-|no )/.test(area)) return false;
     return selectedNode.aliasAreas.some(alias => alias.toLowerCase() === area || area.includes(alias.toLowerCase()));
   });
 
-  const activeCount = matchedCustomers.filter(c => c.serviceStatus === 'active').length;
-  const offlineCount = matchedCustomers.filter(c => c.serviceStatus === 'offline').length;
+  const statusOf = c => {
+    const svc = cleanText(c.serviceStatus);
+    return PLACEHOLDER_TEXT.has(svc) ? cleanText(c.status) : svc;
+  };
+  const activeCount = matchedCustomers.filter(c => statusOf(c) === 'active').length;
+  const offlineCount = matchedCustomers.filter(c => statusOf(c) === 'offline').length;
 
   let totalDue = 0;
   matchedCustomers.forEach(c => {
     const cBills = Array.isArray(c.bills) ? c.bills : [];
     cBills.forEach(b => {
-      const due = Number(b.dueAmount) || 0;
-      if (due > 0 && b.paid !== true) {
-        totalDue += due;
+      if (!b || typeof b !== 'object') return;
+      const bs = cleanText(b.status);
+      if (bs === 'void' || bs === 'voided' || bs === 'cancelled' || bs === 'canceled' || bs === 'paid') return;
+      if (b.paid === true || (typeof b.paid === 'string' && b.paid.trim().toLowerCase() === 'true')) return;
+      const due = strictMoney(b.dueAmount) ?? strictMoney(b.amount) ?? 0;
+      const payments = Array.isArray(b.payments) ? b.payments : [];
+      const seenPay = new Set(); let paidAmt = 0; let hasPay = false;
+      for (const p of payments) {
+        if (!p || typeof p !== 'object') continue;
+        const pid = (typeof p.id === 'string' && p.id.trim()) ? p.id.trim() : (typeof p.id === 'number' && Number.isFinite(p.id) ? String(p.id) : null);
+        if (pid !== null) { if (seenPay.has(pid)) continue; seenPay.add(pid); }
+        const amt = strictMoney(p.amount);
+        if (amt !== null) { paidAmt += amt; hasPay = true; }
       }
+      if (!hasPay) paidAmt = strictMoney(b.paidAmount) ?? 0;
+      totalDue += Math.max(0, due - paidAmt);
     });
   });
 
@@ -396,7 +456,12 @@ export function calculateRoadmMetrics(state, options = {}) {
   let opticalFleetStatus = 'OPTIMAL DUAL-RING';
   let fleetBadgeClass = 'badge-success';
 
-  if (spanCondition !== ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS.NORMAL) {
+  if (!Object.values(ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS).includes(spanCondition)
+      || !Object.values(ROADM_CONSTANTS.SWITCHING_MODES).includes(switchingMode)
+      || selectedChannel.pathStatus === 'DEGRADED') {
+    opticalFleetStatus = 'DEGRADED / UNVERIFIED';
+    fleetBadgeClass = 'badge-danger';
+  } else if (spanCondition !== ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS.NORMAL) {
     opticalFleetStatus = 'WSS PROTECTION ENGAGED';
     fleetBadgeClass = 'badge-warning';
   } else if (switchingMode === ROADM_CONSTANTS.SWITCHING_MODES.MAINTENANCE_LOOPBACK) {
@@ -428,6 +493,9 @@ export function calculateRoadmMetrics(state, options = {}) {
  * Pure offline SVG rendering for ROADM Flex-Grid WSS Dynamic Rerouting
  */
 export function renderRoadmOpticalSvg(roadmData, { compact = false, width = 560, height = 280 } = {}) {
+  const wNum = strictNum(width); const hNum = strictNum(height);
+  width = wNum !== null && wNum > 0 ? Math.min(1600, Math.max(200, wNum)) : 560;
+  height = hNum !== null && hNum > 0 ? Math.min(1200, Math.max(120, hNum)) : 280;
   if (!roadmData || !roadmData.selectedNode || !roadmData.selectedChannel) {
     return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="ROADM Optical Bypass: No data">
       <text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="12" fill="var(--muted, #71817c)">No optical ROADM telemetry recorded</text>
@@ -637,7 +705,10 @@ export function generateRoadmReport(roadmData) {
     return 'No ROADM telemetry available.';
   }
 
-  const { selectedNode, selectedChannel, channels, spanCondition, switchingMode, atRiskRevenue } = roadmData;
+  const { selectedNode, selectedChannel, spanCondition, switchingMode } = roadmData;
+  const channels = Array.isArray(roadmData.channels) ? roadmData.channels.filter(c => c && typeof c === 'object') : [];
+  const atRiskRevenue = strictMoney(roadmData.atRiskRevenue) ?? 0;
+  const fin = v => { const n = strictNum(v); return n === null ? 'unverified' : n; };
 
   const lines = [
     '====================================================================',
@@ -663,9 +734,9 @@ export function generateRoadmReport(roadmData) {
     `• Channel Slot Width: ${selectedChannel.bandwidthGhz} GHz Flex-Grid Slot`,
     `• Modulation: ${selectedChannel.modulation}`,
     `• Optical Path: ${selectedChannel.statusLabel} (${selectedChannel.activePathType})`,
-    `• Output Power: ${selectedChannel.effectiveOutputPowerDbm > 0 ? '+' : ''}${selectedChannel.effectiveOutputPowerDbm} dBm`,
-    `• Total Insertion Loss: ${selectedChannel.opticalLossDb} dB (VOA: ${selectedChannel.voaDb} dB)`,
-    `• Optical OSNR: ${selectedChannel.effectiveOsnrDb} dB (Target: ≥18.0 dB)`,
+    `• Output Power: ${fin(selectedChannel.effectiveOutputPowerDbm)} dBm`,
+    `• Total Insertion Loss: ${fin(selectedChannel.opticalLossDb)} dB (VOA: ${fin(selectedChannel.voaDb)} dB)`,
+    `• Optical OSNR: ${fin(selectedChannel.effectiveOsnrDb)} dB (Target: ≥18.0 dB)`,
     `• Optical Protection Reroute: ${selectedChannel.rerouted ? `Engaged (${selectedChannel.protectionLatencyMs}ms restoration)` : 'Nominal Dual-Ring Path'}`,
     '',
     `[ C-BAND FLEX-GRID CHANNEL REGISTER ]`

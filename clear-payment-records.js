@@ -74,7 +74,41 @@ export const CLEAR_PAYMENT_RECORD_STORES = Object.freeze([
   'easypaisaInbox.items'
 ]);
 
-const moneyCents = value => Math.round(Number(value || 0) * 100);
+// Urdu/Arabic/fullwidth digits fold to ASCII before any money parse:
+// a hand-typed '۱۵۰۰' or '1,500' must count, never poison the total
+// with NaN. Booleans/objects/Infinity are not money (true is not Rs.1).
+function foldDigits(text) {
+  return text.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+function parseMoney(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (!cleaned) return 0;
+  const amount = Number(cleaned);
+  return Number.isFinite(amount) ? amount : 0;
+}
+const moneyCents = value => Math.round(parseMoney(value) * 100);
+
+// Voided in every spelling storage may carry ('true'/1/'yes'), but a
+// written 'false' is live money, never voided.
+function isVoidedPayment(payment) {
+  const v = payment?.voided;
+  if (v === true || v === 1) return true;
+  return typeof v === 'string' && ['true', 'yes', 'y', '1', 'voided'].includes(v.trim().toLowerCase());
+}
+const PLACEHOLDER_IDS = new Set(['', 'n/a', 'na', '-', '--', 'null', 'undefined', 'none', 'unknown']);
+function canonicalCustomerKey(customer, index) {
+  const raw = customer?.id;
+  const id = (typeof raw === 'string' || typeof raw === 'number') ? String(raw).trim() : '';
+  // Missing/placeholder ids never collapse distinct customers into one.
+  return PLACEHOLDER_IDS.has(id.toLowerCase()) ? `\u0000row-${index}` : id;
+}
 
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -92,7 +126,7 @@ function paymentsOf(bill) {
 // live money — the counter never counts it (see the header). The
 // wiper still removes the stub with the bill's array.
 function livePaymentsOf(bill) {
-  return paymentsOf(bill).filter((payment) => payment && payment.voided !== true);
+  return paymentsOf(bill).filter((payment) => payment && typeof payment === 'object' && !isVoidedPayment(payment));
 }
 
 /**
@@ -108,16 +142,16 @@ export function countPaymentRecords(state, stores = {}) {
   let billsBecomingUnpaid = 0;
   const customersWithPayments = new Set();
   const list = Array.isArray(state?.customers) ? state.customers : [];
-  for (const customer of list) {
+  list.forEach((customer, customerIndex) => {
     for (const bill of billsOf(customer)) {
       const entries = livePaymentsOf(bill);
       if (!entries.length) continue;
       payments += entries.length;
-      customersWithPayments.add(customer?.id ?? '');
+      customersWithPayments.add(canonicalCustomerKey(customer, customerIndex));
       for (const payment of entries) totalCents += moneyCents(payment?.amount);
-      if (Number(bill?.dueAmount) > 0) billsBecomingUnpaid += 1;
+      if (parseMoney(bill?.dueAmount) > 0) billsBecomingUnpaid += 1;
     }
-  }
+  });
   const satelliteCounts = {};
   for (const key of CLEAR_PAYMENT_RECORD_STORES) {
     if (!(key in source)) continue;
@@ -155,12 +189,16 @@ export function clearPaymentRecords(state, stores = {}) {
   }
   const nextState = {
     ...state,
-    customers: state.customers.map(customer => ({
-      ...customer,
-      bills: billsOf(customer).map(bill => (
-        paymentsOf(bill).length ? { ...bill, payments: [] } : bill
-      ))
-    }))
+    customers: state.customers.map(customer => (
+      // A damaged non-object row passes through exactly; spreading a
+      // string would shred it into indexed characters.
+      isObject(customer) ? {
+        ...customer,
+        bills: billsOf(customer).map(bill => (
+          isObject(bill) && paymentsOf(bill).length ? { ...bill, payments: [] } : bill
+        ))
+      } : customer
+    ))
   };
   return { nextState, nextStores, result };
 }
@@ -177,8 +215,9 @@ function readStore(storage, key) {
 
 function writeStore(storage, key, value) {
   try {
-    storage?.setItem?.(key, JSON.stringify(value));
-  } catch { /* a failed write leaves the previous value in place */ }
+    storage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch { return false; /* a failed write leaves the previous value in place */ }
 }
 
 /**
@@ -208,8 +247,8 @@ export function writePaymentRecordStores(storage, beforeStores, nextStores) {
   for (const key of CLEAR_PAYMENT_RECORD_STORES) {
     if (!Array.isArray(beforeStores?.[key]) || beforeStores[key].length === 0) continue;
     if (!Array.isArray(nextStores?.[key])) continue;
-    writeStore(storage, key, nextStores[key]);
-    written.push(key);
+    // Only a write that actually landed is reported as written.
+    if (writeStore(storage, key, nextStores[key])) written.push(key);
   }
   return written;
 }

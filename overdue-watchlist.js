@@ -41,20 +41,20 @@ function foldDigits(s) {
 }
 function text(value) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function idText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return foldDigits(String(value));
   return foldDigits(text(value));
 }
-const PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'نامعلوم']);
+const PLACEHOLDERS = new Set(['', '—', '-', '–', '--', '?', '...', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'tbd', 'to be decided', 'not decided', 'نامعلوم']);
 function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase()); }
 function isGone(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = (v) => v === true || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()));
-  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted)) return true;
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y'].includes(text(v).toLowerCase()));
+  if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted) || flag(value.voided) || flag(value.reversed)) return true;
   const status = text(value.status || value.state).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive'].includes(status);
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive', 'void', 'voided', 'reversed', 'refunded', 'settled', 'paid', 'closed', 'removed'].includes(status);
 }
 function datePart(value) {
   const s = foldDigits(text(value));
@@ -84,12 +84,17 @@ export function validWatchlistDate(value) {
   return day <= limit;
 }
 
+function moneyText(value) {
+  return foldDigits(value).trim().replace(/[\u066c\u060c\uff0c]/g, ',').replace(/\u066b/g, '.');
+}
+const GROUPED = '(\\d+|\\d{1,3}(,\\d{3})+|\\d{1,2}(,\\d{2})*,\\d{3})';
+
 function amountToCents(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) {
     if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return null;
     n = value;
-  } else if (typeof value === 'string' && /^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim().replace(/,/g, ''));
+  } else if (typeof value === 'string' && new RegExp('^' + GROUPED + '(\\.\\d{1,2})?$').test(moneyText(value))) n = Number(moneyText(value).replace(/,/g, ''));
   if (n === null) return null;
   const cents = Math.round(n * 100);
   return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
@@ -98,7 +103,7 @@ function amountToCents(value) {
 function centsField(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) n = value;
-  else if (typeof value === 'string' && /^(\d+|\d{1,3}(,\d{3})+)$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim().replace(/,/g, ''));
+  else if (typeof value === 'string' && new RegExp('^' + GROUPED + '$').test(moneyText(value))) n = Number(moneyText(value).replace(/,/g, ''));
   if (n === null || !Number.isInteger(n) || n <= 0 || !Number.isSafeInteger(n)) return null;
   return n;
 }
@@ -112,14 +117,21 @@ function centsField(value) {
 // hundredfold. A removedDate, when present, must itself be a strict
 // date, or the whole entry is unusable.
 function normalizeOverdueWatchlistEntry(value) {
+  try { return normalizeWatchlistEntryInner(value); } catch { return null; }
+}
+function normalizeWatchlistEntryInner(value) {
   if (!value || typeof value !== 'object' || isGone(value)) return null;
   const id = idText(value.id);
+  if (['__proto__', 'constructor', 'prototype'].includes(id.toLowerCase())) return null;
   const customer = text(value.customer);
   const reviewDate = datePart(value.reviewDate);
   if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer) || !reviewDate) return null;
   let amountOverdueCents = null;
   if (value.amountOverdueCents != null && value.amountOverdueCents !== '') {
     amountOverdueCents = centsField(value.amountOverdueCents);
+    if (amountOverdueCents === null && value.amountOverdue != null && value.amountOverdue !== '') {
+      amountOverdueCents = amountToCents(value.amountOverdue);
+    }
   } else {
     amountOverdueCents = amountToCents(value.amountOverdue);
   }

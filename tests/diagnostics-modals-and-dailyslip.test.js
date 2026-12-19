@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialState, addCustomer, saveBillMonth, addPayment } from '../core.js';
-import { setupDailyClosingCard, generateDailyClosingSlipText } from '../dashboard-daily-closing.js';
+import { setupDailyClosingCard, generateDailyClosingSlipText, formatDateYmd } from '../dashboard-daily-closing.js';
 import { setupY1731Modal } from '../dashboard-y1731-oam.js';
 import { setupPseudowireModal } from '../dashboard-pseudowire.js';
 import { setupBfdModal } from '../dashboard-bfd.js';
@@ -111,7 +111,7 @@ test('setupDailyClosingCard reads live state from getState() at click time (#238
   assert.equal(modal.open, false);
 
   // Now record payment into state
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = formatDateYmd(new Date()); // PKT date, matching the slip (UTC date fails 00:00-05:00 PKT)
   const currentMonth = todayStr.slice(0, 7);
   state = addPayment(state, custId, currentMonth, { amount: 2000, date: todayStr, method: 'Cash', notes: 'test pay' });
 

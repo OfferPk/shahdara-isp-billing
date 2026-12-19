@@ -49,13 +49,20 @@ function pktParts(date) {
 function asValidDate(value) {
   // A boolean/array/object clock is not a date: new Date(true) and
   // new Date([]) fabricate the epoch, and a stamp must never be
-  // invented from a broken clock.
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  // invented from a broken clock. A junk string clock is no better:
+  // new Date('2026') and new Date('0') parse into invented Jan-1
+  // dates, so a string clock must be ISO-shaped. An epoch/zero
+  // numeric clock (or any pre-2000 moment) is a broken clock, never
+  // a real contact time.
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) || value.getUTCFullYear() < 2000 ? null : value;
+  }
   if (typeof value !== 'number' && typeof value !== 'string') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
   if (typeof value === 'number' && !Number.isFinite(value)) return null;
+  if (typeof value === 'string'
+    && !/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(value.trim())) return null;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
+  return Number.isNaN(date.getTime()) || date.getUTCFullYear() < 2000 ? null : date;
 }
 
 function foldContactDigits(value) {
@@ -93,7 +100,12 @@ export function formatContactTimestamp(value = new Date()) {
  */
 export function sanitizeContactTimestamp(value) {
   if (typeof value !== 'string') return null;
-  const match = TIMESTAMP_RE.exec(foldContactDigits(value.trim()));
+  // Imported stamps may carry seconds; they
+  // normalise to the house "YYYY-MM-DDTHH:MM" instead of dropping
+  // the whole pair and reading a real contact as never-contacted.
+  const normalised = foldContactDigits(value.trim())
+    .replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}):\d{2}(?:\.\d+)?$/, '$1');
+  const match = TIMESTAMP_RE.exec(normalised);
   if (!match) return null;
   const [, year, month, day, hour, minute] = match.map(Number);
   const wallClock = new Date(Date.UTC(year, month - 1, day, hour, minute));
@@ -102,7 +114,7 @@ export function sanitizeContactTimestamp(value) {
     || wallClock.getUTCDate() !== day || wallClock.getUTCHours() !== hour
     || wallClock.getUTCMinutes() !== minute
   ) return null;
-  return foldContactDigits(value.trim());
+  return normalised;
 }
 
 /** A channel is kept only when it is one of the four known channels. */
@@ -116,7 +128,8 @@ const CONTACT_CHANNEL_ALIASES = Object.freeze({
 
 export function sanitizeContactChannel(value) {
   if (typeof value !== 'string') return null;
-  const cleaned = value.trim().toLowerCase().replace(/\s+/g, ' ');
+  const cleaned = value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0000-\u001F\u007F]/g, '')
+    .trim().toLowerCase().replace(/\s+/g, ' ');
   return CONTACT_CHANNEL_ALIASES[cleaned]
     ?? CONTACT_CHANNEL_ALIASES[cleaned.replace(/[\s_-]+/g, '')]
     ?? null;
@@ -189,7 +202,11 @@ export function contactedToday(customer, now = new Date()) {
   const stamp = contactStampOf(customer);
   if (!stamp) return false;
   const today = pktDateString(now);
-  return today !== null && stamp.at.slice(0, 10) === today;
+  if (today === null || stamp.at.slice(0, 10) !== today) return false;
+  // A stamp later today than the clock (damaged/future-dated record)
+  // is not a contact that has happened — no badge for 23:59 at noon.
+  const nowStamp = formatContactTimestamp(now);
+  return nowStamp !== null && stamp.at <= nowStamp;
 }
 
 /** "HH:MM" (24h) of the customer's stamp, or null when never contacted. */
@@ -240,5 +257,11 @@ export function filterCustomersNotContactedToday(customers, now = new Date()) {
 
 /** Reminder-queue items (each carrying `.customer`) minus today's contacts. */
 export function filterQueueItemsNotContactedToday(items, now = new Date()) {
-  return (Array.isArray(items) ? items : []).filter(item => !contactedToday(item?.customer ?? item, now));
+  // Null/junk queue items are not customers awaiting a reminder;
+  // they drop out instead of riding the queue as ghost rows.
+  return (Array.isArray(items) ? items : []).filter(item => {
+    const customer = item?.customer ?? item;
+    return Boolean(customer) && typeof customer === 'object' && !Array.isArray(customer)
+      && !contactedToday(customer, now);
+  });
 }

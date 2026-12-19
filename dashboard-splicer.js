@@ -97,6 +97,53 @@ export const SHAHDARA_SPLICER_UNITS = [
 
 let selectedSplicerId = 'spl-st-01';
 let simulatedArcCount = null; // number | null
+
+// Guard helpers: strict numeric parsing (Urdu/Arabic digits folded,
+// bool/array/hex/object coercion rejected) so an invalid field reading
+// can never certify a healthy splice, route or duct.
+function strictNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  const s = v.trim()
+    .replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))
+    .replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
+    .replace(/٫/g, '.').replace(/[٬,]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+}
+function strictMoney(v) {
+  const n = strictNum(v);
+  return n !== null && n >= 0 ? n : null;
+}
+function statusWord(c) {
+  for (const k of ['manualStatus', 'serviceStatus', 'status']) {
+    const s = String(c?.[k] ?? '').trim().toLowerCase();
+    if (s) return s;
+  }
+  return '';
+}
+function isArchivedCust(c) {
+  const a = c?.archived;
+  if (a === true || a === 1) return true;
+  if (typeof a === 'string' && ['true', 'yes'].includes(a.trim().toLowerCase())) return true;
+  return ['manualStatus', 'serviceStatus', 'status']
+    .some((k) => ['archived', 'deleted', 'removed'].includes(String(c?.[k] ?? '').trim().toLowerCase()));
+}
+function dedupeCustomers(list) {
+  const seen = new Set(); const out = [];
+  for (const c of list) {
+    if (!c || typeof c !== 'object') continue;
+    const id = String(c.id ?? '').trim().toLowerCase();
+    if (id) { if (seen.has(id)) continue; seen.add(id); }
+    out.push(c);
+  }
+  return out;
+}
+function isVoidedBill(b) {
+  const v = b?.voided ?? b?.isVoided;
+  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true')
+    || ['voided', 'void', 'cancelled', 'canceled'].includes(String(b?.status ?? '').trim().toLowerCase());
+}
+
 let simulatedCleaveAngle = null; // number (0.1 - 3.5) | null
 let simulatedCalibCurrent = null; // number (13.0 - 19.0) | null
 
@@ -119,8 +166,8 @@ export function setSplicerArcCount(val) {
     simulatedArcCount = null;
     return;
   }
-  const parsed = Number(val);
-  if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 6000) {
+  const parsed = strictNum(val);
+  if (parsed !== null && parsed >= 0 && parsed <= 6000) {
     simulatedArcCount = Math.round(parsed);
   } else {
     simulatedArcCount = null;
@@ -136,8 +183,8 @@ export function setSplicerCleaveAngle(val) {
     simulatedCleaveAngle = null;
     return;
   }
-  const parsed = Number(val);
-  if (!Number.isNaN(parsed) && parsed >= 0.1 && parsed <= 3.5) {
+  const parsed = strictNum(val);
+  if (parsed !== null && parsed >= 0.1 && parsed <= 3.5) {
     simulatedCleaveAngle = Math.round(parsed * 100) / 100;
   } else {
     simulatedCleaveAngle = null;
@@ -153,8 +200,8 @@ export function setSplicerCalibCurrent(val) {
     simulatedCalibCurrent = null;
     return;
   }
-  const parsed = Number(val);
-  if (!Number.isNaN(parsed) && parsed >= 13.0 && parsed <= 19.0) {
+  const parsed = strictNum(val);
+  if (parsed !== null && parsed >= 13.0 && parsed <= 19.0) {
     simulatedCalibCurrent = Math.round(parsed * 10) / 10;
   } else {
     simulatedCalibCurrent = null;
@@ -173,18 +220,20 @@ export function calculateElectrodeDynamics(splicerUnit, {
   totalBilledRevenue = 0
 } = {}) {
   const unit = splicerUnit || SHAHDARA_SPLICER_UNITS[0];
-  const effectiveArcs = arcCount !== null && arcCount !== undefined
-    ? Number(arcCount)
-    : unit.currentArcCount;
-  const effectiveAngle = cleaveAngleDeg !== null && cleaveAngleDeg !== undefined
-    ? Number(cleaveAngleDeg)
-    : unit.baseCleaveAngleDeg;
-  const effectiveCurrent = calibCurrentMa !== null && calibCurrentMa !== undefined
-    ? Number(calibCurrentMa)
-    : unit.calibrationCurrentMa;
+  const rawArcs = arcCount !== null && arcCount !== undefined ? strictNum(arcCount) : unit.currentArcCount;
+  const rawAngle = cleaveAngleDeg !== null && cleaveAngleDeg !== undefined ? strictNum(cleaveAngleDeg) : unit.baseCleaveAngleDeg;
+  const rawCurrent = calibCurrentMa !== null && calibCurrentMa !== undefined ? strictNum(calibCurrentMa) : unit.calibrationCurrentMa;
+  const invalidReading = rawArcs === null || rawArcs < 0 || rawArcs > 20000
+    || rawAngle === null || rawAngle < 0 || rawAngle > 10
+    || rawCurrent === null || rawCurrent <= 0 || rawCurrent > 30;
+  // Fail-side values for maths/rendering: invalid evidence reads as a
+  // worn-out kit needing a re-cleave, never as a pristine splice.
+  const effectiveArcs = rawArcs === null || rawArcs < 0 ? unit.maxRatedArcs : Math.min(rawArcs, 20000);
+  const effectiveAngle = rawAngle === null || rawAngle < 0 ? 3.5 : Math.min(rawAngle, 10);
+  const effectiveCurrent = rawCurrent === null || rawCurrent <= 0 ? 19 : Math.min(rawCurrent, 30);
 
   // Electrode wear percentage
-  const wearPct = Math.min(100, Math.round((effectiveArcs / unit.maxRatedArcs) * 100));
+  const wearPct = Math.max(0, Math.min(100, Math.round((effectiveArcs / unit.maxRatedArcs) * 100)));
   const remainingArcs = Math.max(0, unit.maxRatedArcs - effectiveArcs);
 
   // Plasma arc stability score (100% is pristine, falls as tips oxidize and round)
@@ -211,7 +260,7 @@ export function calculateElectrodeDynamics(splicerUnit, {
   const tensileProofN = Math.round(Math.max(0.75, 2.25 - (wearPct / 100) * 0.85 - excessAngle * 0.28) * 100) / 100;
 
   // Cleave end-face quality rating
-  let cleaveRating = 'Excellent (< 0.5°)';
+  let cleaveRating = invalidReading ? 'Invalid reading — re-check' : 'Excellent (< 0.5°)';
   if (effectiveAngle > 1.8) cleaveRating = 'Reject / Re-cleave (> 1.8°)';
   else if (effectiveAngle > 1.0) cleaveRating = 'Sub-optimal (> 1.0°)';
   else if (effectiveAngle > 0.5) cleaveRating = 'Acceptable (0.5° - 1.0°)';
@@ -222,9 +271,9 @@ export function calculateElectrodeDynamics(splicerUnit, {
   let badgeClass = 'badge-success';
   let riskFactor = 0;
 
-  if (wearPct >= 85 || effectiveAngle >= 1.6 || estimatedLossDb >= 0.10) {
+  if (invalidReading || wearPct >= 85 || effectiveAngle >= 1.6 || estimatedLossDb >= 0.10) {
     status = 'CRITICAL';
-    statusLabel = 'Electrode Replace / Re-cleave Due';
+    statusLabel = invalidReading ? 'Invalid Reading — Re-check Splicer' : 'Electrode Replace / Re-cleave Due';
     badgeClass = 'badge-danger';
     riskFactor = 1.0;
   } else if (wearPct >= 68 || effectiveAngle >= 0.9 || estimatedLossDb >= 0.05) {
@@ -234,7 +283,7 @@ export function calculateElectrodeDynamics(splicerUnit, {
     riskFactor = 0.35;
   }
 
-  const atRiskRevenue = Math.round(totalBilledRevenue * riskFactor);
+  const atRiskRevenue = Math.round((strictMoney(totalBilledRevenue) ?? 0) * riskFactor);
 
   return {
     unit,
@@ -250,7 +299,8 @@ export function calculateElectrodeDynamics(splicerUnit, {
     status,
     statusLabel,
     badgeClass,
-    atRiskRevenue
+    atRiskRevenue,
+    invalidReading
   };
 }
 
@@ -273,7 +323,7 @@ export function calculateFusionSplicerMetrics(state, options = {}) {
     referenceDate = '2026-10-16'
   } = options;
 
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customers = dedupeCustomers(Array.isArray(state?.customers) ? state.customers : []);
   const bills = Array.isArray(state?.bills) ? state.bills : [];
 
   const unitEvaluations = SHAHDARA_SPLICER_UNITS.map((unit) => {
@@ -282,10 +332,11 @@ export function calculateFusionSplicerMetrics(state, options = {}) {
     // Find linked subscribers
     const matchedCustomers = customers.filter((c) => {
       const cArea = normalizeText(c.area || c.mohalla || '');
+      if (!cArea || ['-', '—', 'unknown', 'n/a', 'na', 'none', 'null', '?'].includes(cArea)) return false;
       return areaAliases.some((alias) => cArea.includes(alias) || alias.includes(cArea));
     });
 
-    const activeSubscribers = matchedCustomers.filter((c) => c.status !== 'archived' && c.status !== 'Offline');
+    const activeSubscribers = matchedCustomers.filter((c) => !isArchivedCust(c) && statusWord(c) !== 'offline');
     const subscriberCount = matchedCustomers.length;
     const activeCount = activeSubscribers.length;
 
@@ -297,11 +348,12 @@ export function calculateFusionSplicerMetrics(state, options = {}) {
         : '2026-10');
     let corridorBilled = 0;
     matchedCustomers.forEach((c) => {
-      const b = bills.find((bill) => bill.customerId === c.id && bill.month === refMonth);
-      if (b && typeof b.amount === 'number') {
-        corridorBilled += b.amount;
+      const b = bills.find((bill) => String(bill.customerId ?? '').trim().toLowerCase() === String(c.id ?? '').trim().toLowerCase()
+        && bill.month === refMonth && !isVoidedBill(bill) && strictMoney(bill.amount) !== null);
+      if (b) {
+        corridorBilled += strictMoney(b.amount);
       } else {
-        corridorBilled += (c.planRate || 2200);
+        corridorBilled += (strictMoney(c.planRate) ?? 2200);
       }
     });
 

@@ -35,7 +35,7 @@ let qaGeneration = 0;
 
 /** Test-only reset (the loader cache is module state). */
 export function resetQaLoaderForTests() {
-  qaGeneration++;
+  qaGeneration += 1;
   qaPromise = null;
   qaLoaded = false;
 }
@@ -50,22 +50,26 @@ export function isQaSetupsLoaded() { return qaLoaded; }
 export function loadQaSetups(importer = realImporter) {
   if (!qaPromise) {
     const generation = qaGeneration;
-    qaPromise = Promise.resolve()
+    const promise = Promise.resolve()
       .then(() => {
         if (typeof importer !== 'function') throw new TypeError('QA importer must be a function');
         return importer();
       })
       .then(mod => {
-        if (!mod || (typeof mod !== 'object' && typeof mod !== 'function')) {
-          throw new TypeError('QA chunk did not return a module namespace');
+        if (!mod || (typeof mod !== 'object' && typeof mod !== 'function') || Array.isArray(mod)) {
+          throw new TypeError('QA setups module did not load as a module namespace.');
         }
         if (generation === qaGeneration) qaLoaded = true;
         return mod;
       })
       .catch(err => {
-        if (generation === qaGeneration) qaPromise = null;
+        if (generation === qaGeneration && qaPromise === promise) {
+          qaPromise = null;
+          qaLoaded = false;
+        }
         throw err;
       });
+    qaPromise = promise;
   }
   return qaPromise;
 }

@@ -14,6 +14,25 @@ const makeId = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Ma
 const cents = value => Math.round(Number(value || 0) * 100);
 const money = value => Number((value / 100).toFixed(2));
 const nonblank = value => value !== null && value !== undefined && value !== '';
+const foldDigits = value => String(value ?? '')
+  .replace(/[\u06f0-\u06f9]/g, ch => String(ch.charCodeAt(0) - 0x06f0))
+  .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660));
+const cleanPhase3Text = value => String(value ?? '')
+  .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '');
+const isPlaceholderPhase3Text = value => {
+  const text = cleanPhase3Text(value).trim().toLowerCase();
+  return !text || /^(todo|tbd|fixme|lorem( ipsum)?|placeholder|undefined|null|nan|xxx+|n\/?a|-+)$/.test(text);
+};
+// Strict money fold: Urdu/Arabic digits and thousand separators are how
+// amounts arrive; boolean/hex/array/object are never money.
+const foldMoney = value => {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string') return NaN;
+  const folded = foldDigits(value).replace(/[,\u066c\s]/g, '').replace(/\u066b/g, '.');
+  if (!/^-?\d+(\.\d+)?$/.test(folded)) return NaN;
+  return Number(folded);
+};
+const asArray = value => (Array.isArray(value) ? value : []);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const monthOf = value => typeof value === 'string' && DATE_RE.test(value) ? value.slice(0,7) : '';
@@ -23,15 +42,33 @@ const validDate = value => {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value;
 };
 const dateInZone = (date, opts) => Object.fromEntries(new Intl.DateTimeFormat('en-CA',{...opts,timeZone:'Asia/Karachi'}).formatToParts(date).filter(part=>part.type!=='literal').map(part=>[part.type,part.value]));
-export function pktDate(date = new Date()) { const p=dateInZone(date,{year:'numeric',month:'2-digit',day:'2-digit'}); return `${p.year}-${p.month}-${p.day}`; }
+export function pktDate(date = new Date()) {
+  const parsed = date instanceof Date ? date : new Date(date);
+  const safe = Number.isFinite(parsed.getTime()) ? parsed : new Date();
+  const p=dateInZone(safe,{year:'numeric',month:'2-digit',day:'2-digit'});
+  return `${p.year}-${p.month}-${p.day}`;
+}
 export function pktMonth(date = new Date()) { return monthOf(pktDate(date)); }
-export function addMonths(month, delta) { const [year,number]=month.split('-').map(Number); const index=year*12+number-1+delta; return `${Math.floor(index/12)}-${String(index%12+1).padStart(2,'0')}`; }
+export function addMonths(month, delta) {
+  const folded = foldDigits(month).trim();
+  if (!MONTH_RE.test(folded)) throw new Error('Choose a valid PKT calendar month.');
+  const step = typeof delta === 'string' ? Number(foldDigits(delta).trim()) : delta;
+  if (!Number.isInteger(step)) throw new Error('Month step must be a whole number.');
+  const [year,number]=folded.split('-').map(Number);
+  const index=year*12+number-1+step;
+  return `${Math.floor(index/12)}-${String(index%12+1).padStart(2,'0')}`;
+}
 export function sixMonths(referenceDate = new Date()) { const current=pktMonth(referenceDate); return Array.from({length:6},(_,i)=>addMonths(current,i-5)); }
 export function monthEnd(month) { if (!MONTH_RE.test(month)) throw new Error('Choose a valid PKT calendar month.'); const [year,number]=month.split('-').map(Number); return `${month}-${String(new Date(Date.UTC(year,number,0)).getUTCDate()).padStart(2,'0')}`; }
 function requireDate(value,label='Date') { const date=String(value??''); if(!validDate(date)) throw new Error(`${label} must be a valid Pakistan local date.`); return date; }
 function requireMonth(value) { const month=String(value??''); if(!MONTH_RE.test(month)) throw new Error('Choose a valid PKT calendar month.'); return month; }
 function requireText(value,max,label,required=true) { const text=String(value??'').trim(); if(required&&!text) throw new Error(`${label} is required.`); if(text.length>max) throw new Error(`${label} must be ${max} characters or fewer.`); return text; }
-function requireAmount(value,{allowZero=false,label='Amount'}={}) { if(!nonblank(value)&&allowZero) return null; const number=Number(value); if(!Number.isFinite(number)||number<(allowZero?0:0.01)) throw new Error(`${label} must be ${allowZero?'zero or greater':'greater than zero'}.`); return Number(number.toFixed(2)); }
+function requireAmount(value,{allowZero=false,label='Amount'}={}) {
+  if(!nonblank(value)&&allowZero) return null;
+  const number=foldMoney(value);
+  if(!Number.isFinite(number)||number<(allowZero?0:0.01)) throw new Error(`${label} must be ${allowZero?'zero or greater':'greater than zero'}.`);
+  return Number(number.toFixed(2));
+}
 function monthLastDayToday(referenceDate) { return pktDate(referenceDate); }
 
 export function addInventoryItem(state, fields, referenceDate = new Date()) {
@@ -156,13 +193,13 @@ export function addUmairWorkday(state,date) { return addUniquePayrollDate(state,
 export function removeUmairWorkday(state,date) { return removePayrollDate(state,'umairWorkdays',date,'Workday'); }
 export function buildManualPayrollSummary(state,month) {
   requireMonth(month);
-  const attendanceDays=[...new Set((state.saadAttendanceDays??[]).filter(date=>monthOf(date)===month))].sort();
-  const umairWorkdays=[...new Set((state.umairWorkdays??[]).filter(date=>monthOf(date)===month))].sort();
+  const attendanceDays=[...new Set(asArray(state?.saadAttendanceDays).filter(date=>validDate(date)&&monthOf(date)===month))].sort();
+  const umairWorkdays=[...new Set(asArray(state?.umairWorkdays).filter(date=>validDate(date)&&monthOf(date)===month))].sort();
   return {month,attendanceDays,attendanceDayCount:attendanceDays.length,umairWorkdays,umairWorkdayCount:umairWorkdays.length,
     umairMonthlyExpense:umairWorkdays.length*UMAIR_PER_LOGGED_WORKDAY};
 }
 
-function normalizedText(value) { return String(value??'').normalize('NFKC').replace(/\s+/gu,' ').trim(); }
+function normalizedText(value) { return cleanPhase3Text(value).normalize('NFKC').replace(/\s+/gu,' ').trim(); }
 function comparisonKey(value) { return normalizedText(value).toLowerCase().normalize('NFKC'); }
 function readableLabel(value) {
   const readableWord=word=>{
@@ -205,7 +242,7 @@ function stripMohallaPrefix(text) { const stripped=normalizedText(text).replace(
  *  label is the readable form used on cards; stored is the owner's standard
  *  spelling for saves (the input itself, trimmed, when it matches nothing). */
 export function canonicalMohalla(value) {
-  const text=normalizedText(value); if(!text)return null;
+  const text=normalizedText(value); if(!text||isPlaceholderPhase3Text(text))return null;
   const stripped=stripMohallaPrefix(text),key=comparisonKey(stripped);
   // Aliases win over the default list: a stored spelling variant folds
   // to its canonical mohalla before the default-list match runs.
@@ -292,9 +329,9 @@ export function sortMohallaNamesByNumberedOrder(names) {
 }
 
 export function canonicalPackage(value) {
-  const text=normalizedText(value); if(!text)return null;
+  const text=foldDigits(normalizedText(value)); if(!text)return null;
   const bundle=text.match(/^(\d+)\s*mbps\s*\/\s*(\d+)\s*gb$/iu);
-  if(bundle)return{key:`${bundle[1]}mbps/${bundle[2]}gb`,label:`${bundle[1]} Mbps / ${bundle[2]}GB`};
+  if(bundle)return{key:`${Number(bundle[1])}mbps/${Number(bundle[2])}gb`,label:`${Number(bundle[1])} Mbps / ${Number(bundle[2])}GB`};
   // "Unlimited" plans fold to one label per speed, whatever the stored
   // spelling ("15Mbps Unlimited", "15 Mbps Unlimited", "15mbps-unlimited",
   // "15mbps unlimited", "29 Mbps Unlimited"). The word "Unlimited" is what
@@ -307,10 +344,10 @@ export function canonicalPackage(value) {
   // Other bare speeds keep their plain label: their capped plans exist, so
   // "5 Mbps" must not become Unlimited.
   const unlimited=text.match(/^(\d+)\s*[- ]?mbps\s*[- ]?unlimited$/iu);
-  if(unlimited)return{key:`${unlimited[1]}mbps-unlimited`,label:`${unlimited[1]} Mbps Unlimited`};
+  if(unlimited)return{key:`${Number(unlimited[1])}mbps-unlimited`,label:`${Number(unlimited[1])} Mbps Unlimited`};
   const speed=text.match(/^(\d+)\s*mbps$/iu);
-  if(speed&&(speed[1]==='15'||speed[1]==='29'))return{key:`${speed[1]}mbps-unlimited`,label:`${speed[1]} Mbps Unlimited`};
-  return speed?{key:`${speed[1]}mbps`,label:`${speed[1]} Mbps`}:{key:comparisonKey(text),label:readableLabel(text)};
+  if(speed&&(Number(speed[1])===15||Number(speed[1])===29))return{key:`${Number(speed[1])}mbps-unlimited`,label:`${Number(speed[1])} Mbps Unlimited`};
+  return speed?{key:`${Number(speed[1])}mbps`,label:`${Number(speed[1])} Mbps`}:{key:comparisonKey(text),label:readableLabel(text)};
 }
 function subscriptionExclusionReason(customer,onDate) {
   const date=typeof onDate==='string'?onDate:pktDate(onDate),month=monthOf(date);
@@ -333,7 +370,7 @@ export function areaLabel(customer) {
 }
 function uniqueCustomerRows(customers) {
   const seen=new Set();
-  return customers.filter((customer,index)=>{
+  return asArray(customers).filter(customer=>customer&&typeof customer==='object').filter((customer,index)=>{
     const key=customer?.id!==undefined&&customer?.id!==null&&String(customer.id)!==''?`id:${customer.id}`:customer?.customerNumber!==undefined?`number:${customer.customerNumber}`:`row:${index}`;
     if(seen.has(key))return false; seen.add(key); return true;
   });
@@ -344,7 +381,8 @@ function billRevision(bill) {
 }
 function uniqueBillsForCustomer(customer) {
   const byMonth=new Map();
-  for(const [index,bill] of (customer.bills??[]).entries()) {
+  for(const [index,bill] of asArray(customer?.bills).entries()) {
+    if(!bill||typeof bill!=='object')continue;
     const key=MONTH_RE.test(String(bill.month??''))?`month:${bill.month}`:`row:${bill.id??index}`;
     const current=byMonth.get(key),revision=billRevision(bill);
     if(!current||revision>current.revision||(revision===current.revision&&String(bill.id??'').localeCompare(String(current.bill.id??''))>0))byMonth.set(key,{bill,revision});
@@ -358,19 +396,19 @@ function uniqueBillsForCustomer(customer) {
 // the Owner Khata split, phase-3 analytics and area collections all
 // exclude it (the allocation engine, Doctor and shop settlement already
 // did; the P&L family now agrees with them).
-export function paymentEntries(state) { return allBills(state).flatMap(({customer,bill})=>(bill.payments??[]).filter(payment=>!isVoidedPayment(payment)).map(payment=>({customer,bill,payment}))); }
-function allBills(state) { return uniqueCustomerRows(state.customers??[]).flatMap(customer=>uniqueBillsForCustomer(customer).map(bill=>({customer,bill}))); }
+export function paymentEntries(state) { return allBills(state).flatMap(({customer,bill})=>asArray(bill.payments).filter(payment=>payment&&typeof payment==='object'&&!isVoidedPayment(payment)).map(payment=>({customer,bill,payment}))); }
+function allBills(state) { return uniqueCustomerRows(state?.customers).flatMap(customer=>uniqueBillsForCustomer(customer).map(bill=>({customer,bill}))); }
 function dateThrough(referenceDate,month) { const end=monthEnd(month); const today=pktDate(referenceDate); return end>today?today:end; }
 export function outstandingAtMonthEnd(state,month,referenceDate=new Date()) {
   const cutoff=dateThrough(referenceDate,month); let totalCents=0,billCount=0; const byCustomer=new Map();
-  for(const customer of uniqueCustomerRows(state.customers??[])) {
+  for(const customer of uniqueCustomerRows(state?.customers)) {
     const bills=uniqueBillsForCustomer(customer).filter(bill=>MONTH_RE.test(bill.month)&&bill.month<=month).sort((a,b)=>a.month.localeCompare(b.month));
     let pendingCredit=0,customerCents=0;
     for(const bill of bills) {
-      const due=Number(bill.dueAmount); if(!Number.isFinite(due)||due<=0) continue; billCount++;
+      const due=foldMoney(bill.dueAmount); if(!Number.isFinite(due)||due<=0) continue; billCount++;
       let remaining=cents(due); const credit=Math.min(remaining,pendingCredit); remaining-=credit; pendingCredit-=credit;
-      const payments=[...(bill.payments??[])].filter(payment=>!isVoidedPayment(payment)&&validDate(payment.date)&&payment.date<=cutoff).sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
-      for(const payment of payments) { const value=cents(payment.amount); const applied=Math.min(value,remaining); remaining-=applied; pendingCredit+=value-applied; }
+      const payments=asArray(bill.payments).filter(payment=>payment&&typeof payment==='object'&&!isVoidedPayment(payment)&&validDate(payment.date)&&payment.date<=cutoff&&foldMoney(payment.amount)>0).sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
+      for(const payment of payments) { const value=cents(foldMoney(payment.amount)); const applied=Math.min(value,remaining); remaining-=applied; pendingCredit+=value-applied; }
       customerCents+=remaining;
     }
     totalCents+=customerCents; byCustomer.set(customer.id,money(customerCents));

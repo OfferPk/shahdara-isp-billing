@@ -43,8 +43,27 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', '\u2013', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function idText(value) {
+  return foldDigits(cleanText(value));
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function isLeapYear(year) {
@@ -54,19 +73,24 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validPriceReviewDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
 
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    if (!/^\d+$/.test(folded)) return null;
+    const parsed = Number(folded);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
   return null;
 }
 
@@ -80,11 +104,11 @@ function wholeRupees(value) {
  */
 export function normalizePriceReviewWorksheet(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
+  const id = idText(raw.id);
   const packageName = text(raw.package);
   const currentPrice = wholeRupees(raw.currentPrice);
   const comparedFigure = wholeRupees(raw.comparedFigure);
-  const reviewDate = text(raw.reviewDate);
+  const reviewDate = foldDigits(text(raw.reviewDate));
   const reviewer = text(raw.reviewer);
   if (!id || !packageName || !reviewer) return null;
   if (currentPrice === null || currentPrice < 1) return null;
@@ -118,7 +142,7 @@ export function normalizePriceReviewList(list) {
 
 export function findPriceReviewWorksheet(list, id) {
   const clean = normalizePriceReviewList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return null;
   return clean.find((entry) => entry.id === wanted) ?? null;
 }
@@ -133,7 +157,7 @@ export function recordPriceReviewWorksheet(list, raw) {
 
 export function removePriceReviewWorksheet(list, id) {
   const clean = normalizePriceReviewList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return clean;
   return clean.filter((entry) => entry.id !== wanted);
 }
@@ -233,7 +257,9 @@ export function priceReviewsForPackageHtml(list, packageName) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function priceReviewCsv(list) {

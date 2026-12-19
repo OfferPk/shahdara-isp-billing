@@ -36,8 +36,27 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', '\u2013', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+function cleanText(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function idText(value) {
+  return foldDigits(cleanText(value));
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return cleanText(value);
 }
 
 function isLeapYear(year) {
@@ -46,31 +65,34 @@ function isLeapYear(year) {
 
 export function validCommunityMeetingDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
 
 function splitLines(value) {
-  if (Array.isArray(value)) {
-    return value.map((item) => text(item)).filter(Boolean);
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split('\n') : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    const line = text(item);
+    if (!line || seen.has(line.toLowerCase())) continue;
+    seen.add(line.toLowerCase());
+    out.push(line);
   }
-  if (typeof value === 'string') {
-    return value.split('\n').map((line) => text(line)).filter(Boolean);
-  }
-  return [];
+  return out;
 }
 
 export function normalizeCommunityMeeting(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  const id = idText(raw.id);
   const mohalla = text(raw.mohalla);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   if (!id || !mohalla) return null;
   if (!validCommunityMeetingDate(date)) return null;
   return {
@@ -98,7 +120,7 @@ export function normalizeCommunityMeetingList(list) {
 
 export function findCommunityMeeting(list, id) {
   const clean = normalizeCommunityMeetingList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return null;
   return clean.find((entry) => entry.id === wanted) ?? null;
 }
@@ -113,7 +135,7 @@ export function recordCommunityMeeting(list, raw) {
 
 export function removeCommunityMeeting(list, id) {
   const clean = normalizeCommunityMeetingList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return clean;
   return clean.filter((entry) => entry.id !== wanted);
 }
@@ -198,7 +220,9 @@ export function communityMeetingsForMohallaHtml(list, mohalla) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function communityMeetingCsv(list) {

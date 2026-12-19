@@ -49,10 +49,12 @@ test('qaModalsPromise is declared before the boot-time renderDetail() call', () 
   const declarations = appLines.filter((line) => line === 'let qaModalsPromise = null;');
   assert.equal(declarations.length, 1, 'exactly one `let qaModalsPromise = null;` must exist');
   const declarationLine = lineNo(/^let qaModalsPromise = null;$/);
-  // The boot call is the column-0 `renderDetail();` in the top-level boot
-  // block (indented calls inside functions are post-evaluation).
-  const bootCallLine = lineNo(/^renderDetail\(\);$/);
-  assert.notEqual(bootCallLine, -1, 'top-level renderDetail() boot call must exist');
+  // Load-speed fix: the boot renderDetail() now runs inside
+  // runBootSecondaryRenders (deferred to idle after first paint), so it
+  // executes even later than the old column-0 boot call — the TDZ
+  // guarantee this pin protects is stronger, not weaker.
+  const bootCallLine = lineNo(/^\s+renderDetail\(\);$/);
+  assert.notEqual(bootCallLine, -1, 'deferred boot renderDetail() call must exist');
   assert.ok(
     declarationLine < bootCallLine,
     `let qaModalsPromise (line ${declarationLine}) must execute before the boot call (line ${bootCallLine}), or the boot read throws a TDZ ReferenceError`,

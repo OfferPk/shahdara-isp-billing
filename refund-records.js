@@ -73,9 +73,57 @@ export function validRefundDate(value) {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', '-', '--', 'null', 'undefined', 'none', 'unknown']);
+function foldDigits(text) {
+  return text.replace(/[۰-۹٠-٩]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
 function cleanText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function idText(value) {
+  const text = cleanText(value);
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function plainToCents(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const cents = Math.round(value * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  if (typeof value === 'string') {
+    const text = foldDigits(value.trim()).replace(/,/g, '');
+    if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return null;
+    const cents = Math.round(Number(text) * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  return null;
+}
+function centsValue(value) {
+  if (Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string' && /^[+-]?\d+$/.test(foldDigits(value.trim()))) {
+    const cents = Number(foldDigits(value.trim()));
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
+  return null;
+}
+
+function isVoided(record) {
+  const flag = record.voided;
+  if (flag === true || flag === 1) return true;
+  const words = ['true', 'yes', '1', 'void', 'voided', 'reversed', 'cancelled', 'canceled'];
+  if (typeof flag === 'string' && words.includes(flag.trim().toLowerCase())) return true;
+  const status = cleanText(record.status).toLowerCase();
+  return words.includes(status);
+}
+function tierLimit(value) {
+  if (value === null || value === undefined || value === 0) return null;
+  const cents = centsValue(value);
+  return cents !== null && cents > 0 ? cents : -1;
 }
 
 /**
@@ -85,14 +133,9 @@ function cleanText(value) {
  */
 export function refundAmountCents(record, centsKey, plainKey) {
   if (!record || typeof record !== 'object') return null;
-  if (Number.isInteger(record[centsKey])) return record[centsKey];
-  const plain = record[plainKey];
-  if (typeof plain === 'number' && Number.isFinite(plain)) return Math.round(plain * 100);
-  if (typeof plain === 'string' && plain.trim() !== '') {
-    const parsed = Number(plain.trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
-  }
-  return null;
+  const centsRaw = record[centsKey];
+  if (centsRaw !== null && centsRaw !== undefined && centsRaw !== '') return centsValue(centsRaw);
+  return plainToCents(record[plainKey]);
 }
 
 export const REFUND_METHODS = ['cash', 'bank_transfer', 'mobile_wallet', 'cheque', 'other'];
@@ -100,12 +143,13 @@ export const REFUND_SOURCE_KINDS = ['credit', 'overpayment'];
 
 export function normalizeRefund(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customerId = cleanText(record.customerId);
-  const sourceKind = cleanText(record.sourceKind);
-  const sourceId = cleanText(record.sourceId);
-  const reason = cleanText(record.reason);
-  const method = cleanText(record.method);
+  if (isVoided(record)) return null;
+  const id = idText(record.id);
+  const customerId = idText(record.customerId);
+  const sourceKind = cleanText(record.sourceKind).toLowerCase().replace(/[\s-]+/g, '');
+  const sourceId = idText(record.sourceId);
+  const reason = idText(record.reason);
+  const method = cleanText(record.method).toLowerCase().replace(/[\s-]+/g, '_');
   if (!id || !customerId || !sourceKind || !sourceId || !reason || !method) return null;
   if (!REFUND_SOURCE_KINDS.includes(sourceKind)) return null;
   if (!REFUND_METHODS.includes(method)) return null;
@@ -119,14 +163,14 @@ export function normalizeRefund(record) {
   return {
     id,
     customerId,
-    customerName: cleanText(record.customerName),
+    customerName: idText(record.customerName),
     sourceKind,
     sourceId,
     sourceAmountCents,
     amountCents,
     reason,
     method,
-    approvalId: cleanText(record.approvalId),
+    approvalId: idText(record.approvalId),
     refundDate,
   };
 }
@@ -134,9 +178,21 @@ export function normalizeRefund(record) {
 export function normalizeRefundList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const sources = new Map();
   for (const item of list) {
     const normalized = normalizeRefund(item);
-    if (normalized) out.push(normalized);
+    if (!normalized || seenIds.has(normalized.id.toLowerCase())) continue;
+    const key = `${normalized.sourceKind}|${normalized.sourceId.toLowerCase()}`;
+    const source = sources.get(key);
+    if (source && (source.amount !== normalized.sourceAmountCents
+      || source.used + normalized.amountCents > normalized.sourceAmountCents)) continue;
+    seenIds.add(normalized.id.toLowerCase());
+    sources.set(key, {
+      amount: normalized.sourceAmountCents,
+      used: (source?.used ?? 0) + normalized.amountCents,
+    });
+    out.push(normalized);
   }
   return out;
 }
@@ -188,13 +244,17 @@ export function checkRefundApproval(amountCents, tierLimitCents, approvalId) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) {
     return { allowed: false, reason: 'Refund amount is not a positive figure.' };
   }
-  if (tierLimitCents === null || tierLimitCents === undefined || !Number.isInteger(tierLimitCents) || tierLimitCents <= 0) {
+  const tier = tierLimit(tierLimitCents);
+  if (tier === -1) {
+    return { allowed: false, reason: 'Operator tier limit is damaged; refund held.' };
+  }
+  if (tier === null) {
     return { allowed: true, reason: 'No operator tier limit set.' };
   }
-  if (amountCents <= tierLimitCents) {
+  if (amountCents <= tier) {
     return { allowed: true, reason: 'Within the operator tier.' };
   }
-  if (cleanText(approvalId)) {
+  if (idText(approvalId)) {
     return { allowed: true, reason: 'Above the operator tier, owner approval recorded.' };
   }
   return { allowed: false, reason: 'Above the operator tier: an owner approval id is required.' };
@@ -264,7 +324,8 @@ export function refundHtml(record) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '').replace(/\r/g, ' ');
+  if (/^[=+\-@]/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

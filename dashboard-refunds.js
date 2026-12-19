@@ -28,7 +28,7 @@
 import { normalizeRefundList } from './refund-records.js';
 import { formatPKR } from './core.js';
 import { t } from './nav-language.js';
-import { pktMonth } from './phase3.js';
+import { pktDate, pktMonth } from './phase3.js';
 
 /**
  * Reads the refunds for the dashboard's own month, in integer
@@ -42,11 +42,26 @@ import { pktMonth } from './phase3.js';
  * @returns {Object} { month, amountCents, count } — money in
  *   integer cents; count is the number of refunds this month
  */
+function safeCount(value) {
+  const count = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : value;
+  return Number.isSafeInteger(count) && count > 0 ? count : 0;
+}
+function safeCents(value) {
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+
 export function calculateRefundsThisMonth(refunds, referenceDate) {
-  const month = pktMonth(referenceDate);
+  let month = '';
+  let today = '';
+  try {
+    month = pktMonth(referenceDate);
+    today = pktDate(referenceDate);
+  } catch {
+    return { month: '', amountCents: 0, count: 0 };
+  }
   const summary = { month, amountCents: 0, count: 0 };
   for (const refund of normalizeRefundList(refunds)) {
-    if (refund.refundDate.slice(0, 7) !== month) continue;
+    if (refund.refundDate.slice(0, 7) !== month || refund.refundDate > today) continue;
     summary.amountCents += refund.amountCents;
     summary.count += 1;
   }
@@ -61,7 +76,7 @@ export function calculateRefundsThisMonth(refunds, referenceDate) {
  * @returns {string} The plain-word count line
  */
 export function refundsCountText(summary) {
-  const count = summary?.count ?? 0;
+  const count = safeCount(summary?.count);
   return t(count === 1 ? 'dash_refunds_count_sing' : 'dash_refunds_count_plur', null, { count });
 }
 
@@ -73,6 +88,7 @@ export function refundsCountText(summary) {
  */
 export function renderDashboardRefunds(doc, summary) {
   if (!doc || !summary) return;
+  summary = { ...summary, amountCents: safeCents(summary.amountCents), count: safeCount(summary.count) };
   const totalEl = doc.getElementById('rfdRefundTotal');
   if (totalEl) totalEl.textContent = formatPKR((summary.amountCents ?? 0) / 100);
   const lineEl = doc.getElementById('rfdRefundLine');

@@ -48,21 +48,35 @@
 //     uncatalogued, never silently folded into a catalogue
 //     reason, so the pattern the owner sees is honest.
 
-export const WAIVER_REASON_STARTERS = [
-  { code: 'HARDSHIP', meaning: 'Customer facing genuine financial hardship', category: 'hardship' },
-  { code: 'GOODWILL', meaning: 'Goodwill gesture for a loyal customer', category: 'goodwill' },
-  { code: 'ERROR', meaning: 'Correction of a billing error', category: 'error correction' },
-];
+// Frozen: a caller mutating the starter catalogue must never rewrite
+// the reasons every other screen counts by.
+export const WAIVER_REASON_STARTERS = Object.freeze([
+  Object.freeze({ code: 'HARDSHIP', meaning: 'Customer facing genuine financial hardship', category: 'hardship' }),
+  Object.freeze({ code: 'GOODWILL', meaning: 'Goodwill gesture for a loyal customer', category: 'goodwill' }),
+  Object.freeze({ code: 'ERROR', meaning: 'Correction of a billing error', category: 'error correction' }),
+]);
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Control, bidi and zero-width marks fold away so stored text can
+  // never break a one-line display or hide characters.
+  return typeof value === 'string'
+    ? value.replace(/[\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+// A catalogue code is a short token, never free words: spaces or
+// symbols would make counting by code guesswork again.
+const WAIVER_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{0,31}$/;
+function cleanWaiverCode(value) {
+  const code = cleanText(value).toUpperCase();
+  return WAIVER_CODE_RE.test(code) ? code : '';
 }
 
 export function normalizeWaiverReason(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const code = cleanText(raw.code).toUpperCase();
-  const meaning = cleanText(raw.meaning);
-  const category = cleanText(raw.category);
+  const code = cleanWaiverCode(raw.code);
+  const meaning = cleanText(raw.meaning).slice(0, 160);
+  const category = cleanText(raw.category).slice(0, 60);
   if (!code || !meaning || !category) return null;
   return { code, meaning, category };
 }
@@ -82,7 +96,7 @@ export function normalizeWaiverReasonList(list) {
 
 export function findWaiverReason(list, code) {
   const clean = normalizeWaiverReasonList(list);
-  const wanted = cleanText(code).toUpperCase();
+  const wanted = cleanWaiverCode(code);
   return clean.find((entry) => entry.code === wanted) ?? null;
 }
 
@@ -95,7 +109,8 @@ export function recordWaiverReason(list, entry) {
 }
 
 export function removeWaiverReason(list, code) {
-  const wanted = cleanText(code).toUpperCase();
+  const wanted = cleanWaiverCode(code);
+  if (!wanted) return normalizeWaiverReasonList(list);
   return normalizeWaiverReasonList(list).filter((entry) => entry.code !== wanted);
 }
 
@@ -117,11 +132,11 @@ export function waiverReasonsForCategory(list, category) {
 // uncatalogued rather than being guessed into a reason.
 function waiverReasonCodeOf(waiver) {
   if (!waiver || typeof waiver !== 'object') return '';
-  return cleanText(waiver.reasonCode).toUpperCase();
+  return cleanWaiverCode(waiver.reasonCode);
 }
 
 export function waiversForReason(waivers, code) {
-  const wanted = cleanText(code).toUpperCase();
+  const wanted = cleanWaiverCode(code);
   if (!wanted || !Array.isArray(waivers)) return [];
   return waivers.filter((waiver) => waiverReasonCodeOf(waiver) === wanted);
 }
@@ -155,8 +170,9 @@ export function waiverReasonSummary(catalogue, waivers) {
 }
 
 export function waiverReasonText(entry) {
-  if (!entry) return 'No waiver reason.';
-  return `${entry.code}: ${entry.meaning} (${entry.category}).`;
+  const clean = normalizeWaiverReason(entry);
+  if (!clean) return 'No waiver reason.';
+  return `${clean.code}: ${clean.meaning} (${clean.category}).`;
 }
 
 function escapeHtml(value) {
@@ -164,11 +180,12 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function waiverReasonHtml(entry) {
-  if (!entry) return '<p>No waiver reason.</p>';
+  if (!normalizeWaiverReason(entry)) return '<p>No waiver reason.</p>';
   return `<p>${escapeHtml(waiverReasonText(entry))}</p>`;
 }
 
@@ -182,8 +199,11 @@ export function waiverReasonAllHtml(entries) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // Spreadsheet formula guard: a meaning or category starting with
+  // =, +, -, @ or a tab is text, never a formula to run on open.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function waiverReasonCsv(entries) {

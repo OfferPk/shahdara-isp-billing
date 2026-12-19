@@ -13,6 +13,12 @@ import { TIA_598_COLOR_CODES, resolveFiberCoreFromNumber } from './nav-vfl-trace
 
 export const FUSION_SPLICE_STORAGE_KEY = 'shahdara_fusion_splice_records_v1';
 
+const BIDI_RE=/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+function plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/٫/g,'.').replace(/٬|,/g,'');return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+function cleanText(v,fb=''){const s=(v==null?'':String(v)).replace(BIDI_RE,'').trim();return s||fb;}
+function meas(v,fb){const n=plainNumber(v);return n==null||n<0?fb:n;}
+
+
 export const FUSION_FIBER_TYPES = [
   { id: 'SM_G652D', name: 'ITU-T G.652.D (Standard Singlemode SMF-28)', mfdUm: 9.2, coreDiaUm: 8.2, lossLimitDb: 0.05, cleaveLimitDeg: 1.0 },
   { id: 'BIF_G657A1', name: 'ITU-T G.657.A1 (Bend-Insensitive Drop Fiber)', mfdUm: 8.8, coreDiaUm: 8.0, lossLimitDb: 0.05, cleaveLimitDeg: 1.2 },
@@ -77,9 +83,9 @@ export function calculateEstimatedSpliceLoss({
   const fiber = FUSION_FIBER_TYPES.find(f => f.id === fiberTypeId) || FUSION_FIBER_TYPES[0];
   const align = FUSION_ALIGN_MODES.find(a => a.id === alignModeId) || FUSION_ALIGN_MODES[0];
 
-  const offset = Math.max(0, Math.min(2.5, Number(coreOffsetUm) || 0));
-  const cleaveL = Math.max(0, Math.min(5.0, Number(leftCleaveDeg) || 0));
-  const cleaveR = Math.max(0, Math.min(5.0, Number(rightCleaveDeg) || 0));
+  const offset = Math.min(2.5, meas(coreOffsetUm,0.15));
+  const cleaveL = Math.min(5.0, meas(leftCleaveDeg,0.5));
+  const cleaveR = Math.min(5.0, meas(rightCleaveDeg,0.6));
 
   const mfdRadius = fiber.mfdUm / 2; // e.g. 4.6 µm
   const lambdaUm = 1.31; // 1310 nm standard singlemode propagation wavelength
@@ -118,13 +124,17 @@ export function evaluateSpliceQuality(
   proofTestPassed = true,
   sleeveStatusId = 'CURED_SOLID'
 ) {
-  const loss = Math.max(0, Number(lossDb) || 0);
-  const cleaveL = Math.max(0, Number(leftCleaveDeg) || 0);
-  const cleaveR = Math.max(0, Number(rightCleaveDeg) || 0);
+  const lossN=plainNumber(lossDb),clN=plainNumber(leftCleaveDeg),crN=plainNumber(rightCleaveDeg);
+  const lossValid=lossN!=null&&lossN>=0;
+  const loss = lossValid?lossN:0;
+  const cleaveL = clN==null||clN<0?0.5:clN;
+  const cleaveR = crN==null||crN<0?0.6:crN;
   const sleeveStatus = FUSION_SLEEVE_STATUSES[sleeveStatusId] || FUSION_SLEEVE_STATUSES.CURED_SOLID;
 
   let grade = SPLICE_QUALITY_GRADES.RE_SPLICE;
-  if (loss <= 0.02) {
+  if (!lossValid) {
+    grade = SPLICE_QUALITY_GRADES.RE_SPLICE;
+  } else if (loss <= 0.02) {
     grade = SPLICE_QUALITY_GRADES.EXCELLENT;
   } else if (loss <= 0.05) {
     grade = SPLICE_QUALITY_GRADES.GOOD;
@@ -136,6 +146,8 @@ export function evaluateSpliceQuality(
 
   const warnings = [];
   const recommendations = [];
+  if(!lossValid){warnings.push('Invalid splice loss measurement: re-measure before approval.');recommendations.push('Enter a valid measured splice loss in dB.');}
+  if(clN==null||clN<0||crN==null||crN<0){warnings.push('Invalid cleave angle measurement: re-cleave check required.');recommendations.push('Enter valid left/right cleave angles in degrees.');}
 
   // Mechanical proof test failure overrides everything
   if (!proofTestPassed) {
@@ -190,7 +202,7 @@ export function getSpliceAuditStore(storage = null) {
     const raw = store.getItem(FUSION_SPLICE_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(r=>r&&typeof r==='object'&&!Array.isArray(r)) : [];
   } catch (_) {
     return [];
   }
@@ -203,7 +215,8 @@ export function saveSpliceAuditStore(records, storage = null) {
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!store) return false;
   try {
-    store.setItem(FUSION_SPLICE_STORAGE_KEY, JSON.stringify(records.slice(0, 50)));
+    if(!Array.isArray(records)) return false;
+    store.setItem(FUSION_SPLICE_STORAGE_KEY, JSON.stringify(records.filter(r=>r&&typeof r==='object').slice(0, 50)));
     return true;
   } catch (_) {
     return false;
@@ -214,6 +227,7 @@ export function saveSpliceAuditStore(records, storage = null) {
  * Records a new splice audit entry into the persistent store.
  */
 export function recordSpliceAudit(entry, storage = null) {
+  entry=(entry&&typeof entry==='object')?entry:{};
   const current = getSpliceAuditStore(storage);
   const evaluation = evaluateSpliceQuality(
     entry.spliceLossDb,
@@ -234,7 +248,7 @@ export function recordSpliceAudit(entry, storage = null) {
     closureName: closure.name,
     area: closure.area,
     poleNumber: closure.poleNumber,
-    trayNumber: Number(entry.trayNumber) || closure.trayNumber,
+    trayNumber: Math.max(1,Math.round(meas(entry.trayNumber,closure.trayNumber)||closure.trayNumber)),
     inboundCoreNumber: inboundCore.coreNumber,
     inboundFiberName: inboundCore.fiberColor.name,
     inboundFiberHex: inboundCore.fiberColor.hex,
@@ -245,15 +259,15 @@ export function recordSpliceAudit(entry, storage = null) {
     alignModeId: entry.alignModeId || 'PAS_CORE',
     sleeveTypeId: entry.sleeveTypeId || 'SLEEVE_60MM',
     sleeveStatusId: entry.sleeveStatusId || 'CURED_SOLID',
-    leftCleaveDeg: Number(entry.leftCleaveDeg) || 0.5,
-    rightCleaveDeg: Number(entry.rightCleaveDeg) || 0.6,
-    coreOffsetUm: Number(entry.coreOffsetUm) || 0.15,
-    spliceLossDb: Number(entry.spliceLossDb) || 0.02,
+    leftCleaveDeg: meas(entry.leftCleaveDeg,0.5),
+    rightCleaveDeg: meas(entry.rightCleaveDeg,0.6),
+    coreOffsetUm: meas(entry.coreOffsetUm,0.15),
+    spliceLossDb: meas(entry.spliceLossDb,0.02),
     proofTestPassed: Boolean(entry.proofTestPassed),
     gradeId: evaluation.grade.id,
     gradeLabel: evaluation.grade.label,
     overallPass: evaluation.overallPass,
-    linemanNotes: String(entry.linemanNotes || '').trim()
+    linemanNotes: cleanText(entry.linemanNotes)
   };
 
   const updated = [newRecord, ...current].slice(0, 50);
@@ -286,10 +300,10 @@ export function clearSpliceAuditStore(storage = null) {
  */
 export function renderMobileSpliceSvg(spliceRecord) {
   const rec = spliceRecord || {};
-  const lossDb = Number(rec.spliceLossDb) || 0.022;
-  const leftCleave = Number(rec.leftCleaveDeg) || 0.5;
-  const rightCleave = Number(rec.rightCleaveDeg) || 0.6;
-  const coreOffset = Number(rec.coreOffsetUm) || 0.12;
+  const lossDb = meas(rec.spliceLossDb,0.022);
+  const leftCleave = meas(rec.leftCleaveDeg,0.5);
+  const rightCleave = meas(rec.rightCleaveDeg,0.6);
+  const coreOffset = meas(rec.coreOffsetUm,0.12);
   const proofPass = rec.proofTestPassed !== false;
   const sleeveStatus = FUSION_SLEEVE_STATUSES[rec.sleeveStatusId] || FUSION_SLEEVE_STATUSES.CURED_SOLID;
 
@@ -438,10 +452,10 @@ export function renderMobileSpliceSvg(spliceRecord) {
  */
 export function generateSpliceWhatsAppReport(spliceRecord, options = {}) {
   const rec = spliceRecord || {};
-  const loss = Number(rec.spliceLossDb) || 0.02;
-  const leftCleave = Number(rec.leftCleaveDeg) || 0.5;
-  const rightCleave = Number(rec.rightCleaveDeg) || 0.6;
-  const coreOffset = Number(rec.coreOffsetUm) || 0.15;
+  const loss = meas(rec.spliceLossDb,0.02);
+  const leftCleave = meas(rec.leftCleaveDeg,0.5);
+  const rightCleave = meas(rec.rightCleaveDeg,0.6);
+  const coreOffset = meas(rec.coreOffsetUm,0.15);
   const proofPass = rec.proofTestPassed !== false;
   const sleeveStatus = FUSION_SLEEVE_STATUSES[rec.sleeveStatusId] || FUSION_SLEEVE_STATUSES.CURED_SOLID;
   const evaluation = evaluateSpliceQuality(loss, leftCleave, rightCleave, proofPass, rec.sleeveStatusId);
@@ -454,14 +468,15 @@ export function generateSpliceWhatsAppReport(spliceRecord, options = {}) {
   const align = FUSION_ALIGN_MODES.find(a => a.id === rec.alignModeId) || FUSION_ALIGN_MODES[0];
   const sleeve = FUSION_SLEEVE_TYPES.find(s => s.id === rec.sleeveTypeId) || FUSION_SLEEVE_TYPES[0];
 
-  const now = rec.timestamp ? new Date(rec.timestamp) : new Date();
+  const parsedTs = rec.timestamp ? new Date(rec.timestamp) : new Date();
+  const now = Number.isNaN(parsedTs.getTime()) ? new Date() : parsedTs;
   const dateStr = now.toISOString().replace('T', ' ').slice(0, 19) + ' PKT';
 
   return [
     `⚡ *SHAHDARA ISP - OPTICAL FIBER FUSION SPLICE AUDIT* ⚡`,
     `📅 Date/Time: ${dateStr}`,
     `📍 Enclosure: ${closure.name}`,
-    `🏙️ Area: ${closure.area} (Pole: ${closure.poleNumber}, Tray: ${rec.trayNumber || closure.trayNumber})`,
+    `🏙️ Area: ${closure.area} (Pole: ${closure.poleNumber}, Tray: ${Math.max(1,Math.round(meas(rec.trayNumber,closure.trayNumber)||closure.trayNumber))})`,
     `📌 Landmark: ${closure.landmark}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `🔬 *FIBER CORE PAIR DETAILS*`,
@@ -479,7 +494,7 @@ export function generateSpliceWhatsAppReport(spliceRecord, options = {}) {
     `• Heat Shrink Sleeve: ${sleeve.name} - ${sleeveStatus.label}`,
     `• Overall QA Result: ${evaluation.overallPass ? 'APPROVED FOR SERVICE ✓' : 'RE-SPLICE REQUIRED ✗'}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-    `📝 Technician Notes: ${rec.linemanNotes || 'Arc alignment nominal. Heat shrink seated in tray.'}`,
+    `📝 Technician Notes: ${cleanText(rec.linemanNotes,'Arc alignment nominal. Heat shrink seated in tray.')}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Generated via Shahdara ISP Field Navigation Suite`
   ].join('\n');

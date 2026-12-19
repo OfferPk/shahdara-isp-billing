@@ -51,23 +51,38 @@ export const CONTACT_PREFERENCE_LANGUAGES = Object.freeze({
 export const CONTACT_PREFERENCE_NO_REASON = 'No reason recorded';
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.normalize('NFC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ' ').replace(/[ \t]+/g, ' ').trim()
+    : '';
+}
+
+const PLACEHOLDERS = new Set(['undefined', 'null', 'n/a', 'na', '-', '—', '–', '__proto__', 'constructor', 'prototype', '[object object]']);
+function isPlaceholder(value) {
+  const key = text(value).toLowerCase();
+  return PLACEHOLDERS.has(key) || /^\{.*\}$/.test(key);
+}
+function cleanName(value) {
+  const name = text(value);
+  return isPlaceholder(name) ? '' : name;
 }
 
 function isOptedOut(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+  return typeof value === 'string' && ['true', 'yes', '1', 'on', 'y', 'opted-out', 'opted out', 'do-not-message', 'do not message', 'dnd'].includes(value.trim().toLowerCase());
 }
 
 function textId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return text(value);
+  const id = text(value);
+  return isPlaceholder(id) ? '' : id;
 }
 
 function phoneText(value) {
+  if (isPlaceholder(value)) return '';
   return textId(value)
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/\s+/g, '');
 }
 
 function idKey(value) {
@@ -84,7 +99,8 @@ function isArchivedCustomer(item) {
 // Queue rows carry customerId; customer records carry id. Both
 // spellings mean the same customer, so lookups accept either.
 function itemCustomerId(item) {
-  return textId(item?.customerId ?? item?.id);
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return '';
+  return textId(item.customerId ?? item.id);
 }
 
 function escapeHtml(value) {
@@ -116,11 +132,11 @@ export function normalizeContactPreference(raw) {
       : null;
   return {
     customerId,
-    customerName: text(raw.customerName ?? raw.name),
+    customerName: cleanName(raw.customerName ?? raw.name),
     whatsappNumber: phoneText(raw.whatsappNumber ?? raw.preferredNumber ?? raw.whatsappPhone),
     language,
     doNotMessage,
-    doNotMessageReason: doNotMessage ? text(raw.doNotMessageReason ?? raw.reason) : '',
+    doNotMessageReason: doNotMessage ? cleanName(raw.doNotMessageReason ?? raw.reason) : '',
   };
 }
 
@@ -136,11 +152,12 @@ export function normalizeContactPreferences(list) {
 export function findContactPreference(list, customerId) {
   const id = idKey(customerId);
   if (!id || !Array.isArray(list)) return null;
+  let found = null;
   for (const raw of list) {
     const pref = normalizeContactPreference(raw);
-    if (pref && idKey(pref.customerId) === id) return pref;
+    if (pref && idKey(pref.customerId) === id) found = pref;
   }
-  return null;
+  return found;
 }
 
 // Insert or replace one customer's preference. Returns a NEW
@@ -168,12 +185,13 @@ export function removeContactPreference(list, customerId) {
 // existing send-time check does that.
 export function resolveContactRecipient({ customer, preference } = {}) {
   const rawPref = normalizeContactPreference(preference) ?? null;
-  const customerId = textId(customer?.id ?? customer?.customerId);
+  const cust = customer && typeof customer === 'object' && !Array.isArray(customer) ? customer : null;
+  const customerId = textId(cust?.id ?? cust?.customerId);
   const pref = rawPref && (!customerId || idKey(rawPref.customerId) === idKey(customerId)) ? rawPref : null;
-  const billingPhone = phoneText(customer?.whatsappPhone) || phoneText(customer?.phone);
+  const billingPhone = phoneText(cust?.whatsappPhone) || phoneText(cust?.phone);
   return {
     customerId,
-    customerName: text(customer?.name ?? customer?.customerName) || (pref ? pref.customerName : ''),
+    customerName: cleanName(cust?.name ?? cust?.customerName) || (pref ? pref.customerName : ''),
     whatsappNumber: (pref && pref.whatsappNumber) || billingPhone,
     language: pref ? pref.language : null,
     doNotMessage: pref ? pref.doNotMessage : false,
@@ -187,7 +205,7 @@ export function resolveContactRecipient({ customer, preference } = {}) {
 // skip — it never writes a draft itself, so Plans 11–13 keep
 // their own draft wording untouched.
 export function applyContactPreferenceToDraft(item, preferences) {
-  if (isArchivedCustomer(item)) return null;
+  if (!itemCustomerId(item) || isArchivedCustomer(item)) return null;
   const pref = findContactPreference(preferences, itemCustomerId(item));
   if (pref && pref.doNotMessage) return null;
   const recipient = resolveContactRecipient({ customer: item, preference: pref });
@@ -210,7 +228,8 @@ export function applyContactPreferencesToDrafts({ items, preferences, buildDraft
   for (const item of Array.isArray(items) ? items : []) {
     counts.total += 1;
     const itemKey = idKey(itemCustomerId(item));
-    if (itemKey && seenCustomers.has(itemKey)) { counts.excludedUndraftable += 1; continue; }
+    if (!itemKey) { counts.excludedUndraftable += 1; continue; }
+    if (seenCustomers.has(itemKey)) { counts.excludedUndraftable += 1; continue; }
     if (itemKey) seenCustomers.add(itemKey);
     if (isArchivedCustomer(item)) { counts.excludedUndraftable += 1; continue; }
     const pref = findContactPreference(preferences, itemCustomerId(item));
@@ -218,14 +237,15 @@ export function applyContactPreferencesToDrafts({ items, preferences, buildDraft
       counts.skipped += 1;
       skipped.push({
         customerId: pref.customerId,
-        customerName: text(item?.customerName ?? item?.name) || pref.customerName || '—',
+        customerName: cleanName(item?.customerName ?? item?.name) || pref.customerName || '—',
         reason: pref.doNotMessageReason || CONTACT_PREFERENCE_NO_REASON,
       });
       continue;
     }
     const recipient = resolveContactRecipient({ customer: item, preference: pref });
     const variant = recipient.language ?? CONTACT_PREFERENCE_LANGUAGES.ROMAN;
-    const built = typeof buildDraft === 'function' ? buildDraft(item, variant) : null;
+    let built = null;
+    try { built = typeof buildDraft === 'function' ? buildDraft(item, variant) : null; } catch { built = null; }
     const draftText = typeof built === 'string' ? built.trim() : '';
     if (!draftText) { counts.excludedUndraftable += 1; continue; }
     counts.drafted += 1;
@@ -245,14 +265,15 @@ export function applyContactPreferencesToAudience({ customers, preferences } = {
   const seenCustomers = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
     const customerKey = idKey(itemCustomerId(customer));
-    if (customerKey && seenCustomers.has(customerKey)) continue;
+    if (!customerKey) continue;
+    if (seenCustomers.has(customerKey)) continue;
     if (customerKey) seenCustomers.add(customerKey);
     if (isArchivedCustomer(customer)) continue;
     const pref = findContactPreference(preferences, itemCustomerId(customer));
     if (pref && pref.doNotMessage) {
       skipped.push({
         customerId: pref.customerId,
-        customerName: text(customer?.name ?? customer?.customerName) || pref.customerName || '—',
+        customerName: cleanName(customer?.name ?? customer?.customerName) || pref.customerName || '—',
         reason: pref.doNotMessageReason || CONTACT_PREFERENCE_NO_REASON,
       });
       continue;

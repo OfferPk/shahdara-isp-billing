@@ -36,7 +36,32 @@ export const FIELD_CHANGE_CHANGED_BY_MAX_LENGTH = 60;
 const FIELD_CHANGE_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanFieldChangeText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.normalize('NFC').replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+const FIELD_CHANGE_PLACEHOLDERS = new Set(['undefined', 'null', 'n/a', 'na', '-', '—', '–', '__proto__', '[object object]']);
+function isFieldChangePlaceholder(value) {
+  const key = cleanFieldChangeText(value).toLowerCase();
+  return FIELD_CHANGE_PLACEHOLDERS.has(key) || /^\{.*\}$/.test(key);
+}
+function capFieldChangeText(value, max) {
+  if (value.length <= max) return value;
+  let head = value.slice(0, max - 1);
+  if (/[\uD800-\uDBFF]$/.test(head)) head = head.slice(0, -1);
+  return `${head}…`;
+}
+function capFieldChangeValue(value) {
+  const max = FIELD_CHANGE_VALUE_MAX_LENGTH;
+  if (value.length <= max) return value;
+  let hash = 5381;
+  for (let i = 0; i < value.length; i += 1) hash = ((hash * 33) ^ value.charCodeAt(i)) >>> 0;
+  const marker = `…[${hash.toString(16).padStart(8, '0')}]`;
+  const tail = value.slice(-10);
+  let head = value.slice(0, max - marker.length - tail.length);
+  if (/[\uD800-\uDBFF]$/.test(head)) head = head.slice(0, -1);
+  return `${head}${marker}${tail}`;
 }
 
 function cleanFieldChangeKey(value) {
@@ -45,7 +70,8 @@ function cleanFieldChangeKey(value) {
 
 function cleanFieldChangeId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return cleanFieldChangeText(value);
+  const id = cleanFieldChangeText(value);
+  return isFieldChangePlaceholder(id) ? '' : id;
 }
 
 function foldFieldChangeDigits(value) {
@@ -60,10 +86,11 @@ function isFieldChangeLeapYear(year) {
 
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictFieldChangeDate(value) {
-  if (typeof value !== 'string') return false;
+  if (typeof value !== 'string' || value === '1970-01-01') return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -82,7 +109,7 @@ export function isStrictFieldChangeDate(value) {
 export function fieldChangeValueText(value) {
   const walk = (current, seen, depth) => {
     if (current === null || current === undefined) return '';
-    if (typeof current === 'string') return current.trim();
+    if (typeof current === 'string') return current.normalize('NFC').replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ' ').trim();
     if (typeof current === 'number') return Number.isFinite(current) ? String(current) : '';
     if (typeof current === 'boolean') return current ? 'true' : 'false';
     if (Array.isArray(current)) {
@@ -111,21 +138,23 @@ function escapeFieldChangeHtml(value) {
  * and both values).
  */
 export function normalizeFieldChangeDraft(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const customerId = cleanFieldChangeId(raw.customerId);
   const field = cleanFieldChangeText(raw.field);
-  const oldValue = fieldChangeValueText(raw.oldValue).slice(0, FIELD_CHANGE_VALUE_MAX_LENGTH);
-  const newValue = fieldChangeValueText(raw.newValue).slice(0, FIELD_CHANGE_VALUE_MAX_LENGTH);
-  const changedBy = cleanFieldChangeText(raw.changedBy).slice(0, FIELD_CHANGE_CHANGED_BY_MAX_LENGTH);
+  const oldFull = fieldChangeValueText(raw.oldValue);
+  const newFull = fieldChangeValueText(raw.newValue);
+  const oldValue = capFieldChangeValue(oldFull);
+  const newValue = capFieldChangeValue(newFull);
+  const changedBy = capFieldChangeText(cleanFieldChangeText(raw.changedBy), FIELD_CHANGE_CHANGED_BY_MAX_LENGTH);
   const date = foldFieldChangeDigits(raw.date);
-  if (!customerId || !field) return null;
-  if (oldValue === newValue) return null;
+  if (!customerId || !field || isFieldChangePlaceholder(field)) return null;
+  if (oldFull === newFull) return null;
   if (!isStrictFieldChangeDate(date)) return null;
   return { customerId, field, oldValue, newValue, changedBy, date };
 }
 
 export function normalizeFieldChangeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = cleanFieldChangeId(raw.id);
   if (!id) return null;
   const draft = normalizeFieldChangeDraft(raw);
@@ -149,12 +178,12 @@ export function normalizeFieldChangeList(list) {
 }
 
 function nextFieldChangeId(list) {
-  let max = 0;
+  let max = 0n;
   for (const entry of list) {
     const match = /^fch-(\d+)$/.exec(cleanFieldChangeKey(entry.id));
-    if (match) max = Math.max(max, Number(match[1]));
+    if (match) { const n = BigInt(match[1]); if (n > max) max = n; }
   }
-  return `fch-${max + 1}`;
+  return `fch-${max + 1n}`;
 }
 
 /**
@@ -206,7 +235,10 @@ export function recordFieldChanges(list, drafts) {
  * Inputs are never mutated.
  */
 export function fieldChangesForSave(oldRecord, newRecord, { by = '', date = '', fieldKeys = [] } = {}) {
-  const customerId = cleanFieldChangeId(newRecord?.id) || cleanFieldChangeId(oldRecord?.id);
+  const oldId = cleanFieldChangeId(oldRecord?.id);
+  const newId = cleanFieldChangeId(newRecord?.id);
+  if (oldId && newId && oldId.toLowerCase() !== newId.toLowerCase()) return [];
+  const customerId = newId || oldId;
   if (!customerId) return [];
   if (!isStrictFieldChangeDate(foldFieldChangeDigits(date))) return [];
   const keys = Array.isArray(fieldKeys) ? fieldKeys : [];
@@ -215,9 +247,10 @@ export function fieldChangesForSave(oldRecord, newRecord, { by = '', date = '', 
   for (const key of keys) {
     if (typeof key !== 'string' || key === '') continue;
     const keyValue = cleanFieldChangeText(key);
-    if (!keyValue || ['__proto__', 'constructor', 'prototype'].includes(keyValue)) continue;
-    if (seen.has(keyValue)) continue;
-    seen.add(keyValue);
+    if (!keyValue || isFieldChangePlaceholder(keyValue) || ['__proto__', 'constructor', 'prototype'].includes(keyValue.toLowerCase())) continue;
+    const seenKey = keyValue.toLowerCase();
+    if (seen.has(seenKey)) continue;
+    seen.add(seenKey);
     const oldValue = fieldChangeValueText(oldRecord?.[keyValue]);
     const newValue = fieldChangeValueText(newRecord?.[keyValue]);
     if (oldValue === newValue) continue;
@@ -248,9 +281,7 @@ export function fieldChangesForCustomer(list, customerId) {
 }
 
 export function fieldChangeSummaryText(entries) {
-  const list = (Array.isArray(entries) ? entries : []).filter(
-    (entry) => entry && typeof entry === 'object' && !Array.isArray(entry),
-  );
+  const list = normalizeFieldChangeList(entries);
   if (list.length === 0) return 'No field change recorded yet.';
   if (list.length === 1) return '1 field change recorded.';
   return `${list.length} field changes recorded.`;
@@ -266,9 +297,9 @@ export function fieldChangeSummaryText(entries) {
  * value is escaped, so a stored value can never break the markup.
  */
 export function fieldChangeHistorySectionHtml(customer, entries, labels, texts) {
-  if (!customer || typeof customer !== 'object') return '';
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return '';
   const changes = fieldChangesForCustomer(entries, customer.id);
-  const names = labels && typeof labels === 'object' ? labels : {};
+  const names = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
   const textOr = (value, fallback) => (typeof value === 'string' && value ? value : fallback);
   const heading = textOr(texts?.heading, 'Field change history');
   const intro = textOr(texts?.intro, 'Every change to this profile, with the old and new value, the date, and who recorded it — so a disputed change can be shown, not argued.');
@@ -277,7 +308,7 @@ export function fieldChangeHistorySectionHtml(customer, entries, labels, texts) 
   const listHtml = changes.length
     ? `<ul class="fch-list">${changes.map((entry) => {
       const label = Object.prototype.hasOwnProperty.call(names, entry.field) ? names[entry.field] : '';
-      const name = typeof label === 'string' && label ? label : entry.field;
+      const name = typeof label === 'string' && cleanFieldChangeText(label) && !isFieldChangePlaceholder(label) ? cleanFieldChangeText(label) : entry.field;
       const oldValue = entry.oldValue === '' ? notSet : entry.oldValue;
       const newValue = entry.newValue === '' ? notSet : entry.newValue;
       const by = entry.changedBy ? ` — by ${escapeFieldChangeHtml(entry.changedBy)}` : '';

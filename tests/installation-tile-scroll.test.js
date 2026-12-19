@@ -1,5 +1,5 @@
 // Installation-nav fix — the dashboard Installation tile must land on the
-// Customer installation dashboard section every time.
+// Installation list every time (2026-12-19: was Area Analytics ida panel).
 //
 // Two defects, both pinned here:
 //  1. Boot-time TDZ abort: `let qaModalsPromise` used to be declared with
@@ -14,7 +14,7 @@
 //     frame, which cancels any in-progress smooth scroll and parks the
 //     page at scroll 0 — the Area Analytics header + Pucho box the user
 //     saw. The handler must therefore scroll AFTER the router's rAF,
-//     and instantly (the panel sits ~190,000px down).
+//     and instantly (router instantTop parks at top first).
 //
 // The fix: the `let` moved up with the other top-level state, and the
 // handler scrolls on a double requestAnimationFrame with behavior
@@ -92,14 +92,14 @@ test('latestAnalyticsData is a top-level declaration whose assignment only runs 
 
 test('onInstallationDashboard still switches, renders, then scrolls — in that order', () => {
   const block = handlerBlock();
-  const switchAt = block.indexOf("switchView('analytics')");
-  const renderAt = block.indexOf('renderAnalytics()');
+  const switchAt = block.indexOf("switchView('installations')");
+  const renderAt = block.indexOf('renderInstallations()');
   const scrollAt = block.indexOf('scrollIntoView');
-  assert.ok(switchAt >= 0, 'handler must call switchView(\'analytics\')');
-  assert.ok(renderAt >= 0, 'handler must call renderAnalytics()');
+  assert.ok(switchAt >= 0, 'handler must call switchView(\'installations\')');
+  assert.ok(renderAt >= 0, 'handler must call renderInstallations()');
   assert.ok(scrollAt >= 0, 'handler must scroll to the installation heading');
-  assert.ok(switchAt < renderAt, 'switchView must run before renderAnalytics');
-  assert.ok(renderAt < scrollAt, 'renderAnalytics must run before the scroll');
+  assert.ok(switchAt < renderAt, 'switchView must run before renderInstallations');
+  assert.ok(renderAt < scrollAt, 'renderInstallations must run before the scroll');
 });
 
 test('the heading scroll runs on a double requestAnimationFrame, instantly', () => {
@@ -111,12 +111,12 @@ test('the heading scroll runs on a double requestAnimationFrame, instantly', () 
     'the scroll must be nested in two requestAnimationFrame callbacks so it runs after the router\'s single-rAF instantTop',
   );
   assert.ok(
-    block.includes("document.getElementById('idaHeading')"),
-    'the scroll must target #idaHeading by id',
+    block.includes("document.getElementById('installationsHeading')"),
+    'the scroll must target #installationsHeading by id',
   );
   assert.ok(
     block.includes("scrollIntoView({ behavior: 'instant', block: 'start' })"),
-    'the scroll must be instant with block start (the panel sits ~190,000px down)',
+    'the scroll must be instant with block start (router instantTop parks at top first)',
   );
   assert.ok(
     !block.includes("behavior: 'smooth'"),

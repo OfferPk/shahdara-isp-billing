@@ -4307,11 +4307,13 @@ function renderDashboard() {
     // router schedules inside switchView and would otherwise cancel a smooth
     // scroll), and it is instant because the panel sits ~190,000px down.
     onInstallationDashboard: () => {
-      switchView('analytics');
-      renderAnalytics();
+      // Babar/coordinator 2026-12-19: the Installation tile opens the
+      // Installation list itself, not the Area Analytics ida panel.
+      switchView('installations');
+      renderInstallations();
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          document.getElementById('idaHeading')?.scrollIntoView({ behavior: 'instant', block: 'start' });
+          document.getElementById('installationsHeading')?.scrollIntoView({ behavior: 'instant', block: 'start' });
         });
       });
     },
@@ -17251,6 +17253,11 @@ $('#saveMohallaButton').addEventListener('click', async () => {
     }
     profileEditMode = false;
     save(); renderDetail();
+    if (installEditReturnToList) {
+      installEditReturnToList = false;
+      switchView('installations');
+      renderInstallations();
+    }
     if (splitterMapModalController) splitterMapModalController.refresh();
     if (proRataAdjustment !== null) {
       toast(`Customer profile and mid-month pro-rata adjustment (${proRataAdjustment >= 0 ? formatPKR(proRataAdjustment).replace('PKR ', 'PKR +') : formatPKR(proRataAdjustment)}) saved.`);
@@ -17614,6 +17621,11 @@ $('#cancelProfileEditButton').addEventListener('click', async () => {
     if (!confirmed) return;
   }
   profileEditMode = false; renderDetail();
+  if (installEditReturnToList) {
+    installEditReturnToList = false;
+    switchView('installations');
+    renderInstallations();
+  }
 });
 
 // Profile polish batch: fully-red clickable errors, sticky save bar,
@@ -46546,6 +46558,7 @@ function wadaSectionBucketHtml(titleKey, list) {
 // The filter defaults to Missing Details (D9) so the operator lands on
 // the back-to-back fill queue; the search narrows by name, #ID or area.
 let installationsFilter = 'missing';
+let installEditReturnToList = false;
 let installationsSearchQuery = '';
 let installationsWired = false;
 
@@ -46554,6 +46567,22 @@ let installationsWired = false;
 // module's own rule, so the pill counts match the Home Total
 // Installation card. A recorded card with missing cost parts carries
 // a Partial badge but stays in Recorded.
+// Card display guards: only a plain decimal is fiber meters (true ->
+// "true m" and 'abc' -> "abc m" were displayed), and only a real
+// number / digit string is a customer number (#true was displayed).
+function installFiberMetersText(customer) {
+  const value = customer?.fiberMeters;
+  const text = typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? String(value)
+    : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value.trim()) ? value.trim() : '';
+  return text === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: text });
+}
+function installCustomerNumberText(customer) {
+  const value = customer?.customerNumber;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return value.trim();
+  return '?';
+}
 function installationsCardHtml(customer) {
   const cost = calculateInstallationCost(customer);
   const breakdown = profileInvestmentBreakdown(customer);
@@ -46561,14 +46590,12 @@ function installationsCardHtml(customer) {
   const netKind = cost.net === null ? '' : cost.net > 0 ? 'surplus' : cost.net < 0 ? 'subsidy' : 'breakeven';
   const netWord = cost.net === null ? '' : cost.net > 0 ? t('inst_net_surplus') : cost.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
   const partial = !missing && (breakdown.missing.length > 0 || cost.fiberCostUnknown);
-  const fiberText = customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === ''
-    ? PROFILE_EMPTY_DASH
-    : t('prof_fiber_meters', null, { meters: customer.fiberMeters });
+  const fiberText = installFiberMetersText(customer);
   const costText = !cost.hasAnyCost
     ? PROFILE_EMPTY_DASH
     : formatAmount(cost.totalCost) + (cost.totalIsPartial ? ` (${t('prof_install_partial')})` : '');
   const netText = cost.net === null ? PROFILE_EMPTY_DASH : formatAmount(cost.net);
-  return `<article class="installations-card" data-installations-customer="${escapeHtml(customer.id)}"><div class="installations-card-head"><span class="installations-card-id">#${escapeHtml(String(customer.customerNumber ?? '?'))}</span><strong class="installations-card-name" dir="auto">${escapeHtml(customer.name || customer.customerName || t('prof_not_set'))}</strong>${customer.mohalla ? `<span class="installations-area-pill">${escapeHtml(customer.mohalla)}</span>` : ''}${partial ? `<span class="installations-partial-badge">${escapeHtml(t('prof_install_partial'))}</span>` : ''}<button type="button" class="secondary-button installations-card-edit" data-installations-edit="${escapeHtml(customer.id)}">${escapeHtml(t('prof_view_edit'))}</button></div><dl class="installations-card-figures"><div><dt>${escapeHtml(t('prof_field_conn_fee'))}</dt><dd>${escapeHtml(profileEmptyMoney(customer.connectionFee))}</dd></div><div><dt>${escapeHtml(t('prof_field_fiber'))}</dt><dd>${escapeHtml(fiberText)}</dd></div><div><dt>${escapeHtml(t('prof_field_install_total'))}</dt><dd>${escapeHtml(costText)}</dd></div><div><dt>${escapeHtml(t('inst_kpi_net'))}</dt><dd><span class="installations-net-badge" data-net-kind="${netKind}">${escapeHtml(netText)}${netWord ? ` · ${escapeHtml(netWord)}` : ''}</span></dd></div></dl></article>`;
+  return `<article class="installations-card" data-installations-customer="${escapeHtml(customer.id)}"><div class="installations-card-head"><span class="installations-card-id">#${escapeHtml(installCustomerNumberText(customer))}</span><strong class="installations-card-name" dir="auto">${escapeHtml(customer.name || customer.customerName || t('prof_not_set'))}</strong>${customer.mohalla ? `<span class="installations-area-pill">${escapeHtml(customer.mohalla)}</span>` : ''}${partial ? `<span class="installations-partial-badge">${escapeHtml(t('prof_install_partial'))}</span>` : ''}<button type="button" class="secondary-button installations-card-edit" data-installations-edit="${escapeHtml(customer.id)}">${escapeHtml(t('prof_view_edit'))}</button></div><dl class="installations-card-figures"><div><dt>${escapeHtml(t('prof_field_conn_fee'))}</dt><dd>${escapeHtml(profileEmptyMoney(customer.connectionFee))}</dd></div><div><dt>${escapeHtml(t('prof_field_fiber'))}</dt><dd>${escapeHtml(fiberText)}</dd></div><div><dt>${escapeHtml(t('prof_field_install_total'))}</dt><dd>${escapeHtml(costText)}</dd></div><div><dt>${escapeHtml(t('inst_kpi_net'))}</dt><dd><span class="installations-net-badge" data-net-kind="${netKind}">${escapeHtml(netText)}${netWord ? ` · ${escapeHtml(netWord)}` : ''}</span></dd></div></dl></article>`;
 }
 
 function renderInstallations() {
@@ -46597,6 +46624,7 @@ function renderInstallations() {
   if (netCard) netCard.dataset.netKind = summary.net > 0 ? 'surplus' : summary.net < 0 ? 'subsidy' : 'breakeven';
   const netSmall = $('#installationsKpiNetSmall');
   if (netSmall) netSmall.textContent = summary.net > 0 ? t('inst_net_surplus') : summary.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
+  if (!['missing', 'recorded', 'all'].includes(installationsFilter)) installationsFilter = 'missing';
   // Pills carry live counts.
   const counts = { missing: feesSummary.notRecordedCount, recorded: feesSummary.recordedCount, all: feesSummary.totalCustomers };
   for (const [key, id] of [['missing', '#installationsCountMissing'], ['recorded', '#installationsCountRecorded'], ['all', '#installationsCountAll']]) {
@@ -46608,15 +46636,36 @@ function renderInstallations() {
   });
   // Cards: roster order, filtered by pill + search (name any part,
   // #ID, or area — the same any-part match the customer search uses).
-  const query = installationsSearchQuery.trim().toLowerCase();
-  const visible = (state.customers ?? []).filter((customer) => {
-    if (!customer || customer.archived) return false;
+  if (!['missing', 'recorded', 'all'].includes(installationsFilter)) installationsFilter = 'missing';
+  // Search fold: Urdu (U+06F0) / Arabic-Indic (U+0660) / fullwidth
+  // digits become ASCII so a #ID typed in Urdu digits matches, and
+  // whitespace + bidi/invisible marks collapse on both sides.
+  const installSearchFold = (value) => String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+  const query = installSearchFold(installationsSearchQuery);
+  // One card per customer id (last row wins), matching the KPI counts;
+  // only a stored boolean true is archived, as in the KPI summaries —
+  // a stray archived:'false' must not hide a counted customer.
+  const seenInstallIds = new Map();
+  for (const customer of (state.customers ?? [])) {
+    if (!customer || typeof customer !== 'object') continue;
+    const key = (typeof customer.id === 'string' || typeof customer.id === 'number')
+      ? String(customer.id).trim() : '';
+    if (key) seenInstallIds.set(key, customer);
+    else seenInstallIds.set(Symbol(), customer);
+  }
+  const visible = [...seenInstallIds.values()].filter((customer) => {
+    if (customer.archived === true) return false;
     const cost = calculateInstallationCost(customer);
     if (installationsFilter === 'missing' && cost.connectionFee !== null) return false;
     if (installationsFilter === 'recorded' && cost.connectionFee === null) return false;
     if (!query) return true;
-    const haystacks = [customer.name, customer.customerName, customer.mohalla, String(customer.customerNumber ?? '')];
-    return haystacks.some((value) => typeof value === 'string' && value.toLowerCase().includes(query));
+    const haystacks = [customer.name, customer.customerName, customer.nameUrdu, customer.mohalla, customer.area, String(customer.customerNumber ?? '')];
+    return haystacks.some((value) => typeof value === 'string' && installSearchFold(value).includes(query));
   });
   cardsEl.innerHTML = visible.map(installationsCardHtml).join('');
   if (emptyEl) emptyEl.hidden = visible.length > 0;
@@ -46648,8 +46697,13 @@ function renderInstallations() {
 // open the full form at the connection section, then refresh the
 // live-calc readout.
 function openCustomerInstallForm(customerId) {
-  if (!state.customers.some(customer => customer.id === customerId)) return;
-  selectCustomer(customerId);
+  // Card dataset id is always a string; a numeric stored id must open.
+  const target = (state.customers ?? []).find(customer =>
+    customer && (typeof customer.id === 'string' || typeof customer.id === 'number')
+    && String(customer.id) === String(customerId));
+  if (!target || target.archived === true) { renderInstallations(); return; }
+  installEditReturnToList = true;
+  selectCustomer(target.id);
   activateProfileTab('info');
   profileEditMode = true;
   $('#customerProfileView').hidden = true;
@@ -46659,7 +46713,11 @@ function openCustomerInstallForm(customerId) {
   const group = form.querySelector('[data-profile-form-section="connection"]');
   const firstField = group?.querySelector('input, select, textarea');
   if (group) group.scrollIntoView({ block: 'start' });
-  if (firstField) firstField.focus({ preventScroll: true });
+  // Never autofocus a date/month/time field: the picker opens at once
+  // and covers the form (F5). Scroll to the section is enough.
+  if (firstField && !['date', 'month', 'time', 'datetime-local'].includes(firstField.type)) {
+    firstField.focus({ preventScroll: true });
+  }
   renderInstallLiveCalc();
 }
 

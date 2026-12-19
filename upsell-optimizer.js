@@ -85,11 +85,45 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+const PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '?']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').trim().toLowerCase());
+}
+function collapse(value) {
+  const clean = text(value).replace(/\s+/g, ' ');
+  return isPlaceholder(clean) ? '' : clean;
+}
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+// Strict money: a real number or a plain decimal string (Urdu digits
+// folded). Blank, hex, boolean and junk are never a fee.
+function strictAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const clean = foldDigits(value).trim();
+  if (!/^\d+(\.\d+)?$/.test(clean)) return null;
+  const amount = Number(clean);
+  return Number.isFinite(amount) ? amount : null;
+}
+// Stored flags arrive spelled many ways: 'true'/'yes'/1 mean set,
+// 'false' means the customer is still live.
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', '1'].includes(text(value).toLowerCase());
+}
+
 /** True when the free text reads as a slow-speed complaint. */
 export function isSlowSpeedText(value) {
   const normalized = String(value ?? '').normalize('NFKC').toLocaleLowerCase();
   if (!normalized.trim()) return false;
-  return SLOW_SPEED_KEYWORDS.some((keyword) => normalized.includes(keyword));
+  // Latin keywords match as words (buffering/slowly count; shopping
+  // and a healthy speedtest do not), Urdu keywords as substrings.
+  if (/\b(slow|speed|buffer|latency|ping)(ing|ly)?\b/.test(normalized)) return true;
+  return SLOW_SPEED_KEYWORDS.some((keyword) => /[^\x00-\x7F]/.test(keyword) && normalized.includes(keyword));
 }
 
 /**
@@ -99,22 +133,33 @@ export function isSlowSpeedText(value) {
  */
 export function countSlowSpeedComplaints(customer, { complaints = [], tickets = [] } = {}) {
   if (!customer || typeof customer !== 'object') return { total: 0, register: 0, tickets: 0, incidents: 0 };
-  const id = String(customer.id ?? '');
+  const id = String(customer.id ?? '').trim();
+  if (!id || isPlaceholder(id)) return { total: 0, register: 0, tickets: 0, incidents: 0 };
+  const seen = new Set();
+  const fresh = (source, record) => {
+    const recordId = String(record.id ?? '').trim();
+    if (!recordId) return true;
+    const key = `${source}:${recordId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
   let register = 0;
   for (const complaint of (Array.isArray(complaints) ? complaints : [])) {
-    if (!complaint || String(complaint.customerId ?? '') !== id) continue;
-    if (isSlowSpeedText(`${complaint.issueCategory ?? ''} ${complaint.resolutionNote ?? ''}`)) register += 1;
+    if (!complaint || String(complaint.customerId ?? '').trim() !== id) continue;
+    if (fresh('register', complaint) && isSlowSpeedText(`${complaint.issueCategory ?? ''} ${complaint.resolutionNote ?? ''}`)) register += 1;
   }
   let ticketCount = 0;
   for (const ticket of (Array.isArray(tickets) ? tickets : [])) {
-    if (!ticket || String(ticket.customerId ?? '') !== id) continue;
-    if (ticket.faultPreset === SLOW_SPEED_TICKET_PRESET
+    if (!ticket || String(ticket.customerId ?? '').trim() !== id) continue;
+    const preset = collapse(ticket.faultPreset).toLowerCase();
+    if (fresh('tickets', ticket) && (preset === SLOW_SPEED_TICKET_PRESET.toLowerCase()
       || isSlowSpeedText(ticket.customFault)
-      || isSlowSpeedText(ticket.note)) ticketCount += 1;
+      || isSlowSpeedText(ticket.note))) ticketCount += 1;
   }
   let incidents = 0;
   for (const incident of (Array.isArray(customer.incidents) ? customer.incidents : [])) {
-    if (incident && isSlowSpeedText(incident.note)) incidents += 1;
+    if (incident && fresh('incidents', incident) && isSlowSpeedText(incident.note)) incidents += 1;
   }
   return { total: register + ticketCount + incidents, register, tickets: ticketCount, incidents };
 }
@@ -126,8 +171,8 @@ export function countSlowSpeedComplaints(customer, { complaints = [], tickets = 
 export function currentPackageInfo(customer) {
   if (!customer || typeof customer !== 'object') return { label: '', speedMbps: null, fee: null, packageId: null };
   const plan = billPackageByLabel(customer.packageSpeed);
-  const feeAmount = Number(customer.monthlySellingAmount);
-  const fee = Number.isFinite(feeAmount) && feeAmount > 0 ? feeAmount : (plan ? plan.price : null);
+  const feeAmount = strictAmount(customer.monthlySellingAmount);
+  const fee = feeAmount !== null && feeAmount > 0 ? feeAmount : (plan ? plan.price : null);
   return {
     label: text(customer.packageSpeed) || (plan ? plan.label : ''),
     speedMbps: plan ? plan.speedMbps : null,
@@ -142,7 +187,10 @@ export function currentPackageInfo(customer) {
  * Returns the catalogue entry or null when no upgrade exists.
  */
 export function nextUpgradeTier(speedMbps, fee) {
-  if (!Number.isFinite(speedMbps) || !Number.isFinite(fee)) return null;
+  const speed = strictAmount(speedMbps);
+  const feeAmount = strictAmount(fee);
+  if (speed === null || speed <= 0 || feeAmount === null || feeAmount < 0) return null;
+  speedMbps = speed; fee = feeAmount;
   let best = null;
   for (const plan of BILL_PACKAGES) {
     if (plan.speedMbps <= speedMbps || plan.price <= fee) continue;
@@ -172,15 +220,19 @@ export function pakistanMonthOf(referenceDate = new Date()) {
  */
 export function onTimePaidStreak(customer, allocations, referenceMonth = '') {
   if (!customer || typeof customer !== 'object') return 0;
-  const bills = (Array.isArray(customer.bills) ? customer.bills : [])
-    .filter((bill) => bill && MONTH_RE.test(String(bill.month ?? ''))
-      && bill.dueAmount !== null && bill.dueAmount !== undefined && bill.dueAmount !== ''
-      && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0)
-    .sort((a, b) => String(a.month).localeCompare(String(b.month)));
+  const byMonth = new Map();
+  for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+    if (!bill) continue;
+    const month = foldDigits(String(bill.month ?? '')).trim();
+    const due = strictAmount(bill.dueAmount);
+    if (!MONTH_RE.test(month) || due === null || due <= 0) continue;
+    byMonth.set(month, { bill, month }); // one bill per month, last wins; allocation lookup keeps the stored month key
+  }
+  const bills = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
   if (bills.length === 0) return 0;
   let index = bills.length - 1;
   if (String(bills[index].month) === referenceMonth
-    && derivedBillStatus(customer, bills[index], allocations) !== 'paid') {
+    && derivedBillStatus(customer, bills[index].bill, allocations) !== 'paid') {
     index -= 1; // the current month is still being collected
   }
   if (index < 0) return 0;
@@ -188,14 +240,17 @@ export function onTimePaidStreak(customer, allocations, referenceMonth = '') {
   let expected = String(bills[index].month);
   for (; index >= 0; index -= 1) {
     if (String(bills[index].month) !== expected) break;
-    if (derivedBillStatus(customer, bills[index], allocations) !== 'paid') break;
+    if (derivedBillStatus(customer, bills[index].bill, allocations) !== 'paid') break;
     streak += 1;
     expected = previousMonth(expected);
   }
   return streak;
 }
 
-const rs = (amount) => `Rs ${Number(amount || 0).toLocaleString('en-US')}`;
+const rs = (amount) => {
+  const value = strictAmount(amount);
+  return `Rs ${(value !== null && value > 0 ? value : 0).toLocaleString('en-US')}`;
+};
 
 /**
  * The prefilled WhatsApp upgrade offer (Roman Urdu — the language the
@@ -203,15 +258,16 @@ const rs = (amount) => `Rs ${Number(amount || 0).toLocaleString('en-US')}`;
  * the target package + price and the monthly difference.
  */
 export function buildUpgradeOfferText({ customerName = '', currentLabel = '', currentFee = 0, targetLabel = '', targetPrice = 0, gainPerMonth = 0 } = {}) {
-  const name = text(customerName) || 'Customer';
-  return `Assalam-o-Alaikum ${name}! Shahdara Fiber Net ki taraf se khaas offer: aap ka maujooda package ${currentLabel} (${rs(currentFee)}/month) hai. Sirf ${rs(gainPerMonth)} zyada mein aap ko ${targetLabel} (${rs(targetPrice)}/month) mil sakta hai — zyada speed, behtar streaming aur gaming! Upgrade karwana ho to is message ka jawab de dein. Shukriya! — Shahdara Fiber Net`;
+  const name = collapse(customerName) || 'Customer';
+  return `Assalam-o-Alaikum ${name}! Shahdara Fiber Net ki taraf se khaas offer: aap ka maujooda package ${collapse(currentLabel)} (${rs(currentFee)}/month) hai. Sirf ${rs(gainPerMonth)} zyada mein aap ko ${collapse(targetLabel)} (${rs(targetPrice)}/month) mil sakta hai — zyada speed, behtar streaming aur gaming! Upgrade karwana ho to is message ka jawab de dein. Shukriya! — Shahdara Fiber Net`;
 }
 
 function evaluateCustomer(customer, { complaints, tickets, allocations, referenceMonth }) {
   if (!customer || typeof customer !== 'object') return null;
-  if (customer.archived === true) return null;
-  if (customer.isFreeConnection === true) return null;
-  if ((customer.serviceStatus ?? 'not-set') !== 'active') return null;
+  if (!String(customer.id ?? '').trim() || isPlaceholder(customer.id)) return null;
+  if (truthyFlag(customer.archived)) return null;
+  if (truthyFlag(customer.isFreeConnection)) return null;
+  if (text(customer.serviceStatus).toLowerCase() !== 'active') return null;
   const info = currentPackageInfo(customer);
   if (info.speedMbps === null || info.speedMbps > UPSELL_MAX_SPEED_MBPS) return null;
   if (info.fee === null) return null;
@@ -236,7 +292,7 @@ function evaluateCustomer(customer, { complaints, tickets, allocations, referenc
   return {
     customerId: customer.id,
     customerNumber: customer.customerNumber ?? null,
-    customerName: text(customer.name),
+    customerName: collapse(customer.name),
     phone: text(customer.phone),
     mohalla: text(customer.mohalla),
     currentLabel: info.label,
@@ -271,9 +327,14 @@ export function buildUpsellCandidates(state, { complaints = [], tickets = [] } =
     tickets: Array.isArray(tickets) ? tickets : []
   };
   const out = [];
+  const seenCustomers = new Set();
   for (const customer of customers) {
     const candidate = evaluateCustomer(customer, { ...ledgers, allocations, referenceMonth });
-    if (candidate) out.push(candidate);
+    if (!candidate) continue;
+    const key = String(candidate.customerId ?? '').trim();
+    if (seenCustomers.has(key)) continue;
+    seenCustomers.add(key);
+    out.push(candidate);
   }
   out.sort((a, b) => (b.gainPerMonth - a.gainPerMonth)
     || (b.slowSpeedComplaints - a.slowSpeedComplaints)
@@ -297,8 +358,18 @@ export function upsellCandidateForCustomer(state, customer, { complaints = [], t
 /** Headline figures for the dashboard card header. */
 export function buildUpsellSummary(candidates) {
   const list = Array.isArray(candidates) ? candidates : [];
-  return {
-    count: list.length,
-    totalGainPerMonth: list.reduce((sum, candidate) => sum + (Number(candidate.gainPerMonth) || 0), 0)
-  };
+  const seen = new Set();
+  let count = 0;
+  let totalGainPerMonth = 0;
+  for (const candidate of list) {
+    if (!candidate || typeof candidate !== 'object') continue;
+    const key = String(candidate.customerId ?? '').trim();
+    if (!key || isPlaceholder(key) || seen.has(key)) continue;
+    const gain = strictAmount(candidate.gainPerMonth);
+    if (gain === null || gain <= 0) continue;
+    seen.add(key);
+    count += 1;
+    totalGainPerMonth += gain;
+  }
+  return { count, totalGainPerMonth };
 }

@@ -35,8 +35,15 @@ const BRAND_FULL = 'Shahdara Fiber Net';
 const BRAND_SHORT = 'SFN';
 
 /** House-consistent SMS phone check: valid Pakistani mobile or nothing. */
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 export function normalizeSmsPhone(phoneStr) {
-  const norm = normalizePakistaniWhatsAppPhone(phoneStr);
+  const norm = normalizePakistaniWhatsAppPhone(typeof phoneStr === 'string' ? foldDigits(phoneStr) : phoneStr);
   if (!norm.valid || !/^923\d{9}$/.test(norm.intlDigits)) {
     return {
       valid: false,
@@ -49,12 +56,22 @@ export function normalizeSmsPhone(phoneStr) {
 }
 
 const formatSmsAmount = (value) => {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return '';
+  // Strict money: blank/hex/boolean/negative is never a figure to
+  // text a customer; Urdu digits fold to the real amount. Zero is
+  // a real balance and still prints.
+  let amount = null;
+  if (typeof value === 'number' && Number.isFinite(value)) amount = value;
+  else if (typeof value === 'string' && /^\d+(\.\d+)?$/.test(foldDigits(value).trim())) amount = Number(foldDigits(value).trim());
+  if (amount === null || amount < 0) return '';
   return `Rs ${Math.round(amount).toLocaleString('en-PK')}`;
 };
 
-const cleanName = (value) => String(value ?? '').trim().replace(/\s+/g, ' ');
+const SMS_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '?']);
+const cleanName = (value) => {
+  const clean = String(value ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().replace(/\s+/g, ' ');
+  return SMS_PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+};
+const cleanSegment = (value) => String(value ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().replace(/\s+/g, ' ');
 
 /** Progressively shorter name forms: full, first token, truncated. */
 function nameForms(name) {
@@ -93,7 +110,7 @@ export function buildSmsReceiptBody({ customerName = '', amount = null, balanceD
     amountText ? `${amountText} wasool ho gaye.` : 'Payment wasool ho gayi.',
     balanceText ? `Baqaya: ${balanceText}.` : ''
   ].filter(Boolean).join(' ');
-  const receiptText = String(receiptNumber ?? '').trim();
+  const receiptText = cleanSegment(receiptNumber);
   const candidates = [];
   for (const name of nameForms(customerName)) {
     const greeting = name ? `Assalam-o-Alaikum ${name}, ` : '';
@@ -113,7 +130,7 @@ export function buildSmsReceiptBody({ customerName = '', amount = null, balanceD
  */
 export function buildSmsReminderBody({ customerName = '', balanceDue = null, dueText = '' } = {}) {
   const balanceText = balanceDue === null || balanceDue === undefined ? '' : formatSmsAmount(balanceDue);
-  const due = String(dueText ?? '').trim();
+  const due = cleanSegment(dueText);
   if (!balanceText) {
     const candidates = [];
     for (const name of nameForms(customerName)) {
@@ -139,7 +156,7 @@ export function buildSmsReminderBody({ customerName = '', balanceDue = null, due
 /** Build the sms: URI. Invalid phone -> { url: '', valid: false }. */
 export function buildSmsUrl(phoneStr, body = '') {
   const norm = normalizeSmsPhone(phoneStr);
-  const safeBody = typeof body === 'string' ? body : '';
+  const safeBody = typeof body === 'string' ? body.slice(0, SMS_BODY_MAX_LENGTH) : '';
   if (!norm.valid) {
     return { url: '', valid: false, intlDigits: '', formattedPhone: norm.formattedPhone, body: safeBody, error: norm.error };
   }

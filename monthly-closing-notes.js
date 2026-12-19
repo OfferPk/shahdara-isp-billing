@@ -18,10 +18,29 @@
 
 export const MONTHLY_CLOSING_NOTES_KEY = 'sisp_monthly_closing_notes_v1';
 
-const MONTH_RE = /^\d{4}-\d{2}$/;
+// Damaged-row guards (dues khata/revenue/notes batch): Urdu/Arabic
+// digit months canonicalize to YYYY-MM, impossible months (2026-13)
+// are dropped, a placeholder or invisible-only note is no note, and
+// bidi marks are stripped while Urdu joining marks stay. savedAt is
+// still kept verbatim when it is a string (owner-khata pin).
+const foldDigits = (value) => String(value)
+  .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+  .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+const PLACEHOLDER_RE = /^(not set|n\/a|none|null|undefined|-+)$/i;
+
+function canonicalMonth(value) {
+  const clean = foldDigits(value ?? '').trim();
+  const match = /^(\d{4})-(\d{2})$/.exec(clean);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  return year >= 1900 && year <= 2999 && month >= 1 && month <= 12 ? clean : null;
+}
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const clean = value.replace(/[\u200B\u202A-\u202E\u2066-\u2069\uFEFF\u061C]/g, '').trim();
+  return PLACEHOLDER_RE.test(clean) ? '' : clean;
 }
 
 /**
@@ -32,15 +51,29 @@ function cleanText(value) {
 export function sanitizeMonthlyClosingNotes(value) {
   const out = {};
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
-  for (const [month, entry] of Object.entries(value)) {
-    if (!MONTH_RE.test(month)) continue;
-    if (!entry || typeof entry !== 'object') continue;
-    const note = cleanText(entry.note);
+  for (const [rawMonth, entry] of Object.entries(value)) {
+    const month = canonicalMonth(rawMonth);
+    if (!month) continue;
+    // A legacy plain-string entry is the note itself.
+    const record = typeof entry === 'string' ? { note: entry, savedAt: '' } : entry;
+    if (!record || typeof record !== 'object') continue;
+    const note = cleanText(record.note);
     if (!note) continue;
-    out[month] = {
+    const candidate = {
       note,
-      savedAt: typeof entry.savedAt === 'string' ? entry.savedAt : ''
+      savedAt: typeof record.savedAt === 'string' ? record.savedAt : ''
     };
+    const existing = out[month];
+    if (existing) {
+      // Same canonical month stored twice: the later savedAt wins;
+      // an unparseable stamp never beats a parseable one.
+      const existingTime = Date.parse(existing.savedAt);
+      const candidateTime = Date.parse(candidate.savedAt);
+      const candidateWins = Number.isFinite(candidateTime)
+        && (!Number.isFinite(existingTime) || candidateTime > existingTime);
+      if (!candidateWins) continue;
+    }
+    out[month] = candidate;
   }
   return out;
 }
@@ -77,20 +110,21 @@ export function saveMonthlyClosingNotes(notes, storage) {
  */
 export function setMonthlyClosingNote(notes, month, note, referenceDate = new Date()) {
   const clean = sanitizeMonthlyClosingNotes(notes);
-  if (!MONTH_RE.test(String(month || ''))) return clean;
+  const canonical = canonicalMonth(month);
+  if (!canonical) return clean;
   const text = cleanText(note);
   if (!text) {
-    delete clean[month];
+    delete clean[canonical];
     return clean;
   }
-  const stamp = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
-    ? referenceDate.toISOString()
-    : new Date().toISOString();
-  return { ...clean, [month]: { note: text, savedAt: stamp } };
+  const parsed = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const stamp = !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : new Date().toISOString();
+  return { ...clean, [canonical]: { note: text, savedAt: stamp } };
 }
 
 /** Returns the saved note text for a month, or '' when none exists. */
 export function getMonthlyClosingNote(notes, month) {
   const clean = sanitizeMonthlyClosingNotes(notes);
-  return clean[month]?.note ?? '';
+  const canonical = canonicalMonth(month);
+  return canonical ? (clean[canonical]?.note ?? '') : '';
 }

@@ -75,16 +75,46 @@ const FLAG_ORDER = {
   [REVENUE_LEAK_MISSING_PROVIDER_COST]: 4
 };
 
+// Damaged-row guards (dues khata/revenue/notes batch): Urdu/Arabic
+// digits fold to ASCII, a blank or placeholder ('Not set') price is
+// unset — never a measured Rs 0 — a boolean is never money, and
+// bidi/invisible marks are stripped while Urdu joining marks stay.
+const foldDigits = (value) => String(value)
+  .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+  .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+const PLACEHOLDER_RE = /^(not set|n\/a|none|null|undefined|-+)$/i;
+const stripInvisible = (value) => value.replace(/[\u200B\u202A-\u202E\u2066-\u2069\uFEFF\u061C]/g, '');
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const clean = stripInvisible(value).trim();
+  return PLACEHOLDER_RE.test(clean) ? '' : clean;
 }
 
 function amountOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const amount = Number(value);
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  let raw = value;
+  if (typeof value === 'string') {
+    raw = foldDigits(value).replace(/[,\u066C\s]/g, '');
+    if (!raw || PLACEHOLDER_RE.test(raw)) return null;
+  }
+  const amount = Number(raw);
   if (!Number.isFinite(amount) || amount < 0) return null;
   return Math.round(amount * 100) / 100;
 }
+
+// Archived / FREE in every stored spelling; 'false'/'no' stay live.
+const truthyFlag = (value) => value === true || value === 1
+  || (typeof value === 'string' && /^(true|yes|1)$/i.test(value.trim()));
+const canonicalMonth = (value) => {
+  const clean = foldDigits(value ?? '').trim();
+  return isBillingCycleMonth(clean) ? clean : null;
+};
+const canonicalKey = (value) => {
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  const clean = stripInvisible(foldDigits(value)).trim();
+  return clean && !PLACEHOLDER_RE.test(clean) ? clean : null;
+};
 
 function positiveAmountOrNull(value) {
   const amount = amountOrNull(value);
@@ -114,10 +144,11 @@ function resolveContext(referenceDate, options) {
     reference = new Date();
   }
   let today = null;
-  if (isValidPauseDate(opts.today)) today = opts.today;
-  else if (typeof reference === 'string' && isValidPauseDate(reference.slice(0, 10))) today = reference.slice(0, 10);
+  const foldedToday = typeof opts.today === 'string' ? foldDigits(opts.today).trim() : opts.today;
+  if (isValidPauseDate(foldedToday)) today = foldedToday;
+  else if (typeof reference === 'string' && isValidPauseDate(foldDigits(reference).slice(0, 10))) today = foldDigits(reference).slice(0, 10);
   else today = pakistanDateKey(reference instanceof Date ? reference : new Date());
-  const month = isBillingCycleMonth(opts.month) ? opts.month : today.slice(0, 7);
+  const month = canonicalMonth(opts.month) ?? today.slice(0, 7);
   return { today, month };
 }
 
@@ -125,7 +156,7 @@ function normalizedStatus(customer) {
   const raw = typeof customer?.serviceStatus === 'string'
     ? customer.serviceStatus
     : (typeof customer?.status === 'string' ? customer.status : '');
-  return raw.trim().toLocaleLowerCase();
+  return stripInvisible(raw).trim().toLocaleLowerCase();
 }
 
 /** True when the record reads as an active subscriber. */
@@ -152,7 +183,8 @@ export function recordedPackagePrice(customer) {
 
 function billsOf(customer) {
   return (Array.isArray(customer?.bills) ? customer.bills : [])
-    .filter((bill) => bill && typeof bill === 'object' && isBillingCycleMonth(bill.month));
+    .filter((bill) => bill && typeof bill === 'object' && canonicalMonth(bill.month))
+    .map((bill) => ({ ...bill, month: canonicalMonth(bill.month) }));
 }
 
 function billRecordedAmount(bill) {
@@ -166,7 +198,7 @@ export function lastPricedBillBefore(customer, month) {
     if (bill.month >= month) continue;
     const amount = billRecordedAmount(bill);
     if (amount === null) continue;
-    if (!best || bill.month > best.month) best = { month: bill.month, amount };
+    if (!best || bill.month > best.month || (bill.month === best.month && amount > best.amount)) best = { month: bill.month, amount };
   }
   return best;
 }
@@ -189,16 +221,17 @@ function rateOrLastBill(customer, month) {
 
 function evaluateCustomer(customer, { today, month }) {
   if (!customer || typeof customer !== 'object') return [];
-  if (customer.archived === true) return [];
+  if (truthyFlag(customer.archived) || normalizedStatus(customer) === 'archived') return [];
   // Owner rule: FREE connections are Rs 0 by design and never billed —
   // no state they can be in is a revenue leak.
-  if (customer.isFreeConnection === true) return [];
+  if (truthyFlag(customer.isFreeConnection)) return [];
 
   const pause = sanitizePauseFields(customer);
   const pausedRecord = isPausedRecord(customer, pause);
   const active = isActiveRevenueCustomer(customer);
   const bills = billsOf(customer);
-  const currentBill = bills.find((bill) => bill.month === month) ?? null;
+  const currentBills = bills.filter((bill) => bill.month === month);
+  const currentBill = currentBills.find((bill) => billRecordedAmount(bill) !== null) ?? currentBills[0] ?? null;
   const hasCurrentBill = currentBill !== null;
   const hasPricedCurrentBill = currentBill !== null && billRecordedAmount(currentBill) !== null;
   const packagePrice = recordedPackagePrice(customer);
@@ -243,7 +276,8 @@ function evaluateCustomer(customer, { today, month }) {
   // (3) Missing current bill: active, not paused for this month
   // (recorded hold or a recorded skipped month), billing already
   // started, and no bill record for the current month at all.
-  const billingNotStarted = isBillingCycleMonth(customer.billingStartMonth) && customer.billingStartMonth > month;
+  const billingStartMonth = canonicalMonth(customer.billingStartMonth);
+  const billingNotStarted = billingStartMonth !== null && billingStartMonth > month;
   if (active && !hasCurrentBill && !billingNotStarted
     && !pausedRecord && !isBillingPaused(customer, month)) {
     push(REVENUE_LEAK_MISSING_BILL, rateOrLastBill(customer, month));
@@ -259,10 +293,10 @@ function evaluateCustomer(customer, { today, month }) {
   // being identifiable at all (an id, a number, or a name): a bare
   // malformed record with none of those has no profile to open,
   // so it is noise, not an actionable row.
-  const identifiable = (base.customerId !== null && base.customerId !== '')
-    || (base.customerNumber !== null && base.customerNumber !== '')
+  const identifiable = canonicalKey(base.customerId) !== null
+    || canonicalKey(base.customerNumber) !== null
     || base.customerName !== '';
-  if (identifiable && (customer.monthlySellingAmount === null || customer.monthlySellingAmount === undefined || customer.monthlySellingAmount === '')) {
+  if (identifiable && amountOrNull(customer.monthlySellingAmount) === null) {
     push(REVENUE_LEAK_MISSING_SELLING_AMOUNT, null);
   }
 
@@ -271,8 +305,7 @@ function evaluateCustomer(customer, { today, month }) {
   // counts as missing; zero counts as a recorded cost). The margin
   // cannot be estimated without a cost, so the row carries null.
   // Same identifiability gate as (4).
-  const providerCost = customer.monthlyPurchaseCost;
-  const hasProviderCost = !(providerCost === null || providerCost === undefined || providerCost === '' || !Number.isFinite(Number(providerCost)) || Number(providerCost) < 0);
+  const hasProviderCost = amountOrNull(customer.monthlyPurchaseCost) !== null;
   if (identifiable && !hasProviderCost) {
     push(REVENUE_LEAK_MISSING_PROVIDER_COST, null);
   }
@@ -289,10 +322,19 @@ export function buildRevenueLeakAudit(state, referenceDate = new Date(), options
   const context = resolveContext(referenceDate, options);
   const customers = state && Array.isArray(state.customers) ? state.customers : [];
   const rows = [];
-  for (const customer of customers) rows.push(...evaluateCustomer(customer, context));
+  const seenCustomers = new Set();
+  for (const customer of customers) {
+    const key = customer && typeof customer === 'object' ? canonicalKey(customer.id) : null;
+    if (key) {
+      if (seenCustomers.has(key)) continue;
+      seenCustomers.add(key);
+    }
+    rows.push(...evaluateCustomer(customer, context));
+  }
+  const numberOf = (value) => amountOrNull(value) ?? 0;
   rows.sort((a, b) => ((b.estimatedMonthlyLeakage ?? -1) - (a.estimatedMonthlyLeakage ?? -1))
     || ((FLAG_ORDER[a.flag] ?? 9) - (FLAG_ORDER[b.flag] ?? 9))
-    || (Number(a.customerNumber ?? 0) - Number(b.customerNumber ?? 0)));
+    || (numberOf(a.customerNumber) - numberOf(b.customerNumber)));
   return rows;
 }
 
@@ -314,7 +356,16 @@ export function revenueLeaksForCustomer(customer, referenceDate = new Date(), op
  * total takes the largest known estimate per customer.
  */
 export function buildRevenueLeakSummary(rows) {
-  const list = Array.isArray(rows) ? rows : [];
+  const rawList = Array.isArray(rows) ? rows : [];
+  const seenRows = new Set();
+  const list = rawList.filter((row) => {
+    const key = canonicalKey(row?.customerId) ?? canonicalKey(row?.customerNumber);
+    if (!key || !row?.flag) return true;
+    const rowKey = `${key}|${row.flag}`;
+    if (seenRows.has(rowKey)) return false;
+    seenRows.add(rowKey);
+    return true;
+  });
   const counts = {
     [REVENUE_LEAK_ZERO_RATE]: 0,
     [REVENUE_LEAK_EXPIRED_PAUSE]: 0,
@@ -326,9 +377,9 @@ export function buildRevenueLeakSummary(rows) {
   for (const row of list) {
     if (row && Object.hasOwn(counts, row.flag)) counts[row.flag] += 1;
     if (!row || row.estimatedMonthlyLeakage === null || row.estimatedMonthlyLeakage === undefined) continue;
-    const key = row.customerId ?? row.customerNumber;
-    if (key === null || key === undefined) continue;
-    const amount = Number(row.estimatedMonthlyLeakage) || 0;
+    const key = canonicalKey(row.customerId) ?? canonicalKey(row.customerNumber);
+    if (!key) continue;
+    const amount = amountOrNull(row.estimatedMonthlyLeakage) ?? 0;
     if (amount > (largestByCustomer.get(key) ?? 0)) largestByCustomer.set(key, amount);
   }
   const totalEstimatedMonthlyLeakage = Math.round(
@@ -336,7 +387,7 @@ export function buildRevenueLeakSummary(rows) {
   ) / 100;
   return {
     count: list.length,
-    flaggedCustomers: new Set(list.map((row) => row?.customerId ?? row?.customerNumber).filter((id) => id !== null && id !== undefined)).size,
+    flaggedCustomers: new Set(list.map((row) => canonicalKey(row?.customerId) ?? canonicalKey(row?.customerNumber)).filter(Boolean)).size,
     counts,
     zeroRateCount: counts[REVENUE_LEAK_ZERO_RATE],
     expiredPauseCount: counts[REVENUE_LEAK_EXPIRED_PAUSE],

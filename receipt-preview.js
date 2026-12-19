@@ -82,11 +82,21 @@ const RECEIPT_PREVIEW_TAX_LABEL = '🧾 Sales tax / سیلز ٹیکس (19.5%)';
 function urduDigitsToAscii(value) {
   return String(value)
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
+// Re-audit: bidi/invisible marks never ride into a printed field,
+// and a placeholder ('—', 'N/A', ...) is no value at all.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+const RECEIPT_PREVIEW_PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'not set', 'none', '.']);
+function realText(value) {
+  const cleaned = text(value);
+  return RECEIPT_PREVIEW_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function escapeHtml(value) {
@@ -107,15 +117,25 @@ function daysInMonth(year, month) {
 // A strict bill month (YYYY-MM). Anything else has no usable month,
 // so there is no preview.
 export function receiptPreviewIsStrictMonth(value) {
-  return RECEIPT_PREVIEW_MONTH_RE.test(text(value));
+  const month = urduDigitsToAscii(text(value));
+  return RECEIPT_PREVIEW_MONTH_RE.test(month) && !month.startsWith('0000-');
+}
+function canonicalMonth(value) {
+  const month = urduDigitsToAscii(text(value));
+  return receiptPreviewIsStrictMonth(month) ? month : '';
+}
+function canonicalDate(value) {
+  const date = urduDigitsToAscii(text(value));
+  return receiptPreviewIsStrictDate(date) ? date : '';
 }
 
 // A strict calendar day (YYYY-MM-DD, leap-aware). Anything else has no
 // usable date, so there is no preview.
 export function receiptPreviewIsStrictDate(value) {
-  const match = RECEIPT_PREVIEW_DATE_RE.exec(String(value ?? ''));
+  const match = RECEIPT_PREVIEW_DATE_RE.exec(urduDigitsToAscii(text(value)));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year === 0) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   return day >= 1 && day <= daysInMonth(year, month);
@@ -137,12 +157,16 @@ function customerNumberText(customerNumber) {
 export function receiptPreviewFigureCents(value) {
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return null;
+    // A sub-cent figure never moves the preview amount.
+    if (Math.abs(value * 100 - Math.round(value * 100)) >= 1e-6) return null;
     const cents = Math.round(value * 100);
     return Number.isSafeInteger(cents) ? cents : null;
   }
   if (typeof value !== 'string') return null;
-  const cleaned = urduDigitsToAscii(value.trim()).replace(/\s/g, '');
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  const cleaned = urduDigitsToAscii(value.trim())
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\s]/g, '')
+    .replace(/\u066c/g, ',').replace(/\uff0c/g, ',').replace(/\uff0e/g, '.');
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(cleaned)) return null;
   const cents = Math.round(Number(cleaned.replace(/,/g, '')) * 100);
   return Number.isSafeInteger(cents) ? cents : null;
 }
@@ -152,7 +176,7 @@ export function formatReceiptPreviewAmount(cents) {
   const parsed = typeof cents === 'string' && /^-?\d+$/.test(urduDigitsToAscii(cents.trim()))
     ? Number(urduDigitsToAscii(cents.trim()))
     : (typeof cents === 'number' && Number.isFinite(cents) ? cents : null);
-  if (parsed === null) return '';
+  if (parsed === null || parsed < 0) return '';
   const value = Math.round(parsed);
   if (!Number.isSafeInteger(value)) return '';
   return `PKR ${(value / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -164,17 +188,21 @@ export function formatReceiptPreviewAmount(cents) {
 // receipt to preview).
 export function normalizeReceiptPreview(input) {
   const source = input && typeof input === 'object' ? input : {};
-  if (source.split) return null;
-  const customerName = text(source.customerName);
+  // A stored string 'false'/'no' is not a split entry.
+  const splitFlag = typeof source.split === 'string'
+    ? ['true', 'yes', '1'].includes(text(source.split).toLowerCase())
+    : Boolean(source.split);
+  if (splitFlag) return null;
+  const customerName = realText(source.customerName);
   if (!customerName) return null;
   const receiptNumber = Number.isSafeInteger(source.receiptNumber) && source.receiptNumber > 0
     ? String(source.receiptNumber)
-    : urduDigitsToAscii(text(source.receiptNumber));
-  if (!receiptNumber) return null;
-  const date = text(source.date);
-  if (!receiptPreviewIsStrictDate(date)) return null;
-  const billMonth = text(source.billMonth);
-  if (!receiptPreviewIsStrictMonth(billMonth)) return null;
+    : urduDigitsToAscii(realText(source.receiptNumber));
+  if (!receiptNumber || /^#?0+$/.test(receiptNumber)) return null;
+  const date = canonicalDate(source.date);
+  if (!date) return null;
+  const billMonth = canonicalMonth(source.billMonth);
+  if (!billMonth) return null;
   const amountCents = receiptPreviewFigureCents(source.amount);
   if (amountCents === null || amountCents <= 0) return null;
   // The caller's overall remaining after this payment, in cents — a
@@ -189,7 +217,7 @@ export function normalizeReceiptPreview(input) {
   // caller joins the raw parts; normalize re-derives the receipt's
   // trimmed form (each comma part trimmed, empties dropped) so the
   // match can never false-negative on whitespace.
-  const area = text(source.area).split(',').map((part) => part.trim()).filter(Boolean).join(', ') || 'Not recorded';
+  const area = text(source.area).split(',').map((part) => realText(part)).filter(Boolean).join(', ') || 'Not recorded';
   // Plan 580 (D2(a)/D5(a)/T9): the target bill's sales tax, in
   // integer cents — null when the bill carries no tax (untaxed, or a
   // first-month-waived bill), never 0, never a rupee float, so the
@@ -201,9 +229,9 @@ export function normalizeReceiptPreview(input) {
     area,
     amountCents,
     amountText: formatReceiptPreviewAmount(amountCents),
-    amountWords: text(source.amountWords),
+    amountWords: realText(source.amountWords),
     salesTaxCents,
-    method: text(source.method) || 'Cash',
+    method: realText(source.method) || 'Cash',
     receiptNumber,
     date,
     billMonth,
@@ -241,9 +269,15 @@ export function receiptPreviewFor(input) {
 // stale text beside a changed figure can never print.
 function usableReceiptPreview(preview) {
   return Boolean(preview && typeof preview === 'object'
-    && text(preview.receiptNumber) && receiptPreviewIsStrictDate(text(preview.date))
-    && text(preview.customerName) && text(preview.area) && text(preview.method)
+    && realText(preview.receiptNumber) && !/^#?0+$/.test(urduDigitsToAscii(realText(preview.receiptNumber)))
+    && receiptPreviewIsStrictDate(text(preview.date))
+    && realText(preview.customerName) && realText(preview.area) && realText(preview.method)
     && Number.isSafeInteger(preview.amountCents) && preview.amountCents > 0);
+}
+// Forged fields print cleaned or not at all: a non-digit customer
+// number and a placeholder words line are omitted, bidi stripped.
+function previewCustomerNumber(preview) {
+  return customerNumberText(preview.customerNumber);
 }
 
 // The preview as plain lines, in the order the receipt prints them.
@@ -251,15 +285,15 @@ function usableReceiptPreview(preview) {
 export function receiptPreviewLineText(preview) {
   if (!usableReceiptPreview(preview)) return '';
   const lines = [
-    `Receipt: ${preview.receiptNumber}`,
-    `Date: ${preview.date}`,
+    `Receipt: ${urduDigitsToAscii(realText(preview.receiptNumber))}`,
+    `Date: ${canonicalDate(preview.date)}`,
   ];
-  if (receiptPreviewIsStrictMonth(preview.billMonth)) lines.push(`Bill month: ${preview.billMonth}`);
-  lines.push(`Customer: ${preview.customerName}${preview.customerNumber ? ` (#${preview.customerNumber})` : ''}`);
+  if (receiptPreviewIsStrictMonth(preview.billMonth)) lines.push(`Bill month: ${canonicalMonth(preview.billMonth)}`);
+  lines.push(`Customer: ${realText(preview.customerName)}${previewCustomerNumber(preview) ? ` (#${previewCustomerNumber(preview)})` : ''}`);
   // Plan 580 (D4(a)): the area prints directly after the customer,
   // exactly as the receipt prints it — 'Not recorded' when the
   // customer has no area recorded.
-  lines.push(`Area: ${preview.area}`);
+  lines.push(`Area: ${text(preview.area).split(',').map((part) => realText(part)).filter(Boolean).join(', ') || 'Not recorded'}`);
   lines.push(`Amount: ${formatReceiptPreviewAmount(preview.amountCents)}`);
   // Plan 580 (D3(a)/D4(a)/T6): the tax prints directly after the
   // amount, with the receipt's own bilingual label — only when the
@@ -268,7 +302,7 @@ export function receiptPreviewLineText(preview) {
   if (Number.isSafeInteger(preview.salesTaxCents) && preview.salesTaxCents > 0) {
     lines.push(`${RECEIPT_PREVIEW_TAX_LABEL}: ${formatReceiptPreviewAmount(preview.salesTaxCents)}`);
   }
-  if (preview.amountWords) lines.push(`Amount in words: ${preview.amountWords}`);
+  if (realText(preview.amountWords)) lines.push(`Amount in words: ${realText(preview.amountWords)}`);
   // Receipt final polish (2026-12-09, user decision): the Remaining
   // balance line prints ONLY when a balance is due — a settled bill
   // shows no 'PKR 0' line (same "never PKR 0" rule as the sales-tax
@@ -276,7 +310,7 @@ export function receiptPreviewLineText(preview) {
   if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents > 0) {
     lines.push(`Remaining balance: ${formatReceiptPreviewAmount(preview.remainingBalanceCents)}`);
   }
-  lines.push(`Method: ${preview.method}`);
+  lines.push(`Method: ${realText(preview.method)}`);
   return lines.join('\n');
 }
 
@@ -285,14 +319,14 @@ export function receiptPreviewLineText(preview) {
 export function receiptPreviewHtml(preview) {
   if (!usableReceiptPreview(preview)) return '';
   const rows = [
-    ['Receipt', preview.receiptNumber],
-    ['Date', preview.date],
+    ['Receipt', urduDigitsToAscii(realText(preview.receiptNumber))],
+    ['Date', canonicalDate(preview.date)],
   ];
-  if (receiptPreviewIsStrictMonth(preview.billMonth)) rows.push(['Bill month', preview.billMonth]);
-  rows.push(['Customer', `${preview.customerName}${preview.customerNumber ? ` (#${preview.customerNumber})` : ''}`]);
+  if (receiptPreviewIsStrictMonth(preview.billMonth)) rows.push(['Bill month', canonicalMonth(preview.billMonth)]);
+  rows.push(['Customer', `${realText(preview.customerName)}${previewCustomerNumber(preview) ? ` (#${previewCustomerNumber(preview)})` : ''}`]);
   // Plan 580 (D4(a)): the area prints directly after the customer —
   // 'Not recorded' when the customer has no area recorded.
-  rows.push(['Area', preview.area]);
+  rows.push(['Area', text(preview.area).split(',').map((part) => realText(part)).filter(Boolean).join(', ') || 'Not recorded']);
   rows.push(['Amount', formatReceiptPreviewAmount(preview.amountCents)]);
   // Plan 580 (D3(a)/D4(a)/T6): the tax prints directly after the
   // amount, with the receipt's own bilingual label — only when the
@@ -301,11 +335,11 @@ export function receiptPreviewHtml(preview) {
   if (Number.isSafeInteger(preview.salesTaxCents) && preview.salesTaxCents > 0) {
     rows.push([RECEIPT_PREVIEW_TAX_LABEL, formatReceiptPreviewAmount(preview.salesTaxCents)]);
   }
-  if (preview.amountWords) rows.push(['Amount in words', preview.amountWords]);
+  if (realText(preview.amountWords)) rows.push(['Amount in words', realText(preview.amountWords)]);
   if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents > 0) {
     rows.push(['Remaining balance', formatReceiptPreviewAmount(preview.remainingBalanceCents)]);
   }
-  rows.push(['Method', preview.method]);
+  rows.push(['Method', realText(preview.method)]);
   const fields = rows
     .map(([label, value]) => `<div class="receipt-field"><dt>${escapeHtml(label)}:</dt><dd>${escapeHtml(value)}</dd></div>`)
     .join('');
@@ -324,7 +358,8 @@ export function receiptPreviewHtml(preview) {
 export function receiptPreviewMatchesReceipt(preview, receipt) {
   if (!preview || typeof preview !== 'object') return false;
   if (!receipt || typeof receipt !== 'object') return false;
-  if (preview.customerName !== text(receipt.customerName)) return false;
+  if (!realText(preview.customerName) || realText(preview.customerName) !== realText(receipt.customerName)) return false;
+  if (!realText(preview.method) || !realText(receipt.paymentMethod)) return false;
   const custDigits = (value) => urduDigitsToAscii(text(value)).replace(/^0+(?=\d)/, '');
   if (custDigits(preview.customerNumber) !== custDigits(receipt.customerId)) return false;
   const paidCents = receiptPreviewFigureCents(receipt.paidAmount);
@@ -342,8 +377,8 @@ export function receiptPreviewMatchesReceipt(preview, receipt) {
   const receiptNo = (typeof receipt.receiptSequence === 'number' || typeof receipt.receiptSequence === 'string')
     ? String(receipt.receiptSequence) : text(receipt.receiptNumber);
   if (digitsOf(preview.receiptNumber) !== digitsOf(receiptNo)) return false;
-  if (preview.date !== text(receipt.paymentDate)) return false;
-  if (preview.billMonth !== text(receipt.servicePeriodStart).slice(0, 7)) return false;
+  if (canonicalDate(preview.date) !== canonicalDate(receipt.paymentDate) || !canonicalDate(preview.date)) return false;
+  if (canonicalMonth(preview.billMonth) !== canonicalMonth(urduDigitsToAscii(text(receipt.servicePeriodStart)).slice(0, 7)) || !canonicalMonth(preview.billMonth)) return false;
   // Plan 580 (D1(a)/D5(a)/D6(a)): the area must agree exactly as the
   // receipt prints it, and the tax must agree in integer cents —
   // null == null passes (untaxed), anything else must be equal.

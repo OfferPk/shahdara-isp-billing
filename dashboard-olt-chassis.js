@@ -384,7 +384,7 @@ export function renderOltChassisDiagramSvg(dynamics, options = {}) {
     const satBarWidth = Math.round((Math.min(100, d.portSaturationPct) / 100) * 260);
     const satColor = d.portSaturationPct >= 85 ? '#f59e0b' : '#10b981';
 
-    return `<svg class="olt-chassis-svg olt-compact-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Carrier OLT Chassis and Port Capacity Summary">
+    return `<svg class="olt-chassis-svg olt-compact-svg" dir="ltr" direction="ltr" viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Carrier OLT Chassis and Port Capacity Summary">
       <rect width="${width}" height="${height}" rx="8" fill="var(--bg-card, #1e293b)" stroke="var(--border, #334155)"/>
 
       <!-- Header -->
@@ -428,7 +428,7 @@ export function renderOltChassisDiagramSvg(dynamics, options = {}) {
   const width = 800;
   const height = 430;
 
-  return `<svg class="olt-chassis-svg olt-expanded-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Line Terminal Chassis Slot Architecture and Splitter Loss Budget">
+  return `<svg class="olt-chassis-svg olt-expanded-svg" dir="ltr" direction="ltr" viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Line Terminal Chassis Slot Architecture and Splitter Loss Budget">
     <rect width="${width}" height="${height}" rx="10" fill="var(--bg-card, #1e293b)" stroke="var(--border, #334155)"/>
 
     <!-- PANEL 1: CHASSIS HARDWARE ELEVATION & LINE CARDS -->

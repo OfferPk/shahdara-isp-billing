@@ -474,7 +474,7 @@ export function renderPonDbaQueueSvg(data, options = {}) {
         <span class="chart-top-bar-title">${_esc(selectedPort?.name)}</span>
         <span class="chart-top-bar-pill" style="color:${statusColor};background:${statusBg};">${_esc(d.status)}</span>
       </div>
-      <svg class="chart-svg pon-dba-svg compact-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLT PON DBA Latency Gauge">
+      <svg class="chart-svg pon-dba-svg compact-svg" dir="ltr" direction="ltr" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLT PON DBA Latency Gauge">
         <rect width="${width}" height="${height}" rx="8" fill="var(--surface, #ffffff)" />
 
 
@@ -511,7 +511,7 @@ export function renderPonDbaQueueSvg(data, options = {}) {
 
   // Full High-Detail Modal SVG with TDMA Burst Gantt & Latency Distribution Curve
   return `
-    <svg class="chart-svg pon-dba-svg full-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLT PON DBA Upstream Burst Schedule & Latency Distribution">
+    <svg class="chart-svg pon-dba-svg full-svg" dir="ltr" direction="ltr" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLT PON DBA Upstream Burst Schedule & Latency Distribution">
       <defs>
         <linearGradient id="latencyGradient" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="${statusColor}" stop-opacity="0.35" />

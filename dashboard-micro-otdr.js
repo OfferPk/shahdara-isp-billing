@@ -835,7 +835,7 @@ export function renderMicroOtdrTraceSvg(metrics, { compact = false } = {}) {
   const statusLabel = derivedStatus === 'Critical' ? 'CRITICAL FIBER BREAK' : derivedStatus === 'Warning' ? 'LINK DEGRADATION' : 'LINK OPTIMAL';
 
   return `
-    <svg class="micro-otdr-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Micro-OTDR Reflection Event Trace Diagram">
+    <svg class="micro-otdr-svg" dir="ltr" direction="ltr" viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Micro-OTDR Reflection Event Trace Diagram">
       <defs>
         <linearGradient id="otdrTraceGradient" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#0284c7" stop-opacity="0.35"/>

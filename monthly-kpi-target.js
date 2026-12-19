@@ -46,21 +46,36 @@ export function monthlyKpiTargetMonthEnd(month) {
   return `${month}-${String(lastDay).padStart(2, '0')}`;
 }
 
+function foldMonthlyKpiTargetDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 export function normalizeMonthlyKpiTargetFigure(value) {
   if (typeof value === 'number') {
-    if (!Number.isInteger(value) || value < 0) return null;
+    if (!Number.isSafeInteger(value) || value < 0) return null;
     return value;
   }
   if (typeof value === 'string') {
-    const clean = value.trim();
+    const clean = foldMonthlyKpiTargetDigits(value).trim().replace(/,/g, '');
     if (!/^\d+$/.test(clean)) return null;
-    return Number(clean);
+    const figure = Number(clean);
+    return Number.isSafeInteger(figure) ? figure : null;
   }
   return null;
 }
 
+const MONTHLY_KPI_TARGET_PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'not set', 'none']);
+
 function cleanMonthlyKpiTargetText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  // Bidi and zero-width wrappers come off and runs of space fold to
+  // one, so the same KPI name always lands in its own group; a
+  // placeholder reads as empty, never as a name.
+  const clean = value
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return MONTHLY_KPI_TARGET_PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
 }
 
 export function normalizeMonthlyKpiTarget(raw) {
@@ -82,9 +97,18 @@ export function normalizeMonthlyKpiTarget(raw) {
 export function normalizeMonthlyKpiTargetList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
+  const seenKpiMonths = new Set();
   for (const raw of list) {
     const clean = normalizeMonthlyKpiTarget(raw);
-    if (clean) out.push(clean);
+    if (!clean) continue;
+    // One target per id and per KPI-and-month, first one kept, so a
+    // duplicated stored row never counts twice.
+    const kpiMonth = `${clean.kpiName.toLowerCase()}|${clean.month}`;
+    if (seenIds.has(clean.id) || seenKpiMonths.has(kpiMonth)) continue;
+    seenIds.add(clean.id);
+    seenKpiMonths.add(kpiMonth);
+    out.push(clean);
   }
   return out;
 }
@@ -151,7 +175,7 @@ export function monthlyKpiTargetComparison(list, actuals) {
 }
 
 export function monthlyKpiTargetDifferenceText(difference) {
-  if (difference === null || difference === undefined) return 'No actual figure yet';
+  if (typeof difference !== 'number' || !Number.isFinite(difference)) return 'No actual figure yet';
   if (difference === 0) return 'On target';
   if (difference > 0) return `${difference} above target`;
   return `${-difference} below target`;
@@ -176,13 +200,18 @@ export function monthlyKpiTargetSummaryText(list) {
 }
 
 export function monthlyKpiTargetText(item) {
-  const late = monthlyKpiTargetIsLate(item) ? ' — set late' : '';
-  return `${item.kpiName} (${item.month}): target ${item.targetFigure}, set by ${item.setBy} on ${item.dateSet}${late}`;
+  const clean = normalizeMonthlyKpiTarget(item);
+  if (!clean) return '';
+  const late = monthlyKpiTargetIsLate(clean) ? ' — set late' : '';
+  return `${clean.kpiName} (${clean.month}): target ${clean.targetFigure}, set by ${clean.setBy} on ${clean.dateSet}${late}`;
 }
 
 export function monthlyKpiTargetComparisonText(entry) {
+  if (!entry || typeof entry !== 'object') return '';
   const base = monthlyKpiTargetText(entry.target);
-  const actual = entry.actualFigure === null ? 'not recorded' : String(entry.actualFigure);
+  if (!base) return '';
+  const actualFigure = normalizeMonthlyKpiTargetFigure(entry.actualFigure);
+  const actual = actualFigure === null ? 'not recorded' : String(actualFigure);
   return `${base} — actual ${actual}, ${monthlyKpiTargetDifferenceText(entry.difference)}`;
 }
 
@@ -196,8 +225,10 @@ function escapeMonthlyKpiTargetHtml(value) {
 }
 
 export function monthlyKpiTargetHtml(item) {
-  const late = monthlyKpiTargetIsLate(item) ? ' — <strong>set late</strong>' : '';
-  return `<li>${escapeMonthlyKpiTargetHtml(item.kpiName)} (${escapeMonthlyKpiTargetHtml(item.month)}): target ${item.targetFigure}, set by ${escapeMonthlyKpiTargetHtml(item.setBy)} on ${escapeMonthlyKpiTargetHtml(item.dateSet)}${late}</li>`;
+  const clean = normalizeMonthlyKpiTarget(item);
+  if (!clean) return '';
+  const late = monthlyKpiTargetIsLate(clean) ? ' — <strong>set late</strong>' : '';
+  return `<li>${escapeMonthlyKpiTargetHtml(clean.kpiName)} (${escapeMonthlyKpiTargetHtml(clean.month)}): target ${clean.targetFigure}, set by ${escapeMonthlyKpiTargetHtml(clean.setBy)} on ${escapeMonthlyKpiTargetHtml(clean.dateSet)}${late}</li>`;
 }
 
 export function monthlyKpiTargetsHtml(list) {
@@ -218,8 +249,11 @@ export function monthlyKpiTargetComparisonHtml(list, actuals) {
 }
 
 function monthlyKpiTargetCsvCell(value) {
-  const text = String(value ?? '');
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? '');
+  // A text cell that a spreadsheet would run as a formula is
+  // neutralised; a real number cell is left exactly as it is.
+  if (typeof value === 'string' && /^\s*[=+\-@\t]/.test(text)) text = `'${text}`;
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

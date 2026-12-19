@@ -31,9 +31,11 @@ const realImporter = () => import('./qa-setups.js');
 
 let qaPromise = null;
 let qaLoaded = false;
+let qaGeneration = 0;
 
 /** Test-only reset (the loader cache is module state). */
 export function resetQaLoaderForTests() {
+  qaGeneration += 1;
   qaPromise = null;
   qaLoaded = false;
 }
@@ -47,10 +49,24 @@ export function isQaSetupsLoaded() { return qaLoaded; }
  */
 export function loadQaSetups(importer = realImporter) {
   if (!qaPromise) {
-    qaPromise = Promise.resolve()
+    const generation = qaGeneration;
+    const promise = Promise.resolve()
       .then(() => importer())
-      .then(mod => { qaLoaded = true; return mod; })
-      .catch(err => { qaPromise = null; throw err; });
+      .then(mod => {
+        if (!mod || (typeof mod !== 'object' && typeof mod !== 'function') || Array.isArray(mod)) {
+          throw new TypeError('QA setups module did not load as a module namespace.');
+        }
+        if (generation === qaGeneration) qaLoaded = true;
+        return mod;
+      })
+      .catch(err => {
+        if (generation === qaGeneration && qaPromise === promise) {
+          qaPromise = null;
+          qaLoaded = false;
+        }
+        throw err;
+      });
+    qaPromise = promise;
   }
   return qaPromise;
 }

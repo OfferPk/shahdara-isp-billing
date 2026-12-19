@@ -128,7 +128,7 @@ export const HELP_TOPIC_KEYS = Object.freeze(Object.keys(HELP_TOPICS));
  * data-close, no "close" in its id or aria-label (SISP-87 audit).
  */
 export function helpButtonMarkup(topicKey) {
-  return `<button class="help-info-btn" type="button" data-help="${topicKey}" aria-label="${t('help_aria_label')}">ℹ️</button>`;
+  return `<button class="help-info-btn" type="button" data-help="${escapeHelpHtml(topicKey ?? '')}" aria-label="${escapeHelpHtml(t('help_aria_label'))}">ℹ️</button>`;
 }
 
 /**
@@ -138,9 +138,12 @@ export function helpButtonMarkup(topicKey) {
  * raw dictionary key in it.
  */
 export function helpTopicContent(topicKey, lang = null) {
-  const topic = HELP_TOPICS[topicKey];
-  if (!topic) return null;
-  return { title: t(topic.titleKey, lang), body: t(topic.bodyKey, lang) };
+  const key = typeof topicKey === 'string' ? topicKey.trim() : '';
+  if (!Object.prototype.hasOwnProperty.call(HELP_TOPICS, key)) return null;
+  const topic = HELP_TOPICS[key];
+  const foldedLang = typeof lang === 'string' && ['en', 'ur'].includes(lang.trim().toLowerCase())
+    ? lang.trim().toLowerCase() : null;
+  return { title: t(topic.titleKey, foldedLang), body: t(topic.bodyKey, foldedLang) };
 }
 
 /**
@@ -150,14 +153,14 @@ export function helpTopicContent(topicKey, lang = null) {
  * it is testable without a DOM.
  */
 export function searchHelpTopics(query, lang = null) {
-  const tokens = String(query ?? '')
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
+  const fold = v => String(v ?? '').normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .toLowerCase();
+  const tokens = [...new Set(fold(query).split(/\s+/).filter(Boolean))].slice(0, 12);
   return HELP_TOPIC_KEYS.map((key) => ({ key, ...helpTopicContent(key, lang) })).filter(
     ({ title, body }) => {
       if (!tokens.length) return true;
-      const haystack = `${title} ${body}`.toLowerCase();
+      const haystack = fold(`${title ?? ''} ${body ?? ''}`);
       return tokens.every((token) => haystack.includes(token));
     },
   );
@@ -177,12 +180,21 @@ function escapeHelpHtml(value) {
  * click handler opens its topic (which restores the single-page view).
  */
 export function handbookIndexListHtml(results) {
-  if (!results.length) return `<p class="help-guide-empty">${escapeHelpHtml(t('help_handbook_empty'))}</p>`;
-  return results
-    .map(
-      ({ key, title }) =>
-        `<button class="help-index-row" type="button" data-help="${escapeHelpHtml(key)}">${escapeHelpHtml(title)}</button>`,
-    )
+  const seen = new Set();
+  const rows = (Array.isArray(results) ? results : []).filter((row) => {
+    if (!row || typeof row !== 'object') return false;
+    const key = typeof row.key === 'string' ? row.key.trim() : '';
+    if (!Object.prototype.hasOwnProperty.call(HELP_TOPICS, key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!rows.length) return `<p class="help-guide-empty">${escapeHelpHtml(t('help_handbook_empty'))}</p>`;
+  return rows
+    .map((row) => {
+      const key = row.key.trim();
+      const title = typeof row.title === 'string' && row.title.trim() ? row.title : (helpTopicContent(key)?.title ?? key);
+      return `<button class="help-index-row" type="button" data-help="${escapeHelpHtml(key)}">${escapeHelpHtml(title)}</button>`;
+    })
     .join('');
 }
 
@@ -204,23 +216,27 @@ function showHelpIndexView(root) {
 
 /** Plan W — render the index list for a query; -1 when the dialog is absent. */
 export function renderHandbookIndex(doc, query = '') {
-  const root = resolveDocument(doc);
-  if (!root || typeof root.getElementById !== 'function') return -1;
-  const listEl = root.getElementById(HELP_INDEX_LIST_ID);
-  if (!listEl) return -1;
-  const results = searchHelpTopics(query);
-  listEl.innerHTML = handbookIndexListHtml(results);
-  return results.length;
+  try {
+    const root = resolveDocument(doc);
+    if (!root || typeof root.getElementById !== 'function') return -1;
+    const listEl = root.getElementById(HELP_INDEX_LIST_ID);
+    if (!listEl) return -1;
+    const results = searchHelpTopics(query);
+    listEl.innerHTML = handbookIndexListHtml(results);
+    return results.length;
+  } catch { return -1; }
 }
 
 function showHelpDialog(root) {
   const dialog = root.getElementById(HELP_DIALOG_ID);
   if (!dialog) return false;
-  if (typeof dialog.showModal === 'function') {
-    if (!dialog.open) dialog.showModal();
-  } else {
-    dialog.hidden = false;
-  }
+  try {
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.hidden = false;
+    }
+  } catch { return false; }
   return true;
 }
 
@@ -230,6 +246,7 @@ function showHelpDialog(root) {
  * when the dialog is absent.
  */
 export function openHandbookIndex(doc = null) {
+  try {
   const root = resolveDocument(doc);
   if (!root || typeof root.getElementById !== 'function') return false;
   const dialog = root.getElementById(HELP_DIALOG_ID);
@@ -241,6 +258,7 @@ export function openHandbookIndex(doc = null) {
   const searchEl = root.getElementById(HELP_SEARCH_ID);
   if (searchEl) searchEl.value = '';
   return showHelpDialog(root);
+  } catch { return false; }
 }
 
 function resolveDocument(doc) {
@@ -254,6 +272,7 @@ function resolveDocument(doc) {
  * throws — a help button must never break the screen it sits on).
  */
 export function openHelpTopic(topicKey, doc = null) {
+  try {
   const content = helpTopicContent(topicKey);
   const root = resolveDocument(doc);
   if (!content || !root || typeof root.getElementById !== 'function') return false;
@@ -266,10 +285,12 @@ export function openHelpTopic(topicKey, doc = null) {
   // Plan W: a topic opened from the index restores the single-page view.
   showHelpBodyView(root);
   return showHelpDialog(root);
+  } catch { return false; }
 }
 
 /** Close the shared guide popup (no-op when it is not open). */
 export function closeHelpGuide(doc = null) {
+  try {
   const root = resolveDocument(doc);
   if (!root || typeof root.getElementById !== 'function') return false;
   const dialog = root.getElementById(HELP_DIALOG_ID);
@@ -280,6 +301,7 @@ export function closeHelpGuide(doc = null) {
   // next open never lands on a stale search list.
   showHelpBodyView(root);
   return true;
+  } catch { return false; }
 }
 
 let helpGuidesWired = false;
@@ -294,7 +316,7 @@ export function initHelpGuides(doc = null) {
   const root = resolveDocument(doc);
   if (!root || helpGuidesWired) return false;
   if (typeof root.addEventListener !== 'function') return false;
-  helpGuidesWired = true;
+  try {
   // Plan W: the header handbook button opens the searchable index, and
   // typing in the index search box re-renders the list live.
   const handbookBtn = typeof root.getElementById === 'function' ? root.getElementById('handbookButton') : null;
@@ -323,5 +345,7 @@ export function initHelpGuides(doc = null) {
     const trigger = target.closest('[data-help]');
     if (trigger) openHelpTopic(trigger.getAttribute('data-help'), root);
   });
+  } catch { helpGuidesWired = false; return false; }
+  helpGuidesWired = true;
   return true;
 }

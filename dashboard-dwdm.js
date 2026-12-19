@@ -143,6 +143,23 @@ export const DWDM_CONSTANTS = {
   DEFAULT_SELECTED_CHANNEL: 'dwdm-ch-21'
 };
 
+
+// Strict finite number: real numbers and plain digit strings (Urdu/Arabic
+// digits folded) only. Booleans, hex/scientific strings, Infinity, NaN and
+// garbage are invalid (null) so a safety verdict can fail closed instead of
+// silently substituting a healthy default.
+function strictNum(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const s = value.trim()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\u066B/g, '.');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
 // Simulation State
 let simSelectedChannelId = DWDM_CONSTANTS.DEFAULT_SELECTED_CHANNEL;
 let simFiberLossCoeff = null; // null = use channel default (dB/km)
@@ -166,12 +183,10 @@ export function getDwdmFiberLossCoeff() {
 }
 
 export function setDwdmFiberLossCoeff(loss) {
-  if (loss === null) {
-    simFiberLossCoeff = null;
-  } else {
-    const num = Number(loss);
-    simFiberLossCoeff = Math.max(0.18, Math.min(0.45, Number.isNaN(num) ? 0.22 : num));
-  }
+  const num = loss === null ? null : strictNum(loss);
+  // Blank/garbage/boolean clears to the channel default (null) instead of
+  // inventing a healthy 0.22 / best-case 0.18 coefficient.
+  simFiberLossCoeff = num === null ? null : Math.max(0.18, Math.min(0.45, num));
   return simFiberLossCoeff;
 }
 
@@ -180,12 +195,8 @@ export function getDwdmEdfaNoiseFigure() {
 }
 
 export function setDwdmEdfaNoiseFigure(nf) {
-  if (nf === null) {
-    simEdfaNoiseFigure = null;
-  } else {
-    const num = Number(nf);
-    simEdfaNoiseFigure = Math.max(3.5, Math.min(9.5, Number.isNaN(num) ? 5.2 : num));
-  }
+  const num = nf === null ? null : strictNum(nf);
+  simEdfaNoiseFigure = num === null ? null : Math.max(3.5, Math.min(9.5, num));
   return simEdfaNoiseFigure;
 }
 
@@ -194,12 +205,8 @@ export function getDwdmSpanCount() {
 }
 
 export function setDwdmSpanCount(spans) {
-  if (spans === null) {
-    simSpanCount = null;
-  } else {
-    const num = Number(spans);
-    simSpanCount = Math.max(1, Math.min(6, Math.round(Number.isNaN(num) ? 2 : num)));
-  }
+  const num = spans === null ? null : strictNum(spans);
+  simSpanCount = num === null ? null : Math.max(1, Math.min(6, Math.round(num)));
   return simSpanCount;
 }
 
@@ -218,11 +225,33 @@ export function resetDwdmSimState() {
  * where 58 dBm is roughly 10*log10(1mW / (h * nu * delta_nu_0.1nm)) at 1550nm (~ -58 dBm ASE per unit gain).
  */
 export function calculateOsnrBudget(launchPowerDbm, spanLossDb, edfaNfDb, spansCount, options = {}) {
-  const pIn = Number(launchPowerDbm) || 2.0;
-  const loss = Number(spanLossDb) || 6.5;
-  const nf = Number(edfaNfDb) || 5.2;
-  const spans = Math.max(1, Number(spansCount) || 1);
-  const fecThreshold = Number(options.sdFecThresholdDb) || 12.8;
+  const pIn = strictNum(launchPowerDbm);
+  const loss = strictNum(spanLossDb);
+  const nf = strictNum(edfaNfDb);
+  const spansRaw = strictNum(spansCount);
+  const fecThreshold = options.sdFecThresholdDb === undefined ? 12.8 : strictNum(options.sdFecThresholdDb);
+  const spans = spansRaw === null ? null : Math.round(spansRaw);
+  // Invalid evidence (Infinity/garbage/boolean launch, negative span loss or
+  // noise figure, forged negative FEC threshold, non-finite span count) must
+  // never certify OPTIMAL: fail closed with finite critical figures.
+  if (pIn === null || loss === null || loss < 0 || nf === null || nf < 0 ||
+      spans === null || spans < 1 || spans > 1000 ||
+      fecThreshold === null || fecThreshold < 0) {
+    return {
+      launchPowerDbm: pIn === null ? 0 : pIn,
+      spanLossDb: loss === null || loss < 0 ? 0 : Math.round(loss * 10) / 10,
+      edfaNfDb: nf === null || nf < 0 ? 0 : nf,
+      spansCount: spans === null || spans < 1 ? 1 : Math.min(spans, 1000),
+      singleSpanOsnrDb: -99,
+      accumulatedOsnrDb: -99,
+      rxPowerDbm: -99,
+      sdFecThresholdDb: fecThreshold === null || fecThreshold < 0 ? 12.8 : fecThreshold,
+      fecMarginDb: -99,
+      healthTier: 'CRITICAL (BER EXCEEDED)',
+      healthClass: 'badge-danger',
+      preFecBer: 3.8e-2
+    };
+  }
 
   // Single span OSNR in 0.1nm bandwidth
   // OSNR_1 = P_in - loss - NF + 58.0
@@ -313,23 +342,39 @@ export function calculateDwdmMetrics(state, options = {}) {
     let monthlyRevenue = 0;
     let duesAtRisk = 0;
 
+    const seenCustomerIds = new Set();
     for (const c of customers) {
-      if (c.archived) continue;
-      const cArea = (c.area || '').toLowerCase().trim();
-      const match = areaSet.has(cArea) || Array.from(areaSet).some(a => cArea.includes(a) || a.includes(cArea));
+      if (!c || typeof c !== 'object') continue;
+      // Archived only on a real true / 'true'; a stored 'false' string is
+      // not archived, and a duplicate customer id is counted once.
+      if (c.archived === true || (typeof c.archived === 'string' && c.archived.trim().toLowerCase() === 'true')) continue;
+      const custId = typeof c.id === 'string' ? c.id.trim() : '';
+      if (custId) {
+        if (seenCustomerIds.has(custId)) continue;
+        seenCustomerIds.add(custId);
+      }
+      const cArea = typeof c.area === 'string' ? c.area.toLowerCase().trim() : '';
+      // A blank/placeholder area matches nothing: '' is a substring of every
+      // alias, which linked area-less customers to every channel.
+      if (!cArea || ['n/a', 'na', '-', 'unknown', 'not set'].includes(cArea)) continue;
+      const match = areaSet.has(cArea) || Array.from(areaSet).some(a => a && (cArea.includes(a) || a.includes(cArea)));
       if (match) {
         linkedSubscribers++;
-        const isActive = c.status === 'Active' || !c.status;
+        const statusText = typeof c.status === 'string' ? c.status.trim().toLowerCase() : '';
+        const isActive = statusText === 'active' || statusText === '';
         if (isActive) activeSubscribers++;
 
         const bills = Array.isArray(c.bills) ? c.bills : [];
         for (const b of bills) {
-          const amt = Number(b.dueAmount) || Number(b.amount) || 0;
-          duesAtRisk += amt;
+          if (!b || typeof b !== 'object') continue;
+          const amt = strictNum(b.dueAmount) ?? strictNum(b.amount);
+          if (amt !== null && amt > 0) duesAtRisk += amt;
         }
 
-        const pkgPrice = Number(c.packagePrice) || Number(c.monthlyFee) || 1500;
-        monthlyRevenue += pkgPrice;
+        // Measured zero price stays zero (no invented Rs 1500); invalid,
+        // boolean, negative or infinite money contributes nothing.
+        const pkgPrice = strictNum(c.packagePrice) ?? strictNum(c.monthlyFee);
+        if (pkgPrice !== null && pkgPrice > 0) monthlyRevenue += pkgPrice;
       }
     }
 

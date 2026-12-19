@@ -49,11 +49,19 @@ function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) % 16));
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'unknown', 'not set', 'none', 'null', 'undefined', 'tbd']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim().toLowerCase());
+}
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -75,6 +83,7 @@ function daysFromCivil(year, month, day) {
 }
 
 function daysBetween(fromDate, toDate) {
+  fromDate = foldDigits(fromDate); toDate = foldDigits(toDate);
   const fromYear = Number(fromDate.slice(0, 4));
   const fromMonth = Number(fromDate.slice(5, 7));
   const fromDay = Number(fromDate.slice(8, 10));
@@ -85,7 +94,7 @@ function daysBetween(fromDate, toDate) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim() : '';
 }
 
 function cleanKey(value) {
@@ -93,7 +102,7 @@ function cleanKey(value) {
 }
 
 function cleanDate(value) {
-  const text = cleanText(value);
+  const text = foldDigits(cleanText(value));
   return isStrictDate(text) ? text : '';
 }
 
@@ -107,15 +116,18 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  if (typeof value === 'string' && /^\s*["']?\s*[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export const DEFAULT_DORMANT_SETTINGS = { silenceDays: 90 };
 
 function cleanSilenceDays(value, fallback) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return fallback;
+  let number = null;
+  if (typeof value === 'number' && Number.isFinite(value)) number = value;
+  else if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) number = Number(foldDigits(value.trim()));
+  if (number === null) return fallback;
   const days = Math.floor(number);
   return days >= 1 ? days : fallback;
 }
@@ -131,12 +143,13 @@ export function normalizeDormantCustomer(value) {
   if (!value || typeof value !== 'object') return null;
   const id = cleanText(value.id);
   const customerId = cleanText(value.customerId);
-  if (!id || !customerId) return null;
+  if (!id || !customerId || isPlaceholder(id) || isPlaceholder(customerId)) return null;
   return {
     id,
     customerId,
-    mohalla: cleanText(value.mohalla),
-    paidUp: value.paidUp === true,
+    mohalla: isPlaceholder(value.mohalla) ? '' : cleanText(value.mohalla),
+    paidUp: value.paidUp === true || value.paidUp === 1
+      || (typeof value.paidUp === 'string' && ['true', 'yes', '1'].includes(value.paidUp.trim().toLowerCase())),
     contactDate: cleanDate(value.contactDate),
     visitDate: cleanDate(value.visitDate),
     feedbackDate: cleanDate(value.feedbackDate),
@@ -148,7 +161,10 @@ export function normalizeDormantCustomerList(list) {
   const out = [];
   for (const item of list) {
     const record = normalizeDormantCustomer(item);
-    if (record) out.push(record);
+    if (!record) continue;
+    if (out.some((kept) => cleanKey(kept.id) === cleanKey(record.id))) continue;
+    if (out.some((kept) => cleanKey(kept.customerId) === cleanKey(record.customerId))) continue;
+    out.push(record);
   }
   return out;
 }
@@ -240,10 +256,15 @@ export function dormantCheckinForCustomer(list, customerId, settings, today) {
 // Contacting a customer updates only the last-contact date: the
 // stored contact date moves, and nothing else on the record changes.
 export function markDormantContacted(list, id, contactedDate) {
-  if (!isStrictDate(contactedDate)) return normalizeDormantCustomerList(list);
+  const contacted = cleanDate(contactedDate);
+  if (!contacted) return normalizeDormantCustomerList(list);
   const records = normalizeDormantCustomerList(list);
   const key = cleanText(id);
-  return records.map((record) => (record.id === key ? { ...record, contactDate: contactedDate } : record));
+  return records.map((record) => {
+    if (record.id !== key) return record;
+    const last = dormantLastContactDate(record);
+    return last && contacted <= last ? record : { ...record, contactDate: contacted };
+  });
 }
 
 export function dormantCheckinDraftText(record) {

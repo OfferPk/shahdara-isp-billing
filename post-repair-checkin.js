@@ -62,6 +62,16 @@ export const POST_REPAIR_CHECKIN_MIN_HOURS = 24;
 export const POST_REPAIR_CHECKIN_MAX_HOURS = 48;
 
 const DATE_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) % 16));
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'unknown', 'not set', 'none', 'null', 'undefined', 'tbd']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim().toLowerCase());
+}
+function cleanIdText(value) {
+  return String(value ?? '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+}
 const HOUR_MS = 3600000;
 
 function clone(value) {
@@ -85,19 +95,27 @@ function escapeHtml(str) {
  * so ages are timezone-proof. Returns null for anything malformed.
  */
 export function parsePktDateTimeMs(value) {
-  const match = DATE_TIME_RE.exec(String(value || ''));
+  const match = DATE_TIME_RE.exec(foldDigits(cleanIdText(value)));
   if (!match) return null;
   const [, year, month, day, hour, minute] = match.map(Number);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  if (year < 1900 || month < 1 || month > 12 || hour > 23 || minute > 59) return null;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day < 1 || day > limit) return null;
   return Date.UTC(year, month - 1, day, hour, minute);
+}
+
+function canonicalPktDateTime(value) {
+  const text = foldDigits(cleanIdText(value));
+  return parsePktDateTimeMs(text) === null ? '' : text;
 }
 
 /** True while no check-in has been sent for this complaint. */
 export function isPostRepairCheckinPending(complaint) {
   if (!complaint || typeof complaint !== 'object') return false;
-  return complaint.followUpSentAt === null
-    || complaint.followUpSentAt === undefined
-    || complaint.followUpSentAt === '';
+  const stamp = complaint.followUpSentAt;
+  if (stamp === null || stamp === undefined) return true;
+  return canonicalPktDateTime(stamp) === '';
 }
 
 /**
@@ -113,18 +131,26 @@ export function buildPostRepairCheckinQueue(complaints, referenceDate = new Date
   const minMs = POST_REPAIR_CHECKIN_MIN_HOURS * HOUR_MS;
   const maxMs = POST_REPAIR_CHECKIN_MAX_HOURS * HOUR_MS;
   const out = [];
+  const seenIds = new Set();
   for (const complaint of (Array.isArray(complaints) ? complaints : [])) {
     if (!complaint || typeof complaint !== 'object') continue;
-    if (complaint.status !== 'Resolved') continue;
-    if (!complaint.customerId || complaint.customerId === AREA_OUTAGE_CUSTOMER_ID) continue;
+    if (cleanIdText(complaint.status).toLowerCase().replace(/\s+/g, ' ') !== 'resolved') continue;
+    const customerId = cleanIdText(complaint.customerId);
+    if (!customerId || isPlaceholder(customerId)) continue;
+    if (customerId.toUpperCase().replace(/[\s-]+/g, '_') === AREA_OUTAGE_CUSTOMER_ID) continue;
+    const complaintId = cleanIdText(complaint.id);
+    if (!complaintId || isPlaceholder(complaintId)) continue;
+    if (seenIds.has(complaintId.toLowerCase())) continue;
     if (!isPostRepairCheckinPending(complaint)) continue;
-    const resolvedMs = parsePktDateTimeMs(complaint.resolvedAt);
+    const resolvedAt = canonicalPktDateTime(complaint.resolvedAt);
+    const resolvedMs = parsePktDateTimeMs(resolvedAt);
     if (resolvedMs === null) continue;
     const ageMs = nowMs - resolvedMs;
     if (ageMs < minMs || ageMs > maxMs) continue;
+    seenIds.add(complaintId.toLowerCase());
     out.push({
       complaint,
-      resolvedAt: String(complaint.resolvedAt),
+      resolvedAt,
       ageHours: Math.round((ageMs / HOUR_MS) * 100) / 100
     });
   }

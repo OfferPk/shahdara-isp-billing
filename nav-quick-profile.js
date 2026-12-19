@@ -32,6 +32,62 @@ import { receiptTermsNoteText } from './receipt-terms.js';
 
 export const RECEIPT_SHARED_STORAGE_KEY = 'shahdara_receipts_shared_v1';
 
+// Urdu/Arabic-Indic digits typed on a phone keyboard read as the
+// same number; bidi/zero-width controls never become part of a
+// stored id, name or phone.
+function asciiDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function stripInvisible(value) {
+  return String(value ?? '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '');
+}
+
+const PLACEHOLDER_TEXT = new Set(['-', '--', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown']);
+
+// A usable stored-record id: a non-empty, non-placeholder string
+// that can never collide with Object.prototype members
+// ('__proto__', 'constructor', 'toString' would otherwise read as
+// a shared record that was never recorded).
+function cleanRecordId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const id = stripInvisible(String(value)).trim();
+  if (!id || PLACEHOLDER_TEXT.has(id.toLowerCase())) return '';
+  if (id === '__proto__' || id === 'constructor' || id === 'prototype') return '';
+  return id;
+}
+
+function cleanFieldText(value, fallback = '') {
+  if (typeof value !== 'string' && typeof value !== 'number') return fallback;
+  const cleaned = stripInvisible(String(value)).trim().replace(/\s+/g, ' ');
+  return !cleaned || PLACEHOLDER_TEXT.has(cleaned.toLowerCase()) ? fallback : cleaned;
+}
+
+function safeAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
+  if (typeof value === 'string') {
+    const text = asciiDigits(value.trim());
+    if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(text)) return null;
+    const num = Number(text);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  }
+  return null;
+}
+
+// Only a real Pakistani mobile (03xx / +923xx) becomes a WhatsApp
+// link: a landline or a short damaged number must never open a
+// wa.me chat to the wrong place.
+function whatsappDigitsFor(rawPhone) {
+  const clean = asciiDigits(rawPhone).replace(/[^\d]/g, '');
+  if (clean.length === 11 && clean.startsWith('03')) return `92${clean.slice(1)}`;
+  if (clean.length === 10 && clean.startsWith('3')) return `92${clean}`;
+  if (clean.length === 12 && clean.startsWith('923')) return clean;
+  return '';
+}
+
 /**
  * Escapes HTML characters for safe template string interpolation.
  * @param {string} str
@@ -53,8 +109,9 @@ export function escapeHtml(str) {
  * @returns {string}
  */
 export function formatPakistaniPhone(phone) {
-  if (!phone) return 'No phone saved';
-  const clean = String(phone).replace(/[^\d]/g, '');
+  const raw = cleanFieldText(phone);
+  if (!raw) return 'No phone saved';
+  const clean = asciiDigits(raw).replace(/[^\d]/g, '');
   if (clean.length === 11 && clean.startsWith('03')) {
     return `${clean.slice(0, 4)}-${clean.slice(4)}`;
   }
@@ -64,7 +121,7 @@ export function formatPakistaniPhone(phone) {
   if (clean.length === 10 && clean.startsWith('3')) {
     return `0${clean.slice(0, 3)}-${clean.slice(3)}`;
   }
-  return String(phone);
+  return raw;
 }
 
 /**
@@ -76,23 +133,26 @@ export function formatPakistaniPhone(phone) {
  * @returns {Object} Updated shared record
  */
 export function markReceiptShared(receiptId, metadata = {}, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!receiptId) return null;
+  const id = cleanRecordId(receiptId);
+  if (!id) return null;
   if (!storage) return null;
+  const meta = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : {};
 
   try {
     const raw = storage.getItem(RECEIPT_SHARED_STORAGE_KEY);
-    const map = raw ? JSON.parse(raw) : {};
+    const parsed = raw ? JSON.parse(raw) : {};
+    const map = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     const record = {
       shared: true,
       sharedAt: new Date().toISOString(),
-      method: metadata.method || 'whatsapp',
-      recipientPhone: metadata.phone || '',
-      customerId: metadata.customerId || '',
-      customerNumber: metadata.customerNumber || null,
-      amount: metadata.amount || null
+      method: meta.method === 'clipboard' ? 'clipboard' : 'whatsapp',
+      recipientPhone: cleanFieldText(meta.phone),
+      customerId: cleanRecordId(meta.customerId),
+      customerNumber: safeAmount(meta.customerNumber),
+      amount: safeAmount(meta.amount)
     };
 
-    map[receiptId] = record;
+    map[id] = record;
     storage.setItem(RECEIPT_SHARED_STORAGE_KEY, JSON.stringify(map));
     return record;
   } catch {
@@ -108,12 +168,16 @@ export function markReceiptShared(receiptId, metadata = {}, storage = (typeof lo
  * @returns {Object|null}
  */
 export function isReceiptShared(receiptId, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!receiptId || !storage) return null;
+  const id = cleanRecordId(receiptId);
+  if (!id || !storage) return null;
   try {
     const raw = storage.getItem(RECEIPT_SHARED_STORAGE_KEY);
     if (!raw) return null;
     const map = JSON.parse(raw);
-    return map && typeof map === 'object' && map[receiptId] ? map[receiptId] : null;
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
+    if (!Object.prototype.hasOwnProperty.call(map, id)) return null;
+    const record = map[id];
+    return record && typeof record === 'object' && record.shared === true ? record : null;
   } catch {
     return null;
   }
@@ -129,7 +193,13 @@ export function getSharedReceipts(storage = (typeof localStorage !== 'undefined'
   if (!storage) return {};
   try {
     const raw = storage.getItem(RECEIPT_SHARED_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (cleanRecordId(key) && value && typeof value === 'object' && value.shared === true) out[key] = value;
+    }
+    return out;
   } catch {
     return {};
   }
@@ -163,8 +233,8 @@ export async function executeReceiptWhatsAppShare(customer, receipt, options = {
   const win = options.windowObj ?? (typeof window !== 'undefined' ? window : null);
   const clip = options.clipboardObj ?? (typeof navigator !== 'undefined' && navigator.clipboard ? navigator.clipboard : null);
 
-  const rawPhone = String(customer?.phone ?? '').trim();
-  const cleanDigits = rawPhone.replace(/[^\d+]/g, '');
+  const rawPhone = cleanFieldText(customer?.phone);
+  const cleanDigits = asciiDigits(rawPhone).replace(/[^\d+]/g, '');
   let intlPhone = rawPhone;
   if (cleanDigits.startsWith('03') && cleanDigits.length === 11) {
     intlPhone = `+92${cleanDigits.slice(1)}`;
@@ -260,31 +330,27 @@ export async function executeReceiptWhatsAppShare(customer, receipt, options = {
  * @returns {Object} Quick profile telemetry
  */
 export function calculateCustomerQuickProfile(customer, state, options = {}) {
-  if (!customer) return null;
-  const referenceDate = options.referenceDate instanceof Date ? options.referenceDate : new Date();
-  const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  const opts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+  const referenceDate = opts.referenceDate instanceof Date && !Number.isNaN(opts.referenceDate.getTime()) ? opts.referenceDate : new Date();
+  const storage = opts.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   const allocations = calculatePaymentAllocations(state);
   const currentMonth = monthsForHistory(referenceDate)[0];
 
-  const rawPhone = String(customer.phone ?? '').trim();
-  const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
+  const rawPhone = cleanFieldText(customer.phone);
+  const cleanPhone = asciiDigits(rawPhone).replace(/[^\d+]/g, '');
   // SISP-118: the WhatsApp targets derive from the customer's dedicated
   // WhatsApp number when one is recorded; the Call target always dials
   // the primary number, and a recorded alternate number gets its own
   // tel: target alongside it.
-  const waRawPhone = whatsappPhoneFor(customer);
-  const waCleanPhone = waRawPhone.replace(/[^\d+]/g, '');
-  let whatsappPhone = waCleanPhone;
-  if (whatsappPhone.startsWith('03')) {
-    whatsappPhone = '92' + whatsappPhone.slice(1);
-  } else if (whatsappPhone.startsWith('3')) {
-    whatsappPhone = '92' + whatsappPhone;
-  }
+  const waRawPhone = cleanFieldText(whatsappPhoneFor(customer));
+  const whatsappPhone = whatsappDigitsFor(waRawPhone);
   const whatsappUrl = whatsappPhone ? `https://wa.me/${whatsappPhone}` : null;
-  const phoneUrl = cleanPhone ? `tel:${cleanPhone}` : null;
-  const rawAlternatePhone = String(customer.alternatePhone ?? '').trim();
-  const cleanAlternatePhone = rawAlternatePhone.replace(/[^\d+]/g, '');
-  const alternatePhoneUrl = cleanAlternatePhone ? `tel:${cleanAlternatePhone}` : null;
+  const phoneDigits = cleanPhone.replace(/[^\d]/g, '');
+  const phoneUrl = phoneDigits.length >= 7 ? `tel:${cleanPhone}` : null;
+  const rawAlternatePhone = cleanFieldText(customer.alternatePhone);
+  const cleanAlternatePhone = asciiDigits(rawAlternatePhone).replace(/[^\d+]/g, '');
+  const alternatePhoneUrl = cleanAlternatePhone.replace(/[^\d]/g, '').length >= 7 ? `tel:${cleanAlternatePhone}` : null;
 
   // Ledger and Dues
   let totalOutstandingCents = 0;
@@ -293,7 +359,9 @@ export function calculateCustomerQuickProfile(customer, state, options = {}) {
   let currentMonthBalanceCents = 0;
   let currentMonthStatus = 'UNBILLED';
 
-  const bills = [...(customer.bills ?? [])].sort((a, b) => a.month.localeCompare(b.month));
+  const bills = (Array.isArray(customer.bills) ? customer.bills : [])
+    .filter((bill) => bill && typeof bill === 'object' && !Array.isArray(bill) && typeof bill.month === 'string')
+    .sort((a, b) => a.month.localeCompare(b.month));
 
   for (const bill of bills) {
     const summary = allocations.forMonth(customer.id, bill.month);
@@ -347,10 +415,10 @@ export function calculateCustomerQuickProfile(customer, state, options = {}) {
     const sharedRecord = isReceiptShared(latest.id, storage);
     lastPayment = {
       id: latest.id,
-      amount: Number(latest.amount) || 0,
-      date: latest.date || '',
-      method: latest.method || 'Cash',
-      paidBy: latest.paidBy || '',
+      amount: safeAmount(latest.amount) ?? 0,
+      date: cleanFieldText(latest.date),
+      method: cleanFieldText(latest.method) || 'Cash',
+      paidBy: cleanFieldText(latest.paidBy),
       month: latest.month,
       isShared: Boolean(sharedRecord?.shared),
       sharedRecord
@@ -358,30 +426,27 @@ export function calculateCustomerQuickProfile(customer, state, options = {}) {
   }
 
   // Package Information
-  const packageSpeed = customer.packageSpeed || customer.package || 'Standard';
-  const monthlyRate = Number(customer.monthlySellingAmount) || 0;
+  const packageSpeed = cleanFieldText(customer.packageSpeed) || cleanFieldText(customer.package) || 'Standard';
+  const monthlyRate = safeAmount(customer.monthlySellingAmount) ?? 0;
 
-  // Status Presentation
+  // Status Presentation: only a real boolean archives a customer
+  // (the string 'false' from a damaged record must not), and the
+  // status word matches however it was capitalised.
+  const statusWord = cleanFieldText(customer.status).toLowerCase();
+  const archived = customer.archived === true;
   let statusBadge = 'ACTIVE';
-  if (customer.archived) {
+  if (archived) {
     statusBadge = 'ARCHIVED';
-  } else if (customer.status === 'offline') {
+  } else if (statusWord === 'offline') {
     statusBadge = 'OFFLINE';
-  } else if (customer.status === 'suspended') {
+  } else if (statusWord === 'suspended') {
     statusBadge = 'SUSPENDED';
   }
 
   // WhatsApp Follow-up Reminder URL
   let whatsappReminderUrl = null;
-  if (totalOutstandingPkr > 0 && waRawPhone) {
-    let intlPhone = waRawPhone;
-    if (waCleanPhone.startsWith('03') && waCleanPhone.length === 11) {
-      intlPhone = `+92${waCleanPhone.slice(1)}`;
-    } else if (waCleanPhone.startsWith('3') && waCleanPhone.length === 10) {
-      intlPhone = `+92${waCleanPhone}`;
-    } else if (waCleanPhone.startsWith('923') && waCleanPhone.length === 12) {
-      intlPhone = `+${waCleanPhone}`;
-    }
+  if (totalOutstandingPkr > 0 && whatsappPhone) {
+    const intlPhone = `+${whatsappPhone}`;
 
     const reminder = createWhatsAppFollowupDraft(intlPhone, customer, {
       outstanding: totalOutstandingPkr,
@@ -394,8 +459,8 @@ export function calculateCustomerQuickProfile(customer, state, options = {}) {
 
   return {
     id: customer.id,
-    customerNumber: customer.customerNumber || 0,
-    name: customer.name || 'Unnamed Subscriber',
+    customerNumber: safeAmount(customer.customerNumber) ?? 0,
+    name: cleanFieldText(customer.name) || 'Unnamed Subscriber',
     phone: rawPhone,
     formattedPhone: formatPakistaniPhone(rawPhone),
     cleanPhone,
@@ -404,15 +469,15 @@ export function calculateCustomerQuickProfile(customer, state, options = {}) {
     phoneUrl,
     alternatePhone: rawAlternatePhone,
     alternatePhoneUrl,
-    area: (customer.area || customer.zone || 'Shahdara').trim(),
-    mohalla: (customer.mohalla || '').trim(),
-    address: (customer.address || 'Address on file').trim(),
+    area: cleanFieldText(customer.area) || cleanFieldText(customer.zone) || 'Shahdara',
+    mohalla: cleanFieldText(customer.mohalla),
+    address: cleanFieldText(customer.address) || 'Address on file',
     packageSpeed,
     monthlyRate,
     statusBadge,
-    isOffline: customer.status === 'offline',
-    isSuspended: customer.status === 'suspended',
-    archived: Boolean(customer.archived),
+    isOffline: statusWord === 'offline',
+    isSuspended: statusWord === 'suspended',
+    archived,
     totalOutstandingCents,
     totalOutstandingPkr,
     unpaidMonthsCount,
@@ -437,7 +502,9 @@ export function renderReceiptSharedBadgeHtml(isShared, sharedRecord = null) {
     if (sharedRecord?.sharedAt) {
       try {
         const d = new Date(sharedRecord.sharedAt);
-        timeText = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+        timeText = Number.isNaN(d.getTime())
+          ? 'Shared'
+          : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
       } catch {
         timeText = 'Shared';
       }
@@ -455,7 +522,7 @@ export function renderReceiptSharedBadgeHtml(isShared, sharedRecord = null) {
  * @returns {string} HTML markup
  */
 export function renderQuickProfileCardHtml(profile) {
-  if (!profile) {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
     return `
       <div class="mqp-empty-state">
         <p class="mqp-empty-title">Customer details unavailable</p>
@@ -463,12 +530,22 @@ export function renderQuickProfileCardHtml(profile) {
     `;
   }
 
-  const isDuesZero = profile.totalOutstandingPkr <= 0;
+  // A profile handed in with damaged figures still renders: only
+  // finite non-negative amounts are shown, and action links only
+  // ever point at wa.me / tel: — never a stored javascript: URL.
+  const totalOutstandingPkr = safeAmount(profile.totalOutstandingPkr) ?? 0;
+  const monthlyRate = safeAmount(profile.monthlyRate) ?? 0;
+  const unpaidMonthsCount = safeAmount(profile.unpaidMonthsCount) ?? 0;
+  const whatsappActionUrl = [profile.whatsappReminderUrl, profile.whatsappUrl]
+    .find((url) => typeof url === 'string' && url.startsWith('https://wa.me/')) || null;
+  const phoneActionUrl = typeof profile.phoneUrl === 'string' && profile.phoneUrl.startsWith('tel:') ? profile.phoneUrl : null;
+  const alternateActionUrl = typeof profile.alternatePhoneUrl === 'string' && profile.alternatePhoneUrl.startsWith('tel:') ? profile.alternatePhoneUrl : null;
+  const isDuesZero = totalOutstandingPkr <= 0;
   const balanceClass = isDuesZero ? 'is-settled' : (profile.currentMonthStatus === 'PARTIAL' ? 'is-partial' : 'is-overdue');
   const balanceTitle = isDuesZero
     ? 'PAID UP · NO OUTSTANDING'
-    : (profile.unpaidMonthsCount > 1
-      ? `OVERDUE · ${profile.unpaidMonthsCount} MONTHS UNPAID`
+    : (unpaidMonthsCount > 1
+      ? `OVERDUE · ${unpaidMonthsCount} MONTHS UNPAID`
       : 'PENDING DUES');
 
   const statusClass = profile.isOffline
@@ -483,7 +560,7 @@ export function renderQuickProfileCardHtml(profile) {
     lastPaymentHtml = `
       <div class="mqp-last-payment-box">
         <div class="mqp-last-payment-row">
-          <span class="mqp-last-payment-amt">PKR ${profile.lastPayment.amount.toLocaleString()}</span>
+          <span class="mqp-last-payment-amt">PKR ${(safeAmount(profile.lastPayment.amount) ?? 0).toLocaleString()}</span>
           <span class="mqp-last-payment-date">📅 ${escapeHtml(profile.lastPayment.date)}</span>
           <span class="mqp-last-payment-method">${escapeHtml(profile.lastPayment.method)}</span>
         </div>
@@ -516,7 +593,7 @@ export function renderQuickProfileCardHtml(profile) {
         <span class="mqp-balance-eyebrow">${escapeHtml(balanceTitle)}</span>
         <div class="mqp-balance-amount">
           <span class="mqp-currency">PKR</span>
-          <span class="mqp-val">${profile.totalOutstandingPkr.toLocaleString()}</span>
+          <span class="mqp-val">${totalOutstandingPkr.toLocaleString()}</span>
         </div>
         <p class="mqp-balance-status">Current Cycle: <strong>${escapeHtml(profile.currentMonthStatus)}</strong></p>
       </div>
@@ -529,7 +606,7 @@ export function renderQuickProfileCardHtml(profile) {
         </div>
         <div class="mqp-detail-item">
           <span class="mqp-detail-label">RATE</span>
-          <span class="mqp-detail-val">💰 PKR ${profile.monthlyRate.toLocaleString()}/mo</span>
+          <span class="mqp-detail-val">💰 PKR ${monthlyRate.toLocaleString()}/mo</span>
         </div>
         <div class="mqp-detail-item">
           <span class="mqp-detail-label">PHONE</span>
@@ -550,8 +627,8 @@ export function renderQuickProfileCardHtml(profile) {
           <span>Collect Cash</span>
         </button>
 
-        ${profile.whatsappReminderUrl || profile.whatsappUrl ? `
-          <a href="${escapeHtml(profile.whatsappReminderUrl || profile.whatsappUrl)}" target="_blank" rel="noopener noreferrer" class="mqp-action-btn mqp-btn-whatsapp" data-mqp-action="whatsapp">
+        ${whatsappActionUrl ? `
+          <a href="${escapeHtml(whatsappActionUrl)}" target="_blank" rel="noopener noreferrer" class="mqp-action-btn mqp-btn-whatsapp" data-mqp-action="whatsapp">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
             <span>WhatsApp</span>
           </a>
@@ -562,19 +639,19 @@ export function renderQuickProfileCardHtml(profile) {
           </button>
         `}
 
-        ${profile.phoneUrl ? `
-          <a href="${escapeHtml(profile.phoneUrl)}" class="mqp-action-btn mqp-btn-call" data-mqp-action="call">
+        ${phoneActionUrl ? `
+          <a href="${escapeHtml(phoneActionUrl)}" class="mqp-action-btn mqp-btn-call" data-mqp-action="call">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             <span>Call</span>
           </a>
         ` : ``}
-        ${profile.alternatePhoneUrl ? `
-          <a href="${escapeHtml(profile.alternatePhoneUrl)}" class="mqp-action-btn mqp-btn-call" data-mqp-action="call-alternate">
+        ${alternateActionUrl ? `
+          <a href="${escapeHtml(alternateActionUrl)}" class="mqp-action-btn mqp-btn-call" data-mqp-action="call-alternate">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             <span>Alt Call</span>
           </a>
         ` : ``}
-        ${!profile.phoneUrl && !profile.alternatePhoneUrl ? `
+        ${!phoneActionUrl && !alternateActionUrl ? `
           <button type="button" class="mqp-action-btn mqp-btn-disabled" disabled>
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             <span>No Phone</span>

@@ -32,16 +32,29 @@ function cleanGapViewKey(value) {
   return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+function foldGapViewDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
 function finiteGapViewCents(value) {
   // A missing, boolean or blank figure is not a number, never zero:
   // Number(null) is 0 and Number(true) is 1, and both would invent
-  // a subtotal out of nothing.
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  // a subtotal out of nothing. Grouped and Urdu-digit figures a
+  // person typed are real money; hex, exponent and array coercions
+  // are not figures at all.
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? Math.round(value) : null;
+  }
+  if (typeof value !== 'string') return null;
+  const text = foldGapViewDigits(value).trim()
+    .replace(/^(?:pkr|rs\.?)\s*/i, '')
+    .replace(/[,\u066C\s]/g, '');
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? Math.round(amount) : null;
 }
 
 export function isStrictGapViewMonth(value) {
@@ -52,13 +65,19 @@ export function isStrictGapViewMonth(value) {
   return month >= 1 && month <= 12;
 }
 
+const GAP_VIEW_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 function isStrictGapViewDate(value) {
   if (typeof value !== 'string') return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
+  const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const lastDay = month === 2 && leap ? 29 : GAP_VIEW_DAYS_IN_MONTH[month - 1];
+  return day <= lastDay;
 }
 
 // The month an entry belongs to: the entry's own month when it is a
@@ -85,7 +104,7 @@ export function historyGapViewDelta(entry) {
   if (!entry || typeof entry !== 'object') return 0;
   if (entry.voided === true) return 0;
   const amountCents = finiteGapViewCents(entry.amountCents);
-  if (amountCents === null) return 0;
+  if (amountCents === null || amountCents <= 0) return 0;
   const type = cleanGapViewKey(entry.type);
   if (type === 'charge' || type === 'refund') return amountCents;
   if (type === 'payment' || type === 'advance' || type === 'adjustment') return -amountCents;
@@ -200,12 +219,16 @@ export function historyGapViewTotals(gaps) {
   let billedCents = 0;
   let paidCents = 0;
   let stillOwedCents = 0;
+  const seenMonths = new Set();
   for (const gap of gaps) {
-    billedCents += finiteGapViewCents(gap?.billedCents) ?? 0;
-    paidCents += finiteGapViewCents(gap?.paidCents) ?? 0;
-    stillOwedCents += finiteGapViewCents(gap?.stillOwedCents) ?? 0;
+    if (!gap || typeof gap !== 'object' || !isStrictGapViewMonth(gap.month)) continue;
+    if (seenMonths.has(gap.month)) continue;
+    seenMonths.add(gap.month);
+    billedCents += finiteGapViewCents(gap.billedCents) ?? 0;
+    paidCents += finiteGapViewCents(gap.paidCents) ?? 0;
+    stillOwedCents += finiteGapViewCents(gap.stillOwedCents) ?? 0;
   }
-  return { gapCount: gaps.length, billedCents, paidCents, stillOwedCents };
+  return { gapCount: seenMonths.size, billedCents, paidCents, stillOwedCents };
 }
 
 // Verifies the gaps reconcile: the gap rows' billed, paid and
@@ -254,7 +277,8 @@ export function historyGapViewReconciliation(gaps, entries) {
 
 export function historyGapViewGapText(gap) {
   if (!gap || typeof gap !== 'object') return '';
-  const label = gap.label || historyGapViewMonthLabel(gap.month || '');
+  const label = historyGapViewMonthLabel(gap.month || '');
+  if (label === '') return '';
   const billed = formatGapViewAmount(gap.billedCents);
   const owed = formatGapViewAmount(gap.stillOwedCents);
   if (gap.entryCount === 0) {
@@ -273,9 +297,11 @@ export function historyGapViewSummaryText(shownEntries, allEntries) {
   const months = totals.gapCount === 1 ? '1 missing month' : `${totals.gapCount} missing months`;
   const line = `${months} · Billed ${formatGapViewAmount(totals.billedCents)} · Still owed ${formatGapViewAmount(totals.stillOwedCents)}`;
   const full = Array.isArray(allEntries) ? allEntries : shownEntries;
-  if (full.length === shownEntries.length) return line;
   const fullGaps = historyGapViewGaps(full);
   const fullTotals = historyGapViewTotals(fullGaps);
+  if (fullTotals.gapCount === totals.gapCount
+    && fullTotals.billedCents === totals.billedCents
+    && fullTotals.stillOwedCents === totals.stillOwedCents) return line;
   const fullMonths = fullTotals.gapCount === 1 ? '1 missing month' : `${fullTotals.gapCount} missing months`;
   return `${line} · Full history: ${fullMonths} · Billed ${formatGapViewAmount(fullTotals.billedCents)} · Still owed ${formatGapViewAmount(fullTotals.stillOwedCents)}`;
 }
@@ -315,9 +341,11 @@ export function historyGapViewHtml(shownEntries, allEntries) {
   const totalsOwedClass = totals.stillOwedCents > 0 ? 'is-due' : 'is-settled';
   let footer = `<tr><td><strong>Totals</strong></td><td class="col-num"><strong>${escapeGapViewHtml(formatGapViewAmount(totals.billedCents))}</strong></td><td class="col-num balance-num ${totalsOwedClass}"><strong>${escapeGapViewHtml(formatGapViewAmount(totals.stillOwedCents))}</strong></td></tr>`;
   const full = Array.isArray(allEntries) ? allEntries : shownEntries;
-  if (full.length !== shownEntries.length) {
-    const fullGaps = historyGapViewGaps(full);
-    const fullTotals = historyGapViewTotals(fullGaps);
+  const fullGaps = historyGapViewGaps(full);
+  const fullTotals = historyGapViewTotals(fullGaps);
+  if (fullTotals.gapCount !== totals.gapCount
+    || fullTotals.billedCents !== totals.billedCents
+    || fullTotals.stillOwedCents !== totals.stillOwedCents) {
     const fullOwedClass = fullTotals.stillOwedCents > 0 ? 'is-due' : 'is-settled';
     footer += `<tr><td><strong>Full history</strong></td><td class="col-num"><strong>${escapeGapViewHtml(formatGapViewAmount(fullTotals.billedCents))}</strong></td><td class="col-num balance-num ${fullOwedClass}"><strong>${escapeGapViewHtml(formatGapViewAmount(fullTotals.stillOwedCents))}</strong></td></tr>`;
   }

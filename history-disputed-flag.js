@@ -81,6 +81,15 @@ function cleanDisputedFlagKey(value) {
   return cleanDisputedFlagText(value).toLowerCase().replace(/\s+/g, ' ');
 }
 
+function isDisputedFlagToken(value) {
+  return typeof value === 'string' && value !== ''
+    && !/[\s\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/.test(value);
+}
+
+function isStrictDisputedFlagMonth(value) {
+  return typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
 function foldDisputedFlagStatus(value) {
   return cleanDisputedFlagText(value).toLowerCase().replace(/[\s-]+/g, '_');
 }
@@ -97,9 +106,18 @@ function escapeDisputedFlagHtml(value) {
 // Amounts print with no decimals for whole rupees (PKR 1,500) and
 // one decimal for a paisa remainder (PKR 1,500.5), the same shape
 // the entry-screen formatters use.
+function finiteDisputedFlagCents(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/^(?:pkr|rs\.?)\s*/i, '').replace(/[,\s]/g, '');
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+
 export function formatDisputedFlagAmount(cents) {
-  const amount = Number(cents);
-  if (!Number.isFinite(amount)) return 'PKR 0';
+  const amount = finiteDisputedFlagCents(cents);
+  if (amount === null) return 'PKR 0';
   const sign = amount < 0 ? '-' : '';
   const text = (Math.abs(amount) / 100).toLocaleString('en-US', {
     minimumFractionDigits: 0,
@@ -113,16 +131,16 @@ function disputedFlagSubtotalCents(entries) {
   let total = 0;
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue;
-    const cents = Number(entry.amountCents);
-    if (!Number.isFinite(cents)) continue;
+    const cents = finiteDisputedFlagCents(entry.amountCents);
+    if (cents === null) continue;
     total += Math.round(cents);
   }
   return total;
 }
 
 function disputedFlagRunningNote(balanceCents) {
-  const balance = Number(balanceCents);
-  if (!Number.isFinite(balance) || balance === 0) return 'Settled';
+  const balance = finiteDisputedFlagCents(balanceCents);
+  if (balance === null || balance === 0) return 'Settled';
   if (balance > 0) return `Still owed ${formatDisputedFlagAmount(balance)}`;
   return `Credit ${formatDisputedFlagAmount(-balance)}`;
 }
@@ -181,9 +199,9 @@ export function historyDisputedFlagCaseRefForEntry(entry, cases, customerId) {
   const open = openDisputedFlagCases(cases);
   for (const item of open) {
     if (item.customerId !== customer) continue;
-    if (item.id === '') continue;
+    if (!isDisputedFlagToken(item.id)) continue;
     if (ref !== '' && item.billId !== '' && ref === item.billId) return item.id;
-    if (month !== '' && item.billMonth !== '' && month === item.billMonth) return item.id;
+    if (isStrictDisputedFlagMonth(month) && month === item.billMonth) return item.id;
   }
   return '';
 }
@@ -210,7 +228,7 @@ export function historyDisputedFlagCounts(entries) {
   const list = Array.isArray(entries) ? entries : [];
   let disputed = 0;
   for (const entry of list) {
-    if (entry && typeof entry === 'object' && cleanDisputedFlagText(entry.disputedCaseRef) !== '') {
+    if (entry && typeof entry === 'object' && isDisputedFlagToken(entry.disputedCaseRef)) {
       disputed += 1;
     }
   }
@@ -231,7 +249,7 @@ export function filterHistoryEntriesByDisputedFlag(entries, filter) {
     return [...list];
   }
   return list.filter(
-    (entry) => entry && typeof entry === 'object' && cleanDisputedFlagText(entry.disputedCaseRef) !== '',
+    (entry) => entry && typeof entry === 'object' && isDisputedFlagToken(entry.disputedCaseRef),
   );
 }
 
@@ -303,11 +321,11 @@ export function historyDisputedFlagSummaryText(shown, entries, filter, amount, f
         ? ` up to ${range.to}`
         : '';
   const foldedType = cleanDisputedFlagKey(type);
-  const typePart = foldedType !== '' && foldedType !== 'all' && HISTORY_DISPUTED_FLAG_TYPE_LABELS[foldedType]
+  const typePart = Object.prototype.hasOwnProperty.call(HISTORY_DISPUTED_FLAG_TYPE_LABELS, foldedType)
     ? ` · ${HISTORY_DISPUTED_FLAG_TYPE_LABELS[foldedType]} only`
     : '';
   const foldedMethod = cleanDisputedFlagKey(method);
-  const methodPart = foldedMethod !== '' && foldedMethod !== 'all' && HISTORY_DISPUTED_FLAG_METHOD_LABELS[foldedMethod]
+  const methodPart = Object.prototype.hasOwnProperty.call(HISTORY_DISPUTED_FLAG_METHOD_LABELS, foldedMethod)
     ? ` · ${HISTORY_DISPUTED_FLAG_METHOD_LABELS[foldedMethod]} only`
     : '';
   const rupees = normalizeDisputedFlagAmountSearch(amount);
@@ -326,11 +344,15 @@ export function historyDisputedFlagListHtml(entries) {
   if (list.length === 0) return '';
   const rows = list.map((entry) => {
     if (!entry || typeof entry !== 'object') return '';
-    const label = HISTORY_DISPUTED_FLAG_TYPE_LABELS[entry.type] || 'Payment';
-    const date = entry.date ? entry.date : 'date not recorded';
+    const typeKey = cleanDisputedFlagKey(entry.type);
+    const label = Object.prototype.hasOwnProperty.call(HISTORY_DISPUTED_FLAG_TYPE_LABELS, typeKey)
+      ? HISTORY_DISPUTED_FLAG_TYPE_LABELS[typeKey] : 'Payment';
+    const date = cleanDisputedFlagText(entry.date) || 'date not recorded';
     const amount = formatDisputedFlagAmount(entry.amountCents);
     const note = disputedFlagRunningNote(entry.runningBalanceCents);
-    const details = [date, entry.method, entry.note].filter(Boolean).join(' · ');
+    const source = typeKey === 'credit' && cleanDisputedFlagText(entry.source)
+      ? `Source: ${cleanDisputedFlagText(entry.source)}` : '';
+    const details = [date, cleanDisputedFlagText(entry.method), source, cleanDisputedFlagText(entry.note)].filter(Boolean).join(' · ');
     const voided = entry.voided ? ' · VOID' : '';
     return `<li class="payment-row"><span class="payment-main"><span class="payment-amount">${escapeDisputedFlagHtml(label)} · ${escapeDisputedFlagHtml(amount)}${escapeDisputedFlagHtml(voided)}</span><span class="payment-meta">${escapeDisputedFlagHtml(details)} · ${escapeDisputedFlagHtml(note)}${escapeDisputedFlagHtml(disputedFlagText(entry))}</span></span></li>`;
   });
@@ -340,6 +362,6 @@ export function historyDisputedFlagListHtml(entries) {
 function disputedFlagText(entry) {
   if (!entry || typeof entry !== 'object') return '';
   const ref = entry.disputedCaseRef;
-  if (typeof ref !== 'string' || ref === '') return '';
+  if (!isDisputedFlagToken(ref)) return '';
   return ` · Disputed · ${ref}`;
 }

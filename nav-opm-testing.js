@@ -9,6 +9,14 @@
  * and field WhatsApp dispatch reports.
  */
 
+
+// --- Input hardening helpers (pattern-fake safe): Urdu-digit parse, invalid vs measured-zero ---
+function parseNum(v){if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}
+function cleanText(v,fallback=''){const s=(typeof v==='string'||typeof v==='number')?String(v):'';const c=s.replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g,' ').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();return c||fallback;}
+function escHtml(v){return cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function normKey(v){return typeof v==='string'?v.trim().toLowerCase().replace(/[\s_]+/g,'-'):'';}
+function isObj(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
+
 export const OPM_TEST_LOGS_STORAGE_KEY = 'shahdara_opm_test_logs_v1';
 
 export const OPM_CALIBRATED_WAVELENGTHS = [
@@ -74,24 +82,28 @@ export const CONTAMINATION_LEVELS = {
  * Converts dBm optical power to milliwatts (mW).
  */
 export function dBmToMilliwatts(dBm) {
-  if (typeof dBm !== 'number' || isNaN(dBm)) return 0;
-  return Math.pow(10, dBm / 10);
+  const v = parseNum(dBm);
+  if (Number.isNaN(v)) return 0;
+  const mw = Math.pow(10, v / 10);
+  return Number.isFinite(mw) ? mw : 0;
 }
 
 /**
  * Converts milliwatts (mW) to dBm optical power.
  */
 export function milliwattsToDbm(mW) {
-  if (typeof mW !== 'number' || isNaN(mW) || mW <= 0) return -70.0;
-  return Math.round(10 * Math.log10(mW) * 100) / 100;
+  const v = parseNum(mW);
+  if (Number.isNaN(v) || v <= 0) return -70.0;
+  return Math.round(10 * Math.log10(v) * 100) / 100;
 }
 
 /**
  * Calculates optical insertion loss between reference launch power and measured received power.
  */
 export function calculateInsertionLoss(referencePowerDbm, measuredPowerDbm) {
-  const ref = Number(referencePowerDbm) || 0;
-  const meas = Number(measuredPowerDbm) || 0;
+  const ref = parseNum(referencePowerDbm);
+  const meas = parseNum(measuredPowerDbm);
+  if (Number.isNaN(ref) || Number.isNaN(meas)) return null;
   return Math.round((ref - meas) * 100) / 100;
 }
 
@@ -99,8 +111,9 @@ export function calculateInsertionLoss(referencePowerDbm, measuredPowerDbm) {
  * Evaluates optical signal reception against ITU-T G.984 Class B+/C+ GPON standards.
  */
 export function evaluateOpmSignalGrade(measuredPowerDbm, testPointId = 'point-rosette-onu') {
-  const p = Number(measuredPowerDbm);
-  if (isNaN(p) || p <= -50.0) {
+  const p = parseNum(measuredPowerDbm);
+  const pointId = normKey(testPointId);
+  if (Number.isNaN(p) || p <= -50.0) {
     return {
       grade: 'NO_LIGHT',
       label: 'Dark Fiber / No Light Detected',
@@ -111,7 +124,7 @@ export function evaluateOpmSignalGrade(measuredPowerDbm, testPointId = 'point-ro
     };
   }
 
-  if (testPointId === 'point-olt-sfp') {
+  if (pointId === 'point-olt-sfp') {
     if (p < 1.0) {
       return {
         grade: 'CRITICAL_LOW',
@@ -191,9 +204,10 @@ export function evaluateOpmSignalGrade(measuredPowerDbm, testPointId = 'point-ro
  * Calculates total end-to-end insertion loss including connector polish and contamination.
  */
 export function calculateLinkLossBudget(baseLossDb, connectorType = 'sc-apc', contamination = 'clean') {
-  const base = Number(baseLossDb) || 0;
-  const connLoss = CONNECTOR_POLISH_TYPES[connectorType]?.baseLossDb || 0.25;
-  const contamLoss = CONTAMINATION_LEVELS[contamination]?.penaltyDb || 0.0;
+  const parsedBase = parseNum(baseLossDb);
+  const base = Number.isNaN(parsedBase) ? 0 : Math.max(0, parsedBase);
+  const connLoss = CONNECTOR_POLISH_TYPES[normKey(connectorType)]?.baseLossDb ?? 0.25;
+  const contamLoss = CONTAMINATION_LEVELS[normKey(contamination)]?.penaltyDb ?? 0.0;
   const total = base + connLoss + contamLoss;
   return {
     baseLossDb: Math.round(base * 100) / 100,
@@ -207,8 +221,10 @@ export function calculateLinkLossBudget(baseLossDb, connectorType = 'sc-apc', co
  * Calculates theoretical optical fiber attenuation loss based on wavelength and distance.
  */
 export function calculateFiberAttenuation(wavelengthNm = 1490, lengthKm = 1.0) {
-  const wl = Number(wavelengthNm) || 1490;
-  const km = Math.max(0, Number(lengthKm) || 0);
+  const parsedWl = parseNum(wavelengthNm);
+  const wl = Number.isNaN(parsedWl) ? 1490 : parsedWl;
+  const parsedKm = parseNum(lengthKm);
+  const km = Number.isNaN(parsedKm) ? 0 : Math.max(0, parsedKm);
   const entry = OPM_CALIBRATED_WAVELENGTHS.find(w => w.wavelengthNm === wl) || OPM_CALIBRATED_WAVELENGTHS[1];
   const lossDb = Math.round(entry.standardLossDbPerKm * km * 1000) / 1000;
   return {
@@ -222,18 +238,14 @@ export function calculateFiberAttenuation(wavelengthNm = 1490, lengthKm = 1.0) {
 /**
  * Estimates maximum allowable fiber drop distance before signal drops below ONT sensitivity.
  */
-export function estimateMaxAllowableDropDistanceKm({
-  launchPowerDbm = 3.0,
-  minReceiverSensitivityDbm = -27.0,
-  splitterLossDb = 24.7,
-  connectorLossDb = 2.0,
-  wavelengthNm = 1490
-} = {}) {
-  const launch = Number(launchPowerDbm) || 3.0;
-  const sens = Number(minReceiverSensitivityDbm) || -27.0;
-  const split = Number(splitterLossDb) || 24.7;
-  const conn = Number(connectorLossDb) || 2.0;
-  const wl = Number(wavelengthNm) || 1490;
+export function estimateMaxAllowableDropDistanceKm(params = {}) {
+  const opts = isObj(params) ? params : {};
+  const pick = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
+  const launch = pick(opts.launchPowerDbm, 3.0);
+  const sens = pick(opts.minReceiverSensitivityDbm, -27.0);
+  const split = Math.max(0, pick(opts.splitterLossDb, 24.7));
+  const conn = Math.max(0, pick(opts.connectorLossDb, 2.0));
+  const wl = pick(opts.wavelengthNm, 1490);
 
   const totalBudgetDb = Math.round((launch - sens) * 100) / 100;
   const availableFiberLossDb = Math.max(0, Math.round((totalBudgetDb - split - conn) * 100) / 100);
@@ -257,12 +269,14 @@ export function estimateMaxAllowableDropDistanceKm({
  * Evaluates optical return loss safety and backreflection hazards for OLT laser optics.
  */
 export function evaluateReturnLossSafety(connectorType = 'sc-apc', launchPowerDbm = 3.0) {
-  const conn = CONNECTOR_POLISH_TYPES[connectorType] || CONNECTOR_POLISH_TYPES['sc-apc'];
-  const p = Number(launchPowerDbm) || 0;
+  const connKey = CONNECTOR_POLISH_TYPES[normKey(connectorType)] ? normKey(connectorType) : 'sc-apc';
+  const conn = CONNECTOR_POLISH_TYPES[connKey];
+  const parsedP = parseNum(launchPowerDbm);
+  const p = Number.isNaN(parsedP) ? 0 : parsedP;
   const isHighRisk = conn.returnLossDb < 60 && p >= 3.0;
 
   return {
-    connectorType,
+    connectorType: connKey,
     connectorName: conn.name,
     returnLossDb: conn.returnLossDb,
     isHighRisk,
@@ -282,7 +296,7 @@ export function getOpmTestLogsStore(storage = typeof localStorage !== 'undefined
     if (!raw) return { logs: [] };
     const parsed = JSON.parse(raw);
     return {
-      logs: Array.isArray(parsed?.logs) ? parsed.logs : []
+      logs: Array.isArray(parsed?.logs) ? parsed.logs.filter(isObj) : []
     };
   } catch (err) {
     return { logs: [] };
@@ -293,7 +307,7 @@ export function getOpmTestLogsStore(storage = typeof localStorage !== 'undefined
  * Saves OPM test logs to storage.
  */
 export function saveOpmTestLogsStore(store, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
-  if (!storage) return false;
+  if (!storage || !isObj(store) || !Array.isArray(store.logs)) return false;
   try {
     storage.setItem(OPM_TEST_LOGS_STORAGE_KEY, JSON.stringify(store));
     return true;
@@ -306,17 +320,21 @@ export function saveOpmTestLogsStore(store, storage = typeof localStorage !== 'u
  * Records a new OPM test measurement to storage.
  */
 export function recordOpmTestLog(logData, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!isObj(logData)) return null;
   const store = getOpmTestLogsStore(storage);
+  const parsedPower = parseNum(logData.measuredPowerDbm);
+  const measuredPowerDbm = Number.isNaN(parsedPower) ? -50.0 : parsedPower;
+  const parsedWave = parseNum(logData.wavelengthNm);
   const entry = {
     id: 'opm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
     timestamp: new Date().toISOString(),
-    wavelengthNm: Number(logData.wavelengthNm) || 1490,
-    testPointId: logData.testPointId || 'point-rosette-onu',
-    measuredPowerDbm: Number(logData.measuredPowerDbm) || -20.0,
-    powerMilliwatts: dBmToMilliwatts(Number(logData.measuredPowerDbm) || -20.0),
-    connectorType: logData.connectorType || 'sc-apc',
-    contamination: logData.contamination || 'clean',
-    notes: String(logData.notes || '').trim()
+    wavelengthNm: Number.isNaN(parsedWave) ? 1490 : parsedWave,
+    testPointId: OPM_TEST_POINTS.some(pt => pt.id === normKey(logData.testPointId)) ? normKey(logData.testPointId) : 'point-rosette-onu',
+    measuredPowerDbm,
+    powerMilliwatts: dBmToMilliwatts(measuredPowerDbm),
+    connectorType: CONNECTOR_POLISH_TYPES[normKey(logData.connectorType)] ? normKey(logData.connectorType) : 'sc-apc',
+    contamination: CONTAMINATION_LEVELS[normKey(logData.contamination)] ? normKey(logData.contamination) : 'clean',
+    notes: cleanText(logData.notes)
   };
 
   const evalResult = evaluateOpmSignalGrade(entry.measuredPowerDbm, entry.testPointId);
@@ -350,10 +368,15 @@ export function clearOpmTestLogsStore(storage = typeof localStorage !== 'undefin
  * Generates an executive WhatsApp dispatch message for field linemen.
  */
 export function generateOpmFieldReport(reading, options = {}) {
-  const evalResult = evaluateOpmSignalGrade(reading.measuredPowerDbm, reading.testPointId);
-  const pMw = dBmToMilliwatts(reading.measuredPowerDbm);
+  const r = isObj(reading) ? reading : {};
+  const parsedPower = parseNum(r.measuredPowerDbm);
+  const powerDbm = Number.isNaN(parsedPower) ? -50.0 : parsedPower;
+  const parsedWave = parseNum(r.wavelengthNm);
+  const waveNm = Number.isNaN(parsedWave) ? 1490 : parsedWave;
+  const evalResult = evaluateOpmSignalGrade(powerDbm, r.testPointId);
+  const pMw = dBmToMilliwatts(powerDbm);
   const pUw = pMw * 1000;
-  const point = OPM_TEST_POINTS.find(p => p.id === reading.testPointId) || OPM_TEST_POINTS[3];
+  const point = OPM_TEST_POINTS.find(p => p.id === normKey(r.testPointId)) || OPM_TEST_POINTS[3];
 
   const lines = [
     '========================================',
@@ -361,13 +384,13 @@ export function generateOpmFieldReport(reading, options = {}) {
     '========================================',
     `🕒 Time: ${new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })} PKT`,
     `📍 Test Location: ${point.name} (${point.areaTag})`,
-    `🔬 Calibrated Laser Wavelength: ${reading.wavelengthNm} nm`,
-    `⚡ Measured Power: ${reading.measuredPowerDbm.toFixed(2)} dBm (${pUw < 1 ? (pUw * 1000).toFixed(1) + ' nW' : pUw.toFixed(2) + ' µW'})`,
-    `🔌 Connector Polish: ${CONNECTOR_POLISH_TYPES[reading.connectorType]?.name || reading.connectorType}`,
-    `🧽 End-face Status: ${CONTAMINATION_LEVELS[reading.contamination]?.name || reading.contamination}`,
+    `🔬 Calibrated Laser Wavelength: ${waveNm} nm`,
+    `⚡ Measured Power: ${powerDbm.toFixed(2)} dBm (${pUw < 1 ? (pUw * 1000).toFixed(1) + ' nW' : pUw.toFixed(2) + ' µW'})`,
+    `🔌 Connector Polish: ${CONNECTOR_POLISH_TYPES[normKey(r.connectorType)]?.name || 'SC/APC (Green 8° Angle)'}`,
+    `🧽 End-face Status: ${CONTAMINATION_LEVELS[normKey(r.contamination)]?.name || 'Clean (Alcohol Wiped)'}`,
     `📊 Signal Health Grade: ${evalResult.label}`,
     `🛠 Action Advice: ${evalResult.actionAdvice}`,
-    reading.notes ? `📝 Lineman Notes: ${reading.notes}` : '',
+    cleanText(r.notes) ? `📝 Lineman Notes: ${cleanText(r.notes)}` : '',
     '========================================',
     '✅ Verified on mobile field diagnostic console'
   ].filter(Boolean);
@@ -379,10 +402,13 @@ export function generateOpmFieldReport(reading, options = {}) {
  * Renders an accessible, responsive digital LCD optical power meter SVG gauge.
  */
 export function renderMobileOpmGaugeSvg(reading, options = {}) {
-  const p = Number(reading.measuredPowerDbm) || -20.0;
-  const wave = reading.wavelengthNm || 1490;
-  const point = OPM_TEST_POINTS.find(tp => tp.id === reading.testPointId) || OPM_TEST_POINTS[3];
-  const evalResult = evaluateOpmSignalGrade(p, reading.testPointId);
+  const r = isObj(reading) ? reading : {};
+  const parsedP = parseNum(r.measuredPowerDbm);
+  const p = Number.isNaN(parsedP) ? -50.0 : parsedP;
+  const parsedWave = parseNum(r.wavelengthNm);
+  const wave = Number.isNaN(parsedWave) ? 1490 : parsedWave;
+  const point = OPM_TEST_POINTS.find(tp => tp.id === normKey(r.testPointId)) || OPM_TEST_POINTS[3];
+  const evalResult = evaluateOpmSignalGrade(p, r.testPointId);
 
   // Meter Needle Calculation across -40 dBm to 0 dBm range
   const clampedP = Math.max(-40.0, Math.min(0.0, p));

@@ -19,22 +19,35 @@ export const QA_RECENT_ROW_MAX = 4;
 // per tool group. A tool's group is its data-qa-group in the grid.
 export const QA_TOOL_GROUPS = Object.freeze(['all', 'optical', 'otdr', 'splicing', 'safety', 'service']);
 
+const PLACEHOLDER_IDS = new Set(['n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+
 function cleanQaToolId(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const id = typeof value === 'string' ? value.trim() : '';
+  return PLACEHOLDER_IDS.has(id.toLowerCase()) ? '' : id;
+}
+
+// A cap arriving as a dataset string or a fraction still caps, floored;
+// booleans and junk mean no cap, as before.
+function capOf(max) {
+  const n = typeof max === 'number' ? max
+    : typeof max === 'string' && /^\d+(\.\d+)?$/.test(max.trim()) ? Number(max.trim()) : NaN;
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : null;
 }
 
 // Normalise a stored id list: non-empty strings only, first occurrence
 // wins, capped at `max` (no cap when max is not a positive number).
 export function normalizeQaToolIdList(raw, max) {
   if (!Array.isArray(raw)) return [];
+  const cap = capOf(max);
   const seen = new Set();
   const out = [];
   for (const entry of raw) {
     const id = cleanQaToolId(entry);
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
+    const key = id.toLowerCase();
+    if (!id || seen.has(key)) continue;
+    seen.add(key);
     out.push(id);
-    if (typeof max === 'number' && max > 0 && out.length >= max) break;
+    if (cap !== null && out.length >= cap) break;
   }
   return out;
 }
@@ -57,7 +70,9 @@ export function toggleQaFavoriteTool(list, toolId) {
 }
 
 function cleanQaToolText(value) {
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const text = typeof value === 'string' ? value
+    : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+  return text.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 // Does one tool match the current search + chip? The query is a
@@ -66,7 +81,10 @@ function cleanQaToolText(value) {
 export function qaToolMatches(tool, query, chip) {
   if (!tool || typeof tool !== 'object') return false;
   const group = cleanQaToolText(tool.group);
-  if (chip && chip !== 'all' && group !== cleanQaToolText(chip)) return false;
+  const cleanChip = cleanQaToolText(chip);
+  // A stale stored chip that names no known group shows everything
+  // instead of blanking the whole tool grid.
+  if (cleanChip && cleanChip !== 'all' && QA_TOOL_GROUPS.includes(cleanChip) && group !== cleanChip) return false;
   const needle = cleanQaToolText(query);
   if (!needle) return true;
   const haystack = `${cleanQaToolText(tool.label)} ${cleanQaToolText(tool.title)}`;
@@ -77,9 +95,17 @@ export function qaToolMatches(tool, query, chip) {
 // chip, in grid order.
 export function qaVisibleToolIds(tools, query, chip) {
   if (!Array.isArray(tools)) return [];
+  const seen = new Set();
   const out = [];
   for (const tool of tools) {
-    if (qaToolMatches(tool, query, chip)) out.push(tool.id);
+    if (!tool || typeof tool !== 'object') continue;
+    const id = typeof tool.id === 'string' ? cleanQaToolId(tool.id)
+      : typeof tool.id === 'number' && Number.isFinite(tool.id) ? tool.id : '';
+    if (id === '' || seen.has(String(id).toLowerCase())) continue;
+    if (qaToolMatches(tool, query, chip)) {
+      seen.add(String(id).toLowerCase());
+      out.push(id);
+    }
   }
   return out;
 }
@@ -90,14 +116,18 @@ export function qaRowTools(ids, tools, max) {
   if (!Array.isArray(tools)) return [];
   const byId = new Map();
   for (const tool of tools) {
-    if (tool && typeof tool === 'object' && tool.id && !byId.has(tool.id)) byId.set(tool.id, tool);
+    if (!tool || typeof tool !== 'object') continue;
+    const key = (typeof tool.id === 'string' || typeof tool.id === 'number')
+      ? String(tool.id).trim().toLowerCase() : '';
+    if (key && !byId.has(key)) byId.set(key, tool);
   }
+  const cap = capOf(max);
   const out = [];
   for (const id of normalizeQaToolIdList(ids)) {
-    const tool = byId.get(id);
+    const tool = byId.get(id.toLowerCase());
     if (!tool) continue;
     out.push(tool);
-    if (typeof max === 'number' && max > 0 && out.length >= max) break;
+    if (cap !== null && out.length >= cap) break;
   }
   return out;
 }

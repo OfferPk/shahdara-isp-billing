@@ -39,7 +39,25 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b\ufeff]/g, ' ')
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const PLACEHOLDER_TEXT = new Set(['n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_TEXT.has(value.toLowerCase());
+}
+
+// Urdu/Arabic-Indic digits typed on a phone keypad read as ASCII digits.
+function foldDigits(value) {
+  return value
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0));
 }
 
 function isLeapYear(year) {
@@ -49,7 +67,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validVisitorLogDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -62,7 +80,7 @@ export function validVisitorLogDate(value) {
 /** Strict 24-hour time: HH:MM, or false. */
 export function validVisitorLogTime(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  const match = /^(\d{2}):(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
@@ -85,20 +103,20 @@ function minutesOf(time) {
 export function normalizeVisitorLog(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const date = text(raw.date);
+  const date = foldDigits(text(raw.date));
   const visitorName = text(raw.visitorName);
   const purpose = text(raw.purpose);
   const personMet = text(raw.personMet);
-  const timeIn = text(raw.timeIn);
-  const timeOut = text(raw.timeOut);
-  if (!id) return null;
+  const timeIn = foldDigits(text(raw.timeIn));
+  const timeOut = foldDigits(text(raw.timeOut));
+  if (!id || isPlaceholder(id)) return null;
   if (!validVisitorLogDate(date)) return null;
-  if (!visitorName) return null;
-  if (!purpose) return null;
+  if (!visitorName || isPlaceholder(visitorName)) return null;
+  if (!purpose || isPlaceholder(purpose)) return null;
   if (timeIn && !validVisitorLogTime(timeIn)) return null;
   if (timeOut && !validVisitorLogTime(timeOut)) return null;
   if (timeIn && timeOut && minutesOf(timeOut) < minutesOf(timeIn)) return null;
-  return { id, date, visitorName, purpose, personMet, timeIn, timeOut };
+  return { id, date, visitorName, purpose, personMet: isPlaceholder(personMet) ? '' : personMet, timeIn, timeOut };
 }
 
 /** Normalised visits only; a duplicate id is never rewritten, the first stays. */
@@ -216,7 +234,7 @@ export function visitorLogEntryText(visit) {
   const met = clean.personMet ? `, met ${clean.personMet}` : '';
   const times = clean.timeIn
     ? `, ${clean.timeIn}${clean.timeOut ? `–${clean.timeOut}` : ''}`
-    : '';
+    : clean.timeOut ? `, out ${clean.timeOut}` : '';
   return `${clean.date} — ${clean.visitorName}, ${clean.purpose}${met}${times}.`;
 }
 
@@ -249,7 +267,9 @@ export function visitorLogSearchHtml(list, query) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const textValue = String(value);
+  const safe = /^[=+\-@\t\r]/.test(textValue) ? `'${textValue}` : textValue;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function visitorLogCsv(list) {

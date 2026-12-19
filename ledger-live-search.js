@@ -36,6 +36,67 @@ import { fuzzyCustomerNameMatches } from './fuzzy-alias-search.js';
 /** The search goes live at three typed characters. */
 export const LIVE_LEDGER_SEARCH_MIN_CHARS = 3;
 
+// Urdu (۰-۹) and Arabic-Indic (٠-٩) digits fold to ASCII, so a number
+// typed on an Urdu keyboard finds the same entry as the printed one,
+// and a stored Urdu-digit phone or amount reads the same way back.
+const foldDigits = (value) => value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+
+// Only a plain string / finite number / bigint is text. An array,
+// object, boolean or symbol from damaged storage is '' — never
+// "Raja" out of ['Raja'], "true" out of true, or a thrown conversion.
+// Zero-width and control characters go, whitespace collapses, and
+// digits fold, so the typed text and the stored text meet in one shape.
+function cleanText(value) {
+  let text = '';
+  if (typeof value === 'string') text = value;
+  else if (typeof value === 'number' && Number.isFinite(value)) text = String(value);
+  else if (typeof value === 'bigint') text = String(value);
+  else return '';
+  return foldDigits(text.normalize('NFKC'))
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff\u00ad]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const normalizedText = (value) => cleanText(value)
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLocaleLowerCase();
+
+const digitsOnly = (value) => cleanText(value).replace(/\D/g, '');
+
+// A placeholder is empty, not a name: 'N/A', '-', 'unknown' and kin
+// never match a search, however they were typed or stored.
+const PLACEHOLDERS = new Set(['', '-', '--', '---', '.', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'not available']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(normalizedText(value));
+
+// A damaged row must not break the search: a throwing getter reads
+// as a missing field, and the rest of the entry still searches.
+function field(entry, key) {
+  try { return entry?.[key]; } catch { return undefined; }
+}
+
+// A plain typed/stored figure only: grouped thousands, Urdu digits
+// and the Urdu thousands/decimal separators read; blank, boolean,
+// array, object, hex, exponent and trailing junk do not — a blank
+// amount is missing, never a measured zero.
+function strictAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  const amount = Number(cleaned.replace(/,/g, ''));
+  return Number.isFinite(amount) ? amount : null;
+}
+
+// Voided in every spelling damaged/imported storage uses; a written
+// 'false' / 'no' / 0 is a live row, never a voided one.
+function isVoided(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', 'void', 'voided'].includes(cleanText(value).toLocaleLowerCase());
+}
+
 /** The total, formatted the way the ledger's summary bar shows it. */
 function formatLiveLedgerPkrTotal(rupees) {
   return `PKR ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
@@ -43,12 +104,8 @@ function formatLiveLedgerPkrTotal(rupees) {
 
 /** One amount as the ledger shows it, commas and all. */
 function formatLiveLedgerAmount(amount) {
-  return `PKR ${Math.round(Number(amount) || 0).toLocaleString('en-PK')}`;
+  return `PKR ${Math.round(amount).toLocaleString('en-PK')}`;
 }
-
-const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
-
-const digitsOnly = (value) => String(value ?? '').replace(/\D/g, '');
 
 /**
  * The typed live search as { query, active }: the query is the
@@ -58,7 +115,7 @@ const digitsOnly = (value) => String(value ?? '').replace(/\D/g, '');
  */
 export function normalizeLiveLedgerSearch(query) {
   if (typeof query !== 'string') return { query: '', active: false };
-  const text = query.normalize('NFKC').trim();
+  const text = cleanText(query);
   if (text.length < LIVE_LEDGER_SEARCH_MIN_CHARS) return { query: '', active: false };
   return { query: text, active: true };
 }
@@ -66,6 +123,15 @@ export function normalizeLiveLedgerSearch(query) {
 /** True when the typed text is a live search (three or more characters). */
 export function liveLedgerSearchActive(query) {
   return normalizeLiveLedgerSearch(query).active;
+}
+
+// A Pakistani phone in either written form: 0301… and +92 301… are
+// the same number, so a fragment of one finds the other.
+function phoneForms(digits) {
+  const forms = [digits];
+  if (digits.startsWith('92') && digits.length > 2) forms.push(`0${digits.slice(2)}`);
+  if (digits.startsWith('0') && digits.length > 1) forms.push(`92${digits.slice(1)}`);
+  return forms;
 }
 
 /**
@@ -79,29 +145,41 @@ export function liveLedgerSearchActive(query) {
 export function liveLedgerSearchMatches(entry, query) {
   const search = normalizeLiveLedgerSearch(query);
   if (!search.active) return true;
-  if (!entry || typeof entry !== 'object') return false;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   const needle = normalizedText(search.query);
+  const amount = strictAmount(field(entry, 'amount'));
   const textFields = [
-    entry.customerName,
-    entry.paidBy,
-    entry.customerNumber,
-    `#${entry.customerNumber ?? ''}`,
-    entry.customerPhone,
-    entry.amount === null || entry.amount === undefined || entry.amount === '' ? '' : String(entry.amount),
-    Number.isFinite(Number(entry?.amount)) ? formatLiveLedgerAmount(entry.amount) : '',
+    field(entry, 'customerName'),
+    field(entry, 'paidBy'),
+    field(entry, 'customerNumber'),
+    `#${cleanText(field(entry, 'customerNumber'))}`,
+    field(entry, 'customerPhone'),
+    amount === null ? '' : String(amount),
+    amount === null ? '' : formatLiveLedgerAmount(amount),
   ];
-  if (textFields.some((value) => normalizedText(value).includes(needle))) return true;
+  if (textFields.some((value) => !isPlaceholder(value) && normalizedText(value).includes(needle))) return true;
+  // The customer number as digits: '#102', '102' and a zero-padded
+  // stored '0102' are the same number.
+  const queryDigits = digitsOnly(search.query);
+  const numberDigits = digitsOnly(field(entry, 'customerNumber')).replace(/^0+(?=\d)/, '');
+  if (numberDigits && /^#?\d+$/.test(cleanText(search.query))
+    && numberDigits === queryDigits.replace(/^0+(?=\d)/, '')) return true;
   // A digit fragment matches the digit-stripped phone and amount,
   // so "1,000" reads the same as "1000" and "5277" finds the phone.
-  const digits = digitsOnly(search.query);
-  if (digits.length >= LIVE_LEDGER_SEARCH_MIN_CHARS) {
-    if (digitsOnly(entry.customerPhone).includes(digits)) return true;
-    if (Number.isFinite(Number(entry?.amount)) && digitsOnly(String(entry.amount)).includes(digits)) return true;
+  if (queryDigits.length >= LIVE_LEDGER_SEARCH_MIN_CHARS) {
+    const phone = digitsOnly(field(entry, 'customerPhone'));
+    if (phone && !isPlaceholder(field(entry, 'customerPhone'))
+      && phoneForms(phone).some((form) => phoneForms(queryDigits).some((q) => form.includes(q)))) return true;
+    if (amount !== null && digitsOnly(String(amount)).includes(queryDigits)) return true;
   }
   // The phonetic matcher for Roman-Urdu spelling variants, the same
   // one the ledger's own search already uses for names.
-  if (fuzzyCustomerNameMatches({ name: entry.customerName }, search.query)) return true;
-  if (entry.paidBy && fuzzyCustomerNameMatches({ name: entry.paidBy }, search.query)) return true;
+  const customerName = field(entry, 'customerName');
+  if (typeof customerName === 'string' && !isPlaceholder(customerName)
+    && fuzzyCustomerNameMatches({ name: customerName }, search.query)) return true;
+  const paidBy = field(entry, 'paidBy');
+  if (typeof paidBy === 'string' && paidBy && !isPlaceholder(paidBy)
+    && fuzzyCustomerNameMatches({ name: paidBy }, search.query)) return true;
   return false;
 }
 
@@ -129,11 +207,12 @@ export function ledgerLiveSearchSummary(entries) {
   let count = 0;
   let total = 0;
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    if (isVoided(field(entry, 'voided'))) continue;
     count += 1;
-    total += Number(entry?.amount) || 0;
+    total += strictAmount(field(entry, 'amount')) ?? 0;
   }
-  return { count, total };
+  return { count, total: Math.round(total * 100) / 100 };
 }
 
 /**

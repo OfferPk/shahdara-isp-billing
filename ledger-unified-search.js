@@ -34,6 +34,18 @@ import { findTransactionByReceiptNumber } from './receipt-number-search.js';
 /** The search goes live at three typed characters, like the live search it extends. */
 export const UNIFIED_LEDGER_SEARCH_MIN_CHARS = 3;
 
+// A damaged options value (null, a string, a number from a caller
+// that lost its shape) reads as no options — never a thrown
+// destructuring that takes the whole search bar down.
+function deriveOf(options) {
+  if (!options || typeof options !== 'object') return undefined;
+  try {
+    return typeof options.deriveReceiptNumber === 'function' ? options.deriveReceiptNumber : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The typed unified search as { query, active }: the query is the
  * trimmed text, and the search is active once three or more
@@ -60,13 +72,13 @@ export function unifiedLedgerSearchActive(query) {
  * matches every entry. A voided entry still matches — it stays
  * listed as history; only the count and total skip voided rows.
  */
-export function unifiedLedgerSearchMatches(entry, query, { deriveReceiptNumber } = {}) {
+export function unifiedLedgerSearchMatches(entry, query, options) {
   const search = normalizeUnifiedLedgerSearch(query);
   if (!search.active) return true;
-  if (!entry || typeof entry !== 'object') return false;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   if (liveLedgerSearchMatches(entry, search.query)) return true;
   if (ledgerReferenceSearchMatches(entry, search.query)) return true;
-  return findTransactionByReceiptNumber([entry], search.query, { deriveReceiptNumber }) !== null;
+  return findTransactionByReceiptNumber([entry], search.query, { deriveReceiptNumber: deriveOf(options) }) !== null;
 }
 
 /**
@@ -77,14 +89,17 @@ export function unifiedLedgerSearchMatches(entry, query, { deriveReceiptNumber }
  * pass. The input list and its entries are never mutated — the
  * result is a new array.
  */
-export function searchLedgerUnified(transactions, query, { deriveReceiptNumber } = {}) {
+export function searchLedgerUnified(transactions, query, options) {
   const list = Array.isArray(transactions) ? transactions : [];
   const search = normalizeUnifiedLedgerSearch(query);
   if (!search.active) return [...list];
-  const receiptHit = findTransactionByReceiptNumber(list, search.query, { deriveReceiptNumber });
+  const receiptHit = findTransactionByReceiptNumber(list, search.query, { deriveReceiptNumber: deriveOf(options) });
   return list.filter((entry) => {
     if (liveLedgerSearchMatches(entry, search.query)) return true;
     if (ledgerReferenceSearchMatches(entry, search.query)) return true;
-    return receiptHit !== null && (entry === receiptHit || entry?.paymentId === receiptHit.paymentId);
+    // The receipt match is exact and singular: only the very entry
+    // carrying the number joins. Matching by payment id instead
+    // pulled in every row with a missing or duplicated id.
+    return receiptHit !== null && entry === receiptHit;
   });
 }

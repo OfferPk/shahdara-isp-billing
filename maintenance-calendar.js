@@ -80,12 +80,50 @@ const STATUS_TRANSITIONS = Object.freeze({
   completed: [],
 });
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+
+// Customers JS batch guards: Urdu/Arabic/fullwidth digits fold to
+// ASCII, placeholder/invisible/bidi text is never a real value, and
+// money/counts accept only plain numbers or digit strings (never
+// bool/hex/scientific coercion).
+function foldDigits(value) {
+  return String(value ?? '').replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
+}
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[^\S\r\n]+/gu, ' ').trim()
+    : '';
+}
+function isPlaceholderText(value) {
+  const key = cleanText(value).toLowerCase();
+  return !key || ['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', '.'].includes(key);
+}
+function strictNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  return /^-?\d+(?:\.\d+)?$/.test(text) ? Number(text) : null;
+}
+function truthyFlag(value) {
+  if (value === true) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', '1', 'on', 'archived'].includes(cleanText(value).toLowerCase());
 }
 
+function text(value) {
+  return cleanText(value);
+}
+function foldedText(value) {
+  return foldDigits(text(value));
+}
+
+
 function normalizedText(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return String(value ?? '').normalize('NFKC').replace(/[^\S\r\n]+/gu, ' ').trim();
 }
 
 function comparisonKey(value) {
@@ -111,8 +149,8 @@ function readableLabel(value) {
 // Mirrors mohalla-broadcast.js canonicalBroadcastMohalla without
 // importing it. Returns { key, label, stored } or null when blank.
 export function canonicalMaintenanceMohalla(value) {
-  const raw = normalizedText(value);
-  if (!raw) return null;
+  const raw = normalizedText(cleanText(value));
+  if (!raw || isPlaceholderText(raw)) return null;
   const stripped = stripMohallaPrefix(raw);
   const key = comparisonKey(stripped);
   const canonical = DEFAULT_MOHALLAS.find((name) => comparisonKey(stripMohallaPrefix(name)) === key) ?? MOHALLA_ALIASES[key];
@@ -133,7 +171,7 @@ function resolveSegments(values) {
   const seen = new Map();
   for (const raw of Array.isArray(values) ? values : []) {
     const label = text(raw);
-    if (!label) continue;
+    if (!label || isPlaceholderText(label)) continue;
     const key = label.toLowerCase();
     if (!seen.has(key)) seen.set(key, { key, label });
   }
@@ -141,20 +179,22 @@ function resolveSegments(values) {
 }
 
 export function isValidMaintenanceDate(value) {
-  if (typeof value !== 'string' || !DATE_PATTERN.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
+  const folded = foldedText(value);
+  if (!DATE_PATTERN.test(folded)) return false;
+  const [y, m, d] = folded.split('-').map(Number);
+  if (y < 1) return false;
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 export function isValidMaintenanceTime(value) {
-  return typeof value === 'string' && TIME_PATTERN.test(value);
+  return TIME_PATTERN.test(foldedText(value));
 }
 
-function normalizeStatus(value) {
+function normalizeStatus(value, { blankIsScheduled = false } = {}) {
   const raw = text(value);
-  if (!raw) return MAINTENANCE_STATUSES.SCHEDULED;
-  const key = raw.toLowerCase().replace(/[\s-]+/g, '_');
+  if (!raw) return blankIsScheduled ? MAINTENANCE_STATUSES.SCHEDULED : null;
+  const key = raw.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[\s-]+/g, '_');
   return Object.values(MAINTENANCE_STATUSES).includes(key) ? key : null;
 }
 
@@ -164,23 +204,23 @@ function normalizeStatus(value) {
 export function normalizeMaintenanceWindow(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const date = text(raw.date);
-  const startTime = text(raw.startTime ?? raw.start);
-  const endTime = text(raw.endTime ?? raw.end);
+  const date = foldedText(raw.date);
+  const startTime = foldedText(raw.startTime ?? raw.start);
+  const endTime = foldedText(raw.endTime ?? raw.end);
   const description = text(raw.description ?? raw.work);
-  const status = normalizeStatus(raw.status);
-  if (!id || !isValidMaintenanceDate(date) || !isValidMaintenanceTime(startTime)
+  const status = normalizeStatus(raw.status, { blankIsScheduled: true });
+  if (isPlaceholderText(id) || isPlaceholderText(description) || !isValidMaintenanceDate(date) || !isValidMaintenanceTime(startTime)
     || !isValidMaintenanceTime(endTime) || endTime <= startTime || !description || status === null) return null;
   const mohallas = resolveMohallas(raw.mohallas ?? raw.areas);
   const segments = resolveSegments(raw.segments ?? raw.splitters);
   if (mohallas.length === 0 && segments.length === 0) return null;
-  const finalDate = text(raw.finalDate);
-  const finalStartTime = text(raw.finalStartTime ?? raw.finalStart);
-  const finalEndTime = text(raw.finalEndTime ?? raw.finalEnd);
+  const finalDate = foldedText(raw.finalDate);
+  const finalStartTime = foldedText(raw.finalStartTime ?? raw.finalStart);
+  const finalEndTime = foldedText(raw.finalEndTime ?? raw.finalEnd);
   if (finalDate && !isValidMaintenanceDate(finalDate)) return null;
   if (finalStartTime && !isValidMaintenanceTime(finalStartTime)) return null;
   if (finalEndTime && !isValidMaintenanceTime(finalEndTime)) return null;
-  if (finalStartTime && finalEndTime && finalEndTime <= finalStartTime) return null;
+  if ((finalStartTime || finalEndTime) && (finalEndTime || endTime) <= (finalStartTime || startTime)) return null;
   return {
     id,
     date,
@@ -190,7 +230,7 @@ export function normalizeMaintenanceWindow(raw) {
     status,
     mohallas: mohallas.map((m) => m.stored),
     segments: segments.map((s) => s.label),
-    note: text(raw.note) || null,
+    note: isPlaceholderText(raw.note) ? null : text(raw.note),
     finalDate: finalDate || null,
     finalStartTime: finalStartTime || null,
     finalEndTime: finalEndTime || null,
@@ -201,9 +241,12 @@ export function normalizeMaintenanceWindow(raw) {
 export function normalizeMaintenanceWindows(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const indexById = new Map();
   for (const raw of list) {
     const normalized = normalizeMaintenanceWindow(raw);
-    if (normalized) out.push(normalized);
+    if (!normalized) continue;
+    if (indexById.has(normalized.id)) out[indexById.get(normalized.id)] = normalized;
+    else { indexById.set(normalized.id, out.length); out.push(normalized); }
   }
   return out;
 }
@@ -263,13 +306,13 @@ export function setMaintenanceWindowStatus(list, id, targetStatus, finalTimes = 
   const window = current[index];
   const target = normalizeStatus(targetStatus);
   if (target === null || !(STATUS_TRANSITIONS[window.status] ?? []).includes(target)) return list;
-  const finalDate = text(finalTimes.date);
-  const finalStartTime = text(finalTimes.startTime ?? finalTimes.start);
-  const finalEndTime = text(finalTimes.endTime ?? finalTimes.end);
+  const finalDate = foldedText(finalTimes?.date);
+  const finalStartTime = foldedText(finalTimes?.startTime ?? finalTimes?.start);
+  const finalEndTime = foldedText(finalTimes?.endTime ?? finalTimes?.end);
   if (finalDate && !isValidMaintenanceDate(finalDate)) return list;
   if (finalStartTime && !isValidMaintenanceTime(finalStartTime)) return list;
   if (finalEndTime && !isValidMaintenanceTime(finalEndTime)) return list;
-  if (finalStartTime && finalEndTime && finalEndTime <= finalStartTime) return list;
+  if ((finalStartTime || finalEndTime) && (finalEndTime || window.endTime) <= (finalStartTime || window.startTime)) return list;
   const next = { ...window, status: target };
   if (target === MAINTENANCE_STATUSES.COMPLETED) {
     next.finalDate = finalDate || window.date;
@@ -326,10 +369,14 @@ export function affectedMaintenanceCustomers(window, { customers, connections } 
   const segmentKeys = new Set(resolveSegments(normalized.segments).map((s) => s.key));
   const affected = [];
   const archived = [];
+  const seenCustomers = new Set();
   let total = 0;
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || typeof customer !== 'object') continue;
     total += 1;
+    const customerKey = text(customer.id ?? customer.customerId);
+    if (isPlaceholderText(customerKey) || seenCustomers.has(customerKey)) continue;
+    seenCustomers.add(customerKey);
     const canon = canonicalMaintenanceMohalla(customer.mohalla ?? customer.area ?? '');
     const segment = segmentForCustomer(customer, connections);
     const byMohalla = canon !== null && mohallaKeys.has(canon.key);
@@ -337,11 +384,11 @@ export function affectedMaintenanceCustomers(window, { customers, connections } 
     if (!byMohalla && !bySegment) continue;
     const row = {
       customerId: text(customer.id ?? customer.customerId),
-      customerName: text(customer.customerName ?? customer.name) || text(customer.id ?? customer.customerId),
+      customerName: isPlaceholderText(customer.customerName ?? customer.name) ? customerKey : text(customer.customerName ?? customer.name),
       mohallaLabel: canon ? canon.label : null,
       segment: segment || null,
       matchedBy: byMohalla && bySegment ? 'mohalla and segment' : byMohalla ? 'mohalla' : 'segment',
-      archived: customer.archived === true,
+      archived: truthyFlag(customer.archived),
     };
     if (row.archived) archived.push(row);
     else affected.push(row);
@@ -372,7 +419,8 @@ function formatScope(window, variant) {
 export function buildMaintenanceAnnouncement(window, { variant } = {}) {
   const normalized = normalizeMaintenanceWindow(window);
   if (!normalized) return null;
-  const scope = formatScope(normalized, variant === 'urdu' ? 'urdu' : 'roman');
+  variant = cleanText(variant).toLowerCase() === 'urdu' ? 'urdu' : 'roman';
+  const scope = formatScope(normalized, variant);
   if (!scope) return null;
   const date = normalized.status === MAINTENANCE_STATUSES.COMPLETED && normalized.finalDate
     ? normalized.finalDate : normalized.date;
@@ -407,8 +455,14 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  let str = String(value ?? '');
+  if (/^[=+@\t\r]/.test(str) || (/^-/.test(str) && !/^-\d+(?:\.\d+)?$/.test(str))) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+function affectedFor(affectedById, id) {
+  if (!affectedById || typeof affectedById !== 'object' || !Object.hasOwn(affectedById, id)) return null;
+  const affected = affectedById[id];
+  return affected && Number.isInteger(affected.affectedCount) && affected.affectedCount >= 0 ? affected : null;
 }
 
 const STATUS_LABELS = { scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', postponed: 'Postponed' };
@@ -427,7 +481,7 @@ export function maintenanceWindowsHtml(list, affectedById = {}) {
   const windows = sortMaintenanceWindows(list);
   if (windows.length === 0) return '<p class="empty-state">No maintenance windows scheduled yet.</p>';
   const rows = windows.map((window) => {
-    const affected = affectedById[window.id];
+    const affected = affectedFor(affectedById, window.id);
     const affectedNote = affected ? ` (${affected.affectedCount} customer${affected.affectedCount === 1 ? '' : 's'} affected)` : '';
     const finalNote = window.status === 'completed'
       ? `<br><small>Final times: ${escapeHtml(window.finalDate || window.date)} ${escapeHtml(window.finalStartTime || window.startTime)}–${escapeHtml(window.finalEndTime || window.endTime)}</small>`
@@ -447,13 +501,14 @@ export function maintenanceWindowsCsv(list, affectedById = {}) {
     window.id, window.date, window.startTime, window.endTime, window.description, window.status,
     resolveMohallas(window.mohallas).map((m) => m.label).join('; '),
     resolveSegments(window.segments).map((s) => s.label).join('; '),
-    affectedById[window.id]?.affectedCount ?? '',
+    affectedFor(affectedById, window.id)?.affectedCount ?? '',
     window.finalDate ?? '', window.finalStartTime ?? '', window.finalEndTime ?? '',
   ].map(csvCell).join(','));
   return [header, ...lines].join('\n');
 }
 
 export function maintenanceCalendarFilename(today) {
-  const day = typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : 'unknown-date';
+  const folded = foldedText(today);
+  const day = isValidMaintenanceDate(folded) ? folded : 'unknown-date';
   return `maintenance-calendar-${day}.csv`;
 }

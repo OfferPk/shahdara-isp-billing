@@ -150,7 +150,7 @@ test('16 wajb-ul-ada raqam har stage par laal, share layout mein bhi', () => {
     assert.equal(amt.fill, '#dc2626');
   }
   const src = readFileSync(new URL('../bill-reminder.js', import.meta.url), 'utf8');
-  assert.match(src, /input\[data-br-amount\]\{color:#dc2626;font-weight:800\}/);
+  assert.match(src, /input\[data-br-amount\]\{color:var\(--ds-danger-strong,#dc2626\);font-weight:800\}/);
 });
 
 test('17 WhatsApp pehla option tasaveer hai, text sirf doosra option', () => {
@@ -204,5 +204,5 @@ test('20 share tasaveer mein edit naam/label, peeli due, kaali today, laal raqam
   assert.ok(all.some((c) => c.text.includes('5277081')));
   assert.ok(all.some((c) => c.text.includes(m.billingNumber)));
   assert.ok(all.some((c) => c.text === 'ایزی پیسہ یا جیز کیش میں رقم بھیجی جا سکتی ہے'));
-  assert.equal(layout.width, 1080);
+  assert.equal(layout.width, 1600);
 });

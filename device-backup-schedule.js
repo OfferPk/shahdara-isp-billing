@@ -46,9 +46,18 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+const PLACEHOLDERS = new Set(['n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined', 'not recorded', 'tbd']);
+function foldDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
+function text(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase()); }
+function cleanField(value) { const v = text(value); return isPlaceholder(v) ? '' : v; }
+function idKey(value) { return text(value).toLowerCase(); }
 
 function deviceKey(value) {
   return text(value).toLowerCase();
@@ -61,19 +70,19 @@ function isLeapYear(year) {
 /** Strict calendar day: YYYY-MM-DD that really exists, or false. */
 export function validDeviceBackupScheduleDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day >= 1 && day <= limit;
+  return year >= 1 && day >= 1 && day <= limit;
 }
 
 /** A frequency folded to daily, weekly, or monthly; anything missing or unknown reads as empty. */
 export function foldDeviceBackupScheduleFrequency(value) {
-  const folded = text(value).toLowerCase();
+  const folded = text(value).toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
   if (folded === 'daily' || folded === 'every day' || folded === 'each day') return 'daily';
   if (folded === 'weekly' || folded === 'every week' || folded === 'each week') return 'weekly';
   if (folded === 'monthly' || folded === 'every month' || folded === 'each month') return 'monthly';
@@ -114,7 +123,7 @@ function formatDay(parts) {
 }
 
 function splitDay(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return null;
   return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
 }
@@ -153,12 +162,12 @@ export function deviceBackupScheduleNextDueDate(lastBackupDate, frequency) {
  */
 export function normalizeDeviceBackupSchedule(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const device = text(raw.device);
+  const id = cleanField(raw.id);
+  const device = cleanField(raw.device);
   const frequency = foldDeviceBackupScheduleFrequency(raw.frequency);
-  const lastBackupDate = text(raw.lastBackupDate);
-  const nextBackupDue = text(raw.nextBackupDue);
-  const owner = text(raw.owner);
+  const lastBackupDate = foldDigits(text(raw.lastBackupDate));
+  const nextBackupDue = foldDigits(text(raw.nextBackupDue));
+  const owner = cleanField(raw.owner);
   if (!id || !device || !frequency) return null;
   if (lastBackupDate && !validDeviceBackupScheduleDay(lastBackupDate)) return null;
   if (nextBackupDue && !validDeviceBackupScheduleDay(nextBackupDue)) return null;
@@ -176,8 +185,8 @@ export function normalizeDeviceBackupScheduleList(list) {
   for (const raw of list) {
     const schedule = normalizeDeviceBackupSchedule(raw);
     if (!schedule) continue;
-    if (seenIds.has(schedule.id) || seenDevices.has(deviceKey(schedule.device))) continue;
-    seenIds.add(schedule.id);
+    if (seenIds.has(idKey(schedule.id)) || seenDevices.has(deviceKey(schedule.device))) continue;
+    seenIds.add(idKey(schedule.id));
     seenDevices.add(deviceKey(schedule.device));
     out.push(schedule);
   }
@@ -188,7 +197,7 @@ export function normalizeDeviceBackupScheduleList(list) {
 export function findDeviceBackupSchedule(list, id) {
   const schedules = normalizeDeviceBackupScheduleList(list);
   const wanted = text(id);
-  return schedules.find((schedule) => schedule.id === wanted) ?? null;
+  return schedules.find((schedule) => idKey(schedule.id) === idKey(wanted)) ?? null;
 }
 
 /**
@@ -200,7 +209,7 @@ export function recordDeviceBackupSchedule(list, raw) {
   const schedules = normalizeDeviceBackupScheduleList(list);
   const schedule = normalizeDeviceBackupSchedule(raw);
   if (!schedule) return schedules;
-  if (schedules.some((entry) => entry.id === schedule.id)) return schedules;
+  if (schedules.some((entry) => idKey(entry.id) === idKey(schedule.id))) return schedules;
   if (schedules.some((entry) => deviceKey(entry.device) === deviceKey(schedule.device))) return schedules;
   return [...schedules, schedule];
 }
@@ -209,7 +218,7 @@ export function recordDeviceBackupSchedule(list, raw) {
 export function removeDeviceBackupSchedule(list, id) {
   const schedules = normalizeDeviceBackupScheduleList(list);
   const wanted = text(id);
-  return schedules.filter((schedule) => schedule.id !== wanted);
+  return schedules.filter((schedule) => idKey(schedule.id) !== idKey(wanted));
 }
 
 /**
@@ -222,10 +231,10 @@ export function removeDeviceBackupSchedule(list, id) {
 export function recordDeviceBackup(list, id, backupDate) {
   const schedules = normalizeDeviceBackupScheduleList(list);
   const wanted = text(id);
-  const date = text(backupDate);
+  const date = foldDigits(text(backupDate));
   if (!validDeviceBackupScheduleDay(date)) return schedules;
   return schedules.map((schedule) => {
-    if (schedule.id !== wanted) return schedule;
+    if (idKey(schedule.id) !== idKey(wanted)) return schedule;
     if (schedule.lastBackupDate && date < schedule.lastBackupDate) return schedule;
     return {
       ...schedule,
@@ -299,7 +308,7 @@ export function deviceBackupScheduleText(schedule, asOf) {
   if (!clean) return '';
   const last = clean.lastBackupDate ? `last backup ${clean.lastBackupDate}` : 'no backup recorded yet';
   const due = clean.nextBackupDue ? `next backup due ${clean.nextBackupDue}` : 'no due date yet';
-  const state = deviceBackupScheduleIsOverdue(clean, asOf) ? 'overdue' : 'on track';
+  const state = !validDeviceBackupScheduleDay(asOf) ? 'due state not checked' : deviceBackupScheduleIsOverdue(clean, asOf) ? 'overdue' : 'on track';
   const owner = clean.owner ? ` — owner ${clean.owner}` : '';
   return `${clean.device} — ${clean.frequency} — ${last} — ${due} — ${state}${owner}.`;
 }
@@ -346,7 +355,8 @@ export function overdueDeviceBackupSchedulesHtml(list, asOf) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
+  let cell = String(value ?? '').replace(/\r/g, '');
+  if (/^[=+\-@\t]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

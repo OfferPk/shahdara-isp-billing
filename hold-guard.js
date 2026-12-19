@@ -68,9 +68,19 @@ const MOHALLA_ALIASES = {
 };
 
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value !== 'string') return '';
+  return value.trim();
 }
+
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'none', 'null', 'unknown', 'not set', 'not recorded', '-', '--', '?', 'tbd', 'unassigned']);
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0)).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+}
+function stripInvisible(value) { return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ''); }
+function isPlaceholder(value) { return PLACEHOLDERS.has(stripInvisible(text(value)).toLowerCase().replace(/\s+/g, ' ')); }
+function cleanName(value) { const v = stripInvisible(text(value)); return isPlaceholder(v) ? '' : v; }
+function enumFold(value) { return text(value).toLowerCase().replace(/[\s-]+/g, '_'); }
+
 
 function escapeHtml(value) {
   return text(value)
@@ -81,17 +91,20 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const raw = text(value);
-  if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
+  let raw = text(value);
+  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
+  if (/[",\n\r]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validGuardDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
   if (!DATE_RE.test(datePart)) return null;
+  if (raw.length > 10 && !/^T\d{2}:\d{2}/.test(raw.slice(10))) return null;
   const [year, month, day] = datePart.split('-').map(Number);
+  if (year < 1) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -110,31 +123,37 @@ function pad(value) {
 }
 
 export function guardMohallaKey(value) {
-  const raw = text(value).replace(/^mohalla\s+/i, '').toLowerCase();
-  if (!raw) return '';
-  return MOHALLA_ALIASES[raw] ?? text(value).replace(/^mohalla\s+/i, '');
+  const stripped = cleanName(value).replace(/^mohalla\s+/i, '').trim();
+  const raw = stripped.toLowerCase();
+  if (!raw || isPlaceholder(raw)) return '';
+  return Object.hasOwn(MOHALLA_ALIASES, raw) ? MOHALLA_ALIASES[raw] : stripped;
 }
 
 export function guardMohallaLabel(value) {
-  return text(value).replace(/^mohalla\s+/i, '');
+  const stripped = cleanName(value).replace(/^mohalla\s+/i, '').trim();
+  return isPlaceholder(stripped) ? '' : stripped;
 }
 
 function toCents(raw) {
-  if (raw === null || raw === undefined || raw === '') return null;
   if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) return null;
-    return Math.round(raw);
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    const cents = Math.round(raw * 100);
+    return cents > 0 || raw === 0 ? cents : null;
   }
-  const cleaned = String(raw).replace(/,/g, '').trim();
-  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
-  return Math.round(Number(cleaned) * 100);
+  if (typeof raw !== 'string') return null;
+  const cleaned = foldDigits(raw).replace(/,/g, '').trim();
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const cents = Math.round(Number(cleaned) * 100);
+  return cents > 0 || Number(cleaned) === 0 ? cents : null;
 }
 
 function centsOf(record) {
   if (record.retentionCents !== undefined && record.retentionCents !== null && record.retentionCents !== '') {
-    const cents = Number(record.retentionCents);
-    if (Number.isFinite(cents)) return Math.round(cents);
-    return null;
+    const raw = record.retentionCents;
+    if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 && Math.floor(raw) === raw ? raw : null;
+    if (typeof raw !== 'string') return null;
+    const cleaned = foldDigits(raw).trim();
+    return /^\d+$/.test(cleaned) ? Number(cleaned) : null;
   }
   return toCents(record.retentionAmount ?? record.retentionCharge);
 }
@@ -158,10 +177,10 @@ function historyEntryFromHold(raw) {
   const customerId = text(raw.customerId);
   const startDate = validGuardDate(raw.startDate);
   const expectedEndDate = validGuardDate(raw.expectedReturnDate);
-  const reason = text(raw.reason);
-  const treatment = text(raw.treatment);
-  const status = text(raw.status);
-  if (!id || !customerId || !startDate || !expectedEndDate) return null;
+  const reason = enumFold(raw.reason);
+  const treatment = enumFold(raw.treatment);
+  const status = enumFold(raw.status);
+  if (!id || !customerId || isPlaceholder(id) || isPlaceholder(customerId) || !startDate || !expectedEndDate) return null;
   if (expectedEndDate <= startDate) return null;
   if (!GUARD_REASONS.includes(reason) || reason === 'move') return null;
   if (!GUARD_TREATMENTS.includes(treatment)) return null;
@@ -174,7 +193,7 @@ function historyEntryFromHold(raw) {
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
+    customerName: cleanName(raw.customerName),
     kind: 'hold',
     startDate,
     expectedEndDate,
@@ -196,9 +215,9 @@ function historyEntryFromMove(raw) {
   const customerId = text(raw.customerId);
   const startDate = validGuardDate(raw.pauseStartDate);
   const expectedEndDate = validGuardDate(raw.expectedReconnectDate);
-  const treatment = text(raw.treatment);
-  const status = text(raw.status);
-  if (!id || !customerId || !startDate || !expectedEndDate) return null;
+  const treatment = enumFold(raw.treatment);
+  const status = enumFold(raw.status);
+  if (!id || !customerId || isPlaceholder(id) || isPlaceholder(customerId) || !startDate || !expectedEndDate) return null;
   if (expectedEndDate <= startDate) return null;
   if (!GUARD_TREATMENTS.includes(treatment)) return null;
   if (status !== 'pending' && status !== 'reconnected') return null;
@@ -210,7 +229,7 @@ function historyEntryFromMove(raw) {
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
+    customerName: cleanName(raw.customerName),
     kind: 'move',
     startDate,
     expectedEndDate,
@@ -237,18 +256,16 @@ function byStartThenId(a, b) {
 // Records that are not well-formed are dropped, never guessed.
 export function buildHoldHistory(holds, moves) {
   const entries = [];
-  if (Array.isArray(holds)) {
-    for (const raw of holds) {
-      const entry = historyEntryFromHold(raw);
-      if (entry) entries.push(entry);
-    }
-  }
-  if (Array.isArray(moves)) {
-    for (const raw of moves) {
-      const entry = historyEntryFromMove(raw);
-      if (entry) entries.push(entry);
-    }
-  }
+  const seen = new Set();
+  const add = (entry) => {
+    if (!entry) return;
+    const key = `${entry.kind}|${entry.id.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    entries.push(entry);
+  };
+  if (Array.isArray(holds)) for (const raw of holds) if (raw && typeof raw === 'object') add(historyEntryFromHold(raw));
+  if (Array.isArray(moves)) for (const raw of moves) if (raw && typeof raw === 'object') add(historyEntryFromMove(raw));
   return entries.sort(byStartThenId);
 }
 
@@ -256,7 +273,7 @@ export function historyForCustomer(history, customerId) {
   if (!Array.isArray(history)) return [];
   const wanted = text(customerId);
   if (!wanted) return [];
-  return history.filter((entry) => entry.customerId === wanted).sort(byStartThenId);
+  return history.filter((entry) => entry && entry.customerId === wanted).sort(byStartThenId);
 }
 
 // Operator-set limits. Each limit is a positive whole number or
@@ -266,10 +283,12 @@ export function historyForCustomer(history, customerId) {
 export function normalizeGuardSettings(raw) {
   if (!raw || typeof raw !== 'object') return { maxHoldDays: null, maxHoldsPerYear: null, minActiveDays: null };
   const limit = (value) => {
-    if (value === null || value === undefined || value === '') return null;
-    const num = Number(value);
-    if (!Number.isFinite(num) || num <= 0 || Math.floor(num) !== num) return null;
-    return num;
+    if (typeof value === 'number') return Number.isFinite(value) && value > 0 && Math.floor(value) === value ? value : null;
+    if (typeof value !== 'string') return null;
+    const cleaned = foldDigits(value).trim();
+    if (!/^\d+$/.test(cleaned)) return null;
+    const num = Number(cleaned);
+    return num > 0 ? num : null;
   };
   return {
     maxHoldDays: limit(raw.maxHoldDays),
@@ -297,7 +316,7 @@ export function checkNewHold({ history, startDate, expectedReturnDate, settings,
   const start = validGuardDate(startDate);
   const expected = validGuardDate(expectedReturnDate);
   const set = normalizeGuardSettings(settings);
-  const reason = text(overrideReason);
+  const reason = isPlaceholder(overrideReason) ? '' : cleanName(overrideReason);
   if (!start || !expected || expected <= start) {
     return {
       valid: false,
@@ -307,7 +326,9 @@ export function checkNewHold({ history, startDate, expectedReturnDate, settings,
       message: 'A hold needs a start date and an expected return date after it before the guardrails can be checked.',
     };
   }
-  const entries = Array.isArray(history) ? history.slice().sort(byStartThenId) : [];
+  const entries = (Array.isArray(history) ? history : [])
+    .filter((entry) => entry && typeof entry === 'object' && validGuardDate(entry.startDate) && validGuardDate(entry.endDate))
+    .slice().sort(byStartThenId);
   const exceeded = [];
   const lengthDays = daysBetween(start, expected);
   if (set.maxHoldDays !== null && lengthDays > set.maxHoldDays) {
@@ -374,14 +395,16 @@ export function normalizeOverride(raw) {
   const customerId = text(raw.customerId);
   const startDate = validGuardDate(raw.startDate);
   const expectedReturnDate = validGuardDate(raw.expectedReturnDate);
-  const reason = text(raw.reason);
-  const limits = Array.isArray(raw.limits) ? raw.limits.filter((item) => typeof item === 'string' && item) : [];
-  if (!id || !customerId || !startDate || !expectedReturnDate || !reason) return null;
+  const reason = cleanName(raw.reason);
+  const limits = Array.isArray(raw.limits)
+    ? [...new Set(raw.limits.map((item) => enumFold(item)).filter((item) => ['maxHoldDays', 'maxHoldsPerYear', 'minActiveDays'].includes(item)))]
+    : [];
+  if (!id || !customerId || isPlaceholder(id) || isPlaceholder(customerId) || !startDate || !expectedReturnDate || !reason) return null;
   if (expectedReturnDate <= startDate) return null;
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
+    customerName: cleanName(raw.customerName),
     startDate,
     expectedReturnDate,
     reason,
@@ -395,7 +418,7 @@ export function normalizeOverrideList(list) {
   const byId = new Map();
   for (const row of list) {
     const entry = normalizeOverride(row);
-    if (entry) byId.set(entry.id, entry);
+    if (entry && !byId.has(entry.id.toLowerCase())) byId.set(entry.id.toLowerCase(), entry);
   }
   return [...byId.values()].sort(byStartThenId);
 }
@@ -404,14 +427,14 @@ export function upsertOverride(list, record) {
   const entry = normalizeOverride(record);
   if (!entry) return normalizeOverrideList(list);
   const entries = normalizeOverrideList(list);
-  const at = entries.findIndex((row) => row.id === entry.id);
+  const at = entries.findIndex((row) => row.id.toLowerCase() === entry.id.toLowerCase());
   if (at >= 0) entries[at] = entry;
   else entries.push(entry);
   return entries.sort(byStartThenId);
 }
 
 export function removeOverride(list, id) {
-  return normalizeOverrideList(list).filter((entry) => entry.id !== text(id));
+  return normalizeOverrideList(list).filter((entry) => entry.id.toLowerCase() !== text(id).toLowerCase());
 }
 
 export function holdHistoryHtml(rows) {

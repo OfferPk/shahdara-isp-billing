@@ -61,9 +61,19 @@ const MOHALLA_ALIASES = {
 };
 
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value !== 'string') return '';
+  return value.trim();
 }
+
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'none', 'null', 'unknown', 'not set', 'not recorded', '-', '--', '?', 'tbd', 'unassigned']);
+function foldDigits(value) {
+  return String(value).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0)).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+}
+function stripInvisible(value) { return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ''); }
+function isPlaceholder(value) { return PLACEHOLDERS.has(stripInvisible(text(value)).toLowerCase().replace(/\s+/g, ' ')); }
+function cleanName(value) { const v = stripInvisible(text(value)); return isPlaceholder(v) ? '' : v; }
+function enumFold(value) { return text(value).toLowerCase().replace(/[\s-]+/g, '_'); }
+
 
 function escapeHtml(value) {
   return text(value)
@@ -74,17 +84,20 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const raw = text(value);
-  if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
+  let raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
+  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
+  if (/[",\n\r]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validRecoveryDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
   if (!DATE_RE.test(datePart)) return null;
+  if (raw.length > 10 && !/^T\d{2}:\d{2}/.test(raw.slice(10))) return null;
   const [year, month, day] = datePart.split('-').map(Number);
+  if (year < 1) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -99,12 +112,12 @@ function daysBetween(earlier, later) {
 }
 
 export function canonicalRecoveryMohalla(value) {
-  const raw = text(value);
+  const raw = cleanName(value);
   if (!raw) return { key: '__unassigned__', label: 'Unassigned' };
   const stripped = raw.replace(/^mohalla\s+/i, '').trim();
-  if (!stripped) return { key: '__unassigned__', label: 'Unassigned' };
+  if (!stripped || isPlaceholder(stripped)) return { key: '__unassigned__', label: 'Unassigned' };
   const lower = stripped.toLowerCase();
-  const alias = MOHALLA_ALIASES[lower];
+  const alias = Object.hasOwn(MOHALLA_ALIASES, lower) ? MOHALLA_ALIASES[lower] : null;
   if (alias) return { key: alias, label: alias };
   return { key: lower, label: stripped };
 }
@@ -139,9 +152,9 @@ export function normalizeRecovery(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const customerId = text(raw.customerId);
   const serial = text(raw.serial);
-  const deviceType = text(raw.deviceType);
-  const status = text(raw.status);
-  if (!customerId || !serial) return null;
+  const deviceType = enumFold(raw.deviceType);
+  const status = enumFold(raw.status);
+  if (!customerId || !serial || isPlaceholder(customerId) || isPlaceholder(serial)) return null;
   if (!RECOVERY_DEVICE_TYPES.includes(deviceType)) return null;
   if (!RECOVERY_STATUSES.includes(status)) return null;
   const id = text(raw.id) || `${customerId}|${serial}`;
@@ -153,24 +166,25 @@ export function normalizeRecovery(raw) {
     ? null
     : validRecoveryDate(raw.collectedDate);
   if (raw.collectedDate !== undefined && raw.collectedDate !== null && raw.collectedDate !== '' && !collectedDate) return null;
-  const collector = text(raw.collector);
-  const reason = text(raw.reason);
+  const collector = cleanName(raw.collector);
+  const reason = cleanName(raw.reason);
   if (status === 'collected' && (!collectedDate || !collector)) return null;
+  if (status === 'collected' && dateEnded && collectedDate < dateEnded) return null;
   if (status === 'not_returned' && !reason) return null;
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
-    mohalla: text(raw.mohalla),
+    customerName: cleanName(raw.customerName),
+    mohalla: cleanName(raw.mohalla),
     serial,
     deviceType,
     dateEnded,
     status,
-    collectedDate,
-    collector: collector || null,
-    reason: reason || null,
-    visitId: text(raw.visitId) || null,
-    exitReason: text(raw.exitReason) || null,
+    collectedDate: status === 'collected' ? collectedDate : null,
+    collector: status === 'collected' ? collector : null,
+    reason: status === 'not_returned' ? reason : null,
+    visitId: status === 'collected' && !isPlaceholder(raw.visitId) ? text(raw.visitId) || null : null,
+    exitReason: cleanName(raw.exitReason) || null,
   };
 }
 
@@ -180,8 +194,10 @@ export function normalizeRecoveryList(rawList) {
   const seen = new Set();
   for (const raw of rawList) {
     const entry = normalizeRecovery(raw);
-    if (entry && !seen.has(entry.id)) {
-      seen.add(entry.id);
+    const key = entry ? `${entry.id.toLowerCase()}|${entry.customerId.toLowerCase()}|${entry.serial.toLowerCase()}` : '';
+    const deviceKey = entry ? `${entry.customerId.toLowerCase()}|${entry.serial.toLowerCase()}` : '';
+    if (entry && !seen.has(key) && !seen.has(deviceKey)) {
+      seen.add(key); seen.add(deviceKey);
       out.push(entry);
     }
   }
@@ -190,26 +206,26 @@ export function normalizeRecoveryList(rawList) {
 
 export function findRecovery(list, id) {
   const entries = normalizeRecoveryList(list);
-  return entries.find((entry) => entry.id === text(id)) ?? null;
+  return entries.find((entry) => entry.id.toLowerCase() === text(id).toLowerCase()) ?? null;
 }
 
 export function upsertRecovery(list, record) {
   const entries = normalizeRecoveryList(list);
   const entry = normalizeRecovery(record);
   if (!entry) return entries;
-  const idx = entries.findIndex((row) => row.id === entry.id);
+  const idx = entries.findIndex((row) => row.id.toLowerCase() === entry.id.toLowerCase());
   if (idx >= 0) entries[idx] = entry;
   else entries.push(entry);
   return entries;
 }
 
 export function removeRecovery(list, id) {
-  return normalizeRecoveryList(list).filter((entry) => entry.id !== text(id));
+  return normalizeRecoveryList(list).filter((entry) => entry.id.toLowerCase() !== text(id).toLowerCase());
 }
 
 function moveRecovery(list, id, patch) {
   const entries = normalizeRecoveryList(list);
-  const entry = entries.find((row) => row.id === text(id));
+  const entry = entries.find((row) => row.id.toLowerCase() === text(id).toLowerCase());
   if (!entry) return entries;
   if (entry.status !== 'pending') return entries;
   const next = normalizeRecovery({ ...entry, ...patch });
@@ -242,7 +258,7 @@ export function markRecoveryNotReturned(list, id, reason) {
 // serial, date ended — is never deleted.
 export function reopenRecovery(list, id) {
   const entries = normalizeRecoveryList(list);
-  const entry = entries.find((row) => row.id === text(id));
+  const entry = entries.find((row) => row.id.toLowerCase() === text(id).toLowerCase());
   if (!entry) return entries;
   if (entry.status === 'pending') return entries;
   return entries.map((row) => (row.id === entry.id
@@ -266,38 +282,42 @@ export function buildRecoveryQueue(input = {}) {
   for (const raw of departed) {
     if (!raw || typeof raw !== 'object') continue;
     const customerId = text(raw.customerId);
-    if (!customerId || byCustomer.has(customerId)) continue;
+    if (!customerId || isPlaceholder(customerId) || byCustomer.has(customerId.toLowerCase())) continue;
     const dateEnded = raw.dateEnded === undefined || raw.dateEnded === null || raw.dateEnded === ''
       ? null
       : validRecoveryDate(raw.dateEnded);
     if (raw.dateEnded !== undefined && raw.dateEnded !== null && raw.dateEnded !== '' && !dateEnded) continue;
-    byCustomer.set(customerId, {
+    byCustomer.set(customerId.toLowerCase(), {
       customerId,
-      customerName: text(raw.customerName),
-      mohalla: text(raw.mohalla),
+      customerName: cleanName(raw.customerName),
+      mohalla: cleanName(raw.mohalla),
       dateEnded,
-      exitReason: text(raw.exitReason) || null,
+      exitReason: cleanName(raw.exitReason) || null,
     });
   }
   const recoveryByKey = new Map();
-  for (const entry of recoveries) recoveryByKey.set(`${entry.customerId}|${entry.serial}`, entry);
+  for (const entry of recoveries) recoveryByKey.set(`${entry.customerId.toLowerCase()}|${entry.serial.toLowerCase()}`, entry);
   const queue = [];
+  const queuedDevices = new Set();
   for (const raw of equipment) {
     if (!raw || typeof raw !== 'object') continue;
     const customerId = text(raw.customerId);
     const serial = text(raw.serial);
-    if (!customerId || !serial) continue;
-    if (raw.ispOwned === false) continue;
-    const holder = byCustomer.get(customerId);
+    if (!customerId || !serial || isPlaceholder(customerId) || isPlaceholder(serial)) continue;
+    if (raw.ispOwned === false || raw.ispOwned === 0 || ['false', 'no', '0'].includes(text(raw.ispOwned).toLowerCase())) continue;
+    const deviceKey = `${customerId.toLowerCase()}|${serial.toLowerCase()}`;
+    if (queuedDevices.has(deviceKey)) continue;
+    queuedDevices.add(deviceKey);
+    const holder = byCustomer.get(customerId.toLowerCase());
     if (!holder) continue;
-    const recovery = recoveryByKey.get(`${customerId}|${serial}`);
+    const recovery = recoveryByKey.get(deviceKey);
     if (recovery && recovery.status === 'collected') continue;
-    const deviceType = RECOVERY_DEVICE_TYPES.includes(text(raw.deviceType)) ? text(raw.deviceType) : 'other';
+    const deviceType = RECOVERY_DEVICE_TYPES.includes(enumFold(raw.deviceType)) ? enumFold(raw.deviceType) : 'other';
     queue.push({
       id: recovery ? recovery.id : `${customerId}|${serial}`,
       customerId,
-      customerName: holder.customerName || text(raw.customerName),
-      mohalla: holder.mohalla || text(raw.mohalla),
+      customerName: holder.customerName || cleanName(raw.customerName),
+      mohalla: holder.mohalla || cleanName(raw.mohalla),
       serial,
       deviceType,
       dateEnded: holder.dateEnded,
@@ -322,7 +342,7 @@ export function buildRecoveryQueue(input = {}) {
 
 export function recoveryQueueFiltered(queue, filters = {}) {
   const entries = Array.isArray(queue) ? queue : [];
-  const status = text(filters.status);
+  const status = enumFold(filters.status);
   const mohalla = text(filters.mohalla);
   // The mohalla filter placeholder invites the word "Unassigned":
   // accept it (any case, underscores optional, a leading "Mohalla"
@@ -345,7 +365,14 @@ export function recoveryQueueFiltered(queue, filters = {}) {
 }
 
 export function buildRecoverySummary(queue, recoveries) {
-  const queued = Array.isArray(queue) ? queue : [];
+  const seenDevices = new Set();
+  const queued = (Array.isArray(queue) ? queue : []).filter((entry) => {
+    if (!entry || typeof entry !== 'object') return false;
+    const key = `${text(entry.customerId).toLowerCase()}|${text(entry.serial).toLowerCase()}`;
+    if (seenDevices.has(key)) return false;
+    seenDevices.add(key);
+    return true;
+  });
   const stored = normalizeRecoveryList(recoveries);
   return {
     queued: queued.length,

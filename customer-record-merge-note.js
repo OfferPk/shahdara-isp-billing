@@ -51,8 +51,29 @@ function cleanCustomerRecordMergeText(value) {
   // same record as its string spelling.
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ')
+    ? value.normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ')
     : '';
+}
+
+function cleanCustomerRecordMergeRef(value) {
+  // An Urdu/Arabic-Indic digit spelling of a record reference is
+  // that same record (cust-۱ is cust-1), everywhere it is read.
+  return cleanCustomerRecordMergeText(value)
+    .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660));
+}
+
+function customerRecordMergeRefKey(value) {
+  const key = cleanCustomerRecordMergeRef(value).toLowerCase();
+  // A leading-zero numeric spelling is the same record (001 is 1).
+  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
+}
+
+const CUSTOMER_RECORD_MERGE_PLACEHOLDERS = ['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'true', 'nan', 'tbd', 'نامعلوم', 'کوئی نہیں'];
+
+function isCustomerRecordMergePlaceholder(value) {
+  return CUSTOMER_RECORD_MERGE_PLACEHOLDERS
+    .includes(value.toLowerCase().replace(/[\s./_-]+/g, ''));
 }
 
 export function normalizeCustomerRecordMergeDues(value) {
@@ -67,22 +88,25 @@ export function normalizeCustomerRecordMergeDues(value) {
       .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
       .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
       .replace(/[\uFF10-\uFF19]/g, ch => String(ch.charCodeAt(0) - 0xFF10))
-      .replace(/\u066C/g, ',');
-    if (!/^\d+$/.test(text) && !/^\d{1,3}(,\d{3})+$/.test(text)) return null;
-    const amount = Number(text.replace(/,/g, ''));
+      .replace(/\u066C/g, ',')
+      .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ');
+    // Space-grouped thousands (3 000) are the same whole rupees;
+    // a malformed grouping (30 00) still refuses.
+    if (!/^\d+$/.test(text) && !/^\d{1,3}([, ]\d{3})+$/.test(text)) return null;
+    const amount = Number(text.replace(/[, ]/g, ''));
     return Number.isSafeInteger(amount) ? amount : null;
   }
   return null;
 }
 
-function normalizeCustomerRecordMergeRefList(value) {
+function normalizeCustomerRecordMergeRefList(value, isRef = false) {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
   const out = [];
   const seen = new Set();
   for (const item of raw) {
-    const text = cleanCustomerRecordMergeText(item);
+    const text = isRef ? cleanCustomerRecordMergeRef(item) : cleanCustomerRecordMergeText(item);
     if (!text) continue;
-    const key = text.toLowerCase();
+    const key = isRef ? customerRecordMergeRefKey(text) : text.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(text);
@@ -92,9 +116,9 @@ function normalizeCustomerRecordMergeRefList(value) {
 
 export function normalizeCustomerRecordMerge(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanCustomerRecordMergeText(raw.id);
-  const survivingRecord = cleanCustomerRecordMergeText(raw.survivingRecord);
-  const mergedAwayRecord = cleanCustomerRecordMergeText(raw.mergedAwayRecord);
+  const id = cleanCustomerRecordMergeRef(raw.id);
+  const survivingRecord = cleanCustomerRecordMergeRef(raw.survivingRecord);
+  const mergedAwayRecord = cleanCustomerRecordMergeRef(raw.mergedAwayRecord);
   const operator = cleanCustomerRecordMergeText(raw.operator);
   const approver = cleanCustomerRecordMergeText(raw.approver);
   const mergeDate = canonicalCustomerRecordMergeDay(cleanCustomerRecordMergeText(raw.mergeDate));
@@ -102,11 +126,13 @@ export function normalizeCustomerRecordMerge(raw) {
   if (!id) return null;
   if (!survivingRecord) return null;
   if (!mergedAwayRecord) return null;
-  if (survivingRecord.toLowerCase() === mergedAwayRecord.toLowerCase()) return null;
+  if (customerRecordMergeRefKey(survivingRecord) === customerRecordMergeRefKey(mergedAwayRecord)) return null;
   // A placeholder operator/approver ("unknown", نامعلوم) is no
   // audit trail at all: the second pair of eyes must be a person.
-  const placeholder = (v) => ['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'نامعلوم', 'کوئی نہیں']
-    .includes(v.toLowerCase().replace(/[\s./_-]+/g, ''));
+  const placeholder = isCustomerRecordMergePlaceholder;
+  // A placeholder note id or record reference names no merge and
+  // no record: the audit trail must point at real records.
+  if (placeholder(id) || placeholder(survivingRecord) || placeholder(mergedAwayRecord)) return null;
   if (!operator || placeholder(operator)) return null;
   if (!approver || placeholder(approver)) return null;
   // The approver is the second pair of eyes: the operator approving
@@ -114,16 +140,16 @@ export function normalizeCustomerRecordMerge(raw) {
   if (operator.toLowerCase() === approver.toLowerCase()) return null;
   if (!validCustomerRecordMergeDay(mergeDate)) return null;
   if (mergedDues === null) return null;
-  const recordsMerged = normalizeCustomerRecordMergeRefList(raw.recordsMerged);
+  const recordsMerged = normalizeCustomerRecordMergeRefList(raw.recordsMerged, true);
   const fieldsCarriedOver = normalizeCustomerRecordMergeRefList(raw.fieldsCarriedOver);
   const merged = recordsMerged.length ? recordsMerged : [survivingRecord, mergedAwayRecord];
-  if (!merged.some((ref) => ref.toLowerCase() === survivingRecord.toLowerCase())) return null;
-  if (!merged.some((ref) => ref.toLowerCase() === mergedAwayRecord.toLowerCase())) return null;
+  if (!merged.some((ref) => customerRecordMergeRefKey(ref) === customerRecordMergeRefKey(survivingRecord))) return null;
+  if (!merged.some((ref) => customerRecordMergeRefKey(ref) === customerRecordMergeRefKey(mergedAwayRecord))) return null;
   // The note merges exactly two records: a third reference in
   // recordsMerged would claim a record merged whose dues and
   // history this note never reconciles.
-  if (merged.some((ref) => ref.toLowerCase() !== survivingRecord.toLowerCase()
-    && ref.toLowerCase() !== mergedAwayRecord.toLowerCase())) return null;
+  if (merged.some((ref) => customerRecordMergeRefKey(ref) !== customerRecordMergeRefKey(survivingRecord)
+    && customerRecordMergeRefKey(ref) !== customerRecordMergeRefKey(mergedAwayRecord))) return null;
   return {
     id,
     survivingRecord,
@@ -148,14 +174,14 @@ export function normalizeCustomerRecordMergeList(list) {
     // A restored or imported list can carry the same note twice (or
     // merge one record away twice): first spelling wins, counts and
     // the CSV must never double-count a merge.
-    const idKey = clean.id.toLowerCase();
-    const awayKey = clean.mergedAwayRecord.toLowerCase();
+    const idKey = customerRecordMergeRefKey(clean.id);
+    const awayKey = customerRecordMergeRefKey(clean.mergedAwayRecord);
     if (seenIds.has(idKey) || seenMergedAway.has(awayKey)) continue;
     // A stored list must not resurrect a cycle record() refuses: a
     // record already merged away cannot survive a later note. (A
     // genuine chain — the survivor later merged into a third
     // record — still loads, exactly as record() allows.)
-    if (seenMergedAway.has(clean.survivingRecord.toLowerCase())) continue;
+    if (seenMergedAway.has(customerRecordMergeRefKey(clean.survivingRecord))) continue;
     seenIds.add(idKey);
     seenMergedAway.add(awayKey);
     out.push(clean);
@@ -169,19 +195,19 @@ export function recordCustomerRecordMerge(list, merge) {
   // A refused merge returns the cleaned list, never the raw input:
   // invalid stored entries must not ride back into the next save.
   if (!clean) return known;
-  if (known.some((item) => item.id.toLowerCase() === clean.id.toLowerCase())) return known;
-  if (known.some((item) => item.mergedAwayRecord.toLowerCase() === clean.mergedAwayRecord.toLowerCase())) return known;
+  if (known.some((item) => customerRecordMergeRefKey(item.id) === customerRecordMergeRefKey(clean.id))) return known;
+  if (known.some((item) => customerRecordMergeRefKey(item.mergedAwayRecord) === customerRecordMergeRefKey(clean.mergedAwayRecord))) return known;
   // A record already merged away cannot become the survivor of a new
   // merge; that would reverse a recorded merge into a cycle.
-  if (known.some((item) => item.mergedAwayRecord.toLowerCase() === clean.survivingRecord.toLowerCase())) return known;
+  if (known.some((item) => customerRecordMergeRefKey(item.mergedAwayRecord) === customerRecordMergeRefKey(clean.survivingRecord))) return known;
   return [...known, clean];
 }
 
 export function customerRecordMergeForSurvivor(list, survivingRecord) {
   const known = normalizeCustomerRecordMergeList(list);
-  const wanted = cleanCustomerRecordMergeText(survivingRecord).toLowerCase();
+  const wanted = customerRecordMergeRefKey(survivingRecord);
   if (!wanted) return null;
-  const matches = known.filter((item) => item.survivingRecord.toLowerCase() === wanted);
+  const matches = known.filter((item) => customerRecordMergeRefKey(item.survivingRecord) === wanted);
   if (matches.length === 0) return null;
   matches.sort((a, b) => (a.mergeDate < b.mergeDate ? -1 : a.mergeDate > b.mergeDate ? 1 : a.id < b.id ? -1 : 1));
   return matches[0];
@@ -193,7 +219,7 @@ export function customerRecordMergedAway(list) {
   const seen = new Set();
   const sorted = [...known].sort((a, b) => (a.mergeDate < b.mergeDate ? -1 : a.mergeDate > b.mergeDate ? 1 : a.id < b.id ? -1 : 1));
   for (const item of sorted) {
-    const key = item.mergedAwayRecord.toLowerCase();
+    const key = customerRecordMergeRefKey(item.mergedAwayRecord);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({
@@ -208,10 +234,11 @@ export function customerRecordMergedAway(list) {
 
 function normalizeCustomerRecordMergeRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const reference = cleanCustomerRecordMergeText(raw.reference);
+  const reference = cleanCustomerRecordMergeRef(raw.reference);
   if (!reference) return null;
   const dues = normalizeCustomerRecordMergeDues(raw.dues);
   const history = [];
+  const seenHistory = new Set();
   if (Array.isArray(raw.history)) {
     for (const entry of raw.history) {
       if (!entry || typeof entry !== 'object') continue;
@@ -220,7 +247,13 @@ function normalizeCustomerRecordMergeRecord(raw) {
       const date = canonicalCustomerRecordMergeDay(cleanCustomerRecordMergeText(entry.date));
       // An impossible date (2026-02-30) is unknown, not a real day
       // to sort history by; the entry text itself is kept.
-      history.push({ date: validCustomerRecordMergeDay(date) ? date : '', text });
+      const cleanEntry = { date: validCustomerRecordMergeDay(date) ? date : '', text };
+      // The same entry imported twice in one record is one piece
+      // of history, never two.
+      const historyKey = `${cleanEntry.date}|${cleanEntry.text.toLowerCase()}`;
+      if (seenHistory.has(historyKey)) continue;
+      seenHistory.add(historyKey);
+      history.push(cleanEntry);
     }
   }
   return { reference, dues, history };
@@ -234,11 +267,11 @@ export function customerRecordMergeMergedHistory(merge, records) {
   // First spelling wins: a duplicated supplied record must not let
   // a later corrupt copy silently replace the dues being checked.
   for (const record of supplied) {
-    const key = record.reference.toLowerCase();
+    const key = customerRecordMergeRefKey(record.reference);
     if (!byRef.has(key)) byRef.set(key, record);
   }
-  const surviving = byRef.get(clean.survivingRecord.toLowerCase());
-  const mergedAway = byRef.get(clean.mergedAwayRecord.toLowerCase());
+  const surviving = byRef.get(customerRecordMergeRefKey(clean.survivingRecord));
+  const mergedAway = byRef.get(customerRecordMergeRefKey(clean.mergedAwayRecord));
   // A partial sum presented as the merged total would understate the
   // dues: a missing record or unknown dues figure means no history
   // view, the same refusal the reconcile check already makes.
@@ -273,11 +306,11 @@ export function customerRecordMergeDuesReconciles(merge, records) {
   // First spelling wins: a duplicated supplied record must not let
   // a later corrupt copy silently replace the dues being checked.
   for (const record of supplied) {
-    const key = record.reference.toLowerCase();
+    const key = customerRecordMergeRefKey(record.reference);
     if (!byRef.has(key)) byRef.set(key, record);
   }
-  const surviving = byRef.get(clean.survivingRecord.toLowerCase());
-  const mergedAway = byRef.get(clean.mergedAwayRecord.toLowerCase());
+  const surviving = byRef.get(customerRecordMergeRefKey(clean.survivingRecord));
+  const mergedAway = byRef.get(customerRecordMergeRefKey(clean.mergedAwayRecord));
   if (!surviving || !mergedAway) return { reconciles: false, expected: null, merged: clean.mergedDues };
   if (surviving.dues === null || mergedAway.dues === null) return { reconciles: false, expected: null, merged: clean.mergedDues };
   const expected = surviving.dues + mergedAway.dues;
@@ -287,8 +320,8 @@ export function customerRecordMergeDuesReconciles(merge, records) {
 
 export function customerRecordMergeCountsAll(list) {
   const known = normalizeCustomerRecordMergeList(list);
-  const surviving = new Set(known.map((item) => item.survivingRecord.toLowerCase()));
-  const mergedAway = new Set(known.map((item) => item.mergedAwayRecord.toLowerCase()));
+  const surviving = new Set(known.map((item) => customerRecordMergeRefKey(item.survivingRecord)));
+  const mergedAway = new Set(known.map((item) => customerRecordMergeRefKey(item.mergedAwayRecord)));
   return { notes: known.length, surviving: surviving.size, mergedAway: mergedAway.size };
 }
 
@@ -335,7 +368,9 @@ function customerRecordMergeCsvCell(value) {
   let text = String(value ?? '');
   // A cell starting with a formula character must open as text in a
   // spreadsheet, never run as a formula.
-  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  // A fullwidth formula opener (＝2+2) is the same formula after
+  // NFKC folding in a spreadsheet, so it opens as text too.
+  if (/^\s*[=+\-@\t\r]/.test(text.normalize('NFKC'))) text = `'${text}`;
   if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

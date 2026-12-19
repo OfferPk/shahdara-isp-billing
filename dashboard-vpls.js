@@ -115,32 +115,146 @@ export const SHAHDARA_VPLS_NETWORKS = [
  * @param {Object} options - Simulation inputs (macCount, macAgingSec, bumTrafficMbps, injectedMacFlapRate, splitHorizonEnforced)
  * @returns {Object} Calculated dynamics
  */
-export function calculateVplsDynamics(networkConfig, options = {}) {
-  const n = networkConfig || SHAHDARA_VPLS_NETWORKS[0];
 
-  const peCount = Array.isArray(n.peNodes) ? n.peNodes.length : 3;
+// --- Input hardening helpers (damaged/placeholder values never read healthy) ---
+function foldDigits(v) {
+  return String(v).replace(/[\u0660-\u0669\u06F0-\u06F9\u09E6-\u09EF\uFF10-\uFF19]/g, ch => {
+    const c = ch.codePointAt(0);
+    if (c >= 0x0660 && c <= 0x0669) return String(c - 0x0660);
+    if (c >= 0x06F0 && c <= 0x06F9) return String(c - 0x06F0);
+    if (c >= 0x09E6 && c <= 0x09EF) return String(c - 0x09E6);
+    return String(c - 0xFF10);
+  });
+}
+function strictNum(v, fallback = null) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : fallback;
+  if (typeof v !== 'string') return fallback;
+  const t = foldDigits(v).trim().replace(/,/g, '');
+  if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(t)) return fallback;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : fallback;
+}
+function flagFold(v, fallback) {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number' && Number.isFinite(v)) return v !== 0;
+  if (typeof v === 'string') {
+    const t = v.trim().toLowerCase();
+    if (['true','yes','on','1','enforced'].includes(t)) return true;
+    if (['false','no','off','0','disabled'].includes(t)) return false;
+  }
+  return fallback;
+}
+function cleanText(v, fallback = '') {
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const t = String(v).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return t || fallback;
+}
+function cleanList(v) {
+  const arr = Array.isArray(v) ? v : (typeof v === 'string' && v.trim() ? [v] : []);
+  const out = []; const seen = new Set();
+  for (const item of arr) {
+    const t = typeof item === 'string' ? cleanText(item) : '';
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase()); out.push(t);
+  }
+  return out;
+}
+function sanitizeNetwork(raw) {
+  const base = SHAHDARA_VPLS_NETWORKS[0];
+  const n = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  const signalingRaw = cleanText(n.signaling, base.signaling);
+  const signaling = /4762/.test(signalingRaw) ? VPLS_CONSTANTS.SIGNALING.LDP_VPLS
+    : /4761/.test(signalingRaw) ? VPLS_CONSTANTS.SIGNALING.BGP_VPLS : signalingRaw;
+  const peNodes = cleanList(n.peNodes);
+  return {
+    ...n,
+    id: cleanText(n.id, base.id),
+    name: cleanText(n.name, base.name),
+    vplsId: Math.max(0, Math.round(strictNum(n.vplsId, base.vplsId))),
+    primaryArea: cleanText(n.primaryArea, base.primaryArea),
+    secondaryAreas: cleanList(n.secondaryAreas),
+    signaling,
+    peNodes: peNodes.length ? peNodes : [...base.peNodes],
+    maxMacEntries: Math.max(1, Math.round(strictNum(n.maxMacEntries, base.maxMacEntries) || base.maxMacEntries)),
+    baselineActiveMacs: Math.max(0, Math.round(strictNum(n.baselineActiveMacs, 0) ?? 0)),
+    macAgingSec: Math.max(30, Math.min(1800, Math.round(strictNum(n.macAgingSec, base.macAgingSec) ?? base.macAgingSec))),
+    bumRateLimitMbps: Math.max(0, strictNum(n.bumRateLimitMbps, base.bumRateLimitMbps) ?? base.bumRateLimitMbps),
+    totalBandwidthMbps: Math.max(0, strictNum(n.totalBandwidthMbps, base.totalBandwidthMbps) ?? base.totalBandwidthMbps),
+    monthlyRevenuePkr: Math.max(0, Math.round(strictNum(n.monthlyRevenuePkr, 0) ?? 0)),
+    subscribersCount: Math.max(0, Math.round(strictNum(n.subscribersCount, 0) ?? 0))
+  };
+}
+function safeDynamics(d) {
+  const src = (d && typeof d === 'object') ? d : {};
+  const network = sanitizeNetwork(src.network);
+  const num = (v, fb = 0) => { const x = strictNum(v, fb); return x === null ? fb : x; };
+  const status = Object.values(VPLS_CONSTANTS.STATUS).includes(src.status) ? src.status : VPLS_CONSTANTS.STATUS.OPTIMAL;
+  const colorByStatus = { Optimal: '#10b981', Acceptable: '#3b82f6', Degraded: '#f59e0b', Critical: '#ef4444' };
+  return {
+    ...src,
+    network,
+    peCount: Math.max(0, Math.round(num(src.peCount, network.peNodes.length))),
+    fullMeshPwCount: Math.max(0, Math.round(num(src.fullMeshPwCount, 0))),
+    splitHorizonEnforced: flagFold(src.splitHorizonEnforced, true),
+    macCount: Math.max(0, Math.round(num(src.macCount, network.baselineActiveMacs))),
+    macAgingSec: Math.max(0, Math.round(num(src.macAgingSec, network.macAgingSec))),
+    bumTrafficMbps: Math.max(0, num(src.bumTrafficMbps, VPLS_CONSTANTS.DEFAULT_BUM_TRAFFIC_MBPS)),
+    injectedMacFlapRate: Math.max(0, num(src.injectedMacFlapRate, 0)),
+    table: {
+      maxMacEntries: Math.max(1, Math.round(num(src.table?.maxMacEntries, network.maxMacEntries))),
+      macUtilizationPct: Math.max(0, Math.min(100, num(src.table?.macUtilizationPct, 0))),
+      isMacTableOverflow: flagFold(src.table?.isMacTableOverflow, false),
+      unknownUnicastFloodPct: Math.max(0, num(src.table?.unknownUnicastFloodPct, 0))
+    },
+    replication: {
+      remotePeCount: Math.max(0, Math.round(num(src.replication?.remotePeCount, 0))),
+      rawReplicationLoadMbps: Math.max(0, num(src.replication?.rawReplicationLoadMbps, 0)),
+      passedBumMbps: Math.max(0, num(src.replication?.passedBumMbps, 0)),
+      droppedBumMbps: Math.max(0, num(src.replication?.droppedBumMbps, 0)),
+      isBumPolicerActive: flagFold(src.replication?.isBumPolicerActive, false),
+      bumRateLimitMbps: Math.max(0, num(src.replication?.bumRateLimitMbps, network.bumRateLimitMbps))
+    },
+    stability: {
+      isLoopDetected: flagFold(src.stability?.isLoopDetected, false),
+      loopRiskLevel: cleanText(src.stability?.loopRiskLevel, 'None (Safe)'),
+      flapDampeningTriggered: flagFold(src.stability?.flapDampeningTriggered, false)
+    },
+    status,
+    statusColor: colorByStatus[status],
+    penaltyRebatePct: Math.max(0, num(src.penaltyRebatePct, 0)),
+    penaltyPkr: Math.max(0, Math.round(num(src.penaltyPkr, 0)))
+  };
+}
+function csvCell(v) {
+  let t = cleanText(v, '');
+  if (/^[=+\-@\t]/.test(t) && !/^-[\d.]+$/.test(t)) t = "'" + t;
+  return '"' + t.replace(/"/g, '""') + '"';
+}
+
+export function calculateVplsDynamics(networkConfig, options = {}) {
+  const n = sanitizeNetwork(networkConfig);
+  const opts = (options && typeof options === 'object') ? options : {};
+  const peCount = n.peNodes.length;
 
   // 1. Full-Mesh Pseudowire Calculation: N*(N-1)/2
   const fullMeshPwCount = Math.round((peCount * (peCount - 1)) / 2);
 
-  const splitHorizonEnforced = typeof options.splitHorizonEnforced === 'boolean'
-    ? options.splitHorizonEnforced
-    : VPLS_CONSTANTS.DEFAULT_SPLIT_HORIZON;
-
-  const macCount = typeof options.macCount === 'number'
-    ? Math.max(10, Math.min(n.maxMacEntries * 1.5, Math.round(options.macCount)))
+  const splitHorizonEnforced = flagFold(opts.splitHorizonEnforced, VPLS_CONSTANTS.DEFAULT_SPLIT_HORIZON);
+  const macIn = strictNum(opts.macCount, null);
+  const macCount = macIn !== null
+    ? Math.max(10, Math.min(n.maxMacEntries * 1.5, Math.round(macIn)))
     : n.baselineActiveMacs;
-
-  const macAgingSec = typeof options.macAgingSec === 'number'
-    ? Math.max(30, Math.min(1800, Math.round(options.macAgingSec)))
+  const agingIn = strictNum(opts.macAgingSec, null);
+  const macAgingSec = agingIn !== null
+    ? Math.max(30, Math.min(1800, Math.round(agingIn)))
     : n.macAgingSec;
-
-  const bumTrafficMbps = typeof options.bumTrafficMbps === 'number'
-    ? Math.max(0.5, Math.min(150, options.bumTrafficMbps))
+  const bumIn = strictNum(opts.bumTrafficMbps, null);
+  const bumTrafficMbps = bumIn !== null
+    ? Math.max(0.5, Math.min(150, bumIn))
     : VPLS_CONSTANTS.DEFAULT_BUM_TRAFFIC_MBPS;
-
-  const injectedMacFlapRate = typeof options.injectedMacFlapRate === 'number'
-    ? Math.max(0, Math.min(30, options.injectedMacFlapRate))
+  const flapIn = strictNum(opts.injectedMacFlapRate, null);
+  const injectedMacFlapRate = flapIn !== null
+    ? Math.max(0, Math.min(30, flapIn))
     : 0;
 
   // 2. MAC Table Utilization & Unknown Unicast Flooding
@@ -252,7 +366,17 @@ export function calculateVplsDynamics(networkConfig, options = {}) {
  * @returns {Object} Rollup metrics
  */
 export function calculateVplsMetrics(networks = SHAHDARA_VPLS_NETWORKS, state = null, options = {}) {
-  const networkList = Array.isArray(networks) && networks.length > 0 ? networks : SHAHDARA_VPLS_NETWORKS;
+  const rawList = Array.isArray(networks) && networks.length > 0 ? networks : SHAHDARA_VPLS_NETWORKS;
+  const seenIds = new Set();
+  const networkList = [];
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const clean = sanitizeNetwork(raw);
+    const key = clean.id.toLowerCase();
+    if (seenIds.has(key)) continue;
+    seenIds.add(key); networkList.push(clean);
+  }
+  if (!networkList.length) networkList.push(sanitizeNetwork(SHAHDARA_VPLS_NETWORKS[0]));
 
   let totalNetworks = networkList.length;
   let totalMeshPws = 0;
@@ -267,8 +391,8 @@ export function calculateVplsMetrics(networks = SHAHDARA_VPLS_NETWORKS, state = 
     const dynamics = calculateVplsDynamics(net, options);
     totalMeshPws += dynamics.fullMeshPwCount;
     totalLearnedMacs += dynamics.macCount;
-    totalRevenuePkr += net.monthlyRevenuePkr || 0;
-    totalSubscribers += net.subscribersCount || 0;
+    totalRevenuePkr += dynamics.network.monthlyRevenuePkr;
+    totalSubscribers += dynamics.network.subscribersCount;
     totalBumLoadMbps += dynamics.replication.rawReplicationLoadMbps;
     totalPenaltyPkr += dynamics.penaltyPkr;
     if (dynamics.stability.isLoopDetected) loopIncidentsCount++;
@@ -296,8 +420,8 @@ export function calculateVplsMetrics(networks = SHAHDARA_VPLS_NETWORKS, state = 
  */
 export function renderVplsDiagramSvg(dynamics, options = {}) {
   if (!dynamics) return '';
-
-  const isCompact = Boolean(options.isCompact);
+  dynamics = safeDynamics(dynamics);
+  const isCompact = Boolean(options?.isCompact);
   const width = 740;
   const height = isCompact ? 160 : 250;
 
@@ -396,7 +520,7 @@ export function renderVplsDiagramSvg(dynamics, options = {}) {
     <!-- Header Banner -->
     <g transform="translate(24, 22)">
       <text x="0" y="0" fill="#f8fafc" font-size="14" font-weight="700" font-family="system-ui, sans-serif">${escapeXml(n.name)}</text>
-      <text x="0" y="16" fill="#a5b4fc" font-size="11" font-family="system-ui, sans-serif">VSI ID: ${n.vplsId} · Signaling: <tspan fill="#38bdf8" font-weight="600">${escapeXml(n.signaling)}</tspan> · Coverage: ${n.primaryArea} (${n.secondaryAreas.join(', ')})</text>
+      <text x="0" y="16" fill="#a5b4fc" font-size="11" font-family="system-ui, sans-serif">VSI ID: ${n.vplsId} · Signaling: <tspan fill="#38bdf8" font-weight="600">${escapeXml(n.signaling)}</tspan> · Coverage: ${escapeXml(n.primaryArea)} (${escapeXml(n.secondaryAreas.join(', '))})</text>
     </g>
 
     <!-- Status Indicator Top Right -->
@@ -475,7 +599,7 @@ function escapeXml(str) {
  */
 export function generateVplsReport(dynamics, allMetrics = null) {
   if (!dynamics) return 'No VPLS telemetry data available.';
-
+  dynamics = safeDynamics(dynamics);
   const n = dynamics.network;
   const tab = dynamics.table;
   const rep = dynamics.replication;
@@ -531,17 +655,18 @@ Active Subscribers : ${n.subscribersCount} Subscribed Sites
 SLA Penalty Rebate : ${dynamics.penaltyRebatePct}% (${formatPKR(dynamics.penaltyPkr)})
 `;
 
-  if (allMetrics) {
+  if (allMetrics && typeof allMetrics === 'object') {
+    const agg = (v) => Math.max(0, strictNum(v, 0) ?? 0);
     repText += `
 6. SHAHDARA METRO NETWORK VPLS AGGREGATE SUMMARY
 --------------------------------------------------------------------------------
-Total VPLS Networks: ${allMetrics.totalNetworks}
-Total Mesh PWs     : ${allMetrics.totalMeshPws}
-Total Learned MACs : ${allMetrics.totalLearnedMacs}
-Total BUM Repl Load: ${allMetrics.totalBumLoadMbps} Mbps
-Total Protected MRR: ${formatPKR(allMetrics.totalRevenuePkr)} / month
-Total Subscribers  : ${allMetrics.totalSubscribers}
-Total SLA Penalties: ${formatPKR(allMetrics.totalPenaltyPkr)}
+Total VPLS Networks: ${agg(allMetrics.totalNetworks)}
+Total Mesh PWs     : ${agg(allMetrics.totalMeshPws)}
+Total Learned MACs : ${agg(allMetrics.totalLearnedMacs)}
+Total BUM Repl Load: ${agg(allMetrics.totalBumLoadMbps)} Mbps
+Total Protected MRR: ${formatPKR(agg(allMetrics.totalRevenuePkr))} / month
+Total Subscribers  : ${agg(allMetrics.totalSubscribers)}
+Total SLA Penalties: ${formatPKR(agg(allMetrics.totalPenaltyPkr))}
 `;
   }
 
@@ -556,18 +681,27 @@ END OF CARRIER VPLS TELEMETRY & SLA REPORT
  * Exports VPLS network telemetry as JSON string
  */
 export function exportVplsJson(dynamics, allMetrics = null) {
+  const seen = new WeakSet();
   return JSON.stringify({
     exportedAt: new Date().toISOString(),
-    dynamics,
+    dynamics: dynamics ? safeDynamics(dynamics) : dynamics,
     allMetrics
-  }, null, 2);
+  }, (key, value) => {
+    if (value && typeof value === 'object') {
+      if (seen.has(value)) return undefined;
+      seen.add(value);
+    }
+    return value;
+  }, 2);
 }
 
 /**
  * Exports VPLS network telemetry as CSV string
  */
 export function exportVplsCsv(dynamics, allMetrics = null) {
-  const networks = allMetrics?.analyzedNetworks || [dynamics];
+  const rawRows = Array.isArray(allMetrics?.analyzedNetworks) ? allMetrics.analyzedNetworks : [dynamics];
+  const networks = rawRows.filter(d => d && typeof d === 'object' && d.network && typeof d.network === 'object').map(d => safeDynamics(d));
+  if (!networks.length && dynamics) networks.push(safeDynamics(dynamics));
   const headers = [
     'VPLS ID',
     'Instance ID',
@@ -596,12 +730,12 @@ export function exportVplsCsv(dynamics, allMetrics = null) {
     const stab = d.stability;
     return [
       n.vplsId,
-      `"${n.id}"`,
-      `"${n.name.replace(/"/g, '""')}"`,
-      `"${n.signaling}"`,
+      csvCell(n.id),
+      csvCell(n.name),
+      csvCell(n.signaling),
       d.peCount,
       d.fullMeshPwCount,
-      `"${n.primaryArea}"`,
+      csvCell(n.primaryArea),
       d.macCount,
       tab.maxMacEntries,
       tab.macUtilizationPct,
@@ -611,7 +745,7 @@ export function exportVplsCsv(dynamics, allMetrics = null) {
       stab.isLoopDetected ? 'TRUE' : 'FALSE',
       n.monthlyRevenuePkr,
       n.subscribersCount,
-      `"${d.status}"`,
+      csvCell(d.status),
       d.penaltyPkr
     ].join(',');
   });

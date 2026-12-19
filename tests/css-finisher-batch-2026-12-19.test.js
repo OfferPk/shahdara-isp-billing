@@ -35,5 +35,5 @@ test('dues-aging phone link is styled in both themes', () => {
 });
 test('share and receipt summaries reach 44px', () => {
   assert.match(flat, /\.home-share-menu > summary\.home-share-menu-summary \{ min-height: 44px; \}/);
-  assert.match(flat, /\.recent-payment-actions-menu > summary \{ min-height: 44px; \}/);
+  assert.match(flat, /details\.recent-payment-actions-menu > summary \{ min-height: 44px; \}/);
 });

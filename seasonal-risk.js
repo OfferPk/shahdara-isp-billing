@@ -50,8 +50,19 @@
 //     keeps the spelling first recorded for it.
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, ' ').trim()
+    : '';
 }
+
+const PLACEHOLDERS = new Set(['-', '--', '.', '?', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'no one', 'nobody']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
+}
+
 
 function compareText(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -59,22 +70,27 @@ function compareText(a, b) {
 
 /** Normalize one seasonal risk note, or null when half-formed. */
 export function normalizeSeasonalRisk(record) {
-  if (!record || typeof record !== 'object') return null;
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
   const id = cleanText(record.id);
   const season = cleanText(record.season);
   const risk = cleanText(record.risk);
   const area = cleanText(record.area);
-  if (!id || !season || !risk || !area) return null;
-  return { id, season, risk, area, action: cleanText(record.action) };
+  if (!id || isPlaceholder(id) || !season || isPlaceholder(season)) return null;
+  if (!risk || isPlaceholder(risk) || !area || isPlaceholder(area)) return null;
+  const rawAction = cleanText(record.action);
+  return { id, season, risk, area, action: isPlaceholder(rawAction) ? '' : rawAction };
 }
 
 /** Normalize a list: half-formed records dropped, order kept. */
 export function normalizeSeasonalRiskList(list) {
   if (!Array.isArray(list)) return [];
+  const seenId = new Set();
   const out = [];
   for (const record of list) {
     const clean = normalizeSeasonalRisk(record);
-    if (clean) out.push(clean);
+    if (!clean || seenId.has(clean.id)) continue;
+    seenId.add(clean.id);
+    out.push(clean);
   }
   return out;
 }
@@ -95,6 +111,11 @@ export function upsertSeasonalRisk(list, record) {
   const clean = normalizeSeasonalRiskList(list);
   const next = normalizeSeasonalRisk(record);
   if (!next) return clean;
+  const duplicateNote = clean.some((item) => item.season.toLowerCase() === next.season.toLowerCase()
+    && item.area.toLowerCase() === next.area.toLowerCase()
+    && item.risk.toLowerCase() === next.risk.toLowerCase()
+    && item.action.toLowerCase() === next.action.toLowerCase());
+  if (duplicateNote) return clean;
   const existing = clean.find((item) => item.id === next.id);
   if (existing) {
     const same = existing.season === next.season
@@ -116,7 +137,7 @@ export function removeSeasonalRisk(list, id) {
 /** Risks for one season (case-insensitive), area A-Z, then id A-Z. */
 export function seasonRisks(list, season) {
   const want = cleanText(season).toLowerCase();
-  if (!want) return [];
+  if (!want || isPlaceholder(want)) return [];
   const clean = normalizeSeasonalRiskList(list)
     .filter((item) => item.season.toLowerCase() === want);
   clean.sort((a, b) => compareText(a.area, b.area) || compareText(a.id, b.id));
@@ -147,7 +168,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function seasonalRiskRowHtml(item) {
@@ -176,12 +198,13 @@ export function seasonalRiskAllHtml(list) {
 export function seasonalRiskSeasonHtml(list, season) {
   const records = seasonRisks(list, season);
   if (records.length === 0) return '<p>No risks recorded for this season yet.</p>';
-  return seasonalRiskTableHtml(records, `Risks for ${esc(season)}, with preparedness actions. Prepare before the season, not after it.`);
+  return seasonalRiskTableHtml(records, `Risks for ${esc(cleanText(season))}, with preparedness actions. Prepare before the season, not after it.`);
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** All seasonal risk notes as CSV text. */

@@ -16,17 +16,17 @@
 export const DASHBOARD_PLACE_KEY = 'shahdara_dashboard_place_v1';
 
 function isUsablePlace(place) {
-  if (!place || typeof place !== 'object') return false;
+  if (!place || typeof place !== 'object' || Array.isArray(place)) return false;
   if (typeof place.scrollY !== 'number' || !Number.isFinite(place.scrollY)) return false;
   if (place.openSectionId !== null && place.openSectionId !== undefined && typeof place.openSectionId !== 'string') return false;
-  if (typeof place.openSectionId === 'string' && place.openSectionId.length === 0) return false;
+  if (typeof place.openSectionId === 'string' && place.openSectionId.trim().length === 0) return false;
   return true;
 }
 
 function normalizePlace(place) {
   return {
     scrollY: Math.max(0, Math.floor(place.scrollY)),
-    openSectionId: typeof place.openSectionId === 'string' && place.openSectionId.length > 0 ? place.openSectionId : null
+    openSectionId: typeof place.openSectionId === 'string' && place.openSectionId.trim().length > 0 ? place.openSectionId.trim() : null
   };
 }
 
@@ -42,15 +42,23 @@ function normalizePlace(place) {
  *   collapsible section on the dashboard, or null
  */
 export function collectDashboardPlace(doc, viewport) {
-  const scrollY = Math.max(0, Math.floor(Number(viewport?.scrollY) || 0));
+  const rawScroll = viewport?.scrollY;
+  const scrollY = typeof rawScroll === 'number' && Number.isFinite(rawScroll)
+    ? Math.max(0, Math.floor(rawScroll))
+    : 0;
   let openSectionId = null;
-  const dashboard = doc?.getElementById ? doc.getElementById('billingDashboard') : null;
-  const openSections = dashboard?.querySelectorAll ? dashboard.querySelectorAll('details[open]') : [];
-  for (const section of openSections) {
-    if (section && typeof section.id === 'string' && section.id.length > 0) {
-      openSectionId = section.id;
-      break;
+  try {
+    const dashboard = doc?.getElementById ? doc.getElementById('billingDashboard') : null;
+    const found = dashboard?.querySelectorAll ? dashboard.querySelectorAll('details[open]') : [];
+    const openSections = found && typeof found[Symbol.iterator] === 'function' ? found : [];
+    for (const section of openSections) {
+      if (section && typeof section.id === 'string' && section.id.trim().length > 0) {
+        openSectionId = section.id.trim();
+        break;
+      }
     }
+  } catch {
+    openSectionId = null;
   }
   return { scrollY, openSectionId };
 }
@@ -142,15 +150,24 @@ export function clearDashboardPlace(storage) {
 export function restoreDashboardPlace(doc, viewport, storage, activateSectionTab) {
   const place = loadDashboardPlace(storage);
   if (place && place.openSectionId) {
-    const section = doc?.getElementById ? doc.getElementById(place.openSectionId) : null;
+    let section = null;
+    try {
+      section = doc?.getElementById ? doc.getElementById(place.openSectionId) : null;
+    } catch {
+      section = null;
+    }
     if (section) {
-      if (typeof activateSectionTab === 'function') activateSectionTab(place.openSectionId);
-      section.open = true;
+      try {
+        if (typeof activateSectionTab === 'function') activateSectionTab(place.openSectionId);
+      } catch { /* tab activation must not block reopening */ }
+      try { section.open = true; } catch { /* frozen section: scroll still happens */ }
     }
   }
-  if (viewport && typeof viewport.scrollTo === 'function') {
-    viewport.scrollTo(0, place ? place.scrollY : 0);
-  }
+  try {
+    if (viewport && typeof viewport.scrollTo === 'function') {
+      viewport.scrollTo(0, place ? place.scrollY : 0);
+    }
+  } catch { /* a damaged viewport must not break the return */ }
   return place;
 }
 
@@ -180,26 +197,47 @@ export function bindDashboardPlaceKeeping(viewport, doc, storage) {
     const frame = typeof viewport.requestAnimationFrame === 'function'
       ? viewport.requestAnimationFrame.bind(viewport)
       : (fn) => { fn(); };
-    frame(() => {
+    try {
+      frame(() => {
+        ticking = false;
+        saveNow();
+      });
+    } catch {
       ticking = false;
       saveNow();
-    });
+    }
   };
-  viewport.addEventListener('scroll', onScroll, { passive: true });
-  viewport.addEventListener('beforeunload', saveNow);
-  const onVisibility = () => {
-    if (doc && doc.hidden) saveNow();
-  };
-  if (doc && typeof doc.addEventListener === 'function') {
-    doc.addEventListener('visibilitychange', onVisibility);
+  try {
+    viewport.addEventListener('scroll', onScroll, { passive: true });
+    viewport.addEventListener('beforeunload', saveNow);
+  } catch {
+    return noop;
   }
+  const onVisibility = () => {
+    try {
+      if (doc && doc.hidden) saveNow();
+    } catch { /* damaged page flag */ }
+  };
+  try {
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('visibilitychange', onVisibility);
+    }
+  } catch { /* keeping still works on scroll */ }
   return () => {
-    if (typeof viewport.removeEventListener === 'function') {
-      viewport.removeEventListener('scroll', onScroll);
-      viewport.removeEventListener('beforeunload', saveNow);
-    }
-    if (doc && typeof doc.removeEventListener === 'function') {
-      doc.removeEventListener('visibilitychange', onVisibility);
-    }
+    try {
+      if (typeof viewport.removeEventListener === 'function') {
+        viewport.removeEventListener('scroll', onScroll);
+      }
+    } catch { /* teardown never throws */ }
+    try {
+      if (typeof viewport.removeEventListener === 'function') {
+        viewport.removeEventListener('beforeunload', saveNow);
+      }
+    } catch { /* teardown never throws */ }
+    try {
+      if (doc && typeof doc.removeEventListener === 'function') {
+        doc.removeEventListener('visibilitychange', onVisibility);
+      }
+    } catch { /* teardown never throws */ }
   };
 }

@@ -22503,7 +22503,6 @@ dialog {
 .hk-history ul{list-style:none;margin:0;padding:0}
 .hk-bar{height:7px;border:1px solid;border-radius:99px;overflow:hidden;margin:3px 0 9px}
 .hk-bar span{display:block;height:100%;background:currentColor;border-radius:99px}
-}
 
 /* CSS finisher batch 2026-12-19 (css-bug-log): scoped fixes, token-only. */
 /* Expenses sort indicator vanished in dark (accent does not flip). */
@@ -22522,4 +22521,5 @@ dialog {
 .table-link { color: var(--green); font-weight: 600; text-decoration: underline; display: inline-block; padding-block: var(--space-1); margin-block: calc(var(--space-1) * -1); }
 /* Share/Digest and Receipt summaries were ~21-28px tap targets. */
 .home-share-menu > summary.home-share-menu-summary { min-height: 44px; }
-.recent-payment-actions-menu > summary { min-height: 44px; }
+details.recent-payment-actions-menu > summary { min-height: 44px; }
+}

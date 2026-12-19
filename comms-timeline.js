@@ -41,10 +41,11 @@ function isLeapYear(year) {
 }
 
 function isStrictDate(value) {
-  if (typeof value !== 'string') return false;
+  if (typeof value !== 'string' || value === '1970-01-01') return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -54,7 +55,22 @@ function isStrictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.normalize('NFC').replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+const PLACEHOLDERS = new Set(['undefined', 'null', 'n/a', 'na', '-', '—', '–', '__proto__', 'constructor', 'prototype', '[object object]']);
+function isPlaceholder(value) {
+  const key = cleanText(value).toLowerCase();
+  return PLACEHOLDERS.has(key) || /^\{.*\}$/.test(key);
+}
+function isRecord(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function isExplicitlyUnsent(value) {
+  return value === false || value === 0
+    || (typeof value === 'string' && ['false', 'no', 'off', '0', 'unsent', 'not sent'].includes(value.trim().toLowerCase()));
 }
 
 function cleanKey(value) {
@@ -63,7 +79,8 @@ function cleanKey(value) {
 
 function cleanId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return cleanText(value);
+  const id = cleanText(value);
+  return isPlaceholder(id) ? '' : id;
 }
 
 function foldDigits(value) {
@@ -82,8 +99,8 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const str = String(value);
-  const safe = /^\s*[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  const str = String(value).replace(/^[\uFEFF\u200B-\u200D\u2060]+/, '');
+  const safe = /^[\s\uFEFF\u200B-\u200D\u2060]*[=+\-@\t\r]/.test(str) ? `'${str}` : str;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
@@ -107,7 +124,7 @@ export function normalizeTimelineEntry(entry) {
   const customerId = cleanId(entry.customerId ?? entry.customer);
   const type = cleanText(entry.type);
   const title = cleanText(entry.title);
-  if (!customerId || !type || !title) return null;
+  if (!customerId || !type || !title || isPlaceholder(type) || isPlaceholder(title)) return null;
   if (entry.sent !== true) return null;
   const sentDate = foldDigits(entry.sentDate);
   if (!isStrictDate(sentDate)) return null;
@@ -143,10 +160,10 @@ export function normalizeTimelineEntryList(list) {
 // contributes no row.
 export function collectTimelineEntries(sources) {
   const out = [];
-  const src = sources && typeof sources === 'object' ? sources : {};
+  const src = isRecord(sources) ? sources : {};
   const confirmations = Array.isArray(src.changeConfirmations) ? src.changeConfirmations : [];
   for (const record of confirmations) {
-    if (!record || typeof record !== 'object') continue;
+    if (!isRecord(record)) continue;
     if (record.sent !== true) continue;
     out.push({
       customerId: cleanId(record.customerId),
@@ -158,7 +175,7 @@ export function collectTimelineEntries(sources) {
   }
   const thanks = Array.isArray(src.referralThanks) ? src.referralThanks : [];
   for (const record of thanks) {
-    if (!record || typeof record !== 'object') continue;
+    if (!isRecord(record)) continue;
     if (record.sent !== true) continue;
     const newCustomerId = cleanId(record.newCustomerId ?? record.newCustomer);
     out.push({
@@ -172,15 +189,15 @@ export function collectTimelineEntries(sources) {
   const notes = Array.isArray(src.educationNotes) ? src.educationNotes : [];
   const noteTitles = new Map();
   for (const note of notes) {
-    if (!note || typeof note !== 'object') continue;
+    if (!isRecord(note)) continue;
     const id = cleanText(note.id);
     const title = cleanText(note.title);
     if (id && title && !noteTitles.has(cleanKey(id))) noteTitles.set(cleanKey(id), title);
   }
   const shares = Array.isArray(src.educationShares) ? src.educationShares : [];
   for (const share of shares) {
-    if (!share || typeof share !== 'object') continue;
-    if (share.sent === false) continue;
+    if (!isRecord(share)) continue;
+    if (isExplicitlyUnsent(share.sent)) continue;
     out.push({
       customerId: cleanId(share.customerId),
       type: 'Education note shared',
@@ -191,11 +208,12 @@ export function collectTimelineEntries(sources) {
   }
   const greetings = Array.isArray(src.greetingDates) ? src.greetingDates : [];
   for (const record of greetings) {
-    if (!record || typeof record !== 'object') continue;
-    if (record.sent === false) continue;
+    if (!isRecord(record)) continue;
+    if (isExplicitlyUnsent(record.sent)) continue;
     const sentDate = cleanText(record.sentDate);
     if (!sentDate) continue;
-    const kind = cleanText(record.kind).toLowerCase();
+    const kindRaw = cleanText(record.kind).toLowerCase();
+    const kind = isPlaceholder(kindRaw) ? '' : kindRaw;
     const kindLabel = kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : 'Greeting';
     out.push({
       customerId: cleanId(record.customer),
@@ -212,7 +230,7 @@ export function collectTimelineEntries(sources) {
 // never appears: normalization already drops anything that does not
 // say sent with a strict sent date.
 export function timelineForCustomer(list, customerId) {
-  const wanted = cleanKey(customerId);
+  const wanted = cleanId(customerId).toLowerCase();
   if (!wanted) return [];
   return normalizeTimelineEntryList(list)
     .filter((entry) => cleanKey(entry.customerId) === wanted)

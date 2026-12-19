@@ -44,6 +44,17 @@
 //     fills it, so nothing the operator did not write appears on
 //     the printed sheet.
 
+
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'not set', 'not recorded', 'not available', 'none', 'null', 'undefined', 'unknown', 'tbd']);
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function isLeapYear(year) {
@@ -52,25 +63,32 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= maxDay;
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function cleanRate(value) {
-  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const num = Number(value.trim());
-    return Number.isFinite(num) && num >= 0 ? num : null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) return null;
+    return Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const folded = foldDigits(value).trim().replace(/,/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+    const num = Number(folded);
+    return Number.isSafeInteger(Math.round(num * 100)) && num <= Number.MAX_SAFE_INTEGER ? num : null;
   }
   return null;
 }
@@ -90,7 +108,7 @@ export function normalizeInfoSheet(record) {
   const customer = cleanText(record.customer);
   const packageName = cleanText(record.packageName);
   const monthlyRate = cleanRate(record.monthlyRate);
-  const printedDate = cleanText(record.printedDate);
+  const printedDate = foldDigits(cleanText(record.printedDate));
   if (!id || !customer || !packageName || monthlyRate === null || !isStrictDate(printedDate)) return null;
   return {
     id,
@@ -207,7 +225,8 @@ export function infoSheetCustomerHtml(list, customer) {
 }
 
 function csvCell(value) {
-  const text = String(value);
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

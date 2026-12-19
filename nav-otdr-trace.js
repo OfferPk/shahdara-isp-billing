@@ -8,6 +8,19 @@ import { triggerHaptic } from './nav.js';
  * optical splitter attenuation, and pinpoint fiber break geolocation across Shahdara FTTH distribution.
  */
 
+
+const _otdrNum=(v)=>{ if(typeof v==='number') return Number.isFinite(v)?v:NaN;
+  if(typeof v!=='string') return NaN;
+  const t=v.trim().replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/−/g,'-').replace(/٫/g,'.').replace(/,/g,'');
+  if(!t||/^0x/i.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
+const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?String(v).replace(/\s+/g,' ').trim():'';
+  return ['','n/a','na','null','undefined','none','-','--','unknown'].includes(t.toLowerCase())?fb:t; };
+const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _otdrBool=(v)=> v===true||v===1||(typeof v==='string'&&['true','yes','1'].includes(v.trim().toLowerCase()));
+const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':String(v).replace(/\s+/g,' ').trim();
+  if(/^[=+\-@]/.test(t)) t="'"+t; return '"'+t.replace(/"/g,'""')+'"'; };
+
 export const OTDR_TRACE_STORAGE_KEY = 'shahdara_otdr_mobile_traces_v1';
 
 export const SHAHDARA_OTDR_CORRIDORS = [
@@ -127,7 +140,7 @@ export function getOtdrSelectedCorridor() {
 }
 
 export function setOtdrSelectedCorridor(id) {
-  selectedCorridorId = id;
+  selectedCorridorId = SHAHDARA_OTDR_CORRIDORS.some(c => c.id === id) ? id : null;
 }
 
 export function getOtdrSelectedWavelength() {
@@ -135,7 +148,7 @@ export function getOtdrSelectedWavelength() {
 }
 
 export function setOtdrSelectedWavelength(wl) {
-  simulatedWavelength = [1310, 1550, 1625].includes(Number(wl)) ? Number(wl) : null;
+  const n = _otdrNum(wl); simulatedWavelength = [1310, 1550, 1625].includes(n) ? n : null;
 }
 
 export function getOtdrSelectedPulseWidth() {
@@ -143,7 +156,7 @@ export function getOtdrSelectedPulseWidth() {
 }
 
 export function setOtdrSelectedPulseWidth(pw) {
-  simulatedPulseWidth = [10, 30, 50, 100].includes(Number(pw)) ? Number(pw) : null;
+  const n = _otdrNum(pw); simulatedPulseWidth = [10, 30, 50, 100].includes(n) ? n : null;
 }
 
 export function resetOtdrMobileState() {
@@ -160,7 +173,7 @@ export function getOtdrMobileTracesStore(storage = null) {
   if (!s) return {};
   try {
     const raw = s.getItem(OTDR_TRACE_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const parsed = raw ? JSON.parse(raw) : {}; return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
   } catch (err) {
     console.warn('Failed to parse OTDR mobile traces store', err);
     return {};
@@ -180,14 +193,17 @@ export function saveOtdrMobileTracesStore(store, storage = null) {
 }
 
 export function recordOtdrEventResolution(corridorId, eventId, technicianName, resolvedLossDb = 0.05, notes = '', storage = null) {
+  const cid = _otdrText(corridorId); const eid = _otdrText(eventId);
+  if (!cid || !eid) return null;
   const store = getOtdrMobileTracesStore(storage);
-  const key = `${corridorId}_${eventId}`;
+  const key = `${cid}_${eid}`;
+  const loss = _otdrNum(resolvedLossDb);
   store[key] = {
-    corridorId,
-    eventId,
-    technicianName: (technicianName || 'Lineman On-Duty').trim(),
-    resolvedLossDb: Number(resolvedLossDb) || 0.05,
-    notes: (notes || 'Re-cleaved and re-spliced on site').trim(),
+    corridorId: cid,
+    eventId: eid,
+    technicianName: _otdrText(technicianName, 'Lineman On-Duty'),
+    resolvedLossDb: Number.isFinite(loss) ? Math.min(30, Math.max(0, loss)) : 0.05,
+    notes: _otdrText(notes, 'Re-cleaved and re-spliced on site'),
     resolvedAt: new Date().toISOString()
   };
   saveOtdrMobileTracesStore(store, storage);
@@ -208,29 +224,45 @@ export function clearOtdrMobileTracesStore(storage = null) {
  * Calculates optical physics and event classification for a given corridor and wavelength.
  */
 export function calculateOtdrTracePhysics(corridor, options = {}) {
-  const wavelength = options.wavelength || (simulatedWavelength || corridor.baseWavelength);
-  const pulseWidth = options.pulseWidth || (simulatedPulseWidth || corridor.basePulseWidthNs);
+  const opts = (options && typeof options === 'object') ? options : {};
+  const corr = (corridor && typeof corridor === 'object') ? corridor
+    : { id: '', code: 'OTDR', name: 'No corridor', area: '', totalLengthKm: 1, baseWavelength: 1310, basePulseWidthNs: 30, events: [] };
+  const wlIn = _otdrNum(opts.wavelength);
+  const wavelength = [1310, 1550, 1625].includes(wlIn) ? wlIn
+    : (simulatedWavelength || ([1310, 1550, 1625].includes(_otdrNum(corr.baseWavelength)) ? _otdrNum(corr.baseWavelength) : 1310));
+  const pwIn = _otdrNum(opts.pulseWidth);
+  const pulseWidth = [10, 30, 50, 100].includes(pwIn) ? pwIn
+    : (simulatedPulseWidth || ([10, 30, 50, 100].includes(_otdrNum(corr.basePulseWidthNs)) ? _otdrNum(corr.basePulseWidthNs) : 30));
 
   // Attenuation coefficient based on Rayleigh scattering
   let alphaDbPerKm = OTDR_THRESHOLDS.ATTENUATION_COEFF_1310_DB_PER_KM;
   if (wavelength === 1550) alphaDbPerKm = OTDR_THRESHOLDS.ATTENUATION_COEFF_1550_DB_PER_KM;
   else if (wavelength === 1625) alphaDbPerKm = OTDR_THRESHOLDS.ATTENUATION_COEFF_1625_DB_PER_KM;
 
-  const resolutionStore = getOtdrMobileTracesStore(options.storage);
+  const resolutionStore = getOtdrMobileTracesStore(opts.storage);
 
   let cumulativeLossDb = 0;
   let hasCriticalBreak = false;
   let criticalBreakDistance = null;
   let criticalBreakLandmark = null;
 
-  const processedEvents = corridor.events.map((ev, index) => {
-    const key = `${corridor.id}_${ev.id}`;
+  const rawEvents = Array.isArray(corr.events) ? corr.events.filter(e => e && typeof e === 'object') : [];
+  const typeMap = { launch: 'Launch', splice: 'Splice', splitter: 'Splitter', 'macro-bend': 'Macro-Bend', macrobend: 'Macro-Bend', break: 'Break', connector: 'Connector' };
+  let prevDistance = null;
+  const processedEvents = rawEvents.map((rawEv, index) => {
+    const distIn = _otdrNum(rawEv.distanceMeters);
+    const distanceMeters = Number.isFinite(distIn) ? Math.max(0, distIn) : 0;
+    const ev = { ...rawEv, type: typeMap[String(rawEv.type || '').trim().toLowerCase()] || _otdrText(rawEv.type, 'Event'),
+      distanceMeters, landmark: _otdrText(rawEv.landmark, 'Field point') };
+    const key = `${corr.id}_${ev.id}`;
     const resolution = resolutionStore[key];
     const isResolved = !!resolution;
-    const effectiveLoss = isResolved ? resolution.resolvedLossDb : ev.lossDb;
+    const lossIn = _otdrNum(isResolved ? resolution.resolvedLossDb : rawEv.lossDb);
+    const effectiveLoss = Number.isFinite(lossIn) ? Math.min(30, Math.max(0, lossIn)) : 0;
 
-    // Fiber distance attenuation up to this event
-    const segmentKm = index === 0 ? 0 : (ev.distanceMeters - corridor.events[index - 1].distanceMeters) / 1000;
+    // Fiber distance attenuation up to this event (out-of-order events never subtract loss)
+    const segmentKm = prevDistance === null ? 0 : Math.max(0, distanceMeters - prevDistance) / 1000;
+    prevDistance = distanceMeters;
     cumulativeLossDb += segmentKm * alphaDbPerKm;
     cumulativeLossDb += effectiveLoss;
 
@@ -280,7 +312,7 @@ export function calculateOtdrTracePhysics(corridor, options = {}) {
   }
 
   return {
-    corridor,
+    corridor: corr,
     wavelength,
     pulseWidth,
     alphaDbPerKm,
@@ -306,16 +338,18 @@ export function calculateOtdrMobileSummary(state = {}, options = {}) {
   const areaCustMap = {};
 
   customers.forEach(cust => {
-    if (cust.isArchived) return;
-    const area = (cust.area || 'Unknown').trim();
+    if (!cust || typeof cust !== 'object' || cust.isArchived) return;
+    const area = _otdrText(cust.area, 'Unknown');
     areaCustMap[area] = (areaCustMap[area] || 0) + 1;
   });
 
   bills.forEach(bill => {
-    const cust = customers.find(c => c.id === bill.customerId);
+    if (!bill || typeof bill !== 'object') return;
+    const cust = customers.find(c => c && typeof c === 'object' && c.id === bill.customerId);
     if (!cust || cust.isArchived) return;
-    const area = (cust.area || 'Unknown').trim();
-    const balance = Math.max(0, Number(bill.balance) || 0);
+    const area = _otdrText(cust.area, 'Unknown');
+    const balIn = _otdrNum(bill.balance);
+    const balance = Number.isFinite(balIn) ? Math.max(0, balIn) : 0;
     areaRevenueMap[area] = (areaRevenueMap[area] || 0) + balance;
   });
 
@@ -332,10 +366,14 @@ export function calculateOtdrMobileSummary(state = {}, options = {}) {
     let linkedSubscribers = 0;
     let linkedDues = 0;
 
-    const matchedAreas = corridor.aliasAreas || [corridor.area];
+    const matchedAreas = (Array.isArray(corridor.aliasAreas) ? corridor.aliasAreas : [corridor.area])
+      .map(a => _otdrText(a)).filter(Boolean);
+    const countedAreas = new Set();
     matchedAreas.forEach(areaKey => {
       Object.keys(areaCustMap).forEach(custArea => {
+        if (countedAreas.has(custArea)) return;
         if (custArea.toLowerCase().includes(areaKey.toLowerCase()) || areaKey.toLowerCase().includes(custArea.toLowerCase())) {
+          countedAreas.add(custArea);
           linkedSubscribers += (areaCustMap[custArea] || 0);
           linkedDues += (areaRevenueMap[custArea] || 0);
         }
@@ -379,12 +417,22 @@ export function calculateOtdrMobileSummary(state = {}, options = {}) {
  * Renders touch-optimized mobile SVG trace for field inspection.
  */
 export function renderMobileOtdrTraceSvg(evalData, options = {}) {
-  const corridor = evalData.corridor;
-  const events = evalData.events;
-  const width = options.width || 560;
-  const height = options.height || 240;
-
-  const totalMeters = corridor.totalLengthKm * 1000;
+  const evd = (evalData && typeof evalData === 'object') ? evalData : {};
+  const corridor = (evd.corridor && typeof evd.corridor === 'object') ? evd.corridor
+    : { code: 'OTDR', name: 'No corridor', totalLengthKm: 1 };
+  const events = Array.isArray(evd.events) ? evd.events.filter(e => e && typeof e === 'object') : [];
+  const opts = (options && typeof options === 'object') ? options : {};
+  const wIn = _otdrNum(opts.width); const hIn = _otdrNum(opts.height);
+  const width = Number.isFinite(wIn) ? Math.min(1200, Math.max(320, wIn)) : 560;
+  const height = Number.isFinite(hIn) ? Math.min(600, Math.max(180, hIn)) : 240;
+  const kmIn = _otdrNum(corridor.totalLengthKm);
+  const totalLengthKm = Number.isFinite(kmIn) && kmIn > 0 ? kmIn : 1;
+  const totalMeters = totalLengthKm * 1000;
+  const cumIn = _otdrNum(evd.cumulativeLossDb);
+  const cumulativeLossDb = Number.isFinite(cumIn) ? Math.max(0, cumIn) : 0;
+  const corridorCode = _otdrEsc(_otdrText(corridor.code, 'OTDR'));
+  const corridorName = _otdrEsc(_otdrText(corridor.name, 'No corridor'));
+  const corridorHealth = _otdrEsc(_otdrText(evd.corridorHealth, 'Optimal'));
   const padLeft = 46;
   const padRight = 30;
   const padTop = 35;
@@ -394,10 +442,10 @@ export function renderMobileOtdrTraceSvg(evalData, options = {}) {
   const plotHeight = height - padTop - padBottom;
 
   // Max cumulative loss + safety margin for Y scale
-  const maxLossY = Math.max(30, evalData.cumulativeLossDb + 5);
+  const maxLossY = Math.max(30, cumulativeLossDb + 5);
 
-  const scaleX = (m) => padLeft + Math.round((m / totalMeters) * plotWidth);
-  const scaleY = (db) => padTop + Math.round((db / maxLossY) * plotHeight);
+  const scaleX = (m) => { const n = _otdrNum(m); const safe = Number.isFinite(n) ? Math.min(totalMeters, Math.max(0, n)) : 0; return padLeft + Math.round((safe / totalMeters) * plotWidth); };
+  const scaleY = (db) => { const n = _otdrNum(db); const safe = Number.isFinite(n) ? Math.min(maxLossY, Math.max(0, n)) : 0; return padTop + Math.round((safe / maxLossY) * plotHeight); };
 
   // Generate trace line path
   let pathD = `M ${scaleX(0)},${scaleY(0)}`;
@@ -424,8 +472,8 @@ export function renderMobileOtdrTraceSvg(evalData, options = {}) {
       <rect x="0" y="0" width="${width}" height="${height}" rx="8" fill="var(--surface, #ffffff)" stroke="rgba(148, 163, 184, 0.25)" stroke-width="1" />
 
       <!-- Title / Header -->
-      <text x="${padLeft}" y="20" class="otdr-t" font-size="12px" font-weight="700" fill="var(--text-color, #1e293b)">${corridor.code}: ${corridor.name.length > 38 ? corridor.name.slice(0, 36) + '...' : corridor.name}</text>
-      <text x="${width - padRight}" y="20" text-anchor="end" class="otdr-t" font-size="10px" font-weight="700" fill="${evalData.corridorClass === 'badge-danger' ? '#ef4444' : '#10b981'}">${evalData.corridorHealth.toUpperCase()}</text>
+      <text x="${padLeft}" y="20" class="otdr-t" font-size="12px" font-weight="700" fill="var(--text-color, #1e293b)">${corridorCode}: ${corridorName.length > 38 ? corridorName.slice(0, 36) + '...' : corridorName}</text>
+      <text x="${width - padRight}" y="20" text-anchor="end" class="otdr-t" font-size="10px" font-weight="700" fill="${evd.corridorClass === 'badge-danger' ? '#ef4444' : '#10b981'}">${corridorHealth.toUpperCase()}</text>
 
       <!-- Grid lines -->
       <line x1="${padLeft}" y1="${padTop + plotHeight * 0.25}" x2="${width - padRight}" y2="${padTop + plotHeight * 0.25}" class="otdr-grid-line" />
@@ -463,14 +511,14 @@ export function renderMobileOtdrTraceSvg(evalData, options = {}) {
 
       <!-- X-Axis Distance Ticks -->
       <text x="${padLeft}" y="${height - 12}" class="otdr-t otdr-t-label">0m</text>
-      <text x="${scaleX(totalMeters * 0.5)}" y="${height - 12}" text-anchor="middle" class="otdr-t otdr-t-label">${(corridor.totalLengthKm / 2).toFixed(1)}km</text>
-      <text x="${width - padRight}" y="${height - 12}" text-anchor="end" class="otdr-t otdr-t-label">${corridor.totalLengthKm}km</text>
+      <text x="${scaleX(totalMeters * 0.5)}" y="${height - 12}" text-anchor="middle" class="otdr-t otdr-t-label">${(totalLengthKm / 2).toFixed(1)}km</text>
+      <text x="${width - padRight}" y="${height - 12}" text-anchor="end" class="otdr-t otdr-t-label">${totalLengthKm}km</text>
 
       <!-- Fault Callout Badge if Break Exists -->
-      ${evalData.hasCriticalBreak ? `
+      ${evd.hasCriticalBreak ? `
         <g transform="translate(${padLeft + 10}, ${padTop + 10})">
           <rect x="0" y="0" width="220" height="26" rx="4" fill="#fee2e2" stroke="#ef4444" stroke-width="1" />
-          <text x="8" y="17" class="otdr-t" font-size="10.5px" font-weight="700" fill="#991b1b">⚠️ BREAK AT ${evalData.criticalBreakDistance}m (${evalData.criticalBreakLandmark.length > 20 ? evalData.criticalBreakLandmark.slice(0, 18) + '...' : evalData.criticalBreakLandmark})</text>
+          <text x="8" y="17" class="otdr-t" font-size="10.5px" font-weight="700" fill="#991b1b">⚠️ BREAK AT ${Number.isFinite(_otdrNum(evd.criticalBreakDistance)) ? _otdrNum(evd.criticalBreakDistance) : 0}m (${_otdrEsc(_otdrText(evd.criticalBreakLandmark, 'Field point')).slice(0, 20)})</text>
         </g>
       ` : ''}
     </svg>
@@ -482,16 +530,21 @@ export function renderMobileOtdrTraceSvg(evalData, options = {}) {
  */
 export function generateOtdrDispatchOrder(corridor, evalData) {
   const timestamp = new Date().toISOString();
-  const breakEvent = evalData.events.find(e => e.status === 'Fiber Break');
+  const corr = (corridor && typeof corridor === 'object') ? corridor : {};
+  const evd = (evalData && typeof evalData === 'object') ? evalData : {};
+  const evList = Array.isArray(evd.events) ? evd.events.filter(e => e && typeof e === 'object') : [];
+  const breakEvent = evList.find(e => e.status === 'Fiber Break');
+  const alias = (Array.isArray(corr.aliasAreas) ? corr.aliasAreas : []).map(a => _otdrText(a)).filter(Boolean).join(', ');
+  const num = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? n : fb; };
 
   const lines = [
     '🚨 *SHAHDARA FTTH OTDR FIELD SPLICING DISPATCH WORK ORDER*',
     `*Generated:* ${timestamp}`,
-    `*Corridor:* ${corridor.code} - ${corridor.name}`,
-    `*Sector:* ${corridor.area} (${corridor.aliasAreas.join(', ')})`,
-    `*Cable Specs:* ${corridor.cableType} (${corridor.totalLengthKm} km total)`,
-    `*Test Parameters:* ${evalData.wavelength}nm | Pulse: ${evalData.pulseWidth}ns | IOR: ${corridor.refractiveIndex}`,
-    `*Assigned Splicer Crew:* ${corridor.linemanCrew}`,
+    `*Corridor:* ${_otdrText(corr.code, 'OTDR')} - ${_otdrText(corr.name, 'No corridor')}`,
+    `*Sector:* ${_otdrText(corr.area, 'Field area')}${alias ? ` (${alias})` : ''}`,
+    `*Cable Specs:* ${_otdrText(corr.cableType, 'Fiber cable')} (${num(corr.totalLengthKm, 0)} km total)`,
+    `*Test Parameters:* ${num(evd.wavelength, 1310)}nm | Pulse: ${num(evd.pulseWidth, 30)}ns | IOR: ${num(corr.refractiveIndex, 1.4682)}`,
+    `*Assigned Splicer Crew:* ${_otdrText(corr.linemanCrew, 'Field crew')}`,
     '',
     '-------------------------------------------------------',
     '📍 *OPTICAL EVENT DIAGNOSTICS & FAULT LOCATION:*',
@@ -500,25 +553,25 @@ export function generateOtdrDispatchOrder(corridor, evalData) {
 
   if (breakEvent) {
     lines.push(`⚠️ *CRITICAL BREAK DETECTED:*`);
-    lines.push(`• Meter Distance: *${breakEvent.distanceMeters} meters* from OLT`);
-    lines.push(`• Landmark Location: *${breakEvent.landmark}*`);
-    lines.push(`• Insertion Loss: *${breakEvent.effectiveLoss} dB*`);
+    lines.push(`• Meter Distance: *${num(breakEvent.distanceMeters, 0)} meters* from OLT`);
+    lines.push(`• Landmark Location: *${_otdrText(breakEvent.landmark, 'Field point')}*`);
+    lines.push(`• Insertion Loss: *${num(breakEvent.effectiveLoss, 0)} dB*`);
   } else {
     lines.push(`✅ No complete fiber breaks detected on this trace.`);
-    lines.push(`• Total Optical Link Loss: *${evalData.cumulativeLossDb} dB*`);
+    lines.push(`• Total Optical Link Loss: *${num(evd.cumulativeLossDb, 0)} dB*`);
   }
 
   lines.push('');
   lines.push('*TRACE EVENT BREAKDOWN:*');
-  evalData.events.forEach((ev, i) => {
-    lines.push(`[E${i + 1}] ${ev.type} @ ${ev.distanceMeters}m: ${ev.effectiveLoss} dB (${ev.status}) - ${ev.landmark}`);
+  evList.forEach((ev, i) => {
+    lines.push(`[E${i + 1}] ${_otdrText(ev.type, 'Event')} @ ${num(ev.distanceMeters, 0)}m: ${num(ev.effectiveLoss, 0)} dB (${_otdrText(ev.status, 'Normal')}) - ${_otdrText(ev.landmark, 'Field point')}`);
   });
 
   lines.push('');
   lines.push('🛠️ *FIELD ACTION MANDATE:*');
   if (breakEvent) {
     lines.push('1. Proceed immediately with OTDR launch cord and fusion splicer kit.');
-    lines.push(`2. Inspect overhead drop cable near ${breakEvent.landmark}.`);
+    lines.push(`2. Inspect overhead drop cable near ${_otdrText(breakEvent.landmark, 'the break point')}.`);
     lines.push('3. Re-cleave fibers, install protective heat-shrink sleeve, and re-test link.');
   } else {
     lines.push('1. Clean optical patch cords and inspect high-loss splice closures.');

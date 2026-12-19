@@ -61,15 +61,47 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const cleanText = value => (typeof value === 'string' ? value.trim() : '');
+const foldDigits = value => String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16));
+const cleanText = value => (typeof value === 'string' ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim() : '');
 const validAmount = value => {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? Math.round(number * 100) / 100 : null;
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  const text = typeof value === 'string' ? foldDigits(value).trim().replace(/,/g, '') : value;
+  if (typeof text === 'string' && !/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const number = Number(text);
+  if (!Number.isFinite(number) || number <= 0) return null;
+  const rounded = Math.round(number * 100) / 100;
+  return rounded > 0 ? rounded : null;
 };
-const validDate = value => {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+const normalizeDate = value => {
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(value).trim();
+  if (!DATE_RE.test(text) || text.startsWith('0000-')) return null;
+  const parsed = new Date(`${text}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text ? text : null;
+};
+const normalizeMonth = value => {
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(value).trim();
+  return MONTH_RE.test(text) && !text.startsWith('0000-') ? text : '';
+};
+const validDate = value => normalizeDate(value) !== null;
+const foldBool = (value, fallback = false) => {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0) return false;
+  if (typeof value === 'string') {
+    const text = value.trim().toLowerCase();
+    if (['true', 'yes', '1'].includes(text)) return true;
+    if (['false', 'no', '0'].includes(text)) return false;
+  }
+  return fallback;
+};
+const canonicalProviderName = value => {
+  const text = cleanText(value).replace(/\s+/g, ' ');
+  return UPSTREAM_PROVIDER_NAMES.find(name => name.toLowerCase() === text.toLowerCase()) ?? null;
+};
+const cleanId = value => {
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  return text && !['unknown', 'null', 'undefined', 'n/a', '-'].includes(text.toLowerCase()) ? text : '';
 };
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'provider';
 
@@ -140,32 +172,34 @@ function sanitizeBill(bill) {
     amount = validAmount(bill.amount);
     if (amount === null) return null;
   }
-  const billMonth = typeof bill.billMonth === 'string' && MONTH_RE.test(bill.billMonth) ? bill.billMonth : '';
+  const billMonth = normalizeMonth(bill.billMonth);
   return {
-    id: typeof bill.id === 'string' && bill.id.trim() ? bill.id.trim() : `pb-${makeId()}`,
-    date: bill.date,
+    id: cleanId(bill.id) || `pb-${makeId()}`,
+    date: normalizeDate(bill.date),
     amount,
     billMonth,
     method: cleanText(bill.method).slice(0, 50),
     note: cleanText(bill.note).slice(0, 100),
-    seeded: bill.seeded === true,
-    mirrored: bill.mirrored === true,
+    seeded: foldBool(bill.seeded),
+    mirrored: foldBool(bill.mirrored),
   };
 }
 
 function sanitizePendingBill(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  if (typeof value.month !== 'string' || !MONTH_RE.test(value.month)) return null;
+  const month = normalizeMonth(value.month);
+  if (!month) return null;
   const amount = validAmount(value.amount);
   if (amount === null) return null;
-  if (!validDate(value.issuedDate)) return null;
-  return { month: value.month, amount, issuedDate: value.issuedDate };
+  const issuedDate = normalizeDate(value.issuedDate);
+  if (!issuedDate) return null;
+  return { month, amount, issuedDate };
 }
 
 function sanitizeProviderRow(row) {
   if (!row || typeof row !== 'object') return null;
-  const name = cleanText(row.name);
-  if (!UPSTREAM_PROVIDER_NAMES.includes(name)) return null;
+  const name = canonicalProviderName(row.name);
+  if (!name) return null;
   const bills = [];
   const seenBillIds = new Set();
   if (Array.isArray(row.bills)) {
@@ -178,9 +212,9 @@ function sanitizeProviderRow(row) {
     }
   }
   return {
-    id: typeof row.id === 'string' && row.id.trim() ? row.id.trim() : `prov-${slug(name)}`,
+    id: cleanId(row.id) || `prov-${slug(name)}`,
     name,
-    active: row.active === false ? false : true,
+    active: foldBool(row.active, true),
     bills,
     pendingBill: sanitizePendingBill(row.pendingBill),
   };
@@ -201,6 +235,13 @@ export function sanitizeUpstreamProviders(value) {
     const cleaned = sanitizeProviderRow(row);
     if (!cleaned) continue;
     if (seenProviderIds.has(cleaned.id)) continue;
+    const sameName = providers.find(provider => provider.name === cleaned.name);
+    if (sameName) {
+      const billIds = new Set(sameName.bills.map(bill => bill.id));
+      for (const bill of cleaned.bills) if (!billIds.has(bill.id)) sameName.bills.push(bill);
+      if (!sameName.pendingBill && cleaned.pendingBill) sameName.pendingBill = cleaned.pendingBill;
+      continue;
+    }
     seenProviderIds.add(cleaned.id);
     providers.push(cleaned);
   }
@@ -235,12 +276,13 @@ export function saveUpstreamProviders(data) {
 
 export function providerById(data, id) {
   const cleaned = sanitizeUpstreamProviders(data);
-  return cleaned.providers.find(provider => provider.id === id) ?? null;
+  return cleaned.providers.find(provider => provider.id === cleanId(id)) ?? null;
 }
 
 export function providerByName(data, name) {
   const cleaned = sanitizeUpstreamProviders(data);
-  return cleaned.providers.find(provider => provider.name === name) ?? null;
+  const canonical = canonicalProviderName(name);
+  return canonical ? cleaned.providers.find(provider => provider.name === canonical) ?? null : null;
 }
 
 /** Totals over a provider's bills. Unknown-amount bills are excluded and counted, never treated as Rs. 0. */
@@ -275,8 +317,9 @@ export function providerSince(provider) {
 /** Bills dated in a month ('YYYY-MM'). Empty array — never a zero — when the month has no record. */
 export function providerBillsForMonth(provider, month) {
   const cleaned = sanitizeProviderRow(provider);
-  if (!cleaned || typeof month !== 'string' || !MONTH_RE.test(month)) return [];
-  return cleaned.bills.filter(bill => bill.date.slice(0, 7) === month);
+  const normalized = normalizeMonth(month);
+  if (!cleaned || !normalized) return [];
+  return cleaned.bills.filter(bill => bill.date.slice(0, 7) === normalized);
 }
 
 /**
@@ -372,24 +415,25 @@ export function summarizeProvider(provider) {
 
 /** Expense category a provider bill mirrors into (design §2.3 / D4(a)). The frozen EXPENSE_CATEGORIES list is NOT extended. */
 export function providerBillExpenseCategory(name) {
-  return name === 'Nayatel' ? 'Nayatel bill' : 'Other expenses';
+  return canonicalProviderName(name) === 'Nayatel' ? 'Nayatel bill' : 'Other expenses';
 }
 
 /** Notes text for a mirrored expense row. Non-Nayatel rows carry the provider name so the ledger stays readable. */
 export function providerBillExpenseNotes(name, note) {
   const cleanNote = cleanText(note);
-  if (name === 'Nayatel') return cleanNote;
-  return cleanNote ? `Upstream: ${name} — ${cleanNote}` : `Upstream: ${name}`;
+  const label = canonicalProviderName(name) ?? cleanText(name);
+  if (label === 'Nayatel') return cleanNote;
+  return cleanNote ? `Upstream: ${label} — ${cleanNote}` : `Upstream: ${label}`;
 }
 
 /** Deterministic expense id for a mirrored bill (roznamcha precedent: roz-<id>). One bill id maps to exactly one expense row. */
 export function syncedUpstreamExpenseId(billId) {
-  return `upb-${billId}`;
+  return `upb-${cleanId(billId)}`;
 }
 
 /** True when an expense row was written by the Upstream-tab mirror. */
 export function isUpstreamMirrorExpense(row) {
-  return !!row && typeof row === 'object' && typeof row.providerBillId === 'string' && row.providerBillId !== '';
+  return !!row && typeof row === 'object' && cleanId(row.providerBillId) !== '';
 }
 
 function mirrorExpenseRow(bill, providerName, existing, referenceDate = new Date()) {
@@ -413,7 +457,7 @@ function mirrorExpenseRow(bill, providerName, existing, referenceDate = new Date
 function findProviderBill(providersData, billId) {
   const cleaned = sanitizeUpstreamProviders(providersData);
   for (const provider of cleaned.providers) {
-    const bill = provider.bills.find(row => row.id === billId);
+    const bill = provider.bills.find(row => row.id === cleanId(billId));
     if (bill) return { providers: cleaned, provider, bill };
   }
   return { providers: cleaned, provider: null, bill: null };
@@ -433,8 +477,8 @@ function withUpdatedBill(providers, providerId, billId, nextBill) {
  */
 export function addUpstreamProvider(providersData, name) {
   const cleaned = sanitizeUpstreamProviders(providersData);
-  const cleanName = cleanText(name);
-  if (!UPSTREAM_PROVIDER_NAMES.includes(cleanName)) throw new Error('Choose an upstream provider from the list.');
+  const cleanName = canonicalProviderName(name);
+  if (!cleanName) throw new Error('Choose an upstream provider from the list.');
   const existing = cleaned.providers.find(provider => provider.name === cleanName);
   if (existing) return { providers: cleaned, provider: existing, added: false };
   const provider = { id: `prov-${slug(cleanName)}`, name: cleanName, active: true, bills: [], pendingBill: null };
@@ -448,15 +492,16 @@ export function addUpstreamProvider(providersData, name) {
  */
 export function createProviderBill(providersData, fields) {
   const cleaned = sanitizeUpstreamProviders(providersData);
-  const provider = cleaned.providers.find(row => row.id === fields?.providerId) ?? null;
+  const provider = cleaned.providers.find(row => row.id === cleanId(fields?.providerId)) ?? null;
   if (!provider) throw new Error('Choose an upstream provider first.');
   const amount = validAmount(fields?.amount);
   if (amount === null) throw new Error('Enter the amount paid for this bill (PKR). A bill with an unknown amount cannot be mirrored into the expense ledger.');
-  if (!validDate(fields?.date)) throw new Error('Enter a valid payment date (PKT).');
-  const billMonth = typeof fields?.billMonth === 'string' && MONTH_RE.test(fields.billMonth) ? fields.billMonth : '';
+  const date = normalizeDate(fields?.date);
+  if (!date) throw new Error('Enter a valid payment date (PKT).');
+  const billMonth = normalizeMonth(fields?.billMonth);
   const bill = {
     id: `pb-${makeId()}`,
-    date: fields.date,
+    date,
     amount,
     billMonth,
     method: cleanText(fields?.method).slice(0, 50),
@@ -484,8 +529,17 @@ export function mirrorProviderBill(providersData, expenses, billId, referenceDat
   const rows = Array.isArray(expenses) ? expenses : [];
   if (bill.seeded) return { providers, expenses: rows, bill, expense: null, added: false, reason: 'seeded' };
   if (bill.amount === null || bill.amount === undefined) throw new Error('This bill has no known amount, so it cannot be mirrored into the expense ledger.');
-  const existing = rows.find(row => isUpstreamMirrorExpense(row) && row.providerBillId === bill.id) ?? null;
-  if (existing) return { providers, expenses: rows, bill, expense: existing, added: false };
+  const existing = rows.find(row => isUpstreamMirrorExpense(row) && cleanId(row.providerBillId) === bill.id) ?? null;
+  if (existing) {
+    let kept = false;
+    const deduped = rows.filter(row => {
+      if (!(isUpstreamMirrorExpense(row) && cleanId(row.providerBillId) === bill.id)) return true;
+      if (kept) return false;
+      kept = true;
+      return true;
+    });
+    return { providers, expenses: deduped, bill, expense: existing, added: false };
+  }
   const expense = mirrorExpenseRow(bill, provider.name, null, referenceDate);
   const nextBill = { ...bill, mirrored: true };
   return {
@@ -521,22 +575,28 @@ export function editProviderBillMirror(providersData, expenses, billId, fields, 
   if (bill.seeded) throw new Error('Seed history cannot be edited — add a correction bill instead.');
   const amount = fields?.amount === undefined ? bill.amount : validAmount(fields.amount);
   if (amount === null) throw new Error('Enter the amount paid for this bill (PKR). A bill with an unknown amount cannot be mirrored into the expense ledger.');
-  const date = fields?.date === undefined ? bill.date : fields.date;
-  if (!validDate(date)) throw new Error('Enter a valid payment date (PKT).');
+  const date = fields?.date === undefined ? bill.date : normalizeDate(fields.date);
+  if (!date) throw new Error('Enter a valid payment date (PKT).');
   const nextBill = {
     ...bill,
     date,
     amount,
-    billMonth: typeof fields?.billMonth === 'string' && MONTH_RE.test(fields.billMonth) ? fields.billMonth : bill.billMonth,
+    billMonth: normalizeMonth(fields?.billMonth) || bill.billMonth,
     method: fields?.method !== undefined ? cleanText(fields.method).slice(0, 50) : bill.method,
     note: fields?.note !== undefined ? cleanText(fields.note).slice(0, 100) : bill.note,
     mirrored: true,
   };
   const rows = Array.isArray(expenses) ? expenses : [];
-  const existing = rows.find(row => isUpstreamMirrorExpense(row) && row.providerBillId === bill.id) ?? null;
+  const existing = rows.find(row => isUpstreamMirrorExpense(row) && cleanId(row.providerBillId) === bill.id) ?? null;
   const expense = mirrorExpenseRow(nextBill, provider.name, existing, referenceDate);
+  let replaced = false;
   const nextExpenses = existing
-    ? rows.map(row => (row.id === existing.id ? expense : row))
+    ? rows.filter(row => {
+      if (!(isUpstreamMirrorExpense(row) && cleanId(row.providerBillId) === bill.id)) return true;
+      if (replaced) return false;
+      replaced = true;
+      return true;
+    }).map(row => (row === existing ? expense : row))
     : [...rows, expense];
   return {
     providers: withUpdatedBill(providers, provider.id, bill.id, nextBill),
@@ -564,7 +624,7 @@ export function deleteProviderBillMirror(providersData, expenses, billId) {
   const rows = Array.isArray(expenses) ? expenses : [];
   return {
     providers: nextProviders,
-    expenses: rows.filter(row => !(isUpstreamMirrorExpense(row) && row.providerBillId === bill.id)),
+    expenses: rows.filter(row => !(isUpstreamMirrorExpense(row) && cleanId(row.providerBillId) === bill.id)),
     deleted: true,
   };
 }
@@ -576,7 +636,7 @@ export function deleteProviderBillMirror(providersData, expenses, billId) {
  */
 export function setProviderPendingBill(providersData, providerId, pendingBill) {
   const cleaned = sanitizeUpstreamProviders(providersData);
-  const provider = cleaned.providers.find(row => row.id === providerId) ?? null;
+  const provider = cleaned.providers.find(row => row.id === cleanId(providerId)) ?? null;
   if (!provider) throw new Error('Unknown upstream provider.');
   let next = null;
   if (pendingBill !== null && pendingBill !== undefined) {

@@ -227,6 +227,53 @@ const VISIT_SHIFT_SHORT_LABEL_KEYS = Object.freeze({
 // replaces was language-neutral too). The shared waadaBadgeLabel
 // keeps returning the ISO string; only this render formats it.
 const WAADA_DAY_MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+
+// Damaged-shape guards: strict money (bool/hex never money, Urdu digits
+// and commas are), invisible/bidi text stripped, placeholder places and
+// duplicate rows never inflate a target or a collected counter.
+const fmFoldDigits = value => String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16));
+const fmCleanText = value => (typeof value === 'string' || typeof value === 'number'
+  ? String(value).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+  : '');
+const fmStrictAmount = value => {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  const text = typeof value === 'string' ? fmFoldDigits(value).trim().replace(/,/g, '') : value;
+  if (typeof text === 'string' && !/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+};
+const fmDueAmount = value => {
+  const number = fmStrictAmount(value);
+  return number !== null && number > 0 ? Math.round(number * 100) / 100 : 0;
+};
+const fmFoldBool = value => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+const fmDedupeEntries = entries => {
+  const seen = new Set();
+  return (Array.isArray(entries) ? entries : []).filter(entry => {
+    const id = fmCleanText(entry?.id);
+    if (!id) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+};
+const fmCollectedCash = (customer, todayStr) => {
+  let cash = 0;
+  let paidToday = false;
+  const seenPayments = new Set();
+  for (const bill of customer?.bills ?? []) {
+    for (const payment of bill?.payments ?? []) {
+      if (fmFoldDigits(payment?.date).trim() !== todayStr || fmFoldBool(payment?.voided)) continue;
+      const paymentId = fmCleanText(payment?.id);
+      if (paymentId && seenPayments.has(paymentId)) continue;
+      if (paymentId) seenPayments.add(paymentId);
+      paidToday = true;
+      cash += fmDueAmount(payment?.amount);
+    }
+  }
+  return { paidToday, cash };
+};
 function formatWaadaDayMonth(isoDate) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof isoDate === 'string' ? isoDate : '');
   if (!m) return isoDate;
@@ -250,7 +297,8 @@ export const FIELD_NOT_AVAILABLE_REASONS = Object.freeze([
 
 export function fieldNotAvailableReason(outcome) {
   if (typeof outcome !== 'string') return null;
-  return FIELD_NOT_AVAILABLE_REASONS.find((r) => r.outcome === outcome.trim().toLowerCase()) ?? null;
+  const folded = outcome.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return FIELD_NOT_AVAILABLE_REASONS.find((r) => r.outcome === folded) ?? null;
 }
 
 // The visible mark for one customer today, or null:
@@ -258,12 +306,14 @@ export function fieldNotAvailableReason(outcome) {
 // the notes map exactly like the route sheet (outcome note first,
 // then the per-day note).
 export function fieldNotAvailableMark(outcomesMap, notesMap, customerId) {
-  const record = outcomesMap?.[customerId];
+  const id = fmCleanText(customerId);
+  const record = outcomesMap?.[customerId] ?? outcomesMap?.[id]
+    ?? Object.entries(outcomesMap ?? {}).find(([key]) => fmCleanText(key) === id)?.[1];
   if (!record || typeof record !== 'object') return null;
   const reason = fieldNotAvailableReason(record.outcome);
   if (!reason) return null;
-  const note = String(record.note ?? record.visitNote ?? '').trim()
-    || String(notesMap?.[customerId] ?? '').trim();
+  const note = fmCleanText(record.note ?? record.visitNote)
+    || fmCleanText(notesMap?.[customerId] ?? notesMap?.[id]);
   return { outcome: reason.outcome, icon: reason.icon, label: reason.label, labelKey: reason.labelKey, note };
 }
 
@@ -324,7 +374,7 @@ export const FIELD_MODE_ALL_ZONES = 'all';
 
 /** True for the field-mode route: #/field-mode (also #field-mode). */
 export function isFieldModeHash(hash = '') {
-  const raw = String(hash ?? '').trim().toLowerCase().replace(/^#\/?/, '').replace(/\/$/, '');
+  const raw = String(hash ?? '').trim().toLowerCase().replace(/^#\/?/, '').replace(/[?].*$/, '').replace(/\/+$/, '');
   return raw === 'field-mode';
 }
 
@@ -343,8 +393,8 @@ function escapeHtml(str) {
  * fallback below can apply.
  */
 function realLocationText(value) {
-  const text = String(value ?? '').trim();
-  return text && text.toLowerCase() !== 'unassigned' ? text : '';
+  const text = fmCleanText(value);
+  return text && !['unassigned', 'unknown', 'null', 'undefined', 'n/a', 'none', '-'].includes(text.toLowerCase()) ? text : '';
 }
 
 /**
@@ -368,7 +418,7 @@ export function fieldModeZoneOf(customer) {
 export function groupFieldModeZones(state, pendingEntries) {
   const customers = new Map((state?.customers ?? []).map(c => [c.id, c]));
   const groups = new Map();
-  for (const entry of Array.isArray(pendingEntries) ? pendingEntries : []) {
+  for (const entry of fmDedupeEntries(pendingEntries)) {
     const zone = fieldModeZoneOf(customers.get(entry.id) ?? entry);
     let group = groups.get(zone.key);
     if (!group) {
@@ -376,7 +426,7 @@ export function groupFieldModeZones(state, pendingEntries) {
       groups.set(zone.key, group);
     }
     group.count += 1;
-    group.totalDues = Math.round((group.totalDues + Number(entry.totalDues ?? 0)) * 100) / 100;
+    group.totalDues = Math.round((group.totalDues + fmDueAmount(entry.totalDues)) * 100) / 100;
     group.entries.push(entry);
   }
   return [...groups.values()].sort((a, b) => b.totalDues - a.totalDues || a.label.localeCompare(b.label));
@@ -384,10 +434,10 @@ export function groupFieldModeZones(state, pendingEntries) {
 
 /** Live remaining-cash target for a list of pending entries. */
 export function fieldModeZoneSummary(entries) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = fmDedupeEntries(entries);
   return {
     count: list.length,
-    totalDues: Math.round(list.reduce((sum, e) => sum + Number(e.totalDues ?? 0), 0) * 100) / 100
+    totalDues: Math.round(list.reduce((sum, e) => sum + fmDueAmount(e?.totalDues), 0) * 100) / 100
   };
 }
 
@@ -432,9 +482,10 @@ function hasUrduScript(text) {
  * typing "Raja" and typing "راجہ" return the same card.
  */
 export function fieldModeSearchMatches(entry, customer, query) {
-  const raw = String(query ?? '').trim();
+  const raw = fmCleanText(query);
   if (!raw) return true;
-  const romanQuery = raw.normalize('NFKC').toLowerCase();
+  const romanQuery = fmFoldDigits(raw).normalize('NFKC').toLowerCase();
+  const digitQuery = romanQuery.replace(/[^0-9]/g, '');
   const record = customer ?? entry ?? {};
   const romanFields = [
     entry?.name, record?.name,
@@ -448,10 +499,14 @@ export function fieldModeSearchMatches(entry, customer, query) {
     entry?.mohalla, record?.mohalla,
     entry?.address, record?.address
   ];
-  const numStr = String(entry?.customerNumber ?? record?.customerNumber ?? '');
+  const numStr = fmFoldDigits(entry?.customerNumber ?? record?.customerNumber ?? '');
   if (numStr && (`#${numStr}`.toLowerCase().includes(romanQuery))) return true;
+  if (digitQuery.length >= 3) {
+    const phoneDigits = fmFoldDigits(entry?.phone ?? record?.phone ?? '').replace(/[^0-9]/g, '');
+    if ((phoneDigits && phoneDigits.includes(digitQuery)) || numStr.replace(/[^0-9]/g, '') === digitQuery) return true;
+  }
   for (const field of romanFields) {
-    if (field != null && String(field).toLowerCase().includes(romanQuery)) return true;
+    if (field != null && fmFoldDigits(field).toLowerCase().includes(romanQuery)) return true;
   }
   // SISP-165: the father's/reference name and the search aliases are
   // findable in the field too, and Roman-Urdu spelling variants match
@@ -500,18 +555,15 @@ export function filterFieldModeEntries(entries, customers, query) {
 export function fieldModeCollectedToday(state, zoneKey, todayStr) {
   const houses = new Set();
   let cash = 0;
+  const seenCustomers = new Set();
   for (const customer of state?.customers ?? []) {
+    const customerId = fmCleanText(customer?.id);
+    if (customerId && seenCustomers.has(customerId)) continue;
+    if (customerId) seenCustomers.add(customerId);
     if (zoneKey !== FIELD_MODE_ALL_ZONES && fieldModeZoneOf(customer).key !== zoneKey) continue;
-    let paidToday = false;
-    for (const bill of customer?.bills ?? []) {
-      for (const payment of bill?.payments ?? []) {
-        if (payment?.date === todayStr) {
-          paidToday = true;
-          cash += Number(payment?.amount) || 0;
-        }
-      }
-    }
-    if (paidToday) houses.add(customer.id);
+    const collected = fmCollectedCash(customer, todayStr);
+    cash += collected.cash;
+    if (collected.paidToday) houses.add(customer.id);
   }
   return { houses: houses.size, cash: Math.round(cash * 100) / 100 };
 }
@@ -567,18 +619,15 @@ export function fieldModeCollectedTodayForMohalla(state, mohalla, todayStr) {
   const houses = new Set();
   let cash = 0;
   if (!target) return { houses: 0, cash: 0 };
+  const seenCustomers = new Set();
   for (const customer of state?.customers ?? []) {
+    const customerId = fmCleanText(customer?.id);
+    if (customerId && seenCustomers.has(customerId)) continue;
+    if (customerId) seenCustomers.add(customerId);
     if (fieldModeEntryMohalla(null, customer)?.key !== target.key) continue;
-    let paidToday = false;
-    for (const bill of customer?.bills ?? []) {
-      for (const payment of bill?.payments ?? []) {
-        if (payment?.date === todayStr) {
-          paidToday = true;
-          cash += Number(payment?.amount) || 0;
-        }
-      }
-    }
-    if (paidToday) houses.add(customer.id);
+    const collected = fmCollectedCash(customer, todayStr);
+    cash += collected.cash;
+    if (collected.paidToday) houses.add(customer.id);
   }
   return { houses: houses.size, cash: Math.round(cash * 100) / 100 };
 }
@@ -758,7 +807,7 @@ export function fieldModeCustomerStatus(state, customerId, allocations = null) {
  * word "Rupees" / "rupay"). Non-finite or negative input reads as 0.
  */
 function speakableAmount(value) {
-  const amount = Number(value);
+  const amount = fmStrictAmount(value) ?? 0;
   if (!Number.isFinite(amount) || amount <= 0) return '0';
   const rounded = Math.round(amount * 100) / 100;
   return new Intl.NumberFormat('en-PK', {
@@ -778,8 +827,8 @@ function speakableAmount(value) {
  * (or invalid) due speaks the "fully paid" line instead of "Rupees 0".
  */
 export function formatSpeakDueText(name, netDue, lang = null) {
-  const who = String(name ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim();
-  const due = Number(netDue);
+  const who = fmCleanText(name);
+  const due = fmStrictAmount(netDue) ?? 0;
   if (!Number.isFinite(due) || due <= 0) {
     return t('speak_due_paid_text', lang, { name: who });
   }
@@ -849,8 +898,8 @@ export function speakCustomerDue(state, customerId, { allocations = null, lang =
  * an invalid method (executeQuickCollection validates both).
  */
 export function collectFieldModeAdvance(state, entry, { amount, method, targetMonth, remainderWaadaDate, wadaRecords } = {}, referenceDate = new Date()) {
-  const numAmount = Number(amount);
-  if (!entry || !Number.isFinite(numAmount) || numAmount <= 0) {
+  const numAmount = fmStrictAmount(amount);
+  if (!entry || numAmount === null || numAmount <= 0) {
     throw new Error('Enter a valid advance amount greater than zero.');
   }
   const today = getPakistanLocalDate(referenceDate);
@@ -920,10 +969,10 @@ export function fieldModePackageBoxMarkup(customer) {
   if (!customer) return '';
   const month = getPakistanLocalDate().slice(0, 7);
   const currentPkg = effectiveBillPackage(customer);
-  const fee = Number(customer.monthlySellingAmount);
-  const currentText = (customer.packageSpeed ?? '').trim()
+  const fee = fmStrictAmount(customer.monthlySellingAmount) ?? 0;
+  const currentText = fmCleanText(customer.packageSpeed)
     ? t('qcpkg_current', null, {
-      label: currentPkg?.label ?? customer.packageSpeed,
+      label: currentPkg?.label ?? fmCleanText(customer.packageSpeed),
       amount: Number.isFinite(fee) && fee > 0 ? formatPKR(fee) : t('qcpkg_fee_not_set')
     })
     : t('qcpkg_none');
@@ -1026,7 +1075,7 @@ export function fieldModeReceiptActionMarkup({ hasPrint58 = false, hasPngReceipt
   // SISP-91: the customer's saved channel leads the card — 'wa_png'
   // puts the PNG receipt first; 'thermal_58' (and every other case)
   // keeps the 58mm slip first, the pre-SISP-91 order.
-  return preferredChannel === 'wa_png'
+  return fmCleanText(preferredChannel).toLowerCase() === 'wa_png'
     ? `${pngReceiptButton}${print58Button}`
     : `${print58Button}${pngReceiptButton}`;
 }

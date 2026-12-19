@@ -37,8 +37,68 @@ import { pktMonth, canonicalMohalla } from './phase3.js?v=1.11.0';
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const UNASSIGNED_LABEL = 'Unassigned';
 
+// Amounts can be typed in Urdu/Arabic/fullwidth digits or with
+// thousands separators; fold before reading. A blank, boolean,
+// array, object, or unreadable amount is missing (null), never a
+// fake payment: an unreadable amount used to read as NaN, and
+// NaN <= 0 is false, so it counted as paid.
+function foldDigits(text) {
+  return text.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x660 && code <= 0x669) return String(code - 0x660);
+    if (code >= 0x6f0 && code <= 0x6f9) return String(code - 0x6f0);
+    return String(code - 0xff10);
+  });
+}
+
+function measured(amount) {
+  if (typeof amount === 'number') return Number.isFinite(amount) ? amount : null;
+  if (typeof amount !== 'string') return null;
+  const text = foldDigits(amount).replace(/[,٬\s]/g, '').trim();
+  if (text === '' || !/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+
 function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+  const n = measured(amount);
+  return n === null ? null : Math.round(n * 100);
+}
+
+// Written flag spellings: 'false' is live, 'true'/'yes'/1 are set.
+function flagSet(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase()));
+}
+
+// Only string/number values are text; bidi controls never render.
+function safeText(value) {
+  return typeof value === 'string' || typeof value === 'number'
+    ? String(value).replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '').trim()
+    : '';
+}
+
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none']);
+
+// A real calendar day in canonical form, or '' for an impossible
+// or unreadable date; Urdu-digit dates and datetimes fold first.
+function canonicalDay(value) {
+  const text = foldDigits(safeText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
+  if (!match) return '';
+  const [, y, m, d] = match;
+  const leap = (Number(y) % 4 === 0 && Number(y) % 100 !== 0) || Number(y) % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(m) - 1];
+  const real = daysInMonth !== undefined && Number(d) >= 1 && Number(d) <= daysInMonth;
+  return real ? `${y}-${m}-${d}` : '';
+}
+
+function canonicalMonth(value) {
+  const text = foldDigits(safeText(value));
+  const match = /^(\d{4})-(\d{2})$/.exec(text);
+  if (!match) return '';
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12 ? text : '';
 }
 
 /**
@@ -51,11 +111,16 @@ function toCents(amount) {
  * @returns {string} The mohalla label to show
  */
 function customerMohallaLabel(customer) {
-  const raw = customer?.mohalla || customer?.area;
-  const canonical = canonicalMohalla(raw);
-  if (canonical?.label) return canonical.label;
-  const text = typeof raw === 'string' ? raw.trim() : '';
-  return text || UNASSIGNED_LABEL;
+  // A placeholder mohalla records nothing, so the recorded area
+  // still names the place instead of the placeholder showing.
+  for (const raw of [customer?.mohalla, customer?.area]) {
+    const text = safeText(raw);
+    if (PLACEHOLDERS.has(text.toLowerCase())) continue;
+    const canonical = canonicalMohalla(text);
+    if (canonical?.label) return safeText(canonical.label) || UNASSIGNED_LABEL;
+    return text;
+  }
+  return UNASSIGNED_LABEL;
 }
 
 /**
@@ -73,9 +138,11 @@ function hasPaymentInMonth(customer, month) {
   for (const bill of bills) {
     const payments = Array.isArray(bill?.payments) ? bill.payments : [];
     for (const payment of payments) {
-      if (payment?.voided === true) continue;
-      if (typeof payment?.date !== 'string' || !payment.date.startsWith(month)) continue;
-      if (toCents(payment.amount) <= 0) continue;
+      if (!payment || typeof payment !== 'object') continue;
+      if (flagSet(payment.voided)) continue;
+      if (!canonicalDay(payment.date).startsWith(month)) continue;
+      const cents = toCents(payment.amount);
+      if (cents === null || cents <= 0) continue;
       return true;
     }
   }
@@ -94,16 +161,21 @@ function hasPaymentInMonth(customer, month) {
  * @returns {number} The outstanding dues in cents, never negative
  */
 function outstandingDuesCents(customer, allocations) {
-  if (customer?.isFreeConnection === true) return 0;
+  if (flagSet(customer?.isFreeConnection)) return 0;
   let total = 0;
   const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const seenMonths = new Set();
   for (const bill of bills) {
-    if (typeof bill?.month !== 'string' || !MONTH_RE.test(bill.month)) continue;
-    const amount = bill.dueAmount;
-    if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount))) continue;
-    const allocation = allocations.forMonth(customer.id, bill.month);
-    const balanceCents = allocation?.balanceDueCents ?? toCents(amount);
-    if (balanceCents > 0) total += balanceCents;
+    if (!bill || typeof bill !== 'object') continue;
+    const month = canonicalMonth(bill.month);
+    if (month === '' || seenMonths.has(month)) continue;
+    seenMonths.add(month);
+    const fallbackCents = toCents(bill.dueAmount);
+    if (fallbackCents === null) continue;
+    const allocation = allocations.forMonth(customer.id, month)
+      ?? allocations.forMonth(customer.id, bill.month);
+    const balanceCents = measured(allocation?.balanceDueCents) ?? fallbackCents;
+    if (balanceCents > 0) total += Math.round(balanceCents);
   }
   return total;
 }
@@ -120,13 +192,24 @@ function outstandingDuesCents(customer, allocations) {
  */
 export function calculateNoPaymentCustomers(state, referenceDate) {
   const month = pktMonth(referenceDate);
-  const allocations = calculatePaymentAllocations(state ?? {});
+  const rows = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((c) => c && typeof c === 'object');
+  // The allocation engine reads every row, so hand it a sanitised
+  // copy: damaged rows dropped, damaged bill lists emptied.
+  const allocations = calculatePaymentAllocations({
+    ...(state && typeof state === 'object' ? state : {}),
+    customers: rows.map((c) => ({
+      ...c,
+      bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object')
+    }))
+  });
   const customers = [];
-  for (const customer of state?.customers ?? []) {
-    if (customer?.archived) continue;
+  for (const customer of rows) {
+    if (!customer || typeof customer !== 'object') continue;
+    if (flagSet(customer.archived)) continue;
     if (hasPaymentInMonth(customer, month)) continue;
     customers.push({
-      name: customer.name ?? '',
+      name: safeText(customer.name),
       mohalla: customerMohallaLabel(customer),
       duesCents: outstandingDuesCents(customer, allocations)
     });
@@ -154,8 +237,9 @@ export function calculateNoPaymentCustomers(state, referenceDate) {
 export function noPaymentSectionHtml(summary) {
   const customers = Array.isArray(summary?.customers) ? summary.customers : [];
   return customers.map((customer) => {
-    const dues = formatPKR((customer.duesCents ?? 0) / 100);
-    return `<li><span class="provider-breakdown-name">${escapeHtml(customer.name)}</span><strong>${escapeHtml(dues)}</strong><span class="provider-breakdown-meta">${escapeHtml(customer.mohalla)}</span></li>`;
+    const cents = Math.max(0, measured(customer?.duesCents) ?? 0);
+    const dues = formatPKR(cents / 100);
+    return `<li><span class="provider-breakdown-name">${escapeHtml(safeText(customer?.name))}</span><strong>${escapeHtml(dues)}</strong><span class="provider-breakdown-meta">${escapeHtml(safeText(customer?.mohalla) || UNASSIGNED_LABEL)}</span></li>`;
   }).join('');
 }
 
@@ -167,9 +251,9 @@ export function noPaymentSectionHtml(summary) {
  */
 export function renderNoPayment(doc, summary) {
   if (!doc || !summary) return;
-  const count = summary.customerCount ?? 0;
+  const count = Math.max(0, Math.round(measured(summary.customerCount) ?? 0));
   const totalEl = doc.getElementById('nqpNoPaymentTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.totalDueCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(Math.max(0, measured(summary.totalDueCents) ?? 0) / 100);
   const lineEl = doc.getElementById('nqpNoPaymentLine');
   if (lineEl) {
     lineEl.textContent = t(count === 1 ? 'dash_nopayment_count_sing' : 'dash_nopayment_count_plur', null, { count });

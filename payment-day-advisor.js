@@ -67,11 +67,27 @@ export function paymentDayOfMonth(dateStr) {
 }
 
 /** One payment -> its day-of-month sample, or null when it does not qualify (see the header rule). */
+const AMOUNT_PATTERN = /^\d+(\.\d{1,2})?$/;
+function strictAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && AMOUNT_PATTERN.test(value.trim())) return Number(value.trim());
+  return null;
+}
 function qualifyingDay(payment) {
-  if (!payment || payment.voided === true) return null;
-  const amount = Number(payment.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  return paymentDayOfMonth(payment.date);
+  try {
+    if (!payment || typeof payment !== 'object' || payment.voided === true) return null;
+    const amount = strictAmount(payment.amount);
+    if (amount === null || amount <= 0) return null;
+    return paymentDayOfMonth(payment.date);
+  } catch { return null; }
+}
+function paymentKey(payment) {
+  try {
+    const id = payment?.id;
+    if (typeof id === 'string' && id.trim()) return `s:${id.trim()}`;
+    if (typeof id === 'number' && Number.isFinite(id)) return `n:${id}`;
+  } catch { /* getter row: no key */ }
+  return null;
 }
 
 /**
@@ -80,10 +96,19 @@ function qualifyingDay(payment) {
  */
 export function qualifyingPaymentDays(customer) {
   const days = [];
-  for (const bill of customer?.bills ?? []) {
-    for (const payment of bill?.payments ?? []) {
+  const seen = new Set();
+  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  for (const bill of bills) {
+    const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+    for (const payment of payments) {
       const day = qualifyingDay(payment);
-      if (day !== null) days.push(day);
+      if (day === null) continue;
+      const key = paymentKey(payment);
+      if (key !== null) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      days.push(day);
     }
   }
   return days.sort((a, b) => a - b);
@@ -128,8 +153,11 @@ export function typicalPaymentDayOfMonth(customer) {
 /** True when a habit's usual window contains the given day-of-month. */
 export function habitCoversDay(habit, dayOfMonth) {
   const day = Number(dayOfMonth);
-  if (!habit || !Number.isInteger(day) || day < 1 || day > 31) return false;
-  return day >= habit.windowStart && day <= habit.windowEnd;
+  if (!habit || typeof habit !== 'object' || !Number.isInteger(day) || day < 1 || day > 31) return false;
+  const { windowStart, windowEnd } = habit;
+  if (!Number.isInteger(windowStart) || !Number.isInteger(windowEnd)) return false;
+  if (windowStart < 1 || windowEnd > 31 || windowStart > windowEnd) return false;
+  return day >= windowStart && day <= windowEnd;
 }
 
 /** True when the customer's usual pay window contains the given day-of-month. */

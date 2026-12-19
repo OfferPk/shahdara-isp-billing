@@ -43,7 +43,7 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown']);
+const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown', 'not set', 'tbd', 'missing', 'no name', '--', '?']);
 function foldDigits(value) {
   if (typeof value !== 'string') return value;
   return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
@@ -61,6 +61,10 @@ function cleanDisplay(value) {
     .trim();
   return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
 }
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return cleanDisplay(value);
+}
 function formulaSafe(cell) {
   return /^[=+\-@]/.test(cell.replace(/^\s+/, '')) ? `'${cell}` : cell;
 }
@@ -77,7 +81,7 @@ export function validWinbackOutcomeDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -92,17 +96,17 @@ function cleanOutcome(raw) {
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const date = foldDigits(text(raw.date));
-  const note = text(raw.note);
+  const note = cleanDisplay(raw.note);
   if (!validWinbackOutcomeDate(date) || !note || isPlaceholder(note)) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = foldDigits(text(raw.id));
+  const id = foldDigits(idText(raw.id));
   const customer = cleanDisplay(raw.customer);
   const attemptDate = foldDigits(text(raw.attemptDate));
-  const note = text(raw.note);
+  const note = cleanDisplay(raw.note);
   if (!id || isPlaceholder(id) || !customer || !note || isPlaceholder(note)) return null;
   if (!validWinbackOutcomeDate(attemptDate)) return null;
   const outcome = cleanOutcome(raw.outcome);
@@ -122,12 +126,15 @@ function normalizeEntry(raw) {
 export function normalizeWinbackOutcomeList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
+  const seenAttempts = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
+    const attemptKey = `${entry.customer.toLowerCase()}|${entry.attemptDate}|${entry.outcome}`;
+    if (seenIds.has(entry.id) || seenAttempts.has(attemptKey)) continue;
     seenIds.add(entry.id);
+    seenAttempts.add(attemptKey);
     out.push(entry);
   }
   return out;
@@ -137,27 +144,29 @@ export function recordWinbackOutcome(list, raw) {
   const clean = normalizeWinbackOutcomeList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id === entry.id
+    || (item.customer.toLowerCase() === entry.customer.toLowerCase()
+      && item.attemptDate === entry.attemptDate && item.outcome === entry.outcome))) return clean;
   return [...clean, entry];
 }
 
 export function removeWinbackOutcome(list, id) {
   const clean = normalizeWinbackOutcomeList(list);
-  const wanted = foldDigits(text(id));
+  const wanted = foldDigits(idText(id));
   if (!wanted) return clean;
   return clean.filter((item) => item.id !== wanted);
 }
 
 export function findWinbackOutcome(list, id) {
   const clean = normalizeWinbackOutcomeList(list);
-  const wanted = foldDigits(text(id));
+  const wanted = foldDigits(idText(id));
   if (!wanted) return null;
   return clean.find((item) => item.id === wanted) || null;
 }
 
 export function addWinbackOutcomeNote(list, id, date, note) {
   const clean = normalizeWinbackOutcomeList(list);
-  const wanted = foldDigits(text(id));
+  const wanted = foldDigits(idText(id));
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;

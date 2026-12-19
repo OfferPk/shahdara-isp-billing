@@ -95,7 +95,7 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown']);
+const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown', 'not set', 'tbd', 'missing', 'no name', '--', '?']);
 function foldDigits(value) {
   if (typeof value !== 'string') return value;
   return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
@@ -112,6 +112,10 @@ function cleanDisplay(value) {
     .replace(/\s+/g, ' ')
     .trim();
   return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return cleanDisplay(value);
 }
 function formulaSafe(cell) {
   return /^[=+\-@]/.test(cell.replace(/^\s+/, '')) ? `'${cell}` : cell;
@@ -169,12 +173,13 @@ export function daysSinceLeaving(leftDate, today) {
 
 function cleanExitRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const customerId = text(raw.customerId);
+  const customerId = idText(raw.customerId);
   if (!customerId) return null;
   const reason = text(raw.reason).toLowerCase().replace(/[\s-]+/g, '_');
   if (!WINBACK_EXIT_REASONS.includes(reason)) return null;
   let recordedDate = null;
-  if (raw.recordedDate !== undefined && raw.recordedDate !== null && text(raw.recordedDate) !== '') {
+  if (raw.recordedDate !== undefined && raw.recordedDate !== null && !(typeof raw.recordedDate === 'string' && text(raw.recordedDate) === '')) {
+    if (typeof raw.recordedDate !== 'string') return null;
     recordedDate = validWinbackDate(raw.recordedDate);
     if (!recordedDate) return null;
   }
@@ -183,12 +188,13 @@ function cleanExitRecord(raw) {
 
 function cleanSaveConversation(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const customerId = text(raw.customerId);
+  const customerId = idText(raw.customerId);
   if (!customerId) return null;
   const outcome = text(raw.outcome).toLowerCase().replace(/[\s-]+/g, '_');
   if (!WINBACK_SAVE_OUTCOMES.includes(outcome)) return null;
   let conversationDate = null;
-  if (raw.conversationDate !== undefined && raw.conversationDate !== null && text(raw.conversationDate) !== '') {
+  if (raw.conversationDate !== undefined && raw.conversationDate !== null && !(typeof raw.conversationDate === 'string' && text(raw.conversationDate) === '')) {
+    if (typeof raw.conversationDate !== 'string') return null;
     conversationDate = validWinbackDate(raw.conversationDate);
     if (!conversationDate) return null;
   }
@@ -218,12 +224,12 @@ export function buildWinbackQueue({ formerCustomers, exitRecords, saveConversati
       saves.set(record.customerId, record);
     }
   }
-  const flagged = new Set((Array.isArray(doNotRecontactIds) ? doNotRecontactIds : []).map((id) => text(id)).filter(Boolean));
+  const flagged = new Set((Array.isArray(doNotRecontactIds) ? doNotRecontactIds : []).map((id) => idText(id)).filter(Boolean));
   const entries = [];
   const seenIds = new Set();
   for (const customer of Array.isArray(formerCustomers) ? formerCustomers : []) {
     if (!customer || typeof customer !== 'object') continue;
-    const customerId = text(customer.id);
+    const customerId = idText(customer.id);
     if (!customerId || seenIds.has(customerId)) continue;
     seenIds.add(customerId);
     if (flagged.has(customerId)) continue;
@@ -257,11 +263,11 @@ export function buildWinbackQueue({ formerCustomers, exitRecords, saveConversati
 // flag, listed so the operator can allow one back. Flagging never
 // deletes the exit record, the save conversation, or the customer.
 export function winbackDoNotRecontactList({ formerCustomers, doNotRecontactIds } = {}) {
-  const flagged = new Set((Array.isArray(doNotRecontactIds) ? doNotRecontactIds : []).map((id) => text(id)).filter(Boolean));
+  const flagged = new Set((Array.isArray(doNotRecontactIds) ? doNotRecontactIds : []).map((id) => idText(id)).filter(Boolean));
   const entries = [];
   for (const customer of Array.isArray(formerCustomers) ? formerCustomers : []) {
     if (!customer || typeof customer !== 'object') continue;
-    const customerId = text(customer.id);
+    const customerId = idText(customer.id);
     if (!customerId || !flagged.has(customerId)) continue;
     entries.push({
       customerId,
@@ -274,15 +280,15 @@ export function winbackDoNotRecontactList({ formerCustomers, doNotRecontactIds }
 }
 
 export function markDoNotRecontact(ids, customerId) {
-  const clean = (Array.isArray(ids) ? ids : []).map((id) => text(id)).filter(Boolean);
-  const id = text(customerId);
+  const clean = [...new Set((Array.isArray(ids) ? ids : []).map((id) => idText(id)).filter(Boolean))];
+  const id = idText(customerId);
   if (!id || clean.includes(id)) return clean;
   return [...clean, id];
 }
 
 export function unmarkDoNotRecontact(ids, customerId) {
-  const id = text(customerId);
-  const clean = (Array.isArray(ids) ? ids : []).map((item) => text(item)).filter(Boolean);
+  const id = idText(customerId);
+  const clean = [...new Set((Array.isArray(ids) ? ids : []).map((item) => idText(item)).filter(Boolean))];
   if (!id) return clean;
   return clean.filter((item) => item !== id);
 }
@@ -296,10 +302,10 @@ export function winbackDraftVariants() {
 // supplied the draft carries no improvement sentence at all, so it
 // can never invent a fix, a discount, or a reconnection promise.
 export function buildRecontactDraft(entry, { whatChanged, variant } = {}) {
-  if (!entry || typeof entry !== 'object' || !text(entry.customerId)) return null;
+  if (!entry || typeof entry !== 'object' || !idText(entry.customerId)) return null;
   const name = cleanDisplay(entry.customerName) || 'customer';
-  const change = isPlaceholder(whatChanged) ? '' : text(whatChanged);
-  const useVariant = variant === 'urdu' ? 'urdu' : 'roman';
+  const change = isPlaceholder(whatChanged) ? '' : cleanDisplay(whatChanged);
+  const useVariant = text(variant).toLowerCase() === 'urdu' ? 'urdu' : 'roman';
   if (useVariant === 'urdu') {
     const lines = [
       `السلام علیکم ${name}،`,
@@ -307,7 +313,7 @@ export function buildRecontactDraft(entry, { whatChanged, variant } = {}) {
     ];
     if (change) lines.push(change);
     lines.push('اگر آپ دوبارہ سروس لینا چاہیں تو جواب دیں — بحالی معمول کے آن بورڈنگ عمل سے ہوگی، اس پیغام سے کوئی بل نہیں بنے گا۔');
-    return { customerId: text(entry.customerId), variant: 'urdu', text: lines.join('\n') };
+    return { customerId: idText(entry.customerId), variant: 'urdu', text: lines.join('\n') };
   }
   const lines = [
     `Assalam-o-Alaikum ${name},`,
@@ -315,25 +321,31 @@ export function buildRecontactDraft(entry, { whatChanged, variant } = {}) {
   ];
   if (change) lines.push(change);
   lines.push('Agar aap dobara service lena chahein to jawab dein — bahali normal onboarding process se hogi, is message se koi bill nahi banega.');
-  return { customerId: text(entry.customerId), variant: 'roman', text: lines.join('\n') };
+  return { customerId: idText(entry.customerId), variant: 'roman', text: lines.join('\n') };
 }
 
 export function logWinbackSend(log, { customerId, sentAt, variant, channel } = {}) {
   const clean = Array.isArray(log) ? log.filter((item) => item && typeof item === 'object') : [];
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id) return clean;
-  return [...clean, {
+  const sentClean = foldDigits(text(sentAt));
+  const entry = {
     customerId: id,
-    sentAt: text(sentAt),
-    variant: variant === 'urdu' ? 'urdu' : 'roman',
-    channel: text(channel) || 'whatsapp',
-  }];
+    sentAt: winbackDatePart(sentClean) ? sentClean : '',
+    variant: text(variant).toLowerCase() === 'urdu' ? 'urdu' : 'roman',
+    channel: cleanDisplay(channel).toLowerCase() || 'whatsapp',
+  };
+  const duplicate = clean.some((item) => idText(item.customerId) === entry.customerId
+    && foldDigits(text(item.sentAt)) === entry.sentAt
+    && (text(item.variant).toLowerCase() === 'urdu' ? 'urdu' : 'roman') === entry.variant
+    && (cleanDisplay(item.channel).toLowerCase() || 'whatsapp') === entry.channel);
+  return duplicate ? clean : [...clean, entry];
 }
 
 export function findWinbackSends(log, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id) return [];
-  return (Array.isArray(log) ? log : []).filter((item) => item && text(item.customerId) === id);
+  return (Array.isArray(log) ? log : []).filter((item) => item && idText(item.customerId) === id);
 }
 
 export function winbackSentText(sends) {

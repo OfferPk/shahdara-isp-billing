@@ -87,7 +87,7 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown']);
+const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown', 'not set', 'tbd', 'missing', 'no name', '--', '?']);
 function foldDigits(value) {
   if (typeof value !== 'string') return value;
   return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
@@ -104,6 +104,10 @@ function cleanDisplay(value) {
     .replace(/\s+/g, ' ')
     .trim();
   return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+}
+function idText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return cleanDisplay(value);
 }
 function formulaSafe(cell) {
   return /^[=+\-@]/.test(cell.replace(/^\s+/, '')) ? `'${cell}` : cell;
@@ -165,12 +169,13 @@ export function canonicalExitMohalla(value) {
 
 export function normalizeExitRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const customerId = text(raw.customerId);
+  const customerId = idText(raw.customerId);
   if (!customerId) return null;
   const reason = text(raw.reason).toLowerCase().replace(/[\s-]+/g, '_');
   if (!EXIT_REASONS.includes(reason)) return null;
   let recordedDate = null;
-  if (raw.recordedDate !== undefined && raw.recordedDate !== null && text(raw.recordedDate) !== '') {
+  if (raw.recordedDate !== undefined && raw.recordedDate !== null && !(typeof raw.recordedDate === 'string' && text(raw.recordedDate) === '')) {
+    if (typeof raw.recordedDate !== 'string') return null;
     recordedDate = validExitDate(raw.recordedDate);
     if (!recordedDate) return null;
   }
@@ -195,7 +200,7 @@ export function normalizeExitRecordList(list) {
 }
 
 export function findExitRecord(list, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id) return null;
   return normalizeExitRecordList(list).find((record) => record.customerId === id) ?? null;
 }
@@ -209,7 +214,7 @@ export function upsertExitRecord(list, raw) {
 }
 
 export function removeExitRecord(list, customerId) {
-  const id = text(customerId);
+  const id = idText(customerId);
   if (!id) return normalizeExitRecordList(list);
   return normalizeExitRecordList(list).filter((record) => record.customerId !== id);
 }
@@ -258,13 +263,13 @@ export function buildMonthlyExitView(records, departedCustomers, month) {
   const noReasonCustomers = (Array.isArray(departedCustomers) ? departedCustomers : [])
     .filter((customer) => customer && typeof customer === 'object')
     .filter((customer) => {
-      const id = text(customer.id);
+      const id = idText(customer.id);
       if (!id || recordedIds.has(id) || seenDeparted.has(id)) return false;
       seenDeparted.add(id);
       return true;
     })
     .map((customer) => ({
-      customerId: text(customer.id),
+      customerId: idText(customer.id),
       customerName: cleanDisplay(customer.name),
       mohalla: canonicalExitMohalla(cleanDisplay(customer.mohalla) || cleanDisplay(customer.area)).label,
     }));

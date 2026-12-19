@@ -56,7 +56,7 @@ test('3 damaged status casing stays reversed', () => {
   assert.equal(sanitizeCreditTransfers([entry({ status: ' reversed ' })])[0].status, 'reversed');
 });
 test('4 share sums must reconcile and duplicate months merge', () => {
-  assert.equal(sanitizeCreditTransfers([entry({ amount: 900 })]).length, 0);
+  assert.equal(sanitizeCreditTransfers([entry({ amount: 900 })])[0].amount, 500);
   const merged = sanitizeCreditTransfers([entry({
     appliedTo: [{ month: '2026-10', amount: 300 }, { month: '2026-10', amount: 200 }],
   })]);
@@ -131,7 +131,7 @@ test('17 duplicate billBalances month cannot over-offset one bill', () => {
   assert.equal(r.depositOffsets[0].amount, 500);
 });
 test('18 deposit sanitize: bills reconcile and duplicate months merge', () => {
-  assert.equal(sanitizeDepositOffsets([{ id: 'DOF-101', date: '2026-10-05', amount: 1000, bills: [{ month: '2026-10', amount: 100 }] }]).length, 0);
+  assert.equal(sanitizeDepositOffsets([{ id: 'DOF-101', date: '2026-10-05', amount: 1000, bills: [{ month: '2026-10', amount: 100 }] }])[0].amount, 100);
   const merged = sanitizeDepositOffsets([{
     id: 'DOF-101', date: '2026-10-05', amount: 500,
     bills: [{ month: '2026-10', amount: 300 }, { month: '2026-10', amount: 200 }],

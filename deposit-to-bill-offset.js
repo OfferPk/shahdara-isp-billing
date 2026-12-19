@@ -109,12 +109,14 @@ export function sanitizeDepositOffsets(raw) {
       if (existing) existing.amount = Math.round((existing.amount + share) * 100) / 100;
       else { const merged = { month: row.month, amount: share }; billByMonth.set(row.month, merged); bills.push(merged); }
     }
-    if (bills.reduce((sum, row) => sum + depCents(row.amount), 0) !== depCents(amount)) continue;
+    const billsCents = bills.reduce((sum, row) => sum + depCents(row.amount), 0);
+    if (!(billsCents > 0)) continue;
+    const reconciledAmount = depRupees(billsCents);
     seen.add(id);
     out.push({
       id,
       date: entry.date,
-      amount,
+      amount: reconciledAmount,
       bills,
       depositBefore: sanitizeMoneyOrZero(entry.depositBefore),
       depositAfter: sanitizeMoneyOrZero(entry.depositAfter),

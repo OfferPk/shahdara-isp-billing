@@ -189,7 +189,8 @@ export function sanitizeCreditTransfers(value) {
     const appliedTo = sanitizeShares(entry.appliedTo, false);
     if (!consumedFrom.length || !appliedTo.length) continue;
     const shareCents = (rows) => rows.reduce((sum, row) => sum + centsOf(row.amount), 0);
-    if (shareCents(consumedFrom) !== centsOf(amount) || shareCents(appliedTo) !== centsOf(amount)) continue;
+    if (shareCents(consumedFrom) !== shareCents(appliedTo)) continue;
+    const reconciledAmount = shareCents(consumedFrom) / 100;
     out.push({
       transferId: ID_RE.test(String(entry.transferId || '')) ? String(entry.transferId) : '',
       fromCustomerId,
@@ -198,7 +199,7 @@ export function sanitizeCreditTransfers(value) {
       toCustomerId,
       toCustomerNumber: Number.isSafeInteger(entry.toCustomerNumber) && entry.toCustomerNumber > 0 ? entry.toCustomerNumber : null,
       toCustomerName: cleanText(entry.toCustomerName).slice(0, 100),
-      amount,
+      amount: reconciledAmount,
       date: entry.date,
       note: cleanText(entry.note).slice(0, 200),
       status: typeof entry.status === 'string' && entry.status.trim().toLowerCase() === 'reversed' ? 'reversed' : 'active',

@@ -1,5 +1,17 @@
 import { formatPKR } from './core.js';
 
+// --- Installation JS hardening helpers (next38): invalid never healthy ---
+function _foldDigits(s){return String(s).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,c=>{const n=c.charCodeAt(0);return String(n>=0xFF10?n-0xFF10:n>=0x06F0?n-0x06F0:n-0x0660);});}
+function _strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();if(!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+function _money(v){if(typeof v==='string')v=_foldDigits(v).replace(/,/g,'');const n=_strictNum(v);return n===null||n<0?null:n;}
+function _flag(v){if(v===true||v===1)return true;if(typeof v==='string')return ['true','yes','1','void','voided','cancelled','canceled','archived'].includes(v.trim().toLowerCase());return false;}
+function _own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+function _fin(v,f=0){const n=_strictNum(v);return n===null?f:n;}
+function _esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function _areaMatch(area,aliases){if(typeof area!=='string')return false;const a=area.trim().toLowerCase();if(!a||['n/a','na','-','--','unknown','none','null','tbd','placeholder'].includes(a))return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=al.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+x+'([^a-z0-9]|$)').test(a);});}
+function _dedupe(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).filter(r=>{if(!r||typeof r!=='object')return false;const id=r.id;if(id===undefined||id===null||String(id).trim()==='')return true;const k=String(id);if(seen.has(k))return false;seen.add(k);return true;});}
+function _ledger(customers,aliases){const linked=_dedupe(customers).filter(c=>!_flag(c.archived)&&_areaMatch(c.area,aliases));let revenue=0,dues=0;linked.forEach(cust=>{_dedupe(cust.bills).forEach(bill=>{if(_flag(bill.voided)||_flag(bill.cancelled))return;const due=_money(bill.dueAmount)??0;const pays=Array.isArray(bill.payments)?bill.payments:null;const paid=pays&&pays.length?_dedupe(pays).reduce((s,p)=>s+(_flag(p.voided)||_flag(p.cancelled)?0:(_money(p.amount)??0)),0):(_money(bill.paidAmount)??0);revenue+=due;dues+=Math.max(0,due-paid);});});return{linked,revenue,dues};}
+
 /**
  * Optical Supervisory Channel (OSC) Telemetry, Out-of-Band Remote Loopback Testing & Amplified Line Health Matrix
  *
@@ -163,7 +175,8 @@ export function getOscFiberLossDelta() {
 }
 
 export function setOscFiberLossDelta(delta) {
-  if (typeof delta === 'number' && !Number.isNaN(delta)) {
+  const parsedDelta = _strictNum(delta);
+  if (parsedDelta !== null) { delta = parsedDelta;
     currentFiberLossDelta = Math.max(-0.10, Math.min(0.50, delta));
   }
 }
@@ -173,7 +186,8 @@ export function getOscSpliceLossDelta() {
 }
 
 export function setOscSpliceLossDelta(delta) {
-  if (typeof delta === 'number' && !Number.isNaN(delta)) {
+  const parsedDelta = _strictNum(delta);
+  if (parsedDelta !== null) { delta = parsedDelta;
     currentSpliceLossDelta = Math.max(0.0, Math.min(10.0, delta));
   }
 }
@@ -199,8 +213,10 @@ export function resetOscSimState() {
  * Calculates optical propagation delay (round trip) in microseconds
  */
 export function calculateOpticalRttMicroseconds(spanLengthKm) {
+  const km = _strictNum(spanLengthKm);
+  if (km === null || km < 0) return 0;
   const speedInMedium = OSC_CONSTANTS.SPEED_OF_LIGHT_KM_S / OSC_CONSTANTS.SILICA_REFRACTIVE_INDEX;
-  const oneWaySeconds = spanLengthKm / speedInMedium;
+  const oneWaySeconds = km / speedInMedium;
   return Number((oneWaySeconds * 2 * 1e6).toFixed(2));
 }
 
@@ -208,9 +224,23 @@ export function calculateOpticalRttMicroseconds(spanLengthKm) {
  * Calculates optical link budget for a single OSC link
  */
 export function calculateOscLinkBudget(link, overrides = {}) {
-  const fiberLossDelta = overrides.fiberLossDelta ?? currentFiberLossDelta;
-  const spliceLossDelta = overrides.spliceLossDelta ?? currentSpliceLossDelta;
-  const loopbackMode = overrides.loopbackMode ?? (link.id === currentSelectedLinkId ? currentLoopbackMode : OSC_CONSTANTS.LOOPBACK_MODES.NORMAL);
+  const safeLink = (link && typeof link === 'object') ? link : {};
+  const fiberDeltaIn = _strictNum(overrides.fiberLossDelta ?? currentFiberLossDelta);
+  const spliceDeltaIn = _strictNum(overrides.spliceLossDelta ?? currentSpliceLossDelta);
+  const fiberLossDelta = Math.max(-0.10, Math.min(0.50, fiberDeltaIn ?? 0));
+  const spliceLossDelta = Math.max(0, Math.min(10.0, spliceDeltaIn ?? 0));
+  const rawLoopback = overrides.loopbackMode ?? (safeLink.id === currentSelectedLinkId ? currentLoopbackMode : OSC_CONSTANTS.LOOPBACK_MODES.NORMAL);
+  const loopbackKnown = Object.values(OSC_CONSTANTS.LOOPBACK_MODES).includes(rawLoopback);
+  const loopbackMode = loopbackKnown ? rawLoopback : 'UNKNOWN';
+  const spanKmIn = _strictNum(safeLink.spanLengthKm);
+  const coeffIn = _strictNum(safeLink.baseFiberLossCoeffDbPerKm);
+  const spliceIn = _strictNum(safeLink.baseSpliceLossDb);
+  const filterIn = _strictNum(safeLink.filterLossDb);
+  const connIn = _strictNum(safeLink.connectorLossDb);
+  const txIn = _strictNum(safeLink.baseTxPowerDbm);
+  const sensIn = _strictNum(safeLink.baseRxSensitivityDbm);
+  const invalid = !loopbackKnown || fiberDeltaIn === null || spliceDeltaIn === null || spanKmIn === null || spanKmIn < 0 || coeffIn === null || coeffIn < 0 || spliceIn === null || spliceIn < 0 || filterIn === null || filterIn < 0 || connIn === null || connIn < 0 || txIn === null || sensIn === null;
+  link = { ...safeLink, spanLengthKm: Math.max(0, spanKmIn ?? 0), baseFiberLossCoeffDbPerKm: Math.max(0, coeffIn ?? 0), baseSpliceLossDb: Math.max(0, spliceIn ?? 0), filterLossDb: Math.max(0, filterIn ?? 0), connectorLossDb: Math.max(0, connIn ?? 0), baseTxPowerDbm: txIn ?? 0, baseRxSensitivityDbm: sensIn ?? 0 };
 
   const effectiveFiberLossCoeff = Number(Math.max(0.15, link.baseFiberLossCoeffDbPerKm + fiberLossDelta).toFixed(3));
   const fiberLossTotalDb = Number((link.spanLengthKm * effectiveFiberLossCoeff).toFixed(2));
@@ -248,7 +278,7 @@ export function calculateOscLinkBudget(link, overrides = {}) {
   // Health status classification
   let status = 'OPTIMAL';
   let badgeClass = 'badge-success';
-  if (linkMarginDb < 1.0 || rxPowerDbm < rxSensitivityDbm) {
+  if (invalid || linkMarginDb < 1.0 || rxPowerDbm < rxSensitivityDbm) {
     status = 'CRITICAL';
     badgeClass = 'badge-danger';
   } else if (linkMarginDb < 3.0) {
@@ -271,6 +301,9 @@ export function calculateOscLinkBudget(link, overrides = {}) {
   } else if (loopbackMode === OSC_CONSTANTS.LOOPBACK_MODES.PRBS31) {
     loopbackActive = true;
     loopbackDesc = 'PRBS-31 BERT stress pattern active (transmitting 2^31-1 pseudorandom sequence for bit error audit)';
+  } else if (!loopbackKnown) {
+    loopbackActive = true;
+    loopbackDesc = 'Unknown loopback mode reported; treated as active diagnostic / fail-side until verified';
   }
 
   const propagationDelayUs = calculateOpticalRttMicroseconds(link.spanLengthKm);
@@ -311,30 +344,22 @@ export function calculateOscMetrics(state, options = {}) {
       loopbackMode: link.id === selectedId ? currentLoopbackMode : OSC_CONSTANTS.LOOPBACK_MODES.NORMAL
     });
 
-    const matchingCustomers = customers.filter(c => {
-      const custArea = (c.area || '').trim().toLowerCase();
-      return link.aliasAreas.some(alias => custArea === alias.toLowerCase());
-    });
-
-    const activeCustomers = matchingCustomers.filter(c => !c.archived && c.status !== 'Inactive');
-    const offlineCustomers = matchingCustomers.filter(c => !c.archived && c.status === 'Offline');
-
-    // Calculate monthly billed dues & total balance for matching customers
+    const matchingCustomers = _dedupe(customers).filter(c => _areaMatch(c.area, link.aliasAreas));
+    const liveCustomers = matchingCustomers.filter(c => !_flag(c.archived));
+    const activeCustomers = liveCustomers.filter(c => !['inactive','offline','archived','disconnected'].includes(String(c.status || c.serviceStatus || '').trim().toLowerCase()));
+    const offlineCustomers = liveCustomers.filter(c => String(c.status || c.serviceStatus || '').trim().toLowerCase() === 'offline');
     let totalBilledRevenue = 0;
     let totalOutstandingDues = 0;
-
-    matchingCustomers.forEach(cust => {
-      const custBills = Array.isArray(cust.bills) && cust.bills.length > 0 ? cust.bills : bills.filter(b => b.customerId === cust.id);
-      const custPayments = payments.filter(p => p.customerId === cust.id);
-      const billedSum = custBills.reduce((sum, b) => sum + (Number(b.dueAmount) || Number(b.amount) || 0), 0);
-      const paidSum = custPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      const balance = Math.max(0, billedSum - paidSum);
-
-      const pkgPrice = Number(cust.packagePrice) || Number(cust.monthlyFee) || Number(cust.monthlySellingAmount) || 0;
+    liveCustomers.forEach(cust => {
+      const ownBills = Array.isArray(cust.bills) && cust.bills.length > 0 ? cust.bills : null;
+      const custBills = _dedupe(ownBills || bills.filter(b => b && b.customerId === cust.id));
+      const custPayments = _dedupe(payments.filter(pay => pay && pay.customerId === cust.id));
+      const billedSum = custBills.reduce((sum, b) => sum + (_flag(b.voided) || _flag(b.cancelled) ? 0 : ((_money(b.dueAmount) ?? _money(b.amount)) ?? 0)), 0);
+      const paidSum = custPayments.reduce((sum, pay) => sum + (_flag(pay.voided) || _flag(pay.cancelled) ? 0 : (_money(pay.amount) ?? 0)), 0);
+      const pkgPrice = (_money(cust.packagePrice) ?? _money(cust.monthlyFee) ?? _money(cust.monthlySellingAmount)) ?? 0;
       totalBilledRevenue += pkgPrice;
-      totalOutstandingDues += balance;
+      totalOutstandingDues += Math.max(0, billedSum - paidSum);
     });
-
 
     // Revenue at risk: if link is CRITICAL or MARGINAL or in active test loopback
     const isAtRisk = budget.status === 'CRITICAL' || budget.status === 'MARGINAL' || budget.loopbackActive;
@@ -343,7 +368,7 @@ export function calculateOscMetrics(state, options = {}) {
 
     return {
       ...budget,
-      matchingCount: matchingCustomers.length,
+      matchingCount: liveCustomers.length,
       activeCount: activeCustomers.length,
       offlineCount: offlineCustomers.length,
       totalBilledRevenue,
@@ -398,7 +423,17 @@ export function calculateOscMetrics(state, options = {}) {
  */
 export function renderOscTelemetrySvg(metrics, options = {}) {
   const isCompact = !!options.compact;
-  const link = metrics.selectedLink;
+  const rawLink = (metrics && typeof metrics === 'object') ? metrics.selectedLink : null;
+  const link = rawLink ? { ...rawLink,
+    name: _esc(rawLink.name || 'OSC link'), transponderModel: _esc(rawLink.transponderModel || ''), feederRoute: _esc(rawLink.feederRoute || ''), primaryArea: _esc(rawLink.primaryArea || ''), loopbackDesc: _esc(rawLink.loopbackDesc || ''),
+    status: ['OPTIMAL','ADEQUATE','MARGINAL','CRITICAL'].includes(rawLink.status) ? rawLink.status : 'CRITICAL',
+    loopbackMode: Object.values(OSC_CONSTANTS.LOOPBACK_MODES).includes(rawLink.loopbackMode) ? rawLink.loopbackMode : 'UNKNOWN',
+    spanLengthKm: _fin(rawLink.spanLengthKm), propagationDelayUs: _fin(rawLink.propagationDelayUs), rxPowerDbm: _fin(rawLink.rxPowerDbm), linkMarginDb: _fin(rawLink.linkMarginDb), berExponent: _fin(rawLink.berExponent, -1), activeCount: Math.max(0,_fin(rawLink.activeCount)),
+    filterLossDb: Math.max(0,_fin(rawLink.filterLossDb)), connectorLossDb: Math.max(0,_fin(rawLink.connectorLossDb)), effectiveSpliceLossDb: Math.max(0,_fin(rawLink.effectiveSpliceLossDb)),
+    wavelengthNm: _fin(rawLink.wavelengthNm), txPowerDbm: _fin(rawLink.txPowerDbm), normalBitrateMbps: _fin(rawLink.normalBitrateMbps), totalAttenuationDb: _fin(rawLink.totalAttenuationDb),
+    baseSpliceCount: Math.max(0,_fin(rawLink.baseSpliceCount)), effectiveFiberLossCoeff: _fin(rawLink.effectiveFiberLossCoeff), fiberLossTotalDb: _fin(rawLink.fiberLossTotalDb),
+    rxSensitivityDbm: _fin(rawLink.rxSensitivityDbm), matchingCount: Math.max(0,_fin(rawLink.matchingCount)), revenueAtRisk: _fin(rawLink.revenueAtRisk)
+  } : null;
   if (!link) {
     return `<svg class="${isCompact ? 'osc-compact-svg' : 'osc-expanded-svg'}" viewBox="0 0 600 200"><text x="300" y="100" text-anchor="middle" fill="currentColor">No OSC Telemetry Data Available</text></svg>`;
   }
@@ -648,7 +683,9 @@ export function renderOscTelemetrySvg(metrics, options = {}) {
  * Generates plain text executive briefing audit report
  */
 export function generateOscReport(metrics, options = {}) {
-  const link = metrics.selectedLink;
+  const m = (metrics && typeof metrics === 'object') ? metrics : {};
+  metrics = { totalLinks: 0, totalSpanKm: 0, overallHealth: 'CRITICAL', optimalCount: 0, adequateCount: 0, marginalCount: 0, criticalCount: 0, activeLoopbackCount: 0, totalSubscribersMonitored: 0, totalRevenueAtRisk: 0, totalDuesAtRisk: 0, ...m };
+  const link = { name: 'Unknown OSC link', wavelengthNm: 0, transponderModel: '', feederRoute: '', primaryArea: '', spanLengthKm: 0, propagationDelayUs: 0, normalBitrateMbps: 0, txPowerDbm: 0, effectiveFiberLossCoeff: 0, fiberLossTotalDb: 0, effectiveSpliceLossDb: 0, baseSpliceCount: 0, connectorLossDb: 0, filterLossDb: 0, totalAttenuationDb: 0, rxPowerDbm: 0, rxSensitivityDbm: 0, linkMarginDb: 0, berExponent: -1, status: 'CRITICAL', loopbackMode: 'UNKNOWN', loopbackDesc: 'Telemetry unavailable; treated as critical.', loopbackActive: true, matchingCount: 0, activeCount: 0, offlineCount: 0, totalBilledRevenue: 0, totalOutstandingDues: 0, revenueAtRisk: 0, ...(m.selectedLink || {}) };
   const refDate = options.referenceDate ? new Date(options.referenceDate).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
 
   return `======================================================================

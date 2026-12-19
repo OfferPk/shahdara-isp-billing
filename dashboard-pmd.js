@@ -1,5 +1,17 @@
 import { formatPKR } from './core.js';
 
+// --- Installation JS hardening helpers (next38): invalid never healthy ---
+function _foldDigits(s){return String(s).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,c=>{const n=c.charCodeAt(0);return String(n>=0xFF10?n-0xFF10:n>=0x06F0?n-0x06F0:n-0x0660);});}
+function _strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();if(!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+function _money(v){if(typeof v==='string')v=_foldDigits(v).replace(/,/g,'');const n=_strictNum(v);return n===null||n<0?null:n;}
+function _flag(v){if(v===true||v===1)return true;if(typeof v==='string')return ['true','yes','1','void','voided','cancelled','canceled','archived'].includes(v.trim().toLowerCase());return false;}
+function _own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+function _fin(v,f=0){const n=_strictNum(v);return n===null?f:n;}
+function _esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function _areaMatch(area,aliases){if(typeof area!=='string')return false;const a=area.trim().toLowerCase();if(!a||['n/a','na','-','--','unknown','none','null','tbd','placeholder'].includes(a))return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=al.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+x+'([^a-z0-9]|$)').test(a);});}
+function _dedupe(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).filter(r=>{if(!r||typeof r!=='object')return false;const id=r.id;if(id===undefined||id===null||String(id).trim()==='')return true;const k=String(id);if(seen.has(k))return false;seen.add(k);return true;});}
+function _ledger(customers,aliases){const linked=_dedupe(customers).filter(c=>!_flag(c.archived)&&_areaMatch(c.area,aliases));let revenue=0,dues=0;linked.forEach(cust=>{_dedupe(cust.bills).forEach(bill=>{if(_flag(bill.voided)||_flag(bill.cancelled))return;const due=_money(bill.dueAmount)??0;const pays=Array.isArray(bill.payments)?bill.payments:null;const paid=pays&&pays.length?_dedupe(pays).reduce((s,p)=>s+(_flag(p.voided)||_flag(p.cancelled)?0:(_money(p.amount)??0)),0):(_money(bill.paidAmount)??0);revenue+=due;dues+=Math.max(0,due-paid);});});return{linked,revenue,dues};}
+
 /**
  * DWDM Optical Polarization Mode Dispersion (PMD) & Differential Group Delay (DGD) First-Order Matrix
  * Standards: ITU-T G.650.2, ITU-T G.652.D, IEC 60793-1-48
@@ -159,7 +171,7 @@ export function getPmdSelectedBitrate() {
 }
 
 export function setPmdSelectedBitrate(rate) {
-  if (PMD_CONSTANTS.BITRATES[rate]) {
+  if (_own(PMD_CONSTANTS.BITRATES, rate)) {
     currentSelectedBitrate = rate;
   }
 }
@@ -169,7 +181,7 @@ export function getPmdSelectedEnv() {
 }
 
 export function setPmdSelectedEnv(env) {
-  if (PMD_CONSTANTS.ENV_CONDITIONS[env]) {
+  if (_own(PMD_CONSTANTS.ENV_CONDITIONS, env)) {
     currentSelectedEnv = env;
   }
 }
@@ -179,8 +191,8 @@ export function getPmdInducedStrainPct() {
 }
 
 export function setPmdInducedStrainPct(pct) {
-  const num = Number(pct);
-  if (!Number.isNaN(num)) {
+  const num = _strictNum(pct);
+  if (num !== null) {
     currentInducedStrainPct = Math.max(
       PMD_CONSTANTS.MIN_STRAIN_PCT,
       Math.min(PMD_CONSTANTS.MAX_STRAIN_PCT, Math.round(num))
@@ -199,17 +211,24 @@ export function resetPmdSimState() {
  * Calculates First-Order PMD physics, mean DGD, peak Maxwellian DGD, and OSNR penalties.
  */
 export function calculatePmdDynamics(span, bitrateKey, envKey, strainPct) {
-  const sp = span || SHAHDARA_PMD_SPANS[0];
-  const bRate = PMD_CONSTANTS.BITRATES[bitrateKey] || PMD_CONSTANTS.BITRATES['10G_NRZ'];
-  const env = PMD_CONSTANTS.ENV_CONDITIONS[envKey] || PMD_CONSTANTS.ENV_CONDITIONS['QUIET_DUCT'];
-  const strain = Math.max(0, Math.min(100, Number(strainPct) || 0));
+  const sp = (span && typeof span === 'object') ? span : SHAHDARA_PMD_SPANS[0];
+  const bitOk = _own(PMD_CONSTANTS.BITRATES, bitrateKey);
+  const envOk = _own(PMD_CONSTANTS.ENV_CONDITIONS, envKey);
+  const bRate = bitOk ? PMD_CONSTANTS.BITRATES[bitrateKey] : PMD_CONSTANTS.BITRATES['10G_NRZ'];
+  const env = envOk ? PMD_CONSTANTS.ENV_CONDITIONS[envKey] : PMD_CONSTANTS.ENV_CONDITIONS['QUIET_DUCT'];
+  const strainNum = _strictNum(strainPct);
+  const lenKm = _strictNum(sp.lengthKm);
+  const coeff = _strictNum(sp.pmdCoeffPsPerSqrtKm);
+  const invalid = !bitOk || !envOk || strainNum === null || lenKm === null || lenKm <= 0 || coeff === null || coeff < 0;
+  const strain = Math.max(0, Math.min(100, strainNum ?? 0));
+  const safeSpan = { ...sp, lengthKm: (lenKm !== null && lenKm > 0) ? lenKm : 0, pmdCoeffPsPerSqrtKm: (coeff !== null && coeff >= 0) ? coeff : 0 };
 
   // Environmental stress and strain multiplier
   const strainFactor = 1.0 + (strain / 100) * 0.9;
-  const effectivePmdCoeff = sp.pmdCoeffPsPerSqrtKm * env.multiplier * strainFactor;
+  const effectivePmdCoeff = safeSpan.pmdCoeffPsPerSqrtKm * env.multiplier * strainFactor;
 
   // Mean Differential Group Delay (DGD): <Delta tau> = D_pmd * sqrt(L)
-  const meanDgdPs = Math.round((effectivePmdCoeff * Math.sqrt(sp.lengthKm)) * 100) / 100;
+  const meanDgdPs = Math.round((effectivePmdCoeff * Math.sqrt(safeSpan.lengthKm)) * 100) / 100;
 
   // Peak Maxwellian instantaneous DGD at 99.99% probability (~3.2 * mean DGD)
   const peakDgdPs = Math.round((meanDgdPs * 3.2) * 100) / 100;
@@ -256,7 +275,7 @@ export function calculatePmdDynamics(span, bitrateKey, envKey, strainPct) {
 
   // Operational Status
   let status = PMD_CONSTANTS.STATUS.OPTIMAL;
-  if (peakDgdPs >= bRate.maxDgdTolerancePs || osnrPenaltyDb >= 2.0) {
+  if (invalid || peakDgdPs >= bRate.maxDgdTolerancePs || osnrPenaltyDb >= 2.0) {
     status = PMD_CONSTANTS.STATUS.CRITICAL;
   } else if (peakDgdPs >= bRate.maxDgdTolerancePs * 0.8 || osnrPenaltyDb >= 0.8 || strain >= 60) {
     status = PMD_CONSTANTS.STATUS.WARNING;
@@ -288,34 +307,18 @@ export function calculatePmdMetrics(state, options = {}) {
 
   const span = SHAHDARA_PMD_SPANS.find(s => s.id === selectedSpanId) || SHAHDARA_PMD_SPANS[0];
   const dynamics = calculatePmdDynamics(span, bitrateKey, envKey, strainPct);
+  const canonBitrate = _own(PMD_CONSTANTS.BITRATES, bitrateKey) ? bitrateKey : PMD_CONSTANTS.DEFAULT_BITRATE;
+  const canonEnv = _own(PMD_CONSTANTS.ENV_CONDITIONS, envKey) ? envKey : PMD_CONSTANTS.DEFAULT_ENV_CONDITION;
 
-  // Correlate with subscriber roster in this span's served area
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const aliasAreas = span.aliasAreas || [span.primaryArea];
-
-  const linkedCustomers = customers.filter(c => {
-    if (c.archived) return false;
-    const custArea = String(c.area || '').trim().toLowerCase();
-    return aliasAreas.some(a => custArea === a.toLowerCase() || custArea.includes(a.toLowerCase()));
-  });
-
+  const led = _ledger(customers, aliasAreas);
+  const linkedCustomers = led.linked;
   const totalSubscribers = linkedCustomers.length;
-  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').toLowerCase() === 'active').length;
+  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').trim().toLowerCase() === 'active').length;
   const offlineSubscribers = totalSubscribers - activeSubscribers;
-
-  let sectorMonthlyRevenue = 0;
-  let sectorTotalDues = 0;
-
-  linkedCustomers.forEach(cust => {
-    const bills = Array.isArray(cust.bills) ? cust.bills : [];
-    bills.forEach(bill => {
-      const due = Number(bill.dueAmount) || 0;
-      const payments = Array.isArray(bill.payments) ? bill.payments : [];
-      const paid = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) || (Number(bill.paidAmount) || 0);
-      sectorMonthlyRevenue += due;
-      sectorTotalDues += Math.max(0, due - paid);
-    });
-  });
+  const sectorMonthlyRevenue = led.revenue;
+  const sectorTotalDues = led.dues;
 
   // Revenue exposure: if peak DGD causes coherent transponder loss-of-frame (LOF)
   const riskFraction = dynamics.status === PMD_CONSTANTS.STATUS.CRITICAL
@@ -327,11 +330,11 @@ export function calculatePmdMetrics(state, options = {}) {
 
   return {
     span,
-    bitrateKey,
-    bitrateConfig: PMD_CONSTANTS.BITRATES[bitrateKey],
-    envConditionKey: envKey,
-    envConditionConfig: PMD_CONSTANTS.ENV_CONDITIONS[envKey],
-    inducedStrainPct: strainPct,
+    bitrateKey: canonBitrate,
+    bitrateConfig: PMD_CONSTANTS.BITRATES[canonBitrate],
+    envConditionKey: canonEnv,
+    envConditionConfig: PMD_CONSTANTS.ENV_CONDITIONS[canonEnv],
+    inducedStrainPct: _strictNum(strainPct) ?? currentInducedStrainPct,
     dynamics,
     subscriberCorrelation: {
       totalSubscribers,
@@ -353,7 +356,11 @@ export function renderPmdDiagramSvg(metrics, options = {}) {
     return `<div class="otdr-empty-chart">No Optical PMD metrics available.</div>`;
   }
 
-  const { span, dynamics, bitrateConfig } = metrics;
+  const span = { ...metrics.span, lengthKm: _fin(metrics.span.lengthKm) };
+  const _dyn = (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {};
+  const _st = Object.values(PMD_CONSTANTS.STATUS).includes(_dyn.status) ? _dyn.status : PMD_CONSTANTS.STATUS.CRITICAL;
+  const dynamics = { ..._dyn, status: _st, meanDgdPs: Math.max(0,_fin(_dyn.meanDgdPs)), peakDgdPs: Math.max(0,_fin(_dyn.peakDgdPs)), osnrPenaltyDb: _fin(_dyn.osnrPenaltyDb), sopmdPs2: _fin(_dyn.sopmdPs2), dgdMarginPs: _fin(_dyn.dgdMarginPs) };
+  const bitrateConfig = (metrics.bitrateConfig && _strictNum(metrics.bitrateConfig.maxDgdTolerancePs) !== null) ? metrics.bitrateConfig : PMD_CONSTANTS.BITRATES[PMD_CONSTANTS.DEFAULT_BITRATE];
   const isCompact = Boolean(options.compact);
   const width = isCompact ? 540 : 860;
   const height = isCompact ? 280 : 380;
@@ -471,7 +478,14 @@ export function generatePmdReport(metrics) {
     return 'No Optical PMD metrics available.';
   }
 
-  const { span, dynamics, bitrateConfig, envConditionConfig, subscriberCorrelation } = metrics;
+  const span = metrics.span;
+  const _dyn2 = (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {};
+  const dynamics = { effectivePmdCoeff: 0, meanDgdPs: 0, peakDgdPs: 0, sopmdPs2: 0, maxDgdTolerancePs: 0, coherentDspCompensated: false, dgdMarginPs: 0, osnrPenaltyDb: 0, outageMinutesPerYear: 0, ..._dyn2,
+    status: Object.values(PMD_CONSTANTS.STATUS).includes(_dyn2.status) ? _dyn2.status : PMD_CONSTANTS.STATUS.CRITICAL };
+  ['effectivePmdCoeff','meanDgdPs','peakDgdPs','sopmdPs2','maxDgdTolerancePs','dgdMarginPs','osnrPenaltyDb','outageMinutesPerYear'].forEach(k=>{dynamics[k]=_fin(dynamics[k]);});
+  const bitrateConfig = (metrics.bitrateConfig && metrics.bitrateConfig.label) ? metrics.bitrateConfig : PMD_CONSTANTS.BITRATES[PMD_CONSTANTS.DEFAULT_BITRATE];
+  const envConditionConfig = (metrics.envConditionConfig && metrics.envConditionConfig.label) ? metrics.envConditionConfig : PMD_CONSTANTS.ENV_CONDITIONS[PMD_CONSTANTS.DEFAULT_ENV_CONDITION];
+  const subscriberCorrelation = { totalSubscribers: 0, activeSubscribers: 0, offlineSubscribers: 0, sectorMonthlyRevenue: 0, sectorTotalDues: 0, revenueAtRisk: 0, ...(metrics.subscriberCorrelation || {}) };
   const now = new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
 
   return [

@@ -30,8 +30,26 @@
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+const BIDI_RE = /[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', '-', '--', 'null', 'undefined']);
+
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  // Bidi controls can forge how a holder/book reads; a zero-width
+  // space is a word boundary, never glue.
+  return value.replace(BIDI_RE, '').replace(/\u200B/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
+}
+
+function dateText(value) {
+  return foldDigits(text(value));
 }
 
 function isLeapYear(year) {
@@ -42,9 +60,10 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 30, 31, 30, 31, 30];
 
 function validReceiptBookDate(value) {
   if (typeof value !== 'string') return false;
-  const match = DATE_RE.exec(value);
+  const match = DATE_RE.exec(dateText(value));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -69,9 +88,10 @@ function normalizeReceiptBook(value) {
   const id = text(value.id);
   const bookId = text(value.bookId);
   const issuedTo = text(value.issuedTo);
-  const dateIssued = text(value.dateIssued);
+  const dateIssued = dateText(value.dateIssued);
   if (!id || !bookId || !issuedTo || !validReceiptBookDate(dateIssued)) return null;
-  const dateReturned = text(value.dateReturned);
+  if (isPlaceholder(id) || isPlaceholder(bookId) || isPlaceholder(issuedTo)) return null;
+  const dateReturned = dateText(value.dateReturned);
   const conditionOnReturn = text(value.conditionOnReturn);
   if (dateReturned && !validReceiptBookDate(dateReturned)) return null;
   if (dateReturned && daysSinceEpoch(dateReturned) < daysSinceEpoch(dateIssued)) return null;
@@ -81,7 +101,8 @@ function normalizeReceiptBook(value) {
     issuedTo,
     dateIssued,
     dateReturned: dateReturned || '',
-    conditionOnReturn: conditionOnReturn || '',
+    // A condition only exists once the book is back.
+    conditionOnReturn: dateReturned ? conditionOnReturn : '',
   };
 }
 
@@ -149,7 +170,7 @@ function removeReceiptBook(list, id) {
 function returnReceiptBook(list, id, dateReturned, conditionOnReturn) {
   const rows = normalizeReceiptBookList(list);
   const wanted = text(id);
-  const returned = text(dateReturned);
+  const returned = dateText(dateReturned);
   if (!wanted || !validReceiptBookDate(returned)) return rows;
   return rows.map((row) => {
     if (row.id !== wanted) return row;
@@ -180,12 +201,20 @@ function doubleIssuedBooks(list) {
   const outstanding = receiptBooksOutstanding(list);
   const byBook = new Map();
   for (const row of outstanding) {
-    if (!byBook.has(row.bookId)) byBook.set(row.bookId, []);
-    byBook.get(row.bookId).push(row);
+    // The same physical book typed in another case is one book.
+    const key = row.bookId.toLowerCase();
+    if (!byBook.has(key)) byBook.set(key, []);
+    byBook.get(key).push(row);
   }
   const out = [];
-  for (const [bookId, rows] of byBook) {
-    if (rows.length > 1) out.push({ bookId, holders: rows.map((row) => row.issuedTo), count: rows.length });
+  for (const rows of byBook.values()) {
+    if (rows.length > 1) {
+      const holders = [];
+      for (const row of rows) {
+        if (!holders.some((h) => h.toLowerCase() === row.issuedTo.toLowerCase())) holders.push(row.issuedTo);
+      }
+      out.push({ bookId: rows[0].bookId, holders, count: rows.length });
+    }
   }
   out.sort((a, b) => compareText(a.bookId, b.bookId));
   return out;
@@ -196,9 +225,10 @@ function doubleIssuedBooks(list) {
 function receiptBookAgeDays(row, asOf) {
   const clean = normalizeReceiptBook(row);
   if (!clean) return null;
-  const asOfText = text(asOf);
+  const asOfText = dateText(asOf);
   if (!validReceiptBookDate(asOfText)) return null;
-  return daysSinceEpoch(asOfText) - daysSinceEpoch(clean.dateIssued);
+  const age = daysSinceEpoch(asOfText) - daysSinceEpoch(clean.dateIssued);
+  return age < 0 ? null : age;
 }
 
 function receiptBookText(row) {
@@ -216,7 +246,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function receiptBookHtml(row) {
@@ -247,8 +278,13 @@ function receiptBookSummaryText(list) {
 }
 
 function csvCell(value) {
-  const raw = String(value ?? '');
-  return /[",\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
+  let raw = String(value ?? '');
+  // A holder/condition starting with = + - @ is a spreadsheet
+  // formula, not text (a plain negative number stays a number).
+  if (/^[=+@]/.test(raw.trimStart()) || (/^-/.test(raw.trimStart()) && !/^-\d+(\.\d+)?$/.test(raw.trim()))) {
+    raw = `'${raw}`;
+  }
+  return /[",\n\r]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
 }
 
 function receiptBookCsv(list) {

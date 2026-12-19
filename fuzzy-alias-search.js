@@ -24,10 +24,37 @@ export const FATHER_OR_REFERENCE_NAME_MAX_LENGTH = 100;
 export const SEARCH_ALIAS_MAX_LENGTH = 40;
 export const SEARCH_ALIASES_MAX_COUNT = 5;
 
+// Cap without leaving a trailing space or half of a surrogate
+// pair behind at the cut.
+function capText(text, maxLength) {
+  let capped = text.slice(0, maxLength);
+  const last = capped.charCodeAt(capped.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) capped = capped.slice(0, -1);
+  return capped.trimEnd();
+}
+
+// Urdu keyboard variants of the same letters, so a name typed on
+// an Arabic keyboard still finds the Urdu-script record: Arabic
+// yeh/kaf/teh-marbuta fold to the Urdu forms, vowel marks and
+// tatweel drop, and joining marks never split a word.
+function normalizeUrduLetters(text) {
+  return text
+    .replace(/\u064A/g, '\u06CC')
+    .replace(/\u0643/g, '\u06A9')
+    .replace(/\u0629/g, '\u06C1')
+    .replace(/[\u0640\u064B-\u065F\u0670\u200C\u200D]/g, '');
+}
+
+function normalizeUrduText(text) {
+  return normalizeUrduLetters(String(text ?? '').normalize('NFKC').toLocaleLowerCase())
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Lenient load-path sanitizer: trimmed text, capped, '' when absent. */
 export function sanitizeFatherOrReferenceName(value) {
   if (typeof value !== 'string') return '';
-  return value.trim().slice(0, FATHER_OR_REFERENCE_NAME_MAX_LENGTH);
+  return capText(value.trim().replace(/\s+/g, ' '), FATHER_OR_REFERENCE_NAME_MAX_LENGTH);
 }
 
 /**
@@ -45,11 +72,14 @@ export function sanitizeSearchAliases(value) {
       : [];
   const seen = new Set();
   const aliases = [];
-  for (const item of rawItems) {
+  // A stored list item carrying a comma is two aliases, exactly as
+  // the profile form reads it back, so the round trip is stable.
+  const items = rawItems.flatMap((item) => (typeof item === 'string' ? item.split(',') : [item]));
+  for (const item of items) {
     if (typeof item !== 'string') continue;
-    const cleaned = item.trim().replace(/\s+/g, ' ').slice(0, SEARCH_ALIAS_MAX_LENGTH).trim();
+    const cleaned = capText(item.trim().replace(/\s+/g, ' '), SEARCH_ALIAS_MAX_LENGTH);
     if (!cleaned) continue;
-    const key = cleaned.toLocaleLowerCase();
+    const key = normalizeUrduText(cleaned);
     if (seen.has(key)) continue;
     seen.add(key);
     aliases.push(cleaned);
@@ -63,9 +93,10 @@ export function formatSearchAliasesInput(aliases) {
   return sanitizeSearchAliases(aliases).join(', ');
 }
 
-/** The Latin-only canonicalizer never touches Urdu/Arabic script text. */
+/** The Latin-only canonicalizer never touches Urdu/Arabic script text.
+ *  Letters only: Urdu digits alone are a number search, not a name. */
 export function hasUrduScript(text) {
-  return /[\u0600-\u06FF]/.test(String(text ?? ''));
+  return /[\u0621-\u064A\u066E-\u06EF\u06FA-\u06FC\u06FF]/.test(typeof text === 'string' ? text : '');
 }
 
 /**
@@ -88,7 +119,15 @@ export function hasUrduScript(text) {
  */
 /** Steps 1–4 only: the raw tokens a person actually typed / stored. */
 export function romanUrduRawTokens(text) {
-  let cleaned = String(text ?? '').normalize('NFKC').toLocaleLowerCase();
+  const raw = typeof text === 'string'
+    ? text
+    : (typeof text === 'number' && Number.isFinite(text) ? String(text) : '');
+  let cleaned = normalizeUrduLetters(raw.normalize('NFKC').toLocaleLowerCase());
+  // Urdu/Arabic digits are the same digits as ASCII in a token.
+  cleaned = cleaned.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => {
+    const code = digit.codePointAt(0);
+    return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+  });
   cleaned = cleaned.replace(/['\u2018\u2019\u02BC\u0060]/g, '');
   cleaned = cleaned.replace(/[^\p{L}\p{N}\s]/gu, ' ');
   cleaned = cleaned.replace(/\s+/g, ' ').trim();
@@ -100,7 +139,9 @@ function foldRomanUrduToken(token) {
   return token
     .replace(/ph/g, 'f')
     .replace(/ee/g, 'i').replace(/ai/g, 'e').replace(/oo/g, 'u')
-    .replace(/(.)\1+/gu, '$1');
+    // Only letter runs collapse: a shop or house number keeps its
+    // digits, so "1122" never keys the same as "12".
+    .replace(/(\p{L})\1+/gu, '$1');
 }
 
 export function romanUrduNameKey(text) {
@@ -115,12 +156,12 @@ export function romanUrduNameTokens(text) {
 
 /** The raw texts the fuzzy matcher searches, in display order. */
 export function fuzzySearchFieldTexts(customer) {
-  if (!customer || typeof customer !== 'object') return [];
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return [];
   return [
-    customer.name,
-    customer.fatherOrReferenceName,
+    typeof customer.name === 'string' ? customer.name : '',
+    sanitizeFatherOrReferenceName(customer.fatherOrReferenceName),
     ...sanitizeSearchAliases(customer.searchAliases),
-  ].map((value) => String(value ?? '')).filter((value) => value.trim());
+  ].filter((value) => value.trim());
 }
 
 /**
@@ -134,8 +175,10 @@ function tokenMatchesFieldTokens(queryToken, fieldTokenPairs) {
   for (const fieldToken of fieldTokenPairs) {
     if (fieldToken.key === queryToken.key) return true;
     // Initial rule: a single-letter query token matches any field token
-    // starting with it — "M." finds "Muhammad".
-    if (queryToken.key.length === 1 && fieldToken.key.startsWith(queryToken.key)) return true;
+    // starting with it — "M." finds "Muhammad". A lone digit is not
+    // an initial and never matches a longer number token.
+    if (queryToken.key.length === 1 && /\p{L}/u.test(queryToken.key)
+      && fieldToken.key.startsWith(queryToken.key)) return true;
     // Prefix tolerance: a typed start of a name (3+ letters) matches the
     // full token, on the canonical key or on the raw spelling.
     if (queryToken.key.length >= 3 && fieldToken.key.startsWith(queryToken.key)) return true;
@@ -162,19 +205,48 @@ const tokenPairsOf = (text) => romanUrduRawTokens(text).map((raw) => ({ raw, key
  * matched elsewhere in the app; the canonicalizer is Latin-only.
  */
 export function fuzzyCustomerNameMatches(customer, query) {
-  const raw = String(query ?? '').normalize('NFKC').trim();
-  if (!raw || !customer || typeof customer !== 'object') return false;
+  const raw = (typeof query === 'string'
+    ? query
+    : (typeof query === 'number' && Number.isFinite(query) ? String(query) : '')
+  ).normalize('NFKC').trim();
+  if (!raw || !customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
   if (hasUrduScript(raw)) {
-    const needle = raw.toLocaleLowerCase();
-    const texts = [customer.name, customer.nameUrdu, ...fuzzySearchFieldTexts(customer).slice(1)];
-    return texts.some((value) => String(value ?? '').normalize('NFKC').toLocaleLowerCase().includes(needle));
+    // Every typed word must appear in some searched field, with
+    // keyboard variants folded; the father name and aliases are
+    // searched even when the record carries no Latin name.
+    const texts = [
+      typeof customer.name === 'string' ? customer.name : '',
+      typeof customer.nameUrdu === 'string' ? customer.nameUrdu : '',
+      sanitizeFatherOrReferenceName(customer.fatherOrReferenceName),
+      ...sanitizeSearchAliases(customer.searchAliases),
+    ].map(normalizeUrduText).filter(Boolean);
+    const words = normalizeUrduText(raw).split(' ').filter(Boolean);
+    return words.length > 0
+      && words.every((word) => texts.some((text) => text.includes(word)));
   }
   const queryTokens = tokenPairsOf(raw);
   if (!queryTokens.length) return false;
+  const fieldTexts = fuzzySearchFieldTexts(customer);
   const fieldTokens = [];
-  for (const text of fuzzySearchFieldTexts(customer)) {
+  for (const text of fieldTexts) {
     fieldTokens.push(...tokenPairsOf(text));
   }
   if (!fieldTokens.length) return false;
-  return queryTokens.every((queryToken) => tokenMatchesFieldTokens(queryToken, fieldTokens));
+  if (queryTokens.every((queryToken) => tokenMatchesFieldTokens(queryToken, fieldTokens))) return true;
+  // Joined writing: "Alhaji" finds "Al Haji" and "al haji" finds
+  // "Alhaji" — the joined query key against one field's joined key.
+  const joinedQuery = queryTokens.map((token) => token.key).join('');
+  if (joinedQuery.length < 3) return false;
+  return fieldTexts.some((text) => {
+    const keys = tokenPairsOf(text).map((token) => token.key);
+    return keys.some((_, start) => {
+      let joined = '';
+      for (let end = start; end < keys.length; end += 1) {
+        joined += keys[end];
+        if (joined === joinedQuery) return true;
+        if (joined.length > joinedQuery.length) return false;
+      }
+      return false;
+    });
+  });
 }

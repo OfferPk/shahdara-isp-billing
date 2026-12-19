@@ -29,8 +29,16 @@
 /** Digits only — separators, spaces and "+" are stripped, and
  *  Arabic-Indic digits fold to ASCII, so "٠٣٤١" and "0341" compare
  *  as the same digits. */
+// Only real text (or a finite number) carries digits: a boolean,
+// list or object value must never join into a number nobody stored.
+function textValue(value) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
 export function partialPhoneDigits(value) {
-  const folded = String(value ?? '').normalize('NFKC').replace(/[٠-٩۰-۹]/g, (digit) => {
+  const folded = textValue(value).normalize('NFKC').replace(/[٠-٩۰-۹]/g, (digit) => {
     const code = digit.codePointAt(0);
     return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
   });
@@ -49,7 +57,11 @@ export function partialPhoneNationalDigits(value) {
   if (!digits) return '';
   let national = '';
   if (digits.startsWith('0092') && digits.length === 14) national = digits.slice(4);
+  // The "+92 (0)3..." writing keeps the trunk zero after the
+  // country code; it is the same mobile, not a longer number.
+  else if (digits.startsWith('00920') && digits.length === 15) national = digits.slice(5);
   else if (digits.startsWith('92') && digits.length === 12) national = digits.slice(2);
+  else if (digits.startsWith('920') && digits.length === 13) national = digits.slice(3);
   else if (digits.length === 11 && digits.startsWith('03')) national = digits.slice(1);
   else if (digits.length === 10 && digits.startsWith('3')) national = digits;
   return national.length === 10 && national.startsWith('3') ? national : '';
@@ -64,7 +76,18 @@ export function partialPhoneQueryDigits(query) {
   return digits.length >= 3 ? digits : '';
 }
 
-const normalizedName = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+const normalizedName = (value) => textValue(value).normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+
+// Archived as stored by older forms: "false"/"no"/0 is live,
+// "true"/"yes"/1 is archived, other truthy marks stay hidden.
+function archivedFlag(value) {
+  if (typeof value === 'string') {
+    const word = value.trim().toLowerCase();
+    if (['', 'false', 'no', 'n', '0'].includes(word)) return false;
+    return true;
+  }
+  return Boolean(value);
+}
 
 /**
  * True when the typed query (three or more digits) appears anywhere
@@ -79,11 +102,23 @@ export function partialPhoneMatches(customer, query) {
   if (!digits) return false;
   if (!customer || typeof customer !== 'object') return false;
   const nationalQuery = partialPhoneNationalDigits(query);
+  // A typed prefix in another writing of the same mobile: "0300"
+  // against a "+92 300..." record, or "+92 300" / "0092 300"
+  // against an "0300..." record. The stripped form must anchor at
+  // the start of the national number, so a prefix never matches a
+  // number that merely contains those digits later on.
+  const prefixForms = [];
+  if (digits.startsWith('00920')) prefixForms.push(digits.slice(5));
+  else if (digits.startsWith('0092')) prefixForms.push(digits.slice(4));
+  else if (digits.startsWith('920')) prefixForms.push(digits.slice(3));
+  else if (digits.startsWith('92')) prefixForms.push(digits.slice(2));
+  else if (digits.startsWith('03')) prefixForms.push(digits.slice(1));
   for (const value of [customer.phone, customer.customerPhone]) {
     const stored = partialPhoneDigits(value);
     if (stored && stored.includes(digits)) return true;
     const nationalStored = partialPhoneNationalDigits(value);
     if (nationalQuery && nationalStored && nationalStored.includes(nationalQuery)) return true;
+    if (nationalStored && prefixForms.some((form) => form.length >= 3 && nationalStored.startsWith(form))) return true;
   }
   return false;
 }
@@ -99,10 +134,19 @@ export function findCustomersByPartialPhone(customers, query) {
   const digits = partialPhoneQueryDigits(query);
   if (!digits) return [];
   const list = Array.isArray(customers) ? customers : [];
+  const seenIds = new Set();
   return list
-    .filter((customer) => customer && typeof customer === 'object' && !customer.archived && partialPhoneMatches(customer, query))
+    .filter((customer) => {
+      if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
+      if (archivedFlag(customer.archived)) return false;
+      const id = textValue(customer.id).trim();
+      if (!id || !textValue(customer.name).trim() || seenIds.has(id)) return false;
+      if (!partialPhoneMatches(customer, query)) return false;
+      seenIds.add(id);
+      return true;
+    })
     .sort((a, b) => normalizedName(a.name).localeCompare(normalizedName(b.name))
-      || String(a.id ?? '').localeCompare(String(b.id ?? '')));
+      || textValue(a.id).trim().localeCompare(textValue(b.id).trim(), undefined, { numeric: true }));
 }
 
 /** Plain-words summary of a partial phone search, for the finder to

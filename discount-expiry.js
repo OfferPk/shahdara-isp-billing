@@ -54,7 +54,7 @@ function isLeapYear(year) {
 
 export function validDiscountExpiryDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -64,8 +64,25 @@ export function validDiscountExpiryDate(value) {
   return day >= 1 && day <= limit;
 }
 
+// Figures and dates can be typed in Urdu/Arabic/fullwidth digits;
+// fold before reading so the stored note is always canonical.
+// A placeholder ('-', 'N/A', 'unknown') records nothing, and a
+// numeric id or reference is the same record as its string form.
+function foldDigits(text) {
+  return text.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - base);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none']);
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  const raw = typeof value === 'string' ? value
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  const text = foldDigits(raw).trim();
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
 }
 
 export function normalizeDiscountExpiry(raw) {
@@ -139,9 +156,12 @@ export function discountExpiriesForAffected(list, affected) {
 }
 
 export function discountExpiryText(note) {
-  if (!note) return 'No discount expiry note.';
-  const draft = note.noticeDraft ? ` Notice draft: ${note.noticeDraft}` : ' No notice draft yet.';
-  return `${note.discountRef} expires ${note.expiryDate} — ${note.affected}. Last discounted bill: ${note.lastDiscountedBill}.${draft}`;
+  // A raw half-formed note is no note at all: never print the
+  // word undefined onto a customer-facing notice.
+  const clean = normalizeDiscountExpiry(note);
+  if (!clean) return 'No discount expiry note.';
+  const draft = clean.noticeDraft ? ` Notice draft: ${clean.noticeDraft}` : ' No notice draft yet.';
+  return `${clean.discountRef} expires ${clean.expiryDate} — ${clean.affected}. Last discounted bill: ${clean.lastDiscountedBill}.${draft}`;
 }
 
 function escapeHtml(value) {
@@ -149,7 +169,8 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function discountExpiryHtml(note) {
@@ -167,8 +188,11 @@ export function discountExpiryAllHtml(notes) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  // A cell starting with =, +, - or @ is a spreadsheet formula,
+  // never a discount reference: defuse it, and quote CR too.
+  if (/^[=+\-@\t]/.test(text.trimStart())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function discountExpiryCsv(notes) {

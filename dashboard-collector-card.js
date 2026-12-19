@@ -40,8 +40,62 @@ import { t } from './nav-language.js';
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
+// Amounts and dates can be typed in Urdu/Arabic/fullwidth digits
+// or with thousands separators; fold before reading. A blank,
+// placeholder, boolean, or unreadable amount is missing, never a
+// fake measured zero and never NaN poison in a money total.
+function foldDigits(text) {
+  return text.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - base);
+  });
+}
+
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none']);
+
+function amountCents(amount) {
+  if (typeof amount === 'number') {
+    return Number.isFinite(amount) ? Math.round(amount * 100) : null;
+  }
+  if (typeof amount !== 'string') return null;
+  const text = foldDigits(amount).trim().replace(/,/g, '');
+  if (PLACEHOLDERS.has(text.toLowerCase())) return null;
+  const value = Number(text);
+  return Number.isFinite(value) ? Math.round(value * 100) : null;
+}
+
 function toCents(amount) {
-  return Math.round(Number(amount || 0) * 100);
+  return amountCents(amount) ?? 0;
+}
+
+// Flags arrive in many spellings from imports and older saves:
+// 'true'/'yes'/1 mean yes, and a written 'false' is still live —
+// a truthy string must never archive a customer or void cash.
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase());
+}
+
+function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  const name = value.trim().replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(name.toLowerCase()) ? '' : name;
+}
+
+function nameKey(value) {
+  return cleanName(value).toLowerCase();
+}
+
+function paymentDay(value) {
+  if (typeof value !== 'string') return '';
+  return foldDigits(value).trim().slice(0, 10);
+}
+
+function safeNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
 }
 
 /**
@@ -81,7 +135,12 @@ export function calculateCollectorCard(state, referenceDate, assignments) {
   // day, so the card total and count always agree with the today
   // card on which day is "today". Its receipts carry the exact
   // amounts, so the total keeps paisa precision.
-  const daily = calculateDailyClosingSummary(state ?? {}, referenceDate, { selectedDate: today });
+  let daily = {};
+  try {
+    daily = calculateDailyClosingSummary(state ?? {}, referenceDate, { selectedDate: today }) ?? {};
+  } catch {
+    daily = {};
+  }
   const receipts = Array.isArray(daily.receipts) ? daily.receipts : [];
   summary.totalCents = receipts.reduce((sum, receipt) => sum + toCents(receipt?.amount), 0);
   summary.totalCount = Number(daily.todayCount) || 0;
@@ -93,20 +152,24 @@ export function calculateCollectorCard(state, referenceDate, assignments) {
   // collector and counts under no row.
   const byKey = new Map();
   const allPayments = [];
-  for (const customer of (state?.customers ?? [])) {
-    if (customer.archived) continue;
+  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  for (const customer of customers) {
+    if (!customer || typeof customer !== 'object') continue;
+    if (flagOn(customer.archived)) continue;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
+      if (!bill || typeof bill !== 'object') continue;
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const payment of payments) {
+        if (!payment || typeof payment !== 'object') continue;
         allPayments.push(payment);
-        if (payment?.voided === true) continue;
-        if (payment?.date !== today) continue;
-        const cents = toCents(payment?.amount);
-        if (cents <= 0) continue;
-        const name = typeof payment?.collectedBy === 'string' ? payment.collectedBy.trim() : '';
+        if (flagOn(payment.voided)) continue;
+        if (paymentDay(payment.date) !== today) continue;
+        const cents = amountCents(payment.amount);
+        if (cents === null || cents <= 0) continue;
+        const name = cleanName(payment.collectedBy);
         if (!name) continue;
-        const key = name.toLocaleLowerCase();
+        const key = nameKey(name);
         if (!byKey.has(key)) byKey.set(key, { collectedCents: 0, paymentCount: 0 });
         const row = byKey.get(key);
         row.collectedCents += cents;
@@ -120,17 +183,24 @@ export function calculateCollectorCard(state, referenceDate, assignments) {
   // no payment today still shows, at zero. Payment spellings
   // win where the same collector is named in both lists.
   const rosterByKey = new Map();
-  for (const name of ledgerCollectors(allPayments)) {
-    rosterByKey.set(name.toLocaleLowerCase(), name);
+  for (const rawName of ledgerCollectors(allPayments)) {
+    const name = cleanName(rawName);
+    if (name) rosterByKey.set(nameKey(name), name);
   }
-  for (const name of collectorsList(assignments)) {
-    const key = name.toLocaleLowerCase();
-    if (!rosterByKey.has(key)) rosterByKey.set(key, name);
+  for (const rawName of collectorsList(assignments)) {
+    const name = cleanName(rawName);
+    const key = nameKey(name);
+    if (name && !rosterByKey.has(key)) rosterByKey.set(key, name);
   }
 
-  const allocations = calculatePaymentAllocations(state ?? {});
+  let allocations = null;
+  try {
+    allocations = calculatePaymentAllocations(state ?? {});
+  } catch {
+    allocations = null;
+  }
   const collectors = [...rosterByKey.values()].map((name) => {
-    const figures = byKey.get(name.toLocaleLowerCase()) ?? { collectedCents: 0, paymentCount: 0 };
+    const figures = byKey.get(nameKey(name)) ?? { collectedCents: 0, paymentCount: 0 };
     const roundMohallas = assignedMohallasForCollector(assignments, name);
     const roundKeys = new Set(
       roundMohallas.map((mohalla) => canonicalCollectorMohalla(mohalla)).filter(Boolean)
@@ -138,21 +208,33 @@ export function calculateCollectorCard(state, referenceDate, assignments) {
     let openDuesCents = 0;
     let openDuesCount = 0;
     if (roundKeys.size > 0) {
-      for (const customer of (state?.customers ?? [])) {
-        if (customer.archived) continue;
-        if (customer.isFreeConnection) continue;
+      for (const customer of customers) {
+        if (!customer || typeof customer !== 'object') continue;
+        if (flagOn(customer.archived)) continue;
+        if (flagOn(customer.isFreeConnection)) continue;
         const customerKey = canonicalCollectorMohalla(customer?.mohalla ?? customer?.area);
         if (!customerKey || !roundKeys.has(customerKey)) continue;
         const bills = Array.isArray(customer.bills) ? customer.bills : [];
         for (const bill of bills) {
+          if (!bill || typeof bill !== 'object') continue;
           // A bill with no usable month never contributes — no
           // month is ever invented — and an unpriced bill has
-          // no usable amount, so it never counts as due.
-          if (typeof bill.month !== 'string' || !MONTH_RE.test(bill.month)) continue;
-          const amount = bill.dueAmount;
-          if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount))) continue;
-          const allocation = allocations.forMonth(customer.id, bill.month);
-          const balanceCents = allocation?.balanceDueCents ?? toCents(amount);
+          // no usable amount, so it never counts as due. Month
+          // 13 or 00 is not a month, however it is spelled.
+          const month = typeof bill.month === 'string' ? foldDigits(bill.month).trim() : '';
+          if (!MONTH_RE.test(month)) continue;
+          const monthNumber = Number(month.slice(5, 7));
+          if (monthNumber < 1 || monthNumber > 12) continue;
+          const dueCents = amountCents(bill.dueAmount);
+          if (dueCents === null) continue;
+          let allocation = null;
+          try {
+            allocation = allocations?.forMonth(customer.id, month) ?? null;
+          } catch {
+            allocation = null;
+          }
+          const balanceCents = Number.isFinite(allocation?.balanceDueCents)
+            ? allocation.balanceDueCents : dueCents;
           if (balanceCents > 0) {
             openDuesCents += balanceCents;
             openDuesCount += 1;
@@ -201,19 +283,23 @@ export function calculateCollectorCard(state, referenceDate, assignments) {
  */
 export function collectorCardSectionHtml(summary) {
   const collectors = Array.isArray(summary?.collectors) ? summary.collectors : [];
-  const rows = collectors.map((collector) => {
-    const countText = t(collector.paymentCount === 1 ? 'dash_collectorcard_payments_sing' : 'dash_collectorcard_payments_plur', null, { count: collector.paymentCount ?? 0 });
+  const rows = collectors.filter((collector) => collector && typeof collector === 'object').map((collector) => {
+    const paymentCount = safeNumber(collector.paymentCount);
+    const countText = t(paymentCount === 1 ? 'dash_collectorcard_payments_sing' : 'dash_collectorcard_payments_plur', null, { count: paymentCount });
     const roundText = (Array.isArray(collector.roundMohallas) && collector.roundMohallas.length > 0)
       ? collector.roundMohallas.join(', ')
       : t('dash_collectorcard_no_round');
-    const meta = `${countText} · ${t('dash_collectorcard_due_label')} ${formatPKR((collector.openDuesCents ?? 0) / 100)} · ${roundText}`;
-    return `<li><span class="provider-breakdown-name">${escapeHtml(collector.name)}</span><strong>${escapeHtml(formatPKR((collector.collectedCents ?? 0) / 100))}</strong><span class="provider-breakdown-meta">${escapeHtml(meta)}</span></li>`;
+    const meta = `${countText} · ${t('dash_collectorcard_due_label')} ${formatPKR(safeNumber(collector.openDuesCents) / 100)} · ${roundText}`;
+    return `<li><span class="provider-breakdown-name">${escapeHtml(collector.name ?? '')}</span><strong>${escapeHtml(formatPKR(safeNumber(collector.collectedCents) / 100))}</strong><span class="provider-breakdown-meta">${escapeHtml(meta)}</span></li>`;
   });
-  const unassignedCount = summary?.unassignedCount ?? 0;
-  if (unassignedCount > 0) {
+  const unassignedCount = safeNumber(summary?.unassignedCount);
+  const unassignedCents = safeNumber(summary?.unassignedCents);
+  // Money with no collector row must show even when its count was
+  // lost, or the rows stop reconciling to the header total.
+  if (unassignedCount > 0 || unassignedCents > 0) {
     const countText = t(unassignedCount === 1 ? 'dash_collectorcard_payments_sing' : 'dash_collectorcard_payments_plur', null, { count: unassignedCount });
     const meta = `${countText} · ${t('dash_collectorcard_due_label')} ${formatPKR(0)} · ${t('dash_collectorcard_no_round')}`;
-    rows.push(`<li><span class="provider-breakdown-name">${escapeHtml(t('dash_collectorcard_unassigned'))}</span><strong>${escapeHtml(formatPKR((summary.unassignedCents ?? 0) / 100))}</strong><span class="provider-breakdown-meta">${escapeHtml(meta)}</span></li>`);
+    rows.push(`<li><span class="provider-breakdown-name">${escapeHtml(t('dash_collectorcard_unassigned'))}</span><strong>${escapeHtml(formatPKR(unassignedCents / 100))}</strong><span class="provider-breakdown-meta">${escapeHtml(meta)}</span></li>`);
   }
   return rows.join('');
 }
@@ -228,14 +314,14 @@ export function collectorCardSectionHtml(summary) {
 export function renderCollectorCard(doc, summary) {
   if (!doc || !summary) return;
   const totalEl = doc.getElementById('clcCollectorTotal');
-  if (totalEl) totalEl.textContent = formatPKR((summary.totalCents ?? 0) / 100);
+  if (totalEl) totalEl.textContent = formatPKR(safeNumber(summary.totalCents) / 100);
   const lineEl = doc.getElementById('clcCollectorLine');
   if (lineEl) {
-    const count = summary.totalCount ?? 0;
+    const count = safeNumber(summary.totalCount);
     lineEl.textContent = t(count === 1 ? 'dash_collectorcard_count_sing' : 'dash_collectorcard_count_plur', null, { count });
   }
   const rowsEl = doc.getElementById('clcCollectorRows');
   if (rowsEl) rowsEl.innerHTML = collectorCardSectionHtml(summary);
   const emptyEl = doc.getElementById('clcCollectorEmpty');
-  if (emptyEl) emptyEl.hidden = (summary.collectorCount ?? 0) > 0;
+  if (emptyEl) emptyEl.hidden = safeNumber(summary.collectorCount) > 0;
 }

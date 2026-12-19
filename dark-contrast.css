@@ -25,7 +25,7 @@
   .report-cell-label, .report-not-set-note, .provider-cost-explainer, .phase3-note, .transactions-subtitle, .smart-alert-footnote,
   .business-health-availability, .backup-local-note, .local-only-badge, .welcome-count, .location-summary-type, .legend-cash, .legend-billed,
   .customer-card-stat, .customer-card-stat span, .profile-summary-stat small, .current-bill-stat small, .backup-summary dt,
-  .backup-manager-heading span, .app-footer, .app-footer span, .business-health-disclaimer, .profile-view-profit, .ci-hint, .cp-hint):not(:is(button, .primary-button, [class*="chip"], [class*="badge"]) *) {
+  .backup-manager-heading span, .app-footer, .app-footer span, .business-health-disclaimer, .profile-view-profit, .ci-hint, .cp-hint):not(.overheads-stale):not(:is(button, .primary-button, [class*="chip"], [class*="badge"]) *) {
   color: var(--dk-muted) !important;
 }
 [data-theme="dark"] .closing-metrics span,

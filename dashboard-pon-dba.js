@@ -1,4 +1,15 @@
 import { formatPKR } from './core.js';
+const _foldDigits = (v) => String(v).replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf)).replace(/\u2212/g, '-');
+const _strictNum = (v) => {
+  if (typeof v === 'number') return v;
+  if (typeof v !== 'string') return NaN;
+  const t = _foldDigits(v).trim();
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+};
+const _esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const _isArchived = (c) => c.archived === true || c.archived === 1 || ['true','yes','archived'].includes(String(c.archived).trim().toLowerCase())
+  || ['archived','offline'].includes(String(c.status || '').trim().toLowerCase());
+
 
 /**
  * OLT PON Port Dynamic Bandwidth Allocation (DBA) & Upstream/Downstream TDM Latency Queue Estimator
@@ -146,8 +157,8 @@ export function getPonDbaConcurrency() {
 }
 
 export function setPonDbaConcurrency(val) {
-  const parsed = Number(val);
-  if (!Number.isNaN(parsed) && parsed >= 20 && parsed <= 100) {
+  const parsed = _strictNum(val);
+  if (Number.isFinite(parsed) && parsed >= 20 && parsed <= 100) {
     simulatedConcurrencyLoad = Math.round(parsed);
   } else {
     simulatedConcurrencyLoad = null;
@@ -159,8 +170,8 @@ export function getPonDbaCyclePeriod() {
 }
 
 export function setPonDbaCyclePeriod(val) {
-  const parsed = Number(val);
-  if (!Number.isNaN(parsed) && parsed >= 0.5 && parsed <= 5.0) {
+  const parsed = _strictNum(val);
+  if (Number.isFinite(parsed) && parsed >= 0.5 && parsed <= 5.0) {
     simulatedCyclePeriodMs = Math.round(parsed * 100) / 100;
   } else {
     simulatedCyclePeriodMs = null;
@@ -174,7 +185,8 @@ export function setPonDbaCyclePeriod(val) {
  * Round trip time (RTT) = 2 * T_prop.
  */
 export function calculateOpticalPropagationDelay(distanceKm) {
-  const dist = Math.max(0.1, Number(distanceKm) || 0.1);
+  const dist = _strictNum(distanceKm);
+  if (!Number.isFinite(dist) || dist < 0) return { oneWayMs: Infinity, rttMs: Infinity };
   const oneWayMs = Math.round(dist * 0.004893 * 10000) / 10000;
   const rttMs = Math.round(oneWayMs * 2 * 10000) / 10000;
   return { oneWayMs, rttMs };
@@ -202,72 +214,69 @@ export function calculateOpticalPropagationDelay(distanceKm) {
  *    When Rho > 0.85, buffer drop begins exponentially.
  */
 export function calculateDbaQueueDynamics(ponPort, {
-  dbaMode,
-  concurrencyLoad,
-  cyclePeriodMs,
-  activeSubscriberCount = 0,
-  totalBilledRevenue = 0
+  dbaMode, concurrencyLoad, cyclePeriodMs, activeSubscriberCount = 0, totalBilledRevenue = 0
 } = {}) {
-  const port = ponPort || SHAHDARA_PON_PORTS[0];
-  const effectiveMode = dbaMode || port.defaultDbaMode;
-  const effectiveConcurrency = concurrencyLoad !== null && concurrencyLoad !== undefined
-    ? Number(concurrencyLoad)
-    : port.defaultConcurrencyLoad;
-  const effectiveCycle = cyclePeriodMs !== null && cyclePeriodMs !== undefined
-    ? Number(cyclePeriodMs)
-    : port.defaultCyclePeriodMs;
+  const port = (ponPort && typeof ponPort === 'object' && !Array.isArray(ponPort)) ? ponPort : {};
+  let invalid = false;
+  const modeRaw = dbaMode !== undefined && dbaMode !== null ? dbaMode : port.defaultDbaMode;
+  const effectiveMode = ['SR-DBA', 'NSR-DBA', 'Hybrid-DBA'].includes(modeRaw) ? modeRaw : 'UNKNOWN';
+  if (effectiveMode === 'UNKNOWN') invalid = true;
 
-  const prop = calculateOpticalPropagationDelay(port.fiberDistanceKm);
+  const concRaw = _strictNum(concurrencyLoad !== null && concurrencyLoad !== undefined ? concurrencyLoad : port.defaultConcurrencyLoad);
+  if (!Number.isFinite(concRaw) || concRaw < 0 || concRaw > 100) invalid = true;
+  const effectiveConcurrency = Number.isFinite(concRaw) ? Math.min(100, Math.max(0, concRaw)) : 100;
 
-  // Determine active ONUs & upstream demand
-  const activeCount = Math.max(1, Number(activeSubscriberCount) || 1);
-  const avgUpstreamPerOnuMbps = port.standard.includes('XGS') ? 60 : 15;
-  const totalSubscribedUpstreamMbps = activeCount * avgUpstreamPerOnuMbps;
-  const concurrencyFraction = effectiveConcurrency / 100;
-  const offeredTrafficMbps = Math.round(totalSubscribedUpstreamMbps * concurrencyFraction * 10) / 10;
+  const cycleRaw = _strictNum(cyclePeriodMs !== null && cyclePeriodMs !== undefined ? cyclePeriodMs : port.defaultCyclePeriodMs);
+  if (!Number.isFinite(cycleRaw) || cycleRaw <= 0 || cycleRaw > 60) invalid = true;
+  const effectiveCycle = Number.isFinite(cycleRaw) && cycleRaw > 0 ? Math.min(60, cycleRaw) : 5;
 
-  // Traffic intensity Rho (0.1 to 0.98 cap)
-  const rawRho = offeredTrafficMbps / port.upstreamRateMbps;
-  const rho = Math.min(0.98, Math.max(0.12, Math.round(rawRho * 1000) / 1000));
+  const standard = typeof port.standard === 'string' ? port.standard : '';
+  const isXgs = standard.startsWith('XGS-PON');
+  if (!isXgs && !standard.startsWith('GPON')) invalid = true;
+  const upstreamRaw = _strictNum(port.upstreamRateMbps);
+  if (!Number.isFinite(upstreamRaw) || upstreamRaw <= 0) invalid = true;
+  const upstreamRateMbps = Number.isFinite(upstreamRaw) && upstreamRaw > 0 ? upstreamRaw : 1;
+  const slaRaw = _strictNum(port.slaLatencyThresholdMs);
+  if (!Number.isFinite(slaRaw) || slaRaw <= 0) invalid = true;
+  const slaThreshold = Number.isFinite(slaRaw) && slaRaw > 0 ? slaRaw : 15;
+
+  const propRaw = calculateOpticalPropagationDelay(port.fiberDistanceKm);
+  if (!Number.isFinite(propRaw.oneWayMs)) invalid = true;
+  const prop = Number.isFinite(propRaw.oneWayMs) ? propRaw : { oneWayMs: 999, rttMs: 1998 };
+
+  const activeRaw = _strictNum(activeSubscriberCount);
+  if (!Number.isInteger(activeRaw) || activeRaw < 0) invalid = true;
+  const activeCount = Number.isFinite(activeRaw) && activeRaw > 0 ? Math.floor(activeRaw) : 0;
+  const revenueRaw = _strictNum(totalBilledRevenue);
+  if (!Number.isFinite(revenueRaw) || revenueRaw < 0) invalid = true;
+  const billedRevenue = Number.isFinite(revenueRaw) && revenueRaw > 0 ? revenueRaw : 0;
+
+  const avgUpstreamPerOnuMbps = isXgs ? 60 : 15;
+  const offeredTrafficMbps = Math.round(activeCount * avgUpstreamPerOnuMbps * (effectiveConcurrency / 100) * 10) / 10;
+  const rawRho = offeredTrafficMbps / upstreamRateMbps;
+  const rho = Math.round(rawRho * 1000) / 1000;
   const utilizationPct = Math.round(rho * 100);
+  const queueRho = Math.min(0.98, Math.max(0, rho));
 
-  // DBA scheduling turnaround delay (ms)
   let schedulingDelayMs = 0;
-  if (effectiveMode === 'SR-DBA') {
-    schedulingDelayMs = 1.5 * effectiveCycle + prop.rttMs;
-  } else if (effectiveMode === 'NSR-DBA') {
+  if (effectiveMode === 'SR-DBA') schedulingDelayMs = 1.5 * effectiveCycle + prop.rttMs;
+  else if (effectiveMode === 'NSR-DBA') {
     const lagPenalty = effectiveConcurrency > 75 ? (effectiveConcurrency - 75) * 0.08 : 0;
     schedulingDelayMs = 0.85 * effectiveCycle + lagPenalty;
-  } else {
-    // Hybrid-DBA
-    schedulingDelayMs = 1.1 * effectiveCycle + 0.5 * prop.rttMs;
-  }
+  } else schedulingDelayMs = 1.1 * effectiveCycle + 0.5 * prop.rttMs;
 
-  // Queueing delay M/G/1
-  const queueDelayMs = (rho / (1 - rho)) * (effectiveCycle * 0.38);
-
-  // One-way and Round-trip average latency
+  const queueDelayMs = queueRho > 0 ? (queueRho / (1 - queueRho)) * (effectiveCycle * 0.38) : 0;
   const avgOneWayLatencyMs = Math.round((prop.oneWayMs + schedulingDelayMs + queueDelayMs) * 100) / 100;
   const avgRttLatencyMs = Math.round((prop.rttMs + 2 * (schedulingDelayMs + queueDelayMs)) * 100) / 100;
+  const p99LatencyMs = Math.round((avgOneWayLatencyMs * (1 + 2.15 * Math.sqrt(queueRho))) * 100) / 100;
+  const jitterMs = Math.round(Math.max(0, (p99LatencyMs - avgOneWayLatencyMs) * 0.42) * 100) / 100;
 
-  // 99th Percentile Latency (P99)
-  const p99LatencyMs = Math.round((avgOneWayLatencyMs * (1 + 2.15 * Math.sqrt(rho))) * 100) / 100;
-
-  // Jitter (variance)
-  const jitterMs = Math.round(Math.max(0.25, (p99LatencyMs - avgOneWayLatencyMs) * 0.42) * 100) / 100;
-
-  // Buffer overrun packet drop rate (%)
   let dropRatePct = 0;
   if (rho > 0.85) {
     const excess = (rho - 0.85) / 0.15;
     dropRatePct = Math.min(14.5, Math.round(Math.pow(excess, 2) * 5.8 * 100) / 100);
   }
 
-  // T-CONT bandwidth allocation distribution (ITU-T G.984.3 / G.9807.1)
-  // T-CONT 1: Fixed bandwidth (VoIP / High SLA management)
-  // T-CONT 2: Assured bandwidth (Enterprise / Business Tier)
-  // T-CONT 3: Assured + Non-Assured (Premium residential)
-  // T-CONT 4: Best Effort (Standard residential)
   const tcontDistribution = [
     { type: 'T-CONT 1', label: 'Fixed Guaranteed (VoIP/SLA)', sharePct: 15, color: '#10b981' },
     { type: 'T-CONT 2', label: 'Assured Dedicated', sharePct: 25, color: '#3b82f6' },
@@ -275,50 +284,22 @@ export function calculateDbaQueueDynamics(ponPort, {
     { type: 'T-CONT 4', label: 'Best-Effort Contention', sharePct: 30, color: '#f59e0b' }
   ];
 
-  // SLA status evaluation
-  const slaThreshold = port.slaLatencyThresholdMs;
-  let status = 'OPTIMAL';
-  let statusLabel = 'Optimal Latency';
-  let badgeClass = 'badge-success';
-  let revenueRiskFactor = 0;
-
-  if (avgOneWayLatencyMs > slaThreshold || dropRatePct >= 2.0 || rho >= 0.90) {
-    status = 'CRITICAL';
-    statusLabel = 'Critical Buffer Overrun';
-    badgeClass = 'badge-danger';
-    revenueRiskFactor = 1.0;
+  let status = 'OPTIMAL'; let statusLabel = 'Optimal Latency'; let badgeClass = 'badge-success'; let revenueRiskFactor = 0;
+  if (invalid || avgOneWayLatencyMs > slaThreshold || dropRatePct >= 2.0 || rho >= 0.90) {
+    status = 'CRITICAL'; statusLabel = 'Critical Buffer Overrun'; badgeClass = 'badge-danger'; revenueRiskFactor = 1.0;
   } else if (avgOneWayLatencyMs > slaThreshold * 0.72 || dropRatePct >= 0.4 || rho >= 0.78) {
-    status = 'ELEVATED';
-    statusLabel = 'Elevated Contention';
-    badgeClass = 'badge-warning';
-    revenueRiskFactor = 0.35;
+    status = 'ELEVATED'; statusLabel = 'Elevated Contention'; badgeClass = 'badge-warning'; revenueRiskFactor = 0.35;
   }
-
-  const atRiskRevenue = Math.round(totalBilledRevenue * revenueRiskFactor);
+  const atRiskRevenue = Math.round(billedRevenue * revenueRiskFactor);
 
   return {
-    port,
-    effectiveMode,
-    effectiveConcurrency,
-    effectiveCycle,
-    propagation: prop,
-    activeCount,
-    offeredTrafficMbps,
-    utilizationPct,
-    rho,
+    port, effectiveMode, effectiveConcurrency, effectiveCycle, propagation: prop, activeCount,
+    offeredTrafficMbps, utilizationPct, rho,
     schedulingDelayMs: Math.round(schedulingDelayMs * 100) / 100,
     queueDelayMs: Math.round(queueDelayMs * 100) / 100,
-    avgOneWayLatencyMs,
-    avgRttLatencyMs,
-    p99LatencyMs,
-    jitterMs,
-    dropRatePct,
-    slaThresholdMs: slaThreshold,
-    status,
-    statusLabel,
-    badgeClass,
-    atRiskRevenue,
-    tcontDistribution
+    avgOneWayLatencyMs, avgRttLatencyMs, p99LatencyMs, jitterMs, dropRatePct,
+    slaThresholdMs: slaThreshold, status, statusLabel, badgeClass, atRiskRevenue, tcontDistribution,
+    invalidConfig: invalid
   };
 }
 
@@ -341,8 +322,16 @@ export function calculatePonDbaMetrics(state, options = {}) {
     referenceDate = '2026-10-16'
   } = options;
 
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const rawCustomers = Array.isArray(state?.customers) ? state.customers : [];
   const bills = Array.isArray(state?.bills) ? state.bills : [];
+  const seenCust = new Set();
+  const customers = rawCustomers.filter((c) => {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return false;
+    const id = c.id !== undefined && c.id !== null && c.id !== '' ? String(c.id) : null;
+    if (id && seenCust.has(id)) return false;
+    if (id) seenCust.add(id);
+    return true;
+  });
 
   // Match customers to areas
   const portEvaluations = SHAHDARA_PON_PORTS.map((port) => {
@@ -351,28 +340,26 @@ export function calculatePonDbaMetrics(state, options = {}) {
     // Find customers belonging to this PON corridor
     const matchedCustomers = customers.filter((c) => {
       const cArea = normalizeText(c.area || c.mohalla || '');
-      return areaAliases.some((alias) => cArea.includes(alias) || alias.includes(cArea));
+      return cArea !== '' && areaAliases.includes(cArea);
     });
 
-    const activeSubscribers = matchedCustomers.filter((c) => c.status !== 'archived' && c.status !== 'Offline');
+    const activeSubscribers = matchedCustomers.filter((c) => !_isArchived(c));
     const subscriberCount = matchedCustomers.length;
     const activeCount = activeSubscribers.length;
 
     // Monthly revenue snapshot
-    const refMonth = typeof referenceDate === 'string'
+    const refMonth = (typeof referenceDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(referenceDate))
       ? referenceDate.slice(0, 7)
       : (referenceDate instanceof Date && !isNaN(referenceDate.getTime())
         ? referenceDate.toISOString().slice(0, 7)
-        : '2026-10');
+        : '');
     let corridorBilled = 0;
     matchedCustomers.forEach((c) => {
-      const b = bills.find((bill) => bill.customerId === c.id && bill.month === refMonth);
-      if (b && typeof b.amount === 'number') {
-        corridorBilled += b.amount;
-      } else {
-        // Fallback default tier ARPU
-        corridorBilled += (c.planRate || 2200);
-      }
+      const b = refMonth ? bills.find((bill) => bill && bill.customerId === c.id && bill.month === refMonth) : null;
+      const billAmt = b ? _strictNum(b.amount) : NaN;
+      const planAmt = _strictNum(c.planRate);
+      if (b) { if (Number.isFinite(billAmt) && billAmt >= 0) corridorBilled += billAmt; }
+      else if (Number.isFinite(planAmt) && planAmt >= 0) corridorBilled += planAmt;
     });
 
     const isSelected = port.id === portId;
@@ -388,7 +375,7 @@ export function calculatePonDbaMetrics(state, options = {}) {
       dbaMode: mode,
       concurrencyLoad: concurrency,
       cyclePeriodMs: cycle,
-      activeSubscriberCount: activeCount > 0 ? activeCount : Math.round(port.maxLogicalOnus * 0.65),
+      activeSubscriberCount: activeCount,
       totalBilledRevenue: corridorBilled
     });
 
@@ -452,7 +439,22 @@ export function renderPonDbaQueueSvg(data, options = {}) {
   }
 
   const { selectedDynamics, selectedPort } = data;
-  const d = selectedDynamics;
+  const rawD = selectedDynamics;
+  const _n = (v, fb) => { const x = _strictNum(v); return Number.isFinite(x) ? x : fb; };
+  const d = { ...rawD,
+    avgOneWayLatencyMs: _n(rawD.avgOneWayLatencyMs, 999), avgRttLatencyMs: _n(rawD.avgRttLatencyMs, 999),
+    p99LatencyMs: _n(rawD.p99LatencyMs, 999), jitterMs: Math.max(0, _n(rawD.jitterMs, 999)),
+    dropRatePct: Math.max(0, _n(rawD.dropRatePct, 100)), utilizationPct: Math.max(0, _n(rawD.utilizationPct, 100)),
+    slaThresholdMs: _n(rawD.slaThresholdMs, 0) > 0 ? _n(rawD.slaThresholdMs, 15) : 15,
+    effectiveConcurrency: _n(rawD.effectiveConcurrency, 100), effectiveCycle: _n(rawD.effectiveCycle, 5),
+    schedulingDelayMs: Math.max(0, _n(rawD.schedulingDelayMs, 999)),
+    atRiskRevenue: Math.max(0, _n(rawD.atRiskRevenue, 0)),
+    propagation: { oneWayMs: Math.max(0, _n(rawD.propagation?.oneWayMs, 999)), rttMs: Math.max(0, _n(rawD.propagation?.rttMs, 999)) },
+    tcontDistribution: Array.isArray(rawD.tcontDistribution) ? rawD.tcontDistribution : [] };
+  const derivedStatus = (rawD.invalidConfig || d.avgOneWayLatencyMs > d.slaThresholdMs || d.dropRatePct >= 2 || d.utilizationPct >= 90)
+    ? 'CRITICAL'
+    : (d.avgOneWayLatencyMs > d.slaThresholdMs * 0.72 || d.dropRatePct >= 0.4 || d.utilizationPct >= 78) ? 'ELEVATED' : 'OPTIMAL';
+  d.status = derivedStatus;
   const isCompact = options.compact === true;
 
   const width = isCompact ? 360 : 780;
@@ -469,10 +471,10 @@ export function renderPonDbaQueueSvg(data, options = {}) {
 
     return `
       <div class="chart-top-bar">
-        <span class="chart-top-bar-title">${selectedPort.name}</span>
-        <span class="chart-top-bar-pill" style="color:${statusColor};background:${statusBg};">${d.status}</span>
+        <span class="chart-top-bar-title">${_esc(selectedPort?.name)}</span>
+        <span class="chart-top-bar-pill" style="color:${statusColor};background:${statusBg};">${_esc(d.status)}</span>
       </div>
-      <svg class="chart-svg pon-dba-svg compact-svg" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLT PON DBA Latency Gauge">
+      <svg class="chart-svg pon-dba-svg compact-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLT PON DBA Latency Gauge">
         <rect width="${width}" height="${height}" rx="8" fill="var(--surface, #ffffff)" />
 
 
@@ -483,7 +485,7 @@ export function renderPonDbaQueueSvg(data, options = {}) {
           
           <text x="0" y="-12" font-size="24" font-weight="800" fill="var(--ink, #182e2a)" text-anchor="middle">${d.avgOneWayLatencyMs} ms</text>
           <text x="0" y="8" font-size="10" fill="var(--muted, #64748b)" text-anchor="middle">Avg 1-Way Latency</text>
-          <text x="0" y="24" font-size="9" fill="var(--muted, #64748b)" text-anchor="middle">SLA: &lt; ${d.slaThresholdMs} ms | ${d.effectiveMode}</text>
+          <text x="0" y="24" font-size="9" fill="var(--muted, #64748b)" text-anchor="middle">SLA: &lt; ${d.slaThresholdMs} ms | ${_esc(d.effectiveMode)}</text>
         </g>
 
         <!-- Quick Mini Stats -->
@@ -509,7 +511,7 @@ export function renderPonDbaQueueSvg(data, options = {}) {
 
   // Full High-Detail Modal SVG with TDMA Burst Gantt & Latency Distribution Curve
   return `
-    <svg class="chart-svg pon-dba-svg full-svg" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLT PON DBA Upstream Burst Schedule & Latency Distribution">
+    <svg class="chart-svg pon-dba-svg full-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OLT PON DBA Upstream Burst Schedule & Latency Distribution">
       <defs>
         <linearGradient id="latencyGradient" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="${statusColor}" stop-opacity="0.35" />
@@ -520,11 +522,11 @@ export function renderPonDbaQueueSvg(data, options = {}) {
       <rect width="${width}" height="${height}" rx="10" fill="var(--surface, #ffffff)" stroke="var(--border, #e2e8f0)" />
 
       <!-- Title & Header Bar -->
-      <text x="24" y="32" font-size="15" font-weight="800" fill="var(--ink, #182e2a)">${selectedPort.name} - Upstream TDMA Burst Timeline</text>
-      <text x="24" y="49" font-size="11" fill="var(--muted, #64748b)">Standard: ${selectedPort.standard} | Split: ${selectedPort.splitRatio} | Distance: ${selectedPort.fiberDistanceKm} km (${d.propagation.rttMs} ms RTT)</text>
+      <text x="24" y="32" font-size="15" font-weight="800" fill="var(--ink, #182e2a)">${_esc(selectedPort?.name)} - Upstream TDMA Burst Timeline</text>
+      <text x="24" y="49" font-size="11" fill="var(--muted, #64748b)">Standard: ${_esc(selectedPort?.standard)} | Split: ${_esc(selectedPort?.splitRatio)} | Distance: ${_esc(selectedPort?.fiberDistanceKm)} km (${d.propagation.rttMs} ms RTT)</text>
       
       <rect x="${width - 130}" y="18" width="106" height="24" rx="5" fill="${statusBg}" />
-      <text x="${width - 77}" y="34" font-size="11" font-weight="800" fill="${statusColor}" text-anchor="middle">${d.status}</text>
+      <text x="${width - 77}" y="34" font-size="11" font-weight="800" fill="${statusColor}" text-anchor="middle">${_esc(d.status)}</text>
 
       <!-- SECTION 1: Upstream TDMA T-CONT Frame Allocation Timeline (Y: 65 to 145) -->
       <g transform="translate(24, 65)">
@@ -660,7 +662,7 @@ export function generatePonDbaReport(data, referenceDate = '2026-10-16') {
   let out = '';
   out += '========================================================================\n';
   out += '   SHAHDARA FTTH OLT PON PORT DBA & TDM LATENCY QUEUE AUDIT REPORT\n';
-  out += `   Generated: ${referenceDate} PKT | Target Corridor: ${selectedPort.name}\n`;
+  out += `   Generated: ${referenceDate} PKT | Target Corridor: ${_esc(selectedPort?.name)}\n`;
   out += '========================================================================\n\n';
 
   out += '1. CORRIDOR OPTICAL & PON PROFILE:\n';

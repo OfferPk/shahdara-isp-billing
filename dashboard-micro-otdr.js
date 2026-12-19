@@ -1,4 +1,15 @@
 import { formatPKR } from './core.js';
+const _foldDigits = (v) => String(v).replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf)).replace(/\u2212/g, '-');
+const _strictNum = (v) => {
+  if (typeof v === 'number') return v;
+  if (typeof v !== 'string') return NaN;
+  const t = _foldDigits(v).trim();
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+};
+const _esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const _isArchived = (c) => c.archived === true || c.archived === 1 || ['true','yes','archived'].includes(String(c.archived).trim().toLowerCase())
+  || ['archived','offline'].includes(String(c.status || '').trim().toLowerCase());
+
 
 /**
  * Micro-OTDR Built-in SFP Optical Transceiver Reflection Event Signature Analysis
@@ -141,8 +152,9 @@ export function getMicroOtdrWavelength() {
 }
 
 export function setMicroOtdrWavelength(wl) {
-  if (MICRO_OTDR_CONSTANTS.FIBER_ATTENUATION_COEFF_DB_KM[String(wl)]) {
-    currentSelectedWavelength = String(wl);
+  const key = _foldDigits(wl ?? '').trim();
+  if (Object.prototype.hasOwnProperty.call(MICRO_OTDR_CONSTANTS.FIBER_ATTENUATION_COEFF_DB_KM, key)) {
+    currentSelectedWavelength = key;
   }
   return currentSelectedWavelength;
 }
@@ -152,7 +164,7 @@ export function getMicroOtdrPulseWidth() {
 }
 
 export function setMicroOtdrPulseWidth(pw) {
-  const val = Number(pw);
+  const val = _strictNum(pw);
   if (MICRO_OTDR_CONSTANTS.PULSE_WIDTHS_NS.includes(val)) {
     currentSelectedPulseWidthNs = val;
   }
@@ -164,7 +176,7 @@ export function getMicroOtdrFaultPreset() {
 }
 
 export function setMicroOtdrFaultPreset(preset) {
-  if (MICRO_OTDR_CONSTANTS.FAULT_PRESETS[preset]) {
+  if (Object.prototype.hasOwnProperty.call(MICRO_OTDR_CONSTANTS.FAULT_PRESETS, preset)) {
     currentSelectedFaultPreset = preset;
   }
   return currentSelectedFaultPreset;
@@ -175,8 +187,8 @@ export function getMicroOtdrThresholdDbm() {
 }
 
 export function setMicroOtdrThresholdDbm(dbm) {
-  const num = Number(dbm);
-  if (!Number.isNaN(num)) {
+  const num = _strictNum(dbm);
+  if (Number.isFinite(num)) {
     currentThresholdDbm = Math.max(
       MICRO_OTDR_CONSTANTS.MIN_THRESHOLD_DBM,
       Math.min(MICRO_OTDR_CONSTANTS.MAX_THRESHOLD_DBM, num)
@@ -198,8 +210,9 @@ export function resetMicroOtdrSimState() {
  * tau = (2 * n * distanceMeters) / (speedOfLight * 1000)
  */
 export function calculateFiberPropagationDelay(distanceMeters, refractiveIndex = MICRO_OTDR_CONSTANTS.FIBER_REFRACTIVE_INDEX) {
-  const d = Math.max(0, Number(distanceMeters) || 0);
-  const n = Number(refractiveIndex) || MICRO_OTDR_CONSTANTS.FIBER_REFRACTIVE_INDEX;
+  const d = _strictNum(distanceMeters);
+  const n = _strictNum(refractiveIndex);
+  if (!Number.isFinite(d) || d < 0 || !Number.isFinite(n) || n < 1 || n > 2) return Infinity;
   const cKmS = MICRO_OTDR_CONSTANTS.SPEED_OF_LIGHT_KM_S;
   // c in meters per microsecond: (299792.458 * 1000) / 1e6 = 299.792458 m/us
   const cMPerUs = (cKmS * 1000) / 1000000;
@@ -217,10 +230,24 @@ export function calculateEventSignatures(port, {
   faultPreset = 'NORMAL',
   thresholdDbm = -30.0
 } = {}) {
-  const p = port || SHAHDARA_MICRO_OTDR_PORTS[0];
-  const wl = String(wavelength);
-  const alphaDbKm = MICRO_OTDR_CONSTANTS.FIBER_ATTENUATION_COEFF_DB_KM[wl] || 0.35;
-  const targetDist = p.targetDistanceM;
+  const p = (port && typeof port === 'object' && !Array.isArray(port)) ? port : {};
+  const wl = _foldDigits(wavelength ?? '').trim();
+  const wlKnown = Object.prototype.hasOwnProperty.call(MICRO_OTDR_CONSTANTS.FIBER_ATTENUATION_COEFF_DB_KM, wl);
+  const alphaDbKm = wlKnown ? MICRO_OTDR_CONSTANTS.FIBER_ATTENUATION_COEFF_DB_KM[wl] : 0.35;
+  const targetRaw = _strictNum(p.targetDistanceM);
+  const targetValid = Number.isFinite(targetRaw) && targetRaw > 0;
+  const targetDist = targetValid ? targetRaw : 0;
+  const txValid = Number.isFinite(_strictNum(p.txPowerDbm));
+  const rxValid = Number.isFinite(_strictNum(p.rxSensitivityDbm));
+  const pulseRaw = _strictNum(pulseWidthNs);
+  const pulseValid = MICRO_OTDR_CONSTANTS.PULSE_WIDTHS_NS.includes(pulseRaw);
+  const threshRaw = _strictNum(thresholdDbm);
+  const threshValid = Number.isFinite(threshRaw)
+    && threshRaw >= MICRO_OTDR_CONSTANTS.MIN_THRESHOLD_DBM && threshRaw <= MICRO_OTDR_CONSTANTS.MAX_THRESHOLD_DBM;
+  const presetKnown = Object.prototype.hasOwnProperty.call(MICRO_OTDR_CONSTANTS.FAULT_PRESETS, faultPreset);
+  const invalidConfig = !wlKnown || !pulseValid || !threshValid;
+  const invalidPort = !targetValid || !txValid || !rxValid;
+  const clampDist = (dist) => Math.min(dist, targetDist);
   const events = [];
 
   // Event 0: Launch connector at 0m
@@ -248,11 +275,11 @@ export function calculateEventSignatures(port, {
   if (faultPreset === 'FIBER_CUT_1400M') {
     faultDetected = true;
     faultType = 'FIBER_CUT';
-    faultDistanceM = 1420;
-    activeDistanceLimit = 1420;
+    faultDistanceM = clampDist(1420);
+    activeDistanceLimit = faultDistanceM;
 
     // Normal intermediate splice before cut at 650m
-    const spliceDist = 650;
+    const spliceDist = Math.min(650, Math.max(0, faultDistanceM - 100));
     const fiberLossToSplice = (spliceDist / 1000) * alphaDbKm;
     const spliceStep = 0.08;
     runningLoss += fiberLossToSplice + spliceStep;
@@ -269,40 +296,39 @@ export function calculateEventSignatures(port, {
       notes: 'Fused feeder junction closure'
     });
 
-    // Fiber cut at 1420m (Clean cleave Fresnel spike followed by infinite loss)
-    const cutSpanM = 1420 - spliceDist;
+    const cutSpanM = Math.max(0, faultDistanceM - spliceDist);
     const cutFiberLoss = (cutSpanM / 1000) * alphaDbKm;
     runningLoss += cutFiberLoss + 35.0; // Break causes full link drop
     events.push({
       index: 3,
-      distanceM: 1420,
-      distanceKm: 1.42,
+      distanceM: faultDistanceM,
+      distanceKm: Number((faultDistanceM / 1000).toFixed(2)),
       type: MICRO_OTDR_CONSTANTS.EVENT_TYPES.TERMINATION_BREAK,
       reflectanceDb: -14.8, // High Fresnel reflection of glass-to-air interface
       stepLossDb: 35.0,
       cumulativeLossDb: Number(runningLoss.toFixed(2)),
       severity: MICRO_OTDR_CONSTANTS.SEVERITY.CRITICAL,
-      propagationDelayUs: calculateFiberPropagationDelay(1420),
+      propagationDelayUs: calculateFiberPropagationDelay(faultDistanceM),
       notes: 'Catastrophic fiber break / physical shear'
     });
   } else if (faultPreset === 'DIRTY_CONNECTOR_850M') {
     faultDetected = true;
     faultType = 'DIRTY_CONNECTOR';
-    faultDistanceM = 850;
+    faultDistanceM = clampDist(850);
 
-    const fiberLossToConn = (850 / 1000) * alphaDbKm;
+    const fiberLossToConn = (faultDistanceM / 1000) * alphaDbKm;
     const connStepLoss = 1.85;
     runningLoss += fiberLossToConn + connStepLoss;
     events.push({
       index: 2,
-      distanceM: 850,
-      distanceKm: 0.85,
+      distanceM: faultDistanceM,
+      distanceKm: Number((faultDistanceM / 1000).toFixed(2)),
       type: MICRO_OTDR_CONSTANTS.EVENT_TYPES.FRESNEL_REFLECTION,
       reflectanceDb: -26.2, // Contaminated optical connector reflection
       stepLossDb: connStepLoss,
       cumulativeLossDb: Number(runningLoss.toFixed(2)),
       severity: MICRO_OTDR_CONSTANTS.SEVERITY.WARNING,
-      propagationDelayUs: calculateFiberPropagationDelay(850),
+      propagationDelayUs: calculateFiberPropagationDelay(faultDistanceM),
       notes: 'Contaminated APC patch adapter ferrule'
     });
 
@@ -327,7 +353,7 @@ export function calculateEventSignatures(port, {
     }
 
     // End of fiber termination
-    const endSpanLoss = ((targetDist - (targetDist > 2100 ? 2100 : 850)) / 1000) * alphaDbKm;
+    const endSpanLoss = Math.max(0, (targetDist - (targetDist > 2100 ? 2100 : faultDistanceM)) / 1000) * alphaDbKm;
     runningLoss += endSpanLoss + 0.45;
     events.push({
       index: events.length + 1,
@@ -344,10 +370,10 @@ export function calculateEventSignatures(port, {
   } else if (faultPreset === 'MACRO_BEND_2100M') {
     faultDetected = true;
     faultType = 'MACRO_BEND';
-    faultDistanceM = 2100;
+    faultDistanceM = clampDist(2100);
 
     // Normal splice at 1100m
-    const spliceDist = 1100;
+    const spliceDist = Math.min(1100, Math.max(0, faultDistanceM - 100));
     const fiberLoss1 = (spliceDist / 1000) * alphaDbKm;
     runningLoss += fiberLoss1 + 0.06;
     events.push({
@@ -367,24 +393,24 @@ export function calculateEventSignatures(port, {
     // Higher wavelengths (1550/1577nm) suffer more severe macro-bend loss
     const bendWavelengthMultiplier = wl === '1577' ? 1.45 : wl === '1550' ? 1.35 : 1.0;
     const bendStepLoss = Number((3.40 * bendWavelengthMultiplier).toFixed(2));
-    const span2Loss = ((2100 - spliceDist) / 1000) * alphaDbKm;
+    const span2Loss = Math.max(0, (faultDistanceM - spliceDist) / 1000) * alphaDbKm;
     runningLoss += span2Loss + bendStepLoss;
     events.push({
       index: 3,
-      distanceM: 2100,
-      distanceKm: 2.1,
+      distanceM: faultDistanceM,
+      distanceKm: Number((faultDistanceM / 1000).toFixed(2)),
       type: MICRO_OTDR_CONSTANTS.EVENT_TYPES.ATTENUATION_STEP,
       reflectanceDb: -62.0, // Non-reflective event
       stepLossDb: bendStepLoss,
       cumulativeLossDb: Number(runningLoss.toFixed(2)),
       severity: MICRO_OTDR_CONSTANTS.SEVERITY.WARNING,
-      propagationDelayUs: calculateFiberPropagationDelay(2100),
+      propagationDelayUs: calculateFiberPropagationDelay(faultDistanceM),
       notes: 'Pole clamp cable pinch / severe tight bend radius'
     });
 
     // End of fiber termination
-    if (targetDist > 2100) {
-      const endSpanLoss = ((targetDist - 2100) / 1000) * alphaDbKm;
+    if (targetDist > faultDistanceM) {
+      const endSpanLoss = ((targetDist - faultDistanceM) / 1000) * alphaDbKm;
       runningLoss += endSpanLoss + 0.50;
       events.push({
         index: 4,
@@ -399,6 +425,19 @@ export function calculateEventSignatures(port, {
         notes: 'Remote destination ODF termination'
       });
     }
+  } else if (!presetKnown) {
+    faultDetected = true;
+    faultType = 'UNKNOWN';
+    faultDistanceM = targetDist;
+    runningLoss += 35.0;
+    events.push({
+      index: 2, distanceM: targetDist, distanceKm: Number((targetDist / 1000).toFixed(2)),
+      type: MICRO_OTDR_CONSTANTS.EVENT_TYPES.TERMINATION_BREAK, reflectanceDb: -14.8,
+      stepLossDb: 35.0, cumulativeLossDb: Number(runningLoss.toFixed(2)),
+      severity: MICRO_OTDR_CONSTANTS.SEVERITY.CRITICAL,
+      propagationDelayUs: calculateFiberPropagationDelay(targetDist),
+      notes: 'Unknown fault preset - link state unverified'
+    });
   } else {
     // Normal healthy intact link
     // Intermediate splices
@@ -464,22 +503,25 @@ export function calculateEventSignatures(port, {
     : 35.0;
 
   // Optical Power Budget: Tx Power - Total Link Loss
-  const rxPowerDbm = Number((p.txPowerDbm - runningLoss).toFixed(2));
-  const opticalSafetyMarginDb = Number((rxPowerDbm - p.rxSensitivityDbm).toFixed(2));
+  const txDbm = txValid ? _strictNum(p.txPowerDbm) : -60;
+  const rxSensDbm = rxValid ? _strictNum(p.rxSensitivityDbm) : 0;
+  const rxPowerDbm = Number((txDbm - runningLoss).toFixed(2));
+  const opticalSafetyMarginDb = invalidPort ? -999 : Number((rxPowerDbm - rxSensDbm).toFixed(2));
 
   let linkStatus = MICRO_OTDR_CONSTANTS.SEVERITY.OPTIMAL;
-  if (faultType === 'FIBER_CUT') {
+  if (faultType === 'FIBER_CUT' || faultType === 'UNKNOWN' || invalidPort) {
     linkStatus = MICRO_OTDR_CONSTANTS.SEVERITY.CRITICAL;
-  } else if (faultType === 'DIRTY_CONNECTOR' || faultType === 'MACRO_BEND' || opticalSafetyMarginDb < 2.0) {
+  } else if (faultType === 'DIRTY_CONNECTOR' || faultType === 'MACRO_BEND' || opticalSafetyMarginDb < 2.0 || invalidConfig) {
     linkStatus = MICRO_OTDR_CONSTANTS.SEVERITY.WARNING;
   }
 
   return {
     port: p,
-    wavelength: wl,
-    pulseWidthNs: Number(pulseWidthNs),
-    faultPreset,
-    thresholdDbm: Number(thresholdDbm),
+    wavelength: wlKnown ? wl : 'unknown',
+    pulseWidthNs: pulseValid ? pulseRaw : 0,
+    faultPreset: presetKnown ? faultPreset : 'UNKNOWN',
+    thresholdDbm: threshValid ? threshRaw : MICRO_OTDR_CONSTANTS.MIN_THRESHOLD_DBM,
+    invalidConfig: invalidConfig || invalidPort || !presetKnown,
     events,
     activeDistanceLimit,
     faultDetected,
@@ -514,10 +556,21 @@ export function calculateMicroOtdrMetrics(state, options = {}) {
   });
 
   // Calculate customer impact in the feeder's serving area
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const rawCustomers = Array.isArray(state?.customers) ? state.customers : [];
+  const seenCust = new Set();
+  const customers = rawCustomers.filter((c) => {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return false;
+    const id = c.id !== undefined && c.id !== null && c.id !== '' ? String(c.id) : null;
+    if (id && seenCust.has(id)) return false;
+    if (id) seenCust.add(id);
+    return true;
+  });
   const areaMatches = (c) => {
-    if (c.archived) return false;
-    const cArea = (c.area || '').trim().toLowerCase();
+    if (_isArchived(c) && String(c.status || '').trim().toLowerCase() !== 'offline'
+        && !(c.archived === true || c.archived === 1 || ['true','yes','archived'].includes(String(c.archived).trim().toLowerCase()))) return false;
+    if (c.archived === true || c.archived === 1 || ['true','yes','archived'].includes(String(c.archived).trim().toLowerCase())
+        || String(c.status || '').trim().toLowerCase() === 'archived') return false;
+    const cArea = String(c.area || '').trim().toLowerCase();
     if (cArea === port.primaryArea.trim().toLowerCase()) return true;
     return port.aliasAreas.some(alias => alias.trim().toLowerCase() === cArea);
   };
@@ -530,21 +583,22 @@ export function calculateMicroOtdrMetrics(state, options = {}) {
   for (const c of customers) {
     if (areaMatches(c)) {
       totalAreaSubscribers++;
-      const isOnline = (c.status || '').trim().toLowerCase() !== 'offline';
+      const isOnline = String(c.status || '').trim().toLowerCase() !== 'offline';
       if (isOnline) {
         activeSubscribers++;
       }
       // Calculate revenue
       let billVal = 0;
+      const money = (v) => { const n = _strictNum(v); return Number.isFinite(n) && n >= 0 ? n : null; };
       if (Array.isArray(c.bills) && c.bills.length > 0) {
-        const lastBill = c.bills[c.bills.length - 1];
-        billVal = Number(lastBill.dueAmount || lastBill.totalAmount || c.packagePrice || 0);
+        const lastBill = c.bills[c.bills.length - 1] || {};
+        billVal = money(lastBill.dueAmount) ?? money(lastBill.totalAmount) ?? money(c.packagePrice) ?? 0;
       } else {
-        billVal = Number(c.packagePrice || 0);
+        billVal = money(c.packagePrice) ?? 0;
       }
       monthlyBilledRevenue += billVal;
 
-      if ((c.status || '').trim().toLowerCase() === 'delinquent' || Number(c.balance || 0) > 0) {
+      if (String(c.status || '').trim().toLowerCase() === 'delinquent' || (_strictNum(c.balance) > 0)) {
         delinquentSubscribers++;
       }
     }
@@ -556,7 +610,7 @@ export function calculateMicroOtdrMetrics(state, options = {}) {
   // - Normal: 0 risk
   let revenueRiskMultiplier = 0;
   let affectedSubscribers = 0;
-  if (eventData.faultType === 'FIBER_CUT') {
+  if (eventData.faultType === 'FIBER_CUT' || eventData.faultType === 'UNKNOWN') {
     revenueRiskMultiplier = 1.0;
     affectedSubscribers = activeSubscribers;
   } else if (eventData.faultType === 'DIRTY_CONNECTOR' || eventData.faultType === 'MACRO_BEND') {
@@ -567,7 +621,7 @@ export function calculateMicroOtdrMetrics(state, options = {}) {
   const monthlyRevenueAtRiskPkr = Math.round(monthlyBilledRevenue * revenueRiskMultiplier);
   const revenueProtectionRate = monthlyBilledRevenue > 0
     ? Number((((monthlyBilledRevenue - monthlyRevenueAtRiskPkr) / monthlyBilledRevenue) * 100).toFixed(1))
-    : 100.0;
+    : (eventData.faultDetected ? 0 : 100.0);
 
   // Ports overview
   const portsSummary = SHAHDARA_MICRO_OTDR_PORTS.map(p => {
@@ -595,10 +649,10 @@ export function calculateMicroOtdrMetrics(state, options = {}) {
 
   return {
     selectedPort: port,
-    selectedWavelength: wavelength,
-    selectedPulseWidthNs: Number(pulseWidthNs),
-    selectedFaultPreset: faultPreset,
-    thresholdDbm: Number(thresholdDbm),
+    selectedWavelength: eventData.wavelength,
+    selectedPulseWidthNs: eventData.pulseWidthNs,
+    selectedFaultPreset: eventData.faultPreset,
+    thresholdDbm: eventData.thresholdDbm,
     events: eventData.events,
     activeDistanceLimit: eventData.activeDistanceLimit,
     faultDetected: eventData.faultDetected,
@@ -626,7 +680,21 @@ export function calculateMicroOtdrMetrics(state, options = {}) {
  * Displays Backscatter Power (dBm) vs Fiber Distance (m/km).
  */
 export function renderMicroOtdrTraceSvg(metrics, { compact = false } = {}) {
-  const m = metrics || calculateMicroOtdrMetrics({});
+  const rawM = (metrics && typeof metrics === 'object') ? metrics : calculateMicroOtdrMetrics({});
+  const _n = (v, fb) => { const x = _strictNum(v); return Number.isFinite(x) ? x : fb; };
+  const m = { ...rawM,
+    selectedPort: (rawM.selectedPort && typeof rawM.selectedPort === 'object') ? rawM.selectedPort : SHAHDARA_MICRO_OTDR_PORTS[0],
+    selectedWavelength: _esc(rawM.selectedWavelength ?? 'unknown'),
+    selectedPulseWidthNs: Math.max(0, _n(rawM.selectedPulseWidthNs, 0)),
+    thresholdDbm: _n(rawM.thresholdDbm, -30),
+    opticalReturnLossDb: _n(rawM.opticalReturnLossDb, 0),
+    opticalSafetyMarginDb: _n(rawM.opticalSafetyMarginDb, -999),
+    events: (Array.isArray(rawM.events) ? rawM.events : [])
+      .filter((ev) => ev && Number.isFinite(_strictNum(ev.distanceM)) && _strictNum(ev.distanceM) >= 0)
+      .map((ev) => ({ ...ev, distanceM: _strictNum(ev.distanceM), stepLossDb: Math.max(0, _n(ev.stepLossDb, 0)) })) };
+  m.selectedPort = { ...m.selectedPort,
+    targetDistanceM: Math.max(0, _n(m.selectedPort.targetDistanceM, 0)),
+    txPowerDbm: _n(m.selectedPort.txPowerDbm, -60) };
   const width = compact ? 560 : 780;
   const height = compact ? 220 : 340;
   const padLeft = compact ? 45 : 65;
@@ -758,11 +826,16 @@ export function renderMicroOtdrTraceSvg(metrics, { compact = false } = {}) {
   }
 
   // Status Badge / Header
-  const statusColor = m.linkStatus === 'Critical' ? '#ef4444' : m.linkStatus === 'Warning' ? '#f59e0b' : '#10b981';
-  const statusLabel = m.linkStatus === 'Critical' ? 'CRITICAL FIBER BREAK' : m.linkStatus === 'Warning' ? 'LINK DEGRADATION' : 'LINK OPTIMAL';
+  const derivedStatus = (m.faultType === 'FIBER_CUT' || m.faultType === 'UNKNOWN' || m.invalidConfig
+      || m.opticalSafetyMarginDb < 0 || m.events.some((ev) => ev.severity === 'Critical'))
+    ? 'Critical'
+    : (m.faultType === 'DIRTY_CONNECTOR' || m.faultType === 'MACRO_BEND' || m.opticalSafetyMarginDb < 2
+      || m.events.some((ev) => ev.severity === 'Warning')) ? 'Warning' : 'Optimal';
+  const statusColor = derivedStatus === 'Critical' ? '#ef4444' : derivedStatus === 'Warning' ? '#f59e0b' : '#10b981';
+  const statusLabel = derivedStatus === 'Critical' ? 'CRITICAL FIBER BREAK' : derivedStatus === 'Warning' ? 'LINK DEGRADATION' : 'LINK OPTIMAL';
 
   return `
-    <svg class="micro-otdr-svg" viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Micro-OTDR Reflection Event Trace Diagram">
+    <svg class="micro-otdr-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Micro-OTDR Reflection Event Trace Diagram">
       <defs>
         <linearGradient id="otdrTraceGradient" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#0284c7" stop-opacity="0.35"/>

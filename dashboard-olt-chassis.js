@@ -1,4 +1,15 @@
 import { formatPKR } from './core.js';
+const _foldDigits = (v) => String(v).replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf)).replace(/\u2212/g, '-');
+const _strictNum = (v) => {
+  if (typeof v === 'number') return v;
+  if (typeof v !== 'string') return NaN;
+  const t = _foldDigits(v).trim();
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+};
+const _esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const _isArchived = (c) => c.archived === true || c.archived === 1 || ['true','yes','archived'].includes(String(c.archived).trim().toLowerCase())
+  || ['archived','offline'].includes(String(c.status || '').trim().toLowerCase());
+
 
 /**
  * Carrier Optical Line Terminal (OLT) Chassis Line Card & PON Splitter Saturation Matrix
@@ -163,7 +174,9 @@ export const SHAHDARA_OLT_CHASSIS = [
  * @returns {number} Splitter insertion loss in dB
  */
 export function calculateSplitterLossDb(splitRatio) {
-  return OLT_CHASSIS_CONSTANTS.SPLITTER_LOSSES_DB[splitRatio] || OLT_CHASSIS_CONSTANTS.SPLITTER_LOSSES_DB['1:64'];
+  const key = _foldDigits(splitRatio ?? '').replace(/\s+/g, '');
+  return Object.prototype.hasOwnProperty.call(OLT_CHASSIS_CONSTANTS.SPLITTER_LOSSES_DB, key)
+    ? OLT_CHASSIS_CONSTANTS.SPLITTER_LOSSES_DB[key] : Infinity;
 }
 
 /**
@@ -173,125 +186,93 @@ export function calculateSplitterLossDb(splitRatio) {
  * @returns {Object} Calculated dynamics and telemetry
  */
 export function calculateOltChassisDynamics(chassis, overrides = {}) {
-  const c = chassis || SHAHDARA_OLT_CHASSIS[0];
+  const c = (chassis && typeof chassis === 'object' && !Array.isArray(chassis)) ? chassis : {};
+  const ov = (overrides && typeof overrides === 'object') ? overrides : {};
+  let invalidConfig = false;
+  let invalidSubs = false;
 
-  const splitRatio = overrides.splitRatio || c.defaultSplitRatio || '1:64';
-  const installedSlots = overrides.installedSlots !== undefined
-    ? Number(overrides.installedSlots)
-    : c.installedSlotsCount;
+  const splitRatio = ov.splitRatio !== undefined ? ov.splitRatio : (c.defaultSplitRatio !== undefined ? c.defaultSplitRatio : '1:64');
+  const totalSlotsAvailableRaw = _strictNum(c.totalSlotsAvailable);
+  const totalSlotsAvailable = Number.isInteger(totalSlotsAvailableRaw) && totalSlotsAvailableRaw > 0 ? totalSlotsAvailableRaw : 0;
+  if (!totalSlotsAvailable) invalidConfig = true;
+  const portsPerSlotRaw = _strictNum(c.portsPerSlot);
+  const portsPerSlot = Number.isInteger(portsPerSlotRaw) && portsPerSlotRaw > 0 ? portsPerSlotRaw : 0;
+  if (!portsPerSlot) invalidConfig = true;
 
-  const totalPorts = installedSlots * c.portsPerSlot;
+  const installedRaw = _strictNum(ov.installedSlots !== undefined ? ov.installedSlots : c.installedSlotsCount);
+  if (!Number.isInteger(installedRaw) || installedRaw < 0 || installedRaw > totalSlotsAvailable) invalidConfig = true;
+  const installedSlots = Number.isFinite(installedRaw)
+    ? Math.min(totalSlotsAvailable, Math.max(0, Math.floor(installedRaw))) : 0;
 
-  // Max ONUs per port depends on standard (GPON: 64, XGS: 128)
-  const isXgs = c.standard.includes('XGS') || c.standard.includes('Combo');
+  const totalPorts = installedSlots * portsPerSlot;
+  const standard = typeof c.standard === 'string' ? c.standard : '';
+  const isXgs = standard.startsWith('XGS-PON') || standard.startsWith('Combo PON');
+  const isGpon = standard.startsWith('GPON');
+  if (!isXgs && !isGpon) invalidConfig = true;
   const maxOnusPerPort = isXgs
     ? OLT_CHASSIS_CONSTANTS.MAX_ONUS_PER_PORT.XGS_PON
     : OLT_CHASSIS_CONSTANTS.MAX_ONUS_PER_PORT.GPON;
-
   const maxTotalSubscribers = totalPorts * maxOnusPerPort;
 
-  const activeSubs = overrides.activeSubscribers !== undefined
-    ? Number(overrides.activeSubscribers)
-    : c.activeSubscribers;
+  const activeRaw = _strictNum(ov.activeSubscribers !== undefined ? ov.activeSubscribers : c.activeSubscribers);
+  if (!Number.isInteger(activeRaw) || activeRaw < 0) invalidSubs = true;
+  const activeSubs = Number.isFinite(activeRaw) && activeRaw > 0 ? Math.floor(activeRaw) : 0;
 
-  const dropDistanceKm = overrides.dropDistanceKm !== undefined
-    ? Number(overrides.dropDistanceKm)
-    : c.averageDropDistanceKm;
+  const dropRaw = _strictNum(ov.dropDistanceKm !== undefined ? ov.dropDistanceKm : c.averageDropDistanceKm);
+  const dropValid = Number.isFinite(dropRaw) && dropRaw >= 0;
+  if (!dropValid) invalidConfig = true;
+  const dropDistanceKm = dropValid ? dropRaw : 0;
 
-  // Port Saturation Rate
-  const portSaturationPct = maxTotalSubscribers > 0
-    ? Math.min(100, Math.round((activeSubs / maxTotalSubscribers) * 1000) / 10)
-    : 0;
+  const portSaturationPct = invalidSubs ? 100
+    : (maxTotalSubscribers > 0 ? Math.round((activeSubs / maxTotalSubscribers) * 1000) / 10 : (activeSubs > 0 ? 100 : 0));
+  const avgSubscribersPerPort = totalPorts > 0 ? Math.round((activeSubs / totalPorts) * 10) / 10 : 0;
 
-  const avgSubscribersPerPort = totalPorts > 0
-    ? Math.round((activeSubs / totalPorts) * 10) / 10
-    : 0;
-
-  // Optical Budget & Received Sensitivity Margin
-  const txPowerDbm = isXgs
-    ? OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.XGS_TX_DBM
-    : OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.GPON_TX_DBM;
-
-  const rxSensitivityDbm = isXgs
-    ? OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.XGS_SENSITIVITY_DBM
-    : OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.GPON_SENSITIVITY_DBM;
-
-  const splitterLossDb = calculateSplitterLossDb(splitRatio);
+  const txPowerDbm = isXgs ? OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.XGS_TX_DBM : OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.GPON_TX_DBM;
+  const rxSensitivityDbm = isXgs ? OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.XGS_SENSITIVITY_DBM : OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.GPON_SENSITIVITY_DBM;
+  const splitterLossRaw = calculateSplitterLossDb(splitRatio);
+  const splitterValid = Number.isFinite(splitterLossRaw);
+  if (!splitterValid) invalidConfig = true;
+  const splitterLossDb = splitterValid ? splitterLossRaw : 999;
   const fiberLossDb = Math.round(dropDistanceKm * (OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.FIBER_ATTENUATION_DB_PER_KM + OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.SPLICE_LOSS_PER_KM_DB) * 100) / 100;
   const connectorLossDb = OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.TYPICAL_CONNECTORS_COUNT * OLT_CHASSIS_CONSTANTS.OPTICAL_BUDGET.CONNECTOR_LOSS_PER_PAIR_DB;
-
   const totalLinkLossDb = Math.round((splitterLossDb + fiberLossDb + connectorLossDb) * 100) / 100;
   const receivedPowerDbm = Math.round((txPowerDbm - totalLinkLossDb) * 100) / 100;
-  const opticalMarginDb = Math.round((receivedPowerDbm - rxSensitivityDbm) * 100) / 100;
+  const opticalMarginDb = (!dropValid || !splitterValid)
+    ? -999 : Math.round((receivedPowerDbm - rxSensitivityDbm) * 100) / 100;
+  const slotUtilizationPct = totalSlotsAvailable > 0 ? Math.round((installedSlots / totalSlotsAvailable) * 100) : 0;
 
-  // Slot utilization
-  const slotUtilizationPct = Math.round((installedSlots / c.totalSlotsAvailable) * 100);
+  const revenueRaw = _strictNum(c.monthlyRevenuePkr);
+  const monthlyRevenuePkr = Number.isFinite(revenueRaw) && revenueRaw >= 0 ? revenueRaw : 0;
+  if (!(Number.isFinite(revenueRaw) && revenueRaw >= 0)) invalidConfig = true;
+  const powerRaw = _strictNum(c.powerDrawWatts);
+  const fabricRaw = _strictNum(c.switchingFabricGbps);
 
-  // Status & SLA Penalty Evaluation
   let status = OLT_CHASSIS_CONSTANTS.STATUS.OPTIMAL;
   let statusColor = '#10b981';
   let penaltyRebatePct = 0;
-
-  if (opticalMarginDb < 1.0) {
-    status = OLT_CHASSIS_CONSTANTS.STATUS.OPTICAL_DEFICIT;
-    statusColor = '#ef4444';
-    penaltyRebatePct = 15;
-  } else if (portSaturationPct >= 95.0) {
-    status = OLT_CHASSIS_CONSTANTS.STATUS.PORT_SATURATED;
-    statusColor = '#ef4444';
-    penaltyRebatePct = 10;
+  if (opticalMarginDb < 1.0 || invalidConfig) {
+    status = OLT_CHASSIS_CONSTANTS.STATUS.OPTICAL_DEFICIT; statusColor = '#ef4444'; penaltyRebatePct = 15;
+  } else if (invalidSubs || portSaturationPct >= 95.0) {
+    status = OLT_CHASSIS_CONSTANTS.STATUS.PORT_SATURATED; statusColor = '#ef4444'; penaltyRebatePct = 10;
   } else if (portSaturationPct >= 85.0 || opticalMarginDb < 2.5) {
-    status = OLT_CHASSIS_CONSTANTS.STATUS.CAPACITY_WARNING;
-    statusColor = '#f59e0b';
-    penaltyRebatePct = 5;
+    status = OLT_CHASSIS_CONSTANTS.STATUS.CAPACITY_WARNING; statusColor = '#f59e0b'; penaltyRebatePct = 5;
   }
-
-  const penaltyPkr = Math.round((c.monthlyRevenuePkr * penaltyRebatePct) / 100);
+  const penaltyPkr = Math.round((monthlyRevenuePkr * penaltyRebatePct) / 100);
 
   return {
-    chassisId: c.id,
-    chassisName: c.name,
-    chassisCode: c.chassisCode,
-    model: c.model,
-    primaryArea: c.primaryArea,
-    secondaryAreas: c.secondaryAreas || [],
-    standard: c.standard,
-    coFacility: c.coFacility,
-    monthlyRevenuePkr: c.monthlyRevenuePkr,
-    powerDrawWatts: c.powerDrawWatts,
-    switchingFabricGbps: c.switchingFabricGbps,
-
-    // Configured Parameters
-    splitRatio,
-    installedSlots,
-    totalSlotsAvailable: c.totalSlotsAvailable,
-    portsPerSlot: c.portsPerSlot,
-    totalPorts,
-    maxOnusPerPort,
-    maxTotalSubscribers,
-    activeSubscribers: activeSubs,
-    dropDistanceKm,
-
-    // Utilization KPIs
-    slotUtilizationPct,
-    portSaturationPct,
-    avgSubscribersPerPort,
-
-    // Optical Budget Telemetry
-    txPowerDbm,
-    rxSensitivityDbm,
-    splitterLossDb,
-    fiberLossDb,
-    connectorLossDb,
-    totalLinkLossDb,
-    receivedPowerDbm,
-    opticalMarginDb,
-
-    // Health & SLA
-    status,
-    statusColor,
-    penaltyRebatePct,
-    penaltyPkr
+    chassisId: String(c.id ?? ''), chassisName: String(c.name ?? ''), chassisCode: String(c.chassisCode ?? ''),
+    model: String(c.model ?? ''), primaryArea: String(c.primaryArea ?? ''),
+    secondaryAreas: Array.isArray(c.secondaryAreas) ? c.secondaryAreas.map(String) : [],
+    standard, coFacility: String(c.coFacility ?? ''), monthlyRevenuePkr,
+    powerDrawWatts: Number.isFinite(powerRaw) && powerRaw >= 0 ? powerRaw : 0,
+    switchingFabricGbps: Number.isFinite(fabricRaw) && fabricRaw >= 0 ? fabricRaw : 0,
+    splitRatio: String(splitRatio ?? ''), installedSlots, totalSlotsAvailable, portsPerSlot,
+    totalPorts, maxOnusPerPort, maxTotalSubscribers, activeSubscribers: activeSubs, dropDistanceKm,
+    slotUtilizationPct, portSaturationPct, avgSubscribersPerPort,
+    txPowerDbm, rxSensitivityDbm, splitterLossDb, fiberLossDb, connectorLossDb,
+    totalLinkLossDb, receivedPowerDbm, opticalMarginDb,
+    status, statusColor, penaltyRebatePct, penaltyPkr,
+    invalidConfig: invalidConfig || invalidSubs
   };
 }
 
@@ -302,9 +283,17 @@ export function calculateOltChassisDynamics(chassis, overrides = {}) {
  * @returns {Object} Fleet metrics
  */
 export function calculateOltChassisMetrics(chassisList = SHAHDARA_OLT_CHASSIS, state = {}) {
-  const list = Array.isArray(chassisList) && chassisList.length > 0 ? chassisList : SHAHDARA_OLT_CHASSIS;
+  const rawList = Array.isArray(chassisList) ? chassisList : SHAHDARA_OLT_CHASSIS;
+  const seenIds = new Set();
+  const list = rawList.filter((c) => {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return false;
+    const id = c.id !== undefined && c.id !== null && c.id !== '' ? String(c.id) : null;
+    if (id && seenIds.has(id)) return false;
+    if (id) seenIds.add(id);
+    return true;
+  });
 
-  let totalChassis = list.length;
+  let totalChassis = 0;
   let totalPorts = 0;
   let totalSubscribers = 0;
   let totalMaxCapacity = 0;
@@ -317,6 +306,7 @@ export function calculateOltChassisMetrics(chassisList = SHAHDARA_OLT_CHASSIS, s
 
   const evaluatedChassis = list.map(c => {
     const d = calculateOltChassisDynamics(c);
+    totalChassis++;
     totalPorts += d.totalPorts;
     totalSubscribers += d.activeSubscribers;
     totalMaxCapacity += d.maxTotalSubscribers;
@@ -362,7 +352,28 @@ export function calculateOltChassisMetrics(chassisList = SHAHDARA_OLT_CHASSIS, s
  * @returns {string} SVG markup string
  */
 export function renderOltChassisDiagramSvg(dynamics, options = {}) {
-  const d = dynamics || calculateOltChassisDynamics(SHAHDARA_OLT_CHASSIS[0]);
+  const rawD = (dynamics && typeof dynamics === 'object') ? dynamics : calculateOltChassisDynamics(SHAHDARA_OLT_CHASSIS[0]);
+  const _num = (v, fb) => { const n = _strictNum(v); return Number.isFinite(n) ? n : fb; };
+  const d = { ...rawD,
+    portSaturationPct: _num(rawD.portSaturationPct, 100), opticalMarginDb: _num(rawD.opticalMarginDb, -999),
+    installedSlots: Math.max(0, Math.min(99, Math.floor(_num(rawD.installedSlots, 0)))),
+    totalSlotsAvailable: Math.max(0, Math.floor(_num(rawD.totalSlotsAvailable, 0))),
+    activeSubscribers: Math.max(0, _num(rawD.activeSubscribers, 0)),
+    maxTotalSubscribers: Math.max(0, _num(rawD.maxTotalSubscribers, 0)),
+    totalPorts: Math.max(0, _num(rawD.totalPorts, 0)), splitterLossDb: _num(rawD.splitterLossDb, 999),
+    receivedPowerDbm: _num(rawD.receivedPowerDbm, -999), txPowerDbm: _num(rawD.txPowerDbm, 0),
+    rxSensitivityDbm: _num(rawD.rxSensitivityDbm, 0), fiberLossDb: _num(rawD.fiberLossDb, 999),
+    connectorLossDb: _num(rawD.connectorLossDb, 0), totalLinkLossDb: _num(rawD.totalLinkLossDb, 999),
+    dropDistanceKm: Math.max(0, _num(rawD.dropDistanceKm, 0)),
+    powerDrawWatts: Math.max(0, _num(rawD.powerDrawWatts, 0)),
+    switchingFabricGbps: Math.max(0, _num(rawD.switchingFabricGbps, 0)) };
+  const derivedStatus = (d.opticalMarginDb < 1.0 || rawD.invalidConfig)
+    ? OLT_CHASSIS_CONSTANTS.STATUS.OPTICAL_DEFICIT
+    : (d.portSaturationPct >= 95 ? OLT_CHASSIS_CONSTANTS.STATUS.PORT_SATURATED
+      : (d.portSaturationPct >= 85 || d.opticalMarginDb < 2.5)
+        ? OLT_CHASSIS_CONSTANTS.STATUS.CAPACITY_WARNING : OLT_CHASSIS_CONSTANTS.STATUS.OPTIMAL);
+  const derivedColor = derivedStatus === OLT_CHASSIS_CONSTANTS.STATUS.OPTIMAL ? '#10b981'
+    : derivedStatus === OLT_CHASSIS_CONSTANTS.STATUS.CAPACITY_WARNING ? '#f59e0b' : '#ef4444';
   const isCompact = Boolean(options.isCompact);
 
   if (isCompact) {
@@ -373,12 +384,12 @@ export function renderOltChassisDiagramSvg(dynamics, options = {}) {
     const satBarWidth = Math.round((Math.min(100, d.portSaturationPct) / 100) * 260);
     const satColor = d.portSaturationPct >= 85 ? '#f59e0b' : '#10b981';
 
-    return `<svg class="olt-chassis-svg olt-compact-svg" viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Carrier OLT Chassis and Port Capacity Summary">
+    return `<svg class="olt-chassis-svg olt-compact-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Carrier OLT Chassis and Port Capacity Summary">
       <rect width="${width}" height="${height}" rx="8" fill="var(--bg-card, #1e293b)" stroke="var(--border, #334155)"/>
 
       <!-- Header -->
       <text x="20" y="24" fill="#38bdf8" font-size="10.5" font-weight="700">OPTICAL OLT CHASSIS MATRIX</text>
-      <text x="340" y="24" fill="${d.statusColor}" font-size="9.5" font-weight="700" text-anchor="end">${d.status}</text>
+      <text x="340" y="24" fill="${derivedColor}" font-size="9.5" font-weight="700" text-anchor="end">${_esc(derivedStatus)}</text>
 
       <!-- Port Saturation Bar -->
       <text x="20" y="45" fill="var(--text-muted, #94a3b8)" font-size="8.5">CHASSIS PORT SATURATION: <tspan fill="#e2e8f0" font-weight="700">${d.portSaturationPct}%</tspan> (${d.activeSubscribers} / ${d.maxTotalSubscribers})</text>
@@ -405,7 +416,7 @@ export function renderOltChassisDiagramSvg(dynamics, options = {}) {
 
       <rect x="128" y="112" width="105" height="26" rx="4" fill="var(--bg-surface, #0f172a)" stroke="var(--border, #334155)"/>
       <text x="180" y="123" fill="var(--text-muted, #94a3b8)" font-size="7.5" text-anchor="middle">SPLIT RATIO</text>
-      <text x="180" y="133" fill="#a78bfa" font-size="9" font-weight="700" text-anchor="middle">${d.splitRatio} (${d.splitterLossDb} dB)</text>
+      <text x="180" y="133" fill="#a78bfa" font-size="9" font-weight="700" text-anchor="middle">${_esc(d.splitRatio)} (${d.splitterLossDb} dB)</text>
 
       <rect x="240" y="112" width="105" height="26" rx="4" fill="var(--bg-surface, #0f172a)" stroke="var(--border, #334155)"/>
       <text x="292" y="123" fill="var(--text-muted, #94a3b8)" font-size="7.5" text-anchor="middle">RX SENSITIVITY</text>
@@ -417,13 +428,13 @@ export function renderOltChassisDiagramSvg(dynamics, options = {}) {
   const width = 800;
   const height = 430;
 
-  return `<svg class="olt-chassis-svg olt-expanded-svg" viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Line Terminal Chassis Slot Architecture and Splitter Loss Budget">
+  return `<svg class="olt-chassis-svg olt-expanded-svg" dir="ltr" style="direction:ltr;display:block" viewBox="0 0 ${width} ${height}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Line Terminal Chassis Slot Architecture and Splitter Loss Budget">
     <rect width="${width}" height="${height}" rx="10" fill="var(--bg-card, #1e293b)" stroke="var(--border, #334155)"/>
 
     <!-- PANEL 1: CHASSIS HARDWARE ELEVATION & LINE CARDS -->
     <rect x="25" y="20" width="750" height="185" rx="6" fill="var(--bg-surface, #0f172a)" stroke="var(--border, #334155)"/>
-    <text x="40" y="42" fill="#38bdf8" font-size="12" font-weight="700">PANEL 1: MODULAR OLT CHASSIS SLOT ELEVATION (${d.model})</text>
-    <text x="755" y="42" fill="var(--text-muted, #94a3b8)" font-size="10" text-anchor="end">Facility: ${d.coFacility} | Power: ${d.powerDrawWatts} W</text>
+    <text x="40" y="42" fill="#38bdf8" font-size="12" font-weight="700">PANEL 1: MODULAR OLT CHASSIS SLOT ELEVATION (${_esc(d.model)})</text>
+    <text x="755" y="42" fill="var(--text-muted, #94a3b8)" font-size="10" text-anchor="end">Facility: ${_esc(d.coFacility)} | Power: ${d.powerDrawWatts} W</text>
 
     <!-- Main Chassis Outer Frame -->
     <rect x="40" y="60" width="720" height="125" rx="4" fill="#1e293b" stroke="#475569" stroke-width="2"/>
@@ -466,7 +477,7 @@ export function renderOltChassisDiagramSvg(dynamics, options = {}) {
     <!-- PANEL 2: OPTICAL POWER LINK BUDGET & SPLITTER CASCADE -->
     <rect x="25" y="220" width="750" height="195" rx="6" fill="var(--bg-surface, #0f172a)" stroke="var(--border, #334155)"/>
     <text x="40" y="242" fill="#a78bfa" font-size="12" font-weight="700">PANEL 2: ODN PASSIVE SPLITTER &amp; POWER LOSS BUDGET (ITU-T G.984.2)</text>
-    <text x="755" y="242" fill="${d.statusColor}" font-size="10" font-weight="700" text-anchor="end">Status: ${d.status}</text>
+    <text x="755" y="242" fill="${derivedColor}" font-size="10" font-weight="700" text-anchor="end">Status: ${_esc(derivedStatus)}</text>
 
     <!-- Budget Step Diagram: OLT Tx -> Fiber -> Splitter -> Subscriber ONT -->
     <!-- Node 1: OLT Optical Transceiver -->
@@ -484,7 +495,7 @@ export function renderOltChassisDiagramSvg(dynamics, options = {}) {
     <rect x="260" y="260" width="170" height="100" rx="4" fill="#1e293b" stroke="#a78bfa" stroke-width="2"/>
     <text x="345" y="282" fill="#a78bfa" font-size="10.5" font-weight="700" text-anchor="middle">ODN SPLITTER STAGE</text>
     <text x="345" y="302" fill="#f59e0b" font-size="12" font-weight="700" text-anchor="middle">-${d.splitterLossDb} dB Loss</text>
-    <text x="345" y="320" fill="#e2e8f0" font-size="9" text-anchor="middle">Ratio: ${d.splitRatio} (PLC)</text>
+    <text x="345" y="320" fill="#e2e8f0" font-size="9" text-anchor="middle">Ratio: ${_esc(d.splitRatio)} (PLC)</text>
     <text x="345" y="338" fill="var(--text-muted, #94a3b8)" font-size="8" text-anchor="middle">Connectors: -${d.connectorLossDb} dB</text>
 
     <!-- Drop Cable Arrow -->

@@ -90,17 +90,37 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const cell = String(value ?? '');
-  return /[",\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+  let cell = String(value ?? '');
+  // Spreadsheet formula guard: a leading = + - @ (after spaces) is
+  // quoted with an apostrophe so a name or note can never run as a
+  // formula, and a bare CR can never forge a new row.
+  if (/^\s*[=+@-]/.test(cell)) cell = `'${cell}`;
+  return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
 // A ledger figure in integer cents, or null when missing or
 // unusable. Zero is a real figure; a blank, a boolean, a
 // non-finite value, or a negative amount is not a figure at all.
+
+// Urdu/Arabic-Indic digits fold to ASCII so operator-typed figures
+// and dates (۵۰۰, ۲۰۲۶-۱۰-۱۲) are honoured instead of refused.
+const foldDigits = (value) => (typeof value === 'string'
+  ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+  : value);
+const cleanNumber = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
 function toLedgerCents(amount) {
-  if (typeof amount === 'boolean' || amount === null || amount === undefined) return null;
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num < 0) return null;
+  // A blank or an array is not a zero figure: Number('') and
+  // Number([]) are both 0, which would zero-fill the balance.
+  const num = cleanNumber(amount);
+  if (num === null || num < 0) return null;
   return Math.round(num * 100);
 }
 
@@ -116,9 +136,12 @@ export function normalizeLetterVariant(value) {
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validLetterDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
+  // Only a real datetime separator may follow the date; junk glued
+  // to the date (2026-10-12XYZ) is not a date.
+  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return null;
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
@@ -127,7 +150,7 @@ export function validLetterDate(value) {
 }
 
 export function validLetterMonth(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   return MONTH_RE.test(raw) ? raw : null;
 }
 
@@ -168,6 +191,9 @@ export function letterStatus(caseRecord, resolution) {
   if (!caseRecord || typeof caseRecord !== 'object') return 'not_resolved';
   if (text(caseRecord.status).toLowerCase() !== 'resolved') return 'not_resolved';
   if (!resolution || typeof resolution !== 'object') return 'awaiting';
+  // Another case's resolution is not this case's letter.
+  const resCase = text(resolution.caseId);
+  if (resCase && resCase !== text(caseRecord.id)) return 'awaiting';
   if (!text(resolution.finding) || !text(resolution.outcome)) return 'awaiting';
   return 'ready';
 }
@@ -196,7 +222,10 @@ export function buildOutcomeLetter({ caseRecord, resolution, billTotal, payments
     customerName: text(caseRecord.customerName),
     billId: text(caseRecord.billId),
     billMonth: text(caseRecord.billMonth),
-    disputedAmount: caseRecord.disputedAmount ?? null,
+    disputedAmount: (() => {
+      const cents = toLedgerCents(caseRecord.disputedAmount);
+      return cents === null || cents === 0 ? null : fromCents(cents);
+    })(),
     reason: text(caseRecord.reason).toLowerCase().replace(/[\s-]+/g, '_'),
     reasonLabel: reasonLabel(caseRecord.reason, useVariant),
     finding: text(resolution.finding),
@@ -224,7 +253,7 @@ function buildOutcomeLetterText(letter) {
     const parts = [
       `السلام علیکم ${name}،`,
       `شاہدرہ فائبر نیٹ — آپ کے بل ${letter.billId} کے بارے میں فیصلہ:`,
-      `آپ نے ${formatAmount(letter.disputedAmount)} کی رقم پر اعتراض کیا تھا (${letter.reasonLabel})۔`,
+      letter.disputedAmount === null ? `آپ نے بل پر اعتراض کیا تھا (${letter.reasonLabel})۔` : `آپ نے ${formatAmount(letter.disputedAmount)} کی رقم پر اعتراض کیا تھا (${letter.reasonLabel})۔`,
       `ہماری تحقیق: ${letter.finding}`,
       `فیصلہ: ${letter.outcome}`,
     ];
@@ -246,7 +275,7 @@ function buildOutcomeLetterText(letter) {
   const parts = [
     `Assalam-o-Alaikum ${name},`,
     `Shahdara Fiber Net — decision on your bill ${letter.billId}:`,
-    `You disputed ${formatAmount(letter.disputedAmount)} (${letter.reasonLabel}).`,
+    letter.disputedAmount === null ? `You disputed this bill (${letter.reasonLabel}).` : `You disputed ${formatAmount(letter.disputedAmount)} (${letter.reasonLabel}).`,
     `Our finding: ${letter.finding}`,
     `Decision: ${letter.outcome}`,
   ];
@@ -268,8 +297,8 @@ function buildOutcomeLetterText(letter) {
 
 export function letterSummaryText(letter) {
   if (!letter) return 'No outcome letter for this case.';
-  const balance = letter.resultingBalance === null ? 'balance not recorded' : `resulting balance ${formatAmount(letter.resultingBalance)}`;
-  return `Outcome letter for case ${letter.caseId} (bill ${letter.billId}): disputed ${formatAmount(letter.disputedAmount)}, ${letter.pathLabel}, ${balance}.`;
+  const balance = letter.resultingBalance === null || letter.resultingBalance === undefined ? 'balance not recorded' : `resulting balance ${formatAmount(letter.resultingBalance)}`;
+  return `Outcome letter for case ${letter.caseId} (bill ${letter.billId}): disputed ${letter.disputedAmount === null || letter.disputedAmount === undefined ? 'amount not recorded' : formatAmount(letter.disputedAmount)}, ${letter.pathLabel}, ${balance}.`;
 }
 
 // Read-only monthly view. `month` is YYYY-MM and matches a
@@ -292,9 +321,16 @@ export function buildMonthlyDisputeView(cases, resolutions, month) {
   let undatedResolved = 0;
   let allResolved = 0;
   const awaiting = [];
+  const seenCaseIds = new Set();
   for (const entry of caseList) {
     if (!entry || typeof entry !== 'object') continue;
     if (text(entry.status).toLowerCase() !== 'resolved') continue;
+    // The same case stored twice is one resolved dispute.
+    const caseKey = text(entry.id);
+    if (caseKey) {
+      if (seenCaseIds.has(caseKey)) continue;
+      seenCaseIds.add(caseKey);
+    }
     allResolved += 1;
     const resolution = byId.get(text(entry.id));
     if (!resolution || !text(resolution.finding) || !text(resolution.outcome)) {
@@ -367,7 +403,7 @@ export function monthlyDisputeHtml(view) {
 
 export function monthlyDisputeCsv(view) {
   if (!view) return '';
-  const lines = ['section,reason,outcome,count'].map(csvCell).join(',');
+  const lines = ['section', 'reason', 'outcome', 'count'].map(csvCell).join(',');
   const rows = [];
   for (const row of view.byReason) rows.push(['reason', row.label, '', row.count].map(csvCell).join(','));
   for (const row of view.byOutcome) rows.push(['outcome', '', row.outcome, row.count].map(csvCell).join(','));
@@ -389,8 +425,12 @@ export function logLetterSent(log, { caseId, customerId, sentAt, channel, varian
   const list = Array.isArray(log) ? [...log] : [];
   const id = text(caseId);
   const customer = text(customerId);
-  const time = text(sentAt);
-  if (!id || !customer || !time) return list;
+  const time = foldDigits(text(sentAt));
+  if (!id || !customer || !validLetterDate(time)) return list;
+  const variantKey = normalizeLetterVariant(variant);
+  // A double-tap logs one send, not two.
+  if (list.some((entry) => text(entry?.caseId) === id && text(entry?.sentAt) === time
+    && normalizeLetterVariant(entry?.variant) === variantKey)) return list;
   list.push({
     caseId: id,
     customerId: customer,

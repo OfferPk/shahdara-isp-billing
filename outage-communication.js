@@ -38,13 +38,60 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Damaged-record guards (Customers outage batch): Urdu/Arabic/fullwidth
+// digits fold to ASCII, bidi marks never forge an id or a second row,
+// placeholder text is empty, and alias spellings share one row.
+function foldDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function stripBidi(value) {
+  return String(value).replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none',
+  'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
+function nameKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(stripBidi(String(value).normalize('NFKC')))
+    .replace(/\u200B/g, ' ').replace(/[\u200C\u200D]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function displayText(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const clean = foldDigits(stripBidi(String(value).normalize('NFKC')))
+    .replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function messageText(value) {
+  if (typeof value !== 'string') return '';
+  const clean = stripBidi(value).trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function idText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  const clean = foldDigits(stripBidi(value.normalize('NFKC'))).replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(nameKey(clean).replace(/\.+$/, '')) ? '' : clean;
+}
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const clean = foldDigits(stripBidi(value.normalize('NFKC'))).trim();
+  return validOutageCommunicationDate(clean) ? clean : '';
+}
+function canonicalTime(value) {
+  if (typeof value !== 'string') return '';
+  const clean = foldDigits(stripBidi(value.normalize('NFKC'))).trim();
+  return validOutageCommunicationTime(clean) ? clean : '';
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validOutageCommunicationDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const folded = foldDigits(stripBidi(value.normalize('NFKC'))).trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -57,7 +104,8 @@ export function validOutageCommunicationDate(value) {
 
 export function validOutageCommunicationTime(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  const folded = foldDigits(stripBidi(value.normalize('NFKC'))).trim();
+  const match = /^(\d{2}):(\d{2})$/.exec(folded);
   if (!match) return false;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
@@ -68,14 +116,14 @@ function cleanMohallas(raw) {
   const values = Array.isArray(raw)
     ? raw
     : typeof raw === 'string'
-      ? raw.split(',')
+      ? raw.split(/[,\u060C;\u061B]/)
       : [];
   const seen = new Set();
   const out = [];
   for (const value of values) {
-    const name = text(value);
+    const name = displayText(value);
     if (!name) continue;
-    const key = name.toLowerCase();
+    const key = nameKey(name);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(name);
@@ -85,17 +133,17 @@ function cleanMohallas(raw) {
 
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const incidentId = text(raw.incidentId);
-  const date = text(raw.date);
-  const time = text(raw.time);
+  const id = idText(raw.id);
+  const incidentId = idText(raw.incidentId);
+  const date = canonicalDate(raw.date);
+  const time = canonicalTime(raw.time);
   if (!id || !incidentId) return null;
-  if (!validOutageCommunicationDate(date)) return null;
-  if (!validOutageCommunicationTime(time)) return null;
+  if (!date) return null;
+  if (!time) return null;
   const mohallas = cleanMohallas(raw.mohallas);
   if (!mohallas.length) return null;
-  const message = text(raw.message);
-  const channel = text(raw.channel);
+  const message = messageText(raw.message);
+  const channel = displayText(raw.channel);
   return { id, incidentId, date, time, mohallas, message, channel };
 }
 
@@ -123,14 +171,14 @@ export function recordOutageCommunication(list, raw) {
 
 export function removeOutageCommunication(list, id) {
   const clean = normalizeOutageCommunicationList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return clean;
   return clean.filter((item) => item.id !== wanted);
 }
 
 export function findOutageCommunication(list, id) {
   const clean = normalizeOutageCommunicationList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return null;
   return clean.find((item) => item.id === wanted) || null;
 }
@@ -147,16 +195,16 @@ export function outageCommunicationSorted(list) {
 }
 
 export function communicationsForIncident(list, incidentId) {
-  const wanted = text(incidentId).toLowerCase();
+  const wanted = nameKey(idText(incidentId));
   if (!wanted) return [];
-  return outageCommunicationSorted(list).filter((item) => item.incidentId.toLowerCase() === wanted);
+  return outageCommunicationSorted(list).filter((item) => nameKey(item.incidentId) === wanted);
 }
 
 export function outageCommunicationIncidents(list) {
   const seen = new Set();
   const out = [];
   for (const item of outageCommunicationSorted(list)) {
-    const key = item.incidentId.toLowerCase();
+    const key = nameKey(item.incidentId);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.incidentId);
@@ -169,7 +217,7 @@ export function outageCommunicationMohallas(list) {
   const out = [];
   for (const item of outageCommunicationSorted(list)) {
     for (const name of item.mohallas) {
-      const key = name.toLowerCase();
+      const key = nameKey(name);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(name);
@@ -183,7 +231,7 @@ export function outageCommunicationChannels(list) {
   const out = [];
   for (const item of outageCommunicationSorted(list)) {
     if (!item.channel) continue;
-    const key = item.channel.toLowerCase();
+    const key = nameKey(item.channel);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.channel);
@@ -228,7 +276,13 @@ export function outageCommunicationAllHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+  let clean = String(value ?? '');
+  const head = clean.trimStart();
+  // Spreadsheet formula guard; a plain negative number stays a number.
+  if (/^[=+\-@\t\r]/.test(head) && !/^\-\d+(\.\d+)?$/.test(head)) {
+    clean = `'${clean}`;
+  }
+  return `"${clean.replace(/"/g, '""')}"`;
 }
 
 export function outageCommunicationCsv(list) {

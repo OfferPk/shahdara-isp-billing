@@ -41,30 +41,43 @@ export const HISTORY_CREDIT_INLINE_BILL_NOT_RECORDED_TEXT = 'bill not recorded';
 export const HISTORY_CREDIT_INLINE_BALANCE_NOT_RECORDED_TEXT = 'not recorded';
 
 function cleanCreditInlineKey(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  if (text === '' || /\s/.test(text) || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(text)) return '';
+  return text.toLowerCase();
 }
 
 function cleanCreditInlineText(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function cleanCreditInlineDate(value) {
+  const text = cleanCreditInlineText(value);
+  const month = /^(\d{4})-(\d{2})$/.exec(text);
+  if (month) return Number(month[2]) >= 1 && Number(month[2]) <= 12 ? text : '';
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!day) return '';
+  const y = Number(day[1]); const m = Number(day[2]); const d = Number(day[3]);
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+  return days && d >= 1 && d <= days ? text : '';
 }
 
 function finiteCreditInlineCents(value) {
-  // A missing, boolean or blank figure is not a number, never zero:
-  // Number(null) is 0 and Number(true) is 1, and both would invent
-  // credit out of nothing.
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount);
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? Math.round(amount) : null;
 }
 
 // The sort key of a date: a month-only date counts as the first of
 // that month for ordering but is shown exactly as recorded — a day
 // is never guessed. An undated record sorts last.
 function creditInlineSortKey(value) {
-  const text = cleanCreditInlineText(value);
+  const text = cleanCreditInlineDate(value);
   if (text === '') return '9999-99-99';
   if (/^\d{4}-\d{2}$/.test(text)) return `${text}-01`;
   return text;
@@ -77,9 +90,10 @@ function creditInlineSortKey(value) {
 // record is dropped here rather than shown as a guessed line.
 export function historyCreditInlineIsApplication(application, customerId) {
   if (!application || typeof application !== 'object') return false;
-  if (cleanCreditInlineKey(application.customerId) !== cleanCreditInlineKey(customerId)) return false;
-  if (cleanCreditInlineText(application.creditEntryId ?? application.entryId) === '') return false;
-  if (cleanCreditInlineText(application.billId ?? application.bill) === '') return false;
+  const custKey = cleanCreditInlineKey(customerId);
+  if (custKey === '' || cleanCreditInlineKey(application.customerId) !== custKey) return false;
+  if (cleanCreditInlineKey(application.creditEntryId ?? application.entryId) === '') return false;
+  if (cleanCreditInlineKey(application.billId ?? application.bill) === '') return false;
   const amountCents = finiteCreditInlineCents(application.amountCents);
   return amountCents !== null && amountCents > 0;
 }
@@ -109,10 +123,14 @@ export function historyCreditInlineLines(input = {}) {
   }
 
   const usable = [];
+  const seenApplicationIds = new Set();
   for (const application of applications) {
     if (!historyCreditInlineIsApplication(application, customerId)) continue;
+    const appId = cleanCreditInlineKey(application.id);
+    if (appId !== '' && seenApplicationIds.has(appId)) continue;
+    if (appId !== '') seenApplicationIds.add(appId);
     usable.push({
-      date: cleanCreditInlineText(application.date),
+      date: cleanCreditInlineDate(application.date),
       bill: cleanCreditInlineText(application.billLabel ?? application.billMonth) || cleanCreditInlineText(application.billId ?? application.bill),
       amountCents: finiteCreditInlineCents(application.amountCents),
       creditEntryId: cleanCreditInlineText(application.creditEntryId ?? application.entryId),
@@ -155,7 +173,7 @@ export function historyCreditInlineLines(input = {}) {
       date: application.date,
       bill: application.bill,
       amountCents: application.amountCents,
-      remainingCents: entryAmount === undefined ? null : entryAmount - (appliedSoFar + application.amountCents),
+      remainingCents: entryAmount === undefined ? null : Math.max(0, entryAmount - (appliedSoFar + application.amountCents)),
       balanceAfterCents: balanceCents,
       creditEntryId: application.creditEntryId,
       applicationId: application.applicationId,
@@ -192,7 +210,7 @@ export function historyCreditInlineRemainingCents(lines) {
     if (key === '') continue;
     const remaining = finiteCreditInlineCents(line.remainingCents);
     if (remaining === null) continue;
-    lastRemainingByEntry.set(key, remaining);
+    lastRemainingByEntry.set(key, Math.max(0, remaining));
   }
   let total = 0;
   for (const remaining of lastRemainingByEntry.values()) total += remaining;
@@ -223,14 +241,16 @@ export function historyCreditInlineBalanceNote(balanceCents) {
 
 export function historyCreditInlineLineText(line) {
   if (!line || typeof line !== 'object') return '';
-  const date = line.date ? line.date : HISTORY_CREDIT_INLINE_DATE_NOT_RECORDED_TEXT;
-  const bill = line.bill ? line.bill : HISTORY_CREDIT_INLINE_BILL_NOT_RECORDED_TEXT;
+  const date = cleanCreditInlineDate(line.date) || HISTORY_CREDIT_INLINE_DATE_NOT_RECORDED_TEXT;
+  const bill = cleanCreditInlineText(line.bill) || HISTORY_CREDIT_INLINE_BILL_NOT_RECORDED_TEXT;
   const amount = formatCreditInlineAmount(line.amountCents);
-  const remaining = line.remainingCents === null || line.remainingCents === undefined
+  const remainingValue = finiteCreditInlineCents(line.remainingCents);
+  const remaining = remainingValue === null
     ? HISTORY_CREDIT_INLINE_BALANCE_NOT_RECORDED_TEXT
-    : formatCreditInlineAmount(line.remainingCents);
+    : formatCreditInlineAmount(Math.max(0, remainingValue));
   const note = historyCreditInlineBalanceNote(line.balanceAfterCents);
-  const extra = line.note ? ` · ${line.note}` : '';
+  const noteText = cleanCreditInlineText(line.note);
+  const extra = noteText ? ` · ${noteText}` : '';
   return `${date} · Credit ${amount} applied to ${bill} · Remaining ${remaining} · Balance after ${note}${extra}`;
 }
 

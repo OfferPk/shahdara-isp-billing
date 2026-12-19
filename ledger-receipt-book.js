@@ -54,9 +54,34 @@ import { receiptNumberFromReference } from './receipt-gap-audit.js';
 import { normalizeLedgerAmount } from './ledger-amount-range.js';
 
 /** The chosen series id, trimmed — or '' when no book is chosen. */
+const BIDI_RE = /[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', '-', '--', 'null', 'undefined']);
+
+function foldDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 export function normalizeLedgerReceiptBookFilter(value) {
   if (typeof value !== 'string') return '';
-  return value.trim();
+  const chosen = value.replace(BIDI_RE, '').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDERS.has(chosen.toLowerCase()) ? '' : chosen;
+}
+
+// Money seam: type first, parse after. A boolean, array, hex or
+// exponent string, or Infinity never becomes rupees; Urdu-digit
+// and comma-grouped figures the owner types do.
+function ledgerAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const text = foldDigits(value).replace(/[,\u066C\s]/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return 0;
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+function isVoided(entry) {
+  const v = entry?.voided;
+  return v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()));
 }
 
 /** True when a receipt book is chosen. */
@@ -98,7 +123,13 @@ export function ledgerReceiptBookOptions(seriesList) {
  * entry belongs to no book.
  */
 export function ledgerReceiptBookOfEntry(entry, seriesList) {
-  const reference = entry?.receiptNumber ?? entry?.permanentReceiptNumber ?? '';
+  // A blank or placeholder stored number must not block the
+  // permanent-number fallback; Urdu digits fold to ASCII first.
+  const usable = (v) => (typeof v === 'string'
+    && v.replace(BIDI_RE, '').trim() !== ''
+    && !PLACEHOLDERS.has(v.replace(BIDI_RE, '').trim().toLowerCase())
+    ? foldDigits(v.replace(BIDI_RE, '').trim()) : '');
+  const reference = usable(entry?.receiptNumber) || usable(entry?.permanentReceiptNumber);
   const number = receiptNumberFromReference(reference);
   if (number === null) return null;
   return seriesForNumber(seriesList, number);
@@ -138,23 +169,30 @@ export function searchLedgerByReceiptBook(transactions, seriesList, seriesId) {
 export function ledgerReceiptBookSummary(entries) {
   const list = Array.isArray(entries) ? entries : [];
   let count = 0;
-  let total = 0;
+  let paisa = 0;
+  const seen = new Set();
   for (const entry of list) {
-    if (entry?.voided === true) continue;
+    if (isVoided(entry)) continue;
+    // The same payment listed twice is one collection, not two.
+    const pid = typeof entry?.paymentId === 'string' ? entry.paymentId.trim() : '';
+    if (pid) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+    }
     count += 1;
-    total += Number(entry?.amount) || 0;
+    paisa += Math.round(ledgerAmount(entry?.amount) * 100);
   }
-  return { count, total };
+  return { count, total: paisa / 100 };
 }
 
 /** Whole rupees, formatted the way the owner types them. */
 function formatLedgerReceiptBookRupees(rupees) {
-  return `Rs ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `Rs ${Math.round(ledgerAmount(rupees)).toLocaleString('en-PK')}`;
 }
 
 /** The total, formatted the way the ledger's summary bar shows it. */
 export function formatLedgerReceiptBookPkrTotal(rupees) {
-  return `PKR ${Math.round(Number(rupees) || 0).toLocaleString('en-PK')}`;
+  return `PKR ${Math.round(ledgerAmount(rupees)).toLocaleString('en-PK')}`;
 }
 
 /**
@@ -192,8 +230,9 @@ export function ledgerReceiptBookRangeEmptyText(seriesList, seriesId, min, max) 
   const chosen = normalizeLedgerReceiptBookFilter(seriesId);
   if (chosen === '') return 'No recorded payments match these filters.';
   const label = ledgerReceiptBookLabel(seriesList, chosen);
-  const low = normalizeLedgerAmount(min);
-  const high = normalizeLedgerAmount(max);
+  const bound = (v) => normalizeLedgerAmount(typeof v === 'string' ? foldDigits(v) : v);
+  const low = bound(min);
+  const high = bound(max);
   if (low !== null && high !== null) {
     const from = Math.min(low, high);
     const to = Math.max(low, high);

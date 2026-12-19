@@ -47,6 +47,29 @@ const nextMonthKey = (month) => {
   return `${nextYear}-${String(nextNumber).padStart(2, '0')}`;
 };
 
+// Damaged/imported rows carry flags and money in many spellings; one
+// strict reading everywhere so totals never count a voided receipt,
+// a hex/bool amount, or an archived 'true' string as live money.
+const truthyFlag = (v) => v === true || v === 1
+  || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase()));
+const foldDigits = (v) => String(v).replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+  .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660));
+const strictMoney = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v !== 'string') return NaN;
+  const t = foldDigits(v).trim().replace(/,/g, '');
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+};
+const validMonthKey = (v) => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const validDateKey = (v) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+};
+const safeNum = (v) => { const n = strictMoney(v); return Number.isFinite(n) ? n : 0; };
+const csvGuard = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v.trimStart()) ? `'${v}` : v);
+
 export const BILLING_CORRECTNESS_STORAGE_KEY = 'shahdara_billing_correctness_audits_v1';
 
 export const AUDIT_SEVERITY = Object.freeze({
@@ -117,7 +140,13 @@ export const SHAHDARA_BILLING_PRESETS = Object.freeze([
  * @returns {Object} Complete audit results with metrics, bill register, and discrepancies.
  */
 export function auditBillingCorrectness(state, referenceDate = new Date()) {
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customers = (Array.isArray(state?.customers) ? state.customers : [])
+    .filter((c) => c && typeof c === 'object' && !Array.isArray(c))
+    .map((c) => ({ ...c, archived: truthyFlag(c.archived), isFreeConnection: truthyFlag(c.isFreeConnection),
+      bills: (Array.isArray(c.bills) ? c.bills : [])
+        .filter((b) => b && typeof b === 'object' && !Array.isArray(b))
+        .map((b) => ({ ...b, payments: (Array.isArray(b.payments) ? b.payments : [])
+          .filter((x) => x && typeof x === 'object' && !Array.isArray(x)) })) }));
   const currentDateStr = referenceDate.toISOString().slice(0, 10);
   const currentMonth = monthKey(referenceDate);
 
@@ -183,19 +212,33 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
       }
     }
 
-    const bills = Array.isArray(customer.bills) ? customer.bills : [];
-    const isArchived = customer.archived === true;
+    const bills = (Array.isArray(customer.bills) ? customer.bills : []).filter((b) => b && typeof b === 'object' && !Array.isArray(b));
+    const isArchived = truthyFlag(customer.archived);
     const archiveMonth = isArchived && typeof customer.archivedAt === 'string' ? customer.archivedAt.slice(0, 7) : null;
 
     // Check Bills
+    const seenBillMonths = new Set();
     for (const bill of bills) {
-      const month = bill.month || '';
+      const month = typeof bill.month === 'string' ? bill.month.trim() : '';
+      if (!validMonthKey(month)) {
+        discrepancies.push({
+          id: `disc-month-${customerId}-${month || 'blank'}`,
+          ruleId: AUDIT_RULE_CODES.NON_STANDARD_DUE_DATE,
+          severity: AUDIT_SEVERITY.INFO,
+          customerId, customerNumber, customerName, month: month || null,
+          message: `Bill month "${month || 'blank'}" is not a real YYYY-MM month, so it is kept out of billed and dues totals.`,
+          suggestion: 'Correct the bill month so the bill joins its real cycle.'
+        });
+        continue;
+      }
+      if (seenBillMonths.has(month)) continue; // same customer+month twice: count once
+      seenBillMonths.add(month);
       const summary = allocations.forMonth?.(customer.id, month);
       const billAmount = bill.dueAmount;
-      const isUnpriced = billAmount === null || billAmount === undefined || billAmount === '' || !Number.isFinite(Number(billAmount)) || Number(billAmount) <= 0;
+      const isUnpriced = !Number.isFinite(strictMoney(billAmount)) || strictMoney(billAmount) <= 0;
 
       // Status check
-      const derivedStatus = derivedBillStatus(customer, bill, allocations);
+      const derivedStatus = isUnpriced ? BILLING_STATUSES.NOT_SET : derivedBillStatus(customer, bill, allocations);
       if (derivedStatus === BILLING_STATUSES.PAID) paidBillsCount++;
       else if (derivedStatus === BILLING_STATUSES.PARTIAL) partialBillsCount++;
       else if (derivedStatus === BILLING_STATUSES.PENDING) pendingBillsCount++;
@@ -224,7 +267,7 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
       {
         const pauseStartDate = sanitizePauseFields(customer).pauseStartDate;
         const createdDate = typeof bill.createdAt === 'string' ? bill.createdAt.slice(0, 10) : '';
-        if (bill.generated === true && pauseStartDate && createdDate && createdDate >= pauseStartDate && isBillingPaused(customer, month)) {
+        if (truthyFlag(bill.generated) && pauseStartDate && createdDate && createdDate >= pauseStartDate && isBillingPaused(customer, month)) {
           customerHasDiscrepancy = true;
           discrepancies.push({
             id: `disc-pause-${customerId}-${month}`,
@@ -247,7 +290,7 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
       // a configuration gap, and the "configure a selling amount"
       // advice below would contradict the FREE rule. Every other
       // check on the bill (payments, due date, allocation) still runs.
-      if (isUnpriced && customer.isFreeConnection !== true) {
+      if (isUnpriced && !truthyFlag(customer.isFreeConnection)) {
         customerHasDiscrepancy = true;
         discrepancies.push({
           id: `disc-unpriced-${customerId}-${month}`,
@@ -261,7 +304,7 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
           suggestion: 'Configure a valid monthly selling amount or package nominal price.'
         });
       } else {
-        const billCents = Math.round(Number(billAmount) * 100);
+        const billCents = Math.round(strictMoney(billAmount) * 100);
         totalBilledAmountCents += billCents;
       }
 
@@ -282,11 +325,11 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
       }
 
       // Check Payments on this bill
-      const payments = Array.isArray(bill.payments) ? bill.payments : [];
+      const payments = (Array.isArray(bill.payments) ? bill.payments : []).filter((x) => x && typeof x === 'object' && !Array.isArray(x));
       for (const p of payments) {
         const pId = p.id || '';
         const pDate = p.date || '';
-        const pAmount = Number(p.amount);
+        const pAmount = strictMoney(p.amount);
         const pMethod = p.method || '';
 
         // Check Duplicate Payment ID
@@ -309,8 +352,14 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
           }
         }
 
-        // Check Future Payment Date
-        if (pDate && pDate > currentDateStr) {
+        // A voided receipt is not collection, and a duplicate receipt
+        // id is counted once: neither joins the collected total, and a
+        // voided row raises no future-date or method finding.
+        const isDuplicatePayment = Boolean(pId) && discrepancies.some((d) => d.id === `disc-dup-pmt-${pId}`);
+        if (truthyFlag(p.voided) || truthyFlag(p.void) || isDuplicatePayment) continue;
+
+        // Check Future Payment Date (real calendar dates only)
+        if (validDateKey(pDate) && pDate > currentDateStr) {
           customerHasDiscrepancy = true;
           discrepancies.push({
             id: `disc-fut-pmt-${pId || Math.random()}`,
@@ -431,7 +480,7 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
         customerPhone: customer.phone || '',
         customerArea: customer.mohalla || customer.zone || 'Shahdara',
         month,
-        dueAmount: isUnpriced ? null : Number(billAmount),
+        dueAmount: isUnpriced ? null : strictMoney(billAmount),
         dueDate: bill.dueDate || expectedDueDate,
         actualReceipts: summary ? summary.actualReceiptsCents / 100 : 0,
         sameMonthApplied: summary ? summary.sameMonthAppliedCents / 100 : 0,
@@ -502,7 +551,10 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
   const warningCount = discrepancies.filter(d => d.severity === AUDIT_SEVERITY.WARNING).length;
   const infoCount = discrepancies.filter(d => d.severity === AUDIT_SEVERITY.INFO).length;
 
-  const cleanBillsCount = totalBills - discrepancies.filter(d => d.month && d.severity !== AUDIT_SEVERITY.INFO).length;
+  const dirtyBillKeys = new Set(discrepancies
+    .filter(d => d.month && validMonthKey(d.month) && d.severity !== AUDIT_SEVERITY.INFO)
+    .map(d => `${d.customerId}|${d.month}`));
+  const cleanBillsCount = totalBills - Math.min(totalBills, dirtyBillKeys.size);
   const cleanBillsPercent = totalBills > 0 ? Math.max(0, Math.min(100, (cleanBillsCount / totalBills) * 100)) : 100;
   const totalBilled = totalBilledAmountCents / 100;
   const totalCollected = totalCollectedAmountCents / 100;
@@ -517,8 +569,8 @@ export function auditBillingCorrectness(state, referenceDate = new Date()) {
     auditDate: currentDateStr,
     currentMonth,
     totalCustomers: countActiveCustomers(customers),
-    activeCustomers: customers.filter(c => !c.archived && c.serviceStatus === 'active').length,
-    archivedCustomers: customers.filter(c => c.archived).length,
+    activeCustomers: customers.filter(c => !truthyFlag(c.archived) && c.serviceStatus === 'active').length,
+    archivedCustomers: customers.filter(c => truthyFlag(c.archived)).length,
     totalBills,
     paidBillsCount,
     partialBillsCount,
@@ -563,15 +615,22 @@ export function renderBillingCorrectnessSvg(auditData, options = {}) {
     overallStatus = 'HEALTHY'
   } = auditData || {};
 
+  const cleanPct = Math.min(100, Math.max(0, safeNum(cleanBillsPercent)));
+  const collPct = Math.min(100, Math.max(0, safeNum(collectionEfficiencyPercent)));
+  const billTotal = Math.max(0, safeNum(totalBills));
+  const paidCount = Math.max(0, safeNum(paidBillsCount));
+  const partialCount = Math.max(0, safeNum(partialBillsCount));
+  const pendingCount = Math.max(0, safeNum(pendingBillsCount));
+  const notSetCount = Math.max(0, safeNum(notSetBillsCount));
   const statusColor = overallStatus === 'HEALTHY' ? '#10b981' : overallStatus === 'ATTENTION_REQUIRED' ? '#f59e0b' : '#ef4444';
   const statusLabel = overallStatus === 'HEALTHY' ? 'VERIFIED HEALTHY' : overallStatus === 'ATTENTION_REQUIRED' ? 'ATTENTION REQUIRED' : 'CRITICAL ISSUE';
 
   // Ring calculations
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
-  const cleanOffset = circumference - (circumference * Math.min(100, Math.max(0, cleanBillsPercent))) / 100;
-  const collOffset = circumference - (circumference * Math.min(100, Math.max(0, collectionEfficiencyPercent))) / 100;
-  const paidRatio = totalBills > 0 ? (paidBillsCount / totalBills) * 100 : 0;
+  const cleanOffset = circumference - (circumference * cleanPct) / 100;
+  const collOffset = circumference - (circumference * collPct) / 100;
+  const paidRatio = billTotal > 0 ? Math.min(100, (paidCount / billTotal) * 100) : 0;
   const paidOffset = circumference - (circumference * Math.min(100, Math.max(0, paidRatio))) / 100;
 
   return `
@@ -618,7 +677,7 @@ export function renderBillingCorrectnessSvg(auditData, options = {}) {
     <g transform="translate(40, 50)" filter="url(#shadow)">
       <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#334155" stroke-width="8"/>
       <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#10b981" stroke-width="8" stroke-dasharray="${circumference}" stroke-dashoffset="${cleanOffset}" stroke-linecap="round" transform="rotate(-90 50 50)"/>
-      <text x="50" y="54" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#f8fafc">${cleanBillsPercent}%</text>
+      <text x="50" y="54" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#f8fafc">${cleanPct}%</text>
       <text x="50" y="105" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="#94a3b8">CLEAN BILLS</text>
     </g>
 
@@ -634,33 +693,33 @@ export function renderBillingCorrectnessSvg(auditData, options = {}) {
     <g transform="translate(440, 50)" filter="url(#shadow)">
       <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#334155" stroke-width="8"/>
       <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#3b82f6" stroke-width="8" stroke-dasharray="${circumference}" stroke-dashoffset="${collOffset}" stroke-linecap="round" transform="rotate(-90 50 50)"/>
-      <text x="50" y="54" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#f8fafc">${collectionEfficiencyPercent.toFixed(0)}%</text>
+      <text x="50" y="54" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#f8fafc">${collPct.toFixed(0)}%</text>
       <text x="50" y="105" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600" fill="#94a3b8">RECOVERY</text>
     </g>
 
     <!-- Status Breakdown Stacked Bar -->
     <g transform="translate(610, 30)">
-      <text x="0" y="14" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#e2e8f0">STATUS DISTRIBUTION (${totalBills} Bills)</text>
+      <text x="0" y="14" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#e2e8f0">STATUS DISTRIBUTION (${billTotal} Bills)</text>
       <rect x="0" y="26" width="220" height="18" rx="6" fill="#334155"/>
       <!-- Segments -->
       <g transform="translate(0, 26)">
-        <rect x="0" y="0" width="${totalBills > 0 ? (paidBillsCount / totalBills) * 220 : 0}" height="18" rx="6" fill="#10b981"/>
-        <rect x="${totalBills > 0 ? (paidBillsCount / totalBills) * 220 : 0}" y="0" width="${totalBills > 0 ? (partialBillsCount / totalBills) * 220 : 0}" height="18" fill="#3b82f6"/>
-        <rect x="${totalBills > 0 ? ((paidBillsCount + partialBillsCount) / totalBills) * 220 : 0}" y="0" width="${totalBills > 0 ? (pendingBillsCount / totalBills) * 220 : 0}" height="18" fill="#f59e0b"/>
-        <rect x="${totalBills > 0 ? ((paidBillsCount + partialBillsCount + pendingBillsCount) / totalBills) * 220 : 0}" y="0" width="${totalBills > 0 ? (notSetBillsCount / totalBills) * 220 : 0}" height="18" fill="#64748b"/>
+        <rect x="0" y="0" width="${totalBills > 0 ? (billTotal > 0 ? (paidCount / billTotal) * 220 : 0) : 0}" height="18" rx="6" fill="#10b981"/>
+        <rect x="${totalBills > 0 ? (billTotal > 0 ? (paidCount / billTotal) * 220 : 0) : 0}" y="0" width="${billTotal > 0 ? (partialCount / billTotal) * 220 : 0}" height="18" fill="#3b82f6"/>
+        <rect x="${totalBills > 0 ? (billTotal > 0 ? ((paidCount + partialCount) / billTotal) * 220 : 0) : 0}" y="0" width="${billTotal > 0 ? (pendingCount / billTotal) * 220 : 0}" height="18" fill="#f59e0b"/>
+        <rect x="${totalBills > 0 ? (billTotal > 0 ? ((paidCount + partialCount + pendingCount) / billTotal) * 220 : 0) : 0}" y="0" width="${billTotal > 0 ? (notSetCount / billTotal) * 220 : 0}" height="18" fill="#64748b"/>
       </g>
       <!-- Legend -->
       <g transform="translate(0, 58)" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#cbd5e1">
         <circle cx="6" cy="6" r="4" fill="#10b981"/>
-        <text x="14" y="10">Paid: ${paidBillsCount}</text>
+        <text x="14" y="10">Paid: ${paidCount}</text>
         <circle cx="80" cy="6" r="4" fill="#3b82f6"/>
-        <text x="88" y="10">Partial: ${partialBillsCount}</text>
+        <text x="88" y="10">Partial: ${partialCount}</text>
         <circle cx="160" cy="6" r="4" fill="#f59e0b"/>
-        <text x="168" y="10">Due: ${pendingBillsCount}</text>
+        <text x="168" y="10">Due: ${pendingCount}</text>
       </g>
       <g transform="translate(0, 80)" font-family="system-ui, -apple-system, sans-serif" font-size="11" fill="#94a3b8">
         <circle cx="6" cy="6" r="4" fill="#64748b"/>
-        <text x="14" y="10">Unpriced / Not Set: ${notSetBillsCount}</text>
+        <text x="14" y="10">Unpriced / Not Set: ${notSetCount}</text>
       </g>
     </g>
   </g>
@@ -722,19 +781,19 @@ export function renderBillingCorrectnessSvg(auditData, options = {}) {
     <rect x="0" y="0" width="840" height="60" rx="10" fill="#0b1329" stroke="#1e293b"/>
     <g transform="translate(30, 20)">
       <text x="0" y="0" font-family="system-ui, -apple-system, sans-serif" font-size="10" fill="#94a3b8">TOTAL BILLED</text>
-      <text x="0" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#f8fafc">PKR ${formatPKR(totalBilledAmount)}</text>
+      <text x="0" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#f8fafc">PKR ${formatPKR(safeNum(totalBilledAmount))}</text>
     </g>
     <g transform="translate(230, 20)">
       <text x="0" y="0" font-family="system-ui, -apple-system, sans-serif" font-size="10" fill="#94a3b8">ACTUAL COLLECTED</text>
-      <text x="0" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#10b981">PKR ${formatPKR(totalCollectedAmount)}</text>
+      <text x="0" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#10b981">PKR ${formatPKR(safeNum(totalCollectedAmount))}</text>
     </g>
     <g transform="translate(440, 20)">
       <text x="0" y="0" font-family="system-ui, -apple-system, sans-serif" font-size="10" fill="#94a3b8">OUTSTANDING DUES</text>
-      <text x="0" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#f59e0b">PKR ${formatPKR(totalOutstandingDue)}</text>
+      <text x="0" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#f59e0b">PKR ${formatPKR(safeNum(totalOutstandingDue))}</text>
     </g>
     <g transform="translate(650, 20)">
       <text x="0" y="0" font-family="system-ui, -apple-system, sans-serif" font-size="10" fill="#94a3b8">ACTIVE PREPAID CREDIT</text>
-      <text x="0" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#38bdf8">PKR ${formatPKR(totalUnappliedCredit)}</text>
+      <text x="0" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="700" fill="#38bdf8">PKR ${formatPKR(safeNum(totalUnappliedCredit))}</text>
     </g>
   </g>
 </svg>
@@ -766,9 +825,10 @@ export function generateBillingAuditHtml(auditData, { format = 'A4' } = {}) {
     totalOutstandingDue = 0,
     totalUnappliedCredit = 0,
     cleanBillsPercent = 100,
-    discrepancies = [],
+    discrepancies: rawDiscrepancies = [],
     overallStatus = 'HEALTHY'
   } = auditData;
+  const discrepancies = (Array.isArray(rawDiscrepancies) ? rawDiscrepancies : []).filter((d) => d && typeof d === 'object');
 
   const escapeHtml = (str) => String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -818,10 +878,10 @@ export function generateBillingAuditHtml(auditData, { format = 'A4' } = {}) {
   <div class="row"><span>- Pending Bills:</span><span>${pendingBillsCount}</span></div>
   <div class="row"><span>- Unpriced / Not Set:</span><span>${notSetBillsCount}</span></div>
   <div class="divider"></div>
-  <div class="row"><span class="bold">Billed Revenue:</span><span class="bold">PKR ${formatPKR(totalBilledAmount)}</span></div>
-  <div class="row"><span class="bold">Collections:</span><span class="bold">PKR ${formatPKR(totalCollectedAmount)}</span></div>
-  <div class="row"><span class="bold">Outstanding Due:</span><span class="bold">PKR ${formatPKR(totalOutstandingDue)}</span></div>
-  <div class="row"><span>Unapplied Credit:</span><span>PKR ${formatPKR(totalUnappliedCredit)}</span></div>
+  <div class="row"><span class="bold">Billed Revenue:</span><span class="bold">PKR ${formatPKR(safeNum(totalBilledAmount))}</span></div>
+  <div class="row"><span class="bold">Collections:</span><span class="bold">PKR ${formatPKR(safeNum(totalCollectedAmount))}</span></div>
+  <div class="row"><span class="bold">Outstanding Due:</span><span class="bold">PKR ${formatPKR(safeNum(totalOutstandingDue))}</span></div>
+  <div class="row"><span>Unapplied Credit:</span><span>PKR ${formatPKR(safeNum(totalUnappliedCredit))}</span></div>
   <div class="double-divider"></div>
   <div class="text-center" style="font-size:10px;">
     <div>Discrepancies: ${discrepancies.length} recorded</div>
@@ -904,22 +964,22 @@ export function generateBillingAuditHtml(auditData, { format = 'A4' } = {}) {
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Total Billed</div>
-      <div class="kpi-val">PKR ${formatPKR(totalBilledAmount)}</div>
+      <div class="kpi-val">PKR ${formatPKR(safeNum(totalBilledAmount))}</div>
       <div style="font-size:9px; color:#64748b;">Across ${totalBills} bills</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Cash Collected</div>
-      <div class="kpi-val">PKR ${formatPKR(totalCollectedAmount)}</div>
+      <div class="kpi-val">PKR ${formatPKR(safeNum(totalCollectedAmount))}</div>
       <div style="font-size:9px; color:#10b981;">Dated payments received</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Outstanding Dues</div>
-      <div class="kpi-val">PKR ${formatPKR(totalOutstandingDue)}</div>
+      <div class="kpi-val">PKR ${formatPKR(safeNum(totalOutstandingDue))}</div>
       <div style="font-size:9px; color:#f59e0b;">Unpaid receivables</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Prepaid Credit</div>
-      <div class="kpi-val">PKR ${formatPKR(totalUnappliedCredit)}</div>
+      <div class="kpi-val">PKR ${formatPKR(safeNum(totalUnappliedCredit))}</div>
       <div style="font-size:9px; color:#3b82f6;">Carried forward FIFO</div>
     </div>
   </div>
@@ -968,9 +1028,9 @@ export function generateBillingAuditHtml(auditData, { format = 'A4' } = {}) {
   ${discrepancies.length === 0 ? '<div style="padding:10px; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; border-radius:6px;">✓ All subscriber accounts, bill snapshots, and receipts are 100% compliant with Shahdara ISP accounting rules.</div>' : ''}
   ${discrepancies.slice(0, 15).map(d => `
     <div class="disc-box ${d.severity === 'critical' ? 'disc-crit' : d.severity === 'warning' ? 'disc-warn' : 'disc-info'}">
-      <strong>[${escapeHtml(d.severity.toUpperCase())}] ${escapeHtml(d.ruleId)}</strong> · Customer: #${escapeHtml(d.customerNumber ?? 'N/A')} ${escapeHtml(d.customerName)} ${d.month ? `(${escapeHtml(d.month)})` : ''}
-      <br>${escapeHtml(d.message)}
-      <br><span style="color:#64748b;">Resolution suggestion: ${escapeHtml(d.suggestion)}</span>
+      <strong>[${escapeHtml(String(d.severity || 'info').toUpperCase())}] ${escapeHtml(d.ruleId || '')}</strong> · Customer: #${escapeHtml(d.customerNumber ?? 'N/A')} ${escapeHtml(d.customerName || '')} ${d.month ? `(${escapeHtml(d.month)})` : ''}
+      <br>${escapeHtml(d.message || '')}
+      <br><span style="color:#64748b;">Resolution suggestion: ${escapeHtml(d.suggestion || '')}</span>
     </div>
   `).join('')}
   ${discrepancies.length > 15 ? `<div style="font-size:10px; color:#64748b; text-align:center;">+ ${discrepancies.length - 15} additional minor notifications truncated for certificate space. View full CSV for complete ledger.</div>` : ''}
@@ -1018,9 +1078,10 @@ export function formatBillingAuditWhatsApp(auditData) {
     totalOutstandingDue = 0,
     totalUnappliedCredit = 0,
     cleanBillsPercent = 100,
-    discrepancies = [],
+    discrepancies: rawDiscrepancies = [],
     overallStatus = 'HEALTHY'
   } = auditData;
+  const discrepancies = (Array.isArray(rawDiscrepancies) ? rawDiscrepancies : []).filter((d) => d && typeof d === 'object');
 
   const statusEmoji = overallStatus === 'HEALTHY' ? '🟢' : overallStatus === 'ATTENTION_REQUIRED' ? '🟡' : '🔴';
 
@@ -1037,13 +1098,13 @@ ${statusEmoji} *Ledger Health:* ${overallStatus}
   - ✅ Paid (مکمل ادا شدہ): ${paidBillsCount}
   - 🔄 Partial (جزوی): ${partialBillsCount}
   - ⏳ Pending Due (بقایا): ${pendingBillsCount}
-  - ⚠️ Unpriced / Not Set: ${notSetBillsCount}
+  - ⚠️ Unpriced / Not Set: ${notSetCount}
 
 💰 *Financial Summary (روپے):*
-• Total Billed: PKR ${formatPKR(totalBilledAmount)}
-• Cash Collected: PKR ${formatPKR(totalCollectedAmount)}
-• Net Outstanding: PKR ${formatPKR(totalOutstandingDue)}
-• Prepaid Forward Credit: PKR ${formatPKR(totalUnappliedCredit)}
+• Total Billed: PKR ${formatPKR(safeNum(totalBilledAmount))}
+• Cash Collected: PKR ${formatPKR(safeNum(totalCollectedAmount))}
+• Net Outstanding: PKR ${formatPKR(safeNum(totalOutstandingDue))}
+• Prepaid Forward Credit: PKR ${formatPKR(safeNum(totalUnappliedCredit))}
 
 📋 *Compliance & Audit Notes:*
 • Issues Detected: ${discrepancies.length}
@@ -1082,14 +1143,14 @@ export function generateBillingAuditCsv(auditData) {
   ].join(','));
 
   const escapeCell = (val) => {
-    const s = String(val ?? '');
+    const s = String(csvGuard(val) ?? '');
     if (s.includes(',') || s.includes('"') || s.includes('\n')) {
       return `"${s.replace(/"/g, '""')}"`;
     }
     return s;
   };
 
-  for (const b of bills) {
+  for (const b of bills.filter((x) => x && typeof x === 'object')) {
     rows.push([
       escapeCell(b.customerNumber),
       escapeCell(b.customerName),
@@ -1097,12 +1158,12 @@ export function generateBillingAuditCsv(auditData) {
       escapeCell(b.customerArea),
       escapeCell(b.month),
       escapeCell(b.dueDate),
-      escapeCell(b.dueAmount !== null ? b.dueAmount.toFixed(2) : 'Not set'),
-      escapeCell(b.actualReceipts.toFixed(2)),
-      escapeCell(b.sameMonthApplied.toFixed(2)),
-      escapeCell(b.creditApplied.toFixed(2)),
-      escapeCell(b.balanceDue !== null ? b.balanceDue.toFixed(2) : 'Not set'),
-      escapeCell(b.pendingCredit.toFixed(2)),
+      escapeCell(Number.isFinite(strictMoney(b.dueAmount)) ? strictMoney(b.dueAmount).toFixed(2) : 'Not set'),
+      escapeCell(safeNum(b.actualReceipts).toFixed(2)),
+      escapeCell(safeNum(b.sameMonthApplied).toFixed(2)),
+      escapeCell(safeNum(b.creditApplied).toFixed(2)),
+      escapeCell(Number.isFinite(strictMoney(b.balanceDue)) ? strictMoney(b.balanceDue).toFixed(2) : 'Not set'),
+      escapeCell(safeNum(b.pendingCredit).toFixed(2)),
       escapeCell(b.status)
     ].join(','));
   }
@@ -1120,7 +1181,8 @@ export function saveBillingAuditRecord(storage, auditData) {
   if (!storage || !auditData) return;
   try {
     const raw = storage.getItem(BILLING_CORRECTNESS_STORAGE_KEY);
-    const list = raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
     const item = {
       id: `audit-${Date.now()}`,
       date: auditData.auditDate,
@@ -1147,7 +1209,8 @@ export function getSavedBillingAuditRecords(storage) {
   if (!storage) return [];
   try {
     const raw = storage.getItem(BILLING_CORRECTNESS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }

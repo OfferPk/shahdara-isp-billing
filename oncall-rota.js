@@ -59,9 +59,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 1) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return null;
@@ -72,8 +73,19 @@ function strictDate(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, ' ').trim()
+    : '';
 }
+
+const PLACEHOLDERS = new Set(['-', '--', '.', '?', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'no one', 'nobody']);
+function foldDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
+}
+
 
 function compareText(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -81,31 +93,38 @@ function compareText(a, b) {
 
 /** Coverage is exactly "night" or "weekend", anything else refused. */
 function cleanCoverage(value) {
-  const text = cleanText(value).toLowerCase();
-  return text === 'night' || text === 'weekend' ? text : null;
+  const text = cleanText(value).toLowerCase().replace(/[\s_-]+/g, '');
+  if (text === 'night' || text === 'nights') return 'night';
+  if (text === 'weekend' || text === 'weekends') return 'weekend';
+  return null;
 }
 
 /** Normalize one rota entry, or null when half-formed. */
 export function normalizeOnCallEntry(record) {
-  if (!record || typeof record !== 'object') return null;
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
   const id = cleanText(record.id);
   const person = cleanText(record.person);
   const startDate = strictDate(record.startDate);
   const endDate = strictDate(record.endDate);
   const coverage = cleanCoverage(record.coverage);
-  if (!id || !person || !startDate || !endDate || !coverage) return null;
+  if (!id || isPlaceholder(id) || !person || isPlaceholder(person)) return null;
+  if (!startDate || !endDate || !coverage) return null;
   if (endDate < startDate) return null;
-  const contactNote = cleanText(record.contactNote);
+  const rawNote = cleanText(record.contactNote);
+  const contactNote = isPlaceholder(rawNote) ? '' : rawNote;
   return { id, person, startDate, endDate, coverage, contactNote };
 }
 
 /** Normalize a list: half-formed entries dropped, order kept. */
 export function normalizeOnCallList(list) {
   if (!Array.isArray(list)) return [];
+  const seen = new Set();
   const out = [];
   for (const record of list) {
     const clean = normalizeOnCallEntry(record);
-    if (clean) out.push(clean);
+    if (!clean || seen.has(clean.id)) continue;
+    seen.add(clean.id);
+    out.push(clean);
   }
   return out;
 }
@@ -154,10 +173,10 @@ export function removeOnCallEntry(list, id) {
 export function onCallForDate(list, date, coverage) {
   const want = strictDate(date);
   if (!want) return [];
-  const wantCoverage = coverage === undefined || coverage === null || coverage === ''
-    ? null
-    : cleanCoverage(coverage);
-  if (coverage !== undefined && coverage !== null && coverage !== '' && !wantCoverage) return [];
+  const blankCoverage = coverage === undefined || coverage === null
+    || (typeof coverage === 'string' && cleanText(coverage) === '');
+  const wantCoverage = blankCoverage ? null : cleanCoverage(coverage);
+  if (!blankCoverage && !wantCoverage) return [];
   const clean = normalizeOnCallList(list)
     .filter((item) => item.startDate <= want && want <= item.endDate)
     .filter((item) => !wantCoverage || item.coverage === wantCoverage);
@@ -201,7 +220,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function onCallRowHtml(item) {
@@ -227,8 +247,9 @@ export function onCallLookupHtml(list, date, coverage) {
   if (rows.length === 0) {
     return '<p>Nobody is on call for that date and coverage. Check the rota before disturbing anyone.</p>';
   }
-  const coverageText = coverage ? ` (${esc(cleanText(coverage).toLowerCase())})` : '';
-  return onCallTableHtml(rows, `On call on ${esc(cleanText(date))}${coverageText} — call this person first.`);
+  const canonicalCoverage = cleanCoverage(coverage);
+  const coverageText = canonicalCoverage ? ` (${esc(canonicalCoverage)})` : '';
+  return onCallTableHtml(rows, `On call on ${esc(strictDate(date) || cleanText(date))}${coverageText} — call this person first.`);
 }
 
 /** Full rota as HTML, earliest start first (then person A-Z, then id A-Z). */
@@ -255,8 +276,9 @@ export function onCallOverlapHtml(list) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** CSV for a list of rota entries. */

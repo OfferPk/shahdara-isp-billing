@@ -39,8 +39,25 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PERFORMANCE_PLACEHOLDERS = new Set(['-', '--', '---', '...', '?', 'n/a', 'na', 'none', 'null', 'unknown', 'not known']);
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200b-\u200f\ufeff\u00ad]/g, '').replace(/\s+/g, ' ').trim();
+}
+function nameText(value) {
+  const cleaned = text(value);
+  return PERFORMANCE_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function foldDateDigits(value) {
+  return text(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
+    if (code >= 0x06f0) return String(code - 0x06f0);
+    return String(code - 0x0660);
+  });
+}
+function canon(value) {
+  return text(value).toLowerCase();
 }
 
 function isLeapYear(year) {
@@ -50,9 +67,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validSupplierPerformanceDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDateDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -62,7 +80,7 @@ export function validSupplierPerformanceDate(value) {
 
 function parseStrictDate(value) {
   if (!validSupplierPerformanceDate(value)) return null;
-  const parts = value.split('-');
+  const parts = foldDateDigits(value).split('-');
   return { year: Number(parts[0]), month: Number(parts[1]), day: Number(parts[2]) };
 }
 
@@ -92,27 +110,33 @@ export function supplierPerformanceDayCount(value) {
  */
 export function normalizeSupplierPerformanceNote(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const supplier = text(raw.supplier);
-  const item = text(raw.item);
-  const promisedDate = text(raw.promisedDate);
-  const deliveredDate = text(raw.deliveredDate);
-  const recordedBy = text(raw.recordedBy);
+  const id = nameText(raw.id);
+  const supplier = nameText(raw.supplier);
+  const item = nameText(raw.item);
+  const promisedDate = foldDateDigits(raw.promisedDate);
+  const deliveredDate = foldDateDigits(raw.deliveredDate);
+  const recordedBy = nameText(raw.recordedBy);
   if (!id || !supplier || !item || !recordedBy) return null;
   if (!validSupplierPerformanceDate(promisedDate)) return null;
   if (!validSupplierPerformanceDate(deliveredDate)) return null;
-  return { id, supplier, item, promisedDate, deliveredDate, quality: text(raw.quality), recordedBy };
+  return { id, supplier, item, promisedDate, deliveredDate, quality: nameText(raw.quality), recordedBy };
 }
 
 /** Normalised notes only; a duplicate id is never rewritten, the first stays. */
 export function normalizeSupplierPerformanceList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const natural = new Set();
   const out = [];
   for (const raw of list) {
     const entry = normalizeSupplierPerformanceNote(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry) continue;
+    const idKey = entry.id.toLowerCase();
+    // Same delivery under a second id (or a case-variant id) is one note.
+    const naturalKey = [canon(entry.supplier), canon(entry.item), entry.promisedDate, entry.deliveredDate].join('|');
+    if (seen.has(idKey) || natural.has(naturalKey)) continue;
+    seen.add(idKey);
+    natural.add(naturalKey);
     out.push(entry);
   }
   return out;
@@ -120,24 +144,24 @@ export function normalizeSupplierPerformanceList(list) {
 
 export function findSupplierPerformanceNote(list, id) {
   const clean = normalizeSupplierPerformanceList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => entry.id.toLowerCase() === wanted) ?? null;
 }
 
 export function recordSupplierPerformanceNote(list, raw) {
   const clean = normalizeSupplierPerformanceList(list);
   const entry = normalizeSupplierPerformanceNote(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
   return [...clean, entry];
 }
 
 export function removeSupplierPerformanceNote(list, id) {
   const clean = normalizeSupplierPerformanceList(list);
-  const wanted = text(id);
+  const wanted = text(id).toLowerCase();
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => entry.id.toLowerCase() !== wanted);
 }
 
 /** Notes in promised-date order, then supplier, then id, so the same list always reads the same way. */
@@ -145,8 +169,8 @@ export function supplierPerformanceSorted(list) {
   const clean = normalizeSupplierPerformanceList(list);
   return [...clean].sort((a, b) => {
     if (a.promisedDate !== b.promisedDate) return a.promisedDate < b.promisedDate ? -1 : 1;
-    const aSupplier = a.supplier.toLowerCase();
-    const bSupplier = b.supplier.toLowerCase();
+    const aSupplier = canon(a.supplier);
+    const bSupplier = canon(b.supplier);
     if (aSupplier !== bSupplier) return aSupplier < bSupplier ? -1 : 1;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
@@ -171,9 +195,9 @@ export function supplierPerformanceDaysLate(entry) {
 
 /** Notes for one supplier, case-insensitive, in promised-date order. */
 export function supplierPerformancesForSupplier(list, supplier) {
-  const wanted = text(supplier).toLowerCase();
+  const wanted = canon(supplier);
   if (!wanted) return [];
-  return supplierPerformanceSorted(list).filter((entry) => entry.supplier.toLowerCase() === wanted);
+  return supplierPerformanceSorted(list).filter((entry) => canon(entry.supplier) === wanted);
 }
 
 /** Supplier names in first-seen order, keeping the first spelling. */
@@ -181,7 +205,7 @@ export function supplierPerformanceSuppliers(list) {
   const clean = normalizeSupplierPerformanceList(list);
   const seen = new Map();
   for (const entry of clean) {
-    const key = entry.supplier.toLowerCase();
+    const key = canon(entry.supplier);
     if (!seen.has(key)) seen.set(key, entry.supplier);
   }
   return [...seen.values()];
@@ -235,7 +259,11 @@ export function supplierPerformancesForSupplierHtml(list, supplier) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = text(String(value));
+  // A quoted cell can still run as a spreadsheet formula; a plain
+  // negative number stays plain.
+  if (/^[=+@-]/.test(cell) && !/^-\d+(\.\d+)?$/.test(cell)) cell = `'${cell}`;
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function supplierPerformanceCsv(list) {

@@ -48,7 +48,8 @@ function homeBudgetEl(id) {
 function syncHomeBudgetPickerTrigger(select, trigger, labelEl) {
   if (!select || !trigger || !labelEl) return;
   const selected = select.options ? select.options[select.selectedIndex] : null;
-  labelEl.textContent = selected ? titleCaseText(selected.textContent) : '';
+  const label = selected ? pickerLabel(selected.textContent) : '';
+  labelEl.textContent = selected ? titleCaseText(label || String(selected.value || '')) : '';
 }
 
 // Both visible states of the filters' new controls, from the live values.
@@ -67,20 +68,54 @@ export function syncHomeBudgetPickerTriggers() {
   );
 }
 
+function pickerCount(raw) {
+  if (typeof raw === 'number') return Number.isSafeInteger(raw) && raw >= 0 ? raw : 0;
+  if (typeof raw !== 'string') return 0;
+  const folded = raw.trim().replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
+    if (code >= 0x06f0) return String(code - 0x06f0);
+    return String(code - 0x0660);
+  });
+  if (!/^\d+$/.test(folded)) return 0;
+  const n = Number(folded);
+  return Number.isSafeInteger(n) ? n : 0;
+}
+function pickerLabel(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u200b-\u200f\ufeff\u00ad]/g, '').replace(/\s+/g, ' ').trim();
+}
 function pickerOptionsFromSelect(select) {
-  return Array.from(select?.options || []).map((option) => ({
-    value: option.value,
-    label: titleCaseText(option.textContent),
-    // The picker renders the count pill only for a NUMBER count (typeof
-    // check in pickerRowsHtml) — a string count shows no pill.
-    count: Number(option.dataset?.count ?? 0) || 0,
-  }));
+  const seen = new Set();
+  const out = [];
+  for (const option of Array.from(select?.options || [])) {
+    const value = typeof option?.value === 'string' ? option.value : '';
+    const label = pickerLabel(option?.textContent);
+    if (!value || !label || seen.has(value)) continue;
+    seen.add(value);
+    out.push({
+      value,
+      label: titleCaseText(label),
+      // The picker renders the count pill only for a NUMBER count (typeof
+      // check in pickerRowsHtml) — a string count shows no pill.
+      count: pickerCount(option.dataset?.count),
+    });
+  }
+  return out;
 }
 
 async function openHomeBudgetPicker(select, trigger, title, options) {
   if (!select || !trigger) return;
+  if (!Array.isArray(options) || options.length === 0) {
+    select.hidden = false;
+    trigger.hidden = true;
+    if (typeof select.focus === 'function') select.focus();
+    return;
+  }
   const onSelect = (next) => {
-    if (next == null) return;
+    // Only a real option value may write back; a forged pick must not
+    // wipe the filter or fire a change.
+    if (typeof next !== 'string' || !options.some((option) => option.value === next)) return;
     select.value = next;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   };
@@ -110,6 +145,13 @@ async function openHomeBudgetPicker(select, trigger, title, options) {
   if (typeof select.focus === 'function') select.focus();
 }
 
+const wiredHomeBudgetEls = new WeakSet();
+function wireOnce(el, type, handler) {
+  if (!el || typeof el.addEventListener !== 'function' || wiredHomeBudgetEls.has(el)) return;
+  wiredHomeBudgetEls.add(el);
+  el.addEventListener(type, handler);
+}
+
 export function setupHomeBudgetPickers({ openPicker = null } = {}) {
   if (typeof document === 'undefined') return;
   // Reset the seam on every setup: a later setup without an injected picker
@@ -122,22 +164,16 @@ export function setupHomeBudgetPickers({ openPicker = null } = {}) {
   const categorySelect = homeBudgetEl('homeBudgetCategoryFilter');
   const categoryTrigger = homeBudgetEl('homeBudgetCategoryTrigger');
 
-  if (monthTrigger && typeof monthTrigger.addEventListener === 'function') {
-    monthTrigger.addEventListener('click', () => {
-      openHomeBudgetPicker(monthSelect, monthTrigger, 'Month', pickerOptionsFromSelect(monthSelect));
-    });
-  }
-  if (categoryTrigger && typeof categoryTrigger.addEventListener === 'function') {
-    categoryTrigger.addEventListener('click', () => {
-      openHomeBudgetPicker(categorySelect, categoryTrigger, 'Category', pickerOptionsFromSelect(categorySelect));
-    });
-  }
-  if (monthSelect && typeof monthSelect.addEventListener === 'function') {
-    monthSelect.addEventListener('change', () => syncHomeBudgetPickerTriggers());
-  }
-  if (categorySelect && typeof categorySelect.addEventListener === 'function') {
-    categorySelect.addEventListener('change', () => syncHomeBudgetPickerTriggers());
-  }
+  // Setup may run again after a re-render; one element, one listener,
+  // so one tap never opens the picker twice.
+  wireOnce(monthTrigger, 'click', () => {
+    openHomeBudgetPicker(monthSelect, monthTrigger, 'Month', pickerOptionsFromSelect(monthSelect));
+  });
+  wireOnce(categoryTrigger, 'click', () => {
+    openHomeBudgetPicker(categorySelect, categoryTrigger, 'Category', pickerOptionsFromSelect(categorySelect));
+  });
+  wireOnce(monthSelect, 'change', () => syncHomeBudgetPickerTriggers());
+  wireOnce(categorySelect, 'change', () => syncHomeBudgetPickerTriggers());
 
   syncHomeBudgetPickerTriggers();
 }

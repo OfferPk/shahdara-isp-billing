@@ -11,6 +11,14 @@
  * - Field technician presets, localStorage audit logs, and WhatsApp lineman dispatch
  */
 
+
+// --- Input hardening helpers (pattern-fake safe): Urdu-digit parse, invalid vs measured-zero ---
+function parseNum(v){if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}
+function cleanText(v,fallback=''){const s=(typeof v==='string'||typeof v==='number')?String(v):'';const c=s.replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g,' ').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();return c||fallback;}
+function escHtml(v){return cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function normKey(v){return typeof v==='string'?v.trim().toLowerCase().replace(/[\s_]+/g,'-'):'';}
+function isObj(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
+
 export const OPTICAL_ATTENUATOR_STORAGE_KEY = 'shahdara_attenuator_audits_v1';
 
 export const ONU_RECEIVER_CLASSES = {
@@ -225,17 +233,18 @@ export const ATTENUATOR_FIELD_PRESETS = {
  * Calculates optical receiver attenuation, overdrive risk, margins, and recommended pad.
  */
 export function calculateAttenuationLoss(inputPowerDbm, onuClassKey = 'GPON_CLASS_B_PLUS', attenuatorId = 'NONE_DIRECT', voaTunedDb = 0.0) {
-  const inPwr = Number(inputPowerDbm ?? -15.0);
-  const safeInPwr = Number.isNaN(inPwr) ? -15.0 : Math.max(-50.0, Math.min(15.0, inPwr));
-
-  const onuClass = ONU_RECEIVER_CLASSES[onuClassKey] || ONU_RECEIVER_CLASSES.GPON_CLASS_B_PLUS;
-  const attObj = ATTENUATOR_HARDWARE_TYPES[attenuatorId] || ATTENUATOR_HARDWARE_TYPES.NONE_DIRECT;
+  const parsedIn = parseNum(inputPowerDbm);
+  const inputValid = !Number.isNaN(parsedIn);
+  const safeInPwr = inputValid ? Math.max(-50.0, Math.min(15.0, parsedIn)) : 15.0;
+  const upperKey = v => normKey(v).replace(/-/g, '_').toUpperCase();
+  const onuClass = ONU_RECEIVER_CLASSES[upperKey(onuClassKey)] || ONU_RECEIVER_CLASSES.GPON_CLASS_B_PLUS;
+  const attObj = ATTENUATOR_HARDWARE_TYPES[upperKey(attenuatorId)] || ATTENUATOR_HARDWARE_TYPES.NONE_DIRECT;
 
   // Determine applied attenuation
   let appliedAttenuationDb = 0.0;
   if (attObj.type === 'VARIABLE') {
-    const voaNum = Number(voaTunedDb ?? 0.0);
-    appliedAttenuationDb = Number.isNaN(voaNum) ? 0.0 : Math.max(0.0, Math.min(30.0, Math.round(voaNum * 10) / 10));
+    const voaNum = parseNum(voaTunedDb);
+    appliedAttenuationDb = Number.isNaN(voaNum) ? 30.0 : Math.max(0.0, Math.min(30.0, Math.round(voaNum * 10) / 10));
   } else {
     appliedAttenuationDb = attObj.attenuationDb;
   }
@@ -291,6 +300,12 @@ export function calculateAttenuationLoss(inputPowerDbm, onuClassKey = 'GPON_CLAS
     message = `Caution: Optical power (${rxPowerDbm.toFixed(1)} dBm) is within 3 dB of receiver sensitivity limit (${onuClass.minSensitivityDbm.toFixed(1)} dBm). Optical headroom is narrow.`;
   }
 
+  if (!inputValid) {
+    status = 'INVALID_READING';
+    statusLabel = 'INVALID READING';
+    message = 'Input power reading is missing or unreadable; treat as overload risk and re-measure before connecting the ONU.';
+  }
+
   return {
     inputPowerDbm: safeInPwr,
     onuClass,
@@ -311,11 +326,31 @@ export function calculateAttenuationLoss(inputPowerDbm, onuClassKey = 'GPON_CLAS
  * Pure offline SVG visualization of Optical Power Ingress, Attenuator Pad, and Receiver Dynamic Range Gauge.
  */
 export function renderMobileAttenuatorSvg(calcResult, options = {}) {
-  const width = options.width || 720;
-  const height = options.height || 260;
+  const opts = isObj(options) ? options : {};
+  const parsedW = parseNum(opts.width);
+  const parsedH = parseNum(opts.height);
+  const width = Number.isNaN(parsedW) || parsedW < 200 ? 720 : Math.min(1200, parsedW);
+  const height = Number.isNaN(parsedH) || parsedH < 120 ? 260 : Math.min(600, parsedH);
 
-  const res = calcResult;
-  const onu = res.onuClass;
+  const raw = isObj(calcResult) ? calcResult : {};
+  const rawOnu = isObj(raw.onuClass) ? raw.onuClass : {};
+  const numOr = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
+  const onu = {
+    name: escHtml(rawOnu.name) || 'GPON Class B+',
+    minSensitivityDbm: numOr(rawOnu.minSensitivityDbm, -27.0),
+    maxOverloadDbm: numOr(rawOnu.maxOverloadDbm, -8.0),
+    optimalTargetDbm: numOr(rawOnu.optimalTargetDbm, -18.0)
+  };
+  const res = {
+    status: cleanText(raw.status, 'INVALID_READING'),
+    statusLabel: escHtml(raw.statusLabel) || 'INVALID READING',
+    inputPowerDbm: numOr(raw.inputPowerDbm, 0),
+    appliedAttenuationDb: Math.max(0, numOr(raw.appliedAttenuationDb, 0)),
+    rxPowerDbm: numOr(raw.rxPowerDbm, 0),
+    overloadMarginDb: numOr(raw.overloadMarginDb, 0),
+    sensitivityMarginDb: numOr(raw.sensitivityMarginDb, 0),
+    bestPadRecommendation: { name: escHtml(isObj(raw.bestPadRecommendation) ? raw.bestPadRecommendation.name : '') || 'No Attenuator' }
+  };
   const statusColor = res.status === 'OPTIMAL' ? '#10b981'
     : (res.status === 'NEAR_OVERLOAD' || res.status === 'NEAR_SENSITIVITY') ? '#f59e0b' : '#ef4444';
 
@@ -467,27 +502,29 @@ export function getAttenuatorStore(storage) {
       return initial;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : getDefaultAttenuatorAudits();
+    return Array.isArray(parsed) ? parsed.filter(isObj) : getDefaultAttenuatorAudits();
   } catch (e) {
     return getDefaultAttenuatorAudits();
   }
 }
 
 export function saveAttenuatorStore(audits, storage) {
-  if (!storage) return;
+  if (!storage || !Array.isArray(audits)) return false;
   try {
-    storage.setItem(OPTICAL_ATTENUATOR_STORAGE_KEY, JSON.stringify(audits));
+    storage.setItem(OPTICAL_ATTENUATOR_STORAGE_KEY, JSON.stringify(audits.filter(isObj)));
+    return true;
   } catch (e) {
-    // quota error fallback
+    return false;
   }
 }
 
 export function recordAttenuatorAudit(entry, storage) {
   const current = getAttenuatorStore(storage);
+  if (!isObj(entry)) return current;
   const newAudit = {
+    ...entry,
     id: `att-audit-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    ...entry
+    timestamp: new Date().toISOString()
   };
   const updated = [newAudit, ...current].slice(0, 30);
   saveAttenuatorStore(updated, storage);
@@ -502,21 +539,25 @@ export function clearAttenuatorStore(storage) {
  * Generates formatted WhatsApp dispatch report for field technicians.
  */
 export function generateAttenuatorWhatsAppReport(audit) {
+  const a = isObj(audit) ? audit : {};
+  const numOr = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
+  const ts = typeof a.timestamp === 'string' ? new Date(a.timestamp) : null;
+  const dateText = ts && !Number.isNaN(ts.getTime()) ? ts.toLocaleString() : new Date().toLocaleString();
   return `*SHAHDARA ISP - OPTICAL ATTENUATION FIELD AUDIT*
 ----------------------------------------
-*Location:* ${audit.location || 'Shahdara Field Span'}
-*Lineman:* ${audit.technician || 'On-Duty Tech'}
-*Date:* ${audit.timestamp ? new Date(audit.timestamp).toLocaleString() : new Date().toLocaleString()}
+*Location:* ${cleanText(a.location, 'Shahdara Field Span')}
+*Lineman:* ${cleanText(a.technician, 'On-Duty Tech')}
+*Date:* ${dateText}
 
 *OPTICAL POWER READINGS*
-- *Input Power (Drop In):* ${audit.inputPowerDbm.toFixed(1)} dBm
-- *Attenuator Applied:* ${audit.appliedAttenuationDb.toFixed(1)} dB (${audit.attenuatorName || 'Pad'})
-- *Receiver Power (Rx):* ${audit.rxPowerDbm.toFixed(1)} dBm
-- *Receiver Class:* ${audit.onuClassName || 'GPON Class B+'}
-- *Verdict:* ${audit.status === 'OPTIMAL' ? 'PASS - OPTIMAL' : audit.status}
+- *Input Power (Drop In):* ${numOr(a.inputPowerDbm, 0).toFixed(1)} dBm
+- *Attenuator Applied:* ${numOr(a.appliedAttenuationDb, 0).toFixed(1)} dB (${cleanText(a.attenuatorName, 'Pad')})
+- *Receiver Power (Rx):* ${numOr(a.rxPowerDbm, 0).toFixed(1)} dBm
+- *Receiver Class:* ${cleanText(a.onuClassName, 'GPON Class B+')}
+- *Verdict:* ${a.status === 'OPTIMAL' ? 'PASS - OPTIMAL' : cleanText(a.status, 'INVALID_READING')}
 
 *TECH OBSERVATIONS:*
-${audit.notes || 'Optical receiver levels calibrated within linear dynamic range.'}
+${cleanText(a.notes, 'Optical receiver levels calibrated within linear dynamic range.')}
 ----------------------------------------
 _Verified via Shahdara ISP Mobile Field Assistant_`;
 }

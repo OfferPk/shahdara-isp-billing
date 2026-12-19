@@ -58,6 +58,29 @@ const money = (value) => {
   if (!Number.isFinite(amount)) return 0;
   return Math.round(amount * 100) / 100;
 };
+// Dues kist-waada-maafi batch: stored/form values are read strictly.
+// A boolean, array, hex or exponent string is never money or a month
+// count (Number(true) is 1 and Number('0x3e8') is 1000 — both spoofs);
+// a plain decimal string (Urdu digits included) still reads, because
+// form fields hand numbers over as text.
+const plainDigits = (value) => value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+const strictMoney = (value) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? money(value) : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = plainDigits(value.trim());
+  return /^-?\d+(\.\d+)?$/.test(text) ? money(Number(text)) : NaN;
+};
+const strictInt = (value) => {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = plainDigits(value.trim());
+  return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : NaN;
+};
+// One-line display text: control/bidi/zero-width marks fold away so a
+// stored title or id can never break a receipt line or hide characters.
+const cleanKistText = (value) => (typeof value === 'string'
+  ? value.replace(/[\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+  : '');
 const validDate = (value) => {
   if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -76,19 +99,23 @@ export function planStartMonth(plan) {
  */
 export function sanitizeKistLine(value) {
   if (!value || typeof value !== 'object') return null;
-  const installmentNumber = Number(value.installmentNumber);
-  const totalMonths = Number(value.totalMonths);
-  const amount = Number(value.amount);
-  if (typeof value.planId !== 'string' || !value.planId) return null;
+  const installmentNumber = strictInt(value.installmentNumber);
+  const totalMonths = strictInt(value.totalMonths);
+  const amount = strictMoney(value.amount);
+  const planId = cleanKistText(value.planId).slice(0, 128);
+  if (!planId) return null;
   if (!Number.isSafeInteger(installmentNumber) || installmentNumber < 1) return null;
-  if (!Number.isSafeInteger(totalMonths) || totalMonths < 1) return null;
+  if (!Number.isSafeInteger(totalMonths) || totalMonths < 1 || totalMonths > 120) return null;
+  // Kist 9/3 is not a receipt line, and a sub-paisa amount that rounds
+  // to Rs 0 is not a billed installment.
+  if (installmentNumber > totalMonths) return null;
   if (!Number.isFinite(amount) || amount <= 0) return null;
   return {
-    planId: value.planId,
+    planId,
     installmentNumber,
     totalMonths,
-    amount: money(amount),
-    itemTitle: typeof value.itemTitle === 'string' ? value.itemTitle.slice(0, 100) : ''
+    amount,
+    itemTitle: cleanKistText(value.itemTitle).slice(0, 100)
   };
 }
 
@@ -111,26 +138,34 @@ export function sanitizeBillKistLines(value) {
 /** Total kist already recorded on a bill (prefers the stored total). */
 export function billKistTotal(bill) {
   if (!bill || typeof bill !== 'object') return 0;
-  const stored = Number(bill.kistTotal);
-  if (Number.isFinite(stored) && stored >= 0) return money(stored);
-  return money(sanitizeBillKistLines(bill.kistLines).reduce((sum, line) => sum + line.amount, 0));
+  // The lines are the receipt truth: a stored total that disagrees
+  // with them (or is a boolean/hex spoof) never overstates the bill.
+  // The stored total is only the legacy fallback when no lines ride.
+  const lines = sanitizeBillKistLines(bill.kistLines);
+  if (lines.length) return money(lines.reduce((sum, line) => sum + line.amount, 0));
+  const stored = strictMoney(bill.kistTotal);
+  return Number.isFinite(stored) && stored >= 0 ? stored : 0;
 }
 
 /** Sanitize one stored installment plan; returns null when unusable. */
 export function sanitizeInstallmentPlan(value) {
   if (!value || typeof value !== 'object') return null;
-  const totalAmount = Number(value.totalAmount);
-  const downPayment = Number(value.downPayment);
-  const monthlyKist = Number(value.monthlyKist);
-  const totalMonths = Number(value.totalMonths);
-  if (typeof value.id !== 'string' || !value.id) return null;
-  if (typeof value.itemTitle !== 'string' || !value.itemTitle.trim()) return null;
+  const totalAmount = strictMoney(value.totalAmount);
+  const downPayment = strictMoney(value.downPayment);
+  const monthlyKist = strictMoney(value.monthlyKist);
+  const totalMonths = strictInt(value.totalMonths);
+  const id = cleanKistText(value.id).slice(0, 128);
+  const itemTitle = cleanKistText(value.itemTitle).slice(0, 100);
+  if (!id) return null;
+  if (!itemTitle) return null;
   if (!Number.isFinite(totalAmount) || totalAmount <= 0) return null;
   if (!Number.isFinite(downPayment) || downPayment < 0 || downPayment >= totalAmount) return null;
   if (!Number.isFinite(monthlyKist) || monthlyKist <= 0) return null;
-  if (!Number.isSafeInteger(totalMonths) || totalMonths < 1) return null;
-  let monthsBilled = Number.isSafeInteger(Number(value.monthsBilled)) ? Number(value.monthsBilled) : 0;
-  let monthsPaid = Number.isSafeInteger(Number(value.monthsPaid)) ? Number(value.monthsPaid) : 0;
+  // Stored plans may run longer than the 2-6 form range, but a
+  // five-figure month count is corruption, not a plan (schedule DoS).
+  if (!Number.isSafeInteger(totalMonths) || totalMonths < 1 || totalMonths > 120) return null;
+  let monthsBilled = Number.isSafeInteger(strictInt(value.monthsBilled)) ? strictInt(value.monthsBilled) : 0;
+  let monthsPaid = Number.isSafeInteger(strictInt(value.monthsPaid)) ? strictInt(value.monthsPaid) : 0;
   monthsBilled = Math.max(0, Math.min(totalMonths, monthsBilled));
   monthsPaid = Math.max(0, Math.min(monthsBilled, monthsPaid));
   // SISP-29: optional early-payoff audit fields. Absent on old plans
@@ -139,8 +174,9 @@ export function sanitizeInstallmentPlan(value) {
   // NOTE: Number(null) is 0, so null/undefined must map to NaN first,
   // otherwise every old plan would look settled-early.
   const payoffAmountRaw = value.payoffAmount ?? NaN;
-  const payoffAmount = payoffAmountRaw !== '' && Number.isFinite(Number(payoffAmountRaw)) && Number(payoffAmountRaw) >= 0
-    ? money(Number(payoffAmountRaw))
+  const payoffAmountStrict = payoffAmountRaw === '' ? NaN : strictMoney(payoffAmountRaw);
+  const payoffAmount = Number.isFinite(payoffAmountStrict) && payoffAmountStrict >= 0
+    ? payoffAmountStrict
     : null;
   const payoffDate = validDate(value.payoffDate) ? value.payoffDate : null;
   // Plan N: how a settled-early plan was closed — a recorded payment or
@@ -148,15 +184,16 @@ export function sanitizeInstallmentPlan(value) {
   // an invalid method, an empty reason or a non-string payment id is
   // dropped, never trusted from storage.
   const payoffMethod = value.payoffMethod === 'payment' || value.payoffMethod === 'waiver' ? value.payoffMethod : null;
-  const payoffReasonRaw = typeof value.payoffReason === 'string' ? value.payoffReason.trim() : '';
+  const payoffReasonRaw = cleanKistText(value.payoffReason);
   const payoffReason = payoffReasonRaw ? payoffReasonRaw.slice(0, 200) : null;
-  const payoffPaymentId = typeof value.payoffPaymentId === 'string' && value.payoffPaymentId ? value.payoffPaymentId : null;
+  const payoffPaymentIdRaw = cleanKistText(value.payoffPaymentId).slice(0, 128);
+  const payoffPaymentId = payoffPaymentIdRaw || null;
   return {
-    id: value.id,
-    itemTitle: value.itemTitle.trim().slice(0, 100),
-    totalAmount: money(totalAmount),
-    downPayment: money(downPayment),
-    monthlyKist: money(monthlyKist),
+    id,
+    itemTitle,
+    totalAmount,
+    downPayment,
+    monthlyKist,
     totalMonths,
     monthsBilled,
     monthsPaid,
@@ -193,17 +230,17 @@ export function sanitizeInstallmentPlans(value) {
  * is derived as (totalAmount - downPayment) / totalMonths.
  */
 export function createInstallmentPlan(input, { id = makeId() } = {}) {
-  const itemTitle = typeof input?.itemTitle === 'string' ? input.itemTitle.trim() : '';
+  const itemTitle = cleanKistText(input?.itemTitle);
   if (!itemTitle) throw new Error('Enter what the installment is for (e.g. Tenda F3 Router + 120m Fiber).');
   if (itemTitle.length > 100) throw new Error('Installment item name must be 100 characters or less.');
-  const totalAmount = Number(input?.totalAmount);
+  const totalAmount = strictMoney(input?.totalAmount);
   if (!Number.isFinite(totalAmount) || totalAmount <= 0) throw new Error('Enter a total installment amount greater than zero.');
   const downPayment = input?.downPayment === '' || input?.downPayment === null || input?.downPayment === undefined
     ? 0
-    : Number(input.downPayment);
+    : strictMoney(input.downPayment);
   if (!Number.isFinite(downPayment) || downPayment < 0) throw new Error('Down payment cannot be negative.');
   if (downPayment >= totalAmount) throw new Error('Down payment must be less than the total amount — otherwise there is nothing left to pay in installments.');
-  const totalMonths = Number(input?.totalMonths);
+  const totalMonths = strictInt(input?.totalMonths);
   if (!Number.isSafeInteger(totalMonths) || totalMonths < 2 || totalMonths > 6) {
     throw new Error('Installments must be between 2 and 6 months.');
   }
@@ -211,9 +248,12 @@ export function createInstallmentPlan(input, { id = makeId() } = {}) {
   if (input?.monthlyKist === '' || input?.monthlyKist === null || input?.monthlyKist === undefined) {
     monthlyKist = money((totalAmount - downPayment) / totalMonths);
   } else {
-    monthlyKist = Number(input.monthlyKist);
+    monthlyKist = strictMoney(input.monthlyKist);
   }
   if (!Number.isFinite(monthlyKist) || monthlyKist <= 0) throw new Error('Enter a monthly installment amount greater than zero.');
+  // One kist can never exceed everything still owed after the down
+  // payment — that would bill the customer more than the item price.
+  if (monthlyKist > money(totalAmount - downPayment)) throw new Error('Monthly installment cannot be more than the amount left after the down payment.');
   let startDate = null;
   if (typeof input?.startDate === 'string' && input.startDate.trim() !== '') {
     if (!validDate(input.startDate.trim())) throw new Error('Enter a valid installment start date.');
@@ -222,9 +262,9 @@ export function createInstallmentPlan(input, { id = makeId() } = {}) {
   return sanitizeInstallmentPlan({
     id,
     itemTitle,
-    totalAmount: money(totalAmount),
-    downPayment: money(downPayment),
-    monthlyKist: money(monthlyKist),
+    totalAmount,
+    downPayment,
+    monthlyKist,
     totalMonths,
     monthsBilled: 0,
     monthsPaid: 0,
@@ -273,9 +313,17 @@ export function dueKistLines(customer, month) {
 
 /** Display label for one kist line, e.g. "Kist 2/3: Tenda F3 Router". */
 export function kistLineLabel(line) {
-  if (!line) return '';
-  const title = typeof line.itemTitle === 'string' && line.itemTitle ? line.itemTitle : 'Installment';
-  return `Kist ${line.installmentNumber}/${line.totalMonths}: ${title}`;
+  // Label-only validation: receipt breakdown rows carry the numbers
+  // and title without a planId/amount, so those are not required
+  // here — but kist 9/3 or a spoofed count still reads empty.
+  if (!line || typeof line !== 'object') return '';
+  const installmentNumber = strictInt(line.installmentNumber);
+  const totalMonths = strictInt(line.totalMonths);
+  if (!Number.isSafeInteger(installmentNumber) || installmentNumber < 1) return '';
+  if (!Number.isSafeInteger(totalMonths) || totalMonths < 1 || totalMonths > 120) return '';
+  if (installmentNumber > totalMonths) return '';
+  const title = cleanKistText(line.itemTitle).slice(0, 100) || 'Installment';
+  return `Kist ${installmentNumber}/${totalMonths}: ${title}`;
 }
 
 /**
@@ -288,8 +336,11 @@ export function advancePlansForBilledLines(plans, appliedLines) {
   const sanitized = sanitizeInstallmentPlans(plans);
   if (!Array.isArray(appliedLines) || !appliedLines.length) return sanitized;
   const billedByPlan = new Map();
-  for (const line of appliedLines) {
-    if (line && typeof line.planId === 'string') billedByPlan.set(line.planId, (billedByPlan.get(line.planId) ?? 0) + 1);
+  // Sanitized + deduplicated: the same applied line twice (double
+  // tap / repeated cycle) advances the plan once, and an invalid
+  // line (kist 9/3, Rs 0) never advances it at all.
+  for (const line of sanitizeBillKistLines(appliedLines)) {
+    billedByPlan.set(line.planId, (billedByPlan.get(line.planId) ?? 0) + 1);
   }
   return sanitized.map((plan) => {
     const billed = billedByPlan.get(plan.id);
@@ -319,7 +370,7 @@ export function earlyPayoffAmount(plan) {
 export function validatePayoffChoice(choice) {
   const method = choice?.method;
   if (method !== 'payment' && method !== 'waiver') return 'Choose how the remaining kist is closed: record a payoff payment, or waive it with a reason.';
-  if (method === 'waiver' && !(typeof choice?.reason === 'string' && choice.reason.trim())) {
+  if (method === 'waiver' && !cleanKistText(choice?.reason)) {
     return 'A waived payoff needs a reason on record.';
   }
   return null;
@@ -397,7 +448,8 @@ export function kistSchedule(plan) {
  * monthsPaid from settled bill months whenever allocations are supplied.
  */
 export function advancePlansForCoveredKist(plans, coveredPlanIds) {
-  const covered = coveredPlanIds instanceof Set ? coveredPlanIds : new Set(Array.isArray(coveredPlanIds) ? coveredPlanIds : []);
+  const coveredRaw = coveredPlanIds instanceof Set ? [...coveredPlanIds] : (Array.isArray(coveredPlanIds) ? coveredPlanIds : []);
+  const covered = new Set(coveredRaw.map((id) => cleanKistText(id)).filter(Boolean));
   const sanitized = sanitizeInstallmentPlans(plans);
   if (covered.size === 0) return sanitized;
   return sanitized.map((plan) => (covered.has(plan.id)
@@ -430,12 +482,20 @@ export function buildKistProgress(customer, allocations = null) {
     // SISP-29: a settled-early plan is paid in full with Rs 0 remaining,
     // even though its unbilled installments never became bills (so the
     // allocation-derived paid count below would undercount them).
-    const settledEarly = plan.payoffAmount !== null || plan.payoffDate !== null;
+    // A payoff date alone is not a settlement: the audit amount is
+    // what a settled-early plan always carries, so a stray date can
+    // never zero a real remaining balance.
+    const settledEarly = plan.payoffAmount !== null;
     let monthsPaid = plan.monthsPaid;
     if (!settledEarly && allocations && typeof allocations.forMonth === 'function') {
-      const paidLines = bills.flatMap((bill) => sanitizeBillKistLines(bill.kistLines)
-        .filter((line) => line.planId === plan.id && settledMonths.has(bill.month)));
-      monthsPaid = Math.min(plan.monthsBilled, paidLines.length);
+      // One installment counts once even when a duplicated bill row
+      // repeats its line in the same settled month.
+      const paidInstallments = new Set(bills.flatMap((bill) => (settledMonths.has(bill.month)
+        ? sanitizeBillKistLines(bill.kistLines)
+          .filter((line) => line.planId === plan.id)
+          .map((line) => line.installmentNumber)
+        : [])));
+      monthsPaid = Math.min(plan.monthsBilled, paidInstallments.size);
     }
     if (settledEarly) monthsPaid = plan.totalMonths;
     const remainingAmount = settledEarly

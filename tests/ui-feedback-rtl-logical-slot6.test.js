@@ -65,7 +65,10 @@ test('slot6 ui-feedback: only the pinned physical remainders stay', () => {
   assert.ok(css.includes('right: calc(var(--space-4) + env(safe-area-inset-right, 0px));'));
   // spinner gap, both twins
   assert.equal(count(/border-right-color: transparent;/g), 2);
-  // no tracked labels: nothing for an Urdu tracking reset to fix
-  assert.equal(count(/letter-spacing/g), 0);
-  assert.equal(count(/text-transform/g), 0);
+  // no tracked labels: the only tracking/case declarations are the
+  // recovery-count reset itself (letter-spacing:0 + text-transform:
+  // none, #3059), which is the Urdu-safe direction
+  assert.equal(count(/letter-spacing/g), 1);
+  assert.equal(count(/text-transform/g), 1);
+  assert.ok(css.includes('letter-spacing:0;text-transform:none;'));
 });

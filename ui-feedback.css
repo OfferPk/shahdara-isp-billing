@@ -467,4 +467,39 @@ body {
 .search-help-summary{display:flex;align-items:center;min-height:var(--btn-min-h);overflow-wrap:anywhere}
 .filter-help .help-icon{width:var(--btn-min-h);height:var(--btn-min-h)}
 
+/* CSS named-bug batch 2026-12-19 (11 fixes, ui-feedback lane because
+   styles/dashboard/components/screen-router/dark-contrast are in open
+   PRs #2999/#3001/#3041; this sheet loads after styles/dashboard and
+   the two components-cascade rules below carry extra specificity).
+   QC priority due tiers: medium was 3.07:1, low 3.84:1, high 4.41:1
+   in light (16px/700, AA floor 4.5); flip tokens keep dark >=9:1. */
+.qc-customer-card.qc2-priority--medium .qc-due-val:not(.qc-val-settled){color:var(--ds-warning)}
+.qc-customer-card.qc2-priority--low .qc-due-val:not(.qc-val-settled){color:var(--qc-blue-text)}
+.qc-customer-card.qc2-priority--high .qc-due-val:not(.qc-val-settled){color:var(--ds-danger)}
+/* Dues recovery help tooltip anchored to the (i) clipped 246px off
+   screen at 360px; anchor to the heading (mohalla pattern). */
+#duesRecoveryPanel .table-heading{position:relative}
+#duesRecoveryPanel .reports-status-help{position:static}
+/* Pre-lock row reserved 66px vs ~112px actual: scroll jump. */
+.prelock-list .prelock-row{contain-intrinsic-size:auto 94px}
+/* Expenses sort indicator dark: accent on dark chip was 1.21/2.01:1. */
+[data-theme="dark"] #expensesView .sort-indicator{color:var(--color-emerald-light)}
+/* Recovery customer count: intended rule lost specificity and nowrap
+   pushed it under the next card; scoped wrap keeps it inside. */
+.recovery-summary-stat .recovery-summary-customers{font-weight:500;letter-spacing:0;text-transform:none;color:var(--ds-muted);white-space:normal;line-height:var(--leading-1-3)}
+.winback-list .winback-offer-btn{display:inline-flex;align-items:center;min-height:var(--btn-min-h);white-space:normal}
+@media (max-width:620px){
+/* Win-Back: offer button squeezed the name into ~92px and its tap
+   target was 33px; stack the row, offer full 44px below. */
+.winback-list .winback-item{flex-wrap:wrap}
+.winback-list .winback-row{flex:1 1 100%}
+}
+@media (max-width:640px){
+/* Collection Target: control row ran past the dialog, Clear clipped. */
+.target-controls-bar .target-control-item{flex-wrap:wrap;min-width:0}
+.target-control-item .target-input-wrapper{flex-wrap:wrap;min-width:0}
+.target-input-wrapper input{flex:1 1 40%;min-width:0;width:auto}
+/* QC search placeholder clipped its tail with the mic shown. */
+#quickCollectModal #quickCollectSearchInput::placeholder{font-size:var(--text-tab)}
+}
 }

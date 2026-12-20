@@ -62,9 +62,18 @@ function capCustomerEmergencyContactText(value, maxLength) {
 const EMERGENCY_CONTACT_PLACEHOLDERS = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'نامعلوم', 'کوئی نہیں']);
 
 function isEmergencyContactPlaceholder(value) {
-  const key = value.toLowerCase().replace(/[\s./_\-۔،]+/g, '');
+  // Fullwidth spellings (ｎ／ａ), tatweel-stretched Urdu (نامعلــوم) and
+  // shouted punctuation (UNKNOWN!) are the same placeholder, not a name.
+  const folded = value.normalize('NFKC').replace(/[\u00AD\u0640\u064B-\u0652\u0670]/g, '');
+  const key = folded.toLowerCase().replace(/[\s./_\-۔،!؟?]+/g, '');
   return EMERGENCY_CONTACT_PLACEHOLDERS.has(key)
-    || EMERGENCY_CONTACT_PLACEHOLDERS.has(value.trim().replace(/[۔.!]+$/, ''));
+    || EMERGENCY_CONTACT_PLACEHOLDERS.has(folded.trim().replace(/[۔.!]+$/, '').toLowerCase());
+}
+
+function emergencyContactField(raw, key) {
+  // A damaged imported record can carry a throwing getter; reading it
+  // must refuse that record, never crash the profile render.
+  try { return raw[key]; } catch { return undefined; }
 }
 
 function cleanCustomerEmergencyContactPhone(value) {
@@ -75,7 +84,7 @@ function cleanCustomerEmergencyContactPhone(value) {
   // fullwidth-digit spelling dials as the same ASCII digits.
   const raw = typeof value === 'number' && Number.isFinite(value)
     ? String(value) : cleanCustomerEmergencyContactText(value);
-  const ascii = emergencyContactAsciiDigits(raw);
+  const ascii = emergencyContactAsciiDigits(raw).replace(/\uFF0B/g, '+');
   return capCustomerEmergencyContactText(ascii, CUSTOMER_EMERGENCY_CONTACT_PHONE_MAX_LENGTH);
 }
 
@@ -108,14 +117,14 @@ function escapeCustomerEmergencyContactHtml(value) {
 
 export function normalizeCustomerEmergencyContact(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanCustomerEmergencyContactId(raw.id);
-  const customerId = cleanCustomerEmergencyContactId(raw.customerId);
+  const id = cleanCustomerEmergencyContactId(emergencyContactField(raw, 'id'));
+  const customerId = cleanCustomerEmergencyContactId(emergencyContactField(raw, 'customerId'));
   const name = capCustomerEmergencyContactText(
-    cleanCustomerEmergencyContactText(raw.name), CUSTOMER_EMERGENCY_CONTACT_NAME_MAX_LENGTH);
+    cleanCustomerEmergencyContactText(emergencyContactField(raw, 'name')), CUSTOMER_EMERGENCY_CONTACT_NAME_MAX_LENGTH);
   const relationshipRaw = capCustomerEmergencyContactText(
-    cleanCustomerEmergencyContactText(raw.relationship), CUSTOMER_EMERGENCY_CONTACT_RELATIONSHIP_MAX_LENGTH);
+    cleanCustomerEmergencyContactText(emergencyContactField(raw, 'relationship')), CUSTOMER_EMERGENCY_CONTACT_RELATIONSHIP_MAX_LENGTH);
   const relationship = isEmergencyContactPlaceholder(relationshipRaw) ? '' : relationshipRaw;
-  const phone = cleanCustomerEmergencyContactPhone(raw.phone);
+  const phone = cleanCustomerEmergencyContactPhone(emergencyContactField(raw, 'phone'));
   // A placeholder id/customer ("unknown", "null") names nobody: a
   // contact saved under it could never be found on a real profile.
   if (!id || !customerId || isEmergencyContactPlaceholder(id) || isEmergencyContactPlaceholder(customerId)) return null;
@@ -155,6 +164,9 @@ export function loadCustomerEmergencyContactList(storage) {
     const parsed = JSON.parse(raw.replace(/^[\s\uFEFF\u200B-\u200F]+/, '').replace(/[\s\uFEFF\u200B-\u200F]+$/, ''));
     if (Array.isArray(parsed)) return normalizeCustomerEmergencyContactList(parsed);
     if (typeof parsed === 'string') return normalizeCustomerEmergencyContactList(JSON.parse(parsed));
+    if (parsed && typeof parsed === 'object' && typeof parsed.contacts === 'string') {
+      return normalizeCustomerEmergencyContactList(JSON.parse(parsed.contacts));
+    }
     if (parsed && typeof parsed === 'object' && Array.isArray(parsed.contacts)) {
       return normalizeCustomerEmergencyContactList(parsed.contacts);
     }

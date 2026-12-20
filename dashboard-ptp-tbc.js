@@ -1,9 +1,9 @@
 import { formatPKR } from './core.js';
 
-const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x660));return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
 const _fin=(v,f=0)=>{const n=_num(v);return n===null?f:n;};
 const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=String(v??'');if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
 const _flag=v=>v===true||v===1||v==='1'||(typeof v==='string'&&v.trim().toLowerCase()==='true')?true:v===false||v===0||v==='0'||v===null||v===undefined||(typeof v==='string'&&v.trim().toLowerCase()==='false')?false:null;
 const _wired=new WeakMap();
 const _wire=(el,ev,fn)=>{if(!el||typeof el.addEventListener!=='function')return;let s=_wired.get(el);if(!s){s=new Set();_wired.set(el,s);}if(s.has(ev))return;s.add(ev);el.addEventListener(ev,fn);};
@@ -355,7 +355,7 @@ export function renderPtpTbcDiagramSvg(dynamics, options = {}) {
       <rect width="804" height="40" rx="6" fill="${cardFill}" stroke="${borderCol}" stroke-width="1" />
       <circle cx="16" cy="20" r="6" fill="${statusColor}" />
       <text x="32" y="24" font-size="12.5" font-weight="700" fill="${textMain}">
-        PTP CLOCK: ${escapeHtml(node.name.substring(0, 42))} (${escapeHtml(node.role)})
+        PTP CLOCK: ${escapeHtml(node.name.substring(0, 42))} (${escapeHtml(String(node.role).slice(0,32))})
       </text>
       <text x="560" y="24" font-size="12" font-weight="600" fill="${textMuted}">
         Time Error: <tspan fill="${statusColor}" font-weight="700">|maxTE| = ${te.maxTeNs} ns</tspan> (Limit: ≤ ${te.targetLimitNs} ns)
@@ -492,7 +492,7 @@ export function generatePtpTbcReport(dynamics) {
   return `========================================================================
 SHAHDARA ISP PTP IEEE 1588v2 TELECOM BOUNDARY CLOCK AUDIT REPORT
 Standards: ITU-T G.8275.1 / G.8273.2 / G.8271.1 / IEEE 1588-2019
-Date/Time (PKT): ${new Date().toISOString()}
+Date/Time (UTC): ${new Date().toISOString()}
 ========================================================================
 
 1. TARGET BOUNDARY CLOCK NODE & PARAMETERS:

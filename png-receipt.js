@@ -34,7 +34,13 @@ import { receiptLangPreference, sanitizeReceiptLang } from './receipt-preference
 import { SALES_TAX_RECEIPT_LABEL } from './package-sales-tax.js';
 import { formatReceiptMoney, netArrearsBalanceRupees } from './receipt-money.js';
 
-export const PNG_RECEIPT_WIDTH = 1600; // 800 CSS pt @ HiDPI 2x
+// Chief 2026-12-20 14:19: Quick Collect HD receipt output width
+// 1080-1200 (taaza hidayat) — 1200 chuna; Bill Reminder 1600 hi
+// rehta hai, farq jaan boojh kar hai. Layout 1600 design space mein
+// banta hai, render 0.75 scale se 1200 output deta hai.
+export const PNG_RECEIPT_WIDTH = 1200;
+export const PNG_RECEIPT_DESIGN_WIDTH = 1600;
+export const PNG_RECEIPT_SCALE = PNG_RECEIPT_WIDTH / PNG_RECEIPT_DESIGN_WIDTH;
 export const PNG_RECEIPT_HEIGHT = 2000; // 1000 CSS pt @ HiDPI 2x
 // SISP-96: vertical pitch of one configured footer line on the PNG slip.
 export const PNG_FOOTER_LINE_PITCH = 56;
@@ -44,9 +50,16 @@ const PAPER = '#ffffff';
 const INK = '#14201c';
 const MUTED = '#5a6b64';
 const ACCENT = '#0e7a5f';
+const ROYAL_PURPLE = '#4c1d95';
+const ROYAL_PURPLE_DEEP = '#2e1065';
+const EMERALD = '#0e7a5f';
+const BALANCE_RED = '#dc2626';
+const FEE_AMBER = '#b45309';
+// Bidi isolate: number/ID Urdu RTL ke andar bhi seedha LTR dikhay.
+export const lriIsolate = (value) => `\u2066${value}\u2069`;
 const BOX_BG = '#f4f7f5';
 const HAIRLINE = '#d8dee0';
-const SEAL_GREEN = '#1a7a3c';
+const SEAL_GREEN = '#0e7a5f'; // emerald PAID stamp
 const SEAL_AMBER = '#b7791f';
 const SEAL_RED = '#a11d1d';
 const FONT_LATIN = 'system-ui, sans-serif';
@@ -132,14 +145,16 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
   const urduName = displayCustomerName(customer ?? {}, 'ur');
   const areaZone = [text(customer?.mohalla), text(customer?.zone)].filter(Boolean).join(', ');
   const method = text(receipt.paymentMethod)
-    + (text(receipt.transactionId) ? ` (Txn: ${text(receipt.transactionId)})` : '')
+    + (text(receipt.transactionId) ? ` (Txn: ${lriIsolate(text(receipt.transactionId))})` : '')
     // SISP-63: sender proof metadata rides the same line as the Txn id.
     + (text(receipt.senderLabel) ? ` · Sender: ${text(receipt.senderLabel)}` : '')
     // Plan 378: the payer name rides the same line as the sender.
     + (transactionPayerNameOf(receipt) ? ` · Paid by: ${transactionPayerNameOf(receipt)}` : '');
 
   const financial = [];
-  if (breakdown) {
+  // Balance 0 hide (Chief 2026-12-20): zero previous balance ki
+  // line nahi dikhti; baqi ho to saaf dikhti hai.
+  if (breakdown && breakdown.previousArrears > 0) {
     financial.push({ label: L('Previous Balance / Sabiqa Baqaya'), value: money(breakdown.previousArrears) });
   }
   // Plan 551: the sales tax recorded on the bill (polish #11) — the
@@ -166,7 +181,7 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
       financial.push({ label: kistLineLabel(line), value: money(line.amount), indent: true });
     }
   }
-  if (receipt.lateFee > 0) financial.push({ label: L('Late Fee Surcharge'), value: `+${money(receipt.lateFee)}` });
+  if (receipt.lateFee > 0) financial.push({ label: `⚠ ${L('Late Fee Surcharge')}`, value: `+${money(receipt.lateFee)}`, color: FEE_AMBER });
   // SISP-101: the late fee this payment waived at collect time. The
   // balance needs no subtraction here — buildPaymentReceipt already
   // nets it (the bill's lateFee was zeroed by the waiver); this line is
@@ -238,11 +253,16 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
   // receipt's balanceDueCents outright. No parallel computation, no
   // new billing logic — this is the receipt's own figure.
   const remaining = netArrearsBalanceRupees(receipt);
-  financial.push({
-    label: L('Remaining Balance / Baqi Rehta'),
-    value: remaining === null ? '—' : money(remaining),
-    strong: true,
-  });
+  // Balance 0 hide; baqi balance red mein saaf (Chief 2026-12-20).
+  // Unknown (null) dash ke saath rehta hai — invented 0 kabhi nahi.
+  if (remaining === null || remaining > 0) {
+    financial.push({
+      label: L('Remaining Balance / Baqi Rehta'),
+      value: remaining === null ? '—' : money(remaining),
+      strong: true,
+      ...(remaining > 0 ? { color: BALANCE_RED } : {}),
+    });
+  }
   // SISP-126: the remainder waada set with this partial payment (amount
   // from the payment's own stamp via the receipt snapshot, never the
   // recomputed balance above).
@@ -274,12 +294,12 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
   // Wrap estimate with the layout's default character measure, so a
   // long footer line that wraps on the slip still fits the grown canvas.
   const footerDrawnLines = footerLines.reduce(
-    (sum, line) => sum + Math.max(1, Math.ceil((line.length * 24) / (PNG_RECEIPT_WIDTH - 320))),
+    (sum, line) => sum + Math.max(1, Math.ceil((line.length * 24) / (PNG_RECEIPT_DESIGN_WIDTH - 320))),
     0
   );
   return {
     width: PNG_RECEIPT_WIDTH,
-    height: PNG_RECEIPT_HEIGHT + (footerDrawnLines ? footerDrawnLines * PNG_FOOTER_LINE_PITCH + 28 : 0),
+    height: PNG_RECEIPT_HEIGHT + (footerDrawnLines ? footerDrawnLines * PNG_FOOTER_LINE_PITCH + 28 : 0), // design height; output height layout mein scaled hai
     footerLines,
     // SISP-91: saved receipt language + the slip's localized headings.
     lang,
@@ -318,8 +338,15 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
     // '' when the customer has no phone; the layout hides the row.
     customerPhone: text(receipt.customerPhone),
     areaZone: areaZone || 'Not recorded',
-    packageLine: [text(receipt.package), receipt.speedMbps ? `${receipt.speedMbps} Mbps` : '']
-      .filter(Boolean).join(' '),
+    // Duplicate speed strip hatao: package naam mein speed pehle se
+    // ho to doosri dafa nahi jodti, speed sirf ek jagah.
+    packageLine: (() => {
+      const pkg = text(receipt.package);
+      const speed = receipt.speedMbps ? `${receipt.speedMbps} Mbps` : '';
+      if (!speed) return pkg;
+      if (!pkg) return speed;
+      return new RegExp(`\\b${String(receipt.speedMbps).replace('.', '\\.')} ?Mbps\\b`, 'i').test(pkg) ? pkg : `${pkg} ${speed}`;
+    })(),
     financial,
     historyHeading: history.length ? receiptHistoryHeading() : '',
     history,
@@ -357,7 +384,7 @@ export function computePngReceiptLayout(model, measureFn) {
   const measure = typeof measureFn === 'function'
     ? measureFn
     : (t) => t.length * 24;
-  const W = PNG_RECEIPT_WIDTH;
+  const W = PNG_RECEIPT_DESIGN_WIDTH;
   const H = model.height || PNG_RECEIPT_HEIGHT;
   const M = 80; // margin
   const contentW = W - M * 2;
@@ -368,24 +395,29 @@ export function computePngReceiptLayout(model, measureFn) {
   const line = (x1, y1, x2, y2, stroke, width) =>
     commands.push({ type: 'line', x1, y1, x2, y2, stroke, width });
 
+  // Unified design (legacy safed/hara header retire): Royal Purple
+  // band + Emerald rule, naam SHAHDARA FIBER NETWORK saaf bara —
+  // Bill/Package Reminder jaisa hi ek design, do design kabhi nahi.
   let y = 0;
-  rect(0, y, W, 24, ACCENT);
-  y = 130;
-  txt(model.businessName.toUpperCase(), W / 2, y, `700 58px ${FONT_LATIN}`, 'center', INK);
-  y += 76;
-  txt(model.title ?? 'Payment Receipt / رسید ادائیگی', W / 2, y, `600 46px ${FONT_LATIN}`, 'center', ACCENT);
-  y += 66;
-  txt(`Receipt #: ${model.receiptNumber || '—'}`, W / 2, y, `500 40px ${FONT_LATIN}`, 'center', MUTED);
+  rect(0, y, W, 352, ROYAL_PURPLE);
+  rect(0, 352, W, 12, EMERALD);
+  // Pakistan Flag vector top-right (Chief 14:22): ratio 3:2
+  // (150x100), title centered rehta hai, flag title se overlap nahi.
+  commands.push({ type: 'pakistanFlag', x: W - 80 - 150, y: 36, w: 150, h: 100 });
+  y = 118;
+  txt('SHAHDARA FIBER NETWORK', W / 2, y, `800 64px ${FONT_LATIN}`, 'center', PAPER);
+  y += 82;
+  txt(model.title ?? 'Payment Receipt / رسید ادائیگی', W / 2, y, `600 46px ${FONT_LATIN}`, 'center', '#a7f3d0');
+  y += 70;
+  txt(`Receipt #: ${lriIsolate(model.receiptNumber || '—')}`, W / 2, y, `500 40px ${FONT_LATIN}`, 'center', '#e9d5ff');
   y += 58;
   // SISP-83: the VER code rides the header meta line — a maximal
   // receipt (kist + arrears) already runs past the standard canvas
   // foot (Sharafat 53 grows it), so the stamp must not add a flow
   // line of its own.
-  txt(`Date: ${model.paymentDate || '—'}${model.month ? `  ·  Month: ${model.month}` : ''}${model.verificationCode ? `  ·  VER: ${model.verificationCode}` : ''}`,
-    W / 2, y, `500 40px ${FONT_LATIN}`, 'center', MUTED);
-  y += 52;
-  line(M, y, W - M, y, HAIRLINE, 2);
-  y += 48;
+  txt(`Date: ${lriIsolate(model.paymentDate || '—')}${model.month ? `  ·  Month: ${lriIsolate(model.month)}` : ''}${model.verificationCode ? `  ·  VER: ${lriIsolate(model.verificationCode)}` : ''}`,
+    W / 2, y, `500 40px ${FONT_LATIN}`, 'center', '#e9d5ff');
+  y += 72;
 
   // Subscriber box.
   const subRows = [
@@ -396,22 +428,28 @@ export function computePngReceiptLayout(model, measureFn) {
     // User ask 2026-12-02: the customer number prints only when the
     // customer has one — no row at all when the phone is ''.
     ...(model.customerPhone
-      ? [{ label: model.subLabels?.phone ?? 'Customer Number / کسٹمر نمبر', value: model.customerPhone, font: `500 44px ${FONT_LATIN}` }]
+      ? [{ label: model.subLabels?.phone ?? 'Customer Number / کسٹمر نمبر', value: lriIsolate(model.customerPhone), font: `500 44px ${FONT_LATIN}` }]
       : []),
-    { label: model.subLabels?.connection ?? 'Connection ID / کھاتہ', value: model.connectionId ? `#${model.connectionId}` : '—', font: `500 44px ${FONT_LATIN}` },
+    { label: model.subLabels?.connection ?? 'Connection ID / کھاتہ', value: model.connectionId ? lriIsolate(`#${model.connectionId}`) : '—', font: `500 44px ${FONT_LATIN}` },
     { label: model.subLabels?.area ?? 'Area / علاقہ', value: model.areaZone, font: `500 44px ${FONT_LATIN}` },
     { label: model.subLabels?.package ?? 'Package / پیکیج', value: model.packageLine || '—', font: `500 44px ${FONT_LATIN}` },
   ];
-  const subPitch = 78;
-  const subH = 56 + subRows.length * subPitch + 20;
+  // Customer grid: label bayein column, value dayein column, ek hi
+  // baseline — stamp grid text se takrata nahi (stamp neeche band mein).
+  const subPitch = 72;
+  const rowPitch = (row) => (row.direction === 'rtl' ? 142 : subPitch);
+  const subH = 40 + subRows.reduce((n, row) => n + rowPitch(row), 0) + 16;
   const subY = y;
   rect(M, subY, contentW, subH, BOX_BG, HAIRLINE);
-  let ry = subY + 56;
+  let ry = subY + 40;
   for (const row of subRows) {
-    if (row.label) txt(row.label, M + 44, ry + 8, `500 34px ${FONT_LATIN}`, 'left', MUTED);
-    txt(row.value, row.label ? M + 44 : W / 2, ry + 52, row.font,
-      row.label ? 'left' : 'center', INK, row.direction);
-    ry += subPitch;
+    if (row.label) {
+      txt(row.label, M + 44, ry + 44, `500 36px ${FONT_LATIN}`, 'left', MUTED);
+      txt(row.value, M + 620, ry + 44, row.font, 'left', INK, row.direction);
+    } else {
+      txt(row.value, W / 2, ry + 92, row.font, 'center', INK, row.direction);
+    }
+    ry += rowPitch(row);
   }
   y = subY + subH + 44;
 
@@ -471,10 +509,10 @@ export function computePngReceiptLayout(model, measureFn) {
     const x = M + 44 + (row.indent ? 56 : 0);
     const lines = Math.max(row.labelLines.length, row.valueLines.length);
     row.labelLines.forEach((lineText, i) => {
-      txt(lineText, x, fy + 52 + i * finPitch, `${row.strong ? '700' : '500'} 42px ${FONT_LATIN}`, 'left', row.strong ? INK : MUTED);
+      txt(lineText, x, fy + 52 + i * finPitch, `${row.strong ? '700' : '500'} 42px ${FONT_LATIN}`, 'left', row.color || (row.strong ? INK : MUTED));
     });
     row.valueLines.forEach((lineText, i) => {
-      txt(lineText, W - M - 44, fy + 52 + i * finPitch, `${row.strong ? '700' : '500'} 46px ${FONT_LATIN}`, 'right', INK);
+      txt(lineText, W - M - 44, fy + 52 + i * finPitch, `${row.strong ? '700' : '500'} 46px ${FONT_LATIN}`, 'right', row.color || INK);
     });
     fy += lines * finPitch;
     if (row !== finRows.at(-1)) line(M + 44, fy - 8, W - M - 44, fy - 8, HAIRLINE, 1);
@@ -504,7 +542,7 @@ export function computePngReceiptLayout(model, measureFn) {
   const sealCy = y + 168;
   commands.push({
     type: 'seal', cx: sealCx, cy: sealCy, r: sealR,
-    label: model.seal.label, urdu: model.seal.urdu, sub: model.seal.sub, color: model.seal.color,
+    label: model.seal.label, urdu: model.seal.urdu, sub: model.seal.sub, color: model.seal.color, opacity: 0.88,
   });
   y += 402; // Plan 574: seal clearance band (336 diameter + 42 glyph + 24 air).
 
@@ -540,7 +578,7 @@ export function computePngReceiptLayout(model, measureFn) {
   const noteLines = model.urduNote ? wrapText({ measureText: (t) => ({ width: measure(t) }) }, model.urduNote, contentW - 160) : [];
   for (const noteLine of noteLines) {
     txt(noteLine, W / 2, y, `500 42px ${FONT_URDU}`, 'center', MUTED, 'rtl');
-    y += 62;
+    y += 84; // Nastaliq line-height, footer clip/overlap nahi
   }
   // SISP-96: owner-configured footer lines (custom text verbatim,
   // EasyPaisa / NayaPay / helpline, shops) under the note. Urdu-script
@@ -554,8 +592,11 @@ export function computePngReceiptLayout(model, measureFn) {
       y += PNG_FOOTER_LINE_PITCH;
     }
   }
-  y += 10;
-  txt(`Issued: ${model.issuedAt.slice(0, 16).replace('T', ' ')}  ·  Thank you! Shahdara ISP`,
+  y += 16;
+  // Footer lazmi line (Chief 14:24) exact: bara clear, clip nahi.
+  txt('Computer generated receipt ! Shukriya.', W / 2, y, `700 44px ${FONT_LATIN}`, 'center', INK);
+  y += 62;
+  txt(`Issued: ${lriIsolate(model.issuedAt.slice(0, 16).replace('T', ' '))}  ·  Thank you! SHAHDARA FIBER NETWORK`,
     W / 2, y, `500 34px ${FONT_LATIN}`, 'center', MUTED);
   y += 60;
 
@@ -564,14 +605,17 @@ export function computePngReceiptLayout(model, measureFn) {
   // layout height is authoritative (generateReceiptPNG resizes the
   // canvas to it); the model height stays 2000 for ordinary receipts,
   // whose rows do not wrap and keep the exact 1600x2000 canvas.
-  const height = Math.max(H, y + 24);
-  return { width: W, height, commands, footerY: y };
+  const designHeight = Math.max(H, y + 56);
+  return { width: PNG_RECEIPT_WIDTH, height: Math.round(designHeight * PNG_RECEIPT_SCALE), designWidth: W, designHeight, scale: PNG_RECEIPT_SCALE, commands, footerY: y };
 }
 
 /** Execute layout commands on any 2D context (real or stubbed). */
 export function renderPngReceipt(ctx, layout) {
+  const scale = Number(layout.scale) > 0 ? Number(layout.scale) : 1;
+  if (scale !== 1 && typeof ctx.save === 'function') ctx.save();
+  if (scale !== 1 && typeof ctx.scale === 'function') ctx.scale(scale, scale);
   ctx.fillStyle = PAPER;
-  ctx.fillRect(0, 0, layout.width, layout.height);
+  ctx.fillRect(0, 0, layout.designWidth || layout.width, layout.designHeight || layout.height);
   for (const cmd of layout.commands) {
     if (cmd.type === 'rect') {
       if (cmd.fill) { ctx.fillStyle = cmd.fill; ctx.fillRect(cmd.x, cmd.y, cmd.w, cmd.h); }
@@ -588,8 +632,44 @@ export function renderPngReceipt(ctx, layout) {
       if (cmd.direction) ctx.direction = cmd.direction;
       ctx.fillText(cmd.text, cmd.x, cmd.y);
       if (cmd.direction) ctx.direction = 'inherit';
+    } else if (cmd.type === 'pakistanFlag') {
+      // Asal vector flag, emoji nahi: rounded corners, safed patti
+      // (bayein 1/4), hara hissa, chaand + sitara sahi jagah,
+      // border + halki shadow.
+      const { x, y, w, h } = cmd;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, 12); else if (typeof ctx.rect === 'function') ctx.rect(x, y, w, h);
+      ctx.fillStyle = '#01411c'; ctx.fill?.();
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      if (typeof ctx.clip === 'function') ctx.clip();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, w / 4, h);
+      ctx.fillStyle = '#01411c'; ctx.fillRect(x + w / 4, y, (w * 3) / 4, h);
+      const cx = x + w * 0.62; const cy = y + h * 0.52; const r = h * 0.30;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill?.();
+      ctx.fillStyle = '#01411c';
+      ctx.beginPath(); ctx.arc(cx + r * 0.42, cy - r * 0.22, r * 0.86, 0, Math.PI * 2); ctx.fill?.();
+      // Sitara: chaand ke khulay rukh (dayein-oopar) panch-kona.
+      const sx = cx + r * 0.95; const sy = cy - r * 0.85; const sr = h * 0.16;
+      ctx.fillStyle = '#ffffff'; ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+        const rad = i % 2 === 0 ? sr : sr * 0.42;
+        const px = sx + Math.cos(ang) * rad; const py = sy + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath?.(); ctx.fill?.();
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, 12); else if (typeof ctx.rect === 'function') ctx.rect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.restore();
     } else if (cmd.type === 'seal') {
       ctx.save();
+      if (cmd.opacity) ctx.globalAlpha = cmd.opacity;
       ctx.translate(cmd.cx, cmd.cy);
       ctx.rotate(-0.21);
       ctx.strokeStyle = cmd.color; ctx.lineWidth = 7;
@@ -610,6 +690,7 @@ export function renderPngReceipt(ctx, layout) {
       ctx.restore();
     }
   }
+  if (scale !== 1 && typeof ctx.restore === 'function') ctx.restore();
 }
 
 function defaultCreateCanvas(width, height) {
@@ -648,7 +729,7 @@ export async function generateReceiptPNG(receipt, customer, options = {}) {
   if (!ctx) throw new Error('Canvas 2D is not available.');
   // Wrap the footer note with the real canvas metrics when available.
   const layout = ctx.measureText
-    ? computePngReceiptLayout(model, (t) => ctx.measureText(t).width)
+    ? computePngReceiptLayout(model, (t) => { ctx.font = `500 46px ${FONT_LATIN}`; return ctx.measureText(t).width; })
     : computePngReceiptLayout(model);
   // SISP-128: grow the canvas to the layout BEFORE rendering when a
   // history block extended it (resizing resets the context; the render

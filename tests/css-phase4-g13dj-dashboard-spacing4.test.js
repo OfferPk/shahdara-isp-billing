@@ -46,7 +46,7 @@ test('G13dj-4: exact sum spellings for the named families', () => {
   assert.equal(count('calc(var(--space-3) + var(--space-0-25))'), 9); // 13px
   assert.equal(count('calc(var(--space-1-5) + var(--space-0-25))'), 8); // 7px
   assert.equal(count('calc(var(--space-8) + var(--space-8) + var(--space-2))'), 1); // 72px
-  assert.equal(count('calc(var(--space-8) + var(--space-8) + var(--space-5))'), 1); // 84px
+  assert.equal(count('calc(var(--space-8) + var(--space-8) + var(--space-8))'), 1); // 96px FAB padding (Chief 2026-12-20)
 });
 
 test('G13dj-5: no new hex (dashboard distinct fence 2)', () => {

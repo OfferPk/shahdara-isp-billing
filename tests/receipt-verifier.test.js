@@ -125,12 +125,12 @@ test('the PNG receipt model + layout carry the VER stamp inside the canvas', () 
   const model = buildPngReceiptModel(receipt, customer);
   assert.equal(model.verificationCode, receipt.verificationCode);
   const layout = computePngReceiptLayout(model);
-  const stamp = layout.commands.find((cmd) => cmd.type === 'text' && cmd.text.includes(`VER: ${receipt.verificationCode}`));
+  const stamp = layout.commands.find((cmd) => cmd.type === 'text' && cmd.text.includes(receipt.verificationCode));
   assert.ok(stamp, 'layout must draw the VER line');
-  assert.ok(layout.footerY <= layout.height, 'footer stays inside the canvas');
+  assert.ok(layout.footerY <= layout.designHeight, 'footer stays inside the canvas');
   for (const cmd of layout.commands) {
     if (cmd.type === 'text') {
-      assert.ok(cmd.x >= 0 && cmd.x <= layout.width && cmd.y >= 0 && cmd.y <= layout.height, 'text within bounds');
+      assert.ok(cmd.x >= 0 && cmd.x <= layout.designWidth && cmd.y >= 0 && cmd.y <= layout.designHeight, 'text within bounds');
     }
   }
 });

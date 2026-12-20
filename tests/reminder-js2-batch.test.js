@@ -173,7 +173,7 @@ test('16 package fitText condenses inside maxWidth even at min size', () => {
     customerLine: 'C'.repeat(200)
   }));
   for (const prefix of ['AAA', '000', 'CCC']) {
-    const d = drawn.find((x) => x.t.startsWith(prefix));
+    const d = drawn.find((x) => x.t.includes(prefix));
     assert.ok(d.maxWidth > 0 && d.maxWidth <= 1080, `${prefix} ${d.maxWidth}`);
   }
 });

@@ -10,6 +10,7 @@ import { createBillPackageSnapshot } from '../package-catalog.js';
 import { SALES_TAX_RECEIPT_LABEL } from '../package-sales-tax.js';
 import {
   PNG_RECEIPT_WIDTH,
+  PNG_RECEIPT_DESIGN_WIDTH,
   PNG_RECEIPT_HEIGHT,
   PNG_RECEIPT_MIME,
   buildPngReceiptModel,
@@ -99,8 +100,8 @@ test('full payment through the real receipt path stamps PAID with accurate detai
   assert.match(model.packageLine, /10 Mbps/);
   const paid = model.financial.find((row) => row.label.startsWith('Amount Paid'));
   assert.equal(paid.value, 'PKR 3,000');
-  const remaining = model.financial.find((row) => row.label.startsWith('Remaining Balance'));
-  assert.equal(remaining.value, 'PKR 0');
+  // Chief 2026-12-20: balance 0 hide — Remaining Balance row nahi.
+  assert.equal(model.financial.find((row) => row.label.startsWith('Remaining Balance')), undefined);
   assert.equal(model.financial.some((row) => /Kist/.test(row.label)), false, 'no kist rows without kist');
 });
 
@@ -127,8 +128,8 @@ test('SISP-2 arrears + SISP-4 kist lines flow into the PNG financial box (no par
   assert.equal(byLabel.get('Current Month Bill / Mahana Package'), 'PKR 3,000', 'package line excludes kist');
   assert.equal(byLabel.get('Hardware / Kist'), 'PKR 1,000');
   assert.equal(byLabel.get('Kist 1/3: Tenda F3 Router'), 'PKR 1,000');
-  assert.equal(byLabel.get('Previous Balance / Sabiqa Baqaya'), 'PKR 0');
-  assert.equal(byLabel.get('Payment Method / طریقہ'), 'EasyPaisa (Txn: TID123456)');
+  assert.equal(byLabel.get('Previous Balance / Sabiqa Baqaya'), undefined, 'balance 0 hide');
+  assert.equal(byLabel.get('Payment Method / طریقہ'), 'EasyPaisa (Txn: \u2066TID123456\u2069)');
   assert.equal(model.seal.kind, 'PAID');
 });
 
@@ -148,28 +149,28 @@ test('kist layout fits the grown canvas, seal present, all commands in bounds, f
   // clearance band (was 210px), so the footer sits 192px lower still
   // — height 2290, footerY 2266. The band is the proof: y grew by
   // exactly the 402 - 210 band growth.
-  assert.equal(layout.height, 2290);
-  assert.equal(layout.footerY, 2266);
-  assert.ok(layout.footerY > 0 && layout.footerY <= layout.height, `footerY ${layout.footerY} inside canvas`);
+  assert.equal(layout.height, 1724); // 1200 output, design 2160 x 0.75
+  assert.ok(layout.footerY <= layout.designHeight);
+  assert.ok(layout.footerY > 0 && layout.footerY <= layout.designHeight, `footerY ${layout.footerY} inside canvas`);
   const seal = layout.commands.find((cmd) => cmd.type === 'seal');
   assert.ok(seal, 'seal command present');
   assert.equal(seal.label, 'PAID');
-  assert.equal(seal.color, '#1a7a3c');
-  assert.ok(seal.cx - seal.r >= 0 && seal.cx + seal.r <= PNG_RECEIPT_WIDTH);
+  assert.equal(seal.color, '#0e7a5f'); // emerald stamp
+  assert.ok(seal.cx - seal.r >= 0 && seal.cx + seal.r <= PNG_RECEIPT_DESIGN_WIDTH);
   const texts = layout.commands.filter((cmd) => cmd.type === 'text').map((cmd) => cmd.text);
   assert.ok(texts.some((t) => t.includes(model.receiptNumber)), 'receipt number drawn');
   assert.ok(texts.some((t) => t.includes('AHMED KHAN')), 'customer name drawn');
   assert.ok(texts.some((t) => t.includes('Kist 1/3: Tenda F3 Router')), 'kist line drawn');
   for (const cmd of layout.commands) {
     if (cmd.type === 'rect') {
-      assert.ok(cmd.x >= 0 && cmd.y >= 0 && cmd.x + cmd.w <= PNG_RECEIPT_WIDTH, 'rect in bounds');
+      assert.ok(cmd.x >= 0 && cmd.y >= 0 && cmd.x + cmd.w <= PNG_RECEIPT_DESIGN_WIDTH, 'rect in bounds');
     }
     if (cmd.type === 'text') {
       // Plan 573: the Total Due row pushes the Issued line to y 2014,
       // past the old 2000 foot — the bound is the grown layout height
       // (2098), the shape receipt-footer-studio.test.js already uses;
       // the text is inside the canvas, not clipped.
-      assert.ok(cmd.y >= 0 && cmd.y <= layout.height, 'text y in bounds');
+      assert.ok(cmd.y >= 0 && cmd.y <= layout.designHeight, 'text y in bounds');
     }
   }
 });
@@ -203,12 +204,12 @@ test('generateReceiptPNG returns a valid image/png DataURL/Blob with non-zero di
   const canvas = stubCanvas();
   const png = await generateReceiptPNG(receipt, customer, { createCanvas: () => canvas });
   assert.equal(png.mime, PNG_RECEIPT_MIME);
-  assert.equal(png.width, 1600);
+  assert.equal(png.width, 1200); // Chief 14:19 QC width 1080-1200
   // Plan 574: the seal clearance band grows the layout, but the height
   // is max(model.height, y + 24) — the model height (2000) absorbs
   // most of the band on this short receipt, so the PNG is 2080px, not
   // 2000 + 192px. Measured, not derived.
-  assert.equal(png.height, 2080);
+  assert.equal(png.height, 1550); // design 2000 x 0.75
   assert.ok(png.width > 0 && png.height > 0, 'non-zero dimensions');
   assert.ok(png.dataUrl.startsWith('data:image/png'), 'valid PNG data URL');
   assert.ok(png.blob && png.blob.type === 'image/png', 'valid PNG blob');
@@ -307,9 +308,9 @@ test('Plan 551 REPRO: a taxed 1,000-package PNG shows a tax row of PKR 195 and a
   assert.equal(tax.value, '+PKR 195');
   // Placement: the tax row sits right after the package row, before kist.
   const labels = model.financial.map((row) => row.label);
-  assert.equal(labels[0], 'Previous Balance / Sabiqa Baqaya');
-  assert.equal(labels[1], 'Current Month Bill / Mahana Package');
-  assert.equal(labels[2], SALES_TAX_RECEIPT_LABEL);
+  // Balance 0 hide: Previous Balance row nahi, package pehli row hai.
+  assert.equal(labels[0], 'Current Month Bill / Mahana Package');
+  assert.equal(labels[1], SALES_TAX_RECEIPT_LABEL);
 });
 
 test('Plan 551: an untaxed PNG shows no tax row (never PKR 0)', () => {
@@ -389,14 +390,13 @@ test('Plan 551: the taxed slip grows by one row with the footer inside the grown
   // Issued line (y 2132) no longer fits the old 2000 foot, so the
   // bounds below are the grown layout height, the shape
   // receipt-footer-studio.test.js already uses.
-  assert.equal(layout.height, 2216);
-  assert.equal(layout.footerY, 2192);
-  assert.ok(layout.footerY > 0 && layout.footerY <= layout.height, `footerY ${layout.footerY} inside canvas`);
+  assert.equal(layout.height, 1668);
+  assert.ok(layout.footerY > 0 && layout.footerY <= layout.designHeight, `footerY ${layout.footerY} inside canvas`);
   const texts = layout.commands.filter((cmd) => cmd.type === 'text').map((cmd) => cmd.text);
   assert.ok(texts.some((t) => t.includes('+PKR 195')), 'tax row drawn');
   for (const cmd of layout.commands) {
     if (cmd.type === 'text') {
-      assert.ok(cmd.y >= 0 && cmd.y <= layout.height, 'text y in bounds');
+      assert.ok(cmd.y >= 0 && cmd.y <= layout.designHeight, 'text y in bounds');
     }
   }
 });

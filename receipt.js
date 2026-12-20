@@ -778,6 +778,13 @@ export function generatePaymentReceiptHtml(receipt, {
   // Plan 555: an unknown balance is a dash, never an invented PKR 0.
   const balanceStr = receipt.balanceDueCents === null ? '—' : formatAmount(receipt.balanceDueCents / 100);
   const balanceLabel = receipt.balanceDueCents === 0 ? 'PKR 0 (مکمل ادا شدہ / Paid)' : `${balanceStr} (بقایا جات / Due)`;
+  // Balance 0 hide (Chief 2026-12-20): zero balance ki line kisi
+  // layout mein nahi; baqi ho to red/status rang mein saaf dikhti hai.
+  const showBalance = receipt.balanceDueCents !== 0;
+  const netBalance = netArrearsBalanceRupees(receipt);
+  // Duplicate speed: package naam mein speed ho to dobara nahi.
+  const packageHasSpeed = /\b\d+(?:\.\d+)? ?Mbps\b/i.test(String(receipt.package || ''));
+  const speedSuffix = receipt.speedMbps && !packageHasSpeed ? ` (${receipt.speedMbps} Mbps)` : '';
 
   // Plan 553: the honest totals. totalBilled is the GROSS (nominal price
   // + late fee + tax) — it never subtracts the printed deductions — so
@@ -818,12 +825,12 @@ export function generatePaymentReceiptHtml(receipt, {
     <div class="receipt-field"><dt>Date / تاریخ:</dt><dd>${escapeHtml(receipt.paymentDate)}</dd></div>
     <div class="receipt-field"><dt>Cust ID / کھاتہ:</dt><dd>#${escapeHtml(receipt.customerId)}</dd></div>
     <div class="receipt-field"><dt>Name / صارف:</dt><dd>${escapeHtml(displayName)}</dd></div>
-    ${receipt.customerPhone ? `<div class="receipt-field"><dt>Number / نمبر:</dt><dd>${escapeHtml(receipt.customerPhone)}</dd></div>` : ''}
+    ${receipt.customerPhone ? `<div class="receipt-field"><dt>Number / نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.customerPhone)}</bdi></dd></div>` : ''}
     <div class="receipt-field"><dt>Area / علاقہ:</dt><dd>${escapeHtml(receipt.area || 'Not recorded')}</dd></div>
     <div class="receipt-field"><dt>Package / پیکیج:</dt><dd>${escapeHtml(receipt.package)}</dd></div>
     <div class="receipt-field"><dt>Month / بل ماہ:</dt><dd>${escapeHtml(receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : '')}</dd></div>
     <div class="receipt-field"><dt>Method / طریقہ:</dt><dd>${escapeHtml(receipt.paymentMethod)}</dd></div>
-    ${receipt.transactionId ? `<div class="receipt-field"><dt>Txn ID:</dt><dd>${escapeHtml(receipt.transactionId)}</dd></div>` : ''}
+    ${receipt.transactionId ? `<div class="receipt-field"><dt>Txn ID:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.transactionId)}</bdi></dd></div>` : ''}
     ${receipt.senderLabel ? `<div class="receipt-field"><dt>Sender:</dt><dd>${escapeHtml(receipt.senderLabel)}</dd></div>` : ''}
     ${transactionPayerReceiptFieldHtml(receipt, 'Paid by')}
     <div class="receipt-divider">--------------------------------</div>
@@ -845,13 +852,13 @@ export function generatePaymentReceiptHtml(receipt, {
     ${hasReceiptTotalAdjustments ? `<div class="receipt-field"><dt>Total Gross Payable / کل واجب الادا (gross):</dt><dd>${formatAmount(grossBilled)}</dd></div>` : ''}
     ${receiptDeductions > 0 ? `<div class="receipt-field"><dt>Total Payable / کل واجب الادا:</dt><dd>${formatAmount(netPayable)}</dd></div>` : ''}
 
-    ${receipt.arrearsBreakdown ? `<div class="receipt-field"><dt>Mahana Package:</dt><dd>${formatAmount(receipt.arrearsBreakdown.packageAmount)}</dd></div>${kistBreakdownRows(receipt.arrearsBreakdown, formatAmount, 'Kist')}<div class="receipt-field"><dt>Sabiqa Baqaya:</dt><dd>${formatAmount(receipt.arrearsBreakdown.previousArrears)}</dd></div><div class="receipt-field"><dt>Kul Qabil-e-Ada:</dt><dd>${formatAmount(receipt.arrearsBreakdown.totalDue)}</dd></div><div class="receipt-field"><dt>Wusool Paya:</dt><dd>${formatAmount(receipt.arrearsBreakdown.paidAmount)}</dd></div><div class="receipt-field"><dt>Baqi Rehta:</dt><dd>${formatAmount(netArrearsBalanceRupees(receipt))}</dd></div>` : ''}
+    ${receipt.arrearsBreakdown ? `<div class="receipt-field"><dt>Mahana Package:</dt><dd>${formatAmount(receipt.arrearsBreakdown.packageAmount)}</dd></div>${kistBreakdownRows(receipt.arrearsBreakdown, formatAmount, 'Kist')}<div class="receipt-field"><dt>Sabiqa Baqaya:</dt><dd>${formatAmount(receipt.arrearsBreakdown.previousArrears)}</dd></div><div class="receipt-field"><dt>Kul Qabil-e-Ada:</dt><dd>${formatAmount(receipt.arrearsBreakdown.totalDue)}</dd></div><div class="receipt-field"><dt>Wusool Paya:</dt><dd>${formatAmount(receipt.arrearsBreakdown.paidAmount)}</dd></div>${netBalance > 0 ? `<div class="receipt-field"><dt>Baqi Rehta:</dt><dd>${formatAmount(netBalance)}</dd></div>` : ''}` : ''}
     ${fifoReceiptRows(receipt, formatAmount)}
     ${advanceCreditReceiptRows(receipt, formatAmount)}
     ${contributorSplitReceiptRows(receipt, formatAmount)}
     <div class="receipt-field receipt-paid-field"><dt><strong>PAID / موصولہ:</strong></dt><dd><strong>${formatAmount(receipt.paidAmount)}</strong></dd></div>
     ${looseChangeReceiptRows(receipt, formatAmount)}
-    <div class="receipt-field receipt-balance-field"><dt><strong>Balance / بقایا:</strong></dt><dd class="${statusClass}"><strong>${balanceLabel}</strong></dd></div>
+    ${showBalance ? `<div class="receipt-field receipt-balance-field"><dt><strong>Balance / بقایا:</strong></dt><dd class="${statusClass}"><strong>${balanceLabel}</strong></dd></div>` : ''}
     <div class="receipt-field"><dt>Status / کیفیت:</dt><dd class="${statusClass}">${escapeHtml(status)}</dd></div>${paymentHistoryBlockHtml(receipt, formatAmount, '--------------------------------')}
     ${remainderWaadaReceiptRows(receipt, formatAmount)}
     ${verStamp ? `<div class="receipt-field"><dt>Verify / تصدیق:</dt><dd><strong>${escapeHtml(verStamp)}</strong></dd></div>` : ''}
@@ -880,12 +887,12 @@ export function generatePaymentReceiptHtml(receipt, {
     <div class="receipt-field"><dt>Payment Date / تاریخ ادائیگی:</dt><dd>${escapeHtml(receipt.paymentDate)}</dd></div>
     <div class="receipt-field"><dt>Customer ID / کھاتہ نمبر:</dt><dd>#${escapeHtml(receipt.customerId)}</dd></div>
     <div class="receipt-field"><dt>Customer Name / صارف کا نام:</dt><dd>${escapeHtml(displayName)}</dd></div>
-    ${receipt.customerPhone ? `<div class="receipt-field"><dt>Customer Number / کسٹمر نمبر:</dt><dd>${escapeHtml(receipt.customerPhone)}</dd></div>` : ''}
+    ${receipt.customerPhone ? `<div class="receipt-field"><dt>Customer Number / کسٹمر نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.customerPhone)}</bdi></dd></div>` : ''}
     <div class="receipt-field"><dt>Area / علاقہ:</dt><dd>${escapeHtml(receipt.area || 'Not recorded')}</dd></div>
-    <div class="receipt-field"><dt>Package / پیکیج پلان:</dt><dd>${escapeHtml(receipt.package)}${receipt.speedMbps ? ` (${receipt.speedMbps} Mbps)` : ''}</dd></div>
+    <div class="receipt-field"><dt>Package / پیکیج پلان:</dt><dd>${escapeHtml(receipt.package)}${speedSuffix}</dd></div>
     <div class="receipt-field"><dt>Billing Month / بل کا مہینہ:</dt><dd>${escapeHtml(receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : '')}</dd></div>
     <div class="receipt-field"><dt>Payment Method / طریقہ کار:</dt><dd>${escapeHtml(receipt.paymentMethod)}</dd></div>
-    ${receipt.transactionId ? `<div class="receipt-field"><dt>Transaction ID / ٹرانزیکشن نمبر:</dt><dd>${escapeHtml(receipt.transactionId)}</dd></div>` : ''}
+    ${receipt.transactionId ? `<div class="receipt-field"><dt>Transaction ID / ٹرانزیکشن نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.transactionId)}</bdi></dd></div>` : ''}
     ${receipt.senderLabel ? `<div class="receipt-field"><dt>Sender / بھیجنے والا:</dt><dd>${escapeHtml(receipt.senderLabel)}</dd></div>` : ''}
     ${transactionPayerReceiptFieldHtml(receipt, 'Paid by / ادا کنندہ')}
     <div class="receipt-divider">--------------------------------</div>
@@ -907,13 +914,13 @@ export function generatePaymentReceiptHtml(receipt, {
     ${hasReceiptTotalAdjustments ? `<div class="receipt-field"><dt>Total Gross Payable / کل واجب الادا (gross):</dt><dd>${formatAmount(grossBilled)}</dd></div>` : ''}
     ${receiptDeductions > 0 ? `<div class="receipt-field"><dt>Total Payable / کل واجب الادا:</dt><dd>${formatAmount(netPayable)}</dd></div>` : ''}
 
-    ${receipt.arrearsBreakdown ? `<div class="receipt-field"><dt>Mahana Package / ماہانہ پیکیج:</dt><dd>${formatAmount(receipt.arrearsBreakdown.packageAmount)}</dd></div>${kistBreakdownRows(receipt.arrearsBreakdown, formatAmount, 'Kist / قسط')}<div class="receipt-field"><dt>Sabiqa Baqaya / سابقہ بقایا:</dt><dd>${formatAmount(receipt.arrearsBreakdown.previousArrears)}</dd></div><div class="receipt-field"><dt>Kul Qabil-e-Ada / کل قابل ادا:</dt><dd>${formatAmount(receipt.arrearsBreakdown.totalDue)}</dd></div><div class="receipt-field"><dt>Wusool Paya / وصول پایا:</dt><dd>${formatAmount(receipt.arrearsBreakdown.paidAmount)}</dd></div><div class="receipt-field"><dt>Baqi Rehta / باقی رہتا:</dt><dd>${formatAmount(netArrearsBalanceRupees(receipt))}</dd></div>` : ''}
+    ${receipt.arrearsBreakdown ? `<div class="receipt-field"><dt>Mahana Package / ماہانہ پیکیج:</dt><dd>${formatAmount(receipt.arrearsBreakdown.packageAmount)}</dd></div>${kistBreakdownRows(receipt.arrearsBreakdown, formatAmount, 'Kist / قسط')}<div class="receipt-field"><dt>Sabiqa Baqaya / سابقہ بقایا:</dt><dd>${formatAmount(receipt.arrearsBreakdown.previousArrears)}</dd></div><div class="receipt-field"><dt>Kul Qabil-e-Ada / کل قابل ادا:</dt><dd>${formatAmount(receipt.arrearsBreakdown.totalDue)}</dd></div><div class="receipt-field"><dt>Wusool Paya / وصول پایا:</dt><dd>${formatAmount(receipt.arrearsBreakdown.paidAmount)}</dd></div>${netBalance > 0 ? `<div class="receipt-field"><dt>Baqi Rehta / باقی رہتا:</dt><dd>${formatAmount(netBalance)}</dd></div>` : ''}` : ''}
     ${fifoReceiptRows(receipt, formatAmount)}
     ${advanceCreditReceiptRows(receipt, formatAmount)}
     ${contributorSplitReceiptRows(receipt, formatAmount)}
     <div class="receipt-field receipt-paid-field"><dt><strong>Amount Received / رقم موصول:</strong></dt><dd><strong>${formatAmount(receipt.paidAmount)}</strong></dd></div>
     ${looseChangeReceiptRows(receipt, formatAmount)}
-    <div class="receipt-field receipt-balance-field"><dt><strong>Balance Due / باقی واجبات:</strong></dt><dd class="${statusClass}"><strong>${balanceLabel}</strong></dd></div>
+    ${showBalance ? `<div class="receipt-field receipt-balance-field"><dt><strong>Balance Due / باقی واجبات:</strong></dt><dd class="${statusClass}"><strong>${balanceLabel}</strong></dd>` : ''}
     <div class="receipt-field"><dt>Receipt Status / بل کی حالت:</dt><dd class="${statusClass}"><strong>${escapeHtml(status)}</strong></dd></div>${paymentHistoryBlockHtml(receipt, formatAmount, '--------------------------------')}
     ${remainderWaadaReceiptRows(receipt, formatAmount)}
     ${verStamp ? `<div class="receipt-field"><dt>Verify / تصدیق:</dt><dd><strong>${escapeHtml(verStamp)}</strong></dd></div>` : ''}
@@ -961,7 +968,7 @@ export function generatePaymentReceiptHtml(receipt, {
     ...(receipt.senderLabel ? [['Sender / بھیجنے والا', receipt.senderLabel]] : []),
     ...transactionPayerReceiptField(receipt),
     ['Package / پیکیج', receipt.package],
-    ['Internet Speed', receipt.speedMbps ? `${receipt.speedMbps} Mbps` : ''],
+    ['Internet Speed', receipt.speedMbps && !packageHasSpeed ? `${receipt.speedMbps} Mbps` : ''],
     ['Package Duration', receipt.packageDuration],
     ['Package Type', receipt.packageType],
     ['Data Limit', receipt.dataLimit],
@@ -992,7 +999,7 @@ export function generatePaymentReceiptHtml(receipt, {
       ['Sabiqa Baqaya / سابقہ بقایا', formatAmount(receipt.arrearsBreakdown.previousArrears)],
       ['Kul Qabil-e-Ada / کل قابل ادا', formatAmount(receipt.arrearsBreakdown.totalDue)],
       ['Wusool Paya / وصول پایا', formatAmount(receipt.arrearsBreakdown.paidAmount)],
-      ['Baqi Rehta / باقی رہتا', formatAmount(netArrearsBalanceRupees(receipt))]
+      ...(netBalance > 0 ? [['Baqi Rehta / باقی رہتا', formatAmount(netBalance)]] : [])
     ] : []),
     ...(receipt.fifoShow && receipt.fifoAllocation && receipt.fifoRemaining ? [
       ['FIFO taqseem / payment split', `Sabiqa Baqaya ${formatAmount(receipt.fifoAllocation.toArrears)} · Mahana Bill ${formatAmount(receipt.fifoAllocation.toPackage)} · Kist ${formatAmount(receipt.fifoAllocation.toKist)}`],
@@ -1027,7 +1034,7 @@ export function generatePaymentReceiptHtml(receipt, {
     // instead of losing it to the empty-row filter below.
     ['Receipt Status / کیفیت', status, statusClass],
     ...(verStamp ? [['Verification Code / تصدیقی کوڈ', verStamp]] : []),
-    ['Balance Due After Payment / باقی واجبات', balanceLabel, statusClass]
+    ...(showBalance ? [['Balance Due After Payment / باقی واجبات', balanceLabel, statusClass]] : [])
   ];
 
   return applyReceiptScript(`<article class="receipt-sheet a4-receipt" data-receipt-format="a4">

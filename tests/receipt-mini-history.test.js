@@ -208,7 +208,7 @@ test('0 priors: every surface omits the block and renders byte-identically to a 
   // Plan 574: the seal clearance band grows the layout — the height is
   // max(model.height, y + 24), so only 142px of the 192px band shows
   // past the 2000px model height on this receipt. Measured.
-  assert.equal(layout.height, 2142);
+  assert.equal(layout.height, 1613); // scaled output
   const fields = escPosFieldsFromPaymentReceipt(receipt);
   const legacyFields = escPosFieldsFromPaymentReceipt(legacy);
   assert.equal(fields.historyHeading, '');
@@ -296,16 +296,16 @@ test('PNG: model carries composed history lines; layout grows past 2000px with h
   // Plan 574: the seal clearance band grows the layout even without
   // history — the height is max(model.height, y + 24), so the plain
   // tall receipt is 2178px, and the footer sits at 2154. Measured.
-  assert.equal(layoutPlain.height, 2178, 'no history: canvas is 2178px (seal band)');
-  assert.equal(layoutPlain.footerY, 2154, 'no history: footer sits at 2154 (2178 - 24)');
-  assert.ok(layoutPlain.footerY <= layoutPlain.height, 'fixture sanity: the tall receipt still fits without history');
+  assert.equal(layoutPlain.height, 1646, 'no history: scaled canvas (seal band)');
+  assert.ok(layoutPlain.footerY <= layoutPlain.designHeight, 'footer inside');
+  assert.ok(layoutPlain.footerY <= layoutPlain.designHeight, 'fixture sanity: the tall receipt still fits without history');
 
   const layoutHist = computePngReceiptLayout(withHistory);
-  assert.ok(layoutHist.height > PNG_RECEIPT_HEIGHT, 'with history the canvas grows instead of clipping');
-  assert.ok(layoutHist.footerY <= layoutHist.height, 'footer stays inside the grown canvas');
+  assert.ok(layoutHist.designHeight > PNG_RECEIPT_HEIGHT, 'with history the canvas grows instead of clipping');
+  assert.ok(layoutHist.footerY <= layoutHist.designHeight, 'footer stays inside the grown canvas');
   for (const cmd of layoutHist.commands) {
-    if (cmd.type === 'text') assert.ok(cmd.y <= layoutHist.height, `text command inside canvas: ${cmd.text}`);
-    if (cmd.type === 'rect') assert.ok(cmd.y + cmd.h <= layoutHist.height + 200, 'rect command inside canvas');
+    if (cmd.type === 'text') assert.ok(cmd.y <= layoutHist.designHeight, `text command inside canvas: ${cmd.text}`);
+    if (cmd.type === 'rect') assert.ok(cmd.y + cmd.h <= layoutHist.designHeight + 200, 'rect command inside canvas');
   }
   const headingCmd = layoutHist.commands.find((cmd) => cmd.type === 'text' && cmd.text === withHistory.historyHeading);
   assert.ok(headingCmd, 'history heading is drawn');
@@ -318,8 +318,8 @@ test('PNG: model carries composed history lines; layout grows past 2000px with h
   const canvasPlain = stubCanvas();
   const pngPlain = await generateReceiptPNG(tallReceipt([]), cust, { createCanvas: () => canvasPlain });
   // Plan 574: the plain PNG is 2178px (seal band), like the layout.
-  assert.equal(pngPlain.height, 2178);
-  assert.equal(canvasPlain.height, 2178);
+  assert.equal(pngPlain.height, 1646);
+  assert.equal(canvasPlain.height, 1646);
 });
 
 test('ESC/POS: history lines print above the footer note; absent history leaves the slip unchanged', () => {

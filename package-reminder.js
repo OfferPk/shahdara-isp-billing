@@ -99,7 +99,7 @@ export function buildPackageReminderModel(customer, { settings = null, amount = 
   const customerLine = [
     idText(customer?.customerNumber) ? `#${idText(customer.customerNumber)}` : '',
     text(customer?.name),
-    text(customer?.packageSpeed) || text(customer?.package) || text(customer?.packageName),
+    (text(customer?.packageSpeed) || text(customer?.package) || text(customer?.packageName)).replace(/(\b\d+(?:\.\d+)? ?Mbps\b)(?:\s+\1)+/gi, '$1'),
     due > 0 ? `Due PKR ${due.toLocaleString('en-PK')}` : ''
   ].filter(Boolean).join(' · ');
   return {
@@ -162,10 +162,10 @@ export function computePackageReminderLayout(model = {}) {
   push({ type: 'line', x1: 110, x2: W - pad - 44, y: acctY + 126, stroke: C.purpleRing });
   push({ type: 'walletIcon', cx: 150, cy: acctY + 190, r: 42, fill: '#e3d7ff', ink: C.purple });
   push({ type: 'text', text: 'Account Number:', x: 216, y: acctY + 204, font: `600 36px ${FONT_LATIN}`, fill: C.purpleFrom, align: 'left' });
-  push({ type: 'fitText', text: text(model.accountNumber), x: 548, y: acctY + 208, size: 58, minSize: 28, weight: 700, family: FONT_LATIN, fill: C.navy, align: 'left', maxWidth: 420, ltr: true, nowrap: true });
+  push({ type: 'fitText', text: `\u2066${text(model.accountNumber)}\u2069`, x: 548, y: acctY + 208, size: 58, minSize: 28, weight: 700, family: FONT_LATIN, fill: C.navy, align: 'left', maxWidth: 420, ltr: true, nowrap: true });
   // Footer.
-  push({ type: 'line', x1: pad, x2: W - pad, y: 1560, stroke: C.hairline });
-  push({ type: 'text', text: 'Shahdara Fiber Network · Shukriya!', x: W / 2, y: 1604, font: `500 30px ${FONT_LATIN}`, fill: C.muted, align: 'center' });
+  push({ type: 'line', x1: pad, x2: W - pad, y: 1544, stroke: C.hairline });
+  push({ type: 'text', text: 'Shahdara Fiber Network · Shukriya!', x: W / 2, y: 1588, font: `500 30px ${FONT_LATIN}`, fill: C.muted, align: 'center' });
   return { width: W, height: PACKAGE_REMINDER_HEIGHT, commands: cmds };
 }
 

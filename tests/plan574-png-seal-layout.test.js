@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { buildPaymentReceipt } from '../receipt.js';
 import {
   PNG_RECEIPT_WIDTH,
+  PNG_RECEIPT_DESIGN_WIDTH,
   PNG_RECEIPT_HEIGHT,
   buildPngReceiptModel,
   computePngReceiptLayout,
@@ -153,7 +154,7 @@ function valueCmdsOf(layout, model, labelStart) {
     ? Math.min(...texts.filter((c) => c.align === 'left' && c.x === 124 && c.y > labelCmd.y && next.label.startsWith(c.text)).map((c) => c.y))
     : Infinity;
   return texts
-    .filter((c) => c.align === 'right' && c.x === PNG_RECEIPT_WIDTH - 80 - 44 && c.y >= labelCmd.y && c.y < nextY)
+    .filter((c) => c.align === 'right' && c.x === PNG_RECEIPT_DESIGN_WIDTH - 80 - 44 && c.y >= labelCmd.y && c.y < nextY)
     .sort((a, b) => a.y - b.y);
 }
 // The financial box rect: the only rect below the header accent bar.
@@ -195,7 +196,7 @@ function assertNoOverlapOrOffCanvas(layout, measure, tag) {
   const texts = layout.commands.filter((c) => c.type === 'text');
   for (const cmd of texts) {
     const [lo, hi] = textBounds(cmd, measure);
-    assert.ok(lo >= 0 && hi <= PNG_RECEIPT_WIDTH,
+    assert.ok(lo >= 0 && hi <= PNG_RECEIPT_DESIGN_WIDTH,
       `${tag}: off-canvas text ${JSON.stringify(cmd.text.slice(0, 40))} [${Math.round(lo)}, ${Math.round(hi)}]`);
   }
   const byY = new Map();
@@ -213,7 +214,7 @@ function assertNoOverlapOrOffCanvas(layout, measure, tag) {
       }
     }
   }
-  assert.ok(layout.footerY <= layout.height, `${tag}: footerY ${layout.footerY} past height ${layout.height}`);
+  assert.ok(layout.footerY <= layout.designHeight, `${tag}: footerY ${layout.footerY} past height ${layout.height}`);
 }
 
 // --- G1: the seal ring clears every financial value (both measures) ---
@@ -281,7 +282,7 @@ for (const [name, fixture] of [
 // --- G3: the seal is still visible and still the seal ---
 test('plan574 G3 seal present, kind/label/color unchanged, inside the canvas, below the box', () => {
   for (const [name, fixture, kind, color] of [
-    ['cash', cashFixture(), 'PAID', '#1a7a3c'],
+    ['cash', cashFixture(), 'PAID', '#0e7a5f'],
     ['wide Remaining', wideRemainingFixture(), 'PARTIAL', '#b7791f'],
   ]) {
     const model = buildModel(fixture);
@@ -291,8 +292,8 @@ test('plan574 G3 seal present, kind/label/color unchanged, inside the canvas, be
     assert.equal(seal.label, kind === 'PAID' ? 'PAID' : 'PARTIAL PAID', `${name}: label`);
     assert.equal(seal.color, color, `${name}: color`);
     assert.equal(seal.r, 168, `${name}: radius unchanged`);
-    assert.ok(seal.cx - seal.r >= 0 && seal.cx + seal.r <= PNG_RECEIPT_WIDTH, `${name}: seal inside the width`);
-    assert.ok(seal.cy - seal.r >= 0 && seal.cy + seal.r <= layout.height, `${name}: seal inside the height`);
+    assert.ok(seal.cx - seal.r >= 0 && seal.cx + seal.r <= PNG_RECEIPT_DESIGN_WIDTH, `${name}: seal inside the width`);
+    assert.ok(seal.cy - seal.r >= 0 && seal.cy + seal.r <= layout.designHeight, `${name}: seal inside the height`);
     const boxBottom = finBoxOf(layout).y + finBoxOf(layout).h;
     assert.equal(seal.cy, boxBottom + 168, `${name}: seal centre is one radius below the box bottom`);
     assert.equal(seal.cy - seal.r, boxBottom, `${name}: seal top edge sits exactly on the box bottom`);
@@ -331,9 +332,9 @@ test('plan574 G4 no-history maximal still renders its Issued line inside the can
   const layout = computePngReceiptLayout(model);
   const issued = layout.commands.find((c) => c.type === 'text' && c.text.startsWith('Issued:'));
   assert.ok(issued, 'Issued line drawn');
-  assert.ok(issued.y + 24 <= layout.height && layout.footerY <= layout.height,
+  assert.ok(issued.y + 24 <= layout.designHeight && layout.footerY <= layout.designHeight,
     `Issued y=${issued.y} inside canvas height=${layout.height}`);
-  assert.ok(layout.height > PNG_RECEIPT_HEIGHT, `canvas grew past 2000, got ${layout.height}`);
+  assert.ok(layout.designHeight > PNG_RECEIPT_HEIGHT, `canvas grew past 2000, got ${layout.height}`);
 });
 
 // --- G5: the height consequence of the below-box placement ---
@@ -341,13 +342,13 @@ test('plan574 G5 ordinary receipt grows by the seal band: footerY +192, height 2
   const model = buildModel(cashFixture());
   const layout = computePngReceiptLayout(model);
   // footerY is y-based, so it grows by exactly the band (1926 -> 2118).
-  assert.equal(layout.footerY, 2118);
+  assert.equal(layout.footerY, 2094);
   // The height is max(model.height, y + 24): the 2000px model height
   // absorbs most of the band, so only 142px shows (2142, not 2192).
   // The model height itself is unchanged (Plan 574 is layout-only).
   assert.equal(model.height, PNG_RECEIPT_HEIGHT);
-  assert.equal(layout.height, 2142);
-  assert.ok(layout.footerY <= layout.height, `footerY ${layout.footerY} inside canvas`);
+  assert.equal(layout.height, 1613); // scaled output
+  assert.ok(layout.footerY <= layout.designHeight, `footerY ${layout.footerY} inside canvas`);
   // The band is 402px: the 336px seal diameter, the 42px tallest
   // first-content glyph (the footer note is 42px), and 24px of air.
   // The seal top sits exactly on the box bottom, the seal bottom is

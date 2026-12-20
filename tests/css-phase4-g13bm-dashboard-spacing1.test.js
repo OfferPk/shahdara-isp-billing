@@ -59,7 +59,7 @@ test('G13bm-3: migrated size sites ride the spacing scale', () => {
   ];
   for (const s of sites) assert.ok(bare.includes(s), s);
   // Fifteen new token rides in this slice.
-  assert.equal((bare.match(/var\(--space/g) || []).length, 733); // slot4 hisaab-metric tile padding // slot4 selected-state outline offset // slot4 intrinsic rows: two single-token reserves become calc sums // fuel month input: calc(space-8 + space-1) -> btn-min-h // G14g7: +37 (geometry scale sums); G14g1: +26 (icon, nudge, offset, intrinsic, size sums); G14f7: +16 (outline, bar, nudge, underline, intrinsic rides) // G13dj: +106 (58 odd/one-off sites ride token sums); G13cv: +80 (forty 14px sites); G13cy: +16 (eight 18/22/30px sites now ride a two-token scale sum); G13dg: +95 (47 2px + 48 6px sites ride the new half-step tokens)
+  assert.equal((bare.match(/var\(--space/g) || []).length, 736) // receipt-unify pill: +3 space reads; // slot4 hisaab-metric tile padding // slot4 selected-state outline offset // slot4 intrinsic rows: two single-token reserves become calc sums // fuel month input: calc(space-8 + space-1) -> btn-min-h // G14g7: +37 (geometry scale sums); G14g1: +26 (icon, nudge, offset, intrinsic, size sums); G14f7: +16 (outline, bar, nudge, underline, intrinsic rides) // G13dj: +106 (58 odd/one-off sites ride token sums); G13cv: +80 (forty 14px sites); G13cy: +16 (eight 18/22/30px sites now ride a two-token scale sum); G13dg: +95 (47 2px + 48 6px sites ride the new half-step tokens)
 });
 
 test('G13bm-4: no exact-scale size literal remains', () => {

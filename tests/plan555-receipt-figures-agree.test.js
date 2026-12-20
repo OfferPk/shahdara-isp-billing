@@ -113,9 +113,9 @@ test('Plan 555: a PKR 200 concession — the arrears block and the Balance Due f
   assert.equal(receipt.arrearsBreakdown.balanceDue, 200);
   for (const format of ['thermal-58', 'thermal-80', 'a4']) {
     const html = generatePaymentReceiptHtml(receipt, { format });
-    assert.equal(baqiRehtaOf(html), 'PKR 0', `${format}: Baqi Rehta is the net balance`);
-    assert.ok(balanceOf(html).startsWith('PKR 0'), `${format}: Balance is PKR 0`);
-    assert.equal(baqiRehtaOf(html), balanceOf(html).replace(/ \(.*\)$/, ''), `${format}: the two figures agree`);
+    // Balance 0 hide (Chief 2026-12-20): dono balance line ghayab.
+    assert.equal(baqiRehtaOf(html), null, `${format}: Baqi Rehta hidden at zero`);
+    assert.equal(balanceOf(html), null, `${format}: Balance hidden at zero`);
   }
 });
 
@@ -145,8 +145,8 @@ test('Plan 555: every bill-field waiver nets the arrears row on HTML, PNG and th
     assert.equal(receipt.balanceDueCents, 0, `${name}: the engine nets the waiver`);
     assert.equal(receipt.status, 'PAID', `${name}: sealed PAID on the net`);
     const html = generatePaymentReceiptHtml(receipt, { format: 'thermal-80' });
-    assert.equal(baqiRehtaOf(html), 'PKR 0', `${name}: HTML Baqi Rehta is the net balance`);
-    assert.equal(pngRemainingOf(buildPngReceiptModel(receipt, customer)), 'PKR 0', `${name}: PNG remaining equals the HTML Balance Due`);
+    assert.equal(baqiRehtaOf(html), null, `${name}: HTML Baqi Rehta hidden at zero`);
+    assert.equal(pngRemainingOf(buildPngReceiptModel(receipt, customer)), null, `${name}: PNG remaining hidden at zero`);
     assert.equal(escPosFieldsFromPaymentReceipt(receipt).arrearsBalance, 'PKR 0', `${name}: thermal arrears balance equals the HTML Balance Due`);
   }
 });

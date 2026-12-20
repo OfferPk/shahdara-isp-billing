@@ -22,7 +22,7 @@ test('G14f7: twenty-four exact sites ride their tokens', () => {
   assert.equal(count(/outline-offset: var\(--space-0-5\)/g), 7);
   assert.equal(count(/height: var\(--space-1-5\)/g), 2);
   assert.equal(count(/translateX\(var\(--space-0-5\)\)/g), 2);
-  assert.equal(count(/text-underline-offset: var\(--space-0-5\)/g), 1);
+  assert.equal(count(/text-underline-offset: var\(--space-0-5\)/g), 2); // receipt-unify All underline
   assert.equal(count(/contain-intrinsic-size: auto var\(--space-6\)/g), 0); // slot4 intrinsic rows: last two 24px reserves now 38px calc sums
   assert.equal(count(/outline-offset: var\(--space-0-25\)/g), 3); // slot4 selected-state offset // G14g1: second offset rides too
   // The ridden literals are gone; G14g1 rides the last 1px offset too.
@@ -64,7 +64,7 @@ test('G14f7: no spacing px literal hides in the tail', () => {
 });
 
 test('G14f7: sheet fences — var reads up twenty-four, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2568); // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // dashboard 3-bug fix: net +2 var reads // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2572) // receipt-unify pill 30 + tap inset: +4 var reads; // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // dashboard 3-bug fix: net +2 var reads // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/#[3-9a-fA-F]{0,8}\b/g), 87);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 368);

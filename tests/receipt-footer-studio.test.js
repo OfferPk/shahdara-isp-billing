@@ -222,13 +222,13 @@ test('PNG slip: model carries the footer lines and the layout draws them inside 
   // dominates, so the honest pin is the bounded range: never below
   // the model height, never more than the 192px band growth above it.
   // model.height itself is NOT grown (Plan 574 is layout-only).
-  assert.ok(layout.height >= model.height && layout.height <= model.height + 192,
+  assert.ok(layout.designHeight >= model.height && layout.designHeight <= model.height + 192,
     `layout height ${layout.height} within [model.height ${model.height}, +192 seal band]`);
-  assert.ok(layout.footerY <= layout.height, `footerY ${layout.footerY} inside the grown canvas`);
+  assert.ok(layout.footerY <= layout.designHeight, `footerY ${layout.footerY} inside the grown canvas`);
   const texts = layout.commands.filter((cmd) => cmd.type === 'text').map((cmd) => cmd.text);
   for (const line of EXPECTED_LINES) assert.ok(texts.some((value) => value.includes(line)), `layout draws "${line}"`);
   for (const cmd of layout.commands) {
-    if (cmd.type === 'text') assert.ok(cmd.y <= layout.height, 'every text command inside the canvas');
+    if (cmd.type === 'text') assert.ok(cmd.y <= layout.designHeight, 'every text command inside the canvas');
   }
 });
 
@@ -242,7 +242,7 @@ test('PNG slip: unconfigured model is the standard 1600x2000 with no footer line
   // footer lines — the height is max(model.height, y + 24), so the
   // footer sits 192px lower than the old 2000 foot; the bound is the
   // grown layout height, the shape this file already uses elsewhere.
-  assert.ok(layout.footerY <= layout.height, `footerY ${layout.footerY} inside the grown canvas`);
+  assert.ok(layout.footerY <= layout.designHeight, `footerY ${layout.footerY} inside the grown canvas`);
 });
 
 // ---------------------------------------------------------------- WhatsApp

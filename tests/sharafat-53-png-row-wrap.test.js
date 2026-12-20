@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { buildPaymentReceipt } from '../receipt.js';
 import {
   PNG_RECEIPT_WIDTH,
+  PNG_RECEIPT_DESIGN_WIDTH,
   PNG_RECEIPT_HEIGHT,
   buildPngReceiptModel,
   computePngReceiptLayout,
@@ -40,7 +41,7 @@ function assertNoOverlapOrOffCanvas(layout, measure, tag) {
   const texts = layout.commands.filter((c) => c.type === 'text');
   for (const cmd of texts) {
     const [lo, hi] = textBounds(cmd, measure);
-    assert.ok(lo >= 0 && hi <= PNG_RECEIPT_WIDTH,
+    assert.ok(lo >= 0 && hi <= PNG_RECEIPT_DESIGN_WIDTH,
       `${tag}: off-canvas text ${JSON.stringify(cmd.text.slice(0, 40))} [${Math.round(lo)}, ${Math.round(hi)}]`);
   }
   const byY = new Map();
@@ -58,7 +59,7 @@ function assertNoOverlapOrOffCanvas(layout, measure, tag) {
       }
     }
   }
-  assert.ok(layout.footerY <= layout.height, `${tag}: footerY ${layout.footerY} past layout height ${layout.height}`);
+  assert.ok(layout.footerY <= layout.designHeight, `${tag}: footerY ${layout.footerY} past layout height ${layout.height}`);
 }
 
 // wrapText splits on whitespace runs, so a wrapped value normalizes
@@ -114,7 +115,7 @@ function wrappedValueLines(layout, model, labelStart) {
   const labelY = labelCmd.y;
   const nextLabelY = nextRowLabelY(layout, model, labelStart);
   return texts
-    .filter((c) => c.align === 'right' && c.x === PNG_RECEIPT_WIDTH - 80 - 44 && c.y >= labelY && c.y < nextLabelY)
+    .filter((c) => c.align === 'right' && c.x === PNG_RECEIPT_DESIGN_WIDTH - 80 - 44 && c.y >= labelY && c.y < nextLabelY)
     .sort((a, b) => a.y - b.y)
     .map((c) => c.text);
 }
@@ -191,13 +192,13 @@ test('ordinary cash receipt is byte-identical (fixed issuedAt)', (t) => {
   // max(model.height, y + 24), so only 142px of the 192px band shows
   // past the 2000px model height on this receipt (2142, not 2192),
   // and the footer sits 192px lower (1926 -> 2118). Measured.
-  assert.equal(layout.height, 2142);
+  assert.equal(layout.height, 1613);
   // Plan 573: the new Total Due row adds one finPitch (74px) below the
   // financial box, so the footer sits 74px lower (1852 -> 1926) and the
   // box carries six rows instead of five; the canvas height stays 2000
   // because the grown footer (1926 + 24) still fits the old foot.
-  assert.equal(layout.footerY, 2118);
-  assert.equal(model.financial.length, 6);
+  assert.equal(layout.footerY, 2094);
+  assert.equal(model.financial.length, 4); // balance 0 rows hidden
   // The hash is pinned with a FIXED issuedAt: the Issued line carries the
   // current minute, so the repro's live hash changes every minute and
   // cannot be pinned as-is (the prep's fe1c233c… was one minute's value).
@@ -212,34 +213,34 @@ test('ordinary cash receipt is byte-identical (fixed issuedAt)', (t) => {
   // deleted — the new value is the post-fix model.
   assert.equal(
     modelHash(model, layout),
-    '170698a6f87de9ec726ad8493e6666fc7bb0158147e425a64a86a03a2c24d8c6');
+    '1c725d0066605738fe6eccb0a5ef9254fd0093331b9369ce211306e4fa2c1180');
   assertNoOverlapOrOffCanvas(layout, DEFAULT_MEASURE, 'ordinary/default');
   const stubLayout = computePngReceiptLayout(model, STUB_MEASURE);
   // Plan 574: the stub layout grows by the same seal band — but the
   // stub wraps the note to 2 lines (3 under the default), so its y is
   // one 62px pitch lower: height 2080, not the default's 2142.
   // Measured, not derived.
-  assert.equal(stubLayout.height, 2080);
+  assert.equal(stubLayout.height, 1550);
   // The Urdu note wraps to 2 lines under the narrower stub measure
   // (3 under the default), so the stub footer sits one line higher.
   // Plan 573: the Total Due row adds one finPitch (74px) here too —
   // 1790 -> 1864, the same +74 as the default measure.
   // Plan 574: the seal band adds 192px here too — 1864 -> 2056.
-  assert.equal(stubLayout.footerY, 2056);
+  assert.equal(stubLayout.footerY, 2010);
   assertNoOverlapOrOffCanvas(stubLayout, STUB_MEASURE, 'ordinary/stub');
 });
 
 test('long method value wraps whole with no overlap (default measure)', (t) => {
   const model = buildModel(longMethodFixture());
   const methodRow = model.financial.find((r) => r.label.startsWith('Payment Method'));
-  assert.equal(methodRow.value.length, 130);
+  assert.equal(methodRow.value.length, 132); // LRI/PDI isolate
   const layout = computePngReceiptLayout(model);
   assertNoOverlapOrOffCanvas(layout, DEFAULT_MEASURE, 'long-method/default');
   const lines = wrappedValueLines(layout, model, 'Payment Method');
   assert.ok(lines.length > 1, `method value should wrap, got ${lines.length} line(s)`);
   assert.equal(normWs(lines.join(' ')), normWs(methodRow.value));
   // The row grew, so the canvas grew with it — the footer stays inside.
-  assert.ok(layout.height > PNG_RECEIPT_HEIGHT, `height should grow past 2000, got ${layout.height}`);
+  assert.ok(layout.designHeight > PNG_RECEIPT_HEIGHT, `height should grow past 2000, got ${layout.height}`);
 });
 
 test('long method value wraps whole with no overlap (stub measure)', (t) => {
@@ -333,8 +334,8 @@ test('no-history maximal receipt grows the canvas so the footer fits', (t) => {
   // Plan 573: the new Total Due row is the eleventh financial row on
   // the maximal receipt (was ten); the height assertion below is
   // relative (> 2000), so it holds unchanged.
-  assert.equal(model.financial.length, 11);
+  assert.equal(model.financial.length, 10); // balance 0 row hidden
   const layout = computePngReceiptLayout(model);
-  assert.ok(layout.height > PNG_RECEIPT_HEIGHT, `height should grow past 2000, got ${layout.height}`);
+  assert.ok(layout.designHeight > PNG_RECEIPT_HEIGHT, `height should grow past 2000, got ${layout.height}`);
   assertNoOverlapOrOffCanvas(layout, DEFAULT_MEASURE, 'no-history-maximal/default');
 });

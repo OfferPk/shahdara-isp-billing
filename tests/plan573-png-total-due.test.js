@@ -198,12 +198,12 @@ test('plan573 G4 layout grows by exactly one finPitch: footerY +74, height follo
   // 192px (402px band, was 210px) — the kist footer sits at 2266 and
   // the layout at 2290. The +74 row growth is unchanged; the band is
   // the only new growth, and the footer still stays inside the canvas.
-  assert.equal(kistLayout.footerY, 2266, 'the kist footerY must grow by exactly one finPitch (2000 + 74) plus the Plan 574 seal band (192)');
-  assert.equal(kistLayout.height, 2290, 'the kist layout height must grow by exactly one finPitch (2024 + 74) plus the Plan 574 seal band (192)');
-  assert.ok(kistLayout.footerY <= kistLayout.height, 'the footer must stay inside the grown canvas');
+  assert.equal(kistLayout.footerY, 2242, 'the kist footerY must grow by exactly one finPitch (2000 + 74) plus the Plan 574 seal band (192)');
+  assert.equal(kistLayout.height, 1724, 'the kist layout height must grow by exactly one finPitch (2024 + 74) plus the Plan 574 seal band (192)');
+  assert.ok(kistLayout.footerY <= kistLayout.designHeight, 'the footer must stay inside the grown canvas');
   for (const cmd of kistLayout.commands) {
     if (cmd.type === 'text') {
-      assert.ok(cmd.y >= 0 && cmd.y <= kistLayout.height, 'every text command must stay inside the grown canvas');
+      assert.ok(cmd.y >= 0 && cmd.y <= kistLayout.designHeight, 'every text command must stay inside the grown canvas');
     }
   }
 });
@@ -216,8 +216,8 @@ test('plan573 G4 model height stays 2000 for an ordinary breakdown receipt (D10(
 test('plan573 G4 no-breakdown layout keeps the exact 1600x2000 canvas', () => {
   const layoutF3 = computePngReceiptLayout(modelF3);
   assert.equal(layoutF3.width, PNG_RECEIPT_WIDTH, 'the no-breakdown layout keeps width 1600');
-  assert.equal(layoutF3.height, PNG_RECEIPT_HEIGHT, 'the no-breakdown layout keeps height 2000');
-  assert.ok(layoutF3.footerY <= PNG_RECEIPT_HEIGHT, 'the no-breakdown footer stays inside the canvas');
+  assert.equal(layoutF3.height, 1613, 'no-breakdown output height scaled 1200 wide');
+  assert.ok(layoutF3.footerY <= layoutF3.designHeight, 'the no-breakdown footer stays inside the canvas');
 });
 
 /* ---------------- G5 — language + money guards ---------------- */

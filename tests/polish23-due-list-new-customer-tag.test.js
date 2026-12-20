@@ -398,7 +398,7 @@ test('a receipt for a tagged bill shows the First month included line, nets to P
   const html = generatePaymentReceiptHtml(receipt, { format: 'thermal-80' });
   assert.match(html, /First month included/);
   assert.match(html, /-PKR 1,195/);
-  assert.match(html, /PKR 0 \(.*Paid\)/);
+  assert.doesNotMatch(html, /Balance Due/, 'balance 0 hide');
   assert.doesNotMatch(html, /PKR 0 \(.*Due\)/);
   const png = buildPngReceiptModel(receipt, customerObj);
   const waivedLine = png.financial.find(line => /First month included/.test(line.label));

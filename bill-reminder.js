@@ -221,7 +221,8 @@ export function buildBillReminderModel(customer, { month = billReminderMonthKey(
     accountNo,
     area: text(customer?.mohalla) || text(customer?.area) || 'Shahdara',
     phone: billReminderPhoneState(customer).formattedPhone || text(customer?.phone),
-    packageLabel: text(customer?.packageSpeed) || text(customer?.package),
+    // Duplicate speed strip ek hi dafa: '20 Mbps 20 Mbps' -> '20 Mbps'.
+    packageLabel: (text(customer?.packageSpeed) || text(customer?.package)).replace(/(\b\d+(?:\.\d+)? ?Mbps\b)(?:\s+\1)+/gi, '$1'),
     amount: Number.isFinite(due) ? Math.max(0, due) : 0,
     waada: validDateKey(text(waada)) ? text(waada) : '',
     note: [...text(note)].slice(0, 200).join(''),
@@ -245,6 +246,8 @@ const PAPER = '#ffffff';
 const MUTED = '#5a6b64';
 const HAIRLINE = '#d8dee0';
 const EMERALD = '#0e7a5f';
+// Bidi isolate: number Urdu RTL mein bhi seedha LTR (Chief 2026-12-20).
+const lriIsolate = (value) => `\u2066${value}\u2069`;
 
 /**
  * Pure layout: model -> draw commands with absolute coordinates.
@@ -284,7 +287,7 @@ export function computeBillReminderLayout(model) {
   push({ type: 'line', x1: pad, x2: W - pad, y, stroke: HAIRLINE });
   // Subscriber block.
   push({ type: 'text', text: model.name, x: pad, y: y + 76, font: `800 52px ${FONT_LATIN}`, fill: INK, align: 'left', maxWidth: W - pad * 2 });
-  const meta = [model.accountNo ? `Account #${model.accountNo}` : '', model.area, model.phone].filter(Boolean).join(' · ');
+  const meta = [model.accountNo ? `Account #${lriIsolate(model.accountNo)}` : '', model.area, model.phone ? lriIsolate(model.phone) : ''].filter(Boolean).join(' · ');
   push({ type: 'text', text: meta, x: pad, y: y + 132, font: `500 34px ${FONT_LATIN}`, fill: MUTED, align: 'left', maxWidth: W - pad * 2 });
   y += 168;
   if (model.packageLabel) {
@@ -322,10 +325,10 @@ export function computeBillReminderLayout(model) {
   // line par, text kata nahi (maxWidth ke andar).
   push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 436, r: 24, fill: '#eef6f3', stroke: EMERALD });
   push({ type: 'text', text: BILL_REMINDER_SUPPORT_LINE, x: W / 2, y: y + 72, font: `700 36px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
-  push({ type: 'text', text: `📞 💬 ${BILL_REMINDER_HELPLINE}`, x: W / 2, y: y + 140, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: `📞 💬 ${lriIsolate(BILL_REMINDER_HELPLINE)}`, x: W / 2, y: y + 140, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
   push({ type: 'line', x1: pad + 36, x2: W - pad - 36, y: y + 172, stroke: HAIRLINE });
   push({ type: 'text', text: BILL_REMINDER_BILLING_LINE, x: W / 2, y: y + 240, font: `700 34px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
-  push({ type: 'text', text: `📞 💬 ${model.billingNumber || billReminderBillingNumber()}`, x: W / 2, y: y + 308, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: `📞 💬 ${lriIsolate(model.billingNumber || billReminderBillingNumber())}`, x: W / 2, y: y + 308, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
   push({ type: 'text', text: BILL_REMINDER_PAYMENT_LINE, x: W / 2, y: y + 384, font: `700 36px ${FONT_URDU}`, fill: EMERALD, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
   y += 464;
   push({ type: 'text', text: 'Shahdara ISP Billing & NOC Operations · Automated Bill Reminder · Shukriya!', x: W / 2, y: y + 44, font: `500 27px ${FONT_LATIN}`, fill: MUTED, align: 'center', maxWidth: W - pad * 2 });
@@ -398,7 +401,7 @@ export function renderBillReminder(ctx, layout) {
       if (typeof ctx.roundRect === 'function') ctx.roundRect(x, c.y, w, c.h, c.h / 2);
       else ctx.rect(x, c.y, w, c.h);
       ctx.fillStyle = c.fill; ctx.fill();
-      ctx.fillStyle = c.color; ctx.textAlign = 'center'; ctx.direction = 'rtl';
+      ctx.fillStyle = c.color; ctx.textAlign = 'center'; ctx.direction = /[\u0600-\u06FF]/.test(c.text) ? 'rtl' : 'ltr';
       ctx.fillText(c.text, x + w / 2, c.y + c.h / 2 + 13, Math.max(0, w - 32));
       ctx.direction = 'ltr';
     } else if (c.type === 'text') {
@@ -615,7 +618,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     const phone = billReminderPhoneState(current.customer);
     if (phone.hasPhone) {
       return `<div class="bill-reminder-phone" data-br-phone-section>
-          <span class="bill-reminder-phone-ok">WhatsApp: ${escapeReminderHtml(phone.formattedPhone)}</span>
+          <span class="bill-reminder-phone-ok">WhatsApp: <bdi dir="ltr">${escapeReminderHtml(phone.formattedPhone)}</bdi></span>
           <div class="bill-reminder-phone-row">
             <button type="button" class="bill-reminder-wa-image" data-br-whatsapp-image>📷 WhatsApp par tasaveer bhejein / تصویر بھیجیں</button>
           </div>

@@ -520,7 +520,7 @@ dialog.bill-reminder-overlay::backdrop{background:rgba(10,10,20,.55)}
 .bill-reminder-wa{padding:11px 16px;border-radius:12px;border:1px solid var(--green);background:transparent;color:var(--green);font-weight:800;cursor:pointer;min-height:50px;font-size:15px}
 .bill-reminder-wa-image{flex:1;padding:13px 16px;border:0;border-radius:14px;background:#0e7a5f;color:#fff;font-weight:800;cursor:pointer;min-height:54px;font-size:16px}
 .bill-reminder-wa-hint{font-size:13px;font-weight:600;line-height:1.5}
-.bill-reminder-phone-error{color:#b91c1c;font-size:13px;font-weight:600}
+.bill-reminder-phone-error{color:var(--ds-danger);font-size:13px;font-weight:600}
 .bill-reminder-phone-ok{font-size:13px;font-weight:700}
 .bill-reminder-edit-row{display:flex;gap:8px;align-items:center;min-width:0}
 .bill-reminder-edit-row .bill-reminder-edit-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:800}

@@ -3600,7 +3600,7 @@ button:not([hidden]).qc-shop-chip {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   content-visibility: auto;
-  contain-intrinsic-size: auto 48px;
+  contain-intrinsic-size: auto 94px;
   flex-shrink: 0;
   overflow-wrap: anywhere;
 }
@@ -5024,6 +5024,11 @@ button:not([hidden]).help-info-btn {
    containing block to the heading (position:relative below). */
 .mohalla-analytics .table-heading { display: flex; align-items: center; position: relative; }
 .mohalla-analytics .help-tip { position: static; }
+/* Slot2 CSS 2026-12-20 (1): Due List recovery (i) tooltip anchors to
+   its heading (mohalla pattern above), not the icon, so the 300px
+   tooltip stays on screen at 360px. */
+#duesRecoveryPanel .table-heading{position:relative}
+#duesRecoveryPanel .reports-status-help{position:static}
 .mohalla-analytics-title-row { display: flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .mohalla-sort-pill { flex: none; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-pill); padding: 6px var(--space-3); cursor: pointer; white-space: nowrap; }
 /* Same specificity trap as the card press above: scoped to (0,3,0) so

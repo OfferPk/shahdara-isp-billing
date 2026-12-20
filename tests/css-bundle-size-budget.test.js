@@ -1,4 +1,7 @@
 // G29a measure-and-pin: the CSS bundle size budget.
+// Slot2 CSS 1926 13-fix batch 2026-12-20: measured main 7acc2e32
+// main alone 1,456,177/245,330, batch +969/+182 = 1,457,146/245,512,
+// cap consciously 1457000->1458000, gzip 245500->246000.
 // Customers scroll ship 2026-12-20: measured on main a69c867f
 // main alone 1,452,827/244,768, batch +560/+144 = 1,453,387/244,912,
 // cap consciously 1453000->1454000, gzip 245000->245500.

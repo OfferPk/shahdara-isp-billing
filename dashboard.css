@@ -4119,6 +4119,10 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .home-share-menu-summary::marker {
   content: '';
 }
+/* Slot2 CSS 2026-12-20 (11): Share/Digest summary gets a chevron
+   affordance that flips when open. */
+.home-share-menu-summary::after{content:'\25be';margin-inline-start:auto;color:var(--muted);transition:transform var(--motion-slow) ease}
+.home-share-menu[open] .home-share-menu-summary::after{transform:rotate(180deg)}
 .home-share-menu-items {
   display: flex;
   flex-direction: column;
@@ -6760,6 +6764,10 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   font-size: var(--text-xs);
   color: var(--muted);
 }
+/* Slot2 CSS 2026-12-20 (3): at 360px the offer button squeezed the
+   name column and was only ~33px tall; wrap it under the row at the
+   44px floor. */
+@media (max-width:620px){.winback-item{flex-wrap:wrap}.winback-row{flex:1 1 100%}.winback-offer-btn{display:inline-flex;align-items:center;min-height:var(--btn-min-h);white-space:normal}}
 .winback-empty {
   font-size: var(--text-xs);
   color: var(--muted);
@@ -7586,4 +7594,10 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .upsell-offer-btn { background: var(--ds-success); color: var(--color-neutral-0); min-height: var(--btn-min-h); display: flex; align-items: center; justify-content: center; }
 .staff-perf-svg-host { --chart-bg: var(--surface-soft); }
 .late-fee-policy-grid input[type="number"], .late-fee-policy-grid input[type="text"] { font-size: var(--text-md); }
+/* Slot2 CSS 2026-12-20 (13): collapsed-section Loading spinner was
+   an unstyled span; token-only row with a border ring. */
+.perf-section-spinner{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3);font-size:var(--text-sm);color:var(--muted)}
+.perf-section-spinner::before{content:'';flex:none;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--muted);border-radius:50%}
+@media (prefers-reduced-motion:no-preference){.perf-section-spinner::before{animation:perf-section-spin 800ms linear infinite}}
+@keyframes perf-section-spin{to{transform:rotate(360deg)}}
 }

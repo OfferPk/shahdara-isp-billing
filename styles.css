@@ -6948,8 +6948,8 @@ html, body {
 }
 
 .register-variance-badge.status-uncounted {
-  background: var(--color-seafoam-mist);
-  color: var(--color-metric-label-ink);
+  background: var(--surface-soft);
+  color: var(--muted);
 }
 
 /* Split Tables layout */
@@ -11061,7 +11061,7 @@ button:not([hidden]).qc-date-chip {
   margin: 0 0 var(--space-3);
   padding: var(--space-2-5) var(--space-3);
   background: var(--ds-success-bg);
-  color: var(--qc-collect-from);
+  color: var(--qc-emerald-text);
   border-radius: 9px;
   font-size: 12px;
   font-weight: 700;
@@ -13078,7 +13078,7 @@ dialog .modal-heading[hidden] { display: none; }
   color: var(--ds-danger-strong);
 }
 .qc-customer-card.qc2-priority--medium .qc-due-val:not(.qc-val-settled) {
-  color: var(--qc-amber-strong-text);
+  color: var(--ds-warning);
 }
 .qc-customer-card.qc2-priority--low .qc-due-val:not(.qc-val-settled) {
   color: var(--qc-low-text);
@@ -13474,11 +13474,11 @@ dialog .modal-heading[hidden] { display: none; }
 }
 .qos-due-badge--high {
   background: var(--ds-footer-bad);
-  color: var(--ds-danger-strong);
+  color: var(--ds-danger);
 }
 .qos-due-badge--medium {
   background: var(--qc-amber-soft-bg);
-  color: var(--qc-amber-strong-text);
+  color: var(--ds-warning);
 }
 .qos-due-badge--paid {
   background: var(--ds-success-bg);
@@ -21851,7 +21851,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
  * WhatsApp / Remind toggle; its open state survives re-renders via
  * the recoveryWhatsappOpen closure set in owner-ui.js. */
 .recovery-whatsapp-toggle{margin-top:var(--space-2)}
-.recovery-whatsapp-toggle summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;font-size:12px;font-weight:700;color:var(--ds-muted)}
+.recovery-whatsapp-toggle summary{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer;list-style:none;font-size:12px;font-weight:700;color:var(--ds-muted)}
 .recovery-whatsapp-toggle summary::-webkit-details-marker{display:none}
 /* (C) status pill in the row header, next to the customer name. */
 .report-customer-head{display:flex;align-items:center;gap:var(--space-2);min-width:0}
@@ -21877,7 +21877,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
 /* (B) the Pending strip's customer count is a compact 1-line nowrap
  * subtitle under the bold amount — the strip split was
  * overflow-wrap:anywhere on the strong in a ~80px column. */
-.recovery-summary-customers{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ds-muted);white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.recovery-summary-stat .recovery-summary-customers{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ds-muted);white-space:normal;overflow-wrap:anywhere;line-height:1.3}
 /* (B/G) Reports Status help-tips: 28px (i) — the FOURTH named F4
  * exception (sharafat-96-touch-targets.test.js), matching the
  * Month-end close and Saad payroll 28px standards. (F's search

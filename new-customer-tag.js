@@ -36,19 +36,29 @@ export {
 
 const TAG_INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
 function cleanTagText(value) {
-  return typeof value === 'string' ? value.replace(TAG_INVISIBLE, '').trim() : '';
+  const text = typeof value === 'string' ? value.replace(TAG_INVISIBLE, '').trim() : '';
+  return /^(unknown|unnamed|no name|n\/a|null|undefined|نامعلوم)$/i.test(text) ? '' : text;
+}
+function foldTagDigits(value) {
+  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
+}
+function tagFlagOn(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
 }
 /** Amount from a bill field: Urdu/Arabic digits and thousand commas in a
  *  stored string still mean the same rupees; anything else is NaN. */
 function tagAmount(value) {
   if (typeof value === 'number') return value;
   if (typeof value !== 'string') return NaN;
-  const text = value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
-    .replace(/,/g, '').trim();
+  const text = foldTagDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*\/-$/, '')
+    .replace(/,/g, '').replace(/^(\d{1,3}(?: \d{3})+)(\.\d+)?$/, (m, g, d) => g.replace(/ /g, '') + (d || ''));
   return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
 }
 function tagMonthOk(month) {
-  return typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+  return typeof month === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month);
 }
 
 /** The waiver stamped on a bill, or null when the bill carries no tag. */
@@ -89,8 +99,7 @@ export function taggedFirstMonths(customer) {
 
 /** "2026-11" -> "Nov 2026" (the profile's month label, same shape as formatReceiptMonth). Null for a malformed month. */
 export function monthLabel(month) {
-  const text = String(month ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
-    (ch) => String(ch.charCodeAt(0) & 0xF)).trim();
+  const text = foldTagDigits(month).trim();
   if (!tagMonthOk(text)) return null;
   return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
     .format(new Date(`${text}-01T00:00:00Z`));
@@ -184,12 +193,13 @@ export function tagPickerRows(state, query = '', referenceDate = new Date()) {
 
 /** Customers tagged for one month (the sheet's Tagged view), by customer number. */
 export function taggedCustomersForMonth(state, month) {
+  month = foldTagDigits(month).trim();
   const list = Array.isArray(state?.customers) ? state.customers : [];
   const rows = [];
   const seenCustomers = new Set();
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object' || customer.archived === true
-      || customer.deleted === true) continue;
+    if (!customer || typeof customer !== 'object' || tagFlagOn(customer.archived)
+      || tagFlagOn(customer.deleted)) continue;
     const key = String(customer.id ?? '');
     if (!key || seenCustomers.has(key)) continue;
     seenCustomers.add(key);
@@ -200,7 +210,8 @@ export function taggedCustomersForMonth(state, month) {
       customerId: customer.id,
       customerNumber: customer.customerNumber ?? null,
       name: cleanTagText(customer.name),
-      phone: cleanTagText(customer.phone),
+      phone: /^(?:\+?92|0)?3\d{2}[- ]?0{7}$/.test(cleanTagText(customer.phone).replace(/\s+/g, ''))
+        ? '' : cleanTagText(customer.phone),
       area: cleanTagText(customer.mohalla) || cleanTagText(customer.area),
       month,
       monthLabel: monthLabel(month),
@@ -226,14 +237,17 @@ export function taggedCustomersForMonth(state, month) {
 export function applyTagBatch(state, customerIds, { reason = '' } = {}, referenceDate = new Date()) {
   const ids = [...new Set(Array.isArray(customerIds) ? customerIds : [])];
   if (!ids.length) throw new Error('Select at least one customer to tag.');
-  const cleanReason = String(reason || FIRST_MONTH_WAIVER_REASON_DEFAULT).trim() || FIRST_MONTH_WAIVER_REASON_DEFAULT;
+  const cleanReason = cleanTagText(reason) || FIRST_MONTH_WAIVER_REASON_DEFAULT;
+  if (!state || typeof state !== 'object' || !Array.isArray(state.customers)) {
+    throw new Error('Customer list is not available to tag.');
+  }
   let next = state;
   let generated = false;
   const applied = [];
   for (const id of ids) {
     const customer = (next.customers ?? []).find(c => c.id === id);
     if (!customer) throw new Error(`Customer ${id} not found.`);
-    if (customer.archived === true) throw new Error(`${customer.name} (#${customer.customerNumber}) is archived and cannot be tagged.`);
+    if (tagFlagOn(customer.archived)) throw new Error(`${customer.name} (#${customer.customerNumber}) is archived and cannot be tagged.`);
     let target = earliestUnpaidMonthOf(next, id);
     if (!target) {
       if (!generated) {

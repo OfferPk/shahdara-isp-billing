@@ -75,6 +75,14 @@ export function normalizePhonePlus92(raw) {
   return '';
 }
 
+// Archived however it was recorded (flag variants or status): phones
+// stay live-only and the duplicate-id detail must say archived.
+const isArchivedCustomer = c => c?.archived === true || c?.archived === 1
+  || (typeof c?.archived === 'string'
+    && ['true', 'yes', '1', 'archived', 'cancelled', 'canceled', 'haan', '\u06c1\u0627\u06ba'].includes(c.archived.trim().toLowerCase()))
+  || ['archived', 'cancelled', 'canceled'].includes(String(c?.status ?? '').trim().toLowerCase());
+const asCustomerNumber = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : null; };
+
 const isPlaceholderMobile = value => {
   const digits = normalizeDigits(value).replace(/\D/g, '');
   const m = digits.match(/^(?:0092|92|0)?(3\d{9})$/);
@@ -163,7 +171,10 @@ function rowFromCells(cells, lineNo, mapping) {
   // as no ID and commits with the next free number, never a different
   // number than the preview promised.
   const connectionDigits = tidy(normalizeDigits(connectionRaw));
-  const connectionNum = /^\d+$/.test(connectionDigits) ? Number(connectionDigits) : null;
+  // Excel spellings of the same register id ('+101', '101.0') keep the
+  // id instead of silently committing a different number.
+  const connectionMatch = /^\+?(\d+)(?:\.0+)?$/.exec(connectionDigits);
+  const connectionNum = connectionMatch ? Number(connectionMatch[1]) : null;
   const connectionId = Number.isSafeInteger(connectionNum) && connectionNum > 0 ? connectionNum : null;
   const feeParsed = parseFeeCell(feeRaw);
   const fee = feeParsed.fee;
@@ -192,8 +203,10 @@ export function parseBulkImportText(text) {
   // rows but still count, so a reported "Line N" always matches the line
   // the operator sees in the pasted text (SISP-53 follow-up).
   const numbered = splitRecords(text)
-    .map(record => ({ text: record.text.trim(), no: record.line }))
-    .filter(entry => entry.text);
+    // Leading tabs are empty first cells, not padding: trimming them
+    // shifts every column of the row one place left.
+    .map(record => ({ text: record.text.replace(/^[ ]+/, '').replace(/\s+$/, ''), no: record.line }))
+    .filter(entry => entry.text.trim());
   if (!numbered.length) return { rows: [], header: false, delimiter: ',' };
   const lines = numbered.map(entry => entry.text);
   const delimiter = detectDelimiter(lines);
@@ -215,7 +228,7 @@ export function parseBulkImportText(text) {
     const cells = split(entry.text);
     if (!cells.some(c => c)) return;
     const row = rowFromCells(cells, entry.no, mapping);
-    if (row.name || row.phone || row.connectionId !== null) rows.push(row);
+    if (row.name || row.phone || row.connectionId !== null || row.fee || row.packageLabel || row.area) rows.push(row);
   });
   return { rows, header, delimiter };
 }
@@ -251,9 +264,9 @@ export function computeBulkStatuses(rows, customers = []) {
   const asNumber = v => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : null; };
   const existingNumbers = safeCustomers.map(c => ({
     // Text-restored number ("101") still duplicate-guards.
-    c, num: asNumber(c.customerNumber), archived: c.archived === true
+    c, num: asNumber(c.customerNumber), archived: isArchivedCustomer(c)
   }));
-  const existingPhones = safeCustomers.filter(c => !c.archived).map(c => ({
+  const existingPhones = safeCustomers.filter(c => !isArchivedCustomer(c)).map(c => ({
     c, phoneKey: phoneNationalKey(c.phone)
   }));
   const seenIds = new Map();
@@ -330,14 +343,16 @@ const hasStoredPhone = c => Boolean(String(c?.phone ?? '').trim()) && !isPlaceho
 /** A package counts as SET when a speed/label is recorded OR a monthly
  *  selling amount is on the record (customer records store no packageId). */
 export function customerHasPackage(c) {
-  const label = String(c?.packageSpeed ?? '').trim().toLowerCase();
-  const realLabel = label && !['-', '—', 'no package', 'none', 'n/a', 'na', 'not set'].includes(label);
+  const label = String(c?.packageSpeed ?? '').trim().toLowerCase().replace(/[.\s]+$/, '');
+  const realLabel = label
+    && !['-', '—', 'no package', 'none', 'n/a', 'na', 'not set', 'unknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'].includes(label)
+    && !/^0\s*(mbps|mb\/s|mbs|mb|mbit)$/.test(label);
   return Boolean(realLabel) || Number(c?.monthlySellingAmount) > 0;
 }
 
 function nameGroupMatches(row, customers) {
   const key = rosterGroupKey(row.name, row.area);
-  return customers.filter(c => !c.archived && rosterGroupKey(c.name, c.mohalla) === key);
+  return customers.filter(c => !isArchivedCustomer(c) && rosterGroupKey(c.name, c.mohalla) === key);
 }
 
 /**
@@ -361,12 +376,17 @@ function nameGroupMatches(row, customers) {
  * Anything that could mean two different customers is ambiguous.
  */
 function resolveEnrichMatch(row, customers) {
-  const byId = row.connectionId !== null
-    ? customers.find(c => c.customerNumber === row.connectionId) ?? null
-    : null;
+  // Text-restored numbers ('101') resolve like numeric ones, and two
+  // customers sharing one number is ambiguous, never first-wins.
+  const wantedNumber = asCustomerNumber(row.connectionId);
+  const byIdMatches = wantedNumber !== null
+    ? customers.filter(c => asCustomerNumber(c.customerNumber) === wantedNumber)
+    : [];
+  if (byIdMatches.length > 1) return { match: null, ambiguous: true };
+  const byId = byIdMatches[0] ?? null;
   const phoneKey = row.phone ? phoneNationalKey(row.phone) : '';
   const phoneMatches = phoneKey
-    ? customers.filter(c => !c.archived && phoneNationalKey(c.phone) === phoneKey)
+    ? customers.filter(c => !isArchivedCustomer(c) && phoneNationalKey(c.phone) === phoneKey)
     : [];
   if (byId) {
     if (phoneMatches.length === 1 && phoneMatches[0].id !== byId.id) return { match: null, ambiguous: true };
@@ -461,7 +481,7 @@ export function computeBulkStatusesWithEnrich(rows, customers = [], { enrich = f
     if (ambiguous) {
       return { ...row, status: 'enrich-ambiguous', detail: t('bci_enrich_ambiguous'), included: false, enrich: null };
     }
-    if (!match || match.archived === true || claimed.has(match.id)) return row;
+    if (!match || isArchivedCustomer(match) || claimed.has(match.id)) return row;
     const outcomes = enrichFieldOutcomes(row, match);
     // Claim only when this row will actually fill something: an
     // enrich-none row must not block a later row that can fill a gap.
@@ -476,12 +496,13 @@ export function computeBulkStatusesWithEnrich(rows, customers = [], { enrich = f
 }
 
 export function summarizeBulkEnrich(rows) {
+  const safe = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r === 'object');
   return {
-    fill: rows.filter(r => r.status === 'enrich').length,
-    none: rows.filter(r => r.status === 'enrich-none').length,
-    ambiguous: rows.filter(r => r.status === 'enrich-ambiguous').length,
-    phones: rows.filter(r => r.status === 'enrich' && r.enrich?.phone === 'fill').length,
-    packages: rows.filter(r => r.status === 'enrich' && r.enrich?.package === 'fill').length
+    fill: safe.filter(r => r.status === 'enrich').length,
+    none: safe.filter(r => r.status === 'enrich-none').length,
+    ambiguous: safe.filter(r => r.status === 'enrich-ambiguous').length,
+    phones: safe.filter(r => r.status === 'enrich' && r.enrich?.phone === 'fill').length,
+    packages: safe.filter(r => r.status === 'enrich' && r.enrich?.package === 'fill').length
   };
 }
 
@@ -500,8 +521,14 @@ export function importBulkCustomers(state, statusRows, { referenceDate = new Dat
   // the whole batch. The failed row is reported, the rest still import,
   // and nothing is committed until the caller calls commitState.
   const failed = [];
-  for (const row of statusRows) {
-    if (!row.included) continue;
+  const rows = Array.isArray(statusRows) ? statusRows : [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || !row.included) continue;
+    // Rollback fence: a plan step that throws after addCustomer must
+    // not leave the half-added customer (or its register id) behind.
+    const snapshot = next;
+    const snapshotAdded = addedIds.length;
+    const snapshotBilled = billed;
     try {
       if (looksLikeFormula(row.name)) throw new Error('Name looks like a spreadsheet formula.');
       if (row.fee != null && !(Math.round(Number(row.fee)) >= 1 && Math.round(Number(row.fee)) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
@@ -524,10 +551,13 @@ export function importBulkCustomers(state, statusRows, { referenceDate = new Dat
         if (res.billed) billed += 1;
       }
     } catch (err) {
+      next = snapshot;
+      addedIds.length = snapshotAdded;
+      billed = snapshotBilled;
       failed.push({ line: row.line, name: row.name, error: err.message });
     }
   }
-  return { nextState: next, addedIds, added: addedIds.length, skipped: statusRows.length - addedIds.length, billed, failed };
+  return { nextState: next, addedIds, added: addedIds.length, skipped: rows.length - addedIds.length, billed, failed };
 }
 
 /**
@@ -546,8 +576,9 @@ export function importBulkCustomers(state, statusRows, { referenceDate = new Dat
  * records and persist like any manual edit.
  */
 export function importBulkCustomersWithEnrich(state, statusRows, { referenceDate = new Date(), connectionDate = null } = {}) {
+  const safeRows = (Array.isArray(statusRows) ? statusRows : []).filter(r => r && typeof r === 'object');
   const isEnrichFamily = r => r.status === 'enrich' || r.status === 'enrich-none' || r.status === 'enrich-ambiguous';
-  const created = importBulkCustomers(state, statusRows.filter(r => !isEnrichFamily(r)), { referenceDate, connectionDate });
+  const created = importBulkCustomers(state, safeRows.filter(r => !isEnrichFamily(r)), { referenceDate, connectionDate });
   let next = created.nextState;
   let billed = created.billed;
   const enrichFailed = [];
@@ -555,7 +586,7 @@ export function importBulkCustomersWithEnrich(state, statusRows, { referenceDate
   let enrichedPhones = 0;
   let enrichedPackages = 0;
   const enrichedSeen = new Set();
-  for (const row of statusRows) {
+  for (const row of safeRows) {
     if (row.status !== 'enrich' || !row.included || !row.enrich) continue;
     const id = row.enrich.customerId;
     // Two ticked rows for one customer apply once: a second apply would
@@ -563,7 +594,11 @@ export function importBulkCustomersWithEnrich(state, statusRows, { referenceDate
     if (enrichedSeen.has(id)) continue;
     enrichedSeen.add(id);
     let applied = false;
-    if (row.enrich.phone === 'fill') {
+    // Write-time recheck: the preview verdict may be stale, so a field
+    // filled since preview is never overwritten and a free connection
+    // never gains a priced package.
+    const current = () => (Array.isArray(next?.customers) ? next.customers : []).find(c => c && c.id === id);
+    if (row.enrich.phone === 'fill' && current() && !hasStoredPhone(current())) {
       try {
         next = updateCustomerProfile(next, id, { phone: row.phone }, referenceDate);
         enrichedPhones += 1; applied = true;
@@ -571,7 +606,7 @@ export function importBulkCustomersWithEnrich(state, statusRows, { referenceDate
         enrichFailed.push({ line: row.line, name: row.name, error: err.message });
       }
     }
-    if (row.enrich.package === 'fill') {
+    if (row.enrich.package === 'fill' && current() && !customerHasPackage(current()) && current().isFreeConnection !== true) {
       try {
         const res = applyCustomerPlan(next, id, { packageLabel: row.packageLabel || '', fee: row.fee ?? null }, referenceDate);
         next = res.nextState;
@@ -587,8 +622,8 @@ export function importBulkCustomersWithEnrich(state, statusRows, { referenceDate
     nextState: next,
     addedIds: created.addedIds, added: created.added, skipped: created.skipped, billed, failed: created.failed,
     enrichedIds, enrichedCustomers: enrichedIds.length, enrichedPhones, enrichedPackages, enrichFailed,
-    enrichSkipped: statusRows.filter(r => r.status === 'enrich-none').length,
-    enrichAmbiguous: statusRows.filter(r => r.status === 'enrich-ambiguous').length
+    enrichSkipped: safeRows.filter(r => r.status === 'enrich-none').length,
+    enrichAmbiguous: safeRows.filter(r => r.status === 'enrich-ambiguous').length
   };
 }
 

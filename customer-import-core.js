@@ -13,7 +13,7 @@ import { BILL_PACKAGES, billPackageByLabel } from './package-catalog.js';
 import { applyCustomerPlan } from './customer-plan.js';
 import { validateCustomerName, validatePakistanPhone } from './form-validation.js';
 
-const PHONE_RE = /(?:\+?92[\s-]?|0092[\s-]?|0)?3\d{2}[\s-]?\d{7}(?!\d)/;
+const PHONE_RE = /(?:\(\s*0(3\d{2})\)[\s-]?(\d{7})|(?:\+?92[\s-]?|0092[\s-]?|0)?3\d{2}[\s-]?\d{7})(?!\d)/;
 const SPEED_RE = /(\d+(?:\.\d+)?)\s*(?:mbps|mb\/s|mbs|mb|mbit)(?![a-z])/i;
 const DATA_RE = /(\d+(?:\.\d+)?)\s*(gb|tb)(?![a-z])/i;
 const UNLIMITED_RE = /\bunlimited\b/i;
@@ -56,7 +56,17 @@ export function normPhone(s) {
   return d;
 }
 const isArchivedFlag = v => v === true || v === 1
-  || (typeof v === 'string' && ['true', 'yes', '1', 'archived'].includes(v.trim().toLowerCase()));
+  || (typeof v === 'string' && ['true', 'yes', '1', 'archived', 'cancelled', 'canceled', 'opt-out', 'opted-out', 'haan', '\u06c1\u0627\u06ba'].includes(v.trim().toLowerCase()));
+// An archived-by-status record is archived too: it must not block a
+// fresh import of the same name and phone as a duplicate.
+const isArchivedCustomer = c => isArchivedFlag(c?.archived) || isArchivedFlag(c?.isArchived)
+  || ['archived', 'cancelled', 'canceled'].includes(String(c?.status ?? '').trim().toLowerCase());
+// Placeholder mobiles (03000000000, one repeated digit) are not a
+// customer's phone: the bulk wizard already refuses them, core too.
+const isPlaceholderPhone = value => {
+  const d = normPhone(value);
+  return d === '03000000000' || /^0(\d)\1{9}$/.test(d);
+};
 const strictFee = v => {
   if (typeof v === 'number') return Number.isFinite(v) && Math.round(v) >= 1 && Math.round(v) <= MAX_IMPORT_FEE ? Math.round(v) : null;
   if (typeof v !== 'string') return null;
@@ -285,13 +295,21 @@ export function parseCustomerList(text) {
 }
 
 /** Re-derive package id/fee after the user edits a row's package text. */
+const PLACEHOLDER_PACKAGE_LABELS = new Set(['unknown', 'n/a', 'na', 'none', 'not set', 'no package', '-', '—', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 export function updateRowPackage(row, label) {
   if (!row || typeof row !== 'object') return null;
   const plan = billPackageByLabel(label);
+  // A placeholder label ('unknown', 'N/A') is no package at all, never
+  // a package name stored on the customer.
+  const cleanLabel = PLACEHOLDER_PACKAGE_LABELS.has(tidy(label).toLowerCase()) ? '' : tidy(label);
+  // A typed fee that is not a real fee is flagged, never kept as-is
+  // for the import step to trip over.
+  const typedFeeInvalid = !row.feeFromPackage && row.fee != null && strictFee(row.fee) == null;
   // A fee that came from the old package follows the new package; a fee
   // the operator typed (feeFromPackage false) is kept as typed.
-  const fee = row.feeFromPackage ? (plan ? plan.price : null) : (row.fee ?? (plan ? plan.price : null));
-  return { ...row, packageLabel: tidy(label), packageId: plan ? plan.id : null, fee, feeFromPackage: row.feeFromPackage ? Boolean(plan) : row.fee == null && Boolean(plan) };
+  const fee = typedFeeInvalid ? null
+    : row.feeFromPackage ? (plan ? plan.price : null) : (row.fee ?? (plan ? plan.price : null));
+  return { ...row, packageLabel: cleanLabel, packageId: plan ? plan.id : null, fee, feeInvalid: typedFeeInvalid, feeFromPackage: row.feeFromPackage ? Boolean(plan) : row.fee == null && Boolean(plan) };
 }
 
 export const ROW_STATUS = {
@@ -309,8 +327,8 @@ export const ROW_STATUS = {
  */
 export function computeStatuses(rows, customers = []) {
   const existing = (Array.isArray(customers) ? customers : [])
-    .filter(c => c && typeof c === 'object' && !isArchivedFlag(c.archived))
-    .map(c => ({ c, n: normName(c.name), p: normPhone(c.phone) }));
+    .filter(c => c && typeof c === 'object' && !isArchivedCustomer(c))
+    .map(c => ({ c, n: normName(c.name), p: isPlaceholderPhone(c.phone) ? '' : normPhone(c.phone) }));
   const seen = [];
   return (Array.isArray(rows) ? rows : []).filter(row => row && typeof row === 'object').map(row => {
     const n = normName(row.name);
@@ -321,7 +339,7 @@ export function computeStatuses(rows, customers = []) {
     if (!nameCheck.valid) { status = 'error'; detail = nameCheck.message; }
     else if (looksLikeFormula(row.name)) { status = 'error'; detail = 'Name looks like a spreadsheet formula — remove the first character.'; }
     else if (row.feeInvalid) { status = 'error'; detail = 'Fee looks wrong — fix it or clear it.'; }
-    else if (row.phoneInvalid) { status = 'error'; detail = 'Phone number looks wrong.'; }
+    else if (row.phoneInvalid || isPlaceholderPhone(row.phone)) { status = 'error'; detail = 'Phone number looks wrong.'; }
     else if (row.phone && !validatePakistanPhone(row.phone).valid && !validatePakistanPhone(row.phone).tip) { status = 'error'; detail = 'Phone number looks wrong.'; }
     else {
       const match = existing.find(e => (e.n === n && (!p || !e.p || e.p === p)) || (p && e.p === p));
@@ -330,7 +348,10 @@ export function computeStatuses(rows, customers = []) {
       else if (twin) { status = 'dup-file'; detail = `Same as line ${twin.line}`; }
       else if (!(Number(row.fee) > 0)) { status = 'missing-fee'; detail = 'No monthly fee — add one, or tick to add without a bill.'; }
     }
-    const included = status === 'error' ? false : row.include ?? status === 'ok';
+    // Only a real boolean tick counts: a text-restored 'false' must
+    // never tick a duplicate row back in.
+    const included = status === 'error' ? false
+      : typeof row.include === 'boolean' ? row.include : status === 'ok';
     // Only a row that will actually be added can make a later row a
     // duplicate: an unticked duplicate/missing-fee row must not block a
     // later good row (ticking it re-runs this and blocks then).
@@ -351,6 +372,15 @@ export function summarizeRows(rows) {
  * @returns {{ nextState, addedIds: string[], added: number, skipped: number, billed: number }}
  */
 export function importCustomers(state, statusRows, { referenceDate = new Date(), connectionDate = null } = {}) {
+  const rows = Array.isArray(statusRows) ? statusRows : [];
+  // A broken state must never come back as a null nextState for the
+  // caller to commit over the real roster.
+  if (!state || typeof state !== 'object' || !Array.isArray(state.customers)) {
+    const failed = rows.filter(r => r && typeof r === 'object' && r.included)
+      .map(r => ({ line: r.line, name: r.name, error: 'Customer list is not loaded yet.' }));
+    return { nextState: state && typeof state === 'object' ? state : { customers: [] },
+      addedIds: [], added: 0, skipped: rows.length, billed: 0, failed };
+  }
   let next = state;
   const addedIds = [];
   let billed = 0;
@@ -358,8 +388,13 @@ export function importCustomers(state, statusRows, { referenceDate = new Date(),
   // reported in `failed`, the rest still import, and nothing is
   // committed until the caller calls commitState.
   const failed = [];
-  for (const row of (Array.isArray(statusRows) ? statusRows : [])) {
+  for (const row of rows) {
     if (!row || typeof row !== 'object' || !row.included) continue;
+    // Rollback fence: if the plan step throws after addCustomer, the
+    // half-added customer (and its id) must not stay in the batch.
+    const snapshot = next;
+    const snapshotAdded = addedIds.length;
+    const snapshotBilled = billed;
     try {
       if (looksLikeFormula(row.name)) throw new Error('Name looks like a spreadsheet formula.');
       if (row.fee != null && strictFee(row.fee) == null) throw new Error('Fee looks wrong.');
@@ -374,27 +409,35 @@ export function importCustomers(state, statusRows, { referenceDate = new Date(),
         if (res.billed) billed += 1;
       }
     } catch (err) {
+      next = snapshot;
+      addedIds.length = snapshotAdded;
+      billed = snapshotBilled;
       failed.push({ line: row.line, name: row.name, error: err.message });
     }
   }
-  return { nextState: next, addedIds, added: addedIds.length, skipped: (Array.isArray(statusRows) ? statusRows.length : 0) - addedIds.length, billed, failed };
+  return { nextState: next, addedIds, added: addedIds.length, skipped: rows.length - addedIds.length, billed, failed };
 }
 
 /** Undo a batch: remove the added customers that have no payments yet. */
 export function undoImport(state, addedIds) {
-  const ids = new Set(Array.isArray(addedIds) ? addedIds : []);
+  // Text-restored ids ('9') and numeric ids (9) are the same customer.
+  const idKey = v => {
+    const s = String(v ?? '').trim();
+    return /^\d+$/.test(s) ? String(Number(s)) : s.toLowerCase();
+  };
+  const ids = new Set((Array.isArray(addedIds) ? addedIds : []).map(idKey));
   const roster = Array.isArray(state?.customers) ? state.customers : [];
   const hasPayments = c => (Array.isArray(c?.bills) ? c.bills : [])
     .some(b => Array.isArray(b?.payments) && b.payments.length);
-  const removed = roster.filter(c => c && ids.has(c.id) && !hasPayments(c));
-  const kept = roster.filter(c => c && ids.has(c.id) && hasPayments(c));
-  const removedIds = new Set(removed.map(c => c.id));
-  const customers = roster.filter(c => !(c && removedIds.has(c.id)));
-  let nextCustomerNumber = state.nextCustomerNumber;
+  const removed = roster.filter(c => c && ids.has(idKey(c.id)) && !hasPayments(c));
+  const kept = roster.filter(c => c && ids.has(idKey(c.id)) && hasPayments(c));
+  const removedIds = new Set(removed.map(c => idKey(c.id)));
+  const customers = roster.filter(c => !(c && removedIds.has(idKey(c.id))));
+  let nextCustomerNumber = state?.nextCustomerNumber;
   const removedNumbers = removed.map(c => c.customerNumber).filter(Number.isFinite);
   if (removedNumbers.length) {
     const minRemoved = Math.min(...removedNumbers);
     if (!customers.some(c => c.customerNumber >= minRemoved)) nextCustomerNumber = minRemoved;
   }
-  return { nextState: { ...state, customers, nextCustomerNumber }, removed: removed.length, kept: kept.length };
+  return { nextState: { ...(state && typeof state === 'object' ? state : {}), customers, nextCustomerNumber }, removed: removed.length, kept: kept.length };
 }

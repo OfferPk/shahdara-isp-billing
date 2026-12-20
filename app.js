@@ -19686,6 +19686,11 @@ if (mobileMorePwaStatusBtn) {
 // waiting service worker on window.__swUpdatePending; nav-pwa decides
 // (once per version; dismissal suppresses that version) and prompts
 // through the app toast with Refresh / Later actions.
+// Load phase-5: a lazy dialog that could not hydrate stays closed and
+// explains itself bilingually instead of opening empty.
+window.addEventListener('lazy-dialogs-failed', (evt) => {
+  try { toast(evt?.detail?.message || 'Dialog could not load — try again.', { type: 'warning' }); } catch { /* toast best-effort */ }
+});
 window.swUpdateController = setupSwUpdatePrompt({
   win: window,
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
@@ -23083,7 +23088,10 @@ function renderAnalytics() {
     labSection.dataset.wired = 'true';
     labSection.addEventListener('toggle', () => { if (labSection.open) renderAnalytics(); });
   }
-  if (labSection && labSection.open) queueTelecomCharts(state, new Date(), {
+  // Load phase-5: telecom dialog HTML is in the dialogs fragment;
+  // hydrate before telecom setups bind inner controls.
+  if (labSection && labSection.open) Promise.resolve(window.__ensureLazyDialogs ? window.__ensureLazyDialogs() : true)
+    .then(() => queueTelecomCharts(state, new Date(), {
     onFilterCustomer: (customerName) => {
       switchView('customers');
       const searchInput = $('#customerSearch');
@@ -23093,7 +23101,7 @@ function renderAnalytics() {
       }
     },
     onToast: (msg) => { toast(msg); }
-  });
+    }));
   renderPreDueReminders();
   renderEscalationLadder();
   renderPaymentConfirmation();
@@ -50090,7 +50098,14 @@ export let dailyRegisterController;
 const QA_LOAD_FAILED_MESSAGE = 'QA certificates could not be loaded — try opening the profile again.';
 function ensureQaModals() {
   if (!qaModalsPromise) {
-    qaModalsPromise = loadQaSetups().then((qa) => {
+    // Load phase-5: QA dialog HTML ships in the precached dialogs
+    // fragment; hydrate BEFORE the setups bind inner controls, or they
+    // would wire empty placeholders. A failed hydration rejects (the
+    // catch below clears the promise) so the next open retries instead
+    // of caching broken controllers.
+    qaModalsPromise = Promise.resolve(window.__ensureLazyDialogs ? window.__ensureLazyDialogs() : true)
+      .then((ok) => { if (!ok) throw new Error('lazy dialogs fragment failed to load'); return loadQaSetups(); })
+      .then((qa) => {
   const adssModal = $('#adssSagTensionModal');
   const openAdssSagTensionBtn = $('#openAdssSagTensionBtn');
   if (adssModal && !customerAdssSagTensionModalController) { customerAdssSagTensionModalController = qa.setupAdssSagTensionModal({

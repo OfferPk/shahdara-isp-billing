@@ -92,7 +92,96 @@ export const isInstallIconFile = (file) => INSTALL_ICON_FILES.includes(file);
 // the perf-budget test excludes them from the 25-request count while the
 // SW precache expectation still includes them.
 export const LAZY_VIEWS = ['analytics'];
-export const isLazyViewFile = (file) => LAZY_VIEWS.some((name) => file === `views/${name}.html`);
+// Load phase-5 (babar phone load 5-6s after phase-4, target 2-3s,
+// 2026-12-20): after analytics, the shell's weight is dialogs — 256
+// dialogs, 1,520,159 B of the 1,951,019 B shell source (78%, parser
+// span measured 2026-12-20 on main 33362f39). The 73 dialogs below
+// (578,718 B source) belong to controllers that are ALREADY lazy
+// (telecom-charts via lazy-telecom, QA setups via lazy-qa), so their
+// HTML moves to a precached fragment hydrated before those setups bind.
+// Deliberately NOT in the slice: priority dialogs (Quick Collect, Add
+// Customer, dues/customer/payment, manual baqaya), the 14 dashboard
+// dialogs whose setups bind at boot renderDashboard, and KYC (bound in
+// the boot customer-detail block) — extracting those would strand
+// wired-once open buttons on empty placeholders.
+export const LAZY_DIALOG_IDS = [
+  'dashboardMarginSimulatorModal',
+  'dashboardOtdrModal',
+  'dashboardSolarModal',
+  'dashboardAerialModal',
+  'dashboardMicrowaveModal',
+  'dashboardSpliceModal',
+  'dashboardJettingModal',
+  'dashboardPonDbaModal',
+  'dashboardSplicerModal',
+  'dashboardBgpModal',
+  'dashboardIptvModal',
+  'dashboardDnsModal',
+  'dashboardDwdmModal',
+  'dashboardOscModal',
+  'dashboardQinqModal',
+  'dashboardSyncEModal',
+  'dashboardRoadmModal',
+  'dashboardMicroOtdrModal',
+  'dashboardMclagModal',
+  'dashboardFlowspecModal',
+  'dashboardRamanModal',
+  'dashboardSrMplsModal',
+  'dashboardPmdModal',
+  'dashboardEvpnModal',
+  'dashboardKerrModal',
+  'dashboardMplsTeModal',
+  'dashboardMefEthernetModal',
+  'dashboardErpsModal',
+  'dashboardY1731Modal',
+  'dashboardPseudowireModal',
+  'dashboardBfdModal',
+  'dashboardVplsModal',
+  'dashboardBotdaModal',
+  'dashboardCgnatModal',
+  'dashboardOltChassisModal',
+  'dashboardSrv6Modal',
+  'dashboardFlexAlgoModal',
+  'dashboardOpticalEvmModal',
+  'dashboardOtnModal',
+  'dashboardMplsTpModal',
+  'dashboardL3VpnModal',
+  'dashboardEdfaCascadeModal',
+  'dashboardPtpTbcModal',
+  'dashboardRpkiModal',
+  'dashboardPolarizationModal',
+  'dashboardRocev2Modal',
+  'dashboardOlpModal',
+  'dropSafetyInspectionModal',
+  'ethernetCertModal',
+  'orlCertModal',
+  'ddmiCertModal',
+  'dispersionCertModal',
+  'bendLossCertModal',
+  'bidirectionalOtdrModal',
+  'otdrDeadzoneModal',
+  'splitterQaModal',
+  'ferruleGeometryModal',
+  'fusionArcQaModal',
+  'stripForceQaModal',
+  'spliceMfdOffsetModal',
+  'spliceSleeveCureModal',
+  'fiberCleaveQualityModal',
+  'otdrGhostArtifactModal',
+  'ribbonSpliceQaModal',
+  'fastConnectorQaModal',
+  'adssSagTensionModal',
+  'armoredCableCrushModal',
+  'cableJettingModal',
+  'tubeSlittingAccessModal',
+  'conduitPullingModal',
+  'spectralAttenuationModal',
+  'foscSealModal',
+  'thermalCyclingModal'
+];
+export const LAZY_DIALOGS_FILE = 'views/dialogs.html';
+export const isLazyViewFile = (file) => file === LAZY_DIALOGS_FILE
+  || LAZY_VIEWS.some((name) => file === `views/${name}.html`);
 
 const stripComments = (source, ext) => {
   if (ext === '.html') return source.replace(/<!--[\s\S]*?-->/g, '');
@@ -393,7 +482,7 @@ export function minifyHtml(html) {
 
 // Extract each data-lazy-view section from the source index into a
 // minified fragment, leaving an empty placeholder section (same opening
-// tag, aria-busy added) in the shell. The span is found by parser depth
+// tag) in the shell. The span is found by parser depth
 // over <section> tags — never a non-greedy regex, which would stop at the
 // first nested </section> and ship a truncated view. Comments and
 // script/style/pre/textarea contents cannot fake a section tag. A marked
@@ -419,10 +508,55 @@ export function extractLazyViews(indexHtml) {
     }
     if (end < 0) throw new Error(`Build failed: lazy view "${name}" section is unbalanced in index.html`);
     fragments[name] = minifyHtml(html.slice(start, end));
-    const placeholder = `${open[0].replace(/\s*>$/, ' aria-busy="true">')}</section>`;
+    // Update-Refresh root fix (2026-12-20): the placeholder must NOT
+    // ship aria-busy="true". It is hidden and empty until first open,
+    // but the update prompt's busy check reads any [aria-busy="true"]
+    // as a mid-entry state — phase-4 therefore made Refresh always
+    // answer "Finish the open entry first" until Analytics was opened.
+    // The loader sets aria-busy only while a visible fetch is running.
+    const placeholder = `${open[0]}</section>`;
     html = html.slice(0, start) + placeholder + html.slice(end);
   }
   return { html, fragments };
+}
+
+// Load phase-5: extract every data-lazy-dialog dialog into one minified
+// fragment, leaving an empty placeholder dialog (same opening tag, so
+// getElementById and captured references keep working; hydration fills
+// the placeholder in place). Parser-depth span per dialog, comments and
+// script/style/pre/textarea contents masked. A marked dialog that is
+// missing or unbalanced fails the build loudly. The id list is pinned
+// (LAZY_DIALOG_IDS) and cross-checked against the markers actually in
+// the source, so marker/list drift can never ship a stranded dialog.
+export function extractLazyDialogs(indexHtml) {
+  const marked = [...indexHtml.matchAll(/<dialog\b[^>]*\bid="([^"]+)"[^>]*\bdata-lazy-dialog[^>]*>/g)].map(m => m[1]);
+  const missing = LAZY_DIALOG_IDS.filter(id => !marked.includes(id));
+  const extra = marked.filter(id => !LAZY_DIALOG_IDS.includes(id));
+  if (missing.length || extra.length) {
+    throw new Error(`Build failed: lazy-dialog marker drift (missing: ${missing.join(',') || '-'}; extra: ${extra.join(',') || '-'})`);
+  }
+  let html = indexHtml;
+  const parts = [];
+  for (const id of LAZY_DIALOG_IDS) {
+    const openRe = new RegExp(`<dialog\\b[^>]*\\bid="${id}"[^>]*>`);
+    const open = openRe.exec(html);
+    if (!open) throw new Error(`Build failed: lazy dialog "${id}" not found in index.html`);
+    const start = open.index;
+    const tagRe = /<!--[\s\S]*?-->|<(script|style|pre|textarea)\b[\s\S]*?<\/\1>|<(\/?)dialog\b[^>]*>/gi;
+    tagRe.lastIndex = start;
+    let depth = 0;
+    let end = -1;
+    let match;
+    while ((match = tagRe.exec(html)) !== null) {
+      if (match[2] === undefined) continue;
+      depth += match[2] === '/' ? -1 : 1;
+      if (depth === 0) { end = tagRe.lastIndex; break; }
+    }
+    if (end < 0) throw new Error(`Build failed: lazy dialog "${id}" is unbalanced in index.html`);
+    parts.push(html.slice(start, end));
+    html = html.slice(0, start) + `${open[0]}</dialog>` + html.slice(end);
+  }
+  return { html, fragment: minifyHtml(parts.join('\n')) };
 }
 
 // Rewrite dist/index.html so it loads the CSS bundle instead of every
@@ -605,7 +739,13 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
     await mkdir(path.join(dist, 'views'), { recursive: true });
     await writeFile(path.join(dist, 'views', `${name}.html`), fragment);
   }
-  await writeFile(path.join(dist, 'index.html'), rewriteIndexHtml(lazyHtml, versionQuery, chunkFiles));
+  // Load phase-5: same rule for the dialogs fragment — written before
+  // the SW step lists dist, so it lands in the precache set and dialog
+  // hydration works offline; a fragment written after would miss it.
+  const { html: shellHtml, fragment: dialogsFragment } = extractLazyDialogs(lazyHtml);
+  await mkdir(path.join(dist, 'views'), { recursive: true });
+  await writeFile(path.join(dist, 'views', 'dialogs.html'), dialogsFragment);
+  await writeFile(path.join(dist, 'index.html'), rewriteIndexHtml(shellHtml, versionQuery, chunkFiles));
 
   // 5) Service worker precaches exactly the bundled dist files (#210 + #219),
   //    EXCEPT the lazy voice assets (isVoiceLazyFile): the ~67 MB model +

@@ -632,6 +632,9 @@ export const SW_UPDATE_TOAST_DURATION_MS = 600000;
 export const SW_OFFLINE_TOAST_DURATION_MS = 8000;
 /** If an activated worker never raises controllerchange, reload anyway. */
 export const SW_UPDATE_RELOAD_FALLBACK_MS = 1500;
+/** If a waiting worker never answers SW_GET_STATUS, show the bar anyway
+ *  under the script identity instead of deferring the update forever. */
+export const SW_UPDATE_STATUS_TIMEOUT_MS = 3000;
 
 /**
  * The update's version identity: the ?v= release stamp in the worker's
@@ -762,8 +765,29 @@ export function defaultSwUpdateBusyCheck(win) {
   try {
     const doc = win?.document;
     if (!doc || typeof doc.querySelector !== 'function') return false;
-    if (doc.querySelector('dialog[open]')) return true;
-    if (doc.querySelector('.is-dirty, [aria-busy="true"]')) return true;
+    // Update-Refresh root fix (2026-12-20): busy means VISIBLE entry
+    // work. A hidden lazy placeholder (analytics view / dialogs) or any
+    // busy/dirty node inside a hidden subtree is not an open entry —
+    // phase-4's aria-busy placeholder otherwise blocked Refresh forever
+    // with "Finish the open entry first" while nothing was open.
+    const isHiddenNode = (el) => {
+      try {
+        if (!el) return true;
+        if (el.hidden) return true;
+        if (typeof el.getAttribute === 'function'
+          && (el.getAttribute('data-lazy-view') !== null || el.getAttribute('data-lazy-dialog') !== null)) return true;
+        if (typeof el.closest === 'function' && el.closest('[hidden]')) return true;
+        return false;
+      } catch { return false; }
+    };
+    const anyVisible = (selector) => {
+      const list = typeof doc.querySelectorAll === 'function'
+        ? [...doc.querySelectorAll(selector)]
+        : [doc.querySelector(selector)].filter(Boolean);
+      return list.some(el => !isHiddenNode(el));
+    };
+    if (anyVisible('dialog[open]')) return true;
+    if (anyVisible('.is-dirty, [aria-busy="true"]')) return true;
     return false;
   } catch {
     return false;
@@ -976,6 +1000,9 @@ export function setupSwUpdatePrompt({
     // browser's own reload restoration for this navigation. Either half
     // alone leaves one restore live (the app's restore, or Chrome's
     // 'auto' reload restoration), so both are needed.
+    // Double-tap guard: activation already requested — a second tap must
+    // not re-post SKIP_WAITING or reset the fallback reload timer.
+    if (activationRequested) return true;
     try { clearDashboardPlace(storage); } catch { /* place-keeping is best-effort */ }
     try { if (win?.history) win.history.scrollRestoration = 'manual'; } catch { /* history is best-effort */ }
     if (requestSwUpdateActivation(liveWaitingWorker())) {
@@ -1029,8 +1056,19 @@ export function setupSwUpdatePrompt({
         if (statusAskedFor !== waiting) {
           statusAskedFor = waiting;
           try { waiting.postMessage({ type: 'SW_GET_STATUS' }); } catch { /* the worker is gone */ }
+          // Never strand the update on a silent worker: if no SW_STATUS
+          // reply lands, re-consider under the script identity so the
+          // bar still appears and Refresh still works.
+          const askedWorker = waiting;
+          setTimeout(() => {
+            if (!pendingVersion && liveWaitingWorker() === askedWorker) {
+              statusAskedFor = null;
+              consider({ scriptURL: askedWorker.scriptURL || '', hasController: true, statusTimedOut: true });
+            }
+          }, SW_UPDATE_STATUS_TIMEOUT_MS);
         }
-        return false;
+        if (!detail?.statusTimedOut) return false;
+        version = resolvedHashVersion || scriptVersion || SW_UPDATE_FROZEN_VERSION;
       } else {
         // No waiting worker to ask (e.g. the controllerchange
         // re-dispatch after activation), or the worker was already

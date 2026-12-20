@@ -59,7 +59,7 @@ function isLeapYear(year) {
 function text(value) {
   return cleanText(value);
 }
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd', 'نامعلوم', 'معلوم نہیں']);
 
 function foldDigits(value) {
   return String(value)
@@ -71,6 +71,9 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value
+    .normalize('NFKC')
+    .replace(/\u001b\[[0-9;]*m/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
     .replace(/\u200b/g, ' ')
     .replace(/\u0640/g, '')
@@ -79,17 +82,23 @@ function cleanText(value) {
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  const folded = cleanText(value).toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .trim();
+  return PLACEHOLDERS.has(folded);
 }
 
 function idText(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
-  return cleanText(value);
+  const cleaned = cleanText(value);
+  return isPlaceholder(cleaned) ? '' : cleaned;
 }
 
 function idKey(value) {
-  const folded = idText(value).toLowerCase();
-  const match = /^([a-z]+[-_ ]?)?0*(\d+)$/.exec(folded);
+  const folded = foldDigits(idText(value)).toLowerCase();
+  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
   return match ? `${match[1] || ''}${match[2]}` : folded;
 }
 
@@ -99,9 +108,10 @@ function identityKey(value) {
 
 function isGone(raw) {
   const flag = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', '1'].includes(cleanText(v).toLowerCase()));
+    || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(cleanText(v).toLowerCase()));
   if (flag(raw.deleted) || flag(raw.archived)) return true;
-  return ['deleted', 'archived'].includes(cleanText(raw.status).toLowerCase());
+  const status = cleanText(raw.status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  return ['deleted', 'archived'].includes(status);
 }
 
 function csvSafe(value) {
@@ -151,7 +161,9 @@ export function canonicalPromoMohalla(value) {
 }
 
 function stringList(value) {
-  const raw = Array.isArray(value) ? value : (typeof value === 'string' ? value.split(',') : []);
+  const raw = Array.isArray(value)
+    ? value.flatMap((item) => (typeof item === 'string' ? item.split(/[,;\u061b]/) : [item]))
+    : (typeof value === 'string' ? value.split(/[,;\u061b]/) : []);
   const seen = new Set();
   const out = [];
   for (const item of raw) {
@@ -172,7 +184,7 @@ const PROMO_KEYS = [
   'id', 'name', 'packages', 'benefit', 'startDate', 'endDate', 'mohallas',
 ];
 
-export function normalizePromo(record) {
+function normalizePromoInner(record) {
   if (!record || typeof record !== 'object' || isGone(record)) return null;
   const id = idText(record.id);
   const name = text(record.name);
@@ -193,6 +205,10 @@ export function normalizePromo(record) {
   // A window that ends before it starts is half-formed, refused.
   if (endDate < startDate) return null;
   return { id, name, packages, benefit, startDate, endDate, mohallas };
+}
+
+export function normalizePromo(record) {
+  try { return normalizePromoInner(record); } catch { return null; }
 }
 
 export function normalizePromoList(list) {
@@ -237,7 +253,8 @@ export function promoStatus(promo, today) {
 }
 
 export function promoStatusLabel(status) {
-  return { upcoming: 'Upcoming', active: 'Active', expired: 'Expired' }[status] || 'Not recorded';
+  const folded = text(status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  return { upcoming: 'Upcoming', active: 'Active', expired: 'Expired' }[folded] || 'Not recorded';
 }
 
 // The benefit wording is offered only while the promotion is
@@ -251,9 +268,9 @@ export function promoBenefit(promo, today) {
 
 export function filterPromos(list, filters = {}, today = '') {
   const records = normalizePromoList(list);
-  const status = text(filters.status);
-  const packageFilter = text(filters.package);
-  const mohallaFilter = text(filters.mohalla);
+  const status = text(filters?.status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  const packageFilter = text(filters?.package);
+  const mohallaFilter = text(filters?.mohalla);
   const filterKey = mohallaFilter
     ? (canonicalPromoMohalla(mohallaFilter)?.key ?? null)
     : null;
@@ -281,7 +298,7 @@ const APPLICATION_KEYS = [
   'id', 'promotionId', 'customer', 'customerName', 'concessionRef', 'date',
 ];
 
-export function normalizePromoApplication(record) {
+function normalizePromoApplicationInner(record) {
   if (!record || typeof record !== 'object' || isGone(record)) return null;
   const id = idText(record.id);
   const promotionId = idText(record.promotionId);
@@ -295,6 +312,10 @@ export function normalizePromoApplication(record) {
     customerName: isPlaceholder(record.customerName) ? '' : text(record.customerName),
     concessionRef, date,
   };
+}
+
+export function normalizePromoApplication(record) {
+  try { return normalizePromoApplicationInner(record); } catch { return null; }
 }
 
 export function normalizePromoApplicationList(list) {

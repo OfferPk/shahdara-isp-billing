@@ -43,12 +43,71 @@
 //     matches and the operator's acknowledgement log shape.
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+// A payment past nine-digit rupees is a damaged figure, never a
+// duplicate to compare: absurd amounts are refused, not warned on.
+const MAX_AMOUNT_CENTS = 99999999900;
 
 export const DUPLICATE_WARNING_DEFAULT_WINDOW_DAYS = 0;
 
-function text(value) {
+// Re-audit guards: one fold for every spelling a phone keyboard or an
+// import can produce — fullwidth, Urdu/Arabic-Indic digits, tatweel,
+// bidi isolates, soft hyphens and zero-width marks read as the plain
+// spelling, so a disguised value can neither hide a duplicate nor
+// invent one.
+function foldText(value) {
   if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value)
+    .normalize('NFKC')
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, ',')
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+
+function text(value) {
+  return foldText(value).trim().replace(/\s+/g, ' ');
+}
+
+function safeGet(obj, key) {
+  try {
+    return obj === null || obj === undefined ? undefined : obj[key];
+  } catch {
+    return undefined;
+  }
+}
+
+function safeList(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (let i = 0; i < list.length; i += 1) {
+    try {
+      out.push(list[i]);
+    } catch {
+      // One damaged element skips that element only.
+    }
+  }
+  return out;
+}
+
+const PLACEHOLDERS = new Set([
+  '', 'unknown', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--',
+  '?', 'tbd', 'select', 'choose',
+]);
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase());
+}
+
+// Canonical identity key: case, spacing, separators and leading zeros
+// in a numeric run never make a second customer or payment.
+function idKey(value) {
+  return text(value)
+    .toLowerCase()
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''))
+    .replace(/[^a-z0-9]/g, '');
 }
 
 function escapeHtml(value) {
@@ -60,49 +119,119 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const s = text(value);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = text(value);
+  // A cell a spreadsheet would run as a formula is quoted as text.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-function isValidDate(value) {
-  const m = DATE_RE.exec(text(value));
-  if (!m) return false;
+function strictDate(value) {
+  const s = text(value);
+  const m = DATE_RE.exec(s);
+  if (!m) return '';
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  if (y < 1900 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
   const dt = new Date(Date.UTC(y, mo - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  const ok = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  return ok ? s : '';
+}
+
+function isValidDate(value) {
+  return strictDate(value) !== '';
+}
+
+function strictMonth(value) {
+  const s = text(value);
+  const m = MONTH_RE.exec(s);
+  if (!m) return '';
+  const y = Number(m[1]);
+  return y >= 1900 && y <= 2099 ? s : '';
 }
 
 function daysBetween(a, b) {
-  const pa = DATE_RE.exec(text(a));
-  const pb = DATE_RE.exec(text(b));
+  const pa = DATE_RE.exec(a);
+  const pb = DATE_RE.exec(b);
   const da = Date.UTC(Number(pa[1]), Number(pa[2]) - 1, Number(pa[3]));
   const db = Date.UTC(Number(pb[1]), Number(pb[2]) - 1, Number(pb[3]));
   return Math.round(Math.abs(db - da) / 86400000);
 }
 
-// Reference comparison mirrors wallet-reconciliation.js normalizeTid
-// (strip all non-alphanumerics, lowercase) without importing it, because
-// this module stays import-free. The two copies must stay in
-// lockstep: a reference that differs only by separators, case, or
-// spacing is the same reference. (QC-7: the old copy stripped
-// whitespace/case only, so "TID-100" and "TID100" never warned as the
-// same reference.)
+// Reference comparison mirrors the wallet reference rule (strip all
+// non-alphanumerics, lowercase) without importing it, because this
+// module stays import-free. The fold above runs first, so a
+// fullwidth or Urdu-digit reference is the same reference.
 function normalizeReference(value) {
-  return text(value).replace(/[^a-z0-9]/gi, '').toLowerCase();
+  if (isPlaceholder(value)) return '';
+  const key = text(value).replace(/[^a-z0-9]/gi, '').toLowerCase();
+  // An all-zero reference is a placeholder, never one transfer.
+  return /^0+$/.test(key) ? '' : key;
 }
 
 function normalizeChannel(value) {
-  return text(value).toLowerCase();
+  if (isPlaceholder(value)) return '';
+  return text(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function flagIsSet(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', 'y', 'voided', 'deleted', 'cancelled', 'canceled']
+    .includes(text(value).toLowerCase());
+}
+
+function rowIsGone(row) {
+  if (flagIsSet(safeGet(row, 'voided'))) return true;
+  if (flagIsSet(safeGet(row, 'deleted'))) return true;
+  if (flagIsSet(safeGet(row, 'cancelled'))) return true;
+  const status = text(safeGet(row, 'status')).toLowerCase();
+  return ['voided', 'deleted', 'cancelled', 'canceled'].includes(status);
+}
+
+// Grouped figures must really be grouped (western or lakh), so a
+// damaged "1,2,3" is refused instead of read as a guessed amount.
+function groupedNumber(s) {
+  const m = /^(\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.(\d{1,2}))?$/.exec(s);
+  if (!m) return null;
+  const whole = m[1].replace(/,/g, '');
+  if (whole.length > 9) return null;
+  return Number(`${whole}.${m[2] || '0'}`);
+}
+
+function amountToCents(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return null;
+    const cents = Math.round(value * 100);
+    // Sub-paisa figures are not a payment amount.
+    if (cents <= 0 || Math.abs(value * 100 - cents) > 1e-6) return null;
+    return cents <= MAX_AMOUNT_CENTS ? cents : null;
+  }
+  if (typeof value === 'string') {
+    const rupees = groupedNumber(text(value));
+    return rupees === null ? null : amountToCents(rupees);
+  }
+  return null;
+}
+
+function centsValue(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value > 0 && value <= MAX_AMOUNT_CENTS ? value : null;
+  }
+  if (typeof value === 'string') {
+    const s = text(value);
+    if (!/^\d+$/.test(s) && !/^(\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})$/.test(s)) return null;
+    const cents = Number(s.replace(/,/g, ''));
+    return cents > 0 && cents <= MAX_AMOUNT_CENTS ? cents : null;
+  }
+  return null;
 }
 
 function toCents(row) {
-  if (row && Number.isInteger(row.amountCents)) return row.amountCents;
-  const amount = row ? Number(row.amount) : NaN;
-  if (Number.isFinite(amount)) return Math.round(amount * 100);
-  return null;
+  const centsRaw = safeGet(row, 'amountCents');
+  if (centsRaw !== null && centsRaw !== undefined && centsRaw !== '') {
+    return centsValue(centsRaw);
+  }
+  return amountToCents(safeGet(row, 'amount'));
 }
 
 // One normalised view of a recorded payment row, or null when the
@@ -110,49 +239,76 @@ function toCents(row) {
 // usable date, or no usable amount never warn.
 export function normalizePaymentRow(row) {
   if (!row || typeof row !== 'object') return null;
-  if (row.voided === true) return null;
-  const customerId = text(row.customerId);
-  if (!customerId) return null;
-  const date = text(row.date);
-  if (!isValidDate(date)) return null;
+  if (rowIsGone(row)) return null;
+  const customerId = text(safeGet(row, 'customerId'));
+  if (!customerId || isPlaceholder(customerId) || /^0+$/.test(idKey(customerId))) return null;
+  const date = strictDate(safeGet(row, 'date'));
+  if (!date) return null;
   const amountCents = toCents(row);
-  if (amountCents === null || !Number.isFinite(amountCents)) return null;
+  if (amountCents === null) return null;
+  const channelRaw = safeGet(row, 'channel') || safeGet(row, 'method');
+  const referenceRaw = safeGet(row, 'reference') || safeGet(row, 'transactionId') || safeGet(row, 'tid');
+  const referenceKey = normalizeReference(referenceRaw);
+  const nameRaw = safeGet(row, 'customerName');
   return {
-    paymentId: text(row.paymentId || row.id),
+    paymentId: text(safeGet(row, 'paymentId') || safeGet(row, 'id')),
     customerId,
-    customerName: text(row.customerName),
-    billMonth: text(row.billMonth || row.month),
+    customerName: isPlaceholder(nameRaw) ? '' : text(nameRaw),
+    billMonth: strictMonth(safeGet(row, 'billMonth') || safeGet(row, 'month')),
     date,
     amountCents,
-    channel: text(row.channel || row.method),
-    channelKey: normalizeChannel(row.channel || row.method),
-    reference: text(row.reference || row.transactionId || row.tid),
-    referenceKey: normalizeReference(row.reference || row.transactionId || row.tid),
+    channel: normalizeChannel(channelRaw) ? text(channelRaw) : '',
+    channelKey: normalizeChannel(channelRaw),
+    reference: referenceKey ? text(referenceRaw) : '',
+    referenceKey,
   };
 }
 
 export function normalizeDuplicateWarningSettings(settings) {
-  const raw = settings && typeof settings === 'object' ? settings : {};
-  const days = Number(raw.windowDays);
+  const raw = settings && typeof settings === 'object' ? safeGet(settings, 'windowDays') : undefined;
+  let days = null;
+  if (typeof raw === 'number' && Number.isFinite(raw)) days = raw;
+  if (typeof raw === 'string' && /^\d+(?:\.\d+)?$/.test(text(raw))) days = Number(text(raw));
+  // A window past a year is a damaged value, never "warn on
+  // everything": it falls back to the same-day default.
+  const ok = days !== null && days >= 0 && days <= 366;
   return {
-    windowDays: Number.isFinite(days) && days >= 0 ? Math.floor(days) : DUPLICATE_WARNING_DEFAULT_WINDOW_DAYS,
+    windowDays: ok ? Math.floor(days) : DUPLICATE_WARNING_DEFAULT_WINDOW_DAYS,
   };
+}
+
+function naturalIdCompare(a, b) {
+  const pa = idKey(a).match(/\d+|\D+/g) || [];
+  const pb = idKey(b).match(/\d+|\D+/g) || [];
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    if (pa[i] === undefined) return -1;
+    if (pb[i] === undefined) return 1;
+    if (/^\d+$/.test(pa[i]) && /^\d+$/.test(pb[i])) {
+      if (pa[i].length !== pb[i].length) return pa[i].length - pb[i].length;
+      if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
+    } else if (pa[i] !== pb[i]) {
+      return pa[i] < pb[i] ? -1 : 1;
+    }
+  }
+  return 0;
 }
 
 // The two warning rules. Returns matches only — never a decision
 // about the candidate itself.
 export function findNearDuplicates(input) {
-  const { payments, candidate, settings } = input || {};
+  const payments = safeGet(input, 'payments');
+  const candidate = safeGet(input, 'candidate');
+  const settings = safeGet(input, 'settings');
   const windowDays = normalizeDuplicateWarningSettings(settings).windowDays;
   const cand = normalizePaymentRow(candidate);
   if (!cand) return { candidateValid: false, matches: [] };
   const seen = new Set();
   const matches = [];
-  for (const row of Array.isArray(payments) ? payments : []) {
+  for (const row of safeList(payments)) {
     const existing = normalizePaymentRow(row);
     if (!existing) continue;
-    if (existing.customerId !== cand.customerId) continue;
-    if (cand.paymentId && existing.paymentId && existing.paymentId === cand.paymentId) continue;
+    if (idKey(existing.customerId) !== idKey(cand.customerId)) continue;
+    if (cand.paymentId && existing.paymentId && idKey(existing.paymentId) === idKey(cand.paymentId)) continue;
     let reason = null;
     if (cand.referenceKey && existing.referenceKey && existing.referenceKey === cand.referenceKey) {
       reason = 'same-reference';
@@ -165,7 +321,9 @@ export function findNearDuplicates(input) {
       reason = 'same-amount-channel-date';
     }
     if (!reason) continue;
-    const key = existing.paymentId || `${existing.date}|${existing.amountCents}|${existing.referenceKey}`;
+    const key = existing.paymentId
+      ? `id:${idKey(existing.paymentId)}`
+      : `${existing.date}|${existing.amountCents}|${existing.referenceKey}`;
     if (seen.has(key)) continue;
     seen.add(key);
     matches.push({ ...existing, reason });
@@ -173,7 +331,7 @@ export function findNearDuplicates(input) {
   matches.sort((a, b) => {
     if (a.reason !== b.reason) return a.reason === 'same-reference' ? -1 : 1;
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-    return a.paymentId.localeCompare(b.paymentId);
+    return naturalIdCompare(a.paymentId, b.paymentId);
   });
   return { candidateValid: true, matches };
 }
@@ -183,7 +341,10 @@ export function findNearDuplicates(input) {
 // save needs a recorded reason, which the panel stores in the
 // acknowledgement log below.
 export function checkNewPayment(input) {
-  const { payments, candidate, settings, overrideReason } = input || {};
+  const payments = safeGet(input, 'payments');
+  const candidate = safeGet(input, 'candidate');
+  const settings = safeGet(input, 'settings');
+  const overrideReason = safeGet(input, 'overrideReason');
   const found = findNearDuplicates({ payments, candidate, settings });
   if (!found.candidateValid) {
     return {
@@ -194,7 +355,7 @@ export function checkNewPayment(input) {
       message: 'Candidate payment is incomplete: it needs a customer, a valid date, and a usable amount before it can be checked.',
     };
   }
-  const reason = text(overrideReason);
+  const reason = isPlaceholder(overrideReason) ? '' : text(overrideReason);
   const requiresReason = found.matches.length > 0;
   const canSave = !requiresReason || reason !== '';
   return {
@@ -211,7 +372,7 @@ export function checkNewPayment(input) {
 }
 
 export function formatCents(cents) {
-  if (!Number.isFinite(cents)) return '—';
+  if (!Number.isInteger(cents) || Math.abs(cents) > MAX_AMOUNT_CENTS) return '—';
   return `Rs. ${(cents / 100).toFixed(2)}`;
 }
 
@@ -220,18 +381,37 @@ export const DUPLICATE_WARNING_REASON_LABELS = {
   'same-amount-channel-date': 'Same amount, channel, and date window',
 };
 
+// A forged match row prints only what is real: a strict month, a
+// strict date, a sane figure and a known reason, never the rest.
+function cleanMatchRow(r) {
+  if (!r || typeof r !== 'object') return null;
+  const reason = text(safeGet(r, 'reason'));
+  return {
+    paymentId: text(safeGet(r, 'paymentId')),
+    customerId: text(safeGet(r, 'customerId')),
+    customerName: isPlaceholder(safeGet(r, 'customerName')) ? '' : text(safeGet(r, 'customerName')),
+    billMonth: strictMonth(safeGet(r, 'billMonth')),
+    date: strictDate(safeGet(r, 'date')),
+    amountCents: safeGet(r, 'amountCents'),
+    channel: normalizeChannel(safeGet(r, 'channel')) ? text(safeGet(r, 'channel')) : '',
+    reference: normalizeReference(safeGet(r, 'reference')) ? text(safeGet(r, 'reference')) : '',
+    reason: Object.hasOwn(DUPLICATE_WARNING_REASON_LABELS, reason) ? reason : '',
+  };
+}
+
 export function warningHtml(matches) {
-  const rows = Array.isArray(matches) ? matches : [];
+  const rows = safeList(matches).map(cleanMatchRow).filter(Boolean);
   if (rows.length === 0) return '<p>No earlier payment looks like this one.</p>';
-  return `<table><thead><tr><th>Earlier payment</th><th>Date</th><th>Amount</th><th>Channel</th><th>Reference</th><th>Why it warned</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${escapeHtml(r.customerName || r.customerId)}${r.billMonth ? ` · ${escapeHtml(r.billMonth)}` : ''}</td><td>${escapeHtml(r.date)}</td><td>${escapeHtml(formatCents(r.amountCents))}</td><td>${escapeHtml(r.channel || '—')}</td><td>${escapeHtml(r.reference || '—')}</td><td>${escapeHtml(DUPLICATE_WARNING_REASON_LABELS[r.reason] || r.reason || '—')}</td></tr>`).join('')}</tbody></table>`;
+  return `<table><thead><tr><th>Earlier payment</th><th>Date</th><th>Amount</th><th>Channel</th><th>Reference</th><th>Why it warned</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${escapeHtml(r.customerName || r.customerId)}${r.billMonth ? ` · ${escapeHtml(r.billMonth)}` : ''}</td><td>${escapeHtml(r.date || '—')}</td><td>${escapeHtml(formatCents(r.amountCents))}</td><td>${escapeHtml(r.channel || '—')}</td><td>${escapeHtml(r.reference || '—')}</td><td>${escapeHtml(DUPLICATE_WARNING_REASON_LABELS[r.reason] || '—')}</td></tr>`).join('')}</tbody></table>`;
 }
 
 export function warningCsv(matches) {
-  const rows = Array.isArray(matches) ? matches : [];
+  const rows = safeList(matches).map(cleanMatchRow).filter(Boolean);
   const header = ['paymentId', 'customerId', 'customerName', 'billMonth', 'date', 'amountCents', 'channel', 'reference', 'reason'];
   const lines = [header.join(',')];
   for (const r of rows) {
-    lines.push([r.paymentId, r.customerId, r.customerName, r.billMonth, r.date, r.amountCents, r.channel, r.reference, r.reason].map(csvCell).join(','));
+    const cents = Number.isInteger(r.amountCents) && Math.abs(r.amountCents) <= MAX_AMOUNT_CENTS ? r.amountCents : '';
+    lines.push([r.paymentId, r.customerId, r.customerName, r.billMonth, r.date, cents, r.channel, r.reference, r.reason].map(csvCell).join(','));
   }
   return lines.join('\n');
 }
@@ -244,42 +424,51 @@ export function warningFilename() {
 // reason lives here, never on the payment itself.
 export function normalizeAckList(list) {
   const out = [];
-  for (const entry of Array.isArray(list) ? list : []) {
+  for (const entry of safeList(list)) {
     if (!entry || typeof entry !== 'object') continue;
-    const id = text(entry.id);
-    const customerId = text(entry.customerId);
-    const reason = text(entry.reason);
-    const matchedPaymentIds = Array.isArray(entry.matchedPaymentIds)
-      ? entry.matchedPaymentIds.map((v) => text(v)).filter(Boolean)
-      : [];
-    if (!id || !customerId || !reason || matchedPaymentIds.length === 0) continue;
+    const id = text(safeGet(entry, 'id'));
+    const customerId = text(safeGet(entry, 'customerId'));
+    const reason = isPlaceholder(safeGet(entry, 'reason')) ? '' : text(safeGet(entry, 'reason'));
+    const matchedRaw = safeGet(entry, 'matchedPaymentIds');
+    const matchedPaymentIds = [];
+    const seenMatched = new Set();
+    for (const v of safeList(matchedRaw)) {
+      const one = text(v);
+      if (!one || isPlaceholder(one)) continue;
+      const key = idKey(one);
+      if (seenMatched.has(key)) continue;
+      seenMatched.add(key);
+      matchedPaymentIds.push(one);
+    }
+    if (!id || isPlaceholder(id) || !customerId || isPlaceholder(customerId) || !reason || matchedPaymentIds.length === 0) continue;
+    const centsRaw = safeGet(entry, 'candidateAmountCents');
     out.push({
       id,
       customerId,
-      customerName: text(entry.customerName),
-      candidateDate: text(entry.candidateDate),
-      candidateAmountCents: Number.isInteger(entry.candidateAmountCents) ? entry.candidateAmountCents : null,
-      candidateChannel: text(entry.candidateChannel),
-      candidateReference: text(entry.candidateReference),
+      customerName: isPlaceholder(safeGet(entry, 'customerName')) ? '' : text(safeGet(entry, 'customerName')),
+      candidateDate: strictDate(safeGet(entry, 'candidateDate')),
+      candidateAmountCents: centsValue(centsRaw),
+      candidateChannel: normalizeChannel(safeGet(entry, 'candidateChannel')) ? text(safeGet(entry, 'candidateChannel')) : '',
+      candidateReference: normalizeReference(safeGet(entry, 'candidateReference')) ? text(safeGet(entry, 'candidateReference')) : '',
       matchedPaymentIds,
       reason,
-      date: text(entry.date),
+      date: strictDate(safeGet(entry, 'date')),
     });
   }
   return out;
 }
 
 export function upsertAck(list, ack) {
-  const clean = normalizeAckList(Array.isArray(list) ? list : []);
+  const clean = normalizeAckList(list);
   const one = normalizeAckList([ack]);
   if (one.length === 0) return clean;
-  const next = clean.filter((e) => e.id !== one[0].id);
+  const next = clean.filter((e) => idKey(e.id) !== idKey(one[0].id));
   next.push(one[0]);
   return next;
 }
 
 export function removeAck(list, id) {
-  return normalizeAckList(Array.isArray(list) ? list : []).filter((e) => e.id !== text(id));
+  return normalizeAckList(list).filter((e) => idKey(e.id) !== idKey(id));
 }
 
 export function ackHtml(list) {

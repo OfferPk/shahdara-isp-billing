@@ -23,9 +23,14 @@ const STRICT_BILL_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 // Stray spaces stay non-strict (Plan 394 pin). Year 0000 never bills.
 function asciiMonth(value) {
   if (typeof value !== 'string') return '';
+  // Re-audit guards: fullwidth digits and hyphen, tatweel, bidi
+  // isolates, soft hyphens and zero-width marks read as the plain
+  // strict month. Stray spaces stay non-strict (Plan 394 pin).
   return value
+    .normalize('NFKC')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
 }
 
 const MONTH_NAMES = [
@@ -46,7 +51,12 @@ function escapeBillMonthHtml(value) {
 /** A strict YYYY-MM month, or '' when the value is not one. */
 function strictBillMonth(value) {
   const month = asciiMonth(value);
-  return STRICT_BILL_MONTH.test(month) && !month.startsWith('0000-') ? month : '';
+  const match = STRICT_BILL_MONTH.exec(month);
+  if (!match) return '';
+  // An absurd year never bills: 0001 and 9999 are damaged values,
+  // not a month a payment can sit on.
+  const year = Number(match[1]);
+  return year >= 1900 && year <= 2099 ? month : '';
 }
 
 /**
@@ -108,7 +118,17 @@ export function billMonthLabel(month) {
 export function billMonthSelectOptions(months, selectedMonth) {
   const seen = new Set();
   const list = [];
-  for (const entry of (Array.isArray(months) ? months : [])) {
+  const entries = [];
+  if (Array.isArray(months)) {
+    for (let i = 0; i < months.length; i += 1) {
+      try {
+        entries.push(months[i]);
+      } catch {
+        // One damaged element skips that element only.
+      }
+    }
+  }
+  for (const entry of entries) {
     const month = strictBillMonth(entry);
     if (month && !seen.has(month)) {
       seen.add(month);

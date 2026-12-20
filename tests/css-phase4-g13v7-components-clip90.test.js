@@ -49,7 +49,7 @@ test('G13v7-2: strict candidate audit finds only the two audited rules', () => {
     if (!/display:\s*(flex|grid|block)/.test(body)) continue;
     cand.push(sel);
   }
-  assert.deepEqual([...new Set(cand)].sort(), ['.hisaab-provider-summary', '.mmx-cards', '.qr-khata-canvas']); // slot2-css-1346: hisaab tap override; base rule in dashboard.css carries nowrap+ellipsis
+  assert.deepEqual([...new Set(cand)].sort(), ['.ghost-form-grid', '.hisaab-provider-summary', '.mmx-cards', '.qr-khata-canvas']); // slot2-css-1558 ghost grid container, children wrap // slot2-css-1346: hisaab tap override; base rule in dashboard.css carries nowrap+ellipsis
 });
 
 test('G13v7-3: the two remaining rules need no wrap of their own', () => {

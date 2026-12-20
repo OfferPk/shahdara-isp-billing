@@ -6,7 +6,9 @@ function strictNum(v) {
   if (typeof v === 'string') {
     const s = v.trim()
       .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x06f0))
-      .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660));
+      .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[\uFF10-\uFF19]/g, d => String(d.charCodeAt(0) - 0xFF10))
+      .replace(/\u066B/g, '.');
     if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
     const n = Number(s);
     return Number.isFinite(n) ? n : null;
@@ -572,7 +574,7 @@ export function renderRoadmOpticalSvg(roadmData, { compact = false, width = 560,
 
       <!-- Bottom node badge -->
       <text x="${cWidth / 2}" y="${cHeight - 8}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">
-        Node: <tspan font-weight="700" fill="var(--ink, #182e2a)">${selectedNode.name}</tspan> · ${selectedChannel.name}
+        Node: <tspan font-weight="700" fill="var(--ink, #182e2a)">${String(selectedNode.name ?? '').slice(0, 48)}</tspan> · ${String(selectedChannel.name ?? '').slice(0, 40)}
       </text>
     </svg>`;
   }
@@ -713,7 +715,7 @@ export function generateRoadmReport(roadmData) {
   const lines = [
     '====================================================================',
     '📡 SHAHDARA ISP — ROADM FLEX-GRID WSS OPTICAL ROUTING AUDIT BRIEFING',
-    `Report Time: ${new Date().toISOString()} PKT`,
+    `Report Time: ${new Date().toISOString()} (UTC)`,
     'Architecture: Colorless, Directionless, Contentionless (CDC) Flex-Grid WSS',
     '====================================================================',
     '',

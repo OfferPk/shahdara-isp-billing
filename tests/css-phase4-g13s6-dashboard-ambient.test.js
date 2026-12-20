@@ -40,7 +40,7 @@ test('G13s6-3: sheen rides the 5s token once', () => {
 test('G13s6-4: no literal animation duration remains', () => {
   const vals = [...css.matchAll(/animation\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
-  assert.equal(vals.length, 9);
+  assert.equal(vals.length, 10); // slot2-css-1926 spinner
   for (const v of vals) {
     if (v === 'none') continue;
     assert.ok(v.includes('var(--motion-'), v);

@@ -67,8 +67,8 @@ function receiptShareDraftNumber(value) {
   if (typeof value !== 'string') return null;
   const cleaned = urduDigitsToAscii(value.trim())
     .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\s]/g, '')
-    .replace(/\u066c/g, ',').replace(/\uff0c/g, ',').replace(/\uff0e/g, '.');
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+    .replace(/\u066c/g, ',').replace(/\uff0c/g, ',').replace(/\uff0e/g, '.').replace(/\u066b/g, '.');
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
   const num = Number(cleaned.replace(/,/g, ''));
   return Number.isFinite(num) ? num : null;
 }
@@ -77,9 +77,25 @@ function receiptShareDraftNumber(value) {
 // and a placeholder ('—', 'N/A', ...) is no value at all.
 function text(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()
+    ? value.normalize('NFKC').replace(/[\u00ad\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').trim()
     : '';
 }
+// Re-audit 1558: a gone receipt/leg never shares, and an absurd
+// figure (over PKR 100,000,000) is damaged input.
+const SHARE_GONE_KEYS = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'archived', 'inactive', 'reversed', 'refunded', 'bounced', 'failed', 'returned']);
+function shareGoneRecord(record) {
+  if (!record || typeof record !== 'object') return false;
+  for (const field of ['voided', 'cancelled', 'canceled', 'deleted', 'archived', 'inactive', 'reversed']) {
+    let v; try { v = record[field]; } catch { return true; }
+    if (v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1'].includes(text(v).toLowerCase()))) return true;
+  }
+  for (const field of ['status', 'state']) {
+    let v; try { v = record[field]; } catch { return true; }
+    if (typeof v === 'string' && SHARE_GONE_KEYS.has(text(v).toLowerCase())) return true;
+  }
+  return false;
+}
+const SHARE_ABSURD_CENTS = 10000000000;
 const RECEIPT_SHARE_DRAFT_PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'not set', 'none', '.']);
 function realText(value) {
   const cleaned = text(value).replace(/\s+/g, ' ');
@@ -110,7 +126,7 @@ export function receiptShareDraftFigureCents(value) {
   // A sub-cent figure never moves the shared amount.
   if (Math.abs(rupees * 100 - Math.round(rupees * 100)) >= 1e-6) return null;
   const cents = Math.round(rupees * 100);
-  return Number.isSafeInteger(cents) ? cents : null;
+  return Number.isSafeInteger(cents) && Math.abs(cents) <= SHARE_ABSURD_CENTS ? cents : null;
 }
 
 // The value is already in integer cents (a split total, for example).
@@ -118,7 +134,7 @@ function receiptShareDraftCentsDirect(value) {
   const cents = receiptShareDraftNumber(value);
   if (cents === null) return null;
   const rounded = Math.round(cents);
-  return Number.isSafeInteger(rounded) ? rounded : null;
+  return Number.isSafeInteger(rounded) && Math.abs(rounded) <= SHARE_ABSURD_CENTS ? rounded : null;
 }
 
 export function receiptShareDraftIsStrictDate(value) {
@@ -126,7 +142,7 @@ export function receiptShareDraftIsStrictDate(value) {
   const match = RECEIPT_SHARE_DRAFT_DATE_RE.exec(urduDigitsToAscii(text(value)));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year === 0) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   const days = RECEIPT_SHARE_DRAFT_DAYS_IN_MONTH[month - 1] + (month === 2 && isLeapReceiptShareYear(year) ? 1 : 0);
@@ -136,7 +152,8 @@ export function receiptShareDraftIsStrictDate(value) {
 export function receiptShareDraftIsStrictMonth(value) {
   if (typeof value !== 'string') return false;
   const month = urduDigitsToAscii(text(value));
-  return RECEIPT_SHARE_DRAFT_MONTH_RE.test(month) && !month.startsWith('0000-');
+  const year = Number(month.slice(0, 4));
+  return RECEIPT_SHARE_DRAFT_MONTH_RE.test(month) && year >= 1900 && year <= 2100;
 }
 function canonicalShareDate(value) {
   const date = urduDigitsToAscii(text(value));
@@ -213,7 +230,7 @@ function receiptShareDraftSalesTaxCents(receipt) {
   // Strict integer cents only: hex/exponent/fractional/unsafe or
   // string tax is no tax figure, never an invented one.
   const cents = receipt?.salesTaxCents;
-  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+  return Number.isSafeInteger(cents) && cents > 0 && cents <= SHARE_ABSURD_CENTS ? cents : null;
 }
 
 // Prepare one share draft from the saved payment and its receipt, plus
@@ -221,8 +238,9 @@ function receiptShareDraftSalesTaxCents(receipt) {
 // when there is nothing safe to share — no usable receipt number,
 // amount, method, date, or month, no customer name, or no text —
 // never a guessed figure.
-export function receiptShareDraftFor(receipt, shareText) {
+function receiptShareDraftForInner(receipt, shareText) {
   if (!receipt || typeof receipt !== 'object') return null;
+  if (shareGoneRecord(receipt)) return null;
   const draftText = text(shareText);
   if (realText(shareText) === '') return null;
   const numbers = receiptShareDraftNumbers(receipt);
@@ -245,6 +263,7 @@ export function receiptShareDraftFor(receipt, shareText) {
       // usable amount leaves the total unverifiable, never shared.
       let legTotalCents = 0;
       for (const leg of split.legs) {
+        if (shareGoneRecord(leg)) return null;
         const legCents = receiptShareDraftFigureCents(leg?.amount) ?? receiptShareDraftCentsDirect(leg?.amountCents);
         if (legCents === null || legCents <= 0) return null;
         legTotalCents += legCents;
@@ -263,7 +282,7 @@ export function receiptShareDraftFor(receipt, shareText) {
   const customerNumberRaw = Number.isSafeInteger(receipt?.customerNumber) && receipt.customerNumber > 0
     ? String(receipt.customerNumber)
     : urduDigitsToAscii(text(receipt?.customerNumber));
-  const customerNumber = /^\d+$/.test(customerNumberRaw) && /[1-9]/.test(customerNumberRaw) ? customerNumberRaw : '';
+  const customerNumber = /^\d{1,12}$/.test(customerNumberRaw) && /[1-9]/.test(customerNumberRaw) ? customerNumberRaw : '';
   return {
     receiptNumber: numbers.receiptNumber,
     receiptNumbers: numbers.receiptNumbers,
@@ -286,7 +305,7 @@ export function receiptShareDraftFor(receipt, shareText) {
 // saved payment and its receipt on the same fixture. Any tampered
 // figure — amount, method, date, month, name, or receipt number —
 // fails the match.
-export function receiptShareDraftMatchesReceipt(draft, receipt) {
+function receiptShareDraftMatchesReceiptInner(draft, receipt) {
   if (!draft || typeof draft !== 'object') return false;
   if (realText(draft.text) === '') return false;
   const expected = receiptShareDraftFor(receipt, draft.text);
@@ -312,15 +331,15 @@ export function receiptShareDraftMatchesReceipt(draft, receipt) {
   return true;
 }
 
-export function receiptShareDraftText(draft) {
+function receiptShareDraftTextInner(draft) {
   return draft && typeof draft === 'object' ? text(draft.text) : '';
 }
 
 // One plain line naming the draft: number, amount, method, date.
-export function receiptShareDraftLineText(draft) {
+function receiptShareDraftLineTextInner(draft) {
   if (!draft || typeof draft !== 'object') return '';
   if (!realText(draft.customerName) || !realText(draft.method) || !canonicalShareDate(draft.date)
-    || !Number.isSafeInteger(draft.amountCents) || draft.amountCents <= 0) return '';
+    || !Number.isSafeInteger(draft.amountCents) || draft.amountCents <= 0 || draft.amountCents > SHARE_ABSURD_CENTS) return '';
   const legNumbers = Array.isArray(draft.receiptNumbers)
     ? draft.receiptNumbers.map((number) => urduDigitsToAscii(realText(number)))
     : [];
@@ -346,7 +365,7 @@ export function receiptShareDraftLineText(draft) {
 // Copy icon is a data-ds-icon hook: the caller fills it (this module
 // takes no other module). The buttons only ask; the wiring toggles or
 // copies, and nothing here posts anything.
-export function receiptShareDraftHtml(draft) {
+function receiptShareDraftHtmlInner(draft) {
   if (!draft || typeof draft !== 'object') return '';
   const line = receiptShareDraftLineText(draft);
   if (line === '' || text(draft.text) === '') return '';
@@ -360,3 +379,10 @@ export function receiptShareDraftHtml(draft) {
     + `<pre class="rsd-share-draft-text">${escapeHtml(draft.text)}</pre>`
     + '</div></div>';
 }
+
+// Re-audit 1558: throwing fields are damaged input, never a crash.
+export function receiptShareDraftFor(receipt, shareText) { try { return receiptShareDraftForInner(receipt, shareText); } catch { return null; } }
+export function receiptShareDraftMatchesReceipt(draft, receipt) { try { return receiptShareDraftMatchesReceiptInner(draft, receipt); } catch { return false; } }
+export function receiptShareDraftText(draft) { try { return receiptShareDraftTextInner(draft); } catch { return ''; } }
+export function receiptShareDraftLineText(draft) { try { return receiptShareDraftLineTextInner(draft); } catch { return ''; } }
+export function receiptShareDraftHtml(draft) { try { return receiptShareDraftHtmlInner(draft); } catch { return ''; } }

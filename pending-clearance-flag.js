@@ -43,10 +43,10 @@ const PENDING_CLEARANCE_METHOD_KEYS = Object.freeze(['bank transfer', 'cheque'])
 // string has no spelling, never a guessed one.
 function pendingClearanceFlagMethodKey(method) {
   if (typeof method !== 'string') return '';
-  const key = method
-    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+  const key = method.normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f\u00ad\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
     .trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ')
-    .replace(/[.,;:]+$/, '').trim();
+    .replace(/^[([\s]+/, '').replace(/[)\].,;:]+$/, '').trim();
   // Imported/legacy spellings of the same two methods.
   if (key === 'بینک ٹرانسفر') return 'bank transfer';
   if (key === 'چیک' || key === 'check' || key === 'bank check' || key === 'bank cheque') return 'cheque';
@@ -88,7 +88,7 @@ function pendingFlagRead(record, field) {
 }
 function pendingFlagYes(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase());
+  return typeof value === 'string' && ['true', 'yes', '1', 'on'].includes(value.normalize('NFKC').replace(/\u0640/g, '').trim().toLowerCase());
 }
 function pendingFlagVoided(record) {
   for (const field of ['voided', 'cancelled', 'canceled', 'reversed']) {
@@ -96,21 +96,29 @@ function pendingFlagVoided(record) {
   }
   const status = pendingFlagRead(record, 'status') ?? pendingFlagRead(record, 'state');
   return typeof status === 'string'
-    && ['void', 'voided', 'cancelled', 'canceled', 'reversed'].includes(status.trim().toLowerCase());
+    && ['void', 'voided', 'cancelled', 'canceled', 'reversed', 'deleted', 'archived', 'inactive', 'refunded', 'bounced', 'failed', 'returned'].includes(status.normalize('NFKC').replace(/\u0640/g, '').trim().toLowerCase());
 }
 function pendingFlagNoMoney(record) {
   let amount = pendingFlagRead(record, 'amount');
   if (amount === undefined || amount === null || amount === '') amount = pendingFlagRead(record, 'amountPaid');
   if (amount === undefined || amount === null || amount === '') return false;
   if (typeof amount === 'string') {
-    amount = Number(amount.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/,/g, '').trim());
+    amount = Number(amount.normalize('NFKC')
+      .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/\u066b/g, '.').replace(/^\s*pkr\s*/i, '').replace(/,/g, '').trim());
   }
-  return typeof amount === 'number' && Number.isFinite(amount) && amount <= 0;
+  // Sub-paisa is no money either: it never settles a bill.
+  return typeof amount === 'number' && Number.isFinite(amount) && amount < 0.01;
 }
 function pendingFlagMethodOf(record) {
   for (const field of ['method', 'paymentMethod', 'methodCode', 'payment_method']) {
     const value = pendingFlagRead(record, field);
     if (typeof value === 'string' && value.trim()) return value;
+    if (Array.isArray(value)) {
+      const joined = value.filter((v) => typeof v === 'string' && v.trim()).join(' + ');
+      if (joined) return joined;
+    }
   }
   return '';
 }
@@ -151,8 +159,8 @@ export function pendingClearanceFlagForReceipt(receipt) {
     // No leg list survives: a combined method is the only evidence
     // left, so its named parts decide. With legs present (above)
     // the legs alone decide, never the joined words.
-    if (method.includes('+') || method.includes('&') || method.includes(',')) {
-      for (const part of method.split(/[+&,]/)) {
+    if (/[+&,/|]/.test(method) || /\band\b/i.test(method)) {
+      for (const part of method.split(/[+&,/|]|\band\b/i)) {
         if (pendingClearanceFlagForMethod(part)) return PENDING_CLEARANCE_FLAG_TEXT;
       }
     }

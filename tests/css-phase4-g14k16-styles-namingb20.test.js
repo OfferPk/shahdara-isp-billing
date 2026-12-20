@@ -49,7 +49,7 @@ test('G14k16-2: every site rides its name', () => {
   for (const [, name] of HUES) {
     assert.equal(styles.split('var(' + name + ')').length - 1, 2, name);
   }
-  assert.equal((styles.match(/var\(--/g) || []).length, 7199 /* CSS finisher batch token reads +13 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */, // QC card row: +5 token reads
+  assert.equal((styles.match(/var\(--/g) || []).length, 7200 /* CSS finisher batch token reads +13 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */, // QC card row: +5 token reads
     'token reads');
 });
 

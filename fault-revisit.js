@@ -18,8 +18,33 @@ function faultRevisitIsLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+
+function foldWide(value) {
+  return String(value ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u2010-\u2015\u2212]/g, '-');
+}
+function isPlaceholder(value) {
+  const word = foldWide(value).toLowerCase().replace(/\s+/g, ' ').trim()
+    .replace(/^[\s.!?\u061F\u060C,;:_-]+|[\s.!?\u061F\u060C,;:_-]+$/g, '');
+  return word === '' || ['unknown', 'tbd', 'n/a', 'na', 'none', 'null', 'نامعلوم'].includes(word);
+}
+function goneFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const word = foldWide(value).toLowerCase().trim().replace(/^[.!?\s]+|[.!?\s]+$/g, '');
+  return ['true', 'y', 'yes', 'on', '1', 'deleted', 'archived', 'removed'].includes(word);
+}
+function isGone(raw) {
+  if (goneFlag(raw.deleted) || goneFlag(raw.archived)) return true;
+  if (typeof raw.status !== 'string') return false;
+  const word = foldWide(raw.status).toLowerCase().trim().replace(/^[.!?\s]+|[.!?\s]+$/g, '');
+  return ['deleted', 'archived', 'removed', 'gone'].includes(word);
+}
+
 function faultRevisitAsciiDigits(value) {
-  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+  return foldWide(String(value ?? '')).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
     const code = ch.codePointAt(0);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
@@ -39,12 +64,22 @@ export function validFaultRevisitDate(value) {
 }
 
 function faultRevisitText(value) {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u00ad]/g, '')
+      .trim().replace(/\s+/g, ' ')
+    : '';
+}
+function faultRevisitSegmentKey(value) {
+  return foldWide(faultRevisitText(value)).toLowerCase()
+    .replace(/[#_\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+}
+function faultRevisitIdKey(value) {
+  return foldWide(faultRevisitId(value)).toLowerCase();
 }
 
 function faultRevisitId(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
-  return faultRevisitText(value);
+  return foldWide(faultRevisitText(value));
 }
 
 function faultRevisitCompareText(a, b) {
@@ -66,21 +101,25 @@ export function normalizeFaultRevisitList(list) {
   const seen = new Set();
   const out = [];
   for (const row of list) {
+    try {
     if (!row || typeof row !== 'object') continue;
-    if (row.deleted === true || row.archived === true) continue;
+    if (isGone(row)) continue;
     const id = faultRevisitId(row.id);
     const segment = faultRevisitText(row.segment);
     const date = faultRevisitAsciiDigits(faultRevisitText(row.date));
     if (!id || !segment || !validFaultRevisitDate(date)) continue;
-    if (seen.has(id)) continue;
+    if (isPlaceholder(id) || isPlaceholder(segment)) continue;
+    if (seen.has(faultRevisitIdKey(id))) continue;
     // Same segment/date/customer under a new id is one fault
     // (double-submit), not a revisit pattern by itself.
-    const customer = faultRevisitText(row.customer);
-    const contentKey = `${segment.toLowerCase()}|${date}|${customer.toLowerCase()}`;
+    let customer = faultRevisitText(row.customer);
+    if (isPlaceholder(customer)) customer = '';
+    const contentKey = `${faultRevisitSegmentKey(segment)}|${date}|${customer.toLowerCase().replace(/[.!?\s]+$/g, '')}`;
     if (seen.has(contentKey)) continue;
-    seen.add(id);
+    seen.add(faultRevisitIdKey(id));
     seen.add(contentKey);
     out.push({ id, segment, date, customer });
+    } catch { continue; }
   }
   return out;
 }
@@ -114,9 +153,9 @@ function faultRevisitSortedRows(rows) {
 // those very rows.
 export function faultRevisitPattern(list, segment, from, to) {
   const wanted = faultRevisitText(segment);
-  if (!wanted || !faultRevisitPeriodIsGood(from, to)) return null;
+  if (!wanted || isPlaceholder(wanted) || !faultRevisitPeriodIsGood(from, to)) return null;
   const rows = faultRevisitInPeriod(list, from, to).filter(
-    (row) => row.segment.toLowerCase() === wanted.toLowerCase(),
+    (row) => faultRevisitSegmentKey(row.segment) === faultRevisitSegmentKey(wanted),
   );
   const ordered = faultRevisitSortedRows(rows);
   const customers = [];
@@ -142,7 +181,7 @@ export function faultRevisitPatterns(list, from, to) {
   const rows = faultRevisitInPeriod(list, from, to);
   const segments = [];
   for (const row of rows) {
-    if (!segments.some((s) => s.toLowerCase() === row.segment.toLowerCase())) {
+    if (!segments.some((s) => faultRevisitSegmentKey(s) === faultRevisitSegmentKey(row.segment))) {
       segments.push(row.segment);
     }
   }
@@ -166,7 +205,7 @@ export function faultRevisitSegments(list) {
   const clean = normalizeFaultRevisitList(list);
   const segments = [];
   for (const row of clean) {
-    if (!segments.some((s) => s.toLowerCase() === row.segment.toLowerCase())) {
+    if (!segments.some((s) => faultRevisitSegmentKey(s) === faultRevisitSegmentKey(row.segment))) {
       segments.push(row.segment);
     }
   }
@@ -175,16 +214,29 @@ export function faultRevisitSegments(list) {
 }
 
 function faultRevisitCleanPattern(pattern) {
+  try {
   if (!pattern || typeof pattern !== 'object') return null;
   const segment = faultRevisitText(pattern.segment);
-  if (!segment) return null;
+  if (!segment || isPlaceholder(segment)) return null;
   const dates = Array.isArray(pattern.dates)
-    ? pattern.dates.filter((d) => validFaultRevisitDate(d)) : [];
-  const customers = Array.isArray(pattern.customers)
-    ? pattern.customers.map(faultRevisitText).filter(Boolean) : [];
+    ? pattern.dates.filter((d) => validFaultRevisitDate(d))
+      .map((d) => faultRevisitAsciiDigits(faultRevisitText(d))) : [];
+  const seenCustomers = new Set();
+  const customers = [];
+  if (Array.isArray(pattern.customers)) {
+    for (const rawCustomer of pattern.customers) {
+      const customer = faultRevisitText(rawCustomer);
+      if (!customer || isPlaceholder(customer)) continue;
+      const key = customer.toLowerCase().replace(/[.!?\s]+$/g, '');
+      if (seenCustomers.has(key)) continue;
+      seenCustomers.add(key);
+      customers.push(customer);
+    }
+  }
   const count = Number.isSafeInteger(pattern.count) && pattern.count >= 0
     ? pattern.count : dates.length;
-  return { segment, count, dates, customers, repeat: pattern.repeat === true };
+  return { segment, count, dates, customers, repeat: count >= 2 };
+  } catch { return null; }
 }
 
 export function faultRevisitPatternText(rawPattern) {

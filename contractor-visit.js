@@ -34,11 +34,38 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u00ad]/g, '').trim()
+    : '';
 }
 
+function foldWide(value) {
+  return String(value ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u2010-\u2015\u2212]/g, '-');
+}
+function isPlaceholder(value) {
+  const word = foldWide(value).toLowerCase().replace(/\s+/g, ' ').trim()
+    .replace(/^[\s.!?\u061F\u060C,;:_-]+|[\s.!?\u061F\u060C,;:_-]+$/g, '');
+  return word === '' || ['unknown', 'tbd', 'n/a', 'na', 'none', 'null', 'نامعلوم'].includes(word);
+}
+function goneFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const word = foldWide(value).toLowerCase().trim().replace(/^[.!?\s]+|[.!?\s]+$/g, '');
+  return ['true', 'y', 'yes', 'on', '1', 'deleted', 'archived', 'removed'].includes(word);
+}
+function isGone(raw) {
+  if (goneFlag(raw.deleted) || goneFlag(raw.archived)) return true;
+  if (typeof raw.status !== 'string') return false;
+  const word = foldWide(raw.status).toLowerCase().trim().replace(/^[.!?\s]+|[.!?\s]+$/g, '');
+  return ['deleted', 'archived', 'removed', 'gone'].includes(word);
+}
+
+
 function asciiDigits(value) {
-  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+  return foldWide(String(value ?? '')).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
     const code = ch.codePointAt(0);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
@@ -46,11 +73,14 @@ function asciiDigits(value) {
 
 function idText(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
-  return text(value);
+  return foldWide(text(value));
+}
+function idKey(value) {
+  return idText(value).toLowerCase();
 }
 
 function nameKey(value) {
-  return text(value).replace(/\s+/g, ' ').toLowerCase();
+  return foldWide(text(value)).replace(/\s+/g, ' ').toLowerCase();
 }
 
 function isLeapYear(year) {
@@ -89,7 +119,8 @@ function chargeCentsOf(raw) {
     // Plain decimal only (Urdu digits ok): hex/exponent invent a
     // charge; grouped 3,000 and decimal-comma 3000,50 both read true.
     let str = asciiDigits(raw.charge.trim()).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s+/g, '');
-    if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(str)) str = str.replace(/,/g, '');
+    if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(str)
+      || /^\d{1,2}(,\d{2})*,\d{3}(\.\d{1,2})?$/.test(str)) str = str.replace(/,/g, '');
     else if (/^\d+,\d{1,2}$/.test(str)) str = str.replace(',', '.');
     if (/^\d+(\.\d{1,2})?$/.test(str)) rupees = Number(str);
   }
@@ -99,26 +130,33 @@ function chargeCentsOf(raw) {
 }
 
 function cleanCorrection(raw, visitDate) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const date = asciiDigits(text(raw.date));
   const note = text(raw.note).replace(/\s+/g, ' ');
-  if (!validContractorVisitDate(date) || !note) return null;
+  if (!validContractorVisitDate(date) || !note || isPlaceholder(note)) return null;
   // A correction cannot predate the visit it corrects.
   if (visitDate && date < visitDate) return null;
   return { date, note };
+  } catch { return null; }
 }
 
 function normalizeVisit(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
-  if (raw.deleted === true || raw.archived === true) return null;
+  if (isGone(raw)) return null;
   const id = idText(raw.id);
   const contractor = text(raw.contractor).replace(/\s+/g, ' ');
   const date = asciiDigits(text(raw.date));
   const job = text(raw.job).replace(/\s+/g, ' ');
-  const customer = text(raw.customer).replace(/\s+/g, ' ');
-  const segment = text(raw.segment).replace(/\s+/g, ' ');
+  let customer = text(raw.customer).replace(/\s+/g, ' ');
+  let segment = text(raw.segment).replace(/\s+/g, ' ');
   const workDone = text(raw.workDone).replace(/\s+/g, ' ');
+  if (isPlaceholder(customer)) customer = '';
+  if (isPlaceholder(segment)) segment = '';
   if (!id || !contractor || !validContractorVisitDate(date)) return null;
+  if (isPlaceholder(id) || isPlaceholder(contractor)
+    || isPlaceholder(job) || isPlaceholder(workDone)) return null;
   if (!job || (!customer && !segment) || !workDone) return null;
   const seenCorrections = new Set();
   const corrections = Array.isArray(raw.corrections)
@@ -131,6 +169,7 @@ function normalizeVisit(raw) {
     })
     : [];
   return { id, contractor, date, job, customer, segment, workDone, chargeCents: chargeCentsOf(raw), corrections };
+  } catch { return null; }
 }
 
 export function normalizeContractorVisitList(list) {
@@ -139,8 +178,8 @@ export function normalizeContractorVisitList(list) {
   const out = [];
   for (const raw of list) {
     const visit = normalizeVisit(raw);
-    if (visit && !seen.has(visit.id)) {
-      seen.add(visit.id);
+    if (visit && !seen.has(idKey(visit.id))) {
+      seen.add(idKey(visit.id));
       out.push(visit);
     }
   }
@@ -151,7 +190,7 @@ export function recordContractorVisit(list, raw) {
   const clean = normalizeContractorVisitList(list);
   const visit = normalizeVisit(raw);
   if (!visit) return clean;
-  if (clean.some((item) => item.id === visit.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(visit.id))) return clean;
   // Double-submit (new id, same contractor/date/job/target/work/
   // charge) is one visit, not a second charge.
   const keyOf = (v) => [nameKey(v.contractor), v.date, nameKey(v.job), nameKey(v.customer),
@@ -162,15 +201,15 @@ export function recordContractorVisit(list, raw) {
 
 export function removeContractorVisit(list, id) {
   const clean = normalizeContractorVisitList(list);
-  const wanted = idText(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => idKey(item.id) !== wanted);
 }
 
 export function findContractorVisit(list, id) {
   const clean = normalizeContractorVisitList(list);
-  const wanted = idText(id);
-  return clean.find((item) => item.id === wanted) || null;
+  const wanted = idKey(id);
+  return clean.find((item) => idKey(item.id) === wanted) || null;
 }
 
 export function contractorVisitsSorted(list) {
@@ -208,12 +247,12 @@ export function contractorVisitContractors(list) {
 
 export function addContractorVisitCorrection(list, id, date, note) {
   const base = normalizeContractorVisitList(list);
-  const target = idText(id);
+  const target = idKey(id);
   const correctionDate = asciiDigits(text(date));
   const correctionNote = text(note).replace(/\s+/g, ' ');
   if (!validContractorVisitDate(correctionDate) || !correctionNote) return base;
   return base.map((item) => {
-    if (item.id !== target) return item;
+    if (idKey(item.id) !== target) return item;
     if (correctionDate < item.date) return item;
     if (item.corrections.some((c) => c.date === correctionDate
       && c.note.toLowerCase() === correctionNote.toLowerCase())) return item;

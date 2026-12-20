@@ -15,7 +15,10 @@ export const FUSION_SPLICE_STORAGE_KEY = 'shahdara_fusion_splice_records_v1';
 
 const BIDI_RE=/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 function plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/٫/g,'.').replace(/٬|,/g,'');return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
-function cleanText(v,fb=''){const s=(v==null?'':String(v)).replace(BIDI_RE,'').trim();return s||fb;}
+function cleanText(v,fb=''){const s=(v==null?'':String(v)).replace(BIDI_RE,'').replace(/[\r\n]+/g,' ').trim();return s||fb;}
+function own(o,k){return typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k)?o[k]:null;}
+function flag(v,fb){if(typeof v==='boolean')return v;const t=cleanText(v).toLowerCase();if(['true','yes','1','pass','passed'].includes(t))return true;if(['false','no','0','fail','failed'].includes(t))return false;return fb;}
+function dedupeId(rows){const seen=new Set();return rows.filter(r=>{const id=cleanText(r&&r.id);if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});}
 function meas(v,fb){const n=plainNumber(v);return n==null||n<0?fb:n;}
 
 
@@ -73,13 +76,8 @@ export const SHAHDARA_SPLICE_CLOSURES = [
  * L_ang (dB) = 4.343 * 0.5 * ( (tilt_rad * pi * (MFD / 2) / lambda) ** 2 )
  * L_intrinsic = baseline arc melt loss (0.012 dB)
  */
-export function calculateEstimatedSpliceLoss({
-  leftCleaveDeg = 0.5,
-  rightCleaveDeg = 0.6,
-  coreOffsetUm = 0.15,
-  fiberTypeId = 'SM_G652D',
-  alignModeId = 'PAS_CORE'
-} = {}) {
+export function calculateEstimatedSpliceLoss(input = {}) {
+  const { leftCleaveDeg = 0.5, rightCleaveDeg = 0.6, coreOffsetUm = 0.15, fiberTypeId = 'SM_G652D', alignModeId = 'PAS_CORE' } = (input&&typeof input==='object'&&!Array.isArray(input))?input:{};
   const fiber = FUSION_FIBER_TYPES.find(f => f.id === fiberTypeId) || FUSION_FIBER_TYPES[0];
   const align = FUSION_ALIGN_MODES.find(a => a.id === alignModeId) || FUSION_ALIGN_MODES[0];
 
@@ -129,7 +127,8 @@ export function evaluateSpliceQuality(
   const loss = lossValid?lossN:0;
   const cleaveL = clN==null||clN<0?0.5:clN;
   const cleaveR = crN==null||crN<0?0.6:crN;
-  const sleeveStatus = FUSION_SLEEVE_STATUSES[sleeveStatusId] || FUSION_SLEEVE_STATUSES.CURED_SOLID;
+  const sleeveStatus = own(FUSION_SLEEVE_STATUSES,sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
+  proofTestPassed = flag(proofTestPassed,false);
 
   let grade = SPLICE_QUALITY_GRADES.RE_SPLICE;
   if (!lossValid) {
@@ -202,7 +201,7 @@ export function getSpliceAuditStore(storage = null) {
     const raw = store.getItem(FUSION_SPLICE_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(r=>r&&typeof r==='object'&&!Array.isArray(r)) : [];
+    return Array.isArray(parsed) ? dedupeId(parsed.filter(r=>r&&typeof r==='object'&&!Array.isArray(r))) : [];
   } catch (_) {
     return [];
   }
@@ -227,7 +226,7 @@ export function saveSpliceAuditStore(records, storage = null) {
  * Records a new splice audit entry into the persistent store.
  */
 export function recordSpliceAudit(entry, storage = null) {
-  entry=(entry&&typeof entry==='object')?entry:{};
+  entry=(entry&&typeof entry==='object'&&!Array.isArray(entry))?entry:{};
   const current = getSpliceAuditStore(storage);
   const evaluation = evaluateSpliceQuality(
     entry.spliceLossDb,
@@ -248,22 +247,22 @@ export function recordSpliceAudit(entry, storage = null) {
     closureName: closure.name,
     area: closure.area,
     poleNumber: closure.poleNumber,
-    trayNumber: Math.max(1,Math.round(meas(entry.trayNumber,closure.trayNumber)||closure.trayNumber)),
+    trayNumber: Math.min(24,Math.max(1,Math.round(meas(entry.trayNumber,closure.trayNumber)||closure.trayNumber))),
     inboundCoreNumber: inboundCore.coreNumber,
     inboundFiberName: inboundCore.fiberColor.name,
     inboundFiberHex: inboundCore.fiberColor.hex,
     outboundCoreNumber: outboundCore.coreNumber,
     outboundFiberName: outboundCore.fiberColor.name,
     outboundFiberHex: outboundCore.fiberColor.hex,
-    fiberTypeId: entry.fiberTypeId || 'SM_G652D',
-    alignModeId: entry.alignModeId || 'PAS_CORE',
-    sleeveTypeId: entry.sleeveTypeId || 'SLEEVE_60MM',
-    sleeveStatusId: entry.sleeveStatusId || 'CURED_SOLID',
+    fiberTypeId: (FUSION_FIBER_TYPES.find(x=>x.id===entry.fiberTypeId)||FUSION_FIBER_TYPES[0]).id,
+    alignModeId: (FUSION_ALIGN_MODES.find(x=>x.id===entry.alignModeId)||FUSION_ALIGN_MODES[0]).id,
+    sleeveTypeId: (FUSION_SLEEVE_TYPES.find(x=>x.id===entry.sleeveTypeId)||FUSION_SLEEVE_TYPES[0]).id,
+    sleeveStatusId: (own(FUSION_SLEEVE_STATUSES,entry.sleeveStatusId)||FUSION_SLEEVE_STATUSES.CURED_SOLID).id,
     leftCleaveDeg: meas(entry.leftCleaveDeg,0.5),
     rightCleaveDeg: meas(entry.rightCleaveDeg,0.6),
     coreOffsetUm: meas(entry.coreOffsetUm,0.15),
-    spliceLossDb: meas(entry.spliceLossDb,0.02),
-    proofTestPassed: Boolean(entry.proofTestPassed),
+    spliceLossDb: plainNumber(entry.spliceLossDb)!=null&&plainNumber(entry.spliceLossDb)>=0?plainNumber(entry.spliceLossDb):null,
+    proofTestPassed: flag(entry.proofTestPassed,false),
     gradeId: evaluation.grade.id,
     gradeLabel: evaluation.grade.label,
     overallPass: evaluation.overallPass,
@@ -300,17 +299,17 @@ export function clearSpliceAuditStore(storage = null) {
  */
 export function renderMobileSpliceSvg(spliceRecord) {
   const rec = spliceRecord || {};
-  const lossDb = meas(rec.spliceLossDb,0.022);
+  const lossDb = plainNumber(rec.spliceLossDb)!=null&&plainNumber(rec.spliceLossDb)>=0?plainNumber(rec.spliceLossDb):0;
   const leftCleave = meas(rec.leftCleaveDeg,0.5);
   const rightCleave = meas(rec.rightCleaveDeg,0.6);
   const coreOffset = meas(rec.coreOffsetUm,0.12);
-  const proofPass = rec.proofTestPassed !== false;
-  const sleeveStatus = FUSION_SLEEVE_STATUSES[rec.sleeveStatusId] || FUSION_SLEEVE_STATUSES.CURED_SOLID;
+  const proofPass = flag(rec.proofTestPassed,false);
+  const sleeveStatus = own(FUSION_SLEEVE_STATUSES,rec.sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
 
   const inbound = resolveFiberCoreFromNumber(rec.inboundCoreNumber || 1, 48);
   const outbound = resolveFiberCoreFromNumber(rec.outboundCoreNumber || 1, 48);
 
-  const evaluation = evaluateSpliceQuality(lossDb, leftCleave, rightCleave, proofPass, rec.sleeveStatusId);
+  const evaluation = evaluateSpliceQuality(plainNumber(rec.spliceLossDb)!=null&&plainNumber(rec.spliceLossDb)>=0?lossDb:'invalid', leftCleave, rightCleave, proofPass, rec.sleeveStatusId);
 
   // SVG dimensions
   const width = 640;
@@ -452,13 +451,13 @@ export function renderMobileSpliceSvg(spliceRecord) {
  */
 export function generateSpliceWhatsAppReport(spliceRecord, options = {}) {
   const rec = spliceRecord || {};
-  const loss = meas(rec.spliceLossDb,0.02);
+  const loss = plainNumber(rec.spliceLossDb)!=null&&plainNumber(rec.spliceLossDb)>=0?plainNumber(rec.spliceLossDb):0;
   const leftCleave = meas(rec.leftCleaveDeg,0.5);
   const rightCleave = meas(rec.rightCleaveDeg,0.6);
   const coreOffset = meas(rec.coreOffsetUm,0.15);
-  const proofPass = rec.proofTestPassed !== false;
-  const sleeveStatus = FUSION_SLEEVE_STATUSES[rec.sleeveStatusId] || FUSION_SLEEVE_STATUSES.CURED_SOLID;
-  const evaluation = evaluateSpliceQuality(loss, leftCleave, rightCleave, proofPass, rec.sleeveStatusId);
+  const proofPass = flag(rec.proofTestPassed,false);
+  const sleeveStatus = own(FUSION_SLEEVE_STATUSES,rec.sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
+  const evaluation = evaluateSpliceQuality(plainNumber(rec.spliceLossDb)!=null&&plainNumber(rec.spliceLossDb)>=0?loss:'invalid', leftCleave, rightCleave, proofPass, rec.sleeveStatusId);
 
   const inbound = resolveFiberCoreFromNumber(rec.inboundCoreNumber || 1, 48);
   const outbound = resolveFiberCoreFromNumber(rec.outboundCoreNumber || 1, 48);
@@ -505,6 +504,7 @@ export function generateSpliceWhatsAppReport(spliceRecord, options = {}) {
  * Works seamlessly across mobile navigation drawer, more menu, action sheet, and speed dial.
  */
 export function setupMobileFusionSpliceModal(options = {}) {
+  options=(options&&typeof options==='object')?options:{};
   const doc = options.document || (typeof document !== 'undefined' ? document : null);
   const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
 

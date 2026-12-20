@@ -43,7 +43,7 @@ test('G14c5-2: breakpoint scale plus the one held 320 site', () => {
   const census = {};
   for (const w of widths) census[w] = (census[w] || 0) + 1;
   assert.deepEqual(census, {
-    320: 1, 380: 11, 480: 11, /* search-placeholder <=480 block +1 */ 620: 48, 640: 15, /* Dues compact <=640 +1 */
+    320: 1, 380: 11, 480: 11, /* search-placeholder <=480 block +1 */ 620: 48, 640: 16, /* slot2 1001 late-fee <=640 +1 */ /* Dues compact <=640 +1 */
     700: 15, 800: 12, 900: 1, 1150: 7,
   });
 });
@@ -58,7 +58,7 @@ test('G14c5-3: the 320 block is the measured QC gap exception', () => {
 });
 
 test('G14c5-4: media, print and container census', () => {
-  assert.equal(count(/@media/g), 281, /* Dues compact media +1 */ /* search-placeholder media block +1 */ 'media blocks');
+  assert.equal(count(/@media/g), 282, /* slot2 1001 late-fee media +1 */ /* Dues compact media +1 */ /* search-placeholder media block +1 */ 'media blocks');
   assert.equal(count(/@media print/g), 34, 'print blocks');
   assert.equal(count(/@container/g), 0, 'no container queries in this sheet');
   assert.equal(count(/prefers-color-scheme:\s*dark/g), 0, 'dark rides data-theme');

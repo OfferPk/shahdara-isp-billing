@@ -65,14 +65,43 @@ const MAX_AMOUNT_RUPEES = 99999999;
 const foldDigits = text => String(text)
   .replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0)
   .replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660);
+const stripBidiControls = text => text.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '');
+// Placeholder spellings name nobody: a row stamped 'n/a'/'unknown' is
+// an id-less row, never the same person/receipt as the next 'n/a'.
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'n.a.', 'unknown', 'null',
+  'undefined', 'none', '-', '--', '?', 'tbd', 'missing']);
+function cleanText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return typeof value === 'string'
+    ? stripBidiControls(value.normalize('NFKC')).replace(/\s+/g, ' ').trim() : '';
+}
+function isPlaceholderText(value) {
+  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase().replace(/\.+$/, ''));
+}
+// Canonical identity key: case, Urdu/Arabic/fullwidth digits, bidi and
+// spacing variants of one id are one id; a placeholder is no id.
+function canonicalKey(value) {
+  const text = foldDigits(cleanText(value)).toLowerCase();
+  return PLACEHOLDER_TEXT.has(text.replace(/\.+$/, '')) ? '' : text;
+}
+function safeGet(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
 function plainAmountCents(value) {
   if (typeof value === 'number') {
+    // A sub-paisa figure is a forged/corrupt stamp, never rounded
+    // into real money.
+    const cents = value * 100;
     return Number.isFinite(value) && value >= 0 && value <= MAX_AMOUNT_RUPEES
-      ? Math.round(value * 100) : 0;
+      && Math.abs(cents - Math.round(cents)) <= 1e-6
+      ? Math.round(cents) : 0;
   }
   if (typeof value !== 'string') return 0;
-  const text = foldDigits(value.normalize('NFKC')).trim();
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(text)) return 0;
+  // Arabic thousands/decimal separators read as written; lakh
+  // grouping (1,50,000) reads beside western grouping (150,000).
+  const text = foldDigits(stripBidiControls(value.normalize('NFKC')))
+    .replace(/٬/g, ',').replace(/٫/g, '.').trim();
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,2})?$/.test(text)) return 0;
   const amount = Number(text.replace(/,/g, ''));
   return amount <= MAX_AMOUNT_RUPEES ? Math.round(amount * 100) : 0;
 }
@@ -81,16 +110,34 @@ const centsOf = plainAmountCents;
 // digits normalise; anything else is the zero model, never a guess.
 function normalizeMonth(value) {
   if (typeof value !== 'string') return '';
-  const text = foldDigits(value.normalize('NFKC')).trim();
-  return MONTH_RE.test(text) ? text : '';
+  const text = foldDigits(stripBidiControls(value.normalize('NFKC'))).trim();
+  return MONTH_RE.test(text) && !text.startsWith('0000-') ? text : '';
+}
+// A gone receipt is no cash: voided (isVoidedPayment), or stamped
+// deleted/archived/cancelled, or carrying a gone status spelling.
+const GONE_STATUS = new Set(['voided', 'void', 'cancelled', 'canceled',
+  'deleted', 'archived']);
+function truthyMark(value) {
+  return value === true || value === 1
+    || (typeof value === 'string'
+      && ['true', 'yes', 'on', 'y'].includes(value.trim().toLowerCase()));
+}
+function isGonePayment(payment) {
+  if (isVoidedPayment(payment)) return true;
+  if (truthyMark(safeGet(payment, 'deleted'))
+    || truthyMark(safeGet(payment, 'archived'))
+    || truthyMark(safeGet(payment, 'cancelled'))) return true;
+  const status = cleanText(safeGet(payment, 'status')).toLowerCase().replace(/\.+$/, '');
+  return GONE_STATUS.has(status);
 }
 // A payment date must be a real calendar day (2026-02-30 and
 // 2026-04-31 collect nothing), written with Latin or Urdu digits.
 function normalizeDate(value) {
   if (typeof value !== 'string') return '';
-  const text = foldDigits(value.normalize('NFKC')).trim();
+  const text = foldDigits(stripBidiControls(value.normalize('NFKC'))).trim();
   if (!DATE_RE.test(text)) return '';
   const year = Number(text.slice(0, 4));
+  if (year < 1) return '';
   const month = Number(text.slice(5, 7));
   const day = Number(text.slice(8, 10));
   if (month < 1 || month > 12 || day < 1) return '';
@@ -154,22 +201,24 @@ export function buildCollectionVelocity(state, month) {
     const seenPayments = new Set();
     const customerIndex = new Map();
     for (const { customer, payment } of paymentEntries(state ?? {})) {
-      if (!payment || typeof payment !== 'object') continue;
-      if (isVoidedPayment(payment)) continue;
-      const date = normalizeDate(payment.date);
-      if (!date || date.slice(0, 7) !== validMonth) continue;
-      const paymentId = (typeof payment.id === 'string' || typeof payment.id === 'number')
-        ? String(payment.id).trim() : '';
-      if (paymentId) {
-        if (!customerIndex.has(customer)) customerIndex.set(customer, customerIndex.size);
-        const key = `${customerIndex.get(customer)}|${paymentId}`;
-        if (seenPayments.has(key)) continue;
-        seenPayments.add(key);
-      }
-      const day = Number(date.slice(8, 10));
-      const index = bucketIndexForDay(day);
-      if (index < 0) continue;
-      amounts[index] += centsOf(payment.amount);
+      // One corrupt row (a throwing getter) never loses the month.
+      try {
+        if (!payment || typeof payment !== 'object') continue;
+        if (isGonePayment(payment)) continue;
+        const date = normalizeDate(safeGet(payment, 'date'));
+        if (!date || date.slice(0, 7) !== validMonth) continue;
+        const paymentId = canonicalKey(safeGet(payment, 'id'));
+        if (paymentId) {
+          if (!customerIndex.has(customer)) customerIndex.set(customer, customerIndex.size);
+          const key = `${customerIndex.get(customer)}|${paymentId}`;
+          if (seenPayments.has(key)) continue;
+          seenPayments.add(key);
+        }
+        const day = Number(date.slice(8, 10));
+        const index = bucketIndexForDay(day);
+        if (index < 0) continue;
+        amounts[index] += centsOf(safeGet(payment, 'amount'));
+      } catch { continue; }
     }
   }
   const totalCents = amounts.reduce((sum, value) => sum + value, 0);
@@ -252,18 +301,26 @@ export function renderCollectionVelocityRowsHtml(comparison, lang = null) {
     // A corrupt bucket (null row, NaN/Infinity/boolean figures, a
     // non-text label key) renders dashes, never NaN% or a crash.
     const bucket = rawBucket && typeof rawBucket === 'object' ? rawBucket : {};
-    const pct = finiteOrNull(bucket.pct);
-    const amountCents = finiteOrNull(bucket.amountCents);
+    // A forged share prints inside its real range, never 150% or
+    // +999 pp; a negative bucket amount is corrupt, so it dashes.
+    const rawPct = finiteOrNull(safeGet(bucket, 'pct'));
+    const pct = rawPct === null ? null : Math.min(100, Math.max(0, rawPct));
+    const rawAmount = finiteOrNull(safeGet(bucket, 'amountCents'));
+    const amountCents = rawAmount === null || rawAmount < 0 ? null : rawAmount;
+    const rawPp = finiteOrNull(safeGet(bucket, 'shareDeltaPp'));
+    const shareDeltaPp = rawPp === null ? null : Math.min(100, Math.max(-100, rawPp));
     const pctText = pct === null ? '—' : `${pct.toFixed(1)}%`;
-    const barWidth = pct === null ? 0 : Math.min(100, Math.max(0, pct));
-    const deltaText = `${signedMoney(bucket.deltaCents)} · ${signedPp(bucket.shareDeltaPp)}`;
-    const labelKey = typeof bucket.labelKey === 'string' ? bucket.labelKey : '';
+    const barWidth = pct === null ? 0 : pct;
+    const deltaText = `${signedMoney(safeGet(bucket, 'deltaCents'))} · ${signedPp(shareDeltaPp)}`;
+    const rawLabelKey = safeGet(bucket, 'labelKey');
+    const labelKey = typeof rawLabelKey === 'string' && !isPlaceholderText(rawLabelKey)
+      ? rawLabelKey : '';
     return `<div class="vel-row">
       <span class="vel-row-label">${escapeHtml(labelKey ? t(labelKey, lang) : '')}</span>
       <span class="vel-row-bar" aria-hidden="true"><span class="vel-row-bar-fill" style="width:${barWidth.toFixed(1)}%"></span></span>
       <strong class="vel-row-amount">${escapeHtml(amountCents === null ? '—' : formatPKR(rupeesOf(amountCents)))}</strong>
       <span class="vel-row-pct">${escapeHtml(pctText)}</span>
-      <span class="vel-row-delta ${deltaClass(bucket.deltaCents ?? 0)}" title="${escapeHtml(t('vel_vs_prev', lang))}">${escapeHtml(deltaText)}</span>
+      <span class="vel-row-delta ${deltaClass(safeGet(bucket, 'deltaCents') ?? 0)}" title="${escapeHtml(t('vel_vs_prev', lang))}">${escapeHtml(deltaText)}</span>
     </div>`;
   }).join('');
   return `<div class="vel-rows">${rows}</div>`;

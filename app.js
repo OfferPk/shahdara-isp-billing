@@ -49011,10 +49011,10 @@ function renderReminderContent() {
   if (reminderPhoneNotice) {
     if (phoneRes.validPhone) {
       reminderPhoneNotice.textContent = `WhatsApp: ${phoneRes.formattedPhone}`;
-      reminderPhoneNotice.style.color = '#10b981';
+      reminderPhoneNotice.style.color = 'var(--ds-success)';
     } else {
       reminderPhoneNotice.textContent = 'Phone number missing or invalid format';
-      reminderPhoneNotice.style.color = '#f59e0b';
+      reminderPhoneNotice.style.color = 'var(--ds-warning)';
     }
   }
 

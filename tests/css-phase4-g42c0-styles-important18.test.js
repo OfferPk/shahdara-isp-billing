@@ -51,6 +51,6 @@ test('G42c0: phone Quick Collect list width trio demotes', () => {
 test('G42c0: partner-share colours demote, audited colour flags stay', () => {
   assert.match(css, /\.partner-share-loss\{color:var\(--color-overdue\)\}/);
   assert.match(css, /\.partner-share-profit\{color:var\(--color-paid\)\}/);
-  assert.match(css, /strong\.wada-kpi-val\.wada-broken-val \{\s*color: #dc2626;\s*\}/); // G42d0: strengthened selector demotes, beats dark KPI colour
+  assert.match(css, /strong\.wada-kpi-val\.wada-broken-val \{\s*color: var\(--ds-danger-strong\);\s*\}/); // G42d0: strengthened selector demotes, beats dark KPI colour
   assert.match(css, /\.business-health-factor \.business-health-next-step\{color:var\(--green\);font-weight:600\}/); // G42d0: strengthened selector demotes, dark flagged twin stays
 });

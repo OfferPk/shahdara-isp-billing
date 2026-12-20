@@ -64,7 +64,11 @@ function foldDigits(value) {
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/\u066b/g, '.')
-    .replace(/\u066c/g, ',');
+    .replace(/\u066c/g, ',')
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/\uff0d/g, '-')
+    .replace(/\uff0e/g, '.')
+    .replace(/\uff0c/g, ',');
 }
 
 /**
@@ -90,8 +94,35 @@ export function validBatteryRuntimeDate(value) {
 // and "Site A UPS" are the same unit, never two units.
 function cleanText(value) {
   return typeof value === 'string'
-    ? foldDigits(value.normalize('NFC')).replace(/\s+/g, ' ').trim()
+    ? foldDigits(value.normalize('NFC'))
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/\s+/g, ' ').trim()
     : '';
+}
+
+// A placeholder ("-", "N/A", "unknown", tatweel variants after the
+// strip above) is not a unit/site/id: it never becomes a record,
+// so a half-filled form row can never count as a real test/fill.
+function isPlaceholder(text) {
+  const key = text.toLowerCase();
+  return ['n/a', 'na', 'unknown', 'none', 'null', 'nil', 'tbd'].includes(key)
+    || /^[-\u2013\u2014._?]+$/.test(key);
+}
+
+// Stored note keeps its own digits and inner line breaks (an Urdu
+// note reads as typed, a CR cell stays quoted in CSV); only trim
+// and invisible tatweel/ZW/bidi marks go. The duplicate key folds
+// digits/whitespace/case, so the same test/fill typed two ways
+// still counts once without rewriting the stored note.
+function cleanNote(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return typeof value === 'string'
+    ? value.normalize('NFC')
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '').trim()
+    : '';
+}
+function noteKey(note) {
+  return foldDigits(note).replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 // Id/note text: a plain number is kept as its text (id 123, note
@@ -104,7 +135,8 @@ function cleanScalarText(value) {
 function truthyFlag(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+  return ['true', 'yes', '1', 'on', 'y', 'archived', 'deleted',
+    'retired', 'inactive', 'dead', 'removed'].includes(value.trim().toLowerCase());
 }
 
 // An archived/deleted record is retired: it never counts, never
@@ -113,7 +145,8 @@ function archivedRecord(raw) {
   if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
     || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
   const status = cleanText(raw.status).toLowerCase();
-  return status === 'archived' || status === 'deleted';
+  return ['archived', 'deleted', 'retired', 'inactive', 'dead',
+    'removed', 'gone'].includes(status);
 }
 
 // Plain-decimal minutes only: hex/binary/exponent/plus-signed
@@ -126,10 +159,15 @@ function cleanRuntime(value) {
   if (typeof value === 'number') {
     parsed = Number.isFinite(value) ? value : null;
   } else if (typeof value === 'string' && value.trim() !== '') {
-    const clean = foldDigits(value).trim().replace(/,/g, '');
-    if (/^\d+(\.\d+)?$/.test(clean)) parsed = Number(clean);
+    const folded = foldDigits(value).trim();
+    if (/^\d+(\.\d+)?$/.test(folded)
+      || /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)) {
+      parsed = Number(folded.replace(/,/g, ''));
+    }
   }
-  if (parsed === null || !Number.isFinite(parsed) || parsed <= 0) return null;
+  // A week of minutes (168h, as in power-backup-monitor) is the
+  // longest believable measured runtime; more is a typo.
+  if (parsed === null || !Number.isFinite(parsed) || parsed <= 0 || parsed > 10080) return null;
   return Number.isSafeInteger(Math.round(parsed)) ? parsed : null;
 }
 
@@ -145,13 +183,14 @@ export function normalizeBatteryRuntimeRecord(raw) {
   const unit = cleanText(raw.unit);
   const date = validBatteryRuntimeDate(raw.date);
   const runtimeMinutes = cleanRuntime(raw.runtimeMinutes);
-  if (!id || !unit || !date || runtimeMinutes === null) return null;
+  if (!id || !unit || isPlaceholder(id) || isPlaceholder(unit)
+    || !date || runtimeMinutes === null) return null;
   return {
     id,
     unit,
     date,
     runtimeMinutes,
-    note: typeof raw.note === 'string' ? raw.note.trim() : cleanScalarText(raw.note),
+    note: cleanNote(raw.note),
   };
 }
 
@@ -169,7 +208,7 @@ export function normalizeBatteryRuntimeList(list) {
     if (!record) continue;
     const idKey = record.id.toLowerCase();
     const testKey = [record.unit.toLowerCase(), record.date,
-      record.runtimeMinutes, record.note].join('\u0000');
+      record.runtimeMinutes, noteKey(record.note)].join('\u0000');
     if (seenIds.has(idKey) || seenTests.has(testKey)) continue;
     seenIds.add(idKey);
     seenTests.add(testKey);
@@ -195,7 +234,8 @@ export function upsertBatteryRuntimeRecord(list, raw) {
   if (!record) return clean;
   const existing = clean.find((item) => item.id.toLowerCase() === record.id.toLowerCase()
     || (item.unit.toLowerCase() === record.unit.toLowerCase() && item.date === record.date
-      && item.runtimeMinutes === record.runtimeMinutes && item.note === record.note));
+      && item.runtimeMinutes === record.runtimeMinutes
+      && noteKey(item.note) === noteKey(record.note)));
   if (existing) return clean;
   return [...clean, record];
 }
@@ -248,7 +288,7 @@ export function unitLatestRuntimes(list) {
 
 /** Measured minutes as plain text: 45 -> "45 min", 90 -> "1h 30m". */
 export function formatBatteryRuntime(minutes) {
-  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) return '';
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0 || minutes > 10080) return '';
   const whole = Math.round(minutes);
   if (!Number.isSafeInteger(whole)) return '';
   if (whole === 0) return '<1 min';
@@ -301,7 +341,7 @@ function csvCell(value) {
   // Spreadsheet formula injection: a leading =, +, -, @, tab, or CR
   // cell is defused with a leading apostrophe, and CR quotes like LF
   // so a cell can never split into a second row.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/^[=+\-@\t\r]/.test(text.replace(/^[\s\ufeff\u200b]+/, ''))) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

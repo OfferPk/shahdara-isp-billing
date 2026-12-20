@@ -69,23 +69,57 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function cleanText(value) {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/\u066b/g, '.')
+    .replace(/\u066c/g, ',');
 }
 
-function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+// Fullwidth ASCII, tatweel, zero-width and bidi controls fold/strip
+// so "ＵＰＳ－１０１", "ＯＬＴ" and a tatweel zone read as the same
+// node/kind/zone, never a second one. Urdu digits fold too.
+function cleanText(value) {
+  return typeof value === 'string'
+    ? foldDigits(value.normalize('NFC')
+      .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, ''))
+      .replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+// A placeholder ("-", "N/A", "unknown") is not a node name/id/zone.
+function isPlaceholder(text) {
+  const key = text.toLowerCase();
+  return ['n/a', 'na', 'unknown', 'none', 'null', 'nil', 'tbd'].includes(key)
+    || /^[-\u2013\u2014._?]+$/.test(key);
+}
+
+// Id text: a plain number is kept as its text (complaint 123).
+function cleanScalarText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return cleanText(value);
 }
 
 function clipText(value, max) {
   return Array.from(value).slice(0, max).join('');
 }
 
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1', 'on', 'y', 'archived', 'deleted',
+    'retired', 'inactive', 'dead', 'removed'].includes(value.trim().toLowerCase());
+}
+
 function isGone(entry) {
   const status = cleanText(entry.status).toLowerCase();
-  return entry.archived === true || entry.deleted === true || entry.isDeleted === true
+  return truthyFlag(entry.archived) || truthyFlag(entry.isArchived)
+    || truthyFlag(entry.deleted) || truthyFlag(entry.isDeleted)
     || cleanText(entry.archivedAt) !== '' || cleanText(entry.deletedAt) !== ''
-    || status === 'archived' || status === 'deleted';
+    || ['archived', 'deleted', 'retired', 'inactive', 'dead',
+      'removed', 'gone'].includes(status);
 }
 
 function escapeHtml(str) {
@@ -155,7 +189,7 @@ export function cleanFedZones(input) {
   const out = [];
   for (const item of raw) {
     const zone = clipText(cleanText(item), 60);
-    if (!zone) continue;
+    if (!zone || isPlaceholder(zone)) continue;
     const key = zone.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -169,7 +203,7 @@ function sanitizeOutage(value) {
   if (!value || typeof value !== 'object') return null;
   const startedMs = toMs(value.startedAt);
   if (!Number.isFinite(startedMs)) return null;
-  const complaintId = clipText(cleanText(value.complaintId), 32);
+  const complaintId = clipText(cleanScalarText(value.complaintId), 32);
   return {
     startedAt: new Date(startedMs).toISOString(),
     batteryDepletedLogged: value.batteryDepletedLogged === true || complaintId !== '',
@@ -187,7 +221,7 @@ function sanitizeHistoryEntry(value) {
     restoredAt: new Date(restoredMs).toISOString(),
     durationMinutes: Math.round((restoredMs - startedMs) / 60000),
     batteryDepleted: value.batteryDepleted === true,
-    complaintId: clipText(cleanText(value.complaintId), 32)
+    complaintId: clipText(cleanScalarText(value.complaintId), 32)
   };
 }
 
@@ -203,7 +237,8 @@ export function sanitizeUpsNodes(value) {
     const nodeId = foldDigits(cleanText(entry.nodeId));
     const name = clipText(cleanText(entry.name), 80);
     const ratedBatteryHours = validHours(entry.ratedBatteryHours);
-    if (!nodeId || !name || ratedBatteryHours === null) continue;
+    if (!nodeId || !name || isPlaceholder(nodeId) || isPlaceholder(name)
+      || ratedBatteryHours === null) continue;
     if (out.some((node) => node.nodeId.toLowerCase() === nodeId.toLowerCase())) continue;
     const seenHistory = new Set();
     const history = (Array.isArray(entry.history) ? entry.history : [])
@@ -268,7 +303,7 @@ export function nextUpsNodeId(nodes) {
 
 function validateNodeFields(input) {
   const name = clipText(cleanText(input?.name), 80);
-  if (!name) throw new Error('Give the power node a name first.');
+  if (!name || isPlaceholder(name)) throw new Error('Give the power node a name first.');
   const ratedBatteryHours = validHours(input?.ratedBatteryHours);
   if (ratedBatteryHours === null) {
     throw new Error(`Battery backup must be more than 0 and at most ${MAX_RATED_BATTERY_HOURS} hours (e.g. 4).`);
@@ -350,8 +385,11 @@ export function startOutage(nodes, nodeId, now = new Date()) {
  * dashboard, the modal and the restore toast, so every surface agrees.
  */
 export function formatBatteryDuration(totalMinutes) {
-  const raw = typeof totalMinutes === 'number' || typeof totalMinutes === 'string'
-    ? Number(foldDigits(String(totalMinutes).trim())) : NaN;
+  // Plain decimal only: hex/exponent strings ("0x10", "1e3") are
+  // refused, never silently read as a duration.
+  const folded = typeof totalMinutes === 'string' ? foldDigits(totalMinutes.trim()) : '';
+  const raw = typeof totalMinutes === 'number' ? totalMinutes
+    : (/^\d+(\.\d+)?$/.test(folded) ? Number(folded) : NaN);
   const minutes = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -402,7 +440,7 @@ export function batteryStatus(node, now = new Date()) {
     depleted: elapsedMs >= ratedMs,
     percentUsed: Math.min(100, Math.round((elapsedMs / ratedMs) * 100)),
     batteryDepletedLogged: node.outage.batteryDepletedLogged === true,
-    complaintId: clipText(cleanText(node.outage.complaintId), 32)
+    complaintId: clipText(cleanScalarText(node.outage.complaintId), 32)
   };
 }
 
@@ -468,7 +506,7 @@ export function checkUpsNodeDepletions(nodes, now = new Date(), logAreaOutage) {
     const depletedAtMs = status.startedMs + (validHours(node.ratedBatteryHours) || 0) * 3600000;
     let complaintId = '';
     try {
-      complaintId = cleanText(logAreaOutage(clone(node), depletedAtMs));
+      complaintId = cleanScalarText(logAreaOutage(clone(node), depletedAtMs));
     } catch {
       complaintId = '';
     }

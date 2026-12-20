@@ -175,6 +175,170 @@ export function setupNavigationDrawer({
   };
 }
 
+
+/**
+ * Zero-deletion performance (slot B, 2026-12-20): badge counts are exact
+ * (never capped, nav-badge-exact-count) but a damaged option/storage value
+ * must never paint "NaN", "-3" or "2.7" on the bottom nav. Only a finite
+ * non-negative integer survives; everything else is 0 (badge hidden).
+ */
+export function safeBadgeCount(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return 0;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
+}
+
+/**
+ * The More tab aggregates queue/conflict/optical counts in
+ * updateNavigationBadges, but index.html ships no badge span on the More
+ * button, so that total was computed and silently dropped. Create the
+ * span once (existing .bottom-nav-badge styling, no CSS change) so the
+ * count the code already calculates is actually visible. Idempotent.
+ */
+export function ensureMoreNavBadge(doc = (typeof document !== 'undefined' ? document : null)) {
+  try {
+    if (!doc || typeof doc.querySelector !== 'function') return false;
+    if (doc.querySelector('[data-nav-badge="more"]')) return true;
+    const btn = doc.querySelector('[data-mobile-nav="more"]');
+    if (!btn || typeof doc.createElement !== 'function' || typeof btn.appendChild !== 'function') return false;
+    const badge = doc.createElement('span');
+    badge.id = 'bottomNavBadgeMore';
+    badge.className = 'bottom-nav-badge badge-alert';
+    badge.setAttribute('data-nav-badge', 'more');
+    badge.hidden = true;
+    badge.textContent = '0';
+    if (btn.classList && typeof btn.classList.add === 'function') btn.classList.add('has-badge');
+    btn.appendChild(badge);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeMoreSearchText(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Tag More-menu buttons/labels with their group so search can hide only
+ *  the group headings that have no visible feature left. Nodes are never
+ *  removed — filtering only toggles `hidden`, so the feature census is
+ *  identical before, during and after a search (zero-deletion). */
+export function assignMoreMenuGroups(doc = (typeof document !== 'undefined' ? document : null)) {
+  try {
+    const menu = doc && typeof doc.getElementById === 'function' ? doc.getElementById('mobileMoreMenu') : null;
+    if (!menu || !menu.children) return 0;
+    let group = -1;
+    let tagged = 0;
+    for (const child of Array.from(menu.children)) {
+      if (!child || !child.dataset) continue;
+      if (child.classList && typeof child.classList.contains === 'function' && child.classList.contains('more-menu-section-label')) {
+        group += 1;
+        child.dataset.perfGroup = String(group);
+        tagged += 1;
+      } else if (group >= 0 && typeof child.getAttribute === 'function' && child.getAttribute('data-mobile-more')) {
+        child.dataset.perfGroup = String(group);
+        tagged += 1;
+      }
+    }
+    return tagged;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Filter every data-mobile-more feature (More menu groups + the collapsed
+ * field-tools details) by name. A matching field tool opens its collapsed
+ * details so the result is reachable; clearing the search closes only a
+ * details this search opened. Returns the visible/total census.
+ */
+export function filterMoreMenuFeatures(query, doc = (typeof document !== 'undefined' ? document : null)) {
+  const q = normalizeMoreSearchText(query);
+  if (!doc || typeof doc.querySelectorAll !== 'function') return { visible: 0, total: 0, query: q };
+  assignMoreMenuGroups(doc);
+  const buttons = Array.from(doc.querySelectorAll('[data-mobile-more]') || []);
+  const visibleByGroup = new Map();
+  let visible = 0;
+  for (const btn of buttons) {
+    const action = normalizeMoreSearchText(typeof btn.getAttribute === 'function' ? btn.getAttribute('data-mobile-more') : '');
+    const label = normalizeMoreSearchText(btn.textContent).replace(/\s*\d+\s*$/, '');
+    const match = !q || label.includes(q) || action.includes(q) || action.replace(/-/g, ' ').includes(q);
+    btn.hidden = !match;
+    if (match) {
+      visible += 1;
+      const g = btn.dataset ? btn.dataset.perfGroup : undefined;
+      if (g !== undefined) visibleByGroup.set(g, (visibleByGroup.get(g) || 0) + 1);
+    }
+    const details = typeof btn.closest === 'function' ? btn.closest('details') : null;
+    if (details && details.dataset) {
+      if (q && match && !details.open) {
+        details.open = true;
+        details.dataset.perfSearchOpened = 'true';
+      } else if (!q && details.dataset.perfSearchOpened) {
+        details.open = false;
+        delete details.dataset.perfSearchOpened;
+      }
+    }
+  }
+  const labels = Array.from(doc.querySelectorAll('.more-menu-section-label') || []);
+  for (const label of labels) {
+    const g = label.dataset ? label.dataset.perfGroup : undefined;
+    label.hidden = Boolean(q) && !(g !== undefined && visibleByGroup.get(g) > 0);
+  }
+  const status = typeof doc.getElementById === 'function' ? doc.getElementById('moreMenuSearchStatus') : null;
+  if (status) status.textContent = q ? `${visible} / ${buttons.length}` : '';
+  return { visible, total: buttons.length, query: q };
+}
+
+/** One search box at the top of the More menu (created once, existing
+ *  form-input styling). Escape clears and restores the full census. */
+export function setupMoreMenuSearch(doc = (typeof document !== 'undefined' ? document : null)) {
+  try {
+    if (!doc || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return false;
+    const menu = doc.getElementById('mobileMoreMenu');
+    if (!menu || doc.getElementById('moreMenuSearchInput')) return false;
+    assignMoreMenuGroups(doc);
+    const wrap = doc.createElement('div');
+    wrap.className = 'more-menu-search';
+    const input = doc.createElement('input');
+    input.id = 'moreMenuSearchInput';
+    input.className = 'more-menu-search-input form-input';
+    input.setAttribute('type', 'search');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('placeholder', 'Search features / فیچر تلاش کریں');
+    input.setAttribute('aria-label', 'Search features / فیچر تلاش کریں');
+    const status = doc.createElement('p');
+    status.id = 'moreMenuSearchStatus';
+    status.className = 'more-menu-search-status';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    wrap.appendChild(input);
+    wrap.appendChild(status);
+    const ref = menu.children && menu.children.length > 1 ? menu.children[1] : null;
+    if (ref && typeof menu.insertBefore === 'function') menu.insertBefore(wrap, ref);
+    else menu.appendChild(wrap);
+    if (typeof input.addEventListener === 'function') {
+      input.addEventListener('input', () => filterMoreMenuFeatures(input.value, doc));
+      input.addEventListener('keydown', event => {
+        if (event && event.key === 'Escape') {
+          input.value = '';
+          filterMoreMenuFeatures('', doc);
+        }
+      });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Updates live badges on navigation drawer and mobile bottom nav items.
  */
@@ -190,7 +354,7 @@ export function updateNavigationBadges(state, options = {}) {
   let overdueCount = 0;
   let offlineCount = 0;
   for (const c of customers) {
-    if (c.archived) continue;
+    if (!c || typeof c !== 'object' || c.archived) continue;
     if (c.status === 'offline') offlineCount++;
   }
 
@@ -201,9 +365,9 @@ export function updateNavigationBadges(state, options = {}) {
     }
   } catch {
     for (const c of customers) {
-      if (c.archived) continue;
+      if (!c || typeof c !== 'object' || c.archived) continue;
       if (Array.isArray(c.bills)) {
-        const hasUnpaid = c.bills.some(b => Number(b.dueAmount) > 0 && b.status !== 'paid');
+        const hasUnpaid = c.bills.some(b => b && typeof b === 'object' && Number(b.dueAmount) > 0 && b.status !== 'paid');
         if (hasUnpaid) overdueCount++;
       }
     }
@@ -211,7 +375,7 @@ export function updateNavigationBadges(state, options = {}) {
 
   let queueCount = 0;
   if (typeof options.offlineQueueCount === 'number') {
-    queueCount = options.offlineQueueCount;
+    queueCount = safeBadgeCount(options.offlineQueueCount);
   } else if (typeof localStorage !== 'undefined') {
     try {
       const raw = localStorage.getItem('shahdara_offline_payment_queue');
@@ -224,14 +388,14 @@ export function updateNavigationBadges(state, options = {}) {
 
   let workOrdersCount = 0;
   if (typeof options.workOrdersCount === 'number') {
-    workOrdersCount = options.workOrdersCount;
+    workOrdersCount = safeBadgeCount(options.workOrdersCount);
   } else if (typeof localStorage !== 'undefined') {
     try {
       const raw = localStorage.getItem('shahdara_field_work_orders_v1');
       if (raw) {
         const orders = JSON.parse(raw);
         if (Array.isArray(orders)) {
-          workOrdersCount = orders.filter(o => o.status === 'open' || o.status === 'in_progress').length;
+          workOrdersCount = orders.filter(o => o && typeof o === 'object' && (o.status === 'open' || o.status === 'in_progress')).length;
         }
       }
     } catch {}
@@ -240,21 +404,24 @@ export function updateNavigationBadges(state, options = {}) {
 
   let conflictsCount = 0;
   if (typeof options.conflictsCount === 'number') {
-    conflictsCount = options.conflictsCount;
+    conflictsCount = safeBadgeCount(options.conflictsCount);
   } else if (typeof localStorage !== 'undefined') {
     try {
       const raw = localStorage.getItem('shahdara_sync_conflicts_v1');
       if (raw) {
         const list = JSON.parse(raw);
         if (Array.isArray(list)) {
-          conflictsCount = list.filter(c => c.status === 'pending').length;
+          conflictsCount = list.filter(c => c && typeof c === 'object' && c.status === 'pending').length;
         }
       }
     } catch {}
   }
 
-  function setBadges(target, count, label, alertClass = false) {
+  if (hasDoc) ensureMoreNavBadge(document);
+
+  function setBadges(target, rawCount, label, alertClass = false) {
     if (!hasDoc) return;
+    const count = safeBadgeCount(rawCount);
     const directBadges = Array.from(document.querySelectorAll(`[data-nav-badge="${target}"]`) || []);
     let aliasBadges = [];
     try {
@@ -289,7 +456,7 @@ export function updateNavigationBadges(state, options = {}) {
 
   let pendingActionsCount = 0;
   if (typeof options.pendingActionsCount === 'number') {
-    pendingActionsCount = options.pendingActionsCount;
+    pendingActionsCount = safeBadgeCount(options.pendingActionsCount);
   } else if (typeof localStorage !== 'undefined') {
     try {
       const rawProm = localStorage.getItem('shahdara_collection_promises_v1');
@@ -297,7 +464,7 @@ export function updateNavigationBadges(state, options = {}) {
         const promises = JSON.parse(rawProm);
         if (Array.isArray(promises)) {
           const today = new Date().toISOString().slice(0, 10);
-          pendingActionsCount += promises.filter(p => p.status === 'pending' && p.promisedDate <= today).length;
+          pendingActionsCount += promises.filter(p => p && typeof p === 'object' && p.status === 'pending' && typeof p.promisedDate === 'string' && p.promisedDate <= today).length;
         }
       }
     } catch {}
@@ -306,17 +473,25 @@ export function updateNavigationBadges(state, options = {}) {
 
   let opticalAlertCount = 0;
   if (typeof options.opticalAlertCount === 'number') {
-    opticalAlertCount = options.opticalAlertCount;
+    opticalAlertCount = safeBadgeCount(options.opticalAlertCount);
   }
   setBadges('optical-map', opticalAlertCount, 'optical nodes requiring attention', opticalAlertCount > 0);
 
   let otdrAlertCount = 0;
   if (typeof options.otdrAlertCount === 'number') {
-    otdrAlertCount = options.otdrAlertCount;
+    otdrAlertCount = safeBadgeCount(options.otdrAlertCount);
   }
   setBadges('otdr-trace', otdrAlertCount, 'optical fiber trace faults', otdrAlertCount > 0);
 
-  setBadges('more', (queueCount + conflictsCount + opticalAlertCount + otdrAlertCount), 'offline queued, conflicts, optical alerts & trace faults', (queueCount + conflictsCount + opticalAlertCount + otdrAlertCount) > 0);
+  const moreCount = safeBadgeCount(queueCount + conflictsCount + opticalAlertCount + otdrAlertCount);
+  setBadges('more', moreCount, 'offline queued, conflicts, optical alerts & trace faults', moreCount > 0);
+  // The More-menu Easypaisa badge shipped with no setter at all; only an
+  // explicit caller count drives it, so an unknown inbox state never
+  // paints a guessed number.
+  const easypaisaCount = safeBadgeCount(options.easypaisaCount);
+  if ('easypaisaCount' in options) {
+    setBadges('easypaisa', easypaisaCount, 'pending payments inbox items', easypaisaCount > 0);
+  }
 
   return {
     totalCustomers,
@@ -330,7 +505,9 @@ export function updateNavigationBadges(state, options = {}) {
     otdrAlertCount,
     fieldRoutePendingCount: overdueCount,
     workOrdersCount: pendingWorkOrders,
-    pendingActionsCount
+    pendingActionsCount,
+    moreCount,
+    easypaisaCount
   };
 }
 
@@ -3209,18 +3386,21 @@ export function setupMobileBreadcrumbs({
  */
 export function getMobileNavTabForScreen(screen, hash = '') {
   const currentHash = (hash ?? (typeof window !== 'undefined' && window.location ? window.location.hash : '')).toLowerCase();
-  if (currentHash === '#/collect' || currentHash === '#collect' || currentHash === '#quick-collect' || currentHash === '#/bulk-collect') {
+  // Deep links carry a customer id after the screen segment
+  // (#/collect/<id>, #/customers/<id>); match the first segment only so
+  // the selected bottom-nav tab stays correct on those routes.
+  const hashSegment = currentHash.replace(/^#\/?/, '').split(/[/?]/)[0];
+  if (hashSegment === 'collect' || hashSegment === 'quick-collect' || hashSegment === 'bulk-collect') {
     return 'collection';
   }
-  const s = String(screen || '').toLowerCase();
-  if (s === 'customers') return 'customers';
-  if (s === 'transactions' || s === 'payments' || s === 'collect' || s === 'collection') return 'collection';
+  const s = String(screen || '').toLowerCase() || hashSegment;
+  if (s === 'customers' || s === 'customer') return 'customers';
+  if (s === 'transactions' || s === 'payments' || s === 'collect' || s === 'collection' || s === 'recovery' || s === 'dues') return 'collection';
   if (s === 'reports' || s === 'bills' || s === 'alerts') return 'reports';
-  if (s === 'recovery' || s === 'dues') return 'collection';
-  if (s === 'backup' || s === 'settings' || s === 'assistant' || s === 'inventory' || s === 'analytics' || s === 'expenses' || s === 'easypaisa' || s === 'payments-inbox' || s === 'field-tools' || s === 'tools' || s === 'more') {
-    return 'more';
-  }
   if (!s || s === 'home') return 'home';
+  // Every other named screen (backup, analytics, expenses, easypaisa,
+  // installations, homeBudget, loans, waTemplates, wada, diagnostics-lab,
+  // field-tools, settings, ...) lives behind the More tab.
   return 'more';
 }
 
@@ -3231,6 +3411,8 @@ export function getMobileNavTabForScreen(screen, hash = '') {
  */
 export function syncMobileBottomNav(screen, hash) {
   if (typeof document === 'undefined') return 'home';
+  ensureMoreNavBadge(document);
+  setupMoreMenuSearch(document);
   const container = document.querySelector?.('.mobile-bottom-nav');
   if (!container) return 'home';
 
@@ -3245,6 +3427,9 @@ export function syncMobileBottomNav(screen, hash) {
     const act = btn.getAttribute?.('data-mobile-nav') === targetTab;
     if (typeof btn.setAttribute === 'function') {
       btn.setAttribute('aria-current', act ? 'page' : 'false');
+    }
+    if (btn.classList && typeof btn.classList.toggle === 'function') {
+      btn.classList.toggle('is-active', act);
     }
   });
 
@@ -3261,6 +3446,9 @@ export function syncMobileBottomNav(screen, hash) {
         (moreAction === 'backup' && normalizedScreen === 'settings');
       if (typeof btn.setAttribute === 'function') {
         btn.setAttribute('aria-current', isActive ? 'page' : 'false');
+      }
+      if (btn.classList && typeof btn.classList.toggle === 'function') {
+        btn.classList.toggle('is-active', isActive);
       }
     });
   }

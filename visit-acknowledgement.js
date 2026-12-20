@@ -56,14 +56,24 @@ function foldDigits(value) {
 
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC')
+  return value.normalize('NFKC').replace(/\u0640/g, '')
     .replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function identityKey(value) {
-  return foldDigits(cleanText(value)).toLowerCase();
+  // Compare-only canonical key: separators and leading zeros never
+  // split one visit/id/customer into two; stored spelling is kept.
+  return foldDigits(cleanText(value)).toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
+const PLACEHOLDER_KEYS = new Set(['', '0', 'na', 'unknown', 'notknown', 'notset', 'none', 'null', 'nil', 'tbd', 'notavailable', 'notgiven', 'notrecorded', 'missing', 'placeholder', 'xxx', 'نامعلوم']);
+function isPlaceholder(value) {
+  const key = identityKey(value ?? '');
+  return PLACEHOLDER_KEYS.has(key) || /^0+$/.test(key);
 }
 
 function meaningful(value) {
@@ -87,6 +97,10 @@ function text(value) {
   return cleanText(value);
 }
 
+function idText(value) {
+  return typeof value === 'number' && Number.isInteger(value) ? String(value) : cleanText(value);
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -96,7 +110,7 @@ export function validVisitAcknowledgementDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -117,16 +131,29 @@ function cleanAcknowledged(raw) {
 }
 
 function foldDate(value) {
-  const cleaned = text(value);
-  return validVisitAcknowledgementDate(cleaned) ? foldDigits(cleaned) : '';
+  const cleaned = foldDigits(text(value));
+  if (validVisitAcknowledgementDate(cleaned)) return cleaned;
+  // Normalize paths also read slash/dot dates; the strict
+  // validator above stays strict ISO only.
+  const m = /^(\d{1,4})[/.](\d{1,2})[/.](\d{1,4})$/.exec(cleaned);
+  if (!m) return '';
+  let iso;
+  if (m[1].length === 4) iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  else if (m[3].length === 4) iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  else return '';
+  return validVisitAcknowledgementDate(iso) ? iso : '';
 }
 
 function cleanFollowup(raw, notBefore = '') {
+  try { return cleanFollowupInner(raw, notBefore); } catch { return null; }
+}
+
+function cleanFollowupInner(raw, notBefore = '') {
   if (isGone(raw)) return null;
   if (!raw || typeof raw !== 'object') return null;
   const date = foldDate(raw.date);
   const note = text(raw.note);
-  if (!date || !meaningful(note)) return null;
+  if (!date || !meaningful(note) || isPlaceholder(note)) return null;
   if (notBefore && date < notBefore) return null;
   return { date, note };
 }
@@ -149,13 +176,18 @@ function cleanFollowups(raw, notBefore) {
 }
 
 function normalizeEntry(raw) {
+  try { return normalizeEntryInner(raw); } catch { return null; }
+}
+
+function normalizeEntryInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || isGone(raw)) return null;
-  const id = text(raw.id);
+  const id = idText(raw.id);
   const visitRef = text(raw.visitRef);
   const customer = text(raw.customer);
   const date = foldDate(raw.date);
   const note = text(raw.note);
   if (!id || !meaningful(visitRef) || !meaningful(customer) || !meaningful(note)) return null;
+  if (isPlaceholder(id) || isPlaceholder(visitRef) || isPlaceholder(customer) || isPlaceholder(note)) return null;
   if (!date) return null;
   const acknowledged = cleanAcknowledged(raw.acknowledged);
   if (acknowledged === null) return null;
@@ -192,21 +224,21 @@ export function recordVisitAcknowledgement(list, raw) {
 
 export function removeVisitAcknowledgement(list, id) {
   const clean = normalizeVisitAcknowledgementList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return clean;
   return clean.filter((item) => identityKey(item.id) !== identityKey(wanted));
 }
 
 export function findVisitAcknowledgement(list, id) {
   const clean = normalizeVisitAcknowledgementList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   if (!wanted) return null;
   return clean.find((item) => identityKey(item.id) === identityKey(wanted)) || null;
 }
 
 export function addVisitAcknowledgementFollowup(list, id, date, note) {
   const clean = normalizeVisitAcknowledgementList(list);
-  const wanted = text(id);
+  const wanted = idText(id);
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
@@ -274,7 +306,7 @@ export function visitsWithoutAcknowledgement(list, visitRefs) {
   const out = [];
   for (const raw of visitRefs) {
     const visitRef = text(raw);
-    if (!visitRef) continue;
+    if (!visitRef || isPlaceholder(visitRef)) continue;
     const key = identityKey(visitRef);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -331,7 +363,7 @@ export function visitAcknowledgementAllHtml(list) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@|%]/.test(cell.trimStart())) cell = `'${cell}`;
+  if (/^["'\s]*[=+\-@|%]/.test(cell)) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 

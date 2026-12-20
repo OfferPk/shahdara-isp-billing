@@ -68,7 +68,7 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   return foldDigits(String(value))
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -84,8 +84,24 @@ function idText(value) {
 function idKey(value) {
   return foldDigits(idText(value))
     .toLowerCase()
+    .replace(/^#+/, '')
     .replace(/[\s\-_/]+/g, '')
     .replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
+// Placeholder identity/name: punct-wrapped spellings ('(unknown).',
+// '(n/a)', '---', '#0') are still placeholders, never a customer.
+const PLACEHOLDER_WORDS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer', '0']);
+function placeholderKey(value) {
+  return cleanText(value).toLowerCase().replace(/^#+/, '').replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
+}
+function isPlaceholderId(value) {
+  const key = placeholderKey(value);
+  return PLACEHOLDER_WORDS.has(key) || /^-+$/.test(key) || /^0+$/.test(key);
+}
+function isPlaceholderName(value) {
+  const key = placeholderKey(value);
+  return PLACEHOLDER_WORDS.has(key) || /^-+$/.test(key);
 }
 
 
@@ -157,7 +173,7 @@ const PLACEHOLDER_NAMES = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 
 function normalizeChurnCustomer(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = idText(raw.id ?? raw.customerId);
-  if (!id) return null;
+  if (!id || isPlaceholderId(id)) return null;
   const joinedDate = validChurnDate(raw.joinedDate);
   const leftDate = validChurnDate(raw.leftDate);
   let inconsistent = false;
@@ -170,7 +186,7 @@ function normalizeChurnCustomer(raw) {
     customerId: id,
     customerName: (() => {
       const name = cleanText(raw.name ?? raw.customerName);
-      return name && !PLACEHOLDER_NAMES.has(name.toLowerCase()) ? name : id;
+      return name && !isPlaceholderName(name) ? name : id;
     })(),
     joinedDate,
     leftDate: effectiveLeft,
@@ -189,8 +205,9 @@ function toCents(amount) {
   if (typeof amount === 'number') {
     n = amount;
   } else if (typeof amount === 'string') {
-    const clean = foldDigits(amount).trim();
-    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(clean)) return null;
+    const clean = foldDigits(amount).replace(/\uff0c/g, ',').trim();
+    // Western (1,500,000) and lakh (15,00,000) grouping both parse.
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(clean)) return null;
     n = Number(clean.replaceAll(',', ''));
   } else {
     return null;
@@ -213,7 +230,8 @@ export function buildMonthlyChurnSummary({ month, customers = [], atRisk = [] } 
   const rows = [];
   const seenCustomers = new Set();
   for (const raw of Array.isArray(customers) ? customers : []) {
-    const row = normalizeChurnCustomer(raw);
+    let row;
+    try { row = normalizeChurnCustomer(raw); } catch { continue; }
     if (!row) continue;
     // The same customer twice (case/Urdu-digit/separator variant of
     // the id) is one customer, never two in the arithmetic.
@@ -265,14 +283,16 @@ export function buildMonthlyChurnSummary({ month, customers = [], atRisk = [] } 
   const atRiskIds = new Set();
   for (const entry of Array.isArray(atRisk) ? atRisk : []) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const id = idText(entry.customerId ?? entry.id);
-    if (!id) continue;
+    let id;
+    try { id = idText(entry.customerId ?? entry.id); } catch { continue; }
+    if (!id || isPlaceholderId(id)) continue;
     // One at-risk customer once, however the id is spelled.
     const key = idKey(id);
     if (atRiskIds.has(key)) continue;
     atRiskCount += 1;
     atRiskIds.add(key);
-    const cents = toCents(entry.monthlyAmount);
+    let cents;
+    try { cents = toCents(entry.monthlyAmount); } catch { cents = null; }
     if (cents === null) atRiskUnknownAmount += 1;
     else revenueAtRiskCents += cents;
   }
@@ -343,24 +363,50 @@ export function buildMonthlyChurnSummary({ month, customers = [], atRisk = [] } 
 // line into text/HTML/CSV: counts coerce to safe integers, the
 // month canonicalises, and list rows are cleaned like real rows.
 function safeCount(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  // Strict plain counts only: hex/bool/array spellings are forged.
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) {
+    const n = Number(foldDigits(value).trim());
+    return Number.isSafeInteger(n) ? n : 0;
+  }
+  return 0;
+}
+function safeSigned(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value === 'string' && /^-?\d+$/.test(foldDigits(value).trim())) {
+    const n = Number(foldDigits(value).trim());
+    return Number.isSafeInteger(n) ? n : null;
+  }
+  return null;
 }
 
-function safeView(view) {
-  if (!view || typeof view !== 'object' || Array.isArray(view)) return null;
+function safeView(rawView) {
+  let view;
+  try { view = rawView && typeof rawView === 'object' && !Array.isArray(rawView) ? { ...rawView } : null; } catch { return null; }
+  if (!view) return null;
   const cleanList = (list, dateKey) =>
     (Array.isArray(list) ? list : [])
       .filter((row) => row && typeof row === 'object' && !Array.isArray(row))
-      .map((row) => ({
-        customerId: idText(row.customerId ?? row.id),
-        customerName: cleanText(row.customerName ?? row.name) || idText(row.customerId ?? row.id),
-        [dateKey]: validChurnDate(row[dateKey]) || '',
-      }))
-      .filter((row) => row.customerName);
-  const percent = Number(view.churnRatePercent);
-  const revenue = Number(view.revenueAtRisk);
-  const net = Number(view.netChange);
+      .map((row) => {
+        try {
+          const id = idText(row.customerId ?? row.id);
+          const name = cleanText(row.customerName ?? row.name);
+          return {
+            customerId: id,
+            customerName: name && !isPlaceholderName(name) ? name : id,
+            [dateKey]: validChurnDate(row[dateKey]) || '',
+          };
+        } catch { return { customerId: '', customerName: '', [dateKey]: '' }; }
+      })
+      .filter((row) => row.customerName && !isPlaceholderId(row.customerId));
+  // Percent derives from the rate itself; a forged percent/revenue
+  // (99999%, Rs. 1e21, sub-cent) never reaches text/HTML/CSV.
+  const rate = typeof view.churnRate === 'number' && Number.isFinite(view.churnRate)
+    && view.churnRate >= 0 && view.churnRate <= 1000 ? view.churnRate : null;
+  const percent = rate === null ? null : Math.round(rate * 1000) / 10;
+  const revenueCents = typeof view.revenueAtRisk === 'number' ? toCents(view.revenueAtRisk) : null;
+  const revenue = revenueCents === null ? 0 : fromCents(revenueCents);
+  const net = safeSigned(view.netChange);
   return {
     month: validChurnMonth(view.month) || 'unknown',
     start: safeCount(view.start),
@@ -368,10 +414,10 @@ function safeView(view) {
     departed: safeCount(view.departed),
     stayed: safeCount(view.stayed),
     end: safeCount(view.end),
-    netChange: Number.isFinite(net) ? Math.trunc(net) : safeCount(view.newCustomers) - safeCount(view.departed),
-    churnRate: view.churnRate === null || !Number.isFinite(percent) ? null : Number(view.churnRate),
-    churnRatePercent: Number.isFinite(percent) ? percent : null,
-    revenueAtRisk: Number.isFinite(revenue) && revenue > 0 ? revenue : 0,
+    netChange: net !== null ? net : safeCount(view.newCustomers) - safeCount(view.departed),
+    churnRate: rate,
+    churnRatePercent: percent,
+    revenueAtRisk: revenue,
     atRiskCount: safeCount(view.atRiskCount),
     reconciles: view.reconciles === true,
     basis: cleanText(view.basis),

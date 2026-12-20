@@ -24,16 +24,30 @@ function foldMohallaChangeDigits(value) {
 
 function cleanMohallaChangeText(value) {
   return typeof value === 'string'
-    ? foldMohallaChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).replace(/\s+/g, ' ').trim()
+    ? foldMohallaChangeDigits(value.normalize('NFKC').replace(/\u200B/g, ' ').replace(/[\u200D-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD\u0640]/g, '')).replace(/\s+/g, ' ').trim()
     : '';
 }
 
+function cleanMohallaChangeId(value) {
+  if (typeof value === 'number' && Number.isInteger(value)) value = String(value);
+  return cleanMohallaChangeText(value);
+}
+
+function capMohallaChangeText(value, max) {
+  return [...value].slice(0, max).join('');
+}
+
 function isMohallaChangePlaceholder(value) {
-  return MOHALLA_CHANGE_PLACEHOLDERS.has(cleanMohallaChangeKey(value));
+  return MOHALLA_CHANGE_PLACEHOLDERS.has(cleanMohallaChangeNameKey(value));
 }
 
 function cleanMohallaChangeKey(value) {
-  return cleanMohallaChangeText(value).toLowerCase();
+  const key = cleanMohallaChangeId(value).replace(/\s+/g, '').toLowerCase();
+  return key.replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
+function cleanMohallaChangeNameKey(value) {
+  return cleanMohallaChangeText(value).replace(/[\u200C\u200D]/g, '').toLowerCase();
 }
 
 function isMohallaChangeLeapYear(year) {
@@ -43,9 +57,10 @@ function isMohallaChangeLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictMohallaChangeDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldMohallaChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldMohallaChangeDigits(cleanMohallaChangeText(value)));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -59,26 +74,29 @@ function escapeMohallaChangeHtml(value) {
 }
 
 function normalizeMohallaChangeAnnotation(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const text = cleanMohallaChangeText(raw.text).slice(0, MOHALLA_CHANGE_ANNOTATION_MAX_LENGTH);
+  const text = capMohallaChangeText(cleanMohallaChangeText(raw.text), MOHALLA_CHANGE_ANNOTATION_MAX_LENGTH);
   const date = cleanMohallaChangeText(raw.date);
   if (!text || isMohallaChangePlaceholder(text)) return null;
   if (!isStrictMohallaChangeDate(date)) return null;
   return { text, date };
+  } catch { return null; }
 }
 
 export function normalizeMohallaChangeEntry(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = cleanMohallaChangeText(raw.id);
-  const customerId = cleanMohallaChangeText(raw.customerId);
-  const oldMohalla = cleanMohallaChangeText(raw.oldMohalla).slice(0, MOHALLA_CHANGE_MOHALLA_MAX_LENGTH);
-  const newMohalla = cleanMohallaChangeText(raw.newMohalla).slice(0, MOHALLA_CHANGE_MOHALLA_MAX_LENGTH);
+  const id = cleanMohallaChangeId(raw.id);
+  const customerId = cleanMohallaChangeId(raw.customerId);
+  const oldMohalla = capMohallaChangeText(cleanMohallaChangeText(raw.oldMohalla), MOHALLA_CHANGE_MOHALLA_MAX_LENGTH);
+  const newMohalla = capMohallaChangeText(cleanMohallaChangeText(raw.newMohalla), MOHALLA_CHANGE_MOHALLA_MAX_LENGTH);
   const changeDate = cleanMohallaChangeText(raw.changeDate);
   const recordedRaw = cleanMohallaChangeText(raw.recordedBy);
-  const recordedBy = isMohallaChangePlaceholder(recordedRaw) ? '' : recordedRaw.slice(0, MOHALLA_CHANGE_RECORDED_BY_MAX_LENGTH);
+  const recordedBy = isMohallaChangePlaceholder(recordedRaw) ? '' : capMohallaChangeText(recordedRaw, MOHALLA_CHANGE_RECORDED_BY_MAX_LENGTH);
   if (!id || !customerId || isMohallaChangePlaceholder(id) || isMohallaChangePlaceholder(customerId)) return null;
   if (!oldMohalla || !newMohalla || isMohallaChangePlaceholder(oldMohalla) || isMohallaChangePlaceholder(newMohalla)) return null;
-  if (cleanMohallaChangeKey(oldMohalla) === cleanMohallaChangeKey(newMohalla)) return null;
+  if (cleanMohallaChangeNameKey(oldMohalla) === cleanMohallaChangeNameKey(newMohalla)) return null;
   if (!isStrictMohallaChangeDate(changeDate)) return null;
   const annotations = [];
   if (Array.isArray(raw.annotations)) {
@@ -93,6 +111,7 @@ export function normalizeMohallaChangeEntry(raw) {
     }
   }
   return { id, customerId, oldMohalla, newMohalla, changeDate, recordedBy, annotations };
+  } catch { return null; }
 }
 
 export function normalizeMohallaChangeList(list) {
@@ -115,6 +134,10 @@ export function recordMohallaChangeEntry(list, entry) {
   const fresh = normalizeMohallaChangeEntry(entry);
   if (!fresh) return normalized;
   if (normalized.some(existing => cleanMohallaChangeKey(existing.id) === cleanMohallaChangeKey(fresh.id))) return normalized;
+  if (normalized.some(existing => cleanMohallaChangeKey(existing.customerId) === cleanMohallaChangeKey(fresh.customerId)
+    && cleanMohallaChangeNameKey(existing.oldMohalla) === cleanMohallaChangeNameKey(fresh.oldMohalla)
+    && cleanMohallaChangeNameKey(existing.newMohalla) === cleanMohallaChangeNameKey(fresh.newMohalla)
+    && existing.changeDate === fresh.changeDate)) return normalized;
   return [...normalized, fresh];
 }
 

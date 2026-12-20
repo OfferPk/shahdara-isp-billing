@@ -24,16 +24,30 @@ function foldMoveHistoryDigits(value) {
 
 function cleanMoveHistoryText(value) {
   return typeof value === 'string'
-    ? foldMoveHistoryDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).replace(/\s+/g, ' ').trim()
+    ? foldMoveHistoryDigits(value.normalize('NFKC').replace(/\u200B/g, ' ').replace(/[\u200D-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD\u0640]/g, '')).replace(/\s+/g, ' ').trim()
     : '';
 }
 
+function cleanMoveHistoryId(value) {
+  if (typeof value === 'number' && Number.isInteger(value)) value = String(value);
+  return cleanMoveHistoryText(value);
+}
+
+function capMoveHistoryText(value, max) {
+  return [...value].slice(0, max).join('');
+}
+
 function isMoveHistoryPlaceholder(value) {
-  return MOVE_HISTORY_PLACEHOLDERS.has(cleanMoveHistoryKey(value));
+  return MOVE_HISTORY_PLACEHOLDERS.has(cleanMoveHistoryNameKey(value));
 }
 
 function cleanMoveHistoryKey(value) {
-  return cleanMoveHistoryText(value).toLowerCase();
+  const key = cleanMoveHistoryId(value).replace(/\s+/g, '').toLowerCase();
+  return key.replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
+function cleanMoveHistoryNameKey(value) {
+  return cleanMoveHistoryText(value).replace(/[\u200C\u200D]/g, '').toLowerCase();
 }
 
 function isMoveHistoryLeapYear(year) {
@@ -43,9 +57,10 @@ function isMoveHistoryLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictMoveHistoryDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldMoveHistoryDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldMoveHistoryDigits(cleanMoveHistoryText(value)));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -59,32 +74,35 @@ function escapeMoveHistoryHtml(value) {
 }
 
 function normalizeMoveHistoryAnnotation(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const text = cleanMoveHistoryText(raw.text).slice(0, MOVE_HISTORY_ANNOTATION_MAX_LENGTH);
+  const text = capMoveHistoryText(cleanMoveHistoryText(raw.text), MOVE_HISTORY_ANNOTATION_MAX_LENGTH);
   const date = cleanMoveHistoryText(raw.date);
   if (!text || isMoveHistoryPlaceholder(text)) return null;
   if (!isStrictMoveHistoryDate(date)) return null;
   return { text, date };
+  } catch { return null; }
 }
 
 export function normalizeMoveHistoryEntry(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = cleanMoveHistoryText(raw.id);
-  const customerId = cleanMoveHistoryText(raw.customerId);
+  const id = cleanMoveHistoryId(raw.id);
+  const customerId = cleanMoveHistoryId(raw.customerId);
   const oldMohallaRaw = cleanMoveHistoryText(raw.oldMohalla);
-  const oldMohalla = isMoveHistoryPlaceholder(oldMohallaRaw) ? '' : oldMohallaRaw.slice(0, MOVE_HISTORY_MOHALLA_MAX_LENGTH);
+  const oldMohalla = isMoveHistoryPlaceholder(oldMohallaRaw) ? '' : capMoveHistoryText(oldMohallaRaw, MOVE_HISTORY_MOHALLA_MAX_LENGTH);
   const oldAddressRaw = cleanMoveHistoryText(raw.oldAddress);
-  const oldAddress = isMoveHistoryPlaceholder(oldAddressRaw) ? '' : oldAddressRaw.slice(0, MOVE_HISTORY_ADDRESS_MAX_LENGTH);
+  const oldAddress = isMoveHistoryPlaceholder(oldAddressRaw) ? '' : capMoveHistoryText(oldAddressRaw, MOVE_HISTORY_ADDRESS_MAX_LENGTH);
   const newMohallaRaw = cleanMoveHistoryText(raw.newMohalla);
-  const newMohalla = isMoveHistoryPlaceholder(newMohallaRaw) ? '' : newMohallaRaw.slice(0, MOVE_HISTORY_MOHALLA_MAX_LENGTH);
+  const newMohalla = isMoveHistoryPlaceholder(newMohallaRaw) ? '' : capMoveHistoryText(newMohallaRaw, MOVE_HISTORY_MOHALLA_MAX_LENGTH);
   const newAddressRaw = cleanMoveHistoryText(raw.newAddress);
-  const newAddress = isMoveHistoryPlaceholder(newAddressRaw) ? '' : newAddressRaw.slice(0, MOVE_HISTORY_ADDRESS_MAX_LENGTH);
+  const newAddress = isMoveHistoryPlaceholder(newAddressRaw) ? '' : capMoveHistoryText(newAddressRaw, MOVE_HISTORY_ADDRESS_MAX_LENGTH);
   const moveDate = cleanMoveHistoryText(raw.moveDate);
   if (!id || !customerId || isMoveHistoryPlaceholder(id) || isMoveHistoryPlaceholder(customerId)) return null;
   if (!oldMohalla && !oldAddress && !newMohalla && !newAddress) return null;
   if ((oldMohalla || oldAddress) && (newMohalla || newAddress)
-    && cleanMoveHistoryKey(oldMohalla) === cleanMoveHistoryKey(newMohalla)
-    && cleanMoveHistoryKey(oldAddress) === cleanMoveHistoryKey(newAddress)) return null;
+    && cleanMoveHistoryNameKey(oldMohalla) === cleanMoveHistoryNameKey(newMohalla)
+    && cleanMoveHistoryNameKey(oldAddress) === cleanMoveHistoryNameKey(newAddress)) return null;
   if (!isStrictMoveHistoryDate(moveDate)) return null;
   const annotations = [];
   if (Array.isArray(raw.annotations)) {
@@ -99,6 +117,7 @@ export function normalizeMoveHistoryEntry(raw) {
     }
   }
   return { id, customerId, oldMohalla, oldAddress, newMohalla, newAddress, moveDate, annotations };
+  } catch { return null; }
 }
 
 export function normalizeMoveHistoryList(list) {
@@ -121,6 +140,12 @@ export function recordMoveHistoryEntry(list, entry) {
   const fresh = normalizeMoveHistoryEntry(entry);
   if (!fresh) return normalized;
   if (normalized.some(existing => cleanMoveHistoryKey(existing.id) === cleanMoveHistoryKey(fresh.id))) return normalized;
+  if (normalized.some(existing => cleanMoveHistoryKey(existing.customerId) === cleanMoveHistoryKey(fresh.customerId)
+    && cleanMoveHistoryNameKey(existing.oldMohalla) === cleanMoveHistoryNameKey(fresh.oldMohalla)
+    && cleanMoveHistoryNameKey(existing.oldAddress) === cleanMoveHistoryNameKey(fresh.oldAddress)
+    && cleanMoveHistoryNameKey(existing.newMohalla) === cleanMoveHistoryNameKey(fresh.newMohalla)
+    && cleanMoveHistoryNameKey(existing.newAddress) === cleanMoveHistoryNameKey(fresh.newAddress)
+    && existing.moveDate === fresh.moveDate)) return normalized;
   return [...normalized, fresh];
 }
 

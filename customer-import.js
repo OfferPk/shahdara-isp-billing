@@ -51,7 +51,7 @@ export async function readPdfText(file, { importer = url => import(/* @vite-igno
     const rows = new Map();
     for (const item of content.items ?? []) {
       // One malformed item (no text/position) must not lose the page.
-      if (!item?.str?.trim() || !Array.isArray(item.transform)
+      if (typeof item?.str !== 'string' || !item.str.trim() || !Array.isArray(item.transform)
         || !Number.isFinite(item.transform[4]) || !Number.isFinite(item.transform[5])) continue;
       const y = Math.round(item.transform[5]);
       const key = [...rows.keys()].find(k => Math.abs(k - y) <= 2) ?? y;

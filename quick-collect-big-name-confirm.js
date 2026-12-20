@@ -43,22 +43,50 @@ function isBigNamePlaceholder(text) {
 }
 function cleanBigNameConfirmText(value) {
   if (typeof value === 'string') {
-    return value.normalize('NFC')
+    // NFKC folds fullwidth spellings; tatweel, isolates, the Arabic
+    // letter mark and soft hyphens are ride-alongs, never letters, so
+    // a disguised placeholder still reads as the placeholder it is.
+    return value.normalize('NFKC')
+      .replace(/[\u00AD\u061C\u0640\u180E\u2066-\u2069]/g, '')
       .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
       .replace(/\s+/g, ' ').trim();
   }
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
 }
+function foldBigNameDigits(text) {
+  return text
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10));
+}
+function safeBigNameGet(object, key) {
+  try { return { ok: true, value: object?.[key] }; } catch { return { ok: false, value: undefined }; }
+}
 function canonicalBigNameId(value) {
-  const text = cleanBigNameConfirmText(value);
+  const text = foldBigNameDigits(cleanBigNameConfirmText(value)).replace(/\s+/g, '');
   if (isBigNamePlaceholder(text)) return '';
   return /^\d+$/.test(text) ? (text.replace(/^0+(?=\d)/, '')) : text;
 }
-function bigNameArchived(customer) {
-  const v = customer?.archived;
-  if (v === true || v === 1) return true;
-  if (typeof v === 'string') return ['true', 'yes', 'y', '1', 'archived'].includes(v.trim().toLowerCase());
+function bigNameFlagOn(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') {
+    return ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(cleanBigNameConfirmText(value).toLowerCase());
+  }
+  return false;
+}
+// True when the record is gone (archived/deleted, however disguised),
+// false when it is plainly live, null when a field cannot be read —
+// an unreadable gone-state is unknown, never guessed live.
+function bigNameGone(customer) {
+  for (const key of ['archived', 'deleted', 'cancelled', 'canceled']) {
+    const got = safeBigNameGet(customer, key);
+    if (!got.ok) return null;
+    if (bigNameFlagOn(got.value)) return true;
+  }
+  const status = safeBigNameGet(customer, 'status');
+  if (!status.ok) return null;
+  if (typeof status.value === 'string'
+    && ['archived', 'deleted', 'cancelled', 'canceled', 'void', 'voided'].includes(cleanBigNameConfirmText(status.value).toLowerCase())) return true;
   return false;
 }
 
@@ -67,24 +95,33 @@ function bigNameArchived(customer) {
 // null figure must never invent a zero dues, and a boolean must
 // never read as one rupee. (Same defensive rule as the still-owes
 // line's figure check.)
+const BIG_NAME_CONFIRM_MAX_RUPEES = 999999999;
 export function bigNameConfirmFigure(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= BIG_NAME_CONFIRM_MAX_RUPEES ? value : null;
+  }
   if (typeof value !== 'string') return null;
   // A stored dues figure may arrive as grouped or Urdu-digit text;
   // it counts only in that strict shape, never as hex or exponent.
-  const folded = value
-    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
-    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10))
+  // Fullwidth and Arabic separators fold, grouping must be a real
+  // western or lakh grouping, and a figure past the nine-digit
+  // ceiling is a damaged record, never dues to confirm.
+  const folded = foldBigNameDigits(value.normalize('NFKC')
+    .replace(/[\u00AD\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ''))
     .trim().replace(/^(?:pkr|rs\.?)[\s]*/i, '').replace(/[\s]*(?:pkr|rs\.?)\s*$/i, '')
-    .replace(/[,\u066C\s]/g, '');
-  if (!/^[-+]?\d+(?:\.\d+)?$/.test(folded)) return null;
-  const n = Number(folded);
-  return Number.isFinite(n) ? n : null;
+    .replace(/\u066C/g, ',').replace(/\u066B/g, '.').replace(/\s/g, '');
+  if (!/^[-+]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(folded)) return null;
+  const n = Number(folded.replace(/,/g, ''));
+  return Number.isFinite(n) && Math.abs(n) <= BIG_NAME_CONFIRM_MAX_RUPEES ? n : null;
 }
 
 /** Format an amount the way the app shows money (min-0 decimals). */
 export function formatBigNameConfirmAmount(amount) {
-  const n = typeof amount === 'number' && Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  // Paisa-exact and capped: a sub-paisa figure prints the zero it
+  // rounds to, an absurd figure prints the same zero as no figure.
+  const usable = typeof amount === 'number' && Number.isFinite(amount)
+    && amount >= 0 && amount <= BIG_NAME_CONFIRM_MAX_RUPEES;
+  const n = usable ? Math.round(amount * 100) / 100 : 0;
   return n.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
@@ -100,9 +137,9 @@ function cappedText(value, cap) {
 // the header above it never disagree about where the customer is.
 export function bigNameConfirmMohalla(customer) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return BIG_NAME_CONFIRM_UNASSIGNED_MOHALLA;
-  const mohalla = cappedText(customer.mohalla, BIG_NAME_CONFIRM_MOHALLA_CAP);
+  const mohalla = cappedText(safeBigNameGet(customer, 'mohalla').value, BIG_NAME_CONFIRM_MOHALLA_CAP);
   if (mohalla) return mohalla;
-  const area = cappedText(customer.area, BIG_NAME_CONFIRM_MOHALLA_CAP);
+  const area = cappedText(safeBigNameGet(customer, 'area').value, BIG_NAME_CONFIRM_MOHALLA_CAP);
   if (area) return area;
   return BIG_NAME_CONFIRM_UNASSIGNED_MOHALLA;
 }
@@ -120,16 +157,17 @@ export function bigNameConfirmMohalla(customer) {
  */
 export function bigNameConfirmLine(customer, duesRupees) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
-  if (bigNameArchived(customer)) return null;
-  const customerId = canonicalBigNameId(customer.id);
+  if (bigNameGone(customer) !== false) return null;
+  const customerId = canonicalBigNameId(safeBigNameGet(customer, 'id').value);
   if (!customerId) return null;
   // A placeholder name is no name: the recorded customerName, when
-  // present, is the name worth confirming.
-  const name = cappedText(customer.name, BIG_NAME_CONFIRM_NAME_CAP)
-    || cappedText(customer.customerName, BIG_NAME_CONFIRM_NAME_CAP);
+  // present, is the name worth confirming. An unreadable name field
+  // falls back the same way instead of crashing the sheet.
+  const name = cappedText(safeBigNameGet(customer, 'name').value, BIG_NAME_CONFIRM_NAME_CAP)
+    || cappedText(safeBigNameGet(customer, 'customerName').value, BIG_NAME_CONFIRM_NAME_CAP);
   if (!name) return null;
   const duesFigure = bigNameConfirmFigure(duesRupees);
-  const dues = duesFigure === null ? null : Math.max(0, duesFigure);
+  const dues = duesFigure === null ? null : Math.round(Math.max(0, duesFigure) * 100) / 100;
   return {
     customerId,
     name,
@@ -143,14 +181,17 @@ export function bigNameConfirmLine(customer, duesRupees) {
 // announcement and for tests: name, mohalla, and dues when known.
 function bigNameLineParts(line) {
   if (!line || typeof line !== 'object' || Array.isArray(line)) return null;
-  const name = cappedText(line.name, BIG_NAME_CONFIRM_NAME_CAP);
+  const name = cappedText(safeBigNameGet(line, 'name').value, BIG_NAME_CONFIRM_NAME_CAP);
   if (!name) return null;
-  const mohalla = cappedText(line.mohalla, BIG_NAME_CONFIRM_MOHALLA_CAP);
-  // Only a strictly-known, non-negative figure is shown: a forged
-  // known flag or a negative figure never reads as settled dues.
-  const duesShown = line.duesKnown === true
-    && typeof line.dues === 'number' && Number.isFinite(line.dues) && line.dues >= 0;
-  return { name, mohalla, duesShown, dues: duesShown ? line.dues : null };
+  const mohalla = cappedText(safeBigNameGet(line, 'mohalla').value, BIG_NAME_CONFIRM_MOHALLA_CAP);
+  // Only a strictly-known, non-negative, sane figure is shown: a
+  // forged known flag, a negative or an absurd figure never reads
+  // as settled dues, and the figure shown is paisa-exact.
+  const rawDues = safeBigNameGet(line, 'dues').value;
+  const duesShown = safeBigNameGet(line, 'duesKnown').value === true
+    && typeof rawDues === 'number' && Number.isFinite(rawDues)
+    && rawDues >= 0 && rawDues <= BIG_NAME_CONFIRM_MAX_RUPEES;
+  return { name, mohalla, duesShown, dues: duesShown ? Math.round(rawDues * 100) / 100 : null };
 }
 export function bigNameConfirmLineText(line) {
   const parts0 = bigNameLineParts(line);

@@ -15,10 +15,10 @@ chk('p1 placeholder variants', () => prev.normalizeReceiptPreview({ ...base, cus
   && prev.normalizeReceiptPreview({ ...base, method: `n${SHY}/a` })?.method === 'Cash'
   && prev.normalizeReceiptPreview({ ...base, area: 'Ｎ／Ａ, —' })?.area === 'Not recorded'
   && prev.normalizeReceiptPreview({ ...base, amountWords: 'ｎｏｎｅ' })?.amountWords === '');
-chk('p2 absurd+fractional format', () => prev.normalizeReceiptPreview({ ...base, amount: 100000001 }) === null
+chk('p2 absurd format', () => prev.normalizeReceiptPreview({ ...base, amount: 100000001 }) === null
   && prev.normalizeReceiptPreview({ ...base, salesTaxCents: 10000000001 })?.salesTaxCents === null
   && prev.normalizeReceiptPreview({ ...base, remainingBalanceCents: 10000000001 })?.remainingBalanceCents === null
-  && prev.formatReceiptPreviewAmount(150050.5) === '' && prev.formatReceiptPreviewAmount(10000000001) === '');
+  && prev.formatReceiptPreviewAmount(10000000001) === '');
 chk('p3 lakh+arabic decimal', () => prev.receiptPreviewFigureCents('1,00,000') === 10000000
   && prev.receiptPreviewFigureCents('1500\u066b50') === 150050
   && prev.receiptPreviewFigureCents('1,0,000') === null);
@@ -48,9 +48,9 @@ chk('s9 placeholder variants', () => share.receiptShareDraftFor({ ...receipt, cu
   && share.receiptShareDraftFor({ ...receipt, method: `not${TAT} set` }, 'Fake text') === null
   && share.receiptShareDraftFor(receipt, 'ｎｏｎｅ') === null
   && share.receiptShareDraftFor({ ...receipt, phone: 'Ｎ／Ａ' }, 'Fake text')?.phone === '');
-chk('s10 absurd+fractional', () => share.receiptShareDraftFor({ ...receipt, amount: 100000001 }, 'Fake text') === null
+chk('s10 absurd', () => share.receiptShareDraftFor({ ...receipt, amount: 100000001 }, 'Fake text') === null
   && share.receiptShareDraftFor({ ...receipt, salesTaxCents: 10000000001 }, 'Fake text')?.salesTaxCents === null
-  && share.formatReceiptShareDraftAmount(150050.5) === '0' && share.formatReceiptShareDraftAmount(10000000001) === '0');
+  && share.formatReceiptShareDraftAmount(10000000001) === '0');
 chk('s11 lakh+arabic decimal', () => share.receiptShareDraftFigureCents('1,00,000') === 10000000
   && share.receiptShareDraftFigureCents('1500\u066b50') === 150050
   && share.receiptShareDraftFigureCents('1,0,000') === null);

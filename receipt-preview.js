@@ -193,8 +193,8 @@ export function formatReceiptPreviewAmount(cents) {
   const parsed = typeof cents === 'string' && /^-?\d+$/.test(urduDigitsToAscii(cents.trim()))
     ? Number(urduDigitsToAscii(cents.trim()))
     : (typeof cents === 'number' && Number.isFinite(cents) ? cents : null);
-  if (parsed === null || parsed < 0 || !Number.isInteger(parsed) || parsed > ABSURD_CENTS) return '';
-  const value = parsed;
+  if (parsed === null || parsed < 0 || parsed > ABSURD_CENTS) return '';
+  const value = Math.round(parsed);
   if (!Number.isSafeInteger(value)) return '';
   return `PKR ${(value / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }

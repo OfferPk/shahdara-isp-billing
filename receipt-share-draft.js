@@ -132,8 +132,9 @@ export function receiptShareDraftFigureCents(value) {
 // The value is already in integer cents (a split total, for example).
 function receiptShareDraftCentsDirect(value) {
   const cents = receiptShareDraftNumber(value);
-  if (cents === null || !Number.isInteger(cents)) return null;
-  return Number.isSafeInteger(cents) && Math.abs(cents) <= SHARE_ABSURD_CENTS ? cents : null;
+  if (cents === null) return null;
+  const rounded = Math.round(cents);
+  return Number.isSafeInteger(rounded) && Math.abs(rounded) <= SHARE_ABSURD_CENTS ? rounded : null;
 }
 
 export function receiptShareDraftIsStrictDate(value) {

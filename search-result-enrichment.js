@@ -45,6 +45,10 @@ import {
 } from './customer-status-filter.js';
 import { normalizeLedgerDay, formatLedgerDay } from './ledger-single-day.js';
 
+const ENRICHMENT_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'false',
+  'undefined', 'nan', 'todo', 'tbd', 'pending', 'xxx']);
+
 /** Escapes HTML characters for safe template string interpolation. */
 function escapeSearchResultEnrichmentHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -82,7 +86,8 @@ function foldEnrichmentDigits(value) {
     .replace(/[\t\n\r\f\v\u200B\uFEFF]/g, ' ')
     .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) =>
-      String(ch.codePointAt(0) - (ch.codePointAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+      String(ch.codePointAt(0) - (ch.codePointAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)))
+    .replace(/\u066B/g, '.').replace(/\u066C/g, '');
 }
 
 // One recorded payment day: the strict day itself, the same day
@@ -108,25 +113,29 @@ function enrichmentPaymentDay(value) {
 function enrichmentPaymentTakenBack(payment) {
   const flag = (value) => value === true || value === 1
     || (typeof value === 'string'
-      && ['true', 'yes', '1'].includes(
+      && ['true', 'yes', '1', 'on', 'y'].includes(
         foldEnrichmentDigits(value.normalize('NFKC')).trim().toLowerCase()));
   if (flag(payment.voided) || flag(payment.deleted) || flag(payment.cancelled)) return true;
   const state = typeof payment.status === 'string'
     ? foldEnrichmentDigits(payment.status.normalize('NFKC')).trim().toLowerCase()
-      .replace(/[_\s]+/g, '-')
+      .replace(/[_\s]+/g, '-').replace(/^[.!-]+|[.!-]+$/g, '')
     : '';
-  return ['voided', 'void', 'deleted', 'cancelled', 'canceled', 'reversed'].includes(state);
+  return ['voided', 'void', 'deleted', 'cancelled', 'canceled', 'reversed',
+    'trash', 'trashed'].includes(state);
 }
 
 // A positive amount as recorded: a plain number, or plain decimal
 // words (grouping commas and Urdu digits folded). A flag, a list,
 // or a hex or infinity spelling is not money and never qualifies.
 function enrichmentPaymentAmount(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  // A sub-paisa figure is not money anyone paid; it never qualifies.
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.round(value * 100) / 100 === value ? value : null;
+  }
   if (typeof value !== 'string') return null;
   const text = foldEnrichmentDigits(value.normalize('NFKC'))
     .replace(/[\s,]/g, '');
-  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
 }
@@ -140,16 +149,25 @@ export function searchResultLastPaymentDate(customer, referenceDate) {
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
   let latest = null;
   for (const bill of bills) {
-    const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+    let payments = [];
+    try {
+      payments = Array.isArray(bill?.payments) ? bill.payments : [];
+    } catch {
+      continue;
+    }
     for (const payment of payments) {
-      if (!payment || typeof payment !== 'object') continue;
-      if (enrichmentPaymentTakenBack(payment)) continue;
-      const date = enrichmentPaymentDay(payment.date);
-      if (!date) continue;
-      if (reference && date > reference) continue;
-      const amount = enrichmentPaymentAmount(payment.amount);
-      if (amount === null || amount <= 0) continue;
-      if (!latest || date >= latest) latest = date;
+      try {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        if (enrichmentPaymentTakenBack(payment)) continue;
+        const date = enrichmentPaymentDay(payment.date);
+        if (!date) continue;
+        if (reference && date > reference) continue;
+        const amount = enrichmentPaymentAmount(payment.amount);
+        if (amount === null || amount <= 0) continue;
+        if (!latest || date >= latest) latest = date;
+      } catch {
+        continue;
+      }
     }
   }
   return latest;
@@ -167,19 +185,25 @@ export function searchResultLastPaymentDate(customer, referenceDate) {
  * status at all.
  */
 export function searchResultAccountStatusLabels(customer, context = {}) {
-  if (!customer || typeof customer !== 'object') return [];
-  const allocations = context?.allocations ?? null;
-  const labels = [];
-  if (customerHasOverdueBill(customer, allocations, context?.referenceDate)) {
-    labels.push('Overdue');
-  } else if (searchResultDuesCents(customer, allocations) > 0) {
-    labels.push('Due');
-  } else {
-    labels.push('Paid up');
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return [];
+  try {
+    // A damaged row whose own fields throw on read has no status.
+    void customer.bills;
+    const allocations = context?.allocations ?? null;
+    const labels = [];
+    if (customerHasOverdueBill(customer, allocations, context?.referenceDate)) {
+      labels.push('Overdue');
+    } else if (searchResultDuesCents(customer, allocations) > 0) {
+      labels.push('Due');
+    } else {
+      labels.push('Paid up');
+    }
+    if (customerIsSuspended(customer, context?.suspendedCustomerIds)) labels.push('Suspended');
+    if (customerIsNew(customer, context?.currentMonth)) labels.push('New');
+    return labels;
+  } catch {
+    return [];
   }
-  if (customerIsSuspended(customer, context?.suspendedCustomerIds)) labels.push('Suspended');
-  if (customerIsNew(customer, context?.currentMonth)) labels.push('New');
-  return labels;
 }
 
 /**
@@ -217,8 +241,12 @@ export function searchResultEnrichmentHtml(enrichment) {
     const label = foldEnrichmentDigits(raw.normalize('NFKC'))
       .replace(/\s+/g, ' ').trim()
       .replace(/^[\u200C\u200D]+|[\u200C\u200D]+$/g, '');
-    if (!label || seen.has(label.toLowerCase())) continue;
-    seen.add(label.toLowerCase());
+    // A placeholder label ('N/A', '-') names no state, and the same
+    // state spelled with different punctuation ('Paid up' /
+    // 'paid-up') is one label, shown once in its first spelling.
+    const key = label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    if (!label || ENRICHMENT_PLACEHOLDER_KEYS.has(key) || seen.has(key)) continue;
+    seen.add(key);
     labels.push(label);
   }
   if (labels.length === 0) return '';

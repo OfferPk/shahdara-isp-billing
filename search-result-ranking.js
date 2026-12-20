@@ -53,6 +53,7 @@ const foldSearchText = (value) => String(value ?? '')
   .replace(/\u0643/g, '\u06a9')
   .replace(/[\u0647\u0629]/g, '\u06c1')
   .replace(/[\u0622\u0623\u0625]/g, '\u0627')
+  .replace(/\u066b/g, '.').replace(/\u066c/g, '')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
 
 const normalizedText = (value) => foldSearchText(value).trim().toLocaleLowerCase();
@@ -62,12 +63,36 @@ const collapseSpaces = (value) => normalizedText(value).replace(/\s+/g, ' ');
 /** The Plan 427 name-order key: NFKC, trimmed, single-spaced, lowercased. */
 const normalizeName = (value) => collapseSpaces(value);
 
+// A placeholder an import leaves behind ('N/A', '-', 'unknown') is
+// nobody: it never matches a query, never dedupes two customers into
+// one, and a placeholder mergedInto merges into nobody.
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'notset',
+  'notavailable', 'unknown', 'unnamed', 'noname', 'false', 'undefined',
+  'nan', 'todo', 'tbd', 'pending', 'xxx', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const placeholderKey = (value) => collapseSpaces(value).replace(/[^\p{L}\p{N}]+/gu, '');
+const isPlaceholderText = (value) => typeof value !== 'string'
+  || PLACEHOLDER_KEYS.has(placeholderKey(value));
+const flagOn = (value) => value === true || value === 1
+  || (typeof value === 'string'
+    && ['true', 'yes', '1', 'on'].includes(collapseSpaces(value)));
+const statusKey = (value) => collapseSpaces(value)
+  .replace(/[_\s]+/g, '-').replace(/^[.!-]+|[.!-]+$/g, '');
+// The same customer id however it was typed: '#007', '007' and '7'
+// are one customer; a placeholder id identifies nobody, so it never
+// dedupes two different customers into one row.
+const canonicalIdKey = (value) => {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = collapseSpaces(value).replace(/^#+/, '');
+  if (!text || PLACEHOLDER_KEYS.has(placeholderKey(text))) return '';
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+};
+
 function customerNumberOrZero(customer) {
   const raw = customer?.customerNumber;
   const number = typeof raw === 'string'
-    ? Number(foldSearchText(raw).replace(/[,\s]/g, ''))
+    ? Number(foldSearchText(raw).replace(/[,\s]/g, '').replace(/^#+/, ''))
     : Number(raw);
-  return Number.isFinite(number) && number > 0 ? number : 0;
+  return Number.isSafeInteger(number) && number > 0 ? number : 0;
 }
 
 // A deleted / opted-out record never ranks (the archived panel still
@@ -77,23 +102,30 @@ function customerNumberOrZero(customer) {
 function rankableCustomers(list) {
   const seenIds = new Set();
   return list.filter((customer) => {
-    if (!customer || typeof customer !== 'object') return false;
-    const status = normalizedText(customer.status);
-    if (customer.deleted === true || customer.optOut === true
-      || status === 'deleted' || status === 'opt-out' || status === 'optout') return false;
-    const id = normalizedText(customer.id);
-    if (id) {
-      if (seenIds.has(id)) return false;
-      seenIds.add(id);
+    try {
+      if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
+      const status = statusKey(customer.status);
+      if (flagOn(customer.deleted) || flagOn(customer.optOut)
+        || ['deleted', 'opt-out', 'optout', 'merged'].includes(status)) return false;
+      const mergedInto = customer.mergedInto;
+      if ((typeof mergedInto === 'string' || typeof mergedInto === 'number')
+        && !isPlaceholderText(String(mergedInto))) return false;
+      const id = canonicalIdKey(customer.id);
+      if (id) {
+        if (seenIds.has(id)) return false;
+        seenIds.add(id);
+      }
+      return true;
+    } catch {
+      return false;
     }
-    return true;
   });
 }
 
 /** The alias texts as a list, whatever shape the record stores them in. */
 function aliasTexts(customer) {
   const aliases = customer?.searchAliases;
-  if (Array.isArray(aliases)) return aliases;
+  if (Array.isArray(aliases)) return aliases.filter((a) => typeof a === 'string');
   if (typeof aliases === 'string') return aliases.split(',');
   return [];
 }
@@ -101,6 +133,7 @@ function aliasTexts(customer) {
 /** The formal name texts, in display order: the name, then the Urdu name. */
 function formalNameTexts(customer) {
   return [customer?.name, customer?.nameUrdu]
+    .filter((value) => typeof value === 'string' && !isPlaceholderText(value))
     .map((value) => collapseSpaces(value))
     .filter(Boolean);
 }
@@ -116,8 +149,19 @@ function formalNameTexts(customer) {
  * query or a missing record has no relevance.
  */
 export function customerSearchRank(customer, query) {
+  try {
+    return customerSearchRankInner(customer, query);
+  } catch {
+    return SEARCH_RESULT_RANK_OTHER;
+  }
+}
+
+function customerSearchRankInner(customer, query) {
   const needle = collapseSpaces(query);
-  if (!needle || !customer || typeof customer !== 'object') return SEARCH_RESULT_RANK_OTHER;
+  if (!needle || PLACEHOLDER_KEYS.has(placeholderKey(needle))
+    || !customer || typeof customer !== 'object' || Array.isArray(customer)) {
+    return SEARCH_RESULT_RANK_OTHER;
+  }
   const names = formalNameTexts(customer);
   if (names.some((name) => name === needle)) return SEARCH_RESULT_RANK_EXACT;
   if (names.some((name) => name.startsWith(needle))) return SEARCH_RESULT_RANK_PREFIX;
@@ -125,7 +169,10 @@ export function customerSearchRank(customer, query) {
   // The formal name matched phonetically but not literally ("Fesal"
   // finds "Faisal", "M. Aslam" finds "Muhammad Aslam"): a name
   // match, ranked below every literal contains.
-  if (fuzzyCustomerNameMatches({ name: customer.name, nameUrdu: customer.nameUrdu }, query)) {
+  if (fuzzyCustomerNameMatches({
+    name: typeof customer.name === 'string' && !isPlaceholderText(customer.name) ? customer.name : undefined,
+    nameUrdu: typeof customer.nameUrdu === 'string' && !isPlaceholderText(customer.nameUrdu) ? customer.nameUrdu : undefined,
+  }, query)) {
     return SEARCH_RESULT_RANK_CONTAINS;
   }
   // The match arrived through the father / reference name or a search
@@ -138,7 +185,8 @@ export function customerSearchRank(customer, query) {
     ...aliasTexts(customer),
     customer?.landlordOrGuarantorName,
   ];
-  if (nicknameTexts.some((value) => collapseSpaces(value).includes(needle))) {
+  if (nicknameTexts.some((value) => typeof value === 'string'
+    && !isPlaceholderText(value) && collapseSpaces(value).includes(needle))) {
     return SEARCH_RESULT_RANK_NICKNAME;
   }
   return SEARCH_RESULT_RANK_OTHER;
@@ -165,7 +213,15 @@ export function rankCustomerSearchResults(customers, query) {
   decorated.sort((a, b) => {
     if (a.rank !== b.rank) return a.rank - b.rank;
     if (a.rank === SEARCH_RESULT_RANK_OTHER) return a.index - b.index;
-    const nameKey = (customer) => normalizeName(customer?.name) || normalizeName(customer?.nameUrdu);
+    const nameKey = (customer) => {
+      try {
+        const name = typeof customer?.name === 'string' ? customer.name : '';
+        const nameUrdu = typeof customer?.nameUrdu === 'string' ? customer.nameUrdu : '';
+        return normalizeName(name) || normalizeName(nameUrdu);
+      } catch {
+        return '';
+      }
+    };
     const byName = nameKey(a.customer).localeCompare(nameKey(b.customer), 'en');
     if (byName !== 0) return byName;
     return customerNumberOrZero(a.customer) - customerNumberOrZero(b.customer);

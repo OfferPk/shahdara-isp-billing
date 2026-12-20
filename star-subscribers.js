@@ -49,8 +49,10 @@ export const STAR_TIMELY_PAYER_DEADLINE_DAY = 10;
 const foldDigits = (value) => String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,
   (ch) => String(ch.charCodeAt(0) % 16));
 const canonicalMonth = (value) => {
-  const month = foldDigits(value).trim();
-  return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) ? month : null;
+  const match = /^([1-9]\d{3})[-\/](\d{1,2})$/.exec(foldDigits(value).trim());
+  if (!match) return null;
+  const mon = Number(match[2]);
+  return mon >= 1 && mon <= 12 ? `${match[1]}-${String(mon).padStart(2, '0')}` : null;
 };
 const validMonth = (value) => canonicalMonth(value) !== null;
 // Plain decimal money only: Urdu/fullwidth digits + grouping fold in;
@@ -79,17 +81,44 @@ function plainCents(value) {
 const datePart = (value) => {
   if (typeof value !== 'string') return null;
   const text = foldDigits(value).trim();
-  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
   if (!match || match[1].startsWith('0000-')) return null;
+  // An impossible clock time ('25:99') is no recorded date at all.
+  if (match[2] !== undefined && (Number(match[2]) > 23 || Number(match[3]) > 59
+    || (match[4] !== undefined && Number(match[4]) > 59))) return null;
   return isValidWaadaDate(match[1]) ? match[1] : null;
 };
 const flagOn = (value) => value === true || value === 1
   || (typeof value === 'string' && ['true', 'yes', '1'].includes(foldDigits(value).trim().toLowerCase()));
-const inactiveCustomer = (customer) => flagOn(customer?.deleted)
-  || flagOn(customer?.archived)
-  || ['deleted', 'merged', 'archived'].includes(String(customer?.status ?? '').trim().toLowerCase());
-const idKey = (value) => foldDigits(value).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
-  .trim().toLowerCase();
+// A placeholder ('N/A', '-', 'unknown') identifies nobody: it never
+// resolves a customer, never dedupes two settlement sources into
+// one, and a placeholder mergedInto merges into nobody.
+const STAR_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'false',
+  'undefined', 'nan', 'todo', 'tbd', 'pending', 'xxx']);
+const starPlaceholderKey = (value) => foldDigits(value).trim().toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, '');
+const isStarPlaceholder = (value) => STAR_PLACEHOLDER_KEYS.has(starPlaceholderKey(value));
+const inactiveCustomer = (customer) => {
+  const status = String(customer?.status ?? '').trim().toLowerCase()
+    .replace(/[_\s]+/g, '-').replace(/^[.!-]+|[.!-]+$/g, '');
+  const mergedInto = customer?.mergedInto;
+  return flagOn(customer?.deleted)
+    || flagOn(customer?.archived)
+    || flagOn(customer?.optOut)
+    || ['deleted', 'merged', 'archived', 'archive', 'opt-out', 'optout'].includes(status)
+    || ((typeof mergedInto === 'string' || typeof mergedInto === 'number')
+      && !isStarPlaceholder(mergedInto));
+};
+// '#007', '007' and '7' are the same customer; a placeholder id is
+// nobody, so it keys to nothing and dedupes nothing.
+const idKey = (value) => {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = foldDigits(value).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .trim().toLowerCase().replace(/^#+/, '');
+  if (!text || isStarPlaceholder(text)) return '';
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+};
 
 function referenceDateString(referenceDate = new Date()) {
   const folded = typeof referenceDate === 'string' ? datePart(referenceDate) : null;
@@ -111,7 +140,12 @@ function resolveCustomer(state, customerInput) {
     .filter((customer) => customer && typeof customer === 'object' && !Array.isArray(customer));
   const byId = (id) => {
     const key = idKey(id);
-    return key ? customers.find((customer) => idKey(customer.id) === key) ?? null : null;
+    if (!key) return null;
+    const matches = customers.filter((customer) => {
+      try { return idKey(customer.id) === key; } catch { return false; }
+    });
+    // A deleted duplicate record never shadows the live customer.
+    return matches.find((customer) => !inactiveCustomer(customer)) ?? matches[0] ?? null;
   };
   if (typeof customerInput === 'string' || typeof customerInput === 'number') {
     return byId(customerInput);
@@ -201,7 +235,19 @@ export function starBillSettlement(customer, bill, allocations) {
   }
 
   const payments = [...(Array.isArray(bill.payments) ? bill.payments : [])]
-    .filter((payment) => payment?.voided !== true)
+    .filter((payment) => {
+      try {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return false;
+        const status = String(payment.status ?? '').trim().toLowerCase()
+          .replace(/[_\s]+/g, '-').replace(/^[.!-]+|[.!-]+$/g, '');
+        return !flagOn(payment.voided) && !flagOn(payment.deleted)
+          && !flagOn(payment.cancelled)
+          && !['voided', 'void', 'deleted', 'cancelled', 'canceled',
+            'reversed', 'trash', 'trashed'].includes(status);
+      } catch {
+        return false;
+      }
+    })
     .sort((a, b) => String(a?.date ?? '').localeCompare(String(b?.date ?? '')) || String(a?.id ?? '').localeCompare(String(b?.id ?? '')));
   const seenPayments = new Set();
   for (const payment of payments) {

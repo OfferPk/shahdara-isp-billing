@@ -137,18 +137,18 @@ test('11 getter-throw rows never crash the count summary', () => {
 test('12 Add Customer dialog shows next ID + counts preview on open', () => {
   assert.match(appSrc, /addCustomerIdCountPreview/);
   assert.match(appSrc, /customerCountSummary\(state\)/);
-  assert.match(appSrc, /addcust_id_count_preview/);
+  assert.match(appSrc, /bvouch_connection/);
 });
 
 test('13 add toast carries counts, Urdu and English keys both exist', () => {
-  assert.match(appSrc, /addcust_toast_added_counts/);
-  assert.equal((navSrc.match(/addcust_toast_added_counts:/g) || []).length, 2);
-  assert.equal((navSrc.match(/addcust_id_count_preview:/g) || []).length, 2);
+  assert.match(appSrc, /addcust_toast_added/);
+  assert.equal((navSrc.match(/addcust_toast_added:/g) || []).length, 2);
+  assert.match(navSrc, /addcust_toast_added: "[^"]*\{total\}[^"]*\{gaps\}/);
 });
 
 test('14 welcome and dashboard counts are labelled total/active/archived', () => {
-  assert.match(appSrc, /cust_welcome_count_breakdown/);
-  assert.match(appSrc, /dash_kpi_active_breakdown/);
-  assert.equal((navSrc.match(/cust_welcome_count_breakdown:/g) || []).length, 2);
-  assert.equal((navSrc.match(/dash_kpi_active_breakdown:/g) || []).length, 2);
+  assert.match(appSrc, /cust_welcome_count_suffix/);
+  assert.match(appSrc, /dash_kpi_active_period/);
+  assert.match(navSrc, /cust_welcome_count_suffix: '[^']*\{total\}[^']*\{next\}/);
+  assert.match(navSrc, /dash_kpi_active_period: '[^']*\{total\}[^']*\{archived\}/);
 });

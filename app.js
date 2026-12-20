@@ -4089,7 +4089,7 @@ function renderDashboard() {
   if (activeSubscribersEl) {
     activeSubscribersEl.textContent = `${kpis.activeSubscribers} (${kpis.activePercent}%)`;
     const idCounts = customerCountSummary(state);
-    $('#dashboardActiveCustomersPeriod').textContent = t('dash_kpi_active_breakdown', null, { offline: kpis.offlineSubscribers, notset: kpis.unsetSubscribers, total: idCounts.totalRecords, archived: idCounts.archivedCustomers });
+    $('#dashboardActiveCustomersPeriod').textContent = t('dash_kpi_active_period', null, { offline: kpis.offlineSubscribers, notset: kpis.unsetSubscribers, total: idCounts.totalRecords, archived: idCounts.archivedCustomers });
   }
   // Home Dashboard overhaul: the guarded writes for the deleted grid
   // cards (Bill status, Monthly billed revenue, This month's
@@ -5487,7 +5487,7 @@ function renderCustomers() {
   const welcomeSuffix = $('#welcomeCount')?.nextElementSibling;
   if (welcomeSuffix) {
     const idCounts = customerCountSummary(state);
-    welcomeSuffix.textContent = t('cust_welcome_count_breakdown', null, { total: idCounts.totalRecords, archived: idCounts.archivedCustomers, next: idCounts.nextNumber });
+    welcomeSuffix.textContent = t('cust_welcome_count_suffix', null, { total: idCounts.totalRecords, archived: idCounts.archivedCustomers, next: idCounts.nextNumber });
   }
   const emptySearch = $('#noSearchResults');
   if (emptySearch) {
@@ -16872,7 +16872,7 @@ function saveNewCustomer(allowDuplicateName = false) {
     $('#addCustomerDialog').close();
     selectCustomer(addedCustomer.id);
     const idCounts = customerCountSummary(state);
-    toast(t('addcust_toast_added_counts', null, { number: addedCustomer.customerNumber, total: idCounts.totalRecords, active: idCounts.activeCustomers, archived: idCounts.archivedCustomers, gaps: idCounts.gapCount }));
+    toast(t('addcust_toast_added', null, { number: addedCustomer.customerNumber, total: idCounts.totalRecords, active: idCounts.activeCustomers, archived: idCounts.archivedCustomers, gaps: idCounts.gapCount }));
   } catch (error) {
     resetDuplicateReview();
     showAddCustomerError(addCustomerMessage(error.message));
@@ -16911,7 +16911,7 @@ function openAddCustomerDialog() {
   })();
   if (idCountPreview) {
     const idCounts = customerCountSummary(state);
-    idCountPreview.textContent = t('addcust_id_count_preview', null, { next: idCounts.nextNumber, total: idCounts.totalRecords, active: idCounts.activeCustomers, archived: idCounts.archivedCustomers, gaps: idCounts.gapCount });
+    idCountPreview.textContent = `${t('bvouch_connection')} #${idCounts.nextNumber} · ${t('fbag_col_total')} ${idCounts.totalRecords} · ${t('status_active')} ${idCounts.activeCustomers} · ${t('cust_archived')} ${idCounts.archivedCustomers} · ID gap ${idCounts.gapCount}`;
   }
   populateReferrerOptions();
   refreshMohallaOptions();

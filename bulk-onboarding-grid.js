@@ -62,24 +62,58 @@ import { t } from './nav-language.js';
 
 const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 
-const truthyFree = value => {
-  if (value === true || value === 1) return true;
-  if (typeof value === 'string') {
-    return ['true', 'yes', 'y', '1', 'free', 'free connection', 'haan', 'han', 'مفت', 'ہاں', 'جي', 'جی'].includes(normalizeDigits(value).trim().toLocaleLowerCase());
-  }
-  return false;
+// Re-audit guards: a throwing getter reads as absent, placeholder
+// spreadsheet cells ("-", "UNKNOWN!", fullwidth "Ｎ／Ａ") are absent
+// rather than a phone/package/date, and flag spellings a backup or
+// spreadsheet round-trip produces ("yes", 1, "haan", "FREE.") mean
+// the same as the boolean the app writes. Stored ids never change.
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const foldKey = value => (typeof value === 'string'
+  ? value.normalize('NFKC').replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .trim().toLocaleLowerCase().replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim()
+  : '');
+const PLACEHOLDER_KEYS = new Set(['', '-', '--', '\u2014', '\u2013', '...', '?', '\u061f',
+  'n/a', 'na', 'null', 'none', 'nil', 'unknown', 'not set', 'notset',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const isPlaceholderCell = value => typeof value === 'string' && PLACEHOLDER_KEYS.has(foldKey(value));
+const isAbsentCell = value => value === null || value === undefined || isPlaceholderCell(value)
+  || (typeof value === 'string' && !value.trim());
+const flagOn = value => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', 'y', '1', 'on', 'haan', 'han',
+    'free', 'free connection', '\u0645\u0641\u062a', '\u06c1\u0627\u06ba',
+    '\u062c\u06cc', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(foldKey(normalizeDigits(value))));
+const GONE_KEYS = new Set(['deleted', 'voided', 'trashed', 'archived', 'cancelled', 'canceled']);
+const isGoneCustomer = customer => flagOn(safeGet(customer, 'archived'))
+  || GONE_KEYS.has(foldKey(safeGet(customer, 'archived')))
+  || flagOn(safeGet(customer, 'isArchived')) || flagOn(safeGet(customer, 'isDeleted'))
+  || GONE_KEYS.has(foldKey(safeGet(customer, 'status')));
+const isFreeCustomer = customer => flagOn(safeGet(customer, 'isFreeConnection'))
+  || flagOn(safeGet(customer, 'free'));
+const canonicalCustomerId = value => {
+  if (value === null || value === undefined) return '';
+  const text = String(value).normalize('NFKC').trim().toLocaleLowerCase();
+  const m = /^([^0-9]*)([0-9]+)$/.exec(text);
+  return m ? `${m[1]}${m[2].replace(/^0+(?=\d)/, '')}` : text;
 };
+const plainPositiveAmount = value => {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0;
+  if (typeof value !== 'string' || isPlaceholderCell(value)) return false;
+  const raw = normalizeDigits(value).trim().replace(/[,\u066c]/g, '');
+  return /^\d+(\.\d+)?$/.test(raw) && Number(raw) > 0;
+};
+
+const truthyFree = value => flagOn(value);
 
 // Area/Urdu-name cells a spreadsheet would run as a formula on re-export
 // lose the leading formula characters (the bulk-import defuse rule).
-const defuse = value => tidy(value).replace(/^[=+\-@]+/, '').trim();
+const defuse = value => (isPlaceholderCell(value) ? '' : tidy(value).replace(/^[=+\-@]+/, '').trim());
 
 // Fee parsing shares the import core: Urdu/Arabic digits, grouped and
 // semicolon-decimal amounts parse, paisa rounds to whole rupees, and a
 // typed-but-wrong fee (text, negative, formula, zero, absurd, sub-rupee)
 // is INVALID — never silently replaced by the catalogue price.
 const toFee = value => {
-  if (value === null || value === undefined || value === '') return { fee: null, invalid: false };
+  if (isAbsentCell(value)) return { fee: null, invalid: false };
   if (typeof value !== 'string' && typeof value !== 'number') return { fee: null, invalid: true };
   const parsed = parseFeeCell(String(value));
   if (parsed.invalid || (parsed.fee !== null && parsed.fee < 1)) return { fee: null, invalid: true };
@@ -87,9 +121,13 @@ const toFee = value => {
 };
 
 const cleanRosterDate = value => {
-  const text = normalizeDigits(value).trim();
-  if (!text) return '';
+  if (isAbsentCell(value)) return '';
+  const full = normalizeDigits(value).trim().replace(/\//g, '-');
+  if (full.length > 10 && !/[T ]/.test(full[10])) return null;
+  const text = full.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const year = Number(text.slice(0, 4));
+  if (year < 1990 || year > 2100) return null;
   const parsed = new Date(`${text}T00:00:00Z`);
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text ? null : text;
 };
@@ -100,8 +138,8 @@ const cleanRosterDate = value => {
 function resolveEntryPackage({ packageIdRaw = '', packageText = '', feeRaw = '' } = {}) {
   const { fee, invalid } = toFee(feeRaw);
   if (invalid) return { skip: `Invalid fee: ${tidy(feeRaw)}` };
-  const idText = normalizeDigits(packageIdRaw).trim().toLocaleLowerCase();
-  const text = tidy(normalizeDigits(packageText));
+  const idText = isPlaceholderCell(packageIdRaw) ? '' : normalizeDigits(packageIdRaw).trim().toLocaleLowerCase();
+  const text = isPlaceholderCell(packageText) ? '' : tidy(normalizeDigits(packageText));
   if (idText) {
     const plan = BILL_PACKAGES.find(p => p.id.toLocaleLowerCase() === idText) ?? billPackageById(idText);
     if (!plan) return { skip: `Unknown package: ${tidy(packageIdRaw)}` };
@@ -142,13 +180,17 @@ function resolveEntryPackage({ packageIdRaw = '', packageText = '', feeRaw = '' 
  * never silently truncated).
  */
 function normalizeRosterRow(raw, ref) {
-  if (looksLikeFormula(raw?.name)) {
+  if (isPlaceholderCell(safeGet(raw, 'name'))) {
+    return { skip: { ref, reason: 'Name is not recorded.' } };
+  }
+  if (looksLikeFormula(safeGet(raw, 'name'))) {
     return { skip: { ref, reason: 'Name looks like a spreadsheet formula.' } };
   }
-  const nameCheck = validateCustomerName(typeof raw?.name === 'string' ? raw.name : (raw?.name ?? ''));
+  const rawName = safeGet(raw, 'name');
+  const nameCheck = validateCustomerName(typeof rawName === 'string' ? rawName : (rawName ?? ''));
   if (!nameCheck.valid) return { skip: { ref, reason: nameCheck.message } };
   let phone = '';
-  const phoneRaw = tidy(raw.phone);
+  const phoneRaw = isPlaceholderCell(safeGet(raw, 'phone')) ? '' : tidy(safeGet(raw, 'phone'));
   if (phoneRaw) {
     phone = normalizePhonePlus92(phoneRaw);
     // Only a Pakistani mobile is stored; a landline/international number
@@ -156,20 +198,20 @@ function normalizeRosterRow(raw, ref) {
     // dropped while the row imports phoneless.
     if (!phone) return { skip: { ref, reason: `Invalid phone number: ${phoneRaw}` } };
   }
-  const connectionDate = cleanRosterDate(raw.connectionDate);
+  const connectionDate = cleanRosterDate(safeGet(raw, 'connectionDate'));
   if (connectionDate === null) {
-    return { skip: { ref, reason: `Invalid connection date: ${tidy(raw.connectionDate)}` } };
+    return { skip: { ref, reason: `Invalid connection date: ${tidy(safeGet(raw, 'connectionDate'))}` } };
   }
   const pkg = resolveEntryPackage(raw);
   if (pkg.skip) return { skip: { ref, reason: pkg.skip } };
   return {
     entry: {
       name: nameCheck.cleanName,
-      mohalla: defuse(raw.mohalla),
-      free: truthyFree(raw.free),
+      mohalla: defuse(safeGet(raw, 'mohalla')),
+      free: truthyFree(safeGet(raw, 'free')),
       phone,
       package: pkg.entry,
-      nameUrdu: defuse(raw.nameUrdu),
+      nameUrdu: defuse(safeGet(raw, 'nameUrdu')),
       connectionDate
     }
   };
@@ -177,7 +219,8 @@ function normalizeRosterRow(raw, ref) {
 
 const pickField = (obj, keys) => {
   for (const key of keys) {
-    if (obj && obj[key] !== undefined && obj[key] !== null && obj[key] !== '') return obj[key];
+    const value = safeGet(obj, key);
+    if (!isAbsentCell(value)) return value;
   }
   return '';
 };
@@ -241,7 +284,7 @@ const CSV_HEADER_KEYS = {
   connectionDate: new Set(['connectiondate', 'joined', 'date', 'تاریخ'])
 };
 const csvHeaderKeyOf = cell => {
-  const key = normalizeDigits(cell).trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const key = normalizeDigits(cell).replace(/\([^)]*\)/g, ' ').trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   for (const [field, keys] of Object.entries(CSV_HEADER_KEYS)) if (keys.has(key)) return field;
   return null;
 };
@@ -332,9 +375,28 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
   const usable = [];
   const malformed = [];
   for (const entry of list) {
-    if (!entry || typeof entry !== 'object' || typeof entry.name !== 'string' || !entry.name.trim()) {
-      malformed.push({ name: typeof entry?.name === 'string' ? entry.name : '', error: 'Row is not a valid customer entry.' });
-    } else usable.push(entry);
+    const entryName = safeGet(entry, 'name');
+    if (!entry || typeof entry !== 'object' || typeof entryName !== 'string' || !entryName.trim()
+      || isPlaceholderCell(entryName)) {
+      malformed.push({ name: typeof entryName === 'string' ? entryName : '', error: 'Row is not a valid customer entry.' });
+    } else {
+      // Plain copy through safe reads: a throwing getter on the
+      // caller's entry must not crash the planner or the save.
+      const pkg = safeGet(entry, 'package');
+      usable.push({
+        name: entryName,
+        mohalla: safeGet(entry, 'mohalla'),
+        free: safeGet(entry, 'free'),
+        phone: safeGet(entry, 'phone'),
+        package: pkg && typeof pkg === 'object' ? {
+          packageId: safeGet(pkg, 'packageId'),
+          packageLabel: safeGet(pkg, 'packageLabel'),
+          fee: safeGet(pkg, 'fee')
+        } : pkg,
+        nameUrdu: safeGet(entry, 'nameUrdu'),
+        connectionDate: safeGet(entry, 'connectionDate')
+      });
+    }
   }
   const additions = planDefaultCustomerAdditions(state.customers, usable);
   // The planner emits the shortfall per group in roster order; select
@@ -363,8 +425,8 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
   // creates a second customer. Same name+mohalla without a phone still
   // follows the planner (legitimate same-name customers).
   const seenPhones = new Set(
-    state.customers.filter(c => c && c.archived !== true)
-      .map(c => phoneNationalKey(c.phone)).filter(Boolean)
+    state.customers.filter(c => c && !isGoneCustomer(c))
+      .map(c => phoneNationalKey(safeGet(c, 'phone'))).filter(Boolean)
   );
   for (const entry of selected) {
     const phoneKey = entry.phone ? phoneNationalKey(entry.phone) : '';
@@ -378,12 +440,16 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
       // name or an unusable phone fails the row, never lands stored;
       // a string free flag ("yes"/"haan") still means free.
       if (looksLikeFormula(entry.name)) throw new Error('Name looks like a spreadsheet formula.');
-      const entryPhone = entry.phone ? normalizePhonePlus92(entry.phone) : '';
-      if (entry.phone && !entryPhone) throw new Error(`Invalid phone number: ${entry.phone}`);
-      const entryFree = entry.free === true || truthyFree(entry.free);
-      const fee = entry.package?.fee;
-      if (fee !== null && fee !== undefined
-        && (!Number.isFinite(Number(fee)) || Number(fee) < 1 || Number(fee) > MAX_IMPORT_FEE)) {
+      const rawEntryPhone = isPlaceholderCell(safeGet(entry, 'phone')) ? '' : safeGet(entry, 'phone');
+      const entryPhone = rawEntryPhone ? normalizePhonePlus92(rawEntryPhone) : '';
+      if (rawEntryPhone && !entryPhone) throw new Error(`Invalid phone number: ${rawEntryPhone}`);
+      const entryFree = truthyFree(safeGet(entry, 'free'));
+      const fee = safeGet(safeGet(entry, 'package'), 'fee');
+      const feeOk = typeof fee === 'number'
+        ? Number.isFinite(fee)
+        : (typeof fee === 'string' && /^\d+(\.\d+)?$/.test(normalizeDigits(fee).trim().replace(/,/g, '')));
+      if (!isAbsentCell(fee) && (!feeOk || Number(normalizeDigits(fee).replace(/,/g, '')) < 1
+        || Number(normalizeDigits(fee).replace(/,/g, '')) > MAX_IMPORT_FEE)) {
         throw new Error(`Invalid fee: ${fee}`);
       }
       const connectionDate = cleanRosterDate(entry.connectionDate);
@@ -433,11 +499,14 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
  *  label or a positive monthly amount (the record stores no packageId;
  *  applying a catalogue package sets both — see the header note). */
 export function customerHasPackage(customer) {
-  return Boolean(tidy(customer?.packageSpeed)) || Number(customer?.monthlySellingAmount) > 0;
+  const speed = safeGet(customer, 'packageSpeed');
+  return (typeof speed === 'string' && !isPlaceholderCell(speed) && Boolean(tidy(speed)))
+    || plainPositiveAmount(safeGet(customer, 'monthlySellingAmount'));
 }
 
 export function customerHasPhone(customer) {
-  return Boolean(tidy(customer?.phone));
+  const phone = safeGet(customer, 'phone');
+  return !isPlaceholderCell(phone) && Boolean(tidy(phone));
 }
 
 /**
@@ -447,9 +516,9 @@ export function customerHasPhone(customer) {
  * mobile is missing.
  */
 export function isIncompleteCustomer(customer) {
-  if (!customer || customer.archived === true) return false;
+  if (!customer || typeof customer !== 'object' || isGoneCustomer(customer)) return false;
   if (!customerHasPhone(customer)) return true;
-  if (customer.isFreeConnection === true) return false;
+  if (isFreeCustomer(customer)) return false;
   return !customerHasPackage(customer);
 }
 
@@ -462,7 +531,7 @@ export function incompleteCustomers(customers, { mohalla = 'all' } = {}) {
   const list = (Array.isArray(customers) ? customers : []).filter(isIncompleteCustomer);
   const filtered = mohalla === 'all'
     ? list
-    : list.filter(customer => (canonicalMohalla(customer.mohalla)?.key ?? '') === mohalla);
+    : list.filter(customer => (canonicalMohalla(isPlaceholderCell(safeGet(customer, 'mohalla')) ? safeGet(customer, 'area') : safeGet(customer, 'mohalla'))?.key ?? '') === mohalla);
   const numOf = c => {
     const n = Number(c.customerNumber);
     return Number.isFinite(n) && n > 0 ? n : Number.MAX_SAFE_INTEGER;
@@ -475,9 +544,11 @@ export function incompleteCustomers(customers, { mohalla = 'all' } = {}) {
 export function incompleteMohallaGroups(customers) {
   const groups = new Map();
   for (const customer of (Array.isArray(customers) ? customers : []).filter(isIncompleteCustomer)) {
-    const canonical = canonicalMohalla(customer.mohalla);
+    const mohallaText = isPlaceholderCell(safeGet(customer, 'mohalla'))
+      ? safeGet(customer, 'area') : safeGet(customer, 'mohalla');
+    const canonical = canonicalMohalla(mohallaText);
     const key = canonical?.key ?? '';
-    const label = canonical?.label ?? tidy(customer.mohalla) ?? '';
+    const label = canonical?.label ?? (isPlaceholderCell(mohallaText) ? '' : tidy(mohallaText));
     const group = groups.get(key) ?? { key, label, count: 0 };
     group.count += 1;
     groups.set(key, group);
@@ -519,18 +590,28 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
   // and counting the same customer twice.
   const merged = new Map();
   for (const edit of rawEdits) {
-    const key = String(edit?.customerId ?? '');
-    const prev = merged.get(key) ?? { customerId: edit?.customerId, phone: '', packageId: '' };
-    if (tidy(edit?.phone)) prev.phone = edit.phone;
-    if (tidy(edit?.packageId)) prev.packageId = edit.packageId;
+    const editId = safeGet(edit, 'customerId');
+    const key = canonicalCustomerId(editId) || String(editId ?? '');
+    const prev = merged.get(key) ?? { customerId: editId, phone: '', packageId: '' };
+    if (tidy(safeGet(edit, 'phone'))) prev.phone = safeGet(edit, 'phone');
+    if (tidy(safeGet(edit, 'packageId'))) prev.packageId = safeGet(edit, 'packageId');
     merged.set(key, prev);
   }
   for (const edit of merged.values()) {
     const customerId = edit?.customerId;
     try {
-      const customer = next.customers.find(c => c.id === customerId);
+      // The grid reads ids back as DOM strings; a stored numeric or
+      // differently-cased id is the same customer. The stored id
+      // itself is never rewritten — writes use it verbatim.
+      const exact = next.customers.filter(c => safeGet(c, 'id') === customerId);
+      const folded = exact.length ? exact
+        : next.customers.filter(c => canonicalCustomerId(safeGet(c, 'id'))
+          && canonicalCustomerId(safeGet(c, 'id')) === canonicalCustomerId(customerId));
+      if (folded.length > 1) throw new Error('Customer not found.');
+      const customer = folded[0];
       if (!customer) throw new Error('Customer not found.');
-      if (customer.archived === true) throw new Error('Customer is archived.');
+      const storedId = safeGet(customer, 'id');
+      if (isGoneCustomer(customer)) throw new Error('Customer is archived.');
       const applied = [];
       let freePackageSkipped = false;
 
@@ -543,15 +624,15 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
       // (or an earlier edit in this same Save): the importers' guard
       // applies to the grid too, checked before any write.
       if (normalized && phoneNationalKey(normalized) !== phoneNationalKey(customer.phone)) {
-        const clash = next.customers.find(c => c.id !== customerId && c.archived !== true
-          && phoneNationalKey(c.phone) === phoneNationalKey(normalized));
+        const clash = next.customers.find(c => safeGet(c, 'id') !== storedId && !isGoneCustomer(c)
+          && phoneNationalKey(safeGet(c, 'phone')) === phoneNationalKey(normalized));
         if (clash) throw new Error(`Duplicate phone number: ${normalized}`);
       }
       const packageId = normalizeDigits(edit.packageId).trim().toLocaleLowerCase();
       const plan = packageId
         ? (BILL_PACKAGES.find(p => p.id.toLocaleLowerCase() === packageId) ?? billPackageById(packageId))
         : null;
-      if (packageId && customer.isFreeConnection === true) {
+      if (packageId && isFreeCustomer(customer)) {
         // Free connections never take a package — reported as skipped,
         // and the phone still completes (even for a stale package id).
         freePackageSkipped = true;
@@ -560,17 +641,17 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
       }
 
       if (phoneText && phoneNationalKey(normalized) !== phoneNationalKey(customer.phone)) {
-        next = updateCustomerProfile(next, customerId, { phone: normalized }, referenceDate);
+        next = updateCustomerProfile(next, storedId, { phone: normalized }, referenceDate);
         applied.push('phone');
       }
 
-      if (packageId && plan && customer.isFreeConnection !== true) {
-          const current = next.customers.find(c => c.id === customerId);
+      if (packageId && plan && !isFreeCustomer(customer)) {
+          const current = next.customers.find(c => safeGet(c, 'id') === storedId);
           // Same package already on the record with a custom amount:
           // the grid pre-selects it, and Save must not reprice the
           // customer back to the catalogue price.
-          if (current.packageSpeed !== plan.label || !(Number(current.monthlySellingAmount) > 0)) {
-            const res = applyCustomerPlan(next, customerId, {
+          if (current.packageSpeed !== plan.label || !plainPositiveAmount(safeGet(current, 'monthlySellingAmount'))) {
+            const res = applyCustomerPlan(next, storedId, {
               packageLabel: plan.label,
               fee: plan.price,
               connectionDate: current.connectionDate || null
@@ -580,7 +661,7 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
           }
       }
 
-      const record = { customerId, applied, freePackageSkipped };
+      const record = { customerId: storedId, applied, freePackageSkipped };
       if (applied.length || freePackageSkipped) updated.push(record);
       else unchanged.push(record);
     } catch (err) {
@@ -653,7 +734,7 @@ export function setupBulkOnboarding({ win = window, doc = document, getControlle
       return;
     }
     rowsEl.innerHTML = rows.map(customer => {
-      const free = customer.isFreeConnection === true;
+      const free = isFreeCustomer(customer);
       const draft = drafts.get(String(customer.id));
       const selected = draft?.packageId
         || (BILL_PACKAGES.find(plan => plan.label === customer.packageSpeed)?.id ?? '');

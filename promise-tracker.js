@@ -51,7 +51,7 @@ function isStrictDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -65,14 +65,24 @@ function cleanText(value) {
 // a finite numeric id/customerId is preserved as text (never dropped),
 // and free text collapses control characters so a pasted newline can
 // never break the CSV/HTML rows built from it.
-const foldDigits = (value) => String(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
-  (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+const foldDigits = (value) => String(value)
+  .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+  .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+// Fullwidth letters/digits typed on some keyboards fold to ASCII so
+// 'Ｐ-１' can never duplicate 'P-1'; bidi/zero-width marks are stripped
+// so they can never hide inside an id or a promise.
+const foldFullwidth = (value) => String(value)
+  .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+  .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+const PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'none', 'n/a', 'na', '-', '--']);
+const isPlaceholderId = (value) => PLACEHOLDER_IDS.has(value.toLowerCase());
 function cleanId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return cleanText(value);
+  return foldFullwidth(cleanText(value)).trim();
 }
 function cleanPromiseText(value) {
-  return cleanText(value).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return foldFullwidth(cleanText(value)).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 const cleanDate = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
 
@@ -99,18 +109,19 @@ function csvCell(value) {
 
 function cleanStatus(value) {
   const key = cleanKey(value);
-  if (key === 'done') return 'done';
-  if (key === 'withdrawn') return 'withdrawn';
+  if (key === 'done' || key === 'completed' || key === 'مکمل' || key === 'ہو گیا' || key === 'ہوگیا') return 'done';
+  if (key === 'withdrawn' || key === 'منسوخ' || key === 'واپس لیا') return 'withdrawn';
   return 'open';
 }
 
-export function normalizePromise(record) {
+function normalizePromiseInner(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
   const id = cleanId(record.id);
   const customerId = cleanId(record.customerId);
   const promise = cleanPromiseText(record.promise);
   const dueDate = cleanDate(record.dueDate);
   if (!id || !customerId || !promise || !dueDate) return null;
+  if (isPlaceholderId(id) || isPlaceholderId(customerId)) return null;
   if (!isStrictDate(dueDate)) return null;
   const status = cleanStatus(record.status);
   let completionDate = '';
@@ -124,6 +135,12 @@ export function normalizePromise(record) {
   // every list, so the stray date is dropped, never shown.
   if (status !== 'done') completionDate = '';
   return { id, customerId, promise, dueDate, status, completionDate };
+}
+
+// A record whose fields throw on read (hostile getter) is refused,
+// never allowed to break the whole list.
+export function normalizePromise(record) {
+  try { return normalizePromiseInner(record); } catch { return null; }
 }
 
 export function normalizePromiseList(list) {

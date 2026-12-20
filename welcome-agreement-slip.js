@@ -50,7 +50,7 @@ const escapeHtml = (value) => String(value ?? '')
 const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
@@ -68,12 +68,22 @@ function cleanText(value) {
     .trim();
 }
 
+const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|-{1,2}|\?)$/i;
+function realText(value) {
+  const clean = cleanText(value);
+  return PLACEHOLDER_RE.test(clean) ? '' : clean;
+}
+function exactMoneyOrNull(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 10000000) return null;
+  return Math.abs(value * 100 - Math.round(value * 100)) > 1e-6 ? null : value;
+}
+
 function cleanShops(value) {
   if (!Array.isArray(value)) return [];
   const shops = [];
   const seen = new Set();
   for (const shop of value) {
-    const clean = typeof shop === 'string' ? cleanText(shop) : '';
+    const clean = typeof shop === 'string' ? realText(shop) : '';
     const key = clean.toLowerCase();
     if (clean && !seen.has(key)) { seen.add(key); shops.push(clean); }
   }
@@ -93,7 +103,7 @@ export function listWelcomePaymentShops(state) {
   const shops = [];
   const seen = new Set();
   const push = (name) => {
-    const clean = cleanText(name);
+    const clean = realText(name);
     const key = clean.toLowerCase();
     if (clean && !seen.has(key)) { seen.add(key); shops.push(clean); }
   };
@@ -119,28 +129,30 @@ export function buildWelcomeSlipModel(customer, state, { month = '', baseUrl, re
   const rate = applicablePriceForMonth(customer, /^\d{4}-\d{2}$/.test(cleanMonth) ? cleanMonth : month);
   // Fix 15: only a positive connection number is a connection id;
   // 0 or a negative falls back to the record id, never '#-5'.
-  const connectionId = Number.isSafeInteger(customer.customerNumber) && customer.customerNumber > 0
-    ? customer.customerNumber : null;
+  const rawNumber = typeof customer.customerNumber === 'string'
+    ? (/^\d+$/.test(foldDigits(customer.customerNumber.trim())) ? Number(foldDigits(customer.customerNumber.trim())) : null)
+    : customer.customerNumber;
+  const connectionId = Number.isSafeInteger(rawNumber) && rawNumber > 0 ? rawNumber : null;
   // Fix 19: the payment deep link is only ever built on an
   // http(s) base; anything else falls back to the shipped base.
   const cleanBaseUrl = typeof baseUrl === 'string' && /^https?:\/\//i.test(baseUrl.trim())
     ? baseUrl.trim() : undefined;
   return {
     ispName: KHATA_ISP_NAME,
-    customerName: cleanText(customer.name) || 'Unnamed customer',
+    customerName: realText(customer.name) || 'Unnamed customer',
     customerId: id,
     connectionId,
     connectionLabel: connectionId !== null ? `#${connectionId}` : id,
-    packageSpeed: cleanText(customer.packageSpeed),
-    packageRate: Number.isFinite(rate) && rate >= 0 && rate <= 10000000 ? rate : null,
-    areaZone: [cleanText(customer.mohalla), cleanText(customer.zone)]
+    packageSpeed: realText(customer.packageSpeed),
+    packageRate: exactMoneyOrNull(rate),
+    areaZone: [realText(customer.mohalla), realText(customer.zone)]
       .filter(Boolean).join(' · '),
     dueDay: WELCOME_SLIP_DUE_DAY,
     shops: listWelcomePaymentShops(state),
     custody: {
       routerOwnership: custody.routerOwnership,
       mediaConverterOwnership: custody.mediaConverterOwnership,
-      serialNumber: cleanText(custody.serialNumber),
+      serialNumber: realText(custody.serialNumber),
       securityDeposit: custody.securityDeposit
     },
     issuedDate: pakistanToday(referenceDate),
@@ -166,20 +178,18 @@ export function buildWelcomeSlipSections(model, lang) {
   // Fix 17: a raw/hand-built model cannot print a negative rate, a
   // garbage due day ('garbageth'), an invisible shop or a forged
   // line — every field is re-cleaned and re-validated here.
-  const rate = typeof m.packageRate === 'number' && Number.isFinite(m.packageRate)
-    && m.packageRate >= 0 && m.packageRate <= 10000000 ? m.packageRate : null;
+  const rate = exactMoneyOrNull(m.packageRate);
   const dueDay = Number.isInteger(m.dueDay) && m.dueDay >= 1 && m.dueDay <= 31
     ? m.dueDay : WELCOME_SLIP_DUE_DAY;
-  const deposit = typeof custody.securityDeposit === 'number'
-    && Number.isFinite(custody.securityDeposit) && custody.securityDeposit > 0
-    && custody.securityDeposit <= 10000000 ? custody.securityDeposit : null;
-  const serialNumber = cleanText(custody.serialNumber);
+  const depositRaw = exactMoneyOrNull(custody.securityDeposit);
+  const deposit = depositRaw !== null && depositRaw > 0 ? depositRaw : null;
+  const serialNumber = realText(custody.serialNumber);
   const fields = [
-    [t('welcome_label_customer', lang), cleanText(m.customerName)],
+    [t('welcome_label_customer', lang), realText(m.customerName) || 'Unnamed customer'],
     [t('welcome_label_connection', lang), cleanText(m.connectionLabel)]
   ];
-  if (cleanText(m.areaZone)) fields.push([t('welcome_label_area', lang), cleanText(m.areaZone)]);
-  if (cleanText(m.packageSpeed)) fields.push([t('welcome_label_package', lang), cleanText(m.packageSpeed)]);
+  if (realText(m.areaZone)) fields.push([t('welcome_label_area', lang), realText(m.areaZone)]);
+  if (realText(m.packageSpeed)) fields.push([t('welcome_label_package', lang), realText(m.packageSpeed)]);
   fields.push([t('welcome_label_rate', lang), rate === null
     ? t('welcome_rate_not_set', lang)
     : t('welcome_rate_value', lang, { amount: formatPKR(rate) })]);
@@ -209,7 +219,7 @@ export function buildWelcomeSlipSections(model, lang) {
       t('welcome_term_deposit', lang)
     ],
     scanNote: t('welcome_scan_note', lang),
-    dateLine: t('welcome_date_line', lang, { date: cleanText(m.issuedDate) }),
+    dateLine: t('welcome_date_line', lang, { date: /^\d{4}-\d{2}-\d{2}$/.test(foldDigits(cleanText(m.issuedDate))) ? foldDigits(cleanText(m.issuedDate)) : '' }),
     signCustomer: t('welcome_sign_customer', lang),
     signIsp: t('welcome_sign_isp', lang)
   };

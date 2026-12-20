@@ -47,8 +47,26 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const OUTCOMES = ['met', 'partly met', 'missed'];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().replace(/\s+/g, ' ')
+    : '';
 }
+
+// Urdu/Arabic-Indic/fullwidth digits fold in dates; a finite numeric
+// id/reference is preserved as text, never dropped; placeholder
+// references from a broken export are refused, never checked.
+const foldDigits = (value) => String(value)
+  .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+  .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+const cleanDate = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value).replace(/[\uff01-\uff5e]/g,
+    (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).trim();
+}
+const PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'none', 'n/a', 'na', '-', '--']);
+const isPlaceholderId = (value) => PLACEHOLDER_IDS.has(value.toLowerCase());
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -61,7 +79,7 @@ export function validPromiseDeliveryCheckDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -71,28 +89,32 @@ function cleanOutcome(raw) {
   if (typeof raw !== 'string') return undefined;
   const value = raw.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
   if (OUTCOMES.includes(value)) return value;
+  if (value === 'partially met' || value === 'partial' || value === 'partly' || value === 'جزوی' || value === 'آدھا') return 'partly met';
+  if (value === 'مکمل' || value === 'پورا') return 'met';
+  if (value === 'رہ گیا' || value === 'ناکام') return 'missed';
   return undefined;
 }
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
+  const date = cleanDate(raw.date);
   const note = text(raw.note);
   if (!validPromiseDeliveryCheckDate(date) || !note) return null;
   return { date, note };
 }
 
-function normalizeEntry(raw) {
+function normalizeEntryInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const promiseRef = text(raw.promiseRef);
-  const customer = text(raw.customer);
-  const promiseDate = text(raw.promiseDate);
+  const id = cleanId(raw.id);
+  const promiseRef = cleanId(raw.promiseRef);
+  const customer = cleanId(raw.customer);
+  const promiseDate = cleanDate(raw.promiseDate);
   const promised = text(raw.promised);
   const delivered = text(raw.delivered);
-  const deliveredDate = text(raw.deliveredDate);
+  const deliveredDate = cleanDate(raw.deliveredDate);
   const note = text(raw.note);
   if (!id || !promiseRef || !customer || !promised || !delivered || !note) return null;
+  if (isPlaceholderId(id) || isPlaceholderId(promiseRef) || isPlaceholderId(customer)) return null;
   if (!validPromiseDeliveryCheckDate(promiseDate)) return null;
   if (!validPromiseDeliveryCheckDate(deliveredDate)) return null;
   const outcome = cleanOutcome(raw.outcome);
@@ -110,8 +132,15 @@ function normalizeEntry(raw) {
     if (seenFollowups.has(key)) return false;
     seenFollowups.add(key);
     return true;
-  });
+  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1
+    : a.note.toLowerCase() < b.note.toLowerCase() ? -1 : 1));
   return { id, promiseRef, customer, promiseDate, promised, delivered, deliveredDate, outcome, note, followups };
+}
+
+// A record whose fields throw on read (hostile getter) is refused,
+// never allowed to break the whole check list.
+function normalizeEntry(raw) {
+  try { return normalizeEntryInner(raw); } catch { return null; }
 }
 
 export function normalizePromiseDeliveryCheckList(list) {
@@ -168,7 +197,8 @@ export function addPromiseDeliveryCheckNote(list, id, date, note) {
     if (item.followups.some((f) => f.date === followup.date
       && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
     changed = true;
-    return { ...item, followups: [...item.followups, followup] };
+    return { ...item, followups: [...item.followups, followup]
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) };
   });
   return changed ? out : clean;
 }

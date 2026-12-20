@@ -50,7 +50,7 @@ export function validReminderDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth;
 }
@@ -70,16 +70,36 @@ export const REMINDER_CHANNEL_LABELS = Object.freeze({
 });
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().replace(/\s+/g, ' ')
+    : '';
 }
+
+// Urdu/Arabic-Indic/fullwidth digits fold in dates; a finite numeric
+// id/customer/bill is preserved as text, never dropped; placeholder
+// references from a broken export are refused, never logged.
+const foldDigits = (value) => String(value)
+  .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+  .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+const cleanDate = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanText(value).replace(/[\uff01-\uff5e]/g,
+    (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).trim();
+}
+const PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'none', 'n/a', 'na', '-', '--']);
+const isPlaceholderId = (value) => PLACEHOLDER_IDS.has(value.toLowerCase());
 
 // Operators type the channel the way they say it — "WhatsApp",
 // "phone call", "In Person" — so case and separator variants map
 // onto the catalogue instead of being refused as unknown.
 function normalizeChannel(value) {
   const key = cleanText(value).toLowerCase().replace(/[-_]+/g, ' ');
-  if (key === 'in person') return 'in-person';
-  if (key === 'phone call') return 'phone';
+  if (key === 'in person' || key === 'بالمشافہ' || key === 'خود جا کر') return 'in-person';
+  if (key === 'phone call' || key === 'فون کال' || key === 'فون') return 'phone';
+  if (key.replace(/\s+/g, '') === 'whatsapp' || key === 'واٹس ایپ') return 'whatsapp';
+  if (key === 'ایس ایم ایس' || key === 'پیغام') return 'sms';
   return REMINDER_CHANNELS.includes(key) ? key : '';
 }
 
@@ -92,14 +112,15 @@ export function normalizeReminderBillKey(value) {
   return text.replace(/\s+/g, ' ').toLowerCase();
 }
 
-export function normalizeReminder(entry) {
+function normalizeReminderInner(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const id = cleanText(entry.id);
-  const customerId = cleanText(entry.customerId);
-  const billId = cleanText(entry.billId);
-  const date = cleanText(entry.date);
+  const id = cleanId(entry.id);
+  const customerId = cleanId(entry.customerId);
+  const billId = cleanId(entry.billId);
+  const date = cleanDate(entry.date);
   const channel = normalizeChannel(entry.channel);
   if (!id || !customerId || !billId) return null;
+  if (isPlaceholderId(id) || isPlaceholderId(customerId) || isPlaceholderId(billId)) return null;
   if (!validReminderDate(date)) return null;
   if (!REMINDER_CHANNELS.includes(channel)) return null;
   // The draft reference is optional: a reminder spoken in person
@@ -107,6 +128,12 @@ export function normalizeReminder(entry) {
   // "No draft noted." rather than refused or invented.
   // Unknown fields are dropped, never carried forward.
   return { id, customerId, billId, date, channel, draftRef: cleanText(entry.draftRef) };
+}
+
+// A record whose fields throw on read (hostile getter) is refused,
+// never allowed to break the whole log.
+export function normalizeReminder(entry) {
+  try { return normalizeReminderInner(entry); } catch { return null; }
 }
 
 export function normalizeReminderList(list) {
@@ -138,7 +165,7 @@ export function recordReminder(list, entry) {
 }
 
 export function removeReminder(list, id) {
-  const target = cleanText(id);
+  const target = cleanId(id);
   if (!target) return normalizeReminderList(list);
   return normalizeReminderList(list).filter((record) => record.id.toLowerCase() !== target.toLowerCase());
 }

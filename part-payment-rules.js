@@ -49,11 +49,7 @@ function strictRupeesCents(value) {
     return cents;
   }
   if (typeof value === 'string') {
-    let text = foldDigits(value.trim().normalize('NFKC')).replace(/\u066b/g, '.').replace(/\u066c/g, ',');
-    if (text.includes(',')) {
-      if (!/^-?\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(text)) return null;
-      text = text.replace(/,/g, '');
-    }
+    const text = foldDigits(value.trim().normalize('NFKC')).replace(/\u066b/g, '.');
     if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
     const cents = Math.round(Number(text) * 100);
     return Number.isSafeInteger(cents) ? cents : null;

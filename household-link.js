@@ -41,7 +41,10 @@ function cleanHouseholdLinkId(value) {
   // Invisible marks are removed, not spaced: a zero-width mark must
   // never forge a second id or dodge the self-link check.
   if (typeof value === 'string') {
-    value = value.replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+    value = value.replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+      // Fullwidth spellings are the same id, not a second customer.
+      .replace(/[\uff01-\uff5e]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/\u3000/g, ' ');
   }
   return cleanHouseholdLinkText(value);
 }
@@ -57,9 +60,9 @@ function isHouseholdLinkArchived(customer) {
   if (!customer || typeof customer !== 'object') return false;
   const flag = (v) => v === true || v === 1
     || (typeof v === 'string'
-      && /^(?:true|yes|1|archived|deleted|removed)$/i.test(cleanHouseholdLinkText(v)));
+      && /^(?:true|yes|1|archived|deleted|removed)[.!]*$/i.test(cleanHouseholdLinkText(v)));
   if (flag(customer.archived) || flag(customer.deleted)) return true;
-  const status = cleanHouseholdLinkText(customer.status).toLowerCase();
+  const status = cleanHouseholdLinkText(customer.status).toLowerCase().replace(/[.!]+$/, '');
   return status === 'archived' || status === 'deleted' || status === 'removed';
 }
 
@@ -98,7 +101,8 @@ function escapeHouseholdLinkHtml(value) {
 function householdLinkPairKey(customerA, customerB) {
   const a = cleanHouseholdLinkKey(customerA);
   const b = cleanHouseholdLinkKey(customerB);
-  return a < b ? `${a}|${b}` : `${b}|${a}`;
+  // JSON pair: a '|' inside an id must not forge another pair's key.
+  return JSON.stringify(a < b ? [a, b] : [b, a]);
 }
 
 export function normalizeHouseholdLink(raw) {
@@ -179,9 +183,10 @@ export function householdLinkCandidates(customers, customerId) {
   const out = [];
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    const id = cleanHouseholdLinkId(customer.id);
+    let id;
+    try { id = cleanHouseholdLinkId(customer.id); } catch { continue; }
     const key = cleanHouseholdLinkKey(id);
-    if (!id || key === selfKey || seen.has(key)) continue;
+    if (!id || isHouseholdLinkPlaceholder(id) || key === selfKey || seen.has(key)) continue;
     if (isHouseholdLinkArchived(customer)) continue;
     seen.add(key);
     const name = firstHouseholdLinkText(customer.name, customer.customerName);
@@ -226,10 +231,14 @@ export function householdLinkRows(links, customerId, customers) {
 
 export function householdLinkRowText(row) {
   if (!row || typeof row !== 'object') return '';
-  const who = row.otherFound
+  const who = row.otherFound === true
     ? (cleanHouseholdLinkText(row.otherName) || 'Unnamed customer')
     : 'Customer record not found';
-  return `${who} — ${cleanHouseholdLinkText(row.relationship)} — noted ${cleanHouseholdLinkText(row.dateNoted)}`;
+  const relationship = isHouseholdLinkPlaceholder(row.relationship)
+    ? '' : cleanHouseholdLinkText(row.relationship);
+  const dateNoted = cleanHouseholdLinkText(row.dateNoted);
+  const noted = isStrictHouseholdLinkDate(dateNoted) ? ` — noted ${dateNoted}` : '';
+  return relationship ? `${who} — ${relationship}${noted}` : `${who}${noted}`;
 }
 
 export function householdLinkSummaryText(rows) {
@@ -245,7 +254,7 @@ export function householdLinkOptionsHtml(candidates) {
   const options = list.filter(candidate => {
     if (!candidate || typeof candidate !== 'object') return false;
     const key = cleanHouseholdLinkKey(candidate.id);
-    if (!key || seen.has(key)) return false;
+    if (!key || isHouseholdLinkPlaceholder(candidate.id) || seen.has(key)) return false;
     seen.add(key);
     return true;
   }).map(candidate =>

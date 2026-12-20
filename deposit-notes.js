@@ -53,10 +53,31 @@ const PERIOD_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 // before any date, period, or amount check, so the same value
 // written either way is one value, never a refused record.
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
-  });
+  }).replace(/\uFF0C/g, ',').replace(/\uFF0E/g, '.');
+}
+
+// A placeholder spelling is not an id, a reference, a name or a
+// reason; it reads as not recorded, never as a real record.
+const PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
+  'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(
+    String(value ?? '').toLowerCase().replace(/[\s./_-]+/g, ''));
+}
+
+// One kind however it was typed: camel, hyphen, space and
+// zero-width spellings are the same kind, never a refused note.
+function canonicalNoteKind(value) {
+  const key = cleanText(value).toLowerCase().replace(/[\s_-]+/g, '');
+  if (key === 'interest') return 'interest';
+  if (key === 'adjustment') return 'adjustment';
+  if (key === 'partialreturn') return 'partial_return';
+  return '';
 }
 
 export const DEPOSIT_NOTE_KINDS = ['interest', 'adjustment', 'partial_return'];
@@ -68,13 +89,20 @@ export function validDepositNoteDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  // A year outside 2000-2099 is a mistyped year, not a real
+  // deposit-note date; it is refused, never sorted first.
+  if (year < 2000 || year > 2099) return false;
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 export function validDepositNotePeriod(value) {
-  return typeof value === 'string' && PERIOD_RE.test(foldDigits(value.trim()));
+  if (typeof value !== 'string') return false;
+  const match = PERIOD_RE.exec(foldDigits(value.trim()));
+  if (!match) return false;
+  const year = Number(match[1]);
+  return year >= 2000 && year <= 2099;
 }
 
 function cleanText(value) {
@@ -84,7 +112,7 @@ function cleanText(value) {
   // as a different record than the one stored.
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
+  return value.normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
 }
 
 /**
@@ -94,41 +122,60 @@ function cleanText(value) {
  */
 export function depositNoteAmountCents(record, centsKey, plainKey) {
   if (!record || typeof record !== 'object') return null;
-  if (Number.isInteger(record[centsKey])) return record[centsKey];
+  if (Number.isInteger(record[centsKey])) {
+    return Number.isSafeInteger(record[centsKey]) ? record[centsKey] : null;
+  }
   // A cents figure typed as text (Urdu digits included) is still
   // cents, but only as a plain integer: exponent or hex text is
   // never a money figure a person typed.
   if (typeof record[centsKey] === 'string') {
-    const centsText = foldDigits(record[centsKey].trim());
-    if (/^[+-]?\d+$/.test(centsText)) return Number(centsText);
+    const centsText = foldDigits(record[centsKey].trim()).replace(/,/g, '');
+    if (/^[+-]?\d+$/.test(centsText)) {
+      const cents = Number(centsText);
+      return Number.isSafeInteger(cents) ? cents : null;
+    }
   }
   const plain = record[plainKey];
-  if (typeof plain === 'number' && Number.isFinite(plain)) return Math.round(plain * 100);
+  if (typeof plain === 'number' && Number.isFinite(plain)) {
+    const cents = Math.round(plain * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
   if (typeof plain === 'string' && plain.trim() !== '') {
-    const plainText = foldDigits(plain.trim());
+    const plainText = foldDigits(plain.trim()).replace(/,/g, '');
     if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(plainText)) return null;
     const parsed = Number(plainText);
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
+    if (Number.isFinite(parsed)) {
+      const cents = Math.round(parsed * 100);
+      return Number.isSafeInteger(cents) ? cents : null;
+    }
   }
   return null;
 }
 
 export function depositNoteKindLabel(kind) {
-  if (kind === 'interest') return 'Interest';
-  if (kind === 'adjustment') return 'Adjustment';
-  if (kind === 'partial_return') return 'Partial return';
+  const canonical = canonicalNoteKind(kind);
+  if (canonical === 'interest') return 'Interest';
+  if (canonical === 'adjustment') return 'Adjustment';
+  if (canonical === 'partial_return') return 'Partial return';
   return 'Note';
 }
 
 export function normalizeDepositNote(record) {
+  // A stored row whose fields throw on read is refused whole,
+  // never a crash that empties the whole note history.
+  try { return normalizeDepositNoteInner(record); } catch { return null; }
+}
+
+function normalizeDepositNoteInner(record) {
   if (!record || typeof record !== 'object') return null;
   const id = cleanText(record.id);
   const depositId = cleanText(record.depositId);
   const customerId = cleanText(record.customerId);
-  const kind = cleanText(record.kind);
+  const kind = canonicalNoteKind(record.kind);
   const basis = cleanText(record.basis);
   if (!id || !depositId || !customerId || !kind || !basis) return null;
-  if (!DEPOSIT_NOTE_KINDS.includes(kind)) return null;
+  if (isPlaceholder(id) || isPlaceholder(depositId)
+    || isPlaceholder(customerId) || isPlaceholder(basis)) return null;
   const noteDate = foldDigits(cleanText(record.noteDate));
   if (!validDepositNoteDate(noteDate)) return null;
   const period = foldDigits(cleanText(record.period));
@@ -139,7 +186,8 @@ export function normalizeDepositNote(record) {
   // never the note itself and never before the note. A half or
   // forged mark refuses the record instead of silently dropping
   // the note out of the balance.
-  const supersededBy = cleanText(record.supersededBy);
+  const supersededByRaw = cleanText(record.supersededBy);
+  const supersededBy = isPlaceholder(supersededByRaw) ? '' : supersededByRaw;
   const supersededDate = foldDigits(cleanText(record.supersededDate));
   if ((supersededBy === '') !== (supersededDate === '')) return null;
   if (supersededBy !== '' && (supersededBy === id
@@ -148,7 +196,8 @@ export function normalizeDepositNote(record) {
     id,
     depositId,
     customerId,
-    customerName: cleanText(record.customerName),
+    customerName: isPlaceholder(cleanText(record.customerName))
+      ? '' : cleanText(record.customerName),
     kind,
     period,
     basis,
@@ -253,9 +302,9 @@ export function supersedeDepositNote(list, id, followUp) {
  * unusable, never a zero-filled balance.
  */
 export function depositBalance(list, depositId, openingCents) {
-  if (!Number.isInteger(openingCents)) return null;
+  if (!Number.isSafeInteger(openingCents)) return null;
   const clean = cleanText(depositId);
-  if (!clean) return null;
+  if (!clean || isPlaceholder(clean)) return null;
   const notes = notesForDeposit(list, clean);
   const active = notes.filter((n) => n.supersededBy === '');
   const notesCents = active.reduce((sum, n) => sum + n.amountCents, 0);
@@ -287,8 +336,9 @@ export function depositNoteSummaryText(list) {
 export function depositBalanceText(balance) {
   // A forged or half-built balance object states nothing: every
   // figure must be a real integer before it is printed as money.
-  if (!balance || !Number.isInteger(balance.openingCents)
-    || !Number.isInteger(balance.notesCents) || !Number.isInteger(balance.balanceCents)
+  if (!balance || !Number.isSafeInteger(balance.openingCents)
+    || !Number.isSafeInteger(balance.notesCents) || !Number.isSafeInteger(balance.balanceCents)
+    || balance.openingCents + balance.notesCents !== balance.balanceCents
     || !Number.isInteger(balance.activeCount) || balance.activeCount < 0
     || !Number.isInteger(balance.supersededCount) || balance.supersededCount < 0) {
     return 'Balance not stated: the opening amount held is unusable.';

@@ -15761,6 +15761,11 @@ dialog.help-guide-modal.billing-modal {
   align-items: flex-end;
 }
 
+.late-fee-reason-label { grid-column: span 2; }
+@media (max-width: 640px) {
+  .late-fee-policy-grid { grid-template-columns: 1fr; }
+  .late-fee-reason-label { grid-column: auto; }
+}
 .late-fee-policy-grid label {
   display: flex;
   flex-direction: column;

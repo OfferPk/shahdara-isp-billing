@@ -468,6 +468,8 @@ input[readonly], textarea[readonly] {
    border + link reset stay here, and the colour repeats because the
    .shop-aging-remind-link rule above would otherwise win on order. */
 .shop-aging-remind-pill { color: var(--ds-success); border: var(--border-width) solid var(--ds-success-border); text-decoration: none; }
+.shop-aging-remind-pill { position: relative; }
+.shop-aging-remind-pill::after { content: ''; position: absolute; inset: calc(var(--space-2-5) * -1) 0; }
 /* SISP-93: collector commission cards inside the commission modal. Theme tokens only. */
 /* G22j: commission badge migrated onto .ds-status base (top of
    file); border + inline alignment stay local. */

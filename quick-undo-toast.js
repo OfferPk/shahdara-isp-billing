@@ -62,7 +62,11 @@ const undoCleanText = (value) => {
     .replace(/\s+/g, ' ')
     .trim();
 };
-const undoCanonId = (value) => undoCleanText(value);
+const undoCanonId = (value) => {
+  const text = undoCleanText(value);
+  if (!text || undoPlaceholder(text)) return '';
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+};
 const undoAmount = (value) => {
   let num = null;
   if (typeof value === 'number') num = value;
@@ -71,9 +75,12 @@ const undoAmount = (value) => {
     if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return 0;
     num = Number(text);
   } else return 0;
-  return Number.isFinite(num) && Math.abs(num) <= 1e12 ? num : 0;
+  if (!Number.isFinite(num) || num < 0 || num > 999999999) return 0;
+  if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-6) return 0;
+  return num;
 };
-const undoPlaceholder = (text) => /^(?:—|–|-|null|undefined|n\/a|none)$/i.test(text);
+const undoPlaceholder = (text) => /^(?:—|–|-|--|---|\.\.\.|null|undefined|n\/a|none|unknown|tbd|unassigned)$/i.test(text);
+const undoSafeRead = (entry, field) => { try { return entry?.[field]; } catch { return undefined; } };
 
 /** The undo window: 10 seconds from the collection moment. */
 export const QUICK_UNDO_WINDOW_MS = 10000;
@@ -87,9 +94,9 @@ export const QUICK_UNDO_TICK_MS = 250;
  * a payment carrying neither yields '' and the toast omits the ref.
  */
 export function quickUndoReceiptRef(payment) {
-  const first = undoCleanText(payment?.receiptNumber);
+  const first = undoCleanText(undoSafeRead(payment, 'receiptNumber'));
   if (first && !undoPlaceholder(first)) return first;
-  const second = undoCleanText(payment?.permanentReceiptNumber);
+  const second = undoCleanText(undoSafeRead(payment, 'permanentReceiptNumber'));
   return second && !undoPlaceholder(second) ? second : '';
 }
 
@@ -98,13 +105,25 @@ export function findCollectedPayment(state, customerId, paymentId) {
   const cid = undoCanonId(customerId);
   const pid = undoCanonId(paymentId);
   if (!cid || !pid || !Array.isArray(state?.customers)) return null;
-  const customer = state.customers.find(c => c && typeof c === 'object' && undoCanonId(c.id) === cid);
-  if (!customer) return null;
-  for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
-    const payment = (Array.isArray(bill?.payments) ? bill.payments : [])
-      .find(p => p && typeof p === 'object' && undoCanonId(p.id) === pid
-        && p.deleted !== true && p.archived !== true);
-    if (payment) return { payment, month: bill.month, customer };
+  const undoFlag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'archived', 'deleted', 'voided'].includes(undoCleanText(v).toLowerCase()));
+  // Voided payments stay findable: core refuses their undo with its
+  // honest void message (pinned), never a silent gone. Only removed
+  // (archived/deleted, any flag spelling) payments are not found.
+  const undoDead = (pay) => undoFlag(undoSafeRead(pay, 'deleted')) || undoFlag(undoSafeRead(pay, 'archived'))
+    || ['deleted', 'archived']
+      .includes(undoCleanText(undoSafeRead(pay, 'status')).toLowerCase());
+  for (const customer of state.customers) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    if (undoCanonId(undoSafeRead(customer, 'id')) !== cid) continue;
+    const bills = undoSafeRead(customer, 'bills');
+    for (const bill of (Array.isArray(bills) ? bills : [])) {
+      const payments = undoSafeRead(bill, 'payments');
+      const payment = (Array.isArray(payments) ? payments : [])
+        .find(pay => pay && typeof pay === 'object' && !Array.isArray(pay)
+          && undoCanonId(undoSafeRead(pay, 'id')) === pid && !undoDead(pay));
+      if (payment) return { payment, month: undoSafeRead(bill, 'month'), customer };
+    }
   }
   return null;
 }
@@ -124,7 +143,7 @@ export function quickUndoCountdownLabel(secondsLeft) {
   const rawSeconds = typeof secondsLeft === 'string'
     ? Number(undoFoldDigits(secondsLeft).trim()) : Number(secondsLeft);
   const seconds = Number.isFinite(rawSeconds)
-    ? Math.min(9999, Math.max(0, Math.ceil(rawSeconds))) : 0;
+    ? Math.min(QUICK_UNDO_WINDOW_MS / 1000, Math.max(0, Math.ceil(rawSeconds))) : 0;
   return t('qundo_undo', null, { seconds });
 }
 
@@ -260,8 +279,10 @@ export function createQuickUndoController(deps = {}) {
     tickMs: tickMsRaw = QUICK_UNDO_TICK_MS,
     windowMs: windowMsRaw = QUICK_UNDO_WINDOW_MS
   } = deps;
-  const tickMs = Number.isFinite(tickMsRaw) && tickMsRaw > 0 ? tickMsRaw : QUICK_UNDO_TICK_MS;
-  const windowMs = Number.isFinite(windowMsRaw) && windowMsRaw > 0 ? windowMsRaw : QUICK_UNDO_WINDOW_MS;
+  const windowMs = Number.isFinite(windowMsRaw) && windowMsRaw > 0
+    ? Math.min(windowMsRaw, QUICK_UNDO_WINDOW_MS) : QUICK_UNDO_WINDOW_MS;
+  const tickMs = Number.isFinite(tickMsRaw) && tickMsRaw > 0
+    ? Math.min(tickMsRaw, windowMs) : QUICK_UNDO_TICK_MS;
   const nowSafe = () => {
     try {
       const value = now();

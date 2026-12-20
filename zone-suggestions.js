@@ -28,17 +28,61 @@ import { canonicalMohalla } from './phase3.js';
 /** Distinct zone spellings already used under `area`, sorted.
  *  Archived customers never contribute; blank and non-string zones
  *  are ignored; exact duplicate spellings collapse to one option. */
-const ZONE_PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+const ZONE_PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'none', 'null', 'undefined', 'نامعلوم', 'معلوم نہیں']);
 
 function cleanZone(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC')
+      .replace(/\u001b\[[0-9;]*m/g, ' ')
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640]/g, '')
+      .replace(/\s+/g, ' ').trim()
     : '';
 }
 
+function foldZoneWord(value) {
+  return cleanZone(value).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+}
+
+function isZonePlaceholder(value) {
+  const folded = cleanZone(value).toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .trim();
+  return ZONE_PLACEHOLDERS.has(folded);
+}
+
+function zoneKey(value) {
+  const folded = cleanZone(value)
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return folded.split(' ')
+    .map((token) => (/^\d+$/.test(token) ? String(Number(token)) : token))
+    .join('');
+}
+
+function compareZones(a, b) {
+  const left = zoneKey(a).match(/\d+|\D+/g) || [];
+  const right = zoneKey(b).match(/\d+|\D+/g) || [];
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    if (left[i] === undefined) return -1;
+    if (right[i] === undefined) return 1;
+    if (/^\d+$/.test(left[i]) && /^\d+$/.test(right[i])) {
+      if (Number(left[i]) !== Number(right[i])) return Number(left[i]) - Number(right[i]);
+    } else if (left[i] !== right[i]) {
+      return left[i] < right[i] ? -1 : 1;
+    }
+  }
+  return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0;
+}
+
 function isGoneCustomer(customer) {
-  return [customer.archived, customer.deleted].some((flag) =>
-    flag === true || flag === 1 || (typeof flag === 'string' && ['true', 'yes', 'archived', 'deleted'].includes(cleanZone(flag).toLowerCase())));
+  const flagged = [customer.archived, customer.deleted].some((flag) =>
+    flag === true || flag === 1 || (typeof flag === 'string' && ['true', 'yes', 'on', 'archived', 'deleted'].includes(foldZoneWord(flag))));
+  return flagged || ['archived', 'deleted'].includes(foldZoneWord(customer.status));
 }
 
 export function zonesUnderArea(customers, area) {
@@ -46,16 +90,14 @@ export function zonesUnderArea(customers, area) {
   const areaKey = canonicalMohalla(area)?.key ?? null;
   const zones = new Map();
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object' || isGoneCustomer(customer)) continue;
-    const zone = cleanZone(customer.zone);
-    if (!zone || ZONE_PLACEHOLDERS.has(zone.toLowerCase())) continue;
-    if (areaKey !== null && canonicalMohalla(customer.mohalla)?.key !== areaKey) continue;
-    const key = zone.toLowerCase();
-    if (!zones.has(key)) zones.set(key, zone);
+    try {
+      if (!customer || typeof customer !== 'object' || isGoneCustomer(customer)) continue;
+      const zone = cleanZone(customer.zone);
+      if (!zone || isZonePlaceholder(zone)) continue;
+      if (areaKey !== null && canonicalMohalla(customer.mohalla)?.key !== areaKey) continue;
+      const key = zoneKey(zone);
+      if (!zones.has(key)) zones.set(key, zone);
+    } catch { continue; }
   }
-  return [...zones.values()].sort((a, b) => {
-    const left = a.toLowerCase();
-    const right = b.toLowerCase();
-    return left < right ? -1 : left > right ? 1 : 0;
-  });
+  return [...zones.values()].sort(compareZones);
 }

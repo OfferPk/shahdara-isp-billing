@@ -42,12 +42,12 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'none', 'null', 'undefined', 'not set', 'not-set', 'unknown', '.']);
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'none', 'null', 'undefined', 'not set', 'not-set', 'unknown', 'tbd', 'false', 'نامعلوم', '.']);
 
 function text(value) {
   if (typeof value !== 'string') return '';
   return value.normalize('NFKC')
-    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF\u00AD\u061C\u0640\u2060]/g, '')
     .replace(/\u200B/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -80,7 +80,7 @@ export function validPreferenceChangeDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  if (year < 2000 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -89,33 +89,44 @@ export function validPreferenceChangeDate(value) {
   return day <= limit;
 }
 
+function readField(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+
+function valueText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
 function cleanFollowup(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const date = foldDigits(raw.date);
-  const note = text(raw.note);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const date = foldDigits(readField(raw, 'date'));
+  const note = text(readField(raw, 'note'));
   if (!validPreferenceChangeDate(date) || !note || isPlaceholder(note)) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = idText(raw.id);
-  const customer = text(raw.customer);
-  const preference = text(raw.preference);
-  const oldValue = text(raw.oldValue);
-  const newValue = text(raw.newValue);
-  const date = foldDigits(raw.date);
-  const operator = text(raw.operator);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rawId = readField(raw, 'id');
+  const id = idText(rawId);
+  const customer = text(readField(raw, 'customer'));
+  const preference = text(readField(raw, 'preference'));
+  const oldValue = valueText(readField(raw, 'oldValue'));
+  const newValue = valueText(readField(raw, 'newValue'));
+  const date = foldDigits(readField(raw, 'date'));
+  const operator = text(readField(raw, 'operator'));
   if (!id || !customer || !preference || !oldValue || !newValue) return null;
-  if ([raw.id, customer, preference, oldValue, newValue, operator].some(isPlaceholder)) return null;
+  if ([rawId, customer, preference, operator].some(isPlaceholder)) return null;
+  if (typeof readField(raw, 'oldValue') === 'string' && isPlaceholder(oldValue)) return null;
+  if (typeof readField(raw, 'newValue') === 'string' && isPlaceholder(newValue)) return null;
   if (oldValue.toLowerCase() === newValue.toLowerCase()) return null;
   if (!validPreferenceChangeDate(date)) return null;
   if (!operator) return null;
-  const noteRaw = text(raw.note);
+  const noteRaw = text(readField(raw, 'note'));
   const note = isPlaceholder(noteRaw) ? '' : noteRaw;
   const seenFollowups = new Set();
-  const followups = (Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
+  const rawFollowups = readField(raw, 'followups');
+  const followups = (Array.isArray(rawFollowups)
+    ? rawFollowups.map(cleanFollowup).filter(Boolean)
     : []).filter(f => {
       const key = JSON.stringify([f.date, f.note.toLowerCase()]);
       if (seenFollowups.has(key)) return false;

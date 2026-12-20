@@ -9,7 +9,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, indexAssetRefs, ENTRY_FILES, PERF_BUDGET, isVoiceLazyFile, isInstallIconFile, isLazyViewFile } from '../build.mjs';
+import { build, countFirstLoadRequests, indexAssetRefs, ENTRY_FILES, PERF_BUDGET, isVoiceLazyFile, isInstallIconFile, isLazyViewFile } from '../build.mjs';
 import { verifyManifest } from './qa-manifest-check.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -67,8 +67,17 @@ test('SISP-89 manifest verifier: built precache covers the whole runtime graph a
     // everything else, unchanged.
     // Load phase-4/5 lazy fragments are precached, fetched on first
     // open — not first-load files (perf-budget-219 exclusion).
+    // WHY (Load/Nav 2026-12-21): Morning/Digest left the boot graph as
+    // one lazy bundle chunk set (+3 dist chunks, precached, loaded on
+    // idle/click), and modulepreload now covers only static boot
+    // chunks. Dist inventory is therefore 27 while true first-load
+    // requests DROP (measured 18, cap 25 unchanged) — the budget is
+    // requests, not dist files, so it is asserted on
+    // countFirstLoadRequests below / in perf-budget-219.
     const firstLoadSet = new Set(distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f) && !isLazyViewFile(f)));
-    assert.ok(firstLoadSet.size <= PERF_BUDGET.maxFirstLoadRequests, `dist ships ${firstLoadSet.size} first-load bundled files, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
+    assert.equal(firstLoadSet.size, 27, `dist inventory pin (lazy chunks included), got ${firstLoadSet.size}`);
+    const firstLoad = await countFirstLoadRequests(dist);
+    assert.ok(firstLoad.length <= PERF_BUDGET.maxFirstLoadRequests, `first load needs ${firstLoad.length} requests, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
 
     const report = await verifyManifest(ROOT, { syntax: false });
     const indexSource = await readFile(path.join(ROOT, 'index.html'), 'utf8');

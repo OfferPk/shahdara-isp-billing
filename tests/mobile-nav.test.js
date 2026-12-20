@@ -15107,15 +15107,17 @@ test('Issue #285: getMobileNavTabForScreen maps all screens and hashes to correc
   assert.equal(getMobileNavTabForScreen('transactions'), 'collection');
   assert.equal(getMobileNavTabForScreen('payments'), 'collection');
   assert.equal(getMobileNavTabForScreen('collect'), 'collection');
-  assert.equal(getMobileNavTabForScreen('recovery'), 'collection');
+  assert.equal(getMobileNavTabForScreen('recovery'), 'dues'); // Load/Nav 2026-12-21: Dues tab
   assert.equal(getMobileNavTabForScreen(null, '#/collect'), 'collection');
   assert.equal(getMobileNavTabForScreen(null, '#quick-collect'), 'collection');
 
-  // Customers and Reports
+  // Customers and Dues (Load/Nav 2026-12-21: Reports bottom slot
+  // became Dues; reports-view screens light the Dues tab)
   assert.equal(getMobileNavTabForScreen('customers'), 'customers');
-  assert.equal(getMobileNavTabForScreen('reports'), 'reports');
-  assert.equal(getMobileNavTabForScreen('bills'), 'reports');
-  assert.equal(getMobileNavTabForScreen('alerts'), 'reports');
+  assert.equal(getMobileNavTabForScreen('reports'), 'dues');
+  assert.equal(getMobileNavTabForScreen('bills'), 'dues');
+  assert.equal(getMobileNavTabForScreen('alerts'), 'dues');
+  assert.equal(getMobileNavTabForScreen('dues'), 'dues');
 
   // Home
   assert.equal(getMobileNavTabForScreen('home'), 'home');
@@ -15292,14 +15294,17 @@ test('Issue #340: breadcrumb bar hides on Home, resets trail, and normalizes rou
   }
 });
 
-test('Backlog Item 8: bottom nav includes dues badge on Collection and More menu prioritizes billing items first', async () => {
+test('Backlog Item 8: bottom nav includes dues badge on the Dues tab and More menu prioritizes billing items first', async () => {
   const indexHtml = read('index.html');
   const navCss = read('nav.css');
 
-  // Verify bottom nav Collection button has .has-badge and #bottomNavBadgeCollection with dues badge alert
-  assert.match(indexHtml, /id="bottomNavBadgeCollection"[^>]*class="[^"]*badge-alert[^"]*"/);
-  assert.match(indexHtml, /id="bottomNavBadgeCollection"[^>]*data-nav-badge="collection"/);
-  assert.match(indexHtml, /id="bottomNavBadgeCollection"[^>]*data-nav-badge-alias="dues"/);
+  // Load/Nav 2026-12-21: the bottom Reports slot became a Dues tab and
+  // the dues badge moved from Collection onto it (direct, no alias);
+  // Reports stays in the More menu (checked below).
+  assert.match(indexHtml, /data-mobile-nav="dues" class="has-badge"/);
+  assert.match(indexHtml, /id="bottomNavBadgeDues"[^>]*class="[^"]*badge-alert[^"]*"/);
+  assert.match(indexHtml, /id="bottomNavBadgeDues"[^>]*data-nav-badge="dues"/);
+  assert.ok(!indexHtml.includes('id="bottomNavBadgeCollection"'), 'badge no longer on Collection');
   assert.match(indexHtml, /id="mobileMoreButton"[^>]*data-mobile-nav="more"/);
 
   // Verify More menu section labels and billing items order
@@ -15357,11 +15362,13 @@ test('Backlog Item 8: getMobileNavTabForScreen and syncMobileBottomNav handle co
   assert.equal(getMobileNavTabForScreen('transactions'), 'collection');
   assert.equal(getMobileNavTabForScreen('payments'), 'collection');
   assert.equal(getMobileNavTabForScreen('collect'), 'collection');
-  assert.equal(getMobileNavTabForScreen('reports'), 'reports');
-  assert.equal(getMobileNavTabForScreen('bills'), 'reports');
-  assert.equal(getMobileNavTabForScreen('alerts'), 'reports');
-  assert.equal(getMobileNavTabForScreen('recovery'), 'collection');
-  assert.equal(getMobileNavTabForScreen('dues'), 'collection');
+  // Load/Nav 2026-12-21: Reports bottom slot is now Dues; the dues
+  // panel lives in the reports view, so these screens light Dues.
+  assert.equal(getMobileNavTabForScreen('reports'), 'dues');
+  assert.equal(getMobileNavTabForScreen('bills'), 'dues');
+  assert.equal(getMobileNavTabForScreen('alerts'), 'dues');
+  assert.equal(getMobileNavTabForScreen('recovery'), 'dues');
+  assert.equal(getMobileNavTabForScreen('dues'), 'dues');
   assert.equal(getMobileNavTabForScreen('backup'), 'more');
   assert.equal(getMobileNavTabForScreen('settings'), 'more');
 

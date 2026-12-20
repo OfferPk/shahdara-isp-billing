@@ -662,7 +662,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       try{history.pushState({view:'more'},'','#more');}catch{}
     } else {
       const cur=document.body.dataset.screen||'home';
-      const act=cur==='transactions'?'collection':cur==='reports'?'reports':cur==='customers'?'customers':'home';
+      const act=cur==='transactions'?'collection':cur==='reports'?'dues':cur==='customers'?'customers':'home';
       document.querySelectorAll('[data-mobile-nav]').forEach(item=>item.setAttribute('aria-current',item.dataset.mobileNav===act?'page':'false'));
     }
   });
@@ -674,6 +674,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     if(action==='home'){switchView('customers');document.querySelectorAll('[data-mobile-nav]').forEach(item=>item.setAttribute('aria-current',item===button?'page':'false'));$('#billingDashboard').scrollIntoView({behavior:'smooth',block:'start'});if(window.location.hash!=='#home')try{history.pushState({view:'home'},'','#home');}catch{}}
     else if(action==='customers'){switchView('customers');$('#customersView').scrollIntoView({behavior:'smooth',block:'start'});}
     else if(action==='collection'){if(window.quickCollectModalController?.open){window.quickCollectModalController.open();}else{switchView('transactions');$('#transactionsView').scrollIntoView({behavior:'smooth',block:'start'});}}
+    else if(action==='dues'){if(window.screenRouter?.go){window.screenRouter.go('recovery');}else{switchView('reports');$('#duesRecoveryPanel').scrollIntoView({behavior:'smooth',block:'start'});}}
     else if(action==='reports'){switchView('reports');$('#billingReportsView').scrollIntoView({behavior:'smooth',block:'start'});}
   }));
   document.querySelectorAll('[data-mobile-more]').forEach(button=>button.addEventListener('click',()=>{

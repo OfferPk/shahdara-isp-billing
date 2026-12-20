@@ -3382,7 +3382,10 @@ export function setupMobileBreadcrumbs({
 
 /**
  * Maps a screen name or URL hash to the matching mobile bottom navigation tab ID (Issue #285).
- * Valid tabs in .mobile-bottom-nav: 'home', 'customers', 'collection', 'reports', 'more'.
+ * Valid tabs in .mobile-bottom-nav: 'home', 'customers', 'collection', 'dues', 'more'.
+ * Load/Nav 2026-12-21: the Reports bottom slot became Dues (Reports
+ * stays in More); the dues recovery panel lives in the reports view,
+ * so reports/bills/alerts/dues/recovery all light the Dues tab.
  */
 export function getMobileNavTabForScreen(screen, hash = '') {
   const currentHash = (hash ?? (typeof window !== 'undefined' && window.location ? window.location.hash : '')).toLowerCase();
@@ -3395,8 +3398,8 @@ export function getMobileNavTabForScreen(screen, hash = '') {
   }
   const s = String(screen || '').toLowerCase() || hashSegment;
   if (s === 'customers' || s === 'customer') return 'customers';
-  if (s === 'transactions' || s === 'payments' || s === 'collect' || s === 'collection' || s === 'recovery' || s === 'dues') return 'collection';
-  if (s === 'reports' || s === 'bills' || s === 'alerts') return 'reports';
+  if (s === 'transactions' || s === 'payments' || s === 'collect' || s === 'collection') return 'collection';
+  if (s === 'reports' || s === 'bills' || s === 'alerts' || s === 'recovery' || s === 'dues') return 'dues';
   if (!s || s === 'home') return 'home';
   // Every other named screen (backup, analytics, expenses, easypaisa,
   // installations, homeBudget, loans, waTemplates, wada, diagnostics-lab,

@@ -251,8 +251,12 @@ test('M10 wiring: one print button on the Morning Briefing card + app.js control
   assert.ok(html.includes('data-i18n="fds_btn"'), 'button labelled from the dictionary');
   assert.equal(html.split('fieldDaySheetBtn').length - 1, 1, 'exactly one entry button');
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  assert.ok(app.includes("import { setupFieldDaySheet } from './field-day-sheet.js';"), 'app.js imports the controller');
-  assert.ok(app.includes('setupFieldDaySheet(() => state'), 'app.js boots the controller');
+  // Load/Nav 2026-12-21: the controller is a lazy chunk loaded with
+  // the deferred Morning setup (idle/first interaction), not a static
+  // boot import — same button, same print sheet, tap held + replayed.
+  assert.ok(app.includes('loadHomeToday()'), 'app.js lazy-loads the Morning/Digest bundle');
+  assert.ok(!app.includes("from './field-day-sheet.js'"), 'controller is out of the boot graph');
+  assert.ok(app.includes('scheduleFieldDaySheetSetup(() => state'), 'app.js schedules the controller');
   // The phone rule: the module ships NO WhatsApp/text variant at all.
   const moduleSource = readFileSync(new URL('../field-day-sheet.js', import.meta.url), 'utf8');
   assert.ok(!moduleSource.includes('wa.me'), 'no WhatsApp link anywhere in the module');

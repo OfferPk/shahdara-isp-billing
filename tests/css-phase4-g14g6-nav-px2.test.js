@@ -29,7 +29,7 @@ test('G14g6: outline offsets ride the half step', () => {
 });
 
 test('G14g6: exact sizes ride the space scale', () => {
-  assert.equal(count(/var\(--space-1\)/g), 73) /* topbar-icons badge/gaps */ // G14i2: transform rides // G14g9;
+  assert.equal(count(/var\(--space-1\)/g), 74) /* Load/Nav badge max-width */ /* topbar-icons badge/gaps */ // G14i2: transform rides // G14g9;
   assert.equal(count(/var\(--space-2\)/g), 128) /* topbar-icons */ // G14g9;
   assert.equal(count(/var\(--space-4-5\)/g), 22) // G14h5 size ride // G14g9 size rides;
   assert.equal(count(/var\(--space-5\)/g), 37) /* G14i4 swipe indicator */ /* topbar-icons icon size */;
@@ -46,7 +46,7 @@ test('G14g6: px census falls by the slice, fences hold', () => {
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
   assert.equal(px.length, 90 /* G14i9: 18 gap/size rides */) // G14i8: 9 modal-width rides // G14i6: 52 control-size rides // G14i4-i5: 24 census rides // G14i2: 22 tracking/geom/space rides // G14i1: 6 grid tracks ride --grid-min-* // G14h9: remaining 20 covered modal widths ride --modal-w-* // G14h7: 22 modal widths ride --modal-w-* // G14h5: final 10 exact px ride space tokens // G14g9: 24 exact px ride space tokens;
-  assert.equal(count(/var\(--/g), 3319 /* G14i9: 18 token reads */) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads;
+  assert.equal(count(/var\(--/g), 3320 /* Load/Nav 2026-12-21: bottom-nav badge max-width token read */ /* G14i9: 18 token reads */) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);

@@ -26,7 +26,7 @@ import { openSheetElements, closeSheetElements, pickerRowsHtml } from './bottom-
 import { initDigitalPaymentsSettingsModal, getDigitalPaymentsSettings, saveDigitalPaymentsSettings, DIGITAL_PAYMENTS_SETTINGS_KEY } from './digital-payments-settings.js?v=1.11.0';
 import { initGeminiKeysSettingsModal } from './gemini-keys-settings.js?v=1.11.0';
 import { initReceiptFooterStudioModal, getReceiptFooter, saveReceiptFooter, buildReceiptFooterText, RECEIPT_FOOTER_STORAGE_KEY } from './receipt-footer-studio.js?v=1.11.0';
-import { setupHomeTodaySection } from './home-today.js?v=1.11.0';
+import { loadHomeToday } from './lazy-home-today.js'; // Load/Nav 2026-12-21: Morning Briefing + Home Today defer to idle/first interaction (was static boot import).
 import { calculateFieldRecoveryToday, renderFieldRecoveryTodayCard } from './dashboard-field-recovery.js?v=1.11.0';
 import { calculateCollectionInsights, renderCollectionInsightsCard } from './dashboard-collection-insights.js?v=1.11.0';
 import { calculateUpcomingDues, renderUpcomingDues } from './dashboard-upcoming-dues.js?v=1.11.0';
@@ -307,7 +307,7 @@ import { addSpeedBoost, addonChargesPending, speedBoostsOf, unsettleAddonCharges
 import { GROUP_BILLING_KEY, billingGroupsSummary, buildGroupDue, buildGroupReceipt, collectGroupFull, collectGroupPartial, collectGroupProRata, loadBillingGroups, saveBillingGroups, setupGroupBillingModal } from './group-billing.js';
 
 import { SUSPENSE_PAYMENTS_KEY, buildSuspenseReceipt, claimSuspensePayment, loadSuspensePayments, saveSuspensePayments, setupSuspensePaymentsModal, suspensePendingBalanceCents, suspenseSummary, suspenseAgeDays } from './suspense-payments.js';
-import { buildOwnerDigest, dailyDigestRange, weeklyDigestRange, digestHtml, digestCsv, digestFilename } from './owner-digest.js';
+// Load/Nav 2026-12-21: owner-digest.js rides the lazy Morning/Digest bundle, loaded on first digest render or idle, not at boot.
 import { buildReceivablesAgeing, ageingHtml, ageingCsv, ageingFilename } from './receivables-ageing.js';
 import { buildMohallaAgeing, mohallaAgeingHtml, mohallaAgeingCsv, mohallaAgeingFilename } from './mohalla-ageing.js';
 import { ALERT_TYPES, DEFAULT_ALERT_THRESHOLDS, normalizeAlertThresholds, buildAlertsInbox, alertsInboxSummaryText, alertsInboxHtml } from './alerts-inbox.js';
@@ -751,7 +751,7 @@ import { contactBadgeHtml, contactMarkedMessage, stampContactInState } from './c
 import { ROSTER_PILL_DEFS, buildRosterPillSummary, applyRosterPillFilter, normalizeRosterPill } from './roster-quick-filters.js';
 import { buildAdvanceDashboard } from './advance-dashboard.js';
 import { buildCollectionForecast } from './collection-forecaster.js';
-import { buildDailyPartnerDigest, dailyPartnerDigestWhatsAppUrl } from './daily-partner-digest.js';
+// Load/Nav 2026-12-21: daily-partner-digest.js rides the lazy Morning/Digest bundle, loaded on click or idle, not at boot.
 import { setupMultiMonthMatrix } from './multi-month-comparison.js';
 import { buildUpsellCandidates, buildUpsellSummary, upsellCandidateForCustomer } from './upsell-optimizer.js';
 import { buildWinBackQueue, buildDisconnectAnalytics, defaultWinBackEligible, DISCONNECT_REASONS, DISCONNECT_REASON_LABEL_KEYS } from './churn-winback.js';
@@ -780,7 +780,7 @@ import { buildClearanceNocSlip, clearanceNocPresentation, generateClearanceNocSl
 import { buildOwnerKhataReport, setupOwnerKhataModal } from './owner-khata.js';
 import { setupOwnerMonthReport } from './owner-month-report.js';
 import { setupOwnerReportPack } from './owner-report-pack.js';
-import { setupFieldDaySheet } from './field-day-sheet.js';
+// Load/Nav 2026-12-21: field-day-sheet.js (which brings morning-briefing.js) rides the lazy Morning/Digest bundle, not at boot.
 // Polish #23: the batch tag sheet self-initialises on import (its
 // button is inserted at the top of the Quick Collect picker step).
 import './new-customer-tag-sheet.js';
@@ -3292,6 +3292,102 @@ function renderInstallFeeQueue(sectionEl) {
   }
 }
 
+// Load/Nav 2026-12-21 (Chief phone load 5-6s, target <1.5s): the
+// Morning Briefing + Home Today setup and the Field Day Sheet setup
+// no longer run in the boot render. The Billing dashboard renders and
+// becomes interactive first; the lazy chunk loads on idle (2s timeout,
+// same pattern as the secondary-script loader in build.mjs), on the
+// first pointer/key interaction, or when the Share / Digest menu is
+// opened — whichever comes first. A tap that lands on a Morning /
+// Share / Day Sheet control before the chunk arrives is held, the
+// chunk loads, the setups wire, and the tap is replayed on the same
+// control, so no tap is ever lost. Once loaded, later dashboard
+// renders refresh the section synchronously exactly as before.
+// Nothing is deleted: every Morning/Share/Digest control stays.
+let morningModule = null;
+let fieldDayModule = null;
+let pendingMorningOptions = null;
+let pendingFieldDayOptions = null;
+let morningFlushPromise = null;
+let morningDeferArmed = false;
+const MORNING_TAP_SELECTOR = '#copyMorningBriefingBtn, #sendDailySummaryWhatsAppBtn, #fieldDaySheetBtn, .morning-pill';
+function runMorningSetups() {
+  let ran = false;
+  if (morningModule && pendingMorningOptions) {
+    const options = pendingMorningOptions;
+    pendingMorningOptions = null;
+    morningModule.setupHomeTodaySection(options);
+    ran = true;
+  }
+  if (fieldDayModule && pendingFieldDayOptions && !fieldDaySheetController) {
+    const options = pendingFieldDayOptions;
+    pendingFieldDayOptions = null;
+    fieldDaySheetController = fieldDayModule.setupFieldDaySheet(options.getState, options);
+    ran = true;
+  }
+  return ran;
+}
+function flushMorningSetups() {
+  if (morningModule && fieldDayModule) return Promise.resolve(runMorningSetups());
+  if (!morningFlushPromise) {
+    morningFlushPromise = loadHomeToday().then((bundle) => {
+      morningModule = bundle;
+      fieldDayModule = bundle;
+      morningDeferArmed = false;
+      return runMorningSetups();
+    }).catch((err) => {
+      // A failed lazy load is never cached as done: the next idle /
+      // interaction / tap retries (loader caches clear on failure).
+      morningFlushPromise = null;
+      morningDeferArmed = false;
+      if (window.console && console.warn) console.warn('[load-nav] Morning chunk load failed, will retry', err);
+      return false;
+    });
+  }
+  return morningFlushPromise;
+}
+function armMorningDefer() {
+  if (morningDeferArmed || (morningModule && fieldDayModule)) return;
+  morningDeferArmed = true;
+  const disarm = () => {
+    document.removeEventListener('pointerdown', onInteract, true);
+    document.removeEventListener('keydown', onInteract, true);
+    document.removeEventListener('click', onTap, true);
+    const shareMenu = document.getElementById('homeShareMenu');
+    if (shareMenu) shareMenu.removeEventListener('toggle', onShareToggle);
+  };
+  const flush = () => { disarm(); return flushMorningSetups(); };
+  const onInteract = () => { flush(); };
+  const onShareToggle = () => { flush(); };
+  const onTap = (event) => {
+    const control = event.target && event.target.closest ? event.target.closest(MORNING_TAP_SELECTOR) : null;
+    if (!control) return;
+    // Hold this tap until the setups are wired, then replay it on the
+    // same control so Copy / WhatsApp / Print / pill routing all work
+    // on the very first tap, exactly as the boot wiring did.
+    event.preventDefault();
+    event.stopPropagation();
+    flush().then((ok) => { if (ok) control.click(); });
+  };
+  document.addEventListener('pointerdown', onInteract, true);
+  document.addEventListener('keydown', onInteract, true);
+  document.addEventListener('click', onTap, true);
+  const shareMenu = document.getElementById('homeShareMenu');
+  if (shareMenu) shareMenu.addEventListener('toggle', onShareToggle);
+  if (window.requestIdleCallback) window.requestIdleCallback(() => { flush(); }, { timeout: 2000 });
+  else window.setTimeout(() => { flush(); }, 0);
+}
+function scheduleHomeTodaySetup(options) {
+  pendingMorningOptions = options;
+  if (morningModule) { runMorningSetups(); return; }
+  armMorningDefer();
+}
+function scheduleFieldDaySheetSetup(getState, options) {
+  pendingFieldDayOptions = { ...options, getState };
+  if (fieldDayModule) { runMorningSetups(); return; }
+  armMorningDefer();
+}
+
 function renderDashboard() {
   const referenceDate = new Date();
   // SISP-27: upstream bandwidth bill due banner.
@@ -3655,6 +3751,15 @@ function renderDashboard() {
   if (partnerDigestBtn && !partnerDigestBtn.dataset.wired) {
     partnerDigestBtn.dataset.wired = 'true';
     partnerDigestBtn.addEventListener('click', async () => {
+      // Load/Nav 2026-12-21: the digest builder chunk loads on this
+      // click, not at boot; a failed load keeps the old failure toast.
+      let buildDailyPartnerDigest, dailyPartnerDigestWhatsAppUrl;
+      try {
+        ({ buildDailyPartnerDigest, dailyPartnerDigestWhatsAppUrl } = await loadHomeToday());
+      } catch {
+        toast(t('digest_failed'), { type: 'warning' });
+        return;
+      }
       const text = buildDailyPartnerDigest(state, pakistanToday(), {
         settlements: loadShopSettlements(),
         roznamchaDays: loadRoznamchaDays(),
@@ -4605,7 +4710,7 @@ function renderDashboard() {
     getState: () => state,
     onToast: toast
   });
-  setupHomeTodaySection({
+  scheduleHomeTodaySetup({
     getState: () => state,
     getRefDate: () => referenceDate,
     // SISP-145: the briefing's side stores + SISP-10 health record, loaded
@@ -20536,10 +20641,44 @@ function renderAreaIntelligence() {
 let ownerDigestPeriod = 'daily';
 let lastOwnerDigest = null;
 let ownerDigestButtonsBound = false;
+// Load/Nav 2026-12-21: owner-digest.js is a lazy chunk, loaded on the
+// first digest render (Analytics/Reports), never at boot. Buttons bind
+// before the chunk arrives so a Daily/Weekly tap during the load is
+// kept (ownerDigestPeriod) and honoured when the render lands; a
+// failed load clears the cache so the next render retries, and the
+// previous digest on screen is left untouched.
+let ownerDigestModule = null;
+let ownerDigestLoadPromise = null;
+function loadOwnerDigest() {
+  if (ownerDigestModule) return Promise.resolve(ownerDigestModule);
+  if (!ownerDigestLoadPromise) {
+    ownerDigestLoadPromise = loadHomeToday()
+      .then((mod) => { ownerDigestModule = mod; return mod; })
+      .catch((err) => { ownerDigestLoadPromise = null; throw err; });
+  }
+  return ownerDigestLoadPromise;
+}
 function renderOwnerDigest(period) {
   const bodyEl = $('#ownerDigestBody');
   if (!bodyEl) return;
   if (period) ownerDigestPeriod = period;
+  if (!ownerDigestButtonsBound) {
+    ownerDigestButtonsBound = true;
+    const dailyBtn = $('#ownerDigestDailyBtn');
+    const weeklyBtn = $('#ownerDigestWeeklyBtn');
+    if (dailyBtn) dailyBtn.addEventListener('click', () => renderOwnerDigest('daily'));
+    if (weeklyBtn) weeklyBtn.addEventListener('click', () => renderOwnerDigest('weekly'));
+    const exportBtn = $('#ownerDigestExportBtn');
+    if (exportBtn) exportBtn.addEventListener('click', () => {
+      if (!lastOwnerDigest || !lastOwnerDigest.valid || !ownerDigestModule) return;
+      downloadCsvFile(ownerDigestModule.digestFilename(lastOwnerDigest), ownerDigestModule.digestCsv(lastOwnerDigest));
+    });
+  }
+  if (!ownerDigestModule) {
+    loadOwnerDigest().then(() => renderOwnerDigest()).catch(() => {});
+    return;
+  }
+  const { buildOwnerDigest, dailyDigestRange, weeklyDigestRange, digestHtml } = ownerDigestModule;
   const today = getWaadaTodayString();
   const range = ownerDigestPeriod === 'weekly' ? weeklyDigestRange(today) : dailyDigestRange(today);
   if (!range.valid) { bodyEl.innerHTML = ''; lastOwnerDigest = null; return; }
@@ -20596,16 +20735,6 @@ function renderOwnerDigest(period) {
   const weeklyBtn = $('#ownerDigestWeeklyBtn');
   if (dailyBtn) dailyBtn.setAttribute('aria-pressed', ownerDigestPeriod === 'daily' ? 'true' : 'false');
   if (weeklyBtn) weeklyBtn.setAttribute('aria-pressed', ownerDigestPeriod === 'weekly' ? 'true' : 'false');
-  if (!ownerDigestButtonsBound) {
-    ownerDigestButtonsBound = true;
-    if (dailyBtn) dailyBtn.addEventListener('click', () => renderOwnerDigest('daily'));
-    if (weeklyBtn) weeklyBtn.addEventListener('click', () => renderOwnerDigest('weekly'));
-    const exportBtn = $('#ownerDigestExportBtn');
-    if (exportBtn) exportBtn.addEventListener('click', () => {
-      if (!lastOwnerDigest || !lastOwnerDigest.valid) return;
-      downloadCsvFile(digestFilename(lastOwnerDigest), digestCsv(lastOwnerDigest));
-    });
-  }
 }
 // Plan 7 (Plan 1-100) — Receivables ageing by bill age.
 // Render-only: bill-level outstanding figures come from the same
@@ -51841,7 +51970,7 @@ if (typeof document !== 'undefined') {
     onToast: (msg, opts) => toast(msg, opts)
   });
   // M10: Field Day Sheet print button (Morning Briefing card header).
-  fieldDaySheetController = setupFieldDaySheet(() => state, {
+  scheduleFieldDaySheetSetup(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
   });
   // SISP-21: Digital Wallet Ledger modal (breakdown + verification toggles + duplicates).

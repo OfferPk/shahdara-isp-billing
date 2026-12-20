@@ -379,14 +379,14 @@ export function maskJsNonCode(source) {
   return { text: out, strings };
 }
 
-export function extractReferences(source, ext) {
+export function extractReferences(source, ext, { staticOnly = false } = {}) {
   const refs = [];
   const text = stripComments(source, ext);
   const push = value => { if (value) refs.push(value.trim()); };
   if (ext === '.html') {
     for (const m of text.matchAll(/<(?:script|link|img|source|iframe)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"']+)["']/gi)) push(m[1]);
     for (const m of text.matchAll(/serviceWorker\.register\(\s*["']([^"']+)["']/g)) push(m[1]);
-    for (const m of text.matchAll(/<script\b[^>]*type=["']module["'][^>]*>([\s\S]*?)<\/script>/gi)) refs.push(...extractReferences(m[1], '.js'));
+    for (const m of text.matchAll(/<script\b[^>]*type=["']module["'][^>]*>([\s\S]*?)<\/script>/gi)) refs.push(...extractReferences(m[1], '.js', { staticOnly }));
   } else if (ext === '.js' || ext === '.mjs') {
     // SISP-191: run the reference regexes over a masked copy (see
     // maskJsNonCode) so words inside strings, templates and comments can
@@ -399,7 +399,10 @@ export function extractReferences(source, ext) {
     };
     for (const m of code.matchAll(/\b(?:import|export)\b[^'"`;]*?\bfrom\s*["']([^"']+)["']/g)) pushRef(m[1]);
     for (const m of code.matchAll(/\bimport\s*["']([^"']+)["']/g)) pushRef(m[1]);
-    for (const m of code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) pushRef(m[1]);
+    // Load/Nav 2026-12-21: staticOnly skips dynamic import() — those
+    // chunks load on demand (idle/click), so they are not first-load
+    // requests. collectRuntimeFiles keeps them (ship + precache).
+    if (!staticOnly) for (const m of code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) pushRef(m[1]);
   } else if (ext === '.css') {
     for (const m of text.matchAll(/@import\s+(?:url\()?\s*["']?([^"')\s;]+)/g)) push(m[1]);
     for (const m of text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) push(m[1]);
@@ -678,7 +681,10 @@ async function listDistFiles(dir, prefix = '') {
 
 // Count the requests a cold first load of dist/index.html makes: the document
 // itself, its stylesheet/script references, the static chunk imports of those
-// scripts, the manifest, the icon and the service-worker script.
+// scripts, the manifest, the icon and the service-worker script. Dynamic
+// import() chunks (lazy-qa, lazy-telecom, Morning/Digest) are NOT counted:
+// they are fetched on idle/click after the dashboard is interactive and
+// precached by the service worker for offline use (Load/Nav 2026-12-21).
 export async function countFirstLoadRequests(dist) {
   const files = new Set(await listDistFiles(dist));
   const requested = new Set(['index.html']);
@@ -692,7 +698,7 @@ export async function countFirstLoadRequests(dist) {
   while (queue.length) {
     const file = queue.shift();
     const source = await readFile(path.join(dist, file), 'utf8');
-    for (const ref of extractReferences(source, '.js')) {
+    for (const ref of extractReferences(source, '.js', { staticOnly: true })) {
       const local = resolveLocal(ref, file);
       if (local && files.has(local)) {
         requested.add(local);
@@ -702,6 +708,30 @@ export async function countFirstLoadRequests(dist) {
   }
   if (files.has('sw.js')) requested.add('sw.js');
   return [...requested].sort();
+}
+
+// Load/Nav 2026-12-21: modulepreload only the chunks the boot entries
+// STATICALLY import. Preloading every chunk-*.js (the old behaviour)
+// fetched the lazy QA/telecom/Morning chunks on first load too, which
+// defeated the lazy split on Chief's phone. Dynamic-only chunks stay
+// in dist + SW precache and load on idle/click.
+export async function staticChunkPreloads(dist, entryFiles) {
+  const chunks = new Set();
+  const queue = [...entryFiles];
+  const seen = new Set(queue);
+  while (queue.length) {
+    const file = queue.shift();
+    let source;
+    try { source = await readFile(path.join(dist, file), 'utf8'); } catch { continue; }
+    for (const ref of extractReferences(source, '.js', { staticOnly: true })) {
+      const local = resolveLocal(ref, file);
+      if (!local || seen.has(local)) continue;
+      seen.add(local);
+      if (/^chunk-[A-Za-z0-9]+\.js$/.test(local)) chunks.add(local);
+      if (local.endsWith('.js')) queue.push(local);
+    }
+  }
+  return [...chunks].sort();
 }
 
 export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
@@ -808,7 +838,7 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
 
   // 4) Rewrite + minify index.html to reference the bundles.
   const versionQuery = indexSource.match(/href=["']\.\/styles\.css(\?[^"']*)["']/)?.[1] ?? '';
-  const chunkFiles = (await readdir(dist)).filter(f => /^chunk-[A-Za-z0-9]+\.js$/.test(f)).sort();
+  const chunkFiles = await staticChunkPreloads(dist, jsEntries.filter(f => !SECONDARY_SCRIPTS.includes(f)));
   // Load phase-4: write lazy-view fragments BEFORE the service-worker step
   // below lists dist, so each fragment is in the precache set (a fragment
   // missing from cache.addAll would 404 offline and strand the screen;

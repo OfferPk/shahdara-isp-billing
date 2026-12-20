@@ -6,7 +6,7 @@ import { builtinModules } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, isVoiceLazyFile, isInstallIconFile, isLazyViewFile } from '../build.mjs';
+import { build, countFirstLoadRequests, isVoiceLazyFile, isInstallIconFile, isLazyViewFile } from '../build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -84,8 +84,17 @@ test('production build publishes every module, stylesheet and asset the app refe
     // Load phase-4/5: lazy fragments (views/analytics.html,
     // views/dialogs.html) ship precached but are fetched on first open,
     // never on first load — excluded exactly like perf-budget-219.
+    // WHY (Load/Nav 2026-12-21): Morning/Digest left the boot graph as
+    // one lazy bundle chunk set (+3 dist chunks, precached, loaded on
+    // idle/click), and modulepreload now covers only static boot
+    // chunks. Dist inventory is therefore 27 while true first-load
+    // requests DROP (measured 18, cap 25 unchanged) — the budget is
+    // requests, not dist files, so it is asserted on
+    // countFirstLoadRequests below / in perf-budget-219.
     const firstLoadFiles = [...files].filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f) && !isLazyViewFile(f));
-    assert.ok(firstLoadFiles.length <= 25, `dist ships a bundled first-load file set (got ${firstLoadFiles.length}), not 154 loose files`);
+    assert.equal(firstLoadFiles.length, 27, `dist inventory pin (lazy chunks included), got ${firstLoadFiles.length}, not 154 loose files`);
+    const firstLoad = await countFirstLoadRequests(dist);
+    assert.ok(firstLoad.length <= 25, `first load needs ${firstLoad.length} requests, budget is 25`);
     for (const mod of appImports) assert.ok(!files.has(mod) || mod === 'app.js', `${mod} is bundled, not shipped loose`);
     let bundleBytes = 0;
     for (const file of files) if (file.endsWith('.js')) bundleBytes += (await readFile(path.join(dist, file), 'utf8')).length;
@@ -151,9 +160,11 @@ test('built service worker precaches exactly the published files under a content
     // so the precache list is the first-load set, not every file in dist.
     const expected = ['./', ...files.filter((f) => f !== 'sw.js' && !isVoiceLazyFile(f) && !isInstallIconFile(f)).map((f) => `./${f}`)];
     assert.deepEqual([...appFiles].sort(), [...expected].sort(), 'precache list == files in dist (minus the worker itself)');
-    // Precache = first-load set + the two lazy fragments + './' (phase-5
-    // measured 26 on 2026-12-20); cap 27 keeps one file of headroom.
-    assert.ok(appFiles.length >= 10 && appFiles.length <= 27, `precache is the bundled file set (${appFiles.length} files, #219)`);
+    // Precache = first-load set + lazy fragments/chunks + './'.
+    // WHY (Load/Nav 2026-12-21): cap 27 -> 30. Morning/Digest lazy
+    // chunks (+3) are precached so they work offline, while true
+    // first-load requests drop to a measured 18 (cap 25 unchanged).
+    assert.ok(appFiles.length >= 10 && appFiles.length <= 30, `precache is the bundled file set (${appFiles.length} files, #219)`);
     const again = await build({ root: ROOT, dist, quiet: true }) && await readFile(path.join(dist, 'sw.js'), 'utf8');
     assert.equal(again.match(/const CACHE_NAME = '([^']+)';/)[1], cacheName, 'same sources give the same cache name');
   } finally {

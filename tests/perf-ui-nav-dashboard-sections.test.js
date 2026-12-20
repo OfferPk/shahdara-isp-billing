@@ -91,7 +91,7 @@ function el(doc, tag, { id = '', cls = '', text = '', attrs = {}, hidden = false
 function buildDoc() {
   const doc = new Doc();
   const bar = el(doc, 'nav', { cls: 'mobile-bottom-nav' }, doc);
-  for (const t of ['home', 'customers', 'collection', 'reports', 'more']) {
+  for (const t of ['home', 'customers', 'collection', 'dues', 'more']) {
     const b = el(doc, 'button', { attrs: { 'data-mobile-nav': t } }, bar);
     el(doc, 'span', { cls: 'bottom-nav-label', text: t }, b);
     if (t === 'customers' || t === 'collection') {
@@ -194,7 +194,7 @@ test('8 customers deep link and More screens select their tabs', () => {
   assert.equal(getMobileNavTabForScreen('', '#/customers/cust-1'), 'customers');
   assert.equal(getMobileNavTabForScreen('installations'), 'more');
   assert.equal(getMobileNavTabForScreen('homeBudget'), 'more');
-  assert.equal(getMobileNavTabForScreen('reports'), 'reports');
+  assert.equal(getMobileNavTabForScreen('reports'), 'dues'); // Load/Nav 2026-12-21: Dues tab
   assert.equal(getMobileNavTabForScreen('home'), 'home');
 });
 test('9 sync mirrors aria-current and is-active on the 5 tabs', () => {

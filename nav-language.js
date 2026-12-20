@@ -58,6 +58,7 @@ export const TRANSLATIONS = {
     nav_collection: 'Collect',
     nav_bills: 'Bills',
     nav_reports: 'Reports',
+    nav_dues: 'Dues',
     nav_more: 'More',
     nav_quick_actions: 'Actions',
 
@@ -6003,6 +6004,7 @@ export const TRANSLATIONS = {
     nav_collection: 'وصولی',
     nav_bills: 'بلز',
     nav_reports: 'رپورٹس',
+    nav_dues: 'بقایا',
     nav_more: 'مزید',
     nav_quick_actions: 'فوری کام',
 
@@ -17213,6 +17215,7 @@ export function updateDocumentTranslations(lang = null, container = (typeof docu
     collection: 'nav_collection',
     bills: 'nav_bills',
     reports: 'nav_reports',
+    dues: 'nav_dues',
     more: 'nav_more'
   };
   Object.entries(bottomNavMap).forEach(([target, key]) => {

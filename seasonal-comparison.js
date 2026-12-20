@@ -65,12 +65,24 @@ const QUARTERS = [
 ];
 
 const PLACEHOLDERS = new Set(['-', '–', '—', 'null', 'undefined', 'n/a', 'na', 'none']);
+const DAMAGED = Symbol('damaged');
+function safeGet(obj, key) { try { return obj?.[key]; } catch { return DAMAGED; } }
+function stripInvisible(value) {
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640]/g, '');
+}
+function foldFullwidth(value) {
+  return value.replace(/[\uff01-\uff5e\u3000]/g, (ch) => ch === '\u3000' ? ' ' : String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function canonicalText(value) {
+  return stripInvisible(foldFullwidth(value)).replace(/\s+/gu, ' ').trim();
+}
 function text(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  const clean = value.trim();
+  const clean = canonicalText(value);
   return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
 }
+function idKey(value) { return text(value).toLowerCase(); }
 function foldDigits(value) {
   return value.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
     const code = ch.codePointAt(0);
@@ -81,25 +93,30 @@ function foldDigits(value) {
 }
 function validYear(value) {
   if (typeof value === 'number') {
-    return Number.isInteger(value) && value >= 1000 && value <= 9999 ? value : 0;
+    return Number.isInteger(value) && value >= 1000 && value <= 2099 ? value : 0;
   }
-  if (typeof value === 'string' && /^\d{4}$/.test(value.trim())) {
-    const year = Number(value.trim());
-    return year >= 1000 ? year : 0;
+  if (typeof value === 'string') {
+    const clean = foldDigits(canonicalText(value));
+    if (!/^\d{4}$/.test(clean)) return 0;
+    const year = Number(clean);
+    return year >= 1000 && year <= 2099 ? year : 0;
   }
   return 0;
 }
 
 function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>\"']/g, (ch) => ({
+  return stripInvisible(String(value ?? '')).replace(/[&<>\"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;',
   }[ch]));
 }
 
 function csvCell(value) {
-  let str = String(value ?? '');
-  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) str = `'${str}`;
-  return /[\",\n]/.test(str) ? `\"${str.replace(/\"/g, '\"\"')}\"` : str;
+  let str = stripInvisible(foldFullwidth(String(value ?? '')));
+  if (typeof value === 'string') {
+    const lead = str.replace(/^[\s\ufeff]+/, '');
+    if (/^[=+\-@\t\r]/.test(lead) && !/^-\d+(\.\d+)?$/.test(lead)) str = `'${lead}`;
+  }
+  return /[",\n\r]/.test(str) ? '"' + str.replace(/"/g, '""') + '"' : str;
 }
 
 function money(value) {
@@ -117,8 +134,10 @@ function yearNumber(month) {
 
 /** A valid month 'YYYY-MM', or '' when invalid. */
 export function validSeasonalComparisonMonth(value) {
-  const clean = text(value);
-  return MONTH_RE.test(clean) && !clean.startsWith('0000-') ? clean : '';
+  const clean = foldDigits(text(value)).replace(/\//g, '-');
+  if (!MONTH_RE.test(clean)) return '';
+  const year = yearNumber(clean);
+  return year >= 1000 && year <= 2099 ? clean : '';
 }
 
 /** Plain-words label for a month, for example "November 2026". */
@@ -138,9 +157,9 @@ export function normalizeSeasonalMonthlyFigure(value) {
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
   if (typeof value === 'string') {
-    const clean = foldDigits(value.trim());
-    if (!/^\d+$/.test(clean)) return null;
-    const num = Number(clean);
+    const clean = foldDigits(canonicalText(value)).replace(/[\u066c\u060c]/g, ',');
+    if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)$/.test(clean)) return null;
+    const num = Number(clean.replace(/,/g, ''));
     return Number.isSafeInteger(num) ? num : null;
   }
   return null;
@@ -148,8 +167,8 @@ export function normalizeSeasonalMonthlyFigure(value) {
 
 /** The grouping for the view: 'season' or 'quarter'; anything else reads as 'season'. */
 export function normalizeSeasonalComparisonGrouping(value) {
-  const raw = text(value).toLowerCase();
-  if (raw === 'quarter' || raw === 'q') return 'quarter';
+  const raw = text(value).toLowerCase().replace(/[-_]+/g, ' ');
+  if (['quarter', 'quarterly', 'q', 'سہ ماہی', 'seh mahi'].includes(raw)) return 'quarter';
   return 'season';
 }
 
@@ -186,19 +205,27 @@ export function quarterForMonth(month) {
 
 /** Label for one season bucket, for example "Winter 2025-26" or "Summer 2026". */
 export function seasonalComparisonSeasonLabel(season, seasonYear) {
-  const found = SEASONS.find((entry) => entry.season === season);
+  const aliases = {
+    winter: 'Winter', 'سردی': 'Winter', 'سردیوں': 'Winter',
+    spring: 'Spring', 'بہار': 'Spring',
+    summer: 'Summer', 'گرمی': 'Summer', 'گرمیوں': 'Summer',
+    autumn: 'Autumn', fall: 'Autumn', 'خزاں': 'Autumn', 'پت جھڑ': 'Autumn',
+  };
+  const name = aliases[text(season).toLowerCase()] || '';
+  const found = SEASONS.find((entry) => entry.season === name);
   const year = validYear(seasonYear);
   if (!found || !year) return '';
-  if (season === 'Winter') return `Winter ${year - 1}-${String(year).slice(2)}`;
-  return `${season} ${year}`;
+  if (name === 'Winter') return `Winter ${year - 1}-${String(year).slice(2)}`;
+  return `${name} ${year}`;
 }
 
 /** Label for one quarter bucket, for example "Q1 2026". */
 export function seasonalComparisonQuarterLabel(quarter, quarterYear) {
-  const found = QUARTERS.find((entry) => entry.quarter === quarter);
+  const name = foldDigits(text(quarter)).toUpperCase().replace(/\s+/g, '');
+  const found = QUARTERS.find((entry) => entry.quarter === name);
   const year = validYear(quarterYear);
   if (!found || !year) return '';
-  return `${quarter} ${year}`;
+  return `${name} ${year}`;
 }
 
 function emptyTotals() {
@@ -220,14 +247,22 @@ function addTotals(into, figures) {
  */
 export function normalizeSeasonalMonthlyFigureRecord(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const month = validSeasonalComparisonMonth(raw.month);
+  const rawId = safeGet(raw, 'id');
+  const rawMonth = safeGet(raw, 'month');
+  const rawFigures = safeGet(raw, 'figures');
+  if (rawId === DAMAGED || rawMonth === DAMAGED || rawFigures === DAMAGED) return null;
+  const id = text(rawId);
+  const month = validSeasonalComparisonMonth(rawMonth);
   if (!id || !month) return null;
-  const source = raw.figures && typeof raw.figures === 'object' && !Array.isArray(raw.figures)
-    ? raw.figures : {};
-  const collections = normalizeSeasonalMonthlyFigure(source.collections);
-  const faults = normalizeSeasonalMonthlyFigure(source.faults);
-  const exits = normalizeSeasonalMonthlyFigure(source.exits);
+  const source = rawFigures && typeof rawFigures === 'object' && !Array.isArray(rawFigures)
+    ? rawFigures : {};
+  const rawCollections = safeGet(source, 'collections');
+  const rawFaults = safeGet(source, 'faults');
+  const rawExits = safeGet(source, 'exits');
+  if (rawCollections === DAMAGED || rawFaults === DAMAGED || rawExits === DAMAGED) return null;
+  const collections = normalizeSeasonalMonthlyFigure(rawCollections);
+  const faults = normalizeSeasonalMonthlyFigure(rawFaults);
+  const exits = normalizeSeasonalMonthlyFigure(rawExits);
   if (collections === null || faults === null || exits === null) return null;
   return { id, month, figures: { collections, faults, exits } };
 }
@@ -240,8 +275,8 @@ export function normalizeSeasonalMonthlyFigureRecordList(list) {
   const seenMonths = new Set();
   for (const raw of list) {
     const record = normalizeSeasonalMonthlyFigureRecord(raw);
-    if (!record || seenIds.has(record.id) || seenMonths.has(record.month)) continue;
-    seenIds.add(record.id);
+    if (!record || seenIds.has(idKey(record.id)) || seenMonths.has(record.month)) continue;
+    seenIds.add(idKey(record.id));
     seenMonths.add(record.month);
     out.push(record);
   }
@@ -250,10 +285,10 @@ export function normalizeSeasonalMonthlyFigureRecordList(list) {
 
 /** Find one monthly figure record by id (exact match); null when absent. */
 export function findSeasonalMonthlyFigureRecord(list, id) {
-  const clean = text(id);
+  const clean = idKey(id);
   if (!clean) return null;
   for (const record of normalizeSeasonalMonthlyFigureRecordList(list)) {
-    if (record.id === clean) return record;
+    if (idKey(record.id) === clean) return record;
   }
   return null;
 }
@@ -269,7 +304,7 @@ export function recordSeasonalMonthlyFigure(list, raw) {
   const clean = normalizeSeasonalMonthlyFigureRecordList(list);
   const record = normalizeSeasonalMonthlyFigureRecord(raw);
   if (!record) return clean;
-  if (clean.some((entry) => entry.id === record.id)) return clean;
+  if (clean.some((entry) => idKey(entry.id) === idKey(record.id))) return clean;
   if (clean.some((entry) => entry.month === record.month)) return clean;
   return [...clean, record];
 }
@@ -280,9 +315,9 @@ export function recordSeasonalMonthlyFigure(list, raw) {
  */
 export function removeSeasonalMonthlyFigure(list, id) {
   const clean = normalizeSeasonalMonthlyFigureRecordList(list);
-  const target = text(id);
+  const target = idKey(id);
   if (!target) return clean;
-  return clean.filter((entry) => entry.id !== target);
+  return clean.filter((entry) => idKey(entry.id) !== target);
 }
 
 /** Months supplied, sorted earliest first. */
@@ -402,10 +437,36 @@ export function buildSeasonalComparison(list, grouping) {
   return { grouping: mode, groups, totals, monthsSupplied: clean.length };
 }
 
+function safeGroups(view) {
+  const groups = safeGet(view, 'groups');
+  return Array.isArray(groups) ? groups.filter((g) => g && typeof g === 'object') : null;
+}
+function safeTotals(group) {
+  const totals = safeGet(group, 'totals');
+  const src = totals && typeof totals === 'object' ? totals : {};
+  const num = (key) => { const v = safeGet(src, key); return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
+  return { collections: num('collections'), faults: num('faults'), exits: num('exits') };
+}
+function safeChange(group) {
+  const change = safeGet(group, 'change');
+  if (!change || typeof change !== 'object') return null;
+  const num = (key) => { const v = safeGet(change, key); return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
+  return { collections: num('collections'), faults: num('faults'), exits: num('exits') };
+}
+function safeMissing(group) {
+  const missing = safeGet(group, 'missingMonths');
+  if (Array.isArray(missing)) return missing;
+  if (typeof missing === 'string' && missing) return [missing];
+  return [];
+}
+function safeLabel(group) { const v = safeGet(group, 'label'); return v === DAMAGED ? '' : text(v); }
+function safeComplete(group) { return safeGet(group, 'complete') === true; }
+
 /** Groups in the view whose season or quarter is missing months. */
 export function seasonalComparisonIncomplete(view) {
-  if (!view || !Array.isArray(view.groups)) return [];
-  return view.groups.filter((group) => group && typeof group === 'object' && !group.complete);
+  const groups = safeGroups(view);
+  if (!groups) return [];
+  return groups.filter((group) => !safeComplete(group));
 }
 
 /**
@@ -416,25 +477,32 @@ export function seasonalComparisonIncomplete(view) {
  * reconcile.
  */
 export function seasonalComparisonReconciles(view, list) {
-  if (!view || !Array.isArray(view.groups) || !view.totals) return false;
+  const groups = safeGroups(view);
+  const viewTotalsRaw = safeGet(view, 'totals');
+  if (!groups || !viewTotalsRaw || typeof viewTotalsRaw !== 'object') return false;
   const clean = normalizeSeasonalMonthlyFigureRecordList(list);
   const expected = emptyTotals();
   for (const entry of clean) addTotals(expected, entry.figures);
-  if (view.totals.collections !== expected.collections
-    || view.totals.faults !== expected.faults
-    || view.totals.exits !== expected.exits) return false;
+  const viewTotals = safeTotals(view);
+  if (viewTotals.collections !== expected.collections
+    || viewTotals.faults !== expected.faults
+    || viewTotals.exits !== expected.exits) return false;
   const byMonth = new Map(clean.map((entry) => [entry.month, entry.figures]));
-  for (const group of view.groups) {
-    if (!group || typeof group !== 'object' || !group.totals || typeof group.totals !== 'object') return false;
+  for (const group of groups) {
+    const totalsRaw = safeGet(group, 'totals');
+    if (!totalsRaw || typeof totalsRaw !== 'object') return false;
+    const monthsRaw = safeGet(group, 'months');
+    const months = Array.isArray(monthsRaw) ? monthsRaw : (typeof monthsRaw === 'string' && monthsRaw ? [monthsRaw] : []);
     const groupExpected = emptyTotals();
-    for (const month of group.months || []) {
-      const figures = byMonth.get(month);
+    for (const month of months) {
+      const figures = byMonth.get(validSeasonalComparisonMonth(month));
       if (!figures) return false;
       addTotals(groupExpected, figures);
     }
-    if (group.totals.collections !== groupExpected.collections
-      || group.totals.faults !== groupExpected.faults
-      || group.totals.exits !== groupExpected.exits) return false;
+    const totals = safeTotals(group);
+    if (totals.collections !== groupExpected.collections
+      || totals.faults !== groupExpected.faults
+      || totals.exits !== groupExpected.exits) return false;
   }
   return true;
 }
@@ -448,83 +516,91 @@ function changeWords(change, unit) {
 
 /** Plain-words line for one season or quarter group. */
 export function seasonalComparisonGroupText(group) {
-  if (!group || typeof group !== 'object' || !text(group.label)) return '';
-  group = { ...group, totals: group.totals && typeof group.totals === 'object' ? group.totals : { collections: 0, faults: 0, exits: 0 } };
+  if (!group || typeof group !== 'object' || !safeLabel(group)) return '';
+  const totals = safeTotals(group);
   const parts = [
-    `${group.label}: collections ${money(group.totals.collections)}, faults ${group.totals.faults ?? 0}, exits ${group.totals.exits ?? 0}`,
+    `${safeLabel(group)}: collections ${money(totals.collections)}, faults ${totals.faults}, exits ${totals.exits}`,
   ];
-  if (group.complete) {
+  if (safeComplete(group)) {
     parts.push('complete');
   } else {
-    parts.push(`incomplete — missing ${(group.missingMonths || []).map(seasonalComparisonMonthLabel).join(', ')}`);
+    parts.push(`incomplete — missing ${safeMissing(group).map(seasonalComparisonMonthLabel).filter(Boolean).join(', ')}`);
   }
-  if (group.change && typeof group.change === 'object') {
-    parts.push(`collections ${changeWords(group.change.collections ?? 0, 'Rs')}, faults ${changeWords(group.change.faults ?? 0, '')}, exits ${changeWords(group.change.exits ?? 0, '')}`);
+  const change = safeChange(group);
+  if (change) {
+    parts.push(`collections ${changeWords(change.collections, 'Rs')}, faults ${changeWords(change.faults, '')}, exits ${changeWords(change.exits, '')}`);
   }
   return parts.join('; ');
 }
 
 /** Plain-words summary of the whole view. */
 export function seasonalComparisonSummaryText(view) {
-  if (!view || !Array.isArray(view.groups) || view.groups.length === 0) {
-    return 'No seasonal figures yet.';
-  }
+  const groups = safeGroups(view);
+  if (!groups || groups.length === 0) return 'No seasonal figures yet.';
   const incomplete = seasonalComparisonIncomplete(view);
-  const totals = view.totals && typeof view.totals === 'object' ? view.totals : { collections: 0, faults: 0, exits: 0 };
-  const base = `${view.groups.length} ${view.grouping === 'quarter' ? 'quarters' : 'seasons'} from ${view.monthsSupplied ?? 0} months; collections ${money(totals.collections)}, faults ${totals.faults ?? 0}, exits ${totals.exits ?? 0}`;
+  const totals = safeTotals(view);
+  const grouping = safeGet(view, 'grouping');
+  const monthsSuppliedRaw = safeGet(view, 'monthsSupplied');
+  const monthsSupplied = typeof monthsSuppliedRaw === 'number' && Number.isFinite(monthsSuppliedRaw) ? monthsSuppliedRaw : 0;
+  const base = `${groups.length} ${grouping === 'quarter' ? 'quarters' : 'seasons'} from ${monthsSupplied} months; collections ${money(totals.collections)}, faults ${totals.faults}, exits ${totals.exits}`;
   if (incomplete.length === 0) return `${base}; all complete.`;
-  return `${base}; ${incomplete.length} incomplete (${incomplete.map((group) => group.label).join(', ')}).`;
+  return `${base}; ${incomplete.length} incomplete (${incomplete.map(safeLabel).filter(Boolean).join(', ')}).`;
 }
 
 /** Plain-words text for the whole view, one group per line. */
 export function seasonalComparisonText(view) {
-  if (!view || !Array.isArray(view.groups) || view.groups.length === 0) return 'No seasonal figures yet.';
-  return view.groups.map(seasonalComparisonGroupText).join('\n');
+  const groups = safeGroups(view);
+  if (!groups || groups.length === 0) return 'No seasonal figures yet.';
+  return groups.map(seasonalComparisonGroupText).filter(Boolean).join('\n') || 'No seasonal figures yet.';
 }
 
 function groupRowHtml(group) {
-  group = { ...group, totals: group.totals && typeof group.totals === 'object' ? group.totals : { collections: 0, faults: 0, exits: 0 } };
-  const missing = group.complete
+  const totals = safeTotals(group);
+  const missing = safeComplete(group)
     ? 'Complete'
-    : `Incomplete — missing ${(group.missingMonths || []).map(seasonalComparisonMonthLabel).join(', ')}`;
-  const change = group.change && typeof group.change === 'object'
-    ? `${group.change.collections >= 0 ? '+' : ''}${group.change.collections} Rs; ${group.change.faults >= 0 ? '+' : ''}${group.change.faults} faults; ${group.change.exits >= 0 ? '+' : ''}${group.change.exits} exits`
+    : `Incomplete — missing ${safeMissing(group).map(seasonalComparisonMonthLabel).filter(Boolean).join(', ')}`;
+  const changeObj = safeChange(group);
+  const change = changeObj
+    ? `${changeObj.collections >= 0 ? '+' : ''}${changeObj.collections} Rs; ${changeObj.faults >= 0 ? '+' : ''}${changeObj.faults} faults; ${changeObj.exits >= 0 ? '+' : ''}${changeObj.exits} exits`
     : 'No previous year to compare';
-  return `<tr><th>${escapeHtml(group.label)}</th><td>${escapeHtml(money(group.totals.collections))}</td><td>${escapeHtml(group.totals.faults ?? 0)}</td><td>${escapeHtml(group.totals.exits ?? 0)}</td><td>${escapeHtml(missing)}</td><td>${escapeHtml(change)}</td></tr>`;
+  return `<tr><th>${escapeHtml(safeLabel(group))}</th><td>${escapeHtml(money(totals.collections))}</td><td>${escapeHtml(totals.faults)}</td><td>${escapeHtml(totals.exits)}</td><td>${escapeHtml(missing)}</td><td>${escapeHtml(change)}</td></tr>`;
 }
 
 /** HTML table for the whole view; missing months are named, never zeroed. */
 export function seasonalComparisonAllHtml(view) {
-  if (!view || !Array.isArray(view.groups) || view.groups.length === 0) {
-    return '<p>No seasonal figures yet.</p>';
-  }
-  const heading = view.grouping === 'quarter' ? 'Quarter' : 'Season';
-  return `<table><thead><tr><th>${heading}</th><th>Collections</th><th>Faults</th><th>Exits</th><th>Status</th><th>Change on same ${view.grouping === 'quarter' ? 'quarter' : 'season'} last year</th></tr></thead><tbody>${view.groups.map(groupRowHtml).join('')}</tbody></table><p>${escapeHtml(seasonalComparisonSummaryText(view))}</p>`;
+  const groups = safeGroups(view);
+  if (!groups || groups.length === 0) return '<p>No seasonal figures yet.</p>';
+  const grouping = safeGet(view, 'grouping');
+  const heading = grouping === 'quarter' ? 'Quarter' : 'Season';
+  return `<table><thead><tr><th>${heading}</th><th>Collections</th><th>Faults</th><th>Exits</th><th>Status</th><th>Change on same ${grouping === 'quarter' ? 'quarter' : 'season'} last year</th></tr></thead><tbody>${groups.map(groupRowHtml).join('')}</tbody></table><p>${escapeHtml(seasonalComparisonSummaryText(view))}</p>`;
 }
 
 /** HTML for one season or quarter group. */
 export function seasonalComparisonGroupHtml(group) {
-  if (!group || !group.label) return '<p>No seasonal figures yet.</p>';
+  if (!group || typeof group !== 'object' || !safeLabel(group)) return '<p>No seasonal figures yet.</p>';
   return `<p>${escapeHtml(seasonalComparisonGroupText(group))}</p>`;
 }
 
 /** CSV for the whole view, one row per season or quarter. */
 export function seasonalComparisonCsv(view) {
-  if (!view || !Array.isArray(view.groups)) return '';
-  view = { ...view, groups: view.groups.filter((g) => g && typeof g === 'object').map((g) => ({ ...g, totals: g.totals && typeof g.totals === 'object' ? g.totals : { collections: 0, faults: 0, exits: 0 } })) };
-  const heading = view.grouping === 'quarter' ? 'Quarter' : 'Season';
+  const groups = safeGroups(view);
+  if (!groups) return '';
+  const grouping = safeGet(view, 'grouping');
+  const heading = grouping === 'quarter' ? 'Quarter' : 'Season';
   const lines = [[heading, 'Collections (Rs)', 'Faults', 'Exits', 'Status', 'Missing months', 'Change collections (Rs)', 'Change faults', 'Change exits'].map(csvCell).join(',')];
-  for (const group of view.groups) {
+  for (const group of groups) {
+    const totals = safeTotals(group);
+    const change = safeChange(group);
     lines.push([
-      group.label,
-      group.totals.collections,
-      group.totals.faults,
-      group.totals.exits,
-      group.complete ? 'Complete' : 'Incomplete',
-      (group.missingMonths || []).join('; '),
-      group.change && typeof group.change === 'object' ? group.change.collections : '',
-      group.change && typeof group.change === 'object' ? group.change.faults : '',
-      group.change && typeof group.change === 'object' ? group.change.exits : '',
+      safeLabel(group),
+      totals.collections,
+      totals.faults,
+      totals.exits,
+      safeComplete(group) ? 'Complete' : 'Incomplete',
+      safeMissing(group).join('; '),
+      change ? change.collections : '',
+      change ? change.faults : '',
+      change ? change.exits : '',
     ].map(csvCell).join(','));
   }
   return lines.join('\n');

@@ -216,7 +216,7 @@ function normalizeReceiptPreviewInner(input) {
   const receiptNumber = Number.isSafeInteger(source.receiptNumber) && source.receiptNumber > 0
     ? String(source.receiptNumber)
     : urduDigitsToAscii(realText(source.receiptNumber));
-  if (!receiptNumber || /^#?0+$/.test(receiptNumber) || receiptNumber.replace(/^#/, '').length > 12) return null;
+  if (!receiptNumber || /^#?0+$/.test(receiptNumber) || /^#?\d{13,}$/.test(receiptNumber)) return null;
   const date = canonicalDate(source.date);
   if (!date) return null;
   const billMonth = canonicalMonth(source.billMonth);
@@ -292,7 +292,7 @@ function usableReceiptPreview(preview) {
     && receiptPreviewIsStrictDate(text(preview.date))
     && realText(preview.customerName) && realText(preview.area) && realText(preview.method)
     && Number.isSafeInteger(preview.amountCents) && preview.amountCents > 0 && preview.amountCents <= ABSURD_CENTS
-    && urduDigitsToAscii(realText(preview.receiptNumber)).replace(/^#/, '').length <= 12);
+    && !/^#?\d{13,}$/.test(urduDigitsToAscii(realText(preview.receiptNumber))));
 }
 // Forged fields print cleaned or not at all: a non-digit customer
 // number and a placeholder words line are omitted, bidi stripped.

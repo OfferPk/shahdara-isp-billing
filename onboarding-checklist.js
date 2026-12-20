@@ -58,19 +58,24 @@ function text(value) {
 function foldDigits(value) {
   return String(value ?? '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/\uFF0D/g, '-');
 }
 
-function keyOf(value) { return text(value).toLowerCase(); }
+function keyOf(value) { return foldDigits(text(value)).toLowerCase(); }
+const PLACEHOLDERS = new Set(['unknown','test','testing','dummy','sample','example','n/a','na','none','null','tbd','placeholder','xxx','-','--','نامعلوم','ٹیسٹ']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(keyOf(value)); }
+
 
 function isGone(record) {
   if (!record || typeof record !== 'object') return false;
   const flag = (v) => v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
   if (flag(record.deleted) || flag(record.archived) || flag(record.cancelled)
     || flag(record.canceled) || flag(record.void) || flag(record.optOut)
-    || flag(record.optedOut) || flag(record.opt_out)) return true;
+    || flag(record.optedOut) || flag(record.opt_out) || flag(record.voided) || flag(record.removed)) return true;
   const status = keyOf(record.status ?? record.state).replace(/[\s-]+/g, '_');
-  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'opt_out', 'opted_out'].includes(status);
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'removed', 'opt_out', 'opted_out'].includes(status);
 }
 
 // Plan 601 — labels object: the app passes t('prv_ob_*') values; every
@@ -119,7 +124,7 @@ function resolveLabels(labels) {
   if (labels && typeof labels === 'object') {
     for (const [key, value] of Object.entries(labels)) {
       const clean = typeof value === 'string' ? text(value) : '';
-      if (clean) out[key] = clean;
+      if (clean && !isPlaceholder(clean)) out[key] = clean;
     }
   }
   return out;
@@ -145,7 +150,7 @@ function isCompleted(value) {
 }
 
 function foldStepId(value) {
-  return keyOf(value).replace(/[\s-]+/g, '_');
+  return keyOf(value).replace(/[\s\uFF3F-]+/g, '_');
 }
 
 function isOnboardingStepId(value) {
@@ -170,7 +175,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   const raw = String(value ?? '');
-  const str = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  const str = /^\s*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20\u2212]/.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -193,7 +198,7 @@ function dedupeChecklists(checklists) {
   const out = [];
   for (const entry of Array.isArray(checklists) ? checklists : []) {
     const checklist = rederiveChecklist(entry);
-    if (!checklist || !checklist.customerId) continue;
+    if (!checklist || !checklist.customerId || isPlaceholder(checklist.customerId)) continue;
     const key = keyOf(checklist.customerId);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -212,7 +217,7 @@ export function normalizeOnboardingTick(tick) {
     stepId,
     completed: isCompleted(tick?.completed ?? tick?.done ?? tick?.ticked),
     date: validDate(tick?.date ?? tick?.completedAt ?? tick?.at),
-    by: text(tick?.by ?? tick?.completedBy ?? tick?.staffName) || null,
+    by: (() => { const by = text(tick?.by ?? tick?.completedBy ?? tick?.staffName); return by && !isPlaceholder(by) ? by : null; })(),
   };
 }
 
@@ -271,7 +276,7 @@ export function tickOnboardingStep(checklist, stepId, details) {
       stepId: step.stepId,
       completed: true,
       date: validDate(details?.date),
-      by: text(details?.by) || null,
+      by: (() => { const by = text(details?.by); return by && !isPlaceholder(by) ? by : null; })(),
     }
     : {
       stepId: step.stepId,
@@ -315,7 +320,7 @@ export function findOnboardingTicks(checklists, customerId) {
 // Replace (or add) one customer's stored ticks. Returns a NEW list.
 export function upsertOnboardingChecklist(checklists, customerId, ticks) {
   const id = text(customerId);
-  if (!id) return Array.isArray(checklists) ? checklists.slice() : [];
+  if (!id || isPlaceholder(id)) return Array.isArray(checklists) ? checklists.slice() : [];
   const normalised = normalizeOnboardingTicks(ticks);
   const list = (Array.isArray(checklists) ? checklists : [])
     .filter((entry) => keyOf(entry?.customerId ?? entry?.id) !== keyOf(id));
@@ -339,8 +344,8 @@ export function buildOnboardingEntry(customer, ticks) {
   );
   return {
     customerId: checklist.customerId,
-    customerName: text(customer?.name ?? customer?.customerName) || checklist.customerId,
-    mohalla: text(customer?.area) || text(customer?.mohalla),
+    customerName: (() => { const n = text(customer?.name ?? customer?.customerName); return n && !isPlaceholder(n) ? n : checklist.customerId; })(),
+    mohalla: (() => { const a = text(customer?.area); if (a && !isPlaceholder(a)) return a; const m = text(customer?.mohalla); return m && !isPlaceholder(m) ? m : ''; })(),
     checklist,
   };
 }
@@ -362,15 +367,15 @@ export function pendingOnboardingList(entries) {
     normalised.push({
       ...entry,
       customerId: checklist.customerId,
-      customerName: text(entry.customerName ?? entry.name) || checklist.customerId,
-      mohalla: text(entry.mohalla) || text(entry.area),
+      customerName: (() => { const n = text(entry.customerName ?? entry.name); return n && !isPlaceholder(n) ? n : checklist.customerId; })(),
+      mohalla: (() => { const m = text(entry.mohalla); if (m && !isPlaceholder(m)) return m; const a = text(entry.area); return a && !isPlaceholder(a) ? a : ''; })(),
       checklist,
     });
   }
   return normalised
     .sort((a, b) => {
       const byName = (a.customerName || '').localeCompare(b.customerName || '', undefined, { sensitivity: 'base' });
-      return byName !== 0 ? byName : (a.customerId || '').localeCompare(b.customerId || '');
+      return byName !== 0 ? byName : (a.customerId || '').localeCompare(b.customerId || '', undefined, { numeric: true, sensitivity: 'base' });
     });
 }
 
@@ -388,7 +393,7 @@ export function onboardingChecklistHtml(checklist, customerName, labels) {
   const derived = rederiveChecklist(checklist);
   if (!derived) return `<p class="empty-state">${escapeHtml(L.noChecklist)}</p>`;
   checklist = derived;
-  const name = text(customerName) || checklist.customerId;
+  const name = (() => { const n = text(customerName); return n && !isPlaceholder(n) ? n : checklist.customerId; })();
   // Profile Polish F: the li carries a done/pending class so the CSS can
   // pill completed steps green and pending steps neutral — a styling hook
   // only; the mark, label, date and by-line are unchanged.
@@ -432,7 +437,7 @@ export function onboardingChecklistCsv(checklists) {
   const header = 'customerId,customerName,step,completed,date,by';
   const rows = [];
   for (const { entry, checklist } of dedupeChecklists(checklists)) {
-    const name = text(entry?.customerName ?? entry?.name) || checklist.customerId;
+    const name = (() => { const n = text(entry?.customerName ?? entry?.name); return n && !isPlaceholder(n) ? n : checklist.customerId; })();
     for (const step of checklist.steps) {
       rows.push([
         csvCell(checklist.customerId),

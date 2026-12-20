@@ -50,19 +50,24 @@ function text(value) {
 function foldDigits(value) {
   return String(value ?? '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/\uFF0D/g, '-');
 }
 
-function keyOf(value) { return text(value).toLowerCase(); }
+function keyOf(value) { return foldDigits(text(value)).toLowerCase(); }
+const PLACEHOLDERS = new Set(['unknown','test','testing','dummy','sample','example','n/a','na','none','null','tbd','placeholder','xxx','-','--','نامعلوم','ٹیسٹ']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(keyOf(value)); }
+
 
 function isGone(record) {
   if (!record || typeof record !== 'object') return false;
   const flag = (v) => v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
   if (flag(record.deleted) || flag(record.archived) || flag(record.cancelled)
     || flag(record.canceled) || flag(record.void) || flag(record.optOut)
-    || flag(record.optedOut) || flag(record.opt_out)) return true;
+    || flag(record.optedOut) || flag(record.opt_out) || flag(record.voided) || flag(record.removed)) return true;
   const status = keyOf(record.status ?? record.state).replace(/[\s-]+/g, '_');
-  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'opt_out', 'opted_out'].includes(status);
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'removed', 'opt_out', 'opted_out'].includes(status);
 }
 
 function escapeHtml(value) {
@@ -76,7 +81,7 @@ function escapeHtml(value) {
 
 function escapeCsv(value) {
   const raw = String(value);
-  const safe = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  const safe = /^\s*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20\u2212]/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
@@ -101,7 +106,7 @@ function normalizeDate(value) {
 function normalizeStep(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const step = text(raw.step);
-  if (!step) return null;
+  if (!step || isPlaceholder(step)) return null;
   const done = raw.done === true || raw.done === 1
     || (typeof raw.done === 'string' && ['true', '1'].includes(raw.done.trim().toLowerCase()));
   const date = done ? normalizeDate(raw.date) : null;
@@ -109,7 +114,7 @@ function normalizeStep(raw) {
     step,
     done,
     date,
-    checkedBy: done ? text(raw.checkedBy) : '',
+    checkedBy: done && !isPlaceholder(raw.checkedBy) ? text(raw.checkedBy) : '',
     note: text(raw.note),
   };
 }
@@ -121,7 +126,7 @@ function normalizeStepList(raw) {
   for (const entry of raw) {
     const step = normalizeStep(entry);
     if (!step) continue;
-    const key = keyOf(step.step);
+    const key = keyOf(step.step).replace(/[-_]+/g, ' ');
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(step);
@@ -133,7 +138,7 @@ function normalizeChecklist(raw) {
   if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = text(raw.id);
   const collector = text(raw.collector);
-  if (!id || !collector) return null;
+  if (!id || !collector || isPlaceholder(id) || isPlaceholder(collector)) return null;
   const steps = normalizeStepList(raw.steps);
   if (!steps.length) return null;
   return { id, collector, steps };
@@ -180,16 +185,16 @@ function removeChecklist(list, id) {
 
 function tickChecklistStep(list, id, stepName, tick) {
   const wanted = keyOf(id);
-  const wantedStep = keyOf(stepName);
+  const wantedStep = keyOf(stepName).replace(/[-_]+/g, ' ');
   if (!wanted || !wantedStep) return normalizeChecklistList(list);
   const date = normalizeDate(tick && tick.date);
   if (!date) return normalizeChecklistList(list);
   return normalizeChecklistList(list).map((entry) => {
     if (keyOf(entry.id) !== wanted) return entry;
     const steps = entry.steps.map((step) =>
-      keyOf(step.step) === wantedStep
+      keyOf(step.step).replace(/[-_]+/g, ' ') === wantedStep
         ? { ...step, done: true, date,
-            checkedBy: text(tick.checkedBy) || step.checkedBy,
+            checkedBy: (text(tick.checkedBy) && !isPlaceholder(tick.checkedBy) ? text(tick.checkedBy) : '') || step.checkedBy,
             note: text(tick.note) || step.note }
         : step
     );
@@ -199,12 +204,12 @@ function tickChecklistStep(list, id, stepName, tick) {
 
 function untickChecklistStep(list, id, stepName) {
   const wanted = keyOf(id);
-  const wantedStep = keyOf(stepName);
+  const wantedStep = keyOf(stepName).replace(/[-_]+/g, ' ');
   if (!wanted || !wantedStep) return normalizeChecklistList(list);
   return normalizeChecklistList(list).map((entry) => {
     if (keyOf(entry.id) !== wanted) return entry;
     const steps = entry.steps.map((step) =>
-      keyOf(step.step) === wantedStep
+      keyOf(step.step).replace(/[-_]+/g, ' ') === wantedStep
         ? { ...step, done: false, date: null, checkedBy: '' }
         : step
     );
@@ -214,10 +219,9 @@ function untickChecklistStep(list, id, stepName) {
 
 function checklistsSorted(list) {
   return normalizeChecklistList(list).sort((a, b) => {
-    if (a.collector.toLowerCase() !== b.collector.toLowerCase()) {
-      return a.collector.toLowerCase() < b.collector.toLowerCase() ? -1 : 1;
-    }
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    const byCollector = a.collector.localeCompare(b.collector, undefined, { numeric: true, sensitivity: 'base' });
+    if (byCollector !== 0) return byCollector;
+    return a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: 'base' });
   });
 }
 

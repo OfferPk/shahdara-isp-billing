@@ -40,19 +40,24 @@ function text(value) {
 function foldDigits(value) {
   return String(value ?? '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/\uFF0D/g, '-');
 }
 
-function keyOf(value) { return text(value).toLowerCase(); }
+function keyOf(value) { return foldDigits(text(value)).toLowerCase(); }
+const PLACEHOLDERS = new Set(['unknown','test','testing','dummy','sample','example','n/a','na','none','null','tbd','placeholder','xxx','-','--','نامعلوم','ٹیسٹ']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(keyOf(value)); }
+
 
 function isGone(record) {
   if (!record || typeof record !== 'object') return false;
   const flag = (v) => v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
   if (flag(record.deleted) || flag(record.archived) || flag(record.cancelled)
     || flag(record.canceled) || flag(record.void) || flag(record.optOut)
-    || flag(record.optedOut) || flag(record.opt_out)) return true;
+    || flag(record.optedOut) || flag(record.opt_out) || flag(record.voided) || flag(record.removed)) return true;
   const status = keyOf(record.status ?? record.state).replace(/[\s-]+/g, '_');
-  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'opt_out', 'opted_out'].includes(status);
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'removed', 'opt_out', 'opted_out'].includes(status);
 }
 
 function isLeapYear(year) {
@@ -116,6 +121,7 @@ export function normalizeNewCustomerCheckin(record) {
   const connectionDate = foldDigits(text(record.connectionDate));
   const mohalla = text(record.mohalla);
   if (!id || !customerId || !mohalla) return null;
+  if (isPlaceholder(id) || isPlaceholder(customerId) || isPlaceholder(mohalla)) return null;
   if (!isStrictDate(connectionDate)) return null;
   const lastContactDate = foldDigits(text(record.lastContactDate));
   if (lastContactDate && !isStrictDate(lastContactDate)) return null;
@@ -210,7 +216,7 @@ export function newCustomerCheckinList(list, today) {
     .sort((a, b) => {
       const byDate = compareDates(a.connectionDate, b.connectionDate);
       if (byDate !== 0) return byDate;
-      return a.customerId.localeCompare(b.customerId);
+      return a.customerId.localeCompare(b.customerId, undefined, { numeric: true, sensitivity: 'base' });
     });
 }
 
@@ -228,7 +234,7 @@ export function newCustomerCheckinCustomers(list) {
     const key = keyOf(item.customerId);
     if (!seen.has(key)) seen.set(key, item.customerId);
   }
-  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
 // Short plain-words check-in draft, sent by hand only. It promises no
@@ -243,7 +249,7 @@ export function newCustomerCheckinDraftText(record) {
 export function newCustomerCheckinSummaryText(list, today) {
   const items = normalizeNewCustomerCheckinList(list);
   const inWindow = newCustomerCheckinList(items, today);
-  const checkedIn = inWindow.filter((item) => item.lastContactDate !== '').length;
+  const checkedIn = inWindow.filter((item) => item.lastContactDate !== '' && (!isStrictDate(today) || compareDates(item.lastContactDate, today) <= 0)).length;
   return `${inWindow.length} new customer(s) in their first month${isStrictDate(today) ? ` (as of ${foldDigits(text(today))})` : ''}, ${checkedIn} already checked in.`;
 }
 
@@ -273,7 +279,7 @@ export function newCustomerCheckinCsv(list) {
   const items = normalizeNewCustomerCheckinList(list);
   const cell = (value) => {
     const raw = String(value);
-    const safe = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    const safe = /^\s*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20\u2212]/.test(raw) ? `'${raw}` : raw;
     return `"${safe.replace(/"/g, '""')}"`;
   };
   const rows = ['id,customerId,connectionDate,mohalla,lastContactDate'];

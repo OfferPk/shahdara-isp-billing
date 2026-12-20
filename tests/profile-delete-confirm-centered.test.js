@@ -338,7 +338,7 @@ test('delete confirm polish: Cancel left (neutral) / Delete right (red + trash i
   // space after the colon, matching the file's minified style.)
   const del = centredBlock('.profile-delete-confirm{');
   assert.ok(del.includes('background:var(--ds-danger-strong)'), 'Delete background rides ds-danger-strong (G14g2 hex7, same red)');
-  assert.ok(del.includes('color:var(--color-neutral-0)'), 'Delete text rides the neutral-0 token (G42h, same white)');
+  assert.ok(del.includes('color:var(--surface)'), 'Delete text rides the surface token (white light, dark ink on bright danger)');
   assert.ok(del.includes('display:inline-flex'), 'Delete centres its icon + label');
   // The Delete press is NO scale (Phase 3 P3-2c, parent decision
   // 2026-12-11): danger confirms press solid, colour deepen only — the

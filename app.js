@@ -3094,13 +3094,16 @@ function renderInstallFeeQueue(sectionEl) {
     iconEl.className = 'total-install-tile-icon ifnw-amber-icon';
     iconEl.setAttribute('aria-hidden', 'true');
     iconEl.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;line-height:1;color:var(--ds-warning);';
-    iconEl.innerHTML = '<span style="display:block;width:10px;height:10px;border-radius:50%;background:var(--ds-warning);"></span>';
+    const amberDotEl = document.createElement('span');
+    amberDotEl.style.cssText = 'display:block;width:10px;height:10px;background:var(--ds-warning);';
+    amberDotEl.style.borderRadius = '50%';
+    iconEl.appendChild(amberDotEl);
     amberTileEl.insertBefore(iconEl, amberTileEl.firstChild);
     const valueRowEl = amberTileEl.querySelector('.total-install-value-row');
     if (valueRowEl) {
       valueRowEl.style.cssText = 'display:flex;align-items:center;gap:6px;line-height:1;min-width:0;';
       const dotEl = valueRowEl.querySelector('.total-install-dot');
-      if (dotEl) dotEl.style.cssText = 'flex:none;align-self:center;width:8px;height:8px;border-radius:50%;background:var(--ds-warning);';
+      if (dotEl) { dotEl.style.cssText = 'flex:none;align-self:center;width:8px;height:8px;background:var(--ds-warning);'; dotEl.style.borderRadius = '50%'; }
       const valEl = valueRowEl.querySelector('.home-kpi-val');
       if (valEl) valEl.style.lineHeight = '1';
     }

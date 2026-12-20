@@ -23,12 +23,12 @@ const _num = (v, f, inv = f) => {
   const s = String(v).trim()
     .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
     .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-    .replace(/٫/g, '.').replace(/٬/g, '').replace(/−/g, '-').replace(/\s+/g, '');
+    .replace(/٫/g, '.').replace(/٬/g, '').replace(/−/g, '-').replace(/[０-９]/g, d => d.charCodeAt(0) - 0xFF10).replace(/－/g, '-').replace(/．/g, '.').replace(/\s+/g, '');
   const n = Number(s);
   return Number.isFinite(n) ? n : inv;
 };
-const _key = v => typeof v === 'string' ? v.trim().toUpperCase().replace(/[\s/-]+/g, '_') : '';
-const _csv = v => { let s = _clean(typeof v === 'string' || typeof v === 'number' ? v : ''); if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s.trimStart(); return '"' + s.replace(/"/g, '""') + '"'; };
+const _key = v => typeof v === 'string' ? v.trim().replace(/[Ａ-Ｚａ-ｚ０-９＿]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).toUpperCase().replace(/[\s/-]+/g, '_') : '';
+const _csv = v => { let s = _clean(typeof v === 'string' || typeof v === 'number' ? v : ''); if (/^\s*[=+\-@\t\r＝＋－＠]/.test(s)) s = "'" + s.trimStart(); return '"' + s.replace(/"/g, '""') + '"'; };
 const _color = (v, f) => /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? v : f;
 const _clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -284,7 +284,7 @@ export function renderFiberIdentifierSvg(rawInput = {}) {
   const headName = _text(input.headName, '900 µm Tight Buffer');
   const safeToCut = input.safeToCut === true;
   const statusColor = _color(input.statusColor, safeToCut ? '#10b981' : '#ef4444');
-  const coreName = _text(input.coreName, 'Shahdara Fiber Core');
+  const coreNameRaw = _text(input.coreName, 'Shahdara Fiber Core'); const coreName = coreNameRaw.length > 42 ? coreNameRaw.slice(0, 41) + '…' : coreNameRaw;
   const isDark = safeToCut;
   const isLeftToRight = directionId === 'LEFT_TO_RIGHT';
   const isRightToLeft = directionId === 'RIGHT_TO_LEFT';

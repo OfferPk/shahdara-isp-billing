@@ -12,9 +12,9 @@
 
 
 const _urduDigits={'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
-function _plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[۰-۹٠-٩]/g,d=>_urduDigits[d]).replace(/[%٪,]/g,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+function _plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[۰-۹٠-٩]/g,d=>_urduDigits[d]).replace(/[０-９]/g,d=>d.charCodeAt(0)-0xFF10).replace(/－/g,'-').replace(/．/g,'.').replace(/٫/g,'.').replace(/٬/g,'').replace(/[%٪,]/g,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;}
 function _cleanText(v){return String(v??'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
-function _csvCell(v){let s=_cleanText(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function _csvCell(v){let s=_cleanText(v);if(/^\s*[=+\-@\t\r＝＋－＠]/.test(s))s="'"+s.trimStart();return '"'+s.replace(/"/g,'""')+'"';}
 function _esc(v){return _cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function _isObj(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
 
@@ -281,7 +281,7 @@ export function renderFiberMicroscopeSvg(metrics, {
       <rect width="508" height="38" rx="6" fill="${isDark ? '#1e293b' : '#ffffff'}" stroke="${borderCol}" stroke-width="1" />
       <circle cx="16" cy="19" r="6" fill="${statusColor}" />
       <text x="32" y="23" font-size="12" font-weight="700" fill="${textMain}">
-        ${escapeHtml(connectorType)} · Zoom: ${escapeHtml(magnification)}
+        ${escapeHtml(String(connectorType).length > 34 ? String(connectorType).slice(0, 33) + '…' : connectorType)} · Zoom: ${escapeHtml(String(magnification).length > 12 ? String(magnification).slice(0, 11) + '…' : magnification)}
       </text>
       <text x="360" y="23" font-size="11.5" font-weight="700" fill="${statusColor}">
         ${m.isOverallPassed ? '✓ PASS (IEC 61300-3-35)' : '✗ FAIL (DEBRIS/SCRATCH)'}
@@ -431,7 +431,7 @@ ${entry.isOverallPassed
   ? 'کنیکٹر کا اینڈ فیس مکمل صاف ہے اور سگنل کنکشن کے لیے تیار ہے۔' 
   : 'کنیکٹر کے اینڈ فیس پر گرد یا سکریچ موجود ہے۔ فوری طور پر کلینر قلم سے صاف کریں۔'}
 
-Timestamp: ${entry.timestamp || new Date().toISOString()}`;
+Timestamp: ${entry.timestamp || new Date().toISOString()} (UTC)`;
 }
 
 /**
@@ -440,10 +440,10 @@ Timestamp: ${entry.timestamp || new Date().toISOString()}`;
 export function generateFiberMicroscopeCsv(logs = []) {
   const headers = ['Timestamp', 'Location', 'Connector Type', 'Magnification', 'Cleanliness Score', 'Verdict', 'Core Passed', 'Clad Passed', 'Est Loss dB', 'Est RL dB', 'Notes'];
   const rows = (Array.isArray(logs) ? logs.filter(_isObj) : []).map(l => [
-    _cleanText(l.timestamp || ''),
+    _csvCell(l.timestamp || ''),
     _csvCell(l.location || ''),
     _csvCell(l.connectorType || ''),
-    _cleanText(l.magnification || ''),
+    _csvCell(l.magnification || ''),
     _plainNumber(l.cleanlinessScore) ?? '',
     _csvCell(l.verdictLabel || ''),
     l.isCorePassed ? 'TRUE' : 'FALSE',

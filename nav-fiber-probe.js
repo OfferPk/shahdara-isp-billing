@@ -19,7 +19,8 @@ function parseReading(value) {
   if (typeof value !== 'string') return NaN;
   const text = value.trim()
     .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16))
-    .replace(/\u2212/g, '-').replace(/\u066B/g, '.').replace(/\u00A0/g, ' ');
+    .replace(/\u2212/g, '-').replace(/\u066B/g, '.').replace(/\u00A0/g, ' ')
+    .replace(/[\uFF10-\uFF19]/g, ch => String(ch.charCodeAt(0) - 0xFF10)).replace(/\uFF0D/g, '-').replace(/\uFF0E/g, '.');
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return NaN;
   const num = Number(text);
   return Number.isFinite(num) ? num : NaN;
@@ -37,7 +38,7 @@ function escapeSvgText(value) {
 }
 function canonicalConnector(connector) {
   if (typeof connector === 'string') {
-    return CONNECTOR_TYPES[connector.trim().toUpperCase()] || CONNECTOR_TYPES.SC_APC;
+    return CONNECTOR_TYPES[connector.trim().replace(/[Ａ-Ｚａ-ｚ０-９＿]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).toUpperCase()] || CONNECTOR_TYPES.SC_APC;
   }
   if (connector && typeof connector === 'object') {
     const base = parseReading(connector.baseInsertionLossDb);
@@ -507,7 +508,7 @@ export function renderMobileFiberProbeSvg(evaluation, options = {}) {
   };
   options = (options && typeof options === 'object') ? options : {};
   const conn = canonicalConnector(options.connector);
-  const mag = cleanFieldText(options.magnification, '400X');
+  const magRaw = cleanFieldText(options.magnification, '400X'); const mag = magRaw.length > 16 ? magRaw.slice(0, 15) + '…' : magRaw;
   const widthParsed = parseReading(options.width);
   const heightParsed = parseReading(options.height);
   const width = Number.isNaN(widthParsed) || widthParsed <= 0 ? 420 : widthParsed;
@@ -648,7 +649,7 @@ export function renderMobileFiberProbeSvg(evaluation, options = {}) {
 export function generateFiberProbeWhatsAppReport(audit) {
   if (!audit || typeof audit !== 'object') return 'No inspection audit data available.';
 
-  const connKey = String(audit.connectorType ?? '').trim().toUpperCase();
+  const connKey = String(audit.connectorType ?? '').trim().replace(/[Ａ-Ｚａ-ｚ０-９＿]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).toUpperCase();
   const connName = CONNECTOR_TYPES[connKey] ? CONNECTOR_TYPES[connKey].name : cleanFieldText(audit.connectorType, 'SC/APC');
   const grade = String(audit.grade ?? '').trim().toUpperCase() === 'FAIL' ? 'FAIL' : 'PASS';
   const num = (v, dflt) => { const n = parseReading(v); return Number.isNaN(n) ? dflt : n; };

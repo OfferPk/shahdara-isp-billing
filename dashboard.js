@@ -663,12 +663,168 @@ export function setupKhataDoctorCard({ getState, getSettlements, getVoidPayments
 
 
 
+
+/**
+ * Zero-deletion performance (slot B, 2026-12-20) — dashboard ordering.
+ * The six quick actions the owner uses daily come first, in this order:
+ * Quick Collect, Add Customer, Dues, Installation, Customers, Expenses.
+ * Nothing is deleted: the Expenses tile is the existing secondary tile
+ * moved (its wiring travels with the node), and the Customers tile opens
+ * the existing Customers screen through the existing bottom-nav path.
+ * Every other tile stays in the collapsed secondary region below.
+ */
+export const DASHBOARD_PRIMARY_QUICK_IDS = [
+  'quickActionAddCustomer',
+  'homeActionDuesList',
+  'quickActionInstallationDashboard',
+  'quickActionCustomers',
+  'quickActionRecordExpense'
+];
+
+export function countDashboardQuickTiles(doc = (typeof document !== 'undefined' ? document : null)) {
+  if (!doc || typeof doc.querySelectorAll !== 'function') return { primary: 0, secondary: 0, total: 0 };
+  const total = Array.from(doc.querySelectorAll('.quick-action-tile') || []).length;
+  const primaryHost = typeof doc.getElementById === 'function' ? doc.getElementById('homePrimaryActions') : null;
+  const primary = primaryHost && typeof primaryHost.querySelectorAll === 'function'
+    ? Array.from(primaryHost.querySelectorAll('.quick-action-tile') || []).length
+    : 0;
+  return { primary, secondary: Math.max(0, total - primary), total };
+}
+
+export function promoteDashboardPrimaryQuickActions(doc = (typeof document !== 'undefined' ? document : null)) {
+  const before = countDashboardQuickTiles(doc);
+  if (!doc || typeof doc.getElementById !== 'function') return { before, after: before, primaryCount: 0, secondaryCount: 0 };
+  const primary = doc.getElementById('homePrimaryActions');
+  if (!primary || typeof primary.appendChild !== 'function') return { before, after: before, primaryCount: 0, secondaryCount: 0 };
+
+  if (!doc.getElementById('quickActionCustomers') && typeof doc.createElement === 'function') {
+    const tile = doc.createElement('button');
+    tile.id = 'quickActionCustomers';
+    tile.className = 'home-primary-btn quick-action-tile primary-action-customers';
+    tile.setAttribute('type', 'button');
+    tile.setAttribute('aria-label', 'Customers - All subscribers');
+    const icon = doc.createElement('span');
+    icon.className = 'home-primary-icon quick-action-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+    const text = doc.createElement('span');
+    text.className = 'home-primary-text quick-action-text';
+    const title = doc.createElement('span');
+    title.className = 'home-primary-title quick-action-label';
+    title.textContent = 'Customers';
+    const sub = doc.createElement('span');
+    sub.className = 'home-primary-subtitle quick-action-sub';
+    sub.textContent = 'All subscribers';
+    text.appendChild(title);
+    text.appendChild(sub);
+    tile.appendChild(icon);
+    tile.appendChild(text);
+    primary.appendChild(tile);
+  }
+
+  const expense = doc.getElementById('quickActionRecordExpense');
+  if (expense && expense.parentNode !== primary) {
+    if (expense.classList && typeof expense.classList.add === 'function') expense.classList.add('home-primary-btn');
+    primary.appendChild(expense);
+  }
+
+  // Enforce the daily-use order by re-appending in sequence (appendChild
+  // moves a node, it never clones or deletes it).
+  const collect = typeof doc.querySelector === 'function' ? doc.querySelector('[data-shortcut="quick-collect"]') : null;
+  if (collect && collect.parentNode === primary) primary.appendChild(collect);
+  for (const id of DASHBOARD_PRIMARY_QUICK_IDS) {
+    const tile = doc.getElementById(id);
+    if (tile && tile.parentNode === primary) primary.appendChild(tile);
+  }
+
+  const after = countDashboardQuickTiles(doc);
+  // The collapsed secondary summary carries its tool count in its label;
+  // keep that label honest after the Expenses tile moves up.
+  const ops = doc.getElementById('moreMenuOpsToolsDetails');
+  const summary = ops && typeof ops.querySelector === 'function' ? ops.querySelector('summary') : null;
+  if (summary && summary.children && summary.children.length) {
+    for (const child of Array.from(summary.children)) {
+      if (child && typeof child.textContent === 'string' && /\(\d+ tools\)/.test(child.textContent)) {
+        child.textContent = child.textContent.replace(/\(\d+ tools\)/, `(${after.secondary} tools)`);
+      }
+    }
+  }
+  if (primary.dataset) primary.dataset.perfPrimaryQuick = String(after.primary);
+  return { before, after, primaryCount: after.primary, secondaryCount: after.secondary };
+}
+
+/**
+ * Heavy dashboard sections boot collapsed and only paint on first open:
+ * charts, provider-cost matrices, operations tools and field tools.
+ * First open shows a bilingual loading status while the browser paints
+ * the (already in-DOM) section, then clears aria-busy — with a timeout
+ * fallback so a hidden tab can never leave aria-busy stuck and block
+ * the update Refresh path. Reopening is instant (session cache flag).
+ */
+export const DASHBOARD_COLLAPSED_SECTION_IDS = [
+  'homeChartsCollapsible',
+  'homeProviderCostDetails',
+  'moreMenuOpsToolsDetails',
+  'moreMenuFieldToolsDetails'
+];
+
+export function setupDashboardCollapsedSections(doc = (typeof document !== 'undefined' ? document : null), options = {}) {
+  const wired = [];
+  if (!doc || typeof doc.getElementById !== 'function') return wired;
+  const schedule = typeof options.schedule === 'function'
+    ? options.schedule
+    : (fn => {
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(fn));
+        else if (typeof setTimeout === 'function') setTimeout(fn, 0);
+        else fn();
+      });
+  for (const id of DASHBOARD_COLLAPSED_SECTION_IDS) {
+    const section = doc.getElementById(id);
+    if (!section || !section.dataset || section.dataset.perfCollapsedWired) continue;
+    section.dataset.perfCollapsedWired = 'true';
+    section.open = false;
+    const summary = typeof section.querySelector === 'function' ? section.querySelector('summary') : null;
+    if (summary && typeof summary.setAttribute === 'function') summary.setAttribute('aria-expanded', 'false');
+    if (typeof section.addEventListener === 'function') {
+      section.addEventListener('toggle', () => {
+        if (summary && typeof summary.setAttribute === 'function') {
+          summary.setAttribute('aria-expanded', section.open ? 'true' : 'false');
+        }
+        if (!section.open || section.dataset.perfSectionLoaded) return;
+        section.dataset.perfSectionLoaded = 'true';
+        if (typeof section.setAttribute === 'function') section.setAttribute('aria-busy', 'true');
+        let spinner = null;
+        if (typeof doc.createElement === 'function' && typeof section.appendChild === 'function') {
+          spinner = doc.createElement('span');
+          spinner.className = 'perf-section-spinner';
+          spinner.setAttribute('data-perf-section-spinner', 'true');
+          spinner.setAttribute('role', 'status');
+          spinner.textContent = 'Loading… / لوڈ ہو رہا ہے…';
+          section.appendChild(spinner);
+        }
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (typeof section.removeAttribute === 'function') section.removeAttribute('aria-busy');
+          if (spinner && typeof spinner.remove === 'function') spinner.remove();
+        };
+        schedule(finish);
+        if (!options.noTimeout && typeof setTimeout === 'function') setTimeout(finish, 1200);
+      });
+    }
+    wired.push(id);
+  }
+  return wired;
+}
+
 /**
  * Wires the quick action tiles to their respective callbacks.
  */
 export function setupDashboardQuickActions({
   onReceivePayment,
   onAddCustomer,
+  onCustomers,
   onDuesList,
   onDailyClosing,
   onRecordExpense,
@@ -690,6 +846,21 @@ export function setupDashboardQuickActions({
     }
   }
 
+  // Zero-deletion ordering first: six daily quick actions up front,
+  // heavy sections collapsed until first open (see helpers above).
+  try { promoteDashboardPrimaryQuickActions(document); } catch {}
+  try { setupDashboardCollapsedSections(document); } catch {}
+  wire('quickActionCustomers', typeof onCustomers === 'function' ? onCustomers : () => {
+    const navBtn = typeof document !== 'undefined' && typeof document.querySelector === 'function'
+      ? document.querySelector('[data-mobile-nav="customers"]')
+      : null;
+    if (navBtn && typeof navBtn.click === 'function') { navBtn.click(); return; }
+    const tabBtn = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+      ? document.getElementById('showCustomersButton')
+      : null;
+    if (tabBtn && typeof tabBtn.click === 'function') { tabBtn.click(); return; }
+    if (typeof window !== 'undefined' && window.location) window.location.hash = '#/customers';
+  });
   wire('quickActionReceivePayment', onReceivePayment);
   wire('homeActionTakePayment', onReceivePayment);
   wire('quickActionAddCustomer', onAddCustomer);

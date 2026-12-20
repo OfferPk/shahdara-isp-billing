@@ -5745,4 +5745,44 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    track; dk-accent reads 7.21:1. Light bar untouched. */
 [data-theme="dark"] .vel-row-bar-fill{background:var(--dk-accent)}
 
+/* Slot2 CSS next batch 2026-12-20 (14 counted, css-bug-log verified):
+   components.css loads last, token-only, no new hex. */
+/* 1 Dues Top Defaulters title+subtitle wrap, no ellipsis cut at 360 */
+@media (max-width:640px){#topDefaultersModal .billing-modal-header h2,#topDefaultersModal .urdu-subtitle{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}}
+/* 2 Due priority pills wrap at 360, Waada Due not half-hidden */
+@media (max-width:480px){.recovery-priority-pills{flex-wrap:wrap;overflow-x:visible}}
+/* 4 Escalation ladder 6-col table styled + side scroll */
+#escalationLadderBody{overflow-x:auto;overscroll-behavior:contain}
+.escalation-ladder-table{min-width:560px;width:100%;border-collapse:collapse;font-size:var(--text-xs)}
+.escalation-ladder-table th,.escalation-ladder-table td{padding:var(--space-1-5) var(--space-2);border-bottom:var(--border-width) solid var(--line);text-align:start;vertical-align:top;overflow-wrap:anywhere}
+.escalation-ladder-table th{color:var(--muted);text-transform:uppercase}
+/* 5 Bill Reminder SMS Slip anchor like sibling buttons */
+.reminder-modal-actions a.secondary-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}
+/* 6 Partners ledger Delete danger tone like other Deletes */
+#partnersPanel [data-delete-partner-ledger]{background:var(--ds-footer-bad);color:var(--ds-danger-strong);border-color:var(--ds-danger-border)}
+/* 7 Tag New Customers double scroll / Apply cut at <=640 */
+@media (max-width:640px){#nctTagModal .nct-tag-card{padding-top:var(--space-1);padding-bottom:0;max-height:calc(100dvh - 64px)}#nctTagModal .nct-footer{bottom:0;margin:0;padding:var(--space-2-5) 0 var(--space-0-5)}}
+/* 8 QC success help popover block, not flex columns */
+#quickCollectModal .modal-heading>div.qc-help-popover{display:block}
+/* 9 Photo se Hisaab close form inline-end, title same row */
+#photoHisaabDialog .modal-close-form{float:inline-end;width:auto;margin:0}
+/* 10 Expenses recorded list first, KPI/totals after */
+body.sr-screen-mode[data-screen="expenses"] #expensesLedgerPanel:not([hidden]){display:flex;flex-direction:column;gap:var(--space-3)}
+body.sr-screen-mode[data-screen="expenses"] #expensesLedgerPanel>.table-card:has(#expenseForm){order:0}
+body.sr-screen-mode[data-screen="expenses"] #expensesLedgerPanel>.expense-kpi-grid{order:1}
+body.sr-screen-mode[data-screen="expenses"] #expensesLedgerPanel>.table-card[aria-labelledby="expenseCategoryTotalsHeading"]{order:2}
+/* 11 QA sim modal footer buttons wrap instead of squashing */
+.sim-modal-footer{flex-wrap:wrap;gap:var(--space-2-5)}
+/* 12 QC split receipt customer name golden, dark safe */
+.qc-meta-val.qc-customer-golden{color:var(--color-pending-ink)}
+[data-theme="dark"] #quickCollectModal .qc-meta-val.qc-customer-golden{color:var(--color-slate-900)}
+/* 13 QA chart empty state centred muted */
+.chart-empty-state{color:var(--color-muted-ink);font-size:var(--text-xs);line-height:1.5;text-align:center;margin:auto;padding:var(--space-4) var(--space-3);overflow-wrap:anywhere}
+.chart-empty-state p{margin:0}
+/* 14 Package Revenue/P&L/Area data tables styled (modal tables) */
+.modal-table-scroll-wrapper>.data-table{min-width:560px}
+.data-table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.data-table th,.data-table td{padding:var(--space-2) var(--space-2-5);border-bottom:var(--border-width) solid var(--ds-line);text-align:start;vertical-align:top}
+.data-table thead th{background:var(--surface-soft);color:var(--ds-label);font-size:var(--text-table-head);font-weight:700;text-transform:uppercase}
+
 }

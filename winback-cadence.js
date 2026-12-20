@@ -52,7 +52,7 @@ function isLeapYear(year) {
 
 function foldDigits(value) {
   if (typeof value !== 'string') return value;
-  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return value.normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
   });
@@ -63,6 +63,7 @@ function isStrictDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -104,8 +105,13 @@ function addDays(dateStr, days) {
   return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown', 'not set', 'tbd', 'missing', 'no name', '--', '?']);
 function cleanText(value) {
-  return typeof value === 'string' ? foldDigits(value.trim()) : '';
+  if (typeof value === 'number' && Number.isInteger(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldDigits(value.replace(/\u200b/g, ' ')
+    .replace(/[\u200c-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\u0640]/g, '')
+    .replace(/\s+/g, ' ').trim());
 }
 
 function formulaSafe(cell) {
@@ -118,7 +124,8 @@ function cleanStep(value) {
 }
 
 function cleanKey(value) {
-  return cleanText(value).toLowerCase();
+  const key = cleanText(value).replace(/[\s-]+/g, '').toLowerCase();
+  return key.replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 
 function escapeHtml(value) {
@@ -185,13 +192,14 @@ export function normalizeCadenceSettings(value) {
 const CADENCE_STATUSES = ['active', 'completed', 'returned', 'do-not-contact'];
 
 export function normalizeWinbackCadence(value) {
+  try {
   if (!value || typeof value !== 'object') return null;
   const id = cleanText(value.id);
   const customerId = cleanText(value.customerId);
   const startDate = cleanText(value.startDate);
-  if (!id || !customerId || !isStrictDate(startDate)) return null;
+  if (!id || !customerId || PLACEHOLDERS.has(id.toLowerCase()) || PLACEHOLDERS.has(customerId.toLowerCase()) || !isStrictDate(startDate)) return null;
   const step = cleanStep(value.step);
-  const rawStatus = cleanText(value.status).toLowerCase().replace(/[\s_]+/g, '-');
+  const rawStatus = cleanText(value.status).toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-');
   const status = CADENCE_STATUSES.includes(rawStatus) ? rawStatus : 'active';
   const lastStepDate = cleanText(value.lastStepDate);
   return {
@@ -202,6 +210,7 @@ export function normalizeWinbackCadence(value) {
     lastStepDate: isStrictDate(lastStepDate) && lastStepDate >= startDate ? lastStepDate : '',
     status,
   };
+  } catch { return null; }
 }
 
 export function normalizeWinbackCadenceList(list) {

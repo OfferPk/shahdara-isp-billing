@@ -46,17 +46,18 @@ function text(value) {
 const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown', 'not set', 'tbd', 'missing', 'no name', '--', '?']);
 function foldDigits(value) {
   if (typeof value !== 'string') return value;
-  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return value.normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
   });
 }
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(text(value).toLowerCase());
+  return PLACEHOLDERS.has(cleanDisplay(value).toLowerCase());
 }
 function cleanDisplay(value) {
-  const clean = text(value)
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  const clean = text(value).normalize('NFKC')
+    .replace(/\u200b/g, ' ')
+    .replace(/[\u200c-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\u0640]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
@@ -81,7 +82,7 @@ export function validWinbackOutcomeDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -89,19 +90,24 @@ export function validWinbackOutcomeDate(value) {
 
 function cleanOutcome(raw) {
   if (typeof raw !== 'string') return undefined;
-  const value = raw.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  const value = raw.normalize('NFKC').replace(/\u200b/g, ' ')
+    .replace(/[\u200c-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\u0640]/g, '')
+    .trim().toLowerCase().replace(/[\s_-]+/g, ' ');
   return OUTCOMES.includes(value) ? value : undefined;
 }
 
 function cleanFollowup(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const date = foldDigits(text(raw.date));
   const note = cleanDisplay(raw.note);
   if (!validWinbackOutcomeDate(date) || !note || isPlaceholder(note)) return null;
   return { date, note };
+  } catch { return null; }
 }
 
 function normalizeEntry(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const id = foldDigits(idText(raw.id));
   const customer = cleanDisplay(raw.customer);
@@ -121,6 +127,7 @@ function normalizeEntry(raw) {
       return true;
     });
   return { id, customer, attemptDate, outcome, note, followups };
+  } catch { return null; }
 }
 
 export function normalizeWinbackOutcomeList(list) {

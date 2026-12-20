@@ -58,17 +58,35 @@ function isLeapYear(year) {
  * month outside 01-12, or a day that month never has — 30 February,
  * 31 April, 29 February in a common year — is never a summary date.
  */
-export function isStrictEndOfDaySummaryDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = STRICT_SUMMARY_DATE.exec(value);
-  if (!match) return false;
+// Re-audit (slot3-qc-1346): a date typed in Urdu, Arabic or
+// fullwidth digits is the same day; tatweel/isolate marks inside it
+// drop outright. The canonical form is plain YYYY-MM-DD.
+function canonicalSummaryDate(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.normalize('NFKC')
+    .replace(/[\u00ad\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .trim();
+  const match = STRICT_SUMMARY_DATE.exec(clean);
+  if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return '';
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day >= 1 && day <= daysInMonth;
+  return day >= 1 && day <= daysInMonth ? clean : '';
 }
+
+export function isStrictEndOfDaySummaryDate(value) {
+  return canonicalSummaryDate(value) !== '';
+}
+
+// A damaged row (a throwing field) is skipped, never a crash that
+// loses the whole day's summary.
+function readField(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+const EOD_THROWN = Symbol('eod-thrown');
+function tryField(obj, key) { try { return obj?.[key]; } catch { return EOD_THROWN; } }
 
 function num(value) {
   const n = Number(value);
@@ -79,35 +97,47 @@ function num(value) {
 // builds, so flags, amounts and method names are read defensively —
 // a string "true" void, a placeholder method, a bidi control in a
 // name, or Urdu/fullwidth digits must never change the day's money.
-const EOD_BIDI = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
-const EOD_PLACEHOLDERS = new Set(['', '—', '–', '-', 'n/a', 'na', 'null', 'undefined', 'none', 'not set']);
+const EOD_BIDI = /[\u00ad\u061c\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+const EOD_PLACEHOLDERS = new Set(['', '—', '–', '-', '--', 'n/a', 'na', 'n.a.', 'unknown', 'tbd', 'null', 'undefined', 'none', 'not set', 'not-set', 'نامعلوم']);
 function eodClean(value) {
-  return typeof value === 'string' ? value.replace(EOD_BIDI, '').trim().replace(/\s+/g, ' ') : '';
+  // Fullwidth spellings fold to plain letters; tatweel, soft hyphen
+  // and isolate marks inside a word drop outright, so a disguised
+  // method or status reads as what it is.
+  return typeof value === 'string'
+    ? value.normalize('NFKC').replace(EOD_BIDI, '').trim().replace(/\s+/g, ' ')
+    : '';
 }
 function eodFlagTrue(value) {
   if (value === true || value === 1) return true;
   return typeof value === 'string' && ['true', 'yes', 'y', 'voided', 'void', 'archived', 'deleted'].includes(eodClean(value).toLowerCase());
 }
 function eodRowExcluded(row) {
-  if (eodFlagTrue(row.voided) || eodFlagTrue(row.deleted) || eodFlagTrue(row.archived)) return true;
-  const status = eodClean(row.status).toLowerCase();
-  return ['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled'].includes(status);
+  for (const field of ['voided', 'deleted', 'archived', 'gone', 'inactive']) {
+    if (eodFlagTrue(readField(row, field))) return true;
+  }
+  const status = eodClean(readField(row, 'status')).toLowerCase().replace(/[^a-z]/g, '');
+  return ['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled', 'gone', 'inactive', 'removed', 'closed'].includes(status);
 }
+// No single recorded payment exceeds ten crore rupees; beyond that
+// the row's figure is damaged and moves no total.
+const EOD_MAX_AMOUNT = 100000000;
 function eodParseAmount(value) {
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return null;
+    if (!Number.isFinite(value) || Math.abs(value) > EOD_MAX_AMOUNT) return null;
     const cents = Math.round(value * 100);
     return Number.isSafeInteger(cents) && Math.abs(value * 100 - cents) < 1e-9 ? cents / 100 : null;
   }
   if (typeof value !== 'string') return null;
-  const text = value.replace(EOD_BIDI, '').trim()
+  const text = value.normalize('NFKC').replace(EOD_BIDI, '').trim()
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
-    .replace(/[,\u066C]/g, '');
-  if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
-  const parsed = Number(text);
-  return Number.isFinite(parsed) && Number.isSafeInteger(Math.round(parsed * 100)) ? parsed : null;
+    .replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+  // Western grouping (1,000,000) and lakh grouping (10,00,000) are
+  // both read; a malformed grouping is refused, never guessed.
+  if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return null;
+  const parsed = Number(text.replace(/,/g, ''));
+  return Number.isFinite(parsed) && Math.abs(parsed) <= EOD_MAX_AMOUNT
+    && Number.isSafeInteger(Math.round(parsed * 100)) ? parsed : null;
 }
 
 function str(value) {
@@ -152,13 +182,24 @@ export function isEndOfDayCashMethod(method) {
   let m = eodClean(method).toLowerCase();
   if (EOD_PLACEHOLDERS.has(m)) return true;
   // A negated digital word ("cash, not online") is cash, not digital.
-  m = m.replace(/\b(?:not|non|no)[-\s]+(?:online|jazzcash|easypaisa|nayapay|bank|raast)\b/g, ' ');
-  return !DIGITAL_METHOD_WORDS.some((word) => m.includes(word));
+  m = m.replace(/\b(?:not|non|no)[-\s]+(?:online|jazz\s?cash|easy\s?paisa|naya\s?pay|bank|raast)\b/g, ' ');
+  const compact = m.replace(/[\s-]+/g, '');
+  return !DIGITAL_METHOD_WORDS.some((word) => m.includes(word) || compact.includes(word.replace(/[\s-]+/g, '')));
 }
 
+// One method, one label: "Jazz Cash", "jazzcash" and the fullwidth
+// spelling are the same part of the day, never three rows.
+const EOD_METHOD_LABELS = new Map([
+  ['jazzcash', 'JazzCash'], ['easypaisa', 'Easypaisa'], ['nayapay', 'NayaPay'], ['cash', 'Cash'],
+]);
 function methodLabel(method) {
   const label = eodClean(method);
-  return EOD_PLACEHOLDERS.has(label.toLowerCase()) ? END_OF_DAY_SUMMARY_UNRECORDED_METHOD : label;
+  if (EOD_PLACEHOLDERS.has(label.toLowerCase())) return END_OF_DAY_SUMMARY_UNRECORDED_METHOD;
+  const canonical = EOD_METHOD_LABELS.get(label.toLowerCase().replace(/[\s-]+/g, ''));
+  return canonical || [...label].slice(0, 60).join('').trim();
+}
+function methodKey(label) {
+  return label.toLowerCase().replace(/[\s-]+/g, '');
 }
 
 /**
@@ -173,7 +214,7 @@ function methodLabel(method) {
  * storage, the clock, or the network, and never mutates an input.
  */
 export function quickCollectEndOfDaySummary(rows, todayKey) {
-  const date = isStrictEndOfDaySummaryDate(todayKey) ? todayKey : '';
+  const date = canonicalSummaryDate(todayKey);
   const empty = { date, count: 0, total: 0, cashTotal: 0, cashCount: 0, methods: [] };
   if (!date || !Array.isArray(rows)) return empty;
   const byMethod = new Map();
@@ -182,28 +223,46 @@ export function quickCollectEndOfDaySummary(rows, todayKey) {
   let cashTotal = 0;
   let cashCount = 0;
   const seenIds = new Set();
-  for (const row of rows) {
-    if (!row || typeof row !== 'object') continue;
-    if (!isStrictEndOfDaySummaryDate(row.date) || row.date !== date) continue;
+  let rowCount = 0;
+  try { rowCount = rows.length; } catch { return empty; }
+  for (let i = 0; i < rowCount; i += 1) {
+    let row;
+    try { row = rows[i]; } catch { continue; }
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+    const rowDate = tryField(row, 'date');
+    const rowAmount = tryField(row, 'amount');
+    const rowMethod = tryField(row, 'method');
+    if (rowDate === EOD_THROWN || rowAmount === EOD_THROWN || rowMethod === EOD_THROWN) continue;
+    if (canonicalSummaryDate(rowDate) !== date) continue;
     if (eodRowExcluded(row)) continue;
-    const rawId = typeof row.id === 'string' || typeof row.id === 'number' ? row.id
-      : typeof row.paymentId === 'string' || typeof row.paymentId === 'number' ? row.paymentId : '';
-    const foldedId = eodClean(String(rawId)).toLowerCase();
-    if (foldedId && !EOD_PLACEHOLDERS.has(foldedId)) {
+    const idField = readField(row, 'id');
+    const paymentIdField = readField(row, 'paymentId');
+    const rawId = typeof idField === 'string' || typeof idField === 'number' ? idField
+      : typeof paymentIdField === 'string' || typeof paymentIdField === 'number' ? paymentIdField : '';
+    // The same payment under a natural, fullwidth or Urdu-digit id
+    // spelling is still one payment; a placeholder id identifies
+    // nothing, so placeholder rows never dedupe against each other.
+    const foldedId = eodClean(String(rawId)).toLowerCase()
+      .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+      .replace(/[\s_-]+/g, '')
+      .replace(/\d+/g, (run) => String(Number(run)));
+    if (foldedId && !EOD_PLACEHOLDERS.has(eodClean(String(rawId)).toLowerCase())) {
       if (seenIds.has(foldedId)) continue;
       seenIds.add(foldedId);
     }
+    const amount = eodParseAmount(rowAmount);
+    const method = rowMethod;
     count += 1;
-    const amount = eodParseAmount(row.amount);
     const usable = amount !== null;
     if (usable) total += amount;
-    const label = methodLabel(row.method);
-    const key = label.toLowerCase();
+    const label = methodLabel(method);
+    const key = methodKey(label);
     const part = byMethod.get(key) || { method: label, count: 0, total: 0 };
     part.count += 1;
     if (usable) part.total += amount;
     byMethod.set(key, part);
-    if (isEndOfDayCashMethod(row.method)) {
+    if (isEndOfDayCashMethod(method)) {
       cashCount += 1;
       if (usable) cashTotal += amount;
     }
@@ -222,11 +281,10 @@ export function quickCollectEndOfDaySummary(rows, todayKey) {
  * like the other live lines on that screen.
  */
 export function quickCollectEndOfDaySummaryText(summary) {
-  const count = Number(summary?.count);
-  const total = Number(summary?.total);
-  if (!Number.isInteger(count) || count <= 0) return 'End of day — today: no payments yet';
+  const count = Number(readField(summary, 'count'));
+  if (!Number.isInteger(count) || count <= 0 || count > 1000000) return 'End of day — today: no payments yet';
   const word = count === 1 ? 'payment' : 'payments';
-  return `End of day — today: ${count} ${word} · ${formatEndOfDaySummaryAmount(summary?.total)}`;
+  return `End of day — today: ${count} ${word} · ${formatEndOfDaySummaryAmount(readField(summary, 'total'))}`;
 }
 
 /**
@@ -247,19 +305,25 @@ export function quickCollectEndOfDaySummaryHtml(summary) {
   // below the rows. The id is unchanged: the picker's delegated
   // handler closes on #edsEndOfDaySummaryClose.
   const close = '<button type="button" id="edsEndOfDaySummaryClose" class="eds-panel-dismiss" aria-label="Close end-of-day summary">×</button>';
-  const count = Number(s.count);
-  if (!Number.isFinite(count) || count <= 0 || !Array.isArray(s.methods) || s.methods.length === 0) {
+  const count = Number(readField(s, 'count'));
+  const rawMethods = readField(s, 'methods');
+  if (!Number.isFinite(count) || count <= 0 || !Array.isArray(rawMethods) || rawMethods.length === 0) {
     return `<div class="eds-summary-panel" role="region" aria-label="End-of-day summary">${line}${close}</div>`;
   }
   const merged = new Map();
-  for (const part of s.methods) {
-    if (!part || typeof part !== 'object') continue;
-    if (!Number.isInteger(part.count) || part.count <= 0) continue;
-    const label = methodLabel(part.method);
-    const key = label.toLowerCase();
-    const partTotal = eodParseAmount(part.total);
+  let partCount = 0;
+  try { partCount = rawMethods.length; } catch { partCount = 0; }
+  for (let i = 0; i < partCount; i += 1) {
+    let part;
+    try { part = rawMethods[i]; } catch { continue; }
+    if (!part || typeof part !== 'object' || Array.isArray(part)) continue;
+    const partRows = readField(part, 'count');
+    if (!Number.isInteger(partRows) || partRows <= 0 || partRows > 1000000) continue;
+    const label = methodLabel(readField(part, 'method'));
+    const key = methodKey(label);
+    const partTotal = eodParseAmount(readField(part, 'total'));
     const prev = merged.get(key) || { method: label, count: 0, total: 0, usable: true };
-    prev.count += part.count;
+    prev.count += partRows;
     if (partTotal === null) prev.usable = false; else prev.total += partTotal;
     merged.set(key, prev);
   }
@@ -267,6 +331,6 @@ export function quickCollectEndOfDaySummaryHtml(summary) {
     const word = part.count === 1 ? 'payment' : 'payments';
     return `<li><span class="eds-method-name">${escapeHtml(part.method)}</span> — ${part.count} ${word} · ${escapeHtml(part.usable ? formatEndOfDaySummaryAmount(part.total) : 'Not set')}</li>`;
   }).join('');
-  const cash = `<p class="eds-cash-line">Cash in hand: ${escapeHtml(formatEndOfDaySummaryAmount(s.cashTotal))}</p>`;
+  const cash = `<p class="eds-cash-line">Cash in hand: ${escapeHtml(formatEndOfDaySummaryAmount(readField(s, 'cashTotal')))}</p>`;
   return `<div class="eds-summary-panel" role="region" aria-label="End-of-day summary">${line}<ul class="eds-summary-methods">${rows}</ul>${cash}${close}</div>`;
 }

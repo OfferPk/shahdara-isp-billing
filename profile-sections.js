@@ -51,43 +51,74 @@ function escapeProfileSectionHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-const SECTION_PLACEHOLDER_RE = /^(?:[-\u2013\u2014_./\\]+|n\/?a|null|undefined|none|nil|unknown)$/i;
+function foldFullwidthText(value) {
+  return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function placeholderKeyText(value) {
+  return foldFullwidthText(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+}
+const PLACEHOLDER_KEYS = new Set(['na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'nil', 'notset', 'notrecorded', 'نامعلوم']);
+function safeGet(raw, key) {
+  try { return raw?.[key]; } catch { return undefined; }
+}
 const SECTION_UNSAFE_ID_RE = /^(?:__proto__|constructor|prototype)$/;
 
 function cleanSectionText(value) {
   if (typeof value !== 'string') return '';
   const cleaned = value
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, ' ')
-    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return SECTION_PLACEHOLDER_RE.test(cleaned) ? '' : cleaned;
+  if (!cleaned) return '';
+  const pkey = placeholderKeyText(cleaned);
+  return (PLACEHOLDER_KEYS.has(pkey) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
+}
+function foldSectionDigits(value) {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06F0 && code <= 0x06F9) return String(code - 0x06F0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xFF10);
+  });
 }
 
 function canonicalSectionCustomerId(customerId) {
-  const id = typeof customerId === 'number' && Number.isSafeInteger(customerId)
+  const raw = typeof customerId === 'number' && Number.isSafeInteger(customerId)
     ? String(customerId)
     : cleanSectionText(customerId);
-  return id && !SECTION_UNSAFE_ID_RE.test(id) ? id : '';
+  // One customer, one store entry: fullwidth/Urdu digits fold,
+  // separators and leading zeros in a digit run do not split the id.
+  // This keys UI open-state only; the stored customer id never changes.
+  const id = foldSectionDigits(foldFullwidthText(raw))
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+  return id && !SECTION_UNSAFE_ID_RE.test(raw.trim().toLowerCase()) && !SECTION_UNSAFE_ID_RE.test(id) ? id : '';
 }
 
 function canonicalSectionKey(key) {
   if (typeof key !== 'string') return '';
-  const folded = key.trim().toLowerCase();
+  const folded = foldFullwidthText(key)
+    .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640\u061C]/g, '')
+    .trim().toLowerCase().replace(/[^a-z]/g, '');
   return PROFILE_SECTION_KEYS.includes(folded) ? folded : '';
 }
 
 function normalizeSectionOpenMap(map) {
   if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
   const out = {};
-  for (const [rawId, sections] of Object.entries(map)) {
+  let rawIds = [];
+  try { rawIds = Object.keys(map); } catch { return {}; }
+  for (const rawId of rawIds) {
+    const sections = safeGet(map, rawId);
     const customerId = canonicalSectionCustomerId(rawId);
     if (!customerId) continue;
     if (!sections || typeof sections !== 'object' || Array.isArray(sections)) continue;
     const kept = { ...(out[customerId] ?? {}) };
     for (const key of PROFILE_SECTION_KEYS) {
-      if (typeof sections[key] === 'boolean') kept[key] = sections[key];
+      const value = safeGet(sections, key);
+      if (typeof value === 'boolean') kept[key] = value;
     }
     out[customerId] = kept;
   }
@@ -150,9 +181,9 @@ export function profileSectionOpenFor(customerId, stored, rawKey) {
   if (!key) return false;
   const id = canonicalSectionCustomerId(customerId);
   const entry = id && stored && typeof stored === 'object' && !Array.isArray(stored)
-    ? stored[id]
+    ? safeGet(stored, id)
     : null;
-  const saved = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry[key] : undefined;
+  const saved = entry && typeof entry === 'object' && !Array.isArray(entry) ? safeGet(entry, key) : undefined;
   if (typeof saved === 'boolean') return saved;
   return PROFILE_SECTION_DEFAULT_OPEN[key] ?? false;
 }
@@ -192,8 +223,13 @@ export function withProfileSectionOpen(map, customerId, rawKey, isOpen) {
  */
 export function profileDetailSectionHtml(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return '';
-  const { heading, summary, summaryHtml, body, open, editLabel } = input;
-  const key = canonicalSectionKey(input.key);
+  const heading = safeGet(input, 'heading');
+  const summary = safeGet(input, 'summary');
+  const summaryHtml = safeGet(input, 'summaryHtml');
+  const body = safeGet(input, 'body');
+  const open = safeGet(input, 'open');
+  const editLabel = safeGet(input, 'editLabel');
+  const key = canonicalSectionKey(safeGet(input, 'key'));
   if (!key) return '';
   const editText = cleanSectionText(editLabel);
   const edit = editText ? `<button type="button" class="profile-section-edit secondary-button" data-profile-section-edit="${escapeProfileSectionHtml(key)}">${escapeProfileSectionHtml(editText)}</button>` : '';

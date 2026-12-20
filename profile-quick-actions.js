@@ -22,22 +22,35 @@ export const PROFILE_QUICK_ACTION_KEYS = Object.freeze(
   PROFILE_QUICK_ACTIONS.map(action => action.key),
 );
 
-const PQA_PLACEHOLDER_RE = /^(?:[-\u2013\u2014_./\\]+|n\/?a|null|undefined|none|nil|unknown)$/i;
+function foldFullwidthText(value) {
+  return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function placeholderKeyText(value) {
+  return foldFullwidthText(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+}
+const PLACEHOLDER_KEYS = new Set(['na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'nil', 'notset', 'notrecorded', 'نامعلوم']);
+function safeGet(raw, key) {
+  try { return raw?.[key]; } catch { return undefined; }
+}
 
 function cleanProfileQuickActionsText(value) {
   if (typeof value !== 'string') return '';
   const cleaned = value
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, ' ')
-    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return PQA_PLACEHOLDER_RE.test(cleaned) ? '' : cleaned;
+  if (!cleaned) return '';
+  const pkey = placeholderKeyText(cleaned);
+  return (PLACEHOLDER_KEYS.has(pkey) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
 }
 
 function canonicalProfileQuickActionKey(key) {
   if (typeof key !== 'string') return '';
-  const folded = key.trim().toLowerCase();
+  const folded = foldFullwidthText(key)
+    .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640\u061C]/g, '')
+    .trim().toLowerCase().replace(/[^a-z]/g, '');
   return PROFILE_QUICK_ACTION_KEYS.includes(folded) ? folded : '';
 }
 
@@ -77,13 +90,13 @@ export function profileQuickActionsRowHtml(customerId, labels = {}) {
   const id = cleanProfileQuickActionsText(customerId);
   if (!id) return '';
   const safeLabels = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
-  const heading = cleanProfileQuickActionsText(safeLabels.heading) || 'Quick actions';
+  const heading = cleanProfileQuickActionsText(safeGet(safeLabels, 'heading')) || 'Quick actions';
   // Profile Polish B (13) — the four buttons share one merged group
   // already; each takes its own colour (pqa-btn-<key>, styled in
   // styles.css from the customer-id pill palette), so the operator can
   // tell them apart at a glance. Order and targets never change.
   const buttons = PROFILE_QUICK_ACTIONS.map(action => {
-    const label = cleanProfileQuickActionsText(safeLabels[action.key]) || defaultProfileQuickActionLabel(action.key);
+    const label = cleanProfileQuickActionsText(safeGet(safeLabels, action.key)) || defaultProfileQuickActionLabel(action.key);
     // Plan 615: recording a payment is the profile's job, so its button
     // is the row's only primary-button. Wiring is by button id, never by
     // class, so the weight change cannot break it. The pqa-btn-payment

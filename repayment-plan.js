@@ -25,18 +25,39 @@
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const text = (value) => (typeof value === 'string' ? value.trim() : '');
+const stripBidi = (value) => String(value ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+const foldDigits = (value) => String(value)
+  .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+  .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const PLACEHOLDERS = new Set(['', '-', '—', 'unknown', 'tbd', 'n/a', 'na', 'null', 'undefined', 'none', 'نامعلوم', '?']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(stripBidi(value).trim().toLowerCase().replace(/\u0640/g, ''));
+const text = (value) => (typeof value === 'string' ? stripBidi(value).normalize('NFKC').trim() : '');
 
-// Fix 9: numeric ids from storage match their string form.
-const idText = (value) => (typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : text(value));
+// Fix 9: numeric ids from storage match their string form. A
+// placeholder id is no identity; bidi marks never ride in an id.
+const idText = (value) => {
+  const raw = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : text(value);
+  return isPlaceholder(raw) ? '' : raw;
+};
+// Canonical identity for comparison only (stored form is kept):
+// C-001, c-1 and fullwidth variants are the same customer/plan.
+const canonicalId = (value) => foldDigits(idText(value)).toLowerCase().replace(/\s+/g, '')
+  .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
 
 const round2 = (value) => Math.round(value * 100) / 100;
 
 /** True only for a real calendar date (2026-02-30 is rejected, never guessed). */
+const canonicalDate = (value) => {
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value).trim();
+  if (!DATE_RE.test(folded) || folded.startsWith('0000-')) return null;
+  const parsed = new Date(`${folded}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === folded ? folded : null;
+};
 export function isValidRepaymentDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return canonicalDate(value) !== null;
 }
 
 /**
@@ -44,13 +65,21 @@ export function isValidRepaymentDate(value) {
  * Numeric strings are accepted ("3000" → 3000); zero, negative,
  * non-finite and non-numeric values are null, never stored as zero.
  */
+const parseMoney = (value) => {
+  // Grouping commas (western/lakh), Urdu/fullwidth digits and the
+  // Arabic decimal separator read as written; hex/scientific never do.
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value).replace(/\u066b/g, '.').replace(/\u066c/g, ',').trim();
+  if (!/^(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(folded)) return null;
+  const num = Number(folded.replace(/,/g, ''));
+  return Number.isFinite(num) ? num : null;
+};
 export function normalizeRepaymentAmount(value) {
   // Fix 8: strict decimal money only — no hex/scientific coercion,
-  // nothing that rounds to zero, no unsafe cents.
-  let num = null;
-  if (typeof value === 'number' && Number.isFinite(value)) num = value;
-  else if (typeof value === 'string' && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim())) num = Number(value.trim());
-  if (num === null || num <= 0) return null;
+  // nothing that rounds to zero, no unsafe cents, nothing absurd.
+  const num = parseMoney(value);
+  if (num === null || num <= 0 || num > 1e12) return null;
   const rounded = round2(num);
   return rounded > 0 && Number.isSafeInteger(Math.round(rounded * 100)) ? rounded : null;
 }
@@ -58,8 +87,8 @@ export function normalizeRepaymentAmount(value) {
 /** Whole days between two valid dates (later − earlier); null when either is invalid. */
 export function repaymentDaysBetween(earlier, later) {
   if (!isValidRepaymentDate(earlier) || !isValidRepaymentDate(later)) return null;
-  const a = new Date(`${earlier}T00:00:00Z`).getTime();
-  const b = new Date(`${later}T00:00:00Z`).getTime();
+  const a = new Date(`${canonicalDate(earlier)}T00:00:00Z`).getTime();
+  const b = new Date(`${canonicalDate(later)}T00:00:00Z`).getTime();
   return Math.round((b - a) / 86400000);
 }
 
@@ -77,7 +106,7 @@ export function monthlyDueDates(firstDate, count) {
   if (!isValidRepaymentDate(firstDate)) return null;
   // Fix 12: a schedule is capped and never runs past year 9999.
   if (!Number.isInteger(count) || count < 1 || count > 120) return null;
-  const [year, month, day] = firstDate.split('-').map(Number);
+  const [year, month, day] = canonicalDate(firstDate).split('-').map(Number);
   const dates = [];
   for (let i = 0; i < count; i += 1) {
     const totalMonths = (year * 12 + (month - 1)) + i;
@@ -100,17 +129,15 @@ export function monthlyDueDates(firstDate, count) {
  */
 export function normalizeRepaymentInstalment(value, sequence = 0) {
   if (!value || typeof value !== 'object') return null;
-  const amount = normalizeRepaymentAmount(value.amount);
+  const amount = normalizeRepaymentAmount(safeGet(value, 'amount'));
   if (amount === null) return null;
   let paidAmount = 0;
   // Fix 8 (cont.): paid amounts use the same strict decimal guard.
-  const paidRaw = value.paidAmount;
-  const paidNum = typeof paidRaw === 'number' && Number.isFinite(paidRaw) ? paidRaw
-    : typeof paidRaw === 'string' && /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(paidRaw.trim()) ? Number(paidRaw.trim()) : null;
-  if (paidNum !== null) paidAmount = Math.min(amount, Math.max(0, round2(paidNum)));
+  const paidNum = parseMoney(safeGet(value, 'paidAmount'));
+  if (paidNum !== null && paidNum <= 1e12) paidAmount = Math.min(amount, Math.max(0, round2(paidNum)));
   return {
     sequence: Number.isInteger(sequence) && sequence >= 1 ? sequence : 0,
-    dueDate: isValidRepaymentDate(value.dueDate) ? value.dueDate : null,
+    dueDate: canonicalDate(safeGet(value, 'dueDate')),
     amount,
     paidAmount,
   };
@@ -126,25 +153,29 @@ export function normalizeRepaymentInstalment(value, sequence = 0) {
  */
 export function normalizeRepaymentPlan(value) {
   if (!value || typeof value !== 'object') return null;
-  const customerId = idText(value.customerId);
-  const arrearsBalance = normalizeRepaymentAmount(value.arrearsBalance);
+  const customerId = idText(safeGet(value, 'customerId'));
+  const arrearsBalance = normalizeRepaymentAmount(safeGet(value, 'arrearsBalance'));
   if (!customerId || arrearsBalance === null) return null;
   const instalments = [];
-  if (Array.isArray(value.instalments)) {
-    value.instalments.forEach((entry, index) => {
+  const rawInstalments = safeGet(value, 'instalments');
+  if (Array.isArray(rawInstalments)) {
+    rawInstalments.forEach((entry, index) => {
       const clean = normalizeRepaymentInstalment(entry, index + 1);
       if (clean) instalments.push(clean);
     });
   }
+  const reason = text(safeGet(value, 'closeReason'));
   return {
-    id: idText(value.id),
+    id: idText(safeGet(value, 'id')),
     customerId,
     arrearsBalance,
-    agreedAt: isValidRepaymentDate(value.agreedAt) ? value.agreedAt : null,
+    agreedAt: canonicalDate(safeGet(value, 'agreedAt')),
     instalments,
-    // Fix 9 (cont.): a stored ' Closed ' is still closed.
-    status: text(value.status).toLowerCase() === 'closed' ? 'closed' : 'open',
-    closeReason: text(value.closeReason),
+    // Fix 9 (cont.): a stored ' Closed ' is still closed, and the
+    // common stored aliases (done/completed/بند) mean the same.
+    status: ['closed', 'close', 'done', 'completed', 'complete', 'finished', 'بند', 'مکمل']
+      .includes(text(safeGet(value, 'status')).toLowerCase()) ? 'closed' : 'open',
+    closeReason: isPlaceholder(reason) ? '' : reason,
   };
 }
 
@@ -158,7 +189,7 @@ export function normalizeRepaymentPlans(list) {
     // Fix 10: a duplicated stored plan row counts once (first copy
     // wins, matching the backup register), so the follow-up queue
     // never doubles it.
-    if (clean.id && out.some((item) => item.id === clean.id)) continue;
+    if (clean.id && out.some((item) => canonicalId(item.id) === canonicalId(clean.id))) continue;
     out.push(clean);
   }
   return out;
@@ -167,7 +198,7 @@ export function normalizeRepaymentPlans(list) {
 export function findRepaymentPlan(plans, id) {
   const key = idText(id);
   if (!key) return null;
-  return normalizeRepaymentPlans(plans).find((plan) => plan.id === key) ?? null;
+  return normalizeRepaymentPlans(plans).find((plan) => canonicalId(plan.id) === canonicalId(key)) ?? null;
 }
 
 /**
@@ -180,7 +211,7 @@ export function upsertRepaymentPlan(plans, plan) {
   const clean = normalizeRepaymentPlan(plan);
   if (!clean) return next;
   if (!clean.id) return [...next, clean];
-  return [...next.filter((entry) => entry.id !== clean.id), clean];
+  return [...next.filter((entry) => canonicalId(entry.id) !== canonicalId(clean.id)), clean];
 }
 
 /** Remove a plan by id; an unknown id leaves the list unchanged. */
@@ -188,7 +219,7 @@ export function removeRepaymentPlan(plans, id) {
   const key = idText(id);
   const next = normalizeRepaymentPlans(plans);
   if (!key) return next;
-  return next.filter((entry) => entry.id !== key);
+  return next.filter((entry) => canonicalId(entry.id) !== canonicalId(key));
 }
 
 /**
@@ -204,7 +235,7 @@ export function splitArrearsIntoInstalments(balance, dueDates) {
   if (!Array.isArray(dueDates) || dueDates.length === 0) return null;
   if (!dueDates.every((date) => isValidRepaymentDate(date))) return null;
   // Fix 11: chronological, no duplicate dates, no zero instalments.
-  const sortedDates = [...dueDates].sort();
+  const sortedDates = dueDates.map((date) => canonicalDate(date)).sort();
   if (new Set(sortedDates).size !== sortedDates.length) return null;
   const totalCents = Math.round(total * 100);
   const count = sortedDates.length;
@@ -226,10 +257,11 @@ export function splitArrearsIntoInstalments(balance, dueDates) {
  * A partially paid instalment past its date is missed — it is still owed.
  */
 export function instalmentStatus(instalment, today = '') {
-  const clean = normalizeRepaymentInstalment(instalment, instalment?.sequence ?? 0);
+  const clean = normalizeRepaymentInstalment(instalment, safeGet(instalment, 'sequence') ?? 0);
   if (!clean) return 'due';
   if (clean.paidAmount >= clean.amount) return 'paid';
-  if (clean.dueDate && isValidRepaymentDate(today) && clean.dueDate < today) return 'missed';
+  const todayCanon = canonicalDate(today);
+  if (clean.dueDate && todayCanon && clean.dueDate < todayCanon) return 'missed';
   return 'due';
 }
 
@@ -280,7 +312,8 @@ export function recordInstalmentPayment(plan, sequence, amount) {
   if (parsed === null) return { plan: clean, applied: 0, excess: 0 };
   // Fix 13: a closed plan takes no payment; the money stays excess.
   if (clean.status === 'closed') return { plan: clean, applied: 0, excess: parsed };
-  const seq = typeof sequence === 'string' && /^\d+$/.test(sequence.trim()) ? Number(sequence.trim()) : sequence;
+  const seqText = typeof sequence === 'string' ? foldDigits(sequence).trim() : '';
+  const seq = /^\d+$/.test(seqText) ? Number(seqText) : sequence;
   const target = clean.instalments.find((entry) => entry.sequence === seq);
   if (!target) return { plan: clean, applied: 0, excess: parsed };
   const owed = round2(target.amount - target.paidAmount);
@@ -306,7 +339,7 @@ export function canCloseRepaymentPlan(plan, reason = '') {
   // cover the arrears — a sum gap still needs an operator reason.
   const instalmentCents = clean.instalments.reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0);
   if (planTotals(clean).fullyPaid && instalmentCents >= Math.round(clean.arrearsBalance * 100)) return true;
-  return text(reason) !== '';
+  return text(reason) !== '' && !isPlaceholder(reason);
 }
 
 /**
@@ -320,7 +353,7 @@ export function closeRepaymentPlan(plan, reason = '') {
   // Fix 14 (cont.): an already-closed plan keeps its first reason.
   if (clean.status === 'closed') return clean;
   if (!canCloseRepaymentPlan(clean, reason)) return clean;
-  const note = text(reason) || (planTotals(clean).fullyPaid ? 'Paid in full' : '');
+  const note = (isPlaceholder(reason) ? '' : text(reason)) || (planTotals(clean).fullyPaid ? 'Paid in full' : '');
   return { ...clean, status: 'closed', closeReason: note };
 }
 
@@ -342,6 +375,10 @@ export function validateRepaymentPlan(plan) {
   }
   if (clean.instalments.some((entry) => !entry.dueDate)) {
     issues.push('Every instalment needs a due date.');
+  }
+  const dueDates = clean.instalments.map((entry) => entry.dueDate).filter(Boolean);
+  if (new Set(dueDates).size !== dueDates.length) {
+    issues.push('Duplicate instalment due dates need fixing.');
   }
   if (clean.status === 'closed' && !planTotals(clean).fullyPaid && !clean.closeReason) {
     issues.push('A closed plan needs full payment or an operator-recorded reason.');
@@ -370,7 +407,7 @@ export function missedInstalmentFollowUps(plans, today = '') {
         amount: entry.amount,
         paidAmount: entry.paidAmount,
         outstanding: round2(entry.amount - entry.paidAmount),
-        daysOverdue: repaymentDaysBetween(entry.dueDate, today) ?? 0,
+        daysOverdue: repaymentDaysBetween(entry.dueDate, canonicalDate(today) ?? today) ?? 0,
       });
     }
   }
@@ -390,14 +427,18 @@ export function repaymentPlanSummaryText(plan, today = '') {
   const state = clean.status === 'closed'
     ? `Closed${clean.closeReason ? ` — ${clean.closeReason}` : ''}`
     : `${totals.missedCount} missed, ${totals.dueCount} due, ${totals.paidCount} paid`;
-  return `Arrears ${clean.arrearsBalance}, paid ${totals.paidTotal}, remaining ${totals.remainingTotal} across ${totals.instalmentCount} instalments. ${state}.`;
+  return `Arrears ${money(clean.arrearsBalance)}, paid ${money(totals.paidTotal)}, remaining ${money(totals.remainingTotal)} across ${totals.instalmentCount} instalments. ${state}.`;
 }
 
 const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const money = (value) => String(value);
+// Lakh grouping for big figures (150000 -> 1,50,000); small figures
+// keep their plain form so existing summaries read the same.
+const money = (value) => (Math.abs(value) >= 100000
+  ? value.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+  : String(value));
 
 /**
  * Escaped panel HTML: one block per plan (instalments with a Mark paid
@@ -405,12 +446,16 @@ const money = (value) => String(value);
  * follow-up queue. Never throws on bad input.
  */
 function safeName(names, customerId) {
-  // Fix 15: null names / prototype keys never leak a function.
-  if (names && typeof names === 'object' && Object.prototype.hasOwnProperty.call(names, customerId)) {
-    const value = names[customerId];
-    if (typeof value === 'string' && value.trim()) return value.trim();
-    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  }
+  // Fix 15: null names / prototype keys never leak a function. A
+  // placeholder name falls back to the id; bidi marks are stripped;
+  // a throwing name getter never breaks the panel.
+  try {
+    if (names && typeof names === 'object' && Object.prototype.hasOwnProperty.call(names, customerId)) {
+      const value = names[customerId];
+      if (typeof value === 'string' && value.trim() && !isPlaceholder(value)) return stripBidi(value).trim();
+      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    }
+  } catch { /* fall through to the id */ }
   return customerId;
 }
 
@@ -445,7 +490,7 @@ export function repaymentPlanCsv(plans, { names = {}, today = '' } = {}) {
   const list = normalizeRepaymentPlans(plans);
   const quote = (value) => {
     // Fix 15 (cont.): spreadsheet formula injection from a stored name.
-    let cell = String(value ?? '');
+    let cell = stripBidi(value ?? '');
     if (typeof value === 'string' && /^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
     return `"${cell.replace(/"/g, '""')}"`;
   };

@@ -16,22 +16,38 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&'
 // calendar day (2026-02-30) shows as written instead of rolling into
 // March, and a plain-decimal cents figure is the only balance trusted
 // (a boolean is never 1 cent, Infinity never a total).
-const foldDigits = (value) => String(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
-  (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+const foldDigits = (value) => String(value)
+  .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+  .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+const stripBidi = (value) => String(value ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const flagTrue = (value) => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', 'y'].includes(value.trim().toLowerCase()));
+const PLACEHOLDERS = new Set(['', '-', '—', 'unknown', 'tbd', 'n/a', 'na', 'null', 'undefined', 'none', 'نامعلوم', '?']);
+const cleanNote = (value) => {
+  const text = stripBidi(value).trim();
+  return PLACEHOLDERS.has(text.toLowerCase().replace(/\u0640/g, '')) ? '' : text;
+};
 const plainCents = (value) => {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value !== 'string') return null;
-  const text = foldDigits(value).trim();
-  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
-  const amount = Number(text);
-  return Number.isFinite(amount) ? amount : null;
+  // Grouping commas (western or lakh), fullwidth/Urdu digits and the
+  // Arabic decimal separator read as written; an absurd figure is
+  // refused and a sub-cent remainder rounds to whole cents.
+  let amount = null;
+  if (typeof value === 'number') amount = Number.isFinite(value) ? value : null;
+  else if (typeof value === 'string') {
+    const text = foldDigits(value).replace(/\u066b/g, '.').replace(/\u066c/g, ',').trim();
+    if (/^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$/.test(text)) amount = Number(text.replace(/,/g, ''));
+  }
+  if (amount === null || !Number.isFinite(amount) || Math.abs(amount) > 1e14) return null;
+  return Math.round(amount);
 };
 const isLiveCustomer = (customer) => !!customer && typeof customer === 'object' && !Array.isArray(customer)
-  && customer.deleted !== true;
+  && !flagTrue(safeGet(customer, 'deleted'));
 const formatEntryDate = (date) => {
   const text = typeof date === 'string' ? foldDigits(date).trim() : '';
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  if (!match) return String(date ?? '');
+  if (!match || Number(match[1]) < 1) return String(date ?? '');
   const parsed = new Date(Date.UTC(2000, Number(match[2]) - 1, Number(match[3])));
   parsed.setUTCFullYear(Number(match[1]));
   const roundTrip = `${String(parsed.getUTCFullYear()).padStart(4, '0')}-${String(parsed.getUTCMonth() + 1).padStart(2, '0')}-${String(parsed.getUTCDate()).padStart(2, '0')}`;
@@ -50,22 +66,43 @@ const formatEntryDate = (date) => {
 export function totalOutstandingFigures(customer, allocations = null) {
   // A malformed allocations object falls back to one engine pass
   // instead of crashing every surface that shows the total.
-  const allocs = allocations && typeof allocations.forMonth === 'function'
-    ? allocations
-    : calculatePaymentAllocations({ customers: [customer] });
+  let allocs = null;
+  try {
+    allocs = allocations && typeof safeGet(allocations, 'forMonth') === 'function'
+      ? allocations
+      : calculatePaymentAllocations({ customers: [customer] });
+  } catch { allocs = null; }
   let billDuesCents = 0;
   // One figure per bill month: a duplicated month row (hand-edited
   // backup) and null rows never double or crash the shared total.
+  // Months canonicalise (2026-1 / fullwidth = 2026-01); an impossible
+  // month (2026-13, year 0000) is skipped, never counted.
   const seenMonths = new Set();
-  for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
-    const month = typeof bill?.month === 'string' ? foldDigits(bill.month).trim() : '';
-    if (!month || seenMonths.has(month)) continue;
+  const bills = safeGet(customer, 'bills');
+  for (const bill of Array.isArray(bills) ? bills : []) {
+    const rawMonth = safeGet(bill, 'month');
+    const folded = typeof rawMonth === 'string' ? foldDigits(rawMonth).trim() : '';
+    const m = /^(\d{4})-(\d{1,2})$/.exec(folded);
+    if (!m || Number(m[1]) < 1 || Number(m[2]) < 1 || Number(m[2]) > 12) continue;
+    const month = `${m[1]}-${String(Number(m[2])).padStart(2, '0')}`;
+    if (seenMonths.has(month)) continue;
     seenMonths.add(month);
-    const summary = allocs.forMonth(customer.id, month);
-    const balance = plainCents(summary?.balanceDueCents);
+    let summary = null;
+    try { summary = allocs?.forMonth(safeGet(customer, 'id'), month); } catch { summary = null; }
+    const balance = plainCents(safeGet(summary, 'balanceDueCents'));
     if (balance !== null && balance > 0) billDuesCents += balance;
   }
-  const manualRaw = plainCents(manualBaqayaOutstandingCents(customer));
+  let manualRaw = null;
+  try { manualRaw = plainCents(manualBaqayaOutstandingCents(customer)); } catch {
+    // A throwing bills getter breaks the core derivation; retry on a
+    // bills-free shallow copy so the baqaya figure still shows.
+    try {
+      const copy = {};
+      for (const key of Object.keys(customer ?? {})) copy[key] = safeGet(customer, key);
+      copy.bills = [];
+      manualRaw = plainCents(manualBaqayaOutstandingCents(copy));
+    } catch { manualRaw = null; }
+  }
   const manualBaqayaCents = manualRaw !== null && manualRaw > 0 ? manualRaw : 0;
   const totalCents = billDuesCents + manualBaqayaCents;
   return {
@@ -82,8 +119,9 @@ export function totalOutstandingFigures(customer, allocations = null) {
 export function manualBaqayaCardBadgeMarkup(customer) {
   // Free connections never owe and a deleted record shows no badge —
   // the same rule the additional-pending controls already apply.
-  if (!isLiveCustomer(customer) || customer.isFreeConnection === true) return '';
-  const outstandingCents = manualBaqayaOutstandingCents(customer);
+  if (!isLiveCustomer(customer) || flagTrue(safeGet(customer, 'isFreeConnection'))) return '';
+  let outstandingCents = 0;
+  try { outstandingCents = plainCents(manualBaqayaOutstandingCents(customer)) ?? 0; } catch { outstandingCents = 0; }
   if (outstandingCents <= 0) return '';
   return `<span class="manual-baqaya-badge">${escapeHtml(t('baqaya_card_badge', null, { amount: formatPKR(outstandingCents / 100) }))}</span>`;
 }
@@ -101,7 +139,7 @@ export function manualBaqayaCardBadgeMarkup(customer) {
  * them; there is nothing to offer).
  */
 export function additionalPendingControlsMarkup(customer, allocations = null) {
-  if (!isLiveCustomer(customer) || customer.archived || customer.isFreeConnection === true) return '';
+  if (!isLiveCustomer(customer) || flagTrue(safeGet(customer, 'archived')) || flagTrue(safeGet(customer, 'isFreeConnection'))) return '';
   const figures = totalOutstandingFigures(customer, allocations);
   const button = `<button type="button" class="additional-pending-btn" data-additional-pending="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('addpend_edit'))}">`;
   if (figures.manualBaqayaCents <= 0) {
@@ -112,8 +150,9 @@ export function additionalPendingControlsMarkup(customer, allocations = null) {
 
 /** Profile summary stat article ('' when no baqaya is unpaid). */
 export function manualBaqayaStatMarkup(customer) {
-  if (!isLiveCustomer(customer) || customer.isFreeConnection === true) return '';
-  const outstandingCents = manualBaqayaOutstandingCents(customer);
+  if (!isLiveCustomer(customer) || flagTrue(safeGet(customer, 'isFreeConnection'))) return '';
+  let outstandingCents = 0;
+  try { outstandingCents = plainCents(manualBaqayaOutstandingCents(customer)) ?? 0; } catch { outstandingCents = 0; }
   if (outstandingCents <= 0) return '';
   return `<article class="profile-summary-stat manual-baqaya-stat"><span>${escapeHtml(t('baqaya_stat_label'))}</span><strong>${escapeHtml(formatPKR(outstandingCents / 100))}</strong><small>${escapeHtml(t('baqaya_stat_sub'))}</small></article>`;
 }
@@ -158,8 +197,8 @@ export function manualBaqayaSectionMarkup(customer, { archived = false } = {}) {
   }, 0);
   // No customer (or a deleted one) gets no Add/Edit affordance — the
   // section stays readable, never editable against a ghost record.
-  const canEdit = isLiveCustomer(customer) && !archived && customer.archived !== true
-    && customer.isFreeConnection !== true;
+  const canEdit = isLiveCustomer(customer) && !flagTrue(archived) && !flagTrue(safeGet(customer, 'archived'))
+    && !flagTrue(safeGet(customer, 'isFreeConnection'));
   const rows = entries.map((entry) => {
     const status = entryStatus(entry);
     const settledLine = entry.settledCents > 0
@@ -177,7 +216,7 @@ export function manualBaqayaSectionMarkup(customer, { archived = false } = {}) {
         ? `<span class="manual-baqaya-locked">${escapeHtml(t('baqaya_locked_note'))}</span>`
         : (canEdit ? `<span class="manual-baqaya-actions"><button type="button" class="text-button" data-edit-baqaya="${escapeHtml(entry.id)}">${escapeHtml(t('baqaya_edit'))}</button><button type="button" class="text-button danger" data-remove-baqaya="${escapeHtml(entry.id)}">${escapeHtml(t('baqaya_remove'))}</button></span>` : '');
     return `<li class="manual-baqaya-row">
-      <span class="manual-baqaya-main"><strong>${escapeHtml(formatPKR(entry.amount))}</strong><small>${escapeHtml(t('baqaya_entry_for', null, { date: formatEntryDate(entry.date) }))}</small>${entry.note ? `<small class="manual-baqaya-note" dir="auto">${escapeHtml(entry.note)}</small>` : ''}</span>
+      <span class="manual-baqaya-main"><strong>${escapeHtml(formatPKR(entry.amount))}</strong><small>${escapeHtml(t('baqaya_entry_for', null, { date: formatEntryDate(entry.date) }))}</small>${cleanNote(entry.note) ? `<small class="manual-baqaya-note" dir="auto">${escapeHtml(cleanNote(entry.note))}</small>` : ''}</span>
       <span class="manual-baqaya-side"><span class="manual-baqaya-status manual-baqaya-status-${status.key}">${escapeHtml(status.label)}</span><strong>${escapeHtml(t('baqaya_entry_remaining', null, { amount: formatPKR(entry.remainingCents / 100) }))}</strong>${settledLine}${adjustedLine}${actions}</span>
     </li>`;
   }).join('');

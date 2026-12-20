@@ -30,19 +30,46 @@ function cleanText(value) {
 const foldName = (value) => cleanText(value)
   .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
   .replace(/\u0629/g, '\u06c1').replace(/[\u0640\u064b-\u0652\u0670]/g, '')
+  // Urdu/Arabic/fullwidth digits and typed punctuation fold, so
+  // "Ali," and the Urdu-digit spelling find the same stored name.
+  .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+  .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+  .replace(/[-_.,;:!?'"()\[\]{}|/\\]+/gu, ' ')
+  .replace(/\s+/gu, ' ').trim()
   .toLocaleLowerCase();
+// Imported placeholder text ("N/A", "unknown", "-") is not a mohalla,
+// an id, or a merged-into target.
+const PLACEHOLDERS = new Set(['na', 'unknown', 'none', 'null', 'undefined',
+  'notavailable', 'false', 'no', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const isPlaceholderText = (value) => {
+  if (typeof value !== 'string' && typeof value !== 'number') return true;
+  const key = cleanText(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return key === '' || PLACEHOLDERS.has(key);
+};
 const truthyFlag = (value) => value === true || value === 1
   || (typeof value === 'string'
-    && ['true', '1', 'yes', 'archived', 'deleted', 'on'].includes(value.trim().toLowerCase()));
+    && ['true', '1', 'yes', 'archived', 'deleted', 'on'].includes(
+      cleanText(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g,
+        (ch) => String(ch.charCodeAt(0) & 0xF))
+        .replace(/[.!]+$/g, '').trim().toLowerCase()));
 const isGoneRecord = (customer) => truthyFlag(customer.archived)
   || truthyFlag(customer.deleted) || truthyFlag(customer.isDeleted)
   || truthyFlag(customer.optedOut) || truthyFlag(customer.optOut)
-  || ['deleted', 'cancelled', 'canceled', 'archived']
-    .includes(String(customer.status ?? '').trim().toLowerCase());
+  || truthyFlag(customer.merged)
+  || (customer.mergedInto !== null && customer.mergedInto !== undefined
+    && customer.mergedInto !== 0 && !isPlaceholderText(customer.mergedInto))
+  // Status spellings fold: "archived.", fullwidth, "opted out" and
+  // "merged" are the same gone states as their plain forms.
+  || ['deleted', 'cancelled', 'canceled', 'archived', 'merged', 'optedout']
+    .includes(cleanText(customer.status).toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ''));
 const canonicalCustomerId = (raw) => {
   if (raw === null || raw === undefined || typeof raw === 'boolean') return '';
-  return cleanText(raw).toLocaleLowerCase()
+  if (isPlaceholderText(raw)) return '';
+  // "#005", "005" and 5 are one customer; placeholder ids are no-id.
+  const folded = cleanText(raw).toLocaleLowerCase().replace(/^#+/, '')
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+  return /^\d+$/.test(folded) ? folded.replace(/^0+(?=\d)/, '') : folded;
 };
 
 /**
@@ -61,10 +88,17 @@ const MOHALLA_KEY_ALIASES = Object.freeze({ bani: 'banii', kishti: 'kishtii', ch
 export function mohallaNameFilterKey(value) {
   // Punctuation between words ('PULL-SIDE', 'Mohalla: Bani') is not
   // part of a mohalla's identity either.
-  const text = cleanText(value).replace(/[-_:;,.|/\\]+/gu, ' ')
+  if (isPlaceholderText(value)) return '';
+  const text = cleanText(value)
+    .replace(/['\u2019]/gu, '')
+    .replace(/[-_:;,.|/\\()\[\]{}"]+/gu, ' ')
     .replace(/\s+/gu, ' ').trim();
   if (!text) return '';
-  const stripped = text.replace(/^(?:mohalla|mohalaa)\s+/iu, '');
+  // The generic word is stripped at either end, in English or Urdu
+  // script; a bare generic word keeps its own key.
+  const stripped = text
+    .replace(/^(?:mohalla|mohalaa|\u0645\u062d\u0644\u06c1)\s+/iu, '')
+    .replace(/\s+(?:mohalla|mohalaa|\u0645\u062d\u0644\u06c1)$/iu, '');
   const key = (stripped || text).toLocaleLowerCase();
   return MOHALLA_KEY_ALIASES[key] ?? key;
 }
@@ -96,8 +130,10 @@ export function mohallaNameMatches(customer, mohalla) {
   const key = mohallaNameFilterKey(mohalla);
   if (!key) return true;
   if (!customer || typeof customer !== 'object') return false;
-  const ownMohalla = typeof customer.mohalla === 'string' ? customer.mohalla.trim() : '';
-  const stored = ownMohalla || (typeof customer.area === 'string' ? customer.area : '');
+  const ownMohalla = typeof customer.mohalla === 'string' && !isPlaceholderText(customer.mohalla)
+    ? customer.mohalla.trim() : '';
+  const stored = ownMohalla
+    || (typeof customer.area === 'string' && !isPlaceholderText(customer.area) ? customer.area : '');
   return mohallaNameFilterKey(stored) === key;
 }
 
@@ -201,7 +237,7 @@ export function mohallaFilterOptionsHtml(mohallaList, selected) {
     // Variant spellings of one mohalla earn one option, so the
     // selected state can never land on two rows at once.
     const entryKey = mohallaNameFilterKey(value);
-    if (seenKeys.has(entryKey)) continue;
+    if (!entryKey || seenKeys.has(entryKey)) continue;
     seenKeys.add(entryKey);
     const isSelected = selectedKey !== '' && entryKey === selectedKey;
     options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(value)}</option>`);

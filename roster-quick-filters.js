@@ -97,7 +97,8 @@ const parseAmount = (value) => {
     return Number.isFinite(value) && Math.abs(value) <= 1e9 ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim();
+  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim()
+    .replace(/\u066B/g, '.').replace(/^\+/, '');
   if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
   const parsed = Number(text);
   return Number.isFinite(parsed) && Math.abs(parsed) <= 1e9 ? parsed : null;
@@ -118,24 +119,34 @@ const validCents = (value) => {
 };
 
 /** Canonical member id: numeric and string forms are one customer. */
+const PLACEHOLDER_IDS = new Set(['na', 'unknown', 'none', 'null',
+  'undefined', 'notavailable', 'false', 'no']);
 const canonicalId = (value) => {
-  if (value === null || value === undefined) return null;
-  const text = foldDigits(stripInvisible(value)).trim();
-  return text === '' ? null : text;
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  // Placeholder ids are not a customer; "#005", "005" and 5 are one.
+  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim().replace(/^#+/, '');
+  const idKey = text.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (text === '' || idKey === '' || PLACEHOLDER_IDS.has(idKey)) return null;
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
 };
 
 const truthyFlag = (value) => value === true || value === 1
-  || ['true', 'yes', '1', 'archived', 'deleted'].includes(
-    foldDigits(stripInvisible(value)).trim().toLowerCase());
+  || (typeof value === 'string'
+    && ['true', 'yes', '1', 'archived', 'deleted', 'on'].includes(
+      foldDigits(stripInvisible(value)).normalize('NFKC').trim()
+        .replace(/[.!]+$/g, '').toLowerCase()));
 
 /** Archived-variant/deleted/merged/cancelled/opted-out rows are not
  *  on the active roster; archived:'false' still is. */
 const isInactiveCustomer = (customer) => {
   if (truthyFlag(customer.archived) || truthyFlag(customer.deleted)
     || truthyFlag(customer.merged) || truthyFlag(customer.optedOut)) return true;
-  if (customer.mergedInto) return true;
-  const status = foldDigits(stripInvisible(customer.status)).trim().toLowerCase();
-  return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'opted-out', 'optedout'].includes(status);
+  // Only a real merged-into target hides the row; a placeholder
+  // ("N/A", "false", 0) is an imported blank, not a merge.
+  if (customer.mergedInto && canonicalId(customer.mergedInto) !== null) return true;
+  const status = foldDigits(stripInvisible(customer.status)).normalize('NFKC')
+    .trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'optedout'].includes(status);
 };
 
 /** Canonical billing month 'YYYY-MM' (Urdu digits folded, real month
@@ -237,7 +248,8 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
       if (balanceDueCents > 0 && appliedCents === 0) {
         add('unpaid', id, balanceDueCents);
       }
-      if (balanceDueCents === 0) {
+      // Overpaid months (negative balance due) are settled too.
+      if (balanceDueCents <= 0) {
         add('paid', id, billAmountCents);
       }
     }
@@ -299,8 +311,12 @@ export function applyRosterPillFilter(customers, summary, pillId) {
   const list = Array.isArray(customers) ? customers : [];
   if (normalizeRosterPill(pillId) === 'all') return list.slice();
   const memberIds = rosterPillMemberIds(summary, pillId);
+  const seen = new Set();
   return list.filter((customer) => {
     const id = customer && typeof customer === 'object' ? canonicalId(customer.id) : null;
-    return id !== null && memberIds.has(id);
+    // A duplicated row lists once, exactly as the summary counted it.
+    if (id === null || seen.has(id)) return false;
+    seen.add(id);
+    return memberIds.has(id);
   });
 }

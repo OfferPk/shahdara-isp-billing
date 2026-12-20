@@ -6,6 +6,30 @@
  */
 
 export const RIBBON_SPLICE_QA_STORAGE_KEY = 'shahdara_ribbon_splice_qa_v1';
+// --- Re-audit guards (2026-12-20): invalid input never certifies ---
+function foldQaDigits(v) {
+  if (typeof v !== 'string') return v;
+  return v.replace(/[\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, c => String(c.charCodeAt(0) - 0xFF10))
+    .replace(/[\u066B\uFF0E]/g, '.').replace(/\uFF0D/g, '-').replace(/\u066C/g, '');
+}
+function qaNum(v) { if (typeof v === 'boolean') return NaN; return Number(foldQaDigits(typeof v === 'string' ? v.trim() : v)); }
+function qaPresent(v) { return v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === ''); }
+function qaPlaceholder(v) {
+  if (!qaPresent(v)) return true;
+  const s = String(v).replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0640]/g, '').trim().toLowerCase();
+  return s === '' || /^[-\u2014\u2013_.\s]+$/.test(s) || ['n/a', 'na', 'null', 'none', 'unknown', 'tbd'].includes(s);
+}
+function qaCsvSafe(s) { return /^[=+\-@\t\r]/.test(String(s).trimStart()) ? "'" + s : s; }
+function qaFinite(v) { const n = qaNum(v); return Number.isFinite(n) ? n : 0; }
+function qaField(input, key, def, min, max, invalid) {
+  if (!qaPresent(input[key])) return def;
+  const n = qaNum(input[key]);
+  if (!Number.isFinite(n) || n < min || n > max) { invalid.push(key); return def; }
+  return n;
+}
+
 
 export const TIA598_RIBBON_COLORS = [
   { index: 1, name: 'Blue', urdu: 'نیلا', code: '#0066cc', textDark: false },
@@ -288,15 +312,19 @@ export function calculateRibbonPitchSkew(fiberCount = 12, pitchNominalUm = 250.0
  * Evaluates comprehensive 12-fiber mass ribbon fusion splice analysis
  */
 export function evaluateRibbonSpliceAnalysis(params = {}) {
-  const fiberCount = Math.max(4, Math.min(24, parseInt(params.fiberCount, 10) || 12));
+  const invalidInputs = [];
+  if (qaPresent(params.splicerId) && !RIBBON_SPLICER_MODELS[params.splicerId]) invalidInputs.push('splicerId');
+  const fiberRaw = qaField(params, 'fiberCount', 12, 4, 24, invalidInputs);
+  if (qaPresent(params.fiberCount) && !Number.isInteger(qaNum(params.fiberCount))) invalidInputs.push('fiberCount');
+  const fiberCount = Math.max(4, Math.min(24, Math.round(fiberRaw)));
   const splicerId = params.splicerId || 'FUJIKURA_90R12';
   const splicer = RIBBON_SPLICER_MODELS[splicerId] || RIBBON_SPLICER_MODELS['FUJIKURA_90R12'];
-  const wavelengthNm = parseInt(params.wavelengthNm, 10) || 1310;
+  const wavelengthNm = qaField(params, 'wavelengthNm', 1310, 1200, 1700, invalidInputs);
   const mfdUm = wavelengthNm >= 1550 ? 10.4 : 9.2;
-  const pitchNominalUm = parseFloat(params.pitchNominalUm) || 250.0;
-  const pitchVariationUm = parseFloat(params.pitchVariationUm) || 1.0;
-  const cleaveLengthDiffUm = parseFloat(params.cleaveLengthDiffUm) || 2.0;
-  const arcBalanceFactor = parseFloat(params.arcBalanceFactor) || splicer.thermalArcBalanceScore;
+  const pitchNominalUm = qaField(params, 'pitchNominalUm', 250.0, 100, 500, invalidInputs);
+  const pitchVariationUm = qaField(params, 'pitchVariationUm', 1.0, 0, 20.0, invalidInputs);
+  const cleaveLengthDiffUm = qaField(params, 'cleaveLengthDiffUm', 2.0, 0, 30.0, invalidInputs);
+  const arcBalanceFactor = qaField(params, 'arcBalanceFactor', splicer.thermalArcBalanceScore, 0.5, 1.0, invalidInputs);
 
   const skew = calculateRibbonPitchSkew(fiberCount, pitchNominalUm, pitchVariationUm, cleaveLengthDiffUm);
 
@@ -392,9 +420,11 @@ export function evaluateRibbonSpliceAnalysis(params = {}) {
     verdictKey = 'RE_SPLICE_MANDATED';
   }
 
+  if (invalidInputs.length) verdictKey = 'RE_SPLICE_MANDATED';
   const verdict = RIBBON_QA_VERDICTS[verdictKey];
 
   return {
+    invalidInputs,
     splicer,
     fiberCount,
     wavelengthNm,
@@ -427,25 +457,28 @@ export function evaluateRibbonSpliceAnalysis(params = {}) {
 export function validateRibbonSpliceInput(data = {}) {
   const errors = [];
 
-  if (!data.route || typeof data.route !== 'string' || data.route.trim().length < 3) {
+  if (qaPlaceholder(data.route) || String(data.route).trim().length < 3) {
     errors.push('Fiber route name or ODF span description is required (min 3 chars).');
   }
 
-  if (!data.technicianName || typeof data.technicianName !== 'string' || data.technicianName.trim().length < 2) {
+  if (qaPlaceholder(data.technicianName) || String(data.technicianName).trim().length < 2) {
     errors.push('Technician name is required (min 2 chars).');
   }
+  if (qaPresent(data.splicerId) && !RIBBON_SPLICER_MODELS[data.splicerId]) errors.push('Unknown splicer model.');
+  if (qaPresent(data.fiberCount)) { const fc = qaNum(data.fiberCount); if (!Number.isInteger(fc) || fc < 4 || fc > 24) errors.push('Fiber count must be a whole number between 4 and 24.'); }
+  if (qaPresent(data.wavelengthNm)) { const wl = qaNum(data.wavelengthNm); if (!Number.isFinite(wl) || wl < 1200 || wl > 1700) errors.push('Wavelength must be between 1200 and 1700 nm.'); }
 
-  const pitchVar = parseFloat(data.pitchVariationUm);
+  const pitchVar = qaNum(data.pitchVariationUm);
   if (isNaN(pitchVar) || pitchVar < 0 || pitchVar > 20.0) {
     errors.push('Pitch variation must be between 0.0 and 20.0 µm.');
   }
 
-  const cleaveDiff = parseFloat(data.cleaveLengthDiffUm);
+  const cleaveDiff = qaNum(data.cleaveLengthDiffUm);
   if (isNaN(cleaveDiff) || cleaveDiff < 0 || cleaveDiff > 30.0) {
     errors.push('Cleave length differential must be between 0.0 and 30.0 µm.');
   }
 
-  const arcBalance = parseFloat(data.arcBalanceFactor);
+  const arcBalance = qaNum(data.arcBalanceFactor);
   if (isNaN(arcBalance) || arcBalance < 0.5 || arcBalance > 1.0) {
     errors.push('Arc balance factor must be between 0.50 and 1.00.');
   }
@@ -478,10 +511,10 @@ export function buildRibbonSpliceRecord(data = {}, state = {}) {
     fiberCount: data.fiberCount || 12,
     splicerId: data.splicerId || 'FUJIKURA_90R12',
     wavelengthNm: data.wavelengthNm || 1310,
-    pitchNominalUm: data.pitchNominalUm || 250.0,
-    pitchVariationUm: data.pitchVariationUm || 1.0,
-    cleaveLengthDiffUm: data.cleaveLengthDiffUm || 2.0,
-    arcBalanceFactor: data.arcBalanceFactor || 0.96
+    pitchNominalUm: qaPresent(data.pitchNominalUm) ? data.pitchNominalUm : 250.0,
+    pitchVariationUm: qaPresent(data.pitchVariationUm) ? data.pitchVariationUm : 1.0,
+    cleaveLengthDiffUm: qaPresent(data.cleaveLengthDiffUm) ? data.cleaveLengthDiffUm : 2.0,
+    arcBalanceFactor: qaPresent(data.arcBalanceFactor) ? data.arcBalanceFactor : 0.96
   });
 
   return {
@@ -586,10 +619,10 @@ export function calculateRibbonSpliceMetrics(certs = [], filterOptions = {}) {
   }
   if (filterOptions.searchQuery) {
     const q = filterOptions.searchQuery.toLowerCase().trim();
-    filtered = filtered.filter(c => 
-      c.id.toLowerCase().includes(q) ||
-      c.route.toLowerCase().includes(q) ||
-      c.technicianName.toLowerCase().includes(q)
+    filtered = filtered.filter(c =>
+      String(c?.id || '').toLowerCase().includes(q) ||
+      String(c?.route || '').toLowerCase().includes(q) ||
+      String(c?.technicianName || '').toLowerCase().includes(q)
     );
   }
 
@@ -608,9 +641,9 @@ export function calculateRibbonSpliceMetrics(certs = [], filterOptions = {}) {
     else if (c.status === 'RE_SPLICE_MANDATED') reSpliceMandated++;
 
     if (c.analysis && c.analysis.metrics) {
-      sumMeanLoss += c.analysis.metrics.meanLossDb || 0;
-      if (c.analysis.metrics.maxLossDb > maxRecordedLoss) {
-        maxRecordedLoss = c.analysis.metrics.maxLossDb;
+      sumMeanLoss += qaFinite(c.analysis.metrics.meanLossDb);
+      if (qaFinite(c.analysis.metrics.maxLossDb) > maxRecordedLoss) {
+        maxRecordedLoss = qaFinite(c.analysis.metrics.maxLossDb);
       }
     }
   });
@@ -1025,10 +1058,11 @@ export function generateRibbonSpliceCertsCsv(certs = []) {
 
   const escapeCsv = (val) => {
     if (val === null || val === undefined) return '""';
-    const str = String(val).replace(/"/g, '""');
+    const str = qaCsvSafe(String(val)).replace(/"/g, '""');
     return `"${str}"`;
   };
 
+  const numCell = (v, d) => { const n = qaNum(v); return qaPresent(v) && Number.isFinite(n) ? n.toFixed(d) : ''; };
   const rows = records.map(c => {
     const a = c.analysis || {};
     const m = a.metrics || {};
@@ -1049,26 +1083,26 @@ export function generateRibbonSpliceCertsCsv(certs = []) {
       escapeCsv(c.technicianName),
       c.fiberCount || 12,
       c.wavelengthNm || 1310,
-      m.meanLossDb !== undefined ? m.meanLossDb.toFixed(3) : '',
-      m.maxLossDb !== undefined ? m.maxLossDb.toFixed(3) : '',
+      numCell(m.meanLossDb, 3),
+      numCell(m.maxLossDb, 3),
       m.maxLossFiberIndex || '',
-      m.minLossDb !== undefined ? m.minLossDb.toFixed(3) : '',
-      s.skewAngleDeg !== undefined ? s.skewAngleDeg.toFixed(3) : '',
-      s.cleaveLengthDiffUm !== undefined ? s.cleaveLengthDiffUm.toFixed(2) : '',
-      m.lossSpreadDb !== undefined ? m.lossSpreadDb.toFixed(3) : '',
+      numCell(m.minLossDb, 3),
+      numCell(s.skewAngleDeg, 3),
+      numCell(s.cleaveLengthDiffUm, 2),
+      numCell(m.lossSpreadDb, 3),
       escapeCsv(v.code || c.status),
-      fiberLossMap[1] !== undefined ? fiberLossMap[1].toFixed(3) : '',
-      fiberLossMap[2] !== undefined ? fiberLossMap[2].toFixed(3) : '',
-      fiberLossMap[3] !== undefined ? fiberLossMap[3].toFixed(3) : '',
-      fiberLossMap[4] !== undefined ? fiberLossMap[4].toFixed(3) : '',
-      fiberLossMap[5] !== undefined ? fiberLossMap[5].toFixed(3) : '',
-      fiberLossMap[6] !== undefined ? fiberLossMap[6].toFixed(3) : '',
-      fiberLossMap[7] !== undefined ? fiberLossMap[7].toFixed(3) : '',
-      fiberLossMap[8] !== undefined ? fiberLossMap[8].toFixed(3) : '',
-      fiberLossMap[9] !== undefined ? fiberLossMap[9].toFixed(3) : '',
-      fiberLossMap[10] !== undefined ? fiberLossMap[10].toFixed(3) : '',
-      fiberLossMap[11] !== undefined ? fiberLossMap[11].toFixed(3) : '',
-      fiberLossMap[12] !== undefined ? fiberLossMap[12].toFixed(3) : ''
+      numCell(fiberLossMap[1], 3),
+      numCell(fiberLossMap[2], 3),
+      numCell(fiberLossMap[3], 3),
+      numCell(fiberLossMap[4], 3),
+      numCell(fiberLossMap[5], 3),
+      numCell(fiberLossMap[6], 3),
+      numCell(fiberLossMap[7], 3),
+      numCell(fiberLossMap[8], 3),
+      numCell(fiberLossMap[9], 3),
+      numCell(fiberLossMap[10], 3),
+      numCell(fiberLossMap[11], 3),
+      numCell(fiberLossMap[12], 3)
     ].join(',');
   });
 

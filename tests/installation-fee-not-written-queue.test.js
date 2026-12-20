@@ -196,7 +196,7 @@ test('16 queue html: clickable names, editor, progress, 48px taps, Urdu', () => 
   assert.match(html, /data-ifnw-action="back"/);
   assert.match(html, /data-ifnw-action="undo"/);
   assert.match(html, /aria-valuenow="40"/);
-  assert.match(html, /min-height:48px/);
+  assert.doesNotMatch(html, /style="/);
   assert.match(html, /انسٹالیشن فیس — ابھی نہیں لکھی/);
   assert.equal(installationFeeQueueToggleText(customers, 'en', false), 'Write fees (3 remaining)');
 });

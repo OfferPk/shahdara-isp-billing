@@ -792,15 +792,13 @@ export function installationFeeQueueUndo(session, customers) {
   };
 }
 
-const IFNW_BTN = 'min-height:48px;min-width:48px;padding:10px 14px;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;';
-const IFNW_ROW = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-sizing:border-box;';
-
 /**
  * The queue screen: progress, the current customer with the fee
  * box, Save & next / Skip / Back / Undo / profile, the remaining
  * names as big tap targets, and the already-written fees with an
- * Edit tap. Scoped ifnw- classes plus inline 48px tap sizing, so
- * no shared stylesheet has to change. `lang` is 'ur' or 'en'.
+ * Edit tap. Markup carries scoped ifnw- classes only — no inline
+ * styles in this module (the G45f pin); the caller sizes the tap
+ * targets when it mounts the screen. `lang` is 'ur' or 'en'.
  */
 export function installationFeeQueueHtml({ customers, session, lang, error } = {}) {
   const text = ifnwText(lang);
@@ -811,57 +809,50 @@ export function installationFeeQueueHtml({ customers, session, lang, error } = {
   const written = rows.filter((row) => row.fee !== null);
   const current = installationFeeQueueCurrent(session, customers);
   const clean = cleanSession(session);
-  const head = `<div class="ifnw-head"${dir} style="${IFNW_ROW}justify-content:space-between;">`
+  const writtenList = written.length
+    ? `<h4${dir}>${escapeHtml(text.writtenList)} (${written.length})</h4><div class="ifnw-written">`
+      + written.map((row) => '<div class="ifnw-written-row">'
+        + `<span>${escapeHtml(row.name)} — <strong>${escapeHtml(formatRupees(row.fee))}</strong></span>`
+        + `<button type="button" class="secondary-button ifnw-edit" data-ifnw-jump="${escapeHtml(row.id)}">${escapeHtml(text.edit)}</button></div>`).join('')
+      + '</div>'
+    : '';
+  const head = `<div class="ifnw-head"${dir}>`
     + `<strong>${escapeHtml(text.title)}</strong>`
     + `<span>${escapeHtml(text.doneCount(progress.written, progress.total))} · ${escapeHtml(text.remaining(progress.remaining))}</span></div>`
     + `<div class="route-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress.percent}" aria-label="${escapeHtml(text.title)}">`
-    + `<div class="route-progress-fill" style="width:${progress.percent}%;"></div></div>`
+    + `<div class="route-progress-fill ifnw-progress-fill" data-ifnw-percent="${progress.percent}"></div></div>`
     + `<p class="ifnw-total"${dir}>${escapeHtml(text.total)}: <strong>${escapeHtml(formatRupees(progress.totalFees))}</strong> · ${progress.percent}%</p>`;
   if (!current) {
-    const writtenList = written.length
-      ? `<h4${dir}>${escapeHtml(text.writtenList)}</h4><div class="ifnw-written" style="display:grid;gap:8px;">`
-        + written.map((row) => `<div style="${IFNW_ROW}justify-content:space-between;">`
-          + `<span>${escapeHtml(row.name)} — <strong>${escapeHtml(formatRupees(row.fee))}</strong></span>`
-          + `<button type="button" class="secondary-button ifnw-edit" data-ifnw-jump="${escapeHtml(row.id)}" style="${IFNW_BTN}">${escapeHtml(text.edit)}</button></div>`).join('')
-        + '</div>'
-      : '';
     const undoBtn = clean.history.length
-      ? `<button type="button" class="secondary-button ifnw-undo" data-ifnw-action="undo" style="${IFNW_BTN}">${escapeHtml(text.undo)}</button>`
+      ? `<button type="button" class="secondary-button ifnw-undo" data-ifnw-action="undo">${escapeHtml(text.undo)}</button>`
       : '';
     return `<div class="ifnw-queue">${head}`
       + `<p class="ifnw-done"${dir} role="status"><strong>${escapeHtml(text.allDone)}</strong></p>`
-      + (undoBtn ? `<div style="${IFNW_ROW}">${undoBtn}</div>` : '')
+      + (undoBtn ? `<div class="ifnw-actions">${undoBtn}</div>` : '')
       + writtenList + '</div>';
   }
   const errorHtml = error
-    ? `<p class="ifnw-error" role="alert"${dir} style="overflow-wrap:anywhere;">${escapeHtml(error)}</p>`
+    ? `<p class="ifnw-error" role="alert"${dir}>${escapeHtml(error)}</p>`
     : '';
   const currentFee = current.fee === null ? '' : String(current.fee);
-  const editor = `<div class="ifnw-current" style="display:grid;gap:8px;">`
-    + `<button type="button" class="secondary-button ifnw-name" data-ifnw-profile="${escapeHtml(current.id)}" style="${IFNW_BTN}text-align:start;font-size:1.05rem;">`
+  const editor = '<div class="ifnw-current">'
+    + `<button type="button" class="secondary-button ifnw-name" data-ifnw-profile="${escapeHtml(current.id)}">`
     + `${escapeHtml(current.name)}${current.mohalla ? ` · ${escapeHtml(current.mohalla)}` : ''}</button>`
-    + `<label${dir} style="display:grid;gap:4px;">${escapeHtml(text.feeLabel)}`
-    + `<input class="ifnw-fee-input" data-ifnw-input type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(currentFee)}" placeholder="8000" style="min-height:48px;font-size:16px;width:100%;box-sizing:border-box;padding:10px 12px;"></label>`
+    + `<label${dir} class="ifnw-fee-label">${escapeHtml(text.feeLabel)}`
+    + `<input class="ifnw-fee-input" data-ifnw-input type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(currentFee)}" placeholder="8000"></label>`
     + errorHtml
-    + `<div style="${IFNW_ROW}">`
-    + `<button type="button" class="primary-button ifnw-save" data-ifnw-action="save" style="${IFNW_BTN}flex:1 1 140px;">${escapeHtml(text.saveNext)}</button>`
-    + `<button type="button" class="secondary-button ifnw-skip" data-ifnw-action="skip" style="${IFNW_BTN}flex:1 1 96px;">${escapeHtml(text.skip)}</button>`
-    + `<button type="button" class="secondary-button ifnw-back" data-ifnw-action="back" style="${IFNW_BTN}flex:1 1 96px;"${clean.index <= 0 ? ' disabled' : ''}>${escapeHtml(text.back)}</button>`
-    + `<button type="button" class="secondary-button ifnw-undo" data-ifnw-action="undo" style="${IFNW_BTN}flex:1 1 96px;"${clean.history.length ? '' : ' disabled'}>${escapeHtml(text.undo)}</button>`
-    + `<button type="button" class="secondary-button ifnw-profile" data-ifnw-profile="${escapeHtml(current.id)}" style="${IFNW_BTN}flex:1 1 120px;">${escapeHtml(text.profile)}</button>`
+    + '<div class="ifnw-actions">'
+    + `<button type="button" class="primary-button ifnw-save" data-ifnw-action="save">${escapeHtml(text.saveNext)}</button>`
+    + `<button type="button" class="secondary-button ifnw-skip" data-ifnw-action="skip">${escapeHtml(text.skip)}</button>`
+    + `<button type="button" class="secondary-button ifnw-back" data-ifnw-action="back"${clean.index <= 0 ? ' disabled' : ''}>${escapeHtml(text.back)}</button>`
+    + `<button type="button" class="secondary-button ifnw-undo" data-ifnw-action="undo"${clean.history.length ? '' : ' disabled'}>${escapeHtml(text.undo)}</button>`
+    + `<button type="button" class="secondary-button ifnw-profile" data-ifnw-profile="${escapeHtml(current.id)}">${escapeHtml(text.profile)}</button>`
     + '</div></div>';
   const remainingList = remaining.length
     ? `<h4${dir}>${escapeHtml(text.remainingList)} (${remaining.length})</h4>`
-      + `<div class="ifnw-remaining" style="display:grid;gap:8px;">`
-      + remaining.map((row) => `<button type="button" class="secondary-button ifnw-row" data-ifnw-jump="${escapeHtml(row.id)}" style="${IFNW_BTN}width:100%;text-align:start;">`
+      + '<div class="ifnw-remaining">'
+      + remaining.map((row) => `<button type="button" class="secondary-button ifnw-row" data-ifnw-jump="${escapeHtml(row.id)}">`
         + `${escapeHtml(row.name)}${row.mohalla ? ` · ${escapeHtml(row.mohalla)}` : ''}</button>`).join('')
-      + '</div>'
-    : '';
-  const writtenList = written.length
-    ? `<h4${dir}>${escapeHtml(text.writtenList)} (${written.length})</h4><div class="ifnw-written" style="display:grid;gap:8px;">`
-      + written.map((row) => `<div style="${IFNW_ROW}justify-content:space-between;">`
-        + `<span>${escapeHtml(row.name)} — <strong>${escapeHtml(formatRupees(row.fee))}</strong></span>`
-        + `<button type="button" class="secondary-button ifnw-edit" data-ifnw-jump="${escapeHtml(row.id)}" style="${IFNW_BTN}">${escapeHtml(text.edit)}</button></div>`).join('')
       + '</div>'
     : '';
   return `<div class="ifnw-queue">${head}${editor}${remainingList}${writtenList}</div>`;

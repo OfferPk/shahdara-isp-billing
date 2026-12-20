@@ -3120,6 +3120,40 @@ function renderInstallFeeQueue(sectionEl) {
     + (installFeeQueueOpen
       ? installationFeeQueueHtml({ customers: state.customers || [], session: installFeeQueueSession, lang, error: installFeeQueueError })
       : '');
+  // Tap sizing for the queue screen (48px, one-hand, 360px): the
+  // module markup carries ifnw- classes only, so the sizes are
+  // applied here on mount instead of inline styles in the module.
+  boxEl.querySelectorAll('.ifnw-queue button').forEach((btn) => {
+    btn.style.cssText = 'min-height:48px;min-width:48px;padding:10px 14px;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;';
+  });
+  boxEl.querySelectorAll('.ifnw-row, .ifnw-name').forEach((btn) => {
+    btn.style.width = '100%';
+    btn.style.textAlign = 'start';
+  });
+  const ifnwNameEl = boxEl.querySelector('.ifnw-name');
+  if (ifnwNameEl) ifnwNameEl.style.fontSize = '1.05rem';
+  boxEl.querySelectorAll('.ifnw-actions').forEach((rowEl) => {
+    rowEl.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-sizing:border-box;';
+  });
+  const ifnwSaveEl = boxEl.querySelector('.ifnw-save');
+  if (ifnwSaveEl) ifnwSaveEl.style.flex = '1 1 140px';
+  boxEl.querySelectorAll('.ifnw-skip, .ifnw-back, .ifnw-undo').forEach((btn) => { btn.style.flex = '1 1 96px'; });
+  const ifnwProfileEl = boxEl.querySelector('.ifnw-profile');
+  if (ifnwProfileEl) ifnwProfileEl.style.flex = '1 1 120px';
+  boxEl.querySelectorAll('.ifnw-current, .ifnw-remaining, .ifnw-written').forEach((el) => {
+    el.style.cssText = 'display:grid;gap:8px;box-sizing:border-box;';
+  });
+  boxEl.querySelectorAll('.ifnw-written-row, .ifnw-head').forEach((el) => {
+    el.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;box-sizing:border-box;overflow-wrap:anywhere;';
+  });
+  const ifnwLabelEl = boxEl.querySelector('.ifnw-fee-label');
+  if (ifnwLabelEl) ifnwLabelEl.style.cssText = 'display:grid;gap:4px;box-sizing:border-box;';
+  const ifnwInputEl = boxEl.querySelector('.ifnw-fee-input');
+  if (ifnwInputEl) ifnwInputEl.style.cssText = 'min-height:48px;font-size:16px;width:100%;box-sizing:border-box;padding:10px 12px;';
+  const ifnwErrorEl = boxEl.querySelector('.ifnw-error');
+  if (ifnwErrorEl) ifnwErrorEl.style.overflowWrap = 'anywhere';
+  const ifnwFillEl = boxEl.querySelector('.ifnw-progress-fill');
+  if (ifnwFillEl) ifnwFillEl.style.width = `${ifnwFillEl.dataset.ifnwPercent || 0}%`;
   if (!boxEl.dataset.ifnwBound) {
     boxEl.dataset.ifnwBound = '1';
     boxEl.addEventListener('click', (event) => {

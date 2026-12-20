@@ -98,17 +98,18 @@ function text(value) {
 const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown', 'not set', 'tbd', 'missing', 'no name', '--', '?']);
 function foldDigits(value) {
   if (typeof value !== 'string') return value;
-  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return value.normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
   });
 }
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(text(value).toLowerCase());
+  return PLACEHOLDERS.has(cleanDisplay(value).toLowerCase());
 }
 function cleanDisplay(value) {
-  const clean = text(value)
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  const clean = text(value).normalize('NFKC')
+    .replace(/\u200b/g, ' ')
+    .replace(/[\u200c-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad\u0640]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
@@ -116,6 +117,10 @@ function cleanDisplay(value) {
 function idText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   return cleanDisplay(value);
+}
+function idKey(value) {
+  const key = idText(value).replace(/[\s-]+/g, '').toLowerCase();
+  return key.replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 function formulaSafe(cell) {
   return /^[=+\-@]/.test(cell.replace(/^\s+/, '')) ? `'${cell}` : cell;
@@ -140,6 +145,7 @@ export function validWinbackDate(value) {
   const clean = foldDigits(text(value));
   if (!DATE_RE.test(clean)) return null;
   const [year, month, day] = clean.split('-').map(Number);
+  if (year < 1900 || year > 2100) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return clean;
@@ -172,6 +178,7 @@ export function daysSinceLeaving(leftDate, today) {
 }
 
 function cleanExitRecord(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const customerId = idText(raw.customerId);
   if (!customerId) return null;
@@ -184,9 +191,11 @@ function cleanExitRecord(raw) {
     if (!recordedDate) return null;
   }
   return { customerId, reason, recordedDate };
+  } catch { return null; }
 }
 
 function cleanSaveConversation(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const customerId = idText(raw.customerId);
   if (!customerId) return null;
@@ -199,6 +208,7 @@ function cleanSaveConversation(raw) {
     if (!conversationDate) return null;
   }
   return { customerId, outcome, conversationDate };
+  } catch { return null; }
 }
 
 // One queue entry per former customer. The caller supplies the
@@ -209,33 +219,34 @@ export function buildWinbackQueue({ formerCustomers, exitRecords, saveConversati
   for (const raw of Array.isArray(exitRecords) ? exitRecords : []) {
     const record = cleanExitRecord(raw);
     if (!record) continue;
-    const current = exits.get(record.customerId);
+    const current = exits.get(idKey(record.customerId));
     if (!current || (record.recordedDate && (!current.recordedDate || record.recordedDate >= current.recordedDate))) {
-      exits.set(record.customerId, record);
+      exits.set(idKey(record.customerId), record);
     }
   }
   const saves = new Map();
   for (const raw of Array.isArray(saveConversations) ? saveConversations : []) {
     const record = cleanSaveConversation(raw);
     if (!record) continue;
-    const current = saves.get(record.customerId);
-    if (!current) { saves.set(record.customerId, record); continue; }
+    const current = saves.get(idKey(record.customerId));
+    if (!current) { saves.set(idKey(record.customerId), record); continue; }
     if (record.conversationDate && (!current.conversationDate || record.conversationDate >= current.conversationDate)) {
-      saves.set(record.customerId, record);
+      saves.set(idKey(record.customerId), record);
     }
   }
-  const flagged = new Set((Array.isArray(doNotRecontactIds) ? doNotRecontactIds : []).map((id) => idText(id)).filter(Boolean));
+  const flagged = new Set((Array.isArray(doNotRecontactIds) ? doNotRecontactIds : []).map((id) => idKey(id)).filter(Boolean));
   const entries = [];
   const seenIds = new Set();
   for (const customer of Array.isArray(formerCustomers) ? formerCustomers : []) {
+    try {
     if (!customer || typeof customer !== 'object') continue;
     const customerId = idText(customer.id);
-    if (!customerId || seenIds.has(customerId)) continue;
-    seenIds.add(customerId);
-    if (flagged.has(customerId)) continue;
-    const exit = exits.get(customerId) ?? null;
+    if (!customerId || seenIds.has(idKey(customerId))) continue;
+    seenIds.add(idKey(customerId));
+    if (flagged.has(idKey(customerId))) continue;
+    const exit = exits.get(idKey(customerId)) ?? null;
     const leftDate = winbackDatePart(customer.archivedAt) ?? winbackDatePart(customer.leftDate) ?? (exit ? exit.recordedDate : null);
-    const save = saves.get(customerId) ?? null;
+    const save = saves.get(idKey(customerId)) ?? null;
     entries.push({
       customerId,
       customerName: cleanDisplay(customer.name) || cleanDisplay(customer.customerName),
@@ -247,6 +258,7 @@ export function buildWinbackQueue({ formerCustomers, exitRecords, saveConversati
       saveOutcome: save ? save.outcome : null,
       saveOutcomeLabel: save ? WINBACK_SAVE_OUTCOME_LABELS[save.outcome] : WINBACK_NOT_RECORDED,
     });
+    } catch { continue; }
   }
   entries.sort((a, b) => {
     if (a.daysSinceLeaving === null && b.daysSinceLeaving !== null) return 1;
@@ -263,17 +275,19 @@ export function buildWinbackQueue({ formerCustomers, exitRecords, saveConversati
 // flag, listed so the operator can allow one back. Flagging never
 // deletes the exit record, the save conversation, or the customer.
 export function winbackDoNotRecontactList({ formerCustomers, doNotRecontactIds } = {}) {
-  const flagged = new Set((Array.isArray(doNotRecontactIds) ? doNotRecontactIds : []).map((id) => idText(id)).filter(Boolean));
+  const flagged = new Set((Array.isArray(doNotRecontactIds) ? doNotRecontactIds : []).map((id) => idKey(id)).filter(Boolean));
   const entries = [];
   for (const customer of Array.isArray(formerCustomers) ? formerCustomers : []) {
+    try {
     if (!customer || typeof customer !== 'object') continue;
     const customerId = idText(customer.id);
-    if (!customerId || !flagged.has(customerId)) continue;
+    if (!customerId || !flagged.has(idKey(customerId))) continue;
     entries.push({
       customerId,
       customerName: cleanDisplay(customer.name) || cleanDisplay(customer.customerName),
       mohalla: cleanDisplay(customer.mohalla) || cleanDisplay(customer.area),
     });
+    } catch { continue; }
   }
   entries.sort((a, b) => (a.customerName || a.customerId).localeCompare(b.customerName || b.customerId) || a.customerId.localeCompare(b.customerId));
   return entries;
@@ -282,7 +296,7 @@ export function winbackDoNotRecontactList({ formerCustomers, doNotRecontactIds }
 export function markDoNotRecontact(ids, customerId) {
   const clean = [...new Set((Array.isArray(ids) ? ids : []).map((id) => idText(id)).filter(Boolean))];
   const id = idText(customerId);
-  if (!id || clean.includes(id)) return clean;
+  if (!id || clean.some((item) => idKey(item) === idKey(id))) return clean;
   return [...clean, id];
 }
 
@@ -290,7 +304,7 @@ export function unmarkDoNotRecontact(ids, customerId) {
   const id = idText(customerId);
   const clean = [...new Set((Array.isArray(ids) ? ids : []).map((item) => idText(item)).filter(Boolean))];
   if (!id) return clean;
-  return clean.filter((item) => item !== id);
+  return clean.filter((item) => idKey(item) !== idKey(id));
 }
 
 export function winbackDraftVariants() {
@@ -335,7 +349,7 @@ export function logWinbackSend(log, { customerId, sentAt, variant, channel } = {
     variant: text(variant).toLowerCase() === 'urdu' ? 'urdu' : 'roman',
     channel: cleanDisplay(channel).toLowerCase() || 'whatsapp',
   };
-  const duplicate = clean.some((item) => idText(item.customerId) === entry.customerId
+  const duplicate = clean.some((item) => idKey(item.customerId) === idKey(entry.customerId)
     && foldDigits(text(item.sentAt)) === entry.sentAt
     && (text(item.variant).toLowerCase() === 'urdu' ? 'urdu' : 'roman') === entry.variant
     && (cleanDisplay(item.channel).toLowerCase() || 'whatsapp') === entry.channel);
@@ -345,7 +359,7 @@ export function logWinbackSend(log, { customerId, sentAt, variant, channel } = {
 export function findWinbackSends(log, customerId) {
   const id = idText(customerId);
   if (!id) return [];
-  return (Array.isArray(log) ? log : []).filter((item) => item && idText(item.customerId) === id);
+  return (Array.isArray(log) ? log : []).filter((item) => item && idKey(item.customerId) === idKey(id));
 }
 
 export function winbackSentText(sends) {
@@ -374,7 +388,8 @@ export function winbackHtml(queue, sendsByCustomer = {}) {
   if (entries.length === 0) return '<p class="ds-note-text">No former customers in the winback queue.</p>';
   const rows = entries.map((entry) => {
     const sends = Object.prototype.hasOwnProperty.call(sendsMap, entry.customerId) && Array.isArray(sendsMap[entry.customerId]) ? sendsMap[entry.customerId].length : 0;
-    return `<tr><td>${escapeHtml(entry.customerName || entry.customerId)}</td><td>${escapeHtml(entry.mohalla || 'Not recorded')}</td><td>${escapeHtml(entry.leftDate || 'Not recorded')}</td><td>${entry.daysSinceLeaving === null ? 'Not recorded' : `${entry.daysSinceLeaving} days ago`}</td><td>${escapeHtml(entry.exitReasonLabel)}</td><td>${escapeHtml(entry.saveOutcomeLabel)}</td><td>${sends === 0 ? 'Not sent' : `Sent ${sends}x`}</td></tr>`;
+    const days = Number.isFinite(entry.daysSinceLeaving) && entry.daysSinceLeaving >= 0 ? Math.floor(entry.daysSinceLeaving) : null;
+    return `<tr><td>${escapeHtml(entry.customerName || entry.customerId)}</td><td>${escapeHtml(entry.mohalla || 'Not recorded')}</td><td>${escapeHtml(entry.leftDate || 'Not recorded')}</td><td>${days === null ? 'Not recorded' : `${days} days ago`}</td><td>${escapeHtml(entry.exitReasonLabel)}</td><td>${escapeHtml(entry.saveOutcomeLabel)}</td><td>${sends === 0 ? 'Not sent' : `Sent ${sends}x`}</td></tr>`;
   }).join('');
   return `<table class="data-table"><thead><tr><th>Customer</th><th>Mohalla</th><th>Left</th><th>Time since leaving</th><th>Exit reason</th><th>Earlier save outcome</th><th>Re-contact sent</th></tr></thead><tbody>${rows}</tbody></table>`;
 }

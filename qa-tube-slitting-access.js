@@ -6,6 +6,30 @@
  */
 
 export const TUBE_SLITTING_STORAGE_KEY = 'shahdara_tube_slitting_certs_v1';
+// --- Re-audit guards (2026-12-20): invalid input never certifies ---
+function foldQaDigits(v) {
+  if (typeof v !== 'string') return v;
+  return v.replace(/[\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, c => String(c.charCodeAt(0) - 0xFF10))
+    .replace(/[\u066B\uFF0E]/g, '.').replace(/\uFF0D/g, '-').replace(/\u066C/g, '');
+}
+function qaNum(v) { if (typeof v === 'boolean') return NaN; return Number(foldQaDigits(typeof v === 'string' ? v.trim() : v)); }
+function qaPresent(v) { return v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === ''); }
+function qaPlaceholder(v) {
+  if (!qaPresent(v)) return true;
+  const s = String(v).replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0640]/g, '').trim().toLowerCase();
+  return s === '' || /^[-\u2014\u2013_.\s]+$/.test(s) || ['n/a', 'na', 'null', 'none', 'unknown', 'tbd'].includes(s);
+}
+function qaCsvSafe(s) { return /^[=+\-@\t\r]/.test(String(s).trimStart()) ? "'" + s : s; }
+function qaFinite(v) { const n = qaNum(v); return Number.isFinite(n) ? n : 0; }
+function qaField(input, key, def, min, max, invalid) {
+  if (!qaPresent(input[key])) return def;
+  const n = qaNum(input[key]);
+  if (!Number.isFinite(n) || n < min || n > max) { invalid.push(key); return def; }
+  return n;
+}
+
 
 export const TUBE_SLITTER_TOOL_TYPES = {
   'PRECISION_MICROMETER_SLITTER': {
@@ -268,12 +292,15 @@ export function calculateInducedSlitLossDb(penetrationPct, remainingClearanceMm,
  * @returns {Object} Comprehensive analysis and verdict
  */
 export function evaluateTubeSlittingAccess(params = {}) {
+  const invalidInputs = [];
+  if (qaPresent(params.toolId) && !TUBE_SLITTER_TOOL_TYPES[params.toolId]) invalidInputs.push('toolId');
+  if (qaPresent(params.tubeTypeId) && !BUFFER_TUBE_TYPES[params.tubeTypeId]) invalidInputs.push('tubeTypeId');
   const tool = TUBE_SLITTER_TOOL_TYPES[params.toolId] || TUBE_SLITTER_TOOL_TYPES['PRECISION_MICROMETER_SLITTER'];
   const tube = BUFFER_TUBE_TYPES[params.tubeTypeId] || BUFFER_TUBE_TYPES['PBT_LOOSE_TUBE_2_5MM'];
 
-  const bladeDepthMm = Math.max(0.01, Math.min(tool.maxBladeDepthMm, Number(params.bladeDepthMm) || 0.35));
-  const shaveWindowLengthMm = Math.max(10.0, Number(params.shaveWindowLengthMm) || 50.0);
-  const slackLoopRadiusMm = Math.max(10.0, Number(params.slackLoopRadiusMm) || 40.0);
+  const bladeDepthMm = qaField(params, 'bladeDepthMm', 0.35, 0.05, Math.min(5.0, tool.maxBladeDepthMm), invalidInputs);
+  const shaveWindowLengthMm = qaField(params, 'shaveWindowLengthMm', 50.0, 10.0, 300.0, invalidInputs);
+  const slackLoopRadiusMm = qaField(params, 'slackLoopRadiusMm', 40.0, 5.0, 200.0, invalidInputs);
   const isLiveTrafficOnTube = params.isLiveTrafficOnTube !== false;
 
   // 1. Wall penetration analysis
@@ -315,9 +342,14 @@ export function evaluateTubeSlittingAccess(params = {}) {
     verdictKey = 'CONDITIONAL_PASS_CARE_REQUIRED';
   }
 
+  if (invalidInputs.length) {
+    verdictKey = 'FAILED_BLADE_FIBER_NICK';
+    deficiencyList.push(`Invalid input (${invalidInputs.join(', ')}); a certificate cannot pass on unreadable or out-of-range readings.`);
+  }
   const verdict = TUBE_SLITTING_VERDICTS[verdictKey];
 
   return {
+    invalidInputs,
     tool,
     tube,
     bladeDepthMm,
@@ -342,25 +374,27 @@ export function evaluateTubeSlittingAccess(params = {}) {
 export function validateTubeSlittingInput(input = {}) {
   const errors = [];
 
-  if (!input.customer || !String(input.customer).trim()) {
+  if (qaPlaceholder(input.customer)) {
     errors.push('Subscriber name or feeder route owner is required.');
   }
 
-  if (!input.route || !String(input.route).trim()) {
+  if (qaPlaceholder(input.route)) {
     errors.push('FOSC enclosure ID or mid-span tap location is required.');
   }
+  if (qaPresent(input.toolId) && !TUBE_SLITTER_TOOL_TYPES[input.toolId]) errors.push('Unknown slitter tool.');
+  if (qaPresent(input.tubeTypeId) && !BUFFER_TUBE_TYPES[input.tubeTypeId]) errors.push('Unknown buffer tube type.');
 
-  const depth = Number(input.bladeDepthMm);
+  const depth = qaNum(input.bladeDepthMm);
   if (isNaN(depth) || depth < 0.05 || depth > 5.0) {
     errors.push('Slitter blade depth must be between 0.05 and 5.0 mm.');
   }
 
-  const win = Number(input.shaveWindowLengthMm);
+  const win = qaNum(input.shaveWindowLengthMm);
   if (isNaN(win) || win < 10.0 || win > 300.0) {
     errors.push('Shave window length must be between 10 and 300 mm.');
   }
 
-  const radius = Number(input.slackLoopRadiusMm);
+  const radius = qaNum(input.slackLoopRadiusMm);
   if (isNaN(radius) || radius < 5.0 || radius > 200.0) {
     errors.push('Slack loop storage bend radius must be between 5 and 200 mm.');
   }
@@ -434,7 +468,8 @@ export function getSavedTubeSlittingCerts(state = {}) {
  */
 export function saveTubeSlittingCert(record, state = {}) {
   const current = getSavedTubeSlittingCerts(state);
-  const filtered = current.filter(c => c.certId !== record.certId);
+  const canonId = id => String(id || '').trim().toUpperCase().replace(/-0*(\d+)/g, '-$1');
+  const filtered = current.filter(c => canonId(c.certId) !== canonId(record.certId));
   filtered.unshift(record);
   if (filtered.length > 100) {
     filtered.pop();
@@ -522,11 +557,11 @@ export function calculateTubeSlittingMetrics(records = []) {
 
     if (r.isLiveTrafficOnTube) totalLiveTaps++;
 
-    const l = Number(r.analysis?.inducedLossDb) || 0;
+    const l = qaFinite(r.analysis?.inducedLossDb);
     if (l > maxInducedLossSeen) maxInducedLossSeen = l;
   });
 
-  const passRatePct = total > 0 ? Math.round(((certified + conditional) / total) * 100) : 100;
+  const passRatePct = total > 0 ? Math.round(((certified + conditional) / total) * 100) : 0;
 
   return {
     total,
@@ -944,9 +979,9 @@ export function generateTubeSlittingCertsCsv(records = []) {
     return [
       r.certId || '',
       r.createdAt ? r.createdAt.slice(0, 10) : '',
-      `"${String(r.customer || '').replace(/"/g, '""')}"`,
-      `"${String(r.route || '').replace(/"/g, '""')}"`,
-      `"${String(r.technicianName || '').replace(/"/g, '""')}"`,
+      `"${qaCsvSafe(String(r.customer || '')).replace(/"/g, '""')}"`,
+      `"${qaCsvSafe(String(r.route || '')).replace(/"/g, '""')}"`,
+      `"${qaCsvSafe(String(r.technicianName || '')).replace(/"/g, '""')}"`,
       a.tool?.id || '',
       a.tube?.id || '',
       a.tube?.wallThicknessMm || 0,

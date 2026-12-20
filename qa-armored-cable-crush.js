@@ -6,6 +6,30 @@
  */
 
 export const ARMORED_CABLE_CRUSH_STORAGE_KEY = 'shahdara_armored_cable_crush_certs_v1';
+// --- Re-audit guards (2026-12-20): invalid input never certifies ---
+function foldQaDigits(v) {
+  if (typeof v !== 'string') return v;
+  return v.replace(/[\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, c => String(c.charCodeAt(0) - 0xFF10))
+    .replace(/[\u066B\uFF0E]/g, '.').replace(/\uFF0D/g, '-').replace(/\u066C/g, '');
+}
+function qaNum(v) { if (typeof v === 'boolean') return NaN; return Number(foldQaDigits(typeof v === 'string' ? v.trim() : v)); }
+function qaPresent(v) { return v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === ''); }
+function qaPlaceholder(v) {
+  if (!qaPresent(v)) return true;
+  const s = String(v).replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0640]/g, '').trim().toLowerCase();
+  return s === '' || /^[-\u2014\u2013_.\s]+$/.test(s) || ['n/a', 'na', 'null', 'none', 'unknown', 'tbd'].includes(s);
+}
+function qaCsvSafe(s) { return /^[=+\-@\t\r]/.test(String(s).trimStart()) ? "'" + s : s; }
+function qaFinite(v) { const n = qaNum(v); return Number.isFinite(n) ? n : 0; }
+function qaField(input, key, def, min, max, invalid) {
+  if (!qaPresent(input[key])) return def;
+  const n = qaNum(input[key]);
+  if (!Number.isFinite(n) || n < min || n > max) { invalid.push(key); return def; }
+  return n;
+}
+
 
 export const ARMOR_TYPES = {
   'CST_SINGLE_STEEL': {
@@ -319,14 +343,17 @@ export function evaluateBurialDepthCompliance(burialDepthM, requiredMinDepthM) {
  * @returns {Object} detailed metrology analysis report
  */
 export function evaluateArmoredCableCrush(input = {}) {
+  const invalidInputs = [];
+  if (qaPresent(input.armorTypeId) && !ARMOR_TYPES[input.armorTypeId]) invalidInputs.push('armorTypeId');
+  if (qaPresent(input.environmentId) && !BURIAL_ENVIRONMENTS[input.environmentId]) invalidInputs.push('environmentId');
   const armorType = ARMOR_TYPES[input.armorTypeId] || ARMOR_TYPES['CST_SINGLE_STEEL'];
   const environment = BURIAL_ENVIRONMENTS[input.environmentId] || BURIAL_ENVIRONMENTS['DIRECT_BURIED_HEAVY_TRAFFIC'];
 
-  const appliedCrushLoadNPer100mm = Math.max(100.0, Number(input.appliedCrushLoadNPer100mm) || 2500.0);
-  const tupMassKg = Math.max(0.1, Number(input.tupMassKg) || 2.0);
-  const tupDropHeightM = Math.max(0.05, Number(input.tupDropHeightM) || 0.5);
-  const burialDepthM = Math.max(0.1, Number(input.burialDepthM) || 1.2);
-  const cableOuterDiameterMm = Math.max(5.0, Number(input.cableOuterDiameterMm) || 13.5);
+  const appliedCrushLoadNPer100mm = qaField(input, 'appliedCrushLoadNPer100mm', 2500.0, 100.0, 15000.0, invalidInputs);
+  const tupMassKg = qaField(input, 'tupMassKg', 2.0, 0.1, 50.0, invalidInputs);
+  const tupDropHeightM = qaField(input, 'tupDropHeightM', 0.5, 0.05, 5.0, invalidInputs);
+  const burialDepthM = qaField(input, 'burialDepthM', 1.2, 0.1, 10.0, invalidInputs);
+  const cableOuterDiameterMm = qaField(input, 'cableOuterDiameterMm', 13.5, 5.0, 50.0, invalidInputs);
   const hasConcreteProtectionSlab = Boolean(input.hasConcreteProtectionSlab);
 
   // Impact physics
@@ -381,9 +408,14 @@ export function evaluateArmoredCableCrush(input = {}) {
     }
   }
 
+  if (invalidInputs.length) {
+    verdictKey = 'FAILED_CRUSH_OVERLOAD';
+    deficiencyList.push(`Invalid input (${invalidInputs.join(', ')}); a certificate cannot pass on unreadable or out-of-range readings.`);
+  }
   const verdict = ARMORED_CABLE_VERDICTS[verdictKey];
 
   return {
+    invalidInputs,
     armorType,
     environment,
     appliedCrushLoadNPer100mm,
@@ -414,25 +446,27 @@ export function evaluateArmoredCableCrush(input = {}) {
 export function validateArmoredCableCrushInput(input = {}) {
   const errors = [];
 
-  if (!input.customer || !String(input.customer).trim()) {
+  if (qaPlaceholder(input.customer)) {
     errors.push('Subscriber name or feeder route owner is required.');
   }
 
-  if (!input.route || !String(input.route).trim()) {
+  if (qaPlaceholder(input.route)) {
     errors.push('Trench route, KM marker, or ODF location is required.');
   }
+  if (qaPresent(input.armorTypeId) && !ARMOR_TYPES[input.armorTypeId]) errors.push('Unknown armor type.');
+  if (qaPresent(input.environmentId) && !BURIAL_ENVIRONMENTS[input.environmentId]) errors.push('Unknown burial environment.');
 
-  const load = Number(input.appliedCrushLoadNPer100mm);
+  const load = qaNum(input.appliedCrushLoadNPer100mm);
   if (isNaN(load) || load < 100.0 || load > 15000.0) {
     errors.push('Applied crush load must be between 100 and 15,000 N/100mm.');
   }
 
-  const depth = Number(input.burialDepthM);
+  const depth = qaNum(input.burialDepthM);
   if (isNaN(depth) || depth < 0.1 || depth > 10.0) {
     errors.push('Burial depth must be between 0.1 and 10.0 meters.');
   }
 
-  const tup = Number(input.tupMassKg);
+  const tup = qaNum(input.tupMassKg);
   if (isNaN(tup) || tup < 0.1 || tup > 50.0) {
     errors.push('Impact tup mass must be between 0.1 and 50.0 kg.');
   }
@@ -603,8 +637,8 @@ export function calculateArmoredCableCrushMetrics(certs = null) {
     else if (vId === 'FAILED_CRUSH_OVERLOAD') failCrush++;
     else if (vId === 'FAILED_IMPACT_PUNCTURE') failImpact++;
 
-    depthSum += Number(c.analysis?.burialDepthM) || 0;
-    lossSum += Number(c.analysis?.inducedLossDb) || 0;
+    depthSum += qaFinite(c.analysis?.burialDepthM);
+    lossSum += qaFinite(c.analysis?.inducedLossDb);
   });
 
   const passingTotal = optimal + conditional;
@@ -1081,7 +1115,7 @@ export function generateArmoredCableCrushCertsCsv(certs = null) {
 
   const escape = (val) => {
     if (val === null || val === undefined) return '""';
-    const s = String(val).replace(/"/g, '""');
+    const s = qaCsvSafe(String(val)).replace(/"/g, '""');
     return `"${s}"`;
   };
 

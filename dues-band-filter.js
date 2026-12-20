@@ -83,13 +83,18 @@ const idKey = (customer) => {
   const s = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : cleanText(raw);
   const folded = foldDigits(s).toLowerCase();
   if (PLACEHOLDER_IDS.has(folded)) return '';
-  return /^\d+$/.test(folded) ? folded.replace(/^0+(?=\d)/, '') : folded;
+  // 7, 007 and 7.0 are the same stored customer, listed once.
+  const numeric = /^(\d+)(?:\.0+)?$/.exec(folded);
+  return numeric ? numeric[1].replace(/^0+(?=\d)/, '') : folded;
 };
 
 /** Unknown, blank, or missing values fall back to the full list. */
 export function normalizeDuesBandFilter(value) {
   const id = foldDigits(cleanText(typeof value === 'string' ? value.normalize('NFKC') : ''))
     .toLocaleLowerCase().replace(/[\u2013\u2014]/g, '-').replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+  if (id === 'zero' || id === 'no-dues' || id === 'nothing' || id === 'owes-nothing') return 'none';
+  if (id === 'under-1000' || id === 'below-1000') return 'up-to-1000';
+  if (id === 'above-2000') return 'over-2000';
   if (id === 'upto-1000' || id === 'upto1000') return 'up-to-1000';
   if (id === 'over2000') return 'over-2000';
   if (id === '1001to2000') return '1001-2000';
@@ -138,18 +143,20 @@ export function duesBandFilterMatches(customer, filter, context = {}) {
 /** The customers in the chosen band, in list order; a non-list is empty. */
 export function filterCustomersByDuesBand(customers, filter, context = {}) {
   const raw = Array.isArray(customers) ? customers : [];
+  const wanted = normalizeDuesBandFilter(filter);
+  // Band match first, duplicate-id dedupe second: a duplicated row
+  // outside the band must never hide its in-band copy, and the band
+  // total still sums exactly the listed customers.
   const seen = new Set();
-  const list = raw.filter((customer) => {
+  return raw.filter((customer) => {
     if (!customer || typeof customer !== 'object' || Array.isArray(customer) || isGone(customer)) return false;
+    if (wanted !== 'all' && !duesBandFilterMatches(customer, wanted, context)) return false;
     const key = idKey(customer);
     if (!key) return true;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-  const wanted = normalizeDuesBandFilter(filter);
-  if (wanted === 'all') return list.slice();
-  return list.filter((customer) => duesBandFilterMatches(customer, wanted, context));
 }
 
 /**

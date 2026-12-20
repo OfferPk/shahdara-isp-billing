@@ -90,9 +90,25 @@ function urduDigitsToAscii(value) {
 // and a placeholder ('—', 'N/A', ...) is no value at all.
 function text(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC').replace(/[\u00ad\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim()
     : '';
 }
+// Re-audit 1558: a gone record (any spelling) never previews/shares,
+// and an absurd figure (over PKR 100,000,000) is damaged input.
+const GONE_KEYS = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'archived', 'inactive', 'reversed', 'refunded', 'bounced', 'failed', 'returned']);
+function goneRecord(record) {
+  if (!record || typeof record !== 'object') return false;
+  for (const field of ['voided', 'cancelled', 'canceled', 'deleted', 'archived', 'inactive', 'reversed']) {
+    let v; try { v = record[field]; } catch { return true; }
+    if (v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1'].includes(text(v).toLowerCase()))) return true;
+  }
+  for (const field of ['status', 'state']) {
+    let v; try { v = record[field]; } catch { return true; }
+    if (typeof v === 'string' && GONE_KEYS.has(text(v).toLowerCase())) return true;
+  }
+  return false;
+}
+const ABSURD_CENTS = 10000000000;
 const RECEIPT_PREVIEW_PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'not set', 'none', '.']);
 function realText(value) {
   const cleaned = text(value);
@@ -118,7 +134,8 @@ function daysInMonth(year, month) {
 // so there is no preview.
 export function receiptPreviewIsStrictMonth(value) {
   const month = urduDigitsToAscii(text(value));
-  return RECEIPT_PREVIEW_MONTH_RE.test(month) && !month.startsWith('0000-');
+  const year = Number(month.slice(0, 4));
+  return RECEIPT_PREVIEW_MONTH_RE.test(month) && year >= 1900 && year <= 2100;
 }
 function canonicalMonth(value) {
   const month = urduDigitsToAscii(text(value));
@@ -135,7 +152,7 @@ export function receiptPreviewIsStrictDate(value) {
   const match = RECEIPT_PREVIEW_DATE_RE.exec(urduDigitsToAscii(text(value)));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year === 0) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   return day >= 1 && day <= daysInMonth(year, month);
@@ -147,7 +164,7 @@ export function receiptPreviewIsStrictDate(value) {
 function customerNumberText(customerNumber) {
   if (Number.isSafeInteger(customerNumber) && customerNumber > 0) return String(customerNumber);
   const digits = urduDigitsToAscii(text(customerNumber));
-  return /^\d+$/.test(digits) && /[1-9]/.test(digits) ? digits : '';
+  return /^\d{1,12}$/.test(digits) && /[1-9]/.test(digits) ? digits : '';
 }
 
 // A typed figure is usable only as a finite number. Null, undefined,
@@ -160,15 +177,15 @@ export function receiptPreviewFigureCents(value) {
     // A sub-cent figure never moves the preview amount.
     if (Math.abs(value * 100 - Math.round(value * 100)) >= 1e-6) return null;
     const cents = Math.round(value * 100);
-    return Number.isSafeInteger(cents) ? cents : null;
+    return Number.isSafeInteger(cents) && Math.abs(cents) <= ABSURD_CENTS ? cents : null;
   }
   if (typeof value !== 'string') return null;
   const cleaned = urduDigitsToAscii(value.trim())
     .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\s]/g, '')
-    .replace(/\u066c/g, ',').replace(/\uff0c/g, ',').replace(/\uff0e/g, '.');
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(cleaned)) return null;
+    .replace(/\u066c/g, ',').replace(/\uff0c/g, ',').replace(/\uff0e/g, '.').replace(/\u066b/g, '.');
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,2})?$/.test(cleaned)) return null;
   const cents = Math.round(Number(cleaned.replace(/,/g, '')) * 100);
-  return Number.isSafeInteger(cents) ? cents : null;
+  return Number.isSafeInteger(cents) && Math.abs(cents) <= ABSURD_CENTS ? cents : null;
 }
 
 // Money in the app's min-0 style: PKR 2,000, PKR 1,500.5, PKR 0.5.
@@ -176,8 +193,8 @@ export function formatReceiptPreviewAmount(cents) {
   const parsed = typeof cents === 'string' && /^-?\d+$/.test(urduDigitsToAscii(cents.trim()))
     ? Number(urduDigitsToAscii(cents.trim()))
     : (typeof cents === 'number' && Number.isFinite(cents) ? cents : null);
-  if (parsed === null || parsed < 0) return '';
-  const value = Math.round(parsed);
+  if (parsed === null || parsed < 0 || !Number.isInteger(parsed) || parsed > ABSURD_CENTS) return '';
+  const value = parsed;
   if (!Number.isSafeInteger(value)) return '';
   return `PKR ${(value / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
@@ -186,8 +203,9 @@ export function formatReceiptPreviewAmount(cents) {
 // previewing: no usable name, no positive amount, no receipt number,
 // no strict date, no strict bill month, or a split entry (no single
 // receipt to preview).
-export function normalizeReceiptPreview(input) {
+function normalizeReceiptPreviewInner(input) {
   const source = input && typeof input === 'object' ? input : {};
+  if (goneRecord(source)) return null;
   // A stored string 'false'/'no' is not a split entry.
   const splitFlag = typeof source.split === 'string'
     ? ['true', 'yes', '1'].includes(text(source.split).toLowerCase())
@@ -198,7 +216,7 @@ export function normalizeReceiptPreview(input) {
   const receiptNumber = Number.isSafeInteger(source.receiptNumber) && source.receiptNumber > 0
     ? String(source.receiptNumber)
     : urduDigitsToAscii(realText(source.receiptNumber));
-  if (!receiptNumber || /^#?0+$/.test(receiptNumber)) return null;
+  if (!receiptNumber || /^#?0+$/.test(receiptNumber) || receiptNumber.replace(/^#/, '').length > 12) return null;
   const date = canonicalDate(source.date);
   if (!date) return null;
   const billMonth = canonicalMonth(source.billMonth);
@@ -209,7 +227,7 @@ export function normalizeReceiptPreview(input) {
   // display figure only. Null when the caller passes none (or a
   // non-integer), never zero: a missing figure must never read as a
   // fully-paid customer.
-  const remainingBalanceCents = Number.isSafeInteger(source.remainingBalanceCents) && source.remainingBalanceCents >= 0
+  const remainingBalanceCents = Number.isSafeInteger(source.remainingBalanceCents) && source.remainingBalanceCents >= 0 && source.remainingBalanceCents <= ABSURD_CENTS
     ? source.remainingBalanceCents
     : null;
   // Plan 580 (D1(a)/D6(a)): the area, exactly as the receipt prints
@@ -222,7 +240,7 @@ export function normalizeReceiptPreview(input) {
   // integer cents — null when the bill carries no tax (untaxed, or a
   // first-month-waived bill), never 0, never a rupee float, so the
   // match compares cents against the receipt's own cents.
-  const salesTaxCents = Number.isSafeInteger(source.salesTaxCents) && source.salesTaxCents > 0 ? source.salesTaxCents : null;
+  const salesTaxCents = Number.isSafeInteger(source.salesTaxCents) && source.salesTaxCents > 0 && source.salesTaxCents <= ABSURD_CENTS ? source.salesTaxCents : null;
   return {
     customerName,
     customerNumber: customerNumberText(source.customerNumber),
@@ -245,9 +263,10 @@ export function normalizeReceiptPreview(input) {
 // in; this module never derives either from a second source. The
 // caller likewise passes the area and the sales tax in — this module
 // never derives them from the customer record itself (Plan 580 D1(a)).
-export function receiptPreviewFor(input) {
+function receiptPreviewForInner(input) {
   const source = input && typeof input === 'object' ? input : {};
   const customer = source.customer && typeof source.customer === 'object' ? source.customer : null;
+  if (customer && goneRecord(customer)) return null;
   return normalizeReceiptPreview({
     customerName: customer ? customer.name : source.customerName,
     customerNumber: customer ? customer.customerNumber : source.customerNumber,
@@ -272,7 +291,8 @@ function usableReceiptPreview(preview) {
     && realText(preview.receiptNumber) && !/^#?0+$/.test(urduDigitsToAscii(realText(preview.receiptNumber)))
     && receiptPreviewIsStrictDate(text(preview.date))
     && realText(preview.customerName) && realText(preview.area) && realText(preview.method)
-    && Number.isSafeInteger(preview.amountCents) && preview.amountCents > 0);
+    && Number.isSafeInteger(preview.amountCents) && preview.amountCents > 0 && preview.amountCents <= ABSURD_CENTS
+    && urduDigitsToAscii(realText(preview.receiptNumber)).replace(/^#/, '').length <= 12);
 }
 // Forged fields print cleaned or not at all: a non-digit customer
 // number and a placeholder words line are omitted, bidi stripped.
@@ -282,7 +302,7 @@ function previewCustomerNumber(preview) {
 
 // The preview as plain lines, in the order the receipt prints them.
 // '' when there is no preview.
-export function receiptPreviewLineText(preview) {
+function receiptPreviewLineTextInner(preview) {
   if (!usableReceiptPreview(preview)) return '';
   const lines = [
     `Receipt: ${urduDigitsToAscii(realText(preview.receiptNumber))}`,
@@ -299,7 +319,7 @@ export function receiptPreviewLineText(preview) {
   // amount, with the receipt's own bilingual label — only when the
   // bill carries a tax. An untaxed or waived bill shows no tax row,
   // never PKR 0.
-  if (Number.isSafeInteger(preview.salesTaxCents) && preview.salesTaxCents > 0) {
+  if (Number.isSafeInteger(preview.salesTaxCents) && preview.salesTaxCents > 0 && preview.salesTaxCents <= ABSURD_CENTS) {
     lines.push(`${RECEIPT_PREVIEW_TAX_LABEL}: ${formatReceiptPreviewAmount(preview.salesTaxCents)}`);
   }
   if (realText(preview.amountWords)) lines.push(`Amount in words: ${realText(preview.amountWords)}`);
@@ -307,7 +327,7 @@ export function receiptPreviewLineText(preview) {
   // balance line prints ONLY when a balance is due — a settled bill
   // shows no 'PKR 0' line (same "never PKR 0" rule as the sales-tax
   // row above, the WhatsApp draft and the canvas image).
-  if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents > 0) {
+  if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents > 0 && preview.remainingBalanceCents <= ABSURD_CENTS) {
     lines.push(`Remaining balance: ${formatReceiptPreviewAmount(preview.remainingBalanceCents)}`);
   }
   lines.push(`Method: ${realText(preview.method)}`);
@@ -316,7 +336,7 @@ export function receiptPreviewLineText(preview) {
 
 // The preview as markup for the confirm step. Every user-entered value
 // is escaped; '' when there is no preview.
-export function receiptPreviewHtml(preview) {
+function receiptPreviewHtmlInner(preview) {
   if (!usableReceiptPreview(preview)) return '';
   const rows = [
     ['Receipt', urduDigitsToAscii(realText(preview.receiptNumber))],
@@ -332,11 +352,11 @@ export function receiptPreviewHtml(preview) {
   // amount, with the receipt's own bilingual label — only when the
   // bill carries a tax. An untaxed or waived bill shows no tax row,
   // never PKR 0.
-  if (Number.isSafeInteger(preview.salesTaxCents) && preview.salesTaxCents > 0) {
+  if (Number.isSafeInteger(preview.salesTaxCents) && preview.salesTaxCents > 0 && preview.salesTaxCents <= ABSURD_CENTS) {
     rows.push([RECEIPT_PREVIEW_TAX_LABEL, formatReceiptPreviewAmount(preview.salesTaxCents)]);
   }
   if (realText(preview.amountWords)) rows.push(['Amount in words', realText(preview.amountWords)]);
-  if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents > 0) {
+  if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents > 0 && preview.remainingBalanceCents <= ABSURD_CENTS) {
     rows.push(['Remaining balance', formatReceiptPreviewAmount(preview.remainingBalanceCents)]);
   }
   rows.push(['Method', realText(preview.method)]);
@@ -355,7 +375,7 @@ export function receiptPreviewHtml(preview) {
 // part in the match: it is the caller's overall remaining, and the
 // receipt's own balance is a bill-only figure, so the two are never
 // equal by construction.
-export function receiptPreviewMatchesReceipt(preview, receipt) {
+function receiptPreviewMatchesReceiptInner(preview, receipt) {
   if (!preview || typeof preview !== 'object') return false;
   if (!receipt || typeof receipt !== 'object') return false;
   if (!realText(preview.customerName) || realText(preview.customerName) !== realText(receipt.customerName)) return false;
@@ -373,7 +393,7 @@ export function receiptPreviewMatchesReceipt(preview, receipt) {
   // here: the 433 purity test pins this module import-free, so the
   // digits are normalized inline (one leading '#' off, leading
   // zeros off) instead of calling the shared formatter.
-  const digitsOf = (value) => text(value).replace(/^#/, '').replace(/^0+(?=\d)/, '');
+  const digitsOf = (value) => urduDigitsToAscii(text(value)).replace(/^#/, '').replace(/^0+(?=\d)/, '');
   const receiptNo = (typeof receipt.receiptSequence === 'number' || typeof receipt.receiptSequence === 'string')
     ? String(receipt.receiptSequence) : text(receipt.receiptNumber);
   if (digitsOf(preview.receiptNumber) !== digitsOf(receiptNo)) return false;
@@ -382,9 +402,16 @@ export function receiptPreviewMatchesReceipt(preview, receipt) {
   // Plan 580 (D1(a)/D5(a)/D6(a)): the area must agree exactly as the
   // receipt prints it, and the tax must agree in integer cents —
   // null == null passes (untaxed), anything else must be equal.
-  const areaKey = (value) => text(value).split(',').map((part) => part.trim()).filter(Boolean).join(', ');
+  const areaKey = (value) => text(value).split(',').map((part) => realText(part)).filter(Boolean).join(', ');
   if (areaKey(preview.area) !== areaKey(receipt.area)) return false;
   const receiptTaxCents = Number.isSafeInteger(receipt.salesTaxCents) && receipt.salesTaxCents > 0 ? receipt.salesTaxCents : null;
   if (preview.salesTaxCents !== receiptTaxCents) return false;
   return true;
 }
+
+// Re-audit 1558: throwing fields are damaged input, never a crash.
+export function normalizeReceiptPreview(input) { try { return normalizeReceiptPreviewInner(input); } catch { return null; } }
+export function receiptPreviewFor(input) { try { return receiptPreviewForInner(input); } catch { return null; } }
+export function receiptPreviewLineText(preview) { try { return receiptPreviewLineTextInner(preview); } catch { return ''; } }
+export function receiptPreviewHtml(preview) { try { return receiptPreviewHtmlInner(preview); } catch { return ''; } }
+export function receiptPreviewMatchesReceipt(preview, receipt) { try { return receiptPreviewMatchesReceiptInner(preview, receipt); } catch { return false; } }

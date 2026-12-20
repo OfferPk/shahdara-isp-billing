@@ -63,30 +63,50 @@ export const LOYALTY_MIN_TENURE_MONTHS = 12;
 export const AT_RISK_MIN_COMPLAINTS_THIS_MONTH = 2;
 export const AT_RISK_MIN_DOWNTIME_MINUTES = 12 * 60;
 
-const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+const INVISIBLE_RE = /[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 const CONTROL_RE = /[\u0000-\u001f\u007f]+/g;
 
 function normalizeDigits(value) {
   return String(value ?? '')
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+}
+function isPlaceholderText(value) {
+  const key = cleanText(value).toLowerCase()
+    .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
+  return ['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(key) || /^-+$/.test(key);
+}
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
 }
 
 function cleanText(value) {
   const raw = typeof value === 'string' ? value
     : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
-  return raw.replace(INVISIBLE_RE, '').replace(CONTROL_RE, ' ').trim();
+  return raw.replace(INVISIBLE_RE, '').replace(CONTROL_RE, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function text(value) {
-  return cleanText(value);
+  const cleaned = cleanText(value);
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
 
 /** Comparable id: padding/invisible/case variants match; bool/object/blank never do. */
 function normalizeId(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
+  }
   if (typeof value !== 'string') return '';
-  return normalizeDigits(value).replace(INVISIBLE_RE, '').trim().toLowerCase();
+  const raw = normalizeDigits(value).replace(INVISIBLE_RE, '').trim();
+  // Placeholder identity never matches a complaint or a summary row.
+  const placeholder = raw.toLowerCase().replace(/^#+/, '')
+    .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
+  if (['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(placeholder)
+      || /^-+$/.test(placeholder) || /^0+$/.test(placeholder)) return '';
+  // Canonical identity: '#C-01', 'c_1' and 'C1' are one customer.
+  return raw.toLowerCase().replace(/^#+/, '').replace(/[\s\-_/]+/g, '')
+    .replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 
 function normalizeReferenceDate(value) {
@@ -120,16 +140,23 @@ function validCalendarDay(year, month, day) {
 function normalizeDateField(value) {
   if (typeof value !== 'string') return value;
   const cleaned = normalizeDigits(value).replace(INVISIBLE_RE, '').trim();
-  const match = /^(\d{4})[-/](\d{2})[-/](\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(cleaned);
+  const match = /^(\d{4})[-/](\d{2})[-/](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(cleaned);
   if (!match) return value;
-  const [, y, m, d] = match;
-  return validCalendarDay(Number(y), Number(m), Number(d)) ? `${y}-${m}-${d}` : value;
+  const [, y, m, d, hh, mm, ss, tz] = match;
+  if (!validCalendarDay(Number(y), Number(m), Number(d))) return value;
+  // An impossible clock/offset suffix is not a recorded start date.
+  if (hh !== undefined && (Number(hh) > 23 || Number(mm) > 59 || Number(ss ?? 0) > 59)) return '';
+  if (tz && tz !== 'Z') {
+    const digits = tz.slice(1).replace(':', '');
+    if (Number(digits.slice(0, 2)) > 14 || Number(digits.slice(2)) > 59) return '';
+  }
+  return `${y}-${m}-${d}`;
 }
 
 function isArchivedSpelling(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', 'archived', '1'].includes(value.replace(INVISIBLE_RE, '').trim().toLowerCase());
+  return ['true', 'yes', 'archived', '1', 'on', 'disconnected', 'deleted'].includes(value.replace(INVISIBLE_RE, '').trim().toLowerCase());
 }
 
 /** Shallow copy with the date/archived fields the tenure reader consumes normalized. */
@@ -201,7 +228,9 @@ export function customerTenure(customer, referenceDate = new Date()) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) {
     return { months: null, days: null, totalDays: null, basis: null, startDate: null, status: 'not-recorded' };
   }
-  const age = summarizeProfileAge(normalizedCustomer(customer), normalizeReferenceDate(referenceDate));
+  let age;
+  try { age = summarizeProfileAge(normalizedCustomer(customer), normalizeReferenceDate(referenceDate)); }
+  catch { return { months: null, days: null, totalDays: null, basis: null, startDate: null, status: 'not-recorded' }; }
   const months = age && typeof age.months === 'number' && Number.isFinite(age.months) && age.months >= 0
     ? Math.floor(age.months) : null;
   if (!age || months === null) {
@@ -226,15 +255,17 @@ export function loyaltyInfoForCustomer(customer, referenceDate = new Date()) {
 /** 'YYYY-MM' a register complaint belongs to (see the header rule). */
 export function complaintMonthOf(complaint) {
   if (!complaint || typeof complaint !== 'object') return null;
-  const reported = wallMonthOf(complaint.reportedAt) ?? instantMonthOf(complaint.reportedAt);
+  const reportedAt = safeGet(complaint, 'reportedAt');
+  const reported = wallMonthOf(reportedAt) ?? instantMonthOf(reportedAt);
   if (reported) return reported;
-  return instantMonthOf(complaint.createdAt);
+  return instantMonthOf(safeGet(complaint, 'createdAt'));
 }
 
 /** 'YYYY-MM' a field ticket belongs to (createdAt is PKT wall clock). */
 export function ticketMonthOf(ticket) {
   if (!ticket || typeof ticket !== 'object') return null;
-  return wallMonthOf(ticket.createdAt) ?? instantMonthOf(ticket.createdAt);
+  const createdAt = safeGet(ticket, 'createdAt');
+  return wallMonthOf(createdAt) ?? instantMonthOf(createdAt);
 }
 
 /**
@@ -247,15 +278,15 @@ export function countComplaintsInMonth(customer, { complaints = [], tickets = []
   const empty = { total: 0, register: 0, tickets: 0 };
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return empty;
   const monthKey = normalizeMonthKey(month);
-  const id = normalizeId(customer.id);
+  const id = normalizeId(safeGet(customer, 'id'));
   if (!id || !monthKey) return empty;
   const countSource = (rows, monthOf) => {
     const seen = new Set();
     let count = 0;
     for (const row of (Array.isArray(rows) ? rows : [])) {
-      if (!row || typeof row !== 'object' || normalizeId(row.customerId) !== id) continue;
+      if (!row || typeof row !== 'object' || normalizeId(safeGet(row, 'customerId')) !== id) continue;
       if (monthOf(row) !== monthKey) continue;
-      const recordId = normalizeId(row.id);
+      const recordId = normalizeId(safeGet(row, 'id'));
       if (recordId) {
         if (seen.has(recordId)) continue;
         seen.add(recordId);
@@ -299,7 +330,8 @@ function evaluateCustomer(customer, { complaints, tickets, month, referenceDate 
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
   if (isArchivedSpelling(customer.archived)) return null;
   const status = typeof customer.serviceStatus === 'string'
-    ? customer.serviceStatus.replace(INVISIBLE_RE, '').trim().toLowerCase() : 'not-set';
+    ? customer.serviceStatus.replace(INVISIBLE_RE, '').trim().toLowerCase()
+        .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim() : 'not-set';
   if (status !== 'active' && status !== 'offline') return null;
   const tenure = customerTenure(customer, referenceDate);
   // A connection that has ended is history, not a churn risk to save.
@@ -346,12 +378,13 @@ export function buildAtRiskLoyalCustomers(state, { complaints = [], tickets = []
   const seen = new Set();
   const out = [];
   for (const customer of customers) {
-    const key = customer && typeof customer === 'object' ? normalizeId(customer.id) : '';
+    const key = customer && typeof customer === 'object' ? normalizeId(safeGet(customer, 'id')) : '';
     if (key) {
       if (seen.has(key)) continue;
       seen.add(key);
     }
-    const row = evaluateCustomer(customer, ledgers);
+    let row;
+    try { row = evaluateCustomer(customer, ledgers); } catch { continue; }
     if (row) out.push(row);
   }
   out.sort((a, b) => (b.complaintsThisMonth - a.complaintsThisMonth)
@@ -365,12 +398,14 @@ export function buildAtRiskLoyalCustomers(state, { complaints = [], tickets = []
 export function atRiskRowForCustomer(state, customer, { complaints = [], tickets = [] } = {}, referenceDate = new Date()) {
   if (!customer) return null;
   const reference = normalizeReferenceDate(referenceDate);
-  return evaluateCustomer(customer, {
-    complaints: Array.isArray(complaints) ? complaints : [],
-    tickets: Array.isArray(tickets) ? tickets : [],
-    month: pakistanMonthOf(reference),
-    referenceDate: reference
-  });
+  try {
+    return evaluateCustomer(customer, {
+      complaints: Array.isArray(complaints) ? complaints : [],
+      tickets: Array.isArray(tickets) ? tickets : [],
+      month: pakistanMonthOf(reference),
+      referenceDate: reference
+    });
+  } catch { return null; }
 }
 
 /** Headline figures for the dashboard panel header. */
@@ -380,7 +415,12 @@ export function buildLoyaltySummary(rows) {
   let count = 0;
   for (const row of list) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-    const key = normalizeId(row.customerId);
+    const rawId = safeGet(row, 'customerId');
+    // A placeholder id is not a loyal customer; a missing id row
+    // still counts once (legacy summary behaviour).
+    if (typeof rawId === 'string' && rawId.trim() && !normalizeId(rawId)) continue;
+    if (typeof rawId === 'number' && !normalizeId(rawId)) continue;
+    const key = normalizeId(rawId);
     if (key) {
       if (seen.has(key)) continue;
       seen.add(key);

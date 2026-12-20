@@ -33,12 +33,12 @@
 // display text.
 function cleanKey(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
-  return String(value).normalize('NFKC')
+  return foldMohallaDigits(String(value).normalize('NFKC'))
     .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
     .replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en');
 }
 const MOHALLA_PLACEHOLDERS = new Set([
-  'n/a', 'na', 'unknown', 'tbd', '-', '--', 'none', 'null',
+  'n/a', 'na', 'unknown', 'tbd', '-', '--', '---', '...', 'none', 'null',
   'undefined', 'not set', 'not-set',
 ]);
 function foldMohallaDigits(text) {
@@ -52,7 +52,7 @@ function foldMohallaDigits(text) {
 function mohallaStrictFigure(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const folded = foldMohallaDigits(value).trim()
+  const folded = foldMohallaDigits(value).replace(/[．٫]/g, '.').trim()
     .replace(/^(?:pkr|rs\.?)[\s]*/i, '').replace(/[\s]*(?:pkr|rs\.?)\s*$/i, '')
     .replace(/[,\u066C\s]/g, '');
   if (!/^[-+]?\d+(?:\.\d+)?$/.test(folded)) return null;
@@ -61,21 +61,30 @@ function mohallaStrictFigure(value) {
 }
 function mohallaDuesFigure(value) {
   const n = mohallaStrictFigure(value);
-  return n !== null && n > 0 ? n : 0;
+  if (n === null || n <= 0 || n > 999999999) return 0;
+  // Sub-paisa figures are damaged, never rounded into a total.
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return 0;
+  return n;
+}
+// Throwing field reads are missing fields, never a crash.
+function mohallaSafeRead(entry, field) {
+  try { return entry?.[field]; } catch { return undefined; }
 }
 function mohallaArchived(entry) {
-  const v = entry?.archived;
-  if (v === true || v === 1) return true;
-  if (typeof v === 'string') return ['true', 'yes', 'y', '1', 'archived'].includes(v.trim().toLowerCase());
-  return false;
+  for (const field of ['archived', 'deleted']) {
+    const v = mohallaSafeRead(entry, field);
+    if (v === true || v === 1) return true;
+    if (typeof v === 'string' && ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(cleanKey(v))) return true;
+  }
+  return ['archived', 'deleted', 'inactive'].includes(cleanKey(mohallaSafeRead(entry, 'status')));
 }
 // The dedupe identity of an entry, or '' for a ghost row: a
 // placeholder id or name is no customer, and a leading-zero or
 // bidi-wrapped numeric id is the same customer as the plain one.
 function mohallaEntryIdentity(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
-  const id = cleanKey(entry.id);
-  const name = cleanKey(entry.name);
+  const id = cleanKey(mohallaSafeRead(entry, 'id'));
+  const name = cleanKey(mohallaSafeRead(entry, 'name'));
   if (!id || !name || MOHALLA_PLACEHOLDERS.has(id) || MOHALLA_PLACEHOLDERS.has(name)) return '';
   return /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, '') : id;
 }
@@ -96,7 +105,8 @@ export function quickCollectMohallaFilterKey(value) {
   const stripped = text
     .replace(/^(?:mohalla|mohalaa)[\s:\-]+/u, '')
     .replace(/[\s:\-]+(?:mohalla|mohalaa)$/u, '');
-  const key = stripped || text;
+  if (!stripped || stripped === 'mohalla' || stripped === 'mohalaa') return 'unassigned';
+  const key = stripped;
   if (MOHALLA_PLACEHOLDERS.has(key)) return 'unassigned';
   return MOHALLA_KEY_ALIASES[key] ?? key;
 }
@@ -123,10 +133,15 @@ export function resolveQuickCollectMohallaFilter(value, mohallaList) {
 // both; the lookup rows carry mohalla already resolved. An empty
 // mohalla falls back to area — a blank field is no mohalla at all.
 function entryMohalla(entry) {
-  if (!entry || typeof entry !== 'object') return '';
-  const mohalla = typeof entry.mohalla === 'string' ? entry.mohalla.trim() : '';
-  if (mohalla) return mohalla;
-  return typeof entry.area === 'string' ? entry.area.trim() : '';
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
+  const mohallaRaw = mohallaSafeRead(entry, 'mohalla');
+  const mohalla = typeof mohallaRaw === 'string' ? mohallaRaw.trim() : '';
+  // A placeholder mohalla is no mohalla: the legacy area still counts.
+  if (mohalla && quickCollectMohallaFilterKey(mohalla) !== 'unassigned') return mohalla;
+  const areaRaw = mohallaSafeRead(entry, 'area');
+  const area = typeof areaRaw === 'string' ? areaRaw.trim() : '';
+  if (area) return area;
+  return mohalla;
 }
 
 /**
@@ -147,12 +162,12 @@ export function quickCollectMohallaFilterMatches(entry, mohalla) {
 }
 
 function customerNumberOrZero(entry) {
-  const number = mohallaStrictFigure(entry?.customerNumber);
+  const number = mohallaStrictFigure(mohallaSafeRead(entry, 'customerNumber'));
   return number === null ? 0 : number;
 }
 
 function entryName(entry) {
-  return cleanKey(entry?.name);
+  return cleanKey(mohallaSafeRead(entry, 'name'));
 }
 
 /**
@@ -175,8 +190,8 @@ export function filterQuickCollectByMohalla(entries, mohalla) {
     if (!entry || typeof entry !== 'object' || mohallaArchived(entry)) continue;
     const id = mohallaEntryIdentity(entry);
     if (!id || seenIds.has(id)) continue;
-    seenIds.add(id);
     if (key && !quickCollectMohallaFilterMatches(entry, mohalla)) continue;
+    seenIds.add(id);
     matches.push({ ...entry });
   }
   if (!key) return matches;
@@ -196,7 +211,7 @@ export function filterQuickCollectByMohalla(entries, mohalla) {
  *  No trailing period (same polish). */
 export function quickCollectMohallaFilterSummaryText(matches, mohalla, pendingPkr) {
   const count = Array.isArray(matches) ? matches.length : 0;
-  const rawPlace = String(mohalla ?? '').normalize('NFKC')
+  const rawPlace = (typeof mohalla === 'string' || typeof mohalla === 'number' ? String(mohalla) : '').normalize('NFKC')
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
     .replace(/\s+/gu, ' ').trim();
   const place = MOHALLA_PLACEHOLDERS.has(rawPlace.toLowerCase()) ? 'Unassigned' : rawPlace;
@@ -280,7 +295,7 @@ export function quickCollectMohallaPendingCounts(entries, mohallaList, selected 
     if (!id || countedIds.has(id)) continue;
     countedIds.add(id);
     totalCount += 1;
-    const pkr = mohallaDuesFigure(entry.totalDues);
+    const pkr = mohallaDuesFigure(mohallaSafeRead(entry, 'totalDues'));
     totalPendingPkr += pkr;
     const key = quickCollectMohallaFilterKey(entryMohalla(entry));
     if (!key || key === 'unassigned') {
@@ -376,12 +391,14 @@ export function quickCollectMohallaFilterCountOptionsHtml(counts, selected) {
   const seenOptionKeys = new Set();
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
-    const value = String(row.mohalla ?? '').trim();
+    const rowMohalla = mohallaSafeRead(row, 'mohalla');
+    const value = typeof rowMohalla === 'string' ? rowMohalla.trim() : '';
     if (!value) continue;
     const rowKey = quickCollectMohallaFilterKey(value);
+    if (rowKey === 'unassigned' && value.toLowerCase() !== 'unassigned') continue;
     if (seenOptionKeys.has(rowKey)) continue;
     seenOptionKeys.add(rowKey);
-    const rowCount = mohallaStrictFigure(row.count) ?? 0;
+    const rowCount = mohallaStrictFigure(mohallaSafeRead(row, 'count')) ?? 0;
     const safeCount = Number.isFinite(rowCount) && rowCount > 0 ? Math.floor(rowCount) : 0;
     const isSelected = selectedKey !== '' && rowKey === selectedKey;
     options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(value)} (${safeCount})</option>`);
@@ -405,6 +422,7 @@ export function quickCollectMohallaFilterOptionsHtml(mohallaList, selected) {
     const value = typeof entry === 'string' ? entry.trim() : '';
     if (!value) continue;
     const entryKey = quickCollectMohallaFilterKey(value);
+    if (entryKey === 'unassigned' && value.toLowerCase() !== 'unassigned') continue;
     if (seenKeys.has(entryKey)) continue;
     seenKeys.add(entryKey);
     const isSelected = selectedKey !== '' && entryKey === selectedKey;

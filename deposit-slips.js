@@ -31,20 +31,34 @@ const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function text(value) {
-  // Bidi control marks are stripped so a collector or slip number
-  // cannot display as a different record than the one stored.
+  // Bidi/control/zero-width marks are stripped and fullwidth
+  // spellings fold, so a collector or slip number cannot display
+  // as a different record than the one stored.
   return typeof value === 'string'
-    ? value.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim() : '';
+    ? value.replace(/[\u0000-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+      .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+      .trim() : '';
 }
 
 // Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII
 // before any date, period, or amount check, so the same value
 // written either way is one value, never a refused record.
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
-  });
+  }).replace(/\uFF0C/g, ',').replace(/\uFF0E/g, '.');
+}
+
+// A placeholder spelling is not an id, a reference, a name or a
+// reason; it reads as not recorded, never as a real record.
+const PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
+  'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(
+    String(value ?? '').toLowerCase().replace(/[\s./_-]+/g, ''));
 }
 
 // One slip number however it was typed: case, spaces, and dashes
@@ -67,6 +81,9 @@ export function validDepositSlipDate(value) {
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
+  // A year outside 2000-2099 is a mistyped year, not a real
+  // bank-deposit date; it is refused, never sorted first.
+  if (year < 2000 || year > 2099) return null;
   const max = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day < 1 || day > max) return null;
   return `${m[1]}-${m[2]}-${m[3]}`;
@@ -76,7 +93,9 @@ export function validDepositSlipDate(value) {
 export function validDepositSlipMonth(value) {
   if (typeof value !== 'string') return null;
   const m = MONTH_RE.exec(foldDigits(value.trim()));
-  return m ? `${m[1]}-${m[2]}` : null;
+  if (!m) return null;
+  const year = Number(m[1]);
+  return year >= 2000 && year <= 2099 ? `${m[1]}-${m[2]}` : null;
 }
 
 function isFiniteNumber(value) {
@@ -88,9 +107,14 @@ function isFiniteNumber(value) {
 // unusable (null), never guessed.
 function moneyCents(raw, key) {
   const centsValue = raw[`${key}Cents`];
-  if (Number.isInteger(centsValue)) return centsValue;
+  if (Number.isInteger(centsValue)) {
+    return Number.isSafeInteger(centsValue) ? centsValue : null;
+  }
   const plain = raw[key];
-  if (isFiniteNumber(plain)) return Math.round(plain * 100);
+  if (isFiniteNumber(plain)) {
+    const cents = Math.round(plain * 100);
+    return Number.isSafeInteger(cents) ? cents : null;
+  }
   return null;
 }
 
@@ -111,7 +135,7 @@ function csvCell(value) {
 }
 
 function formatRs(cents) {
-  if (!Number.isInteger(cents)) return 'not recorded';
+  if (!Number.isSafeInteger(cents)) return 'not recorded';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
@@ -140,12 +164,20 @@ function coveredDays(raw) {
 // are dropped, so a slip can never grow a payment, handover, bill,
 // or total field.
 export function normalizeDepositSlip(raw) {
+  // A stored row whose fields throw on read is refused whole,
+  // never a crash that empties the whole slip register.
+  try { return normalizeDepositSlipInner(raw); } catch { return null; }
+}
+
+function normalizeDepositSlipInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const date = validDepositSlipDate(raw.date);
   const slipNumber = text(raw.slipNumber);
   const collector = text(raw.collector);
   if (!id || !date || !slipNumber || !collector) return null;
+  if (isPlaceholder(id) || isPlaceholder(slipNumber)
+    || isPlaceholder(collector)) return null;
   const amountCents = moneyCents(raw, 'amount');
   if (amountCents === null || amountCents <= 0) return null;
   const covered = coveredDays(raw);
@@ -162,8 +194,11 @@ export function normalizeDepositSlip(raw) {
     slipNumber,
     collector,
     coveredDates: covered,
-    bank: text(raw.bank),
-    reuseExplanation: text(raw.reuseExplanation),
+    bank: isPlaceholder(text(raw.bank)) ? '' : text(raw.bank),
+    // A placeholder is not a recorded reuse explanation, so a
+    // reused number carrying only one still never counts.
+    reuseExplanation: isPlaceholder(text(raw.reuseExplanation))
+      ? '' : text(raw.reuseExplanation),
   });
 }
 
@@ -229,7 +264,7 @@ export function depositedTotalForMonth(list, month) {
 export function verifyAgainstDepositedTotal(list, month, depositedCents) {
   const valid = validDepositSlipMonth(month);
   if (!valid) return null;
-  if (!Number.isInteger(depositedCents)) return null;
+  if (!Number.isSafeInteger(depositedCents) || depositedCents < 0) return null;
   const slipsTotalCents = depositedTotalForMonth(list, month);
   const differenceCents = depositedCents - slipsTotalCents;
   return {

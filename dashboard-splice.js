@@ -453,7 +453,7 @@ export function renderSpliceClosureSvg(metrics) {
       <g class="splice-tray-row" transform="translate(40, ${trayY})">
         <!-- Tray plate container -->
         <rect x="0" y="0" width="220" height="24" rx="4"
-          fill="${isInstalled ? 'var(--card-subtle, #f0fdf4)' : 'var(--bg-subtle, #f3f4f6)'}"
+          fill="${isInstalled ? 'var(--bg-card-subtle)' : 'var(--bg-subtle, #f3f4f6)'}"
           stroke="${isInstalled ? 'var(--line-strong, #bbf7d0)' : 'var(--line, #e5e7eb)'}"
           stroke-width="1.5" stroke-dasharray="${isInstalled ? 'none' : '4,3'}" />
         
@@ -490,7 +490,7 @@ export function renderSpliceClosureSvg(metrics) {
       <defs>
         <linearGradient id="canisterGrad" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="var(--bg-subtle, #f8fafc)" stop-opacity="0.9" />
-          <stop offset="100%" stop-color="var(--card-subtle, #f1f5f9)" stop-opacity="0.6" />
+          <stop offset="100%" stop-color="var(--bg-card-subtle)" stop-opacity="0.6" />
         </linearGradient>
         <filter id="closureShadow" x="-5%" y="-5%" width="110%" height="110%">
           <feDropShadow dx="0" dy="2" stdDeviation="3" flood-opacity="0.08" />

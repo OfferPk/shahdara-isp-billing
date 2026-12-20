@@ -632,7 +632,7 @@ export function renderStaffPerformanceSvg(data = {}, options = {}) {
   if (collectors.length === 0) {
     return `
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 240" width="100%" height="240" class="staff-perf-svg" role="img" aria-label="No staff collections recorded">
-        <rect width="800" height="240" fill="var(--chart-bg, rgba(248, 250, 252, 0.6))" rx="8" />
+        <rect width="800" height="240" fill="var(--surface-soft)" rx="8" />
         <circle cx="400" cy="100" r="32" fill="#cbd5e1" opacity="0.4" />
         <path d="M388 95 L400 107 L412 95" stroke="#64748b" stroke-width="3" stroke-linecap="round" fill="none" />
         <text x="400" y="160" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600">No collector payments recorded in this period</text>
@@ -699,7 +699,7 @@ export function renderStaffPerformanceSvg(data = {}, options = {}) {
       </defs>
 
       <!-- Panel Background -->
-      <rect width="${width}" height="${height}" fill="var(--chart-bg, rgba(248, 250, 252, 0.6))" rx="10" />
+      <rect width="${width}" height="${height}" fill="var(--surface-soft)" rx="10" />
 
       <!-- Top Telemetry Banner -->
       <rect x="20" y="16" width="${width - 40}" height="48" rx="6" fill="rgba(14, 91, 77, 0.08)" />

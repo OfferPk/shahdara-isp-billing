@@ -71,7 +71,11 @@ const PAIR_DECISIONS = ['open', 'dismissed', 'confirmed'];
 
 function text(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC')
+      .replace(/\u001b\[[0-9;]*m/g, ' ')
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640]/g, '')
+      .replace(/\s+/g, ' ').trim()
     : '';
 }
 
@@ -79,14 +83,25 @@ function foldDigits(value) {
   return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'none', 'null', 'undefined', 'نامعلوم', 'معلوم نہیں']);
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(text(value).toLowerCase());
+  const folded = text(value).toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .trim();
+  return PLACEHOLDERS.has(folded);
+}
+
+function foldWord(value) {
+  return text(value).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
 }
 
 function idKey(value) {
-  return text(value).toLowerCase();
+  const folded = foldDigits(text(value)).toLowerCase();
+  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
+  return match ? `${match[1] || ''}${match[2]}` : folded;
 }
 
 function canonicalDay(value) {
@@ -113,13 +128,13 @@ export function validDuplicationCheckDay(value) {
 
 /** Fold a record type to the fixed plain-words list; anything unknown reads as other. */
 export function foldDuplicationCheckRecordType(value) {
-  const clean = text(value).toLowerCase();
+  const clean = foldWord(value);
   return RECORD_TYPES.includes(clean) ? clean : 'other';
 }
 
 /** Fold a pair decision to the fixed list; anything unknown reads as open. */
 export function foldDuplicationPairDecision(value) {
-  const clean = text(value).toLowerCase();
+  const clean = foldWord(value);
   return PAIR_DECISIONS.includes(clean) ? clean : 'open';
 }
 
@@ -133,6 +148,10 @@ export function foldDuplicationPairDecision(value) {
  * are dropped; the input is never mutated.
  */
 export function normalizeDuplicationPair(raw) {
+  try { return normalizeDuplicationPairInner(raw); } catch { return null; }
+}
+
+function normalizeDuplicationPairInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const recordA = text(raw.recordA);
@@ -140,12 +159,13 @@ export function normalizeDuplicationPair(raw) {
   if (!id || isPlaceholder(id)) return null;
   if (!recordA || !recordB || isPlaceholder(recordA) || isPlaceholder(recordB)) return null;
   if (idKey(recordA) === idKey(recordB)) return null;
-  const matchingFields = Array.isArray(raw.matchingFields)
-    ? [...new Set(raw.matchingFields.map((field) => text(field).toLowerCase()).filter((field) => field && !isPlaceholder(field)))].sort()
+  const rawFields = Array.isArray(raw.matchingFields)
+    ? raw.matchingFields.flatMap((field) => (typeof field === 'string' ? field.split(/[,;\u061b]/) : [field]))
     : [];
+  const matchingFields = [...new Set(rawFields.map((field) => foldWord(field)).filter((field) => field && !isPlaceholder(field)))].sort();
   if (!matchingFields.length) return null;
   const decision = foldDuplicationPairDecision(raw.decision);
-  const reason = text(raw.reason);
+  const reason = isPlaceholder(raw.reason) ? '' : text(raw.reason);
   if (decision === 'dismissed' && !reason) return null;
   return {
     id,
@@ -154,7 +174,7 @@ export function normalizeDuplicationPair(raw) {
     matchingFields,
     decision,
     reason,
-    decidedBy: text(raw.decidedBy),
+    decidedBy: isPlaceholder(raw.decidedBy) ? '' : text(raw.decidedBy),
   };
 }
 
@@ -183,6 +203,10 @@ export function normalizeDuplicationPairList(list) {
  * dropped; the input is never mutated.
  */
 export function normalizeDuplicationCheck(raw) {
+  try { return normalizeDuplicationCheckInner(raw); } catch { return null; }
+}
+
+function normalizeDuplicationCheckInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
   const dateChecked = canonicalDay(raw.dateChecked);
@@ -270,9 +294,9 @@ export function duplicationCheckOpenPairs(check) {
  */
 export function decideDuplicationPair(list, checkId, pairId, decision, reason, decidedBy) {
   const clean = normalizeDuplicationCheckList(list);
-  const wanted = text(decision).toLowerCase();
+  const wanted = foldWord(decision);
   if (!PAIR_DECISIONS.includes(wanted)) return clean;
-  const cleanReason = text(reason);
+  const cleanReason = isPlaceholder(reason) ? '' : text(reason);
   if (wanted === 'dismissed' && !cleanReason) return clean;
   return clean.map((check) => {
     if (idKey(check.id) !== idKey(checkId)) return check;
@@ -280,7 +304,7 @@ export function decideDuplicationPair(list, checkId, pairId, decision, reason, d
       ...check,
       pairs: check.pairs.map((pair) => {
         if (idKey(pair.id) !== idKey(pairId)) return pair;
-        return { ...pair, decision: wanted, reason: cleanReason, decidedBy: text(decidedBy) };
+        return { ...pair, decision: wanted, reason: cleanReason, decidedBy: isPlaceholder(decidedBy) ? '' : text(decidedBy) };
       }),
     };
   });
@@ -300,8 +324,9 @@ function normalizeFieldValue(value, field) {
 }
 
 function isGoneRecord(record) {
-  return [record.archived, record.deleted].some((flag) =>
-    flag === true || flag === 1 || (typeof flag === 'string' && ['true', 'yes', 'archived', 'deleted'].includes(text(flag).toLowerCase())));
+  const flagged = [record.archived, record.deleted].some((flag) =>
+    flag === true || flag === 1 || (typeof flag === 'string' && ['true', 'yes', 'on', 'archived', 'deleted'].includes(foldWord(flag))));
+  return flagged || ['archived', 'deleted'].includes(foldWord(record.status));
 }
 
 /**
@@ -317,9 +342,16 @@ function isGoneRecord(record) {
  */
 export function findSuspectedDuplicatePairs(records, fields = ['name', 'phone']) {
   if (!Array.isArray(records)) return [];
-  const wanted = [...new Set((Array.isArray(fields) ? fields : []).map((field) => text(field).toLowerCase()).filter((field) => field && !isPlaceholder(field)))];
+  const rawWanted = Array.isArray(fields)
+    ? fields.flatMap((field) => (typeof field === 'string' ? field.split(/[,;\u061b]/) : [field]))
+    : [];
+  const wanted = [...new Set(rawWanted.map((field) => foldWord(field)).filter((field) => field && !isPlaceholder(field)))];
   if (!wanted.length) return [];
-  const clean = records.filter((record) => record && typeof record === 'object' && !Array.isArray(record) && text(record.id) && !isPlaceholder(record.id) && !isGoneRecord(record));
+  const clean = records.filter((record) => {
+    try {
+      return record && typeof record === 'object' && !Array.isArray(record) && text(record.id) && !isPlaceholder(record.id) && !isGoneRecord(record);
+    } catch { return false; }
+  });
   const out = [];
   for (let i = 0; i < clean.length; i += 1) {
     for (let j = i + 1; j < clean.length; j += 1) {
@@ -327,9 +359,11 @@ export function findSuspectedDuplicatePairs(records, fields = ['name', 'phone'])
       const right = clean[j];
       if (idKey(left.id) === idKey(right.id)) continue;
       const matchingFields = wanted.filter((field) => {
-        const a = normalizeFieldValue(left[field], field);
-        const b = normalizeFieldValue(right[field], field);
-        return a !== '' && a === b;
+        try {
+          const a = normalizeFieldValue(left[field], field);
+          const b = normalizeFieldValue(right[field], field);
+          return a !== '' && a === b;
+        } catch { return false; }
       });
       if (!matchingFields.length) continue;
       const phoneMatches = matchingFields.includes('phone');

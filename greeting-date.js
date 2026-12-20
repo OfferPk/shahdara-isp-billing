@@ -65,22 +65,44 @@ function isLeapYear(year) {
 
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC')
+      .replace(/\u001b\[[0-9;]*m/g, ' ')
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640]/g, '')
+      .replace(/\s+/g, ' ').trim()
     : '';
+}
+
+function foldWord(value) {
+  return cleanText(value).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
 }
 
 function foldDigits(value) {
   return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'none', 'null', 'undefined', 'نامعلوم', 'معلوم نہیں']);
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  const folded = cleanText(value).toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .trim();
+  return PLACEHOLDERS.has(folded);
 }
 
 function idKey(value) {
-  return cleanText(value).toLowerCase();
+  const folded = foldDigits(cleanText(value)).toLowerCase();
+  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
+  return match ? `${match[1] || ''}${match[2]}` : folded;
+}
+
+function customerKey(value) {
+  return foldDigits(cleanText(value)).toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function canonicalDay(value) {
@@ -133,20 +155,24 @@ function nextOccurrence(record, referenceDate) {
 }
 
 export function normalizeGreetingDate(entry) {
+  try { return normalizeGreetingDateInner(entry); } catch { return null; }
+}
+
+function normalizeGreetingDateInner(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   const id = cleanText(entry.id);
   const customer = cleanText(entry.customer);
-  const kind = cleanText(entry.kind).toLowerCase();
+  const kind = foldWord(entry.kind);
   const date = canonicalDay(entry.date);
   if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer) || !GREETING_KINDS.includes(kind)) return null;
   if (!date) return null;
-  const draft = cleanText(entry.draft);
-  const sentDate = entry.sentDate === undefined || entry.sentDate === null || cleanText(entry.sentDate) === ''
+  const draft = isPlaceholder(entry.draft) ? '' : cleanText(entry.draft);
+  const sentDate = entry.sentDate === undefined || entry.sentDate === null || cleanText(entry.sentDate) === '' || isPlaceholder(entry.sentDate)
     ? ''
     : canonicalDay(entry.sentDate);
-  if (cleanText(entry.sentDate) && !sentDate) return null;
+  if (cleanText(entry.sentDate) && !isPlaceholder(entry.sentDate) && !sentDate) return null;
   let sentYear = null;
-  if (entry.sentYear !== undefined && entry.sentYear !== null && entry.sentYear !== '') {
+  if (entry.sentYear !== undefined && entry.sentYear !== null && entry.sentYear !== '' && !(typeof entry.sentYear === 'string' && isPlaceholder(entry.sentYear))) {
     if (typeof entry.sentYear === 'number' && Number.isInteger(entry.sentYear)) sentYear = entry.sentYear;
     else if (typeof entry.sentYear === 'string' && /^\d{4}$/.test(foldDigits(cleanText(entry.sentYear)))) sentYear = Number(foldDigits(cleanText(entry.sentYear)));
     else return null;
@@ -172,7 +198,7 @@ export function normalizeGreetingDateList(list) {
     const record = normalizeGreetingDate(entry);
     if (!record) continue;
     if (seenIds.has(idKey(record.id))) continue;
-    const key = `${idKey(record.customer)}|${record.kind}`;
+    const key = `${customerKey(record.customer)}|${record.kind}`;
     if (seenCustomerKind.has(key)) continue;
     seenIds.add(idKey(record.id));
     seenCustomerKind.add(key);
@@ -194,7 +220,7 @@ export function upsertGreetingDate(list, raw) {
   // A duplicate id is never rewritten: an identical re-save leaves
   // the list unchanged, and different figures are refused outright.
   if (existing) return records;
-  const clash = records.some((item) => idKey(item.customer) === idKey(record.customer)
+  const clash = records.some((item) => customerKey(item.customer) === customerKey(record.customer)
     && item.kind === record.kind);
   if (clash) return records;
   return [...records, record];
@@ -219,17 +245,17 @@ export function markGreetingSent(list, id, referenceDate) {
 }
 
 export function greetingForCustomer(list, customer) {
-  const wanted = idKey(customer);
+  const wanted = customerKey(customer);
   if (!wanted || isPlaceholder(customer)) return [];
   return normalizeGreetingDateList(list)
-    .filter((record) => idKey(record.customer) === wanted)
+    .filter((record) => customerKey(record.customer) === wanted)
     .sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export function greetingCustomers(list) {
   const firstSpelling = new Map();
   for (const record of normalizeGreetingDateList(list)) {
-    const key = record.customer.toLowerCase();
+    const key = customerKey(record.customer);
     if (!firstSpelling.has(key)) firstSpelling.set(key, record.customer);
   }
   return [...firstSpelling.values()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
@@ -265,7 +291,7 @@ export function greetingDraft(record, language) {
   if (!clean) return '';
   if (clean.draft) return clean.draft;
   const name = clean.customer;
-  if (language === 'urdu') {
+  if (['urdu', 'ur'].includes(foldWord(language))) {
     return clean.kind === 'birthday'
       ? `سالگرہ مبارک ہو، ${name}! — شاہدرہ فائبر نیٹ`
       : `کنکشن کی سالگرہ مبارک ہو، ${name}! — شاہدرہ فائبر نیٹ`;

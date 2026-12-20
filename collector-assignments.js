@@ -46,12 +46,31 @@ const MOHALLA_ALIASES = Object.freeze({
 /** Canonical mohalla key for a raw name, or null for a blank name. */
 // Bidi/control/zero-width marks never name a mohalla or a collector:
 // they only spoof the printed label, so they are stripped on read.
-const stripBidiControls = text => text.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '');
+const stripBidiControls = text => text.replace(/[\u0000-\u001f\u007f\u00ad\u0640\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '');
+// A placeholder word never names a mohalla, a collector, or an id.
+const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_.?]+|n\/?a|na|unknown|none|null|nil|tbd)$/i;
+const isPlaceholder = value => PLACEHOLDER_RE.test(typeof value === 'string' ? stripBidiControls(value.normalize('NFKC')).trim() : '');
+// Name identity fold: tatweel/diacritics and Arabic/Urdu letter
+// variants (ي/ی, ك/ک, ة/ه/ہ) never split one collector into two.
+const foldNameKey = value => stripBidiControls(String(value).normalize('NFKC'))
+  .replace(/[\u064b-\u0652\u0670]/g, '')
+  .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
+  .replace(/[\u0629\u0647]/g, '\u06c1')
+  .trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+const flagOn = value => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(stripBidiControls(value.normalize('NFKC')).trim().toLowerCase()));
+const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'inactive', 'cancelled', 'canceled', 'removed']);
+function isGoneRecord(record) {
+  if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.voided)) return true;
+  const status = typeof record.status === 'string' ? stripBidiControls(record.status.normalize('NFKC')).trim().toLowerCase() : '';
+  return GONE_STATUS.has(status);
+}
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 
 export function canonicalCollectorMohalla(value) {
   if (typeof value !== 'string') return null;
   let key = stripBidiControls(value.normalize('NFKC')).trim().toLocaleUpperCase().replace(/\s+/g, ' ');
-  if (!key) return null;
+  if (!key || PLACEHOLDER_RE.test(key)) return null;
   // The generic word alone names nothing, and a repeated prefix is
   // still just the prefix ("Mohalla Mohalla Bani" is BANII).
   while (key === 'MOHALLA' || key.startsWith('MOHALLA ')) {
@@ -70,8 +89,18 @@ function cleanText(value) {
   return stripBidiControls(value.normalize('NFKC')).trim().replace(/\s+/g, ' ');
 }
 function cleanId(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return cleanText(value);
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  // Fullwidth/Urdu-digit respellings are one assignment id, and a
+  // placeholder id names no record.
+  const id = cleanText(value)
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  return PLACEHOLDER_RE.test(id) ? '' : id;
+}
+function cleanCollectorName(value) {
+  const name = cleanText(value);
+  return PLACEHOLDER_RE.test(name) ? '' : name;
 }
 // A caller-supplied area order must never crash or scramble the
 // owner view: a throwing/NaN comparator falls back to A–Z.
@@ -97,11 +126,18 @@ function sortMohallas(rows, compareAreas, keyOf) {
  */
 export function normalizeAssignment(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanId(record.id);
-  const mohalla = canonicalCollectorMohalla(record.mohalla);
-  const collector = cleanText(record.collector);
-  if (!id || !mohalla || !collector) return null;
-  return { id, mohalla, collector };
+  try {
+    // A gone (archived/deleted/voided) assignment never re-enters,
+    // and a throwing getter is damaged input, never a crash.
+    if (isGoneRecord(record)) return null;
+    const id = cleanId(record.id);
+    const mohalla = canonicalCollectorMohalla(record.mohalla);
+    const collector = cleanCollectorName(record.collector);
+    if (!id || !mohalla || !collector) return null;
+    return { id, mohalla, collector };
+  } catch {
+    return null;
+  }
 }
 
 /** Normalise a list, dropping every half-formed record. A stored
@@ -171,10 +207,10 @@ export function removeAssignment(list, mohallaOrId) {
 
 /** Every mohalla assigned to one collector, in the caller's mohalla order when given (the app passes the numbered order), otherwise A–Z. */
 export function assignedMohallasForCollector(list, collector, compareAreas = null) {
-  const name = cleanText(collector).toLocaleLowerCase();
+  const name = foldNameKey(cleanCollectorName(collector));
   if (!name) return [];
   const rows = normalizeAssignmentList(list).filter(
-    (row) => row.collector.toLocaleLowerCase() === name,
+    (row) => foldNameKey(row.collector) === name,
   );
   return sortMohallas(rows.map((row) => row.mohalla), compareAreas, (name) => name);
 }
@@ -184,7 +220,7 @@ export function collectorsList(list) {
   const seen = new Set();
   const out = [];
   for (const row of normalizeAssignmentList(list)) {
-    const key = row.collector.toLocaleLowerCase();
+    const key = foldNameKey(row.collector);
     if (!seen.has(key)) {
       seen.add(key);
       out.push(row.collector);
@@ -217,8 +253,10 @@ export function itemMohalla(item) {
   // The first written name wins: a blank or non-text mohalla falls
   // back to the area fields instead of hiding the entry from its
   // collector.
-  for (const value of [item.mohalla, item.area, item.customerMohalla]) {
-    if (typeof value === 'string' && stripBidiControls(value).trim()) return value;
+  for (const value of [safeGet(item, 'mohalla'), safeGet(item, 'area'), safeGet(item, 'customerMohalla')]) {
+    // A placeholder mohalla names no street: fall back to the area
+    // fields instead of hiding the entry from its collector.
+    if (typeof value === 'string' && stripBidiControls(value.normalize('NFKC')).trim() && !isPlaceholder(value)) return value;
   }
   return '';
 }
@@ -233,7 +271,10 @@ export function filterForCollector(items, collector, assignments) {
   // A blank written name is the owner view; a non-text collector
   // (true, an object) is corrupt input and sees nothing, never all.
   if (collector !== null && collector !== undefined && typeof collector !== 'string') return [];
-  const name = cleanText(collector);
+  // A placeholder collector is a named corrupt filter, not the
+  // blank owner view: it sees nothing, never every entry.
+  if (typeof collector === 'string' && cleanText(collector) && isPlaceholder(collector)) return [];
+  const name = cleanCollectorName(collector);
   if (!name) return [...rows];
   const allowed = new Set(assignedMohallasForCollector(assignments, name));
   return rows.filter((item) => allowed.has(canonicalCollectorMohalla(itemMohalla(item))));
@@ -269,7 +310,7 @@ export function collectorPreview(list, collector, items, compareAreas = null) {
   const mohallas = assignedMohallasForCollector(list, collector, compareAreas);
   const filtered = filterForCollector(items, collector, assignmentsForOwner(list, compareAreas));
   return {
-    collector: cleanText(collector),
+    collector: cleanCollectorName(collector),
     mohallas,
     total: Array.isArray(items) ? items.length : 0,
     filteredCount: filtered.length,

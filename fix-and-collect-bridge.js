@@ -50,7 +50,7 @@ import { t } from './nav-language.js';
 // and money figures plain-parse — Urdu/fullwidth digits fold in while
 // booleans, hex/exponent spellings and other Number() coercions refuse.
 function foldDigits(value) {
-  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[٠-٩۰-۹０-９]/g, (ch) => {
     const code = ch.codePointAt(0);
     if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
     if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
@@ -60,18 +60,38 @@ function foldDigits(value) {
 function parsePlainAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value.trim()).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
+  const folded = stripMarks(foldDigits(value.trim())).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
   const n = Number(folded);
   return Number.isFinite(n) ? n : null;
 }
+// Name/label identity guards (QC re-audit): tatweel, zero-width and
+// bidi controls never split or spoof a customer id, a status, or a
+// fault category; fullwidth/Urdu-digit respellings fold to one id;
+// and a placeholder word is never a customer.
+const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_.?]+|n\/?a|na|unknown|none|null|nil|tbd)$/i;
+const stripMarks = text => text.replace(/[\u00AD\u0640\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '');
 function canonicalId(value) {
-  if (typeof value !== 'string' && typeof value !== 'number') return '';
-  return String(value).trim();
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
+  const id = foldDigits(stripMarks(String(value).normalize('NFKC'))).replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDER_RE.test(id) ? '' : id;
 }
 function canonicalLabel(value) {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+  return typeof value === 'string'
+    ? stripMarks(value.normalize('NFKC')).replace(/[\u064B-\u0652\u0670]/g, '').trim().replace(/\s+/g, ' ').toLowerCase()
+    : '';
 }
+const flagOn = value => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(canonicalLabel(value)));
+const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'inactive', 'cancelled', 'canceled', 'removed', 'resolved', 'closed']);
+function isGoneRecord(record) {
+  if (flagOn(safeGet(record, 'deleted')) || flagOn(safeGet(record, 'archived')) || flagOn(safeGet(record, 'voided'))) return true;
+  return GONE_STATUS.has(canonicalLabel(safeGet(record, 'state')));
+}
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+// A single customer's due above PKR 100,000,000 is damaged data, not
+// a bill: it never badges or suppresses on a false figure.
+const MAX_DUE_PKR = 100000000;
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -103,10 +123,11 @@ export function isOpenComplaintStatus(status) {
  * they can never badge or suppress one customer's reminders.
  */
 export function isFaultComplaint(complaint) {
-  if (!complaint || !isOpenComplaintStatus(complaint.status)) return false;
-  const customerId = canonicalId(complaint.customerId);
+  if (!complaint || typeof complaint !== 'object' || isGoneRecord(complaint)) return false;
+  if (!isOpenComplaintStatus(safeGet(complaint, 'status'))) return false;
+  const customerId = canonicalId(safeGet(complaint, 'customerId'));
   if (!customerId || customerId.toUpperCase() === AREA_OUTAGE_CUSTOMER_ID) return false;
-  const category = canonicalLabel(complaint.issueCategory);
+  const category = canonicalLabel(safeGet(complaint, 'issueCategory'));
   return FAULT_COMPLAINT_CATEGORIES.some((c) => canonicalLabel(c) === category);
 }
 
@@ -116,9 +137,11 @@ export function isFaultComplaint(complaint) {
  * never count — the same honesty rule as the register's 'Other'.
  */
 export function isFaultTicket(ticket) {
-  if (!ticket || !isOpenComplaintStatus(ticket.status)) return false;
-  if (!canonicalId(ticket.customerId)) return false;
-  const preset = canonicalLabel(ticket.faultPreset);
+  if (!ticket || typeof ticket !== 'object' || isGoneRecord(ticket)) return false;
+  if (!isOpenComplaintStatus(safeGet(ticket, 'status'))) return false;
+  const customerId = canonicalId(safeGet(ticket, 'customerId'));
+  if (!customerId || customerId.toUpperCase() === AREA_OUTAGE_CUSTOMER_ID) return false;
+  const preset = canonicalLabel(safeGet(ticket, 'faultPreset'));
   return FAULT_TICKET_PRESETS.some((p) => canonicalLabel(p) === preset);
 }
 
@@ -129,10 +152,10 @@ export function isFaultTicket(ticket) {
 export function buildFaultSuppressedCustomerIds(complaints, tickets) {
   const ids = new Set();
   for (const complaint of Array.isArray(complaints) ? complaints : []) {
-    if (isFaultComplaint(complaint)) ids.add(canonicalId(complaint.customerId));
+    if (isFaultComplaint(complaint)) ids.add(canonicalId(safeGet(complaint, 'customerId')));
   }
   for (const ticket of Array.isArray(tickets) ? tickets : []) {
-    if (isFaultTicket(ticket)) ids.add(canonicalId(ticket.customerId));
+    if (isFaultTicket(ticket)) ids.add(canonicalId(safeGet(ticket, 'customerId')));
   }
   return ids;
 }
@@ -160,36 +183,40 @@ export function customerHasOpenFault(complaints, tickets, customerId) {
 export function fixCollectDuePkr(state, customerId, allocations = null) {
   const wanted = canonicalId(customerId);
   if (!wanted) return 0;
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const customer = customers.find((c) => c && canonicalId(c.id) === wanted);
+  const customers = Array.isArray(safeGet(state, 'customers')) ? safeGet(state, 'customers') : [];
+  const customer = customers.find((c) => c && canonicalId(safeGet(c, 'id')) === wanted);
   if (!customer) return 0;
-  if (customer.isFreeConnection === true) return 0;
+  if (flagOn(safeGet(customer, 'isFreeConnection'))) return 0;
   const alloc = allocations || calculatePaymentAllocations(state);
   let dueCents = 0;
   const seenMonths = new Set();
-  for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-    if (!bill) continue;
-    const monthKey = typeof bill.month === 'string' && bill.month.trim() !== '' ? bill.month.trim() : null;
+  for (const bill of Array.isArray(safeGet(customer, 'bills')) ? safeGet(customer, 'bills') : []) {
+    if (!bill || typeof bill !== 'object' || isGoneRecord(bill)) continue;
+    // A digit-folded month respelling is the same bill month, never
+    // a second due; a placeholder month names no bill.
+    const rawMonth = foldDigits(stripMarks(String(safeGet(bill, 'month') ?? '').normalize('NFKC'))).trim();
+    const monthKey = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : null;
     if (monthKey !== null) {
       if (seenMonths.has(monthKey)) continue;
       seenMonths.add(monthKey);
     }
-    const summary = alloc?.forMonth?.(customer.id, bill.month);
-    const allocCents = summary && typeof summary.balanceDueCents === 'number' && Number.isFinite(summary.balanceDueCents) ? summary.balanceDueCents : null;
-    const billAmount = parsePlainAmount(bill.dueAmount ?? bill.amount);
+    let summary = null;
+    try { summary = alloc?.forMonth?.(safeGet(customer, 'id'), monthKey ?? safeGet(bill, 'month')); } catch { summary = null; }
+    const allocCents = summary && typeof safeGet(summary, 'balanceDueCents') === 'number' && Number.isFinite(safeGet(summary, 'balanceDueCents')) ? safeGet(summary, 'balanceDueCents') : null;
+    const billAmount = parsePlainAmount(safeGet(bill, 'dueAmount') ?? safeGet(bill, 'amount'));
     const balanceDueCents = allocCents !== null
       ? allocCents
       : Math.round((billAmount ?? 0) * 100);
-    if (balanceDueCents > 0) dueCents += balanceDueCents;
+    if (balanceDueCents > 0 && balanceDueCents <= MAX_DUE_PKR * 100) dueCents += balanceDueCents;
   }
-  return Math.round(dueCents / 100);
+  return Math.min(Math.round(dueCents / 100), MAX_DUE_PKR);
 }
 
 /** The badge HTML for a due amount (empty string when nothing is owed). */
 export function fixCollectBadgeHtml(duePkr) {
   const parsed = parsePlainAmount(duePkr);
   const due = parsed === null ? 0 : Math.round(parsed);
-  if (due <= 0) return '';
+  if (due <= 0 || due > MAX_DUE_PKR) return '';
   return `<span class="fix-collect-badge">${escapeHtml(t('fcx_badge', null, { amount: formatPKR(due) }))}</span>`;
 }
 

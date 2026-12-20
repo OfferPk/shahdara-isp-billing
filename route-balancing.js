@@ -32,7 +32,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 // Urdu/Arabic-Indic digits fold to ASCII so a date or stop count typed
 // on an Urdu keyboard reads the same as ASCII.
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.codePointAt(0);
     return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
   });
@@ -48,7 +48,7 @@ export function validRouteLoadDate(value) {
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (year < 1900 || month < 1 || month > 12 || day < 1) return false;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) limit = 29;
   return day <= limit;
@@ -60,15 +60,32 @@ function cleanText(value) {
   return typeof value === 'string'
     ? value
         .normalize('NFKC')
-        .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+        .replace(/[\u0000-\u001f\u007f\u00ad\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
         .replace(/\s+/gu, ' ')
         .trim()
     : '';
 }
 
 function identityKey(value) {
-  return cleanText(value).toLowerCase();
+  return foldDigits(cleanText(value)).toLowerCase();
 }
+
+const PLACEHOLDERS = new Set(['null', 'undefined', 'n/a', 'na', 'n.a.', 'none', 'unknown', 'tbd', 'not set', 'not-set', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholderText(text) {
+  const key = String(text || '').trim().toLowerCase();
+  return !key || PLACEHOLDERS.has(key) || /^[-\u2013\u2014._?]+$/.test(key);
+}
+function idText(value) {
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 0 ? String(value) : '';
+  const text = cleanText(value);
+  return isPlaceholderText(text) ? '' : text;
+}
+function idKey(value) {
+  const text = idText(value);
+  if (!text) return '';
+  return foldDigits(text).toLowerCase().replace(/[-_\s]+/g, '').replace(/([a-z])0+(\d)/g, '$1$2').replace(/^0+(\d)/, '$1');
+}
+
 
 // A stop count is a whole number a collector could walk in a day:
 // numeric and Urdu-digit strings read, booleans/hex/floats and absurd
@@ -90,8 +107,8 @@ function cleanMohallas(value) {
   const seen = new Set();
   for (const entry of value) {
     const name = cleanText(entry);
-    const key = name.toLowerCase();
-    if (name && !seen.has(key)) {
+    const key = identityKey(name);
+    if (name && !isPlaceholderText(name) && !seen.has(key)) {
       seen.add(key);
       out.push(name);
     }
@@ -100,9 +117,13 @@ function cleanMohallas(value) {
 }
 
 export function normalizeRouteLoadRecord(record) {
+  try { return normalizeRouteLoadRecordInner(record); } catch { return null; }
+}
+function normalizeRouteLoadRecordInner(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-  const id = cleanText(record.id);
+  const id = idText(record.id);
   const collector = cleanText(record.collector);
+  if (isPlaceholderText(collector)) return null;
   const date = foldedDate(record.date);
   const mohallas = cleanMohallas(record.mohallas);
   const stopsPlanned = wholeStops(record.stopsPlanned);
@@ -114,7 +135,7 @@ export function normalizeRouteLoadRecord(record) {
     mohallas,
     stopsPlanned,
     estimatedVisits: null,
-    note: cleanText(record.note),
+    note: isPlaceholderText(cleanText(record.note)) ? '' : cleanText(record.note),
   };
   if (record.estimatedVisits !== undefined && record.estimatedVisits !== null && record.estimatedVisits !== '') {
     const visits = wholeStops(record.estimatedVisits);
@@ -131,10 +152,10 @@ export function normalizeRouteLoadList(list) {
   for (const entry of list) {
     const record = normalizeRouteLoadRecord(entry);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
+    if (seenIds.has(idKey(record.id))) continue;
     const key = `${record.date}|${identityKey(record.collector)}`;
     if (seenCollectorDays.has(key)) continue;
-    seenIds.add(record.id);
+    seenIds.add(idKey(record.id));
     seenCollectorDays.add(key);
     out.push(record);
   }
@@ -142,10 +163,10 @@ export function normalizeRouteLoadList(list) {
 }
 
 export function findRouteLoadRecord(list, id) {
-  const wanted = cleanText(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
   for (const record of normalizeRouteLoadList(list)) {
-    if (record.id === wanted) return record;
+    if (idKey(record.id) === wanted) return record;
   }
   return null;
 }
@@ -154,14 +175,14 @@ export function recordRouteLoad(list, record) {
   const normalized = normalizeRouteLoadRecord(record);
   const base = normalizeRouteLoadList(list);
   if (!normalized) return base;
-  if (base.some((entry) => entry.id === normalized.id)) return base;
+  if (base.some((entry) => idKey(entry.id) === idKey(normalized.id))) return base;
   if (base.some((entry) => entry.date === normalized.date && identityKey(entry.collector) === identityKey(normalized.collector))) return base;
   return [...base, normalized];
 }
 
 export function removeRouteLoad(list, id) {
-  const wanted = cleanText(id);
-  return normalizeRouteLoadList(list).filter((record) => record.id !== wanted);
+  const wanted = idKey(id);
+  return normalizeRouteLoadList(list).filter((record) => idKey(record.id) !== wanted);
 }
 
 export function routeLoadsSorted(list) {

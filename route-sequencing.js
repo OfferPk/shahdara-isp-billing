@@ -81,7 +81,7 @@ const CANONICAL_MOHALLAS = Object.freeze([
 // Urdu/Arabic-Indic digits fold to ASCII so a due, promise date or
 // unpaid month typed on an Urdu keyboard reads the same as ASCII.
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.codePointAt(0);
     return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
   });
@@ -91,13 +91,14 @@ function foldDigits(value) {
 // decimal string (Urdu digits and thousands commas allowed), counts.
 // Booleans, arrays, hex strings and negatives are not dues and read
 // as 0, so they can never inflate or drag down a mohalla total.
+const MAX_ROUTE_DUE = 100000000;
 function num(value) {
-  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : 0;
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 && value <= MAX_ROUTE_DUE ? value : 0;
   if (typeof value !== 'string') return 0;
   const text = foldDigits(value).trim().replace(/,/g, '');
   if (!/^\d+(\.\d+)?$/.test(text)) return 0;
   const n = Number(text);
-  return Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) && n <= MAX_ROUTE_DUE ? n : 0;
 }
 
 function str(value) {
@@ -111,16 +112,54 @@ function asStop(value) {
 function normaliseText(value) {
   return str(value)
     .normalize('NFKC')
-    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[\u0000-\u001f\u007f\u00ad\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/\s+/gu, ' ')
     .trim();
 }
 
 // The mohalla field wins over area, but a blank or non-string mohalla
 // must not hide a usable area: fall through to area, then unassigned.
+function safeGet(obj, key) {
+  try { return obj ? obj[key] : undefined; } catch { return undefined; }
+}
+function safeCopy(value) {
+  const out = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  let keys = [];
+  try { keys = Object.keys(value); } catch { return out; }
+  for (const key of keys) {
+    try { out[key] = value[key]; } catch { /* throwing getter field dropped */ }
+  }
+  return out;
+}
+
+const PLACEHOLDERS = new Set(['null', 'undefined', 'n/a', 'na', 'n.a.', 'none', 'unknown', 'tbd', 'not set', 'not-set', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholderText(text) {
+  const key = String(text || '').trim().toLowerCase();
+  return !key || PLACEHOLDERS.has(key) || /^[-\u2013\u2014._?]+$/.test(key);
+}
+
 function mohallaRaw(stop) {
   const s = asStop(stop);
-  return normaliseText(s.mohalla) || normaliseText(s.area);
+  const mohalla = normaliseText(safeGet(s, 'mohalla'));
+  if (!isPlaceholderText(mohalla)) return mohalla;
+  const area = normaliseText(safeGet(s, 'area'));
+  return isPlaceholderText(area) ? '' : area;
+}
+function flagOn(value) {
+  return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes'].includes(normaliseText(value).toLowerCase()));
+}
+function isGoneStop(stop) {
+  const s = asStop(stop);
+  if (flagOn(safeGet(s, 'archived')) || flagOn(safeGet(s, 'deleted'))) return true;
+  const state = normaliseText(safeGet(s, 'status')).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['archived', 'deleted', 'removed', 'gone', 'inactive'].includes(state);
+}
+function customerKey(stop) {
+  const raw = safeGet(asStop(stop), 'customerId');
+  const text = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : normaliseText(raw);
+  if (isPlaceholderText(text)) return '';
+  return foldDigits(text).toLowerCase().replace(/[-_\s]+/g, '').replace(/([a-z])0+(\d)/g, '$1$2').replace(/^0+(\d)/, '$1');
 }
 
 function stripMohallaPrefix(text) {
@@ -171,8 +210,8 @@ export function routeMohallaLabel(stop = {}) {
 /** The route builder's collected definition, shared here so the two agree. */
 export function isRouteStopCollected(stop = {}) {
   const s = asStop(stop);
-  const outcome = normaliseText(s.outcome).toLowerCase();
-  return s.isCollected === true || outcome === 'paid' || outcome === 'partial';
+  const outcome = normaliseText(safeGet(s, 'outcome')).toLowerCase();
+  return safeGet(s, 'isCollected') === true || outcome === 'paid' || outcome === 'partial';
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -187,7 +226,7 @@ function validDateStr(value) {
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (year < 1900 || month < 1 || month > 12 || day < 1) return '';
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return '';
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) limit = 29;
   return day <= limit ? text : '';
@@ -200,7 +239,7 @@ function validMonthStr(value) {
   const m = /^(\d{4})-(\d{2})$/.exec(text);
   if (!m) return '';
   const month = Number(m[2]);
-  return Number(m[1]) >= 1900 && month >= 1 && month <= 12 ? text : '';
+  return Number(m[1]) >= 1900 && Number(m[1]) <= 2100 && month >= 1 && month <= 12 ? text : '';
 }
 
 /**
@@ -212,10 +251,10 @@ function validMonthStr(value) {
  */
 export function isWaadaBroken(stop = {}, todayStr = '') {
   const s = asStop(stop);
-  if (isRouteStopCollected(s)) return false;
-  if (s.waadaBroken === true) return true;
-  if (normaliseText(s.promiseStatus).toLowerCase() === 'broken') return true;
-  const promiseDate = validDateStr(s.promiseDate) || validDateStr(s.waadaDate);
+  if (isRouteStopCollected(s) || isGoneStop(s)) return false;
+  if (safeGet(s, 'waadaBroken') === true) return true;
+  if (normaliseText(safeGet(s, 'promiseStatus')).toLowerCase() === 'broken') return true;
+  const promiseDate = validDateStr(safeGet(s, 'promiseDate')) || validDateStr(safeGet(s, 'waadaDate'));
   const today = validDateStr(todayStr);
   if (!promiseDate || !today) return false;
   return promiseDate < today;
@@ -241,10 +280,18 @@ export function isWaadaBroken(stop = {}, todayStr = '') {
 export function sequenceRouteStops(stops = [], options = {}) {
   const list = Array.isArray(stops) ? stops : [];
   const opts = asStop(options);
-  const todayStr = validDateStr(opts.todayStr) || new Date().toISOString().slice(0, 10);
+  const todayStr = validDateStr(safeGet(opts, 'todayStr')) || new Date().toISOString().slice(0, 10);
 
-  const copies = list.map((stop, index) => {
-    const copy = { ...asStop(stop) };
+  const seenCustomers = new Set();
+  const deduped = list.filter((stop) => {
+    const key = customerKey(stop);
+    if (!key) return true;
+    if (seenCustomers.has(key)) return false;
+    seenCustomers.add(key);
+    return true;
+  });
+  const copies = deduped.map((stop, index) => {
+    const copy = safeCopy(stop);
     copy.originalIndex = index;
     copy.mohallaKey = routeMohallaKey(copy);
     copy.mohallaLabel = routeMohallaLabel(copy);
@@ -269,7 +316,7 @@ export function sequenceRouteStops(stops = [], options = {}) {
     group.stops.push(stop);
     group.totalStops += 1;
     group.totalDue += num(stop.totalDue);
-    if (!isRouteStopCollected(stop)) {
+    if (!isRouteStopCollected(stop) && !isGoneStop(stop)) {
       group.pendingStops += 1;
       group.pendingDue += num(stop.totalDue);
     }
@@ -281,8 +328,10 @@ export function sequenceRouteStops(stops = [], options = {}) {
     // ties break by the caller's mohalla order when given (the app
     // passes the numbered order), otherwise by label — the module
     // stays import-free, so the order is supplied, never copied here.
-    if (typeof opts.compareAreas === 'function') {
-      const compared = opts.compareAreas(a.label, b.label);
+    const compareAreas = safeGet(opts, 'compareAreas');
+    if (typeof compareAreas === 'function') {
+      let compared;
+      try { compared = compareAreas(a.label, b.label); } catch { compared = NaN; }
       if (typeof compared === 'number' && Number.isFinite(compared) && compared !== 0) return compared;
     }
     return a.label.localeCompare(b.label);
@@ -293,8 +342,8 @@ export function sequenceRouteStops(stops = [], options = {}) {
     const rankA = groupRank.get(a.mohallaKey);
     const rankB = groupRank.get(b.mohallaKey);
     if (rankA !== rankB) return rankA - rankB;
-    const collectedA = isRouteStopCollected(a);
-    const collectedB = isRouteStopCollected(b);
+    const collectedA = isRouteStopCollected(a) || isGoneStop(a);
+    const collectedB = isRouteStopCollected(b) || isGoneStop(b);
     if (collectedA !== collectedB) return collectedA ? 1 : -1;
     if (a.waadaBroken !== b.waadaBroken) return a.waadaBroken ? -1 : 1;
     if (num(b.totalDue) !== num(a.totalDue)) return num(b.totalDue) - num(a.totalDue);

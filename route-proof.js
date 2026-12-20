@@ -51,7 +51,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 // Urdu/Arabic-Indic digits fold to ASCII so a date or stop label typed
 // on an Urdu keyboard reads the same as ASCII.
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.codePointAt(0);
     return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
   });
@@ -65,7 +65,7 @@ export function validRouteProofDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1900 || month < 1 || month > 12) return null;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return null;
   let maxDay = DAYS_IN_MONTH[month - 1];
   if (month === 2 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) maxDay = 29;
   if (day < 1 || day > maxDay) return null;
@@ -78,7 +78,7 @@ function cleanText(value) {
   return typeof value === 'string'
     ? value
         .normalize('NFKC')
-        .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+        .replace(/[\u0000-\u001f\u007f\u00ad\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
         .replace(/\s+/gu, ' ')
         .trim()
     : '';
@@ -91,15 +91,32 @@ function identityKey(value) {
   return foldDigits(cleanText(value)).toLowerCase();
 }
 
+const PLACEHOLDERS = new Set(['null', 'undefined', 'n/a', 'na', 'n.a.', 'none', 'unknown', 'tbd', 'not set', 'not-set', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholderText(text) {
+  const key = String(text || '').trim().toLowerCase();
+  return !key || PLACEHOLDERS.has(key) || /^[-\u2013\u2014._?]+$/.test(key);
+}
+function idText(value) {
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 0 ? String(value) : '';
+  const text = cleanText(value);
+  return isPlaceholderText(text) ? '' : text;
+}
+function idKey(value) {
+  const text = idText(value);
+  if (!text) return '';
+  return foldDigits(text).toLowerCase().replace(/[-_\s]+/g, '').replace(/([a-z])0+(\d)/g, '$1$2').replace(/^0+(\d)/, '$1');
+}
+
+
 function compareText(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Split a textarea-style value (one stop per line) into trimmed labels. */
 export function splitStopLines(value) {
-  if (Array.isArray(value)) return value.map(cleanText).filter(Boolean);
+  if (Array.isArray(value)) return value.map(cleanText).filter((s) => s && !isPlaceholderText(s));
   if (typeof value !== 'string') return [];
-  return value.split('\n').map(cleanText).filter(Boolean);
+  return value.split('\n').map(cleanText).filter((s) => s && !isPlaceholderText(s));
 }
 
 /** Dedupe stop labels case-insensitively, keeping the first spelling. */
@@ -120,18 +137,21 @@ function dedupeStops(stops) {
  * string "stop | reason". Returns null when the pair is unusable.
  */
 export function normalizeSkippedStop(value) {
+  try { return normalizeSkippedStopInner(value); } catch { return null; }
+}
+function normalizeSkippedStopInner(value) {
   if (typeof value === 'string') {
     const parts = value.split('|');
     if (parts.length < 2) return null;
     const stop = cleanText(parts[0]);
     const reason = cleanText(parts.slice(1).join('|'));
-    if (!stop || !reason) return null;
+    if (!stop || !reason || isPlaceholderText(stop) || isPlaceholderText(reason)) return null;
     return { stop, reason };
   }
   if (value && typeof value === 'object') {
     const stop = cleanText(value.stop);
     const reason = cleanText(value.reason);
-    if (!stop || !reason) return null;
+    if (!stop || !reason || isPlaceholderText(stop) || isPlaceholderText(reason)) return null;
     return { stop, reason };
   }
   return null;
@@ -142,12 +162,18 @@ export function normalizeSkippedStop(value) {
  * counts do not account for every planned stop exactly once.
  */
 export function normalizeRouteProof(raw) {
+  try { return normalizeRouteProofInner(raw); } catch { return null; }
+}
+function normalizeRouteProofInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = cleanText(raw.id);
+  const id = idText(raw.id);
   const route = cleanText(raw.route);
   const date = validRouteProofDate(raw.date);
-  const collector = cleanText(raw.collector);
-  if (!id || !route || !date) return null;
+  const collectorRaw = cleanText(raw.collector);
+  const collector = isPlaceholderText(collectorRaw) ? '' : collectorRaw;
+  if (!id || !route || isPlaceholderText(route) || !date) return null;
+  const rawLabels = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : []).map(cleanText).filter(Boolean);
+  if ([...rawLabels(raw.planned), ...rawLabels(raw.visited)].some((label) => isPlaceholderText(label))) return null;
   const planned = dedupeStops(splitStopLines(raw.planned));
   if (planned.length === 0) return null;
   const plannedByKey = new Map(planned.map((stop) => [identityKey(stop), stop]));
@@ -192,12 +218,12 @@ export function normalizeRouteProofList(list) {
   const out = [];
   for (const raw of list) {
     const proof = normalizeRouteProof(raw);
-    if (!proof || seen.has(proof.id)) continue;
+    if (!proof || seen.has(idKey(proof.id))) continue;
     // One proof per route day holds in a stored list too, not only on
     // upsert: a second proof for the same route+date never loads.
     const routeDay = `${identityKey(proof.route)}|${proof.date}`;
     if (seenRouteDays.has(routeDay)) continue;
-    seen.add(proof.id);
+    seen.add(idKey(proof.id));
     seenRouteDays.add(routeDay);
     out.push(proof);
   }
@@ -206,9 +232,9 @@ export function normalizeRouteProofList(list) {
 
 /** Find one proof by id, or null. */
 export function findRouteProof(list, id) {
-  const key = cleanText(id);
+  const key = idKey(id);
   if (!key) return null;
-  return normalizeRouteProofList(list).find((proof) => proof.id === key) ?? null;
+  return normalizeRouteProofList(list).find((proof) => idKey(proof.id) === key) ?? null;
 }
 
 /**
@@ -221,7 +247,7 @@ export function upsertRouteProof(list, raw) {
   const base = normalizeRouteProofList(list);
   const proof = normalizeRouteProof(raw);
   if (!proof) return base;
-  const sameId = base.find((item) => item.id === proof.id);
+  const sameId = base.find((item) => idKey(item.id) === idKey(proof.id));
   if (sameId) {
     return JSON.stringify(sameId) === JSON.stringify(proof) ? base : base;
   }
@@ -234,9 +260,9 @@ export function upsertRouteProof(list, raw) {
 
 /** Remove one proof by id. */
 export function removeRouteProof(list, id) {
-  const key = cleanText(id);
+  const key = idKey(id);
   if (!key) return normalizeRouteProofList(list);
-  return normalizeRouteProofList(list).filter((proof) => proof.id !== key);
+  return normalizeRouteProofList(list).filter((proof) => idKey(proof.id) !== key);
 }
 
 /** One route day's proof, or null when none was recorded. */

@@ -111,7 +111,27 @@ function isPlainObject(value) {
 
 function text(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
-  return typeof value === 'string' ? stripBidi(value.normalize('NFKC')).trim() : '';
+  return typeof value === 'string'
+    ? stripBidi(value.normalize('NFKC')).replace(/\s+/g, ' ').trim() : '';
+}
+// Placeholder spellings name nobody; canonical identity folds case,
+// Urdu/Arabic/fullwidth digits, bidi and spacing variants of one id.
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'n.a.', 'unknown', 'null',
+  'undefined', 'none', '-', '--', '?', 'tbd', 'missing']);
+function isPlaceholderText(value) {
+  return PLACEHOLDER_TEXT.has(text(value).toLowerCase().replace(/\.+$/, ''));
+}
+function canonicalKey(value) {
+  const cleaned = foldDigits(text(value)).toLowerCase();
+  return PLACEHOLDER_TEXT.has(cleaned.replace(/\.+$/, '')) ? '' : cleaned;
+}
+function safeGet(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
+function truthyMark(value) {
+  return value === true || value === 1
+    || (typeof value === 'string'
+      && ['true', 'yes', 'on', 'y'].includes(value.trim().toLowerCase()));
 }
 
 function asFiniteNumber(value) {
@@ -167,22 +187,31 @@ function asWholePositive(value, fallback) {
 // so it never survives normalisation.
 export function normalizeAtRiskThresholds(input) {
   const raw = isPlainObject(input) ? input : {};
+  // A forged/absurd threshold is clamped inside a sane range, never
+  // left so large that no customer could ever signal; the late-month
+  // minimum can never exceed the window it is counted in.
+  const recentMonths = Math.min(24,
+    asWholePositive(safeGet(raw, 'recentMonths'), DEFAULT_AT_RISK_THRESHOLDS.recentMonths));
   return {
-    lateDays: asWholePositive(raw.lateDays, DEFAULT_AT_RISK_THRESHOLDS.lateDays),
-    recentMonths: asWholePositive(raw.recentMonths, DEFAULT_AT_RISK_THRESHOLDS.recentMonths),
-    minLateMonths: asWholePositive(raw.minLateMonths, DEFAULT_AT_RISK_THRESHOLDS.minLateMonths),
-    gapDays: asWholePositive(raw.gapDays, DEFAULT_AT_RISK_THRESHOLDS.gapDays),
+    lateDays: Math.min(366,
+      asWholePositive(safeGet(raw, 'lateDays'), DEFAULT_AT_RISK_THRESHOLDS.lateDays)),
+    recentMonths,
+    minLateMonths: Math.min(recentMonths,
+      asWholePositive(safeGet(raw, 'minLateMonths'), DEFAULT_AT_RISK_THRESHOLDS.minLateMonths)),
+    gapDays: Math.min(3650,
+      asWholePositive(safeGet(raw, 'gapDays'), DEFAULT_AT_RISK_THRESHOLDS.gapDays)),
   };
 }
 
 function customerKey(customer) {
-  const id = text(customer?.id);
+  const id = canonicalKey(safeGet(customer, 'id'));
   return id === '' ? null : id;
 }
 
 function customerName(customer) {
-  const name = text(customer?.name) || text(customer?.customerName);
-  return name === '' ? (customerKey(customer) ?? 'Unknown') : name;
+  const name = [safeGet(customer, 'name'), safeGet(customer, 'customerName')]
+    .map(text).find(value => value !== '' && !isPlaceholderText(value)) ?? '';
+  return name === '' ? (text(safeGet(customer, 'id')) || 'Unknown') : name;
 }
 
 // Payment-lateness signal. Window = the last `recentMonths`
@@ -195,6 +224,9 @@ function paymentLateSignal(latenessDays, thresholds) {
   const values = (Array.isArray(latenessDays) ? latenessDays : [])
     .map(asFiniteNumber)
     .filter((n) => n !== null)
+    // A forged lateness figure is clamped to a year either way; the
+    // detail line never prints a billion days.
+    .map((n) => Math.min(366, Math.max(-366, n)))
     .slice(-thresholds.recentMonths);
   if (values.length === 0) return null;
   const lateCount = values.filter((n) => n > 0).length;
@@ -262,21 +294,29 @@ export function buildAtRiskList({
   const latenessByCustomer = new Map();
   for (const entry of Array.isArray(paymentLateness) ? paymentLateness : []) {
     if (!isPlainObject(entry)) continue;
-    const key = text(entry.customerId);
+    const key = canonicalKey(safeGet(entry, 'customerId'));
     if (key === '') continue;
-    latenessByCustomer.set(key, entry.latenessDays);
+    // A duplicate empty row never erases the drift already recorded:
+    // the row carrying more settled months wins.
+    const days = safeGet(entry, 'latenessDays');
+    const previous = latenessByCustomer.get(key);
+    if (!latenessByCustomer.has(key)
+      || (Array.isArray(days) ? days.length : 0)
+        > (Array.isArray(previous) ? previous.length : 0)) {
+      latenessByCustomer.set(key, days);
+    }
   }
   const repeatByCustomer = new Map();
   for (const entry of Array.isArray(repeatFaults) ? repeatFaults : []) {
     if (typeof entry === 'string') {
-      const key = text(entry);
+      const key = canonicalKey(entry);
       if (key !== '' && !repeatByCustomer.has(key)) repeatByCustomer.set(key, null);
       continue;
     }
     if (!isPlainObject(entry)) continue;
-    const key = text(entry.customerId);
+    const key = canonicalKey(safeGet(entry, 'customerId'));
     if (key === '') continue;
-    const rawCount = asFiniteNumber(entry.count);
+    const rawCount = asFiniteNumber(safeGet(entry, 'count'));
     const count = rawCount !== null && Number.isSafeInteger(rawCount) && rawCount > 0 ? rawCount : null;
     const previous = repeatByCustomer.get(key);
     if (!repeatByCustomer.has(key) || (count !== null && (previous === null || count > previous))) {
@@ -284,18 +324,25 @@ export function buildAtRiskList({
     }
   }
   const unhappyCustomers = new Set();
+  const UNHAPPY_RATINGS = new Set(['unhappy', 'very unhappy', 'dissatisfied',
+    'unsatisfied', 'not happy']);
   for (const note of Array.isArray(satisfactionNotes) ? satisfactionNotes : []) {
     if (!isPlainObject(note)) continue;
-    if (text(note.rating).toLowerCase() !== 'unhappy') continue;
-    const key = text(note.customerId);
+    const rating = text(safeGet(note, 'rating')).toLowerCase().replace(/\.+$/, '');
+    if (!UNHAPPY_RATINGS.has(rating)) continue;
+    const key = canonicalKey(safeGet(note, 'customerId'));
     if (key !== '') unhappyCustomers.add(key);
   }
   const activityByCustomer = new Map();
+  const todayClean = validAtRiskDate(today) ? cleanDateText(today) : null;
   for (const entry of Array.isArray(lastActivity) ? lastActivity : []) {
     if (!isPlainObject(entry)) continue;
-    const key = text(entry.customerId);
-    if (key === '' || !validAtRiskDate(entry.lastDate)) continue;
-    const clean = cleanDateText(entry.lastDate);
+    const key = canonicalKey(safeGet(entry, 'customerId'));
+    const lastDate = safeGet(entry, 'lastDate');
+    if (key === '' || !validAtRiskDate(lastDate)) continue;
+    const clean = cleanDateText(lastDate);
+    // A forged future activity date never suppresses a real gap.
+    if (todayClean && clean > todayClean) continue;
     const previous = activityByCustomer.get(key);
     if (!previous || clean > previous) activityByCustomer.set(key, clean);
   }
@@ -307,9 +354,14 @@ export function buildAtRiskList({
     const key = customerKey(customer);
     if (key === null || seenCustomers.has(key)) continue;
     seenCustomers.add(key);
-    // Already churned/archived customers are not a drift warning.
-    if (customer.archived === true || customer.archived === 1 ||
-        (typeof customer.archived === 'string' && customer.archived.trim().toLowerCase() === 'true')) continue;
+    // Already churned/archived customers are not a drift warning,
+    // under any gone spelling the record may carry.
+    const goneStatus = [safeGet(customer, 'status'), safeGet(customer, 'lifecycle')]
+      .map(value => text(value).toLowerCase().replace(/\.+$/, ''));
+    if (truthyMark(safeGet(customer, 'archived'))
+      || truthyMark(safeGet(customer, 'deleted'))
+      || goneStatus.some(status => ['archived', 'disconnected', 'churned',
+        'deleted', 'closed'].includes(status))) continue;
     const signals = [];
     const late = paymentLateSignal(latenessByCustomer.get(key), thresholds);
     if (late) signals.push(late);
@@ -319,31 +371,30 @@ export function buildAtRiskList({
     if (gap) signals.push(gap);
     if (signals.length === 0) continue;
     rows.push({
-      customerId: key,
+      customerId: text(safeGet(customer, 'id')),
       customerName: customerName(customer),
-      mohalla: text(customer.mohalla) || text(customer.area) || '',
+      mohalla: [safeGet(customer, 'mohalla'), safeGet(customer, 'area')]
+        .map(text).find(value => value !== '' && !isPlaceholderText(value)) ?? '',
       signals,
       signalCount: signals.length,
     });
   }
   rows.sort((a, b) => {
     if (b.signalCount !== a.signalCount) return b.signalCount - a.signalCount;
-    const name = a.customerName.localeCompare(b.customerName);
+    const name = a.customerName.localeCompare(b.customerName, undefined, { numeric: true });
     if (name !== 0) return name;
-    return a.customerId.localeCompare(b.customerId);
+    return a.customerId.localeCompare(b.customerId, undefined, { numeric: true });
   });
   return { thresholds, today: validAtRiskDate(today) ? cleanDateText(today) : null, rows };
 }
 
 export function atRiskSummaryText(view) {
-  if (!view || !Array.isArray(view.rows)) return 'No at-risk view.';
-  if (view.rows.length === 0) return 'No customer meets an at-risk threshold right now.';
-  const signalTotal = view.rows.reduce((sum, row) => {
-    const n = plainNumber(row?.signalCount);
-    return sum + (n !== null && Number.isSafeInteger(n) ? n : (Array.isArray(row?.signals) ? row.signals.length : 0));
-  }, 0);
+  const viewRows = safeGet(view, 'rows');
+  if (!view || !Array.isArray(viewRows)) return 'No at-risk view.';
+  if (viewRows.length === 0) return 'No customer meets an at-risk threshold right now.';
+  const signalTotal = viewRows.reduce((sum, row) => sum + safeSignalCount(row), 0);
   return (
-    `${view.rows.length} at-risk customer${view.rows.length === 1 ? '' : 's'}, ` +
+    `${viewRows.length} at-risk customer${viewRows.length === 1 ? '' : 's'}, ` +
     `${signalTotal} signal${signalTotal === 1 ? '' : 's'} in total.`
   );
 }
@@ -358,35 +409,49 @@ function escapeAtRiskHtml(value) {
 }
 
 function csvCell(value) {
-  let str = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
-  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  // Bidi marks and line breaks never ride into the sheet, and a
+  // formula hiding behind leading space is defused like a bare one.
+  let str = stripBidi(String(value ?? '')).replace(/[\r\n]+/g, ' ');
+  if (/^\s*[=+\-@\t]/.test(str)) str = `'${str.trimStart()}`;
+  return /[",]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 function safeSignals(row) {
-  return Array.isArray(row?.signals)
-    ? row.signals.filter((s) => s && typeof s === 'object')
+  const signals = safeGet(row, 'signals');
+  return Array.isArray(signals)
+    ? signals.filter((s) => s && typeof s === 'object')
     : [];
 }
 function safeSignalCount(row) {
-  const n = plainNumber(row?.signalCount);
-  return n !== null && Number.isSafeInteger(n) ? n : safeSignals(row).length;
+  // The signals actually carried are the count; a forged
+  // signalCount beside them is ignored, and alone it is capped at
+  // the four signal types that exist.
+  const signals = safeGet(row, 'signals');
+  if (Array.isArray(signals)) return safeSignals(row).length;
+  const n = plainNumber(safeGet(row, 'signalCount'));
+  return n !== null && Number.isSafeInteger(n) ? Math.min(4, n) : 0;
+}
+function signalText(value) {
+  return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
+    ? String(value) : '';
 }
 
 export function atRiskHtml(view) {
-  if (!view || !Array.isArray(view.rows) || view.rows.length === 0) {
+  const viewRows = safeGet(view, 'rows');
+  if (!view || !Array.isArray(viewRows) || viewRows.length === 0) {
     return '<p class="empty-state">No customer meets an at-risk threshold right now.</p>';
   }
-  const rowsHtml = view.rows
+  const rowsHtml = viewRows
     .filter((row) => row && typeof row === 'object')
     .map((row) => {
       const signalsHtml = safeSignals(row)
-        .map((s) => `<li><strong>${escapeAtRiskHtml(s.label)}</strong> — ${escapeAtRiskHtml(s.detail)}</li>`)
+        .map((s) => `<li><strong>${escapeAtRiskHtml(signalText(safeGet(s, 'label')))}</strong> — ${escapeAtRiskHtml(signalText(safeGet(s, 'detail')))}</li>`)
         .join('');
+      const mohalla = signalText(safeGet(row, 'mohalla'));
       return (
-        `<div class="ds-stack-item"><strong>${escapeAtRiskHtml(row.customerName)}</strong>` +
-        `${row.mohalla ? ` · ${escapeAtRiskHtml(row.mohalla)}` : ''} ` +
+        `<div class="ds-stack-item"><strong>${escapeAtRiskHtml(signalText(safeGet(row, 'customerName')))}</strong>` +
+        `${mohalla ? ` · ${escapeAtRiskHtml(mohalla)}` : ''} ` +
         `(${safeSignalCount(row)} signal${safeSignalCount(row) === 1 ? '' : 's'}) ` +
-        `<button class="secondary-button btn-sm" type="button" data-at-risk-customer-id="${escapeAtRiskHtml(row.customerId)}">Open profile</button>` +
+        `<button class="secondary-button btn-sm" type="button" data-at-risk-customer-id="${escapeAtRiskHtml(signalText(safeGet(row, 'customerId')))}">Open profile</button>` +
         `<ul class="ds-tight-list">${signalsHtml}</ul></div>`
       );
     })
@@ -399,16 +464,17 @@ export function atRiskHtml(view) {
 
 export function atRiskCsv(view) {
   const header = 'customerId,customerName,mohalla,signalCount,signals';
-  if (!view || !Array.isArray(view.rows)) return header;
-  const lines = view.rows
+  const viewRows = safeGet(view, 'rows');
+  if (!view || !Array.isArray(viewRows)) return header;
+  const lines = viewRows
     .filter((row) => row && typeof row === 'object')
     .map((row) =>
       [
-        csvCell(row.customerId),
-        csvCell(row.customerName),
-        csvCell(row.mohalla),
+        csvCell(signalText(safeGet(row, 'customerId'))),
+        csvCell(signalText(safeGet(row, 'customerName'))),
+        csvCell(signalText(safeGet(row, 'mohalla'))),
         csvCell(safeSignalCount(row)),
-        csvCell(safeSignals(row).map((s) => `${s.label ?? ''}: ${s.detail ?? ''}`).join('; ')),
+        csvCell(safeSignals(row).map((s) => `${signalText(safeGet(s, 'label'))}: ${signalText(safeGet(s, 'detail'))}`).join('; ')),
       ].join(',')
     );
   return [header, ...lines].join('\n');

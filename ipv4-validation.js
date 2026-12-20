@@ -15,15 +15,24 @@
  * check in updateCustomerProfile refuses an invalid value.
  */
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value)
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+const PLACEHOLDERS = new Set(['', 'notset', 'na', 'unknown', 'none', 'null', 'undefined', 'pending', 'tbd', 'nil']);
+
+function placeholderKey(value) {
+  return foldDigits(String(value).replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u0640\u061C]/g, ''))
+    .toLowerCase().replace(/[\s._\-\u2013\u2014\u2026/]+/g, '');
+}
 
 function cleanIpv4(value) {
   if (typeof value !== 'string') return null;
-  return foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, ''))
+  return foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u0640\u061C]/g, ''))
     .replace(/[\u3002\uFF0E\uFF61\u066B]/g, '.')
-    .trim();
+    .trim()
+    .replace(/\s*\.\s*/g, '.');
 }
 
 export function isValidIpv4(value) {
@@ -38,7 +47,7 @@ export function ipv4HintState(value) {
   if (value === null || value === undefined) return { empty: true, valid: false, tip: false };
   const raw = cleanIpv4(value);
   if (raw === null) return { empty: false, valid: false, tip: false };
-  if (PLACEHOLDERS.has(raw.toLowerCase())) return { empty: true, valid: false, tip: false };
+  if (PLACEHOLDERS.has(placeholderKey(raw))) return { empty: true, valid: false, tip: false };
   if (isValidIpv4(raw)) return { empty: false, valid: true, tip: false };
   // Partial: only digits and dots, at most four parts, every complete
   // octet in range with no leading zero, and an empty part only as the

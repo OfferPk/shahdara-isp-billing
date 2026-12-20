@@ -45,7 +45,10 @@ export const MAC_OUI_VENDORS = Object.freeze(Object.fromEntries(
 const RANDOMIZED_SECOND_DIGITS = new Set(['2', '6', 'A', 'E']);
 
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value)
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 /**
@@ -60,11 +63,12 @@ function foldDigits(value) {
  */
 export function normalizeMacHex(value) {
   if (typeof value !== 'string') return null;
-  const raw = foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, ''))
-    .replace(/\uFF1A/g, ':').replace(/[\uFF0D\u2010-\u2013]/g, '-').replace(/\uFF0E/g, '.')
+  const raw = foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u0640\u061C]/g, ''))
+    .replace(/\uFF1A/g, ':').replace(/[\uFF0D\u2010-\u2015\u2212]/g, '-').replace(/[\uFF0E\u2024]/g, '.')
+    .replace(/\s+/g, ' ')
     .trim();
   if (!raw) return null;
-  if (/^[0-9A-Fa-f]+$/.test(raw)) return raw.toUpperCase();
+  if (/^[0-9A-Fa-f]+$/.test(raw)) return raw.length <= 12 ? raw.toUpperCase() : null;
   const separators = [...new Set(raw.replace(/[0-9A-Fa-f]/g, ''))];
   if (separators.length !== 1) return null;
   const separator = separators[0];
@@ -72,6 +76,7 @@ export function normalizeMacHex(value) {
   const groupSize = separator === '.' ? 4 : 2;
   const groups = raw.split(separator);
   const hexLength = groups.join('').length;
+  if (hexLength > 12) return null;
   for (let index = 0; index < groups.length; index += 1) {
     const group = groups[index];
     const last = index === groups.length - 1;
@@ -89,16 +94,22 @@ export function normalizeMacHex(value) {
   return hex ? hex.toUpperCase() : null;
 }
 
+// The all-zero and broadcast addresses are placeholders, never a
+// router's factory MAC, so they never read as a complete address.
+function isPlaceholderMacHex(hex) {
+  return hex === '000000000000' || hex === 'FFFFFFFFFFFF';
+}
+
 /** True only for a complete 48-bit MAC (exactly 12 hex digits). */
 export function isFullMacAddress(value) {
   const hex = normalizeMacHex(value);
-  return hex !== null && hex.length === 12;
+  return hex !== null && hex.length === 12 && !isPlaceholderMacHex(hex);
 }
 
 /** The 3-octet OUI prefix (6 uppercase hex chars) of a full MAC, else null. */
 export function macOuiPrefix(value) {
   const hex = normalizeMacHex(value);
-  return hex !== null && hex.length === 12 ? hex.slice(0, 6) : null;
+  return hex !== null && hex.length === 12 && !isPlaceholderMacHex(hex) ? hex.slice(0, 6) : null;
 }
 
 /**

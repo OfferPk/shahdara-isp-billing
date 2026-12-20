@@ -86,6 +86,19 @@ export const UNASSIGNED_ZONE_KEY = 'unassigned';
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
+function fold(value) { return cleanText(value).normalize('NFKC').replace(/\u0640/g, ''); }
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'tbd', 'unknown']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(fold(value).toLowerCase()); }
+function idKey(value) {
+  const raw = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : fold(value);
+  if (isPlaceholder(raw)) return '';
+  const compact = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return compact.replace(/^(.*?)(0+)(\d+)$/, '$1$3').replace(/^0+(\d)$/, '$1');
+}
+function isArchived(customer) {
+  const v = customer?.archived;
+  return v === true || v === 1 || (typeof v === 'string' && ['true', '1', 'yes'].includes(fold(v).toLowerCase()));
+}
 
 // One dispatch line stays one line: newlines and bidi controls in a
 // title/detail cannot forge extra worklist rows in the WhatsApp text.
@@ -145,10 +158,11 @@ function zoneNamedInText(text) {
 function customerIndex(customers) {
   const byId = new Map();
   for (const customer of Array.isArray(customers) ? customers : []) {
-    if (customer && customer.id !== null && customer.id !== undefined && customer.id !== '') {
+    const key = customer ? idKey(customer.id) : '';
+    if (key) {
       // First row wins: a later duplicate (e.g. an archived copy)
       // must not silently replace the customer the board routes to.
-      if (!byId.has(String(customer.id))) byId.set(String(customer.id), customer);
+      if (!byId.has(key)) byId.set(key, customer);
     }
   }
   return byId;
@@ -194,7 +208,7 @@ export function buildFieldDispatchBoard(state, sources = {}) {
   const seenItems = new Set();
   const addItem = (zone, item) => {
     // The same open item submitted twice is one dispatch, not two.
-    const dedupeKey = item.id ? `${item.type}:${String(item.id).toLowerCase()}` : '';
+    const dedupeKey = idKey(item.id) ? `${item.type}:${idKey(item.id)}` : '';
     if (dedupeKey && seenItems.has(dedupeKey)) return;
     if (dedupeKey) seenItems.add(dedupeKey);
     const group = groupFor(zone);
@@ -206,18 +220,18 @@ export function buildFieldDispatchBoard(state, sources = {}) {
   // Open tickets first: they mark which complaints they already cover.
   const openTickets = tickets.filter((ticket) => ticket.status !== 'Resolved');
   const coveredComplaintIds = new Set(
-    openTickets.map((ticket) => cleanText(ticket.complaintId)).filter(Boolean)
+    openTickets.map((ticket) => idKey(ticket.complaintId)).filter(Boolean)
   );
 
   for (const complaint of complaints) {
     if (complaint.status === 'Resolved') continue;
-    if (coveredComplaintIds.has(complaint.id)) continue;
+    if (coveredComplaintIds.has(idKey(complaint.id))) continue;
     const customer = complaint.customerId && complaint.customerId !== AREA_OUTAGE_CUSTOMER_ID
-      ? byId.get(String(complaint.customerId))
+      ? byId.get(idKey(complaint.customerId))
       : null;
     // A disconnected/archived customer is not sent a field visit
     // (hardware recovery below is the archived-customer work).
-    if (customer && customer.archived === true) continue;
+    if (customer && isArchived(customer)) continue;
     const zone = zoneOf(complaint.zone) || customerZone(customer);
     addItem(zone, {
       type: 'complaint',
@@ -229,8 +243,8 @@ export function buildFieldDispatchBoard(state, sources = {}) {
   }
 
   for (const ticket of openTickets) {
-    const customer = byId.get(String(ticket.customerId));
-    if (customer && customer.archived === true) continue;
+    const customer = byId.get(idKey(ticket.customerId));
+    if (customer && isArchived(customer)) continue;
     addItem(customerZone(customer), {
       type: 'ticket',
       id: ticket.id,
@@ -242,13 +256,13 @@ export function buildFieldDispatchBoard(state, sources = {}) {
 
   for (const request of installRequests) {
     if (requestStatus(request) !== 'Pending') continue;
-    const customer = request.customerId ? byId.get(String(request.customerId)) : null;
-    if (customer && customer.archived === true) continue;
+    const customer = request.customerId ? byId.get(idKey(request.customerId)) : null;
+    if (customer && isArchived(customer)) continue;
     addItem(customerZone(customer), {
       type: 'installation',
       id: request.id,
       title: requestNameLabel(request),
-      detail: [request.requestDate ? `Requested ${request.requestDate}` : '', asciiDigits(request.phone || '')].filter(Boolean).join(' · '),
+      detail: [request.requestDate ? `Requested ${request.requestDate}` : '', asciiDigits(fold(request.phone || ''))].filter(Boolean).join(' · '),
       customerId: customer ? String(customer.id) : ''
     });
   }
@@ -315,18 +329,29 @@ const TYPE_HEADINGS = {
  * returned by buildFieldDispatchBoard — items + counts + label).
  * Plain Roman Urdu, matching the house WhatsApp message style.
  */
+const TYPE_FALLBACK_TITLES = { complaint: 'Complaint', ticket: 'Ticket', installation: 'New installation', work: 'Pending work', recovery: 'Hardware recovery' };
 export function buildZoneDispatchSummary(zone) {
   if (!zone || !Array.isArray(zone.items) || zone.items.length === 0) return '';
-  const heading = oneLine(zone.label) || 'Area not set';
-  const lines = [`🧰 *${heading} — Field worklist* (${zone.items.length})`];
+  const seen = new Set();
+  const cleanItems = zone.items.filter((item) => {
+    if (!item || !DISPATCH_ITEM_TYPES.includes(item.type)) return false;
+    const key = idKey(item.id) ? `${item.type}:${idKey(item.id)}` : '';
+    if (key && seen.has(key)) return false;
+    if (key) seen.add(key);
+    return true;
+  });
+  if (cleanItems.length === 0) return '';
+  const heading = isPlaceholder(zone.label) ? 'Area not set' : (oneLine(zone.label) || 'Area not set');
+  const lines = [`🧰 *${heading} — Field worklist* (${cleanItems.length})`];
   for (const type of DISPATCH_ITEM_TYPES) {
-    const items = zone.items.filter((item) => item && item.type === type);
+    const items = cleanItems.filter((item) => item.type === type);
     if (items.length === 0) continue;
     lines.push('', `${TYPE_HEADINGS[type]} (${items.length}):`);
     for (const item of items) {
-      const detail = oneLine(item.detail) ? ` — ${oneLine(item.detail)}` : '';
-      const ref = item.id && type !== 'recovery' ? ` (${oneLine(String(item.id))})` : '';
-      lines.push(`• ${oneLine(item.title)}${detail}${ref}`);
+      const title = isPlaceholder(item.title) ? TYPE_FALLBACK_TITLES[type] : oneLine(item.title);
+      const detail = !isPlaceholder(item.detail) && oneLine(item.detail) ? ` — ${oneLine(item.detail)}` : '';
+      const ref = item.id && !isPlaceholder(item.id) && type !== 'recovery' ? ` (${oneLine(String(item.id))})` : '';
+      lines.push(`• ${title}${detail}${ref}`);
     }
   }
   lines.push('', 'Shahdara Fiber Net — please update status after visit.');
@@ -340,11 +365,13 @@ export function buildZoneDispatchSummary(zone) {
  * summaries (the operator picks Saad in WhatsApp).
  */
 export function buildZoneDispatchUrl(zone, phone = '') {
-  const summary = zone && typeof zone.summary === 'string' && zone.summary
-    ? zone.summary
-    : buildZoneDispatchSummary(zone);
+  // Items are the truth: a stale/forged stored summary never rides.
+  const summary = zone && Array.isArray(zone.items) && zone.items.length
+    ? buildZoneDispatchSummary(zone)
+    : (zone && typeof zone.summary === 'string' ? zone.summary : '');
   if (!summary) return '';
-  const phoneText = asciiDigits(typeof phone === 'number' && Number.isSafeInteger(phone) ? String(phone) : cleanText(phone));
+  const phoneRaw = typeof phone === 'number' && Number.isSafeInteger(phone) ? String(phone) : fold(phone);
+  const phoneText = isPlaceholder(phoneRaw) ? '' : asciiDigits(phoneRaw);
   if (phoneText) {
     const res = formatWhatsAppUrl(phoneText, summary);
     if (res.validPhone && res.url) return res.url;

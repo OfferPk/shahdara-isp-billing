@@ -92,7 +92,26 @@ export const DISPATCH_QUEUE_STATUSES = ['open', 'assigned'];
 const PRIORITY_RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim() : '';
+}
+
+// Fullwidth/tatweel spellings name the same value as ASCII ones.
+function fold(value) {
+  return text(value).normalize('NFKC').replace(/\u0640/g, '');
+}
+
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'tbd', 'unknown']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(fold(value).toLowerCase()); }
+function cleanField(value) { const v = text(value); return isPlaceholder(v) ? '' : v; }
+
+// Canonical id key: 'CUST-001', 'cust 1' and fullwidth variants are
+// one id; placeholder ids key to '' and join nothing.
+function idKey(value) {
+  const raw = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : fold(value);
+  if (isPlaceholder(raw)) return '';
+  const compact = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return compact.replace(/^(.*?)(0+)(\d+)$/, '$1$3').replace(/^0+(\d)$/, '$1');
 }
 
 // Urdu/Arabic-Indic digits typed on a phone keypad read as ASCII.
@@ -113,7 +132,7 @@ function idText(value) {
 // their canonical spellings; a resolved ticket must never fall back
 // to open just because its status was stored capitalised.
 function canon(value, allowed) {
-  const key = text(value).toLowerCase().replace(/[-\s]+/g, '_');
+  const key = fold(value).toLowerCase().replace(/[-\s]+/g, '_');
   return allowed.includes(key) ? key : '';
 }
 
@@ -143,6 +162,8 @@ function csvCell(value) {
 export function validDispatchDate(value) {
   const str = asciiDigits(text(value));
   if (!DATE_RE.test(str)) return null;
+  const year = Number(str.slice(0, 4));
+  if (year < 2000 || year > 2100) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -164,7 +185,7 @@ export function wholeDaysBetweenDispatchDates(dateA, dateB) {
 export function normalizeDispatchTicket(entry) {
   if (!entry || typeof entry !== 'object') return null;
   const customerId = idText(entry.customerId);
-  if (!customerId) return null;
+  if (!customerId || isPlaceholder(customerId)) return null;
   const category = canon(entry.category, DISPATCH_TICKET_CATEGORIES);
   if (!category) return null;
   const priority = canon(entry.priority, DISPATCH_TICKET_PRIORITIES) || 'medium';
@@ -172,14 +193,14 @@ export function normalizeDispatchTicket(entry) {
   return {
     id: idText(entry.id),
     customerId,
-    customerName: text(entry.customerName),
-    mohalla: text(entry.mohalla),
-    mohallaKey: text(entry.mohallaKey),
+    customerName: cleanField(entry.customerName),
+    mohalla: cleanField(entry.mohalla),
+    mohallaKey: fold(entry.mohallaKey).toLowerCase().replace(/\s+/g, ' '),
     category,
     priority,
     status,
     reportedDate: validDispatchDate(entry.reportedDate),
-    assignee: text(entry.assignee),
+    assignee: cleanField(entry.assignee),
     note: text(entry.note),
   };
 }
@@ -194,7 +215,7 @@ export function normalizeDispatchTicketList(list) {
     const ticket = normalizeDispatchTicket(entry);
     if (!ticket) continue;
     // The same ticket submitted twice is one assignment, not two.
-    const key = ticket.id.toLowerCase();
+    const key = idKey(ticket.id);
     if (key && seen.has(key)) continue;
     if (key) seen.add(key);
     out.push(ticket);
@@ -210,7 +231,7 @@ function normalizedMohallaLabel(value) {
 // otherwise the case-insensitive label, otherwise '' (Unassigned,
 // which sorts last within its priority and age).
 function mohallaSortKey(job) {
-  if (job.mohallaKey) return job.mohallaKey;
+  if (job.mohallaKey) return fold(job.mohallaKey).toLowerCase().replace(/\s+/g, ' ');
   return normalizedMohallaLabel(job.mohalla);
 }
 
@@ -219,9 +240,9 @@ function mohallaSortKey(job) {
 // label. An empty filter matches every job. The label
 // "Unassigned" matches only jobs with no mohalla.
 export function dispatchJobMatchesMohalla(job, mohallaFilter, mohallaKeyFilter) {
-  const keyFilter = text(mohallaKeyFilter);
+  const keyFilter = fold(mohallaKeyFilter).toLowerCase().replace(/\s+/g, ' ');
   if (keyFilter) {
-    if (job.mohallaKey) return job.mohallaKey === keyFilter;
+    if (job.mohallaKey) return fold(job.mohallaKey).toLowerCase().replace(/\s+/g, ' ') === keyFilter;
     return normalizedMohallaLabel(job.mohalla) === keyFilter;
   }
   const labelFilter = normalizedMohallaLabel(mohallaFilter);
@@ -264,11 +285,11 @@ export function dispatchQueueList(list, filters = {}) {
     ? filters.statuses.map((s) => canon(s, DISPATCH_TICKET_STATUSES)).filter(Boolean)
     : DISPATCH_QUEUE_STATUSES;
   const category = canon(filters.category, DISPATCH_TICKET_CATEGORIES);
-  const assignee = text(filters.assignee).toLocaleLowerCase();
+  const assignee = fold(filters.assignee).toLocaleLowerCase();
   const clean = normalizeDispatchTicketList(list).filter((ticket) => {
     if (!statuses.includes(ticket.status)) return false;
     if (text(filters.category) && ticket.category !== category) return false;
-    if (assignee && !ticket.assignee.toLocaleLowerCase().includes(assignee)) return false;
+    if (assignee && !fold(ticket.assignee).toLocaleLowerCase().includes(assignee)) return false;
     if (!dispatchJobMatchesMohalla(ticket, filters.mohalla, filters.mohallaKey)) return false;
     return true;
   });
@@ -293,13 +314,13 @@ export function daysDispatchWaiting(job, today) {
 export function normalizeDispatchConnection(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const customerId = idText(raw.customerId ?? raw.id);
-  if (!customerId) return null;
+  if (!customerId || isPlaceholder(customerId)) return null;
   return {
     customerId,
-    oltId: text(raw.oltId ?? raw.olt ?? raw.oltName),
-    ponPort: upper(raw.ponPort ?? raw.pon ?? raw.port),
-    splitter: text(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box),
-    onuSerial: upper(raw.onuSerial ?? raw.serial ?? raw.onu),
+    oltId: cleanField(raw.oltId ?? raw.olt ?? raw.oltName),
+    ponPort: isPlaceholder(raw.ponPort ?? raw.pon ?? raw.port) ? '' : upper(raw.ponPort ?? raw.pon ?? raw.port),
+    splitter: cleanField(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box),
+    onuSerial: isPlaceholder(raw.onuSerial ?? raw.serial ?? raw.onu) ? '' : upper(raw.onuSerial ?? raw.serial ?? raw.onu),
     installDate: validDispatchDate(raw.installDate ?? raw.installedAt ?? raw.date),
   };
 }
@@ -312,12 +333,15 @@ export function attachConnectionRecords(jobs, records) {
   if (Array.isArray(records)) {
     for (const raw of records) {
       const record = normalizeDispatchConnection(raw);
-      if (record) byCustomer.set(record.customerId, record);
+      if (!record) continue;
+      const key = idKey(record.customerId);
+      const hasData = record.oltId || record.ponPort || record.splitter || record.onuSerial || record.installDate;
+      if (key && (hasData || !byCustomer.has(key))) byCustomer.set(key, record);
     }
   }
   return jobs.map((job) => ({
     ...job,
-    connection: byCustomer.get(idText(job?.customerId)) ?? null,
+    connection: byCustomer.get(idKey(job?.customerId)) ?? null,
   }));
 }
 
@@ -326,8 +350,8 @@ export function attachConnectionRecords(jobs, records) {
 export function normalizePartsNote(entry) {
   if (!entry || typeof entry !== 'object') return null;
   const ticketId = idText(entry.ticketId ?? entry.id);
-  const note = text(entry.note ?? entry.partsNote ?? entry.toolsNote);
-  if (!ticketId || !note) return null;
+  const note = cleanField(entry.note ?? entry.partsNote ?? entry.toolsNote);
+  if (!ticketId || isPlaceholder(ticketId) || !note) return null;
   return { ticketId, note };
 }
 
@@ -339,12 +363,12 @@ export function attachPartsNotes(jobs, notes) {
   if (Array.isArray(notes)) {
     for (const raw of notes) {
       const note = normalizePartsNote(raw);
-      if (note) byTicket.set(note.ticketId, note.note);
+      if (note && idKey(note.ticketId)) byTicket.set(idKey(note.ticketId), note.note);
     }
   }
   return jobs.map((job) => ({
     ...job,
-    partsNote: byTicket.get(idText(job?.id)) ?? '',
+    partsNote: byTicket.get(idKey(job?.id)) ?? '',
   }));
 }
 
@@ -384,12 +408,12 @@ export function completeVisitFromQueue(list, ticketId, status = 'resolved') {
   const clean = normalizeDispatchTicketList(list);
   const nextStatus = canon(status, DISPATCH_TICKET_STATUSES);
   if (!nextStatus) return clean;
-  const wanted = idText(ticketId);
+  const wanted = idKey(ticketId);
   // A blank id names no ticket; it must not complete every id-less job.
   if (!wanted) return clean;
   let changed = false;
   const out = clean.map((ticket) => {
-    if (ticket.id !== wanted) return ticket;
+    if (idKey(ticket.id) !== wanted) return ticket;
     // Resolved/closed work is history: it cannot be resurrected
     // into the queue by a stray status change.
     if ((ticket.status === 'resolved' || ticket.status === 'closed')
@@ -411,8 +435,8 @@ export function groupQueueByMohalla(jobs, compareAreas = null) {
   const byKey = new Map();
   for (const job of Array.isArray(jobs) ? jobs : []) {
     if (!job || typeof job !== 'object') continue;
-    const key = text(job.mohallaKey) || normalizedMohallaLabel(job.mohalla) || '__unassigned__';
-    const label = text(job.mohalla) || 'Unassigned';
+    const key = fold(job.mohallaKey).toLowerCase().replace(/\s+/g, ' ') || normalizedMohallaLabel(cleanField(job.mohalla)) || '__unassigned__';
+    const label = cleanField(job.mohalla) || 'Unassigned';
     if (!byKey.has(key)) {
       const group = { key, label, jobs: [] };
       byKey.set(key, group);
@@ -434,16 +458,21 @@ export function dispatchQueueSummary(jobs) {
   const list = Array.isArray(jobs) ? jobs : [];
   const byPriority = {};
   for (const priority of DISPATCH_TICKET_PRIORITIES) byPriority[priority] = 0;
+  let total = 0;
   for (const job of list) {
-    if (job && byPriority[job.priority] !== undefined) byPriority[job.priority] += 1;
+    if (!job || typeof job !== 'object') continue;
+    const priority = canon(job.priority, DISPATCH_TICKET_PRIORITIES);
+    if (!priority) continue;
+    byPriority[priority] += 1;
+    total += 1;
   }
-  return { total: list.length, byPriority };
+  return { total, byPriority };
 }
 
 export function dispatchQueueSummaryText(summary) {
   if (!summary || typeof summary !== 'object') return 'No jobs in the dispatch queue';
   const total = safeCount(summary.total);
-  const urgent = safeCount(summary.byPriority?.urgent);
+  const urgent = Math.min(total, safeCount(summary.byPriority?.urgent));
   return `${total} job${total === 1 ? '' : 's'} in the dispatch queue${urgent ? `, ${urgent} urgent` : ''}`;
 }
 
@@ -476,9 +505,10 @@ export function dispatchQueueHtml(jobs, options = {}) {
   const startAt = Number.isSafeInteger(options.startAt) && options.startAt > 0 ? options.startAt : 0;
   return list.map((job, index) => {
     const labels = dispatchJobLabels(job);
-    const waiting = today ? daysDispatchWaiting(job, today) : (Number.isSafeInteger(job.waitingDays) && job.waitingDays >= 0 ? job.waitingDays : null);
+    const waitingRaw = today ? daysDispatchWaiting(job, today) : (Number.isSafeInteger(job.waitingDays) && job.waitingDays >= 0 ? job.waitingDays : null);
+    const waiting = waitingRaw !== null && waitingRaw > 3650 ? 3650 : waitingRaw;
     const waitingText = waiting === null ? 'Waiting: not recorded' : `Waiting: ${waiting} day${waiting === 1 ? '' : 's'}`;
-    return `<div class="dispatch-queue-row" data-ticket-id="${escapeHtml(job.id)}"><strong>#${startAt + index + 1} ${escapeHtml(job.customerName || job.customerId)}</strong> · ${escapeHtml(labels.category)} · ${escapeHtml(labels.priority)} priority · ${escapeHtml(labels.status)} · Owner: ${escapeHtml(job.assignee || 'Unassigned')} · Reported: ${escapeHtml(job.reportedDate || 'Not recorded')} · ${escapeHtml(waitingText)}${job.mohalla ? ` · ${escapeHtml(job.mohalla)}` : ''}<div>${escapeHtml(connectionLine(job.connection))}</div><div>Parts/tools: ${escapeHtml(job.partsNote || 'No parts note')}</div>${job.note ? `<div>Ticket note: ${escapeHtml(job.note)}</div>` : ''}</div>`;
+    return `<div class="dispatch-queue-row" data-ticket-id="${escapeHtml(job.id)}"><strong>#${startAt + index + 1} ${escapeHtml(text(job.customerName) || job.customerId)}</strong> · ${escapeHtml(labels.category)} · ${escapeHtml(labels.priority)} priority · ${escapeHtml(labels.status)} · Owner: ${escapeHtml(job.assignee || 'Unassigned')} · Reported: ${escapeHtml(job.reportedDate || 'Not recorded')} · ${escapeHtml(waitingText)}${job.mohalla ? ` · ${escapeHtml(text(job.mohalla))}` : ''}<div>${escapeHtml(connectionLine(job.connection))}</div><div>Parts/tools: ${escapeHtml(text(job.partsNote) || 'No parts note')}</div>${text(job.note) ? `<div>Ticket note: ${escapeHtml(text(job.note))}</div>` : ''}</div>`;
   }).join('');
 }
 
@@ -489,7 +519,8 @@ export function dispatchQueueCsv(jobs, options = {}) {
   const lines = [header.map(csvCell).join(',')];
   list.forEach((job, index) => {
     const labels = dispatchJobLabels(job);
-    const waiting = today ? daysDispatchWaiting(job, today) : (Number.isSafeInteger(job.waitingDays) && job.waitingDays >= 0 ? job.waitingDays : null);
+    const waitingRaw = today ? daysDispatchWaiting(job, today) : (Number.isSafeInteger(job.waitingDays) && job.waitingDays >= 0 ? job.waitingDays : null);
+    const waiting = waitingRaw !== null && waitingRaw > 3650 ? 3650 : waitingRaw;
     lines.push([
       index + 1, job.id, job.customerName || job.customerId, job.mohalla,
       labels.category, labels.priority, labels.status,

@@ -32,6 +32,10 @@
 import { traceDownstreamImpact } from './outage-impact.js';
 
 const foldMoneyDigits = (v) => v.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+const stripInvisible = (v) => v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640]/g, '');
+const foldFullwidth = (v) => v.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+const DAMAGED = Symbol('damaged');
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return DAMAGED; } };
 // Strict money parse: a real number, or a plain decimal string (Urdu/
 // Arabic/fullwidth digits fold, comma grouping must be well-formed).
 // Booleans, arrays, hex and scientific strings are never money.
@@ -39,8 +43,10 @@ const MAX_MONEY_PKR = 10000000;
 function parseMoneyPKR(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
   if (typeof value !== 'string') return NaN;
-  const raw = foldMoneyDigits(value.trim());
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(raw) && !/^\.\d+$/.test(raw)) return NaN;
+  const raw = foldMoneyDigits(stripInvisible(foldFullwidth(value.trim())))
+    .replace(/[\u066c\u060c]/g, ',').replace(/[\u066b]/g, '.');
+  const grouped = /^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/;
+  if (!grouped.test(raw) && !/^\.\d+$/.test(raw)) return NaN;
   return Number(raw.replace(/,/g, ''));
 }
 
@@ -62,7 +68,7 @@ export function sanitizeFeederHostCreditPKR(value) {
 
 /** The credit configured on one customer record (0 when unset/invalid). */
 export function feederHostCreditOf(customer) {
-  return sanitizeFeederHostCreditPKR(customer?.feederHostCreditPKR);
+  const v = safeGet(customer, 'feederHostCreditPKR'); return v === DAMAGED ? 0 : sanitizeFeederHostCreditPKR(v);
 }
 
 /**
@@ -85,13 +91,17 @@ export function activeDownstreamCount(customers, customerId) {
 const isArchivedValue = (value) => {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', 'archived', '1'].includes(value.trim().toLowerCase());
+  const clean = stripInvisible(foldFullwidth(value.trim())).toLowerCase();
+  return ['true', 'yes', 'archived', '1', 'ہاں', 'haan', 'band', 'inactive', 'disconnected', 'deleted'].includes(clean);
 };
 
 export function isFeederHost(customers, customer) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
-  if (isArchivedValue(customer.archived)) return false;
-  return activeDownstreamCount(customers, customer.id) >= 1;
+  const archived = safeGet(customer, 'archived');
+  if (archived === DAMAGED || isArchivedValue(archived)) return false;
+  const id = safeGet(customer, 'id');
+  if (id === DAMAGED || id === undefined || id === null || id === '') return false;
+  try { return activeDownstreamCount(customers, id) >= 1; } catch { return false; }
 }
 
 /**
@@ -109,7 +119,9 @@ export function eligibleFeederHostCredit(customers, customer) {
  * than the package part, never a negative amount.
  */
 export function clampFeederHostCredit(amount, packageFee) {
-  const creditCents = Math.round(sanitizeFeederHostCreditPKR(amount) * 100);
+  const rawCredit = parseMoneyPKR(amount);
+  const creditCents = Number.isFinite(rawCredit) && rawCredit > 0
+    ? Math.round(Math.min(rawCredit, MAX_MONEY_PKR) * 100) : 0;
   const fee = parseMoneyPKR(packageFee);
   const feeCents = Number.isFinite(fee) && fee > 0 ? Math.round(Math.min(fee, MAX_MONEY_PKR) * 100) : 0;
   return Math.min(creditCents, feeCents) / 100;

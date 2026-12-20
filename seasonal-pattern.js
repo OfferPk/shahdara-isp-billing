@@ -40,13 +40,21 @@
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 
+const DAMAGED = Symbol('damaged');
+function safeGet(obj, key) { try { return obj?.[key]; } catch { return DAMAGED; } }
+function stripInvisible(value) {
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640]/g, '');
+}
+function foldFullwidth(value) {
+  return value.replace(/[\uff01-\uff5e\u3000]/g, (ch) => ch === '\u3000' ? ' ' : String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').replace(/\s+/gu, ' ').trim()
+    ? stripInvisible(foldFullwidth(value)).replace(/\s+/gu, ' ').trim()
     : '';
 }
 function foldDigits(value) {
-  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+  return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
 }
 const PLACEHOLDERS = new Set(['', '-', '—', '–', 'null', 'undefined', 'n/a', 'na', 'none']);
 function isPlaceholder(value) {
@@ -55,11 +63,25 @@ function isPlaceholder(value) {
 function strictMonth(value) {
   let n = NaN;
   if (typeof value === 'number') n = value;
-  else if (typeof value === 'string' && /^\d{1,2}$/.test(foldDigits(value.trim()))) n = Number(foldDigits(value.trim()));
+  else if (typeof value === 'string') {
+    const clean = foldDigits(cleanText(value));
+    if (/^\d{1,2}$/.test(clean)) n = Number(clean);
+    else {
+      const names = {
+        january: 1, jan: 1, 'جنوری': 1, february: 2, feb: 2, 'فروری': 2,
+        march: 3, mar: 3, 'مارچ': 3, april: 4, apr: 4, 'اپریل': 4,
+        may: 5, 'مئی': 5, june: 6, jun: 6, 'جون': 6,
+        july: 7, jul: 7, 'جولائی': 7, august: 8, aug: 8, 'اگست': 8,
+        september: 9, sep: 9, sept: 9, 'ستمبر': 9, october: 10, oct: 10, 'اکتوبر': 10,
+        november: 11, nov: 11, 'نومبر': 11, december: 12, dec: 12, 'دسمبر': 12,
+      };
+      n = names[cleanText(value).toLowerCase()] || NaN;
+    }
+  }
   return Number.isInteger(n) && n >= 1 && n <= 12 ? n : 0;
 }
 function idKey(value) {
-  return foldDigits(cleanText(value));
+  return foldDigits(cleanText(value)).toLowerCase();
 }
 
 function compareText(a, b) {
@@ -84,15 +106,20 @@ export function seasonalPatternMonthName(month) {
 
 /** Normalize one seasonal pattern note, or null when half-formed. */
 export function normalizeSeasonalPattern(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const mohalla = cleanText(record.mohalla);
-  const season = cleanText(record.season);
-  const patternRaw = cleanText(record.pattern).toLowerCase().replace(/[-_]+/g, ' ');
-  const pattern = patternRaw === 'slow' || patternRaw === 'slow period' ? 'slow'
-    : patternRaw === 'busy' || patternRaw === 'busy period' ? 'busy' : '';
-  const reason = cleanText(record.reason);
-  const months = cleanMonths(record.months);
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+  const raw = {};
+  for (const key of ['id', 'mohalla', 'season', 'pattern', 'reason', 'months']) {
+    raw[key] = safeGet(record, key);
+    if (raw[key] === DAMAGED) return null;
+  }
+  const id = cleanText(raw.id);
+  const mohalla = cleanText(raw.mohalla);
+  const season = cleanText(raw.season);
+  const patternRaw = cleanText(raw.pattern).toLowerCase().replace(/[-_]+/g, ' ');
+  const pattern = ['slow', 'slow period', 'slower', 'سست'].includes(patternRaw) ? 'slow'
+    : ['busy', 'busy period', 'busier', 'مصروف'].includes(patternRaw) ? 'busy' : '';
+  const reason = cleanText(raw.reason);
+  const months = cleanMonths(raw.months);
   if (!id || !mohalla || !season || !pattern || !reason || months.length === 0) return null;
   if (isPlaceholder(id) || isPlaceholder(mohalla) || isPlaceholder(season) || isPlaceholder(reason)) return null;
   return { id, mohalla, season, pattern, reason, months };
@@ -205,7 +232,7 @@ export function seasonalPatternText(note) {
 }
 
 function esc(value) {
-  return String(value ?? '')
+  return stripInvisible(String(value ?? ''))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -237,7 +264,7 @@ export function seasonalPatternAllHtml(list) {
 export function seasonalPatternMohallaHtml(list, mohalla) {
   const rows = seasonalPatternsForMohalla(list, mohalla);
   if (rows.length === 0) return '<p>No seasonal pattern notes recorded for this mohalla yet.</p>';
-  return seasonalPatternTableHtml(rows, `Seasonal collection pattern notes for ${esc(mohalla)}.`);
+  return seasonalPatternTableHtml(rows, `Seasonal collection pattern notes for ${esc(cleanText(mohalla))}.`);
 }
 
 /** One month's planning view as HTML: every note affecting that month, mohalla A-Z. */
@@ -248,9 +275,12 @@ export function seasonalPatternMonthHtml(list, month) {
 }
 
 function csvCell(value) {
-  let text = String(value ?? '');
-  if (typeof value === 'string' && /^[=+\-@\t]/.test(text.trimStart())) text = `'${text}`;
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = stripInvisible(foldFullwidth(String(value ?? '')));
+  if (typeof value === 'string') {
+    const lead = text.replace(/^[\s\ufeff]+/, '');
+    if (/^[=+\-@\t\r]/.test(lead) && !/^-\d+(\.\d+)?$/.test(lead)) text = `'${lead}`;
+  }
+  return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 
 /** All seasonal pattern notes as CSV text (months as semicolon-joined numbers). */

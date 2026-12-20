@@ -232,9 +232,9 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
      instead of clipping off either edge (Urdu RTL included). */
   #customerList,
   #archivedCustomersPanel,
-  .new-customers-list { overflow: visible; overscroll-behavior: auto; max-height: none; }
-  .customer-table-scroll { overscroll-behavior: contain auto; }
-  .customer-card-clear-dues { min-height: var(--btn-min-h); }
+  #customerPane .new-customers-list { overflow: visible; overscroll-behavior: auto; max-height: none; }
+  #customerPane .customer-table-scroll { overscroll-behavior: contain auto; }
+  #customerPane .customer-card-clear-dues { min-height: var(--btn-min-h); }
   .customer-roster-table thead th { padding-block: var(--space-3); }
   #customerPane .receipt-finder-show-more { display: flex; width: auto; margin-inline: var(--space-3); }
   #customerPane .search-help { position: static; }

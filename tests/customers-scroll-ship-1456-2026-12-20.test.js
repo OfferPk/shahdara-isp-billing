@@ -22,7 +22,7 @@ test('mobile twin: list, archived panel and new-customers list chain to the page
   assert.ok(mobileAt > -1, 'scroll ship block exists');
   assert.ok(block.includes('#customerList,'));
   assert.ok(block.includes('#archivedCustomersPanel,'));
-  assert.ok(block.includes('.new-customers-list { overflow: visible; overscroll-behavior: auto; max-height: none; }'));
+  assert.ok(block.includes('#customerPane .new-customers-list { overflow: visible; overscroll-behavior: auto; max-height: none; }'));
 });
 
 test('mobile block sits inside the phone media query, before the screen title rule', () => {
@@ -40,11 +40,11 @@ test('base trap rules in styles.css are the ones being overridden, not edited', 
 });
 
 test('roster table keeps horizontal contain but chains vertically', () => {
-  assert.ok(block.includes('.customer-table-scroll { overscroll-behavior: contain auto; }'));
+  assert.ok(block.includes('#customerPane .customer-table-scroll { overscroll-behavior: contain auto; }'));
 });
 
 test('clear-dues card action reaches the 44px tap floor', () => {
-  assert.ok(block.includes('.customer-card-clear-dues { min-height: var(--btn-min-h); }'));
+  assert.ok(block.includes('#customerPane .customer-card-clear-dues { min-height: var(--btn-min-h); }'));
 });
 
 test('roster sort headers reach the 44px tap floor', () => {

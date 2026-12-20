@@ -1,6 +1,6 @@
 // G29a measure-and-pin: the CSS bundle size budget.
 // Customers scroll ship 2026-12-20: measured on main a69c867f
-// main alone 1,452,827/244,768, batch +518/+138 = 1,453,345/244,906,
+// main alone 1,452,827/244,768, batch +560/+144 = 1,453,387/244,912,
 // cap consciously 1453000->1454000, gzip 245000->245500.
 //
 // G29/G30 (critical-CSS split / per-screen lazy sheets) were assessed

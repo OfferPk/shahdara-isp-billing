@@ -197,7 +197,9 @@ export function calendarDaysDifference(dateStrA, dateStrB) {
  */
 export function formatDisplayDate(dateStr) {
   const parts = parseDateParts(dateStr);
-  if (!parts) return '';
+  // A date-shaped but impossible value (2026-13-40) prints nothing;
+  // a non-date label echoes as before.
+  if (!parts) return typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}/.test(cleanText(dateStr)) ? '' : (typeof dateStr === 'string' ? dateStr : '');
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${parts.day} ${monthNames[parts.month - 1]} ${parts.year}`;
 }
@@ -215,20 +217,26 @@ const sanitizeStages = (stages) => {
   const clean = [];
   for (const s of Array.isArray(stages) ? stages : []) {
     if (!s || typeof s !== 'object') continue;
-    const id = cleanText(typeof safeGet(s, 'id') === 'number' ? String(s.id) : safeGet(s, 'id')).replace(/\s+/g, '_');
+    const rawId = safeGet(s, 'id');
+    const id = typeof rawId === 'string' ? rawId.trim() : (typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : '');
     if (!id || isPlaceholderId(id) || seen.has(id.toLowerCase())) continue;
     seen.add(id.toLowerCase());
     const rawOffset = safeGet(s, 'offsetDays');
     const offset = typeof rawOffset === 'number' && Number.isInteger(rawOffset) ? rawOffset
       : (typeof rawOffset === 'string' && /^-?\d+$/.test(cleanText(rawOffset)) ? Number(cleanText(rawOffset)) : 0);
     const label = cleanText(safeGet(s, 'label'));
+    // Extra stored fields ride along untouched; only the dangerous
+    // fields are normalised.
+    const copy = {};
+    for (const k of Object.keys(s)) { const v = safeGet(s, k); if (v !== undefined) copy[k] = v; }
     clean.push({
+      ...copy,
       id,
-      label: label && !isPlaceholderId(label) ? label : 'Reminder Stage',
+      label: label && !isPlaceholderId(label) ? safeGet(s, 'label') : 'Reminder Stage',
       offsetDays: Math.max(-31, Math.min(60, offset)),
-      template: cleanText(safeGet(s, 'template')) || 'due',
-      enabled: !flagOff(safeGet(s, 'enabled')),
-      description: cleanText(safeGet(s, 'description'))
+      template: cleanText(safeGet(s, 'template')) ? safeGet(s, 'template') : 'due',
+      enabled: flagOff(safeGet(s, 'enabled')) ? false : (safeGet(s, 'enabled') ?? true),
+      description: typeof safeGet(s, 'description') === 'string' ? s.description : ''
     });
   }
   return clean;

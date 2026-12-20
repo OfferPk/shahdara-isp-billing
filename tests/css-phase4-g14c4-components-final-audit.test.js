@@ -74,7 +74,7 @@ test('G14c4-4: all seventeen !important accounted for by category', () => {
 });
 
 test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
-  assert.equal(count(/@media/g), 85) // +3 slot2-css-next title/pills/tag media (2026-12-20); // +1 Installation Batch B phone grid block (2026-12-18). // Slot5 re-pin item30 campaign-queue <=640px block (2026-12-18); prior item29 upstream-card <=640px block (2026-12-18); prior: expenses <=480px toolbar (2026-12-17) + item23 sort-select <=620px block (2026-12-18) + item26 partner-card <=640px block (2026-12-18).
+  assert.equal(count(/@media/g), 86) // +1 slot2-css-1236 reminder-stages mobile card (2026-12-20); // +3 slot2-css-next title/pills/tag media (2026-12-20); // +1 Installation Batch B phone grid block (2026-12-18). // Slot5 re-pin item30 campaign-queue <=640px block (2026-12-18); prior item29 upstream-card <=640px block (2026-12-18); prior: expenses <=480px toolbar (2026-12-17) + item23 sort-select <=620px block (2026-12-18) + item26 partner-card <=640px block (2026-12-18).
   const bp = (v) => count(new RegExp(
     '@media[^{]*\\((?:min|max)-width:\\s*' + v + '\\)', 'g'));
   assert.equal(bp('480px'), 35); // +1 slot2-css-next pills wrap (2026-12-20) // +1 Batch B summary/list grid.

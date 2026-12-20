@@ -5821,4 +5821,10 @@ body.sr-screen-mode[data-screen="expenses"] #expensesLedgerPanel>.table-card[ari
 .home-budget-item-actions button{position:relative}
 .home-budget-item-actions button::after{content:"";position:absolute;inset:-6px 0}
 
+/* Slot2 CSS 1236 batch 2026-12-20 (10 counted): Due checkbox + stages card. */
+/* 8+10 Reminder/field/stages checkboxes 18px exemption, label stays tap target */
+:is(.reminder-cooldown-toggle,.field-mode-hide-contacted,.reminder-stages-table) input[type="checkbox"]{width:18px;height:18px;min-height:18px;flex:none;accent-color:var(--green)}
+/* 9 Reminder stages table mobile card <=640: template+timing visible, no side scroll */
+@media (max-width:640px){.reminder-stages-table thead{display:none}.reminder-stages-table,.reminder-stages-table tbody{display:block}.reminder-stages-table tr{display:grid;grid-template-columns:auto 1fr 1fr}.reminder-stages-table td{min-width:0}.reminder-stages-table td:nth-child(2),.reminder-stages-table td:nth-child(4){grid-column:2/4}.reminder-stages-table td:nth-child(5){grid-column:1/4}.reminder-stages-table .stage-label-input{min-width:0}.reminder-stages-table select{width:100%;min-width:0}}
+
 }

@@ -170,7 +170,9 @@ export function nextFeederCableId(cables) {
     const canonical = canonicalCableId(cable?.cableId);
     if (canonical) max = Math.max(max, Number(canonical.slice(3)));
   }
-  return `FC-${max + 1}`;
+  // At the id ceiling there is no next id: inventing FC-1000000000
+  // would mint a cable the sanitizer itself then drops.
+  return max >= 999999999 ? '' : `FC-${max + 1}`;
 }
 
 function sanitizeCore(rawCore, n) {
@@ -284,6 +286,7 @@ export function saveFeederCables(cables, storage) {
 export function createFeederCable(cables, { label, coreCount } = {}) {
   const count = strictInt(coreCount);
   if (!FEEDER_CORE_COUNTS.includes(count)) return null;
+  if (!nextFeederCableId(cables)) return null;
   const cores = [];
   for (let n = 1; n <= count; n++) cores.push({ n, status: 'spare', boxId: '' });
   return {
@@ -311,9 +314,17 @@ export function findSpareCore(cable) {
 /** All spare cores on a cable, lowest core number first. */
 export function spareCoresOf(cable) {
   if (!cable || !Array.isArray(cable.cores)) return [];
+  const seen = new Set();
   return cable.cores
-    .filter((core) => core && typeof core === 'object' && canonicalStatus(core.status) === 'spare')
-    .sort((a, b) => (strictInt(a.n) ?? 999) - (strictInt(b.n) ?? 999));
+    .filter((core) => {
+      if (!core || typeof core !== 'object' || canonicalStatus(core.status) !== 'spare') return false;
+      const n = strictInt(core.n);
+      if (n === null || n < 1 || n > 24 || seen.has(n)) return false;
+      seen.add(n);
+      return true;
+    })
+    .map((core) => ({ ...core, n: strictInt(core.n), status: 'spare' }))
+    .sort((a, b) => a.n - b.n);
 }
 
 function cloneCable(cable) {
@@ -364,6 +375,10 @@ export function assignBoxToCore(cables, cableId, coreN, boxId) {
   if (!cable) return fail('cable-not-found');
   const core = cable.cores.find((item) => item.n === strictInt(coreN));
   if (!core) return fail('core-not-found');
+  // An overlong box id is refused, never truncated: truncation
+  // could collide two different boxes onto the same 64 chars and
+  // move the wrong box.
+  if (realText(boxId).length > MAX_BOX_ID_LENGTH) return fail('box-id-too-long');
   const box = realText(boxId).slice(0, MAX_BOX_ID_LENGTH);
   // A damaged core must stay visibly damaged: putting a new box on
   // it would flip it to lit and hide the fault. The swap route is
@@ -446,8 +461,17 @@ export function buildCableCoreView(cable, boxes) {
   if (!cable || typeof cable !== 'object') return null;
   const boxList = (Array.isArray(boxes) ? boxes : [])
     .filter((item) => item && typeof item === 'object' && realText(item.boxId));
+  const validCount = FEEDER_CORE_COUNTS.includes(strictInt(cable.coreCount))
+    ? strictInt(cable.coreCount) : 24;
+  const seenCoreN = new Set();
   const cores = (Array.isArray(cable.cores) ? cable.cores : [])
-    .filter((core) => core && typeof core === 'object')
+    .filter((core) => {
+      if (!core || typeof core !== 'object') return false;
+      const n = strictInt(core.n);
+      if (n === null || n < 1 || n > validCount || seenCoreN.has(n)) return false;
+      seenCoreN.add(n);
+      return true;
+    })
     .map((core) => {
       const n = strictInt(core.n);
       const status = canonicalStatus(core.status) || 'spare';
@@ -463,8 +487,13 @@ export function buildCableCoreView(cable, boxes) {
         boxExists: boxId ? Boolean(box) : false,
         box: box ? {
           boxId: realText(box.boxId),
-          portCount: strictInt(box.portCount) ?? '',
-          occupiedCount: strictInt(box.occupiedCount) ?? ''
+          portCount: Math.max(0, strictInt(box.portCount) ?? 0) || '',
+          occupiedCount: (() => {
+            const occ = strictInt(box.occupiedCount);
+            const port = strictInt(box.portCount);
+            if (occ === null || occ < 0) return '';
+            return port !== null && port >= 0 ? Math.min(occ, port) : occ;
+          })()
         } : null,
         canSwap: status === 'damaged' && Boolean(boxId)
       };
@@ -472,7 +501,8 @@ export function buildCableCoreView(cable, boxes) {
   return {
     cableId: canonicalCableId(cable.cableId) || cleanText(cable.cableId),
     label: realText(cable.label),
-    coreCount: strictInt(cable.coreCount) ?? cores.length,
+    coreCount: FEEDER_CORE_COUNTS.includes(strictInt(cable.coreCount))
+      ? strictInt(cable.coreCount) : cores.length,
     cores,
     litCount: cores.filter((core) => core.status === 'lit').length,
     damagedCount: cores.filter((core) => core.status === 'damaged').length,
@@ -487,7 +517,10 @@ export function buildCableCoreView(cable, boxes) {
 
 /** History timestamp, house style: medium date + time in Pakistan time. */
 export function formatHistoryWhen(iso) {
-  const parsed = new Date(iso);
+  // Only a real timestamp string formats: null/0/true must never
+  // render as the 1970 epoch in the audit history.
+  if (!realTimestamp(iso)) return '';
+  const parsed = new Date(realTimestamp(iso));
   if (Number.isNaN(parsed.getTime())) return '';
   try {
     return new Intl.DateTimeFormat(undefined, {
@@ -511,7 +544,10 @@ export function renderCoreCell(view, core, lang = null) {
   const safeN = strictInt(core?.n) ?? '';
   const safeBoxId = realText(core?.boxId);
   const safePortCount = strictInt(core?.box?.portCount) ?? '';
-  core = { ...core, n: safeN, status: safeStatus, boxId: safeBoxId };
+  const safeColor = core?.color && typeof core.color.name === 'string'
+    && Number.isSafeInteger(core.color.cycle) ? core.color : fiberCoreColor(safeN);
+  core = { ...core, n: safeN, status: safeStatus, boxId: safeBoxId, color: safeColor };
+  view = view && typeof view === 'object' ? view : {};
   const colorName = core.color.cycle > 1
     ? `${core.color.name} · ${t('dfib_color_cycle', lang, { cycle: core.color.cycle })}`
     : core.color.name;
@@ -538,15 +574,24 @@ export function renderCoreCell(view, core, lang = null) {
 }
 
 export function renderCableCard(view, { sparesOnly = false, lang = null } = {}) {
-  if (!view) return '';
-  const cores = sparesOnly ? view.cores.filter((core) => core.status === 'spare') : view.cores;
-  const history = view.history.length
-    ? `<div class="dfib-history"><h4>${escapeHtml(t('dfib_history_title', lang))}</h4><ul>${view.history.map((entry) => `<li>${escapeHtml(formatHistoryWhen(entry.at))} · ${escapeHtml(t('dfib_history_entry', lang, { box: entry.boxId, from: entry.fromCore, to: entry.toCore }))}</li>`).join('')}</ul></div>`
+  if (!view || typeof view !== 'object') return '';
+  const allCores = (Array.isArray(view.cores) ? view.cores : [])
+    .filter((core) => core && typeof core === 'object');
+  // Counts are recomputed from the cores themselves: a forged view
+  // must never print negative or invented lit/spare totals.
+  const litCount = allCores.filter((core) => canonicalStatus(core.status) === 'lit').length;
+  const damagedCount = allCores.filter((core) => canonicalStatus(core.status) === 'damaged').length;
+  const spareCount = allCores.filter((core) => canonicalStatus(core.status) === 'spare').length;
+  const coreCount = FEEDER_CORE_COUNTS.includes(strictInt(view.coreCount))
+    ? strictInt(view.coreCount) : allCores.length;
+  const cores = sparesOnly ? allCores.filter((core) => canonicalStatus(core.status) === 'spare') : allCores;
+  const history = (Array.isArray(view.history) ? view.history : []).length
+    ? `<div class="dfib-history"><h4>${escapeHtml(t('dfib_history_title', lang))}</h4><ul>${(Array.isArray(view.history) ? view.history : []).filter((entry) => entry && typeof entry === 'object').map((entry) => `<li>${escapeHtml(formatHistoryWhen(entry.at))} · ${escapeHtml(t('dfib_history_entry', lang, { box: entry.boxId, from: entry.fromCore, to: entry.toCore }))}</li>`).join('')}</ul></div>`
     : '';
   return `<article class="dfib-cable-card" data-dfib-cable-card="${escapeHtml(view.cableId)}">
     <header class="dfib-cable-head">
       <strong>${escapeHtml(view.label || view.cableId)}</strong>
-      <span class="dfib-cable-meta">${escapeHtml(view.cableId)} · ${view.coreCount} ${escapeHtml(t('dfib_cores_word', lang))} · 🟢 ${view.litCount} · 🔴 ${view.damagedCount} · ⚪ ${view.spareCount} ${escapeHtml(t('dfib_status_spare', lang))}</span>
+      <span class="dfib-cable-meta">${escapeHtml(view.cableId)} · ${coreCount} ${escapeHtml(t('dfib_cores_word', lang))} · 🟢 ${litCount} · 🔴 ${damagedCount} · ⚪ ${spareCount} ${escapeHtml(t('dfib_status_spare', lang))}</span>
     </header>
     <div class="dfib-core-grid">${cores.map((core) => renderCoreCell(view, core, lang)).join('') || `<p class="dfib-empty">${escapeHtml(t('dfib_no_spares', lang))}</p>`}</div>
     ${history}

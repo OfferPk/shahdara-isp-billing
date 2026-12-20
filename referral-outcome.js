@@ -77,11 +77,51 @@ function foldDigits(value) {
   });
 }
 
+
+// Slot4 re-audit 2026-12-21: placeholder spellings (N/A, unknown,
+// not-set, tatweel/punctuation variants) and zero ids are not real
+// records; fullwidth text folds to ASCII for checks; canonical id
+// keys compare 09/9 spellings without ever rewriting a stored id.
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
+}
+function placeholderKey(value) {
+  return foldFullwidth(String(value)).toLowerCase().replace(/\u0640/g, '').replace(/[^a-z0-9\u0600-\u06FF]+/g, '');
+}
+function isPlaceholder(value) {
+  const key = placeholderKey(value);
+  return key === '' || ['na', 'unknown', 'notset', 'none', 'null', 'tbd', 'نامعلوم'].includes(key);
+}
+function isZeroId(value) {
+  return /^0+$/.test(foldDigits(String(value)).trim());
+}
+function canonicalIdKey(value) {
+  return foldDigits(foldFullwidth(String(value))).toLowerCase().replace(/\u0640/g, '')
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+function unusedFlexibleDate(value) {
+  const raw = foldDigits(foldFullwidth(String(value))).trim();
+  let m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(raw);
+  let year; let month; let day;
+  if (m) { [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])]; }
+  else if ((m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(raw))) {
+    [day, month, year] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  } else return '';
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return '';
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
 function cleanText(value) {
   if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  return value
+  return foldFullwidth(value)
     .replace(INVISIBLE_RE, '')
+    .replace(/\u0640/g, '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -130,7 +170,7 @@ function parseDate(value) {
     if (match[4] !== undefined
       && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return null;
     [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  } else if ((match = /^(\d{1,4})\/(\d{1,2})\/(\d{1,4})$/.exec(str))) {
+  } else if ((match = /^(\d{1,4})[\/.](\d{1,2})[\/.](\d{1,4})$/.exec(str))) {
     if (match[1].length === 4) [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
     else if (match[3].length === 4) [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
     else return null;
@@ -186,7 +226,7 @@ function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object' || isDroppedRecord(raw)) return null;
   const date = parseDate(raw.date);
   const note = text(raw.note);
-  if (!date || !note) return null;
+  if (!date || !note || isPlaceholder(note)) return null;
   return { date, note };
 }
 
@@ -206,17 +246,22 @@ function cleanFollowups(rawList) {
 }
 
 function normalizeEntry(raw) {
+  try { return normalizeEntryInner(raw); } catch { return null; }
+}
+function normalizeEntryInner(raw) {
   if (!raw || typeof raw !== 'object' || isDroppedRecord(raw)) return null;
   const id = text(raw.id);
   const referrer = text(raw.referrer);
   const referredCustomer = text(raw.referredCustomer);
   const date = parseDate(raw.date);
-  if (!id || !referrer || !referredCustomer) return null;
+  if (!id || isZeroId(id) || isPlaceholder(id) || isPlaceholder(referrer)
+    || isPlaceholder(referredCustomer) || !referrer || !referredCustomer) return null;
   if (identityKey(referrer) === identityKey(referredCustomer)) return null;
   if (!date) return null;
   const outcome = cleanOutcome(raw.outcome);
   if (!outcome) return null;
-  const note = text(raw.note);
+  const rawNote = text(raw.note);
+  const note = isPlaceholder(rawNote) ? '' : rawNote;
   const followups = cleanFollowups(raw.followups);
   return { id, referrer, referredCustomer, outcome, date, note, followups };
 }
@@ -333,7 +378,7 @@ export function referralOutcomeCounts(list, referrer, referredCustomers) {
   const customers = [];
   for (const raw of referredCustomers) {
     const name = text(raw);
-    if (!name) continue;
+    if (!name || isPlaceholder(name)) continue;
     const key = identityKey(name);
     if (seen.has(key)) continue;
     seen.add(key);

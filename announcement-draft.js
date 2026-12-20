@@ -49,6 +49,45 @@ function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
+
+// Slot4 re-audit 2026-12-21: placeholder spellings (N/A, unknown,
+// not-set, tatweel/punctuation variants) and zero ids are not real
+// records; fullwidth text folds to ASCII for checks; canonical id
+// keys compare 09/9 spellings without ever rewriting a stored id.
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
+}
+function placeholderKey(value) {
+  return foldFullwidth(String(value)).toLowerCase().replace(/\u0640/g, '').replace(/[^a-z0-9\u0600-\u06FF]+/g, '');
+}
+function isPlaceholder(value) {
+  const key = placeholderKey(value);
+  return key === '' || ['na', 'unknown', 'notset', 'none', 'null', 'tbd', 'نامعلوم'].includes(key);
+}
+function isZeroId(value) {
+  return /^0+$/.test(foldDigits(String(value)).trim());
+}
+function canonicalIdKey(value) {
+  return foldDigits(foldFullwidth(String(value))).toLowerCase().replace(/\u0640/g, '')
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+function flexibleDate(value) {
+  const raw = foldDigits(foldFullwidth(String(value))).trim();
+  let m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(raw);
+  let year; let month; let day;
+  if (m) { [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])]; }
+  else if ((m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(raw))) {
+    [day, month, year] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  } else return '';
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return '';
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
 function foldDigits(value) {
   return value
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
@@ -60,7 +99,7 @@ function isStrictDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -82,7 +121,8 @@ function cleanText(value) {
 }
 
 function cleanKey(value) {
-  return cleanText(value).replace(/[\u200c\u200d]/g, '').toLowerCase();
+  return foldDigits(cleanText(value)).replace(/[\u200c\u200d\u0640]/g, '').toLowerCase()
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
 }
 
 // A numeric id from an imported record is a real id; a boolean,
@@ -96,7 +136,7 @@ function idText(value) {
 // a mark the operator made.
 function sentFlag(value) {
   if (value === true) return true;
-  const word = cleanText(value).toLowerCase();
+  const word = cleanText(value).toLowerCase().replace(/[.!؟۔]+$/, '');
   return word === 'true' || word === 'yes' || word === 'ہاں';
 }
 
@@ -109,14 +149,14 @@ function truthyFlag(value) {
 function retiredDraft(draft) {
   if (truthyFlag(draft.archived) || truthyFlag(draft.optedOut)
     || truthyFlag(draft.optOut) || truthyFlag(draft.opt_out)) return true;
-  const status = cleanText(draft.status).toLowerCase();
+  const status = cleanText(draft.status).toLowerCase().replace(/[^a-z]+/g, '');
   return status === 'archived' || status === 'cancelled' || status === 'canceled';
 }
 
 // The stored sent date is always plain ASCII digits, however the
 // operator typed it.
 function canonicalDate(value) {
-  return isStrictDate(cleanText(value)) ? foldDigits(cleanText(value)) : '';
+  return flexibleDate(cleanText(value));
 }
 
 // A monthly rate is a plain decimal figure the operator typed:
@@ -132,10 +172,11 @@ function usableRate(value) {
     return cents / 100;
   }
   if (typeof value === 'string') {
-    const folded = foldDigits(value.trim()).replace(/\u066b/g, '.').replace(/\u066c/g, ',');
+    const folded = foldDigits(foldFullwidth(value.trim())).replace(/\u066b/g, '.').replace(/\u066c/g, ',');
     const plain = /^\d+(\.\d{1,2})?$/.test(folded);
     const grouped = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(folded);
-    if (!plain && !grouped) return null;
+    const lakh = /^\d{1,2}(,\d{2})+,\d{3}(\.\d{1,2})?$/.test(folded);
+    if (!plain && !grouped && !lakh) return null;
     const parsed = Number(folded.replace(/,/g, ''));
     if (!Number.isFinite(parsed) || parsed > MAX_MONTHLY_RATE) return null;
     return parsed;
@@ -154,13 +195,17 @@ function sameRecord(a, b) {
 }
 
 export function normalizeAnnouncementDraft(draft) {
+  try { return normalizeAnnouncementDraftInner(draft); } catch { return null; }
+}
+function normalizeAnnouncementDraftInner(draft) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
   if (retiredDraft(draft)) return null;
   const id = idText(draft.id);
   const packageName = cleanText(draft.packageName);
   const description = cleanText(draft.description);
   const mohalla = cleanText(draft.mohalla);
-  if (!id || !packageName || !description || !mohalla) return null;
+  if (!id || isZeroId(id) || isPlaceholder(id) || isPlaceholder(packageName)
+    || isPlaceholder(mohalla) || !packageName || !description || !mohalla) return null;
   const monthlyRate = usableRate(draft.monthlyRate);
   if (monthlyRate === null) return null;
   const sent = sentFlag(draft.sent);
@@ -179,10 +224,10 @@ export function normalizeAnnouncementDraftList(list) {
   for (const item of list) {
     const record = normalizeAnnouncementDraft(item);
     if (!record) continue;
-    if (seenIds.has(record.id.toLowerCase())) continue;
+    if (seenIds.has(canonicalIdKey(record.id))) continue;
     const pair = `${cleanKey(record.packageName)}\n${cleanKey(record.mohalla)}`;
     if (seenPairs.has(pair)) continue;
-    seenIds.add(record.id.toLowerCase());
+    seenIds.add(canonicalIdKey(record.id));
     seenPairs.add(pair);
     out.push(record);
   }
@@ -190,10 +235,10 @@ export function normalizeAnnouncementDraftList(list) {
 }
 
 export function findAnnouncementDraft(list, id) {
-  const clean = idText(id).toLowerCase();
+  const clean = canonicalIdKey(idText(id));
   if (!clean) return null;
   for (const record of normalizeAnnouncementDraftList(list)) {
-    if (record.id.toLowerCase() === clean) return record;
+    if (canonicalIdKey(record.id) === clean) return record;
   }
   return null;
 }
@@ -202,7 +247,7 @@ export function upsertAnnouncementDraft(list, draft) {
   const clean = normalizeAnnouncementDraftList(list);
   const record = normalizeAnnouncementDraft(draft);
   if (!record) return clean;
-  const existing = clean.find((item) => item.id.toLowerCase() === record.id.toLowerCase());
+  const existing = clean.find((item) => canonicalIdKey(item.id) === canonicalIdKey(record.id));
   if (existing) return sameRecord(existing, record) ? clean : clean;
   const pairTaken = clean.some((item) =>
     cleanKey(item.packageName) === cleanKey(record.packageName)
@@ -235,30 +280,30 @@ export function copyAnnouncementDraft(list, id, mohalla, newId) {
 }
 
 export function removeAnnouncementDraft(list, id) {
-  const clean = idText(id).toLowerCase();
+  const clean = canonicalIdKey(idText(id));
   if (!clean) return normalizeAnnouncementDraftList(list);
-  return normalizeAnnouncementDraftList(list).filter((item) => item.id.toLowerCase() !== clean);
+  return normalizeAnnouncementDraftList(list).filter((item) => canonicalIdKey(item.id) !== clean);
 }
 
 export function markAnnouncementSent(list, id, sentDate) {
   const clean = normalizeAnnouncementDraftList(list);
-  const target = idText(id).toLowerCase();
+  const target = canonicalIdKey(idText(id));
   if (!target) return clean;
   let date = '';
   if (sentDate !== undefined && sentDate !== null && cleanText(sentDate) !== '') {
-    if (!isStrictDate(cleanText(sentDate))) return clean;
     date = canonicalDate(sentDate);
+    if (!date) return clean;
   }
-  return clean.map((item) => (item.id.toLowerCase() === target
+  return clean.map((item) => (canonicalIdKey(item.id) === target
     ? { ...item, sent: true, sentDate: date }
     : item));
 }
 
 export function markAnnouncementUnsent(list, id) {
   const clean = normalizeAnnouncementDraftList(list);
-  const target = idText(id).toLowerCase();
+  const target = canonicalIdKey(idText(id));
   if (!target) return clean;
-  return clean.map((item) => (item.id.toLowerCase() === target
+  return clean.map((item) => (canonicalIdKey(item.id) === target
     ? { ...item, sent: false, sentDate: '' }
     : item));
 }
@@ -369,7 +414,7 @@ function csvCell(value) {
   // A cell starting with a formula character is defused so a
   // spreadsheet can never run it, and a carriage return can never
   // forge another export row.
-  const safe = /^[=+\-@\t\r]/.test(text.trimStart()) ? `'${text}` : text;
+  const safe = /^[=+\-@|%\t\r]/.test(text.trimStart()) ? `'${text}` : text;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

@@ -42,7 +42,7 @@ function foldDuesAmountDefaultDigits(value) {
 function cleanDuesAmountDefaultText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return value
+  return foldDuesAmountDefaultDigits(value.normalize('NFKC'))
     .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -63,7 +63,7 @@ function canonicalDuesAmountDefaultMonth(value) {
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
-  if (year < 1 || month < 1 || month > 12) return null;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return null;
   return folded;
 }
 
@@ -80,6 +80,36 @@ function safeDuesAmountDefaultGet(object, key) {
   }
 }
 
+// Stored figure text arrives from whichever keyboard or bulk entry wrote it:
+// bidi marks name nothing, the Arabic thousands separator (U+066C)
+// groups like a comma, and the Urdu decimal separator (U+066B) is the
+// same dot. Lakh grouping (1,50,000) names the same cents as western
+// grouping, which this reader already accepts.
+function foldDuesAmountDefaultFigureText(value) {
+  return foldDuesAmountDefaultDigits(value.normalize('NFKC').trim())
+    .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff\u200b-\u200d]/g, '')
+    .replace(/\u066c/g, ',')
+    .replace(/\u066b/g, '.');
+}
+
+// An archived/deleted record is gone, however the flag was spelled by
+// bulk entry ('true', 1, 'yes', status 'archived'/'deleted'...). A
+// negated spelling ('not deleted') is never gone.
+function isDuesAmountDefaultGone(record) {
+  for (const key of ['archived', 'deleted', 'isArchived', 'isDeleted']) {
+    const flag = safeDuesAmountDefaultGet(record, key);
+    if (flag === true || flag === 1) return true;
+    if (typeof flag === 'string'
+      && ['true', 'yes', 'on', '1', 'archived', 'deleted'].includes(
+        cleanDuesAmountDefaultText(flag).toLowerCase(),
+      )) return true;
+  }
+  const status = cleanDuesAmountDefaultText(
+    safeDuesAmountDefaultGet(record, 'status'),
+  ).toLowerCase().replace(/[^a-z ]/g, '').trim();
+  return status === 'archived' || status === 'deleted' || status === 'removed';
+}
+
 // A figure counts as cents only when it is a finite number: null,
 // undefined, an empty string, or a boolean is "not a number", never
 // zero — a null figure must never invent a zero-cent due, and a
@@ -90,9 +120,10 @@ function finiteDuesAmountDefaultCents(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
     number = value;
   } else if (typeof value === 'string') {
-    const folded = foldDuesAmountDefaultDigits(value.trim());
+    const folded = foldDuesAmountDefaultFigureText(value);
     if (/^-?\d+(\.\d+)?$/.test(folded)) number = Number(folded);
-    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)) {
+    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)
+      || /^-?\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(folded)) {
       number = Number(folded.replace(/,/g, ''));
     }
   }
@@ -100,10 +131,10 @@ function finiteDuesAmountDefaultCents(value) {
   // Fractional cents truncate: a default never invents a paisa, and
   // the figure is capped so a damaged huge value stays exact.
   const cents = Math.trunc(number);
-  return Math.max(
-    -Number.MAX_SAFE_INTEGER,
-    Math.min(Number.MAX_SAFE_INTEGER, cents),
-  );
+  // An absurd damaged figure (over Rs 999,999,999.99) is no figure at
+  // all: it never becomes the offered default.
+  if (Math.abs(cents) > 99999999999) return null;
+  return cents;
 }
 
 /**
@@ -121,9 +152,10 @@ function finiteDuesAmountDefaultCents(value) {
  */
 export function duesAmountDefaultCents(customer, allocations, manualBaqayaCents) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return 0;
+  if (isDuesAmountDefaultGone(customer)) return 0;
   const rawId = safeDuesAmountDefaultGet(customer, 'id');
   if (isDuesAmountDefaultPlaceholder(rawId)) return 0;
-  const customerId = cleanDuesAmountDefaultText(rawId);
+  const customerId = cleanDuesAmountDefaultText(rawId).replace(/\s+/g, '');
   if (!customerId) return 0;
   const rawBills = safeDuesAmountDefaultGet(customer, 'bills');
   const bills = Array.isArray(rawBills) ? rawBills : [];
@@ -136,6 +168,7 @@ export function duesAmountDefaultCents(customer, allocations, manualBaqayaCents)
   const ordered = [];
   for (const bill of bills) {
     if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+    if (isDuesAmountDefaultGone(bill)) continue;
     const month = canonicalDuesAmountDefaultMonth(
       safeDuesAmountDefaultGet(bill, 'month'),
     );
@@ -196,12 +229,17 @@ export function formatDuesAmountDefault(amount) {
   if (typeof amount === 'number' && Number.isFinite(amount)) {
     number = amount;
   } else if (typeof amount === 'string') {
-    const folded = foldDuesAmountDefaultDigits(amount.trim());
+    const folded = foldDuesAmountDefaultFigureText(amount);
     if (/^-?\d+(\.\d+)?$/.test(folded)) number = Number(folded);
-    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)) {
+    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)
+      || /^-?\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(folded)) {
       number = Number(folded.replace(/,/g, ''));
     }
   }
   if (number === null || !Number.isFinite(number) || number < 0) return '0';
-  return number.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  if (number > 999999999.99) return '0';
+  // Sub-paisa fractions truncate: the shown default never rounds up
+  // into a paisa the dues do not carry.
+  const truncated = Math.trunc(number * 100 + 1e-6) / 100;
+  return truncated.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }

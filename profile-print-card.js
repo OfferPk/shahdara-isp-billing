@@ -101,7 +101,8 @@ function foldFullwidth(value) {
 }
 function stripMarks(value) {
   return value
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u0640\u00ad\u061c]/g, '')
+    .replace(/[\u202a-\u202e\u200e\u200f]/g, ' ')
+    .replace(/[\u200b-\u200d\u2060-\u2069\ufeff\u0640\u00ad\u061c]/g, '')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
 }
 function safeGet(raw, key) {

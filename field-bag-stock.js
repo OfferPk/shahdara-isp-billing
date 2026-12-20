@@ -92,8 +92,82 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BAG_ID_RE = /^BAG-(\d+)$/;
 const TICKET_ID_RE = /^TKT-\d+$/;
 
+// Re-audit 2026-12-20 (slot 6): the bag log was the one stock log
+// never hardened — inventory-book already dedupes ids and refuses
+// impossible dates, the bag did neither. Fold fullwidth/Urdu digits
+// and strip invisible/bidi marks so imported rows canonicalise
+// instead of being lost or double-counted.
+function foldText(value) {
+  return String(value)
+    .normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u200B\uFEFF\u0640\u202A-\u202E\u2066-\u2069\u0000-\u001F\u007F]/g, '');
+}
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value === 'string') return foldText(value).trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+const PLACEHOLDER_RE = /^(?:[-\u2014\u2013_.\s]+|n\/?a|null|undefined|none|unknown|tbd|\?+)$/i;
+
+function cleanNote(value) {
+  const note = cleanText(value);
+  return PLACEHOLDER_RE.test(note) ? '' : note;
+}
+
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+// A real calendar date: 2026-02-30 matches the shape but is not a day.
+function validBagDate(value) {
+  const text = cleanText(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1900 || year > 2200 || month < 1 || month > 12 || day < 1) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1];
+  return day <= limit ? text : '';
+}
+
+function canonicalItemId(value) {
+  const id = cleanText(value).toLowerCase();
+  return INVENTORY_ITEM_IDS.includes(id) ? id : '';
+}
+
+function canonicalKind(value) {
+  const kind = cleanText(value).toLowerCase();
+  return FIELD_BAG_KINDS.includes(kind) ? kind : '';
+}
+
+// ' tkt-007 ' is ticket TKT-7, not an unauditable usage row.
+function canonicalTicketId(value) {
+  const match = /^TKT-(\d+)$/i.exec(cleanText(value));
+  if (!match) return '';
+  const num = Number(match[1]);
+  return Number.isSafeInteger(num) && num > 0 ? `TKT-${num}` : '';
+}
+
+// 'BAG-0101' is BAG-101 (one movement, never double stock); an
+// absurd id number is dropped so it cannot poison the next id.
+function canonicalBagId(value) {
+  const match = /^BAG-(\d+)$/i.exec(cleanText(value));
+  if (!match) return '';
+  const num = Number(match[1]);
+  return Number.isSafeInteger(num) && num > 0 && num <= 999999999 ? `BAG-${num}` : '';
+}
+
+function parseBagQty(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    const text = foldText(value).trim();
+    if (/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return Number(text);
+  }
+  return NaN;
 }
 
 function escapeHtml(str) {
@@ -107,7 +181,9 @@ function escapeHtml(str) {
 }
 
 function round2(value) {
-  return Math.round((Number(value) || 0) * 100) / 100;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
 }
 
 /**
@@ -119,27 +195,39 @@ function round2(value) {
 export function sanitizeFieldBagMovements(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue;
-    const itemId = cleanText(entry.itemId);
-    if (!INVENTORY_ITEM_IDS.includes(itemId)) continue;
-    if (!FIELD_BAG_KINDS.includes(entry.kind)) continue;
-    if (!isValidMovementQty(itemId, entry.qty)) continue;
-    const date = DATE_RE.test(String(entry.date || '')) ? String(entry.date) : '';
-    if (!date) continue;
-    const isUsage = entry.kind === 'usage' || entry.kind === 'usage-return';
-    const ticketId = TICKET_ID_RE.test(String(entry.ticketId || '')) ? String(entry.ticketId) : '';
-    if (isUsage && !ticketId) continue;
-    out.push({
-      id: cleanText(entry.id),
-      itemId,
-      kind: entry.kind,
-      qty: Number(entry.qty),
-      date,
-      ticketId: isUsage ? ticketId : '',
-      note: cleanText(entry.note),
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
-    });
+    // One damaged row (e.g. a throwing getter from imported data)
+    // must not lose the whole bag log.
+    try {
+      if (!entry || typeof entry !== 'object') continue;
+      const itemId = canonicalItemId(entry.itemId);
+      if (!itemId) continue;
+      const kind = canonicalKind(entry.kind);
+      if (!kind) continue;
+      const qty = parseBagQty(entry.qty);
+      if (!isValidMovementQty(itemId, qty)) continue;
+      const date = validBagDate(entry.date);
+      if (!date) continue;
+      const isUsage = kind === 'usage' || kind === 'usage-return';
+      const ticketId = canonicalTicketId(entry.ticketId);
+      if (isUsage && !ticketId) continue;
+      const id = canonicalBagId(entry.id);
+      if (id && seenIds.has(id)) continue;
+      if (id) seenIds.add(id);
+      const createdAt = typeof entry.createdAt === 'string' && Number.isFinite(Date.parse(entry.createdAt))
+        ? entry.createdAt : '';
+      out.push({
+        id,
+        itemId,
+        kind,
+        qty,
+        date,
+        ticketId: isUsage ? ticketId : '',
+        note: cleanNote(entry.note),
+        createdAt
+      });
+    } catch { continue; }
   }
   return out;
 }
@@ -173,7 +261,7 @@ function nextBagMovementId(movements) {
   let max = 100;
   for (const m of movements) {
     const match = BAG_ID_RE.exec(String(m.id || ''));
-    if (match) max = Math.max(max, Number(match[1]));
+    if (match && Number(match[1]) <= 999999999) max = Math.max(max, Number(match[1]));
   }
   return `BAG-${max + 1}`;
 }
@@ -186,18 +274,19 @@ function buildBagMovement(movements, movement) {
     qty: Number(movement.qty),
     date: movement.date,
     ticketId: movement.ticketId || '',
-    note: cleanText(movement.note),
+    note: cleanNote(movement.note),
     createdAt: new Date().toISOString()
   };
 }
 
 function validateBagTransferInput(input) {
-  const itemId = cleanText(input && input.itemId);
-  if (!INVENTORY_ITEM_IDS.includes(itemId)) throw new Error('Unknown stock item.');
-  if (!isValidMovementQty(itemId, input.qty)) throw new Error('Quantity must be positive (whole units for unit items).');
-  const date = DATE_RE.test(String(input && input.date || '')) ? String(input.date) : '';
+  const itemId = canonicalItemId(input && input.itemId);
+  if (!itemId) throw new Error('Unknown stock item.');
+  const qty = parseBagQty(input && input.qty);
+  if (!isValidMovementQty(itemId, qty)) throw new Error('Quantity must be positive (whole units for unit items).');
+  const date = validBagDate(input && input.date);
   if (!date) throw new Error('A valid date is required.');
-  return { itemId, qty: Number(input.qty), date, note: cleanText(input.note) };
+  return { itemId, qty, date, note: cleanNote(input && input.note) };
 }
 
 /**
@@ -231,7 +320,7 @@ export function computeBagStock(movements) {
 
 /** Quantity of one item currently in the bag (0 when nothing recorded). */
 export function bagAvailableFor(movements, itemId) {
-  const row = computeBagStock(movements).find((r) => r.id === itemId);
+  const row = computeBagStock(movements).find((r) => r.id === canonicalItemId(itemId));
   return row ? row.inBag : 0;
 }
 
@@ -288,13 +377,15 @@ export function returnFieldBagToStore(inventoryMovements, bagMovements, input, a
  * exact mapping ticketStockDeductions uses for the Main Store.
  */
 export function fieldBagLinesForTicket(ticket) {
-  const out = [];
+  // Aggregate per item: two lines of 3 against a bag holding 5 must
+  // refuse as 6, not pass one line at a time and over-draw the bag.
+  const byItem = new Map();
   for (const line of sanitizeTicketMaterials(ticket && ticket.materialsUsed)) {
     const material = TICKET_MATERIAL_BY_KEY[line.key];
     if (!material) continue;
-    out.push({ itemId: material.inventoryItemId, qty: line.qty });
+    byItem.set(material.inventoryItemId, round2((byItem.get(material.inventoryItemId) || 0) + line.qty));
   }
-  return out;
+  return [...byItem.entries()].map(([itemId, qty]) => ({ itemId, qty }));
 }
 
 /**
@@ -304,6 +395,7 @@ export function fieldBagLinesForTicket(ticket) {
  * ledger for consume/reverse below.
  */
 export function outstandingBagUsage(bagMovements, ticketId) {
+  ticketId = canonicalTicketId(ticketId);
   const clean = sanitizeFieldBagMovements(bagMovements);
   const net = new Map();
   for (const m of clean) {
@@ -344,8 +436,8 @@ export function consumeTicketFromFieldBag(ticket, bagMovements) {
       throw new Error(`Field bag does not hold enough ${item ? item.name : line.itemId} for ticket ${entry.id}.`);
     }
   }
-  const date = String(entry.resolvedAt || '').slice(0, 10);
-  if (!DATE_RE.test(date)) throw new Error('Ticket has no resolution date.');
+  const date = validBagDate(String(entry.resolvedAt || '').slice(0, 10));
+  if (!date) throw new Error('Ticket has no resolution date.');
   let next = cleanBag;
   for (const line of lines) {
     const record = buildBagMovement(next, {
@@ -445,7 +537,10 @@ export function buildFieldBagReconciliation(mainStockRows, bagMovements) {
   return INVENTORY_ITEMS.map((item) => {
     const main = (Array.isArray(mainStockRows) ? mainStockRows : []).find((r) => r && r.id === item.id);
     const bag = bagRows.find((r) => r.id === item.id);
-    const mainQty = main ? round2(main.available) : 0;
+    // An absurd main-store figure must never make the combined
+    // total Infinity; unknown reads as 0, never as invented stock.
+    let mainQty = 0;
+    try { mainQty = main && Number.isFinite(Number(main.available)) && Math.abs(Number(main.available)) <= Number.MAX_SAFE_INTEGER ? round2(main.available) : 0; } catch { mainQty = 0; }
     const bagQty = bag ? bag.inBag : 0;
     return { ...item, mainStore: mainQty, inBag: bagQty, total: round2(mainQty + bagQty) };
   });

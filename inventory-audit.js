@@ -30,10 +30,39 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+// Re-audit 2026-12-20 (slot 6): fold fullwidth/Urdu digits and
+// strip invisible/bidi marks so placeholder rows, disguised
+// duplicate items and Urdu-digit counts canonicalise instead of
+// being stored as real audits or lost.
+function foldText(value) {
+  return String(value)
+    .normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u200B\uFEFF\u0640\u202A-\u202E\u2066-\u2069\u0000-\u001F\u007F]/g, '');
+}
+
 function text(value) {
-  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'string') return foldText(value).trim();
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
+}
+
+const PLACEHOLDER_RE = /^(?:[-\u2014\u2013_.\s]+|n\/?a|null|undefined|none|unknown|tbd|\?+)$/i;
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_RE.test(text(value));
+}
+
+// '001' and '1' (or 'aud-001' / 'AUD-1') are one audit, not two.
+function canonicalId(value) {
+  const raw = text(value);
+  if (!raw || isPlaceholder(raw)) return '';
+  const numeric = /^0*(\d+)$/.exec(raw);
+  if (numeric) return numeric[1];
+  const prefixed = /^([A-Za-z]+[-_ ]?)0*(\d+)$/.exec(raw);
+  if (prefixed) return `${prefixed[1].toUpperCase()}${prefixed[2]}`;
+  return raw;
 }
 
 function lower(value) {
@@ -51,12 +80,12 @@ function daysInMonth(year, month) {
 
 function parseStrictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldText(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 1900 || year > 2200 || month < 1 || month > 12) return null;
   if (day < 1 || day > daysInMonth(year, month)) return null;
   return { year, month, day };
 }
@@ -69,10 +98,12 @@ function wholeUnits(value) {
   // Safe whole units only, plain decimal strings only: '0x10' /
   // '1e2' must not invent a count, and 1e308 made totals Infinity
   // with a NaN variance labelled as a surplus.
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    const num = Number(value.trim());
-    if (Number.isSafeInteger(num)) return num;
+  // Magnitude cap: a MAX_SAFE_INTEGER count made cycle totals
+  // overflow past safe integers; no shelf holds ten million units.
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 10000000) return value;
+  if (typeof value === 'string' && /^\d+$/.test(foldText(value).trim())) {
+    const num = Number(foldText(value).trim());
+    if (Number.isSafeInteger(num) && num <= 10000000) return num;
   }
   return null;
 }
@@ -82,37 +113,43 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
-  const raw = String(value);
+  // BOM / fullwidth-equals disguises fold away before the formula
+  // check, so a disguised formula still opens as text.
+  const raw = typeof value === 'string' ? foldText(value) : String(value);
   const safe = typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function normalizeAuditCycle(input) {
-  if (!input || typeof input !== 'object') return null;
-  const id = text(input.id);
-  const auditor = text(input.auditor);
-  if (!id || !auditor) return null;
-  if (!isStrictDate(input.auditDate)) return null;
-  // 'Completed' with a capital is still completed: treating it as
-  // open silently made a finished audit editable again.
-  const status = text(input.status).toLowerCase() === 'completed' ? 'completed' : 'open';
-  const completedDate = status === 'completed' && isStrictDate(input.completedDate)
-    ? text(input.completedDate)
-    : '';
-  if (status === 'completed' && !completedDate) return null;
-  // An audit cannot be completed before it was taken.
-  if (status === 'completed' && completedDate < text(input.auditDate)) return null;
-  return {
-    id,
-    auditDate: text(input.auditDate),
-    auditor,
-    status,
-    completedDate,
-  };
+  try {
+    if (!input || typeof input !== 'object') return null;
+    const id = canonicalId(input.id);
+    const auditor = text(input.auditor);
+    if (!id || !auditor || isPlaceholder(auditor)) return null;
+    if (!isStrictDate(input.auditDate)) return null;
+    // 'Completed.' with punctuation is still completed: treating it
+    // as open silently made a finished audit editable again. A
+    // negation ('not completed') never folds to plain 'completed'.
+    const status = text(input.status).toLowerCase().replace(/[^a-z]/g, '') === 'completed' ? 'completed' : 'open';
+    const completedDate = status === 'completed' && isStrictDate(input.completedDate)
+      ? text(input.completedDate)
+      : '';
+    if (status === 'completed' && !completedDate) return null;
+    // An audit cannot be completed before it was taken.
+    if (status === 'completed' && completedDate < text(input.auditDate)) return null;
+    return {
+      id,
+      auditDate: text(input.auditDate),
+      auditor,
+      status,
+      completedDate,
+    };
+  } catch { return null; }
 }
 
 export function normalizeAuditCycleList(list) {
@@ -127,7 +164,7 @@ export function normalizeAuditCycleList(list) {
 
 export function findAuditCycle(cycles, id) {
   const list = normalizeAuditCycleList(cycles);
-  return list.find((audit) => audit.id === text(id)) || null;
+  return list.find((audit) => audit.id === canonicalId(id)) || null;
 }
 
 export function createAuditCycle(cycles, input) {
@@ -142,7 +179,7 @@ export function completeAuditCycle(cycles, id, completedDate) {
   const list = normalizeAuditCycleList(cycles);
   if (!isStrictDate(completedDate)) return list;
   return list.map((audit) => {
-    if (audit.id !== text(id) || audit.status === 'completed') return audit;
+    if (audit.id !== canonicalId(id) || audit.status === 'completed') return audit;
     if (text(completedDate) < audit.auditDate) return audit;
     return { ...audit, status: 'completed', completedDate: text(completedDate) };
   });
@@ -150,26 +187,29 @@ export function completeAuditCycle(cycles, id, completedDate) {
 
 export function removeAuditCycle(cycles, id) {
   const list = normalizeAuditCycleList(cycles);
-  return list.filter((audit) => !(audit.id === text(id) && audit.status === 'open'));
+  return list.filter((audit) => !(audit.id === canonicalId(id) && audit.status === 'open'));
 }
 
 export function normalizeAuditLine(input) {
-  if (!input || typeof input !== 'object') return null;
-  const id = text(input.id);
-  const auditId = text(input.auditId);
-  const item = text(input.item);
-  if (!id || !auditId || !item) return null;
-  const recordedQty = wholeUnits(input.recordedQty);
-  const countedQty = wholeUnits(input.countedQty);
-  if (recordedQty === null || countedQty === null) return null;
-  return {
-    id,
-    auditId,
-    item,
-    recordedQty,
-    countedQty,
-    varianceNote: text(input.varianceNote),
-  };
+  try {
+    if (!input || typeof input !== 'object') return null;
+    const id = canonicalId(input.id);
+    const auditId = canonicalId(input.auditId);
+    const item = text(input.item);
+    if (!id || !auditId || !item || isPlaceholder(item)) return null;
+    const recordedQty = wholeUnits(input.recordedQty);
+    const countedQty = wholeUnits(input.countedQty);
+    if (recordedQty === null || countedQty === null) return null;
+    const varianceNote = text(input.varianceNote);
+    return {
+      id,
+      auditId,
+      item,
+      recordedQty,
+      countedQty,
+      varianceNote: isPlaceholder(varianceNote) ? '' : varianceNote,
+    };
+  } catch { return null; }
 }
 
 export function normalizeAuditLineList(list) {
@@ -190,7 +230,7 @@ export function normalizeAuditLineList(list) {
 
 export function findAuditLine(lines, id) {
   const list = normalizeAuditLineList(lines);
-  return list.find((line) => line.id === text(id)) || null;
+  return list.find((line) => line.id === canonicalId(id)) || null;
 }
 
 export function addAuditLine(cycles, lines, input) {
@@ -208,10 +248,10 @@ export function addAuditLine(cycles, lines, input) {
 
 export function removeAuditLine(cycles, lines, auditId, lineId) {
   const audits = normalizeAuditCycleList(cycles);
-  const audit = audits.find((entry) => entry.id === text(auditId));
+  const audit = audits.find((entry) => entry.id === canonicalId(auditId));
   if (!audit || audit.status === 'completed') return normalizeAuditLineList(lines);
   return normalizeAuditLineList(lines).filter(
-    (line) => !(line.id === text(lineId) && line.auditId === audit.id),
+    (line) => !(line.id === canonicalId(lineId) && line.auditId === audit.id),
   );
 }
 
@@ -224,7 +264,7 @@ export function auditLineVariance(line) {
 }
 
 export function auditCycleLines(lines, auditId) {
-  const list = normalizeAuditLineList(lines).filter((line) => line.auditId === text(auditId));
+  const list = normalizeAuditLineList(lines).filter((line) => line.auditId === canonicalId(auditId));
   list.sort((a, b) => lower(a.item).localeCompare(lower(b.item)) || a.id.localeCompare(b.id));
   return list;
 }

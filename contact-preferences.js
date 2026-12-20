@@ -52,14 +52,24 @@ export const CONTACT_PREFERENCE_NO_REASON = 'No reason recorded';
 
 function text(value) {
   return typeof value === 'string'
-    ? value.normalize('NFC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ' ').replace(/[ \t]+/g, ' ').trim()
+    ? value.normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ' ').replace(/[ \t]+/g, ' ').trim()
     : '';
 }
 
-const PLACEHOLDERS = new Set(['undefined', 'null', 'n/a', 'na', '-', '—', '–', '__proto__', 'constructor', 'prototype', '[object object]']);
+const PLACEHOLDERS = new Set(['undefined', 'null', 'n/a', 'na', '-', '—', '–', '__proto__', 'constructor', 'prototype', '[object object]', 'unknown', 'none', 'nil', 'notset', 'false', 'نامعلوم', 'کوئی نہیں']);
 function isPlaceholder(value) {
-  const key = text(value).toLowerCase();
-  return PLACEHOLDERS.has(key) || /^\{.*\}$/.test(key);
+  // Tatweel-stretched / fullwidth / punctuated spellings are the same
+  // placeholder: an "unknown" WhatsApp number must never replace the
+  // real billing number at send time.
+  const folded = text(value).replace(/[\u0640\u064B-\u0652\u0670]/g, '');
+  const key = folded.toLowerCase();
+  const squashed = key.replace(/[\s./_\-۔،!؟?]+/g, '');
+  return PLACEHOLDERS.has(key) || PLACEHOLDERS.has(squashed)
+    || PLACEHOLDERS.has(folded.trim().replace(/[۔.!]+$/, ''))
+    || /^\{.*\}$/.test(key);
+}
+function preferenceField(raw, key) {
+  try { return raw[key]; } catch { return undefined; }
 }
 function cleanName(value) {
   const name = text(value);
@@ -68,7 +78,7 @@ function cleanName(value) {
 
 function isOptedOut(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes', '1', 'on', 'y', 'opted-out', 'opted out', 'do-not-message', 'do not message', 'dnd'].includes(value.trim().toLowerCase());
+  return typeof value === 'string' && ['true', 'yes', '1', 'on', 'y', 'opted-out', 'opted out', 'do-not-message', 'do not message', 'dnd', 'ہاں'].includes(value.normalize('NFKC').trim().toLowerCase());
 }
 
 function textId(value) {
@@ -86,7 +96,13 @@ function phoneText(value) {
 }
 
 function idKey(value) {
-  return textId(value).toLowerCase();
+  // Matching key only (stored id never changes): Urdu/fullwidth digits
+  // and leading zeros are the same customer, not a second preference.
+  const folded = textId(value)
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .toLowerCase();
+  return /^\d+$/.test(folded) ? folded.replace(/^0+(?=\d)/, '') : folded;
 }
 
 function isArchivedCustomer(item) {
@@ -122,21 +138,22 @@ function csvCell(value) {
 // a restriction that is not in force.
 export function normalizeContactPreference(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const customerId = textId(raw.customerId ?? raw.id);
+  const customerId = textId(preferenceField(raw, 'customerId') ?? preferenceField(raw, 'id'));
   if (!customerId) return null;
-  const doNotMessage = isOptedOut(raw.doNotMessage);
-  const language = raw.language === CONTACT_PREFERENCE_LANGUAGES.URDU
+  const doNotMessage = isOptedOut(preferenceField(raw, 'doNotMessage'));
+  const languageRaw = preferenceField(raw, 'language');
+  const language = languageRaw === CONTACT_PREFERENCE_LANGUAGES.URDU
     ? CONTACT_PREFERENCE_LANGUAGES.URDU
-    : raw.language === CONTACT_PREFERENCE_LANGUAGES.ROMAN
+    : languageRaw === CONTACT_PREFERENCE_LANGUAGES.ROMAN
       ? CONTACT_PREFERENCE_LANGUAGES.ROMAN
       : null;
   return {
     customerId,
-    customerName: cleanName(raw.customerName ?? raw.name),
-    whatsappNumber: phoneText(raw.whatsappNumber ?? raw.preferredNumber ?? raw.whatsappPhone),
+    customerName: cleanName(preferenceField(raw, 'customerName') ?? preferenceField(raw, 'name')),
+    whatsappNumber: phoneText(preferenceField(raw, 'whatsappNumber') ?? preferenceField(raw, 'preferredNumber') ?? preferenceField(raw, 'whatsappPhone')),
     language,
     doNotMessage,
-    doNotMessageReason: doNotMessage ? cleanName(raw.doNotMessageReason ?? raw.reason) : '',
+    doNotMessageReason: doNotMessage ? cleanName(preferenceField(raw, 'doNotMessageReason') ?? preferenceField(raw, 'reason')) : '',
   };
 }
 

@@ -38,6 +38,7 @@ function cleanText(value) {
 // digits and punctuation all compare equal.
 function foldKey(value) {
   return cleanText(value)
+    .normalize('NFKC')
     .toLowerCase()
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -53,7 +54,21 @@ function foldKey(value) {
 }
 
 function idKey(value) {
-  return cleanText(value).toLowerCase();
+  // Canonical id for matching only (stored id never changes): fullwidth
+  // and Urdu-digit spellings and leading zeros are the same contact.
+  const folded = foldKey(value).replace(/\s+/g, '');
+  return /^\d+$/.test(folded) ? folded.replace(/^0+(?=\d)/, '') : folded;
+}
+
+const BUSINESS_CONTACT_PLACEHOLDERS = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'نامعلوم', 'کوئی نہیں']);
+function isBusinessContactPlaceholder(value) {
+  const folded = value.normalize('NFKC').replace(/[\u0640\u064B-\u0652\u0670]/g, '');
+  const key = folded.toLowerCase().replace(/[\s./_\-۔،!؟?]+/g, '');
+  return BUSINESS_CONTACT_PLACEHOLDERS.has(key)
+    || BUSINESS_CONTACT_PLACEHOLDERS.has(folded.trim().replace(/[۔.!]+$/, '').toLowerCase());
+}
+function businessContactField(raw, key) {
+  try { return raw[key]; } catch { return undefined; }
 }
 
 // Phone key: digits only, Urdu digits folded, +92 / 0092 / leading 0
@@ -85,17 +100,23 @@ function tokensMatch(haystack, query) {
 
 export function normalizeBusinessContact(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const organisation = cleanText(raw.organisation);
-  const contactName = cleanText(raw.contactName);
-  if (!id || !organisation || !contactName) return null;
+  const id = cleanText(businessContactField(raw, 'id'));
+  const organisation = cleanText(businessContactField(raw, 'organisation'));
+  const contactName = cleanText(businessContactField(raw, 'contactName'));
+  // A placeholder organisation/name names nobody to call.
+  if (!id || isBusinessContactPlaceholder(id)
+    || !organisation || isBusinessContactPlaceholder(organisation)
+    || !contactName || isBusinessContactPlaceholder(contactName)) return null;
+  const role = cleanText(businessContactField(raw, 'role'));
+  const phoneOrAddress = cleanText(businessContactField(raw, 'phoneOrAddress'));
+  const note = cleanText(businessContactField(raw, 'note'));
   return {
     id,
     organisation,
     contactName,
-    role: cleanText(raw.role),
-    phoneOrAddress: cleanText(raw.phoneOrAddress),
-    note: cleanText(raw.note),
+    role: isBusinessContactPlaceholder(role) ? '' : role,
+    phoneOrAddress: isBusinessContactPlaceholder(phoneOrAddress) ? '' : phoneOrAddress,
+    note: isBusinessContactPlaceholder(note) ? '' : note,
   };
 }
 

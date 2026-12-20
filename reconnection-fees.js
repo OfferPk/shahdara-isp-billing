@@ -71,7 +71,16 @@ function plainNumber(value) {
   const num = Number(text);
   return Number.isFinite(num) ? num : null;
 }
-const PLACEHOLDER_TEXT = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined']);
+const PLACEHOLDER_TEXT = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'nan', '{id}']);
+const INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+// Comparison key only — stored id spellings never change. Case,
+// invisible marks and leading zeros in a numeric tail name the
+// same fee/suspension/customer (RF-01 is RF-1, s1 is S1), so a
+// variant spelling cannot slip a second fee or waiver past.
+function idKey(value) {
+  const folded = foldDigits(cleanText(value)).replace(INVISIBLE_RE, '').toUpperCase();
+  return folded.replace(/^(.*?)(\d+)$/, (m, head, tail) => head + tail.replace(/^0+(?=\d)/, ''));
+}
 function flagOn(value) {
   if (value === true || value === 1) return true;
   return typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase());
@@ -83,6 +92,7 @@ export function validReconnectionFeeDate(value) {
   const match = DATE_RE.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -94,7 +104,7 @@ export function validReconnectionFeeDate(value) {
 
 function cleanText(value) {
   if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
-  const text = String(value).normalize('NFKC').trim();
+  const text = String(value).normalize('NFKC').replace(INVISIBLE_RE, '').trim();
   return PLACEHOLDER_TEXT.has(text.toLowerCase()) ? '' : text;
 }
 
@@ -110,7 +120,7 @@ function csvCell(value) {
   const raw = String(value ?? '');
   // Formula guard: = + - @ leading text opens as text, never a formula.
   const text = /^[=+\-@\t\r]/.test(raw.trimStart()) ? `'${raw}` : raw;
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function formatMoney(cents) {
@@ -118,9 +128,15 @@ function formatMoney(cents) {
   return `${sign}PKR ${Math.abs(cents / 100).toLocaleString('en-US')}`;
 }
 
+const MAX_FEE_CENTS = 100000000; // PKR 1,000,000 — beyond any reconnection fee
 function toCents(value) {
   const num = plainNumber(value);
-  return num === null ? null : Math.round(num * 100);
+  if (num === null) return null;
+  const cents = num * 100;
+  // A sub-cent figure (100.005) is a typing slip, never rounded
+  // into a charge the customer did not agree to.
+  if (Math.abs(cents - Math.round(cents)) > 1e-6) return null;
+  return Math.round(cents);
 }
 
 // A *Cents field wins when present; otherwise a plain rupees
@@ -129,21 +145,24 @@ function toCents(value) {
 function moneyCents(record) {
   if (record.feeCents !== null && record.feeCents !== undefined && record.feeCents !== '') {
     const cents = plainNumber(record.feeCents);
-    if (cents === null) return null;
-    return Math.round(cents);
+    if (cents === null || !Number.isInteger(cents)) return null;
+    return cents;
   }
   return toCents(record.feeAmount);
 }
 
 export function normalizeReconnectionFee(record) {
   if (!record || typeof record !== 'object') return null;
+  try { return normalizeReconnectionFeeInner(record); } catch { return null; }
+}
+function normalizeReconnectionFeeInner(record) {
   const id = cleanText(record.id);
   const customerId = cleanText(record.customerId);
   const suspensionId = cleanText(record.suspensionId);
   const billId = cleanText(record.billId);
   if (!id || !customerId || !suspensionId || !billId) return null;
   const feeCents = moneyCents(record);
-  if (feeCents === null || feeCents <= 0) return null;
+  if (feeCents === null || feeCents <= 0 || feeCents > MAX_FEE_CENTS) return null;
   const dateCharged = foldDigits(cleanText(record.dateCharged));
   if (dateCharged && !validReconnectionFeeDate(dateCharged)) return null;
   return {
@@ -165,27 +184,27 @@ export function normalizeReconnectionFeeList(list) {
   const out = [];
   for (const entry of list) {
     const fee = normalizeReconnectionFee(entry);
-    if (!fee || seen.has(fee.id)) continue;
-    seen.add(fee.id);
+    if (!fee || seen.has(idKey(fee.id))) continue;
+    seen.add(idKey(fee.id));
     out.push(fee);
   }
   return out;
 }
 
 export function findReconnectionFee(list, id) {
-  return normalizeReconnectionFeeList(list).find((fee) => fee.id === cleanText(id)) || null;
+  return normalizeReconnectionFeeList(list).find((fee) => idKey(fee.id) === idKey(id)) || null;
 }
 
 export function feesForSuspension(list, suspensionId) {
   const wanted = cleanText(suspensionId);
   if (!wanted) return [];
-  return normalizeReconnectionFeeList(list).filter((fee) => fee.suspensionId === wanted);
+  return normalizeReconnectionFeeList(list).filter((fee) => idKey(fee.suspensionId) === idKey(wanted));
 }
 
 export function feesForCustomer(list, customerId) {
   const wanted = cleanText(customerId);
   if (!wanted) return [];
-  return normalizeReconnectionFeeList(list).filter((fee) => fee.customerId === wanted);
+  return normalizeReconnectionFeeList(list).filter((fee) => idKey(fee.customerId) === idKey(wanted));
 }
 
 // Upsert by id (a re-recorded fee replaces its own earlier row),
@@ -197,17 +216,17 @@ export function upsertReconnectionFee(list, record) {
   const fee = normalizeReconnectionFee(record);
   if (!fee) return clean;
   const sameSuspension = clean.filter(
-    (entry) => entry.suspensionId === fee.suspensionId && entry.id !== fee.id,
+    (entry) => idKey(entry.suspensionId) === idKey(fee.suspensionId) && idKey(entry.id) !== idKey(fee.id),
   );
   if (sameSuspension.length > 0 && !fee.reason) return clean;
-  const next = clean.filter((entry) => entry.id !== fee.id);
+  const next = clean.filter((entry) => idKey(entry.id) !== idKey(fee.id));
   next.push(fee);
   return next;
 }
 
 export function removeReconnectionFee(list, id) {
   const wanted = cleanText(id);
-  return normalizeReconnectionFeeList(list).filter((fee) => fee.id !== wanted);
+  return normalizeReconnectionFeeList(list).filter((fee) => idKey(fee.id) !== idKey(wanted));
 }
 
 export function totalReconnectionFeesCents(list) {
@@ -216,13 +235,16 @@ export function totalReconnectionFeesCents(list) {
 
 export function normalizeReconnectionFeeWaiver(record) {
   if (!record || typeof record !== 'object') return null;
+  try { return normalizeReconnectionFeeWaiverInner(record); } catch { return null; }
+}
+function normalizeReconnectionFeeWaiverInner(record) {
   const id = cleanText(record.id);
   const feeId = cleanText(record.feeId);
   const approvalId = cleanText(record.approvalId);
   const reason = cleanText(record.reason);
   if (!id || !feeId || !approvalId || !reason) return null;
   const date = foldDigits(cleanText(record.date));
-  if (date && !validReconnectionFeeDate(date)) return null;
+  if (!validReconnectionFeeDate(date)) return null;
   return { id, feeId, approvalId, reason, date };
 }
 
@@ -232,8 +254,8 @@ export function normalizeReconnectionFeeWaiverList(list) {
   const out = [];
   for (const entry of list) {
     const waiver = normalizeReconnectionFeeWaiver(entry);
-    if (!waiver || seen.has(waiver.id)) continue;
-    seen.add(waiver.id);
+    if (!waiver || seen.has(idKey(waiver.id))) continue;
+    seen.add(idKey(waiver.id));
     out.push(waiver);
   }
   return out;
@@ -247,27 +269,27 @@ export function addReconnectionFeeWaiver(fees, waivers, record) {
   const cleanWaivers = normalizeReconnectionFeeWaiverList(waivers);
   const waiver = normalizeReconnectionFeeWaiver(record);
   if (!waiver) return cleanWaivers;
-  if (!cleanFees.some((fee) => fee.id === waiver.feeId)) return cleanWaivers;
-  if (cleanWaivers.some((entry) => entry.feeId === waiver.feeId)) return cleanWaivers;
+  if (!cleanFees.some((fee) => idKey(fee.id) === idKey(waiver.feeId))) return cleanWaivers;
+  if (cleanWaivers.some((entry) => idKey(entry.feeId) === idKey(waiver.feeId))) return cleanWaivers;
   // A reused waiver id would be silently dropped on the next read
   // (list normalisation dedupes by id), so refuse it up front.
-  if (cleanWaivers.some((entry) => entry.id === waiver.id)) return cleanWaivers;
+  if (cleanWaivers.some((entry) => idKey(entry.id) === idKey(waiver.id))) return cleanWaivers;
   return [...cleanWaivers, waiver];
 }
 
 export function removeReconnectionFeeWaiver(list, id) {
   const wanted = cleanText(id);
-  return normalizeReconnectionFeeWaiverList(list).filter((waiver) => waiver.id !== wanted);
+  return normalizeReconnectionFeeWaiverList(list).filter((waiver) => idKey(waiver.id) !== idKey(wanted));
 }
 
 export function waiversForFee(list, feeId) {
   const wanted = cleanText(feeId);
   if (!wanted) return [];
-  return normalizeReconnectionFeeWaiverList(list).filter((waiver) => waiver.feeId === wanted);
+  return normalizeReconnectionFeeWaiverList(list).filter((waiver) => idKey(waiver.feeId) === idKey(wanted));
 }
 
 export function waivedFeeIds(waivers) {
-  return new Set(normalizeReconnectionFeeWaiverList(waivers).map((waiver) => waiver.feeId));
+  return new Set(normalizeReconnectionFeeWaiverList(waivers).map((waiver) => idKey(waiver.feeId)));
 }
 
 export function reconnectionFeeSummaryText(fees, waivers) {
@@ -275,10 +297,10 @@ export function reconnectionFeeSummaryText(fees, waivers) {
   const waived = waivedFeeIds(waivers);
   const charged = totalReconnectionFeesCents(cleanFees);
   const waivedCents = cleanFees
-    .filter((fee) => waived.has(fee.id))
+    .filter((fee) => waived.has(idKey(fee.id)))
     .reduce((sum, fee) => sum + fee.feeCents, 0);
   const count = cleanFees.length;
-  const waivedCount = cleanFees.filter((fee) => waived.has(fee.id)).length;
+  const waivedCount = cleanFees.filter((fee) => waived.has(idKey(fee.id))).length;
   if (count === 0) return 'No reconnection fees recorded yet.';
   return `${count} reconnection fee${count === 1 ? '' : 's'} · ${formatMoney(charged)} charged · ${waivedCount} waived (${formatMoney(waivedCents)}).`;
 }
@@ -306,7 +328,7 @@ export function reconnectionFeeCsv(fees, waivers) {
       String(fee.feeCents),
       fee.dateCharged,
       fee.reason,
-      waived.has(fee.id) ? 'yes' : 'no',
+      waived.has(idKey(fee.id)) ? 'yes' : 'no',
     ]);
   }
   return rows.map((row) => row.map(csvCell).join(',')).join('\n');

@@ -129,11 +129,13 @@ function isObject(value) {
 // strict string equality left those rows behind as orphans.
 // Case is preserved: 'C1' and 'c1' may be different customers.
 const HISTORY_INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
-const HISTORY_PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', '-', '{id}', '{customerid}']);
+const HISTORY_PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', '-', '{id}', '{customerid}', 'unknown', 'tbd']);
 function historyIdText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
-  const text = value.replace(HISTORY_INVISIBLE_RE, '').trim()
+  // NFKC folds fullwidth letters too (Ｃ1 is C1); tatweel is an
+  // invisible stretch mark, never part of an id.
+  const text = value.normalize('NFKC').replace(HISTORY_INVISIBLE_RE, '').replace(/\u0640/g, '').trim()
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
@@ -153,6 +155,9 @@ function sameHistoryId(value, customerId) {
 
 function rowBelongsToCustomer(row, entry, customerId) {
   if (!isHistoryRow(row)) return false;
+  try { return rowBelongsToCustomerInner(row, entry, customerId); } catch { return false; }
+}
+function rowBelongsToCustomerInner(row, entry, customerId) {
   switch (entry.match) {
     case 'customerId': return sameHistoryId(row.customerId, customerId);
     case 'customer': return sameHistoryId(row.customer, customerId);
@@ -170,7 +175,9 @@ function purgeArrayStore(value, belongs) {
   const kept = [];
   const removed = [];
   value.forEach((row, index) => {
-    if (belongs(row)) removed.push({ index, row });
+    let hit = false;
+    try { hit = belongs(row); } catch { hit = false; }
+    if (hit) removed.push({ index, row });
     else kept.push(row);
   });
   return { kept, removed };
@@ -240,7 +247,8 @@ export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, 
   // cases removed here give the case ids for pass 2.
   for (const entry of CUSTOMER_HISTORY_STORES) {
     if (!(entry.key in source)) continue;
-    const value = source[entry.key];
+    let value;
+    try { value = source[entry.key]; } catch { continue; }
     let result = null;
     if (entry.match === 'routeNotes') result = purgeRouteMapStore(value, 'notes', customerId);
     else if (entry.match === 'routeOutcomes') result = purgeRouteMapStore(value, 'outcomes', customerId);
@@ -268,7 +276,9 @@ export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, 
     const field = entry.match;
     const ids = (field === 'complaintRef' || field === 'ticketId') ? complaintRefSet : disputeCaseIds;
     if (ids.size === 0) continue;
-    const result = purgeArrayStore(source[entry.key], row => isHistoryRow(row) && ids.has(historyIdText(row[field])));
+    let pass2Value;
+    try { pass2Value = source[entry.key]; } catch { continue; }
+    const result = purgeArrayStore(pass2Value, row => isHistoryRow(row) && ids.has(historyIdText(row[field])));
     if (result === null || result.removed.length === 0) continue;
     next[entry.key] = result.kept;
     removed[entry.key] = result.removed;
@@ -326,8 +336,10 @@ export function restoreCustomerHistoryStores(stores, removed) {
     } else {
       if (!Array.isArray(taken)) continue;
       const kept = Array.isArray(value) ? [...value] : [];
-      const ordered = [...taken].sort((a, b) => a.index - b.index);
-      for (const { index, row } of ordered) {
+      const ordered = [...taken].sort((a, b) => (a?.index ?? 0) - (b?.index ?? 0));
+      for (const item of ordered) {
+        let index; let row;
+        try { index = item?.index; row = item?.row; } catch { continue; }
         if (!isHistoryRow(row) || !Number.isInteger(index)) continue;
         const at = Math.max(0, Math.min(index, kept.length));
         // Undo tapped twice must not duplicate the row: if the exact

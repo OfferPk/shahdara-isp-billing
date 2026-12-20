@@ -25,10 +25,10 @@ export const OVERPAYMENT_CHOICES = Object.freeze(['advance', 'credit']);
 
 function foldOverpaymentChoice(value) {
   return typeof value === 'string'
-    ? value.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').trim().toLowerCase()
+    ? value.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').trim().toLowerCase()
     : '';
 }
-const STRIP_RE = /[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+const STRIP_RE = /[\u0000-\u001f\u007f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
 function readField(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
 function cleanText(value, fallback) {
   if (typeof value !== 'string') return fallback;
@@ -76,8 +76,8 @@ function finiteCents(value, exact = false) {
  * anything that is not a number counts as no extra.
  */
 export function overpaymentExtraCents(duesCents, amountCents) {
-  const dues = finiteCents(duesCents);
-  const amount = finiteCents(amountCents);
+  const dues = finiteCents(duesCents, true);
+  const amount = finiteCents(amountCents, true);
   if (dues === null || amount === null || dues < 0) return 0;
   return Math.max(0, amount - dues);
 }
@@ -110,7 +110,8 @@ export function overpaymentChoiceOf(payment) {
  * to check against stores nothing.
  */
 export function normalizeOverpaymentChoice(raw, duesCents, amountCents) {
-  const dues = finiteCents(duesCents);
+  const dues = finiteCents(duesCents, true);
+  if (duesCents !== undefined && duesCents !== null && dues === null) return null;
   if (dues !== null) {
     const extraCents = overpaymentExtraCents(dues, amountCents);
     if (extraCents <= 0) return null;

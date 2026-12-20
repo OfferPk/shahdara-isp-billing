@@ -30,7 +30,7 @@
 
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').trim();
+  return value.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').trim();
 }
 
 function foldDigits(text) {
@@ -49,7 +49,7 @@ function strictRupeesCents(value) {
     return cents;
   }
   if (typeof value === 'string') {
-    const text = foldDigits(value.trim());
+    const text = foldDigits(value.trim().normalize('NFKC')).replace(/\u066b/g, '.');
     if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
     const cents = Math.round(Number(text) * 100);
     return Number.isSafeInteger(cents) ? cents : null;
@@ -118,7 +118,8 @@ function outstandingFrom(value, amountCents) {
  * stored half-formed. A bill already fully paid normalises fine with
  * outstanding 0 — it simply receives nothing.
  */
-export function normalizeAllocationBill(value) {
+export function normalizeAllocationBill(...args) { try { return normalizeAllocationBillInner(...args); } catch { return null; } }
+function normalizeAllocationBillInner(value) {
   if (!value || typeof value !== 'object') return null;
   const id = cleanText(value.id);
   const month = cleanText(value.month);
@@ -136,7 +137,8 @@ export function normalizeAllocationBill(value) {
  * An invalid due date becomes null (flagged, never guessed); an
  * undated instalment sorts last, never first.
  */
-export function normalizeAllocationInstalment(value) {
+export function normalizeAllocationInstalment(...args) { try { return normalizeAllocationInstalmentInner(...args); } catch { return null; } }
+function normalizeAllocationInstalmentInner(value) {
   if (!value || typeof value !== 'object') return null;
   const id = cleanText(value.id);
   if (!id) return null;
@@ -183,7 +185,8 @@ export function normalizeAllocationInstalmentList(values) {
  * the record carries exactly its own keys and can never grow a bill or
  * payment-total field.
  */
-export function normalizePartPayment(value) {
+export function normalizePartPayment(...args) { try { return normalizePartPaymentInner(...args); } catch { return null; } }
+function normalizePartPaymentInner(value) {
   if (!value || typeof value !== 'object') return null;
   const id = cleanText(value.id);
   const customer = cleanText(value.customer);
@@ -282,7 +285,9 @@ function splitOrderInput(value) {
  * targets included, allocated 0, remaining 0), allocated amounts plus
  * the unallocated remainder summing exactly to the payment.
  */
-export function allocatePartPayment(payment, bills, instalments, options = {}) {
+export function allocatePartPayment(...args) { try { return allocatePartPaymentInner(...args); } catch { return null; } }
+function allocatePartPaymentInner(payment, bills, instalments, options = {}) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) options = {};
   const cleanPayment = normalizePartPayment(payment);
   if (!cleanPayment) return null;
   const cleanBills = normalizeAllocationBillList(bills);
@@ -294,6 +299,7 @@ export function allocatePartPayment(payment, bills, instalments, options = {}) {
   cleanInstalments.forEach((entry) => byId.set(entry.id, entry));
 
   const customOrder = splitOrderInput(options.order);
+  let effectiveCustom = false;
   const orderReason = cleanText(options.orderReason);
   let order;
   if (customOrder.length > 0) {
@@ -305,6 +311,7 @@ export function allocatePartPayment(payment, bills, instalments, options = {}) {
       if (target && target.outstandingCents > 0 && !seen.has(id)) {
         seen.add(id);
         order.push(id);
+        effectiveCustom = true;
       }
     });
     // Targets the custom order did not name still follow, in default order.
@@ -361,7 +368,7 @@ export function allocatePartPayment(payment, bills, instalments, options = {}) {
     date: cleanPayment.date,
     amountCents: cleanPayment.amountCents,
     orderUsed: order,
-    orderReason: customOrder.length > 0 ? orderReason : '',
+    orderReason: effectiveCustom ? orderReason : '',
     lines,
     allocatedTotalCents,
     unallocatedCents: cleanPayment.amountCents - allocatedTotalCents,
@@ -375,7 +382,8 @@ export function allocatePartPayment(payment, bills, instalments, options = {}) {
  * without a reason is refused; lines whose allocated amounts exceed
  * the payment are refused — the record can never claim more than was paid.
  */
-export function normalizePartPaymentAllocation(value) {
+export function normalizePartPaymentAllocation(...args) { try { return normalizePartPaymentAllocationInner(...args); } catch { return null; } }
+function normalizePartPaymentAllocationInner(value) {
   if (!value || typeof value !== 'object') return null;
   const payment = normalizePartPayment(value);
   if (!payment) return null;
@@ -389,6 +397,7 @@ export function normalizePartPaymentAllocation(value) {
   for (const entry of value.lines) {
     if (!entry || typeof entry !== 'object') return null;
     const targetId = cleanText(entry.targetId);
+    if (entry.kind !== undefined && entry.kind !== null && entry.kind !== 'bill' && entry.kind !== 'instalment') return null;
     const kind = entry.kind === 'instalment' ? 'instalment' : 'bill';
     const allocatedCents = entry.allocatedCents;
     const remainingCents = entry.remainingCents;

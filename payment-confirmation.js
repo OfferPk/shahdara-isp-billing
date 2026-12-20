@@ -50,7 +50,7 @@ const MONTH_NAMES = [
 ];
 
 
-const CONTROL_RE = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
+const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
 function foldDigits(value) {
   return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
     const c = ch.codePointAt(0);
@@ -61,7 +61,7 @@ function foldDigits(value) {
 }
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(CONTROL_RE, '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim() : '';
+    ? value.replace(CONTROL_RE, '').replace(/[\t\r\n\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
 }
 function idText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
@@ -96,6 +96,15 @@ function canonicalVariant(value) {
   return t === CONFIRMATION_DRAFT_VARIANTS.URDU
     ? CONFIRMATION_DRAFT_VARIANTS.URDU : CONFIRMATION_DRAFT_VARIANTS.ROMAN;
 }
+
+function validSentAt(value) {
+  const t = cleanText(value);
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(t);
+  if (!m || !canonicalDateKey(m[1])) return '';
+  if (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59) return '';
+  return t;
+}
+const PLACEHOLDER_RE = /^(?:—|–|-|n\/a|null|undefined|none)$/i;
 
 export const CONFIRMATION_DRAFT_VARIANTS = Object.freeze({
   ROMAN: 'roman',
@@ -184,14 +193,15 @@ export function buildPaymentConfirmationDraft(payment, options = {}) {
   if (isVoidedConfirmationPayment(payment)) return null;
   const paymentId = idText(options.paymentId ?? payment.id);
   if (!paymentId) return null;
-  if (strictMoney(payment.amount) === null) return null;
-  const amount = money(payment.amount);
-  if (!(amount > 0)) return null;
+  const amount = strictMoney(payment.amount);
+  if (amount === null || !(amount > 0)) return null;
+  if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) return null;
   const date = canonicalDateKey(payment.date);
   if (!date) return null;
   const variant = canonicalVariant(options.variant);
   const name = text(options.customerName ?? payment.customerName) || '—';
-  const method = text(options.method ?? payment.method);
+  const rawMethod = text(options.method ?? payment.method);
+  const method = PLACEHOLDER_RE.test(rawMethod) ? '' : rawMethod;
   const balance = options.remainingBalance !== undefined ? options.remainingBalance : payment.remainingBalance;
   const balanceLine = remainingBalanceLine(balance, variant);
   if (variant === CONFIRMATION_DRAFT_VARIANTS.URDU) {
@@ -230,11 +240,13 @@ export function buildPaymentConfirmationList(input = {}) {
     excludedInvalid: 0,
   };
   const rows = [];
+  const seenPaymentIds = new Set();
   for (const payment of Array.isArray(payments) ? payments : []) {
     counts.totalPayments += 1;
     if (isVoidedConfirmationPayment(payment)) { counts.excludedVoided += 1; continue; }
     const draft = buildPaymentConfirmationDraft(payment);
-    if (!draft) { counts.excludedInvalid += 1; continue; }
+    if (!draft || seenPaymentIds.has(draft.paymentId)) { counts.excludedInvalid += 1; continue; }
+    seenPaymentIds.add(draft.paymentId);
     const draftUrdu = buildPaymentConfirmationDraft(payment, { variant: CONFIRMATION_DRAFT_VARIANTS.URDU });
     counts.drafted += 1;
     rows.push({
@@ -276,13 +288,13 @@ export function logConfirmationSent(log, entry = {}) {
   try {
     if (!entry || typeof entry !== 'object') return list;
     const id = idText(entry.paymentId);
-    const time = text(entry.sentAt);
+    const time = validSentAt(entry.sentAt);
     if (!id || !time) return list;
     list.push({
       paymentId: id,
       customerId: idText(entry.customerId),
       sentAt: time,
-      channel: text(entry.channel) || 'whatsapp',
+      channel: PLACEHOLDER_RE.test(text(entry.channel)) ? 'whatsapp' : (text(entry.channel) || 'whatsapp'),
     });
   } catch { /* a damaged entry is not recorded */ }
   return list;
@@ -294,8 +306,8 @@ export function confirmationSentAt(log, paymentId) {
   let found = null;
   for (const entry of log) {
     try {
-      if (entry && typeof entry === 'object' && idText(entry.paymentId) === id && text(entry.sentAt)) {
-        found = text(entry.sentAt);
+      if (entry && typeof entry === 'object' && idText(entry.paymentId) === id && validSentAt(entry.sentAt)) {
+        found = validSentAt(entry.sentAt);
       }
     } catch { /* skip damaged entry */ }
   }
@@ -320,7 +332,7 @@ export function paymentConfirmationSummaryText(list) {
     ? ` (${voided} voided payment${voided === 1 ? '' : 's'} excluded, no draft)`
     : '';
   let total = 0;
-  try { total = strictMoney(list.totalAmount) ?? 0; } catch { total = 0; }
+  try { total = Math.max(0, strictMoney(list.totalAmount) ?? 0); } catch { total = 0; }
   return `${rows.length} payment confirmation${rows.length === 1 ? '' : 's'} ready, total ${formatConfirmationAmount(total)}${voidedNote}.`;
 }
 
@@ -347,8 +359,11 @@ export function paymentConfirmationHtml(list, sentLog = []) {
     try {
       name = text(row.customerName) || '—'; mohalla = text(row.mohalla); method = text(row.method);
       draft = text(row.draft); draftUrdu = text(row.draftUrdu); pid = idText(row.paymentId);
-      amount = formatConfirmationAmount(row.amount); date = formatConfirmationDate(row.date);
-      balance = strictMoney(row.remainingBalance);
+      const rawAmount = strictMoney(row.amount);
+      amount = rawAmount !== null && rawAmount > 0 ? formatConfirmationAmount(rawAmount) : '';
+      date = formatConfirmationDate(row.date);
+      const rawBalance = strictMoney(row.remainingBalance);
+      balance = rawBalance !== null && rawBalance >= 0 ? rawBalance : null;
     } catch { /* damaged row renders blank, never crashes */ }
     const sentAt = confirmationSentAt(sentLog, pid);
     return `<tr><td><strong>${escapeHtml(name)}</strong>${mohalla ? `<br><small>${escapeHtml(mohalla)}</small>` : ''}</td><td>${amount}</td><td>${escapeHtml(date)}${method ? `<br><small>${escapeHtml(method)}</small>` : ''}${balance !== null ? `<br><small>Baqaya: ${escapeHtml(formatConfirmationAmount(balance))}</small>` : ''}</td><td><small>${escapeHtml(draft)}</small><details><summary>Urdu draft</summary><small>${escapeHtml(draftUrdu)}</small></details></td><td>${sentAt ? `<small>Sent ${escapeHtml(formatSentAt(sentAt))}</small>` : '<small>Not sent</small>'}<br><button class="secondary-button btn-sm payment-confirmation-send-btn" type="button" data-payment-id="${escapeHtml(pid)}">📲 Send via WhatsApp</button></td></tr>`;

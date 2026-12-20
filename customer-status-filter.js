@@ -64,7 +64,7 @@ const stripInvisible = (value) => String(value ?? '').replace(INVISIBLE_RE, '');
 
 export function normalizeCustomerStatusFilter(value) {
   const id = stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase()
-    .replace(/[\s_]+/g, '-');
+    .replace(/[.!]+$/, '').replace(/[\s_]+/g, '-');
   const alias = { 'paidup': 'paid-up', 'over-due': 'overdue' }[id] ?? id;
   return CUSTOMER_STATUS_FILTERS.includes(alias) ? alias : 'all';
 }
@@ -83,15 +83,19 @@ const canonicalMonth = (value) => {
 };
 const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__']);
 const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
-  stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' '));
+  stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ')
+    .replace(/\s*\/\s*/g, '/'));
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const safeSummary = (allocations, id, month) => {
   try { return allocations?.forMonth?.(id, month) ?? null; } catch { return null; }
 };
 const canonicalCustomerId = (raw) => {
-  if (raw === null || raw === undefined || typeof raw === 'boolean'
+  if ((typeof raw !== 'string' && !(typeof raw === 'number' && Number.isFinite(raw)))
     || isPlaceholderText(raw)) return '';
-  return asciiDigits(stripInvisible(raw)).normalize('NFKC').trim().toLocaleLowerCase();
+  const text = asciiDigits(stripInvisible(raw)).normalize('NFKC').trim().toLocaleLowerCase()
+    .replace(/^#+\s*/, '');
+  // '#0102', '0102' and 102 are one customer.
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
 };
 
 /** The label the sheet shows for one state. */
@@ -137,7 +141,9 @@ export function customerStatusDuesCents(customer, allocations) {
 export function customerHasOverdueBill(customer, allocations, referenceDate) {
   if (!isRecord(customer)) return false;
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
-  const seenMonths = new Set();
+  // No month dedupe here (unlike the money sum): duplicate rows for
+  // one month can carry different due dates, and the earliest due
+  // date is the one that makes the bill overdue.
   // Urdu-digit months, due dates and reference dates fold to ASCII
   // before the app's own due-date rule sees them.
   const reference = typeof referenceDate === 'string'
@@ -145,8 +151,7 @@ export function customerHasOverdueBill(customer, allocations, referenceDate) {
   for (const bill of bills) {
     if (!bill) continue;
     const billMonth = canonicalMonth(bill.month);
-    if (!billMonth || seenMonths.has(billMonth)) continue;
-    seenMonths.add(billMonth);
+    if (!billMonth) continue;
     const summary = safeSummary(allocations, customer.id, billMonth);
     const balance = summary?.balanceDueCents;
     if (!Number.isFinite(balance) || balance <= 0) continue;
@@ -191,7 +196,7 @@ export function customerIsNew(customer, currentMonth) {
   if (!month) return false;
   const addedOn = asciiDigits(stripInvisible(customer.addedOn)).trim()
     .replace(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/, '$1-$2-$3');
-  const match = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
+  const match = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/
     .exec(addedOn);
   if (!match || match[1] === '0000') return false;
   if (match[4] !== undefined
@@ -204,6 +209,22 @@ export function customerIsNew(customer, currentMonth) {
     const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
     const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][monthNumber - 1];
     if (monthNumber < 1 || monthNumber > 12 || day < 1 || day > daysInMonth) return false;
+  }
+  if (match[7]) {
+    // A timestamp with a zone is an instant: its month is the
+    // Pakistan calendar month, not the typed UTC month
+    // (2026-11-30T20:00Z is already 1 Dec in Karachi).
+    const pad = (part) => String(part ?? '00').padStart(2, '0');
+    const zone = match[7] === 'Z' ? 'Z'
+      : match[7].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2');
+    const instant = new Date(`${match[1]}-${pad(match[2])}-${pad(match[3] ?? '01')}T${pad(match[4])}:${pad(match[5])}:${pad(match[6])}${zone}`);
+    if (Number.isNaN(instant.getTime())) return false;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit',
+    }).formatToParts(instant);
+    const year = parts.find((part) => part.type === 'year')?.value;
+    const monthPart = parts.find((part) => part.type === 'month')?.value;
+    return `${year}-${monthPart}` === month;
   }
   return `${match[1]}-${match[2].padStart(2, '0')}` === month;
 }

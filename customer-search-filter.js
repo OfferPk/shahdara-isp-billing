@@ -36,7 +36,12 @@ const stripInvisible = (value) => String(value ?? '').replace(INVISIBLE_RE, '');
 // or 'n/a' names nobody and no place.
 const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__']);
 const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
-  stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' '));
+  stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ')
+    .replace(/\s*\/\s*/g, '/'));
+// Only a stored string / finite number is a real field value: a
+// boolean or array ('true', ['0341...']) must never forge a match.
+const scalarText = (value) => (typeof value === 'string' ? value
+  : (typeof value === 'number' && Number.isFinite(value) ? String(value) : ''));
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
 export function normalizeCustomerSearchField(field) {
@@ -54,7 +59,7 @@ export function normalizeCustomerSearchField(field) {
 
 /** Digits only — spaces, dashes, parentheses and "+" are all stripped so a
  *  stored "0341-527 7081" and a typed "0341 5277" compare cleanly. */
-const asciiDigits = (value) => String(value ?? '')
+const asciiDigits = (value) => String(value ?? '').normalize('NFKC')
   .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 
 export function normalizePhoneDigits(value) {
@@ -73,7 +78,7 @@ const localPhoneForm = (digits) => {
   return digits;
 };
 const phoneDigitsMatch = (stored, query) => {
-  const storedDigits = normalizePhoneDigits(stored);
+  const storedDigits = normalizePhoneDigits(scalarText(stored));
   if (!storedDigits) return false;
   return storedDigits.includes(query)
     || localPhoneForm(storedDigits).includes(localPhoneForm(query));
@@ -90,7 +95,8 @@ const normalizedText = (value) => stripInvisible(value).normalize('NFKC')
 // Multiword name match that tolerates word order and repeated
 // spaces: every typed word must appear inside some stored word.
 const nameWordsMatch = (value, needle) => {
-  const stored = normalizedText(value).replace(/\s+/g, ' ');
+  if (!scalarText(value) || isPlaceholderText(value)) return false;
+  const stored = normalizedText(scalarText(value)).replace(/\s+/g, ' ');
   const query = needle.replace(/\s+/g, ' ');
   if (!stored || !query) return false;
   if (stored.includes(query)) return true;
@@ -121,7 +127,7 @@ export function customerMatchesSearchField(customer, field, query) {
       // matched against the record id (e.g. the full displayed id).
       const noHash = asciiDigits(stripInvisible(rawQuery)).replace(/^#+\s*/, '').trim();
       if (/^\d+$/.test(noHash)) {
-        const stored = asciiDigits(stripInvisible(customer.customerNumber))
+        const stored = asciiDigits(stripInvisible(scalarText(customer.customerNumber)))
           .replace(/^#+\s*/, '').trim();
         // Compare as digit strings (leading zeros aside), never as
         // Number: a long customer number past 2^53 must not match
@@ -131,8 +137,10 @@ export function customerMatchesSearchField(customer, field, query) {
       }
       const needle = normalizedText(rawQuery);
       if (isPlaceholderText(needle)) return false;
-      return (!isPlaceholderText(customer.id) && normalizedText(customer.id).includes(needle))
-        || normalizedText(customer.customerNumber) === normalizedText(noHash);
+      return (!!scalarText(customer.id) && !isPlaceholderText(customer.id)
+          && normalizedText(scalarText(customer.id)).includes(needle))
+        || (!!scalarText(customer.customerNumber)
+          && normalizedText(scalarText(customer.customerNumber)) === normalizedText(noHash));
     }
     case 'area': {
       // Plan T: the Area search rule now lives in area-operations.js,
@@ -154,6 +162,7 @@ export function customerMatchesSearchField(customer, field, query) {
     case 'name':
     default: {
       const needle = normalizedText(rawQuery);
+      if (isPlaceholderText(needle)) return false;
       // SISP-143: a Name search also matches the landlord/guarantor
       // name recorded on the tenant's record.
       if ([customer.name, customer.nameUrdu, customer.landlordOrGuarantorName]
@@ -173,8 +182,11 @@ const canonicalCustomerId = (customer) => {
   const raw = customer?.id;
   if (raw === null || raw === undefined || typeof raw === 'boolean'
     || isPlaceholderText(raw)) return '';
-  return stripInvisible(raw).normalize('NFKC').trim().toLocaleLowerCase()
-    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
+  const text = stripInvisible(raw).normalize('NFKC').trim().toLocaleLowerCase()
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
+    .replace(/^#+\s*/, '');
+  // '#0102', '0102' and 102 are one customer, never three rows.
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
 };
 // One row per customer id: a duplicated record in the list must not
 // show the same customer twice. Records with no usable id are kept.
@@ -215,9 +227,10 @@ const CANONICAL_ORDER = new Map(DEFAULT_MOHALLAS.map((name, index) => [canonical
  *
  * @returns {Array<{key: string, label: string, stored: string, count: number, canonical: boolean}>}
  */
+const flagText = (value) => (typeof value === 'string'
+  ? stripInvisible(value).normalize('NFKC').trim().toLowerCase().replace(/[.!]+$/, '') : '');
 const truthyFlag = (value) => value === true || value === 1
-  || (typeof value === 'string'
-    && ['true', '1', 'yes', 'archived', 'deleted', 'on'].includes(value.trim().toLowerCase()));
+  || ['true', '1', 'yes', 'archived', 'deleted', 'on'].includes(flagText(value));
 const isArchivedRecord = (customer) => truthyFlag(customer.archived)
   || truthyFlag(customer.deleted) || truthyFlag(customer.isDeleted)
   || truthyFlag(customer.optedOut) || truthyFlag(customer.optOut)
@@ -309,7 +322,7 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
     const bucket = buckets.get(canon.key);
     if (!bucket) continue;
     if (truthyFlag(customer.isFreeConnection)
-      || String(customer.isFreeConnection ?? '').trim().toLowerCase() === 'free') {
+      || ['free', 'free connection'].includes(flagText(customer.isFreeConnection))) {
       bucket.freeCount += 1;
       continue;
     }

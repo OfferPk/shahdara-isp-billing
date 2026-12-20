@@ -49,7 +49,7 @@ export const ONBOARDING_STEP_IDS = Object.freeze(
 function text(value) {
   const raw = typeof value === 'string' ? value
     : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
-  return raw
+  return raw.normalize('NFC')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -68,13 +68,17 @@ const PLACEHOLDERS = new Set(['unknown','test','testing','dummy','sample','examp
 function isPlaceholder(value) { return PLACEHOLDERS.has(keyOf(value)); }
 
 
+function safeField(source, key) {
+  try { return source?.[key]; } catch { return undefined; }
+}
+
 function isGone(record) {
   if (!record || typeof record !== 'object') return false;
   const flag = (v) => v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
-  if (flag(record.deleted) || flag(record.archived) || flag(record.cancelled)
-    || flag(record.canceled) || flag(record.void) || flag(record.optOut)
-    || flag(record.optedOut) || flag(record.opt_out) || flag(record.voided) || flag(record.removed)) return true;
-  const status = keyOf(record.status ?? record.state).replace(/[\s-]+/g, '_');
+  if (['deleted','archived','cancelled','canceled','void','optOut','optedOut','opt_out','voided','removed']
+    .some((key) => flag(safeField(record, key)))) return true;
+  const status = keyOf(safeField(record, 'status') ?? safeField(record, 'state'))
+    .replace(/[\s-]+/g, '_').replace(/[^a-z_]+/g, '');
   return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'removed', 'opt_out', 'opted_out'].includes(status);
 }
 
@@ -150,7 +154,10 @@ function isCompleted(value) {
 }
 
 function foldStepId(value) {
-  return keyOf(value).replace(/[\s\uFF3F-]+/g, '_');
+  // camelCase imports (firstBill) name the same step as first_bill.
+  return foldDigits(text(value))
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase().replace(/[\s\uFF3F-]+/g, '_');
 }
 
 function isOnboardingStepId(value) {
@@ -160,7 +167,10 @@ function isOnboardingStepId(value) {
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 function validDate(value) {
-  const str = foldDigits(text(value));
+  const raw = foldDigits(text(value)).replace(/\uFF34/g, 'T');
+  // An ISO datetime tick keeps its calendar date part.
+  const iso = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(raw);
+  const str = iso && +iso[2] <= 23 && +iso[3] <= 59 && +(iso[4] ?? 0) <= 59 ? iso[1] : raw;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
@@ -183,28 +193,33 @@ function csvCell(value) {
 // steps, or a pending entry wrapping one); stored done/complete/
 // percent flags are never trusted over the steps themselves.
 function rederiveChecklist(entry) {
-  if (!entry || typeof entry !== 'object' || isGone(entry)) return null;
-  const inner = entry.checklist && typeof entry.checklist === 'object' ? entry.checklist : entry;
-  if (isGone(inner)) return null;
-  const customerId = text(inner.customerId ?? inner.id ?? entry.customerId ?? entry.id);
-  const ticks = Array.isArray(inner.ticks) ? inner.ticks
-    : Array.isArray(inner.steps) ? inner.steps
-    : Array.isArray(entry.ticks) ? entry.ticks : [];
-  return buildOnboardingChecklist(customerId, ticks);
+  try {
+    if (!entry || typeof entry !== 'object' || isGone(entry)) return null;
+    const innerRaw = safeField(entry, 'checklist');
+    const inner = innerRaw && typeof innerRaw === 'object' ? innerRaw : entry;
+    if (isGone(inner)) return null;
+    const customerId = text(safeField(inner, 'customerId') ?? safeField(inner, 'id')
+      ?? safeField(entry, 'customerId') ?? safeField(entry, 'id'));
+    const innerTicks = safeField(inner, 'ticks');
+    const innerSteps = safeField(inner, 'steps');
+    const entryTicks = safeField(entry, 'ticks');
+    const ticks = Array.isArray(innerTicks) ? innerTicks
+      : Array.isArray(innerSteps) ? innerSteps
+      : Array.isArray(entryTicks) ? entryTicks : [];
+    return buildOnboardingChecklist(customerId, ticks);
+  } catch { return null; }
 }
 
 function dedupeChecklists(checklists) {
-  const seen = new Set();
-  const out = [];
+  // Duplicate stored rows: the LAST row wins, like a repeated tick
+  // and like upsert — an old incomplete row must not shadow it.
+  const byKey = new Map();
   for (const entry of Array.isArray(checklists) ? checklists : []) {
     const checklist = rederiveChecklist(entry);
     if (!checklist || !checklist.customerId || isPlaceholder(checklist.customerId)) continue;
-    const key = keyOf(checklist.customerId);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ entry, checklist });
+    byKey.set(keyOf(checklist.customerId), { entry, checklist });
   }
-  return out;
+  return [...byKey.values()];
 }
 
 // One normalised tick, or null when the row names no real step.
@@ -311,10 +326,12 @@ export function untickOnboardingStep(checklist, stepId) {
 export function findOnboardingTicks(checklists, customerId) {
   const id = keyOf(customerId);
   if (!id) return [];
-  const row = (Array.isArray(checklists) ? checklists : [])
-    .find((entry) => !isGone(entry) && keyOf(entry?.customerId ?? entry?.id) === id);
+  const rows = (Array.isArray(checklists) ? checklists : [])
+    .filter((entry) => !isGone(entry)
+      && keyOf(safeField(entry, 'customerId') ?? safeField(entry, 'id')) === id);
+  const row = rows[rows.length - 1];
   if (!row) return [];
-  return normalizeOnboardingTicks(row.ticks ?? row.steps ?? []);
+  return normalizeOnboardingTicks(safeField(row, 'ticks') ?? safeField(row, 'steps') ?? []);
 }
 
 // Replace (or add) one customer's stored ticks. Returns a NEW list.
@@ -323,7 +340,7 @@ export function upsertOnboardingChecklist(checklists, customerId, ticks) {
   if (!id || isPlaceholder(id)) return Array.isArray(checklists) ? checklists.slice() : [];
   const normalised = normalizeOnboardingTicks(ticks);
   const list = (Array.isArray(checklists) ? checklists : [])
-    .filter((entry) => keyOf(entry?.customerId ?? entry?.id) !== keyOf(id));
+    .filter((entry) => keyOf(safeField(entry, 'customerId') ?? safeField(entry, 'id')) !== keyOf(id));
   list.push({ customerId: id, ticks: normalised });
   return list;
 }
@@ -333,7 +350,7 @@ export function removeOnboardingChecklist(checklists, customerId) {
   const id = keyOf(customerId);
   if (!id) return Array.isArray(checklists) ? checklists.slice() : [];
   return (Array.isArray(checklists) ? checklists : [])
-    .filter((entry) => keyOf(entry?.customerId ?? entry?.id) !== id);
+    .filter((entry) => keyOf(safeField(entry, 'customerId') ?? safeField(entry, 'id')) !== id);
 }
 
 // One pending-list entry: a customer plus their checklist. Mohalla
@@ -355,9 +372,19 @@ export function buildOnboardingEntry(customer, ticks) {
 // never appear here. This is the list Plan 20 reuses as its pending
 // installations view — no second list is built.
 export function pendingOnboardingList(entries) {
+  // Duplicate rows for one customer: last row wins (see
+  // dedupeChecklists), so a completed re-import leaves pending.
+  const lastByKey = new Map();
+  const unkeyed = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const checklist = entry && typeof entry === 'object' ? rederiveChecklist(entry) : null;
+    const key = checklist ? keyOf(checklist.customerId) : '';
+    if (key) lastByKey.set(key, entry);
+    else unkeyed.push(entry);
+  }
   const seen = new Set();
   const normalised = [];
-  for (const entry of Array.isArray(entries) ? entries : []) {
+  for (const entry of [...unkeyed, ...lastByKey.values()]) {
     if (!entry || typeof entry !== 'object' || isGone(entry)) continue;
     const checklist = rederiveChecklist(entry);
     if (!checklist || checklist.complete) continue;
@@ -366,6 +393,13 @@ export function pendingOnboardingList(entries) {
     if (key) seen.add(key);
     normalised.push({
       ...entry,
+      // Derived figures are re-derived, never trusted from the row.
+      done: checklist.done,
+      total: checklist.total,
+      progressPercent: checklist.progressPercent,
+      complete: checklist.complete,
+      nextStepId: checklist.nextStepId,
+      nextStepLabel: checklist.nextStepLabel,
       customerId: checklist.customerId,
       customerName: (() => { const n = text(entry.customerName ?? entry.name); return n && !isPlaceholder(n) ? n : checklist.customerId; })(),
       mohalla: (() => { const m = text(entry.mohalla); if (m && !isPlaceholder(m)) return m; const a = text(entry.area); return a && !isPlaceholder(a) ? a : ''; })(),

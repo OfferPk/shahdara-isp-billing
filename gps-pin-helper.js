@@ -43,7 +43,22 @@ export const GPS_EARTH_RADIUS_METERS = 6371000;
 export const SPLITTER_BOX_GPS_STORAGE_KEY = 'sisp_splitter_box_gps_v1';
 
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value)
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/\u066B/g, '.').replace(/\uFF0E/g, '.')
+    .replace(/\uFF0B/g, '+').replace(/\uFF0D/g, '-');
+}
+
+function safeField(source, key) {
+  try { return source?.[key]; } catch { return undefined; }
+}
+
+function foldIdKey(value) {
+  return foldDigits(String(value).replace(/[\uFF01-\uFF5E]/g,
+      (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')
+    .normalize('NFC').trim().toLowerCase();
 }
 const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
 
@@ -69,6 +84,7 @@ function validCoord(value, min, max) {
 }
 
 function cleanBoxId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   const clean = value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
   return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
@@ -91,8 +107,11 @@ function setOwnPin(pins, boxId, pin) {
  */
 export function normalizeGpsPin(source) {
   if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
-  const lat = validCoord(source.gpsLat ?? source.lat, -90, 90);
-  const lng = validCoord(source.gpsLng ?? source.lng, -180, 180);
+  // A blank/junk gpsLat must not hide a valid lat (and vice versa).
+  const lat = validCoord(safeField(source, 'gpsLat'), -90, 90)
+    ?? validCoord(safeField(source, 'lat'), -90, 90);
+  const lng = validCoord(safeField(source, 'gpsLng'), -180, 180)
+    ?? validCoord(safeField(source, 'lng'), -180, 180);
   if (lat === null || lng === null) return null;
   return { lat, lng };
 }
@@ -182,12 +201,13 @@ export function sortEntriesByNearest(entries, customers, origin) {
       .map((customer) => ({ id: customer.id, customer }));
   for (const { id, customer } of source) {
     if ((typeof id !== 'string' && typeof id !== 'number') || String(id).trim() === '') continue;
-    const key = String(id).trim();
-    if (!byId.has(key)) byId.set(key, customer);
+    const key = foldIdKey(id);
+    if (key && !byId.has(key)) byId.set(key, customer);
   }
   const annotated = list.map((entry, index) => {
-    const entryId = entry && (typeof entry.id === 'string' || typeof entry.id === 'number')
-      ? String(entry.id).trim() : '';
+    const rawEntryId = safeField(entry, 'id');
+    const entryId = (typeof rawEntryId === 'string' || typeof rawEntryId === 'number')
+      ? foldIdKey(rawEntryId) : '';
     const customer = (entryId && byId.get(entryId)) ?? entry;
     const distanceMeters = originPin ? haversineMeters(originPin, customer) : null;
     return { entry: { ...entry, distanceMeters }, distanceMeters, index };
@@ -332,8 +352,9 @@ export function captureCurrentPosition(geolocation, options = {}) {
             : { ok: false, reason: 'unavailable' });
         },
         (error) => {
-          const code = typeof error?.code === 'string' && /^[0-9]+$/.test(error.code.trim())
-            ? Number(error.code.trim()) : error?.code;
+          const rawCode = safeField(error, 'code');
+          const foldedCode = typeof rawCode === 'string' ? foldDigits(rawCode.trim()) : '';
+          const code = /^[0-9]+$/.test(foldedCode) ? Number(foldedCode) : rawCode;
           const reason = code === 1
             ? 'denied'
             : code === 3

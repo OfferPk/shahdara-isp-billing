@@ -254,6 +254,25 @@ export function executePwaAction(action, context = {}) {
 }
 
 /**
+ * Zero-deletion core boot: deferred modal setups capture their dialog's
+ * inner controls when they run, so they must run only after the lazy
+ * dialogs fragment has hydrated those placeholders — otherwise every
+ * inner button would be stranded on a null reference. One idle retry if
+ * hydration fails, then fail-open (the dialog guard still shows the
+ * bilingual retry sheet on open). No ensure hook (source/dev, full
+ * dialogs already in the document) means run at once, unchanged.
+ */
+export function afterLazyDialogs(fn, win = (typeof window !== 'undefined' ? window : null)) {
+  const ensure = win && typeof win.__ensureLazyDialogs === 'function' ? win.__ensureLazyDialogs : null;
+  if (!ensure) { fn(); return Promise.resolve(true); }
+  return Promise.resolve()
+    .then(() => ensure())
+    .then(ok => ok || ensure())
+    .catch(() => false)
+    .then(() => { fn(); return true; });
+}
+
+/**
  * Defers low-priority non-critical initializations until the browser thread is idle,
  * accelerating first contentful paint and interaction readiness on low-end budget phones.
  *
@@ -271,19 +290,15 @@ export function deferLowPriorityInit(fn, options = {}) {
 
   if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(() => {
-      try {
-        fn();
-      } catch (err) {
+      afterLazyDialogs(fn).catch(err => {
         console.warn('[PWA Speed] Deferred idle task error:', err);
-      }
+      });
     }, { timeout });
   } else if (typeof setTimeout === 'function') {
     setTimeout(() => {
-      try {
-        fn();
-      } catch (err) {
+      afterLazyDialogs(fn).catch(err => {
         console.warn('[PWA Speed] Deferred timeout task error:', err);
-      }
+      });
     }, delay);
   } else {
     try { fn(); } catch (err) { console.warn('[PWA Speed] Deferred task error:', err); }
@@ -307,12 +322,24 @@ export function createLazyModalController(factoryFn) {
     if (typeof factoryFn !== 'function') return null;
     if (!instance && !isInitializing) {
       isInitializing = true;
-      try {
-        instance = factoryFn();
-      } catch (err) {
-        console.error('[PWA Speed] Lazy controller initialization failed:', err);
-      } finally {
-        isInitializing = false;
+      // Hydrate lazy dialogs first (see afterLazyDialogs): the factory
+      // captures inner controls, so running it on an empty placeholder
+      // would strand the tool. Synchronous when no ensure hook exists.
+      const run = () => {
+        try {
+          instance = factoryFn();
+        } catch (err) {
+          console.error('[PWA Speed] Lazy controller initialization failed:', err);
+        } finally {
+          isInitializing = false;
+        }
+      };
+      const ensure = typeof window !== 'undefined' && typeof window.__ensureLazyDialogs === 'function'
+        ? window.__ensureLazyDialogs : null;
+      if (ensure) {
+        Promise.resolve().then(() => ensure()).then(ok => ok || ensure()).catch(() => false).then(run);
+      } else {
+        run();
       }
     }
     return instance;

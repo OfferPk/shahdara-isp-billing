@@ -88,12 +88,28 @@ function escapeHtml(str) {
 // Only a real number or a plain decimal string is an amount/quantity:
 // true must not pass the fee check as PKR 1, ' ' must not pass it as a
 // recorded PKR 0, and a boolean stock qty must not deduct 1 m.
+// Urdu/Arabic-Indic/fullwidth digits fold to ASCII so a fee typed
+// on an Urdu keyboard ('۸۰۰۰', '８０００') is still a recorded fee.
+function foldDigits(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+}
+
 function decimalOrNull(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
-  const n = Number(trimmed);
+  // Arabic decimal/thousands separators and fullwidth comma fold too;
+  // a grouped figure ('8,000' or lakh-style '8,00,000') is one amount,
+  // never a malformed one. Loose commas ('8,00,0') stay rejected.
+  const trimmed = foldDigits(value.trim())
+    .replace(/\u066b/g, '.').replace(/\u066c/g, ',').replace(/\uff0c/g, ',');
+  const plain = /^\d+(\.\d+)?$/.test(trimmed);
+  const grouped = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(trimmed)
+    || /^\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(trimmed);
+  if (!plain && !grouped) return null;
+  const n = Number(trimmed.replace(/,/g, ''));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -172,7 +188,12 @@ function fiberMovementQty(movements, request, customerName) {
     if (!movement || movement.itemId !== FIBER_ITEM_ID || movement.kind !== 'out') continue;
     const qty = decimalOrNull(movement.qty);
     if (qty === null || qty <= 0) continue;
-    const note = typeof movement.note === 'string' ? movement.note : '';
+    // A note typed with fullwidth letters/digits ('ＩＲ-１０') still
+    // names the same installation request.
+    const note = typeof movement.note === 'string'
+      ? foldDigits(movement.note).replace(/[\uff21-\uff3a\uff41-\uff5a]/g,
+        (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      : '';
     if (request && typeof request.id === 'string' && request.id) {
       // The id must end where the note's id ends: 'Installation IR-1'
       // is a prefix of 'Installation IR-10', and IR-10's deduction
@@ -181,7 +202,10 @@ function fiberMovementQty(movements, request, customerName) {
       const at = note.indexOf(marker);
       const after = at === -1 ? '' : note.charAt(at + marker.length);
       if (at !== -1 && !/[A-Za-z0-9_-]/.test(after)) total += qty;
-    } else if (customerName && note.startsWith('Installation ') && movement.customerName === customerName) {
+    } else if (customerName && note.startsWith('Installation ')
+      && typeof movement.customerName === 'string'
+      && movement.customerName.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
+        === customerName.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()) {
       total += qty;
     }
   }
@@ -295,15 +319,22 @@ export function buildInstallationGate(customer, sources = {}) {
  */
 export function buildGateReviewRecord(gate, at) {
   if (!gate || !Array.isArray(gate.checks)) return null;
+  // Only the five real check keys are ever stamped: a forged key in
+  // a hand-built gate object must not enter the audit record.
   const keysOf = (status) => [...new Set(gate.checks
     .filter((check) => check && check.status === status
-      && typeof check.key === 'string' && check.key)
+      && INSTALL_GATE_CHECK_KEYS.includes(check.key))
     .map((check) => check.key))];
   const failedChecks = keysOf('fail');
   const warnedChecks = keysOf('warn');
   if (failedChecks.length === 0 && warnedChecks.length === 0) return null;
-  const atValid = typeof at === 'string' && at
-    && !Number.isNaN(Date.parse(at)) ? at : new Date().toISOString();
+  // An impossible calendar day ('2026-02-31') parses by rolling into
+  // March; the stamp must name a real day or fall back to now.
+  const atDay = typeof at === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(at) : null;
+  const atReal = atDay && !Number.isNaN(Date.parse(at))
+    && new Date(Date.UTC(+atDay[1], +atDay[2] - 1, +atDay[3])).toISOString().slice(0, 10)
+      === `${atDay[1]}-${atDay[2]}-${atDay[3]}`;
+  const atValid = atReal ? at : new Date().toISOString();
   return { at: atValid, failedChecks, warnedChecks };
 }
 
@@ -312,9 +343,16 @@ const STATUS_ICON = { pass: '✅', warn: '⚠️', fail: '❌' };
 
 /** The 5 check rows as HTML (dialog body). Pure string builder. */
 export function renderInstallGateRows(gate) {
+  const seenKeys = new Set();
   const checks = (gate && Array.isArray(gate.checks) ? gate.checks : [])
-    .filter((check) => check && typeof check === 'object'
-      && ['pass', 'warn', 'fail'].includes(check.status));
+    .filter((check) => {
+      if (!check || typeof check !== 'object'
+        || !['pass', 'warn', 'fail'].includes(check.status)
+        || !INSTALL_GATE_CHECK_KEYS.includes(check.key)
+        || seenKeys.has(check.key)) return false;
+      seenKeys.add(check.key);
+      return true;
+    });
   return checks.map((check) => `
     <div class="install-gate-row install-gate-row-${escapeHtml(check.status)}">
       <div class="install-gate-row-main">

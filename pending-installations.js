@@ -61,8 +61,19 @@
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  // Urdu/Arabic-Indic/fullwidth digits fold to ASCII (a date typed
+  // '۲۰۲۶-۱۲-۲۰' is the same day) and bidi/invisible controls are
+  // stripped so a name can never render reversed or spoofed.
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '')
+    .trim();
 }
+
+const PLACEHOLDER_NAMES = new Set(['unknown', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not set', 'tbd', '-', '--', '?']);
 
 // Ids and labels that arrived as numbers (an imported roster, a form
 // that stored 123 instead of '123') are still ids: keep them as their
@@ -73,9 +84,15 @@ function idText(value) {
 }
 
 function countOrNull(value) {
-  const n = typeof value === 'number' || typeof value === 'string'
-    ? Number(value) : NaN;
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  // Strict whole count: blank is unknown (never 0 done), hex and
+  // exponent spellings are forged, Urdu/fullwidth digits fold first.
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  const clean = text(value);
+  if (!/^\d+$/.test(clean)) return null;
+  const n = Number(clean);
+  return Number.isSafeInteger(n) ? n : null;
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
@@ -99,7 +116,7 @@ function csvCell(value) {
   // A name or id starting with = + - @ (or a tab/CR before one) is a
   // spreadsheet formula when the CSV is opened: neutralise it with a
   // leading apostrophe so the export can never execute as a formula.
-  if (/^[\t\r ]*[=+\-@]/.test(str)) str = `'${str}`;
+  if (/^[\t\r \u00a0\u200b\ufeff]*[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(str)) str = `'${str}`;
   return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -129,8 +146,9 @@ export function daysWaiting(enquiryDate, today) {
 export function isActivationCompleted(entry) {
   const steps = entry?.checklist?.steps;
   if (!Array.isArray(steps)) return false;
-  const activation = steps.find((step) => step?.stepId === 'activation');
-  return activation?.completed === true;
+  // A duplicated activation step (merged rosters) counts when ANY
+  // copy is ticked; the first copy alone must not hide the tick.
+  return steps.some((step) => step?.stepId === 'activation' && step?.completed === true);
 }
 
 // The enquiry step's tick date, or null when the enquiry step was
@@ -138,8 +156,14 @@ export function isActivationCompleted(entry) {
 export function enquiryStepDate(entry) {
   const steps = entry?.checklist?.steps;
   if (!Array.isArray(steps)) return null;
-  const enquiry = steps.find((step) => step?.stepId === 'enquiry');
-  return validPendingDate(enquiry?.date);
+  // Duplicated enquiry steps: the earliest real tick date is when
+  // the customer actually enquired; a bad first copy hides nothing.
+  const dates = steps
+    .filter((step) => step?.stepId === 'enquiry')
+    .map((step) => validPendingDate(step?.date))
+    .filter(Boolean)
+    .sort();
+  return dates[0] ?? null;
 }
 
 // One queue row: the Plan 16 entry, re-presented for the queue.
@@ -158,9 +182,11 @@ export function buildPendingInstallationRow(entry, today) {
   const stepsDone = stepsDoneRaw === null ? null
     : stepsTotal === null ? stepsDoneRaw : Math.min(stepsDoneRaw, stepsTotal);
   const progressRaw = countOrNull(checklist?.progressPercent);
+  const rawName = idText(entry?.customerName ?? entry?.name);
   return {
     customerId: idText(entry?.customerId ?? entry?.id),
-    customerName: idText(entry?.customerName ?? entry?.name) || idText(entry?.customerId ?? entry?.id),
+    customerName: (PLACEHOLDER_NAMES.has(rawName.toLowerCase()) ? '' : rawName)
+      || idText(entry?.customerId ?? entry?.id),
     mohalla: idText(entry?.mohalla ?? entry?.area),
     enquiryDate,
     daysWaiting: daysWaiting(enquiryDate, today),
@@ -262,13 +288,32 @@ export function removePromisedInstallDate(list, customerId) {
 }
 
 function cleanQueue(queue) {
+  // Every rendered/exported field is re-validated: a forged queue
+  // row ('false' overdue, string steps) must never reach the
+  // summary, the HTML or the CSV as if it were real.
   return (Array.isArray(queue) ? queue : [])
     .filter((row) => row && typeof row === 'object')
-    .map((row) => ({
-      ...row,
-      daysWaiting: Number.isFinite(row.daysWaiting) && row.daysWaiting >= 0
-        ? Math.floor(row.daysWaiting) : null,
-    }));
+    .map((row) => {
+      const stepsTotal = countOrNull(row.stepsTotal);
+      const stepsDoneRaw = countOrNull(row.stepsDone);
+      const rawName = idText(row.customerName);
+      return {
+        customerId: idText(row.customerId),
+        customerName: (PLACEHOLDER_NAMES.has(rawName.toLowerCase()) ? '' : rawName)
+          || idText(row.customerId),
+        mohalla: idText(row.mohalla),
+        enquiryDate: validPendingDate(row.enquiryDate),
+        daysWaiting: Number.isSafeInteger(row.daysWaiting) && row.daysWaiting >= 0
+          ? row.daysWaiting : null,
+        currentStepLabel: text(row.currentStepLabel) || null,
+        stepsDone: stepsDoneRaw === null ? null
+          : stepsTotal === null ? stepsDoneRaw : Math.min(stepsDoneRaw, stepsTotal),
+        stepsTotal,
+        promisedInstallDate: validPendingDate(row.promisedInstallDate),
+        promisedOverdue: row.promisedOverdue === true
+          && Boolean(validPendingDate(row.promisedInstallDate)),
+      };
+    });
 }
 
 export function pendingInstallationSummaryText(queue) {
@@ -305,7 +350,10 @@ export function pendingInstallationHtml(queue) {
       : 'no promised date set';
     return `<li><strong>${escapeHtml(row.customerName)}</strong>${mohalla} — `
       + `enquired ${enquiry} · ${waiting} · ${step}${steps} · ${promised} `
-      + `<button type="button" class="secondary-button btn-sm pending-install-activate-btn" data-pending-install-customer-id="${escapeHtml(row.customerId)}">Mark activated</button></li>`;
+      + (row.customerId
+        ? `<button type="button" class="secondary-button btn-sm pending-install-activate-btn" data-pending-install-customer-id="${escapeHtml(row.customerId)}">Mark activated</button>`
+        : '')
+      + '</li>';
   }).join('');
   return `<ul>${items}</ul>`
     + '<p>Waiting time is shown only — it never changes a bill, a fee, or a due date. '

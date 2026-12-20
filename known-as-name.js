@@ -36,27 +36,50 @@ export const KNOWN_AS_ALIAS_MAX_LENGTH = 40;
  * @returns {string} '' when the record carries no nickname.
  */
 const stripControls = (value) => String(value)
-  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '');
+  .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '');
+// Imported placeholder text is not a name: a father recorded as
+// "N/A" / "unknown" / Urdu "namaloom" must fall through to the
+// nickname instead of being shown beside the formal name.
+const PLACEHOLDER_NAMES = new Set(['na', 'unknown', 'none', 'null',
+  'undefined', 'notavailable', 'nofather', 'fatherunknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const placeholderKey = (value) => value.normalize('NFKC').toLocaleLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, '');
+const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+const safeGet = (record, key) => { try { return record[key]; } catch { return undefined; } };
+// Folded form for identity comparison (same-as-formal check).
+const foldForCompare = (value) => stripControls(value).normalize('NFKC')
+  .replace(/\s+/g, ' ').trim().toLocaleLowerCase();
 // One cleaned display name, or '' when the value is not a name at all:
 // numbers/booleans/objects, a bare phone-like digit string, and
 // zero-width-only text are never shown beside the formal name.
 function cleanName(value, maxLength) {
   if (typeof value !== 'string') return '';
   const cleaned = stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim();
-  if (!cleaned || /^[\d+\-()\s]+$/.test(cleaned)) return '';
+  if (!cleaned || PLACEHOLDER_NAMES.has(placeholderKey(cleaned))) return '';
+  // Punctuation-only / combining-marks-only text renders as nothing
+  // meaningful beside the formal name.
+  if (!/\p{L}/u.test(cleaned)) return '';
+  // Phone-like values in fullwidth or Urdu/Arabic digits are still
+  // phone numbers, never a father name.
+  const digitFolded = cleaned.normalize('NFKC')
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0));
+  if (/^[\d+\-()\s]+$/.test(digitFolded)) return '';
   // Cap by code point so an emoji/combining pair is never split into
   // a lone surrogate at the boundary.
   return [...cleaned].slice(0, maxLength).join('').trim();
 }
 
-function firstNickname(customer) {
-  const raw = customer?.searchAliases;
+function firstNickname(customer, formalFold = '') {
+  const raw = safeGet(customer, 'searchAliases');
   const list = Array.isArray(raw)
     ? raw
     : (typeof raw === 'string' ? raw.split(/[,;،؛]/) : []);
   for (const entry of list) {
     const cleaned = cleanName(entry, KNOWN_AS_ALIAS_MAX_LENGTH);
-    if (cleaned) return cleaned;
+    // A nickname identical to the formal name adds nothing beside it.
+    if (cleaned && foldForCompare(cleaned) !== formalFold) return cleaned;
   }
   return '';
 }
@@ -70,9 +93,11 @@ function firstNickname(customer) {
  * @returns {string}
  */
 export function knownAsNameFor(customer) {
-  const father = cleanName(customer?.fatherOrReferenceName, KNOWN_AS_FATHER_MAX_LENGTH);
-  if (father) return father;
-  return firstNickname(customer);
+  if (!isRecord(customer)) return '';
+  const formalFold = foldForCompare(cleanName(safeGet(customer, 'name'), 500));
+  const father = cleanName(safeGet(customer, 'fatherOrReferenceName'), KNOWN_AS_FATHER_MAX_LENGTH);
+  if (father && foldForCompare(father) !== formalFold) return father;
+  return firstNickname(customer, formalFold);
 }
 
 /**
@@ -87,8 +112,11 @@ export function knownAsNameFor(customer) {
 export function knownAsLabelKeyFor(customer) {
   // Same cleaned check as knownAsNameFor, so the label never points at
   // a father name that was actually dropped as unusable.
-  if (cleanName(customer?.fatherOrReferenceName, KNOWN_AS_FATHER_MAX_LENGTH)) return KNOWN_AS_FATHER_LABEL_KEY;
-  if (firstNickname(customer)) return KNOWN_AS_ALIAS_LABEL_KEY;
+  if (!isRecord(customer)) return '';
+  const formalFold = foldForCompare(cleanName(safeGet(customer, 'name'), 500));
+  const father = cleanName(safeGet(customer, 'fatherOrReferenceName'), KNOWN_AS_FATHER_MAX_LENGTH);
+  if (father && foldForCompare(father) !== formalFold) return KNOWN_AS_FATHER_LABEL_KEY;
+  if (firstNickname(customer, formalFold)) return KNOWN_AS_ALIAS_LABEL_KEY;
   return '';
 }
 

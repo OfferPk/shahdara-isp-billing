@@ -16,24 +16,34 @@ function parsePkrFigure(value, { signed = false, integer = false } = {}) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
   const folded = value.trim()
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u00ad\u0640]/g, '')
     .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/٬/g, ',')
     .replace(/[,\s]/g, '');
   const pattern = integer
-    ? (signed ? /^-?\d+(\.\d+)?$/ : /^\d+(\.\d+)?$/)
-    : (signed ? /^-?\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,2})?$/);
+    ? (signed ? /^[+-]?\d+(\.\d+)?$/ : /^\+?\d+(\.\d+)?$/)
+    : (signed ? /^[+-]?\d+(\.\d{1,2})?$/ : /^\+?\d+(\.\d{1,2})?$/);
   if (!pattern.test(folded)) return null;
   const n = Number(folded);
   return Number.isFinite(n) ? n : null;
 }
 
-export const PKR_DENOMINATIONS = [5000, 1000, 500, 100, 50, 20, 10];
+// Frozen: a caller mutating the shared list would rewrite every
+// later breakdown (and could smuggle markup into the chips).
+export const PKR_DENOMINATIONS = Object.freeze([5000, 1000, 500, 100, 50, 20, 10]);
 
 // Returns { notes: [{ denomination, count }], remainder } for a PKR amount.
 // Non-positive / non-numeric amounts yield no notes and no remainder.
 export function breakdownPkrNotes(amount) {
   const parsed = parsePkrFigure(amount);
-  let remaining = parsed === null ? 0 : Math.round(parsed);
+  // The same nine-digit ceiling the amount chips carry: beyond it
+  // is a damaged record, never a fantasy note count to print. The
+  // fraction floors — notes shown never exceed the amount itself,
+  // so Rs 9.60 never displays a Rs 10 note.
+  let remaining = parsed === null || parsed > 999999999 ? 0 : Math.floor(parsed);
   if (!(remaining > 0)) return { notes: [], remainder: 0 };
   const notes = [];
   for (const denomination of PKR_DENOMINATIONS) {
@@ -76,7 +86,9 @@ export const PKR_COUNT_DENOMINATIONS = Object.freeze([5000, 1000, 500, 100, 50])
 export function sanitizePkrNoteCount(value) {
   const n = parsePkrFigure(value, { integer: true });
   if (n === null) return 0;
-  return Math.max(0, Math.floor(n));
+  // A drawer count caps below a million notes a denomination, so a
+  // damaged huge count can never total to Infinity at closing.
+  return Math.min(999999, Math.max(0, Math.floor(n)));
 }
 
 // Total PKR for a counts map like { 5000: 2, 1000: 3 } — always a
@@ -85,7 +97,11 @@ export function countPkrNotesTotal(counts) {
   if (!counts || typeof counts !== 'object') return 0;
   let total = 0;
   for (const denomination of PKR_COUNT_DENOMINATIONS) {
-    total += sanitizePkrNoteCount(counts[denomination]) * denomination;
+    // A damaged counts slot that throws on read counts as zero for
+    // that denomination only; the rest of the drawer still totals.
+    let count;
+    try { count = counts[denomination]; } catch { continue; }
+    total += sanitizePkrNoteCount(count) * denomination;
   }
   return total;
 }
@@ -97,5 +113,6 @@ export function noteCountDiscrepancy(counted, expected) {
   const c = parsePkrFigure(counted, { signed: true });
   const e = parsePkrFigure(expected, { signed: true });
   const diff = (c === null ? 0 : c) - (e === null ? 0 : e);
-  return Math.round(diff * 100) / 100;
+  const rounded = Math.round(diff * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
 }

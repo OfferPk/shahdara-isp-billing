@@ -1045,7 +1045,7 @@ export function setupStaffPerformanceModal(stateInput = {}, options = {}) {
               ${escapeHtml(c.collectorName)}
             </td>
             <td><span class="collector-role-badge ${c.category.toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(spCleanText(c.category))}</span></td>
-            <td style="text-align: right; font-weight: 800; color: var(--accent, #0e5b4d);">${formatPKR(spMoney(c.totalCollected) ?? 0)}</td>
+            <td style="text-align: right; font-weight: 800; color: var(--green);">${formatPKR(spMoney(c.totalCollected) ?? 0)}</td>
             <td class="text-center">${c.receiptsCount}</td>
             <td class="text-center">${c.uniqueCustomersCount}</td>
             <td style="text-align: right; font-weight: 600;">${formatPKR(spMoney(c.averageTicket) ?? 0)}</td>

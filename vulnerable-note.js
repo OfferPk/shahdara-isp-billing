@@ -49,18 +49,25 @@ function cleanText(value) {
   return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function placeholderKey(clean) {
+  return clean.toLowerCase().replace(/\u0640/g, '').replace(/[\u2010-\u2015]/g, '-').replace(/\./g, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(clean) { return PLACEHOLDERS.has(placeholderKey(clean)); }
+
 function idText(value) {
   const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanText(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  return isPlaceholder(clean) || /^0+$/.test(clean) ? '' : clean;
 }
 
+// Canonical identity for comparison only; a stored id is never rewritten.
 function cleanKey(value) {
-  return idText(value).toLowerCase();
+  const clean = idText(value).toLowerCase();
+  return /^\d+$/.test(clean) ? clean.replace(/^0+(?=\d)/, '') : clean;
 }
 
 function optText(value) {
   const clean = cleanText(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  return isPlaceholder(clean) ? '' : clean;
 }
 
 function escapeHtml(value) {
@@ -74,8 +81,9 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+@]/.test(text) && !/^\+?\d[\d\s-]*$/.test(text)) text = `'${text}`;
-  else if (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  const stripped = text.replace(/^[ \t]+/, '');
+  if (/^[=+@|]/.test(stripped) && !/^\+?\d[\d\s-]*$/.test(stripped)) text = `'${text}`;
+  else if (/^-/.test(stripped) && !/^-\d+(\.\d+)?$/.test(stripped)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -99,27 +107,29 @@ function cleanNeeds(value) {
   const raw = Array.isArray(value)
     ? value
     : typeof value === 'string'
-      ? value.split(/[,;|]/)
+      ? value.split(/[,;|\n\r/]+/)
       : [];
   const out = [];
   for (const item of raw) {
-    const key = cleanText(item).toLowerCase().replace(/[-_]+/g, '-').replace(/\s+/g, '-');
+    const key = cleanText(item).toLowerCase().replace(/\u0640/g, '').replace(/[^a-z0-9\s_-]/g, '').trim().replace(/[-_\s]+/g, '-');
     if (VULNERABLE_NEED_LABELS.includes(key) && !out.includes(key)) out.push(key);
   }
   return out;
 }
 
 export function normalizeVulnerableNote(value) {
-  if (!value || typeof value !== 'object') return null;
-  const id = idText(value.id);
-  const customerId = idText(value.customerId);
-  if (!id || !customerId) return null;
-  return {
-    id,
-    customerId,
-    needs: cleanNeeds(value.needs),
-    note: optText(value.note),
-  };
+  try {
+    if (!value || typeof value !== 'object') return null;
+    const id = idText(value.id);
+    const customerId = idText(value.customerId);
+    if (!id || !customerId) return null;
+    return {
+      id,
+      customerId,
+      needs: cleanNeeds(value.needs),
+      note: optText(value.note),
+    };
+  } catch { return null; }
 }
 
 export function normalizeVulnerableNoteList(list) {
@@ -161,10 +171,12 @@ export function updateVulnerableNote(list, id, patch) {
   if (!patch || typeof patch !== 'object') return notes;
   return notes.map((note) => {
     if (!key || cleanKey(note.id) !== key) return note;
-    const updated = { ...note };
-    if (patch.needs !== undefined) updated.needs = cleanNeeds(patch.needs);
-    if (patch.note !== undefined) updated.note = optText(patch.note);
-    return updated;
+    try {
+      const updated = { ...note };
+      if (patch.needs !== undefined) updated.needs = cleanNeeds(patch.needs);
+      if (patch.note !== undefined) updated.note = optText(patch.note);
+      return updated;
+    } catch { return note; }
   });
 }
 

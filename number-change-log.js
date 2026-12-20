@@ -144,7 +144,6 @@ function numberChangeContentKey(entry) {
 export function normalizeNumberChangeList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
-  const seenContent = new Set();
   const out = [];
   for (let index = 0; index < list.length; index += 1) {
     let raw;
@@ -152,10 +151,8 @@ export function normalizeNumberChangeList(list) {
     const entry = normalizeNumberChangeEntry(raw);
     if (!entry) continue;
     const idKey = cleanNumberChangeKey(entry.id);
-    const contentKey = numberChangeContentKey(entry);
-    if (seenIds.has(idKey) || seenContent.has(contentKey)) continue;
+    if (seenIds.has(idKey)) continue;
     seenIds.add(idKey);
-    seenContent.add(contentKey);
     out.push(entry);
   }
   return out;

@@ -111,11 +111,15 @@ test('15 number-change absurd years are refused', () => {
   assert.equal(isStrictNumberChangeDate('2026-11-06'), true);
 });
 
-test('16 number-change canonical duplicates dedupe', () => {
-  assert.equal(normalizeNumberChangeList([
-    base, { ...base, id: 'NCL-2', customerId: 'cust 1', newNumber: '+92 301 987 6543' },
-  ]).length, 1);
+test('16 number-change canonical duplicate record is refused', () => {
+  // Double-submit of the same change under a fresh id / customer
+  // writing / +92 writing never appends a second entry. A stored
+  // list is still counted as recorded (plan358 summary pin).
+  assert.equal(recordNumberChangeEntry([base], {
+    ...base, id: 'NCL-2', customerId: 'cust 1', newNumber: '+92 301 987 6543',
+  }).length, 1);
   assert.equal(recordNumberChangeEntry([base], { ...base, id: 'NCL-9' }).length, 1);
+  assert.equal(normalizeNumberChangeList([base, { ...base, id: 'NCL-2' }]).length, 2);
 });
 
 test('17 number-change canonical id and customer lookup', () => {

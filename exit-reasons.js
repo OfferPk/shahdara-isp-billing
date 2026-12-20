@@ -90,17 +90,36 @@ function text(value) {
 const PLACEHOLDERS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded', 'not available', 'unknown', 'not set', 'tbd', 'missing', 'no name', '--', '?']);
 function foldDigits(value) {
   if (typeof value !== 'string') return value;
-  return value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return foldWide(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x6f0 ? code - 0x6f0 : code - 0x660);
   });
 }
+
+// Re-audit fold (Slot 7, 2026-12-20): fullwidth forms, tatweel and
+// soft-hyphen disguises read as their plain form for matching only;
+// stored ids and names are never rewritten.
+function foldWide(value) {
+  return String(value ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u00AD]/g, '');
+}
+function canonIdKey(value) {
+  const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  return foldWide(raw).toLowerCase()
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
 function isPlaceholder(value) {
   return PLACEHOLDERS.has(text(value).toLowerCase());
 }
 function cleanDisplay(value) {
-  const clean = text(value)
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  const clean = foldWide(text(value))
+    .replace(/[\u200b-\u200d]/g, ' ')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
@@ -139,6 +158,7 @@ export function validExitDate(value) {
   const clean = foldDigits(text(value));
   if (!DATE_RE.test(clean)) return null;
   const [year, month, day] = clean.split('-').map(Number);
+  if (year < 1900 || year > 2100) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return clean;
@@ -148,7 +168,7 @@ export function validExitMonth(value) {
   const clean = foldDigits(text(value));
   if (!MONTH_RE.test(clean)) return null;
   const [year, month] = clean.split('-').map(Number);
-  if (month < 1 || month > 12 || year < 1) return null;
+  if (month < 1 || month > 12 || year < 1900 || year > 2100) return null;
   return clean;
 }
 
@@ -168,10 +188,13 @@ export function canonicalExitMohalla(value) {
 }
 
 export function normalizeExitRecord(raw) {
+  try { return normalizeExitRecordInner(raw); } catch { return null; }
+}
+function normalizeExitRecordInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const customerId = idText(raw.customerId);
   if (!customerId) return null;
-  const reason = text(raw.reason).toLowerCase().replace(/[\s-]+/g, '_');
+  const reason = foldWide(text(raw.reason)).toLowerCase().replace(/[\u200b-\u200d]/g, ' ').replace(/[\s-]+/g, '_');
   if (!EXIT_REASONS.includes(reason)) return null;
   let recordedDate = null;
   if (raw.recordedDate !== undefined && raw.recordedDate !== null && !(typeof raw.recordedDate === 'string' && text(raw.recordedDate) === '')) {
@@ -194,29 +217,29 @@ export function normalizeExitRecordList(list) {
   const byId = new Map();
   for (const raw of list) {
     const record = normalizeExitRecord(raw);
-    if (record) byId.set(record.customerId, record);
+    if (record) byId.set(canonIdKey(record.customerId), record);
   }
   return [...byId.values()];
 }
 
 export function findExitRecord(list, customerId) {
-  const id = idText(customerId);
+  const id = canonIdKey(customerId);
   if (!id) return null;
-  return normalizeExitRecordList(list).find((record) => record.customerId === id) ?? null;
+  return normalizeExitRecordList(list).find((record) => canonIdKey(record.customerId) === id) ?? null;
 }
 
 export function upsertExitRecord(list, raw) {
   const record = normalizeExitRecord(raw);
   if (!record) return normalizeExitRecordList(list);
-  const clean = normalizeExitRecordList(list).filter((item) => item.customerId !== record.customerId);
+  const clean = normalizeExitRecordList(list).filter((item) => canonIdKey(item.customerId) !== canonIdKey(record.customerId));
   clean.push(record);
   return clean;
 }
 
 export function removeExitRecord(list, customerId) {
-  const id = idText(customerId);
+  const id = canonIdKey(customerId);
   if (!id) return normalizeExitRecordList(list);
-  return normalizeExitRecordList(list).filter((record) => record.customerId !== id);
+  return normalizeExitRecordList(list).filter((record) => canonIdKey(record.customerId) !== id);
 }
 
 function emptyReasonCounts() {
@@ -258,21 +281,27 @@ export function buildMonthlyExitView(records, departedCustomers, month) {
   // Departed customers with no exit record at all: "reason not
   // recorded", never a guessed cause. Not month-scoped, because a
   // departed record carries no exit month of its own.
-  const recordedIds = new Set(cleanRecords.map((record) => record.customerId));
+  const recordedIds = new Set(cleanRecords.map((record) => canonIdKey(record.customerId)));
   const seenDeparted = new Set();
   const noReasonCustomers = (Array.isArray(departedCustomers) ? departedCustomers : [])
     .filter((customer) => customer && typeof customer === 'object')
     .filter((customer) => {
-      const id = idText(customer.id);
+      let id;
+      try { const rawId = idText(customer.id); if (!rawId) return false; id = canonIdKey(rawId); } catch { return false; }
       if (!id || recordedIds.has(id) || seenDeparted.has(id)) return false;
       seenDeparted.add(id);
       return true;
     })
-    .map((customer) => ({
-      customerId: idText(customer.id),
-      customerName: cleanDisplay(customer.name),
-      mohalla: canonicalExitMohalla(cleanDisplay(customer.mohalla) || cleanDisplay(customer.area)).label,
-    }));
+    .map((customer) => {
+      try {
+        return {
+          customerId: idText(customer.id),
+          customerName: cleanDisplay(customer.name),
+          mohalla: canonicalExitMohalla(cleanDisplay(customer.mohalla) || cleanDisplay(customer.area)).label,
+        };
+      } catch { return null; }
+    })
+    .filter(Boolean);
   return {
     month: cleanMonth,
     totals,

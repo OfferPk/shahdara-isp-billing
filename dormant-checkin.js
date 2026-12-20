@@ -50,18 +50,35 @@ function isLeapYear(year) {
 }
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) % 16));
+  return foldWide(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) % 16));
 }
+// Re-audit fold (Slot 7, 2026-12-20): fullwidth forms, tatweel and
+// soft-hyphen disguises read as their plain form for matching only;
+// stored ids and names are never rewritten.
+function foldWide(value) {
+  return String(value ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u00AD]/g, '');
+}
+function canonIdKey(value) {
+  const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  return foldWide(raw).toLowerCase()
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
 const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'unknown', 'not set', 'none', 'null', 'undefined', 'tbd']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(String(value ?? '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim().toLowerCase());
+  return PLACEHOLDERS.has(foldWide(value).replace(/[\u200B-\u200D]/g, ' ').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim().toLowerCase());
 }
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1900) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -94,7 +111,8 @@ function daysBetween(fromDate, toDate) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim() : '';
+  const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  return typeof raw === 'string' ? raw.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim() : '';
 }
 
 function cleanKey(value) {
@@ -129,7 +147,7 @@ function cleanSilenceDays(value, fallback) {
   else if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) number = Number(foldDigits(value.trim()));
   if (number === null) return fallback;
   const days = Math.floor(number);
-  return days >= 1 ? days : fallback;
+  return days >= 1 && days <= 3650 ? days : fallback;
 }
 
 export function normalizeDormantSettings(value) {
@@ -140,6 +158,9 @@ export function normalizeDormantSettings(value) {
 }
 
 export function normalizeDormantCustomer(value) {
+  try { return normalizeDormantCustomerInner(value); } catch { return null; }
+}
+function normalizeDormantCustomerInner(value) {
   if (!value || typeof value !== 'object') return null;
   const id = cleanText(value.id);
   const customerId = cleanText(value.customerId);
@@ -149,7 +170,7 @@ export function normalizeDormantCustomer(value) {
     customerId,
     mohalla: isPlaceholder(value.mohalla) ? '' : cleanText(value.mohalla),
     paidUp: value.paidUp === true || value.paidUp === 1
-      || (typeof value.paidUp === 'string' && ['true', 'yes', '1'].includes(value.paidUp.trim().toLowerCase())),
+      || (typeof value.paidUp === 'string' && ['true', 'yes', '1'].includes(foldWide(value.paidUp).replace(/[\u200B-\u200D]/g, '').trim().toLowerCase())),
     contactDate: cleanDate(value.contactDate),
     visitDate: cleanDate(value.visitDate),
     feedbackDate: cleanDate(value.feedbackDate),
@@ -162,8 +183,8 @@ export function normalizeDormantCustomerList(list) {
   for (const item of list) {
     const record = normalizeDormantCustomer(item);
     if (!record) continue;
-    if (out.some((kept) => cleanKey(kept.id) === cleanKey(record.id))) continue;
-    if (out.some((kept) => cleanKey(kept.customerId) === cleanKey(record.customerId))) continue;
+    if (out.some((kept) => canonIdKey(kept.id) === canonIdKey(record.id))) continue;
+    if (out.some((kept) => canonIdKey(kept.customerId) === canonIdKey(record.customerId))) continue;
     out.push(record);
   }
   return out;
@@ -171,23 +192,24 @@ export function normalizeDormantCustomerList(list) {
 
 export function findDormantCustomer(list, id) {
   const records = normalizeDormantCustomerList(list);
-  const key = cleanText(id);
-  return records.find((record) => record.id === key) ?? null;
+  const key = canonIdKey(id);
+  if (!key) return null;
+  return records.find((record) => canonIdKey(record.id) === key) ?? null;
 }
 
 export function recordDormantCustomer(list, record) {
   const records = normalizeDormantCustomerList(list);
   const next = normalizeDormantCustomer(record);
   if (!next) return records;
-  if (records.some((item) => item.id === next.id)) return records;
-  if (records.some((item) => cleanKey(item.customerId) === cleanKey(next.customerId))) return records;
+  if (records.some((item) => canonIdKey(item.id) === canonIdKey(next.id))) return records;
+  if (records.some((item) => canonIdKey(item.customerId) === canonIdKey(next.customerId))) return records;
   return [...records, next];
 }
 
 export function removeDormantCustomer(list, id) {
   const records = normalizeDormantCustomerList(list);
-  const key = cleanText(id);
-  return records.filter((record) => record.id !== key);
+  const key = canonIdKey(id);
+  return records.filter((record) => canonIdKey(record.id) !== key);
 }
 
 // The last-contact date is the latest of the stored contact, visit,
@@ -242,8 +264,8 @@ export function dormantCheckinList(list, settings, today) {
 
 export function dormantCheckinForCustomer(list, customerId, settings, today) {
   const records = normalizeDormantCustomerList(list);
-  const key = cleanKey(customerId);
-  const record = records.find((item) => cleanKey(item.customerId) === key);
+  const key = canonIdKey(customerId);
+  const record = records.find((item) => canonIdKey(item.customerId) === key);
   if (!record || !dormantIsDormant(record, settings, today)) return null;
   return {
     record,
@@ -259,9 +281,9 @@ export function markDormantContacted(list, id, contactedDate) {
   const contacted = cleanDate(contactedDate);
   if (!contacted) return normalizeDormantCustomerList(list);
   const records = normalizeDormantCustomerList(list);
-  const key = cleanText(id);
+  const key = canonIdKey(id);
   return records.map((record) => {
-    if (record.id !== key) return record;
+    if (canonIdKey(record.id) !== key) return record;
     const last = dormantLastContactDate(record);
     return last && contacted <= last ? record : { ...record, contactDate: contacted };
   });

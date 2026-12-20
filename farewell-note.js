@@ -42,7 +42,7 @@ const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'not set', 'not-set',
   'unknown', 'none', 'null', 'undefined', 'tbd', '-', '--']);
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  return value
+  return foldWide(value)
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
     .replace(/[\u200B-\u200D]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -66,7 +66,24 @@ function idText(value) {
     .trim();
   return isPlaceholder(cleaned) ? '' : cleaned;
 }
-function idKey(value) { return idText(value).toLowerCase(); }
+function idKey(value) { return canonIdKey(value); }
+// Re-audit fold (Slot 7, 2026-12-20): fullwidth forms, tatweel and
+// soft-hyphen disguises read as their plain form for matching only;
+// stored ids and names are never rewritten.
+function foldWide(value) {
+  return String(value ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u00AD]/g, '');
+}
+function canonIdKey(value) {
+  const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  return foldWide(raw).toLowerCase()
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -85,7 +102,7 @@ export function validFarewellNoteDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return false;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
@@ -104,6 +121,9 @@ export function foldReturnInvited(value) {
 }
 
 export function normalizeFarewellNote(raw) {
+  try { return normalizeFarewellNoteInner(raw); } catch { return null; }
+}
+function normalizeFarewellNoteInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = idText(raw.id);
   const customer = text(raw.customer);
@@ -128,10 +148,10 @@ export function normalizeFarewellNoteList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeFarewellNote(raw);
-    if (!entry || seen.has(entry.id.toLowerCase())) continue;
-    const moveOutKey = `${entry.customer.toLowerCase()}|${entry.date}`;
+    if (!entry || seen.has(canonIdKey(entry.id))) continue;
+    const moveOutKey = `${canonIdKey(entry.customer)}|${entry.date}`;
     if (seenMoveOut.has(moveOutKey)) continue;
-    seen.add(entry.id.toLowerCase());
+    seen.add(canonIdKey(entry.id));
     seenMoveOut.add(moveOutKey);
     out.push(entry);
   }
@@ -142,15 +162,15 @@ export function findFarewellNote(list, id) {
   const clean = normalizeFarewellNoteList(list);
   const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id.toLowerCase() === wanted) ?? null;
+  return clean.find((entry) => canonIdKey(entry.id) === wanted) ?? null;
 }
 
 export function recordFarewellNote(list, raw) {
   const clean = normalizeFarewellNoteList(list);
   const entry = normalizeFarewellNote(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase()
-    || (item.customer.toLowerCase() === entry.customer.toLowerCase() && item.date === entry.date))) return clean;
+  if (clean.some((item) => canonIdKey(item.id) === canonIdKey(entry.id)
+    || (canonIdKey(item.customer) === canonIdKey(entry.customer) && item.date === entry.date))) return clean;
   return [...clean, entry];
 }
 
@@ -158,7 +178,7 @@ export function removeFarewellNote(list, id) {
   const clean = normalizeFarewellNoteList(list);
   const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id.toLowerCase() !== wanted);
+  return clean.filter((entry) => canonIdKey(entry.id) !== wanted);
 }
 
 export function farewellNoteSorted(list) {
@@ -170,10 +190,10 @@ export function farewellNoteSorted(list) {
 }
 
 export function farewellNotesForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
-  if (!wanted || isPlaceholder(wanted)) return [];
+  const wanted = canonIdKey(customer);
+  if (!wanted || isPlaceholder(customer)) return [];
   return farewellNoteSorted(list).filter(
-    (entry) => entry.customer.toLowerCase() === wanted,
+    (entry) => canonIdKey(entry.customer) === wanted,
   );
 }
 
@@ -186,7 +206,7 @@ export function farewellNoteCustomers(list) {
   const seen = new Map();
   for (const entry of normalizeFarewellNoteList(list)) {
     if (!entry.customer) continue;
-    const key = entry.customer.toLowerCase();
+    const key = canonIdKey(entry.customer);
     if (!seen.has(key)) seen.set(key, entry.customer);
   }
   return [...seen.values()];

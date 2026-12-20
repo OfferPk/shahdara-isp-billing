@@ -19241,7 +19241,7 @@ let aerialAlertsModalController = setupAerialAlertsModal({
 });
 
 // Setup Field Technician Optical Event OTDR Trace Inspector Modal
-let mobileOtdrTraceModalController = setupMobileOtdrTraceModal({
+let mobileOtdrTraceModalController = createLazyModalController(() => setupMobileOtdrTraceModal({
   state,
   getState: () => state,
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
@@ -19254,16 +19254,16 @@ let mobileOtdrTraceModalController = setupMobileOtdrTraceModal({
     }
   },
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician GPS Breadcrumbs & Geofence Suite
-let mobileGpsBreadcrumbsModalController = setupMobileGpsBreadcrumbsModal({
+let mobileGpsBreadcrumbsModalController = createLazyModalController(() => setupMobileGpsBreadcrumbsModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Optical Power Meter (OPM) Testing Suite
-let mobileOpmTestingModalController = setupMobileOpmTestingModal({
+let mobileOpmTestingModalController = createLazyModalController(() => setupMobileOpmTestingModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts),
   onFilterArea: (area) => {
@@ -19274,10 +19274,10 @@ let mobileOpmTestingModalController = setupMobileOpmTestingModal({
       areaFilter.dispatchEvent(new Event('change'));
     }
   }
-});
+}));
 
 // Setup Field Technician Visual Fault Locator (VFL) Laser & Fiber Core Tracer
-let mobileVflModalController = setupMobileVflModal({
+let mobileVflModalController = createLazyModalController(() => setupMobileVflModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts),
   onFilterArea: (area) => {
@@ -19288,10 +19288,10 @@ let mobileVflModalController = setupMobileVflModal({
       areaFilter.dispatchEvent(new Event('change'));
     }
   }
-});
+}));
 
 // Setup Field Technician Optical Fiber Fusion Splice Joint Audit Sheet
-let mobileFusionSpliceModalController = setupMobileFusionSpliceModal({
+let mobileFusionSpliceModalController = createLazyModalController(() => setupMobileFusionSpliceModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts),
   onFilterArea: (area) => {
@@ -19302,10 +19302,10 @@ let mobileFusionSpliceModalController = setupMobileFusionSpliceModal({
       areaFilter.dispatchEvent(new Event('change'));
     }
   }
-});
+}));
 
 // Setup Field Technician In-Home Wi-Fi Coverage & Channel Assistant
-let mobileWifiSurveyModalController = setupMobileWifiSurveyModal({
+let mobileWifiSurveyModalController = createLazyModalController(() => setupMobileWifiSurveyModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts),
   onFilterArea: (area) => {
@@ -19316,61 +19316,61 @@ let mobileWifiSurveyModalController = setupMobileWifiSurveyModal({
       areaFilter.dispatchEvent(new Event('change'));
     }
   }
-});
+}));
 
 // Setup Field Technician Optical Link Budget & Splitter Attenuation Assistant
-let mobileOpticalBudgetModalController = setupMobileOpticalBudgetModal({
+let mobileOpticalBudgetModalController = createLazyModalController(() => setupMobileOpticalBudgetModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Fiber Access Terminal (FAT / FDT) Port Allocation Matrix
-let mobileFdtAllocationModalController = setupMobileFdtAllocationModal({
+let mobileFdtAllocationModalController = createLazyModalController(() => setupMobileFdtAllocationModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician GPON ONU / ONT Optical BOSA Diagnostics Monitor
-let mobileOntDiagnosticsModalController = setupMobileOntDiagnosticsModal({
+let mobileOntDiagnosticsModalController = createLazyModalController(() => setupMobileOntDiagnosticsModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Optical Fiber Inspection Probe & Connector End-Face Scope
-let mobileFiberProbeModalController = setupMobileFiberProbeModal({
+let mobileFiberProbeModalController = createLazyModalController(() => setupMobileFiberProbeModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Fiber Splitter Tree & Cascaded PON Topology Analyzer
-let mobileSplitterTreeModalController = setupMobileSplitterTreeModal({
+let mobileSplitterTreeModalController = createLazyModalController(() => setupMobileSplitterTreeModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Optical Fiber Patch Cord & Drop Cable Macro-Bend Curvature Assistant
-let mobileMacroBendModalController = setupMobileMacroBendModal({
+let mobileMacroBendModalController = createLazyModalController(() => setupMobileMacroBendModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Optical Power Attenuation, VOA Tuning & Receiver Overload Protection Assistant
-let mobileAttenuatorModalController = setupMobileAttenuatorModal({
+let mobileAttenuatorModalController = createLazyModalController(() => setupMobileAttenuatorModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Optical Return Loss (ORL) & Back-Reflection Assistant
-let mobileOrlModalController = setupMobileOrlModal({
+let mobileOrlModalController = createLazyModalController(() => setupMobileOrlModal({
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Optical Fiber Cleaver Blade Wear & Angle Analyzer
-let mobileCleaverModalController = setupMobileCleaverModal(state, {
+let mobileCleaverModalController = createLazyModalController(() => setupMobileCleaverModal(state, {
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   onToast: (msg, opts) => toast(msg, opts)
-});
+}));
 
 // Setup Field Technician Tier-1 Optical Loss Test Set (OLTS) Certification Assistant (Lazy loaded for low-end phone performance)
 let mobileOltsModalController = createLazyModalController(() => setupMobileOltsModal(state, {
@@ -19482,6 +19482,57 @@ let mobileOtdrDeadzoneModalController = createLazyModalController(() => setupMob
 
 // Setup Field Optical Fiber Buffer Tube Mid-Span Stripper & Shaving Gauge Assistant
 deferLowPriorityInit(() => setupMobileTubeShavingModal(), { delay: 1500 });
+
+// Boot-15 lazy trigger replay: the 15 setups above bind their shell
+// trigger buttons only after hydration + idle/first use. A tap that
+// lands before that must not be lost (zero deletion): capture it,
+// initialise the controller (hydration first, see nav-pwa), then
+// replay the same click so the freshly bound setup handler opens
+// the tool exactly as a boot-bound setup would have. Once a
+// controller is initialised this listener is a no-op for it.
+const lazyTriggerReplayControllers = {
+  mobileMoreOtdrTraceBtn: () => mobileOtdrTraceModalController,
+  mobileMoreGpsBreadcrumbsBtn: () => mobileGpsBreadcrumbsModalController,
+  navGpsBreadcrumbsBtn: () => mobileGpsBreadcrumbsModalController,
+  speedDialGpsBreadcrumbsBtn: () => mobileGpsBreadcrumbsModalController,
+  actionSheetGpsBreadcrumbsBtn: () => mobileGpsBreadcrumbsModalController,
+  mobileMoreOpmTesterBtn: () => mobileOpmTestingModalController,
+  mobileMoreVflTracerBtn: () => mobileVflModalController,
+  mobileMoreFusionSpliceBtn: () => mobileFusionSpliceModalController,
+  mobileMoreWifiSurveyBtn: () => mobileWifiSurveyModalController,
+  mobileMoreOpticalBudgetBtn: () => mobileOpticalBudgetModalController,
+  mobileMoreFdtAllocationBtn: () => mobileFdtAllocationModalController,
+  mobileMoreOntDiagnosticsBtn: () => mobileOntDiagnosticsModalController,
+  mobileMoreFiberProbeBtn: () => mobileFiberProbeModalController,
+  mobileMoreSplitterTreeBtn: () => mobileSplitterTreeModalController,
+  mobileMoreMacroBendBtn: () => mobileMacroBendModalController,
+  navMacroBendBtn: () => mobileMacroBendModalController,
+  speedDialMacroBendBtn: () => mobileMacroBendModalController,
+  actionSheetMacroBendBtn: () => mobileMacroBendModalController,
+  mobileMoreAttenuatorBtn: () => mobileAttenuatorModalController,
+  navAttenuatorBtn: () => mobileAttenuatorModalController,
+  speedDialAttenuatorBtn: () => mobileAttenuatorModalController,
+  actionSheetAttenuatorBtn: () => mobileAttenuatorModalController,
+  mobileMoreOrlBtn: () => mobileOrlModalController,
+  navOrlBtn: () => mobileOrlModalController,
+  speedDialOrlBtn: () => mobileOrlModalController,
+  actionSheetOrlBtn: () => mobileOrlModalController,
+  mobileMoreCleaverBtn: () => mobileCleaverModalController
+};
+const lazyTriggerReplaying = new Set();
+document.addEventListener('click', (event) => {
+  const btn = event.target?.closest?.('button[id]');
+  if (!btn || !Object.prototype.hasOwnProperty.call(lazyTriggerReplayControllers, btn.id)) return;
+  if (lazyTriggerReplaying.has(btn.id)) { lazyTriggerReplaying.delete(btn.id); return; }
+  const controller = lazyTriggerReplayControllers[btn.id]();
+  if (!controller || controller.isInitialized) return;
+  event.preventDefault();
+  event.stopPropagation();
+  lazyTriggerReplaying.add(btn.id);
+  Promise.resolve(controller.initNow())
+    .catch(() => null)
+    .then(() => { try { btn.click(); } catch { lazyTriggerReplaying.delete(btn.id); } });
+}, true);
 
 // SISP-141: floating 10-second Undo toast after 1-tap collections
 // (Quick Collect + Field Mode collect). The presenter renders through

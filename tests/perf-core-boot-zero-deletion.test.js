@@ -3,10 +3,10 @@
 // Slice: the 19 mobile field-tool dialogs whose setups are already
 // deferred (18 createLazyModalController + tube-shaving deferLowPriorityInit)
 // move to the precached dialogs fragment; nav-pwa hydrates before those
-// factories run so no inner control is stranded. The 15 boot-bound mobile
-// dialogs (inner refs captured synchronously at boot) and slot B's
-// mobileCustomerSearchModal / mobileQuickProfileModal stay in the shell —
-// extracting them would break inner buttons, which zero-deletion forbids.
+// factories run so no inner control is stranded. Boot-15 batch (same
+// day) wrapped the 15 formerly boot-bound mobile dialogs in app.js
+// createLazyModalController, so they joined the fragment too (107).
+// Slot B's mobileCustomerSearchModal / mobileQuickProfileModal stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -19,23 +19,28 @@ import { afterLazyDialogs, defaultSwUpdateBusyCheck } from '../nav-pwa.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => readFile(path.join(ROOT, f), 'utf8');
 const MOBILE_LAZY = ['mobileOltsModal', 'mobileFiberIdentifierModal', 'mobileMpoModal', 'mobileFastConnectorModal', 'mobileOtdrLaunchModal', 'mobileBareFiberAdapterModal', 'mobileSlsToneModal', 'mobileFiberTalksetModal', 'mobileWdmSpectrumModal', 'mobileMidspanAccessModal', 'mobilePowerLoggerModal', 'mobileDropRetentionModal', 'mobileRefJumpersModal', 'mobileRibbonSeparatorModal', 'mobileMechanicalSpliceModal', 'mobileFiberMicroscopeModal', 'mobileConnectorCleaningModal', 'mobileOtdrDeadzoneModal', 'mobileTubeShavingModal'];
-const BOOT_KEEP = ['mobileOtdrTraceModal', 'mobileGpsBreadcrumbsModal', 'mobileOpmTestingModal', 'mobileVflModal', 'mobileFusionSpliceModal', 'mobileWifiSurveyModal', 'mobileOpticalBudgetModal', 'mobileFdtAllocationModal', 'mobileOntDiagnosticsModal', 'mobileFiberProbeModal', 'mobileSplitterTreeModal', 'mobileMacroBendModal', 'mobileAttenuatorModal', 'mobileOrlModal', 'mobileCleaverModal', 'mobileCustomerSearchModal', 'mobileQuickProfileModal'];
+const BOOT15 = ['mobileOtdrTraceModal', 'mobileGpsBreadcrumbsModal', 'mobileOpmTestingModal', 'mobileVflModal', 'mobileFusionSpliceModal', 'mobileWifiSurveyModal', 'mobileOpticalBudgetModal', 'mobileFdtAllocationModal', 'mobileOntDiagnosticsModal', 'mobileFiberProbeModal', 'mobileSplitterTreeModal', 'mobileMacroBendModal', 'mobileAttenuatorModal', 'mobileOrlModal', 'mobileCleaverModal'];
+const BOOT_KEEP = ['mobileCustomerSearchModal', 'mobileQuickProfileModal'];
 
-test('1+2: 19 deferred mobile dialogs lazy (73+19=92), boot15+slotB2 stay in shell', async () => {
+test('1+2: 19 deferred + boot15 mobile dialogs lazy (73+19+15=107), slotB2 stay in shell', async () => {
   const index = await read('index.html');
-  assert.equal(LAZY_DIALOG_IDS.length, 92);
+  assert.equal(LAZY_DIALOG_IDS.length, 107);
   for (const id of MOBILE_LAZY) {
     assert.ok(LAZY_DIALOG_IDS.includes(id), `${id} in LAZY_DIALOG_IDS`);
     assert.ok(new RegExp(`<dialog[^>]*id="${id}"[^>]*data-lazy-dialog`).test(index), `${id} marked`);
   }
+  for (const id of BOOT15) {
+    assert.ok(LAZY_DIALOG_IDS.includes(id), `${id} in LAZY_DIALOG_IDS (boot-15)`);
+    assert.ok(new RegExp(`<dialog[^>]*id="${id}"[^>]*data-lazy-dialog`).test(index), `${id} marked (boot-15)`);
+  }
   for (const id of BOOT_KEEP) {
-    assert.ok(!LAZY_DIALOG_IDS.includes(id), `${id} not lazy (boot-bound/slot B)`);
+    assert.ok(!LAZY_DIALOG_IDS.includes(id), `${id} not lazy (slot B)`);
     assert.ok(!new RegExp(`<dialog[^>]*id="${id}"[^>]*data-lazy-dialog`).test(index), `${id} unmarked`);
   }
   const app = await read('app.js');
   assert.ok(app.includes('createLazyModalController(() => setupMobileOltsModal'), 'olts setup deferred');
   assert.ok(app.includes('deferLowPriorityInit(() => setupMobileTubeShavingModal()'), 'tube setup deferred');
-  assert.ok(app.includes('let mobileOtdrTraceModalController = setupMobileOtdrTraceModal('), 'boot-bound stays boot-bound');
+  assert.ok(app.includes('let mobileOtdrTraceModalController = createLazyModalController(() => setupMobileOtdrTraceModal('), 'boot-15 wrapped lazy');
 });
 
 test('3+4: fragment precached, first-load excluded, placeholder same id/class no aria-busy', async () => {

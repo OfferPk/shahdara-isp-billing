@@ -317,6 +317,11 @@ export function deferLowPriorityInit(fn, options = {}) {
 export function createLazyModalController(factoryFn) {
   let instance = null;
   let isInitializing = false;
+  let pendingInstance = null;
+  // Boot-15: some setups expose openModal/closeModal instead of
+  // open/close (fiber probe, splitter tree); callers use .open().
+  const ALIASES = { open: 'openModal', close: 'closeModal' };
+  const QUEUED = new Set(['open', 'close', 'openModal', 'closeModal', 'show', 'hide', 'toggle', 'refresh', 'render', 'update', 'updateView']);
 
   function ensureInstance() {
     if (typeof factoryFn !== 'function') return null;
@@ -333,16 +338,26 @@ export function createLazyModalController(factoryFn) {
         } finally {
           isInitializing = false;
         }
+        return instance;
       };
       const ensure = typeof window !== 'undefined' && typeof window.__ensureLazyDialogs === 'function'
         ? window.__ensureLazyDialogs : null;
       if (ensure) {
-        Promise.resolve().then(() => ensure()).then(ok => ok || ensure()).catch(() => false).then(run);
+        pendingInstance = Promise.resolve().then(() => ensure()).then(ok => ok || ensure()).catch(() => false).then(run);
       } else {
         run();
+        pendingInstance = Promise.resolve(instance);
       }
     }
     return instance;
+  }
+
+  // Resolves with the instance once hydration + factory finish;
+  // a failed factory resolves null so callers never hang or loop.
+  function initNow() {
+    const inst = ensureInstance();
+    if (inst) return Promise.resolve(inst);
+    return pendingInstance || Promise.resolve(null);
   }
 
   // Preload during idle time after first paint
@@ -357,11 +372,23 @@ export function createLazyModalController(factoryFn) {
         return Boolean(instance);
       }
       if (prop === 'initNow') {
-        return ensureInstance;
+        return initNow;
       }
+      if (typeof factoryFn !== 'function') return undefined;
       const inst = ensureInstance();
-      if (!inst || (typeof inst !== 'object' && typeof inst !== 'function')) return undefined;
-      const val = inst[prop];
+      if (!inst || (typeof inst !== 'object' && typeof inst !== 'function')) {
+        // Queued open: a tap before hydration/idle finishes must not
+        // be lost — wait for the instance, then run the real method.
+        if (QUEUED.has(prop)) {
+          return (...args) => initNow().then(ready => {
+            if (!ready) return undefined;
+            const fn = ready[prop] || (ALIASES[prop] ? ready[ALIASES[prop]] : undefined);
+            return typeof fn === 'function' ? fn.apply(ready, args) : undefined;
+          });
+        }
+        return undefined;
+      }
+      const val = inst[prop] !== undefined ? inst[prop] : (ALIASES[prop] ? inst[ALIASES[prop]] : undefined);
       if (typeof val === 'function') {
         return val.bind(inst);
       }

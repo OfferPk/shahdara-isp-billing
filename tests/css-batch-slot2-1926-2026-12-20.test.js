@@ -50,6 +50,6 @@ test('12 register uncounted badge contrast pair', () => {
   assert.match(styles, /\.register-variance-badge\.status-uncounted \{\s*background: var\(--surface-soft\);\s*color: var\(--muted\);/);
 });
 test('13 perf section spinner styled, motion-safe', () => {
-  assert.ok(dash.includes('.perf-section-spinner{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3);font-size:var(--text-sm);color:var(--muted);overflow-wrap:anywhere}'));
+  assert.ok(dash.includes('.perf-section-spinner{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3);font-size:var(--text-sm);color:var(--muted);overflow-wrap: anywhere}'));
   assert.ok(dash.includes('@media (prefers-reduced-motion:no-preference){.perf-section-spinner::before{animation:perf-section-spin var(--motion-spin) linear infinite}}'));
 });

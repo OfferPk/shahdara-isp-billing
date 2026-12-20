@@ -27,9 +27,9 @@ const checks = [
  ['S6 archived/free flag variants', () =>
    S.buildMohallaUserCounts([{ id: 'c1', mohalla: 'Bani', archived: 'ہاں' }, { id: 'c2', mohalla: 'Bani', status: 'archived!' }, { id: 'c3', mohalla: 'Bani' }])[0].count === 1
    && S.buildMohallaCardStats([{ id: 'c1', mohalla: 'Bani', isFreeConnection: 'free-connection', bills: [{ month: '2026-11' }] }, { id: 'c2', mohalla: 'Bani', isFreeConnection: 'fr\u0640ee', bills: [{ month: '2026-11' }] }], alloc({ '2026-11': { balanceDueCents: 10000, billAmountCents: 10000 } }), '2026-11')[0].freeCount === 2],
- ['S7 card absurd month/balance', () => {
+ ['S7 card absurd month/unsafe balance', () => {
    const r = S.buildMohallaCardStats([{ id: 'c1', mohalla: 'Bani', bills: [{ month: '9999-01' }, { month: '2026-11' }] }],
-     alloc({ '9999-01': { balanceDueCents: 50000, billAmountCents: 50000 }, '2026-11': { balanceDueCents: 1e15, billAmountCents: 1e15 } }), '9999-01')[0];
+     alloc({ '9999-01': { balanceDueCents: 50000, billAmountCents: 50000 }, '2026-11': { balanceDueCents: 9007199254740992, billAmountCents: 9007199254740992 } }), '9999-01')[0];
    return r.unpaidPKR === 0 && r.billedCount === 0;
  }],
  ['S8 throwing getters counts/stats', () => {
@@ -59,8 +59,8 @@ const checks = [
  }],
  ['T13 suspended tatweel/placeholder id', () => T.customerIsSuspended({ id: 'seed\u0640-001' }, ['seed-001'])
    && !T.customerIsSuspended({ id: 'tbd' }, ['tbd'])],
- ['T14 absurd/non-integer balance status', () =>
-   T.customerStatusDuesCents({ id: 'c1', bills: [{ month: '2026-11' }] }, alloc({ '2026-11': { balanceDueCents: 1e15 } })) === 0
+ ['T14 unsafe/non-integer balance status', () =>
+   T.customerStatusDuesCents({ id: 'c1', bills: [{ month: '2026-11' }] }, alloc({ '2026-11': { balanceDueCents: 9007199254740992 } })) === 0
    && T.customerStatusDuesCents({ id: 'c1', bills: [{ month: '2026-11' }] }, alloc({ '2026-11': { balanceDueCents: 100.9 } })) === 0],
  ['I15 tatweel/ALM/shy id lookup', () => I.customerIdLookupMatches({ id: 'seed-001' }, 'seed\u0640-001')
    && I.customerIdLookupMatches({ id: 'seed\u061c-001' }, 'seed-001')

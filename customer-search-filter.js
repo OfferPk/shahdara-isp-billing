@@ -350,11 +350,11 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
       seenMonths.add(billMonth);
       let summary = null;
       try { summary = allocations?.forMonth?.(safeGet(customer, 'id'), billMonth); } catch { summary = null; }
-      // Cents are whole and sane: a fractional or absurd figure is
-      // damaged data, never money on the card.
-      const saneCents = (value) => (Number.isInteger(value) && Math.abs(value) <= 1e12 ? value : null);
+      // Cents are whole and exact: a fractional or unsafe-integer
+      // figure is damaged data, never money on the card.
+      const saneCents = (value) => (Number.isSafeInteger(value) ? value : null);
       const balance = saneCents(safeGet(summary, 'balanceDueCents'));
-      if (balance !== null && balance > 0) bucket.unpaidCents += balance;
+      if (balance !== null && balance > 0) bucket.unpaidCents = Math.min(Number.MAX_SAFE_INTEGER, bucket.unpaidCents + balance);
       if (month && billMonth === month && summary
         && saneCents(safeGet(summary, 'billAmountCents')) !== null) {
         bucket.billedCount += 1;

@@ -90,9 +90,10 @@ const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
   stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ')
     .replace(/\s*\/\s*/g, '/').replace(/[.!]+$/, ''));
 const safeGet = (record, key) => { try { return record?.[key]; } catch { return undefined; } };
-// Cents are whole and sane: a fractional or absurd balance is
-// damaged data, never dues.
-const saneBalanceCents = (value) => (Number.isInteger(value) && Math.abs(value) <= 1e12 ? value : null);
+// Cents are whole and exact: a fractional or unsafe-integer
+// balance is damaged data, never dues. A merely huge safe balance
+// still counts — callers cap their totals (dues-band contract).
+const saneBalanceCents = (value) => (Number.isSafeInteger(value) ? value : null);
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const safeSummary = (allocations, id, month) => {
   try { return allocations?.forMonth?.(id, month) ?? null; } catch { return null; }
@@ -137,7 +138,7 @@ export function customerStatusDuesCents(customer, allocations) {
     seenMonths.add(billMonth);
     const summary = safeSummary(allocations, safeGet(customer, 'id'), billMonth);
     const balance = saneBalanceCents(safeGet(summary, 'balanceDueCents'));
-    if (balance !== null && balance > 0) total += balance;
+    if (balance !== null && balance > 0) total = Math.min(Number.MAX_SAFE_INTEGER, total + balance);
   }
   return total;
 }

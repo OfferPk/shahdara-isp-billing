@@ -42,10 +42,10 @@ export const SPLITTER_OCCUPANCY_STORE = 'shahdara_splitter_occupancy_v1';
 export const SPLITTER_OCCUPANCY_FILENAME = 'splitter-occupancy.csv';
 
 const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
-const PLACEHOLDER_TEXT = new Set(['-', '--', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const PLACEHOLDER_TEXT = new Set(['-', '--', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown', 'tbd', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 
 function foldDigits(value) {
-  return String(value)
+  return String(value).replace(/[\uff0d\u2010-\u2015]/g, '-')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10));
@@ -54,16 +54,31 @@ function foldDigits(value) {
 function text(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return value.replace(INVISIBLE_RE, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKC').replace(INVISIBLE_RE, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function realText(value) {
   const s = text(value);
-  return PLACEHOLDER_TEXT.has(s.toLowerCase()) ? '' : s;
+  const bare = s.toLowerCase().replace(/[!.,;:]+$/, '');
+  return PLACEHOLDER_TEXT.has(bare) || /^-+$/.test(bare) ? '' : s;
 }
 
 function idKey(value) {
   return text(value).toLowerCase();
+}
+
+// One splitter, many spellings: "Splitter #12", "SPLITTER-12" and
+// "splitter 012" are the same splitter, so its ports can never be
+// recorded twice under two spellings.
+function splitterKey(value) {
+  const tokens = text(value).toLowerCase().split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);
+  if (tokens[0] === 'splitter') tokens.shift();
+  return tokens.map((t) => (/^\d+$/.test(t) ? String(Number(t)) : t)).join(' ');
+}
+
+function storedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|y|on|1)$/i.test(value.trim()));
 }
 
 function canonicalDate(value) {
@@ -92,9 +107,11 @@ export function validSplitterOccupancyDate(value) {
 }
 
 function cleanStatus(value) {
-  const status = text(value).toLowerCase();
-  if (status === 'free' || status === '\u062E\u0627\u0644\u06CC') return 'free';
-  if (status === 'occupied' || status === '\u0645\u0635\u0631\u0648\u0641') return 'occupied';
+  const status = text(value).toLowerCase().replace(/^[(!]+|[)!.,;:]+$/g, '').replace(/[-_]+/g, ' ').trim();
+  if (status === 'free' || status === 'vacant' || status === 'available' || status === 'not occupied'
+    || status === '\u062E\u0627\u0644\u06CC') return 'free';
+  if (status === 'occupied' || status === 'in use' || status === 'not free'
+    || status === '\u0645\u0635\u0631\u0648\u0641') return 'occupied';
   return '';
 }
 
@@ -114,12 +131,15 @@ function cleanUpdates(value) {
   const out = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = canonicalDate(item.date);
+    let date;
+    try { date = canonicalDate(item.date); } catch { continue; }
+    try {
     const status = cleanStatus(item.status);
     if (!date || !status) continue;
     const customer = status === 'occupied' ? realText(item.customer) : '';
     if (status === 'occupied' && !customer) continue;
     out.push({ date, status, customer });
+    } catch { /* a throwing update row is skipped, never fatal */ }
   }
   const seen = new Set();
   return out
@@ -134,6 +154,10 @@ function cleanUpdates(value) {
 
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
+  try {
+  if (storedFlag(entry.archived) || storedFlag(entry.deleted)) return null;
+  const goneState = text(entry.state).toLowerCase().replace(/[!.,;:]+$/, '');
+  if (/^(?:deleted|archived|voided|removed)$/.test(goneState)) return null;
   const id = realText(entry.id);
   const splitter = realText(entry.splitter);
   const segment = realText(entry.segment);
@@ -142,18 +166,33 @@ function normalizeEntry(entry) {
   const date = canonicalDate(entry.date);
   if (!id || !splitter || !segment || !port || !status) return null;
   if (!date) return null;
-  const customer = status === 'occupied' ? realText(entry.customer) : '';
+  let customer = status === 'occupied' ? realText(entry.customer) : '';
   if (status === 'occupied' && !customer) return null;
+  const updates = cleanUpdates(entry.updates);
+  // The current state is the latest dated observation: an entry whose
+  // updates moved past its own date/status (a stale import) derives
+  // its current status, customer and date from that latest update.
+  let currentStatus = status;
+  let currentDate = date;
+  const latest = updates[updates.length - 1];
+  if (latest && latest.date > date) {
+    currentStatus = latest.status;
+    customer = latest.customer;
+    currentDate = latest.date;
+  }
   return {
     id,
     splitter,
     segment,
     port,
-    status,
+    status: currentStatus,
     customer,
-    date,
-    updates: cleanUpdates(entry.updates),
+    date: currentDate,
+    updates,
   };
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeSplitterOccupancyList(list) {
@@ -165,7 +204,7 @@ export function normalizeSplitterOccupancyList(list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
     if (seenIds.has(idKey(clean.id))) continue;
-    const portKey = `${idKey(clean.splitter)}#${clean.port}`;
+    const portKey = `${splitterKey(clean.splitter)}#${clean.port}`;
     if (seenPorts.has(portKey)) continue;
     seenIds.add(idKey(clean.id));
     seenPorts.add(portKey);
@@ -184,7 +223,7 @@ export function recordSplitterPort(list, entry) {
   if (
     base.some(
       (item) =>
-        idKey(item.splitter) === idKey(clean.splitter) &&
+        splitterKey(item.splitter) === splitterKey(clean.splitter) &&
         item.port === clean.port,
     )
   ) {
@@ -243,10 +282,10 @@ export function splitterOccupancySorted(list) {
 }
 
 export function splitterPortsForSplitter(list, splitter) {
-  const wanted = idKey(splitter);
+  const wanted = splitterKey(splitter);
   if (!wanted) return [];
   return splitterOccupancySorted(list).filter(
-    (item) => idKey(item.splitter) === wanted,
+    (item) => splitterKey(item.splitter) === wanted,
   );
 }
 
@@ -254,7 +293,7 @@ export function splitterOccupancySplitters(list) {
   const base = normalizeSplitterOccupancyList(list);
   const found = new Map();
   for (const item of base) {
-    const key = idKey(item.splitter);
+    const key = splitterKey(item.splitter);
     if (!found.has(key)) found.set(key, item.splitter);
   }
   return [...found.values()].sort((a, b) =>

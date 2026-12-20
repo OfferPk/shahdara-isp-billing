@@ -56,7 +56,7 @@
 
 const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 function asciiDigits(value) {
-  return String(value)
+  return String(value).replace(/[\uff0d\u2010-\u2015]/g, '-')
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) =>
       String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
     .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
@@ -83,17 +83,25 @@ const CONDITIONS = ['good', 'watch', 'poor'];
 
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.normalize('NFC').replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC').replace(BIDI_RE, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
 }
 
-const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
+const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-+|\u2014|\u2013|\?+|\.+)$/i;
 function isPlaceholder(value) {
-  return PLACEHOLDER_RE.test(cleanText(value));
+  return PLACEHOLDER_RE.test(cleanText(value).replace(/[!.,;:]+$/, ''));
 }
 function storedFlag(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+    || (typeof value === 'string' && /^(?:true|yes|y|on|1)$/i.test(value.trim()));
+}
+function isGoneRecord(raw) {
+  if (storedFlag(raw.archived) || storedFlag(raw.deleted)) return true;
+  const state = cleanText(raw.status ?? raw.state).toLowerCase().replace(/[!.,;:]+$/, '');
+  return /^(?:deleted|archived|voided|removed)$/.test(state);
+}
+function idKey(value) {
+  return cleanId(value).toLowerCase();
 }
 function cleanId(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
@@ -128,9 +136,10 @@ function compareNatural(a, b) {
 /** Normalize a condition to good, watch, or poor (unknown becomes watch). */
 export function cleanDropCableCondition(value) {
   const condition = cleanText(value).toLowerCase()
-    .replace(/[!.,;:]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (condition === 'not good') return 'poor';
-  if (condition === 'not poor') return 'watch';
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/^[(!]+|[)!.,;:]+$/g, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^(?:not|isn't|isnt|never) good$/.test(condition)) return 'poor';
+  if (/^(?:not|isn't|isnt|never) poor$/.test(condition)) return 'watch';
   return CONDITIONS.includes(condition) ? condition : 'watch';
 }
 
@@ -141,7 +150,8 @@ function compareText(a, b) {
 /** Normalize one drop cable record, or null when half-formed. */
 export function normalizeDropCableRecord(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  if (storedFlag(raw.archived) || storedFlag(raw.deleted)) return null;
+  try {
+  if (isGoneRecord(raw)) return null;
   const id = cleanId(raw.id);
   const customer = cleanText(raw.customer);
   const date = validDropCableDate(raw.date);
@@ -153,6 +163,9 @@ export function normalizeDropCableRecord(raw) {
     condition: cleanDropCableCondition(raw.condition),
     routeNote: isPlaceholder(raw.routeNote) ? '' : cleanText(raw.routeNote),
   };
+  } catch {
+    return null;
+  }
 }
 
 /** Normalize a list: drop half-formed records and duplicate ids (first wins). */
@@ -162,8 +175,8 @@ export function normalizeDropCableList(list) {
   const out = [];
   for (const raw of list) {
     const record = normalizeDropCableRecord(raw);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(idKey(record.id))) continue;
+    seen.add(idKey(record.id));
     out.push(record);
   }
   return out;
@@ -171,9 +184,9 @@ export function normalizeDropCableList(list) {
 
 /** Find one record by id, or null. */
 export function findDropCableRecord(list, id) {
-  const clean = cleanId(id);
+  const clean = idKey(id);
   if (!clean) return null;
-  return normalizeDropCableList(list).find((item) => item.id === clean) || null;
+  return normalizeDropCableList(list).find((item) => idKey(item.id) === clean) || null;
 }
 
 /**
@@ -184,15 +197,15 @@ export function upsertDropCableRecord(list, raw) {
   const clean = normalizeDropCableList(list);
   const record = normalizeDropCableRecord(raw);
   if (!record) return clean;
-  if (clean.some((item) => item.id === record.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(record.id))) return clean;
   return [...clean, record];
 }
 
 /** Remove one record by id. Returns a new list. */
 export function removeDropCableRecord(list, id) {
-  const clean = cleanId(id);
+  const clean = idKey(id);
   if (!clean) return normalizeDropCableList(list);
-  return normalizeDropCableList(list).filter((item) => item.id !== clean);
+  return normalizeDropCableList(list).filter((item) => idKey(item.id) !== clean);
 }
 
 function matchesCustomer(item, customer) {
@@ -222,11 +235,13 @@ export function customerLatestDropCableConditions(list) {
   for (const item of clean) {
     const key = item.customer.toLowerCase();
     if (!byKey.has(key) || item.date > byKey.get(key).date
-      || (item.date === byKey.get(key).date && item.id < byKey.get(key).id)) {
-      byKey.set(key, { customer: item.customer, date: item.date, condition: item.condition });
+      || (item.date === byKey.get(key).date && compareNatural(item.id, byKey.get(key).id) < 0)) {
+      byKey.set(key, { id: item.id, customer: item.customer, date: item.date, condition: item.condition });
     }
   }
-  return [...byKey.values()].sort((a, b) => compareNatural(a.customer.toLowerCase(), b.customer.toLowerCase()));
+  return [...byKey.values()]
+    .sort((a, b) => compareNatural(a.customer.toLowerCase(), b.customer.toLowerCase()))
+    .map(({ customer, date, condition }) => ({ customer, date, condition }));
 }
 
 /**

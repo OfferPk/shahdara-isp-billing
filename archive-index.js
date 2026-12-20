@@ -30,17 +30,33 @@
 
 
 function urduDigits(value) {
-  return String(value)
+  return String(value).normalize('NFKC')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 }
 
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  return value
+  return value.normalize('NFKC')
+    .replace(/[\u0640\u00AD\u061C\u2060]/g, '')
     .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const PLACEHOLDER_KEYS = new Set(['unknown', 'na', 'none', 'null', 'undefined', 'tbd', 'notset', 'notavailable', 'namaloom', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function alnumKey(value) {
+  return cleanText(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+function isPlaceholder(value) {
+  const text = cleanText(value);
+  return !/[\p{L}\p{N}]/u.test(text) || PLACEHOLDER_KEYS.has(alnumKey(text));
+}
+function canonKey(value) {
+  return urduDigits(cleanText(value)).toLowerCase()
+    .replace(/^[#\s]+/, '')
+    .replace(/[\s#._]/g, '')
+    .replace(/\d+/g, (n) => n.replace(/^0+(?=\d)/, ''));
 }
 
 function idText(value) {
@@ -53,7 +69,7 @@ function foldKey(value) {
 }
 
 function idKey(value) {
-  return foldKey(idText(value)).replace(/\s+/g, '');
+  return canonKey(idText(value));
 }
 
 function hasWord(value) {
@@ -61,11 +77,11 @@ function hasWord(value) {
 }
 
 function statusOut(raw) {
-  const status = foldKey(typeof raw.status === 'string' ? raw.status : raw.state);
-  if (['deleted', 'cancelled', 'canceled', 'opt-out', 'optout', 'opted-out', 'removed', 'void', 'voided'].includes(status)) return true;
+  const status = alnumKey(typeof raw.status === 'string' ? raw.status : raw.state);
+  if (['deleted', 'cancelled', 'canceled', 'optout', 'optedout', 'removed', 'void', 'voided', 'trashed'].includes(status)) return true;
   for (const flag of [raw.deleted, raw.optOut, raw.optedOut, raw.cancelled]) {
-    if (flag === true) return true;
-    if (typeof flag === 'string' && ['true', 'yes', '\u06C1\u0627\u06BA'].includes(foldKey(flag))) return true;
+    if (flag === true || flag === 1) return true;
+    if (typeof flag === 'string' && ['true', 'yes', 'on', '1', '\u06C1\u0627\u06BA'].includes(alnumKey(flag))) return true;
   }
   return false;
 }
@@ -102,27 +118,32 @@ export function normalizeArchiveYear(value) {
 }
 
 export function normalizeArchiveEntry(raw) {
+  try { return normalizeArchiveEntryInner(raw); } catch { return null; }
+}
+function normalizeArchiveEntryInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (statusOut(raw)) return null;
   const id = idText(raw.id);
   const year = normalizeArchiveYear(raw.year);
   const packKind = cleanText(raw.packKind);
   const dateArchived = canonicalDate(raw.dateArchived);
-  if (!id || year === null || year < 1900 || year > 2100 || !hasWord(packKind) || !dateArchived) return null;
+  if (!id || isPlaceholder(id) || year === null || year < 1900 || year > 2100 || !hasWord(packKind) || isPlaceholder(packKind) || !dateArchived) return null;
   const packReference = cleanText(raw.packReference);
+  const location = cleanText(raw.location);
+  const note = cleanText(raw.note);
   return {
     id,
     year,
     packKind,
-    packReference: hasWord(packReference) ? packReference : '',
-    location: cleanText(raw.location),
+    packReference: hasWord(packReference) && !isPlaceholder(packReference) ? packReference : '',
+    location: isPlaceholder(location) ? '' : location,
     dateArchived,
-    note: cleanText(raw.note),
+    note: isPlaceholder(note) ? '' : note,
   };
 }
 
 function packKey(entry) {
-  return entry.packReference ? `${entry.year}|${foldKey(entry.packKind)}|${foldKey(entry.packReference)}` : '';
+  return entry.packReference ? JSON.stringify([entry.year, alnumKey(entry.packKind), alnumKey(entry.packReference)]) : '';
 }
 
 export function normalizeArchiveList(list) {
@@ -180,9 +201,9 @@ export function archiveByYear(list, year) {
 }
 
 export function archiveByKind(list, kind) {
-  const want = foldKey(kind);
-  if (!want) return archiveEntriesSorted(list);
-  return archiveEntriesSorted(list).filter((entry) => foldKey(entry.packKind) === want);
+  if (!cleanText(kind)) return archiveEntriesSorted(list);
+  const want = alnumKey(kind);
+  return archiveEntriesSorted(list).filter((entry) => alnumKey(entry.packKind) === want);
 }
 
 export function archiveMissing(list) {

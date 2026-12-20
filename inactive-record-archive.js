@@ -33,14 +33,40 @@ function cleanInactiveRecordArchiveText(value) {
   return cleanField(value);
 }
 
-const PLACEHOLDER_WORDS = new Set(['', '-', '--', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+const PLACEHOLDER_KEYS = new Set(['unknown', 'na', 'none', 'null', 'undefined', 'tbd', 'notset', 'notavailable', 'namaloom', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function foldDigits(value) {
-  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+  return value.normalize('NFKC').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
 }
 function cleanField(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
-  return PLACEHOLDER_WORDS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = value.normalize('NFKC')
+    .replace(/[\u0640\u00AD\u061C\u2060]/g, '')
+    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const key = cleaned.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return !key || PLACEHOLDER_KEYS.has(key) ? '' : cleaned;
+}
+function idField(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? String(value) : '';
+  return cleanField(value);
+}
+function canonKey(value) {
+  return foldDigits(cleanField(value)).toLowerCase()
+    .replace(/^[#\s]+/, '')
+    .replace(/[\s#._]/g, '')
+    .replace(/\d+/g, (n) => n.replace(/^0+(?=\d)/, ''));
+}
+function statusOut(raw) {
+  const statusText = typeof raw.status === 'string' ? raw.status : raw.state;
+  const status = typeof statusText === 'string'
+    ? statusText.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') : '';
+  if (['deleted', 'cancelled', 'canceled', 'optout', 'optedout', 'removed', 'void', 'voided', 'trashed'].includes(status)) return true;
+  for (const flag of [raw.deleted, raw.optOut, raw.optedOut, raw.cancelled]) {
+    if (flag === true || flag === 1) return true;
+    if (typeof flag === 'string' && ['true', 'yes', 'on', '1'].includes(flag.trim().toLowerCase())) return true;
+  }
+  return false;
 }
 function cleanName(value) {
   const cleaned = cleanField(value);
@@ -53,13 +79,17 @@ function csvGuard(value) {
 
 
 export function normalizeInactiveRecordArchive(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanInactiveRecordArchiveText(raw.id);
-  const recordRef = cleanInactiveRecordArchiveText(raw.recordRef);
+  try { return normalizeInactiveRecordArchiveInner(raw); } catch { return null; }
+}
+function normalizeInactiveRecordArchiveInner(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (statusOut(raw)) return null;
+  const id = idField(raw.id);
+  const recordRef = idField(raw.recordRef);
   const reasonInactive = cleanInactiveRecordArchiveText(raw.reasonInactive);
   const archiveDate = typeof raw.archiveDate === 'string' ? foldDigits(raw.archiveDate.trim()) : '';
   const archiver = cleanName(raw.archiver);
-  const retrievalRef = cleanInactiveRecordArchiveText(raw.retrievalRef);
+  const retrievalRef = idField(raw.retrievalRef);
   if (!id) return null;
   if (!recordRef) return null;
   if (!reasonInactive) return null;
@@ -83,9 +113,9 @@ export function normalizeInactiveRecordArchiveList(list) {
   for (const raw of list) {
     const clean = normalizeInactiveRecordArchive(raw);
     if (!clean) continue;
-    const refKey = clean.recordRef.toLowerCase();
-    if (seenIds.has(clean.id) || seenRefs.has(refKey)) continue;
-    seenIds.add(clean.id);
+    const refKey = canonKey(clean.recordRef);
+    if (seenIds.has(canonKey(clean.id)) || seenRefs.has(refKey)) continue;
+    seenIds.add(canonKey(clean.id));
     seenRefs.add(refKey);
     out.push(clean);
   }
@@ -96,16 +126,16 @@ export function recordInactiveRecordArchive(list, note) {
   const known = normalizeInactiveRecordArchiveList(list);
   const clean = normalizeInactiveRecordArchive(note);
   if (!clean) return known;
-  if (known.some((item) => item.id === clean.id)) return known;
-  if (known.some((item) => item.recordRef.toLowerCase() === clean.recordRef.toLowerCase())) return known;
+  if (known.some((item) => canonKey(item.id) === canonKey(clean.id))) return known;
+  if (known.some((item) => canonKey(item.recordRef) === canonKey(clean.recordRef))) return known;
   return [...known, clean];
 }
 
 export function inactiveRecordArchiveFor(list, recordRef) {
   const known = normalizeInactiveRecordArchiveList(list);
-  const wanted = cleanInactiveRecordArchiveText(recordRef).toLowerCase();
+  const wanted = canonKey(idField(recordRef));
   if (!wanted) return null;
-  const match = known.find((item) => item.recordRef.toLowerCase() === wanted);
+  const match = known.find((item) => canonKey(item.recordRef) === wanted);
   return match || null;
 }
 
@@ -129,9 +159,9 @@ function normalizeInactiveRecordArchiveRefList(value) {
   const out = [];
   const seen = new Set();
   for (const item of raw) {
-    const text = cleanInactiveRecordArchiveText(item);
+    const text = idField(item);
     if (!text) continue;
-    const key = text.toLowerCase();
+    const key = canonKey(text);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(text);
@@ -141,23 +171,28 @@ function normalizeInactiveRecordArchiveRefList(value) {
 
 export function inactiveRecordArchiveLiveRecords(list, refs) {
   const known = normalizeInactiveRecordArchiveList(list);
-  const archived = new Set(known.map((item) => item.recordRef.toLowerCase()));
-  return normalizeInactiveRecordArchiveRefList(refs).filter((ref) => !archived.has(ref.toLowerCase()));
+  const archived = new Set(known.map((item) => canonKey(item.recordRef)));
+  return normalizeInactiveRecordArchiveRefList(refs).filter((ref) => !archived.has(canonKey(ref)));
 }
 
 function normalizeInactiveRecordArchiveRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const reference = cleanInactiveRecordArchiveText(raw.reference);
+  try { return normalizeInactiveRecordArchiveRecordInner(raw); } catch { return null; }
+}
+function normalizeInactiveRecordArchiveRecordInner(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const reference = idField(raw.reference);
   if (!reference) return null;
   const history = [];
   if (Array.isArray(raw.history)) {
     for (const entry of raw.history) {
-      if (!entry || typeof entry !== 'object') continue;
-      const text = cleanInactiveRecordArchiveText(entry.text);
-      if (!text) continue;
-      const date = typeof entry.date === 'string' ? foldDigits(entry.date.trim()) : '';
-      if (!validInactiveRecordArchiveDay(date)) continue;
-      history.push({ date, text });
+      try {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const text = cleanInactiveRecordArchiveText(entry.text);
+        if (!text) continue;
+        const date = typeof entry.date === 'string' ? foldDigits(entry.date.trim()) : '';
+        if (!validInactiveRecordArchiveDay(date)) continue;
+        history.push({ date, text });
+      } catch { continue; }
     }
   }
   return { reference, history };
@@ -167,7 +202,7 @@ export function inactiveRecordArchiveHistory(note, records) {
   const clean = normalizeInactiveRecordArchive(note);
   if (!clean) return null;
   const supplied = Array.isArray(records) ? records.map(normalizeInactiveRecordArchiveRecord).filter(Boolean) : [];
-  const found = supplied.find((record) => record.reference.toLowerCase() === clean.recordRef.toLowerCase());
+  const found = supplied.find((record) => canonKey(record.reference) === canonKey(clean.recordRef));
   if (!found) return null;
   const history = [...found.history].sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
@@ -184,7 +219,7 @@ export function inactiveRecordArchiveHistory(note, records) {
 
 export function inactiveRecordArchiveCountsAll(list) {
   const known = normalizeInactiveRecordArchiveList(list);
-  const archived = new Set(known.map((item) => item.recordRef.toLowerCase()));
+  const archived = new Set(known.map((item) => canonKey(item.recordRef)));
   return { notes: known.length, archived: archived.size };
 }
 

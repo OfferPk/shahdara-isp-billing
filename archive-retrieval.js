@@ -52,17 +52,33 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 
 function urduDigits(value) {
-  return String(value)
+  return String(value).normalize('NFKC')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 }
 
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  return value
+  return value.normalize('NFKC')
+    .replace(/[\u0640\u00AD\u061C\u2060]/g, '')
     .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const PLACEHOLDER_KEYS = new Set(['unknown', 'na', 'none', 'null', 'undefined', 'tbd', 'notset', 'notavailable', 'namaloom', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function alnumKey(value) {
+  return cleanText(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+function isPlaceholder(value) {
+  const text = cleanText(value);
+  return !/[\p{L}\p{N}]/u.test(text) || PLACEHOLDER_KEYS.has(alnumKey(text));
+}
+function canonKey(value) {
+  return urduDigits(cleanText(value)).toLowerCase()
+    .replace(/^[#\s]+/, '')
+    .replace(/[\s#._]/g, '')
+    .replace(/\d+/g, (n) => n.replace(/^0+(?=\d)/, ''));
 }
 
 function idText(value) {
@@ -75,7 +91,7 @@ function foldKey(value) {
 }
 
 function idKey(value) {
-  return foldKey(idText(value)).replace(/\s+/g, '');
+  return canonKey(idText(value));
 }
 
 function hasWord(value) {
@@ -83,11 +99,11 @@ function hasWord(value) {
 }
 
 function statusOut(raw) {
-  const status = foldKey(typeof raw.status === 'string' ? raw.status : raw.state);
-  if (['deleted', 'cancelled', 'canceled', 'opt-out', 'optout', 'opted-out', 'removed', 'void', 'voided'].includes(status)) return true;
+  const status = alnumKey(typeof raw.status === 'string' ? raw.status : raw.state);
+  if (['deleted', 'cancelled', 'canceled', 'optout', 'optedout', 'removed', 'void', 'voided', 'trashed'].includes(status)) return true;
   for (const flag of [raw.deleted, raw.optOut, raw.optedOut, raw.cancelled]) {
-    if (flag === true) return true;
-    if (typeof flag === 'string' && ['true', 'yes', '\u06C1\u0627\u06BA'].includes(foldKey(flag))) return true;
+    if (flag === true || flag === 1) return true;
+    if (typeof flag === 'string' && ['true', 'yes', 'on', '1', '\u06C1\u0627\u06BA'].includes(alnumKey(flag))) return true;
   }
   return false;
 }
@@ -149,6 +165,9 @@ function dayNumber(value) {
  * mutated.
  */
 export function normalizeArchiveRetrieval(raw) {
+  try { return normalizeArchiveRetrievalInner(raw); } catch { return null; }
+}
+function normalizeArchiveRetrievalInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (statusOut(raw)) return null;
   const id = idText(raw.id);
@@ -156,20 +175,21 @@ export function normalizeArchiveRetrieval(raw) {
   const retrievedBy = text(raw.retrievedBy);
   const dateOut = canonicalDate(raw.dateOut);
   const reason = text(raw.reason);
-  if (!id) return null;
-  if (!hasWord(archiveRef)) return null;
-  if (!hasWord(retrievedBy)) return null;
+  if (!id || isPlaceholder(id)) return null;
+  if (!hasWord(archiveRef) || isPlaceholder(archiveRef)) return null;
+  if (!hasWord(retrievedBy) || isPlaceholder(retrievedBy)) return null;
   if (!dateOut) return null;
-  if (!hasWord(reason)) return null;
-  const dateReturned = text(raw.dateReturned) ? canonicalDate(raw.dateReturned) : '';
-  if (text(raw.dateReturned) && !dateReturned) return null;
+  if (!hasWord(reason) || isPlaceholder(reason)) return null;
+  const returnedText = text(raw.dateReturned);
+  const dateReturned = returnedText && !isPlaceholder(returnedText) ? canonicalDate(raw.dateReturned) : '';
+  if (returnedText && !isPlaceholder(returnedText) && !dateReturned) return null;
   if (dateReturned && dayNumber(dateReturned) < dayNumber(dateOut)) return null;
   return { id, archiveRef, retrievedBy, dateOut, dateReturned, reason };
 }
 
 /** Normalised retrieval records only; a duplicate id is never rewritten, the first stays. */
 function retrievalKey(record) {
-  return [foldKey(record.archiveRef), foldKey(record.retrievedBy), record.dateOut, record.dateReturned, foldKey(record.reason)].join('|');
+  return JSON.stringify([canonKey(record.archiveRef), alnumKey(record.retrievedBy), record.dateOut, record.dateReturned, alnumKey(record.reason)]);
 }
 
 export function normalizeArchiveRetrievalList(list) {
@@ -269,10 +289,11 @@ export function archiveRetrievalReturned(list) {
 
 /** Retrieval records for one archive reference, in date-out order; the match is case-insensitive. */
 export function archiveRetrievalsForRef(list, archiveRef) {
-  const wanted = foldKey(idText(archiveRef));
+  if (isPlaceholder(idText(archiveRef))) return [];
+  const wanted = canonKey(idText(archiveRef));
   if (!wanted) return [];
   return normalizeArchiveRetrievalList(list)
-    .filter((record) => foldKey(record.archiveRef) === wanted)
+    .filter((record) => canonKey(record.archiveRef) === wanted)
     .sort((a, b) => {
       if (a.dateOut !== b.dateOut) return a.dateOut < b.dateOut ? -1 : 1;
       return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;

@@ -61,7 +61,7 @@ function isStrictWadaDashboardDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1000 || month < 1 || month > 12) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -74,15 +74,27 @@ function foldDigits(value) {
   });
 }
 
+function safeGet(obj, key) { try { return obj ? obj[key] : undefined; } catch { return undefined; } }
 function cleanText(value) {
-  return foldDigits(value).trim();
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return foldDigits(value.normalize('NFKC'))
+    .replace(/[\u0000-\u001f\u007f\u00ad\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function canonicalKey(value) {
+  return cleanText(value).toLowerCase().replace(/\s+/g, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
 }
 
-const PLACEHOLDERS = new Set(['-', '--', '\u2014', '\u2013', 'null', 'undefined', 'n/a', 'na', 'none']);
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', '\u2013', 'null', 'undefined', 'n/a', 'na', 'none', 'unknown', 'tbd', 'nil', '?', 'not recorded', 'not available', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function cleanCount(value) {
   if (typeof value === 'boolean') return 0;
-  const n = typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())
-    ? Number(foldDigits(value).trim()) : value;
+  let n = value;
+  if (typeof value === 'string') {
+    const text = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').trim();
+    n = (/^\d{1,3}(,\d{3})+$/.test(text) || /^\d{1,2}(,\d{2})*,\d{3}$/.test(text) || /^\d+$/.test(text))
+      ? Number(text.replace(/,/g, '')) : NaN;
+  }
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
@@ -100,17 +112,17 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  let text = String(value ?? '');
+  let text = cleanText(value) || String(value ?? '');
   if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function cleanWadaDashboardStatus(value) {
   const status = cleanKey(value).replace(/[\s_-]+/g, '');
-  if (status === 'kept') return 'kept';
-  if (status === 'keptlate') return 'keptLate';
-  if (status === 'broken') return 'broken';
-  if (status === 'pending') return 'pending';
+  if (['kept', 'keptontime', 'ontime', 'fulfilledontime'].includes(status)) return 'kept';
+  if (['keptlate', 'late', 'fulfilledlate'].includes(status)) return 'keptLate';
+  if (['broken', 'missed', 'failed'].includes(status)) return 'broken';
+  if (['pending', 'open', 'stillopen', 'awaiting'].includes(status)) return 'pending';
   return null;
 }
 
@@ -122,13 +134,13 @@ function cleanWadaDashboardStatus(value) {
  */
 function normalizeWadaDashboardRecord(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customer = cleanText(record.customer);
-  const promisedDate = cleanText(record.promisedDate);
+  const id = cleanText(safeGet(record, 'id'));
+  const customer = cleanText(safeGet(record, 'customer'));
+  const promisedDate = cleanText(safeGet(record, 'promisedDate'));
   if (!id || !customer || PLACEHOLDERS.has(cleanKey(id)) || PLACEHOLDERS.has(cleanKey(customer)) || !isStrictWadaDashboardDate(promisedDate)) return null;
-  let status = cleanWadaDashboardStatus(record.status);
+  let status = cleanWadaDashboardStatus(safeGet(record, 'status'));
   if (!status) return null;
-  const closedDate = cleanText(record.closedDate);
+  const closedDate = cleanText(safeGet(record, 'closedDate'));
   if ((status === 'kept' || status === 'keptLate') && isStrictWadaDashboardDate(closedDate)) {
     status = closedDate <= promisedDate ? 'kept' : 'keptLate';
   }
@@ -141,8 +153,8 @@ export function normalizeWadaDashboardList(list) {
   const out = [];
   for (const item of list) {
     const record = normalizeWadaDashboardRecord(item);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(canonicalKey(record.id))) continue;
+    seen.add(canonicalKey(record.id));
     out.push(record);
   }
   return out;
@@ -186,8 +198,8 @@ function countsForCustomer(records) {
  */
 export function wadaDashboardPointsForCounts(counts) {
   const base = counts && typeof counts === 'object' ? counts : {};
-  const kept = cleanCount(base.kept) + cleanCount(base.keptLate);
-  const broken = cleanCount(base.broken);
+  const kept = cleanCount(safeGet(base, 'kept')) + cleanCount(safeGet(base, 'keptLate'));
+  const broken = cleanCount(safeGet(base, 'broken'));
   return WADA_DASHBOARD_POINTS_KEPT * kept + WADA_DASHBOARD_POINTS_BROKEN * broken;
 }
 
@@ -198,8 +210,8 @@ export function wadaDashboardPointsForCounts(counts) {
  */
 export function wadaDashboardChanceForCounts(counts) {
   const base = counts && typeof counts === 'object' ? counts : {};
-  const kept = cleanCount(base.kept) + cleanCount(base.keptLate);
-  const closed = kept + cleanCount(base.broken);
+  const kept = cleanCount(safeGet(base, 'kept')) + cleanCount(safeGet(base, 'keptLate'));
+  const closed = kept + cleanCount(safeGet(base, 'broken'));
   if (closed === 0) return null;
   return Math.round((100 * kept) / closed);
 }
@@ -208,7 +220,7 @@ export function wadaDashboardChanceForCounts(counts) {
 export function wadaDashboardTotals(list) {
   const records = normalizeWadaDashboardList(list);
   const counts = countsForCustomer(records);
-  const customers = new Set(records.map((record) => cleanKey(record.customer))).size;
+  const customers = new Set(records.map((record) => canonicalKey(record.customer))).size;
   const shares = reconciledShares(
     [counts.kept, counts.keptLate, counts.broken, counts.pending],
     counts.total
@@ -247,7 +259,7 @@ export function wadaDashboardPie(list) {
 export function wadaDashboardCustomerStats(list, customerId) {
   const wanted = cleanKey(customerId);
   const records = wanted
-    ? normalizeWadaDashboardList(list).filter((record) => cleanKey(record.customer) === wanted)
+    ? normalizeWadaDashboardList(list).filter((record) => canonicalKey(record.customer) === canonicalKey(customerId))
     : [];
   const counts = countsForCustomer(records);
   const points = wadaDashboardPointsForCounts(counts);
@@ -267,8 +279,9 @@ export function wadaDashboardCustomerStats(list, customerId) {
 function displayNameFor(customers, customerKey) {
   const wanted = cleanKey(customerKey);
   if (!wanted || !Array.isArray(customers)) return cleanText(customerKey);
-  const found = customers.find((entry) => entry && cleanKey(entry.id) === wanted);
-  const name = found ? cleanText(found.name) : '';
+  const found = customers.find((entry) => entry && canonicalKey(safeGet(entry, 'id')) === canonicalKey(customerKey));
+  const rawName = found ? cleanText(safeGet(found, 'name')) : '';
+  const name = PLACEHOLDERS.has(cleanKey(rawName)) ? '' : rawName;
   return name || cleanText(customerKey);
 }
 
@@ -282,7 +295,7 @@ export function wadaDashboardCustomers(list, customers) {
   const records = normalizeWadaDashboardList(list);
   const keyByLower = new Map();
   for (const record of records) {
-    const lower = cleanKey(record.customer);
+    const lower = canonicalKey(record.customer);
     if (!keyByLower.has(lower)) keyByLower.set(lower, cleanText(record.customer));
   }
   const rows = [...keyByLower.values()].map((key) => {
@@ -307,8 +320,8 @@ export function wadaDashboardSearchRows(rows, query) {
   const wanted = cleanKey(query);
   const base = Array.isArray(rows) ? rows : [];
   if (!wanted) return [...base];
-  return base.filter((row) => row && typeof row === 'object' && (cleanKey(row.name).includes(wanted)
-    || cleanKey(row.customer).includes(wanted)));
+  return base.filter((row) => row && typeof row === 'object' && (cleanKey(safeGet(row, 'name')).includes(wanted)
+    || cleanKey(safeGet(row, 'customer')).includes(wanted)));
 }
 
 /** Plain-words summary of the dashboard totals. */

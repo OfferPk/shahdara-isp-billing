@@ -42,11 +42,17 @@ export const BALANCE_REPLY_VARIANTS = Object.freeze({
   URDU: 'urdu',
 });
 
+function safeGet(obj, key) { try { return obj ? obj[key] : undefined; } catch { return undefined; } }
 function text(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value)) value = String(value);
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+    ? value.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u00ad\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
     : '';
+}
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase()); }
+function canonicalKey(value) {
+  return foldDigits(text(value)).toLowerCase().replace(/\s+/g, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
 }
 function foldDigits(value) {
   return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
@@ -66,11 +72,12 @@ function escapeHtml(value) {
 // non-finite value, or a negative amount is not a figure at all.
 function toLedgerCents(amount) {
   if (typeof amount === 'string') {
-    const raw = foldDigits(amount.trim());
-    if (!/^\d+(\.\d{1,2})?$/.test(raw)) return null;
-    amount = Number(raw);
+    const raw = foldDigits(amount.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+    const grouped = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(raw) || /^\d{1,2}(,\d{2})*,\d{3}(\.\d{1,2})?$/.test(raw);
+    if (!grouped && !/^\d+(\.\d{1,2})?$/.test(raw)) return null;
+    amount = Number(raw.replace(/,/g, ''));
   }
-  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return null;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0 || amount > 1e12) return null;
   const cents = amount * 100;
   if (Math.abs(cents - Math.round(cents)) > 1e-6) return null;
   return Math.round(cents);
@@ -81,23 +88,25 @@ function fromCents(cents) {
 }
 
 export function normalizeBalanceReplyVariant(value) {
-  const raw = text(value).toLowerCase();
-  return raw === BALANCE_REPLY_VARIANTS.URDU ? BALANCE_REPLY_VARIANTS.URDU : BALANCE_REPLY_VARIANTS.ROMAN;
+  const raw = text(value).toLowerCase().replace(/[\s_-]+/g, '');
+  return ['urdu', 'urduscript', '\u0627\u0631\u062f\u0648'].includes(raw) ? BALANCE_REPLY_VARIANTS.URDU : BALANCE_REPLY_VARIANTS.ROMAN;
 }
 
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validBalanceReplyDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
-  if (!/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(raw)) return null;
+  const stamp = /^\d{4}-\d{2}-\d{2}(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!stamp) return null;
+  if (stamp[1] !== undefined && (Number(stamp[1]) > 23 || Number(stamp[2]) > 59 || Number(stamp[3] || 0) > 59)) return null;
   const datePart = raw.slice(0, 10);
   const match = DATE_RE.exec(datePart);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -114,8 +123,8 @@ function formatAmount(value) {
 // no payment is recorded, rather than printing half a payment.
 function normalizeLastPayment(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const amountCents = toLedgerCents(raw.amount);
-  const date = validBalanceReplyDate(raw.date);
+  const amountCents = toLedgerCents(safeGet(raw, 'amount'));
+  const date = validBalanceReplyDate(safeGet(raw, 'date'));
   if (amountCents === null || amountCents <= 0 || !date) return null;
   return { amountCents, amount: fromCents(amountCents), date };
 }
@@ -130,11 +139,12 @@ function disputeTotal(openDisputes) {
   let count = 0;
   const seen = new Set();
   for (const entry of list) {
-    const entryId = text(entry?.id ?? entry?.caseId);
+    const rawId = safeGet(entry, 'id') ?? safeGet(entry, 'caseId');
+    const entryId = isPlaceholder(rawId) ? '' : canonicalKey(rawId);
     if (entryId && seen.has(entryId)) continue;
     if (entryId) seen.add(entryId);
     count += 1;
-    const cents = toLedgerCents(entry?.disputedAmount);
+    const cents = toLedgerCents(safeGet(entry, 'disputedAmount'));
     if (cents === null || cents <= 0) {
       unusableDisputes += 1;
     } else {
@@ -218,18 +228,17 @@ function buildBalanceReplyText(reply) {
 // composes them and invents nothing. The payment-instruction
 // line for the customer's preferred channel (Plan 40) is appended
 // by the caller with withPaymentInstructions, as other drafts do.
-export function buildBalanceReply({
-  customerId,
-  customerName,
-  outstanding,
-  dueDate,
-  lastPayment,
-  openDisputes,
-  variant,
-} = {}) {
+export function buildBalanceReply(input = {}) {
+  const customerId = safeGet(input, 'customerId');
+  const customerName = safeGet(input, 'customerName');
+  const outstanding = safeGet(input, 'outstanding');
+  const dueDate = safeGet(input, 'dueDate');
+  const lastPayment = safeGet(input, 'lastPayment');
+  const openDisputes = safeGet(input, 'openDisputes');
+  const variant = safeGet(input, 'variant');
   const outstandingCents = toLedgerCents(outstanding);
   if (outstandingCents === null) return null;
-  const id = text(customerId);
+  const id = isPlaceholder(customerId) ? '' : text(customerId);
   const dispute = disputeTotal(openDisputes);
   const hasOpenDispute = dispute.disputedCents > 0;
   const undisputedCents = Math.max(0, outstandingCents - dispute.disputedCents);
@@ -238,7 +247,7 @@ export function buildBalanceReply({
   const balanceCents = hasOpenDispute ? undisputedCents : outstandingCents;
   const reply = {
     customerId: id,
-    customerName: text(customerName),
+    customerName: isPlaceholder(customerName) ? '' : text(customerName),
     outstandingCents,
     outstanding: fromCents(outstandingCents),
     disputedCents: dispute.disputedCents,
@@ -286,7 +295,8 @@ const DEFAULT_BALANCE_REPLY_LABELS = {
   disputeEntries: 'Dispute entries with no usable amount: {count} (not counted)',
 };
 function balLabel(labels, key) {
-  return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_BALANCE_REPLY_LABELS[key];
+  const value = labels && typeof labels === 'object' ? safeGet(labels, key) : undefined;
+  return (typeof value === 'string' && value !== '') ? value : DEFAULT_BALANCE_REPLY_LABELS[key];
 }
 function balFill(template, params) {
   let out = String(template);
@@ -307,13 +317,17 @@ export function balanceReplySummaryText(reply, labels = DEFAULT_BALANCE_REPLY_LA
 // time are ignored: a logged send always carries a real send
 // time. The log never touches a bill, payment, case, or Waada
 // record.
-export function logBalanceReplySent(log, { customerId, sentAt, channel, variant } = {}) {
+export function logBalanceReplySent(log, input = {}) {
+  const customerId = safeGet(input, 'customerId');
+  const sentAt = safeGet(input, 'sentAt');
+  const channel = safeGet(input, 'channel');
+  const variant = safeGet(input, 'variant');
   const list = Array.isArray(log) ? [...log] : [];
-  const customer = text(customerId);
-  const time = text(sentAt);
+  const customer = isPlaceholder(customerId) ? '' : text(customerId);
+  const time = foldDigits(text(sentAt));
   if (!customer || !validBalanceReplyDate(time)) return list;
-  const cleanChannel = text(channel) || 'whatsapp';
-  if (list.some((e) => text(e?.customerId) === customer && text(e?.sentAt) === time && (text(e?.channel) || 'whatsapp') === cleanChannel)) return list;
+  const cleanChannel = text(channel).toLowerCase() || 'whatsapp';
+  if (list.some((e) => canonicalKey(safeGet(e, 'customerId')) === canonicalKey(customer) && foldDigits(text(safeGet(e, 'sentAt'))) === time && (text(safeGet(e, 'channel')).toLowerCase() || 'whatsapp') === cleanChannel)) return list;
   list.push({
     customerId: customer,
     sentAt: time,
@@ -324,17 +338,16 @@ export function logBalanceReplySent(log, { customerId, sentAt, channel, variant 
 }
 
 export function findBalanceReplySends(log, customerId) {
-  const id = text(customerId);
-  if (!id || !Array.isArray(log)) return [];
-  return log.filter((entry) => text(entry?.customerId) === id);
+  if (isPlaceholder(customerId) || !Array.isArray(log)) return [];
+  const id = canonicalKey(customerId);
+  return log.filter((entry) => canonicalKey(safeGet(entry, 'customerId')) === id);
 }
 
 export function balanceReplySentText(sends, labels = DEFAULT_BALANCE_REPLY_LABELS) {
   const list = Array.isArray(sends) ? sends : [];
   if (list.length === 0) return balLabel(labels, 'notSent');
-  const first = list[0];
-  const datePart = text(first?.sentAt).slice(0, 10);
-  const shown = validBalanceReplyDate(text(first?.sentAt)) || 'date not recorded';
+  const dated = list.map((entry) => validBalanceReplyDate(safeGet(entry, 'sentAt'))).filter(Boolean).sort();
+  const shown = dated[0] || 'date not recorded';
   if (list.length === 1) return balFill(balLabel(labels, 'sent1'), { date: shown });
   if (list.length - 1 === 1) return balFill(balLabel(labels, 'sentN1'), { date: shown });
   return balFill(balLabel(labels, 'sentN'), { date: shown, count: list.length - 1 });

@@ -462,6 +462,24 @@ const IFNW_TEXT = {
     writtenList: 'Fees already written',
     remainingList: 'Still to write — tap a name',
     total: 'Total installation fee',
+    reconTitle: 'Written fee vs cash collected',
+    written: 'Written',
+    collected: 'Collected',
+    remainingCash: 'Still to collect',
+    unknownCash: 'Collection not recorded',
+    fullyCollected: 'Fully collected',
+    partialCollected: (collected, fee) => `Collected ${collected} of ${fee}`,
+    noneCollected: 'Nothing collected yet',
+    overCollected: (extra) => `Collected ${extra} extra`,
+    recordCollected: 'Record collected',
+    collectedLabel: 'Cash collected so far (PKR)',
+    saveCollected: 'Save collected',
+    cancel: 'Cancel',
+    collectedSaved: 'Collected amount saved.',
+    errorsCollected: {
+      'over-fee': 'Collected cash cannot be more than the written fee — nothing was saved.',
+      'no-fee': 'Write the installation fee first — nothing was saved.'
+    },
     errors: {
       empty: 'Write the fee amount first — nothing was saved.',
       negative: 'The fee cannot be negative — nothing was saved.',
@@ -486,6 +504,24 @@ const IFNW_TEXT = {
     writtenList: 'لکھی ہوئی فیس',
     remainingList: 'ابھی لکھنی ہے — نام پر دبائیں',
     total: 'کل انسٹالیشن فیس',
+    reconTitle: 'لکھی فیس اور وصول شدہ نقدی کا ملان',
+    written: 'لکھی ہوئی',
+    collected: 'وصول شدہ',
+    remainingCash: 'ابھی وصول کرنی ہے',
+    unknownCash: 'وصولی کا ریکارڈ نہیں',
+    fullyCollected: 'پوری وصول ہو گئی',
+    partialCollected: (collected, fee) => `${fee} میں سے ${collected} وصول`,
+    noneCollected: 'ابھی کچھ وصول نہیں ہوا',
+    overCollected: (extra) => `${extra} زیادہ وصول`,
+    recordCollected: 'وصولی لکھیں',
+    collectedLabel: 'اب تک وصول شدہ نقدی (روپے)',
+    saveCollected: 'وصولی محفوظ کریں',
+    cancel: 'منسوخ',
+    collectedSaved: 'وصول شدہ رقم محفوظ ہو گئی۔',
+    errorsCollected: {
+      'over-fee': 'وصول شدہ نقدی لکھی فیس سے زیادہ نہیں ہو سکتی — کچھ محفوظ نہیں ہوا۔',
+      'no-fee': 'پہلے انسٹالیشن فیس لکھیں — کچھ محفوظ نہیں ہوا۔'
+    },
     errors: {
       empty: 'پہلے فیس کی رقم لکھیں — کچھ محفوظ نہیں ہوا۔',
       negative: 'فیس منفی نہیں ہو سکتی — کچھ محفوظ نہیں ہوا۔',
@@ -518,7 +554,8 @@ export function installationFeeQueueRows(customers) {
         id,
         name,
         mohalla: cleanText(entry.mohalla),
-        fee: recordedFee(entry.connectionFee)
+        fee: recordedFee(entry.connectionFee),
+        collected: recordedFee(entry.connectionFeeCollected)
       };
       const key = canonicalId(id);
       if (indexById.has(key)) out[indexById.get(key)] = row;
@@ -617,7 +654,7 @@ function cleanSession(session) {
     ? Math.min(Math.max(0, Math.floor(session.index)), Math.max(0, order.length - 1))
     : 0;
   const history = Array.isArray(session?.history) ? session.history : [];
-  return { order, index, history, done: session?.done === true };
+  return { order, index, history, done: session?.done === true, collectId: cleanText(session?.collectId) };
 }
 
 /** The customer the queue is showing now, or null when all are done. */
@@ -775,7 +812,8 @@ export function installationFeeQueueUndo(session, customers) {
   if (!last) {
     return { ok: false, session: clean, customers, current: installationFeeQueueCurrent(clean, customers), progress: installationFeeQueueProgress(customers) };
   }
-  const nextCustomers = last.type === 'save' ? withFee(customers, last.id, last.prevFee) : customers;
+  const nextCustomers = last.type === 'save' ? withFee(customers, last.id, last.prevFee)
+    : last.type === 'collect' ? withCollected(customers, last.id, last.prevCollected ?? null) : customers;
   const nextSession = {
     done: false,
     order: Array.isArray(last.order) ? last.order : clean.order,
@@ -790,6 +828,174 @@ export function installationFeeQueueUndo(session, customers) {
     current: installationFeeQueueCurrent(nextSession, nextCustomers),
     progress: installationFeeQueueProgress(nextCustomers)
   };
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Written fee vs cash collected — the reconciliation (2026-12-20)    */
+/*                                                                     */
+/* Writing a fee never proved the cash arrived: connectionFee was     */
+/* read everywhere as "collected", so a fee written on paper but not  */
+/* yet received looked like money in hand. The cash actually          */
+/* received now has its own optional field on the same customer       */
+/* record, connectionFeeCollected. It is additive only: a record      */
+/* without it (every older record and older backup) reads as          */
+/* "collection not recorded" — never guessed as collected and never   */
+/* guessed as zero. The customer id never changes, and the field      */
+/* rides the same save and the same JSON backup as connectionFee.     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The reconciliation over the whole roster, derived from the records
+ * every time: written fees (with the zero-fee and not-written counts
+ * beside them), cash collected, cash still to collect on the records
+ * whose collection is known, and the written fees whose collection
+ * is not recorded at all. Over-collected cash (the fee was edited
+ * down after the cash arrived) is named separately and never makes
+ * the still-to-collect figure negative. Archived customers are out,
+ * a duplicated customer counts once, and Urdu or fullwidth digits in
+ * either figure read as the same money.
+ */
+export function installationFeeReconciliation(customers) {
+  const rows = installationFeeQueueRows(customers);
+  const out = {
+    totalCustomers: rows.length,
+    writtenCount: 0,
+    zeroFeeCount: 0,
+    notWrittenCount: 0,
+    writtenTotal: 0,
+    collectedTotal: 0,
+    remainingTotal: 0,
+    unknownCount: 0,
+    unknownTotal: 0,
+    fullyCollectedCount: 0,
+    partialCount: 0,
+    noneCollectedCount: 0,
+    overCollectedCount: 0,
+    overCollectedTotal: 0
+  };
+  for (const row of rows) {
+    if (row.fee === null) { out.notWrittenCount += 1; continue; }
+    out.writtenCount += 1;
+    if (row.fee === 0) out.zeroFeeCount += 1;
+    out.writtenTotal = roundMoney(out.writtenTotal + row.fee);
+    if (row.collected === null) {
+      out.unknownCount += 1;
+      out.unknownTotal = roundMoney(out.unknownTotal + row.fee);
+      continue;
+    }
+    out.collectedTotal = roundMoney(out.collectedTotal + row.collected);
+    if (row.collected > row.fee) {
+      out.overCollectedCount += 1;
+      out.overCollectedTotal = roundMoney(out.overCollectedTotal + (row.collected - row.fee));
+    } else if (row.collected === row.fee) {
+      out.fullyCollectedCount += 1;
+    } else if (row.collected > 0) {
+      out.partialCount += 1;
+      out.remainingTotal = roundMoney(out.remainingTotal + (row.fee - row.collected));
+    } else {
+      out.noneCollectedCount += 1;
+      out.remainingTotal = roundMoney(out.remainingTotal + row.fee);
+    }
+  }
+  return out;
+}
+
+function withCollected(customers, id, collected) {
+  const key = canonicalId(id);
+  return (Array.isArray(customers) ? customers : []).map((entry) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    if (canonicalId(cleanText(entry.id)) !== key) return entry;
+    return { ...entry, id: entry.id, connectionFeeCollected: collected };
+  });
+}
+
+/** Open the collected-cash editor for one written-fee customer. */
+export function installationFeeQueueOpenCollect(session, customers, id) {
+  const clean = cleanSession(session);
+  const rows = installationFeeQueueRows(customers);
+  const row = rows.find((entry) => canonicalId(entry.id) === canonicalId(cleanText(id)));
+  if (!row || row.fee === null) {
+    return { ok: false, session: clean, current: installationFeeQueueCurrent(clean, customers) };
+  }
+  return { ok: true, session: { ...clean, collectId: row.id }, row };
+}
+
+/** Close the collected-cash editor without saving anything. */
+export function installationFeeQueueCloseCollect(session) {
+  const clean = cleanSession(session);
+  return { ok: true, session: { ...clean, collectId: '' } };
+}
+
+/**
+ * Record the cash actually received for one customer, as the total
+ * collected so far. The same strict amount rule as the fee itself:
+ * empty, negative, non-numeric and absurd amounts are refused and
+ * change nothing, and collected cash above the written fee is
+ * refused too — that is a typing mistake or a fee that must be
+ * edited first, never silently stored. A customer with no written
+ * fee cannot record a collection. Undo restores the previous
+ * collected figure (or its absence) exactly.
+ */
+export function installationFeeQueueRecordCollected(session, customers, id, rawInput) {
+  const clean = cleanSession(session);
+  const rows = installationFeeQueueRows(customers);
+  const row = rows.find((entry) => canonicalId(entry.id) === canonicalId(cleanText(id)));
+  if (!row || row.fee === null) {
+    return { ok: false, code: 'no-fee', session: clean, customers, reconciliation: installationFeeReconciliation(customers) };
+  }
+  const parsed = parseInstallationFeeInput(rawInput);
+  if (!parsed.ok) {
+    return { ok: false, code: parsed.code, session: clean, customers, reconciliation: installationFeeReconciliation(customers) };
+  }
+  if (parsed.fee > row.fee) {
+    return { ok: false, code: 'over-fee', session: clean, customers, reconciliation: installationFeeReconciliation(customers) };
+  }
+  const nextCustomers = withCollected(customers, row.id, parsed.fee);
+  const nextSession = {
+    ...clean,
+    collectId: '',
+    history: [...clean.history, {
+      type: 'collect', id: row.id, prevCollected: row.collected,
+      order: clean.order, index: clean.index
+    }]
+  };
+  return {
+    ok: true,
+    collected: parsed.fee,
+    savedId: row.id,
+    session: nextSession,
+    customers: nextCustomers,
+    reconciliation: installationFeeReconciliation(nextCustomers)
+  };
+}
+
+/** The clear Urdu/English error for a refused collected amount. */
+export function installationFeeCollectedError(code, lang) {
+  const text = ifnwText(lang);
+  return text.errorsCollected[code] || installationFeeInputError(code, lang);
+}
+
+function collectedStatusText(row, text) {
+  if (row.collected === null) return text.unknownCash;
+  if (row.collected > row.fee) return text.overCollected(formatRupees(row.collected - row.fee));
+  if (row.collected === row.fee) return text.fullyCollected;
+  if (row.collected > 0) return text.partialCollected(formatRupees(row.collected), formatRupees(row.fee));
+  return text.noneCollected;
+}
+
+function reconciliationHtml(customers, text, dir) {
+  const r = installationFeeReconciliation(customers);
+  if (!r.writtenCount) return '';
+  const line = (label, value) => `<span class="ifnw-recon-line">${escapeHtml(label)}: <strong>${escapeHtml(value)}</strong></span>`;
+  return `<div class="ifnw-recon"${dir} role="status">`
+    + `<strong>${escapeHtml(text.reconTitle)}</strong>`
+    + line(text.written, formatRupees(r.writtenTotal))
+    + line(text.collected, formatRupees(r.collectedTotal))
+    + line(text.remainingCash, formatRupees(r.remainingTotal))
+    + (r.unknownCount ? line(`${text.unknownCash} (${r.unknownCount})`, formatRupees(r.unknownTotal)) : '')
+    + (r.overCollectedCount ? line(text.overCollected(formatRupees(r.overCollectedTotal)), String(r.overCollectedCount)) : '')
+    + '</div>';
 }
 
 /**
@@ -809,11 +1015,28 @@ export function installationFeeQueueHtml({ customers, session, lang, error } = {
   const written = rows.filter((row) => row.fee !== null);
   const current = installationFeeQueueCurrent(session, customers);
   const clean = cleanSession(session);
+  const queueErrorHtml = error
+    ? `<p class="ifnw-error" role="alert"${dir}>${escapeHtml(error)}</p>`
+    : '';
+  const collectEditor = (row) => {
+    const remaining = row.collected === null ? row.fee : Math.max(0, roundMoney(row.fee - row.collected));
+    const prefill = row.collected === null ? '' : String(row.collected);
+    return '<div class="ifnw-collect-editor">'
+      + `<label${dir} class="ifnw-fee-label">${escapeHtml(text.collectedLabel)} — ${escapeHtml(row.name)}`
+      + `<input class="ifnw-collect-input" data-ifnw-collect-input type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(prefill)}" placeholder="${escapeHtml(String(remaining))}"></label>`
+      + queueErrorHtml
+      + '<div class="ifnw-actions">'
+      + `<button type="button" class="primary-button ifnw-collect-save" data-ifnw-action="collect-save" data-ifnw-collect-id="${escapeHtml(row.id)}">${escapeHtml(text.saveCollected)}</button>`
+      + `<button type="button" class="secondary-button ifnw-collect-cancel" data-ifnw-action="collect-cancel">${escapeHtml(text.cancel)}</button>`
+      + '</div></div>';
+  };
   const writtenList = written.length
     ? `<h4${dir}>${escapeHtml(text.writtenList)} (${written.length})</h4><div class="ifnw-written">`
       + written.map((row) => '<div class="ifnw-written-row">'
-        + `<span>${escapeHtml(row.name)} — <strong>${escapeHtml(formatRupees(row.fee))}</strong></span>`
-        + `<button type="button" class="secondary-button ifnw-edit" data-ifnw-jump="${escapeHtml(row.id)}">${escapeHtml(text.edit)}</button></div>`).join('')
+        + `<span>${escapeHtml(row.name)} — <strong>${escapeHtml(formatRupees(row.fee))}</strong> · ${escapeHtml(collectedStatusText(row, text))}</span>`
+        + `<button type="button" class="secondary-button ifnw-collect" data-ifnw-collect="${escapeHtml(row.id)}">${escapeHtml(text.recordCollected)}</button>`
+        + `<button type="button" class="secondary-button ifnw-edit" data-ifnw-jump="${escapeHtml(row.id)}">${escapeHtml(text.edit)}</button></div>`
+        + (clean.collectId && canonicalId(clean.collectId) === canonicalId(row.id) ? collectEditor(row) : '')).join('')
       + '</div>'
     : '';
   const head = `<div class="ifnw-head"${dir}>`
@@ -821,13 +1044,15 @@ export function installationFeeQueueHtml({ customers, session, lang, error } = {
     + `<span>${escapeHtml(text.doneCount(progress.written, progress.total))} · ${escapeHtml(text.remaining(progress.remaining))}</span></div>`
     + `<div class="route-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress.percent}" aria-label="${escapeHtml(text.title)}">`
     + `<div class="route-progress-fill ifnw-progress-fill" data-ifnw-percent="${progress.percent}"></div></div>`
-    + `<p class="ifnw-total"${dir}>${escapeHtml(text.total)}: <strong>${escapeHtml(formatRupees(progress.totalFees))}</strong> · ${progress.percent}%</p>`;
+    + `<p class="ifnw-total"${dir}>${escapeHtml(text.total)}: <strong>${escapeHtml(formatRupees(progress.totalFees))}</strong> · ${progress.percent}%</p>`
+    + reconciliationHtml(customers, text, dir);
   if (!current) {
     const undoBtn = clean.history.length
       ? `<button type="button" class="secondary-button ifnw-undo" data-ifnw-action="undo">${escapeHtml(text.undo)}</button>`
       : '';
     return `<div class="ifnw-queue">${head}`
       + `<p class="ifnw-done"${dir} role="status"><strong>${escapeHtml(text.allDone)}</strong></p>`
+      + (clean.collectId ? '' : queueErrorHtml)
       + (undoBtn ? `<div class="ifnw-actions">${undoBtn}</div>` : '')
       + writtenList + '</div>';
   }

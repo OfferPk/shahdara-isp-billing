@@ -41,7 +41,8 @@ function cleanGateAccessInstructionKey(value) {
 
 function isGateAccessInstructionPlaceholder(value) {
   if (typeof value === 'number') return false;
-  return GATE_ACCESS_INSTRUCTION_PLACEHOLDERS.has(cleanGateAccessInstructionText(value).toLowerCase());
+  return GATE_ACCESS_INSTRUCTION_PLACEHOLDERS.has(
+    cleanGateAccessInstructionText(value).replace(/[\u0640\u00AD\u200C\u200D]/g, '').toLowerCase());
 }
 
 function foldGateAccessInstructionDigits(value) {
@@ -62,7 +63,7 @@ export function isStrictGateAccessInstructionDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldGateAccessInstructionDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -76,6 +77,7 @@ function escapeGateAccessInstructionHtml(value) {
 }
 
 export function normalizeGateAccessInstruction(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const id = cleanGateAccessInstructionId(raw.id);
   const customerId = cleanGateAccessInstructionId(raw.customerId);
@@ -88,6 +90,7 @@ export function normalizeGateAccessInstruction(raw) {
   if (!instruction || isGateAccessInstructionPlaceholder(instruction)) return null;
   if (notedDate && !isStrictGateAccessInstructionDate(notedDate)) return null;
   return { id, customerId, instruction, notedBy, notedDate };
+  } catch { return null; }
 }
 
 export function normalizeGateAccessInstructionList(list) {

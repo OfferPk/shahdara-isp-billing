@@ -50,8 +50,8 @@ const HISTORY_METHOD_TYPE_LABELS = Object.freeze({
   info: 'Info',
 });
 
-const METHOD_CASH_ALIASES = new Set(['cash']);
-const METHOD_BANK_ALIASES = new Set(['bank transfer', 'banktransfer', 'bank_transfer', 'raast']);
+const METHOD_CASH_ALIASES = new Set(['cash', 'نقد', 'کیش']);
+const METHOD_BANK_ALIASES = new Set(['bank transfer', 'banktransfer', 'bank_transfer', 'raast', 'بینک ٹرانسفر', 'راست', 'ibft', 'online transfer', 'bank', 'transfer']);
 const METHOD_WALLET_ALIASES = new Set([
   'jazzcash',
   'jazz cash',
@@ -63,6 +63,13 @@ const METHOD_WALLET_ALIASES = new Set([
   'mobilewallet',
   'mobile_wallet',
   'wallet',
+  'جاز کیش',
+  'ایزی پیسہ',
+  'نیا پے',
+  'jazzcash account',
+  'easypaisa account',
+  'nayapay account',
+  'mobile wallet account',
 ]);
 
 const METHOD_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -99,24 +106,45 @@ function normalizeMethodDateRange(from, to) {
   return { from: clean(from), to: clean(to) };
 }
 
+function safeMethodGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+
 // Real rows only, each once, and strict money: only safe-integer
 // cents count, so a forged string/boolean/fraction never subtotals.
+// Deleted/voided rows and restored duplicate ids never count, and a
+// throwing getter on one damaged row skips that row only.
 function cleanMethodEntries(entries) {
   const seen = new Set();
+  const seenIds = new Set();
   return (Array.isArray(entries) ? entries : []).filter((entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) || seen.has(entry)) return false;
     seen.add(entry);
+    if (safeMethodGet(entry, 'deleted') === true || safeMethodGet(entry, 'voided') === true) return false;
+    const status = foldMethodLabel(safeMethodGet(entry, 'status'));
+    if (status === 'deleted' || status === 'voided') return false;
+    const rawId = safeMethodGet(entry, 'id');
+    const id = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim() : '';
+    if (id) {
+      if (seenIds.has(id)) return false;
+      seenIds.add(id);
+    }
+    // Probe the fields every view reads; a row that throws on read is
+    // damaged, not a reason to blank the whole history.
+    try { void entry.method; void entry.amountCents; } catch { return false; }
     return true;
   });
 }
 
+const METHOD_MAX_PLAUSIBLE_CENTS = 100000000 * 100;
 function strictMethodCents(value) {
-  return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
+  return typeof value === 'number' && Number.isSafeInteger(value)
+    && Math.abs(value) <= METHOD_MAX_PLAUSIBLE_CENTS ? value : null;
 }
 
 function foldMethodLabel(value) {
   return typeof value === 'string'
-    ? value.normalize('NFKC').replace(/[\u200B-\u200F\uFEFF\u00AD\u2060]/g, '')
+    ? value.normalize('NFKC').replace(/[\u0640\u200B-\u200F\uFEFF\u00AD\u2060\u202A-\u202E\u2066-\u2069]/g, '')
       .trim().toLowerCase().replace(/[\s_-]+/g, ' ').replace(/[.!]+$/, '').trim()
     : '';
 }
@@ -131,7 +159,7 @@ function foldMethodLabel(value) {
 export function historyMethodGroup(method) {
   const key = foldMethodLabel(method);
   if (key === '') return 'other';
-  if (METHOD_CASH_ALIASES.has(key) || key.startsWith('cash at ')) return 'cash';
+  if (METHOD_CASH_ALIASES.has(key) || key.startsWith('cash at ') || key.startsWith('نقد ')) return 'cash';
   if (METHOD_BANK_ALIASES.has(key)) return 'bank_transfer';
   if (METHOD_WALLET_ALIASES.has(key)) return 'mobile_wallet';
   return 'other';
@@ -169,7 +197,7 @@ export function filterHistoryEntriesByMethod(entries, method) {
   const list = cleanMethodEntries(entries);
   const filter = normalizeHistoryMethodFilter(method);
   if (filter === HISTORY_METHOD_FILTER_ALL) return [...list];
-  return list.filter((entry) => historyMethodGroup(entry?.method) === filter);
+  return list.filter((entry) => historyMethodGroup(safeMethodGet(entry, 'method')) === filter);
 }
 
 /**
@@ -182,7 +210,7 @@ export function historyMethodCounts(entries) {
   const counts = { total: list.length };
   for (const method of HISTORY_METHOD_FILTER_METHODS) counts[method] = 0;
   for (const entry of list) {
-    counts[historyMethodGroup(entry?.method)] += 1;
+    counts[historyMethodGroup(safeMethodGet(entry, 'method'))] += 1;
   }
   return counts;
 }
@@ -205,7 +233,7 @@ export function historyMethodFilterOptions(entries) {
 export function historyMethodSubtotalCents(entries) {
   let total = 0;
   for (const entry of cleanMethodEntries(entries)) {
-    const amount = strictMethodCents(entry.amountCents);
+    const amount = strictMethodCents(safeMethodGet(entry, 'amountCents'));
     if (amount !== null) total += amount;
   }
   return total;

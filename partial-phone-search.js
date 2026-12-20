@@ -87,6 +87,8 @@ function archivedFlag(value) {
     const word = value.normalize('NFKC').trim().toLowerCase()
       .replace(/[\u0660\u06F0]/g, '0').replace(/[.\u06D4!]+$/, '');
     if (['', 'false', 'no', 'n', '0'].includes(word)) return false;
+    // A zero written with padding or a decimal tail is still zero.
+    if (/^[+-]?0+(\.0+)?$/.test(word)) return false;
     return true;
   }
   return Boolean(value);
@@ -95,16 +97,25 @@ function archivedFlag(value) {
 // A placeholder typed instead of a name is not a customer the
 // finder may list.
 function isPlaceholderName(value) {
-  const word = textValue(value).normalize('NFKC').trim().toLowerCase().replace(/\.+$/, '');
+  const word = textValue(value).normalize('NFKC').trim().toLowerCase()
+    .replace(/[.!?\u061F\u06D4,;:]+$/, '');
   return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil'].includes(word);
 }
 
 // The same record under a hash-prefixed or zero-padded numeric id
 // is one customer, never two rows.
 function canonicalIdKey(value) {
-  const id = textValue(value).trim().replace(/^#+/, '');
-  const numeric = /^0*(\d+)$/.exec(id);
+  // "# 001", "+001" and "001." are the same stored id written
+  // another way; matching only, the stored id is never rewritten.
+  const id = textValue(value).trim().replace(/^#+\s*/, '')
+    .replace(/^\+(?=\d)/, '').replace(/[.\s]+$/, '');
+  const numeric = /^0*(\d+)$/.exec(id.replace(/\s+/g, ''));
   return numeric ? numeric[1] : id;
+}
+
+// A corrupt record whose field getter throws reads as absent.
+function safeField(customer, key) {
+  try { return customer[key]; } catch { return undefined; }
 }
 
 /**
@@ -131,12 +142,14 @@ export function partialPhoneMatches(customer, query) {
   else if (digits.startsWith('920')) prefixForms.push(digits.slice(3));
   else if (digits.startsWith('92')) prefixForms.push(digits.slice(2));
   else if (digits.startsWith('03')) prefixForms.push(digits.slice(1));
-  for (const value of [customer.phone, customer.customerPhone]) {
+  for (const value of [safeField(customer, 'phone'), safeField(customer, 'customerPhone')]) {
     const stored = partialPhoneDigits(value);
     if (stored && stored.includes(digits)) return true;
     const nationalStored = partialPhoneNationalDigits(value);
     if (nationalQuery && nationalStored && nationalStored.includes(nationalQuery)) return true;
-    if (nationalStored && prefixForms.some((form) => form.length >= 3 && nationalStored.startsWith(form))) return true;
+    // The typed query already carries 3+ digits, so a 2-digit
+    // anchored prefix ("030" / "+92 30") is still a real prefix.
+    if (nationalStored && prefixForms.some((form) => form.length >= 2 && nationalStored.startsWith(form))) return true;
   }
   return false;
 }
@@ -156,15 +169,16 @@ export function findCustomersByPartialPhone(customers, query) {
   return list
     .filter((customer) => {
       if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
-      if (archivedFlag(customer.archived)) return false;
-      const id = canonicalIdKey(customer.id);
-      if (!id || !textValue(customer.name).trim() || isPlaceholderName(customer.name) || seenIds.has(id)) return false;
+      if (archivedFlag(safeField(customer, 'archived'))) return false;
+      const id = canonicalIdKey(safeField(customer, 'id'));
+      const name = safeField(customer, 'name');
+      if (!id || !textValue(name).trim() || isPlaceholderName(name) || seenIds.has(id)) return false;
       if (!partialPhoneMatches(customer, query)) return false;
       seenIds.add(id);
       return true;
     })
-    .sort((a, b) => normalizedName(a.name).localeCompare(normalizedName(b.name))
-      || textValue(a.id).trim().localeCompare(textValue(b.id).trim(), undefined, { numeric: true }));
+    .sort((a, b) => normalizedName(safeField(a, 'name')).localeCompare(normalizedName(safeField(b, 'name')))
+      || textValue(safeField(a, 'id')).trim().localeCompare(textValue(safeField(b, 'id')).trim(), undefined, { numeric: true }));
 }
 
 /** Plain-words summary of a partial phone search, for the finder to
@@ -175,7 +189,8 @@ export function partialPhoneSearchSummaryText(matches, query) {
   if (!digits) return 'Type at least 3 digits to search by phone.';
   const count = Array.isArray(matches)
     ? matches.filter((match) => match && typeof match === 'object' && !Array.isArray(match)
-      && textValue(match.id).trim() && textValue(match.name).trim() && !isPlaceholderName(match.name)).length
+      && textValue(safeField(match, 'id')).trim() && textValue(safeField(match, 'name')).trim()
+      && !isPlaceholderName(safeField(match, 'name'))).length
     : 0;
   if (count === 0) return `No customer found for phone digits ${digits} — no phone number contains those digits.`;
   if (count === 1) return `1 customer found for phone digits ${digits}.`;

@@ -34,14 +34,33 @@ function text(value) {
   return cleanField(value);
 }
 
-const PLACEHOLDER_WORDS = new Set(['', '-', '--', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'notset', 'none', 'null', 'undefined', 'unknown', 'tbd']);
 function foldDigits(value) {
-  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
+  return value
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+}
+function foldFullwidth(value) {
+  return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
 function cleanField(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
-  return PLACEHOLDER_WORDS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = foldFullwidth(value)
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF\u0640\u00ad]/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return PLACEHOLDER_KEYS.has(cleaned.toLowerCase().replace(/[^a-z0-9]/g, '')) ? '' : cleaned;
+}
+function safeGet(raw, key) {
+  try { return raw[key]; } catch { return undefined; }
+}
+function idText(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  return cleanField(value);
+}
+function canonicalKey(value) {
+  return cleanField(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 function cleanName(value) {
   const cleaned = cleanField(value);
@@ -49,7 +68,7 @@ function cleanName(value) {
 }
 function csvGuard(value) {
   const s = String(value ?? '');
-  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /^[=+\-@\t\r]/.test(s.trimStart()) ? `'${s}` : s;
 }
 
 
@@ -78,7 +97,7 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(foldDigits(foldFullwidth(value).trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -89,15 +108,16 @@ function isStrictDate(value) {
 }
 
 function normalizeRetentionRule(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const kind = text(raw.kind);
-  const keepPeriod = text(raw.keepPeriod);
-  const archiveAction = text(raw.archiveAction);
-  const reviewDate = typeof raw.reviewDate === 'string' ? foldDigits(raw.reviewDate.trim()) : '';
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = idText(safeGet(raw, 'id'));
+  const kind = text(safeGet(raw, 'kind'));
+  const keepPeriod = text(safeGet(raw, 'keepPeriod'));
+  const archiveAction = text(safeGet(raw, 'archiveAction'));
+  const rawDate = safeGet(raw, 'reviewDate');
+  const reviewDate = typeof rawDate === 'string' ? foldDigits(foldFullwidth(rawDate).trim()).replace(/\//g, '-') : '';
   if (!id || !kind || !keepPeriod || !archiveAction) return null;
   if (!isStrictDate(reviewDate)) return null;
-  return { id, kind, keepPeriod, archiveAction, reviewDate, note: text(raw.note) };
+  return { id, kind, keepPeriod, archiveAction, reviewDate, note: text(safeGet(raw, 'note')) };
 }
 
 function normalizeRetentionRuleList(raw) {
@@ -105,13 +125,14 @@ function normalizeRetentionRuleList(raw) {
   const out = [];
   const seenIds = new Set();
   const seenKinds = new Set();
-  for (const item of raw) {
+  for (let i = 0; i < raw.length; i += 1) {
+    let item; try { item = raw[i]; } catch { continue; }
     const rule = normalizeRetentionRule(item);
     if (!rule) continue;
-    if (seenIds.has(rule.id)) continue;
-    if (seenKinds.has(lower(rule.kind))) continue;
-    seenIds.add(rule.id);
-    seenKinds.add(lower(rule.kind));
+    if (seenIds.has(canonicalKey(rule.id))) continue;
+    if (seenKinds.has(canonicalKey(rule.kind))) continue;
+    seenIds.add(canonicalKey(rule.id));
+    seenKinds.add(canonicalKey(rule.kind));
     out.push(rule);
   }
   return out;
@@ -119,25 +140,28 @@ function normalizeRetentionRuleList(raw) {
 
 function findRetentionRule(list, id) {
   const rules = normalizeRetentionRuleList(list);
-  return rules.find((rule) => rule.id === text(id)) || null;
+  const wanted = canonicalKey(idText(id));
+  return wanted ? rules.find((rule) => canonicalKey(rule.id) === wanted) || null : null;
 }
 
 function findRuleForKind(list, kind) {
   const rules = normalizeRetentionRuleList(list);
-  return rules.find((rule) => lower(rule.kind) === lower(kind)) || null;
+  const wanted = canonicalKey(kind);
+  return wanted ? rules.find((rule) => canonicalKey(rule.kind) === wanted) || null : null;
 }
 
 function recordRetentionRule(list, raw) {
   const rules = normalizeRetentionRuleList(list);
   const rule = normalizeRetentionRule(raw);
   if (!rule) return rules;
-  if (rules.some((item) => item.id === rule.id)) return rules;
-  if (rules.some((item) => lower(item.kind) === lower(rule.kind))) return rules;
+  if (rules.some((item) => canonicalKey(item.id) === canonicalKey(rule.id))) return rules;
+  if (rules.some((item) => canonicalKey(item.kind) === canonicalKey(rule.kind))) return rules;
   return [...rules, rule];
 }
 
 function removeRetentionRule(list, id) {
-  return normalizeRetentionRuleList(list).filter((rule) => rule.id !== text(id));
+  const wanted = canonicalKey(idText(id));
+  return normalizeRetentionRuleList(list).filter((rule) => !wanted || canonicalKey(rule.id) !== wanted);
 }
 
 function retentionRulesSorted(list) {
@@ -149,14 +173,14 @@ function retentionRulesSorted(list) {
 function retentionKinds(list) {
   const seen = new Map();
   for (const rule of normalizeRetentionRuleList(list)) {
-    const key = lower(rule.kind);
+    const key = canonicalKey(rule.kind);
     if (!seen.has(key)) seen.set(key, rule.kind);
   }
   return [...seen.values()].sort((a, b) => (lower(a) < lower(b) ? -1 : 1));
 }
 
 function overdueRetentionRules(list, today) {
-  const folded = typeof today === 'string' ? foldDigits(today.trim()) : '';
+  const folded = typeof today === 'string' ? foldDigits(foldFullwidth(today).trim()).replace(/\//g, '-') : '';
   if (!isStrictDate(folded)) return [];
   return retentionRulesSorted(list).filter((rule) => rule.reviewDate < folded);
 }

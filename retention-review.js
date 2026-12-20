@@ -74,17 +74,31 @@ function foldDigits(value) {
 // One-line clean text: bidi/zero-width/control forge characters are
 // stripped and whitespace (including newlines) collapses to one
 // space, so a name can never forge a second line or flip direction.
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'notset']);
+function foldFullwidth(value) {
+  return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function placeholderKey(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
 function cleanText(value) {
-  if (typeof value !== 'string' && typeof value !== 'number') return '';
-  return foldDigits(String(value))
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  if (typeof value !== 'string') return '';
+  const clean = foldFullwidth(foldDigits(String(value)))
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u00ad]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  return PLACEHOLDER_KEYS.has(placeholderKey(clean)) ? '' : clean;
+}
+function safeGet(raw, key) {
+  try { return raw[key]; } catch { return undefined; }
+}
+function canonicalKey(value) {
+  return cleanText(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
 function idText(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
   return cleanText(value);
 }
 
@@ -120,7 +134,7 @@ function canonicalRetentionReviewDay(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return '';
+  if (year < 1900 || year > 2199 || month < 1 || month > 12) return '';
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day < 1 || day > limit) return '';
   return `${match[1]}-${match[2]}-${match[3]}`;
@@ -136,15 +150,15 @@ export function normalizeRetentionReviewSections(value) {
   const raw = Array.isArray(value)
     ? value
     : typeof value === 'string'
-      ? value.split(',')
+      ? value.split(/[,;\u060c]/)
       : [];
   const out = [];
   const seen = new Set();
   for (const item of raw) {
     const clean = cleanText(item);
     if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) continue;
+    const key = canonicalKey(clean);
+    if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
   }
@@ -159,9 +173,9 @@ export function normalizeRetentionReviewSections(value) {
  */
 export function normalizeRetentionReviewFinding(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const section = cleanText(raw.section);
-  const finding = cleanText(raw.finding);
-  const followUpDate = canonicalRetentionReviewDay(text(raw.followUpDate));
+  const section = cleanText(safeGet(raw, 'section'));
+  const finding = cleanText(safeGet(raw, 'finding'));
+  const followUpDate = canonicalRetentionReviewDay(text(safeGet(raw, 'followUpDate')));
   if (!section) return null;
   if (!finding) return null;
   if (!followUpDate) return null;
@@ -177,7 +191,7 @@ export function normalizeRetentionReviewFindings(value) {
     const clean = normalizeRetentionReviewFinding(raw);
     if (!clean) continue;
     // The identical finding twice is one finding.
-    const key = `${clean.section.toLowerCase()}|${clean.finding.toLowerCase()}|${clean.followUpDate}`;
+    const key = `${canonicalKey(clean.section)}|${canonicalKey(clean.finding)}|${clean.followUpDate}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
@@ -196,10 +210,10 @@ export function normalizeRetentionReviewFindings(value) {
  */
 export function normalizeRetentionReview(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = idText(raw.id);
-  const reviewDate = canonicalRetentionReviewDay(text(raw.reviewDate));
-  const reviewer = cleanText(raw.reviewer);
-  const sectionsChecked = normalizeRetentionReviewSections(raw.sectionsChecked);
+  const id = idText(safeGet(raw, 'id'));
+  const reviewDate = canonicalRetentionReviewDay(text(safeGet(raw, 'reviewDate')));
+  const reviewer = cleanText(safeGet(raw, 'reviewer'));
+  const sectionsChecked = normalizeRetentionReviewSections(safeGet(raw, 'sectionsChecked'));
   if (!id) return null;
   if (!reviewDate) return null;
   if (!reviewer) return null;
@@ -209,9 +223,9 @@ export function normalizeRetentionReview(raw) {
     reviewDate,
     reviewer,
     sectionsChecked,
-    findings: normalizeRetentionReviewFindings(raw.findings),
-    followUpNote: cleanText(raw.followUpNote),
-    nextReviewDate: canonicalRetentionReviewDay(text(raw.nextReviewDate)),
+    findings: normalizeRetentionReviewFindings(safeGet(raw, 'findings')),
+    followUpNote: cleanText(safeGet(raw, 'followUpNote')),
+    nextReviewDate: canonicalRetentionReviewDay(text(safeGet(raw, 'nextReviewDate'))),
   };
 }
 
@@ -220,7 +234,8 @@ export function normalizeRetentionReviewList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
+  for (let i = 0; i < list.length; i += 1) {
+    let raw; try { raw = list[i]; } catch { continue; }
     const clean = normalizeRetentionReview(raw);
     if (!clean) continue;
     const key = idKey(clean.id);
@@ -258,10 +273,10 @@ export function removeRetentionReview(list, id) {
 
 /** Reviews that checked one policy section, case-insensitive, newest review date first, then id A-Z. */
 export function retentionReviewsForSection(list, section) {
-  const wanted = cleanText(section).toLowerCase();
+  const wanted = canonicalKey(section);
   if (!wanted) return [];
   return normalizeRetentionReviewList(list)
-    .filter((entry) => entry.sectionsChecked.some((name) => name.toLowerCase() === wanted))
+    .filter((entry) => entry.sectionsChecked.some((name) => canonicalKey(name) === wanted))
     .sort((a, b) => (a.reviewDate < b.reviewDate ? 1 : a.reviewDate > b.reviewDate ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

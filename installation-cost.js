@@ -40,17 +40,23 @@ const roundMoney = value => Math.round(value * 100) / 100;
 const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 function foldDigits(text) {
-  return text.replace(/[۰-۹٠-٩]/g, (ch) => {
-    const u = URDU_DIGITS.indexOf(ch);
-    return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
-  });
+  return text.replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/[۰-۹٠-٩]/g, (ch) => {
+      const u = URDU_DIGITS.indexOf(ch);
+      return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
+    });
 }
 function decimalOrNull(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
   // Urdu/Arabic digits and thousand commas are how the amount was
   // typed on the phone keypad; fold them, refuse everything else.
-  const trimmed = foldDigits(value.trim()).replace(/,/g, '');
+  // Arabic thousand/decimal separators, fullwidth comma/period and
+  // space-grouped thousands are the same typed amount, not junk.
+  const trimmed = foldDigits(value.trim())
+    .replace(/[٬,，]/g, '')
+    .replace(/[٫．]/g, '.')
+    .replace(/(\d)[\s\u00A0]+(?=\d)/g, '$1');
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
   const number = Number(trimmed);
   return Number.isFinite(number) ? number : null;
@@ -166,14 +172,19 @@ function summaryMonthOfDate(value) {
 
 /** The month a customer joined, mirroring core.js customerJoinMonth. */
 export function installationJoinMonth(customer) {
-  if (!customer) return null;
-  const billMonths = (Array.isArray(customer.bills) ? customer.bills : [])
-    .map(bill => (typeof bill?.month === 'string' ? foldDigits(bill.month.trim()) : ''))
+  if (!customer || typeof customer !== 'object') return null;
+  const bills = safeField(customer, 'bills');
+  const billMonths = (Array.isArray(bills) ? bills : [])
+    .map(bill => {
+      const month = safeField(bill, 'month');
+      return typeof month === 'string' ? foldDigits(month.trim()) : '';
+    })
     .filter(month => SUMMARY_MONTH_RE.test(month));
-  const billingMonth = typeof customer.billingStartMonth === 'string'
-    ? foldDigits(customer.billingStartMonth.trim()) : '';
-  return summaryMonthOfDate(customer.addedOn)
-    ?? summaryMonthOfDate(customer.connectionDate)
+  const billingRaw = safeField(customer, 'billingStartMonth');
+  const billingMonth = typeof billingRaw === 'string'
+    ? foldDigits(billingRaw.trim()) : '';
+  return summaryMonthOfDate(safeField(customer, 'addedOn'))
+    ?? summaryMonthOfDate(safeField(customer, 'connectionDate'))
     ?? (SUMMARY_MONTH_RE.test(billingMonth) ? billingMonth : null)
     ?? (billMonths.length ? billMonths.sort()[0] : null);
 }
@@ -195,10 +206,16 @@ function dedupeCustomers(customers) {
   const byId = new Map();
   const anonymous = [];
   for (const customer of Array.isArray(customers) ? customers : []) {
-    const rawId = customer && (typeof customer.id === 'string'
-      || typeof customer.id === 'number') ? String(customer.id).trim() : '';
-    // Case variants are one customer; a placeholder id matches nobody.
-    const id = /^(n\/?a|null|undefined|none|-+)$/i.test(rawId) ? '' : rawId.toLowerCase();
+    const rawValue = safeField(customer, 'id');
+    const rawId = (typeof rawValue === 'string'
+      || typeof rawValue === 'number') ? String(rawValue).trim() : '';
+    // Case/fullwidth/bidi variants are one customer; a placeholder
+    // id matches nobody.
+    const foldedId = foldDigits(rawId.replace(/[\uFF01-\uFF5E]/g,
+        (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)))
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')
+      .normalize('NFC').trim().toLowerCase();
+    const id = /^(n\/?a|null|undefined|none|-+)$/i.test(foldedId) ? '' : foldedId;
     if (id) byId.set(id, customer);
     else anonymous.push(customer);
   }
@@ -210,13 +227,14 @@ function dedupeCustomers(customers) {
 // paying customer vanish from the installation totals.
 function isArchived(customer) {
   const value = safeField(customer, 'archived');
-  if (value === true) return true;
-  // An import that wrote words: 'true'/'yes' archived, 'false' never.
-  return typeof value === 'string' && /^(true|yes)$/i.test(value.trim());
+  if (value === true || value === 1) return true;
+  // An import that wrote words: 'true'/'yes'/'1' archived, 'false' never.
+  return typeof value === 'string' && /^(true|yes|1)$/i.test(value.trim());
 }
 
 export function buildMonthlyInstallationSummary(customers, month) {
-  const validMonth = typeof month === 'string' && SUMMARY_MONTH_RE.test(month) ? month : '';
+  const foldedMonth = typeof month === 'string' ? foldDigits(month.trim()) : '';
+  const validMonth = SUMMARY_MONTH_RE.test(foldedMonth) ? foldedMonth : '';
   const result = {
     month: validMonth,
     installCount: 0,

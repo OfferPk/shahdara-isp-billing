@@ -65,18 +65,41 @@ const rupees = (centsValue) => centsValue / 100;
 // stored entry claiming more than this is forged/corrupt, not a credit.
 const MAX_REFERRAL_CREDIT_AMOUNT = 100000;
 
+const PLACEHOLDERS = new Set(['not set', 'todo', 'tbd', 'n/a', 'na', 'unknown',
+  'none', 'null', 'undefined', 'placeholder', '-', '--']);
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  // Zero-width/bidi marks must not forge a second identity for the
+  // same customer id ('CUST\u200b-A' is CUST-A, not a new customer).
+  return value.normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(text) {
+  return PLACEHOLDERS.has(text.toLowerCase()) || /^[-._]+$/.test(text);
+}
+function cleanId(value) {
+  const text = cleanText(value);
+  return text && !isPlaceholder(text) ? text : '';
+}
+function validMonth(text) {
+  if (!MONTH_RE.test(text)) return false;
+  const year = Number(text.slice(0, 4));
+  return year >= 2000 && year <= 2100;
 }
 
 // Urdu/Arabic-Indic digits typed on a phone keypad fold to ASCII so
 // '۵۰۰' is the same Rs. 500 as '500' everywhere an amount/date is read.
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
 }
+// Plain digits, western grouping (1,000) or lakh grouping (1,00,000)
+// only: '5,0,0' or ',500' is a forged amount, not Rs. 500.
+const GROUPED = String.raw`(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})`;
 
 function cleanAmount(value) {
   // Strict: only a real number or a plain decimal string is money.
@@ -86,9 +109,9 @@ function cleanAmount(value) {
   if (typeof value === 'number') {
     n = value;
   } else if (typeof value === 'string') {
-    const folded = foldDigits(value).trim().replace(/,/g, '');
-    if (!/^\d+(\.\d{1,2})?$/.test(folded)) return 0;
-    n = Number(folded);
+    const folded = foldDigits(value).trim();
+    if (!new RegExp(`^${GROUPED}(\\.\\d{1,2})?$`).test(folded)) return 0;
+    n = Number(folded.replace(/,/g, ''));
   } else {
     return 0;
   }
@@ -103,9 +126,9 @@ function cleanCapacityCents(value) {
   let n;
   if (typeof value === 'number') n = value;
   else if (typeof value === 'string') {
-    const folded = foldDigits(value).trim().replace(/,/g, '');
-    if (!/^\d+(\.\d+)?$/.test(folded)) return 0;
-    n = Number(folded);
+    const folded = foldDigits(value).trim();
+    if (!new RegExp(`^${GROUPED}(\\.\\d+)?$`).test(folded)) return 0;
+    n = Number(folded.replace(/,/g, ''));
   } else return 0;
   if (!Number.isFinite(n) || n <= 0) return 0;
   return Math.floor(n * 100 + 1e-9);
@@ -113,15 +136,27 @@ function cleanCapacityCents(value) {
 
 function cleanQueuedAt(value) {
   const text = foldDigits(cleanText(value));
-  return /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(text)
-    ? text : '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+  if (!match) return '';
+  const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return '';
+  const limit = [31, year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28,
+    31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day < 1 || day > limit) return '';
+  if (match[4] !== undefined
+    && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] || 0) > 59)) return '';
+  return text;
 }
 
 /** Next entry id: one above the highest REF-N already stored (starts at 101). */
 export function nextReferralId(entries) {
   let max = 100;
   for (const entry of Array.isArray(entries) ? entries : []) {
-    const match = ID_RE.exec(String(entry?.referralId || ''));
+    let raw = '';
+    try { raw = entry?.referralId; } catch { continue; }
+    // A stored ' ref-999 ' / 'REF-۹۹۹' already owns that number; the
+    // next id must not reissue it under a cleaner spelling.
+    const match = /^REF-(\d+)$/i.exec(foldDigits(cleanText(raw)));
     if (match && match[1].length <= 12) max = Math.max(max, Number(match[1]));
   }
   return `REF-${max + 1}`;
@@ -133,9 +168,10 @@ function sanitizeApplications(value, capCents) {
   let usedCents = 0;
   for (const row of value) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-    const month = foldDigits(String(row.month ?? '')).trim();
-    if (!MONTH_RE.test(month)) continue;
-    const amount = cleanAmount(row.amount);
+    let month; let rowAmount;
+    try { month = foldDigits(cleanText(row.month)); rowAmount = row.amount; } catch { continue; }
+    if (!validMonth(month)) continue;
+    const amount = cleanAmount(rowAmount);
     if (!(amount > 0)) continue;
     const appliedCents = Math.min(cents(amount), Math.max(0, capCents - usedCents));
     if (appliedCents <= 0) continue;
@@ -160,20 +196,30 @@ export function sanitizeReferralCredits(value) {
   const seenReferralIds = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const referralId = cleanText(entry.referralId);
+    let referralId; let referrerCustomerId; let referredCustomerId;
+    try {
+      referralId = foldDigits(cleanText(entry.referralId)).toUpperCase();
+      referrerCustomerId = cleanId(entry.referrerCustomerId);
+      referredCustomerId = cleanId(entry.referredCustomerId);
+    } catch { continue; }
     if (!ID_RE.test(referralId)) continue;
-    const referrerCustomerId = cleanText(entry.referrerCustomerId);
-    const referredCustomerId = cleanText(entry.referredCustomerId);
     if (!referrerCustomerId || !referredCustomerId || referrerCustomerId === referredCustomerId) continue;
     if (seenReferred.has(referredCustomerId)) continue;
     // One queue entry per referral id too: a duplicated REF-N would
     // otherwise be planned/applied twice under the same id.
     if (seenReferralIds.has(referralId)) continue;
-    const amount = cleanAmount(entry.amount);
+    let amount; let applicationsRaw; let statusRaw; let triggerRaw; let triggerMonthRaw; let queuedRaw; let reasonRaw;
+    try {
+      amount = cleanAmount(entry.amount); applicationsRaw = entry.applications;
+      statusRaw = entry.status; triggerRaw = entry.triggerPaymentId;
+      triggerMonthRaw = entry.triggerMonth; queuedRaw = entry.queuedAt;
+      reasonRaw = entry.cancelledReason;
+    } catch { continue; }
     if (!(amount > 0)) continue;
-    const applications = sanitizeApplications(entry.applications, cents(amount));
+    const applications = sanitizeApplications(applicationsRaw, cents(amount));
     const appliedAmount = rupees(applications.reduce((sum, row) => sum + cents(row.amount), 0));
-    const storedStatus = STATUSES.has(entry.status) ? entry.status : null;
+    const statusFolded = cleanText(statusRaw).toLowerCase();
+    const storedStatus = STATUSES.has(statusFolded) ? statusFolded : null;
     const status = storedStatus === 'cancelled'
       ? 'cancelled'
       : (appliedAmount >= amount ? 'applied' : 'queued');
@@ -187,10 +233,10 @@ export function sanitizeReferralCredits(value) {
       appliedAmount,
       applications,
       status,
-      triggerPaymentId: cleanText(entry.triggerPaymentId),
-      triggerMonth: MONTH_RE.test(foldDigits(String(entry.triggerMonth ?? '')).trim()) ? foldDigits(String(entry.triggerMonth)).trim() : '',
-      queuedAt: cleanQueuedAt(entry.queuedAt),
-      cancelledReason: status === 'cancelled' ? cleanText(entry.cancelledReason) : ''
+      triggerPaymentId: cleanId(triggerRaw),
+      triggerMonth: validMonth(foldDigits(cleanText(triggerMonthRaw))) ? foldDigits(cleanText(triggerMonthRaw)) : '',
+      queuedAt: cleanQueuedAt(queuedRaw),
+      cancelledReason: status === 'cancelled' && !isPlaceholder(cleanText(reasonRaw)) ? cleanText(reasonRaw) : ''
     });
   }
   return out;
@@ -224,18 +270,33 @@ export function saveReferralCredits(credits, storage) {
 function isVoidedPayment(payment) {
   if (payment.voided === true || payment.voided === 1) return true;
   const flag = cleanText(payment.voided).toLowerCase();
-  if (flag === 'true' || flag === 'yes') return true;
+  if (['true', 'yes', '1', 'void', 'voided'].includes(flag)) return true;
   const status = cleanText(payment.status).toLowerCase();
-  return status === 'voided' || status === 'cancelled' || status === 'canceled';
+  return ['void', 'voided', 'cancelled', 'canceled', 'reversed', 'returned',
+    'bounced', 'deleted', 'archived', 'rejected'].includes(status);
+}
+function isDeadRecord(record) {
+  if (!record || typeof record !== 'object') return true;
+  try {
+    if (record.deleted === true || record.archived === true) return true;
+    const status = cleanText(record.status).toLowerCase();
+    return ['deleted', 'archived', 'cancelled', 'canceled', 'inactive'].includes(status);
+  } catch { return true; }
 }
 
 function isPositivePaymentAmount(value) {
   // A bill payment is not bounded by the credit cap; it only has to
   // be a plain positive amount in a strict shape.
-  if (typeof value === 'number') return Number.isFinite(value) && value > 0;
+  // Number and string forms obey one rule: a sub-paisa 0.001 / 500.005
+  // is refused in both spellings, never rounded into a first payment.
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0
+      && Math.abs(value * 100 - Math.round(value * 100)) <= 1e-6;
+  }
   if (typeof value !== 'string') return false;
-  const folded = foldDigits(value).trim().replace(/,/g, '');
-  return /^\d+(\.\d{1,2})?$/.test(folded) && Number(folded) > 0;
+  const folded = foldDigits(value).trim();
+  return new RegExp(`^${GROUPED}(\\.\\d{1,2})?$`).test(folded)
+    && Number(folded.replace(/,/g, '')) > 0;
 }
 
 function validPaymentDate(value) {
@@ -252,18 +313,26 @@ function validPaymentDate(value) {
 }
 
 export function firstValidPayment(customer) {
-  const bills = [...(Array.isArray(customer?.bills) ? customer.bills : [])]
+  let rawBills = [];
+  try { rawBills = Array.isArray(customer?.bills) ? customer.bills : []; } catch { rawBills = []; }
+  const bills = [...rawBills]
     .filter((bill) => bill && typeof bill === 'object' && !Array.isArray(bill)
-      && MONTH_RE.test(foldDigits(cleanText(bill.month))))
+      && !isDeadRecord(bill)
+      && validMonth(foldDigits(cleanText(bill.month))))
     .map((bill) => ({ ...bill, month: foldDigits(cleanText(bill.month)) }))
     .sort((a, b) => a.month.localeCompare(b.month));
   for (const bill of bills) {
     const payments = [...(Array.isArray(bill.payments) ? bill.payments : [])]
       // A real first payment: not voided in any spelling, a strict
       // date, and a positive amount — a Rs. 0 row earns no credit.
-      .filter((payment) => payment && typeof payment === 'object' && !Array.isArray(payment)
-        && !isVoidedPayment(payment) && cleanText(String(payment.id ?? ''))
-        && validPaymentDate(payment.date) && isPositivePaymentAmount(payment.amount))
+      .filter((payment) => {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return false;
+        try {
+          return !isVoidedPayment(payment)
+            && cleanId(typeof payment.id === 'string' || typeof payment.id === 'number' ? String(payment.id) : '')
+            && validPaymentDate(payment.date) && isPositivePaymentAmount(payment.amount);
+        } catch { return false; }
+      })
       .sort((a, b) => validPaymentDate(a.date).localeCompare(validPaymentDate(b.date))
         || String(a.id).localeCompare(String(b.id)));
     if (payments.length) {
@@ -296,7 +365,10 @@ function blocksRequeue(entry) {
 export function reconcileReferralCredits(state, credits, { amount = DEFAULT_REFERRAL_CREDIT_AMOUNT, now = new Date() } = {}) {
   const queueAmount = cleanAmount(amount) || DEFAULT_REFERRAL_CREDIT_AMOUNT;
   const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const byId = new Map(customers.filter((c) => c && c.id).map((c) => [c.id, c]));
+  // A deleted/archived customer record earns nothing and cancels a
+  // still-queued entry, exactly like a removed one (header rule).
+  const liveCustomers = customers.filter((c) => c && cleanId(c.id) && !isDeadRecord(c));
+  const byId = new Map(liveCustomers.map((c) => [cleanId(c.id), c]));
   const next = sanitizeReferralCredits(credits).map((entry) => ({ ...entry, applications: [...entry.applications] }));
   const created = [];
   const cancelled = [];
@@ -311,7 +383,7 @@ export function reconcileReferralCredits(state, credits, { amount = DEFAULT_REFE
     let reason = '';
     if (!referred) reason = 'referred-customer-removed';
     else if (!referrer) reason = 'referrer-removed';
-    else if (cleanText(referred.referredByCustomerId) !== entry.referrerCustomerId) reason = 'referral-link-changed';
+    else if (cleanId(referred.referredByCustomerId) !== entry.referrerCustomerId) reason = 'referral-link-changed';
     else {
       const first = firstValidPayment(referred);
       if (!first) reason = 'trigger-payment-voided';
@@ -333,19 +405,20 @@ export function reconcileReferralCredits(state, credits, { amount = DEFAULT_REFE
 
   // 2) Newly earned credits: a linked referred customer with a first
   //    valid payment and no blocking entry queues exactly one credit.
-  const queuedAt = (now instanceof Date ? now : new Date()).toISOString();
-  for (const referred of customers) {
-    if (!referred || !referred.id) continue;
-    const referrerId = cleanText(referred.referredByCustomerId);
-    if (!referrerId || referrerId === referred.id) continue; // no link / self-referral
+  const clock = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const queuedAt = clock.toISOString();
+  for (const referred of liveCustomers) {
+    const referredId = cleanId(referred.id);
+    const referrerId = cleanId(referred.referredByCustomerId);
+    if (!referrerId || referrerId === referredId) continue; // no link / self-referral
     if (!byId.has(referrerId)) continue; // referrer record is gone
-    if (next.some((entry) => entry.referredCustomerId === referred.id && blocksRequeue(entry))) continue;
+    if (next.some((entry) => entry.referredCustomerId === referredId && blocksRequeue(entry))) continue;
     const first = firstValidPayment(referred);
     if (!first) continue; // has not paid yet — no credit
     const entry = {
       referralId: nextReferralId(next),
       referrerCustomerId: referrerId,
-      referredCustomerId: referred.id,
+      referredCustomerId: referredId,
       amount: queueAmount,
       appliedAmount: 0,
       applications: [],
@@ -372,15 +445,21 @@ export function referralRemaining(entry) {
   // A forged negative/NaN appliedAmount must never inflate the
   // remainder past the entry amount itself.
   const appliedRaw = Number(entry.appliedAmount);
-  const appliedCents = Number.isFinite(appliedRaw)
+  const declaredCents = Number.isFinite(appliedRaw)
     ? Math.min(cents(amount), Math.max(0, cents(appliedRaw))) : cents(amount);
+  // The applications list is the audit trail: a forged appliedAmount
+  // of 0 must not resurrect credit already recorded as applied.
+  const listedCents = sanitizeApplications(entry.applications, cents(amount))
+    .reduce((sum, row) => sum + cents(row.amount), 0);
+  const appliedCents = Math.max(declaredCents, Math.min(cents(amount), listedCents));
   return rupees(cents(amount) - appliedCents);
 }
 
 /** Total queued (unapplied) referral credit waiting for one referrer. */
 export function queuedReferralTotalFor(credits, referrerCustomerId) {
+  const wanted = cleanId(referrerCustomerId);
   return rupees(sanitizeReferralCredits(credits)
-    .filter((entry) => entry.referrerCustomerId === referrerCustomerId)
+    .filter((entry) => entry.referrerCustomerId === wanted)
     .reduce((sum, entry) => sum + cents(referralRemaining(entry)), 0));
 }
 
@@ -392,10 +471,11 @@ export function queuedReferralTotalFor(credits, referrerCustomerId) {
  */
 export function planReferralApplications(credits, referrerCustomerId, capacity) {
   let capacityCents = cleanCapacityCents(capacity);
+  const wanted = cleanId(referrerCustomerId);
   const plan = [];
   for (const entry of sanitizeReferralCredits(credits)) {
     if (capacityCents <= 0) break;
-    if (!entry || entry.referrerCustomerId !== referrerCustomerId) continue;
+    if (!entry || entry.referrerCustomerId !== wanted) continue;
     const remainingCents = cents(referralRemaining(entry));
     if (remainingCents <= 0) continue;
     const appliedCents = Math.min(remainingCents, capacityCents);
@@ -414,15 +494,16 @@ export function applyReferralApplications(credits, applications, month) {
   const byId = new Map();
   for (const row of Array.isArray(applications) ? applications : []) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-    const id = cleanText(row.referralId);
-    const amount = cleanAmount(row.amount);
+    let id; let rowAmount;
+    try { id = foldDigits(cleanText(row.referralId)).toUpperCase(); rowAmount = row.amount; } catch { continue; }
+    const amount = cleanAmount(rowAmount);
     if (!id || !(amount > 0)) continue;
     // Duplicate rows for one entry sum (then cap below) instead of
     // silently keeping only the last row.
     byId.set(id, rupees(cents(byId.get(id) || 0) + cents(amount)));
   }
   const cleanMonth = foldDigits(String(month ?? '')).trim();
-  if (!byId.size || !MONTH_RE.test(cleanMonth)) return sanitizeReferralCredits(credits);
+  if (!byId.size || !validMonth(cleanMonth)) return sanitizeReferralCredits(credits);
   return sanitizeReferralCredits(credits).map((entry) => {
     const requested = byId.get(entry.referralId);
     if (!requested || entry.status !== 'queued') return entry;
@@ -444,7 +525,8 @@ export function applyReferralApplications(credits, applications, month) {
 // ---------------------------------------------------------------- profile
 /** Queue entries earned BY this customer (they are the referrer). */
 export function referralEntriesForReferrer(credits, customerId) {
-  return sanitizeReferralCredits(credits).filter((entry) => entry.referrerCustomerId === customerId);
+  const wanted = cleanId(customerId);
+  return sanitizeReferralCredits(credits).filter((entry) => entry.referrerCustomerId === wanted);
 }
 
 /** Totals for one referrer: credit still queued vs already deducted. */

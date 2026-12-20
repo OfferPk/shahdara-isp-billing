@@ -32,7 +32,8 @@ export function validCustomerRecordMergeDay(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(canonicalCustomerRecordMergeDay(value));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  // An absurd year (0001, 9999) is no merge date.
+  if (year < 2000 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -51,7 +52,7 @@ function cleanCustomerRecordMergeText(value) {
   // same record as its string spelling.
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return typeof value === 'string'
-    ? value.normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ')
+    ? value.normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ')
     : '';
 }
 
@@ -69,7 +70,8 @@ function customerRecordMergeRefKey(value) {
   return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
 }
 
-const CUSTOMER_RECORD_MERGE_PLACEHOLDERS = ['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'true', 'nan', 'tbd', 'نامعلوم', 'کوئی نہیں'];
+const CUSTOMER_RECORD_MERGE_PLACEHOLDERS = ['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'true', 'nan', 'tbd', 'pending', 'notapplicable', 'tobedecided', '?', 'نامعلوم', 'کوئی نہیں'];
+const mergeSafeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 
 function isCustomerRecordMergePlaceholder(value) {
   return CUSTOMER_RECORD_MERGE_PLACEHOLDERS
@@ -106,6 +108,8 @@ function normalizeCustomerRecordMergeRefList(value, isRef = false) {
   for (const item of raw) {
     const text = isRef ? cleanCustomerRecordMergeRef(item) : cleanCustomerRecordMergeText(item);
     if (!text) continue;
+    // A placeholder field carried over ("unknown", "-") names no field.
+    if (!isRef && isCustomerRecordMergePlaceholder(text)) continue;
     const key = isRef ? customerRecordMergeRefKey(text) : text.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -115,14 +119,14 @@ function normalizeCustomerRecordMergeRefList(value, isRef = false) {
 }
 
 export function normalizeCustomerRecordMerge(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanCustomerRecordMergeRef(raw.id);
-  const survivingRecord = cleanCustomerRecordMergeRef(raw.survivingRecord);
-  const mergedAwayRecord = cleanCustomerRecordMergeRef(raw.mergedAwayRecord);
-  const operator = cleanCustomerRecordMergeText(raw.operator);
-  const approver = cleanCustomerRecordMergeText(raw.approver);
-  const mergeDate = canonicalCustomerRecordMergeDay(cleanCustomerRecordMergeText(raw.mergeDate));
-  const mergedDues = normalizeCustomerRecordMergeDues(raw.mergedDues);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = cleanCustomerRecordMergeRef(mergeSafeGet(raw, 'id'));
+  const survivingRecord = cleanCustomerRecordMergeRef(mergeSafeGet(raw, 'survivingRecord'));
+  const mergedAwayRecord = cleanCustomerRecordMergeRef(mergeSafeGet(raw, 'mergedAwayRecord'));
+  const operator = cleanCustomerRecordMergeText(mergeSafeGet(raw, 'operator'));
+  const approver = cleanCustomerRecordMergeText(mergeSafeGet(raw, 'approver'));
+  const mergeDate = canonicalCustomerRecordMergeDay(cleanCustomerRecordMergeText(mergeSafeGet(raw, 'mergeDate')));
+  const mergedDues = normalizeCustomerRecordMergeDues(mergeSafeGet(raw, 'mergedDues'));
   if (!id) return null;
   if (!survivingRecord) return null;
   if (!mergedAwayRecord) return null;
@@ -140,8 +144,8 @@ export function normalizeCustomerRecordMerge(raw) {
   if (operator.toLowerCase() === approver.toLowerCase()) return null;
   if (!validCustomerRecordMergeDay(mergeDate)) return null;
   if (mergedDues === null) return null;
-  const recordsMerged = normalizeCustomerRecordMergeRefList(raw.recordsMerged, true);
-  const fieldsCarriedOver = normalizeCustomerRecordMergeRefList(raw.fieldsCarriedOver);
+  const recordsMerged = normalizeCustomerRecordMergeRefList(mergeSafeGet(raw, 'recordsMerged'), true);
+  const fieldsCarriedOver = normalizeCustomerRecordMergeRefList(mergeSafeGet(raw, 'fieldsCarriedOver'));
   const merged = recordsMerged.length ? recordsMerged : [survivingRecord, mergedAwayRecord];
   if (!merged.some((ref) => customerRecordMergeRefKey(ref) === customerRecordMergeRefKey(survivingRecord))) return null;
   if (!merged.some((ref) => customerRecordMergeRefKey(ref) === customerRecordMergeRefKey(mergedAwayRecord))) return null;
@@ -233,18 +237,18 @@ export function customerRecordMergedAway(list) {
 }
 
 function normalizeCustomerRecordMergeRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const reference = cleanCustomerRecordMergeRef(raw.reference);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const reference = cleanCustomerRecordMergeRef(mergeSafeGet(raw, 'reference'));
   if (!reference) return null;
-  const dues = normalizeCustomerRecordMergeDues(raw.dues);
+  const dues = normalizeCustomerRecordMergeDues(mergeSafeGet(raw, 'dues'));
   const history = [];
   const seenHistory = new Set();
   if (Array.isArray(raw.history)) {
-    for (const entry of raw.history) {
+    for (const entry of mergeSafeGet(raw, 'history')) {
       if (!entry || typeof entry !== 'object') continue;
-      const text = cleanCustomerRecordMergeText(entry.text);
+      const text = cleanCustomerRecordMergeText(mergeSafeGet(entry, 'text'));
       if (!text) continue;
-      const date = canonicalCustomerRecordMergeDay(cleanCustomerRecordMergeText(entry.date));
+      const date = canonicalCustomerRecordMergeDay(cleanCustomerRecordMergeText(mergeSafeGet(entry, 'date')));
       // An impossible date (2026-02-30) is unknown, not a real day
       // to sort history by; the entry text itself is kept.
       const cleanEntry = { date: validCustomerRecordMergeDay(date) ? date : '', text };

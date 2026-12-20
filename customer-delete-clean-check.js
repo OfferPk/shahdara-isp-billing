@@ -37,17 +37,20 @@ export function formatCustomerDeleteAmount(rupees) {
   if (typeof rupees !== 'number' || !Number.isFinite(rupees)) return 'PKR —';
   // Negative zero is zero money, never 'PKR -0'; a figure past the
   // safe-integer range cannot be named exactly, so it is unknown.
-  if (rupees === 0) return 'PKR 0';
+  // A figure that rounds to zero paisa is zero money, never 'PKR -0'.
+  if (Math.abs(rupees) < 0.005) return 'PKR 0';
   if (Math.abs(rupees) > Number.MAX_SAFE_INTEGER) return 'PKR —';
   return `PKR ${rupees.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
-const DELETE_INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const DELETE_INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const deleteSafeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 
 function deleteCheckIdText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
-  return value.replace(DELETE_INVISIBLE_RE, '').trim()
+  // Fullwidth letters fold too: Ｂ1 is bill B1, not a second bill.
+  return value.normalize('NFKC').replace(DELETE_INVISIBLE_RE, '').trim()
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
@@ -63,11 +66,14 @@ function isDeleteCheckRecord(item) {
  * spelling is one piece of money history in the refusal count.
  * Rows with no id cannot be told apart, so each still counts.
  */
-const DELETE_PLACEHOLDER_IDS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'undefined', 'false', 'notset']);
+const DELETE_PLACEHOLDER_IDS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'undefined', 'false', 'notset', 'tbd', 'pending', 'notapplicable', '?']);
 function deleteCheckIdKey(value) {
   const id = deleteCheckIdText(value);
   const folded = id.toLowerCase().replace(/[\s./_-]+/g, '');
   if (DELETE_PLACEHOLDER_IDS.has(folded)) return '';
+  // A zero id names no record: it can never be the clean customer,
+  // and zero-id money rows cannot be told apart, so each counts.
+  if (/^0+$/.test(id)) return '';
   return /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, '') : id.toLowerCase();
 }
 function deleteCheckRecords(list) {
@@ -76,7 +82,7 @@ function deleteCheckRecords(list) {
   const out = [];
   for (const item of list) {
     if (!isDeleteCheckRecord(item)) continue;
-    const key = deleteCheckIdKey(item.id);
+    const key = deleteCheckIdKey(deleteSafeGet(item, 'id'));
     if (key) {
       if (seen.has(key)) continue;
       seen.add(key);
@@ -108,23 +114,33 @@ function deleteCheckListUnreadable(list) {
  *   'dues-unknown' | 'baqaya-unknown' | 'record-unreadable'.
  */
 export function customerDeleteCleanCheck(customer, figures = {}) {
-  const duesCents = customerDeleteFigureCents(figures?.duesCents);
-  const baqayaOutstandingCents = customerDeleteFigureCents(figures?.baqayaOutstandingCents);
+  const duesCents = customerDeleteFigureCents(deleteSafeGet(figures, 'duesCents'));
+  const baqayaOutstandingCents = customerDeleteFigureCents(deleteSafeGet(figures, 'baqayaOutstandingCents'));
   // No usable record, no usable id: the account cannot be checked, so
   // it is never clean — deletion never proceeds on a record that
   // could not be read.
-  const customerId = deleteCheckIdKey(customer?.id);
+  const customerId = deleteCheckIdKey(deleteSafeGet(customer, 'id'));
   if (!customer || typeof customer !== 'object' || Array.isArray(customer) || !customerId) {
     return { clean: false, billCount: 0, paymentCount: 0, baqayaEntryCount: 0, baqayaOutstandingCents, duesCents, reasons: ['dues-unknown'] };
   }
-  const rawBills = Array.isArray(customer.bills)
-    ? customer.bills.filter(isDeleteCheckRecord) : [];
-  const bills = deleteCheckRecords(customer.bills);
+  const customerBills = deleteSafeGet(customer, 'bills');
+  const customerBaqaya = deleteSafeGet(customer, 'manualBaqaya');
+  const rawBills = Array.isArray(customerBills)
+    ? customerBills.filter(isDeleteCheckRecord) : [];
+  const bills = deleteCheckRecords(customerBills);
   const billCount = bills.length;
-  let unreadable = deleteCheckListUnreadable(customer.bills)
-    || deleteCheckListUnreadable(customer.manualBaqaya);
+  let unreadable = deleteCheckListUnreadable(customerBills)
+    || deleteCheckListUnreadable(customerBaqaya);
+  // A row whose id cannot even be read is unreadable money history:
+  // deletion never proceeds past it.
+  const hasUnreadableId = list => Array.isArray(list) && list.some(item => {
+    if (!isDeleteCheckRecord(item)) return false;
+    try { void item.id; return false; } catch { return true; }
+  });
+  if (hasUnreadableId(customerBills) || hasUnreadableId(customerBaqaya)) unreadable = true;
   for (const bill of rawBills) {
-    if (deleteCheckListUnreadable(bill.payments)) unreadable = true;
+    if (deleteCheckListUnreadable(deleteSafeGet(bill, 'payments'))) unreadable = true;
+    if (hasUnreadableId(deleteSafeGet(bill, 'payments'))) unreadable = true;
   }
   // Payments are read from every bill copy, keyed per bill: a
   // duplicate bill copy carrying an extra payment must not hide
@@ -134,10 +150,11 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
     const seen = new Set();
     let count = 0;
     rawBills.forEach((bill, billIndex) => {
-      const billKey = deleteCheckIdKey(bill.id) || `#${billIndex}`;
-      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+      const billKey = deleteCheckIdKey(deleteSafeGet(bill, 'id')) || `#${billIndex}`;
+      const billPayments = deleteSafeGet(bill, 'payments');
+      for (const payment of (Array.isArray(billPayments) ? billPayments : [])) {
         if (!isDeleteCheckRecord(payment)) continue;
-        const paymentKey = deleteCheckIdKey(payment.id);
+        const paymentKey = deleteCheckIdKey(deleteSafeGet(payment, 'id'));
         if (paymentKey) {
           const key = `${billKey}|${paymentKey}`;
           if (seen.has(key)) continue;
@@ -148,7 +165,7 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
     });
     return count;
   })();
-  const baqayaEntryCount = deleteCheckRecords(customer.manualBaqaya).length;
+  const baqayaEntryCount = deleteCheckRecords(customerBaqaya).length;
   const reasons = [];
   if (unreadable) reasons.push('record-unreadable');
   if (billCount > 0) reasons.push('has-bills');
@@ -157,10 +174,12 @@ export function customerDeleteCleanCheck(customer, figures = {}) {
   // not a clean zero: deleting would silently erase it.
   // A nonzero figure under half a cent rounds to zero cents, but
   // money still sits on the account; rounding must not clean it.
-  const duesRawNonzero = typeof figures?.duesCents === 'number'
-    && Number.isFinite(figures.duesCents) && figures.duesCents !== 0;
-  const baqayaRawNonzero = typeof figures?.baqayaOutstandingCents === 'number'
-    && Number.isFinite(figures.baqayaOutstandingCents) && figures.baqayaOutstandingCents !== 0;
+  const duesRaw = deleteSafeGet(figures, 'duesCents');
+  const baqayaRaw = deleteSafeGet(figures, 'baqayaOutstandingCents');
+  const duesRawNonzero = typeof duesRaw === 'number'
+    && Number.isFinite(duesRaw) && duesRaw !== 0;
+  const baqayaRawNonzero = typeof baqayaRaw === 'number'
+    && Number.isFinite(baqayaRaw) && baqayaRaw !== 0;
   if (duesCents === null) reasons.push('dues-unknown');
   else if (duesCents !== 0 || duesRawNonzero) reasons.push('has-dues');
   if (baqayaOutstandingCents === null) reasons.push('baqaya-unknown');
@@ -199,19 +218,20 @@ export function customerDeleteRefusalText(check) {
   if (!check || typeof check !== 'object') {
     return 'Cannot delete this profile — the account could not be checked. Clear the account first, or archive the profile instead.';
   }
-  const reasons = Array.isArray(check.reasons)
-    ? check.reasons.filter((reason) => typeof reason === 'string') : [];
+  const rawReasons = deleteSafeGet(check, 'reasons');
+  const reasons = Array.isArray(rawReasons)
+    ? rawReasons.filter((reason) => typeof reason === 'string') : [];
   const saneCount = (value) => (typeof value === 'number' && Number.isFinite(value)
     ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value))) : 0);
   // Cents read through the same figure gate as the check itself:
   // fractional cents round to whole cents and an unsafe figure is
   // unknown, never a rounded guess named as money due.
   const saneCents = (value) => customerDeleteFigureCents(value);
-  const billCount = saneCount(check.billCount);
-  const paymentCount = saneCount(check.paymentCount);
-  const baqayaEntryCount = saneCount(check.baqayaEntryCount);
-  const duesCents = saneCents(check.duesCents);
-  const baqayaOutstandingCents = saneCents(check.baqayaOutstandingCents);
+  const billCount = saneCount(deleteSafeGet(check, 'billCount'));
+  const paymentCount = saneCount(deleteSafeGet(check, 'paymentCount'));
+  const baqayaEntryCount = saneCount(deleteSafeGet(check, 'baqayaEntryCount'));
+  const duesCents = saneCents(deleteSafeGet(check, 'duesCents'));
+  const baqayaOutstandingCents = saneCents(deleteSafeGet(check, 'baqayaOutstandingCents'));
   if (reasons.includes('record-unreadable') && billCount === 0 && paymentCount === 0 && baqayaEntryCount === 0) {
     return 'Cannot delete this profile — part of the account record could not be read. Clear the account first, or archive the profile instead.';
   }

@@ -24,6 +24,22 @@ import { t } from './nav-language.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const pkr = n => `PKR ${Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
+// Invisible/bidi marks and tatweel never split a fee, package label or
+// id into a different one (comparison-only; stored values untouched).
+const PLAN_INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const planSafeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const PLAN_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'undefined', 'false', 'notset', 'tbd', 'pending', 'notapplicable']);
+const planPlaceholder = value => PLAN_PLACEHOLDERS.has(String(value ?? '').normalize('NFKC').replace(PLAN_INVISIBLE_RE, '').toLowerCase().replace(/[\s./_-]+/g, ''));
+function planIdKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  const id = value.normalize('NFKC').replace(PLAN_INVISIBLE_RE, '').trim()
+    .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .toLowerCase();
+  if (planPlaceholder(id)) return '';
+  return /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, '') : id;
+}
 
 export const PLAN_FEE_ERROR = 'Monthly fee must be greater than zero, or leave it empty.';
 export const PLAN_PACKAGE_ERROR = 'Choose one of the available packages.';
@@ -40,8 +56,19 @@ export function parsePlanFee(value) {
   if (typeof value === 'number') return value;
   // Forged non-text fee is junk, never an empty box.
   if (typeof value !== 'string') return NaN;
-  const typed = value.normalize('NFKC').trim();
+  const typed = value.normalize('NFKC').replace(PLAN_INVISIBLE_RE, '').trim();
   if (!typed) return null;
+  const grouped = typed
+    .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/٫/g, '.')
+    .replace(/^(?:rs\.?|pkr|₨)\s*:?\s*/i, '')
+    .replace(/\s*(?:\/-|rs\.?|pkr|rupees?)$/i, '');
+  // A malformed grouping ("1,50", "15 00") is junk, never a different
+  // fee: only proper thousands groups may carry a separator.
+  const [intPart, ...fracParts] = grouped.replace(/^-/, '').split('.');
+  if (/[,٬\s]/.test(intPart) && !/^\d{1,3}([,٬\s]\d{3})+$/.test(intPart)) return NaN;
+  if (fracParts.some(part => /[,٬\s]/.test(part))) return NaN;
   const text = typed
     .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
@@ -70,26 +97,39 @@ function cleanFeeAmount(amount) {
  * allowed — a scheduled connection is a real state in this app.
  */
 function cleanConnectionDate(value) {
-  const text = String(value ?? '').trim();
+  // Urdu/Arabic-Indic/fullwidth digits are the same calendar date;
+  // canonical ASCII is what gets stored.
+  const text = String(value ?? '').normalize('NFKC').replace(PLAN_INVISIBLE_RE, '').trim()
+    .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660));
   if (!text) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new Error(PLAN_DATE_ERROR);
+  const year = Number(text.slice(0, 4));
+  if (year < 2000 || year > 2100) throw new Error(PLAN_DATE_ERROR);
   const parsed = new Date(`${text}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) throw new Error(PLAN_DATE_ERROR);
   return text;
 }
 
 /** Read the plan fields. Returns null when nothing billing-related was entered. */
-export function normalizePlan({ packageId = '', fee = '', connectionDate = '' } = {}) {
-  const packageKey = String(packageId ?? '').normalize('NFKC').trim().toLowerCase();
+export function normalizePlan(input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const packageId = planSafeGet(input, 'packageId') ?? '';
+  const fee = planSafeGet(input, 'fee') ?? '';
+  const connectionDate = planSafeGet(input, 'connectionDate') ?? '';
+  const packageKey = String(packageId ?? '').normalize('NFKC').replace(PLAN_INVISIBLE_RE, '').trim().toLowerCase();
   // Fullwidth/label/spacing variants of a package still match.
-  const squash = s => String(s).normalize('NFKC')
+  const squash = s => String(s).normalize('NFKC').replace(PLAN_INVISIBLE_RE, '')
     .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\s/_-]+/g, '').toLowerCase();
-  const plan = packageKey
+  // A placeholder package ("unknown", "tbd" from an import sheet) is
+  // no package, not a wrong package: the typed fee still applies.
+  // A real but unknown label is still refused.
+  const plan = packageKey && !planPlaceholder(packageKey)
     ? BILL_PACKAGES.find(p => p.id.toLowerCase() === packageKey || squash(p.id) === squash(packageKey) || squash(p.label) === squash(packageKey))
     : null;
-  if (packageKey && !plan) throw new Error(PLAN_PACKAGE_ERROR);
+  if (packageKey && !plan && !planPlaceholder(packageKey)) throw new Error(PLAN_PACKAGE_ERROR);
   const date = cleanConnectionDate(connectionDate);
   const parsedFee = parsePlanFee(fee);
   const amount = parsedFee === null ? (plan ? plan.price : null) : cleanFeeAmount(parsedFee);
@@ -102,39 +142,61 @@ export function normalizePlan({ packageId = '', fee = '', connectionDate = '' } 
  * Returns { nextState, billed } where billed is the current month's bill (or null).
  */
 export function applyCustomerPlan(state, customerId, plan, referenceDate = new Date()) {
-  if (!plan) return { nextState: state, billed: null };
+  if (!plan || typeof plan !== 'object') return { nextState: state, billed: null };
+  // A forged state is refused before any write (rollback): the caller
+  // toasts the failure instead of a false success.
+  if (!state || typeof state !== 'object' || !Array.isArray(planSafeGet(state, 'customers'))) {
+    throw new Error('Customer record could not be read; package was not applied.');
+  }
   // Direct callers (bulk import, inline edit) hand plan fields straight
   // in, so the same guards as normalizePlan run here: a grouped/Urdu
   // fee string parses, a whitespace-only label never wipes the saved
   // package, and a junk date is refused before any profile write.
-  const packageLabel = String(plan.packageLabel ?? '').trim();
-  const parsedFee = plan.fee === undefined ? null : parsePlanFee(plan.fee);
+  // A placeholder label ("unknown", "-") is no package: it must never
+  // wipe the package already saved on the customer.
+  const rawLabel = String(planSafeGet(plan, 'packageLabel') ?? '').replace(PLAN_INVISIBLE_RE, '').trim();
+  const packageLabel = planPlaceholder(rawLabel) ? '' : rawLabel;
+  const rawFee = planSafeGet(plan, 'fee');
+  const parsedFee = rawFee === undefined ? null : parsePlanFee(rawFee);
   const fee = parsedFee === null ? null : cleanFeeAmount(parsedFee);
-  const connectionDate = cleanConnectionDate(plan.connectionDate);
+  const connectionDate = cleanConnectionDate(planSafeGet(plan, 'connectionDate'));
   const values = {};
   if (packageLabel) values.packageSpeed = packageLabel;
   if (fee !== null) values.monthlySellingAmount = fee;
   if (connectionDate) values.connectionDate = connectionDate;
   if (!Object.keys(values).length) return { nextState: state, billed: null };
-  const current = state.customers?.find(c => c.id === customerId)
-    ?? state.customers?.find(c => String(c.id) === String(customerId));
+  // Canonical id spelling (007, ۷, fullwidth) finds the same customer;
+  // the stored id itself is never rewritten.
+  const wantedKey = planIdKey(customerId);
+  const current = state.customers.find(c => planSafeGet(c, 'id') === customerId)
+    ?? state.customers.find(c => String(planSafeGet(c, 'id')) === String(customerId))
+    ?? (wantedKey ? state.customers.find(c => planIdKey(planSafeGet(c, 'id')) === wantedKey) : undefined);
   const month = getPakistanLocalDate(referenceDate).slice(0, 7);
-  const currentBill = current?.bills?.find(b => b.month === month) ?? null;
+  const rawBills = planSafeGet(current, 'bills');
+  if (current && rawBills !== undefined && !Array.isArray(rawBills)) {
+    throw new Error('Customer record could not be read; package was not applied.');
+  }
+  const currentBills = Array.isArray(rawBills) ? rawBills : [];
+  const currentBill = currentBills.find(b => planSafeGet(b, 'month') === month) ?? null;
   // Duplicate-save guard: the exact plan is already on the customer and
   // this month's bill exists, so a second apply (double submit, submit
   // + continue-anyway) is a no-op the caller can skip committing.
   const storedLabel = String(current?.packageSpeed ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
   if (current
     && (!packageLabel || storedLabel === packageLabel.replace(/\s+/g, ' ').toLowerCase())
-    && (fee === null || Number(current.monthlySellingAmount) === fee)
+    && (fee === null || parsePlanFee(planSafeGet(current, 'monthlySellingAmount')) === fee)
     && (!connectionDate || current.connectionDate === connectionDate)
     && (fee === null || currentBill)) {
     return { nextState: state, billed: currentBill, alreadyApplied: true };
   }
-  values.packageChangeStaffName = String(plan.staffName ?? '').trim() || 'Add customer';
+  const rawStaff = String(planSafeGet(plan, 'staffName') ?? '').replace(PLAN_INVISIBLE_RE, '').trim();
+  values.packageChangeStaffName = planPlaceholder(rawStaff) ? 'Add customer' : rawStaff;
   let next = updateCustomerProfile(state, current?.id ?? customerId, values, referenceDate);
   if (values.monthlySellingAmount) next = generateMonthlyBillsThroughCurrentMonth(next, referenceDate);
-  const billed = next.customers.find(c => c.id === (current?.id ?? customerId))?.bills?.find(b => b.month === month) ?? null;
+  const billedCustomer = (Array.isArray(planSafeGet(next, 'customers')) ? next.customers : [])
+    .find(c => planSafeGet(c, 'id') === (current?.id ?? customerId));
+  const billed = (Array.isArray(planSafeGet(billedCustomer, 'bills')) ? billedCustomer.bills : [])
+    .find(b => planSafeGet(b, 'month') === month) ?? null;
   return { nextState: next, billed };
 }
 

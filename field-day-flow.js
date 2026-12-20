@@ -69,7 +69,7 @@ export const FIELD_DAY_FLOW_FIGURES_NOTE =
 function plainNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
   if (typeof value !== 'string') return 0;
-  const ascii = value.trim()
+  const ascii = value.normalize('NFKC').replace(/\u0640/g, '').trim()
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
     .replace(/,/g, '');
@@ -79,11 +79,19 @@ function plainNumber(value) {
 }
 
 function num(value) {
-  return Math.max(0, Math.round(plainNumber(value) * 100) / 100);
+  return Math.min(100000000, Math.max(0, Math.round(plainNumber(value) * 100) / 100));
 }
 
 function count(value) {
-  return Math.max(0, Math.floor(plainNumber(value)));
+  return Math.min(100000, Math.max(0, Math.floor(plainNumber(value))));
+}
+
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'tbd', 'unknown']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(str(value).normalize('NFKC').trim().toLowerCase());
+}
+function foldWord(value) {
+  return str(value).normalize('NFKC').replace(/\u0640/g, '').trim().toLowerCase();
 }
 
 function str(value) {
@@ -92,9 +100,12 @@ function str(value) {
 }
 
 function strictDate(value) {
-  const text = str(value).trim();
+  const text = str(value).normalize('NFKC').trim()
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!m) return '';
+  if (Number(m[1]) < 2000 || Number(m[1]) > 2100) return '';
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? text : '';
 }
@@ -129,7 +140,8 @@ export function buildFieldDayFlow(input = {}) {
   const handover = input && typeof input.handover === 'object' && input.handover !== null
     ? input.handover
     : {};
-  const handoverRecorded = input?.handoverRecorded === true;
+  const handoverRecorded = input?.handoverRecorded === true || input?.handoverRecorded === 1
+    || (typeof input?.handoverRecorded === 'string' && ['true', '1', 'yes'].includes(foldWord(input.handoverRecorded)));
 
   const route = {
     totalStops: count(routeData.totalStops),
@@ -139,19 +151,24 @@ export function buildFieldDayFlow(input = {}) {
     pendingStops: count(routeData.pendingStops),
     pendingAmount: num(routeData.pendingAmount),
     completionRate: Math.min(100, num(routeData.completionRate)),
-    roundStatus: str(routeData.roundStatus).trim().toUpperCase() || 'NOT_STARTED',
+    roundStatus: ['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'].includes(foldWord(routeData.roundStatus).replace(/[\s-]+/g, '_').toUpperCase())
+      ? foldWord(routeData.roundStatus).replace(/[\s-]+/g, '_').toUpperCase() : 'NOT_STARTED',
     date: strictDate(routeData.date)
   };
 
   // Promised figures are view-scoped, exactly like the route strip's
   // own collected/pending figures: they count the stops the route
   // view currently shows, not the whole ledger.
+  if (route.totalStops > 0) {
+    route.collectedStops = Math.min(route.collectedStops, route.totalStops);
+    route.pendingStops = Math.min(route.pendingStops, route.totalStops);
+  }
   const stops = Array.isArray(routeData.stops) ? routeData.stops : [];
   let promisedStops = 0;
   let promisedAmount = 0;
   let promisedWithAmount = 0;
   for (const stop of stops) {
-    if (!stop || typeof stop !== 'object' || str(stop.outcome).trim().toLowerCase() !== 'promised') continue;
+    if (!stop || typeof stop !== 'object' || foldWord(stop.outcome) !== 'promised') continue;
     promisedStops++;
     if (stop.promiseAmount != null && stop.promiseAmount !== '') {
       const amount = num(stop.promiseAmount);
@@ -162,11 +179,11 @@ export function buildFieldDayFlow(input = {}) {
     }
   }
 
-  promisedAmount = Math.round(promisedAmount * 100) / 100;
+  promisedAmount = Math.min(100000000, Math.round(promisedAmount * 100) / 100);
   const handoverSummary = {
     expectedCash: num(handover.expectedCash),
     receiptCount: count(handover.receiptCount),
-    collectorName: str(handover.collectorName).trim(),
+    collectorName: isPlaceholder(handover.collectorName) ? '' : str(handover.collectorName).trim(),
     date: strictDate(handover.date)
   };
 
@@ -226,9 +243,10 @@ export function buildFieldDayFlow(input = {}) {
  */
 export function preserveFieldDayView(view = {}) {
   const safeView = view && typeof view === 'object' ? view : {};
-  const sector = str(safeView.sector).replace(/\s+/g, ' ').trim().slice(0, 120) || 'All';
-  const sortWanted = str(safeView.sortBy).trim().toLowerCase();
-  const tabWanted = str(safeView.filterTab).trim().toLowerCase();
+  const sectorRaw = str(safeView.sector).replace(/\s+/g, ' ').trim().slice(0, 120);
+  const sector = !sectorRaw || isPlaceholder(sectorRaw) ? 'All' : sectorRaw;
+  const sortWanted = foldWord(safeView.sortBy).replace(/_/g, '-');
+  const tabWanted = foldWord(safeView.filterTab).replace(/-/g, '_');
   const sortBy = FIELD_DAY_FLOW_SORT_OPTIONS.includes(sortWanted) ? sortWanted : 'priority';
   const filterTab = FIELD_DAY_FLOW_FILTER_TABS.includes(tabWanted) ? tabWanted : 'all';
   return {
@@ -247,9 +265,10 @@ export function preserveFieldDayView(view = {}) {
 export function restoreFieldDayView(saved = {}, availableSectors = []) {
   const view = preserveFieldDayView(saved);
   const sectors = Array.isArray(availableSectors) ? availableSectors : [];
-  const sectorNames = sectors.map((s) => str(s).replace(/\s+/g, ' ').trim());
-  if (view.sector !== 'All' && !sectorNames.includes(view.sector)) {
-    view.sector = 'All';
+  const sectorNames = sectors.map((s) => str(s).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (view.sector !== 'All') {
+    const match = sectorNames.find((s) => foldWord(s) === foldWord(view.sector));
+    view.sector = match || 'All';
   }
   return view;
 }
@@ -272,7 +291,7 @@ export function fieldDayFlowStripHtml(flow = {}) {
     `<span class="field-day-flow-pill">🤝 Promised: <strong>${formatAmount(promised.amount)}</strong> (${count(promised.stops)} stops)</span> ` +
     `<span class="field-day-flow-pill">💰 Handover expected: <strong>${formatAmount(handover.expectedCash)}</strong>${str(handover.collectorName).trim() ? ` · ${escapeHtml(str(handover.collectorName).trim())}` : ''} (${count(handover.receiptCount)} receipts)</span> ` +
     `<span class="field-day-flow-steps">${stepsHtml}</span> ` +
-    `<span class="field-day-flow-next">Next: ${escapeHtml(str(flow?.nextAction))}</span> ` +
+    `<span class="field-day-flow-next">Next: ${escapeHtml(isPlaceholder(flow?.nextAction) ? 'Continue the route' : str(flow?.nextAction).trim())}</span> ` +
     `<small class="field-day-flow-note">${escapeHtml(str(flow?.figuresNote) || FIELD_DAY_FLOW_FIGURES_NOTE)}</small>` +
     `</div>`;
 }

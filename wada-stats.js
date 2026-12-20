@@ -19,30 +19,36 @@
 // on-time — late-kept needs evidence (fulfilledAt after promisedDate).
 // Promises recorded before the store existed leave no trace here.
 
-const foldDigits = (value) => String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+const foldDigits = (value) => String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9\uff10-\uff19]/g, (ch) => {
   const code = ch.charCodeAt(0);
-  return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  return String(code >= 0xff10 ? code - 0xff10 : code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
 });
+const foldFullwidth = (value) => String(value ?? '').replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const canonId = (value) => foldFullwidth(foldDigits(value)).replace(/[\u00ad\u0640\u200b-\u200d\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+const PLACEHOLDER_IDS = new Set(['-', '--', '\u2014', '\u2013', 'null', 'undefined', 'n/a', 'na', 'none', 'nil']);
 const cleanDate = (value) => {
-  const text = foldDigits(value).trim().slice(0, 10);
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  if (!m) return '';
+  const raw = foldDigits(value).trim();
+  // Date alone, or date + time suffix; trailing junk is not evidence.
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(raw);
+  if (!m || Number(m[1]) < 1900) return '';
+  const text = raw.slice(0, 10);
   const month = Number(m[2]); const day = Number(m[3]);
   const leap = Number(m[1]) % 4 === 0 && (Number(m[1]) % 100 !== 0 || Number(m[1]) % 400 === 0);
   const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return month >= 1 && month <= 12 && day >= 1 && day <= limit ? text : '';
 };
-const cleanStatus = (value) => foldDigits(value).trim().toLowerCase().replace(/[\s_-]+/g, '');
+const cleanStatus = (value) => foldFullwidth(foldDigits(value)).trim().toLowerCase().replace(/[\s_-]+/g, '');
 
 export function wadaPromiseBucket(promise, todayStr) {
-  const status = cleanStatus(promise?.status) || 'pending';
-  if (status === 'cancelled' || status === 'canceled') return 'cancelled';
+  const status = cleanStatus(safeGet(promise, 'status')) || 'pending';
+  if (['cancelled', 'canceled', 'void', 'voided', 'deleted'].includes(status)) return 'cancelled';
   if (status === 'kept') return 'onTime';
   if (status === 'keptlate') return 'late';
   if (status === 'broken') return 'broken';
-  const promisedDate = cleanDate(promise?.promisedDate);
-  if (status === 'fulfilled') {
-    const fulfilledDate = cleanDate(promise?.fulfilledAt);
+  const promisedDate = cleanDate(safeGet(promise, 'promisedDate'));
+  if (['fulfilled', 'done', 'paid', 'complete', 'completed', 'closed'].includes(status)) {
+    const fulfilledDate = cleanDate(safeGet(promise, 'fulfilledAt'));
     if (!fulfilledDate || !promisedDate) return 'onTime';
     return fulfilledDate <= promisedDate ? 'onTime' : 'late';
   }
@@ -62,8 +68,12 @@ export function summarizeWadaPromises(promises, todayStr) {
   const seen = new Set();
   const list = (Array.isArray(promises) ? promises : []).filter((promise) => {
     if (!promise || typeof promise !== 'object' || Array.isArray(promise)) return false;
-    const id = String(promise.id ?? '').trim();
-    if (!id) return true;
+    // A row whose fields throw on read is skipped, never crashes the
+    // whole summary and never silently counts.
+    try { void promise.id; void promise.status; void promise.promisedDate; void promise.fulfilledAt; } catch { return false; }
+    const id = canonId(promise.id);
+    // Placeholder/no id: keep the row, never merge distinct promises.
+    if (!id || PLACEHOLDER_IDS.has(id)) return true;
     if (seen.has(id)) return false;
     seen.add(id);
     return true;

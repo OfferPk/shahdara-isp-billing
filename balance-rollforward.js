@@ -45,8 +45,8 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value.normalize('NFKC')).trim();
-  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const text = foldDigits(value.normalize('NFKC')).replace(/\u066C/g, ',').replace(/\u066B/g, '.').trim();
+  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(text);
   const plain = /^-?\d+(\.\d+)?$/.test(text);
   if (!grouped && !plain) return null;
   const n = Number(text.replace(/,/g, ''));
@@ -64,12 +64,28 @@ function foldMonth(value) {
 function cleanRollText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   if (typeof value === 'number' && !Number.isFinite(value)) return '';
-  return stripBidi(String(value).normalize('NFKC')).trim();
+  return stripBidi(String(value).normalize('NFKC')).replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
+function safeGet(obj, key) { try { return obj ? obj[key] : undefined; } catch { return undefined; } }
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available']);
+function isPlaceholder(text) { return PLACEHOLDERS.has(String(text).toLowerCase()); }
+function canonicalKey(text) {
+  return foldDigits(String(text).normalize('NFKC')).toLowerCase().replace(/\s+/g, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
+}
+function flagOn(value) { return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.trim().toLowerCase())); }
+function isGone(value) {
+  if (!value || typeof value !== 'object') return false;
+  for (const key of ['deleted', 'archived', 'voided', 'cancelled', 'canceled', 'removed']) if (flagOn(safeGet(value, key))) return true;
+  const word = cleanRollText(safeGet(value, 'status') ?? safeGet(value, 'state')).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  return ['deleted', 'cancelled', 'canceled', 'void', 'voided', 'archived', 'removed', 'opted out', 'inactive'].includes(word);
+}
+function safeCents(value) { return Number.isSafeInteger(value) ? value : null; }
+
 
 /** Strict YYYY-MM month key, or false. Urdu/Arabic digits read. */
 export function validRollMonth(value) {
-  return MONTH_RE.test(foldMonth(value));
+  const month = foldMonth(value);
+  return MONTH_RE.test(month) && Number(month.slice(0, 4)) >= 1000;
 }
 
 /**
@@ -82,7 +98,8 @@ export function validRollMonth(value) {
  */
 export function toRollCents(value) {
   const n = plainNumber(value);
-  return n === null ? null : Math.round(n * 100);
+  if (n === null || Math.abs(n * 100 - Math.round(n * 100)) > 1e-9) return null;
+  return Math.round(n * 100);
 }
 
 const rupeesOf = (cents) => (cents === null ? null : cents / 100);
@@ -98,11 +115,12 @@ export const ROLL_LINE_KINDS = Object.freeze(['charge', 'payment', 'concession']
  * zero-filled.
  */
 export function normalizeRollLine(line, kind) {
-  if (!line || typeof line !== 'object') return null;
-  const sourceId = cleanRollText(line.sourceId);
-  const label = cleanRollText(line.label);
-  if (!sourceId || !label || !ROLL_LINE_KINDS.includes(kind)) return null;
-  return { sourceId, label, kind, amountCents: toRollCents(line.amount) };
+  if (!line || typeof line !== 'object' || Array.isArray(line) || isGone(line)) return null;
+  const sourceId = cleanRollText(safeGet(line, 'sourceId'));
+  const label = cleanRollText(safeGet(line, 'label'));
+  if (isPlaceholder(sourceId) || isPlaceholder(label) || !ROLL_LINE_KINDS.includes(kind)) return null;
+  const cents = plainCents(safeGet(line, 'amountCents'));
+  return { sourceId, label, kind, amountCents: cents !== null ? cents : toRollCents(safeGet(line, 'amount')) };
 }
 
 function normalizeLines(lines, kind) {
@@ -114,7 +132,7 @@ function normalizeLines(lines, kind) {
     if (!line) continue;
     // Exact duplicate line counted once; same bill with a different
     // component label (package / late fee) is a different line.
-    const key = `${line.kind}::${line.sourceId}::${line.label}::${line.amountCents}`;
+    const key = `${line.kind}::${canonicalKey(line.sourceId)}::${canonicalKey(line.label)}::${line.amountCents}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(line);
@@ -135,22 +153,23 @@ function sumLines(lines) {
  * computed closing stands on its own and is never claimed checked.
  */
 export function buildCustomerRollForward(input) {
-  if (!input || typeof input !== 'object') return null;
-  const customerId = cleanRollText(input.customerId);
-  if (customerId === '') return null;
-  if (!validRollMonth(input.month)) return null;
-  const month = foldMonth(input.month);
-  const customerName = cleanRollText(input.customerName) || customerId;
-  const mohalla = cleanRollText(input.mohalla);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const customerId = cleanRollText(safeGet(input, 'customerId'));
+  if (isPlaceholder(customerId)) return null;
+  if (!validRollMonth(safeGet(input, 'month'))) return null;
+  const month = foldMonth(safeGet(input, 'month'));
+  const rawName = cleanRollText(safeGet(input, 'customerName'));
+  const customerName = isPlaceholder(rawName) ? customerId : rawName;
+  const mohalla = isPlaceholder(cleanRollText(safeGet(input, 'mohalla'))) ? '' : cleanRollText(safeGet(input, 'mohalla'));
 
-  const charges = normalizeLines(input.charges, 'charge');
-  const payments = normalizeLines(input.payments, 'payment');
-  const concessions = normalizeLines(input.concessions, 'concession');
+  const charges = normalizeLines(safeGet(input, 'charges'), 'charge');
+  const payments = normalizeLines(safeGet(input, 'payments'), 'payment');
+  const concessions = normalizeLines(safeGet(input, 'concessions'), 'concession');
   const allLines = [...charges, ...payments, ...concessions];
   const unusableLines = allLines.filter((line) => line.amountCents === null);
 
-  const openingCents = toRollCents(input.opening);
-  const reportedCents = input.reportedClosing === undefined ? null : toRollCents(input.reportedClosing);
+  const openingCents = toRollCents(safeGet(input, 'opening'));
+  const reportedCents = safeGet(input, 'reportedClosing') === undefined ? null : toRollCents(safeGet(input, 'reportedClosing'));
   // A group total is null when any of its lines is unusable: a partial
   // sum presented as a total would hide the missing amount.
   const groupTotal = (lines) => (lines.some((line) => line.amountCents === null) ? null : sumLines(lines));
@@ -204,18 +223,22 @@ export function buildCustomerRollForward(input) {
 export function buildRollForwardTotals(rows) {
   const byCustomerMonth = new Map();
   for (const row of Array.isArray(rows) ? rows.filter((r) => r && typeof r === 'object') : []) {
-    if (!row || typeof row !== 'object' || row.archived === true) continue;
-    const key = row.customerId !== undefined && row.month !== undefined
-      ? `${cleanRollText(row.customerId)}::${foldMonth(row.month)}` : Symbol();
+    if (!row || typeof row !== 'object' || isGone(row)) continue;
+    const customerId = cleanRollText(safeGet(row, 'customerId'));
+    const key = !isPlaceholder(customerId) && validRollMonth(safeGet(row, 'month'))
+      ? `${canonicalKey(customerId)}::${foldMonth(safeGet(row, 'month'))}` : Symbol();
     byCustomerMonth.set(key, row);
   }
   const list = [...byCustomerMonth.values()];
   // A totals component is null when any row lacks it: summing over a
   // missing figure would silently zero-fill it.
-  const sumOrNull = (key) => (list.length > 0 && list.every((row) => Number.isFinite(row[key]))
-    ? list.reduce((total, row) => total + row[key], 0) : null);
+  const sumOrNull = (key) => {
+    if (!list.length || !list.every((row) => safeCents(safeGet(row, key)) !== null)) return null;
+    const total = list.reduce((acc, row) => acc + safeGet(row, key), 0);
+    return Number.isSafeInteger(total) ? total : null;
+  };
   const sum = (key) => sumOrNull(key) ?? 0;
-  const allUsable = list.length > 0 && list.every((row) => Number.isFinite(row.computedCents));
+  const allUsable = list.length > 0 && list.every((row) => safeCents(safeGet(row, 'computedCents')) !== null);
   const computedCents = allUsable ? sum('computedCents') : null;
   const reportedCents = sumOrNull('reportedCents');
   const reconciles = computedCents === null || reportedCents === null
@@ -224,9 +247,9 @@ export function buildRollForwardTotals(rows) {
   const differenceCents = reconciles === false ? computedCents - reportedCents : null;
   return {
     customerCount: list.length,
-    reconcilingCount: list.filter((row) => row.reconciles === true).length,
-    differingCount: list.filter((row) => row.reconciles === false).length,
-    uncheckableCount: list.filter((row) => row.reconciles !== true && row.reconciles !== false).length,
+    reconcilingCount: list.filter((row) => safeGet(row, 'reconciles') === true).length,
+    differingCount: list.filter((row) => safeGet(row, 'reconciles') === false).length,
+    uncheckableCount: list.filter((row) => safeGet(row, 'reconciles') !== true && safeGet(row, 'reconciles') !== false).length,
     opening: rupeesOf(sumOrNull('openingCents')),
     openingCents: sumOrNull('openingCents'),
     chargesTotal: rupeesOf(sumOrNull('chargesCents')),
@@ -252,16 +275,19 @@ export function rollForwardSummaryText(view) {
   // Owner 5-part fix: whole-rupee amounts print without decimals and
   // with thousands grouping (Rs. 6,000, not Rs. 6000.00); a fractional
   // amount keeps up to two decimals. Null stays "not recorded", never 0.
-  const money = (cents) => (!Number.isFinite(cents) ? 'not recorded' : `Rs. ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
-  const head = view.customerName
-    ? `${view.customerName} — ${view.month}`
-    : `All customers${view.month ? ` — ${view.month}` : ''} — ${view.customerCount} customer${view.customerCount === 1 ? '' : 's'}`;
-  const proof = `${head}: opening ${money(view.openingCents)} + charges ${money(view.chargesCents)} - payments ${money(view.paymentsCents)} - concessions ${money(view.concessionsCents)} = computed closing ${money(view.computedCents)}.`;
-  if (view.reconciles === true) return `${proof} Reported closing ${money(view.reportedCents)} matches.`;
-  if (view.reconciles === false) {
-    return `${proof} Reported closing ${money(view.reportedCents)} differs by ${money(view.differenceCents)} — the difference is shown, not forced away.`;
+  const money = (cents) => (safeCents(cents) === null ? 'not recorded' : `Rs. ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
+  const name = cleanRollText(safeGet(view, 'customerName'));
+  const month = validRollMonth(safeGet(view, 'month')) ? foldMonth(safeGet(view, 'month')) : '';
+  const count = Number.isSafeInteger(safeGet(view, 'customerCount')) && safeGet(view, 'customerCount') >= 0 ? safeGet(view, 'customerCount') : 0;
+  const head = name && !isPlaceholder(name)
+    ? `${name}${month ? ` — ${month}` : ''}`
+    : `All customers${month ? ` — ${month}` : ''} — ${count} customer${count === 1 ? '' : 's'}`;
+  const proof = `${head}: opening ${money(safeGet(view, 'openingCents'))} + charges ${money(safeGet(view, 'chargesCents'))} - payments ${money(safeGet(view, 'paymentsCents'))} - concessions ${money(safeGet(view, 'concessionsCents'))} = computed closing ${money(safeGet(view, 'computedCents'))}.`;
+  if (safeGet(view, 'reconciles') === true) return `${proof} Reported closing ${money(safeGet(view, 'reportedCents'))} matches.`;
+  if (safeGet(view, 'reconciles') === false) {
+    return `${proof} Reported closing ${money(safeGet(view, 'reportedCents'))} differs by ${money(safeGet(view, 'differenceCents'))} — the difference is shown, not forced away.`;
   }
-  const unusable = (view.unusableLines ?? []).length;
+  const unusable = Array.isArray(safeGet(view, 'unusableLines')) ? safeGet(view, 'unusableLines').length : 0;
   return `${proof} No independent closing to check against${unusable ? `, and ${unusable} unusable line${unusable === 1 ? '' : 's'}` : ''}.`;
 }
 
@@ -274,17 +300,17 @@ export function rollForwardSummaryText(view) {
  */
 export function rollForwardEquationHtml(view) {
   if (!view || typeof view !== 'object') return '';
-  const money = (cents) => (!Number.isFinite(cents) ? 'Not recorded' : `Rs. ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
-  const reported = view.reconciles === true ? `${money(view.reportedCents)} ✓`
-    : view.reconciles === false ? `${money(view.reportedCents)} · Δ ${money(view.differenceCents)}`
+  const money = (cents) => (safeCents(cents) === null ? 'Not recorded' : `Rs. ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
+  const reported = safeGet(view, 'reconciles') === true ? `${money(safeGet(view, 'reportedCents'))} ✓`
+    : safeGet(view, 'reconciles') === false ? `${money(safeGet(view, 'reportedCents'))} · Δ ${money(safeGet(view, 'differenceCents'))}`
     : 'Not recorded';
   const box = (label, value) => `<div class="ds-stat-box"><span class="ds-stat-box__label">${label}</span><span class="ds-stat-box__value">${value}</span></div>`;
   return `<div class="roll-forward-equation" role="status">`
-    + box('Opening', money(view.openingCents))
-    + box('+ Charges', money(view.chargesCents))
-    + box('− Payments', money(view.paymentsCents))
-    + box('− Concessions', money(view.concessionsCents))
-    + box('= Computed', money(view.computedCents))
+    + box('Opening', money(safeGet(view, 'openingCents')))
+    + box('+ Charges', money(safeGet(view, 'chargesCents')))
+    + box('− Payments', money(safeGet(view, 'paymentsCents')))
+    + box('− Concessions', money(safeGet(view, 'concessionsCents')))
+    + box('= Computed', money(safeGet(view, 'computedCents')))
     + box('Reported', reported)
     + `</div>`;
 }
@@ -293,37 +319,38 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const moneyCell = (cents) => (!Number.isFinite(cents) ? 'Not recorded' : `Rs. ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
+const moneyCell = (cents) => (safeCents(cents) === null ? 'Not recorded' : `Rs. ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
 
 function rollLinesHtml(lines, title) {
   const safe = Array.isArray(lines) ? lines.filter((line) => line && typeof line === 'object') : [];
   if (!safe.length) return '';
-  const rows = safe.map((line) => `<tr><td>${escapeHtml(line.label)}</td><td>${escapeHtml(line.sourceId)}</td><td>${moneyCell(line.amountCents)}</td></tr>`).join('');
+  const rows = safe.map((line) => `<tr><td>${escapeHtml(cleanRollText(safeGet(line, 'label')))}</td><td>${escapeHtml(cleanRollText(safeGet(line, 'sourceId')))}</td><td>${moneyCell(safeGet(line, 'amountCents'))}</td></tr>`).join('');
   return `<p class="ds-note-text ds-note-text--title"><strong>${escapeHtml(title)}</strong></p><div class="table-scroll"><table class="data-table"><thead><tr><th>Line</th><th>Source record</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 /** Detail table for one customer's roll-forward, every line traced. */
 export function rollForwardHtml(row) {
   if (!row || typeof row !== 'object') return '';
-  const statusText = row.reconciles === true ? 'Reconciles — computed and reported closing match.'
-    : row.reconciles === false ? `Does NOT reconcile — difference ${moneyCell(row.differenceCents)} shown plainly, not forced away.`
+  const statusText = safeGet(row, 'reconciles') === true ? 'Reconciles — computed and reported closing match.'
+    : safeGet(row, 'reconciles') === false ? `Does NOT reconcile — difference ${moneyCell(safeGet(row, 'differenceCents'))} shown plainly, not forced away.`
     : 'Uncheckable — no independent closing supplied, or a figure is unusable.';
-  const unusableNote = (row.unusableLines ?? []).length
-    ? `<p class="ds-note-text">Unusable amounts (counted, never zero-filled): ${escapeHtml(row.unusableLines.map((line) => `${line.label} (${line.sourceId})`).join(', '))}.</p>`
+  const unusableList = Array.isArray(safeGet(row, 'unusableLines')) ? safeGet(row, 'unusableLines').filter((line) => line && typeof line === 'object') : [];
+  const unusableNote = unusableList.length
+    ? `<p class="ds-note-text">Unusable amounts (counted, never zero-filled): ${escapeHtml(unusableList.map((line) => `${cleanRollText(safeGet(line, 'label'))} (${cleanRollText(safeGet(line, 'sourceId'))})`).join(', '))}.</p>`
     : '';
   return `<p class="ds-note-text">${escapeHtml(rollForwardSummaryText(row))}</p>`
     + `<p class="ds-note-text"><strong>${escapeHtml(statusText)}</strong></p>`
     + unusableNote
-    + rollLinesHtml(row.charges, 'Charges — bills raised this month')
-    + rollLinesHtml(row.payments, 'Payments — cash received this month')
-    + rollLinesHtml(row.concessions, 'Concessions and waivers — existing paths only');
+    + rollLinesHtml(safeGet(row, 'charges'), 'Charges — bills raised this month')
+    + rollLinesHtml(safeGet(row, 'payments'), 'Payments — cash received this month')
+    + rollLinesHtml(safeGet(row, 'concessions'), 'Concessions and waivers — existing paths only');
 }
 
 /** Summary table over per-customer rows. */
 export function rollForwardTableHtml(rows) {
   const list = Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object') : [];
   if (!list.length) return '<p class="ds-note-text">No roll-forward rows for this month.</p>';
-  const body = list.map((row) => `<tr><td>${escapeHtml(row.customerName)}</td><td>${escapeHtml(row.mohalla || 'Not recorded')}</td><td>${moneyCell(row.openingCents)}</td><td>${moneyCell(row.chargesCents)}</td><td>${moneyCell(row.paymentsCents)}</td><td>${moneyCell(row.concessionsCents)}</td><td>${moneyCell(row.computedCents)}</td><td>${moneyCell(row.reportedCents)}</td><td>${row.reconciles === true ? '<span class="report-status report-status-paid">✓ Match</span>' : row.reconciles === false ? `<span class="report-status report-status-partial">Differs ${moneyCell(row.differenceCents)}</span>` : '<span class="report-status report-status-not-set">Uncheckable</span>'}</td></tr>`).join('');
+  const body = list.map((row) => `<tr><td>${escapeHtml(cleanRollText(safeGet(row, 'customerName')))}</td><td>${escapeHtml(cleanRollText(safeGet(row, 'mohalla')) || 'Not recorded')}</td><td>${moneyCell(safeGet(row, 'openingCents'))}</td><td>${moneyCell(safeGet(row, 'chargesCents'))}</td><td>${moneyCell(safeGet(row, 'paymentsCents'))}</td><td>${moneyCell(safeGet(row, 'concessionsCents'))}</td><td>${moneyCell(safeGet(row, 'computedCents'))}</td><td>${moneyCell(safeGet(row, 'reportedCents'))}</td><td>${safeGet(row, 'reconciles') === true ? '<span class="report-status report-status-paid">✓ Match</span>' : safeGet(row, 'reconciles') === false ? `<span class="report-status report-status-partial">Differs ${moneyCell(safeGet(row, 'differenceCents'))}</span>` : '<span class="report-status report-status-not-set">Uncheckable</span>'}</td></tr>`).join('');
   // Owner 5-part fix: the nine-column table scrolls inside its own
   // card on a phone instead of clipping the columns after Charges.
   // Area Analytics polish: short headers (Paid / Computed / Reported /
@@ -340,11 +367,14 @@ const csvCell = (value) => {
 /** CSV over per-customer rows, one row per customer plus a totals row. */
 export function rollForwardCsv(rows, totals) {
   const lines = [['Customer', 'Mohalla', 'Month', 'Opening', 'Charges', 'Payments', 'Concessions', 'Computed closing', 'Reported closing', 'Reconciles', 'Difference'].map(csvCell).join(',')];
-  for (const row of Array.isArray(rows) ? rows : []) {
-    lines.push([row.customerName, row.mohalla || '', row.month, row.opening ?? '', row.chargesTotal ?? '', row.paymentsTotal ?? '', row.concessionsTotal ?? '', row.computedClosing ?? '', row.reportedClosing ?? '', row.reconciles === null ? 'uncheckable' : String(row.reconciles), row.difference ?? ''].map(csvCell).join(','));
+  const num = (row, key) => (Number.isFinite(safeGet(row, key)) ? safeGet(row, key) : '');
+  const rec = (row) => (safeGet(row, 'reconciles') === true ? 'true' : safeGet(row, 'reconciles') === false ? 'false' : 'uncheckable');
+  const csvText = (row, key) => { const v = safeGet(row, key); return (typeof v === 'string' || typeof v === 'number') ? stripBidi(String(v)) : ''; };
+  for (const row of (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r === 'object')) {
+    lines.push([csvText(row, 'customerName'), csvText(row, 'mohalla'), validRollMonth(safeGet(row, 'month')) ? foldMonth(safeGet(row, 'month')) : '', num(row, 'opening'), num(row, 'chargesTotal'), num(row, 'paymentsTotal'), num(row, 'concessionsTotal'), num(row, 'computedClosing'), num(row, 'reportedClosing'), rec(row), num(row, 'difference')].map(csvCell).join(','));
   }
-  if (totals) {
-    lines.push(['TOTAL', '', totals.month ?? '', totals.opening ?? '', totals.chargesTotal ?? '', totals.paymentsTotal ?? '', totals.concessionsTotal ?? '', totals.computedClosing ?? '', totals.reportedClosing ?? '', totals.reconciles === null ? 'uncheckable' : String(totals.reconciles), totals.difference ?? ''].map(csvCell).join(','));
+  if (totals && typeof totals === 'object') {
+    lines.push(['TOTAL', '', validRollMonth(safeGet(totals, 'month')) ? foldMonth(safeGet(totals, 'month')) : '', num(totals, 'opening'), num(totals, 'chargesTotal'), num(totals, 'paymentsTotal'), num(totals, 'concessionsTotal'), num(totals, 'computedClosing'), num(totals, 'reportedClosing'), rec(totals), num(totals, 'difference')].map(csvCell).join(','));
   }
   return lines.join('\n');
 }

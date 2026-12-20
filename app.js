@@ -696,7 +696,7 @@ import { setLiveWaada, clearLiveWaadaIfMatched } from './waada-write.js';
 import { wadaDashboardTotals, wadaDashboardCustomers, wadaDashboardSearchRows, wadaDashboardSummaryText, wadaDashboardHtml, wadaDashboardCsv, wadaDashboardFilename } from './wada-dashboard.js';
 import { summarizeWadaPromises, wadaPromiseBucket } from './wada-stats.js';
 import { namePrefixLookupMatches, namePrefixLookupHtml } from './name-prefix-lookup.js';
-import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename } from './installation-dashboard.js';
+import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename, createInstallationFeeQueue, installationFeeQueueHtml, installationFeeQueueToggleText, installationFeeQueueSave, installationFeeQueueSkip, installationFeeQueueBack, installationFeeQueueJump, installationFeeQueueUndo, installationFeeInputError } from './installation-dashboard.js';
 import { normalizePaymentFailureList, recordPaymentFailure, removePaymentFailure, paymentFailuresSorted, paymentFailuresForCustomer, paymentFailureCountsForCustomer, paymentFailureAllHtml, paymentFailureSummaryText, paymentFailureCsv, paymentFailureFilename } from './payment-failure.js';
 import { normalizeCorrectionApprovalList, recordCorrectionApproval, removeCorrectionApproval, approvalsSorted, approvalsForPeriod, approvalsMissingSecondApprover, correctionApprovalAllHtml, correctionApprovalSummaryText, correctionApprovalCsv, correctionApprovalFilename } from './correction-approval.js';
 import { normalizePartPaymentReceiptNoteList, recordPartPaymentReceiptNote, removePartPaymentReceiptNote, findPartPaymentReceiptNote, receiptNotesForCustomer, receiptNotesSorted, receiptNoteAllHtml, receiptNoteSummaryText, receiptNoteCsv, receiptNoteFilename, receiptsMissingReceiptNotes, reconcileReceiptNote } from './part-payment-receipt-note.js';
@@ -3063,6 +3063,180 @@ function renderTotalInstallationSection(state) {
   // fallback marks it animated) so it can animate 0% -> final on
   // scroll; after that, every render writes the final width.
   if (barFillEl) barFillEl.style.width = sectionEl.dataset.totalInstallAnimated === '1' ? `${percent}%` : '0%';
+  renderInstallFeeQueue(sectionEl);
+}
+
+// Total Installation Fee — Not Written Yet queue (Chief, 2026-12-20):
+// the card above counted the customers whose installation fee is not
+// written yet but was display-only. This adds the writing queue
+// under the same card: tap a name, write the fee, Save & next brings
+// the next not-written customer automatically; Skip/Back/Undo/Edit
+// are one tap each. The fee is saved through updateCustomerProfile
+// onto customer.connectionFee — the same field the profile shows —
+// so the profile, this card's total, and the JSON backup all update
+// together and the customer id never changes. The queue logic and
+// markup live in installation-dashboard.js; this is only the wiring.
+let installFeeQueueSession = null;
+let installFeeQueueOpen = false;
+let installFeeQueueError = '';
+function renderInstallFeeQueue(sectionEl) {
+  // Amber icon alignment (Chief, 2026-12-20 14:16): the not-written
+  // tile is the only one of the three without a tile-icon row, so
+  // its label and value sat a line higher than its neighbours and
+  // the amber dot floated off the value's level. Give it the same
+  // 20px icon row (amber dot centred in it) and pin the value row
+  // to one centred line, in Urdu and English alike. Scoped to this
+  // tile only; no shared stylesheet changes.
+  const amberTileEl = sectionEl.querySelector('.total-install-not-written');
+  if (amberTileEl && !amberTileEl.dataset.ifnwAligned) {
+    amberTileEl.dataset.ifnwAligned = '1';
+    const iconEl = document.createElement('span');
+    iconEl.className = 'total-install-tile-icon ifnw-amber-icon';
+    iconEl.setAttribute('aria-hidden', 'true');
+    iconEl.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;line-height:1;color:var(--ds-warning);';
+    const amberDotEl = document.createElement('span');
+    amberDotEl.style.cssText = 'display:block;width:10px;height:10px;background:var(--ds-warning);';
+    amberDotEl.style.borderRadius = '50%';
+    iconEl.appendChild(amberDotEl);
+    amberTileEl.insertBefore(iconEl, amberTileEl.firstChild);
+    const valueRowEl = amberTileEl.querySelector('.total-install-value-row');
+    if (valueRowEl) {
+      valueRowEl.style.cssText = 'display:flex;align-items:center;gap:6px;line-height:1;min-width:0;';
+      const dotEl = valueRowEl.querySelector('.total-install-dot');
+      if (dotEl) { dotEl.style.cssText = 'flex:none;align-self:center;width:8px;height:8px;background:var(--ds-warning);'; dotEl.style.borderRadius = '50%'; }
+      const valEl = valueRowEl.querySelector('.home-kpi-val');
+      if (valEl) valEl.style.lineHeight = '1';
+    }
+  }
+  const cardEl = sectionEl.querySelector('.home-today-card') || sectionEl;
+  let boxEl = cardEl.querySelector('#installFeeQueueBox');
+  if (!boxEl) {
+    boxEl = document.createElement('div');
+    boxEl.id = 'installFeeQueueBox';
+    boxEl.style.cssText = 'display:grid;gap:8px;margin-top:10px;box-sizing:border-box;';
+    cardEl.appendChild(boxEl);
+  }
+  const lang = currentAppLanguage() === 'ur' ? 'ur' : 'en';
+  if (!installFeeQueueSession) installFeeQueueSession = createInstallationFeeQueue(state.customers || []);
+  const toggleLabel = installationFeeQueueToggleText(state.customers || [], lang, installFeeQueueOpen);
+  boxEl.innerHTML = `<button type="button" class="primary-button ifnw-toggle" data-ifnw-action="toggle" aria-expanded="${installFeeQueueOpen}" style="min-height:48px;width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;">${escapeHtml(toggleLabel)}</button>`
+    + (installFeeQueueOpen
+      ? installationFeeQueueHtml({ customers: state.customers || [], session: installFeeQueueSession, lang, error: installFeeQueueError })
+      : '');
+  // Tap sizing for the queue screen (48px, one-hand, 360px): the
+  // module markup carries ifnw- classes only, so the sizes are
+  // applied here on mount instead of inline styles in the module.
+  boxEl.querySelectorAll('.ifnw-queue button').forEach((btn) => {
+    btn.style.cssText = 'min-height:48px;min-width:48px;padding:10px 14px;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;';
+  });
+  boxEl.querySelectorAll('.ifnw-row, .ifnw-name').forEach((btn) => {
+    btn.style.width = '100%';
+    btn.style.textAlign = 'start';
+  });
+  const ifnwNameEl = boxEl.querySelector('.ifnw-name');
+  if (ifnwNameEl) ifnwNameEl.style.fontSize = '1.05rem';
+  boxEl.querySelectorAll('.ifnw-actions').forEach((rowEl) => {
+    rowEl.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-sizing:border-box;';
+  });
+  const ifnwSaveEl = boxEl.querySelector('.ifnw-save');
+  if (ifnwSaveEl) ifnwSaveEl.style.flex = '1 1 140px';
+  boxEl.querySelectorAll('.ifnw-skip, .ifnw-back, .ifnw-undo').forEach((btn) => { btn.style.flex = '1 1 96px'; });
+  const ifnwProfileEl = boxEl.querySelector('.ifnw-profile');
+  if (ifnwProfileEl) ifnwProfileEl.style.flex = '1 1 120px';
+  boxEl.querySelectorAll('.ifnw-current, .ifnw-remaining, .ifnw-written').forEach((el) => {
+    el.style.cssText = 'display:grid;gap:8px;box-sizing:border-box;';
+  });
+  boxEl.querySelectorAll('.ifnw-written-row, .ifnw-head').forEach((el) => {
+    el.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;box-sizing:border-box;overflow-wrap:anywhere;';
+  });
+  const ifnwLabelEl = boxEl.querySelector('.ifnw-fee-label');
+  if (ifnwLabelEl) ifnwLabelEl.style.cssText = 'display:grid;gap:4px;box-sizing:border-box;';
+  const ifnwInputEl = boxEl.querySelector('.ifnw-fee-input');
+  if (ifnwInputEl) ifnwInputEl.style.cssText = 'min-height:48px;font-size:16px;width:100%;box-sizing:border-box;padding:10px 12px;';
+  const ifnwErrorEl = boxEl.querySelector('.ifnw-error');
+  if (ifnwErrorEl) ifnwErrorEl.style.overflowWrap = 'anywhere';
+  const ifnwFillEl = boxEl.querySelector('.ifnw-progress-fill');
+  if (ifnwFillEl) ifnwFillEl.style.width = `${ifnwFillEl.dataset.ifnwPercent || 0}%`;
+  if (!boxEl.dataset.ifnwBound) {
+    boxEl.dataset.ifnwBound = '1';
+    boxEl.addEventListener('click', (event) => {
+      const profileBtn = event.target.closest('[data-ifnw-profile]');
+      if (profileBtn) { selectCustomer(profileBtn.dataset.ifnwProfile); return; }
+      const jumpBtn = event.target.closest('[data-ifnw-jump]');
+      if (jumpBtn) {
+        const jumped = installationFeeQueueJump(installFeeQueueSession, state.customers || [], jumpBtn.dataset.ifnwJump);
+        if (jumped.ok) { installFeeQueueSession = jumped.session; installFeeQueueError = ''; }
+        renderDashboard();
+        return;
+      }
+      const actionBtn = event.target.closest('[data-ifnw-action]');
+      if (!actionBtn || actionBtn.disabled) return;
+      const action = actionBtn.dataset.ifnwAction;
+      const langNow = currentAppLanguage() === 'ur' ? 'ur' : 'en';
+      if (action === 'toggle') {
+        installFeeQueueOpen = !installFeeQueueOpen;
+        if (installFeeQueueOpen) installFeeQueueSession = createInstallationFeeQueue(state.customers || []);
+        installFeeQueueError = '';
+        renderDashboard();
+        return;
+      }
+      if (action === 'save') {
+        const inputEl = boxEl.querySelector('[data-ifnw-input]');
+        const result = installationFeeQueueSave(installFeeQueueSession, state.customers || [], inputEl ? inputEl.value : '');
+        if (!result.ok) {
+          // A refused amount saves nothing; the error stays on screen
+          // in the operator's language and the typed text is kept.
+          installFeeQueueError = installationFeeInputError(result.code, langNow);
+          renderDashboard();
+          const keptEl = document.querySelector('#installFeeQueueBox [data-ifnw-input]');
+          if (keptEl && inputEl) { keptEl.value = inputEl.value; keptEl.focus(); }
+          return;
+        }
+        try {
+          state = updateCustomerProfile(state, result.savedId, { connectionFee: result.fee });
+        } catch (err) {
+          installFeeQueueError = err && err.message ? err.message : installationFeeInputError('invalid', langNow);
+          renderDashboard();
+          return;
+        }
+        installFeeQueueSession = result.session;
+        installFeeQueueError = '';
+        save();
+        if (selectedCustomerId === result.savedId) renderDetail();
+        toast(langNow === 'ur' ? 'فیس محفوظ ہو گئی۔' : 'Installation fee saved.');
+        return;
+      }
+      if (action === 'skip' || action === 'back') {
+        const result = action === 'skip'
+          ? installationFeeQueueSkip(installFeeQueueSession, state.customers || [])
+          : installationFeeQueueBack(installFeeQueueSession, state.customers || []);
+        installFeeQueueSession = result.session;
+        installFeeQueueError = '';
+        renderDashboard();
+        return;
+      }
+      if (action === 'undo') {
+        const result = installationFeeQueueUndo(installFeeQueueSession, state.customers || []);
+        if (result.ok && result.undone && result.undone.type === 'save') {
+          try {
+            state = updateCustomerProfile(state, result.undone.id, { connectionFee: result.undone.prevFee });
+          } catch (err) {
+            installFeeQueueError = err && err.message ? err.message : installationFeeInputError('invalid', langNow);
+            renderDashboard();
+            return;
+          }
+          installFeeQueueSession = result.session;
+          installFeeQueueError = '';
+          save();
+          if (selectedCustomerId === result.undone.id) renderDetail();
+          return;
+        }
+        if (result.ok) installFeeQueueSession = result.session;
+        installFeeQueueError = '';
+        renderDashboard();
+      }
+    });
+  }
 }
 
 function renderDashboard() {

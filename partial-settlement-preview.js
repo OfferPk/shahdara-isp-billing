@@ -59,28 +59,46 @@ function formatAmountDefault(cents) {
 
 
 function asciiDigits(value) {
-  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
-    const code = ch.charCodeAt(0);
-    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-  });
+  return value
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+    });
 }
+// A damaged record whose field getter throws must never crash the
+// preview; the field simply reads as absent.
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+const PLACEHOLDERS = new Set(['', '-', '\u2014', 'unknown', 'tbd', 'n/a', 'na', 'null', 'undefined', 'none', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '?']);
 function strictNumber(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value !== 'string') return null;
-  const text = asciiDigits(value).trim();
-  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
-  const amount = Number(text);
-  return Number.isFinite(amount) ? amount : null;
+  // Grouping commas (western or lakh), fullwidth/Urdu digits and the
+  // Arabic separators read as written; an absurd figure is refused.
+  let amount = null;
+  if (typeof value === 'number') amount = Number.isFinite(value) ? value : null;
+  else if (typeof value === 'string') {
+    const text = asciiDigits(value).replace(/\u066b/g, '.').replace(/\u066c/g, ',').trim();
+    if (/^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$/.test(text)) amount = Number(text.replace(/,/g, ''));
+  }
+  if (amount === null || !Number.isFinite(amount) || Math.abs(amount) > 1e14) return null;
+  return amount;
 }
 function cleanText(value, cap) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, cap).trim();
+  // Bidi/zero-width marks strip away and a placeholder label is no
+  // label at all; truncation never splits a surrogate pair.
+  const text = value.normalize('NFKC')
+    .replace(/[\u200b\u200e\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '')
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (PLACEHOLDERS.has(text.toLowerCase())) return '';
+  return text.slice(0, cap).replace(/[\ud800-\udbff]$/, '').trim();
 }
 
 function validMonth(value) {
   if (typeof value !== 'string') return '';
   const month = asciiDigits(value).trim();
-  return STRICT_MONTH.test(month) ? month : '';
+  return STRICT_MONTH.test(month) && Number(month.slice(0, 4)) >= 1 ? month : '';
 }
 
 function positiveCents(value) {
@@ -175,31 +193,33 @@ function walkPlannedCharges(plannedCharges, leftoverCents) {
 export function settlementPreview(input) {
   const empty = { lines: [], leftoverCents: 0, totalAppliedCents: 0 };
   if (!input || typeof input !== 'object') return empty;
-  const amountCents = positiveCents(input.amountCents);
+  const amountCents = positiveCents(safeGet(input, 'amountCents'));
   if (amountCents <= 0) return empty;
-  const targetMonth = validMonth(input.targetMonth);
+  const targetMonth = validMonth(safeGet(input, 'targetMonth'));
   if (!targetMonth) return empty;
-  let advanceTargetMonth = validMonth(input.advanceTargetMonth);
+  let advanceTargetMonth = validMonth(safeGet(input, 'advanceTargetMonth'));
   if (advanceTargetMonth && advanceTargetMonth < targetMonth) advanceTargetMonth = '';
 
   // Plan 626: keep only usable planned charges — a charge with no
   // label or no positive amount is left out, never guessed.
   const plannedCharges = [];
-  for (const charge of Array.isArray(input.charges) ? input.charges : []) {
-    const amount = positiveCents(charge?.amountCents);
-    const label = cleanText(charge?.label, 80);
+  const rawCharges = safeGet(input, 'charges');
+  for (const charge of Array.isArray(rawCharges) ? rawCharges : []) {
+    const amount = positiveCents(safeGet(charge, 'amountCents'));
+    const label = cleanText(safeGet(charge, 'label'), 80);
     if (!label || amount <= 0) continue;
-    const balance = Math.max(positiveCents(charge?.balanceCents) || amount, amount);
-    if (plannedCharges.some((c) => c.label === label && c.amountCents === amount && c.balanceCents === balance)) continue;
+    const balance = Math.max(positiveCents(safeGet(charge, 'balanceCents')) || amount, amount);
+    if (plannedCharges.some((c) => c.label.toLowerCase() === label.toLowerCase() && c.amountCents === amount && c.balanceCents === balance)) continue;
     plannedCharges.push({ label, amountCents: amount, balanceCents: balance });
   }
 
   // One row per month, oldest first; duplicate months merge by
   // summing what is still owed, so a month is never counted twice.
   const byMonth = new Map();
-  for (const bill of Array.isArray(input.bills) ? input.bills : []) {
-    const month = validMonth(bill?.month);
-    const balance = positiveCents(bill?.balanceDueCents);
+  const rawBills = safeGet(input, 'bills');
+  for (const bill of Array.isArray(rawBills) ? rawBills : []) {
+    const month = validMonth(safeGet(bill, 'month'));
+    const balance = positiveCents(safeGet(bill, 'balanceDueCents'));
     if (!month || balance <= 0) continue;
     const merged = (byMonth.get(month) ?? 0) + balance;
     if (Number.isSafeInteger(merged)) byMonth.set(month, merged);
@@ -280,10 +300,10 @@ export function settlementPreview(input) {
 export function settlementPreviewLineText(line, formatAmount = formatAmountDefault) {
   if (!line || typeof line !== 'object') return '';
   if (Array.isArray(line)) return '';
-  const label = settlementPreviewMonthLabel(line.month);
+  const label = settlementPreviewMonthLabel(safeGet(line, 'month'));
   if (!label) return '';
-  const appliedCents = positiveCents(line.appliedCents);
-  const balanceCents = positiveCents(line.balanceDueCents);
+  const appliedCents = positiveCents(safeGet(line, 'appliedCents'));
+  const balanceCents = positiveCents(safeGet(line, 'balanceDueCents'));
   if (appliedCents <= 0 || balanceCents <= 0) return '';
   const applied = safeFormat(formatAmount, appliedCents);
   if (appliedCents >= balanceCents) return `${label}: ${applied} settled in full`;
@@ -303,10 +323,10 @@ export function settlementPreviewLineText(line, formatAmount = formatAmountDefau
 function settlementPreviewChargeLineText(chargeLine, formatAmount = formatAmountDefault) {
   if (!chargeLine || typeof chargeLine !== 'object') return '';
   if (Array.isArray(chargeLine)) return '';
-  const label = cleanText(chargeLine.label, 80);
+  const label = cleanText(safeGet(chargeLine, 'label'), 80);
   if (!label) return '';
-  const appliedCents = positiveCents(chargeLine.appliedCents);
-  const balanceCents = positiveCents(chargeLine.balanceCents);
+  const appliedCents = positiveCents(safeGet(chargeLine, 'appliedCents'));
+  const balanceCents = positiveCents(safeGet(chargeLine, 'balanceCents'));
   if (appliedCents <= 0 || balanceCents <= 0) return '';
   const applied = safeFormat(formatAmount, appliedCents);
   if (appliedCents >= balanceCents) return `${label}: ${applied} settled in full`;
@@ -340,9 +360,11 @@ export function settlementPreviewLeftoverText(leftoverCents, advanceTargetMonth 
  * charge is its own line, in engine order, after the bill lines.
  */
 export function settlementPreviewMarkup(preview, advanceTargetMonth = '', formatAmount = formatAmountDefault) {
-  const chargeLines = Array.isArray(preview?.chargeLines) ? preview.chargeLines : [];
-  if (!preview || !Array.isArray(preview.lines) || (preview.lines.length === 0 && chargeLines.length === 0)) return '';
-  const items = preview.lines
+  const rawChargeLines = safeGet(preview, 'chargeLines');
+  const chargeLines = Array.isArray(rawChargeLines) ? rawChargeLines : [];
+  const rawLines = safeGet(preview, 'lines');
+  if (!preview || !Array.isArray(rawLines) || (rawLines.length === 0 && chargeLines.length === 0)) return '';
+  const items = rawLines
     .map((line) => settlementPreviewLineText(line, formatAmount))
     .filter(Boolean)
     .map((text) => `<li>${escapeHtml(text)}</li>`)
@@ -352,7 +374,7 @@ export function settlementPreviewMarkup(preview, advanceTargetMonth = '', format
     .filter(Boolean)
     .map((text) => `<li>${escapeHtml(text)}</li>`)
     .join('');
-  const leftover = settlementPreviewLeftoverText(preview.leftoverCents, advanceTargetMonth, formatAmount, chargeLines.length > 0);
+  const leftover = settlementPreviewLeftoverText(safeGet(preview, 'leftoverCents'), advanceTargetMonth, formatAmount, chargeLines.length > 0);
   const leftoverItem = leftover ? `<li>${escapeHtml(leftover)}</li>` : '';
   if (!items && !chargeItems && !leftoverItem) return '';
   return `<ul class="psp-lines">${items}${chargeItems}${leftoverItem}</ul>`;

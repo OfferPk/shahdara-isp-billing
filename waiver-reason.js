@@ -58,10 +58,21 @@ export const WAIVER_REASON_STARTERS = Object.freeze([
 
 function cleanText(value) {
   // Control, bidi and zero-width marks fold away so stored text can
-  // never break a one-line display or hide characters.
+  // never break a one-line display or hide characters. NFKC folds
+  // fullwidth code/category text to the same reason.
   return typeof value === 'string'
-    ? value.replace(/[\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC').replace(/[\u200b\u200e\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
+}
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+const PLACEHOLDERS = new Set(['', '-', '\u2014', 'unknown', 'tbd', 'n/a', 'na', 'null', 'undefined', 'none', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '?']);
+function isPlaceholder(text) {
+  return PLACEHOLDERS.has(String(text ?? '').toLowerCase());
+}
+function capText(text, cap) {
+  return text.slice(0, cap).replace(/[\ud800-\udbff]$/, '').trim();
 }
 
 // A catalogue code is a short token, never free words: spaces or
@@ -74,10 +85,11 @@ function cleanWaiverCode(value) {
 
 export function normalizeWaiverReason(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const code = cleanWaiverCode(raw.code);
-  const meaning = cleanText(raw.meaning).slice(0, 160);
-  const category = cleanText(raw.category).slice(0, 60);
-  if (!code || !meaning || !category) return null;
+  const code = cleanWaiverCode(safeGet(raw, 'code'));
+  const meaning = capText(cleanText(safeGet(raw, 'meaning')), 160);
+  const category = capText(cleanText(safeGet(raw, 'category')), 60);
+  if (!code || isPlaceholder(code) || !meaning || isPlaceholder(meaning)
+    || !category || isPlaceholder(category)) return null;
   return { code, meaning, category };
 }
 
@@ -132,18 +144,36 @@ export function waiverReasonsForCategory(list, category) {
 // uncatalogued rather than being guessed into a reason.
 function waiverReasonCodeOf(waiver) {
   if (!waiver || typeof waiver !== 'object') return '';
-  return cleanWaiverCode(waiver.reasonCode);
+  return cleanWaiverCode(safeGet(waiver, 'reasonCode'));
+}
+
+// The same waiver record listed twice (a re-imported backup) counts
+// once, by canonical id; a waiver with no usable id still counts.
+function uniqueWaivers(waivers) {
+  const list = Array.isArray(waivers) ? waivers : [];
+  const seen = new Set();
+  const out = [];
+  for (const waiver of list) {
+    const rawId = safeGet(waiver, 'id');
+    const id = typeof rawId === 'string' ? cleanText(rawId).toLowerCase() : '';
+    if (id && !isPlaceholder(id)) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    out.push(waiver);
+  }
+  return out;
 }
 
 export function waiversForReason(waivers, code) {
   const wanted = cleanWaiverCode(code);
   if (!wanted || !Array.isArray(waivers)) return [];
-  return waivers.filter((waiver) => waiverReasonCodeOf(waiver) === wanted);
+  return uniqueWaivers(waivers).filter((waiver) => waiverReasonCodeOf(waiver) === wanted);
 }
 
 export function waiverReasonCounts(catalogue, waivers) {
   const entries = waiverReasonsSorted(catalogue);
-  const list = Array.isArray(waivers) ? waivers : [];
+  const list = uniqueWaivers(waivers);
   return entries.map((entry) => ({
     code: entry.code,
     meaning: entry.meaning,
@@ -154,7 +184,7 @@ export function waiverReasonCounts(catalogue, waivers) {
 
 export function waiverReasonUncataloguedCount(catalogue, waivers) {
   const known = new Set(waiverReasonsSorted(catalogue).map((entry) => entry.code));
-  const list = Array.isArray(waivers) ? waivers : [];
+  const list = uniqueWaivers(waivers);
   return list.filter((waiver) => !known.has(waiverReasonCodeOf(waiver))).length;
 }
 
@@ -199,10 +229,11 @@ export function waiverReasonAllHtml(entries) {
 }
 
 function csvCell(value) {
-  let text = String(value ?? '');
+  let text = String(value ?? '').normalize('NFKC');
   // Spreadsheet formula guard: a meaning or category starting with
-  // =, +, -, @ or a tab is text, never a formula to run on open.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  // =, +, -, @ or a tab (fullwidth forms included) is text, never a
+  // formula to run on open.
+  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

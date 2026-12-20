@@ -74,6 +74,9 @@ function cappedText(value, cap) {
 // A placeholder is no customer, no method and no mohalla, however it
 // is disguised — fullwidth, tatweel, soft hyphen, isolate or Urdu.
 const SCS_PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'unknown', 'not set', 'not-set', 'tbd', 'null', 'undefined', 'none', 'false', 'نامعلوم']);
+function nameText(value, cap) {
+  return typeof value === 'string' ? placeholderFree(value, cap) : '';
+}
 function placeholderFree(value, cap) {
   const clean = cappedText(value, cap);
   const key = clean.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').toLowerCase();
@@ -188,13 +191,15 @@ function foldOverpaymentChoice(value) {
 export function normalizeSaveConfirmationSummary(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   if (goneRecord(input)) return null;
-  const customerName = placeholderFree(readField(input, 'customerName'), 100);
+  const customerName = nameText(readField(input, 'customerName'), 100);
   if (customerName === '') return null;
   const amount = strictAmount(readField(input, 'amount'));
   if (amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT) return null;
   const method = placeholderFree(readField(input, 'method'), 60);
   if (method === '') return null;
-  const advance = readField(input, 'advance') === true;
+  const rawAdvance = readField(input, 'advance');
+  const advance = rawAdvance === true
+    || (typeof rawAdvance === 'string' && cappedText(rawAdvance, 20).toLowerCase() === 'true');
   let billLabel = '';
   let advanceTargetMonth = '';
   if (advance) {
@@ -267,7 +272,7 @@ export function normalizeSaveConfirmationSummary(input) {
 export function saveConfirmationSummaryLines(summary) {
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return [];
   if (goneRecord(summary)) return [];
-  const customerName = placeholderFree(readField(summary, 'customerName'), 100);
+  const customerName = nameText(readField(summary, 'customerName'), 100);
   const amount = strictAmount(readField(summary, 'amount'));
   const method = placeholderFree(readField(summary, 'method'), 60);
   const billLabel = placeholderFree(readField(summary, 'billLabel'), 120);
@@ -302,16 +307,19 @@ export function saveConfirmationSummaryLines(summary) {
   }
   lines.push({ label: 'Method', value: method });
   const rawLegs = readField(summary, 'legs');
+  if (rawLegs !== undefined && !Array.isArray(rawLegs)) return [];
   const legs = [];
   if (Array.isArray(rawLegs)) {
     let legCount = 0;
-    try { legCount = rawLegs.length; } catch { legCount = 0; }
+    try { legCount = rawLegs.length; } catch { return []; }
     for (let i = 0; i < legCount; i += 1) {
       let leg;
-      try { leg = rawLegs[i]; } catch { continue; }
+      try { leg = rawLegs[i]; } catch { return []; }
       const normalized = normalizeLeg(leg);
-      if (normalized) legs.push(normalized);
+      if (!normalized) return [];
+      legs.push(normalized);
     }
+    if (amount + legs.reduce((sum, leg) => sum + leg.amount, 0) > SCS_MAX_AMOUNT) return [];
   }
   for (let i = 0; i < legs.length; i += 1) {
     const leg = legs[i];
@@ -360,7 +368,20 @@ export function saveConfirmationSummaryHtml(summary) {
  * — produces a different key, so the summary is shown again with
  * the new figures instead of posting the old ones.
  */
+function canonicalKeyValue(value) {
+  if (Array.isArray(value)) return value.map(canonicalKeyValue);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      const item = readField(value, key);
+      if (item !== undefined) out[key] = canonicalKeyValue(item);
+    }
+    return out;
+  }
+  return value;
+}
+
 export function saveConfirmationSummaryKey(summary) {
   if (!summary || typeof summary !== 'object') return '';
-  try { return JSON.stringify(summary) || ''; } catch { return ''; }
+  try { return JSON.stringify(canonicalKeyValue(summary)) || ''; } catch { return ''; }
 }

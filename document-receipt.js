@@ -39,12 +39,12 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'none', 'null', 'undefined', 'not set', 'not-set', 'unknown', '.']);
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'none', 'null', 'undefined', 'not set', 'not-set', 'unknown', 'tbd', 'false', 'نامعلوم', '.']);
 
 function text(value) {
   if (typeof value !== 'string') return '';
   return value.normalize('NFKC')
-    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF\u00AD\u061C\u0640\u2060]/g, '')
     .replace(/\u200B/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -81,7 +81,7 @@ export function validDocumentReceiptDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  if (year < 2000 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -89,15 +89,18 @@ export function validDocumentReceiptDate(value) {
   return day >= 1 && day <= limit;
 }
 
+function readField(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+
 export function normalizeDocumentReceipt(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = idText(raw.id);
-  const customer = text(raw.customer);
-  const documentType = text(raw.documentType);
-  const dateReceived = foldDigits(raw.dateReceived);
-  const receivedBy = text(raw.receivedBy);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rawId = readField(raw, 'id');
+  const id = idText(rawId);
+  const customer = text(readField(raw, 'customer'));
+  const documentType = text(readField(raw, 'documentType'));
+  const dateReceived = foldDigits(readField(raw, 'dateReceived'));
+  const receivedBy = text(readField(raw, 'receivedBy'));
   if (!id || !customer || !documentType) return null;
-  if ([raw.id, customer, documentType, receivedBy].some(isPlaceholder)) return null;
+  if ([rawId, customer, documentType, receivedBy].some(isPlaceholder)) return null;
   if (!validDocumentReceiptDate(dateReceived)) return null;
   if (!receivedBy) return null;
   return {

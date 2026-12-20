@@ -41,9 +41,30 @@
 // and must be kept in step with the counter's.
 
 const MISSING_PLACEHOLDERS = new Set([
-  '', 'not set', 'not-set', 'not_set', 'notset', '-', '\u2013', '\u2014',
-  'null', 'undefined', 'n/a',
+  '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
+  'null', 'undefined', 'n/a', 'unknown', 'false', 'true', 'nan', 'tbd',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '\u06a9\u0648\u0626\u06cc \u0646\u06c1\u06cc\u06ba',
 ]);
+
+// A throwing getter on a damaged record/row/labels object must
+// never crash the profile bar: the field reads as missing/absent.
+function safeMissingGet(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
+
+// Placeholder spelling in any script width: NFKC folds fullwidth
+// spellings first, exactly as the counter does, so the checklist
+// and the counter can never disagree about a filled field.
+function isMissingPlaceholderText(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = stripMissingForge(value.normalize('NFKC'))
+    .replace(/[\u200c\u200d]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, '');
+  return MISSING_PLACEHOLDERS.has(cleaned);
+}
 
 // Invisible / bidi forge marks never make a value (or a label) real.
 function stripMissingForge(text) {
@@ -51,18 +72,17 @@ function stripMissingForge(text) {
 }
 
 // A value counts as filled under the counter's rule.
-function isProfileFieldFilledValue(value) {
-  if (typeof value === 'string') {
-    const cleaned = stripMissingForge(value)
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase()
-      .replace(/\.+$/, '');
-    return !MISSING_PLACEHOLDERS.has(cleaned);
-  }
+function isProfileFieldFilledValue(value, seen = new Set()) {
+  if (typeof value === 'string') return !isMissingPlaceholderText(value);
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value === 'boolean') return value === true;
-  if (Array.isArray(value)) return value.some((entry) => isProfileFieldFilledValue(entry));
+  if (Array.isArray(value)) {
+    // A cyclic damaged array must not overflow the stack.
+    if (seen.has(value)) return false;
+    seen.add(value);
+    try { return value.some((entry) => isProfileFieldFilledValue(entry, seen)); }
+    finally { seen.delete(value); }
+  }
   return false;
 }
 
@@ -85,12 +105,19 @@ export function missingProfileFields(record, fields) {
     // A jump target is an element id: surrounding spacing or forge
     // marks would never match the control, so both are stripped,
     // and a control listed twice yields one jump row, not two.
-    const controlId = typeof field?.controlId === 'string' ? stripMissingForge(field.controlId).trim() : '';
-    const fieldKey = typeof field?.fieldKey === 'string' ? stripMissingForge(field.fieldKey).trim() : '';
+    // An id with inner spacing or a placeholder id can never match
+    // a real control either, so that row is dropped, not rendered
+    // as a dead jump button.
+    const rawControl = safeMissingGet(field, 'controlId');
+    const rawKey = safeMissingGet(field, 'fieldKey');
+    const controlId = typeof rawControl === 'string' ? stripMissingForge(rawControl.normalize('NFKC')).trim() : '';
+    const fieldKey = typeof rawKey === 'string' ? stripMissingForge(rawKey).trim() : '';
     if (controlId === '' || fieldKey === '') continue;
+    if (/\s/.test(controlId) || /\s/.test(fieldKey)) continue;
+    if (isMissingPlaceholderText(controlId)) continue;
     if (seenControls.has(controlId)) continue;
     seenControls.add(controlId);
-    if (isProfileFieldMissing(record?.[fieldKey])) missing.push({ controlId, fieldKey });
+    if (isProfileFieldMissing(safeMissingGet(record, fieldKey))) missing.push({ controlId, fieldKey });
   }
   return missing;
 }
@@ -120,7 +147,10 @@ function escapeMissingFieldsHtml(value) {
 // a label can never forge a second line or flip the bar's text.
 function missingDisplayText(value) {
   if (typeof value !== 'string') return '';
-  return stripMissingForge(value).replace(/\s+/g, ' ').trim();
+  // A placeholder title/label is no title at all: fall back to the
+  // real default instead of rendering "Not set" / "N/A \u25be".
+  if (isMissingPlaceholderText(value)) return '';
+  return stripMissingForge(value.normalize('NFKC')).replace(/\s+/g, ' ').trim();
 }
 
 // The caller's percent: a finite number, or a digit string in
@@ -130,7 +160,7 @@ function missingPercent(value) {
   let raw = NaN;
   if (typeof value === 'number') raw = value;
   else if (typeof value === 'string') {
-    const folded = value.trim().replace(/%$/, '').trim()
+    const folded = value.normalize('NFKC').trim().replace(/[%\u066a]$/, '').trim()
       .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
         const code = ch.charCodeAt(0);
         const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
@@ -146,24 +176,27 @@ export function missingFieldsChecklistHtml(missing, labels, texts) {
   // dropped instead of crashing the whole profile bar, and a
   // control listed twice renders one jump button.
   const seenControls = new Set();
-  const items = (Array.isArray(missing) ? missing : []).filter((item) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
-    const controlId = typeof item.controlId === 'string' ? stripMissingForge(item.controlId).trim() : '';
-    if (controlId === '' || seenControls.has(controlId)) return false;
+  const items = [];
+  for (const item of (Array.isArray(missing) ? missing : [])) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const rawControl = safeMissingGet(item, 'controlId');
+    const controlId = typeof rawControl === 'string' ? stripMissingForge(rawControl.normalize('NFKC')).trim() : '';
+    if (controlId === '' || /\s/.test(controlId) || isMissingPlaceholderText(controlId)) continue;
+    if (seenControls.has(controlId)) continue;
     seenControls.add(controlId);
-    item = { ...item, controlId };
-    return true;
-  }).map((item) => ({ ...item, controlId: stripMissingForge(item.controlId).trim() }));
+    const rawKey = safeMissingGet(item, 'fieldKey');
+    items.push({ controlId, fieldKey: typeof rawKey === 'string' ? rawKey : '' });
+  }
   const names = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
-  const title = missingDisplayText(texts?.title) || missingDisplayText(texts?.heading) || 'Profile Details';
-  const showMissing = missingDisplayText(texts?.showMissing);
-  const allFilled = missingDisplayText(texts?.allFilled) || 'All fields filled';
-  const percent = missingPercent(texts?.percent);
+  const title = missingDisplayText(safeMissingGet(texts, 'title')) || missingDisplayText(safeMissingGet(texts, 'heading')) || 'Profile Details';
+  const showMissing = missingDisplayText(safeMissingGet(texts, 'showMissing'));
+  const allFilled = missingDisplayText(safeMissingGet(texts, 'allFilled')) || 'All fields filled';
+  const percent = missingPercent(safeMissingGet(texts, 'percent'));
   if (items.length === 0) {
     return `<details class="profile-completion-details mfc-checklist" aria-label="${escapeMissingFieldsHtml(title)}"><summary class="profile-details-summary"><span class="profile-details-row"><span class="ds-action-icon" data-ds-icon="ClipboardList" aria-hidden="true"></span><span class="profile-details-title">${escapeMissingFieldsHtml(title)}</span></span><span class="profile-details-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeMissingFieldsHtml(title)}"><span class="profile-details-fill" style="width:${percent}%"></span></span></summary><p class="mfc-all-filled">${escapeMissingFieldsHtml(allFilled)}</p></details>`;
   }
   const rows = items.map((item) => {
-    const name = missingDisplayText(names[item.controlId])
+    const name = missingDisplayText(safeMissingGet(names, item.controlId))
       || missingDisplayText(item.fieldKey) || item.controlId;
     return `<li><button type="button" class="mfc-jump" data-missing-field="${escapeMissingFieldsHtml(item.controlId)}">${escapeMissingFieldsHtml(name)}</button></li>`;
   }).join('');

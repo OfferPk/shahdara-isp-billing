@@ -43,9 +43,24 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
 // Placeholder spellings are not names: two records both holding
 // "Not set" are two unknowns, not two namesakes.
 const NAME_PLACEHOLDERS = new Set([
-  '', 'not set', 'not-set', 'not_set', 'notset', '-', '\u2013', '\u2014',
-  'null', 'undefined', 'n/a',
+  '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
+  'null', 'undefined', 'n/a', 'n.a', 'unknown', 'tbd',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '\u06a9\u0648\u0626\u06cc \u0646\u06c1\u06cc\u06ba',
 ]);
+
+// A throwing getter on one damaged row must never crash every
+// list that badges names: that row reads as absent.
+function safeNameGet(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
+
+function foldNameDigits(text) {
+  return text.replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - base);
+  });
+}
 
 export function normalizeCustomerNameKey(value) {
   // Only a real string is a name. An object/array/boolean name used
@@ -66,19 +81,20 @@ export function normalizeCustomerNameKey(value) {
     .replace(/\u0629/g, '\u06C1')
     .replace(/\u0647/g, '\u06C1')
     .replace(/[\u064B-\u0652\u0670\u0640\u200C\u200D]/g, '')
-    // Urdu/Arabic/fullwidth digits in a name fold to Latin digits.
-    .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
-      const code = ch.charCodeAt(0);
-      const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
-      return String(code - base);
-    })
     .toLocaleLowerCase()
-    // Punctuation is spacing, not identity: "Ali-Khan", "Ali Khan."
-    // and "Ali Khan" are the same namesake.
-    .replace(/[-\u2013\u2014_.,'\u2019]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return NAME_PLACEHOLDERS.has(key) ? '' : key;
+  // Placeholder check before punctuation folding, so "n.a." is
+  // still a placeholder and not the two-letter name "n a".
+  if (NAME_PLACEHOLDERS.has(foldNameDigits(key).replace(/\.+$/, ''))) return '';
+  // Urdu/Arabic/fullwidth digits in a name fold to Latin digits.
+  // Punctuation is spacing, not identity: "Ali-Khan", "Ali/Khan",
+  // "(Ali) Khan", "Ali: Khan" and "Ali Khan" are one namesake.
+  const folded = foldNameDigits(key)
+    .replace(/[-\u2013\u2014_.,'\u2019/\\|:;()\[\]{}<>!?\u201c\u201d\u00ab\u00bb\u2022\u00b7+*=~^`$#@%&"]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return NAME_PLACEHOLDERS.has(folded) ? '' : folded;
 }
 
 // Archived in any spelling the ledger has carried. A stored
@@ -86,11 +102,14 @@ export function normalizeCustomerNameKey(value) {
 // used to archive them), while status:"archived"/"deleted" and a
 // deleted flag archive even when the boolean was never set.
 function isArchivedCustomer(customer) {
+  const clean = (v) => (typeof v === 'string'
+    ? v.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+      .trim().toLowerCase().replace(/[.!]+$/, '')
+    : '');
   const truthy = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', 'archived', 'deleted'].includes(v.trim().toLowerCase()));
-  if (truthy(customer?.archived) || truthy(customer?.deleted)) return true;
-  const status = typeof customer?.status === 'string' ? customer.status.trim().toLowerCase() : '';
-  return ['archived', 'deleted', 'cancelled', 'canceled', 'inactive'].includes(status);
+    || ['true', 'yes', '1', 'on', 'archived', 'deleted'].includes(clean(v));
+  if (truthy(safeNameGet(customer, 'archived')) || truthy(safeNameGet(customer, 'deleted'))) return true;
+  return ['archived', 'deleted', 'cancelled', 'canceled', 'inactive'].includes(clean(safeNameGet(customer, 'status')));
 }
 
 // One canonical id: 12 and "12" are the same customer (a duplicated
@@ -98,16 +117,29 @@ function isArchivedCustomer(customer) {
 // with no usable id can never be badged, so it never enters the
 // index — it used to inflate the other customer's sharedWith.
 function canonicalCustomerId(customer) {
-  const id = customer?.id;
-  if (typeof id === 'string') return id.trim();
-  if (typeof id === 'number' && Number.isFinite(id)) return String(id);
-  return '';
+  const id = safeNameGet(customer, 'id');
+  if (typeof id === 'number') {
+    if (!Number.isFinite(id)) return '';
+    // An unsafe integer id has already lost its identity.
+    if (Number.isInteger(id) && !Number.isSafeInteger(id)) return '';
+    return String(id);
+  }
+  if (typeof id !== 'string') return '';
+  const cleaned = foldNameDigits(id.normalize('NFKC'))
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim();
+  if (NAME_PLACEHOLDERS.has(cleaned.toLowerCase().replace(/\.+$/, ''))) return '';
+  // "012", "+12", fullwidth and Urdu-digit spellings are customer
+  // 12, never a second namesake of customer 12.
+  if (/^\+?\d+$/.test(cleaned)) return cleaned.replace(/^\+/, '').replace(/^0+(?=\d)/, '');
+  return cleaned;
 }
 
 /** Every normalized name form a customer answers to (Roman + Urdu). */
 function nameKeysOf(customer) {
   if (!customer || typeof customer !== 'object') return [];
-  return [...new Set([customer.name, customer.customerName, customer.nameUrdu].map(normalizeCustomerNameKey).filter(Boolean))];
+  return [...new Set(['name', 'customerName', 'nameUrdu']
+    .map((key) => normalizeCustomerNameKey(safeNameGet(customer, key))).filter(Boolean))];
 }
 
 /**
@@ -119,8 +151,9 @@ function nameKeysOf(customer) {
  */
 export function buildSameNameIndex(customers) {
   const list = (Array.isArray(customers) ? customers : [])
-    .filter((customer) => customer && typeof customer === 'object' && !isArchivedCustomer(customer)
-      && canonicalCustomerId(customer) !== '');
+    .filter((customer) => customer && typeof customer === 'object' && !Array.isArray(customer)
+      && !isArchivedCustomer(customer) && canonicalCustomerId(customer) !== ''
+      && nameKeysOf(customer).length > 0);
   const idsByKey = new Map();
   for (const customer of list) {
     for (const key of nameKeysOf(customer)) {
@@ -139,7 +172,7 @@ export function buildSameNameIndex(customers) {
     }
     // Keyed by the record's own id value so existing callers that
     // look the customer up by customer.id keep working.
-    if (others.size > 0) index.set(customer.id, { sharedWith: others.size });
+    if (others.size > 0) index.set(safeNameGet(customer, 'id'), { sharedWith: others.size });
   }
   return index;
 }
@@ -165,34 +198,51 @@ function badgeCustomerNumber(value) {
       });
     if (/^\d+$/.test(folded)) raw = Number(folded);
   }
-  return Number.isInteger(raw) && raw > 0 ? raw : null;
+  // An unsafe/absurd number is not a customer number: rendering
+  // "#10000000000000000000" would badge the wrong identity.
+  return Number.isSafeInteger(raw) && raw > 0 && raw <= 999999999 ? raw : null;
 }
 
 export function sameNameInfo(state, customer, referenceDate = new Date(), index = null) {
-  if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) return null;
-  const idx = index ?? buildSameNameIndex(state?.customers);
-  if (!idx.has(customer.id)) return null;
-  const mohallaText = typeof customer.mohalla === 'string' ? customer.mohalla
-    : (typeof customer.area === 'string' ? customer.area : '');
-  const canon = canonicalMohalla(mohallaText);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer) || isArchivedCustomer(customer)) return null;
+  // A malformed caller-supplied index (plain object, forged entry)
+  // must not crash the list or invent a namesake count.
+  const idx = (index && typeof index.has === 'function' && typeof index.get === 'function')
+    ? index : buildSameNameIndex(safeNameGet(state, 'customers'));
+  const ownId = safeNameGet(customer, 'id');
+  if (!idx.has(ownId)) return null;
+  const entry = idx.get(ownId);
+  const sharedWith = entry && typeof entry === 'object' ? safeNameGet(entry, 'sharedWith') : undefined;
+  if (!Number.isSafeInteger(sharedWith) || sharedWith < 1) return null;
+  const rawMohalla = safeNameGet(customer, 'mohalla');
+  const rawArea = safeNameGet(customer, 'area');
+  const mohallaText = typeof rawMohalla === 'string' ? rawMohalla
+    : (typeof rawArea === 'string' ? rawArea : '');
+  let canon = null;
+  try { canon = canonicalMohalla(mohallaText); } catch { canon = null; }
   // A placeholder mohalla ("Not set") is no zone at all, and forge
   // marks never ride into the badge.
-  let zone = (canon?.label || mohallaText)
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  const canonLabel = canon && typeof canon === 'object' ? safeNameGet(canon, 'label') : '';
+  let zone = (typeof canonLabel === 'string' && canonLabel ? canonLabel : mohallaText)
+    .normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ').trim();
-  if (NAME_PLACEHOLDERS.has(zone.toLowerCase())) zone = '';
+  if (NAME_PLACEHOLDERS.has(zone.toLowerCase().replace(/\.+$/, ''))) zone = '';
   // A damaged reference date (invalid Date, a date string) must
   // not crash every list that renders a badge.
   let ref = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
   if (Number.isNaN(ref.getTime())) ref = new Date();
-  const currentMonth = monthsForHistory(ref)[0];
-  const priced = applicablePriceForMonth(customer, currentMonth);
-  const rate = typeof priced === 'number' && Number.isFinite(priced) && priced > 0 ? priced : null;
+  let priced = null;
+  try { priced = applicablePriceForMonth(customer, monthsForHistory(ref)[0]); } catch { priced = null; }
+  // A sub-rupee or absurd rate would render "Rs. 0" / a fortune:
+  // no rate segment is safer than a wrong figure on the badge.
+  const rate = typeof priced === 'number' && Number.isFinite(priced)
+    && priced >= 1 && priced <= 10000000 ? priced : null;
   return {
     zone,
-    customerNumber: badgeCustomerNumber(customer.customerNumber),
+    customerNumber: badgeCustomerNumber(safeNameGet(customer, 'customerNumber')),
     rate,
-    sharedWith: idx.get(customer.id).sharedWith,
+    sharedWith,
   };
 }
 

@@ -2394,7 +2394,7 @@ Site settings → Microphone → Allow کریں۔
         .bold { font-weight: 700; }
         .section-heading { font-size: 14px; font-weight: 700; color: #0f172a; margin: 16px 0 8px 0; border-left: 4px solid #0e5b4d; padding-left: 8px; }
         .signatures { display: flex; justify-content: space-between; margin-top: 40px; padding-top: 20px; }
-        .sig-box { width: 200px; text-align: center; border-top: 1px solid #64748b; padding-top: 6px; font-size: 11px; color: #475569; }
+        .sig-box { width: 200px; text-align: center; border-top: 1px solid #64748b; padding-top: 6px; font-size: 11px; color: var(--muted); }
       </style>
     </head>
     <body>
@@ -2532,9 +2532,9 @@ Shahdara ISP Billing Management System`}function fW(e,{onToast:t=()=>{}}={}){let
                 <span style="font-size: 11px; color: var(--text-muted, #64748b); margin-left: 6px;">${J.share}%</span>
               </div>
             </div>
-          `).join("")}if(f&&(f.innerHTML=mit(fit(W,PR(),E))),u){let q=[...U.monthlyData];q.sort((J,ne)=>{let ee=J[D],re=ne[D];return typeof ee=="string"?I?ee.localeCompare(re):re.localeCompare(ee):I?ee-re:re-ee}),q.length===0?(u.innerHTML="",p&&(p.hidden=!1)):(p&&(p.hidden=!0),u.innerHTML=q.map(J=>{let ne=J.status==="PROFITABLE"?'<span class="status-badge" style="background: rgba(16,185,129,0.15); color: #059669; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">Profitable</span>':J.status==="NET_DEFICIT"?'<span class="status-badge" style="background: rgba(239,68,68,0.15); color: #dc2626; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">Deficit</span>':'<span class="status-badge" style="background: rgba(100,116,139,0.15); color: #475569; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">No Activity</span>';return`
+          `).join("")}if(f&&(f.innerHTML=mit(fit(W,PR(),E))),u){let q=[...U.monthlyData];q.sort((J,ne)=>{let ee=J[D],re=ne[D];return typeof ee=="string"?I?ee.localeCompare(re):re.localeCompare(ee):I?ee-re:re-ee}),q.length===0?(u.innerHTML="",p&&(p.hidden=!1)):(p&&(p.hidden=!0),u.innerHTML=q.map(J=>{let ne=J.status==="PROFITABLE"?'<span class="status-badge" style="background: rgba(16,185,129,0.15); color: var(--ds-brand); padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">Profitable</span>':J.status==="NET_DEFICIT"?'<span class="status-badge" style="background: rgba(239,68,68,0.15); color: var(--ds-danger); padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">Deficit</span>':'<span class="status-badge" style="background: rgba(100,116,139,0.15); color: #475569; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">No Activity</span>';return`
             <tr style="${J.isCurrent?"background: rgba(14,91,77,0.06); font-weight: 600;":""}">
-              <td>${J.month} ${J.isCurrent?'<span style="font-size: 11px; color: var(--accent, #0e5b4d); font-weight: 700;">(Selected)</span>':""}</td>
+              <td>${J.month} ${J.isCurrent?'<span style="font-size: 11px; color: var(--green); font-weight: 700;">(Selected)</span>':""}</td>
               <td style="text-align: right; color: var(--ds-success);">PKR ${J.income.toLocaleString()}</td>
               <td style="text-align: right; color: var(--ds-danger);">PKR ${J.expenses.toLocaleString()}</td>
               <td style="text-align: right; font-weight: 700; color: ${J.netProfit>=0?"var(--ds-success)":"var(--ds-danger)"};">${J.netProfit>=0?"+":""}PKR ${J.netProfit.toLocaleString()}</td>

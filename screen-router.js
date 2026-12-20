@@ -495,19 +495,19 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
           // retry replaces the spinner and the failure is not cached.
           dialog.innerHTML = lazyDialogLoadingHtml();
           if (!dialog.open) { try { nativeShowModal.apply(dialog, args); } catch { /* already open */ } }
-          ensureLazyDialogs().then(ok => {
-            if (ok) return;
+          const showRetry = () => {
             dialog.innerHTML = lazyDialogRetryHtml();
             dialog.querySelector('[data-lazy-retry]')?.addEventListener('click', () => {
               dialog.innerHTML = lazyDialogLoadingHtml();
               ensureLazyDialogs().then(retryOk => {
-                if (!retryOk && dialog.hasAttribute('data-lazy-dialog')) {
-                  dialog.innerHTML = lazyDialogRetryHtml();
-                  dialog.querySelector('[data-lazy-close]')?.addEventListener('click', () => { try { dialog.close(); } catch { dialog.removeAttribute('open'); } });
-                }
+                if (!retryOk && dialog.hasAttribute('data-lazy-dialog')) showRetry();
               });
             });
             dialog.querySelector('[data-lazy-close]')?.addEventListener('click', () => { try { dialog.close(); } catch { dialog.removeAttribute('open'); } });
+          };
+          ensureLazyDialogs().then(ok => {
+            if (ok) return;
+            showRetry();
             try {
               win.dispatchEvent(new win.CustomEvent('lazy-dialogs-failed', {
                 detail: { message: 'Dialog could not load — check connection and try again. / ڈائیلاگ لوڈ نہیں ہو سکا — کنکشن دیکھ کر دوبارہ کوشش کریں۔' }

@@ -22,9 +22,15 @@ import {
 import { DEFAULT_BILL_DUE_DAY } from './billing-cycle-choice.js';
 import { canonicalMohalla } from './phase3.js';
 
-const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660);
+const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660).replace(/[０-９]/g,(d)=>d.charCodeAt(0)-0xff10);
+const flagOn=(v)=>v===true||v===1||(typeof v==='string'&&/^(true|1|on|yes)$/i.test(v.trim()));
+const idKey=(v)=>{const s=textVal(v).trim().toLowerCase();return /^\d+$/.test(s)?(s.replace(/^0+(?=\d)/,'')||'0'):s;};
+const safeList=(fn)=>{try{const v=fn();return Array.isArray(v)?v:[];}catch{return[];}};
+const safeCustomersOf=(state)=>safeList(()=>state?.customers).filter((c)=>c&&typeof c==='object').map((c)=>{try{return {...c,bills:safeList(()=>c.bills).filter((b)=>b&&typeof b==='object')};}catch{return null;}}).filter(Boolean);
+const pctVal=(v)=>(typeof v==='number'&&Number.isFinite(v)?Math.min(100,Math.max(0,v)):0);
+const oneLine=(v)=>textVal(v).replace(/[\r\n]+/g,' ').trim();
 const textVal=(v)=>(typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))?String(v):'';
-const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim();if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
+const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim().replace(/[,،٬，\s]/g,'').replace('٫','.');if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
 const balanceCents=(v)=>{if(typeof v!=='number'||!Number.isFinite(v))return null;const c=Math.round(v);return c>0&&Number.isSafeInteger(c)?c:null;};
 const safeCount=(v)=>{const n=typeof v==='number'&&Number.isFinite(v)?Math.trunc(v):0;return Math.max(0,n);};
 const safeMoney=(v)=>{const n=typeof v==='number'&&Number.isFinite(v)?Math.round(v):0;return Math.max(0,n);};
@@ -187,10 +193,8 @@ export function resolveAgingBucketKey(daysOverdue) {
 export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
   const ref = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
   const refTime = ref.getTime();
-  const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
-    .filter((c) => c && typeof c === 'object')
-    .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
-  const allocations = calculatePaymentAllocations({ ...(state || {}), customers: safeCustomers });
+  const safeCustomers = safeCustomersOf(state);
+  const allocations = calculatePaymentAllocations({ customers: safeCustomers });
   const retainedMonths = new Set(monthsForHistory(ref));
 
   const buckets = DUES_AGING_BUCKETS.map(def => ({
@@ -221,8 +225,8 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
 
   const seenCustomers = new Set();
   for (const c of safeCustomers) {
-    if (!c || typeof c !== 'object' || c.archived || c.isFreeConnection === true) continue;
-    const customerKey = textVal(c.id);
+    if (!c || typeof c !== 'object' || flagOn(c.archived) || flagOn(c.isFreeConnection)) continue;
+    const customerKey = idKey(c.id);
     if (customerKey) { if (seenCustomers.has(customerKey)) continue; seenCustomers.add(customerKey); }
 
     let customerDueCents = 0;
@@ -578,7 +582,7 @@ export function generateDuesAgingCsv(agingData, referenceDate = new Date()) {
   const rows = [];
   rows.push(['SHAHDARA ISP - DUES AGING & RECEIVABLES REPORT', `As of ${dateStr} PKT`].map(csvEscape).join(','));
   rows.push(['Portfolio Status', textVal(data.portfolioRiskStatus), 'Total Accounts', safeCount(data.totalAccounts), 'Total Receivables (PKR)', safeMoney(data.totalOutstanding)].map(csvEscape).join(','));
-  rows.push(['Critical Overdue 61+ Days (PKR)', safeMoney(data.criticalOverduePkr), 'Critical Overdue %', `${typeof data.criticalOverduePercent === 'number' && Number.isFinite(data.criticalOverduePercent) ? data.criticalOverduePercent : 0}%`, 'Weighted Avg Overdue Days', safeCount(data.weightedAverageDays)].map(csvEscape).join(','));
+  rows.push(['Critical Overdue 61+ Days (PKR)', safeMoney(data.criticalOverduePkr), 'Critical Overdue %', `${pctVal(data.criticalOverduePercent)}%`, 'Weighted Avg Overdue Days', safeCount(data.weightedAverageDays)].map(csvEscape).join(','));
   rows.push('');
 
   rows.push(['--- AGING BUCKETS EXECUTIVE SUMMARY ---'].map(csvEscape).join(','));
@@ -591,7 +595,7 @@ export function generateDuesAgingCsv(agingData, referenceDate = new Date()) {
       safeCount(b.customerCount),
       safeCount(b.unpaidBillsCount),
       safeMoney(b.totalOverdue),
-      `${typeof b.percentOfTotal === 'number' && Number.isFinite(b.percentOfTotal) ? b.percentOfTotal : 0}%`
+      `${pctVal(b.percentOfTotal)}%`
     ].map(csvEscape).join(','));
   }
 
@@ -681,10 +685,10 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
     `As of: ${dateStr} PKT`,
     `--------------------------------------------------`,
     `[ RECEIVABLES OVERVIEW ]`,
-    `  Portfolio Risk Status: ${textVal(data.portfolioRiskStatus)}`,
+    `  Portfolio Risk Status: ${oneLine(data.portfolioRiskStatus)}`,
     `  Total Overdue Receivables: ${formatPKR(safeMoney(data.totalOutstanding))}`,
     `  Delinquent Accounts: ${safeCount(data.totalAccounts)}`,
-    `  Critical Dues (61+ Days): ${formatPKR(safeMoney(data.criticalOverduePkr))} (${typeof data.criticalOverduePercent === 'number' && Number.isFinite(data.criticalOverduePercent) ? data.criticalOverduePercent : 0}%)`,
+    `  Critical Dues (61+ Days): ${formatPKR(safeMoney(data.criticalOverduePkr))} (${pctVal(data.criticalOverduePercent)}%)`,
     `  Weighted Average Aging: ${safeCount(data.weightedAverageDays)} days overdue`,
     ``,
     ...(excludedNote ? [excludedNote, ``] : []),
@@ -692,8 +696,8 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
   ];
 
   for (const b of bucketsB) {
-    lines.push(`  • ${textVal(b.label)} (${textVal(b.rangeLabel)}):`);
-    lines.push(`    Accounts: ${safeCount(b.customerCount)} | Total: ${formatPKR(safeMoney(b.totalOverdue))} (${typeof b.percentOfTotal === 'number' && Number.isFinite(b.percentOfTotal) ? b.percentOfTotal : 0}%)`);
+    lines.push(`  • ${oneLine(b.label)} (${oneLine(b.rangeLabel)}):`);
+    lines.push(`    Accounts: ${safeCount(b.customerCount)} | Total: ${formatPKR(safeMoney(b.totalOverdue))} (${pctVal(b.percentOfTotal)}%)`);
   }
 
   lines.push(``);
@@ -702,7 +706,7 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
     lines.push(`  No delinquent accounts recorded`);
   } else {
     customersB.slice(0, 10).forEach((c, idx) => {
-      lines.push(`  ${idx + 1}. ${textVal(c.name)} (${textVal(c.area)}) - ${formatPKR(safeMoney(c.totalDue))} [${safeCount(c.oldestOverdueDays)}d overdue, ${textVal(c.phone) || 'No phone'}]`);
+      lines.push(`  ${idx + 1}. ${oneLine(c.name)} (${oneLine(c.area)}) - ${formatPKR(safeMoney(c.totalDue))} [${safeCount(c.oldestOverdueDays)}d overdue, ${oneLine(c.phone) || 'No phone'}]`);
     });
   }
 
@@ -712,7 +716,7 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
     lines.push(`  No area data`);
   } else {
     areasB.slice(0, 5).forEach((a, idx) => {
-      lines.push(`  ${idx + 1}. ${textVal(a.areaName)}: ${formatPKR(safeMoney(a.totalDue))} across ${safeCount(a.customerCount)} accounts`);
+      lines.push(`  ${idx + 1}. ${oneLine(a.areaName)}: ${formatPKR(safeMoney(a.totalDue))} across ${safeCount(a.customerCount)} accounts`);
     });
   }
 

@@ -125,9 +125,13 @@ export function formatDayLabel(ymd) {
   return `${day} ${MONTH_NAMES[month - 1]} ${year}`;
 }
 
-const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660);
+const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660).replace(/[０-９]/g,(d)=>d.charCodeAt(0)-0xff10);
+const flagOn=(v)=>v===true||v===1||(typeof v==='string'&&/^(true|1|on|yes)$/i.test(v.trim()));
+const idKey=(v)=>{const s=textVal(v).trim().toLowerCase();return /^\d+$/.test(s)?(s.replace(/^0+(?=\d)/,'')||'0'):s;};
+const safeList=(fn)=>{try{const v=fn();return Array.isArray(v)?v:[];}catch{return[];}};
+const safeCustomersOf=(state)=>safeList(()=>state?.customers).filter((c)=>c&&typeof c==='object').map((c)=>{try{return {...c,bills:safeList(()=>c.bills).filter((b)=>b&&typeof b==='object')};}catch{return null;}}).filter(Boolean);
 const textVal=(v)=>(typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))?String(v):'';
-const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim();if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
+const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim().replace(/[,،٬，\s]/g,'').replace('٫','.');if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
 const balanceCents=(v)=>{if(typeof v!=='number'||!Number.isFinite(v))return null;const c=Math.round(v);return c>0&&Number.isSafeInteger(c)?c:null;};
 const safeCents=(v)=>(typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.round(v)):0);
 
@@ -169,14 +173,12 @@ export function calculateUpcomingDues(state, referenceDate) {
   summary.days = days;
   const byDate = new Map(days.map((day) => [day.date, day]));
 
-  const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
-    .filter((c) => c && typeof c === 'object')
-    .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
-  const allocations = calculatePaymentAllocations({ ...(state ?? {}), customers: safeCustomers });
+  const safeCustomers = safeCustomersOf(state);
+  const allocations = calculatePaymentAllocations({ customers: safeCustomers });
   const seenCustomers = new Set();
   for (const customer of safeCustomers) {
-    if (!customer || typeof customer !== 'object' || customer.archived || customer.isFreeConnection === true) continue;
-    const customerKey = textVal(customer.id);
+    if (!customer || typeof customer !== 'object' || flagOn(customer.archived) || flagOn(customer.isFreeConnection)) continue;
+    const customerKey = idKey(customer.id);
     if (customerKey) { if (seenCustomers.has(customerKey)) continue; seenCustomers.add(customerKey); }
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     const seenMonths = new Set();
@@ -184,12 +186,12 @@ export function calculateUpcomingDues(state, referenceDate) {
       if (!bill || typeof bill !== 'object') continue;
       const monthKey = typeof bill.month === 'string' ? foldDigits(bill.month).trim() : '';
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) || seenMonths.has(monthKey)) continue;
-      seenMonths.add(monthKey);
       const slot = byDate.get(typeof bill.dueDate === 'string' ? foldDigits(bill.dueDate).trim() : '');
       if (!slot) continue;
       const allocation = allocations.forMonth(customer.id, monthKey);
       const cents = balanceCents(allocation?.balanceDueCents) ?? (typeof allocation?.balanceDueCents === 'number' ? null : amountCents(bill.dueAmount));
       if (!cents) continue;
+      seenMonths.add(monthKey);
       slot.bills.push({
         customerId: customer.id,
         customerName: textVal(customer.name),
@@ -217,10 +219,10 @@ export function calculateUpcomingDues(state, referenceDate) {
  *   carries no days)
  */
 export function upcomingDuesSectionHtml(summary) {
-  const days = (Array.isArray(summary?.days) ? summary.days : []).filter((day) => day && typeof day === 'object');
+  const days = safeList(() => summary?.days).filter((day) => day && typeof day === 'object');
   return days.map((day) => {
-    const dayBills = (Array.isArray(day.bills) ? day.bills : []).filter((bill) => bill && typeof bill === 'object');
-    const dayCount = typeof day.dayCount === 'number' && Number.isFinite(day.dayCount) ? Math.max(0, Math.trunc(day.dayCount)) : dayBills.length;
+    const dayBills = safeList(() => day.bills).filter((bill) => bill && typeof bill === 'object');
+    const dayCount = dayBills.length;
     const billsHtml = dayBills.length === 0
       ? `<p class="fcst-area-sub">${escapeHtml(t('dash_upcoming_day_empty'))}</p>`
       : `<ul class="provider-cost-list">${dayBills.map((bill) => {
@@ -240,23 +242,24 @@ export function upcomingDuesSectionHtml(summary) {
  */
 export function renderUpcomingDues(doc, summary) {
   if (!doc || typeof doc.getElementById !== 'function' || !summary || typeof summary !== 'object') return;
-  const totalEl = doc.getElementById('dudSevenDayTotal');
+  const el = (id) => { try { return doc.getElementById(id); } catch { return null; } };
+  const totalEl = el('dudSevenDayTotal');
   if (totalEl) totalEl.textContent = formatPKR(safeCents(summary.totalCents) / 100);
-  const lineEl = doc.getElementById('dudSevenDayLine');
+  const lineEl = el('dudSevenDayLine');
   if (lineEl) {
     lineEl.textContent = summary.startDate && summary.endDate
       ? t('dash_upcoming_period', null, { start: formatDayLabel(summary.startDate), end: formatDayLabel(summary.endDate) })
       : '';
   }
-  const hasBills = (typeof summary.totalCount === 'number' && summary.totalCount > 0);
+  const hasBills = safeList(() => summary.days).some((day) => day && typeof day === 'object' && safeList(() => day.bills).some((bill) => bill && typeof bill === 'object'));
   // Collect Tab polish: a PKR 0 week collapses to one compact row
   // (title + PKR 0 badge) instead of a ~220px tall card. The total,
   // line and empty elements keep their textContent, so the plan472
   // pins stay green.
   const card = totalEl?.closest?.('.collection-forecast-card');
   if (card?.classList) card.classList.toggle('collection-forecast-card--compact-zero', !hasBills);
-  const daysEl = doc.getElementById('dudUpcomingDays');
+  const daysEl = el('dudUpcomingDays');
   if (daysEl) daysEl.innerHTML = hasBills ? upcomingDuesSectionHtml(summary) : '';
-  const emptyEl = doc.getElementById('dudUpcomingEmpty');
+  const emptyEl = el('dudUpcomingEmpty');
   if (emptyEl) emptyEl.hidden = hasBills;
 }

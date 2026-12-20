@@ -71,7 +71,7 @@ test('G13q4-5: dashboard, nav and small sheets ride, other sheets do not yet, no
   assert.equal((dashCss.match(/var\(--border-width-1-5\)/g) || []).length, 2);
   // G13y0: +3 forced-colors outline sites ride the same exact
   // 2px token (1 border accent + 3 outlines).
-  assert.equal((dashCss.match(/var\(--border-width-2\)/g) || []).length, 5); // slot4 selected-state Highlight outline
+  assert.equal((dashCss.match(/var\(--border-width-2\)/g) || []).length, 6); // slot4 selected-state Highlight outline
   assert.equal((dashCss.match(/var\(--border-width-4\)/g) || []).length, 2);
   // G13q7: nav.css rides --border-width-2 at its 3 accent sites.
   // G14f6: +2 forced-colours outline sites ride the same token.

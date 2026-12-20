@@ -52,7 +52,7 @@ test('G28c: long-list rows skip offscreen rendering', () => {
   const rows = [
     ['.group-billing-member', '43px'], // slot2-0557 checkbox 20px row
     ['.bci-row', '50px'],
-    ['.prelock-row', '48px'],
+    ['.prelock-row', '94px'], // slot2-css-1926: reserved height matches wrapped row
     ['.speed-entry-row', '40px'],
     ['.ticket-card', '53px'],
   ];

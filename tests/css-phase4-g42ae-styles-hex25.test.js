@@ -28,7 +28,7 @@ const body = strip(raw);
 const tokens = strip(read('tokens.css'));
 
 test('G42ae: muted sites ride the bare token', () => {
-  assert.equal(body.split('var(--muted)').length - 1, 204 /* Quick Collect confirm sub joins */ /* receipt-history meta rides muted */ /* G22c: month-status empty rides muted */);
+  assert.equal(body.split('var(--muted)').length - 1, 205 /* Quick Collect confirm sub joins */ /* receipt-history meta rides muted */ /* G22c: month-status empty rides muted */);
   assert.ok(!/var\(--muted\s*,\s*#/.test(raw),
     'dead muted fallback remains');
 });

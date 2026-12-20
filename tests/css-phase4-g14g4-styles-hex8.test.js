@@ -53,7 +53,7 @@ test('G14g4-4: surface and success pairs ride exact root values', () => {
   assert.match(bare, /\.qc-active-cust-bar \{[^}]*background: var\(--color-slate-50\);\s*border: 1px solid var\(--ds-line\);/);
   assert.match(bare, /\.qc-receipt-card \{\s*background: var\(--color-slate-50\);\s*border: 1px solid var\(--ds-line\);/);
   assert.match(bare, /\.qc-success-check \{[^}]*background: var\(--ds-success-bg\);\s*color: var\(--qc-collect-from\);/);
-  assert.match(bare, /\.osb-saved-badge \{[^}]*background: var\(--ds-success-bg\);\s*color: var\(--qc-collect-from\);/);
+  assert.match(bare, /\.osb-saved-badge \{[^}]*background: var\(--ds-success-bg\);\s*color: var\(--qc-emerald-text\);/);
   assert.match(bare, /\.qc-receipt-badge \{[^}]*border: 1px solid var\(--ds-line\);[^}]*color: var\(--color-slate-900\);/);
 });
 

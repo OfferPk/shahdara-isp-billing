@@ -32,7 +32,7 @@ test('G14k6-1: census — four-site hues close, distinct falls by three', () => 
 test('G14k6-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-hover-mist)').length - 1, 4);
   assert.equal(styles.split('var(--color-chevron-ink)').length - 1, 4);
-  assert.equal(styles.split('var(--color-metric-label-ink)').length - 1, 4);
+  assert.equal(styles.split('var(--color-metric-label-ink)').length - 1, 3);
   assert.equal((styles.match(/var\(--/g) || []).length, 7200 /* CSS finisher batch token reads +13 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });

@@ -78,10 +78,55 @@ function firstText(...values) {
 // Urdu/Arabic-Indic digits typed on an Urdu keyboard fold to ASCII
 // so a date or amount is read as typed, never dropped as junk.
 function foldDigits(value) {
-  return String(value).replace(/[٠-٩۰-۹]/g, (ch) => {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
     const code = ch.codePointAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-  });
+  }).replace(/，/g, ',').replace(/．/g, '.');
+}
+
+// Bidi/control marks and fullwidth spellings in a stored id or
+// serial are the same identity typed another way, never a
+// second deposit: they fold to the plain value.
+function cleanDepositId(value) {
+  return text(value)
+    .replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .trim();
+}
+
+function cleanDepositText(value) {
+  return text(value)
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim();
+}
+
+// A placeholder spelling is not an id, a customer, a serial, a
+// link, a reason, a name or a mohalla; a real fallback field
+// behind it still wins.
+const DEPOSIT_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
+  'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isDepositPlaceholder(value) {
+  return DEPOSIT_PLACEHOLDERS.has(
+    cleanDepositText(value).toLowerCase().replace(/[\s./_-]+/g, ''));
+}
+
+function firstRealDepositText(...values) {
+  for (const value of values) {
+    const found = cleanDepositText(value);
+    if (found && !isDepositPlaceholder(found)) return found;
+  }
+  return '';
+}
+
+// Camel, zero-width and fullwidth spellings of a device type or
+// status are the same word; 'other device' is the other device.
+function normalizeDepositKey(value) {
+  const key = cleanDepositId(value)
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase().replace(/[\s-]+/g, '_').replace(/_+/g, '_');
+  return key === 'other_device' || key === 'otherdevice' ? 'other' : key;
 }
 
 
@@ -115,6 +160,9 @@ export function validDepositDate(value) {
   const datePart = match[1];
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
+  // A deposit date outside 2000-2099 is a mistyped year, not a
+  // real held-money date; the record is refused half-formed.
+  if (year < 2000 || year > 2099) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -160,7 +208,9 @@ function toCents(raw) {
 }
 
 export function formatDepositAmount(cents) {
-  if (!Number.isFinite(cents) || cents < 0) return 'not recorded';
+  // Held money is integer cents: a fractional, unsafe or string
+  // figure is not money and never prints as an amount.
+  if (!Number.isSafeInteger(cents) || cents < 0) return 'not recorded';
   // Owner 5-part fix: whole rupees without decimals, with thousands
   // grouping (Rs. 6,000, not Rs. 6000.00).
   return `Rs. ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -171,8 +221,8 @@ export function formatDepositAmount(cents) {
 // case and whitespace are folded, and the known aliases apply.
 // Anything else keeps its own folded label, never rewritten.
 export function depositMohallaKey(value) {
-  const raw = text(value);
-  if (!raw) return null;
+  const raw = cleanDepositText(value);
+  if (!raw || isDepositPlaceholder(raw)) return null;
   const stripped = raw.replace(/^mohalla(?:\s+|$)/i, '').trim();
   if (!stripped) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
@@ -182,38 +232,41 @@ export function depositMohallaKey(value) {
 }
 
 function depositMohallaLabel(value) {
-  const raw = text(value);
-  if (!raw) return '';
+  const raw = cleanDepositText(value);
+  if (!raw || isDepositPlaceholder(raw)) return '';
   return raw.replace(/^mohalla(?:\s+|$)/i, '').trim();
 }
 
 export function normalizeDeposit(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customerId = text(raw.customerId);
-  const deviceType = text(raw.deviceType).toLowerCase().replace(/[\s-]+/g, '_');
-  const serial = text(raw.serial);
+  try {
+  const id = cleanDepositId(raw.id);
+  const customerId = cleanDepositId(raw.customerId);
+  const deviceType = normalizeDepositKey(raw.deviceType);
+  const serial = cleanDepositId(raw.serial);
   const amountCents = toCents(raw);
   const dateTaken = validDepositDate(raw.dateTaken);
-  const status = text(raw.status).toLowerCase().replace(/[\s-]+/g, '_');
-  if (!id || !customerId) return null;
+  const status = normalizeDepositKey(raw.status);
+  if (!id || !customerId || isDepositPlaceholder(id) || isDepositPlaceholder(customerId)) return null;
   if (!DEPOSIT_DEVICE_TYPES.includes(deviceType)) return null;
-  if (!serial) return null;
+  if (!serial || isDepositPlaceholder(serial)) return null;
   if (amountCents === null) return null;
   if (!dateTaken) return null;
   if (!DEPOSIT_STATUSES.includes(status)) return null;
-  const linkedId = firstText(raw.linkedId, raw.paymentId, raw.concessionId, raw.refundId);
-  const reason = firstText(raw.reason, raw.appliedReason);
+  const linkedId = cleanDepositId(firstRealDepositText(raw.linkedId, raw.paymentId, raw.concessionId, raw.refundId));
+  const reason = firstRealDepositText(raw.reason, raw.appliedReason);
   // A refunded deposit must name the payment or concession that
   // returned it; an applied deposit must carry the operator's
   // reason. Anything else is half-formed and refused.
   if (status === 'refunded' && !linkedId) return null;
   if (status === 'applied' && !reason) return null;
+  const customerName = cleanDepositText(raw.customerName);
+  const connectionId = cleanDepositId(raw.connectionId);
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
-    connectionId: text(raw.connectionId),
+    customerName: isDepositPlaceholder(customerName) ? '' : customerName,
+    connectionId: isDepositPlaceholder(connectionId) ? '' : connectionId,
     deviceType,
     serial,
     amountCents,
@@ -221,9 +274,14 @@ export function normalizeDeposit(raw) {
     status,
     linkedId: status === 'refunded' ? linkedId : '',
     reason: status === 'applied' ? reason : '',
-    mohalla: depositMohallaLabel(raw.mohalla),
-    mohallaKey: depositMohallaKey(raw.mohalla),
+    mohalla: depositMohallaLabel(firstRealDepositText(raw.mohalla, raw.area)),
+    mohallaKey: depositMohallaKey(firstRealDepositText(raw.mohalla, raw.area)),
   };
+  } catch {
+    // A damaged stored row (throwing getter) is refused, never
+    // a crash that takes the whole register down with it.
+    return null;
+  }
 }
 
 export function normalizeDepositList(list) {
@@ -238,7 +296,7 @@ export function normalizeDepositList(list) {
 
 export function findDeposit(list, id) {
   const entries = normalizeDepositList(list);
-  return entries.find((entry) => entry.id === text(id)) ?? null;
+  return entries.find((entry) => entry.id === cleanDepositId(id)) ?? null;
 }
 
 export function upsertDeposit(list, record) {
@@ -253,12 +311,12 @@ export function upsertDeposit(list, record) {
 
 export function removeDeposit(list, id) {
   const entries = normalizeDepositList(list);
-  return entries.filter((entry) => entry.id !== text(id));
+  return entries.filter((entry) => entry.id !== cleanDepositId(id));
 }
 
 function moveDeposit(list, id, next) {
   const entries = normalizeDepositList(list);
-  const at = entries.findIndex((entry) => entry.id === text(id));
+  const at = entries.findIndex((entry) => entry.id === cleanDepositId(id));
   if (at < 0) return entries;
   const current = entries[at];
   if (current.status !== 'held') return entries;
@@ -271,15 +329,17 @@ function moveDeposit(list, id, next) {
 // Only a held deposit can be refunded, and only with the id of
 // the payment or concession that returned it.
 export function markDepositRefunded(list, id, linkedId) {
-  if (!text(linkedId)) return normalizeDepositList(list);
-  return moveDeposit(list, id, { status: 'refunded', linkedId: text(linkedId), reason: '' });
+  const cleanLinkedId = cleanDepositId(linkedId);
+  if (!cleanLinkedId || isDepositPlaceholder(cleanLinkedId)) return normalizeDepositList(list);
+  return moveDeposit(list, id, { status: 'refunded', linkedId: cleanLinkedId, reason: '' });
 }
 
 // Only a held deposit can be applied, and only with the
 // operator-recorded reason for applying it.
 export function markDepositApplied(list, id, reason) {
-  if (!text(reason)) return normalizeDepositList(list);
-  return moveDeposit(list, id, { status: 'applied', reason: text(reason), linkedId: '' });
+  const cleanReason = cleanDepositText(reason);
+  if (!cleanReason || isDepositPlaceholder(cleanReason)) return normalizeDepositList(list);
+  return moveDeposit(list, id, { status: 'applied', reason: cleanReason, linkedId: '' });
 }
 
 // A refunded or applied deposit can be reopened to held when the
@@ -287,7 +347,7 @@ export function markDepositApplied(list, id, reason) {
 // cleared with it, so a reopened deposit carries no stale trail.
 export function reopenDeposit(list, id) {
   const entries = normalizeDepositList(list);
-  const at = entries.findIndex((entry) => entry.id === text(id));
+  const at = entries.findIndex((entry) => entry.id === cleanDepositId(id));
   if (at < 0) return entries;
   const current = entries[at];
   if (current.status === 'held') return entries;
@@ -305,14 +365,15 @@ function byDateThenId(a, b) {
 export function depositsFiltered(list, filters = {}) {
   const safeFilters = filters && typeof filters === 'object' ? filters : {};
   const entries = normalizeDepositList(list);
-  const status = text(safeFilters.status).toLowerCase().replace(/[\s-]+/g, '_');
-  const deviceType = text(safeFilters.deviceType).toLowerCase().replace(/[\s-]+/g, '_');
+  const status = normalizeDepositKey(safeFilters.status);
+  const deviceType = normalizeDepositKey(safeFilters.deviceType);
   const mohalla = text(safeFilters.mohalla);
   // Annual Owner Summary cleanup (2026-11-13): the filter
   // placeholder now reads "Filter by mohalla (or Unassigned)", so
   // the folded word must match the same no-mohalla rows as the
   // literal '__unassigned__' sentinel (kept for back-compat).
-  const isUnassigned = mohalla === '__unassigned__' || depositMohallaKey(mohalla) === 'UNASSIGNED';
+  const isUnassigned = mohalla === '__unassigned__' || depositMohallaKey(mohalla) === 'UNASSIGNED'
+    || (mohalla !== '' && isDepositPlaceholder(mohalla));
   const wantedKey = isUnassigned ? '__unassigned__' : depositMohallaKey(mohalla);
   return entries
     .filter((entry) => (status ? entry.status === status : true))

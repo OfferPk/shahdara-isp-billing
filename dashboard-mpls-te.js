@@ -579,7 +579,7 @@ export function setupMplsTeModal(state = {}, options = {}) {
     }
     if (statLatency) {
       statLatency.textContent = `${d.failoverLatencyMs.toFixed(1)} ms`;
-      statLatency.style.color = '#10b981';
+      statLatency.style.color = 'var(--ds-success)';
     }
     if (statDeficit) {
       statDeficit.textContent = `${d.capacityDeficitMbps} Mbps`;

@@ -841,7 +841,7 @@ export function setupBfdModal(state, options = {}) {
     }
     if (statSpeedup) {
       statSpeedup.textContent = `${dynamics.performance.failoverSpeedupFactor}x Faster`;
-      statSpeedup.style.color = '#10b981';
+      statSpeedup.style.color = 'var(--ds-success)';
     }
     if (statFlap) {
       statFlap.textContent = `${dynamics.reliability.falseFlapPct}%`;

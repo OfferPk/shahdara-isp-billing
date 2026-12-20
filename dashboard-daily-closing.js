@@ -1669,7 +1669,7 @@ export function setupDailyClosingModal(getState, {
             </td>
             <td style="padding: 8px 10px; text-align: right;">${s.count}</td>
             <td style="padding: 8px 10px; text-align: right; font-weight: 700;">${escapeHtml(formatPKR(s.amount))}</td>
-            <td style="padding: 8px 10px; text-align: right; color: #64748b;">${s.percent}%</td>
+            <td style="padding: 8px 10px; text-align: right; color: var(--muted);">${s.percent}%</td>
           </tr>
         `).join('');
       } else {
@@ -1683,9 +1683,9 @@ export function setupDailyClosingModal(getState, {
         if (expensesEmptyEl) expensesEmptyEl.hidden = true;
         expensesTableBody.innerHTML = summary.expensesList.map(e => `
           <tr>
-            <td style="padding: 8px 10px; font-weight: 600; color: #b91c1c;">${escapeHtml(e.category)}</td>
+            <td style="padding: 8px 10px; font-weight: 600; color: var(--ds-danger);">${escapeHtml(e.category)}</td>
             <td style="padding: 8px 10px;">${escapeHtml(e.notes || '-')}</td>
-            <td style="padding: 8px 10px; text-align: right; font-weight: 700; color: #b91c1c;">${escapeHtml(formatPKR(e.amount))}</td>
+            <td style="padding: 8px 10px; text-align: right; font-weight: 700; color: var(--ds-danger);">${escapeHtml(formatPKR(e.amount))}</td>
           </tr>
         `).join('');
       } else {
@@ -1733,22 +1733,22 @@ export function setupDailyClosingModal(getState, {
           <tr>
             <td style="padding: 8px 10px; font-family: monospace;">#${r.customerNumber}</td>
             <td style="padding: 8px 10px; font-weight: 600;">${escapeHtml(r.customerName)}</td>
-            <td style="padding: 8px 10px; color: #64748b;">${escapeHtml(r.mohalla)}</td>
+            <td style="padding: 8px 10px; color: var(--muted);">${escapeHtml(r.mohalla)}</td>
             <td style="padding: 8px 10px; font-family: monospace;">${escapeHtml(r.billMonth)}</td>
-            <td style="padding: 8px 10px; text-align: right; font-weight: 700; color: #0e5b4d;">${escapeHtml(formatPKR(r.amount))}</td>
+            <td style="padding: 8px 10px; text-align: right; font-weight: 700; color: var(--green);">${escapeHtml(formatPKR(r.amount))}</td>
             <td style="padding: 8px 10px;">
               <span class="badge ${r.isCash ? 'badge-cash' : 'badge-digital'}" style="padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; background: ${r.isCash ? '#dcfce7' : '#dbeafe'}; color: ${r.isCash ? '#166534' : '#1e40af'};">
                 ${escapeHtml(r.method)}
               </span>
             </td>
-            <td style="padding: 8px 10px; color: #475569;">${escapeHtml(r.paidBy || '-')}</td>
+            <td style="padding: 8px 10px; color: var(--muted);">${escapeHtml(r.paidBy || '-')}</td>
           </tr>
         `).join('');
       } else {
         if (receiptsEmptyEl) {
           receiptsEmptyEl.hidden = false;
           if (summary.receipts.length > 0) {
-            receiptsEmptyEl.innerHTML = `No receipts matching &ldquo;<strong>${escapeHtml(receiptsSearchQuery)}</strong>&rdquo; on this date. <button type="button" id="dailyClosingReceiptsClearInlineBtn" class="link-btn" style="background:none; border:none; color:#0e5b4d; text-decoration:underline; cursor:pointer; font-size:11px; padding:0; margin-left:4px;">Clear search</button>`;
+            receiptsEmptyEl.innerHTML = `No receipts matching &ldquo;<strong>${escapeHtml(receiptsSearchQuery)}</strong>&rdquo; on this date. <button type="button" id="dailyClosingReceiptsClearInlineBtn" class="link-btn" style="background:none; border:none; color:var(--green); text-decoration:underline; cursor:pointer; font-size:11px; padding:0; margin-left:4px;">Clear search</button>`;
             const inlineClearBtn = document.getElementById('dailyClosingReceiptsClearInlineBtn');
             if (inlineClearBtn) {
               inlineClearBtn.addEventListener('click', () => {
@@ -1815,7 +1815,7 @@ export function setupDailyClosingModal(getState, {
               Variance: ${existingHandover.variance >= 0 ? '+' : ''}${escapeHtml(formatPKR(existingHandover.variance))} (${escapeHtml(existingHandover.status)})
             </span>
           </div>
-          ${corrCount > 0 ? `<div style="font-size: 11px; color: #475569; margin-top: 4px;">📝 ${corrCount} Audited Correction(s) logged on this handover.</div>` : ''}
+          ${corrCount > 0 ? `<div style="font-size: 11px; color: var(--muted); margin-top: 4px;">📝 ${corrCount} Audited Correction(s) logged on this handover.</div>` : ''}
         `;
       }
 

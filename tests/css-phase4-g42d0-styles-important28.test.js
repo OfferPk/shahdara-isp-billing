@@ -48,7 +48,7 @@ test('G42d0: lifetime and health colours demote under strengthened selectors', (
 });
 
 test('G42d0: wada broken colour demotes, print headings split out unflagged', () => {
-  assert.match(css, /strong\.wada-kpi-val\.wada-broken-val \{\s*color: var\(--ds-danger-strong\);\s*\}/);
+  assert.match(css, /strong\.wada-kpi-val\.wada-broken-val \{\s*color: #dc2626;\s*\}/);
   assert.match(css, /body\.printing-batch \.batch-receipt-card \.modal-heading \{\s*display: none;\s*\}/);
   assert.match(css, /body\.printing-audit \.modal-heading \{\s*display: none;\s*\}/);
   assert.match(css, /body\.printing-daily-register \.modal-heading,\s*body\.printing-register \.modal-heading \{\s*display: none;\s*\}/);

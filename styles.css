@@ -19646,7 +19646,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   margin-top: 2px;
 }
 strong.wada-kpi-val.wada-broken-val {
-  color: var(--ds-danger-strong);
+  color: #dc2626;
 }
 .wada-filter-tabs {
   display: flex;
@@ -19766,7 +19766,7 @@ strong.wada-kpi-val.wada-broken-val {
 }
 .wada-amount-pill {
   font-weight: 700;
-  color: var(--color-warning);
+  color: #b45309;
 }
 .wada-card-note {
   font-size: var(--text-xs);

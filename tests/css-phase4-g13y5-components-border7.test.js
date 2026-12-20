@@ -30,7 +30,7 @@ test('G13y5-1: census — literal 132 to 108, token sites 120 to 144', () => {
   // G13z9 rode the final 12 literal sites onto the token,
   // closing the lane: 0 literal / 252 token sites.
   assert.equal(lit('1px'), 0);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 261) // +2 slot2-css-next escalation/data-table borders (2026-12-20) // +1 upstream delete border (2026-12-18) // +2 bug-log badge borders (2026-12-18); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 adds two (2026-12-18). + item29 overheads input border (2026-12-18).
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 262) // +1 slot2-css-1346 billing audit select border (2026-12-20) // +2 slot2-css-next escalation/data-table borders (2026-12-20) // +1 upstream delete border (2026-12-18) // +2 bug-log badge borders (2026-12-18); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 adds two (2026-12-18). + item29 overheads input border (2026-12-18).
   // G13z2: the qr frame rides --border-width-3, so no
   // literal 3px border remains in this sheet.
   assert.equal(lit('3px'), 0);

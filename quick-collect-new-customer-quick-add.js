@@ -70,9 +70,32 @@ export const QUICK_ADD_FIELD_IDS = Object.freeze({
 
 /** Format an amount the way the app shows money (min-0 decimals). */
 export function formatQuickAddAmount(amount) {
+  // Money moves in whole paisa and nine rupee digits is the largest
+  // figure the app carries: a negative, sub-paisa or absurd amount
+  // is a damaged figure, never a fee or bill to announce.
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return 'Not set';
+  if (amount < 0 || amount > 999999999) return 'Not set';
+  if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) return 'Not set';
   const shown = amount === 0 ? 0 : amount;
   return `PKR ${shown.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+// A damaged record may throw on a plain field read; a throwing read
+// is a missing field, never a crash on the quick-add form.
+function safeField(record, field) {
+  try { return record?.[field]; } catch { return undefined; }
+}
+
+// Placeholder spellings name nothing recorded: a dash, N/A, unknown
+// and friends are empty, never a name, a mohalla, or a package.
+const QUICK_ADD_PLACEHOLDERS = new Set([
+  '', '-', '--', '---', '...', '?', '\u2013', '\u2014', 'n/a', 'na', 'n.a.',
+  'null', 'undefined', 'none', 'not set', 'not-set', 'unknown', 'tbd',
+  'unassigned', 'customer', 'mohalla', 'no package', 'no package yet',
+]);
+function isQuickAddPlaceholder(value) {
+  return typeof value !== 'string'
+    || QUICK_ADD_PLACEHOLDERS.has(cleanLineText(foldDigits(value)).toLowerCase());
 }
 
 function cleanQuickAddText(value) {
@@ -107,14 +130,20 @@ export function validateQuickAddCustomer(input = {}) {
   const errors = {};
   const values = { name: '', phone: '', mohalla: '', packageId: '', package: null };
 
-  const nameCheck = validateCustomerName(input?.name);
+  const rawName = safeField(input, 'name');
+  const nameCheck = isQuickAddPlaceholder(rawName)
+    ? { valid: false, message: 'Customer name is required.' }
+    : validateCustomerName(rawName);
   if (!nameCheck.valid) {
     errors.name = nameCheck.message || 'Customer name is required.';
   } else {
     values.name = nameCheck.cleanName;
   }
 
-  const phone = foldDigits(cleanQuickAddText(input?.phone));
+  const rawPhone = safeField(input, 'phone');
+  const phone = foldDigits(cleanQuickAddText(
+    typeof rawPhone === 'number' && Number.isSafeInteger(rawPhone) ? String(rawPhone) : rawPhone,
+  ));
   if (!phone) {
     errors.phone = 'Phone number is required.';
   } else if (phone.length > QUICK_ADD_PHONE_CAP) {
@@ -123,13 +152,18 @@ export function validateQuickAddCustomer(input = {}) {
     const phoneCheck = validatePakistanPhone(phone);
     if (!phoneCheck.valid) {
       errors.phone = phoneCheck.message || 'Please enter a valid phone number.';
+    } else if (/^(\d)\1+$/.test(phone.replace(/\D/g, ''))
+      || /^(\d)\1+$/.test(phone.replace(/\D/g, '').replace(/^(?:923|03|92|0)/, ''))) {
+      // A placeholder number dials nobody and can never receive the
+      // receipt this quick-add exists to send.
+      errors.phone = 'Please enter a valid phone number.';
     } else {
       values.phone = phone.replace(/[\s\-()]/g, '');
     }
   }
 
-  const mohallaRaw = cleanLineText(input?.mohalla);
-  if (!mohallaRaw || /^[\-\u2013\u2014_./\\|]+$/.test(mohallaRaw)) {
+  const mohallaRaw = cleanLineText(safeField(input, 'mohalla'));
+  if (!mohallaRaw || isQuickAddPlaceholder(mohallaRaw) || /^[\-\u2013\u2014_./\\|]+$/.test(mohallaRaw)) {
     errors.mohalla = 'Mohalla is required.';
   } else if (mohallaRaw.length > QUICK_ADD_MOHALLA_CAP) {
     errors.mohalla = 'Mohalla must be 100 characters or fewer.';
@@ -137,12 +171,17 @@ export function validateQuickAddCustomer(input = {}) {
     values.mohalla = cleanLineText(canonicalMohalla(mohallaRaw)?.stored ?? mohallaRaw) || mohallaRaw;
   }
 
-  const packageRaw = input?.packageId;
+  const packageRaw = safeField(input, 'packageId');
   const packageId = cleanQuickAddText(packageRaw);
   if (packageRaw !== undefined && packageRaw !== null && typeof packageRaw !== 'string') {
     errors.package = 'Choose one of the available packages.';
-  } else if (packageId !== '') {
-    const plan = BILL_PACKAGES.find((p) => p.id.toLowerCase() === packageId.toLowerCase()) ?? null;
+  } else if (packageId !== '' && !isQuickAddPlaceholder(packageId)) {
+    // The catalogue id, its label, and either spelling typed with
+    // Urdu digits name the same package; a placeholder spelling is
+    // the blank no-package choice, never an unknown package.
+    const wanted = foldDigits(packageId).toLowerCase().replace(/[^a-z0-9]/g, '');
+    const plan = BILL_PACKAGES.find((p) => p.id.toLowerCase().replace(/[^a-z0-9]/g, '') === wanted
+      || foldDigits(p.label).toLowerCase().replace(/[^a-z0-9]/g, '') === wanted) ?? null;
     if (!plan) {
       errors.package = 'Choose one of the available packages.';
     } else {
@@ -188,7 +227,10 @@ export function quickAddCustomer(state, input, referenceDate) {
     const message = err?.message ? String(err.message) : 'Could not add this customer.';
     return { ok: false, errors: { name: message } };
   }
-  const createdId = added.customers.at(-1)?.id ?? null;
+  const addedCustomers = safeField(added, 'customers');
+  const createdId = Array.isArray(addedCustomers)
+    ? safeField(addedCustomers.at(-1), 'id') ?? null
+    : null;
   if (!createdId) return { ok: false, errors: { form: 'Could not add this customer.' } };
   let next = added;
   let billed = null;
@@ -204,11 +246,19 @@ export function quickAddCustomer(state, input, referenceDate) {
       const message = err?.message ? String(err.message) : 'Could not set the package for this customer.';
       return { ok: false, errors: { form: message } };
     }
-    const created = next.customers.find((c) => c.id === createdId);
-    const bills = [...(created?.bills ?? [])].sort((a, b) => String(b.month ?? '').localeCompare(String(a.month ?? '')));
+    const nextCustomers = safeField(next, 'customers');
+    const created = Array.isArray(nextCustomers)
+      ? nextCustomers.find((c) => safeField(c, 'id') === createdId)
+      : null;
+    const createdBills = safeField(created, 'bills');
+    const bills = [...(Array.isArray(createdBills) ? createdBills : [])]
+      .sort((a, b) => String(safeField(b, 'month') ?? '').localeCompare(String(safeField(a, 'month') ?? '')));
     billed = bills[0] ?? null;
   }
-  const customer = next.customers.find((c) => c.id === createdId) ?? null;
+  const finalCustomers = safeField(next, 'customers');
+  const customer = Array.isArray(finalCustomers)
+    ? finalCustomers.find((c) => safeField(c, 'id') === createdId) ?? null
+    : null;
   if (!customer) return { ok: false, errors: { form: 'Could not add this customer.' } };
   return { ok: true, nextState: next, customer, billed, package: values.package };
 }
@@ -222,18 +272,28 @@ export function quickAddCustomer(state, input, referenceDate) {
  * amount instead of expecting dues.
  */
 export function quickAddCustomerSummaryText(result) {
-  if (!result || result.ok !== true || !result.customer) return '';
-  const customer = result.customer;
-  const number = customer.customerNumber === undefined || customer.customerNumber === null || customer.customerNumber === ''
-    ? '' : `#${cleanLineText(customer.customerNumber)} `;
-  const name = cleanLineText(customer.name) || 'Customer';
-  const mohalla = cleanLineText(customer.mohalla) || 'Mohalla not recorded';
+  if (!result || safeField(result, 'ok') !== true || !safeField(result, 'customer')) return '';
+  const customer = safeField(result, 'customer');
+  const rawNumber = safeField(customer, 'customerNumber');
+  const numberFigure = typeof rawNumber === 'number' ? rawNumber
+    : typeof rawNumber === 'string' && /^\d+$/.test(foldDigits(rawNumber).trim())
+      ? Number(foldDigits(rawNumber).trim()) : null;
+  const number = numberFigure !== null && Number.isSafeInteger(numberFigure) && numberFigure > 0
+    ? `#${numberFigure} ` : '';
+  const rawName = safeField(customer, 'name');
+  const name = isQuickAddPlaceholder(rawName) ? 'Customer' : cleanLineText(rawName);
+  const rawMohalla = safeField(customer, 'mohalla');
+  const mohalla = isQuickAddPlaceholder(rawMohalla) ? 'Mohalla not recorded' : cleanLineText(rawMohalla);
   const base = `New customer ${number}${name} (${mohalla}) added`;
-  if (result.package && result.billed) {
-    return `${base} · ${cleanLineText(result.package.label)} — ${formatQuickAddAmount(result.package.price)}/month · This month's bill ${formatQuickAddAmount(result.billed.dueAmount)}`;
+  const plan = safeField(result, 'package');
+  const billed = safeField(result, 'billed');
+  const planLabel = plan && !isQuickAddPlaceholder(safeField(plan, 'label'))
+    ? cleanLineText(safeField(plan, 'label')) : '';
+  if (plan && planLabel && billed) {
+    return `${base} · ${planLabel} — ${formatQuickAddAmount(safeField(plan, 'price'))}/month · This month's bill ${formatQuickAddAmount(safeField(billed, 'dueAmount'))}`;
   }
-  if (result.package) {
-    return `${base} · ${cleanLineText(result.package.label)} — ${formatQuickAddAmount(result.package.price)}/month · No bill yet`;
+  if (plan && planLabel) {
+    return `${base} · ${planLabel} — ${formatQuickAddAmount(safeField(plan, 'price'))}/month · No bill yet`;
   }
   return `${base} · No package yet — type the amount`;
 }

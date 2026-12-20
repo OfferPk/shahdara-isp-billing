@@ -66,11 +66,32 @@ function plainFigure(value) {
 function isPlaceholderText(value) {
   if (typeof value !== 'string') return true;
   const text = foldTypedDigits(value).trim().toLowerCase().replace(/\s+/g, ' ');
-  return ['', '-', '--', '\u2013', '\u2014', 'n/a', 'na', 'null', 'undefined', 'none', 'not set'].includes(text);
+  return ['', '-', '--', '---', '...', '?', '\u2013', '\u2014', 'n/a', 'na', 'n.a.', 'null', 'undefined', 'none', 'not set', 'not-set', 'unknown', 'tbd', 'unassigned'].includes(text);
 }
 
 function cleanLabel(value) {
-  return typeof value === 'string' ? foldTypedDigits(value).trim().replace(/\s+/g, ' ') : '';
+  return typeof value === 'string'
+    ? foldTypedDigits(value).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().replace(/\s+/g, ' ')
+    : '';
+}
+
+// A damaged record may throw on a plain field read; a throwing read
+// is a missing field, never a crash on the collection card.
+function safeField(record, field) {
+  try { return record?.[field]; } catch { return undefined; }
+}
+
+// One customer, one key: a numeric id and its leading-zero spelling
+// name the same customer as the plain string id, so the map key is
+// canonical whichever shape the scorer row carried. A zero or
+// negative number names no customer.
+function canonicalCustomerId(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
+  }
+  const id = cleanLabel(value);
+  if (isPlaceholderText(id)) return '';
+  return /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, '') : id;
 }
 
 export const QC2_SORT_AMOUNT = 'amount';
@@ -128,7 +149,12 @@ export const QC2_HIGH_DUES_MIN_RUPEES = 2000;
  */
 export function qc2HasHighBalance(totalDues) {
   const dues = plainFigure(totalDues);
-  return dues !== null && dues >= QC2_HIGH_DUES_MIN_RUPEES;
+  // Money moves in whole paisa and nine rupee digits is the largest
+  // figure the app carries: a sub-paisa or absurd dues figure is a
+  // damaged record, never a High balance to filter or tag by.
+  if (dues === null || dues > 999999999) return false;
+  if (Math.abs(dues * 100 - Math.round(dues * 100)) > 1e-6) return false;
+  return dues >= QC2_HIGH_DUES_MIN_RUPEES;
 }
 
 /**
@@ -138,7 +164,8 @@ export function qc2HasHighBalance(totalDues) {
  * value can never silently re-order the list.
  */
 export function qc2SortOrderFromValue(value) {
-  return cleanLabel(value).toLowerCase() === QC2_SORT_OLDEST ? QC2_SORT_OLDEST : QC2_SORT_AMOUNT;
+  const spelling = cleanLabel(value).toLowerCase().replace(/[\s_-]+/g, '');
+  return spelling === 'oldest' || spelling === 'oldestfirst' ? QC2_SORT_OLDEST : QC2_SORT_AMOUNT;
 }
 
 /**
@@ -148,14 +175,17 @@ export function qc2SortOrderFromValue(value) {
  */
 export function qc2PriorityByCustomerId(recoveryResult) {
   const byId = new Map();
-  const groups = recoveryResult?.groups;
+  const groups = safeField(recoveryResult, 'groups');
   if (!Array.isArray(groups)) return byId;
   for (const group of groups) {
-    if (!group || !Array.isArray(group.customers)) continue;
-    for (const row of group.customers) {
-      if (!row || typeof row.customerId !== 'string') continue;
-      const id = cleanLabel(row.customerId);
-      if (!isPlaceholderText(id)) byId.set(id, row);
+    const customers = safeField(group, 'customers');
+    if (!Array.isArray(customers)) continue;
+    for (const row of customers) {
+      if (!row || typeof row !== 'object') continue;
+      const id = canonicalCustomerId(safeField(row, 'customerId'));
+      // First row wins: a duplicated row in a later group must not
+      // shadow the tier the scorer already gave this customer.
+      if (id && !byId.has(id)) byId.set(id, row);
     }
   }
   return byId;
@@ -179,7 +209,7 @@ export function qc2PriorityTier(group) {
  * scorer's English, exactly as the owner view shows them.
  */
 export function qc2TopReason(scoreRow) {
-  const reasons = scoreRow?.reasons;
+  const reasons = safeField(scoreRow, 'reasons');
   if (!Array.isArray(reasons)) return null;
   for (const reason of reasons) {
     if (!isPlaceholderText(reason)) return cleanLabel(reason);
@@ -196,12 +226,16 @@ export function qc2TopReason(scoreRow) {
 export function qc2HighBalanceTiers(scoreRow) {
   if (!scoreRow || typeof scoreRow !== 'object') return [];
   const tiers = [];
-  const openMonths = plainFigure(scoreRow.openBillCount);
-  const overdueDays = plainFigure(scoreRow.longestOverdueDays);
-  if (openMonths !== null && openMonths >= QC2_MULTI_MONTH_MIN_MONTHS) {
+  const openMonths = plainFigure(safeField(scoreRow, 'openBillCount'));
+  const overdueDays = plainFigure(safeField(scoreRow, 'longestOverdueDays'));
+  // Bill months and overdue days are whole counts: a fractional or
+  // absurd figure is a damaged record, never a tier to label by.
+  if (openMonths !== null && Number.isInteger(openMonths)
+    && openMonths >= QC2_MULTI_MONTH_MIN_MONTHS && openMonths <= 1200) {
     tiers.push('multi-month');
   }
-  if (overdueDays !== null && overdueDays >= QC2_LONG_OVERDUE_MIN_DAYS) {
+  if (overdueDays !== null && Number.isInteger(overdueDays)
+    && overdueDays >= QC2_LONG_OVERDUE_MIN_DAYS && overdueDays <= 36500) {
     tiers.push('long-overdue');
   }
   return tiers;
@@ -213,7 +247,7 @@ export function qc2HighBalanceTiers(scoreRow) {
  * nothing in that case, never a guessed tier.
  */
 export function qc2CardPriority(scoreRow) {
-  const tier = qc2PriorityTier(scoreRow?.group);
+  const tier = qc2PriorityTier(safeField(scoreRow, 'group'));
   if (!tier) return null;
   return {
     tier,
@@ -233,23 +267,35 @@ export function qc2CardPriority(scoreRow) {
  */
 function cleanUnpaidMonth(value) {
   const text = cleanLabel(value);
-  return /^\d{4}-(?:0[1-9]|1[0-2])$/.test(text) ? text : null;
+  if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(text)) return null;
+  // An absurd year is a damaged month, not the oldest bill in the
+  // village: it sorts with the no-month entries, never first.
+  const year = Number(text.slice(0, 4));
+  return year >= 2000 && year <= 2100 ? text : null;
 }
 
 export function qc2SortByOldestFirst(entries) {
   const list = Array.isArray(entries) ? [...entries] : [];
   return list.sort((a, b) => {
-    const aMonth = cleanUnpaidMonth(a?.earliestUnpaidMonth);
-    const bMonth = cleanUnpaidMonth(b?.earliestUnpaidMonth);
+    const aMonth = cleanUnpaidMonth(safeField(a, 'earliestUnpaidMonth'));
+    const bMonth = cleanUnpaidMonth(safeField(b, 'earliestUnpaidMonth'));
     if (aMonth && bMonth && aMonth !== bMonth) return aMonth < bMonth ? -1 : 1;
     if (aMonth && !bMonth) return -1;
     if (!aMonth && bMonth) return 1;
-    const aDues = plainFigure(a?.totalDues) ?? 0;
-    const bDues = plainFigure(b?.totalDues) ?? 0;
+    const aDues = plainFigure(safeField(a, 'totalDues')) ?? 0;
+    const bDues = plainFigure(safeField(b, 'totalDues')) ?? 0;
     if (aDues !== bDues) return bDues - aDues;
-    const aNum = plainFigure(a?.customerNumber) ?? 0;
-    const bNum = plainFigure(b?.customerNumber) ?? 0;
-    return aNum - bNum;
+    const aNum = plainFigure(safeField(a, 'customerNumber')) ?? 0;
+    const bNum = plainFigure(safeField(b, 'customerNumber')) ?? 0;
+    if (aNum !== bNum) return aNum - bNum;
+    // Exact ties still order the same way every render: by the
+    // canonical customer id, never by pool accident.
+    const aId = canonicalCustomerId(safeField(a, 'customerId') ?? safeField(a, 'id'));
+    const bId = canonicalCustomerId(safeField(b, 'customerId') ?? safeField(b, 'id'));
+    if (/^\d+$/.test(aId) && /^\d+$/.test(bId) && aId.length !== bId.length) {
+      return aId.length - bId.length;
+    }
+    return aId < bId ? -1 : aId > bId ? 1 : 0;
   });
 }
 

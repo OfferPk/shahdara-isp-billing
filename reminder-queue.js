@@ -40,6 +40,40 @@ import { classifyCustomerDefaulter } from './defaulter-risk-segment.js';
 import { buildFaultSuppressedCustomerIds } from './fix-and-collect-bridge.js';
 import { isShielded } from './suspension-shield.js';
 
+
+// Dues reminder/waada/risk re-audit: stored dates/amounts/ids may carry
+// Urdu/Arabic/fullwidth digits, bidi marks, lakh grouping or Arabic
+// separators; placeholder ids never identify a customer; gone records
+// are history. Helpers are local so no new import cycle appears.
+const foldDigits = (v) => String(v).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
+const cleanText = (v) => (typeof v === 'string' ? foldDigits(v).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
+const canonicalId = (v) => cleanText(typeof v === 'number' && Number.isFinite(v) ? String(v) : v).toLowerCase().replace(/[\s_]+/g, '-');
+const isPlaceholderId = (v) => ['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'undefined', '0'].includes(canonicalId(v));
+const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', 'y', 'on', '1'].includes(cleanText(v).toLowerCase()));
+const flagOff = (v) => v === false || v === 0 || (typeof v === 'string' && ['false', 'no', 'n', 'off', '0'].includes(cleanText(v).toLowerCase()));
+const isGoneRecord = (o) => {
+  if (!o || typeof o !== 'object') return false;
+  try {
+    if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.voided) || flagOn(o.isDeleted)) return true;
+    const status = cleanText(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
+    return ['deleted', 'cancelled', 'canceled', 'archived', 'voided', 'void', 'disconnected', 'removed', 'inactive'].includes(status);
+  } catch { return false; }
+};
+// Plain/lakh/Arabic-separator amount in rupees, or null. Booleans,
+// hex/exponents and sub-paisa figures are never money.
+const parseAmount = (v) => {
+  let n = null;
+  if (typeof v === 'number' && Number.isFinite(v)) n = v;
+  else if (typeof v === 'string') {
+    const s = foldDigits(cleanText(v)).replace(/٬/g, ',').replace(/٫/g, '.').replace(/,/g, '');
+    if (/^-?\d+(\.\d{1,2})?$/.test(s)) n = Number(s);
+  }
+  if (n === null) return null;
+  const cents = Math.round(n * 100);
+  return Math.abs(n * 100 - cents) > 1e-6 ? null : cents / 100;
+};
+const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+
 export const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 export const REMINDER_STAGES_SETTINGS_KEY = 'shahdara_reminder_stages_v1';
 export const REMINDER_HISTORY_STORAGE_KEY = 'shahdara_reminder_history_v1';
@@ -123,12 +157,17 @@ export function getTodayDateString(date = new Date()) {
  */
 export function parseDateParts(dateStr) {
   if (!dateStr || typeof dateStr !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanText(dateStr));
   if (!match) return null;
   const year = parseInt(match[1], 10);
   const month = parseInt(match[2], 10);
   const day = parseInt(match[3], 10);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  // Real calendar only: 2026-02-31 and year 0000 are refused, never
+  // rolled into March or treated as a reminder day.
+  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > daysInMonth) return null;
   return { year, month, day };
 }
 
@@ -157,13 +196,10 @@ export function calendarDaysDifference(dateStrA, dateStrB) {
  * @returns {string}
  */
 export function formatDisplayDate(dateStr) {
-  if (!dateStr || typeof dateStr !== 'string') return '';
-  const parts = dateStr.split('-');
-  if (parts.length !== 3) return dateStr;
+  const parts = parseDateParts(dateStr);
+  if (!parts) return '';
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const monthIdx = parseInt(parts[1], 10) - 1;
-  const monthName = monthNames[monthIdx] || parts[1];
-  return `${parseInt(parts[2], 10)} ${monthName} ${parts[0]}`;
+  return `${parts.day} ${monthNames[parts.month - 1]} ${parts.year}`;
 }
 
 /**
@@ -171,6 +207,33 @@ export function formatDisplayDate(dateStr) {
  * @param {Storage|object} [storage]
  * @returns {Array<Object>}
  */
+// Stored stages are operator data: duplicate ids keep the first row,
+// offsets are whole days within a sane window, 'false' means disabled,
+// and a placeholder label never reaches the queue.
+const sanitizeStages = (stages) => {
+  const seen = new Set();
+  const clean = [];
+  for (const s of Array.isArray(stages) ? stages : []) {
+    if (!s || typeof s !== 'object') continue;
+    const id = cleanText(typeof safeGet(s, 'id') === 'number' ? String(s.id) : safeGet(s, 'id')).replace(/\s+/g, '_');
+    if (!id || isPlaceholderId(id) || seen.has(id.toLowerCase())) continue;
+    seen.add(id.toLowerCase());
+    const rawOffset = safeGet(s, 'offsetDays');
+    const offset = typeof rawOffset === 'number' && Number.isInteger(rawOffset) ? rawOffset
+      : (typeof rawOffset === 'string' && /^-?\d+$/.test(cleanText(rawOffset)) ? Number(cleanText(rawOffset)) : 0);
+    const label = cleanText(safeGet(s, 'label'));
+    clean.push({
+      id,
+      label: label && !isPlaceholderId(label) ? label : 'Reminder Stage',
+      offsetDays: Math.max(-31, Math.min(60, offset)),
+      template: cleanText(safeGet(s, 'template')) || 'due',
+      enabled: !flagOff(safeGet(s, 'enabled')),
+      description: cleanText(safeGet(s, 'description'))
+    });
+  }
+  return clean;
+};
+
 export function getReminderStagesSettings(storage = null) {
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!targetStorage || typeof targetStorage.getItem !== 'function') {
@@ -180,10 +243,11 @@ export function getReminderStagesSettings(storage = null) {
     const raw = targetStorage.getItem(REMINDER_STAGES_SETTINGS_KEY);
     if (!raw) return DEFAULT_REMINDER_STAGES.map(s => ({ ...s }));
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
+    const clean = sanitizeStages(parsed);
+    if (clean.length === 0) {
       return DEFAULT_REMINDER_STAGES.map(s => ({ ...s }));
     }
-    return parsed;
+    return clean;
   } catch {
     return DEFAULT_REMINDER_STAGES.map(s => ({ ...s }));
   }
@@ -200,14 +264,10 @@ export function saveReminderStagesSettings(stages, storage = null) {
   if (!Array.isArray(stages) || stages.length === 0) {
     return DEFAULT_REMINDER_STAGES.map(s => ({ ...s }));
   }
-  const clean = stages.map(s => ({
-    id: String(s.id || 'stage_' + Math.random().toString(36).slice(2, 6)),
-    label: String(s.label || 'Reminder Stage').trim(),
-    offsetDays: Number.isFinite(Number(s.offsetDays)) ? Number(s.offsetDays) : 0,
-    template: String(s.template || 'due'),
-    enabled: s.enabled !== false,
-    description: String(s.description || '')
-  }));
+  const withIds = stages.map(s => (s && typeof s === 'object' && cleanText(safeGet(s, 'id'))
+    ? s : { ...(s && typeof s === 'object' ? s : {}), id: 'stage_' + Math.random().toString(36).slice(2, 6) }));
+  const clean = sanitizeStages(withIds);
+  if (clean.length === 0) return DEFAULT_REMINDER_STAGES.map(s => ({ ...s }));
   if (targetStorage && typeof targetStorage.setItem === 'function') {
     try {
       targetStorage.setItem(REMINDER_STAGES_SETTINGS_KEY, JSON.stringify(clean));
@@ -237,15 +297,13 @@ export function resetReminderStagesSettings(storage = null) {
  * @returns {number}
  */
 export function calculateCustomerDueDay(customer) {
-  if (!customer) return 5;
-  const raw = customer.customDueDate ?? customer.dueDay;
-  if (raw !== null && raw !== undefined && raw !== '') {
-    const num = parseInt(raw, 10);
-    if (!isNaN(num) && num >= 1 && num <= 28) {
-      return num;
-    }
-  }
-  return 5;
+  if (!customer || typeof customer !== 'object') return 5;
+  const raw = safeGet(customer, 'customDueDate') ?? safeGet(customer, 'dueDay');
+  // Whole day only: '7' in Urdu digits reads as 7, '7abc'/7.9/true
+  // never silently become a due day.
+  const num = typeof raw === 'number' && Number.isInteger(raw) ? raw
+    : (typeof raw === 'string' && /^\d+$/.test(cleanText(raw)) ? Number(cleanText(raw)) : NaN);
+  return num >= 1 && num <= 28 ? num : 5;
 }
 
 /**
@@ -255,8 +313,10 @@ export function calculateCustomerDueDay(customer) {
  * @returns {{ dueDateString: string, dueDay: number, month: string }}
  */
 export function calculateCustomerDueDate(customer, monthStr) {
-  const targetMonth = (typeof monthStr === 'string' && /^\d{4}-\d{2}$/.test(monthStr))
-    ? monthStr
+  const foldedMonth = cleanText(monthStr);
+  const monthMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(foldedMonth);
+  const targetMonth = monthMatch && Number(monthMatch[1]) >= 1
+    ? foldedMonth
     : getTodayDateString().slice(0, 7);
 
   const dueDay = calculateCustomerDueDay(customer);
@@ -285,15 +345,16 @@ export function getCustomerStageDispatchStatus(customerOrId, stageId, targetMont
   if (!customerOrId || !stageId) {
     return { sent: false, record: null, sentToday: false, sentPriorDate: false };
   }
-  const custId = typeof customerOrId === 'object' ? String(customerOrId.id || '') : String(customerOrId);
+  const custId = canonicalId(typeof customerOrId === 'object' ? safeGet(customerOrId, 'id') : customerOrId);
+  if (isPlaceholderId(custId)) return { sent: false, record: null, sentToday: false, sentPriorDate: false };
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   const history = Array.isArray(historyList) ? historyList : getReminderHistory(targetStorage);
 
   // Check storage history
-  const matchInHistory = history.find(r =>
-    String(r.customerId) === custId &&
-    r.stageId === stageId &&
-    (r.month === targetMonth || (r.date && r.date.slice(0, 7) === targetMonth))
+  const matchInHistory = history.find(r => r && typeof r === 'object' &&
+    canonicalId(safeGet(r, 'customerId')) === custId &&
+    cleanText(safeGet(r, 'stageId')) === cleanText(stageId) &&
+    (cleanText(safeGet(r, 'month')) === cleanText(targetMonth) || cleanText(safeGet(r, 'date')).slice(0, 7) === cleanText(targetMonth))
   );
 
   if (matchInHistory) {
@@ -304,9 +365,9 @@ export function getCustomerStageDispatchStatus(customerOrId, stageId, targetMont
 
   // Also check customer.reminders if customer object passed
   if (typeof customerOrId === 'object' && Array.isArray(customerOrId.reminders)) {
-    const matchInCust = customerOrId.reminders.find(r =>
-      r.stageId === stageId &&
-      (r.month === targetMonth || (r.date && r.date.slice(0, 7) === targetMonth))
+    const matchInCust = customerOrId.reminders.find(r => r && typeof r === 'object' &&
+      cleanText(safeGet(r, 'stageId')) === cleanText(stageId) &&
+      (cleanText(safeGet(r, 'month')) === cleanText(targetMonth) || cleanText(safeGet(r, 'date')).slice(0, 7) === cleanText(targetMonth))
     );
     if (matchInCust) {
       const sentToday = matchInCust.date === todayStr;
@@ -326,13 +387,18 @@ export function getCustomerStageDispatchStatus(customerOrId, stageId, targetMont
  * @returns {boolean}
  */
 export function hasUnpaidDuesFromPreviousMonths(customer, currentMonth) {
-  if (!customer) return false;
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
-  if (bills.length === 0) return false;
+  if (!customer || typeof customer !== 'object') return false;
+  const bills = Array.isArray(safeGet(customer, 'bills')) ? customer.bills : [];
+  const current = cleanText(currentMonth).slice(0, 7);
   return bills.some(b => {
-    if (!b || !b.month || b.month >= currentMonth) return false;
-    const due = Number(b.dueAmount || 0);
-    const paid = (b.payments || []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    if (!b || typeof b !== 'object' || isGoneRecord(b)) return false;
+    const month = cleanText(safeGet(b, 'month')).slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month >= current) return false;
+    const due = parseAmount(safeGet(b, 'dueAmount')) ?? 0;
+    // A voided/cancelled payment never pays a bill down.
+    const paid = (Array.isArray(safeGet(b, 'payments')) ? b.payments : [])
+      .filter(p => p && typeof p === 'object' && !isGoneRecord(p))
+      .reduce((sum, p) => sum + (parseAmount(safeGet(p, 'amount')) ?? 0), 0);
     return due > paid;
   });
 }
@@ -350,12 +416,13 @@ export function hasUnpaidDuesFromPreviousMonths(customer, currentMonth) {
  * @returns {{ matched: boolean, stage: Object|null, dueDateString: string, daysRelative: number, daysLate: number, isCatchUp: boolean, alreadyReminded: boolean, template: string }|null}
  */
 export function getMatchingReminderStage(customer, balance, todayStr = getTodayDateString(), stages = null, options = {}) {
-  if (!customer || balance <= 0) return null;
+  const parsedBalance = parseAmount(balance);
+  if (!customer || typeof customer !== 'object' || parsedBalance === null || parsedBalance <= 0) return null;
+  balance = parsedBalance;
 
   const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
-  const activeStages = Array.isArray(stages)
-    ? stages.filter(s => s.enabled !== false)
-    : getReminderStagesSettings(storage).filter(s => s.enabled !== false);
+  const activeStages = (Array.isArray(stages) ? sanitizeStages(stages) : getReminderStagesSettings(storage))
+    .filter(s => s.enabled !== false);
 
   if (activeStages.length === 0) return null;
 

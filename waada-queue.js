@@ -29,24 +29,45 @@ export const WAADA_TIERS = Object.freeze({
 // every date/amount this module reads (the operator types them on an
 // Urdu keyboard), and amounts are plain decimals only — a boolean is
 // never PKR 1 and a hex/exponent string never parses as money.
-const foldDigits = (value) => String(value).replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
-  (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
-const cleanDateStr = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
+const foldDigits = (value) => String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g,
+  (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0xff10 ? 0xff10 : ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+const stripMarks = (value) => value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');
+const cleanDateStr = (value) => (typeof value === 'string' ? stripMarks(foldDigits(value)).trim() : '');
+const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const canonicalId = (v) => stripMarks(foldDigits(typeof v === 'number' && Number.isFinite(v) ? String(v) : (typeof v === 'string' ? v : ''))).replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\s_]+/g, '-');
+const isPlaceholderId = (v) => ['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'undefined', '0'].includes(canonicalId(v));
+const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', 'y', 'on', '1'].includes(stripMarks(v).trim().toLowerCase()));
+const isGoneRecord = (o) => {
+  if (!o || typeof o !== 'object') return false;
+  if (flagOn(safeGet(o, 'deleted')) || flagOn(safeGet(o, 'cancelled')) || flagOn(safeGet(o, 'canceled')) || flagOn(safeGet(o, 'archived')) || flagOn(safeGet(o, 'voided')) || flagOn(safeGet(o, 'isDeleted'))) return true;
+  const status = stripMarks(String(safeGet(o, 'status') || safeGet(o, 'state') || '')).trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'voided', 'void', 'disconnected', 'removed', 'inactive'].includes(status);
+};
 // Plain-decimal amount or null: finite number, or a folded string like
 // '500' / '500.50' / '-5'. Booleans, hex, exponents, commas, objects
 // and empty strings are not amounts.
 const parsePlainAmount = (value) => {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value !== 'string') return null;
-  const text = foldDigits(value).trim();
-  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
-  const amount = Number(text);
-  return Number.isFinite(amount) ? amount : null;
+  let amount = null;
+  if (typeof value === 'number' && Number.isFinite(value)) amount = value;
+  else if (typeof value === 'string') {
+    // Fullwidth digits and the Arabic decimal separator (۱۵۰۰٫۵۰)
+    // read as written; commas stay refused (pinned plain-decimal
+    // contract), as do hex/exponents/booleans.
+    const text = stripMarks(foldDigits(value)).trim().replace(/٫/g, '.');
+    if (/^-?\d+(\.\d{1,2})?$/.test(text)) amount = Number(text);
+  }
+  if (amount === null || !Number.isFinite(amount)) return null;
+  // A sub-paisa figure is refused, never rounded into a promise.
+  const cents = Math.round(amount * 100);
+  return Math.abs(amount * 100 - cents) > 1e-6 ? null : cents / 100;
 };
-const cleanNote = (value) => (typeof value === 'string' ? value.trim()
-  : (typeof value === 'number' && Number.isFinite(value) ? String(value) : ''));
+const cleanNote = (value) => {
+  const text = typeof value === 'string' ? stripMarks(value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  return isPlaceholderId(text) ? '' : text;
+};
 const isExcludedCustomer = (customer) => !customer || typeof customer !== 'object' || Array.isArray(customer)
-  || customer.archived === true || customer.deleted === true || customer.isFreeConnection === true;
+  || isGoneRecord(customer) || flagOn(safeGet(customer, 'isFreeConnection'));
 
 /**
  * Today's date as YYYY-MM-DD in Pakistan Standard Time (Asia/Karachi).
@@ -84,7 +105,7 @@ export function isValidWaadaDate(dateStr) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return day <= daysInMonth;
 }
@@ -182,7 +203,12 @@ export function fifteenthOfMonthWaadaDate(todayStr) {
  */
 export function computeWaadaChipDate(chip, todayStr, customDate = null) {
   if (!isValidWaadaDate(todayStr)) return null;
-  chip = typeof chip === 'string' ? chip.trim().toLowerCase() : chip;
+  // Chip ids may arrive spaced/hyphenated/cased or with Urdu digits
+  // ('Plus 2', 'plus-2', '+2', 'plus۲', '10th.') from stored state.
+  chip = typeof chip === 'string'
+    ? stripMarks(foldDigits(chip)).trim().toLowerCase().replace(/[\s_-]+/g, '').replace(/[.!]+$/, '').replace(/^\+(\d)$/, 'plus$1')
+    : chip;
+  chip = { '10th': 'tenth', '5th': 'fifth', '15th': 'fifteenth' }[chip] || chip;
   if (chip === 'plus2') return addWaadaDays(todayStr, 2);
   if (chip === 'plus5') return addWaadaDays(todayStr, 5);
   if (chip === 'plus3') return addWaadaDays(todayStr, 3);
@@ -476,7 +502,7 @@ export function getWaadaTier(customer, outstanding, todayStr = getWaadaTodayStri
   if (isExcludedCustomer(customer)) return null;
   const due = parsePlainAmount(outstanding);
   if (due === null || !(due > 0)) return null;
-  const promiseDate = cleanDateStr(customer.promiseDate);
+  const promiseDate = cleanDateStr(safeGet(customer, 'promiseDate'));
   if (!promiseDate || !isValidWaadaDate(promiseDate)) return WAADA_TIERS.ACTIVE;
   const today = isValidWaadaDate(todayStr) ? cleanDateStr(todayStr) : getWaadaTodayString();
   return promiseDate < today ? WAADA_TIERS.BROKEN : WAADA_TIERS.PROMISED;
@@ -498,8 +524,8 @@ export function waadaTemplateIdForTier(tier) {
 
 /** Badge label for a customer's promise, or null when no badge applies. */
 export function waadaBadgeLabel(customer, todayStr = getWaadaTodayString()) {
-  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
-  const promiseDate = cleanDateStr(customer.promiseDate);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer) || isExcludedCustomer(customer)) return null;
+  const promiseDate = cleanDateStr(safeGet(customer, 'promiseDate'));
   if (!promiseDate || !isValidWaadaDate(promiseDate)) return null;
   const today = isValidWaadaDate(todayStr) ? cleanDateStr(todayStr) : getWaadaTodayString();
   return promiseDate < today
@@ -570,11 +596,12 @@ export function tierWaadaQueue(entries, todayStr = getWaadaTodayString()) {
   // variants) keeps only its largest outstanding figure, never double.
   const deduped = new Map();
   for (const entry of Array.isArray(entries) ? entries : []) {
-    const customer = entry?.customer;
-    const outstanding = parsePlainAmount(entry?.outstanding);
-    if (!customer || outstanding === null || !(outstanding > 0)) continue;
-    const key = customer.id === null || customer.id === undefined || String(customer.id).trim() === ''
-      ? null : String(customer.id).trim().toLowerCase();
+    const customer = safeGet(entry, 'customer');
+    const outstanding = parsePlainAmount(safeGet(entry, 'outstanding'));
+    if (!customer || typeof customer !== 'object' || outstanding === null || !(outstanding > 0)) continue;
+    // Placeholder ids never merge two customers into one queue row;
+    // canonical ids (case/Urdu-digit variants) are one customer.
+    const key = isPlaceholderId(safeGet(customer, 'id')) ? null : canonicalId(safeGet(customer, 'id'));
     if (key !== null && deduped.has(key) && deduped.get(key).outstanding >= outstanding) continue;
     if (key !== null) deduped.set(key, { customer, outstanding });
     else deduped.set(Symbol(), { customer, outstanding });
@@ -586,19 +613,19 @@ export function tierWaadaQueue(entries, todayStr = getWaadaTodayString()) {
       customer,
       outstanding,
       tier,
-      promiseDate: cleanDateStr(customer.promiseDate) || null,
-      promiseAmount: (() => { const a = parsePlainAmount(customer.promiseAmount); return a !== null && a > 0 ? a : null; })(),
-      promiseNote: cleanNote(customer.promiseNote)
+      promiseDate: cleanDateStr(safeGet(customer, 'promiseDate')) || null,
+      promiseAmount: (() => { const a = parsePlainAmount(safeGet(customer, 'promiseAmount')); return a !== null && a > 0 ? a : null; })(),
+      promiseNote: cleanNote(safeGet(customer, 'promiseNote'))
     };
     if (tier === WAADA_TIERS.BROKEN) {
-      item.overdueDays = waadaOverdueDays(customer.promiseDate, todayStr);
-      item.ageBand = waadaAgeBand(customer.promiseDate, todayStr);
+      item.overdueDays = waadaOverdueDays(safeGet(customer, 'promiseDate'), todayStr);
+      item.ageBand = waadaAgeBand(safeGet(customer, 'promiseDate'), todayStr);
       broken.push(item);
     }
     else if (tier === WAADA_TIERS.PROMISED) promised.push(item);
     else active.push(item);
   }
-  const byId = (a, b) => String(a.customer?.id ?? '').localeCompare(String(b.customer?.id ?? ''));
+  const byId = (a, b) => canonicalId(safeGet(a.customer, 'id')).localeCompare(canonicalId(safeGet(b.customer, 'id')), undefined, { numeric: true });
   broken.sort((a, b) =>
     String(a.promiseDate).localeCompare(String(b.promiseDate)) || b.outstanding - a.outstanding || byId(a, b));
   active.sort((a, b) => b.outstanding - a.outstanding || byId(a, b));
@@ -644,7 +671,7 @@ export function groupBrokenWaadaByAgeBand(entries, todayStr = getWaadaTodayStrin
  */
 export function clearWaadaOnFullPayment(customer, outstanding) {
   if (!customer || typeof customer !== 'object') return { customer, cleared: false };
-  const hasPromise = typeof customer.promiseDate === 'string' && customer.promiseDate.trim() !== '';
+  const hasPromise = isValidWaadaDate(safeGet(customer, 'promiseDate'));
   // An unknown balance (NaN/boolean/hex/garbage) never auto-clears a
   // live promise — only a plain figure at or below zero does.
   const due = parsePlainAmount(outstanding);
@@ -697,21 +724,21 @@ export function computeWaadaScore(customer, outstanding, todayStr = getWaadaToda
   const score = { kept: 0, broken: 0, total: 0 };
   if (!customer || typeof customer !== 'object') return score;
   const seenPayments = new Set();
-  for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-    for (const payment of Array.isArray(bill?.payments) ? bill.payments : []) {
+  for (const bill of Array.isArray(safeGet(customer, 'bills')) ? customer.bills : []) {
+    for (const payment of Array.isArray(safeGet(bill, 'payments')) ? bill.payments : []) {
       if (!payment || typeof payment !== 'object') continue;
-      if (payment.voided === true || payment.voided === 'true' || payment.voided === 1) continue;
-      // A duplicated payment row (same id) resolves a promise once.
-      const paymentKey = payment.id === null || payment.id === undefined || String(payment.id).trim() === ''
-        ? null : String(payment.id).trim().toLowerCase();
+      if (isGoneRecord(payment)) continue;
+      // A duplicated payment row (canonical id) resolves a promise
+      // once; placeholder ids each resolve their own promise.
+      const paymentKey = isPlaceholderId(safeGet(payment, 'id')) ? null : canonicalId(safeGet(payment, 'id'));
       if (paymentKey !== null) {
         if (seenPayments.has(paymentKey)) continue;
         seenPayments.add(paymentKey);
       }
-      const stamp = payment.clearedWaada;
+      const stamp = safeGet(payment, 'clearedWaada');
       if (!stamp || typeof stamp !== 'object') continue;
-      const promised = cleanDateStr(stamp.promiseDate);
-      const paidOn = cleanDateStr(payment.date);
+      const promised = cleanDateStr(safeGet(stamp, 'promiseDate'));
+      const paidOn = cleanDateStr(safeGet(payment, 'date'));
       if (!isValidWaadaDate(promised) || !isValidWaadaDate(paidOn)) continue;
       if (paidOn <= promised) score.kept += 1;
       else score.broken += 1;

@@ -111,18 +111,19 @@ const monthKey = (v) => {
 // Counts are numbers only (a string count is sanitised to zero, the
 // pinned classifier contract); booleans are never a count.
 const safeCount = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : 0);
-const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(cleanText(v).toLowerCase()));
+const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', 'y', 'on', '1'].includes(cleanText(v).toLowerCase()));
+const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
 // Deleted/cancelled/archived/opt-out records are history, not outreach.
 const isGone = (o) => {
   if (!o || typeof o !== 'object') return false;
-  if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.optOut) || flagOn(o.optedOut) || flagOn(o.isDeleted)) return true;
-  const status = cleanText(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout'].includes(status);
+  if (flagOn(safeGet(o, 'deleted')) || flagOn(safeGet(o, 'cancelled')) || flagOn(safeGet(o, 'canceled')) || flagOn(safeGet(o, 'archived')) || flagOn(safeGet(o, 'optOut')) || flagOn(safeGet(o, 'optedOut')) || flagOn(safeGet(o, 'isDeleted'))) return true;
+  const status = cleanText(safeGet(o, 'status') || safeGet(o, 'state')).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'disconnected', 'removed', 'inactive', 'voided', 'void'].includes(status);
 };
 const amountRupees = (v) => {
   let n = null;
   if (typeof v === 'number' && Number.isFinite(v)) n = v;
-  else if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/,/g, ''); if (/^\d+(\.\d{1,2})?$/.test(s)) n = Number(s); }
+  else if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/٬/g, ',').replace(/٫/g, '.').replace(/,/g, ''); if (/^\d+(\.\d{1,2})?$/.test(s)) n = Number(s); }
   return n;
 };
 // A fractional cent (10.999) is refused, never rounded up into a due;
@@ -130,7 +131,11 @@ const amountRupees = (v) => {
 const amountCents = (v) => { const n = amountRupees(v); if (n === null) return null; const raw = n * 100; const c = Math.round(raw); if (Math.abs(raw - c) > 1e-6) return null; return c > 0 && Number.isSafeInteger(c) ? c : null; };
 const balanceCents = (v) => { let n = null; if (typeof v === 'number' && Number.isFinite(v)) n = v; else if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/,/g, ''); if (/^-?\d+$/.test(s)) n = Number(s); } if (n === null) return null; const c = Math.round(n); return c > 0 && Number.isSafeInteger(c) ? c : null; };
 // Segment ids may arrive cased/spaced/zero-width from stored state.
-const normalizeSegment = (v) => { const s = cleanText(v).toLowerCase(); return Object.prototype.hasOwnProperty.call(SEGMENT_BADGE_CLASS, s) ? s : ''; };
+const normalizeSegment = (v) => {
+  const s = cleanText(typeof v === 'object' && v !== null ? safeGet(v, 'segment') : v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
+  if (Object.prototype.hasOwnProperty.call(SEGMENT_BADGE_CLASS, s)) return s;
+  return { 'high-risk': 'chronic', 'high': 'chronic', 'risky': 'chronic', 'first-time-late': 'polite', 'first-late': 'polite', 'normal': 'standard', 'follow-up': 'standard' }[s] || '';
+};
 // Today may be Urdu-digit or a datetime; fold to its calendar date so
 // the waada score and first-late month read the same day.
 const normalizeToday = (v) => {
@@ -178,36 +183,42 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
     firstLate: false
   };
   if (!customer || typeof customer !== 'object') return empty;
-  const safeCustomers = (Array.isArray(state?.customers) ? state.customers : [])
+  const stateCustomers = Array.isArray(safeGet(state, 'customers')) ? state.customers : [];
+  const safeCustomers = stateCustomers
     .filter((c) => c && typeof c === 'object')
-    .map((c) => ({ ...c, bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object') }));
+    .map((c) => {
+      // Data-only copy: a throwing getter on one stored record must
+      // never lose every customer's segment.
+      const copy = {};
+      for (const k of Object.keys(c)) { const v = safeGet(c, k); if (v !== undefined) copy[k] = v; }
+      copy.bills = (Array.isArray(safeGet(c, 'bills')) ? c.bills : []).filter((b) => b && typeof b === 'object');
+      return copy;
+    });
   let allocs = allocations;
   if (!allocs) {
     try { allocs = calculatePaymentAllocations({ ...(state || {}), customers: safeCustomers }); }
     catch { allocs = null; }
   }
-  let duesCents = 0;
-  const unpaidMonths = [];
-  const seenMonths = new Set();
-  for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
+  const centsByMonth = new Map();
+  for (const bill of Array.isArray(safeGet(customer, 'bills')) ? customer.bills : []) {
     if (!bill || typeof bill !== 'object' || isGone(bill)) continue;
-    const key = monthKey(bill.month);
-    if (!key || seenMonths.has(key)) continue;
-    seenMonths.add(key);
+    const key = monthKey(safeGet(bill, 'month'));
+    if (!key) continue;
     let summary = null;
     try {
       summary = allocs && typeof allocs.forMonth === 'function'
-        ? allocs.forMonth(customer.id, key)
+        ? allocs.forMonth(safeGet(customer, 'id'), key)
         : null;
     } catch { summary = null; }
-    const cents = balanceCents(summary?.balanceDueCents) ?? (typeof summary?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amount)));
-    if (cents) {
-      duesCents += cents;
-      unpaidMonths.push(key);
-    }
+    const cents = balanceCents(safeGet(summary, 'balanceDueCents')) ?? (typeof safeGet(summary, 'balanceDueCents') === 'number' ? null : (amountCents(safeGet(bill, 'dueAmount')) ?? amountCents(safeGet(bill, 'amount'))));
+    // A duplicated month row (hand-edited backup) counts once, and a
+    // zero shadow row never hides the valid bill behind it.
+    if (cents && cents > (centsByMonth.get(key) || 0)) centsByMonth.set(key, cents);
   }
-  unpaidMonths.sort();
-  const outstanding = Math.round(duesCents / 100);
+  const unpaidMonths = [...centsByMonth.keys()].sort();
+  const duesCents = [...centsByMonth.values()].reduce((sum, c) => sum + c, 0);
+  // Exact paisa: Rs 1,500.50 owed is never rounded up to Rs 1,501.
+  const outstanding = duesCents / 100;
   const today = normalizeToday(todayStr);
   let outcomes = { kept: 0, broken: 0, total: 0 };
   try { outcomes = computeWaadaScore(customer, outstanding, today) || outcomes; } catch { /* keep zeros */ }

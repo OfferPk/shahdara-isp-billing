@@ -54,8 +54,9 @@ function foldDigits(value) {
   return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 }
 function stripBidi(value) {
-  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+  return value.replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
 }
+const safeGet = (obj, key) => { try { return obj[key]; } catch { return undefined; } };
 // One cleaned line of text: numbers from an import read as the same
 // text, Urdu/Arabic digits fold where asked, and control or bidi
 // characters can never forge a second line or flip a line around.
@@ -66,7 +67,7 @@ function cleanLine(value, fold = false) {
   if (fold) out = foldDigits(out);
   return out.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
-const PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'not set', '.']);
+const PLACEHOLDERS = new Set(['-', '--', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'nil', 'unknown', 'not set', 'not-set', '.']);
 function isPlaceholder(value) {
   return PLACEHOLDERS.has(value.toLowerCase());
 }
@@ -82,7 +83,7 @@ function plainAmount(value) {
   if (typeof value === 'number') {
     n = Number.isFinite(value) ? value : null;
   } else if (typeof value === 'string') {
-    const text = foldDigits(value.normalize('NFKC')).trim();
+    const text = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
     if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d+(\.\d+)?$/.test(text)) {
       n = Number(text.replace(/,/g, ''));
     }
@@ -109,19 +110,19 @@ function cleanText(value) {
 }
 
 export function normalizeInstalmentDefault(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const scheduleRef = cleanText(raw.scheduleRef);
-  const dueDate = cleanText(raw.dueDate);
-  const dateNoted = cleanText(raw.dateNoted);
-  const nextStep = cleanLine(raw.nextStep);
-  const customer = cleanLine(raw.customer);
-  const amount = plainAmount(raw.amountMissed);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = cleanText(safeGet(raw, 'id'));
+  const scheduleRef = cleanText(safeGet(raw, 'scheduleRef'));
+  const dueDate = cleanText(safeGet(raw, 'dueDate'));
+  const dateNoted = cleanText(safeGet(raw, 'dateNoted'));
+  const nextStep = cleanLine(safeGet(raw, 'nextStep'));
+  const customer = cleanLine(safeGet(raw, 'customer'));
+  const amount = plainAmount(safeGet(raw, 'amountMissed'));
   if (!id || !scheduleRef || !validInstalmentDefaultDate(dueDate)
     || !validInstalmentDefaultDate(dateNoted) || !nextStep
     || amount === null || amount <= 0) return null;
   if (isPlaceholder(id) || isPlaceholder(scheduleRef) || isPlaceholder(nextStep)) return null;
-  const paidDate = cleanText(raw.paidDate);
+  const paidDate = cleanText(safeGet(raw, 'paidDate'));
   // A paid date before the instalment was even due never closes the
   // default: the note stays open until a real late payment is noted.
   const status = paidDate && validInstalmentDefaultDate(paidDate) && paidDate >= dueDate ? 'paid late' : 'open';

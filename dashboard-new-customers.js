@@ -36,19 +36,42 @@ const foldDigits = (v) => String(v).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\
 function plainNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const raw = foldDigits(value.trim()).replace(/[,\u066c]/g, '');
+  // Pakistani amount spellings ("1500/-", "Rs. 1,500", "1500 Rs")
+  // are the same money; hex/exponent/array text still is not.
+  const raw = foldDigits(value.trim()).replace(/[,\u066c]/g, '')
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:\/-|rs\.?|pkr)$/i, '').trim();
   return /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : null;
 }
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const foldKey = (value) => (typeof value === 'string'
+  ? value.normalize('NFKC').replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .trim().toLowerCase().replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim()
+  : '');
 const flagTrue = (v) => v === true || v === 1
-  || (typeof v === 'string' && ['true', 'yes', '1'].includes(foldDigits(v.trim()).toLowerCase()));
+  || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'haan', 'han', 'free',
+    'free connection', '\u0645\u0641\u062a', '\u06c1\u0627\u06ba']
+    .includes(foldKey(foldDigits(v))));
 const isPlaceholder = (v) => typeof v === 'string'
-  && ['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'none', 'not set'].includes(v.trim().toLowerCase());
+  && ['', '-', '--', '\u2014', '\u2013', '...', '?', '\u061f', 'n/a', 'na', 'null',
+    'none', 'nil', 'unknown', 'not set', 'notset', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']
+    .includes(foldKey(v));
+const GONE_KEYS = new Set(['deleted', 'voided', 'trashed', 'archived', 'cancelled', 'canceled']);
+const isGoneCustomer = (customer) => flagTrue(safeGet(customer, 'archived'))
+  || GONE_KEYS.has(foldKey(safeGet(customer, 'archived')))
+  || flagTrue(safeGet(customer, 'isArchived')) || flagTrue(safeGet(customer, 'isDeleted'))
+  || GONE_KEYS.has(foldKey(safeGet(customer, 'status')));
+const canonicalCustomerId = (value) => {
+  const text = String(value).normalize('NFKC').trim().toLowerCase();
+  const m = /^([^0-9]*)([0-9]+)$/.exec(text);
+  return m ? `${m[1]}${m[2].replace(/^0+(?=\d)/, '')}` : text;
+};
 function validDateKey(value) {
   if (typeof value !== 'string') return '';
-  const raw = foldDigits(value.trim());
+  const raw = foldDigits(value.trim()).replace(/\//g, '-');
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(raw);
   if (!m) return '';
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1990 || y > 2100) return '';
   const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
   const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
   return days && d >= 1 && d <= days ? raw.slice(0, 10) : '';
@@ -70,11 +93,11 @@ function validMonthKey(value) {
  * @returns {number|null} The monthly dues in cents, or null
  */
 function monthlyDuesCents(customer) {
-  if (flagTrue(customer?.isFreeConnection)) return 0;
+  if (flagTrue(safeGet(customer, 'isFreeConnection')) || flagTrue(safeGet(customer, 'free'))) return 0;
   // Blank/placeholder is not a measured zero, and only a plain
   // number is a package price — hex/array/boolean text is no dues
   // figure at all, while Urdu/fullwidth digits fold and count.
-  const value = plainNumber(customer?.monthlySellingAmount);
+  const value = plainNumber(safeGet(customer, 'monthlySellingAmount'));
   if (value === null || value < 0) return null;
   return Math.round(value * 100);
 }
@@ -89,7 +112,7 @@ function monthlyDuesCents(customer) {
  * @returns {string} The mohalla label to show
  */
 function customerMohallaLabel(customer) {
-  for (const raw of [customer?.mohalla, customer?.area]) {
+  for (const raw of [safeGet(customer, 'mohalla'), safeGet(customer, 'area')]) {
     if (isPlaceholder(raw) || !raw) continue;
     const canonical = canonicalMohalla(raw);
     if (canonical?.label) return canonical.label;
@@ -114,32 +137,37 @@ export function calculateNewCustomers(state, referenceDate) {
   const seenCustomerIds = new Set();
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object') continue;
-    const customerId = customer.id === null || customer.id === undefined || customer.id === ''
-      ? null : String(customer.id);
+    const rawId = safeGet(customer, 'id');
+    const customerId = rawId === null || rawId === undefined || rawId === ''
+      ? null : canonicalCustomerId(rawId);
     if (customerId !== null) {
       if (seenCustomerIds.has(customerId)) continue;
       seenCustomerIds.add(customerId);
     }
-    if (flagTrue(customer.archived)) continue;
+    if (isGoneCustomer(customer)) continue;
     // The dashboard's own new-connections rule: an explicit
     // connection date first, then the added date when there is no
     // connection date. A blank/placeholder connection date is no
     // date, so the added date rules; a present but unreadable or
     // impossible connection date still blocks the rescue, and
     // Urdu-digit dates fold to the same calendar day.
-    const hasConnection = !isPlaceholder(customer.connectionDate)
-      && customer.connectionDate !== null && customer.connectionDate !== undefined;
+    const connectionDate = safeGet(customer, 'connectionDate');
+    const hasConnection = !isPlaceholder(connectionDate)
+      && connectionDate !== null && connectionDate !== undefined
+      && !(typeof connectionDate === 'string' && !connectionDate.trim());
     const joinedDate = hasConnection
-      ? validDateKey(customer.connectionDate)
-      : validDateKey(customer.addedOn);
+      ? validDateKey(connectionDate)
+      : validDateKey(safeGet(customer, 'addedOn'));
     if (!joinedDate || joinedDate.slice(0, 7) !== month) continue;
+    const rawName = safeGet(customer, 'name');
+    const rawPackage = safeGet(customer, 'packageSpeed');
     customers.push({
-      name: typeof customer.name === 'string' ? customer.name
-        : (typeof customer.name === 'number' && Number.isFinite(customer.name) ? String(customer.name) : ''),
+      name: typeof rawName === 'string' && !isPlaceholder(rawName) ? rawName
+        : (typeof rawName === 'number' && Number.isFinite(rawName) ? String(rawName) : ''),
       mohalla: customerMohallaLabel(customer),
-      package: typeof customer.packageSpeed === 'string' ? customer.packageSpeed.trim()
-        : (typeof customer.packageSpeed === 'number' && Number.isFinite(customer.packageSpeed)
-          ? String(customer.packageSpeed) : ''),
+      package: typeof rawPackage === 'string' && !isPlaceholder(rawPackage) ? rawPackage.trim()
+        : (typeof rawPackage === 'number' && Number.isFinite(rawPackage)
+          ? String(rawPackage) : ''),
       duesCents: monthlyDuesCents(customer),
       joinedDate
     });
@@ -166,15 +194,18 @@ export function newCustomersSectionHtml(summary) {
   const customers = (Array.isArray(summary?.customers) ? summary.customers : [])
     .filter((customer) => customer && typeof customer === 'object');
   return customers.map((customer) => {
-    const duesValue = plainNumber(customer.duesCents);
+    const duesValue = plainNumber(safeGet(customer, 'duesCents'));
     const dues = duesValue === null || duesValue < 0
       ? t('dash_newcustomers_dues_not_recorded')
       : formatPKR(Math.round(duesValue) / 100);
-    const packageLabel = typeof customer.package === 'string' && customer.package
-      ? customer.package : t('dash_newcustomers_no_package');
-    const mohalla = typeof customer.mohalla === 'string' && customer.mohalla
-      ? customer.mohalla : UNASSIGNED_LABEL;
-    const name = typeof customer.name === 'string' ? customer.name : '';
+    const packageLabel = typeof safeGet(customer, 'package') === 'string'
+      && safeGet(customer, 'package') && !isPlaceholder(safeGet(customer, 'package'))
+      ? safeGet(customer, 'package') : t('dash_newcustomers_no_package');
+    const mohalla = typeof safeGet(customer, 'mohalla') === 'string'
+      && safeGet(customer, 'mohalla') && !isPlaceholder(safeGet(customer, 'mohalla'))
+      ? safeGet(customer, 'mohalla') : UNASSIGNED_LABEL;
+    const name = typeof safeGet(customer, 'name') === 'string'
+      && !isPlaceholder(safeGet(customer, 'name')) ? safeGet(customer, 'name') : '';
     const meta = `${mohalla} · ${packageLabel}`;
     return `<li><span class="provider-breakdown-name">${escapeHtml(name)}</span><strong>${escapeHtml(dues)}</strong><span class="provider-breakdown-meta">${escapeHtml(meta)}</span></li>`;
   }).join('');
@@ -190,7 +221,7 @@ export function renderNewCustomers(doc, summary) {
   if (!doc || !summary) return;
   // A usable stored count carries the badge (reports-closing pin);
   // a junk count falls back to the rows actually shown, never NaN.
-  const stored = plainNumber(summary.customerCount);
+  const stored = plainNumber(safeGet(summary, 'customerCount'));
   const count = stored !== null && stored >= 0
     ? Math.round(stored)
     : (Array.isArray(summary.customers)

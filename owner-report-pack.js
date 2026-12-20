@@ -45,7 +45,7 @@ import { brandHeaderContentHtml } from './document-branding.js';
 import { pakistanMonthNow } from './complaint-register.js';
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
-const PLACEHOLDERS = new Set(['-', '–', '—', 'null', 'undefined', 'n/a', 'na', 'none']);
+const PLACEHOLDERS = new Set(['-', '–', '—', 'null', 'undefined', 'n/a', 'na', 'none', 'unknown', 'not set', 'not recorded', '?', 'tbd', 'unassigned', 'نامعلوم', 'معلوم نہیں']);
 function foldDigits(value) {
   return value.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
     const code = ch.codePointAt(0);
@@ -54,16 +54,33 @@ function foldDigits(value) {
     return String(code - 0xff10);
   });
 }
+function stripInvisible(value) {
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');
+}
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
 function validMonthKey(value) {
   if (typeof value !== 'string') return '';
-  const clean = foldDigits(value.trim());
+  const clean = foldDigits(stripInvisible(value.normalize('NFKC')).trim()).replace(/\//g, '-');
   const match = MONTH_RE.exec(clean);
-  return match && Number(match[1]) >= 1000 ? clean : '';
+  return match && Number(match[1]) >= 1000 && Number(match[1]) <= 2099 ? clean : '';
+}
+function validDayKey(value) {
+  if (typeof value !== 'string') return '';
+  const clean = foldDigits(stripInvisible(value.normalize('NFKC')).trim()).replace(/\//g, '-');
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match || !validMonthKey(`${match[1]}-${match[2]}`)) return '';
+  const day = Number(match[3]);
+  return day >= 1 && day <= lastDayOfMonth(`${match[1]}-${match[2]}`) ? clean : '';
+}
+function nameKey(value) {
+  return cleanLabel(value).replace(/\u0640/g, '').toLowerCase().replace(/[.\s]+/g, ' ').trim();
 }
 function cleanLabel(value) {
   if (typeof value !== 'string') return '';
-  const clean = value.trim().replace(/\s+/g, ' ');
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  const clean = stripInvisible(value.normalize('NFKC')).trim().replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(clean.replace(/\u0640/g, '').toLowerCase().replace(/\.+$/, '')) ? '' : clean;
 }
 function strictNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -71,6 +88,31 @@ function strictNumber(value) {
 function safeRows(rows) {
   return (Array.isArray(rows) ? rows : [])
     .filter((row) => row && typeof row === 'object' && !Array.isArray(row));
+}
+function dedupeRows(rows, keyOf) {
+  const seen = new Set();
+  const out = [];
+  for (const row of safeRows(rows)) {
+    let key = '';
+    try { key = keyOf(row); } catch { continue; }
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push(row);
+  }
+  return out;
+}
+function safeMap(rows, fn) {
+  const out = [];
+  for (const row of rows) {
+    try { out.push(fn(row)); } catch { /* damaged row dropped, good rows stay */ }
+  }
+  return out;
+}
+function pick(obj, keys) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const out = {};
+  for (const key of keys) out[key] = safeGet(obj, key);
+  return out;
 }
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -133,10 +175,14 @@ export function buildOwnerReportPack(rawState, month, rawOptions = {}) {
       sources: []
     };
   }
-  const referenceDate = options.referenceDate instanceof Date && !Number.isNaN(options.referenceDate.getTime())
-    ? options.referenceDate
+  const rawReference = safeGet(options, 'referenceDate');
+  const referenceDate = rawReference instanceof Date && !Number.isNaN(rawReference.getTime())
+    ? rawReference
     : packReferenceDate(validMonth);
-  const allocations = options.allocations ?? calculatePaymentAllocations(state);
+  let allocations = safeGet(options, 'allocations');
+  if (allocations === null || allocations === undefined) {
+    try { allocations = calculatePaymentAllocations(state); } catch { allocations = null; }
+  }
   const previousMonth = shiftMonth(validMonth, -1);
 
   let comparison = null;
@@ -147,9 +193,12 @@ export function buildOwnerReportPack(rawState, month, rawOptions = {}) {
     comparisonUnavailableReason = cleanLabel(error?.message) || 'Comparison unavailable.';
   }
 
-  const areas = buildAreaBreakdowns(state, referenceDate, allocations);
-  const health = buildBusinessHealthScore(state, referenceDate, allocations);
-  const insights = buildIspInsights(state, referenceDate, allocations);
+  let areas = null;
+  try { areas = buildAreaBreakdowns(state, referenceDate, allocations); } catch { areas = null; }
+  let health = null;
+  try { health = buildBusinessHealthScore(state, referenceDate, allocations); } catch { health = null; }
+  let insights = null;
+  try { insights = buildIspInsights(state, referenceDate, allocations); } catch { insights = null; }
 
   return {
     validMonth: true,
@@ -167,9 +216,9 @@ export function buildOwnerReportPack(rawState, month, rawOptions = {}) {
     insights,
     sources: [
       { section: 'month', builder: 'buildMonthToMonthComparison', note: 'Pack-month facts are comparison.monthB, verbatim.' },
-      { section: 'areas', builder: 'buildAreaBreakdowns', note: `Cumulative priced bills through ${areas?.currentMonth ?? ''}; totals are the source totals.` },
-      { section: 'health', builder: 'buildBusinessHealthScore', note: `Window ${health?.window?.startMonth ?? ''}–${health?.window?.endMonth ?? ''}; coverage wording carried unchanged.` },
-      { section: 'insights', builder: 'buildIspInsights', note: `Collection last month is the pack month (${insights?.lastMonth ?? ''}); trend months are the source months.` }
+      { section: 'areas', builder: 'buildAreaBreakdowns', note: `Cumulative priced bills through ${validMonthKey(safeGet(areas, 'currentMonth'))}; totals are the source totals.` },
+      { section: 'health', builder: 'buildBusinessHealthScore', note: `Window ${validMonthKey(safeGet(safeGet(health, 'window'), 'startMonth'))}–${validMonthKey(safeGet(safeGet(health, 'window'), 'endMonth'))}; coverage wording carried unchanged.` },
+      { section: 'insights', builder: 'buildIspInsights', note: `Collection last month is the pack month (${validMonthKey(safeGet(insights, 'lastMonth'))}); trend months are the source months.` }
     ]
   };
 }
@@ -197,49 +246,59 @@ export function buildOwnerReportPackPrintHtml(pack, rawOptions = {}) {
   if (!pack || typeof pack !== 'object' || !pack.validMonth || !validMonthKey(pack.month)) {
     return '<!doctype html><html><body><p>No month selected.</p></body></html>';
   }
-  const facts = pack.monthFacts && typeof pack.monthFacts === 'object' && !Array.isArray(pack.monthFacts)
-    ? pack.monthFacts : null;
-  const dateRange = pack.dateRange && typeof pack.dateRange === 'object' && !Array.isArray(pack.dateRange)
-    ? pack.dateRange : { start: `${pack.month}-01`, end: `${pack.month}-${String(lastDayOfMonth(pack.month)).padStart(2, '0')}` };
-  const areaRows = safeRows(pack.areas?.areas).map((area) => row([
+  const month = validMonthKey(pack.month);
+  const facts = pick(safeGet(pack, 'monthFacts'),
+    ['billedAmount', 'collection', 'collectionRate', 'outstanding', 'expenses', 'cashProfit', 'pricedBillCount', 'collectionReceiptCount', 'source']);
+  const rawRange = pick(safeGet(pack, 'dateRange'), ['start', 'end']);
+  const derivedRange = { start: `${month}-01`, end: `${month}-${String(lastDayOfMonth(month)).padStart(2, '0')}` };
+  const dateRange = rawRange && validDayKey(rawRange.start) && validDayKey(rawRange.end)
+    && rawRange.start.slice(0, 7) === month && rawRange.end.slice(0, 7) === month
+    ? { start: validDayKey(rawRange.start), end: validDayKey(rawRange.end) } : derivedRange;
+  const generatedOn = validDayKey(safeGet(pack, 'generatedOn'));
+  const areasObj = safeGet(pack, 'areas');
+  const healthObj = safeGet(pack, 'health');
+  const insightsObj = safeGet(pack, 'insights');
+  const areaRows = safeMap(dedupeRows(safeGet(areasObj, 'areas'), (area) => nameKey(safeGet(area, 'name'))), (area) => row([
     cleanLabel(area.name) || 'Area not recorded', num(area.customers), money(area.billed), money(area.collected),
     money(area.outstanding), pct(area.collectionRate), num(area.overdueBills)
   ])).join('');
-  const factorRows = safeRows(pack.health?.factors).map((factor) => row([
+  const factorRows = safeMap(dedupeRows(safeGet(healthObj, 'factors'),
+    (factor) => nameKey(safeGet(factor, 'id')) || nameKey(safeGet(factor, 'label'))), (factor) => row([
     cleanLabel(factor.label) || '—', pct(factor.value), pct(factor.quality), factor.available ? 'Available' : 'Not available'
   ])).join('');
-  const trendRows = safeRows(pack.insights?.overdueTrend).map((trend) => row([
+  const trendRows = safeMap(dedupeRows(safeGet(insightsObj, 'overdueTrend'),
+    (trend) => validMonthKey(safeGet(trend, 'month'))), (trend) => row([
     validMonthKey(trend.month) || '—', money(trend.outstanding)
   ])).join('');
-  const coverage = pack.health?.coverage && typeof pack.health.coverage === 'object' && !Array.isArray(pack.health.coverage)
-    ? pack.health.coverage : null;
+  const coverage = pick(safeGet(healthObj, 'coverage'),
+    ['pricedBillCount', 'receiptCount', 'datedProfiles', 'totalProfiles', 'datedSubsetUsed', 'undatedProfiles']);
   const coverageLine = coverage
     ? `${num(coverage.pricedBillCount)} priced bill(s) and ${num(coverage.receiptCount)} receipt(s) in the health window; ${num(coverage.datedProfiles)} of ${num(coverage.totalProfiles)} profile(s) dated${coverage.datedSubsetUsed ? `; dated subset used, ${num(coverage.undatedProfiles)} undated profile(s) excluded from the dated factors, not counted as zero and not counted as added` : '.'}`
     : '';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Owner Report Pack — ${escapeHtml(monthLabel(pack.month))}</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Owner Report Pack — ${escapeHtml(monthLabel(month))}</title><style>
     body{font-family:system-ui,Arial,sans-serif;color:#111;max-width:720px;margin:24px auto;padding:0 16px}
     h1{font-size:20px}h2{font-size:16px;margin-top:24px;border-bottom:1px solid #ccc;padding-bottom:4px}
     table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid #eee}td:last-child,th:last-child{text-align:right}
     .pair{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}
     .foot{color:#555;font-size:12px;margin-top:24px}
   </style></head><body>
-  ${brandHeaderContentHtml(brand, { variant: 'a4', titleEn: 'Owner Report Pack', titleUr: 'مالک رپورٹ پیک', documentNumber: pack.month, documentNumberLabel: 'Month:' })}
-  <p><strong>${escapeHtml(monthLabel(pack.month))}</strong> · ${escapeHtml(cleanLabel(dateRange.start) || '—')} to ${escapeHtml(cleanLabel(dateRange.end) || '—')} · Generated ${escapeHtml(cleanLabel(pack.generatedOn) || '—')}</p>
+  ${brandHeaderContentHtml(brand, { variant: 'a4', titleEn: 'Owner Report Pack', titleUr: 'مالک رپورٹ پیک', documentNumber: month, documentNumberLabel: 'Month:' })}
+  <p><strong>${escapeHtml(monthLabel(month))}</strong> · ${escapeHtml(dateRange.start)} to ${escapeHtml(dateRange.end)} · Generated ${escapeHtml(generatedOn || '—')}</p>
   <h2>Month — collections</h2>
-  ${facts ? `${pair('Billed', money(facts.billedAmount))}${pair('Collected', money(facts.collection))}${pair('Collection rate', pct(facts.collectionRate))}${pair('Outstanding', money(facts.outstanding))}${pair('Expenses', money(facts.expenses))}${pair('Cash profit', money(facts.cashProfit))}${pair('Priced bills', num(facts.pricedBillCount))}${pair('Receipts', num(facts.collectionReceiptCount))}<p class="foot">Source: month comparison, ${escapeHtml(facts.source ?? '')}.</p>` : `<p>Comparison unavailable: ${escapeHtml(pack.comparisonUnavailableReason)}</p>`}
+  ${facts ? `${pair('Billed', money(facts.billedAmount))}${pair('Collected', money(facts.collection))}${pair('Collection rate', pct(facts.collectionRate))}${pair('Outstanding', money(facts.outstanding))}${pair('Expenses', money(facts.expenses))}${pair('Cash profit', money(facts.cashProfit))}${pair('Priced bills', num(facts.pricedBillCount))}${pair('Receipts', num(facts.collectionReceiptCount))}<p class="foot">Source: month comparison, ${escapeHtml(cleanLabel(facts.source))}.</p>` : `<p>Comparison unavailable: ${escapeHtml(cleanLabel(safeGet(pack, 'comparisonUnavailableReason')) || 'Comparison unavailable.')}</p>`}
   <h2>Area performance</h2>
-  <p class="foot">Cumulative priced bills through ${escapeHtml(pack.areas?.currentMonth ?? '')}; totals are the area screen's totals.</p>
+  <p class="foot">Cumulative priced bills through ${escapeHtml(validMonthKey(safeGet(areasObj, 'currentMonth')) || '—')}; totals are the area screen's totals.</p>
   ${areaRows ? `<table><tr><th>Area</th><th>Customers</th><th>Billed</th><th>Collected</th><th>Outstanding</th><th>Rate</th><th>Overdue bills</th></tr>${areaRows}</table>` : '<p>No priced bills are recorded yet.</p>'}
-  ${pair('Area totals — billed', money(pack.areas?.totals?.billed))}${pair('Area totals — collected', money(pack.areas?.totals?.collected))}${pair('Area totals — outstanding', money(pack.areas?.totals?.outstanding))}${pair('Area totals — overdue bills', num(pack.areas?.totals?.overdueBills))}
+  ${pair('Area totals — billed', money(safeGet(safeGet(areasObj, 'totals'), 'billed')))}${pair('Area totals — collected', money(safeGet(safeGet(areasObj, 'totals'), 'collected')))}${pair('Area totals — outstanding', money(safeGet(safeGet(areasObj, 'totals'), 'outstanding')))}${pair('Area totals — overdue bills', num(safeGet(safeGet(areasObj, 'totals'), 'overdueBills')))}
   <h2>Business health</h2>
-  ${pair('Health score', num(pack.health?.score))}${pair('Category', cleanLabel(pack.health?.category) || 'Not available')}
+  ${pair('Health score', num(safeGet(healthObj, 'score')))}${pair('Category', cleanLabel(safeGet(healthObj, 'category')) || 'Not available')}
   ${factorRows ? `<table><tr><th>Factor</th><th>Value</th><th>Quality</th><th>Status</th></tr>${factorRows}</table>` : ''}
-  ${pack.health?.openingBasis ? `<p class="foot">${escapeHtml(pack.health.openingBasis)}</p>` : ''}
+  ${cleanLabel(safeGet(healthObj, 'openingBasis')) ? `<p class="foot">${escapeHtml(cleanLabel(safeGet(healthObj, 'openingBasis')))}</p>` : ''}
   ${coverageLine ? `<p class="foot">${escapeHtml(coverageLine)}</p>` : ''}
   <h2>Insights — collection trend</h2>
-  ${pair('Collection, pack month', pack.insights?.collection?.lastMonth ? `${money(pack.insights.collection.lastMonth.collected ?? pack.insights.collection.lastMonth.billed)} · rate ${pct(pack.insights.collection.lastMonth.rate)}` : 'Not available')}
-  ${pair('Collection, following month', pack.insights?.collection?.thisMonth ? `${money(pack.insights.collection.thisMonth.collected ?? pack.insights.collection.thisMonth.billed)} · rate ${pct(pack.insights.collection.thisMonth.rate)}` : 'Not available')}
-  ${pair('Change (points)', num(pack.insights?.collection?.deltaPoints))}
+  ${pair('Collection, pack month', safeGet(safeGet(insightsObj, 'collection'), 'lastMonth') ? `${money(safeGet(safeGet(safeGet(insightsObj, 'collection'), 'lastMonth'), 'collected') ?? safeGet(safeGet(safeGet(insightsObj, 'collection'), 'lastMonth'), 'billed'))} · rate ${pct(safeGet(safeGet(safeGet(insightsObj, 'collection'), 'lastMonth'), 'rate'))}` : 'Not available')}
+  ${pair('Collection, following month', safeGet(safeGet(insightsObj, 'collection'), 'thisMonth') ? `${money(safeGet(safeGet(safeGet(insightsObj, 'collection'), 'thisMonth'), 'collected') ?? safeGet(safeGet(safeGet(insightsObj, 'collection'), 'thisMonth'), 'billed'))} · rate ${pct(safeGet(safeGet(safeGet(insightsObj, 'collection'), 'thisMonth'), 'rate'))}` : 'Not available')}
+  ${pair('Change (points)', num(safeGet(safeGet(insightsObj, 'collection'), 'deltaPoints')))}
   ${trendRows ? `<table><tr><th>Month</th><th>Outstanding</th></tr>${trendRows}</table>` : ''}
   <p class="foot">This pack only assembles existing reports; it changes no record. Sources: month comparison, area breakdowns, business health score, ISP insights.</p>
   </body></html>`;
@@ -249,13 +308,15 @@ function csvCell(value) {
   if (value === null || value === undefined) return '';
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  let text = value;
-  if (/^[=+\-@\t\r]/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = stripInvisible(value.normalize('NFKC')).replace(/[\r\n]+/g, ' ');
+  const probe = text.replace(/^\s+/, '');
+  if (/^[=+\-@\t]/.test(probe) && !/^-\d+(\.\d+)?$/.test(probe)) text = `'${text}`;
+  return /[\",]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 function csvRow(section, metric, value, source) {
+  const folded = typeof value === 'string' ? foldDigits(stripInvisible(value.normalize('NFKC')).trim()) : '';
   const cleanValue = typeof value === 'string'
-    && (!cleanLabel(value) || /^[+-]?(\d|0[xX])/.test(value.trim())) ? '' : value;
+    && (!cleanLabel(value) || /^[+-]?(\d|0[xX])/.test(folded)) ? '' : value;
   return [section, metric, cleanValue, source].map(csvCell).join(',');
 }
 
@@ -266,7 +327,10 @@ function csvRow(section, metric, value, source) {
 export function buildOwnerReportPackCsv(pack) {
   if (!pack || typeof pack !== 'object' || !pack.validMonth || !validMonthKey(pack.month)) return 'section,metric,value,source\n';
   const lines = ['section,metric,value,source'];
-  const facts = pack.monthFacts && typeof pack.monthFacts === 'object' && !Array.isArray(pack.monthFacts) ? pack.monthFacts : null;
+  const facts = pick(safeGet(pack, 'monthFacts'), ['billedAmount', 'collection', 'collectionRate', 'outstanding', 'expenses', 'cashProfit', 'pricedBillCount', 'collectionReceiptCount']);
+  const areasObj = safeGet(pack, 'areas');
+  const healthObj = safeGet(pack, 'health');
+  const insightsObj = safeGet(pack, 'insights');
   if (facts) {
     lines.push(csvRow('month', 'billed_amount', facts.billedAmount, 'buildMonthToMonthComparison'));
     lines.push(csvRow('month', 'collection', facts.collection, 'buildMonthToMonthComparison'));
@@ -277,37 +341,46 @@ export function buildOwnerReportPackCsv(pack) {
     lines.push(csvRow('month', 'priced_bill_count', facts.pricedBillCount, 'buildMonthToMonthComparison'));
     lines.push(csvRow('month', 'collection_receipt_count', facts.collectionReceiptCount, 'buildMonthToMonthComparison'));
   }
-  if (pack.areas?.totals) {
-    lines.push(csvRow('areas', 'total_billed', pack.areas.totals.billed, 'buildAreaBreakdowns'));
-    lines.push(csvRow('areas', 'total_collected', pack.areas.totals.collected, 'buildAreaBreakdowns'));
-    lines.push(csvRow('areas', 'total_outstanding', pack.areas.totals.outstanding, 'buildAreaBreakdowns'));
-    lines.push(csvRow('areas', 'total_overdue_bills', pack.areas.totals.overdueBills, 'buildAreaBreakdowns'));
+  const totals = pick(safeGet(areasObj, 'totals'), ['billed', 'collected', 'outstanding', 'overdueBills']);
+  if (totals) {
+    lines.push(csvRow('areas', 'total_billed', totals.billed, 'buildAreaBreakdowns'));
+    lines.push(csvRow('areas', 'total_collected', totals.collected, 'buildAreaBreakdowns'));
+    lines.push(csvRow('areas', 'total_outstanding', totals.outstanding, 'buildAreaBreakdowns'));
+    lines.push(csvRow('areas', 'total_overdue_bills', totals.overdueBills, 'buildAreaBreakdowns'));
   }
-  for (const area of safeRows(pack.areas?.areas)) {
+  for (const area of dedupeRows(safeGet(areasObj, 'areas'), (row) => nameKey(safeGet(row, 'name')))) {
+    try {
     lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'billed', area.billed, 'buildAreaBreakdowns'));
     lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'collected', area.collected, 'buildAreaBreakdowns'));
     lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'outstanding', area.outstanding, 'buildAreaBreakdowns'));
     lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'customers', area.customers, 'buildAreaBreakdowns'));
     lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'collection_rate_pct', area.collectionRate, 'buildAreaBreakdowns'));
     lines.push(csvRow(`area:${cleanLabel(area.name) || 'Area not recorded'}`, 'overdue_bills', area.overdueBills, 'buildAreaBreakdowns'));
+    } catch { /* damaged row dropped, good rows stay */ }
   }
-  if (pack.health) {
-    lines.push(csvRow('health', 'score', pack.health.score, 'buildBusinessHealthScore'));
-    lines.push(csvRow('health', 'category', pack.health.category, 'buildBusinessHealthScore'));
-    lines.push(csvRow('health', 'available_factor_count', pack.health.availableFactorCount, 'buildBusinessHealthScore'));
-    lines.push(csvRow('health', 'total_factor_count', pack.health.totalFactorCount, 'buildBusinessHealthScore'));
-    for (const factor of safeRows(pack.health.factors)) {
-      lines.push(csvRow(`health_factor:${cleanLabel(factor.id) || 'unknown'}`, 'value', factor.value, 'buildBusinessHealthScore'));
-      lines.push(csvRow(`health_factor:${cleanLabel(factor.id) || 'unknown'}`, 'quality', factor.quality, 'buildBusinessHealthScore'));
+  const health = pick(healthObj, ['score', 'category', 'availableFactorCount', 'totalFactorCount']);
+  if (health) {
+    lines.push(csvRow('health', 'score', health.score, 'buildBusinessHealthScore'));
+    lines.push(csvRow('health', 'category', health.category, 'buildBusinessHealthScore'));
+    lines.push(csvRow('health', 'available_factor_count', health.availableFactorCount, 'buildBusinessHealthScore'));
+    lines.push(csvRow('health', 'total_factor_count', health.totalFactorCount, 'buildBusinessHealthScore'));
+    for (const factor of dedupeRows(safeGet(healthObj, 'factors'), (row) => nameKey(safeGet(row, 'id')) || nameKey(safeGet(row, 'label')))) {
+      try {
+        lines.push(csvRow(`health_factor:${cleanLabel(factor.id) || 'unknown'}`, 'value', factor.value, 'buildBusinessHealthScore'));
+        lines.push(csvRow(`health_factor:${cleanLabel(factor.id) || 'unknown'}`, 'quality', factor.quality, 'buildBusinessHealthScore'));
+      } catch { /* damaged row dropped, good rows stay */ }
     }
   }
-  if (pack.insights?.collection) {
-    lines.push(csvRow('insights', 'collection_last_month_rate_pct', pack.insights.collection.lastMonth?.rate ?? null, 'buildIspInsights'));
-    lines.push(csvRow('insights', 'collection_this_month_rate_pct', pack.insights.collection.thisMonth?.rate ?? null, 'buildIspInsights'));
-    lines.push(csvRow('insights', 'collection_delta_points', pack.insights.collection.deltaPoints, 'buildIspInsights'));
+  const collection = safeGet(insightsObj, 'collection');
+  if (collection && typeof collection === 'object') {
+    lines.push(csvRow('insights', 'collection_last_month_rate_pct', safeGet(safeGet(collection, 'lastMonth'), 'rate') ?? null, 'buildIspInsights'));
+    lines.push(csvRow('insights', 'collection_this_month_rate_pct', safeGet(safeGet(collection, 'thisMonth'), 'rate') ?? null, 'buildIspInsights'));
+    lines.push(csvRow('insights', 'collection_delta_points', safeGet(collection, 'deltaPoints'), 'buildIspInsights'));
   }
-  for (const trend of safeRows(pack.insights?.overdueTrend)) {
-    lines.push(csvRow(`overdue_trend:${validMonthKey(trend.month) || 'unknown'}`, 'outstanding', trend.outstanding, 'buildIspInsights'));
+  for (const trend of dedupeRows(safeGet(insightsObj, 'overdueTrend'), (row) => validMonthKey(safeGet(row, 'month')))) {
+    try {
+      lines.push(csvRow(`overdue_trend:${validMonthKey(trend.month) || 'unknown'}`, 'outstanding', trend.outstanding, 'buildIspInsights'));
+    } catch { /* damaged row dropped, good rows stay */ }
   }
   return `${lines.join('\n')}\n`;
 }
@@ -352,7 +425,7 @@ export function setupOwnerReportPack(getState, { onToast } = {}) {
         `<p><span>${escapeHtml(factor.label)}</span><strong>${escapeHtml(pct(factor.quality))}</strong></p>`).join('');
       bodyEl.innerHTML = `
         <article class="owner-month-report-section"><h3>Month — collections</h3>
-          ${facts ? `<p><span>Billed</span><strong>${escapeHtml(money(facts.billedAmount))}</strong></p><p><span>Collected</span><strong>${escapeHtml(money(facts.collection))}</strong></p><p><span>Outstanding</span><strong>${escapeHtml(money(facts.outstanding))}</strong></p><p><span>Cash profit</span><strong>${escapeHtml(money(facts.cashProfit))}</strong></p>` : `<p><span>${escapeHtml(pack.comparisonUnavailableReason)}</span></p>`}
+          ${facts ? `<p><span>Billed</span><strong>${escapeHtml(money(facts.billedAmount))}</strong></p><p><span>Collected</span><strong>${escapeHtml(money(facts.collection))}</strong></p><p><span>Outstanding</span><strong>${escapeHtml(money(facts.outstanding))}</strong></p><p><span>Cash profit</span><strong>${escapeHtml(money(facts.cashProfit))}</strong></p>` : `<p><span>${escapeHtml(cleanLabel(safeGet(pack, 'comparisonUnavailableReason')) || 'Comparison unavailable.')}</span></p>`}
         </article>
         <article class="owner-month-report-section"><h3>Area performance</h3>
           ${areaLines || '<p><span>No priced bills are recorded yet.</span></p>'}

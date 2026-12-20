@@ -55,28 +55,34 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripInvisible(value.normalize('NFKC')).trim() : '';
+}
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+function canonId(value) {
+  return text(value).replace(/\u0640/g, '').toLowerCase();
 }
 
-const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'none', 'null', 'unknown', 'not set', 'not recorded', '-', '--', '?', 'tbd', 'unassigned']);
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'none', 'null', 'unknown', 'not set', 'not recorded', '-', '--', '?', 'tbd', 'unassigned', 'undefined', 'نامعلوم', 'معلوم نہیں']);
 function foldDigits(value) {
   return String(value).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0)).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10));
 }
 function stripInvisible(value) { return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ''); }
-function isPlaceholder(value) { return PLACEHOLDERS.has(stripInvisible(text(value)).toLowerCase().replace(/\s+/g, ' ')); }
+function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ').replace(/\.+$/, '')); }
 function cleanName(value) { const v = stripInvisible(text(value)); return isPlaceholder(v) ? '' : v; }
 function enumFold(value) { return text(value).toLowerCase().replace(/[\s-]+/g, '_'); }
 
 function canonicalMonth(value) {
-  const raw = foldDigits(text(value));
+  const raw = foldDigits(text(value)).replace(/\//g, '-');
   return validReportPackMonth(raw) ? raw : '';
 }
 function canonicalDay(value) {
-  const raw = foldDigits(text(value));
+  const raw = foldDigits(text(value)).replace(/\//g, '-');
   return validReportPackDay(raw) ? raw : '';
 }
 function nameKey(value) {
-  return stripInvisible(text(value)).toLowerCase().replace(/[.\s]+/g, ' ').trim();
+  return text(value).replace(/\u0640/g, '').toLowerCase().replace(/[.\s]+/g, ' ').trim();
 }
 
 
@@ -87,19 +93,19 @@ function isLeapYear(year) {
 /** Strict month: YYYY-MM with a real month, or false. */
 export function validReportPackMonth(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(foldDigits(value.trim()));
+  const match = /^(\d{4})-(\d{2})$/.exec(foldDigits(text(value)));
   if (!match) return false;
   const month = Number(match[2]);
-  return Number(match[1]) >= 1 && month >= 1 && month <= 12;
+  return Number(match[1]) >= 1 && Number(match[1]) <= 2099 && month >= 1 && month <= 12;
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validReportPackDay(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(text(value)));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  if (year < 1 || year > 2099) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -109,7 +115,14 @@ export function validReportPackDay(value) {
 
 /** Fold a report status to included or missing; anything unknown reads as missing. */
 export function foldReportPackStatus(value) {
-  return text(value).toLowerCase().replace(/[.!\s]+$/g, '') === 'included' ? 'included' : 'missing';
+  const folded = text(value).replace(/\u0640/g, '').toLowerCase().replace(/[.!\s]+$/g, '');
+  return folded === 'included' || folded === 'شامل' ? 'included' : 'missing';
+}
+function foldWantedStatus(value) {
+  const folded = text(value).replace(/\u0640/g, '').toLowerCase().replace(/[.!\s]+$/g, '');
+  if (folded === 'included' || folded === 'شامل') return 'included';
+  if (folded === 'missing' || folded === 'غائب' || folded === 'شامل نہیں') return 'missing';
+  return '';
 }
 
 /**
@@ -119,9 +132,9 @@ export function foldReportPackStatus(value) {
  */
 export function normalizeReportPackReport(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const name = cleanName(raw.name);
+  const name = cleanName(safeGet(raw, 'name'));
   if (!name) return null;
-  return { name, status: foldReportPackStatus(raw.status) };
+  return { name, status: foldReportPackStatus(safeGet(raw, 'status')) };
 }
 
 /**
@@ -134,16 +147,17 @@ export function normalizeReportPackReport(raw) {
  */
 export function normalizeReportPackChecklist(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const month = canonicalMonth(raw.month);
-  const assembler = cleanName(raw.assembler);
+  const id = text(safeGet(raw, 'id'));
+  const month = canonicalMonth(safeGet(raw, 'month'));
+  const assembler = cleanName(safeGet(raw, 'assembler'));
   if (!id || isPlaceholder(id)) return null;
   if (!month) return null;
   if (!assembler) return null;
-  if (!Array.isArray(raw.reports) || !raw.reports.length) return null;
+  const rawReports = safeGet(raw, 'reports');
+  if (!Array.isArray(rawReports) || !rawReports.length) return null;
   const seen = new Set();
   const reports = [];
-  for (const item of raw.reports) {
+  for (const item of rawReports) {
     const clean = normalizeReportPackReport(item);
     if (!clean) continue;
     const key = nameKey(clean.name);
@@ -152,7 +166,7 @@ export function normalizeReportPackChecklist(raw) {
     reports.push(clean);
   }
   if (!reports.length) return null;
-  const dateCompleted = canonicalDay(raw.dateCompleted);
+  const dateCompleted = canonicalDay(safeGet(raw, 'dateCompleted'));
   const allIncluded = reports.every((report) => report.status === 'included');
   return {
     id,
@@ -172,9 +186,9 @@ export function normalizeReportPackChecklistList(list) {
   for (const raw of list) {
     const clean = normalizeReportPackChecklist(raw);
     if (!clean) continue;
-    if (seenIds.has(clean.id.toLowerCase())) continue;
+    if (seenIds.has(canonId(clean.id))) continue;
     if (seenMonths.has(clean.month)) continue;
-    seenIds.add(clean.id.toLowerCase());
+    seenIds.add(canonId(clean.id));
     seenMonths.add(clean.month);
     out.push(clean);
   }
@@ -184,7 +198,7 @@ export function normalizeReportPackChecklistList(list) {
 /** Find one checklist by id, or null. */
 export function findReportPackChecklist(list, id) {
   const clean = normalizeReportPackChecklistList(list);
-  return clean.find((item) => item.id.toLowerCase() === text(id).toLowerCase()) ?? null;
+  return clean.find((item) => canonId(item.id) === canonId(id)) ?? null;
 }
 
 /** Find one checklist by month, or null. */
@@ -198,7 +212,7 @@ export function recordReportPackChecklist(list, raw) {
   const clean = normalizeReportPackChecklistList(list);
   const entry = normalizeReportPackChecklist(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
+  if (clean.some((item) => canonId(item.id) === canonId(entry.id))) return clean;
   if (clean.some((item) => item.month === entry.month)) return clean;
   return [...clean, entry];
 }
@@ -207,8 +221,8 @@ export function recordReportPackChecklist(list, raw) {
 export function removeReportPackChecklist(list, id) {
   const clean = normalizeReportPackChecklistList(list);
   const wanted = text(id);
-  if (!clean.some((item) => item.id.toLowerCase() === wanted.toLowerCase())) return clean;
-  return clean.filter((item) => item.id.toLowerCase() !== wanted.toLowerCase());
+  if (!clean.some((item) => canonId(item.id) === canonId(wanted))) return clean;
+  return clean.filter((item) => canonId(item.id) !== canonId(wanted));
 }
 
 /**
@@ -221,11 +235,11 @@ export function removeReportPackChecklist(list, id) {
  */
 export function markReportPackReport(list, checklistId, reportName, status) {
   const clean = normalizeReportPackChecklistList(list);
-  const wantedStatus = text(status).toLowerCase().replace(/[.!\s]+$/g, '');
+  const wantedStatus = foldWantedStatus(status);
   if (wantedStatus !== 'included' && wantedStatus !== 'missing') return clean;
   const wanted = text(checklistId);
   const wantedReport = nameKey(reportName);
-  const index = clean.findIndex((item) => item.id.toLowerCase() === wanted.toLowerCase());
+  const index = clean.findIndex((item) => canonId(item.id) === canonId(wanted));
   if (index < 0) return clean;
   const reportIndex = clean[index].reports.findIndex((report) => nameKey(report.name) === wantedReport);
   if (reportIndex < 0) return clean;
@@ -255,7 +269,7 @@ export function completeReportPackChecklist(list, checklistId, dateCompleted) {
   const wanted = text(checklistId);
   const date = canonicalDay(dateCompleted);
   if (!date) return clean;
-  const index = clean.findIndex((item) => item.id.toLowerCase() === wanted.toLowerCase());
+  const index = clean.findIndex((item) => canonId(item.id) === canonId(wanted));
   if (index < 0) return clean;
   if (date.slice(0, 7) < clean[index].month) return clean;
   if (clean[index].reports.some((report) => report.status !== 'included')) return clean;
@@ -347,9 +361,10 @@ export function incompleteReportPackChecklistsHtml(list) {
 }
 
 function csvCell(value) {
-  let clean = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(clean)) clean = `'${clean}`;
-  return /[",\n\r]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
+  let clean = text(typeof value === 'string' ? value : String(value ?? '')).replace(/[\r\n]+/g, ' ');
+  const probe = clean.replace(/^[\s\ufeff\u200b-\u200f\u202a-\u202e\u2060]+/, '');
+  if (/^[=+\-@\t\uff1d\uff0b\uff0d\uff20]/.test(probe)) clean = `'${clean}`;
+  return /[\",]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 
 /** All checklists as CSV text, one row per required report. */

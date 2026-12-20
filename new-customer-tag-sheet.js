@@ -37,16 +37,28 @@ const foldDigits = value => String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u
 // One visible line only: newline/bidi/ZWSP forge collapses, lone
 // surrogates drop, placeholders read as missing.
 const cleanText = value => {
-  const text = String(value ?? '')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '')
+  // Only a real string (or a plain number) names anybody: an array
+  // or object forged into a field reads as missing, never as text.
+  const raw = typeof value === 'string' ? value
+    : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  const text = raw
+    .replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '')
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
     .replace(/\s+/g, ' ').trim();
-  return /^(unknown|unnamed|no name|n\/a|null|undefined|نامعلوم)$/i.test(text) ? '' : text;
+  const key = text.replace(/[\uff01-\uff5e\u3000]/g, ch =>
+    ch === '\u3000' ? ' ' : String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .toLowerCase().replace(/[\s./_()!\u060c\u061b\u061f\u06d4-]+/g, '');
+  return ['unknown', 'unnamed', 'noname', 'na', 'null', 'undefined',
+    'notavailable', 'نامعلوم'].includes(key) ? '' : text;
 };
+// A damaged row whose getter throws reads that field as missing.
+const field = (row, key) => { try { return row[key]; } catch { return undefined; } };
 const cleanId = value => cleanText(value).replace(/\s+/g, '');
 const cleanNumber = value => {
-  const text = foldDigits(value).trim().replace(/,/g, '');
-  return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) && Number(text) > 0 ? text : '';
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = foldDigits(value).trim().replace(/,/g, '').replace(/^#/, '');
+  return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) && Number(text) > 0
+    ? text.replace(/^0+(?=\d)/, '') : '';
 };
 const cleanMonth = value => {
   const month = foldDigits(value).trim();
@@ -68,10 +80,11 @@ const cleanAmount = value => {
 };
 const pkr = n => `PKR ${cleanAmount(n).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 const rowOf = row => (row && typeof row === 'object' && !Array.isArray(row) ? row : {});
-const nameOf = row => cleanText(row.name) || 'Customer';
-const numOf = row => { const n = cleanNumber(row.customerNumber); return n ? `#${n}` : ''; };
-const metaOf = row => [cleanText(row.area),
-  /^(?:\+?92|0)?3\d{2}[- ]?0{7}$/.test(cleanText(row.phone).replace(/\s+/g, '')) ? '' : cleanText(row.phone)]
+const nameOf = row => cleanText(field(row, 'name')) || 'Customer';
+const numOf = row => { const n = cleanNumber(field(row, 'customerNumber')); return n ? `#${n}` : ''; };
+const metaOf = row => [cleanText(field(row, 'area')),
+  /^(?:\+?92|0)?3\d{2}0{7}$/.test(cleanText(field(row, 'phone')).replace(/[-\s()]/g, ''))
+    ? '' : cleanText(field(row, 'phone'))]
   .filter(Boolean).join(' · ');
 
 function buildDialogs(doc) {
@@ -132,53 +145,53 @@ function buildDialogs(doc) {
 /** One picker row: checkbox + identity + target month + waived figure. */
 export function tagRowHtml(input) {
   const row = rowOf(input);
-  const canTag = row.canTag === true;
-  const badge = row.isNewThisMonth === true
+  const canTag = field(row, 'canTag') === true;
+  const badge = field(row, 'isNewThisMonth') === true
     ? '<span class="nct-badge nct-badge-new">New this month</span>'
     : '';
-  const reason = cleanText(row.cannotTagReason);
+  const reason = cleanText(field(row, 'cannotTagReason'));
   const note = canTag || !reason
     ? ''
     : `<span class="nct-row-note">${esc(reason)}</span>`;
-  const month = cleanText(row.monthLabel) || cleanMonth(row.targetMonth);
+  const month = cleanText(field(row, 'monthLabel')) || cleanMonth(field(row, 'targetMonth'));
   return `<label class="nct-row${canTag ? '' : ' is-untaggable'}" role="listitem">
-        <input type="checkbox" class="nct-select" data-nct-select="${esc(cleanId(row.customerId))}"${row.selected === true ? ' checked' : ''}${canTag ? '' : ' disabled'}>
+        <input type="checkbox" class="nct-select" data-nct-select="${esc(cleanId(field(row, 'customerId')))}"${field(row, 'selected') === true ? ' checked' : ''}${canTag ? '' : ' disabled'}>
         <span class="nct-row-info">
           <span class="nct-row-name">${numOf(row) ? `<span class="nct-row-num">${esc(numOf(row))}</span> ` : ''}${esc(nameOf(row))}</span>
           <span class="nct-row-meta">${esc(metaOf(row))}</span>
           <span class="nct-row-badges">${badge}${note}</span>
         </span>
-        <span class="nct-row-amount"><span class="nct-row-month">${esc(month)}</span><strong>${canTag ? `${esc(pkr(row.waivedAmount))} → PKR 0` : esc(pkr(0))}</strong></span>
+        <span class="nct-row-amount"><span class="nct-row-month">${esc(month)}</span><strong>${canTag ? `${esc(pkr(field(row, 'waivedAmount')))} → PKR 0` : esc(pkr(0))}</strong></span>
       </label>`;
 }
 
 /** One review line: name + month + waived figure + Remove. */
 export function tagReviewItemHtml(input) {
   const detail = rowOf(input);
-  const month = cleanText(detail.monthLabel) || cleanMonth(detail.month);
-  const meta = [numOf(detail), month, `waived ${pkr(detail.waivedAmount)}`].filter(Boolean).join(' · ');
+  const month = cleanText(field(detail, 'monthLabel')) || cleanMonth(field(detail, 'month'));
+  const meta = [numOf(detail), month, `waived ${pkr(field(detail, 'waivedAmount'))}`].filter(Boolean).join(' · ');
   return `
-      <li class="nct-review-item" data-entry-id="${esc(cleanId(detail.customerId))}">
+      <li class="nct-review-item" data-entry-id="${esc(cleanId(field(detail, 'customerId')))}">
         <div class="nct-review-main"><strong class="nct-review-name">${esc(nameOf(detail))}</strong>
           <span class="nct-review-meta">${esc(meta)}</span></div>
-        <button type="button" class="nct-remove-btn" data-nct-remove="${esc(cleanId(detail.customerId))}" aria-label="Remove ${esc(nameOf(detail))} from this batch">Remove</button>
+        <button type="button" class="nct-remove-btn" data-nct-remove="${esc(cleanId(field(detail, 'customerId')))}" aria-label="Remove ${esc(nameOf(detail))} from this batch">Remove</button>
       </li>`;
 }
 
 /** One Tagged-view row: name + month + waived figure + Remove tag. */
 export function taggedRowHtml(input) {
   const row = rowOf(input);
-  const month = cleanMonth(row.month);
-  const monthText = cleanText(row.monthLabel) || month;
-  return `<div class="nct-row" role="listitem" data-nct-tagged-row="${esc(cleanId(row.customerId))}">
+  const month = cleanMonth(field(row, 'month'));
+  const monthText = cleanText(field(row, 'monthLabel')) || month;
+  return `<div class="nct-row" role="listitem" data-nct-tagged-row="${esc(cleanId(field(row, 'customerId')))}">
         <div class="nct-row-info">
           <span class="nct-row-name">${numOf(row) ? `<span class="nct-row-num">${esc(numOf(row))}</span> ` : ''}${esc(nameOf(row))}</span>
           <span class="nct-row-meta">${esc(metaOf(row))}</span>
           <span class="nct-row-badges"><span class="nct-badge">🔖 First month free${monthText ? ` — ${esc(monthText)}` : ''}</span></span>
         </div>
         <div class="nct-row-entry">
-          <strong class="nct-row-amount">${esc(pkr(row.waivedAmount))} waived</strong>
-          <button type="button" class="secondary-button nct-untag-btn" data-nct-untag="${esc(cleanId(row.customerId))}" data-nct-untag-month="${esc(month)}" aria-label="Remove tag for ${esc(nameOf(row))}">Remove tag</button>
+          <strong class="nct-row-amount">${esc(pkr(field(row, 'waivedAmount')))} waived</strong>
+          <button type="button" class="secondary-button nct-untag-btn" data-nct-untag="${esc(cleanId(field(row, 'customerId')))}" data-nct-untag-month="${esc(month)}" aria-label="Remove tag for ${esc(nameOf(row))}">Remove tag</button>
         </div>
       </div>`;
 }

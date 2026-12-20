@@ -1438,7 +1438,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border-radius: var(--radius-md);
   color: var(--ink);
   padding: 0 var(--space-3);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
 }
 .field-mode-panel {
   margin-top: var(--space-4);
@@ -5811,5 +5811,11 @@ body.sr-screen-mode[data-screen="expenses"] #expensesLedgerPanel>.table-card[ari
 .mom-growth-modal .chart-legend{color:var(--muted)}
 .mom-growth-modal .chart-legend span{min-height:0}
 .mom-growth-modal .chart-legend span::before{content:none}
+
+/* Slot2 CSS 0646: Urdu labels with English tracking break WebKit joins;
+   Home Budget Edit/Delete keep 32px visual, hit area to 44px. */
+[dir="rtl"] :is(.more-menu-section-label,.profile-info-group h4,.home-budget-item-category),.lang-ur :is(.more-menu-section-label,.profile-info-group h4,.home-budget-item-category){letter-spacing:normal}
+.home-budget-item-actions button{position:relative}
+.home-budget-item-actions button::after{content:"";position:absolute;inset:-6px 0}
 
 }

@@ -197,9 +197,9 @@ test('D8 + D9: readable dates, compact green Edit + soft-red Delete with icons',
   assert.ok(stylesCss.includes('border-inline-start:3px solid var(--qc-indigo-text)'), 'card inline-start accent bar is indigo');
   assert.ok(stylesCss.includes('.home-budget-item-actions{display:flex;gap:6px;margin-top:var(--space-2-5);flex-wrap:wrap;justify-content:flex-end}'), 'actions sit at the right with a 6px gap');
   assert.ok(stylesCss.includes('.home-budget-item-actions [data-edit-home-budget]{min-height:32px !important;height:32px;'), 'Edit is compact 32px (scoped !important exception)');
-  assert.ok(stylesCss.includes('background:#f0fdf4;border-color:var(--color-success-border-soft);color:#15803d'), 'Edit is soft green');
+  assert.ok(stylesCss.includes('background:var(--ds-success-bg);border-color:var(--color-success-border-soft);color:var(--ds-success)'), 'Edit is soft green');
   assert.ok(stylesCss.includes('.home-budget-item-actions [data-delete-home-budget]{min-height:32px !important;height:32px;'), 'Delete is compact 32px (scoped !important exception)');
-  assert.ok(stylesCss.includes('background:#fef2f2;border-color:var(--color-danger-border-soft);color:#dc2626'), 'Delete is the user-spec’d soft red');
+  assert.ok(stylesCss.includes('background:var(--ds-footer-bad);border-color:var(--color-danger-border-soft);color:var(--ds-danger-strong)'), 'Delete is the user-spec’d soft red');
 });
 
 // ---------------------------------------------------------------------------

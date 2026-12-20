@@ -21,8 +21,8 @@ const lower = styles.toLowerCase();
 
 test('G14k8-1: census — four-site hues close, distinct falls by three', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 536 /* QC payable CSS batch hex -8 */ /* Customers C3 row-sub rides muted-ink token */ /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 348 /* QC payable CSS batch distinct -1 */ /* Customers C3 row-sub rides muted-ink token */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */ /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */ /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 520 /* QC payable CSS batch hex -8 */ /* Customers C3 row-sub rides muted-ink token */ /* Dues compact synced: QC 546 -1 prelock hex */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 338 /* QC payable CSS batch distinct -1 */ /* Customers C3 row-sub rides muted-ink token */ /* G14k16 Naming-B willow/laurel/ashfern/celadon/amberwood/stonefern/meadow/acacia hues ride */ /* G14k15 Naming-B pewter/harbor/chiffon/ochre/evergreen/jade hues ride */ /* G14k14 Naming-B myrtle/lichen/eucalyptus/seafoam/graphite hues ride */ /* G14k13 Naming-B sky/juniper/spruce/cedar/frost hues ride */ /* G14k12 Naming-B mint/forest/fern/moss/peach hues ride */ /* G14k11 Naming-B pine/rose/mint/cream/archive hues ride */ /* G14k10 Naming-B danger/slate/dim/mist hues ride */ /* G14k9 Naming-B rust/mist/slate hues ride */, 'distinct hex');
   assert.equal(lower.split('#244a3e').length - 1, 0, 'heading ink literals left');
   assert.equal(lower.split('#efaa47').length - 1, 0, 'chart amber literals left');
   assert.equal(lower.split('#f6faf8').length - 1, 0, 'pale mist literals left');
@@ -34,7 +34,7 @@ test('G14k8-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-heading-ink)').length - 1, 4);
   assert.equal(styles.split('var(--color-chart-amber)').length - 1, 4);
   assert.equal(styles.split('var(--color-pale-mist)').length - 1, 4);
-  assert.equal((styles.match(/var\(--/g) || []).length, 7182 /* CSS finisher batch token reads +13 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 7199 /* CSS finisher batch token reads +13 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
 });
 

@@ -76,8 +76,26 @@ export const STOCK_MOVEMENT_LABELS = {
   return_faulty: 'Returned faulty',
 };
 
+function foldText(value) {
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+}
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return foldText(value).trim();
+}
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'none', 'null', 'unknown', '-', '--', '?', 'not recorded', 'no name']);
+function cleanTarget(value) {
+  const text = cleanText(value);
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function safeGet(obj, key) {
+  try { return obj ? obj[key] : undefined; } catch { return undefined; }
+}
+function canonicalId(value) {
+  return cleanText(value).toLowerCase().replace(/\d+/g, (n) => n.replace(/^0+(?=\d)/, ''));
 }
 
 function escapeHtml(str) {
@@ -103,6 +121,7 @@ export function validStockDate(value) {
   if (!text) return null;
   if (!DATE_RE.test(text)) return null;
   const [y, m, d] = text.split('-').map(Number);
+  if (y < 2000 || y > 2100) return null;
   const built = new Date(Date.UTC(y, m - 1, d));
   if (
     built.getUTCFullYear() !== y ||
@@ -156,18 +175,22 @@ export function stockRowKey(item, location) {
 // location, or a negative/fractional count is not a row: null.
 export function normalizeStockRow(row) {
   if (!row || typeof row !== 'object') return null;
-  const item = normalizeStockItemType(row.item);
-  const location = normalizeStockLocation(row.location);
+  const item = normalizeStockItemType(safeGet(row, 'item'));
+  const location = normalizeStockLocation(safeGet(row, 'location'));
   if (!item || !location) return null;
-  const onHand = row.onHand === undefined ? 0 : validStockCount(row.onHand);
-  const issued = row.issued === undefined ? 0 : validStockCount(row.issued);
-  const inRepair = row.inRepair === undefined ? 0 : validStockCount(row.inRepair);
+  const rawOnHand = safeGet(row, 'onHand');
+  const rawIssued = safeGet(row, 'issued');
+  const rawInRepair = safeGet(row, 'inRepair');
+  const rawMinimum = safeGet(row, 'minimum');
+  const onHand = rawOnHand === undefined ? 0 : validStockCount(rawOnHand);
+  const issued = rawIssued === undefined ? 0 : validStockCount(rawIssued);
+  const inRepair = rawInRepair === undefined ? 0 : validStockCount(rawInRepair);
   if (onHand === null || issued === null || inRepair === null) return null;
   const minimum =
-    row.minimum === undefined || row.minimum === null || row.minimum === ''
+    rawMinimum === undefined || rawMinimum === null || rawMinimum === ''
       ? null
-      : validStockCount(row.minimum);
-  if (minimum === null && row.minimum !== undefined && row.minimum !== null && row.minimum !== '') return null;
+      : validStockCount(rawMinimum);
+  if (minimum === null && rawMinimum !== undefined && rawMinimum !== null && rawMinimum !== '') return null;
   return {
     item,
     location,
@@ -175,7 +198,7 @@ export function normalizeStockRow(row) {
     issued,
     inRepair,
     minimum,
-    note: cleanText(row.note) || null,
+    note: cleanText(safeGet(row, 'note')) || null,
   };
 }
 
@@ -246,28 +269,28 @@ export function setStockMinimum(rows, item, location, minimum) {
 // An impossible date is refused; a blank date stays null.
 export function normalizeStockMovement(movement) {
   if (!movement || typeof movement !== 'object') return null;
-  const item = normalizeStockItemType(movement.item);
-  const location = normalizeStockLocation(movement.location);
+  const item = normalizeStockItemType(safeGet(movement, 'item'));
+  const location = normalizeStockLocation(safeGet(movement, 'location'));
   if (!item || !location) return null;
-  if (!STOCK_MOVEMENT_KINDS.includes(movement.kind)) return null;
-  const qty = validPositiveCount(movement.qty);
+  const kind = cleanText(safeGet(movement, 'kind')).toLowerCase().replace(/[\s-]+/g, '_');
+  if (!STOCK_MOVEMENT_KINDS.includes(kind)) return null;
+  const qty = validPositiveCount(safeGet(movement, 'qty'));
   if (qty === null) return null;
-  const date = movement.date === undefined || movement.date === null || movement.date === ''
+  const rawDate = safeGet(movement, 'date');
+  const date = rawDate === undefined || rawDate === null || rawDate === ''
     ? null
-    : validStockDate(movement.date);
-  if (date === null && movement.date !== undefined && movement.date !== null && movement.date !== '') return null;
-  // An issue movement must name where the item went, in history too:
-  // an unnamed issue row is not a movement this register keeps.
-  if (movement.kind === 'issue' && !cleanText(movement.target)) return null;
+    : validStockDate(rawDate);
+  if (date === null && rawDate !== undefined && rawDate !== null && rawDate !== '') return null;
+  if (kind === 'issue' && !cleanTarget(safeGet(movement, 'target'))) return null;
   return {
-    id: cleanText(movement.id) || null,
+    id: cleanText(safeGet(movement, 'id')) || null,
     date,
-    kind: movement.kind,
+    kind,
     item,
     location,
     qty,
-    target: cleanText(movement.target) || null,
-    note: cleanText(movement.note) || null,
+    target: cleanTarget(safeGet(movement, 'target')) || null,
+    note: cleanText(safeGet(movement, 'note')) || null,
   };
 }
 
@@ -278,8 +301,9 @@ export function normalizeStockMovementList(movements) {
   for (const movement of movements) {
     const clean = normalizeStockMovement(movement);
     if (!clean) continue;
-    if (clean.id && seen.has(clean.id)) continue;
-    if (clean.id) seen.add(clean.id);
+    const idKey = clean.id ? canonicalId(clean.id) : '';
+    if (idKey && seen.has(idKey)) continue;
+    if (idKey) seen.add(idKey);
     out.push(clean);
   }
   return out;
@@ -300,23 +324,24 @@ function applyStockMovement(rows, movements, input, move) {
   if (!input || typeof input !== 'object') {
     return { rows: normalizeStockRowList(rows), movements: normalizeStockMovementList(movements), applied: false };
   }
-  const cleanItem = normalizeStockItemType(input.item);
-  const cleanLocation = normalizeStockLocation(input.location);
-  const qty = validPositiveCount(input.qty);
+  const cleanItem = normalizeStockItemType(safeGet(input, 'item'));
+  const cleanLocation = normalizeStockLocation(safeGet(input, 'location'));
+  const qty = validPositiveCount(safeGet(input, 'qty'));
   if (!cleanItem || !cleanLocation || qty === null) {
     return { rows: normalizeStockRowList(rows), movements: normalizeStockMovementList(movements), applied: false };
   }
-  const date = input.date === undefined || input.date === null || input.date === ''
+  const rawDate = safeGet(input, 'date');
+  const date = rawDate === undefined || rawDate === null || rawDate === ''
     ? null
-    : validStockDate(input.date);
-  if (date === null && input.date !== undefined && input.date !== null && input.date !== '') {
+    : validStockDate(rawDate);
+  if (date === null && rawDate !== undefined && rawDate !== null && rawDate !== '') {
     return { rows: normalizeStockRowList(rows), movements: normalizeStockMovementList(movements), applied: false };
   }
   // Replay guard: a movement id already in history must never move
   // counts a second time (double tap / re-save double-use).
   const cleanMovementsEarly = normalizeStockMovementList(movements);
-  const wantedId = cleanText(input.id);
-  if (wantedId && cleanMovementsEarly.some((m) => m.id === wantedId)) {
+  const wantedId = cleanText(safeGet(input, 'id'));
+  if (wantedId && cleanMovementsEarly.some((m) => m.id && canonicalId(m.id) === canonicalId(wantedId))) {
     return { rows: normalizeStockRowList(rows), movements: cleanMovementsEarly, applied: false };
   }
   const cleanRows = normalizeStockRowList(rows);
@@ -332,7 +357,7 @@ function applyStockMovement(rows, movements, input, move) {
     note: null,
   };
   const moved = move(existing, qty);
-  if (!moved) {
+  if (!moved || ![moved.onHand, moved.issued, moved.inRepair].every((n) => Number.isSafeInteger(n) && n >= 0)) {
     return { rows: cleanRows, movements: normalizeStockMovementList(movements), applied: false };
   }
   const cleanMovements = cleanMovementsEarly;
@@ -341,12 +366,12 @@ function applyStockMovement(rows, movements, input, move) {
   cleanMovements.push({
     id: movementId,
     date,
-    kind: input.kind,
+    kind: safeGet(input, 'kind'),
     item: cleanItem,
     location: cleanLocation,
     qty,
-    target: cleanText(input.target) || null,
-    note: cleanText(input.note) || null,
+    target: cleanTarget(safeGet(input, 'target')) || null,
+    note: cleanText(safeGet(input, 'note')) || null,
   });
   return { rows: upsertStockRow(cleanRows, moved), movements: cleanMovements, applied: true };
 }
@@ -363,7 +388,7 @@ export function receiveStock(rows, movements, input) {
 // rises, and the movement names where it went. An unnamed issue,
 // or an issue larger than what is on hand, is refused outright.
 export function issueStock(rows, movements, input) {
-  if (!input || typeof input !== 'object' || !cleanText(input.target)) {
+  if (!input || typeof input !== 'object' || !cleanTarget(safeGet(input, 'target'))) {
     return { rows: normalizeStockRowList(rows), movements: normalizeStockMovementList(movements), applied: false };
   }
   return applyStockMovement(rows, movements, { ...input, kind: 'issue' }, (row, qty) => {

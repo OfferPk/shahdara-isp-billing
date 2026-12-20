@@ -40,11 +40,29 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export const ONU_REPLACEMENT_STORE = 'shahdara_onu_replacements_v1';
 export const ONU_REPLACEMENT_FILENAME = 'onu-replacements.csv';
 
+function foldText(value) {
+  return value.normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+}
 function text(value) {
-  if (typeof value === 'string') return value.trim();
-  // Numeric ids / serials from imported data are real values.
+  if (typeof value === 'string') return foldText(value).trim();
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
+}
+const PLACEHOLDERS = new Set(['n/a', 'na', 'none', 'null', 'unknown', '-', '--', '?', 'not recorded', 'no name']);
+function requiredText(value) {
+  const cleaned = text(value);
+  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+}
+function safeGet(obj, key) {
+  try { return obj ? obj[key] : undefined; } catch { return undefined; }
+}
+function canonicalKey(value) {
+  return text(value).toLowerCase()
+    .replace(/\d+/g, (n) => n.replace(/^0+(?=\d)/, ''))
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '');
 }
 
 function isLeapYear(year) {
@@ -53,12 +71,12 @@ function isLeapYear(year) {
 
 export function validOnuReplacementDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -69,10 +87,10 @@ function cleanFollowUps(value) {
   const out = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
-    const note = text(item.note);
+    const date = text(safeGet(item, 'date'));
+    const note = text(safeGet(item, 'note'));
     if (!validOnuReplacementDate(date) || !note) continue;
-    if (out.some((f) => f.date === date && f.note === note)) continue;
+    if (out.some((f) => f.date === date && canonicalKey(f.note) === canonicalKey(note))) continue;
     out.push({ date, note });
   }
   return out;
@@ -80,18 +98,18 @@ function cleanFollowUps(value) {
 
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const id = text(entry.id);
-  const customer = text(entry.customer);
-  const oldUnit = text(entry.oldUnit);
-  const newUnit = text(entry.newUnit);
-  const reason = text(entry.reason);
-  const date = text(entry.date);
-  const replacedBy = text(entry.replacedBy);
+  const id = requiredText(safeGet(entry, 'id'));
+  const customer = requiredText(safeGet(entry, 'customer'));
+  const oldUnit = requiredText(safeGet(entry, 'oldUnit'));
+  const newUnit = requiredText(safeGet(entry, 'newUnit'));
+  const reason = requiredText(safeGet(entry, 'reason'));
+  const date = text(safeGet(entry, 'date'));
+  const replacedBy = requiredText(safeGet(entry, 'replacedBy'));
   if (!id || !customer || !oldUnit || !newUnit || !reason || !replacedBy) {
     return null;
   }
   // A unit cannot replace itself: same serial out and in is not a swap.
-  if (oldUnit.toLowerCase() === newUnit.toLowerCase()) return null;
+  if (canonicalKey(oldUnit) === canonicalKey(newUnit)) return null;
   if (!validOnuReplacementDate(date)) return null;
   return {
     id,
@@ -101,7 +119,7 @@ function normalizeEntry(entry) {
     reason,
     date,
     replacedBy,
-    followUps: cleanFollowUps(entry.followUps),
+    followUps: cleanFollowUps(safeGet(entry, 'followUps')),
   };
 }
 
@@ -117,11 +135,11 @@ export function normalizeOnuReplacementList(list) {
   for (const entry of list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    if (installed.has(clean.newUnit.toLowerCase())) continue;
-    seen.add(clean.id);
-    installed.delete(clean.oldUnit.toLowerCase());
-    installed.add(clean.newUnit.toLowerCase());
+    if (seen.has(canonicalKey(clean.id))) continue;
+    if (installed.has(canonicalKey(clean.newUnit))) continue;
+    seen.add(canonicalKey(clean.id));
+    installed.delete(canonicalKey(clean.oldUnit));
+    installed.add(canonicalKey(clean.newUnit));
     out.push(clean);
   }
   return out;
@@ -131,7 +149,7 @@ export function recordOnuReplacement(list, entry) {
   const clean = normalizeEntry(entry);
   if (!clean) return null;
   const base = normalizeOnuReplacementList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => canonicalKey(item.id) === canonicalKey(clean.id))) return base;
   // Refused (list unchanged) when the new serial is already
   // installed at another customer — one unit, one home.
   const next = normalizeOnuReplacementList([...base, clean]);
@@ -140,12 +158,12 @@ export function recordOnuReplacement(list, entry) {
 
 export function removeOnuReplacement(list, id) {
   const base = normalizeOnuReplacementList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => canonicalKey(item.id) !== canonicalKey(id));
 }
 
 export function findOnuReplacement(list, id) {
   const base = normalizeOnuReplacementList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => canonicalKey(item.id) === canonicalKey(id)) || null;
 }
 
 // An entry is never edited, only corrected by a dated follow-up
@@ -157,13 +175,13 @@ export function addOnuReplacementFollowUp(list, id, followUp) {
   // Failure returns the normalized list, never the raw input: a
   // caller saving the result must not persist junk (or null).
   if (!followUp || typeof followUp !== 'object') return base;
-  const date = text(followUp.date);
-  const note = text(followUp.note);
+  const date = text(safeGet(followUp, 'date'));
+  const note = text(safeGet(followUp, 'note'));
   if (!validOnuReplacementDate(date) || !note) return base;
-  if (!base.some((item) => item.id === target)) return base;
+  if (!base.some((item) => canonicalKey(item.id) === canonicalKey(target))) return base;
   return base.map((item) => {
-    if (item.id !== target) return item;
-    if (item.followUps.some((f) => f.date === date && f.note === note)) return item;
+    if (canonicalKey(item.id) !== canonicalKey(target)) return item;
+    if (item.followUps.some((f) => f.date === date && canonicalKey(f.note) === canonicalKey(note))) return item;
     return { ...item, followUps: [...item.followUps, { date, note }] };
   });
 }
@@ -181,18 +199,18 @@ export function onuReplacementSorted(list) {
 }
 
 export function onuReplacementsForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  const wanted = canonicalKey(customer);
   if (!wanted) return [];
   return onuReplacementSorted(list).filter(
-    (item) => item.customer.toLowerCase() === wanted,
+    (item) => canonicalKey(item.customer) === wanted,
   );
 }
 
 export function onuReplacementsForReason(list, reason) {
-  const wanted = text(reason).toLowerCase();
+  const wanted = canonicalKey(reason);
   if (!wanted) return [];
   return onuReplacementSorted(list).filter(
-    (item) => item.reason.toLowerCase() === wanted,
+    (item) => canonicalKey(item.reason) === wanted,
   );
 }
 
@@ -200,7 +218,7 @@ export function onuReplacementReasonCounts(list) {
   const base = normalizeOnuReplacementList(list);
   const counts = new Map();
   for (const item of base) {
-    const key = item.reason.toLowerCase();
+    const key = canonicalKey(item.reason);
     const found = counts.get(key);
     if (found) found.count += 1;
     else counts.set(key, { reason: item.reason, count: 1 });
@@ -224,7 +242,7 @@ export function repeatedOnuReplacementReasons(list) {
 export function onuReplacementSummaryText(list) {
   const base = normalizeOnuReplacementList(list);
   const customers = new Set(
-    base.map((item) => item.customer.toLowerCase()),
+    base.map((item) => canonicalKey(item.customer)),
   ).size;
   const repeated = repeatedOnuReplacementReasons(base);
   const entryWord = base.length === 1 ? 'replacement' : 'replacements';
@@ -276,7 +294,8 @@ export function onuReplacementHtml(list) {
 
 function csvCell(value) {
   const raw = String(value);
-  const safe = typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  const stripped = raw.replace(/^[\s\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]+/, '');
+  const safe = typeof value === 'string' && /^[=+\-@|%]/.test(stripped.normalize('NFKC')) ? `'${stripped}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

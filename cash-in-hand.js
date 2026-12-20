@@ -37,8 +37,31 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 // Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII, so a
 // figure or date typed on an Urdu keyboard works.
-function asciiDigits(value) {
+
+// Canonical fold for typed identifiers/figures: fullwidth ASCII
+// (ｎｏｔｅ-１０００) reads as ASCII, and tatweel, soft-hyphen,
+// zero-width and bidi-control marks never change what a value is.
+function foldCanonical(value) {
   return String(value)
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+
+// A throwing getter is damaged input, never a crash.
+function safeGet(object, key) {
+  try { return object == null ? undefined : object[key]; } catch { return undefined; }
+}
+
+// Placeholder words are not a receipt id (they must never dedupe
+// two different cash rows into one).
+function isPlaceholderId(value) {
+  const folded = foldCanonical(String(value ?? '')).trim().toLowerCase().replace(/[\s._-]+/g, '');
+  return ['', 'na', 'n/a', 'unknown', 'none', 'null', 'nil', 'tbd', '?'].includes(folded);
+}
+
+function asciiDigits(value) {
+  return foldCanonical(value)
     .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/٫/g, '.')
@@ -68,7 +91,8 @@ function decimalCents(value) {
   let cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
   if (fraction.length > 2 && fraction[2] >= '5') cents += 1;
   cents *= sign;
-  return Number.isSafeInteger(cents) ? cents : null;
+  // Absurd figure (> PKR 100,000,000) is damaged input.
+  return Number.isSafeInteger(cents) && Math.abs(cents) <= 10000000000 ? cents : null;
 }
 
 // Integer cents from a number or a plain digit string (Urdu digits
@@ -76,13 +100,13 @@ function decimalCents(value) {
 // rounded into a guessed receipt.
 function integerCents(value) {
   if (typeof value === 'number') {
-    return Number.isSafeInteger(value) ? value : null;
+    return Number.isSafeInteger(value) && Math.abs(value) <= 10000000000 ? value : null;
   }
   if (typeof value !== 'string') return null;
   const text = asciiDigits(value).trim();
   if (!/^-?\d+$/.test(text) || text.replace('-', '').length > 15) return null;
   const cents = Number(text);
-  return Number.isSafeInteger(cents) ? cents : null;
+  return Number.isSafeInteger(cents) && Math.abs(cents) <= 10000000000 ? cents : null;
 }
 
 function text(value) {
@@ -101,8 +125,10 @@ function escapeHtml(value) {
 function csvCell(value) {
   const s = text(value);
   // Spreadsheet formula cells (=, +, -, @, tab/CR led) are defused
-  // with a leading apostrophe; CR quotes like LF.
-  const safe = /^[=+@\t\r]/.test(s) || /^-[^\d.]/.test(s) ? `'${s}` : s;
+  // with a leading apostrophe; CR quotes like LF. Fullwidth ＝
+  // folds first, so it cannot slip past as a formula either.
+  const folded = foldCanonical(s).trimStart();
+  const safe = /^[=+@\t\r]/.test(folded) || /^-[^\d.]/.test(folded) ? `'${s}` : s;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
@@ -131,15 +157,16 @@ function centsOf(row, centsField, rupeeField) {
   // A cents field that is present must itself be a usable integer;
   // a fractional, negative-guess, or overflow cents figure refuses
   // the row instead of silently falling back to another figure.
-  if (row[centsField] !== undefined && row[centsField] !== null && row[centsField] !== '') {
-    return integerCents(row[centsField]);
+  const centsValue = safeGet(row, centsField);
+  if (centsValue !== undefined && centsValue !== null && centsValue !== '') {
+    return integerCents(centsValue);
   }
-  return decimalCents(row[rupeeField]);
+  return decimalCents(safeGet(row, rupeeField));
 }
 
 function methodOf(row) {
-  const method = text(row.method || row.channel || row.paymentMethod || '');
-  return method.toLowerCase();
+  const method = text(safeGet(row, 'method') || safeGet(row, 'channel') || safeGet(row, 'paymentMethod') || '');
+  return foldCanonical(method).trim().toLowerCase().replace(/[\s_-]+/g, '');
 }
 
 // Normalise one cash receipt row for the held-cash sum. Returns null
@@ -149,24 +176,28 @@ function methodOf(row) {
 export function normalizeCashReceipt(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
   const flag = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase()));
-  if (flag(row.voided) || flag(row.deleted) || flag(row.archived)) return null;
-  const status = text(row.status).toLowerCase();
-  if (['voided', 'void', 'cancelled', 'canceled', 'deleted', 'reversed', 'archived'].includes(status)) return null;
-  if (row.isCash === false || row.isCash === 0
-    || (typeof row.isCash === 'string' && ['false', 'no', '0'].includes(row.isCash.trim().toLowerCase()))) return null;
+    || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y', 't'].includes(foldCanonical(v).trim().toLowerCase()));
+  if (flag(safeGet(row, 'voided')) || flag(safeGet(row, 'deleted')) || flag(safeGet(row, 'archived'))
+    || flag(safeGet(row, 'refunded')) || flag(safeGet(row, 'reversed'))) return null;
+  const status = foldCanonical(text(safeGet(row, 'status'))).trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (['voided', 'void', 'cancelled', 'canceled', 'deleted', 'reversed', 'archived',
+    'refunded', 'refund', 'bounced', 'failed', 'failure', 'inactive', 'chargeback', 'returned'].includes(status)) return null;
+  const isCash = safeGet(row, 'isCash');
+  if (isCash === false || isCash === 0
+    || (typeof isCash === 'string' && ['false', 'no', '0', 'off', 'n', 'f'].includes(foldCanonical(isCash).trim().toLowerCase()))) return null;
   const method = methodOf(row);
   if (method !== '' && method !== 'cash') return null;
-  const date = asciiDigits(text(row.date));
+  const date = asciiDigits(text(safeGet(row, 'date')));
   if (!validCashDate(date)) return null;
   const amountCents = centsOf(row, 'amountCents', 'amount');
   if (amountCents === null || amountCents <= 0) return null;
+  const rawId = text(safeGet(row, 'id') ?? safeGet(row, 'paymentId') ?? safeGet(row, 'receiptId') ?? '');
   return {
-    id: text(row.id ?? row.paymentId ?? row.receiptId ?? ''),
+    id: isPlaceholderId(rawId) ? '' : rawId,
     date,
-    customerId: text(row.customerId ?? row.customer ?? ''),
-    customerName: text(row.customerName || row.customer || row.paidBy || '') || text(row.customerId ?? row.customer ?? ''),
-    collector: text(row.collectorName || row.shopName || row.paidBy || row.collector || ''),
+    customerId: text(safeGet(row, 'customerId') ?? safeGet(row, 'customer') ?? ''),
+    customerName: text(safeGet(row, 'customerName') || safeGet(row, 'customer') || safeGet(row, 'paidBy') || '') || text(safeGet(row, 'customerId') ?? safeGet(row, 'customer') ?? ''),
+    collector: text(safeGet(row, 'collectorName') || safeGet(row, 'shopName') || safeGet(row, 'paidBy') || safeGet(row, 'collector') || ''),
     amountCents,
   };
 }
@@ -177,12 +208,14 @@ export function normalizeCashReceipts(list) {
   // counts once; rows with no id cannot be told apart and all count.
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
-    const row = normalizeCashReceipt(raw);
+  for (let i = 0; i < list.length; i += 1) {
+    const row = normalizeCashReceipt(safeGet(list, i));
     if (!row) continue;
     if (row.id !== '') {
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
+      // Canonical id: PAY-1, pay-1 and fullwidth spellings count once.
+      const key = foldCanonical(row.id).trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
     }
     out.push(row);
   }
@@ -196,10 +229,12 @@ export function normalizeCashLimitSettings(raw) {
   const settings = { limitCents: null };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return settings;
   let cents = null;
-  if (raw.limitCents !== undefined && raw.limitCents !== null && raw.limitCents !== '') {
-    cents = integerCents(raw.limitCents);
-  } else if (raw.limit !== undefined && raw.limit !== null && raw.limit !== '') {
-    cents = decimalCents(raw.limit);
+  const limitCentsRaw = safeGet(raw, 'limitCents');
+  const limitRaw = safeGet(raw, 'limit');
+  if (limitCentsRaw !== undefined && limitCentsRaw !== null && limitCentsRaw !== '') {
+    cents = integerCents(limitCentsRaw);
+  } else if (limitRaw !== undefined && limitRaw !== null && limitRaw !== '') {
+    cents = decimalCents(limitRaw);
   }
   // Only a positive whole-cent limit counts: a limit that rounds
   // to zero cents would prompt on no cash at all.
@@ -208,7 +243,7 @@ export function normalizeCashLimitSettings(raw) {
 }
 
 function collectorMatches(row, collector) {
-  const norm = (v) => text(v).replace(/\s+/g, ' ').toLowerCase();
+  const norm = (v) => foldCanonical(text(v)).replace(/\s+/g, ' ').trim().toLowerCase();
   const wanted = norm(collector);
   if (wanted === '' || wanted === 'all') return true;
   return norm(row.collector) === wanted;
@@ -220,11 +255,14 @@ function collectorMatches(row, collector) {
 // figure is zero and the prompt clears.
 function isRecorded(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+    || (typeof value === 'string' && ['true', 'yes', '1', 'on', 'y', 't'].includes(foldCanonical(value).trim().toLowerCase()));
 }
 
 export function sumCashInHand(receipts, options = {}) {
-  const { date = '', collector = '', handoverRecorded = false } = options && typeof options === 'object' ? options : {};
+  const opts = options && typeof options === 'object' ? options : {};
+  const date = safeGet(opts, 'date') ?? '';
+  const collector = safeGet(opts, 'collector') ?? '';
+  const handoverRecorded = safeGet(opts, 'handoverRecorded') ?? false;
   if (isRecorded(handoverRecorded)) return { heldCents: 0, receiptCount: 0, receipts: [] };
   const wantedDate = asciiDigits(text(date));
   const rows = normalizeCashReceipts(receipts).filter((row) => {
@@ -243,7 +281,12 @@ export function sumCashInHand(receipts, options = {}) {
 // exactly when the limit is set, no handover is recorded, and the
 // held cash has reached the limit.
 export function buildCashInHandStatus(options = {}) {
-  const { receipts, settings, handoverRecorded = false, date = '', collector = '' } = options && typeof options === 'object' ? options : {};
+  const opts = options && typeof options === 'object' ? options : {};
+  const receipts = safeGet(opts, 'receipts');
+  const settings = safeGet(opts, 'settings');
+  const handoverRecorded = safeGet(opts, 'handoverRecorded') ?? false;
+  const date = safeGet(opts, 'date') ?? '';
+  const collector = safeGet(opts, 'collector') ?? '';
   const cleanSettings = normalizeCashLimitSettings(settings);
   const sum = sumCashInHand(receipts, { date, collector, handoverRecorded });
   const limitCents = cleanSettings.limitCents;

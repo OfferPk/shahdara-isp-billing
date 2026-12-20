@@ -63,8 +63,24 @@ export const DENOMINATION_COUNT_STATUS_LABELS = Object.freeze({
 });
 
 // Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII.
-function asciiDigits(value) {
+
+// Canonical fold for typed identifiers/figures: fullwidth ASCII
+// (ｎｏｔｅ-１０００) reads as ASCII, and tatweel, soft-hyphen,
+// zero-width and bidi-control marks never change what a value is.
+function foldCanonical(value) {
   return String(value)
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+
+// A throwing getter is damaged input, never a crash.
+function safeGet(object, key) {
+  try { return object == null ? undefined : object[key]; } catch { return undefined; }
+}
+
+function asciiDigits(value) {
+  return foldCanonical(value)
     .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/٫/g, '.')
@@ -81,7 +97,7 @@ function decimalRupees(value) {
   }
   if (typeof value !== 'string') return null;
   const body = asciiDigits(value).trim().replace(/\s/g, '');
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(body)) return null;
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d*)?$|^\.\d+$/.test(body)) return null;
   const plain = body.replace(/,/g, '');
   const dot = plain.indexOf('.');
   const whole = dot === -1 ? plain : plain.slice(0, dot) || '0';
@@ -89,7 +105,8 @@ function decimalRupees(value) {
   if (whole.length > 14) return null;
   let cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
   if (fraction.length > 2 && fraction[2] >= '5') cents += 1;
-  return Number.isSafeInteger(cents) ? cents / 100 : null;
+  // Absurd figure (> PKR 100,000,000) is damaged input, not a verdict.
+  return Number.isSafeInteger(cents) && cents <= 10000000000 ? cents / 100 : null;
 }
 
 function num(value) {
@@ -117,7 +134,7 @@ function formatAmount(value) {
 
 export function denominationById(id) {
   if (typeof id !== 'string') return null;
-  const wanted = id.trim().toLowerCase();
+  const wanted = foldCanonical(id).trim().toLowerCase().replace(/_/g, '-').replace(/\s+/g, '');
   return PKR_DENOMINATIONS.find((d) => d.id === wanted) || null;
 }
 
@@ -157,20 +174,19 @@ export function normalizeDenominationCounts(input) {
   if (input == null || typeof input !== 'object') return { counts, invalid };
 
   const entries = [];
-  if (Array.isArray(input)) {
-    for (const row of input) {
+  const rowsInput = Array.isArray(input) ? input : safeGet(input, 'rows');
+  if (Array.isArray(rowsInput)) {
+    for (let i = 0; i < rowsInput.length; i += 1) {
+      const row = safeGet(rowsInput, i);
       if (row && typeof row === 'object') {
-        entries.push([row.id != null ? row.id : row.denomination, row.count]);
-      }
-    }
-  } else if (Array.isArray(input.rows)) {
-    for (const row of input.rows) {
-      if (row && typeof row === 'object') {
-        entries.push([row.id != null ? row.id : row.denomination, row.count]);
+        const rowId = safeGet(row, 'id');
+        entries.push([rowId != null ? rowId : safeGet(row, 'denomination'), safeGet(row, 'count')]);
       }
     }
   } else {
-    for (const [id, count] of Object.entries(input)) entries.push([id, count]);
+    let keys = [];
+    try { keys = Object.keys(input); } catch { keys = []; }
+    for (const id of keys) entries.push([id, safeGet(input, id)]);
   }
 
   const seenInvalid = new Set();
@@ -180,7 +196,7 @@ export function normalizeDenominationCounts(input) {
   for (const [id, raw] of entries) {
     const denomination = denominationById(id);
     if (!denomination) {
-      if (id != null && String(id).trim() !== '') reportInvalid(String(id).trim());
+      if (id != null && foldCanonical(id).trim() !== '') reportInvalid(foldCanonical(id).trim());
       continue;
     }
     const count = normalizeCount(raw);
@@ -191,7 +207,10 @@ export function normalizeDenominationCounts(input) {
     // Duplicate rows for one denomination are two handfuls of the
     // same notes: they add up, never overwrite the first handful.
     const next = counts[denomination.id] + count;
-    if (!Number.isSafeInteger(next) || !Number.isSafeInteger(next * denomination.value)) {
+    // Absurd handful: one denomination alone past PKR 100,000,000
+    // is a mistyped count, reported invalid, never a stated total.
+    if (!Number.isSafeInteger(next) || !Number.isSafeInteger(next * denomination.value)
+      || next * denomination.value > 100000000) {
       reportInvalid(denomination.id);
       continue;
     }
@@ -292,7 +311,7 @@ export function denominationCountMatchesCounted(input, countedCash) {
 // returns the record unchanged.
 export function attachDenominationCountToHandover(handover, input) {
   if (!handover || typeof handover !== 'object' || Array.isArray(handover) || input == null) return handover;
-  return { ...handover, denominationCount: buildDenominationCount(input) };
+  try { return { ...handover, denominationCount: buildDenominationCount(input) }; } catch { return handover; }
 }
 
 // Plain-text summary, for the handover slip and for tests that

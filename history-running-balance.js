@@ -25,18 +25,73 @@ export const HISTORY_RUNNING_BALANCE_TYPE_LABELS = Object.freeze({
   info: 'Info',
 });
 
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', '.']);
+
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
 function cleanRunningBalanceKey(value) {
-  return String(value ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isSafeInteger(value))) return '';
+  return foldDigits(String(value))
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .trim().toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const TYPE_SYNONYMS = {
+  charge: 'charge', charges: 'charge', bill: 'charge', billed: 'charge',
+  refund: 'refund', refunds: 'refund', reversal: 'refund', reversed: 'refund',
+  payment: 'payment', payments: 'payment', paid: 'payment', 'payment received': 'payment',
+  advance: 'advance', 'advance payment': 'advance', prepayment: 'advance',
+  credit: 'credit', credits: 'credit',
+  adjustment: 'adjustment', adjustments: 'adjustment', 'approved adjustment': 'adjustment',
+  info: 'info', information: 'info', informational: 'info',
+};
+
+function canonicalType(value) {
+  return TYPE_SYNONYMS[cleanRunningBalanceKey(value)] || '';
+}
+
+function safeField(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
 }
 
 function cleanRunningBalanceText(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value)) value = String(value);
-  return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
-    : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 200);
+  return PLACEHOLDERS.has(foldDigits(cleaned).toLowerCase()) ? '' : cleaned;
 }
+
+function cleanRunningBalanceDate(value) {
+  const raw = foldDigits(cleanRunningBalanceText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) return cleanRunningBalanceText(value) && !/^\d{4}-\d{2}-\d{2}$/.test(raw) && !/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/.test(String(value ?? '')) ? cleanRunningBalanceText(value) : (match ? raw : '');
+  const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return year >= 1 && limit && day >= 1 && day <= limit ? raw : '';
+}
+
 function isVoidedFlag(value) {
-  return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', '1', 'on', 'voided', 'void'].includes(cleanRunningBalanceKey(value)));
+}
+
+function isGoneEntry(entry) {
+  if (isVoidedFlag(safeField(entry, 'voided')) || isVoidedFlag(safeField(entry, 'deleted'))
+    || isVoidedFlag(safeField(entry, 'archived')) || isVoidedFlag(safeField(entry, 'cancelled'))
+    || isVoidedFlag(safeField(entry, 'canceled'))) return true;
+  const status = cleanRunningBalanceKey(safeField(entry, 'status') || safeField(entry, 'state'));
+  return ['voided', 'void', 'deleted', 'archived', 'cancelled', 'canceled'].includes(status);
 }
 
 function finiteRunningBalanceCents(value) {
@@ -44,7 +99,7 @@ function finiteRunningBalanceCents(value) {
   // Number(null) is 0 and Number(true) is 1, and both would invent a
   // movement or a dues figure out of nothing.
   if (typeof value === 'string') {
-    const raw = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+    const raw = foldDigits(value.trim()).replace(/[,\u066c\s]/g, '');
     if (!/^-?\d+$/.test(raw)) return null;
     value = Number(raw);
   }
@@ -65,15 +120,15 @@ function finiteRunningBalanceCents(value) {
 // into a movement: it moves nothing.
 export function historyRunningBalanceExpectedDelta(entry) {
   if (!entry || typeof entry !== 'object') return 0;
-  if (isVoidedFlag(entry.voided)) return 0;
-  const amountCents = finiteRunningBalanceCents(entry.amountCents);
+  if (isGoneEntry(entry)) return 0;
+  const amountCents = finiteRunningBalanceCents(safeField(entry, 'amountCents'));
   if (amountCents === null || amountCents < 0) return 0;
-  const type = cleanRunningBalanceKey(entry.type);
+  const type = canonicalType(safeField(entry, 'type'));
   if (type === 'info') return 0;
   if (type === 'charge' || type === 'refund') return amountCents;
   if (type === 'payment' || type === 'advance' || type === 'adjustment') return -amountCents;
   if (type === 'credit') {
-    return cleanRunningBalanceKey(entry.source) === 'adjustment' ? -amountCents : 0;
+    return canonicalType(safeField(entry, 'source')) === 'adjustment' ? -amountCents : 0;
   }
   return 0;
 }
@@ -90,19 +145,20 @@ export function historyRunningBalanceRows(entries) {
   return entries.map((entry, index) => {
     const safe = entry && typeof entry === 'object' ? entry : {};
     const deltaCents = historyRunningBalanceExpectedDelta(safe);
-    const recorded = finiteRunningBalanceCents(safe.runningBalanceCents);
+    const recorded = finiteRunningBalanceCents(safeField(safe, 'runningBalanceCents'));
     const balanceAfterCents = recorded === null ? previousBalanceCents : recorded;
+    const rawAmount = finiteRunningBalanceCents(safeField(safe, 'amountCents'));
     const row = {
       index,
-      date: cleanRunningBalanceText(safe.date),
-      label: HISTORY_RUNNING_BALANCE_TYPE_LABELS[cleanRunningBalanceKey(safe.type)] || 'Payment',
-      type: cleanRunningBalanceKey(safe.type) || 'payment',
-      amountCents: finiteRunningBalanceCents(safe.amountCents) ?? 0,
+      date: cleanRunningBalanceDate(safeField(safe, 'date')),
+      label: HISTORY_RUNNING_BALANCE_TYPE_LABELS[canonicalType(safeField(safe, 'type'))] || 'Payment',
+      type: canonicalType(safeField(safe, 'type')) || cleanRunningBalanceKey(safeField(safe, 'type')) || 'payment',
+      amountCents: rawAmount === null || rawAmount < 0 ? 0 : rawAmount,
       deltaCents,
       previousBalanceCents: balanceAfterCents - deltaCents,
       balanceAfterCents,
-      voided: isVoidedFlag(safe.voided),
-      ref: cleanRunningBalanceText(safe.ref),
+      voided: isGoneEntry(safe),
+      ref: cleanRunningBalanceText(safeField(safe, 'ref')),
     };
     previousBalanceCents = balanceAfterCents;
     return row;
@@ -121,7 +177,7 @@ export function historyRunningBalanceChainCheck(entries) {
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
     const expectedCents = previousBalanceCents + historyRunningBalanceExpectedDelta(entry);
-    const recorded = entry && typeof entry === 'object' ? finiteRunningBalanceCents(entry.runningBalanceCents) : null;
+    const recorded = entry && typeof entry === 'object' ? finiteRunningBalanceCents(safeField(entry, 'runningBalanceCents')) : null;
     const actualCents = recorded === null ? previousBalanceCents : recorded;
     if (actualCents !== expectedCents) {
       return {
@@ -176,7 +232,7 @@ export function historyRunningBalanceFinal(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return 0;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
-    const balance = entry && typeof entry === 'object' ? finiteRunningBalanceCents(entry.runningBalanceCents) : null;
+    const balance = entry && typeof entry === 'object' ? finiteRunningBalanceCents(safeField(entry, 'runningBalanceCents')) : null;
     if (balance !== null) return balance;
   }
   return 0;
@@ -216,12 +272,13 @@ export function historyRunningBalanceMatchesDues(entries, currentDuesCents) {
 
 export function historyRunningBalanceLineText(row) {
   if (!row || typeof row !== 'object') return '';
-  const date = cleanRunningBalanceText(row.date) || 'date not recorded';
-  const amount = formatRunningBalanceAmount(row.amountCents);
-  const after = formatRunningBalanceAmount(row.balanceAfterCents);
-  const before = formatRunningBalanceAmount(row.previousBalanceCents);
-  const voided = isVoidedFlag(row.voided) ? ' · VOID' : '';
-  return `${date} · ${cleanRunningBalanceText(row.label) || 'Payment'}${voided} · ${amount} · Balance after ${after} (was ${before})`;
+  const date = cleanRunningBalanceDate(safeField(row, 'date')) || 'date not recorded';
+  const rawAmount = finiteRunningBalanceCents(safeField(row, 'amountCents'));
+  const amount = formatRunningBalanceAmount(rawAmount === null || rawAmount < 0 ? 0 : rawAmount);
+  const after = formatRunningBalanceAmount(safeField(row, 'balanceAfterCents'));
+  const before = formatRunningBalanceAmount(safeField(row, 'previousBalanceCents'));
+  const voided = isGoneEntry(row) ? ' · VOID' : '';
+  return `${date} · ${cleanRunningBalanceText(safeField(row, 'label')) || 'Payment'}${voided} · ${amount} · Balance after ${after} (was ${before})`;
 }
 
 export function historyRunningBalanceSummaryText(entries) {
@@ -248,7 +305,8 @@ function escapeRunningBalanceHtml(value) {
 // adds no new styles. An empty shown list renders nothing.
 export function historyRunningBalanceColumnHtml(shownEntries, allEntries) {
   if (!Array.isArray(shownEntries) || shownEntries.length === 0) return '';
-  const full = Array.isArray(allEntries) ? allEntries : shownEntries;
+  let full = shownEntries;
+  try { if (Array.isArray(allEntries)) full = allEntries; } catch { full = shownEntries; }
   const rows = historyRunningBalanceRows(shownEntries);
   const body = rows.map((row) => {
     const date = row.date ? row.date : 'date not recorded';

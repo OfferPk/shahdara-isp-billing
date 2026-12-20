@@ -56,11 +56,25 @@ function isLeapYear(year) {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
+function foldDigits(value) {
+  return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    return String(code - 0xff10);
+  });
+}
+
+function cleanDateText(value) {
+  return foldDigits(cleanText(value));
+}
+
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -69,12 +83,48 @@ function isStrictDate(value) {
   return day >= 1 && day <= limit;
 }
 
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', '.']);
+
 function cleanText(value) {
-  return String(value ?? '').trim();
+  if (typeof value === 'number' && Number.isSafeInteger(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function cleanKey(value) {
-  return cleanText(value).toLowerCase();
+  return foldDigits(cleanText(value)).toLowerCase();
+}
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(cleanKey(value));
+}
+
+function flagOn(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', '1', 'on'].includes(cleanKey(value)));
+}
+
+function isGone(record) {
+  if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.cancelled)
+    || flagOn(record.canceled) || flagOn(record.voided) || flagOn(record.isDeleted)
+    || flagOn(record.optOut) || flagOn(record.optedOut)) return true;
+  const status = cleanKey(record.status || record.state).replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'voided', 'opt out', 'optout'].includes(status);
+}
+
+function naturalCompare(a, b) {
+  const ax = cleanKey(a).match(/\d+|\D+/g) || [];
+  const bx = cleanKey(b).match(/\d+|\D+/g) || [];
+  for (let i = 0; i < Math.min(ax.length, bx.length); i += 1) {
+    if (ax[i] === bx[i]) continue;
+    if (/^\d+$/.test(ax[i]) && /^\d+$/.test(bx[i])) return Number(ax[i]) - Number(bx[i]);
+    return ax[i] < bx[i] ? -1 : 1;
+  }
+  return ax.length - bx.length;
 }
 
 function escapeHtml(value) {
@@ -87,42 +137,63 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text.trimStart()}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-function cleanPositiveAmount(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? amount : null;
+function parseAmount(value, allowSubCent = false) {
+  let amount = null;
+  if (typeof value === 'number' && Number.isFinite(value)) amount = value;
+  else if (typeof value === 'string') {
+    const folded = foldDigits(value.trim()).replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
+    if ((allowSubCent ? /^\+?(?:\d+(?:\.\d+)?|\.\d+)$/ : /^\+?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/).test(folded)) amount = Number(folded);
+  }
+  if (amount === null) return null;
+  const cents = Math.round(amount * 100);
+  if (!allowSubCent && Math.abs(amount * 100 - cents) > 1e-6) return null;
+  if (!Number.isSafeInteger(cents)) return null;
+  return allowSubCent ? amount : cents / 100;
+}
+
+function cleanPositiveAmount(value, allowSubCent = false) {
+  const amount = parseAmount(value, allowSubCent);
+  return amount !== null && amount > 0 ? amount : null;
 }
 
 function cleanPaidAmount(value) {
-  if (value === null || value === undefined || value === '') return null;
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+  // A recorded paid figure may carry a sub-paisa fraction (Sharafat 74:
+  // 2999.995 stays partial, display rounds only) — never refused here.
+  const amount = parseAmount(value, true);
+  return amount !== null && amount >= 0 ? amount : null;
 }
 
 export function normalizeCollectionPromise(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customer = cleanText(record.customer);
-  const promisedDate = cleanText(record.promisedDate);
-  if (!id || !customer || !isStrictDate(promisedDate)) return null;
-  const amountPromised = cleanPositiveAmount(record.amountPromised);
-  if (amountPromised === null) return null;
-  const paidDateRaw = cleanText(record.paidDate);
-  const paidDate = paidDateRaw && isStrictDate(paidDateRaw) ? paidDateRaw : '';
-  const amountPaid = paidDate ? cleanPaidAmount(record.amountPaid) : null;
-  return {
-    id,
-    customer,
-    amountPromised,
-    promisedDate,
-    paidDate,
-    amountPaid,
-    collector: cleanText(record.collector),
-  };
+  try {
+    if (!record || typeof record !== 'object' || isGone(record)) return null;
+    const id = cleanText(record.id);
+    const customer = cleanText(record.customer);
+    const promisedDate = cleanDateText(record.promisedDate);
+    if (!id || !customer || isPlaceholder(id) || isPlaceholder(customer)
+      || !isStrictDate(promisedDate)) return null;
+    const amountPromised = cleanPositiveAmount(record.amountPromised);
+    if (amountPromised === null) return null;
+    const paidDateRaw = cleanDateText(record.paidDate);
+    const paidDate = paidDateRaw && isStrictDate(paidDateRaw) ? paidDateRaw : '';
+    const amountPaid = paidDate ? cleanPaidAmount(record.amountPaid) : null;
+    const collector = cleanText(record.collector);
+    return {
+      id,
+      customer,
+      amountPromised,
+      promisedDate,
+      paidDate,
+      amountPaid,
+      collector: isPlaceholder(collector) ? '' : collector,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeCollectionPromiseList(list) {
@@ -131,51 +202,50 @@ export function normalizeCollectionPromiseList(list) {
   const out = [];
   for (const item of list) {
     const record = normalizeCollectionPromise(item);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(cleanKey(record.id))) continue;
+    seen.add(cleanKey(record.id));
     out.push(record);
   }
   return out;
 }
 
 export function findCollectionPromise(list, id) {
-  const wanted = cleanText(id);
-  if (!wanted) return null;
-  return normalizeCollectionPromiseList(list).find((record) => record.id === wanted) || null;
+  const wanted = cleanKey(id);
+  if (!wanted || isPlaceholder(id)) return null;
+  return normalizeCollectionPromiseList(list).find((record) => cleanKey(record.id) === wanted) || null;
 }
 
 export function recordCollectionPromise(list, record) {
   const base = normalizeCollectionPromiseList(list);
   const next = normalizeCollectionPromise(record);
   if (!next) return base;
-  if (base.some((record) => record.id === next.id)) return base;
+  if (base.some((record) => cleanKey(record.id) === cleanKey(next.id))) return base;
   return [...base, next];
 }
 
 export function removeCollectionPromise(list, id) {
-  const wanted = cleanText(id);
+  const wanted = cleanKey(id);
   if (!wanted) return normalizeCollectionPromiseList(list);
-  return normalizeCollectionPromiseList(list).filter((record) => record.id !== wanted);
+  return normalizeCollectionPromiseList(list).filter((record) => cleanKey(record.id) !== wanted);
 }
 
 export function recordCollectionPromisePayment(list, id, paidDate, amountPaid) {
   const base = normalizeCollectionPromiseList(list);
-  const wanted = cleanText(id);
-  const date = cleanText(paidDate);
-  const amount = cleanPositiveAmount(amountPaid);
+  const wanted = cleanKey(id);
+  const date = cleanDateText(paidDate);
+  const amount = cleanPositiveAmount(amountPaid, true);
   if (!wanted || !isStrictDate(date) || amount === null) return base;
   return base.map((record) => {
-    if (record.id !== wanted || record.paidDate) return record;
+    if (cleanKey(record.id) !== wanted || record.paidDate) return record;
     return { ...record, paidDate: date, amountPaid: amount };
   });
 }
 
 function byPromisedThenCustomer(a, b) {
   if (a.promisedDate !== b.promisedDate) return a.promisedDate < b.promisedDate ? -1 : 1;
-  const customerA = cleanKey(a.customer);
-  const customerB = cleanKey(b.customer);
-  if (customerA !== customerB) return customerA < customerB ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const byCustomer = naturalCompare(a.customer, b.customer);
+  if (byCustomer !== 0) return byCustomer;
+  return naturalCompare(a.id, b.id);
 }
 
 export function collectionPromisesSorted(list) {
@@ -201,7 +271,7 @@ export function collectionPromiseStatus(record, today) {
     if (normalized.amountPaid === null || normalized.amountPaid < normalized.amountPromised) return 'partial';
     return normalized.paidDate > normalized.promisedDate ? 'paidLate' : 'paid';
   }
-  const day = cleanText(today);
+  const day = cleanDateText(today);
   if (isStrictDate(day) && day > normalized.promisedDate) return 'unkept';
   return 'open';
 }

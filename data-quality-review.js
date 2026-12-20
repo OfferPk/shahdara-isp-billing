@@ -36,13 +36,35 @@ function cleanDataQualityReviewText(value) {
   return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
 }
 
+function isDataQualityReviewPlaceholder(value) {
+  const text = cleanDataQualityReviewText(value).replace(/\u0640/g, '').toLowerCase();
+  if (/^[\u2014\u2013-]+$/.test(text)) return true;
+  const folded = text.replace(/[._]+/g, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[!?]+$/, '').trim();
+  return DATA_QUALITY_REVIEW_PLACEHOLDERS.has(text) || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(folded) || folded === 'n a';
+}
+
+function dataQualityReviewCanonicalKey(text) {
+  const digits = text.replace(/,/g, '');
+  return /^\d+$/.test(digits) ? digits.replace(/^0+(?=\d)/, '') : text.toLowerCase();
+}
+
 function dataQualityReviewIdText(value) {
   const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanDataQualityReviewText(value);
-  return DATA_QUALITY_REVIEW_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  if (isDataQualityReviewPlaceholder(text)) return '';
+  return dataQualityReviewCanonicalKey(text) === '0' ? '' : text;
 }
 
 function dataQualityReviewKey(value) {
-  return dataQualityReviewIdText(value).toLowerCase();
+  return dataQualityReviewCanonicalKey(dataQualityReviewIdText(value));
+}
+
+function normalizeDataQualityReviewDay(value) {
+  const text = foldDataQualityReviewDigits(cleanDataQualityReviewText(value));
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ].*)?$/.exec(text);
+  if (!match) return '';
+  const day = `${match[1]}-${match[2]}-${match[3]}`;
+  const year = Number(match[1]);
+  return year >= 1900 && year <= 2100 && validDataQualityReviewDay(day) ? day : '';
 }
 
 function foldDataQualityReviewDigits(value) {
@@ -50,12 +72,12 @@ function foldDataQualityReviewDigits(value) {
 }
 
 function normalizeDataQualityReviewAreaList(value) {
-  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]/) : [];
   const out = [];
   const seen = new Set();
   for (const item of raw) {
     const text = cleanDataQualityReviewText(item);
-    if (!text || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(text.toLowerCase())) continue;
+    if (!text || isDataQualityReviewPlaceholder(text)) continue;
     const key = text.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -65,19 +87,25 @@ function normalizeDataQualityReviewAreaList(value) {
 }
 
 export function normalizeDataQualityReviewIssue(raw) {
+  try { return normalizeDataQualityReviewIssueInner(raw); } catch { return null; }
+}
+
+function normalizeDataQualityReviewIssueInner(raw) {
   if (typeof raw === 'string') {
     const text = cleanDataQualityReviewText(raw);
     if (!text) return null;
     const colon = text.indexOf(':');
-    if (colon === -1) return DATA_QUALITY_REVIEW_PLACEHOLDERS.has(text.toLowerCase()) ? null : { reference: text, description: '' };
+    if (colon === -1) return isDataQualityReviewPlaceholder(text) || !dataQualityReviewIdText(text) ? null : { reference: text, description: '' };
     const reference = cleanDataQualityReviewText(text.slice(0, colon));
-    if (!reference || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(dataQualityReviewKey(reference))) return null;
-    return { reference, description: text.slice(colon + 1).trim() };
+    if (!reference || !dataQualityReviewIdText(reference)) return null;
+    const description = text.slice(colon + 1).trim();
+    return { reference, description: isDataQualityReviewPlaceholder(description) ? '' : description };
   }
   if (!raw || typeof raw !== 'object') return null;
-  const reference = cleanDataQualityReviewText(raw.reference);
-  if (!reference || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(dataQualityReviewKey(reference))) return null;
-  return { reference, description: cleanDataQualityReviewText(raw.description) };
+  const reference = dataQualityReviewIdText(raw.reference);
+  if (!reference) return null;
+  const description = cleanDataQualityReviewText(raw.description);
+  return { reference, description: isDataQualityReviewPlaceholder(description) ? '' : description };
 }
 
 export function normalizeDataQualityReviewIssues(value) {
@@ -100,10 +128,13 @@ export function normalizeDataQualityReviewCleared(value) {
   const out = [];
   const seen = new Set();
   for (const item of raw) {
-    const reference = typeof item === 'string'
-      ? cleanDataQualityReviewText(item)
-      : cleanDataQualityReviewText(item?.reference);
-    if (!reference || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(dataQualityReviewKey(reference))) continue;
+    let reference = '';
+    try {
+      reference = typeof item === 'string' || typeof item === 'number'
+        ? dataQualityReviewIdText(item)
+        : dataQualityReviewIdText(item?.reference);
+    } catch { continue; }
+    if (!reference) continue;
     const key = dataQualityReviewKey(reference);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -113,16 +144,20 @@ export function normalizeDataQualityReviewCleared(value) {
 }
 
 export function normalizeDataQualityReview(raw) {
+  try { return normalizeDataQualityReviewInner(raw); } catch { return null; }
+}
+
+function normalizeDataQualityReviewInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = dataQualityReviewIdText(raw.id);
-  const roundDate = foldDataQualityReviewDigits(cleanDataQualityReviewText(raw.roundDate));
+  const roundDate = normalizeDataQualityReviewDay(raw.roundDate);
   const reviewer = cleanDataQualityReviewText(raw.reviewer);
   const areasChecked = normalizeDataQualityReviewAreaList(raw.areasChecked);
   const issuesFound = normalizeDataQualityReviewIssues(raw.issuesFound);
   const issuesCleared = normalizeDataQualityReviewCleared(raw.issuesCleared);
   if (!id) return null;
-  if (!validDataQualityReviewDay(roundDate)) return null;
-  if (!reviewer || DATA_QUALITY_REVIEW_PLACEHOLDERS.has(reviewer.toLowerCase())) return null;
+  if (!roundDate) return null;
+  if (!reviewer || isDataQualityReviewPlaceholder(reviewer)) return null;
   if (areasChecked.length === 0) return null;
   return { id, roundDate, reviewer, areasChecked, issuesFound, issuesCleared };
 }
@@ -143,10 +178,10 @@ export function normalizeDataQualityReviewList(list) {
 }
 
 export function recordDataQualityReview(list, round) {
-  const clean = normalizeDataQualityReview(round);
-  if (!clean) return list;
   const known = normalizeDataQualityReviewList(list);
-  if (known.some((item) => dataQualityReviewKey(item.id) === dataQualityReviewKey(clean.id))) return list;
+  const clean = normalizeDataQualityReview(round);
+  if (!clean) return known;
+  if (known.some((item) => dataQualityReviewKey(item.id) === dataQualityReviewKey(clean.id))) return known;
   return [...known, clean];
 }
 
@@ -263,8 +298,9 @@ export function dataQualityReviewCarriedForwardHtml(list) {
 
 function dataQualityReviewCsvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+@]/.test(text) && !/^\+?\d[\d\s-]*$/.test(text)) text = `'${text}`;
-  else if (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  const stripped = text.replace(/^[\s\t]+/, '');
+  if (/^[=+@|%]/.test(stripped) && !/^\+?\d[\d\s-]*$/.test(stripped)) text = `'${stripped}`;
+  else if (/^-/.test(stripped) && !/^-\d+(\.\d+)?$/.test(stripped)) text = `'${stripped}`;
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

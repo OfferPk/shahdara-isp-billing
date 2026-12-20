@@ -68,13 +68,35 @@ function text(value) {
   return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
 }
 
+function isPlaceholder(value) {
+  const clean = text(value).replace(/\u0640/g, '').toLowerCase();
+  if (/^[\u2014\u2013-]+$/.test(clean)) return true;
+  const folded = clean.replace(/[._]+/g, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[!?]+$/, '').trim();
+  return PLACEHOLDERS.has(clean) || PLACEHOLDERS.has(folded) || folded === 'n a';
+}
+
+function canonicalKey(clean) {
+  const digits = clean.replace(/,/g, '');
+  return /^\d+$/.test(digits) ? digits.replace(/^0+(?=\d)/, '') : clean.toLowerCase();
+}
+
 function idText(value) {
   const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  if (isPlaceholder(clean)) return '';
+  return canonicalKey(clean) === '0' ? '' : clean;
 }
 
 function idKey(value) {
-  return idText(value).toLowerCase();
+  return canonicalKey(idText(value));
+}
+
+function normalizeDay(value) {
+  const clean = foldDigits(text(value));
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ].*)?$/.exec(clean);
+  if (!match) return '';
+  const day = `${match[1]}-${match[2]}-${match[3]}`;
+  const year = Number(match[1]);
+  return year >= 1900 && year <= 2100 && validDataEntryErrorDay(day) ? day : '';
 }
 
 function foldDigits(value) {
@@ -100,7 +122,7 @@ export function validDataEntryErrorDay(value) {
 
 /** Fold an error type to the fixed plain-words list; anything unknown reads as other. */
 export function foldDataEntryErrorType(value) {
-  const clean = text(value).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const clean = text(value).replace(/\u0640/g, '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[!?.]+$/, '').trim();
   return ERROR_TYPES.includes(clean) ? clean : 'other';
 }
 
@@ -115,15 +137,19 @@ export function foldDataEntryErrorType(value) {
  * dropped; the input is never mutated.
  */
 export function normalizeDataEntryError(raw) {
+  try { return normalizeDataEntryErrorInner(raw); } catch { return null; }
+}
+
+function normalizeDataEntryErrorInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = idText(raw.id);
   const recordAffected = text(raw.recordAffected);
-  const dateFound = foldDigits(text(raw.dateFound));
+  const dateFound = normalizeDay(raw.dateFound);
   const correctionRef = text(raw.correctionRef);
   if (!id) return null;
-  if (!recordAffected || PLACEHOLDERS.has(recordAffected.toLowerCase())) return null;
-  if (!validDataEntryErrorDay(dateFound)) return null;
-  if (!correctionRef || PLACEHOLDERS.has(correctionRef.toLowerCase())) return null;
+  if (!recordAffected || isPlaceholder(recordAffected)) return null;
+  if (!dateFound) return null;
+  if (!correctionRef || isPlaceholder(correctionRef)) return null;
   const foundBy = text(raw.foundBy);
   const note = text(raw.note);
   return {
@@ -132,8 +158,8 @@ export function normalizeDataEntryError(raw) {
     errorType: foldDataEntryErrorType(raw.errorType),
     dateFound,
     correctionRef,
-    foundBy: PLACEHOLDERS.has(foundBy.toLowerCase()) ? '' : foundBy,
-    note: PLACEHOLDERS.has(note.toLowerCase()) ? '' : note,
+    foundBy: isPlaceholder(foundBy) ? '' : foundBy,
+    note: isPlaceholder(note) ? '' : note,
   };
 }
 
@@ -200,9 +226,9 @@ export function dataEntryErrorTypes(list) {
  * the period are left out.
  */
 export function dataEntryErrorCountsByType(list, from, to) {
-  if (!validDataEntryErrorDay(from) || !validDataEntryErrorDay(to)) return null;
-  const fromDay = foldDigits(text(from));
-  const toDay = foldDigits(text(to));
+  const fromDay = normalizeDay(from);
+  const toDay = normalizeDay(to);
+  if (!fromDay || !toDay) return null;
   if (fromDay > toDay) return null;
   const counts = {};
   for (const entry of normalizeDataEntryErrorList(list)) {
@@ -218,7 +244,7 @@ export function dataEntryErrorCountsByType(list, from, to) {
 export function dataEntryErrorSummaryText(list) {
   const clean = normalizeDataEntryErrorList(list);
   if (!clean.length) return 'No data entry errors logged.';
-  const counts = dataEntryErrorCountsByType(list, '0001-01-01', '9999-12-31') ?? [];
+  const counts = dataEntryErrorCountsByType(list, '1900-01-01', '2100-12-31') ?? [];
   const parts = counts.map((row) => `${row.count} ${row.errorType}`);
   const noun = clean.length === 1 ? 'data entry error' : 'data entry errors';
   return `${clean.length} ${noun} logged: ${parts.join(', ')}.`;
@@ -266,8 +292,9 @@ export function dataEntryErrorAllHtml(list) {
 
 function csvCell(value) {
   let clean = String(value ?? '');
-  if (/^[=+@]/.test(clean) && !/^\+?\d[\d\s-]*$/.test(clean)) clean = `'${clean}`;
-  else if (/^-/.test(clean) && !/^-\d+(\.\d+)?$/.test(clean)) clean = `'${clean}`;
+  const stripped = clean.replace(/^[\s\t]+/, '');
+  if (/^[=+@|%]/.test(stripped) && !/^\+?\d[\d\s-]*$/.test(stripped)) clean = `'${stripped}`;
+  else if (/^-/.test(stripped) && !/^-\d+(\.\d+)?$/.test(stripped)) clean = `'${stripped}`;
   return /[",\n]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 

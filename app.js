@@ -3181,7 +3181,7 @@ _Shahdara Fiber Net & Cable Network_`,L=sl(Mr(m),N);d.push({id:m.id,customerNumb
               ${Rc(V.collectorName)}
             </td>
             <td><span class="collector-role-badge ${V.category.toLowerCase().replace(/\s+/g,"-")}">${Rc(sn(V.category))}</span></td>
-            <td style="text-align: right; font-weight: 800; color: var(--accent, #0e5b4d);">${z(kn(V.totalCollected)??0)}</td>
+            <td style="text-align: right; font-weight: 800; color: var(--green);">${z(kn(V.totalCollected)??0)}</td>
             <td class="text-center">${V.receiptsCount}</td>
             <td class="text-center">${V.uniqueCustomersCount}</td>
             <td style="text-align: right; font-weight: 600;">${z(kn(V.averageTicket)??0)}</td>

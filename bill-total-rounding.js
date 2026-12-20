@@ -35,11 +35,25 @@ export function daysInMonthFor(year, month) {
   return DAYS_IN_MONTH[month - 1];
 }
 
+// One canonical fold for month/date/id/status identity: fullwidth
+// and Urdu/Arabic digits read as ASCII, tatweel/bidi respellings are
+// the same record, never a duplicate remainder.
 function foldDigits(value) {
   if (typeof value !== 'string') return null;
-  return value.replace(/[\u200B-\u200F\uFEFF]/g, '').trim()
+  return value.normalize('NFKC').replace(/[\u0640\u200B-\u200F\uFEFF\u00AD\u2060\u202A-\u202E\u2066-\u2069]/g, '').trim()
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+}
+function safeBtGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+const BT_MAX_PLAUSIBLE_CENTS = 100000000 * 100;
+const BT_PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'n.a.', 'null', 'undefined', 'unknown', 'none', 'nil', '.', '..']);
+function isBtPlaceholder(value) {
+  const key = foldDigits(String(value ?? ''))?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
+  if (BT_PLACEHOLDERS.has(key)) return true;
+  const compact = key.replace(/[\s-]/g, '');
+  return compact.length >= 4 && /^0+$/.test(compact);
 }
 
 function canonicalRoundingMonth(value) {
@@ -49,18 +63,22 @@ function canonicalRoundingMonth(value) {
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
-  if (year < 1 || month < 1 || month > 12) return null;
+  // A placeholder/absurd year is not a bill month.
+  if (year < 1990 || year > 2100 || month < 1 || month > 12) return null;
   return clean;
 }
 
 function canonicalRoundingDate(value) {
-  const clean = foldDigits(value);
+  let clean = foldDigits(value);
   if (clean === null) return null;
+  const dateTime = /^(\d{4}-\d{2}-\d{2})[T ]/.exec(clean);
+  if (dateTime) clean = dateTime[1];
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
+  if (year < 1990 || year > 2100) return null;
   const dim = daysInMonthFor(year, month);
   if (dim === null || day < 1 || day > dim) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
@@ -77,7 +95,7 @@ export function validRoundingDate(value) {
 }
 
 export function formatRoundingRs(cents) {
-  if (!Number.isSafeInteger(cents)) return 'unrecorded';
+  if (!Number.isSafeInteger(cents) || Math.abs(cents) > BT_MAX_PLAUSIBLE_CENTS) return 'unrecorded';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
   return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
@@ -87,22 +105,26 @@ export function formatRoundingRs(cents) {
 // integer-cents figure is used as-is. The two paths never mix.
 export function roundingCents(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  if (raw.unroundedCents !== undefined) {
+  let unroundedCents;
+  let unrounded;
+  try { unroundedCents = raw.unroundedCents; unrounded = raw.unrounded; } catch { return null; }
+  if (unroundedCents !== undefined) {
     // A present-but-corrupt cents figure is refused, never silently
     // replaced by the rupees figure beside it.
-    if (Number.isSafeInteger(raw.unroundedCents) && raw.unroundedCents >= 0) {
-      return raw.unroundedCents + 0;
+    if (Number.isSafeInteger(unroundedCents) && unroundedCents >= 0
+      && unroundedCents <= BT_MAX_PLAUSIBLE_CENTS) {
+      return unroundedCents + 0;
     }
     return null;
   }
-  if (typeof raw.unrounded === 'number' && Number.isFinite(raw.unrounded) && raw.unrounded >= 0) {
-    const centsFloat = raw.unrounded * 100;
+  if (typeof unrounded === 'number' && Number.isFinite(unrounded) && unrounded >= 0) {
+    const centsFloat = unrounded * 100;
     const cents = Math.round(centsFloat);
     if (!Number.isSafeInteger(cents)) return null;
     // Exact paisa only: a sub-cent figure is refused, not rounded away.
     const tolerance = Math.max(1e-6, Math.abs(centsFloat) * Number.EPSILON * 4);
     if (Math.abs(centsFloat - cents) > tolerance) return null;
-    return cents;
+    return cents <= BT_MAX_PLAUSIBLE_CENTS ? cents : null;
   }
   return null;
 }
@@ -126,7 +148,8 @@ function parsePlainInteger(value) {
 // half-rupee (50 cents) rounds up, in the customer's favour on a bill
 // they still owe — stated here so the rule is checkable, not a habit.
 export function roundBillTotalCents(unroundedCents) {
-  if (!Number.isSafeInteger(unroundedCents) || unroundedCents < 0) return null;
+  if (!Number.isSafeInteger(unroundedCents) || unroundedCents < 0
+    || unroundedCents > BT_MAX_PLAUSIBLE_CENTS) return null;
   const cents = unroundedCents + 0;
   const finalCents = Math.round(cents / 100) * 100;
   if (!Number.isSafeInteger(finalCents)) return null;
@@ -147,10 +170,11 @@ export function roundingRecordCheck(record) {
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
-  return value
-    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
+  const cleaned = value.normalize('NFKC')
+    .replace(/[\u0000-\u001F\u007F\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  return isBtPlaceholder(cleaned) ? '' : cleaned;
 }
 
 function cleanId(value) {
@@ -161,19 +185,23 @@ function cleanId(value) {
 }
 
 function idKey(value) {
-  return cleanId(value).toLowerCase().replace(/\s+/g, '');
+  return (foldDigits(cleanId(value)) ?? '').toLowerCase().replace(/\s+/g, '');
 }
 
-export function normalizeRoundingRecord(raw) {
+function normalizeRoundingRecordInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = cleanId(raw.id);
+  // A dead record never resurrects as an open remainder.
+  if (safeBtGet(raw, 'deleted') === true || safeBtGet(raw, 'voided') === true) return null;
+  let id;
+  try { id = cleanId(raw.id); } catch { return null; }
   const customerId = cleanId(raw.customerId);
   if (!id || !customerId) return null;
   const billMonth = canonicalRoundingMonth(raw.billMonth);
   const issueDate = canonicalRoundingDate(raw.issueDate);
   if (billMonth === null || issueDate === null) return null;
-  if (raw.archived === true || raw.archived === 1
-    || (typeof raw.archived === 'string' && ['true', 'yes'].includes(raw.archived.trim().toLowerCase()))) return null;
+  const archived = safeBtGet(raw, 'archived');
+  if (archived === true || archived === 1
+    || (typeof archived === 'string' && ['true', 'yes'].includes((foldDigits(archived) ?? '').trim().toLowerCase()))) return null;
   const unroundedCents = roundingCents(raw);
   if (unroundedCents === null) return null;
   const expected = roundBillTotalCents(unroundedCents);
@@ -185,7 +213,7 @@ export function normalizeRoundingRecord(raw) {
   let status = 'open';
   if (raw.status !== undefined && raw.status !== null && raw.status !== '') {
     if (typeof raw.status !== 'string') return null;
-    const folded = raw.status.trim().toLowerCase().replace(/[\s_]+/g, '-');
+    const folded = (foldDigits(raw.status) ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-');
     if (folded === 'open') status = 'open';
     else if (folded === 'written-off' || folded === 'writtenoff' || folded === 'write-off') status = 'written-off';
     // Archived/cancelled/unknown never resurrects as an open remainder.
@@ -210,6 +238,12 @@ export function normalizeRoundingRecord(raw) {
     writtenOffDate: status === 'written-off' ? writtenOffDate : '',
     note: cleanText(raw.note),
   };
+}
+
+export function normalizeRoundingRecord(raw) {
+  // One damaged row (throwing getter) is refused alone; the rest of
+  // the remainder list still builds.
+  try { return normalizeRoundingRecordInner(raw); } catch { return null; }
 }
 
 export function normalizeRoundingRecordList(list) {
@@ -329,7 +363,8 @@ export function roundingRecordCsv(list) {
   const records = normalizeRoundingRecordList(list);
   const cell = (value) => {
     let text = String(value ?? '').replace(/[\r\n]/g, ' ');
-    if (/^[=+@]/.test(text) || /^-[^0-9]/.test(text) || /^-\d+[-+*/]/.test(text)) text = `'${text}`;
+    const probe = text.normalize('NFKC').replace(/^[\s\t]+/, '');
+    if (/^[=+@]/.test(probe) || /^-[^0-9]/.test(probe) || /^-\d+[-+*/]/.test(probe)) text = `'${text}`;
     return `"${text.replace(/"/g, '""')}"`;
   };
   const lines = ['id,customerId,customerName,billMonth,issueDate,unroundedCents,adjustmentCents,finalCents,status,writtenOffReason,writtenOffDate,note'];

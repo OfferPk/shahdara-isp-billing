@@ -343,6 +343,7 @@
    Pure SVG visual analytics, donut settlement, and area dues breakdown.
    ========================================================================== */
 
+.dashboard-charts-region input, .dashboard-charts-region textarea, .dashboard-charts-region select { max-width: 100%; box-sizing: border-box; }
 .dashboard-charts-region {
   margin: calc(var(--space-3) + var(--space-2-5)) 0 var(--space-4);
   padding: var(--space-5) calc(var(--space-3) + var(--space-2-5));

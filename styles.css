@@ -20621,6 +20621,7 @@ strong.wada-kpi-val.wada-broken-val {
    Sharafat-96 F4 rewrite (which Month-end owns — this item extends it).
    The counts line stays compact: the nested <strong> must not inherit
    the 19px metric-amount size. */
+.saad-payroll-card .help-tip-content, .saad-payroll-card .help-tip-content span { color: var(--color-neutral-0); }
 .saad-payroll-card .help-icon{width:28px;height:28px;min-height:28px;font-size:11px}
 .saad-payroll-card .saad-payroll-counts{font-size:12px}
 .saad-payroll-card .saad-payroll-counts strong{font-size:12px}
@@ -22282,8 +22283,8 @@ button.button-outline.danger:not(:disabled):active { transform: none; }
   outline: none;
   box-shadow: 0 0 0 3px var(--ds-focus-ring);
 }
-/* WhatsApp action: existing whatsapp token; surface ink like
-   ds-btn--primary so dark stays readable on the bright brand. */
+/* WhatsApp action: whatsapp token stays deep in dark, so ink is
+   --white in both themes (ds-btn--whatsapp pattern), not --surface. */
 .action-btn-whatsapp {
   display: inline-flex;
   align-items: center;
@@ -22297,7 +22298,7 @@ button.button-outline.danger:not(:disabled):active { transform: none; }
   font-size: var(--text-sm);
   font-weight: 600;
   line-height: 1.35;
-  color: var(--surface);
+  color: var(--white);
   cursor: pointer;
 }
 @media (hover: hover) {

@@ -2123,6 +2123,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .shop-scorecard-card p strong { text-align: start; }
 }
 /* SISP-21: Digital Wallet Ledger modal (token-only, no new hex). */
+#walletLedgerModal .form-input { width: 100%; max-width: 100%; box-sizing: border-box; }
 .wallet-ledger-breakdown, .wallet-ledger-duplicates, .wallet-ledger-payment-list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .wallet-ledger-line, .wallet-ledger-dup, .wallet-ledger-payment { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .wallet-ledger-line p, .wallet-ledger-payment p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }

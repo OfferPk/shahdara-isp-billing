@@ -106,26 +106,43 @@ const MONTH_RE = /^(\d{4})-(\d{2})$/;
 // Urdu/Arabic-Indic digits fold to ASCII so a figure or month typed
 // on an Urdu keyboard is read, not silently dropped to zero/unaged.
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value).normalize('NFKC').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
-const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown', 'mohalla']);
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'nil', 'null', 'undefined', '-', '--', 'unknown', 'mohalla']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase());
+  return PLACEHOLDERS.has(String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase());
 }
+const MAX_AGEING_CENTS = 1e14;
 function num(value) {
   if (typeof value === 'boolean' || value == null) return 0;
-  const n = Number(typeof value === 'string' ? foldDigits(value).trim() : value);
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  let n = null;
+  if (typeof value === 'number') {
+    n = Number.isFinite(value) ? value : null;
+  } else if (typeof value === 'string') {
+    // Plain grouped decimal only: a grouped/fullwidth/Arabic-separator
+    // figure counts; exponent and hex never become outstanding cents.
+    const folded = foldDigits(value).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded) || /^-?\d+(\.\d+)?$/.test(folded)) {
+      n = Number(folded.replace(/,/g, ''));
+    }
+  }
+  if (n === null || !Number.isFinite(n) || Math.abs(n) > MAX_AGEING_CENTS) return 0;
+  return Math.round(n);
 }
+const countOf = (value) => Math.max(0, Math.trunc(num(value)));
+const safeGet = (obj, key) => { try { return obj[key]; } catch { return undefined; } };
 
 function str(value) {
   if (value == null || typeof value === 'boolean' || typeof value === 'object') return '';
-  return String(value);
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  return String(value).normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g, ' ');
 }
 function cleanName(value) {
   const text = str(value).trim().replace(/\s+/g, ' ');
   return isPlaceholder(text) ? '' : text;
 }
+const idKey = (value) => foldDigits(cleanName(value)).toLowerCase();
 
 function escapeHtml(value) {
   return str(value)
@@ -164,7 +181,7 @@ export function isValidBillMonth(value) {
   const match = MONTH_RE.exec(foldDigits(value).trim());
   if (!match) return false;
   const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+  return Number(match[1]) >= 1 && month >= 1 && month <= 12;
 }
 
 /**
@@ -336,30 +353,30 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
   };
 
   for (const entry of Array.isArray(entries) ? entries : []) {
-    if (!entry) continue;
-    const amount = num(entry.amount);
+    if (!entry || typeof entry !== 'object') continue;
+    const amount = num(safeGet(entry, 'amount'));
     if (!(amount > 0)) {
       skippedNonOutstanding += 1;
       continue;
     }
-    const customerId = cleanName(entry.customerId);
-    const customerName = cleanName(entry.customerName);
-    const callerKey = str(entry.mohallaKey).trim().replace(/\s+/g, ' ');
-    const callerLabel = str(entry.mohallaLabel).trim().replace(/\s+/g, ' ');
-    const mohallaKey = (callerKey && !isPlaceholder(callerKey) ? callerKey : '') || ageingMohallaKey(entry.mohalla);
-    const mohallaLabel = (callerLabel && !isPlaceholder(callerLabel) ? callerLabel : '') || ageingMohallaLabel(entry.mohalla);
-    const billMonth = foldDigits(str(entry.billMonth)).trim();
+    const customerId = cleanName(safeGet(entry, 'customerId'));
+    const customerName = cleanName(safeGet(entry, 'customerName'));
+    const callerKey = str(safeGet(entry, 'mohallaKey')).trim().replace(/\s+/g, ' ');
+    const callerLabel = str(safeGet(entry, 'mohallaLabel')).trim().replace(/\s+/g, ' ');
+    const mohallaKey = (callerKey && !isPlaceholder(callerKey) ? ageingMohallaKey(callerKey) : '') || ageingMohallaKey(safeGet(entry, 'mohalla'));
+    const mohallaLabel = (callerLabel && !isPlaceholder(callerLabel) ? callerLabel : '') || ageingMohallaLabel(safeGet(entry, 'mohalla'));
+    const billMonth = foldDigits(str(safeGet(entry, 'billMonth'))).trim();
     const bucketKey = ageingBucketForBill(billMonth, asOf);
     if (bucketKey === null) {
       unaged.push({ customerId, customerName, mohallaKey, mohallaLabel, billMonth, amount });
       addToMohalla(mohallaKey, mohallaLabel, null, amount);
-      if (customerId) customerIds.add(customerId);
+      if (customerId) customerIds.add(idKey(customerId));
       continue;
     }
     const bucket = buckets[bucketKey];
     bucket.amount += amount;
     bucket.billCount += 1;
-    let customer = bucket.customers.find((c) => c.customerId === customerId && c.customerName === customerName);
+    let customer = bucket.customers.find((c) => (customerId ? idKey(c.customerId) === idKey(customerId) : c.customerId === customerId && c.customerName === customerName));
     if (!customer) {
       customer = {
         customerId,
@@ -376,7 +393,7 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
     customer.billCount += 1;
     if (billMonth && !customer.billMonths.includes(billMonth)) customer.billMonths.push(billMonth);
     addToMohalla(mohallaKey, mohallaLabel, bucketKey, amount);
-    if (customerId) customerIds.add(customerId);
+    if (customerId) customerIds.add(idKey(customerId));
   }
 
   let bucketTotal = 0;
@@ -413,26 +430,87 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
 
 /** Headline figures for a view, in bucket order. */
 export function ageingSummary(view) {
-  if (!view || !view.valid || !view.buckets) return null;
-  if (AGEING_BUCKETS.some((bucket) => !view.buckets[bucket.key])) return null;
+  if (!view || typeof view !== 'object' || !safeGet(view, 'valid') || !safeGet(view, 'buckets')) return null;
+  const buckets = safeGet(view, 'buckets');
+  if (AGEING_BUCKETS.some((bucket) => !safeGet(buckets, bucket.key) || typeof safeGet(buckets, bucket.key) !== 'object')) return null;
   return {
-    asOfMonth: view.asOfMonth,
-    totalOutstanding: view.totalOutstanding,
-    billCount: view.billCount,
-    customerCount: view.customerCount,
-    buckets: AGEING_BUCKETS.map((bucket) => ({
-      key: bucket.key,
-      label: bucket.label,
-      amount: view.buckets[bucket.key].amount,
-      billCount: view.buckets[bucket.key].billCount,
-      customerCount: view.buckets[bucket.key].customerCount,
-    })),
+    asOfMonth: isValidBillMonth(safeGet(view, 'asOfMonth')) ? foldDigits(safeGet(view, 'asOfMonth')).trim() : '',
+    totalOutstanding: Math.max(0, num(safeGet(view, 'totalOutstanding'))),
+    billCount: countOf(safeGet(view, 'billCount')),
+    customerCount: countOf(safeGet(view, 'customerCount')),
+    buckets: AGEING_BUCKETS.map((bucket) => {
+      const b = safeGet(buckets, bucket.key);
+      return {
+        key: bucket.key,
+        label: bucket.label,
+        amount: Math.max(0, num(safeGet(b, 'amount'))),
+        billCount: countOf(safeGet(b, 'billCount')),
+        customerCount: countOf(safeGet(b, 'customerCount')),
+      };
+    }),
+  };
+}
+
+// A tampered/restored view renders as empty figures, never throws.
+function safeAgeingView(view) {
+  if (!view || typeof view !== 'object' || !safeGet(view, 'valid')) return null;
+  const rawBuckets = safeGet(view, 'buckets');
+  const buckets = {};
+  for (const bucket of AGEING_BUCKETS) {
+    const b = rawBuckets && typeof rawBuckets === 'object' ? safeGet(rawBuckets, bucket.key) : null;
+    const ok = b && typeof b === 'object';
+    buckets[bucket.key] = {
+      amount: ok ? Math.max(0, num(safeGet(b, 'amount'))) : 0,
+      billCount: ok ? countOf(safeGet(b, 'billCount')) : 0,
+      customerCount: ok ? countOf(safeGet(b, 'customerCount')) : 0,
+      customers: ok && Array.isArray(safeGet(b, 'customers'))
+        ? safeGet(b, 'customers').filter((c) => c && typeof c === 'object').map((c) => ({
+          customerName: cleanName(safeGet(c, 'customerName')),
+          mohallaLabel: cleanName(safeGet(c, 'mohallaLabel')),
+          amount: Math.max(0, num(safeGet(c, 'amount'))),
+          billCount: countOf(safeGet(c, 'billCount')),
+          billMonths: Array.isArray(safeGet(c, 'billMonths')) ? safeGet(c, 'billMonths').map((m) => str(m).trim()).filter(Boolean) : [],
+        })) : [],
+    };
+  }
+  const rawTotals = safeGet(view, 'mohallaTotals');
+  const mohallaTotals = Array.isArray(rawTotals)
+    ? rawTotals.filter((r) => r && typeof r === 'object').map((r) => {
+      const by = safeGet(r, 'byBucket');
+      const byOk = by && typeof by === 'object';
+      return {
+        label: cleanName(safeGet(r, 'label')),
+        total: Math.max(0, num(safeGet(r, 'total'))),
+        billCount: countOf(safeGet(r, 'billCount')),
+        byBucket: {
+          current: byOk ? Math.max(0, num(safeGet(by, 'current'))) : 0,
+          one: byOk ? Math.max(0, num(safeGet(by, 'one'))) : 0,
+          two: byOk ? Math.max(0, num(safeGet(by, 'two'))) : 0,
+          threePlus: byOk ? Math.max(0, num(safeGet(by, 'threePlus'))) : 0,
+        },
+      };
+    }) : [];
+  const rawUnaged = safeGet(view, 'unaged');
+  const unaged = Array.isArray(rawUnaged)
+    ? rawUnaged.filter((i) => i && typeof i === 'object').map((i) => ({
+      customerName: cleanName(safeGet(i, 'customerName')),
+      mohallaLabel: cleanName(safeGet(i, 'mohallaLabel')),
+      amount: Math.max(0, num(safeGet(i, 'amount'))),
+      billMonth: foldDigits(str(safeGet(i, 'billMonth'))).trim(),
+    })) : [];
+  return {
+    asOfMonth: isValidBillMonth(safeGet(view, 'asOfMonth')) ? foldDigits(safeGet(view, 'asOfMonth')).trim() : '',
+    buckets, mohallaTotals, unaged,
+    totalOutstanding: Math.max(0, num(safeGet(view, 'totalOutstanding'))),
+    billCount: countOf(safeGet(view, 'billCount')),
+    customerCount: countOf(safeGet(view, 'customerCount')),
   };
 }
 
 /** Printable HTML for a view: bucket table, mohalla table, customer lists. */
-export function ageingHtml(view, lang = null) {
-  if (!view || !view.valid) return '';
+export function ageingHtml(rawView, lang = null) {
+  const view = safeAgeingView(rawView);
+  if (!view) return '';
   const bucketRows = AGEING_BUCKETS.map((bucket) => {
     const b = view.buckets[bucket.key];
     return `<tr><td>${escapeHtml(ageingBucketLabel(bucket.key, lang))}</td><td>${escapeHtml(ageingBucketDescription(bucket.key, lang))}</td><td>${formatAmount(b.amount)}</td><td>${b.billCount}</td><td>${b.customerCount}</td></tr>`;
@@ -464,22 +542,23 @@ export function ageingHtml(view, lang = null) {
  * after the aged rows, so the row section sums to the mohalla-totals
  * section (buildReceivablesAgeing already counts unaged amounts in
  * those totals). A blank bill month prints '—', mirroring ageingHtml. */
-export function ageingCsv(view, agedEntries, lang = null) {
-  if (!view || !view.valid) return '';
+export function ageingCsv(rawView, agedEntries, lang = null) {
+  const view = safeAgeingView(rawView);
+  if (!view) return '';
   const lines = [[t('ageing_csv_bucket', lang), t('ageing_csv_customer', lang), t('ageing_csv_mohalla', lang), t('ageing_csv_bill_month', lang), t('ageing_csv_amount', lang)].join(',')];
   const unagedLines = [];
   for (const entry of Array.isArray(agedEntries) ? agedEntries : []) {
     if (!entry || typeof entry !== 'object') continue;
     // Rows the view skipped as non-outstanding must not reappear in
     // the CSV, or its row section stops reconciling with totals.
-    if (!(num(entry.amount) > 0)) continue;
-    const bucketKey = ageingBucketForBill(foldDigits(str(entry.billMonth)).trim(), view.asOfMonth);
+    if (!(num(safeGet(entry, 'amount')) > 0)) continue;
+    const bucketKey = ageingBucketForBill(foldDigits(str(safeGet(entry, 'billMonth'))).trim(), view.asOfMonth);
     const line = [
       csvCell(bucketKey === null ? t('ageing_unaged', lang) : ageingBucketLabel(bucketKey, lang)),
-      csvCell(cleanName(entry.customerName) || '—'),
-      csvCell(cleanName(entry.mohallaLabel) || ageingMohallaLabel(entry.mohalla, lang)),
-      csvCell(foldDigits(str(entry.billMonth)).trim() || '—'),
-      csvCell(formatCsvAmount(entry.amount)),
+      csvCell(cleanName(safeGet(entry, 'customerName')) || '—'),
+      csvCell(cleanName(safeGet(entry, 'mohallaLabel')) || ageingMohallaLabel(safeGet(entry, 'mohalla'), lang)),
+      csvCell(foldDigits(str(safeGet(entry, 'billMonth'))).trim() || '—'),
+      csvCell(formatCsvAmount(safeGet(entry, 'amount'))),
     ].join(',');
     if (bucketKey === null) unagedLines.push(line);
     else lines.push(line);

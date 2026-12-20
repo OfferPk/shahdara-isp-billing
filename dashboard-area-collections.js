@@ -1021,10 +1021,10 @@ export function setupAreaCollectionsModal(getState, {
             <td style="text-align: right; font-weight: 500;">
               PKR ${safeRowAmount(r.billedAmount).toLocaleString()}
             </td>
-            <td style="text-align: right; font-weight: 600; color: #10b981;">
+            <td style="text-align: right; font-weight: 600; color: var(--ds-success);">
               PKR ${safeRowAmount(r.collectedAmount).toLocaleString()}
             </td>
-            <td style="text-align: right; font-weight: 600; color: #ef4444;">
+            <td style="text-align: right; font-weight: 600; color: var(--ds-danger);">
               PKR ${safeRowAmount(r.outstanding).toLocaleString()}
             </td>
             <td class="text-center">

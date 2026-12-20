@@ -1149,10 +1149,10 @@ export function setupPackageRevenueModal(getState, {
                 <span class="user-badge" style="font-weight:600;">${r.totalCustomers}</span>
                 <small style="color:var(--text-muted, #64748b); font-size: 11px;">(${r.activeCustomers} active)</small>
               </td>
-              <td style="text-align:right; font-weight:600; color:#2563eb;">PKR ${r.billedAmount.toLocaleString()}</td>
-              <td style="text-align:right; font-weight:600; color:#10b981;">PKR ${r.collectedAmount.toLocaleString()}</td>
-              <td style="text-align:right; color:#ef4444;">PKR ${r.outstanding.toLocaleString()}</td>
-              <td style="text-align:right; font-weight:600; color:#8b5cf6;">PKR ${(r.arpu || 0).toLocaleString()}</td>
+              <td style="text-align:right; font-weight:600; color:var(--color-info-strong);">PKR ${r.billedAmount.toLocaleString()}</td>
+              <td style="text-align:right; font-weight:600; color:var(--ds-success);">PKR ${r.collectedAmount.toLocaleString()}</td>
+              <td style="text-align:right; color:var(--ds-danger);">PKR ${r.outstanding.toLocaleString()}</td>
+              <td style="text-align:right; font-weight:600; color:var(--qc-purple-text);">PKR ${(r.arpu || 0).toLocaleString()}</td>
               <td class="text-center">
                 <div style="display:flex; align-items:center; gap:6px; justify-content:center;">
                   <div style="flex:1; max-width:44px; height:6px; background:var(--border-color, #e2e8f0); border-radius:3px; overflow:hidden;">

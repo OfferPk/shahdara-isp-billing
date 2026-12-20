@@ -54,7 +54,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -68,7 +68,7 @@ function strictDate(value) {
 
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200b-\u200f\ufeff]/g, '').replace(/[\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.replace(/[\u200b-\u200f\ufeff]/g, '').replace(/[\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[\u0000-\u0008\u000e-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim()
     : '';
 }
 
@@ -89,9 +89,9 @@ function isDeletedFlag(raw) {
 }
 
 function cleanId(value) {
-  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return value > 0 ? String(value) : '';
   const t = cleanText(value);
-  return isPlaceholder(t) ? '' : t;
+  return isPlaceholder(t) || /^-?0+$/.test(t) || /^-\d+$/.test(t) ? '' : t;
 }
 
 function compareText(a, b) {
@@ -100,13 +100,17 @@ function compareText(a, b) {
 
 /** Normalize one safety note, or null when half-formed. */
 export function normalizeSafetyNote(record) {
+  try { return normalizeSafetyNoteInner(record); } catch { return null; }
+}
+
+function normalizeSafetyNoteInner(record) {
   if (!record || typeof record !== 'object' || isDeletedFlag(record)) return null;
   const id = cleanId(record.id);
   const location = isPlaceholder(cleanText(record.location)) ? '' : cleanText(record.location);
   const hazard = isPlaceholder(cleanText(record.hazard)) ? '' : cleanText(record.hazard);
   const dateNoted = strictDate(record.dateNoted);
   if (!id || !location || !hazard || !dateNoted) return null;
-  const precaution = cleanText(record.precaution);
+  const precaution = isPlaceholder(cleanText(record.precaution)) ? '' : cleanText(record.precaution);
   return { id, location, hazard, dateNoted, precaution };
 }
 
@@ -115,9 +119,14 @@ export function normalizeSafetyNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   const seen = new Set();
+  const seenContent = new Set();
   for (const record of list) {
     const clean = normalizeSafetyNote(record);
-    if (clean && !seen.has(clean.id.toLowerCase())) { seen.add(clean.id.toLowerCase()); out.push(clean); }
+    if (!clean) continue;
+    const contentKey = [clean.location, clean.hazard, clean.dateNoted, clean.precaution].join('\u0001');
+    if (!seen.has(clean.id.toLowerCase()) && !seenContent.has(contentKey)) {
+      seen.add(clean.id.toLowerCase()); seenContent.add(contentKey); out.push(clean);
+    }
   }
   return out;
 }
@@ -138,6 +147,8 @@ export function upsertSafetyNote(list, record) {
   const clean = normalizeSafetyNoteList(list);
   const next = normalizeSafetyNote(record);
   if (!next) return clean;
+  const contentKey = (item) => [item.location, item.hazard, item.dateNoted, item.precaution].join('\u0001');
+  if (clean.some((item) => contentKey(item) === contentKey(next))) return clean;
   const existing = clean.find((item) => item.id.toLowerCase() === next.id.toLowerCase());
   if (existing) {
     const same = existing.location === next.location
@@ -227,7 +238,7 @@ export function safetyNoteAllHtml(list) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
+  if (/^[=+\-@\t|%]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

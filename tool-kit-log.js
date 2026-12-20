@@ -53,7 +53,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validToolKitDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -86,9 +86,9 @@ function isDeletedFlag(raw) {
 }
 
 function cleanId(value) {
-  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return value > 0 ? String(value) : '';
   const t = cleanText(value);
-  return isPlaceholder(t) ? '' : t;
+  return isPlaceholder(t) || /^-?0+$/.test(t) || /^-\d+$/.test(t) ? '' : t;
 }
 
 function compareText(a, b) {
@@ -102,6 +102,10 @@ function daysSinceEpoch(date) {
 
 /** Normalize one kit issue record, or null when half-formed. */
 export function normalizeToolKitRecord(raw) {
+  try { return normalizeToolKitRecordInner(raw); } catch { return null; }
+}
+
+function normalizeToolKitRecordInner(raw) {
   if (!raw || typeof raw !== 'object' || isDeletedFlag(raw)) return null;
   const id = cleanId(raw.id);
   const tool = isPlaceholder(cleanText(raw.tool)) ? '' : cleanText(raw.tool);
@@ -109,7 +113,8 @@ export function normalizeToolKitRecord(raw) {
   const issueDate = validToolKitDate(raw.issueDate);
   if (!id || !tool || !issuedTo || !issueDate) return null;
   let returnDate = '';
-  if (raw.returnDate !== undefined && raw.returnDate !== null && String(raw.returnDate).trim() !== '') {
+  if (raw.returnDate !== undefined && raw.returnDate !== null && String(raw.returnDate).trim() !== ''
+      && !isPlaceholder(cleanText(raw.returnDate))) {
     returnDate = validToolKitDate(raw.returnDate);
     if (!returnDate || returnDate < issueDate) return null;
   }
@@ -119,7 +124,7 @@ export function normalizeToolKitRecord(raw) {
     issuedTo,
     issueDate,
     returnDate,
-    note: cleanText(raw.note),
+    note: isPlaceholder(cleanText(raw.note)) ? '' : cleanText(raw.note),
   };
 }
 
@@ -127,11 +132,15 @@ export function normalizeToolKitRecord(raw) {
 export function normalizeToolKitList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
+  const outstandingTools = new Set();
   const out = [];
   for (const raw of list) {
     const record = normalizeToolKitRecord(raw);
     if (!record || seen.has(record.id.toLowerCase())) continue;
+    const toolKey = record.tool.toLowerCase();
+    if (record.returnDate === '' && outstandingTools.has(toolKey)) continue;
     seen.add(record.id.toLowerCase());
+    if (record.returnDate === '') outstandingTools.add(toolKey);
     out.push(record);
   }
   return out;
@@ -146,7 +155,13 @@ export function findToolKitRecord(list, id) {
 
 /** True when the record is still out (no return date). */
 export function isToolKitOutstanding(item) {
-  return item.returnDate === '';
+  if (!item || typeof item !== 'object') return false;
+  try {
+    if (item.returnDate === '' || item.returnDate === undefined || item.returnDate === null) {
+      return Boolean(cleanText(item.tool) || cleanId(item.id));
+    }
+    return isPlaceholder(cleanText(item.returnDate));
+  } catch { return false; }
 }
 
 /**

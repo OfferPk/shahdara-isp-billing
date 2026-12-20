@@ -160,7 +160,7 @@ test('Sharafat 89 i18n: English values are the prep §4.3 wording', () => {
   );
   assert.equal(
     TRANSLATIONS.en.sw_offline_precache,
-    'Offline cache could not be built. The app is running from the last good copy.'
+    'Update could not be saved — the app keeps running on the last good copy. Come online and reopen the app to try again.'
   );
 });
 
@@ -175,7 +175,7 @@ test('Sharafat 89 i18n: Urdu values are the prep §4.3 proposals and carry Urdu 
   );
   assert.equal(
     TRANSLATIONS.ur.sw_offline_precache,
-    'آف لائن کیش نہیں بن سکا۔ ایپ آخری درست کاپی سے چل رہی ہے۔'
+    'اپ ڈیٹ محفوظ نہیں ہو سکی — ایپ آخری درست کاپی سے چل رہی ہے۔ آن لائن ہو کر ایپ بند کر کے دوبارہ کھولیں۔'
   );
   for (const key of OFFLINE_KEYS) {
     assert.ok(URDU_SCRIPT_PATTERN.test(TRANSLATIONS.ur[key]), `${key}: ur value must carry Urdu script`);

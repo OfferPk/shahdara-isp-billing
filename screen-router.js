@@ -135,6 +135,18 @@ export function validateLazyFragment(html, name) {
 }
 
 /**
+ * Load phase-5 — a dialogs fragment is only injected when it provably
+ * carries the marked dialogs themselves: every expected id present as a
+ * data-lazy-dialog dialog. The app shell (an old worker's fallback), a
+ * 404 page or a truncated fragment can never be poured into the
+ * placeholders.
+ */
+export function validateLazyDialogsFragment(html, ids) {
+  if (!html || typeof html !== 'string' || !Array.isArray(ids) || !ids.length) return false;
+  return ids.every(id => html.includes(`id="${id}"`) && html.includes('data-lazy-dialog'));
+}
+
+/**
  * Plan B — the one header pattern, as a pure contract. Every router screen
  * gets exactly: a back control (Home), a title, a subtitle, and a context
  * action (a click target or a focus target that already exists on the
@@ -363,6 +375,81 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
     return task;
   }
   win.__ensureLazyView = ensureLazyView;
+
+  // Load phase-5 lazy dialogs: the 73 telecom/QA dialogs ship in the
+  // precached views/dialogs.html fragment; the shell keeps empty
+  // placeholders with the same id/class. Hydration fills each
+  // placeholder IN PLACE (innerHTML), so the dialog node identity —
+  // and any reference a setup already captured — stays valid, and no
+  // id is ever duplicated. One in-flight promise; a failed fetch is
+  // not cached, so the next open retries. Fail-open: dashboard and
+  // priority screens never depend on this fragment.
+  let lazyDialogsPromise = null;
+  let lazyDialogsDone = false;
+  const lazyDialogPlaceholders = () => [...doc.querySelectorAll('dialog[data-lazy-dialog]')]
+    .filter(d => d.childElementCount === 0);
+  function ensureLazyDialogs() {
+    if (lazyDialogsDone) return Promise.resolve(true);
+    const placeholders = lazyDialogPlaceholders();
+    if (!placeholders.length) { lazyDialogsDone = true; return Promise.resolve(true); }
+    if (lazyDialogsPromise) return lazyDialogsPromise;
+    const ids = placeholders.map(d => d.id).filter(Boolean);
+    lazyDialogsPromise = (async () => {
+      try {
+        // No version query: precache entry is ./views/dialogs.html.
+        const res = await win.fetch('./views/dialogs.html');
+        if (!res || !res.ok) throw new Error(`lazy dialogs: ${res ? res.status : 'no response'}`);
+        const html = await res.text();
+        if (!validateLazyDialogsFragment(html, ids)) throw new Error('lazy dialogs: fragment failed validation');
+        const template = doc.createElement('template');
+        template.innerHTML = html.trim();
+        for (const node of template.content.querySelectorAll('dialog[data-lazy-dialog]')) {
+          const host = doc.getElementById(node.id);
+          if (!host || host.childElementCount > 0) continue;
+          host.innerHTML = node.innerHTML;
+          host.removeAttribute('data-lazy-dialog');
+        }
+        lazyDialogsDone = lazyDialogPlaceholders().length === 0;
+        return lazyDialogsDone;
+      } catch {
+        return false;
+      } finally {
+        lazyDialogsPromise = null;
+      }
+    })();
+    return lazyDialogsPromise;
+  }
+  win.__ensureLazyDialogs = ensureLazyDialogs;
+
+  // Pending-open guard: any open path that reaches an unhydrated
+  // placeholder (QA tools bar re-queries the modal at click time)
+  // hydrates first and only then opens — an empty dialog must never
+  // show, and a failed hydration leaves the dialog closed with a
+  // bilingual retry message instead of a stuck open entry.
+  try {
+    const proto = win.HTMLDialogElement?.prototype;
+    if (proto && typeof proto.showModal === 'function' && !proto.__lazyDialogGuard) {
+      const nativeShowModal = proto.showModal;
+      proto.__lazyDialogGuard = true;
+      proto.showModal = function (...args) {
+        if (this.hasAttribute?.('data-lazy-dialog') && this.childElementCount === 0) {
+          const dialog = this;
+          ensureLazyDialogs().then(ok => {
+            if (ok && !dialog.open) { try { nativeShowModal.apply(dialog, args); } catch { /* already open */ } }
+            else if (!ok) {
+              try {
+                win.dispatchEvent(new win.CustomEvent('lazy-dialogs-failed', {
+                  detail: { message: 'Dialog could not load — check connection and try again. / ڈائیلاگ لوڈ نہیں ہو سکا — کنکشن دیکھ کر دوبارہ کوشش کریں۔' }
+                }));
+              } catch { /* notice is best-effort */ }
+            }
+          });
+          return undefined;
+        }
+        return nativeShowModal.apply(this, args);
+      };
+    }
+  } catch { /* guard is best-effort; ensure-paths still hydrate */ }
 
   const header = doc.createElement('div');
   header.id = 'srScreenHeader';

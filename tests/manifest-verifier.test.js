@@ -9,7 +9,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, indexAssetRefs, ENTRY_FILES, PERF_BUDGET, isVoiceLazyFile, isInstallIconFile } from '../build.mjs';
+import { build, indexAssetRefs, ENTRY_FILES, PERF_BUDGET, isVoiceLazyFile, isInstallIconFile, isLazyViewFile } from '../build.mjs';
 import { verifyManifest } from './qa-manifest-check.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -65,7 +65,9 @@ test('SISP-89 manifest verifier: built precache covers the whole runtime graph a
     // + 1 WASM runtime + 2 lazy entries) ship in dist/ but are NOT
     // first-load files — the 25-request budget still applies to
     // everything else, unchanged.
-    const firstLoadSet = new Set(distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f)));
+    // Load phase-4/5 lazy fragments are precached, fetched on first
+    // open — not first-load files (perf-budget-219 exclusion).
+    const firstLoadSet = new Set(distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f) && !isLazyViewFile(f)));
     assert.ok(firstLoadSet.size <= PERF_BUDGET.maxFirstLoadRequests, `dist ships ${firstLoadSet.size} first-load bundled files, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
 
     const report = await verifyManifest(ROOT, { syntax: false });

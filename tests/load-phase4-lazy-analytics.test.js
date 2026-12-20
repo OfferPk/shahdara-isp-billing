@@ -46,7 +46,10 @@ test('fix4+15: placeholder replace-not-nest, id multiset preserved, dashboard or
   assert.ok(order.every((pos, i) => pos > 0 && (i === 0 || pos > order[i - 1])),
     `dashboard-first order kept in shell: ${order.join('<')}`);
   assert.equal((html.match(/icon-192\.png\?v=logo2/g) || []).length, 7, 'new logo x7, old S mark not back');
-  assert.ok(html.includes('aria-busy="true"'), 'placeholder starts aria-busy');
+  // Phase-5 root fix: placeholder must NOT start aria-busy — the update
+  // busy check read it as a mid-entry state and blocked Refresh forever.
+  const ph = html.match(/<section[^>]*id="analyticsView"[^>]*><\/section>/);
+  assert.ok(ph && !ph[0].includes('aria-busy'), 'placeholder is hidden+empty, not busy');
 });
 
 test('fix3+14+16: fragment minified, lazy file excluded from first-load budget, census re-pinned', async () => {

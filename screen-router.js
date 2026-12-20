@@ -278,6 +278,10 @@ export function intentForElement(element) {
     const action = tab.getAttribute('data-mobile-nav');
     if (action === 'home') return { screen: HOME };
     if (action === 'customers' || action === 'reports') return { screen: action };
+    // Load/Nav 2026-12-21: the bottom Dues tab opens Dues Recovery
+    // (reports view, status tab, panel anchor) — same route as
+    // More > Dues Recovery and the #/dues deep link.
+    if (action === 'dues') return { screen: 'recovery', anchor: '#duesRecoveryPanel' };
     return null; // collection opens Quick Collect, more opens the menu
   }
   const more = element.closest('[data-mobile-more]');

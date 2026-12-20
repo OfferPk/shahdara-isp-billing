@@ -10103,5 +10103,19 @@ body {
     height: var(--border-width);
     opacity: 0;
   }
+  /* Load/Nav 2026-12-21: at 360px each bottom-nav tab is ~72px, so
+     the long Customers/Collection labels wrapped/clipped against the
+     badge. One line, clipped inside its own tab; the badge stays
+     inside the tab box too. No new colour, weight-800 untouched. */
+  .bottom-nav-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bottom-nav-badge {
+    box-sizing: border-box;
+    max-width: calc(100% - var(--space-1));
+  }
 }
 }

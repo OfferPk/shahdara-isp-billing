@@ -233,7 +233,10 @@ test('wiring: dashboard section, app.js copy handler, token-only styles, build-g
   assert.ok(index.includes('data-i18n="digest_copy"'), 'button label is translated');
 
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  assert.ok(app.includes("from './daily-partner-digest.js'"), 'app.js imports the digest module');
+  // Load/Nav 2026-12-21: the digest module is a lazy chunk loaded on
+  // the copy click, not a static boot import — same builder, same tap.
+  assert.ok(app.includes('await loadHomeToday()'), 'app.js lazy-loads the Morning/Digest bundle on click');
+  assert.ok(!app.includes("from './daily-partner-digest.js'"), 'digest module is out of the boot graph');
   assert.ok(app.includes('buildDailyPartnerDigest(state, pakistanToday()'), 'dashboard render wires the copy handler');
 
   const css = readFileSync(new URL('../dashboard.css', import.meta.url), 'utf8');

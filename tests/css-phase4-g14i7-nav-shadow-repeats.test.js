@@ -52,7 +52,7 @@ test('G14i7: px census falls by the slice, fences hold', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
   assert.equal(px.length, 90 /* G14i9: 18 gap/size rides */); // G14i8: 9 modal-width rides
   assert.equal(px.filter(([p]) => p === 'box-shadow').length, 29);
-  assert.equal(count(/var\(--/g), 3319 /* G14i9: 18 token reads */);
+  assert.equal(count(/var\(--/g), 3320 /* Load/Nav 2026-12-21: bottom-nav badge max-width token read */ /* G14i9: 18 token reads */);
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/\brgba\(/g), 0);

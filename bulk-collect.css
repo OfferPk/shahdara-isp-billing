@@ -375,9 +375,9 @@
 .cs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .cs-list-head { display: flex; justify-content: space-between; align-items: center; font-size: var(--text-rem-0-85); font-weight: 700; overflow-wrap: anywhere; }
 .cs-select-all { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; overflow-wrap: anywhere; }
-.cs-select-all input, .cs-row input { width: 22px; height: 22px; accent-color: var(--green); }
+.cs-select-all input, .cs-row input { width: 22px; height: 22px; min-height: 22px; flex: none; padding: 0; accent-color: var(--green); }
 .cs-list { display: grid; gap: var(--space-1-5); max-height: 320px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.cs-row { display: flex; align-items: center; gap: var(--space-2-5); min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 38px; padding: var(--space-1-5) var(--space-2-5); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); overflow-wrap: anywhere; }
+.cs-row { display: flex; align-items: center; gap: var(--space-2-5); min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 52px; padding: var(--space-1-5) var(--space-2-5); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); overflow-wrap: anywhere; }
 .cs-row span { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .cs-row small { color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cs-empty { margin: 0; padding: var(--space-3); text-align: center; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }

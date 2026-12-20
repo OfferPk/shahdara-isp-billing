@@ -96,11 +96,11 @@ test('G14c7: shadow and outline literals are the named exceptions', () => {
 test('G14c7: remaining px literals are layout, fully categorised', () => {
   const px = decls.filter(([, v]) => !v.includes('var(')
     && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 288); // slot-css-1657 min-height 44px x4 + intrinsic 240px // F7 summary 52px + fields gap 7px // customers search-help min-width // slot6 RTL: ui-feedback toolbar 17px pair is now one padding-inline decl
+  assert.equal(px.length, 289); // slot2-0557 collect-setup checkbox min-height 22px // slot-css-1657 min-height 44px x4 + intrinsic 240px // F7 summary 52px + fields gap 7px // customers search-help min-width // slot6 RTL: ui-feedback toolbar 17px pair is now one padding-inline decl
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'min-height': 89, width: 36, height: 28, padding: 16, 'padding-inline': 3, // slot6: bulk + nct search + ui-feedback toolbar padding are logical padding-inline
+    'min-height': 90, width: 36, height: 28, padding: 16, 'padding-inline': 3, // slot6: bulk + nct search + ui-feedback toolbar padding are logical padding-inline
     'max-height': 15, 'grid-template-columns': 12,
     'contain-intrinsic-size': 12, 'outline-offset': 9,
     'min-width': 10, 'max-width': 9, gap: 8, inset: 1, 'box-shadow': 6,

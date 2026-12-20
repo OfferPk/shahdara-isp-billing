@@ -353,7 +353,7 @@ export function paymentConfirmationHtml(list, sentLog = []) {
     const sentAt = confirmationSentAt(sentLog, pid);
     return `<tr><td><strong>${escapeHtml(name)}</strong>${mohalla ? `<br><small>${escapeHtml(mohalla)}</small>` : ''}</td><td>${amount}</td><td>${escapeHtml(date)}${method ? `<br><small>${escapeHtml(method)}</small>` : ''}${balance !== null ? `<br><small>Baqaya: ${escapeHtml(formatConfirmationAmount(balance))}</small>` : ''}</td><td><small>${escapeHtml(draft)}</small><details><summary>Urdu draft</summary><small>${escapeHtml(draftUrdu)}</small></details></td><td>${sentAt ? `<small>Sent ${escapeHtml(formatSentAt(sentAt))}</small>` : '<small>Not sent</small>'}<br><button class="secondary-button btn-sm payment-confirmation-send-btn" type="button" data-payment-id="${escapeHtml(pid)}">📲 Send via WhatsApp</button></td></tr>`;
   }).join('');
-  return `<table class="payment-confirmations-table"><thead><tr><th>Customer</th><th>Amount</th><th>Date</th><th>Confirmation draft</th><th>Send</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<div class="modal-table-scroll-wrapper"><table class="payment-confirmations-table data-table"><thead><tr><th>Customer</th><th>Amount</th><th>Date</th><th>Confirmation draft</th><th>Send</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 export function paymentConfirmationCsv(list, sentLog = []) {

@@ -50,7 +50,7 @@ test('G28c: vertical containers contain, x-only rows contain x', () => {
 
 test('G28c: long-list rows skip offscreen rendering', () => {
   const rows = [
-    ['.group-billing-member', '50px'],
+    ['.group-billing-member', '43px'], // slot2-0557 checkbox 20px row
     ['.bci-row', '50px'],
     ['.prelock-row', '48px'],
     ['.speed-entry-row', '40px'],

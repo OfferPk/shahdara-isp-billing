@@ -275,8 +275,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
     dialog.className = 'modal';
     dialog.setAttribute('aria-label', t('photo_hisaab_title'));
     dialog.innerHTML = `
-      <form method="dialog" class="modal-close-form"><button class="modal-close" type="submit" aria-label="${escapeHtml(t('close'))}">${dsIcon('X', 16)}</button></form>
-      <h2 class="modal-title">${escapeHtml(t('photo_hisaab_title'))}</h2>
+      <div class="modal-heading"><h2 class="modal-title">${escapeHtml(t('photo_hisaab_title'))}</h2><form method="dialog" class="modal-close-form"><button class="modal-close" type="submit" aria-label="${escapeHtml(t('close'))}">${dsIcon('X', 16)}</button></form></div>
       <div class="photo-hisaab-body">
         <div data-step="pick">
           <p class="field-help">${escapeHtml(t('photo_hisaab_pick'))}</p>

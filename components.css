@@ -2366,8 +2366,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-35: group billing — theme tokens only, mobile-first cards. */
 .group-billing-intro, .group-billing-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .group-billing-members { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); max-height: 260px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.group-billing-member { display: flex; gap: var(--space-2-5); align-items: center; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 14px; color: var(--ink); overflow-wrap: break-word; content-visibility: auto; contain-intrinsic-size: auto 50px; }
-.group-billing-member input { width: 20px; height: 20px; flex-shrink: 0; }
+.group-billing-member { display: flex; gap: var(--space-2-5); align-items: center; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 14px; color: var(--ink); overflow-wrap: break-word; content-visibility: auto; contain-intrinsic-size: auto 43px; }
+.group-billing-member input { width: 20px; height: 20px; min-height: 20px; flex-shrink: 0; }
 .group-billing-collect-bar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .group-billing-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
@@ -5784,5 +5784,32 @@ body.sr-screen-mode[data-screen="expenses"] #expensesLedgerPanel>.table-card[ari
 .data-table{border-collapse:collapse;font-variant-numeric:tabular-nums}
 .data-table th,.data-table td{padding:var(--space-2) var(--space-2-5);border-bottom:var(--border-width) solid var(--ds-line);text-align:start;vertical-align:top}
 .data-table thead th{background:var(--surface-soft);color:var(--ds-label);font-size:var(--text-table-head);font-weight:700;text-transform:uppercase}
+
+/* Slot2 CSS batch 2026-12-20b (15 counted, css-bug-log verified): token-only, no new hex. */
+/* 1 BLOCKING Recent Payments Receipt menu open: full-width actions, name+PNG inside 360 */
+.recent-payment-row:has([open]){flex-wrap:wrap}
+.recent-payment-row:has([open]) .recent-payment-right{flex:1 1 100%;min-width:0}
+.recent-payment-row:has([open]) .recent-payment-actions{max-width:100%;justify-content:flex-start;align-self:stretch}
+/* 4 Photo modal heading wrap close form shrink guard */
+#photoHisaabDialog .modal-heading .modal-close-form{flex-shrink:0}
+/* 8 Expenses picker flex restored (chevron end, ellipsis); repeated class ties killer, later sheet wins */
+#expensesView .phase3-form label>.expense-picker-trigger.expense-picker-trigger{display:flex;width:100%;margin-top:6px}
+/* 9 QA sim delta badge success/danger */
+.sim-delta-badge.badge-success{background:var(--ds-success-bg);color:var(--ds-success)}
+.sim-delta-badge.badge-danger{background:var(--ds-danger-bg);color:var(--ds-danger)}
+/* 10 Velocity delta dark + 13 recovery draft label dark */
+[data-theme="dark"] .vel-delta-up{color:var(--ds-success)}
+[data-theme="dark"] .vel-delta-down{color:var(--ds-danger)}
+[data-theme="dark"] .recovery-whatsapp-row label{color:var(--dk-muted)}
+/* 12 Overheads Post hit area 44 */
+.overheads-due-post{position:relative}
+.overheads-due-post::after{content:'';position:absolute;inset:-8px -4px}
+/* 14 QC keypad toggle hit area 44, visual 32 */
+.qc-keypad-toggle::before{content:'';position:absolute;inset:-6px 0}
+.qos-amount-display .qc-keypad-toggle{position:relative}
+/* 15 MoM legend double-dot/tall swatch + dark label */
+.mom-growth-modal .chart-legend{color:var(--muted)}
+.mom-growth-modal .chart-legend span{min-height:0}
+.mom-growth-modal .chart-legend span::before{content:none}
 
 }

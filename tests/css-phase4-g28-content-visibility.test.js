@@ -67,7 +67,7 @@ test('G28: long-list rows skip offscreen rendering', () => {
   const rows = [
     ['bulk-collect.css', '.bc-row', '44px'],
     ['bulk-collect.css', '.bc-review-item', '44px'],
-    ['bulk-collect.css', '.cs-row', '38px'],
+    ['bulk-collect.css', '.cs-row', '52px'],
     ['customer-import.css', '.ci-row', '54px'],
     ['customer-import.css', '.bog-row', '92px'],
   ];

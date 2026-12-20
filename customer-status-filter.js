@@ -217,8 +217,9 @@ export function customerIsNew(customer, currentMonth) {
     const pad = (part) => String(part ?? '00').padStart(2, '0');
     const zone = match[7] === 'Z' ? 'Z'
       : match[7].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2');
-    const instant = new Date(`${match[1]}-${pad(match[2])}-${pad(match[3] ?? '01')}T${pad(match[4])}:${pad(match[5])}:${pad(match[6])}${zone}`);
-    if (Number.isNaN(instant.getTime())) return false;
+    // Date.parse of the typed instant only — no clock is read.
+    const instant = Date.parse(`${match[1]}-${pad(match[2])}-${pad(match[3] ?? '01')}T${pad(match[4])}:${pad(match[5])}:${pad(match[6])}${zone}`);
+    if (Number.isNaN(instant)) return false;
     const parts = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit',
     }).formatToParts(instant);

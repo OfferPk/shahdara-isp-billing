@@ -34,7 +34,7 @@
 function foldTypedDigits(text) {
   return text
     .normalize('NFKC')
-    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/\u066b/g, '.');
@@ -48,16 +48,34 @@ function foldTypedDigits(text) {
 // on conversion) resolve to null instead of filling the field.
 // Hex, exponent and signed strings are not plain typed amounts
 // either, so they never fill a figure they do not name.
+// The largest figure a chip may fill: nine whole rupees digits,
+// the same ceiling the amount keypad carries. A larger figure is
+// a damaged record, never a price to fill or a label to print.
+// Money also moves in whole paisa: a fraction of a paisa names no
+// payable figure, so it fills nothing instead of a sub-paisa sum.
+const QUICK_AMOUNT_MAX_RUPEES = 999999999;
+function wholePaisaRupees(amount) {
+  if (!Number.isFinite(amount) || amount <= 0 || amount > QUICK_AMOUNT_MAX_RUPEES) return null;
+  const paisa = Math.round(amount * 100);
+  if (paisa <= 0 || Math.abs(amount * 100 - paisa) > 1e-6) return null;
+  return paisa / 100;
+}
 function finitePositiveRupees(value) {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) && value > 0 ? value : null;
-  }
+  if (typeof value === 'number') return wholePaisaRupees(value);
   if (typeof value !== 'string') return null;
   const text = foldTypedDigits(value).trim();
   if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
-  const amount = Number(text);
-  return Number.isFinite(amount) && amount > 0 ? amount : null;
+  return wholePaisaRupees(Number(text));
 }
+// A damaged record may throw on a plain field read; a throwing
+// read is a missing figure, never a crash on the entry form.
+function safeField(record, field) {
+  try { return record?.[field]; } catch { return undefined; }
+}
+const QUICK_AMOUNT_PLACEHOLDERS = new Set([
+  '', 'n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', '---', '...',
+  '?', 'none', 'null', 'undefined', 'not set', 'not-set', 'unassigned',
+]);
 
 // A package name matches its catalogue entry by its letters and
 // digits alone: case, spacing and the separator the operator
@@ -79,14 +97,26 @@ function normalizeKey(value) {
  * as a price, and a package with no catalogue match has no price.
  */
 export function packagePriceForCustomer(customer, catalogue) {
-  if (!customer || typeof customer !== 'object') return null;
-  const selling = finitePositiveRupees(customer.monthlySellingAmount);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  const selling = finitePositiveRupees(safeField(customer, 'monthlySellingAmount'));
   if (selling !== null) return selling;
-  const wanted = normalizeKey(customer.packageSpeed);
+  const rawSpeed = safeField(customer, 'packageSpeed');
+  // A placeholder package names no package at all, even when a
+  // catalogue row carries the same placeholder word as its label.
+  if (typeof rawSpeed === 'string'
+    && QUICK_AMOUNT_PLACEHOLDERS.has(rawSpeed.trim().toLowerCase())) return null;
+  const wanted = normalizeKey(rawSpeed);
   if (!wanted || !Array.isArray(catalogue)) return null;
-  const plan = catalogue.find((entry) => entry
-    && (normalizeKey(entry.label) === wanted || normalizeKey(entry.id) === wanted));
-  return plan ? finitePositiveRupees(plan.price) : null;
+  // A duplicated catalogue row whose price is damaged must not
+  // shadow a later row for the same package with a usable price.
+  for (const entry of catalogue) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (normalizeKey(safeField(entry, 'label')) !== wanted
+      && normalizeKey(safeField(entry, 'id')) !== wanted) continue;
+    const price = finitePositiveRupees(safeField(entry, 'price'));
+    if (price !== null) return price;
+  }
+  return null;
 }
 
 /**
@@ -103,8 +133,8 @@ export function resolveQuickAmount(type, figures = {}) {
   if (typeof type === 'number') return finitePositiveRupees(type);
   if (typeof type !== 'string' || type.trim() === '') return null;
   const named = foldTypedDigits(type).trim().toLowerCase();
-  if (named === 'full') return finitePositiveRupees(safeFigures.fullDues);
-  if (named === 'package') return finitePositiveRupees(safeFigures.packagePrice);
+  if (named === 'full') return finitePositiveRupees(safeField(safeFigures, 'fullDues'));
+  if (named === 'package') return finitePositiveRupees(safeField(safeFigures, 'packagePrice'));
   return finitePositiveRupees(type);
 }
 
@@ -138,7 +168,7 @@ export function dedupeQuickAmountChips(entries = []) {
     // A chip value may arrive as a typed string ("1000", Urdu
     // digits) from the row builder; it names the same rupees as
     // the numeric chip, so the two still dedupe to one.
-    const value = entry ? finitePositiveRupees(entry.value) : null;
+    const value = entry ? finitePositiveRupees(safeField(entry, 'value')) : null;
     if (value === null) return true;
     if (seen.has(value)) return false;
     seen.add(value);

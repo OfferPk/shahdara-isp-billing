@@ -38,8 +38,8 @@ export const STILL_OWES_FULLY_PAID_TEXT = 'Bill dues fully paid';
 export const STILL_OWES_STILL_OWED_TEXT = 'Bill dues still owed';
 
 const STILL_OWES_PLACEHOLDERS = new Set([
-  '', 'n/a', 'na', 'unknown', 'tbd', '-', '--', 'none', 'null',
-  'undefined', 'not set', 'not-set', 'unassigned',
+  '', 'n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', '---', '...',
+  '?', 'none', 'null', 'undefined', 'not set', 'not-set', 'unassigned',
 ]);
 function cleanStillOwesText(value) {
   if (typeof value === 'string') {
@@ -51,9 +51,27 @@ function cleanStillOwesText(value) {
   return '';
 }
 function canonicalStillOwesId(value) {
-  const text = cleanStillOwesText(value);
+  const text = foldStillOwesDigits(cleanStillOwesText(value));
   if (STILL_OWES_PLACEHOLDERS.has(text.toLowerCase())) return '';
   return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+}
+function stillOwesFlagOn(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') {
+    return ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase());
+  }
+  return false;
+}
+function stillOwesArchived(customer) {
+  const v = customer?.archived;
+  if (stillOwesFlagOn(v)) return true;
+  return typeof v === 'string' && v.trim().toLowerCase() === 'archived';
+}
+function stillOwesBillVoided(bill) {
+  if (stillOwesFlagOn(bill?.voided) || stillOwesFlagOn(bill?.cancelled)
+    || stillOwesFlagOn(bill?.canceled) || stillOwesFlagOn(bill?.deleted)) return true;
+  const status = typeof bill?.status === 'string' ? bill.status.trim().toLowerCase() : '';
+  return ['void', 'voided', 'cancelled', 'canceled', 'deleted'].includes(status);
 }
 function foldStillOwesDigits(text) {
   return text
@@ -70,7 +88,9 @@ function canonicalStillOwesMonth(value) {
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
-  if (year < 1 || month < 1 || month > 12) return '';
+  // A year far beyond any bill this app will issue is a damaged
+  // month, never a future due to add to the line.
+  if (year < 1 || year > 2100 || month < 1 || month > 12) return '';
   return folded;
 }
 
@@ -84,9 +104,14 @@ export function stillOwesIsStrictMonth(value) {
 // zero — a null figure must never invent a zero-cent due, and a
 // boolean must never read as one cent. (Same defensive rule as the
 // overpayment choice.)
+// The largest cents figure the line may print: nine whole rupees
+// digits in cents. A larger figure is a damaged record, and the
+// line stays silent instead of printing an absurd balance.
+const STILL_OWES_MAX_CENTS = 99999999900;
 export function stillOwesFigureCents(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-  return Math.round(value);
+  const rounded = Math.round(value);
+  return Math.abs(rounded) <= STILL_OWES_MAX_CENTS ? rounded : null;
 }
 
 /** Format an amount the way the app shows money (min-0 decimals). */
@@ -116,6 +141,11 @@ export function formatStillOwesAmount(amount) {
  */
 export function stillOwesCents(customer, allocations, manualBaqayaCents) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  try {
+    if (stillOwesArchived(customer)) return null;
+  } catch {
+    return null;
+  }
   let customerId = '';
   let bills = [];
   let forMonth = null;
@@ -134,6 +164,7 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
   try {
     for (const bill of bills) {
       if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+      if (stillOwesBillVoided(bill)) continue;
       const month = canonicalStillOwesMonth(bill.month);
       if (month) months.push(month);
     }

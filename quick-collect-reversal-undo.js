@@ -173,17 +173,11 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   // damaged stamp holding no restorable promise never blocks a
   // reversal. This module stays import-free, so the stamp is read
   // inline here, mirroring voidPayment's own stamp check.
-  // Any recorded cleared-waada stamp (a date string, a list, or an
-  // object naming the promise) blocks the money-only reversal; only
-  // a wholly empty stamp holds no promise to strand.
-  const cleared = payment.clearedWaada;
-  if (typeof cleared === 'string'
-    && !REVERSAL_PLACEHOLDERS.has(cleanQuickCollectReversalUndoText(cleared).toLowerCase())) return null;
-  if (Array.isArray(cleared) && cleared.some((entry) => entry !== null && entry !== undefined && entry !== '')) return null;
-  if (cleared && typeof cleared === 'object' && !Array.isArray(cleared)
-    && Object.values(cleared).some((v) => (typeof v === 'string'
-      && !REVERSAL_PLACEHOLDERS.has(cleanQuickCollectReversalUndoText(v).toLowerCase()))
-      || (typeof v === 'number' && Number.isFinite(v)) || v === true)) return null;
+  const clearedStamp = payment.clearedWaada && typeof payment.clearedWaada === 'object'
+    ? payment.clearedWaada
+    : null;
+  if (clearedStamp && typeof clearedStamp.promiseDate === 'string'
+    && quickCollectReversalUndoIsStrictDate(clearedStamp.promiseDate.trim())) return null;
   const rawReason = cleanQuickCollectReversalUndoText(options.reason);
   const reason = (REVERSAL_PLACEHOLDERS.has(rawReason.toLowerCase())
     ? '' : reversalCapText(rawReason, 200)) || QUICK_COLLECT_REVERSAL_UNDO_REASON;

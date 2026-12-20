@@ -86,10 +86,17 @@ test('9 reversal: placeholder id/method rejected, bidi/newline cleaned', () => {
   assert.equal(quickCollectReversalUndoFields({ ...base, method: 'N/A' }, { date: D }), null);
   assert.equal(quickCollectReversalUndoFields({ ...base, method: 'Cash\n\u202e' }, { date: D }).method, 'Cash');
 });
-test('10 reversal: any recorded cleared-waada stamp blocks, empty stamp does not', () => {
-  assert.equal(quickCollectReversalUndoFields({ ...base, clearedWaada: '2026-12-20' }, { date: D }), null);
-  assert.equal(quickCollectReversalUndoFields({ ...base, clearedWaada: { waadaId: 'w1' } }, { date: D }), null);
-  assert.notEqual(quickCollectReversalUndoFields({ ...base, clearedWaada: {} }, { date: D }), null);
+test('10 second: sub-cent remaining dues offer no step, suggestion never above dues', () => {
+  const links = [{ customer: 'c1', primaryConnection: 'Home', linkedConnection: 'Shop' }];
+  const firstPayment = { amount: 100, method: 'Cash' };
+  assert.equal(secondConnectionStep({ links, customerId: 'c1', firstPayment, remainingDuesCents: 0.5 }), null);
+  assert.equal(secondConnectionStep({ links, customerId: 'c1', firstPayment, remainingDuesCents: 20000.9 })?.suggestedCents, 20000);
+  assert.equal(secondConnectionStep({ links, customerId: 'c1', firstPayment, remainingDuesCents: 20000 })?.suggestedCents, 20000);
+  // Sharafat 3 regression (uncounted): a damaged cleared-waada stamp
+  // holds no restorable promise and never blocks a reversal; a
+  // usable stamp does.
+  assert.notEqual(quickCollectReversalUndoFields({ ...base, clearedWaada: { promiseDate: '2026-02-30' } }, { date: D }), null);
+  assert.equal(quickCollectReversalUndoFields({ ...base, clearedWaada: { promiseDate: '2026-12-20' } }, { date: D }), null);
 });
 test('11 reversal: string-false flags and empty charge entries stay plain', () => {
   assert.equal(quickCollectReversalUndoIsPlainPayment({

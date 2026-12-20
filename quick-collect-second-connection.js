@@ -179,7 +179,7 @@ export function secondConnectionStep({ links, customerId, firstPayment, remainin
   const firstCents = secondConnectionAmountCents(firstPayment);
   if (firstCents === null || firstCents <= 0) return null;
   const remaining = secondConnectionFigure(remainingDuesCents);
-  if (remaining === null || remaining <= 0 || !Number.isSafeInteger(Math.floor(remaining))) return null;
+  if (remaining === null || remaining < 1 || !Number.isSafeInteger(Math.floor(remaining))) return null;
   const firstConnectionName = foldSecondConnectionId(firstPayment?.connection);
   let firstConnection = link.primaryConnection;
   let secondConnection = link.linkedConnection;

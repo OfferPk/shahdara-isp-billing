@@ -16,24 +16,37 @@ export const NUMBER_CHANGE_ANNOTATION_MAX_LENGTH = 200;
 
 const NUMBER_CHANGE_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-const NUMBER_CHANGE_PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', '-', '--', 'unknown', 'none', 'null', 'undefined']);
+const NUMBER_CHANGE_PLACEHOLDERS = new Set(['', 'notset', 'na', 'unknown', 'none', 'null', 'undefined', 'pending', 'tbd', 'nil']);
 
 function foldNumberChangeDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value)
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function stripNumberChangeInvisible(value) {
+  return String(value).replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u0640\u061C]/g, '');
 }
 
 function cleanNumberChangeText(value) {
   return typeof value === 'string'
-    ? foldNumberChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).replace(/\s+/g, ' ').trim()
+    ? foldNumberChangeDigits(stripNumberChangeInvisible(value)).replace(/\s+/g, ' ').trim()
     : '';
 }
 
 function isNumberChangePlaceholder(value) {
-  return NUMBER_CHANGE_PLACEHOLDERS.has(cleanNumberChangeKey(value));
+  return NUMBER_CHANGE_PLACEHOLDERS.has(cleanNumberChangeText(value).toLowerCase().replace(/[\s._\-\u2013\u2014\u2026/]+/g, ''));
 }
 
+// Canonical identity key: case, spacing, punctuation and fullwidth
+// writing never make the same id or customer a different record.
 function cleanNumberChangeKey(value) {
-  return cleanNumberChangeText(value).toLowerCase();
+  return cleanNumberChangeText(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function safeNumberChangeGet(raw, key) {
+  try { return raw[key]; } catch { return undefined; }
 }
 
 function isNumberChangeLeapYear(year) {
@@ -43,9 +56,10 @@ function isNumberChangeLeapYear(year) {
 /** Strict YYYY-MM-DD validation against the real calendar (leap-aware). */
 export function isStrictNumberChangeDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldNumberChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldNumberChangeDigits(stripNumberChangeInvisible(value)).trim());
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -63,9 +77,10 @@ export function isStrictNumberChangeDate(value) {
  */
 export function numberChangeDigits(value) {
   if (typeof value !== 'string') return '';
-  const digits = foldNumberChangeDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '')).replace(/\D/g, '');
+  const digits = foldNumberChangeDigits(stripNumberChangeInvisible(value)).replace(/\D/g, '');
   let core = digits;
-  if (core.length === 12 && core.startsWith('92')) core = core.slice(2);
+  if (core.length === 14 && core.startsWith('0092')) core = core.slice(4);
+  else if (core.length === 12 && core.startsWith('92')) core = core.slice(2);
   else if (core.length === 11 && core.startsWith('0')) core = core.slice(1);
   return core.length === 10 ? core : '';
 }
@@ -76,8 +91,8 @@ function escapeNumberChangeHtml(value) {
 
 function normalizeNumberChangeAnnotation(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const text = cleanNumberChangeText(raw.text).slice(0, NUMBER_CHANGE_ANNOTATION_MAX_LENGTH);
-  const date = cleanNumberChangeText(raw.date);
+  const text = cleanNumberChangeText(safeNumberChangeGet(raw, 'text')).slice(0, NUMBER_CHANGE_ANNOTATION_MAX_LENGTH);
+  const date = cleanNumberChangeText(safeNumberChangeGet(raw, 'date'));
   if (!text || isNumberChangePlaceholder(text)) return null;
   if (!isStrictNumberChangeDate(date)) return null;
   return { text, date };
@@ -85,27 +100,33 @@ function normalizeNumberChangeAnnotation(raw) {
 
 export function normalizeNumberChangeEntry(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = cleanNumberChangeText(raw.id);
-  const customerId = cleanNumberChangeText(raw.customerId);
-  const oldNumber = cleanNumberChangeText(raw.oldNumber).slice(0, NUMBER_CHANGE_NUMBER_MAX_LENGTH);
-  const newNumber = cleanNumberChangeText(raw.newNumber).slice(0, NUMBER_CHANGE_NUMBER_MAX_LENGTH);
-  const changeDate = cleanNumberChangeText(raw.changeDate);
-  const recordedRaw = cleanNumberChangeText(raw.recordedBy);
+  const id = cleanNumberChangeText(safeNumberChangeGet(raw, 'id'));
+  const customerId = cleanNumberChangeText(safeNumberChangeGet(raw, 'customerId'));
+  const oldNumber = cleanNumberChangeText(safeNumberChangeGet(raw, 'oldNumber')).slice(0, NUMBER_CHANGE_NUMBER_MAX_LENGTH);
+  const newNumber = cleanNumberChangeText(safeNumberChangeGet(raw, 'newNumber')).slice(0, NUMBER_CHANGE_NUMBER_MAX_LENGTH);
+  const changeDate = cleanNumberChangeText(safeNumberChangeGet(raw, 'changeDate'));
+  const recordedRaw = cleanNumberChangeText(safeNumberChangeGet(raw, 'recordedBy'));
   const recordedBy = isNumberChangePlaceholder(recordedRaw) ? '' : recordedRaw.slice(0, NUMBER_CHANGE_RECORDED_BY_MAX_LENGTH);
   if (!id || !customerId || isNumberChangePlaceholder(id) || isNumberChangePlaceholder(customerId)) return null;
   if (!oldNumber || !newNumber || isNumberChangePlaceholder(oldNumber) || isNumberChangePlaceholder(newNumber)) return null;
+  // A recorded number carries digits: letters alone, or a stub too
+  // short for any landline, is not a number change.
+  if (oldNumber.replace(/\D/g, '').length < 7 || newNumber.replace(/\D/g, '').length < 7) return null;
   if (cleanNumberChangeKey(oldNumber) === cleanNumberChangeKey(newNumber)) return null;
   const oldCore = numberChangeDigits(oldNumber);
   const newCore = numberChangeDigits(newNumber);
   if (oldCore && newCore && oldCore === newCore) return null;
   if (!isStrictNumberChangeDate(changeDate)) return null;
   const annotations = [];
-  if (Array.isArray(raw.annotations)) {
+  const rawAnnotations = safeNumberChangeGet(raw, 'annotations');
+  if (Array.isArray(rawAnnotations)) {
     const seenNotes = new Set();
-    for (const rawNote of raw.annotations) {
+    for (let index = 0; index < rawAnnotations.length; index += 1) {
+      let rawNote;
+      try { rawNote = rawAnnotations[index]; } catch { continue; }
       const note = normalizeNumberChangeAnnotation(rawNote);
       if (!note) continue;
-      const noteKey = note.text.toLowerCase() + '|' + note.date;
+      const noteKey = cleanNumberChangeKey(note.text) + '|' + note.date;
       if (seenNotes.has(noteKey)) continue;
       seenNotes.add(noteKey);
       annotations.push(note);
@@ -114,11 +135,19 @@ export function normalizeNumberChangeEntry(raw) {
   return { id, customerId, oldNumber, newNumber, changeDate, recordedBy, annotations };
 }
 
+function numberChangeContentKey(entry) {
+  const oldKey = numberChangeDigits(entry.oldNumber) || cleanNumberChangeKey(entry.oldNumber);
+  const newKey = numberChangeDigits(entry.newNumber) || cleanNumberChangeKey(entry.newNumber);
+  return [cleanNumberChangeKey(entry.customerId), oldKey, newKey, entry.changeDate].join('|');
+}
+
 export function normalizeNumberChangeList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
   const out = [];
-  for (const raw of list) {
+  for (let index = 0; index < list.length; index += 1) {
+    let raw;
+    try { raw = list[index]; } catch { continue; }
     const entry = normalizeNumberChangeEntry(raw);
     if (!entry) continue;
     const idKey = cleanNumberChangeKey(entry.id);
@@ -133,7 +162,8 @@ export function recordNumberChangeEntry(list, entry) {
   const normalized = normalizeNumberChangeList(list);
   const fresh = normalizeNumberChangeEntry(entry);
   if (!fresh) return normalized;
-  if (normalized.some(existing => cleanNumberChangeKey(existing.id) === cleanNumberChangeKey(fresh.id))) return normalized;
+  if (normalized.some(existing => cleanNumberChangeKey(existing.id) === cleanNumberChangeKey(fresh.id)
+    || numberChangeContentKey(existing) === numberChangeContentKey(fresh))) return normalized;
   return [...normalized, fresh];
 }
 
@@ -151,7 +181,7 @@ export function annotateNumberChangeEntry(list, id, text, date) {
   const idKey = cleanNumberChangeKey(id);
   const target = normalized.find(entry => cleanNumberChangeKey(entry.id) === idKey);
   if (target && target.annotations.some(existing =>
-    existing.text.toLowerCase() === note.text.toLowerCase() && existing.date === note.date)) return list;
+    cleanNumberChangeKey(existing.text) === cleanNumberChangeKey(note.text) && existing.date === note.date)) return list;
   let changed = false;
   const out = normalized.map(entry => {
     if (cleanNumberChangeKey(entry.id) !== idKey) return entry;
@@ -161,9 +191,24 @@ export function annotateNumberChangeEntry(list, id, text, date) {
   return changed ? out : list;
 }
 
+function compareNumberChangeIds(a, b) {
+  const aParts = cleanNumberChangeKey(a).match(/\d+|\D+/g) || [];
+  const bParts = cleanNumberChangeKey(b).match(/\d+|\D+/g) || [];
+  for (let index = 0; index < Math.max(aParts.length, bParts.length); index += 1) {
+    const aPart = aParts[index] || '';
+    const bPart = bParts[index] || '';
+    if (aPart === bPart) continue;
+    if (/^\d+$/.test(aPart) && /^\d+$/.test(bPart)) return Number(aPart) - Number(bPart);
+    return aPart < bPart ? -1 : 1;
+  }
+  return 0;
+}
+
 function compareNumberChangeEntries(a, b) {
   if (a.changeDate !== b.changeDate) return a.changeDate < b.changeDate ? 1 : -1;
-  return cleanNumberChangeKey(a.id).localeCompare(cleanNumberChangeKey(b.id));
+  // Same day: the later-recorded (higher natural id) change is the
+  // current one, so it sorts first.
+  return compareNumberChangeIds(b.id, a.id);
 }
 
 export function numberChangesForCustomer(list, customerId) {
@@ -216,8 +261,9 @@ export function numberChangeSummaryText(entries) {
 
 export function numberChangeLogSectionHtml(customer, entries) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return '';
-  const changes = numberChangesForCustomer(entries, customer.id);
-  const current = currentNumberForCustomer(entries, customer.id);
+  const customerId = safeNumberChangeGet(customer, 'id');
+  const changes = numberChangesForCustomer(entries, customerId);
+  const current = currentNumberForCustomer(entries, customerId);
   const currentLine = changes.length
     ? `<p class="ncl-current">Current number: ${escapeNumberChangeHtml(current)} — from the latest change on ${escapeNumberChangeHtml(changes[0].changeDate)}.</p>`
     : '<p class="ncl-current">No number change recorded yet — the number on the profile is the current one.</p>';

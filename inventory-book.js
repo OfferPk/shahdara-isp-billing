@@ -43,11 +43,35 @@ export const INVENTORY_ITEM_IDS = INVENTORY_ITEMS.map((item) => item.id);
 
 const MOVEMENT_ID_RE = /^STK-(\d+)$/;
 
+function foldText(value) {
+  return value.normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/\u066B/g, '.').replace(/\u066C/g, '')
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+}
 function cleanText(value) {
-  if (typeof value === 'string') return value.trim();
-  // Numeric ids / names from imported data are real values, not blanks.
+  if (typeof value === 'string') return foldText(value).trim();
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
+}
+const PLACEHOLDERS = new Set(['n/a', 'na', 'none', 'null', 'unknown', '-', '--', '?', 'not recorded', 'no name']);
+function cleanName(value) {
+  const text = cleanText(value);
+  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+}
+function safeGet(obj, key) {
+  try { return obj ? obj[key] : undefined; } catch { return undefined; }
+}
+function canonicalId(value) {
+  return cleanText(value).toLowerCase().replace(/\d+/g, (n) => n.replace(/^0+(?=\d)/, ''));
+}
+function canonicalItemId(value) {
+  return cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+}
+function canonicalKind(value) {
+  const kind = cleanText(value).toLowerCase();
+  return kind === 'in' || kind === 'out' ? kind : null;
 }
 
 // Strict decimal quantity: booleans, arrays, hex ('0x10') and
@@ -55,8 +79,8 @@ function cleanText(value) {
 // form supplies a plain decimal string; that stays accepted.
 function parseQty(value) {
   if (typeof value === 'number') return value;
-  if (typeof value === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(value.trim())) {
-    return Number(value.trim());
+  if (typeof value === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(cleanText(value))) {
+    return Number(cleanText(value));
   }
   return NaN;
 }
@@ -65,13 +89,13 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 // A real calendar date: 2026-02-99 matches the shape but is not a day.
 function validMovementDate(value) {
-  const text = typeof value === 'string' ? value.trim() : '';
+  const text = typeof value === 'string' ? cleanText(value) : '';
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return '';
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1) return '';
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const limit = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1];
   return day <= limit ? text : '';
@@ -88,7 +112,7 @@ function escapeHtml(str) {
 }
 
 export function inventoryItemById(id) {
-  return INVENTORY_ITEMS.find((item) => item.id === id) || null;
+  return INVENTORY_ITEMS.find((item) => item.id === canonicalItemId(id)) || null;
 }
 
 function isMeterItem(itemId) {
@@ -109,27 +133,34 @@ export function isValidMovementQty(itemId, qty) {
 export function sanitizeInventory(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
+  const totals = new Map();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const itemId = cleanText(entry.itemId);
+    const itemId = canonicalItemId(safeGet(entry, 'itemId'));
     if (!INVENTORY_ITEM_IDS.includes(itemId)) continue;
-    const kind = entry.kind === 'in' || entry.kind === 'out' ? entry.kind : null;
+    const kind = canonicalKind(safeGet(entry, 'kind'));
     if (!kind) continue;
-    if (!isValidMovementQty(itemId, entry.qty)) continue;
-    const date = validMovementDate(entry.date);
+    const rawQty = safeGet(entry, 'qty');
+    if (!isValidMovementQty(itemId, rawQty)) continue;
+    const date = validMovementDate(safeGet(entry, 'date'));
     if (!date) continue;
-    // A duplicated movement id is one movement, never double stock.
-    const id = cleanText(entry.id);
-    if (id && out.some((m) => m.id === id)) continue;
+    const id = cleanText(safeGet(entry, 'id'));
+    if (id && out.some((m) => m.id && canonicalId(m.id) === canonicalId(id))) continue;
+    const qty = parseQty(rawQty);
+    const totalKey = `${itemId}|${kind}`;
+    const nextTotal = (totals.get(totalKey) || 0) + qty;
+    if (!Number.isFinite(nextTotal) || nextTotal > Number.MAX_SAFE_INTEGER) continue;
+    totals.set(totalKey, nextTotal);
+    const createdAt = safeGet(entry, 'createdAt');
     out.push({
       id,
       itemId,
       kind,
-      qty: parseQty(entry.qty),
+      qty,
       date,
-      customerName: cleanText(entry.customerName),
-      note: cleanText(entry.note),
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
+      customerName: cleanName(safeGet(entry, 'customerName')),
+      note: cleanText(safeGet(entry, 'note')),
+      createdAt: typeof createdAt === 'string' ? createdAt : ''
     });
   }
   return out;
@@ -196,7 +227,7 @@ export function computeStock(movements) {
 
 /** Available quantity for one item (0 when nothing recorded). */
 export function availableFor(movements, itemId) {
-  const row = computeStock(movements).find((r) => r.id === itemId);
+  const row = computeStock(movements).find((r) => r.id === canonicalItemId(itemId));
   return row ? row.available : 0;
 }
 
@@ -208,13 +239,15 @@ export function availableFor(movements, itemId) {
 export function addMovement(movements, movement) {
   const clean = sanitizeInventory(movements);
   const input = movement && typeof movement === 'object' ? movement : {};
-  const itemId = cleanText(input.itemId);
+  const itemId = canonicalItemId(safeGet(input, 'itemId'));
   if (!INVENTORY_ITEM_IDS.includes(itemId)) throw new Error('Unknown stock item.');
-  if (!isValidMovementQty(itemId, input.qty)) throw new Error('Quantity must be positive (whole units for unit items).');
-  const date = validMovementDate(input.date);
+  const rawQty = safeGet(input, 'qty');
+  if (!isValidMovementQty(itemId, rawQty)) throw new Error('Quantity must be positive (whole units for unit items).');
+  const date = validMovementDate(safeGet(input, 'date'));
   if (!date) throw new Error('A valid date is required.');
-  const qty = parseQty(input.qty);
-  if (input.kind === 'out') {
+  const qty = parseQty(rawQty);
+  const kind = canonicalKind(safeGet(input, 'kind'));
+  if (kind === 'out') {
     // Compare against the unrounded balance: rounding available to
     // 2dp first let 10.01 m out against 10.006 m actually in.
     let rawAvailable = 0;
@@ -226,15 +259,15 @@ export function addMovement(movements, movement) {
       throw new Error('Stock out exceeds available stock.');
     }
   }
-  if (input.kind !== 'in' && input.kind !== 'out') throw new Error('Movement must be stock in or stock out.');
+  if (!kind) throw new Error('Movement must be stock in or stock out.');
   const record = {
     id: nextMovementId(clean),
     itemId,
-    kind: input.kind,
+    kind,
     qty,
     date,
-    customerName: cleanText(input.customerName),
-    note: cleanText(input.note),
+    customerName: cleanName(safeGet(input, 'customerName')),
+    note: cleanText(safeGet(input, 'note')),
     createdAt: new Date().toISOString()
   };
   return [...clean, record];

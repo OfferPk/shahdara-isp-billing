@@ -48,11 +48,30 @@ function parsePlainAmount(value) {
   return Number.isFinite(n) ? n : null;
 }
 function csvFormulaSafe(s) {
-  return /^[=+@]/.test(s) || /^-[^\d]/.test(s) ? `'${s}` : s;
+  return /^\s*[=+@]/.test(s) || /^\s*-[^\d]/.test(s) ? `'${s}` : s;
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u00AD\u0640\u180E\u200B-\u200D\u202A-\u202E\u2060\u2066-\u2069\uFEFF]+/g, '')
+      .replace(/ {2,}/g, ' ').trim()
+    : '';
+}
+const TARGET_PLACEHOLDERS = new Set([
+  'undefined', 'null', 'nan', 'n/a', 'na', 'none', 'unknown', 'missing',
+  'placeholder', 'tbd', '-', '--', '.', '?',
+]);
+function isTargetPlaceholder(value) {
+  return TARGET_PLACEHOLDERS.has(text(value).toLowerCase());
+}
+function safeTargetRead(raw, key) {
+  try { return raw?.[key]; } catch { return undefined; }
+}
+function safeTargetRecord(raw, keys) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  for (const key of keys) out[key] = safeTargetRead(raw, key);
+  return out;
 }
 
 export function validTargetMonth(value) {
@@ -65,14 +84,21 @@ function foldedMonth(value) {
   return typeof value === 'string' ? foldDigits(value.trim()) : '';
 }
 function mohallaKey(value) {
-  return text(value).replace(/\s+/g, ' ').toLowerCase();
+  // 'Gali-1', 'gali 1' and 'GALI_1' are one mohalla, never two targets.
+  return text(value).toLowerCase().replace(/[-_\s]+/g, '');
+}
+function targetIdKey(value) {
+  return text(value).toLowerCase().replace(/[-_\s]+/g, '');
 }
 
 function amountToCents(value) {
   if (value == null || value === '') return null;
   const n = parsePlainAmount(value);
   if (n === null || n < 0) return null;
-  return Math.round(n * 100);
+  // Sub-paisa figures are refused, never silently rounded into money.
+  const cents = n * 100;
+  if (Math.abs(cents - Math.round(cents)) > 1e-6) return null;
+  return Math.round(cents);
 }
 
 function centsField(value) {
@@ -87,12 +113,14 @@ function centsField(value) {
 // Amounts are integer cents: a *Cents field passes through as-is, a
 // plain amount converts rupees once, so a re-read never inflates a
 // hundredfold.
-function normalizeMohallaCollectionTarget(value) {
-  if (!value || typeof value !== 'object') return null;
+function normalizeMohallaCollectionTarget(valueInput) {
+  const value = safeTargetRecord(valueInput,
+    ['id', 'mohalla', 'month', 'targetCents', 'target', 'actualCents', 'actual']);
+  if (!value) return null;
   const id = text(value.id);
   const mohalla = text(value.mohalla);
   const month = foldedMonth(value.month);
-  if (!id || !mohalla || !validTargetMonth(month)) return null;
+  if (!id || !mohalla || isTargetPlaceholder(id) || isTargetPlaceholder(mohalla) || !validTargetMonth(month)) return null;
   let targetCents = null;
   if (value.targetCents != null && value.targetCents !== '') {
     targetCents = centsField(value.targetCents);
@@ -121,10 +149,10 @@ export function normalizeMohallaCollectionTargetList(value) {
   for (const item of value) {
     const row = normalizeMohallaCollectionTarget(item);
     if (!row) continue;
-    if (seenIds.has(row.id)) continue;
+    if (seenIds.has(targetIdKey(row.id))) continue;
     const key = `${mohallaKey(row.mohalla)}|${row.month}`;
     if (seenMohallaMonth.has(key)) continue;
-    seenIds.add(row.id);
+    seenIds.add(targetIdKey(row.id));
     seenMohallaMonth.add(key);
     out.push(row);
   }
@@ -149,24 +177,24 @@ export function mohallaCollectionTargetsSorted(list) {
 }
 
 export function findMohallaCollectionTarget(list, id) {
-  const wanted = text(id);
+  const wanted = targetIdKey(id);
   if (!wanted) return null;
-  return normalizeMohallaCollectionTargetList(list).find((row) => row.id === wanted) || null;
+  return normalizeMohallaCollectionTargetList(list).find((row) => targetIdKey(row.id) === wanted) || null;
 }
 
 export function recordMohallaCollectionTarget(list, value) {
   const row = normalizeMohallaCollectionTarget(value);
   if (!row) return null;
   const rows = normalizeMohallaCollectionTargetList(list);
-  if (rows.some((item) => item.id === row.id)) return null;
+  if (rows.some((item) => targetIdKey(item.id) === targetIdKey(row.id))) return null;
   if (rows.some((item) => mohallaKey(item.mohalla) === mohallaKey(row.mohalla) && item.month === row.month)) return null;
   return [...rows, row];
 }
 
 export function removeMohallaCollectionTarget(list, id) {
-  const wanted = text(id);
+  const wanted = targetIdKey(id);
   if (!wanted) return normalizeMohallaCollectionTargetList(list);
-  return normalizeMohallaCollectionTargetList(list).filter((row) => row.id !== wanted);
+  return normalizeMohallaCollectionTargetList(list).filter((row) => targetIdKey(row.id) !== wanted);
 }
 
 export function targetsForMonth(list, month) {
@@ -176,9 +204,9 @@ export function targetsForMonth(list, month) {
 }
 
 export function targetsForMohalla(list, mohalla) {
-  const wanted = text(mohalla).toLowerCase();
+  const wanted = mohallaKey(mohalla);
   if (!wanted) return mohallaCollectionTargetsSorted(list);
-  return mohallaCollectionTargetsSorted(list).filter((row) => row.mohalla.toLowerCase().includes(wanted));
+  return mohallaCollectionTargetsSorted(list).filter((row) => mohallaKey(row.mohalla).includes(wanted));
 }
 
 export function targetDifferenceCents(target) {
@@ -215,8 +243,9 @@ export function missingTargetMohallas(knownMohallas, list, month) {
   const seen = new Set();
   const out = [];
   for (const name of knownMohallas) {
-    const mohalla = text(name).replace(/\s+/g, ' ');
-    if (!mohalla) continue;
+    let mohalla = '';
+    try { mohalla = text(name); } catch { continue; }
+    if (!mohalla || isTargetPlaceholder(mohalla)) continue;
     const key = mohallaKey(mohalla);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -240,8 +269,9 @@ export function checkActualAgainstLedger(list, ledger, month) {
   if (!validTargetMonth(wanted)) return { matched: [], mismatched: [] };
   const ledgerByMohalla = new Map();
   if (Array.isArray(ledger)) {
-    for (const entry of ledger) {
-      if (!entry || typeof entry !== 'object') continue;
+    for (const entryInput of ledger) {
+      const entry = safeTargetRecord(entryInput, ['month', 'mohalla', 'amountCents']);
+      if (!entry) continue;
       if (foldedMonth(entry.month) !== wanted) continue;
       const mohalla = text(entry.mohalla);
       if (!mohalla) continue;
@@ -270,7 +300,12 @@ export function checkActualAgainstLedger(list, ledger, month) {
 }
 
 function formatAmount(cents) {
-  return `Rs. ${Math.round(cents / 100).toLocaleString('en-US')}`;
+  // Paisa is money too: Rs. 10.50 must never read as Rs. 11.
+  const rupees = Math.trunc(cents / 100);
+  const paisa = Math.abs(cents % 100);
+  return paisa
+    ? `Rs. ${rupees.toLocaleString('en-US')}.${String(paisa).padStart(2, '0')}`
+    : `Rs. ${rupees.toLocaleString('en-US')}`;
 }
 
 function escapeHtml(value) {

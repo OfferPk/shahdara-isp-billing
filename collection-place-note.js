@@ -24,9 +24,27 @@ function cleanCollectionNoteText(value) {
   // Control, zero-width and bidi-override characters never ride a
   // collector name or mohalla into the payment line.
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001F\u007F\u200B-\u200D\u202A-\u202E\u2066-\u2069\uFEFF]+/g, ' ')
+    ? value.replace(/[\u00AD\u0640\u180E\u2060]+/g, '').replace(/[\u0000-\u001F\u007F\u200B-\u200D\u202A-\u202E\u2066-\u2069\uFEFF]+/g, ' ')
       .replace(/\s+/g, ' ').trim()
     : '';
+}
+
+// A placeholder word is not a collector or a mohalla.
+const COLLECTION_NOTE_PLACEHOLDERS = new Set([
+  'undefined', 'null', 'nan', 'n/a', 'na', 'none', 'unknown', 'missing',
+  'placeholder', 'tbd', '-', '--', '.', '?',
+]);
+function isCollectionNotePlaceholder(value) {
+  return COLLECTION_NOTE_PLACEHOLDERS.has(cleanCollectionNoteText(value).toLowerCase());
+}
+function safeCollectionNoteRead(raw, key) {
+  try { return raw?.[key]; } catch { return undefined; }
+}
+function safeCollectionNoteRecord(raw, keys) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  for (const key of keys) out[key] = safeCollectionNoteRead(raw, key);
+  return out;
 }
 
 // Slice without leaving a lone high surrogate at the cut.
@@ -50,17 +68,24 @@ export function isCollectionPlace(value) {
  * Fold a place to 'shop' or 'field'; anything else reads as no place,
  * never stored raw.
  */
-const COLLECTION_PLACE_ALIASES = {
-  shop: COLLECTION_PLACE_SHOP,
-  'shop counter': COLLECTION_PLACE_SHOP,
-  '\u062F\u06A9\u0627\u0646': COLLECTION_PLACE_SHOP,
-  field: COLLECTION_PLACE_FIELD,
-  'field visit': COLLECTION_PLACE_FIELD,
-  '\u0641\u06CC\u0644\u0688': COLLECTION_PLACE_FIELD,
-};
+// A Map, never a plain object: '__proto__' or 'constructor' typed as a
+// place must read as no place, never as an inherited object.
+const COLLECTION_PLACE_ALIASES = new Map([
+  ['shop', COLLECTION_PLACE_SHOP],
+  ['shopcounter', COLLECTION_PLACE_SHOP],
+  ['\u062F\u06A9\u0627\u0646', COLLECTION_PLACE_SHOP],
+  ['field', COLLECTION_PLACE_FIELD],
+  ['fieldvisit', COLLECTION_PLACE_FIELD],
+  ['\u0641\u06CC\u0644\u0688', COLLECTION_PLACE_FIELD],
+]);
 
 export function normalizeCollectionPlace(value) {
-  return COLLECTION_PLACE_ALIASES[cleanCollectionNoteKey(value)] || '';
+  // Fullwidth letters and shop-counter / field_visit spellings fold to
+  // the same two places; anything else is still dropped, never raw.
+  const key = cleanCollectionNoteKey(value)
+    .replace(/[\uFF21-\uFF3A\uFF41-\uFF5A]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[-_\s]+/g, '');
+  return COLLECTION_PLACE_ALIASES.get(key) || '';
 }
 
 /**
@@ -68,11 +93,21 @@ export function normalizeCollectionPlace(value) {
  * and no mohalla is not a note at all and reads as null, so a
  * transaction without one shows the customer only.
  */
-export function normalizeCollectionNote(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const collectedBy = sliceCollectionNoteText(cleanCollectionNoteText(raw.collectedBy), COLLECTION_NOTE_COLLECTED_BY_MAX_LENGTH);
-  const place = normalizeCollectionPlace(raw.place ?? raw.collectionPlace);
-  const mohalla = sliceCollectionNoteText(cleanCollectionNoteText(raw.mohalla ?? raw.collectionMohalla), COLLECTION_NOTE_MOHALLA_MAX_LENGTH);
+export function normalizeCollectionNote(rawInput) {
+  const raw = safeCollectionNoteRecord(rawInput,
+    ['collectedBy', 'place', 'collectionPlace', 'mohalla', 'collectionMohalla']);
+  if (!raw) return null;
+  const collectedByRaw = cleanCollectionNoteText(raw.collectedBy);
+  const collectedBy = isCollectionNotePlaceholder(collectedByRaw) ? ''
+    : sliceCollectionNoteText(collectedByRaw, COLLECTION_NOTE_COLLECTED_BY_MAX_LENGTH);
+  // A damaged primary field never hides a valid stored one.
+  const place = normalizeCollectionPlace(raw.place) || normalizeCollectionPlace(raw.collectionPlace);
+  const mohallaPrimary = cleanCollectionNoteText(raw.mohalla);
+  const mohallaFallback = cleanCollectionNoteText(raw.collectionMohalla);
+  const mohallaRaw = mohallaPrimary && !isCollectionNotePlaceholder(mohallaPrimary)
+    ? mohallaPrimary : mohallaFallback;
+  const mohalla = isCollectionNotePlaceholder(mohallaRaw) ? ''
+    : sliceCollectionNoteText(mohallaRaw, COLLECTION_NOTE_MOHALLA_MAX_LENGTH);
   if (!collectedBy && !place && !mohalla) return null;
   return {
     ...(collectedBy ? { collectedBy } : {}),
@@ -86,8 +121,10 @@ export function normalizeCollectionNote(raw) {
  * carries none. Reads the same three fields the payment validator
  * keeps, so a note recorded with the payment is the note shown.
  */
-export function collectionNoteOf(payment) {
-  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return null;
+export function collectionNoteOf(paymentInput) {
+  const payment = safeCollectionNoteRecord(paymentInput,
+    ['collectedBy', 'collectionPlace', 'collectionMohalla']);
+  if (!payment) return null;
   return normalizeCollectionNote({
     collectedBy: payment.collectedBy,
     place: payment.collectionPlace,
@@ -112,14 +149,23 @@ const COLLECTION_NOTE_DEFAULT_LABELS = {
 export function collectionNoteLineText(note, labels = {}) {
   const normalized = normalizeCollectionNote(note);
   if (!normalized) return '';
-  const safeLabels = labels && typeof labels === 'object' ? labels : {};
-  const collectedByLabel = typeof safeLabels.collectedBy === 'string' && safeLabels.collectedBy ? safeLabels.collectedBy : COLLECTION_NOTE_DEFAULT_LABELS.collectedBy;
-  const shopLabel = typeof safeLabels.shop === 'string' && safeLabels.shop ? safeLabels.shop : COLLECTION_NOTE_DEFAULT_LABELS.shop;
-  const fieldLabel = typeof safeLabels.field === 'string' && safeLabels.field ? safeLabels.field : COLLECTION_NOTE_DEFAULT_LABELS.field;
+  const safeLabels = safeCollectionNoteRecord(labels, ['collectedBy', 'shop', 'field']) || {};
+  const cleanLabel = (value, fallback) => {
+    const cleaned = cleanCollectionNoteText(value);
+    return cleaned && !isCollectionNotePlaceholder(cleaned) ? cleaned : fallback;
+  };
+  const collectedByLabel = cleanLabel(safeLabels.collectedBy, COLLECTION_NOTE_DEFAULT_LABELS.collectedBy);
+  const shopLabel = cleanLabel(safeLabels.shop, COLLECTION_NOTE_DEFAULT_LABELS.shop);
+  const fieldLabel = cleanLabel(safeLabels.field, COLLECTION_NOTE_DEFAULT_LABELS.field);
   const parts = [];
   // Function replacer: a name holding $& or $$ stays literal, and
   // every {name} in the label is filled.
-  if (normalized.collectedBy) parts.push(collectedByLabel.replaceAll('{name}', () => normalized.collectedBy));
+  if (normalized.collectedBy) {
+    // A label with no {name} slot still names the collector.
+    parts.push(collectedByLabel.includes('{name}')
+      ? collectedByLabel.replaceAll('{name}', () => normalized.collectedBy)
+      : `${collectedByLabel} ${normalized.collectedBy}`);
+  }
   if (normalized.place) parts.push(normalized.place === COLLECTION_PLACE_SHOP ? shopLabel : fieldLabel);
   if (normalized.mohalla) parts.push(normalized.mohalla);
   return parts.join(' · ');

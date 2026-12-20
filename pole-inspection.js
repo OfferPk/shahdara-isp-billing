@@ -62,7 +62,7 @@ function foldDigits(value) {
 }
 export function validPoleInspectionDate(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldFullwidth(foldDigits(value)).trim());
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -73,13 +73,16 @@ export function validPoleInspectionDate(value) {
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
 function cleanText(value) {
   const raw = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  return foldDigits(raw).normalize('NFC').replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+  return foldFullwidth(foldDigits(raw)).normalize('NFC').replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function isPlaceholder(value) {
-  return /^(unknown|tbd|n\/?a|na|none|null|-|--|\?+)[.!]?$/i.test(value);
+  return /^(unknown|tbd|n\/?a|na|none|null|-+|\?+)[.!]*$/i.test(value);
 }
 function foldKey(value) { return cleanText(value).toLowerCase(); }
 function idKey(value) {
@@ -87,7 +90,11 @@ function idKey(value) {
 }
 function truthyFlag(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && /^(true|1|yes)$/i.test(value.trim()));
+    || (typeof value === 'string' && /^(true|1|yes|y|on|archived|deleted|voided|cancelled)[.!]*$/i.test(value.trim()));
+}
+function isGone(entry) {
+  return truthyFlag(entry.archived) || truthyFlag(entry.deleted) || truthyFlag(entry.voided)
+    || /^(archived|deleted|voided|cancelled)[.!]*$/i.test(String(entry.status ?? '').trim());
 }
 function cleanIdText(value) {
   if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
@@ -115,8 +122,8 @@ function compareNatural(a, b) {
 
 export function cleanPoleInspectionCondition(value) {
   const words = cleanText(value).toLowerCase().split(/[^a-z]+/).filter(Boolean);
-  const negated = words.some((word, i) => (word === 'not' || word === 'no' || word === 'never')
-    && (words[i + 1] === 'good' || words[i + 1] === 'poor'));
+  const negated = words.some((word, i) => ['not', 'no', 'never', 'isn', 'aren', 'wasn', 'weren', 'don', 'doesn', 'didn'].includes(word)
+    && words.slice(i + 1, i + 3).some(next => next === 'good' || next === 'poor'));
   if (negated) return 'watch';
   if (words.includes('poor')) return 'poor';
   if (words.includes('good')) return 'good';
@@ -125,15 +132,20 @@ export function cleanPoleInspectionCondition(value) {
 
 export function cleanPoleInspectionKind(value) {
   const words = cleanText(value).toLowerCase().split(/[^a-z]+/).filter(Boolean);
-  const negated = words.some((word, i) => (word === 'not' || word === 'no' || word === 'never')
-    && words.slice(i + 1, i + 3).some(next => next === 'pole' || next === 'cabinet'));
-  if (negated) return 'other';
-  const first = words.find(word => word === 'pole' || word === 'cabinet');
+  const negated = new Set();
+  words.forEach((word, i) => {
+    if (word === 'not' || word === 'no' || word === 'never') {
+      const at = words.findIndex((next, j) => j > i && j <= i + 2 && (next === 'pole' || next === 'cabinet'));
+      if (at >= 0) negated.add(at);
+    }
+  });
+  const first = words.find((word, i) => (word === 'pole' || word === 'cabinet') && !negated.has(i));
   return first || 'other';
 }
 
 function normalizePoleInspectionItem(raw) {
-  if (!raw || typeof raw !== 'object' || truthyFlag(raw.deleted) || truthyFlag(raw.archived)) return null;
+  try {
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const name = cleanText(raw.name);
   if (!name || isPlaceholder(name)) return null;
   const fixedDate = validPoleInspectionDate(raw.fixedDate);
@@ -145,6 +157,7 @@ function normalizePoleInspectionItem(raw) {
     fixed: truthyFlag(raw.fixed),
     fixedDate: truthyFlag(raw.fixed) ? (fixedDate || null) : null,
   };
+  } catch { return null; }
 }
 
 /** Parse one item per line: "name | pole|cabinet | good|watch|poor | note". */
@@ -167,7 +180,8 @@ export function parsePoleInspectionItems(text) {
 }
 
 export function normalizePoleInspectionRound(raw) {
-  if (!raw || typeof raw !== 'object' || truthyFlag(raw.deleted) || truthyFlag(raw.archived)) return null;
+  try {
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = cleanIdText(raw.id);
   const area = cleanText(raw.area);
   const date = validPoleInspectionDate(raw.date);
@@ -190,6 +204,7 @@ export function normalizePoleInspectionRound(raw) {
     inspector: isPlaceholder(cleanText(raw.inspector)) ? '' : cleanText(raw.inspector),
     items: unique.map(item => item.fixedDate && item.fixedDate < date ? { ...item, fixedDate: null } : item),
   };
+  } catch { return null; }
 }
 
 export function normalizePoleInspectionList(list) {
@@ -256,7 +271,7 @@ export function markPoleInspectionItemFixed(list, roundId, itemName, fixedDate) 
       ...round,
       items: round.items.map(item =>
         idKey(item.name) === idKey(name)
-          ? { ...item, fixed: true, fixedDate: date }
+          ? { ...item, fixed: true, fixedDate: item.fixed && item.fixedDate ? item.fixedDate : date }
           : item),
     };
   });
@@ -267,13 +282,15 @@ export function poleInspectionConditionCounts(round) {
   if (!round || !Array.isArray(round.items)) return counts;
   const seen = new Set();
   for (const item of round.items) {
-    if (!item || typeof item !== 'object' || truthyFlag(item.deleted) || truthyFlag(item.archived)) continue;
+    try {
+    if (!item || typeof item !== 'object' || isGone(item)) continue;
     const name = cleanText(item.name);
     if (name) {
       if (seen.has(idKey(name))) continue;
       seen.add(idKey(name));
     }
     counts[cleanPoleInspectionCondition(item.condition)] += 1;
+    } catch { continue; }
   }
   return counts;
 }

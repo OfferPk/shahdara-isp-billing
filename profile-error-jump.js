@@ -11,13 +11,14 @@
 //   jumps to the top of the profile form, and the banner says so
 //   plainly instead of faking a field link.
 import {
-  canonicalProfileFieldId, isPlainProfileControl, stripProfileForge,
+  canonicalProfileFieldId, foldProfileFullwidth, isPlainProfileControl,
+  safeProfileGet, stripProfileForge,
 } from './profile-field-save.js';
 
 export function resolveProfileErrorTarget(fieldId) {
   if (typeof fieldId === 'string'
     && ['contributors', 'contributorseditor'].includes(
-      stripProfileForge(fieldId).trim().toLowerCase().replace(/[-_\s]+/g, ''))) {
+      foldProfileFullwidth(stripProfileForge(fieldId)).trim().toLowerCase().replace(/[^a-z]/g, ''))) {
     return { kind: 'contributors' };
   }
   // Whitespace/case/forge variants of a real control id still jump to
@@ -35,10 +36,13 @@ export function resolveProfileErrorTarget(fieldId) {
 export function profileErrorBannerClearsOnInput(errorField, input) {
   const target = resolveProfileErrorTarget(errorField);
   if (target.kind === 'field') {
-    return isPlainProfileControl(input) && canonicalProfileFieldId(input.id) === target.id;
+    return isPlainProfileControl(input)
+      && canonicalProfileFieldId(safeProfileGet(input, 'id')) === target.id;
   }
   if (target.kind === 'contributors') {
-    return isPlainProfileControl(input) && input.inContributors === true;
+    if (!isPlainProfileControl(input)) return false;
+    // Strict boolean only (existing pin: 'true' never clears).
+    return safeProfileGet(input, 'inContributors') === true;
   }
   return false;
 }

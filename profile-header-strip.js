@@ -44,19 +44,28 @@ function foldDigits(value) {
   });
 }
 
-const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_./\\]+|n\/?a|null|undefined|none|nil|unknown)$/i;
+function foldFullwidthText(value) {
+  return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'nil', 'notset', 'notrecorded', 'نامعلوم']);
+function placeholderKeyText(value) {
+  return foldFullwidthText(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+}
+function safeGet(raw, key) {
+  try { return raw?.[key]; } catch { return undefined; }
+}
 
 // Invisible/bidi forge characters never reach a name or label: bidi
 // controls become a space (words stay apart), zero-width joins vanish.
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value
+  const cleaned = foldFullwidthText(value)
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, ' ')
-    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return PLACEHOLDER_RE.test(cleaned) ? '' : cleaned;
+  return PLACEHOLDER_KEYS.has(placeholderKeyText(cleaned)) ? '' : cleaned;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -68,17 +77,19 @@ function isLeapYear(year) {
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validProfileHeaderStripDay(value) {
-  const raw = typeof value === 'string' ? foldDigits(value.trim()) : '';
+  const raw = typeof value === 'string'
+    ? foldDigits(foldFullwidthText(value).replace(/[\u200B-\u200D\uFEFF\u00AD\u0640\u061C]/g, '').trim()) : '';
   if (!raw) return null;
   const datePart = raw.slice(0, 10);
   const rest = raw.slice(10);
   // A datetime contributes its date part only when what follows is a
-  // real time; trailing junk after the date is not a date at all.
-  if (rest !== '' && !/^[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.test(rest)) return null;
+  // real time (a real timezone offset too); trailing junk after the
+  // date is not a date at all.
+  if (rest !== '' && !/^[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/.test(rest)) return null;
   const match = DATE_RE.exec(datePart);
   if (!match) return null;
   const year = Number(match[1]);
-  if (year < 1) return null;
+  if (year < 1900 || year > 2199) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
@@ -89,8 +100,12 @@ export function validProfileHeaderStripDay(value) {
 
 function text(value) {
   // A numeric id/name/label (imported record) reads as its digits,
-  // never as a blank; other non-strings stay empty.
-  if (typeof value === 'number' && Number.isFinite(value)) return cleanText(String(value));
+  // never as a blank; an unsafe/absurd integer (1e21) is damaged
+  // data, never an id. Other non-strings stay empty.
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (Number.isInteger(value) && !Number.isSafeInteger(value)) return '';
+    return cleanText(String(value));
+  }
   return cleanText(value);
 }
 
@@ -113,11 +128,14 @@ function toLedgerCents(amount) {
   if (typeof amount === 'string') {
     // Plain decimal only, after digit/grouping fold: hex, exponent
     // and sub-cent strings are not ledger figures.
-    const spaced = foldDigits(amount.trim()).replace(/\s/g, '');
-    // Grouping separators only in real thousands groups: '1,000' is a
-    // figure, '1,2,3' / '12,34' is damaged text, never a dues figure.
-    if (!/^(?:\d+|\d{1,3}(?:[,\u066C]\d{3})+)(?:\.\d{1,2})?$/.test(spaced)) return null;
-    const folded = spaced.replace(/[,\u066C]/g, '');
+    const spaced = foldDigits(foldFullwidthText(amount)
+      .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640\u061C]/g, '').trim())
+      .replace(/\u066b/g, '.').replace(/\s+/g, ' ');
+    // Grouping separators only in real thousands or lakh groups:
+    // '1,000' / '1,00,000' / '1 000' are figures, '1,2,3' / '12,34' /
+    // '1 2 3' is damaged text, never a dues figure.
+    if (!/^(?:\d+|\d{1,3}(?:[,\u066C ]\d{3})+|\d{1,2}(?:[,\u066C ]\d{2})*[,\u066C ]\d{3})(?:\.\d{1,2})?$/.test(spaced)) return null;
+    const folded = spaced.replace(/[,\u066C ]/g, '');
     num = Number(folded);
   } else {
     num = Number(amount);
@@ -140,8 +158,8 @@ function fromCents(cents) {
 // no payment is recorded yet, rather than printing half a payment.
 function normalizeLastPayment(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const amountCents = toLedgerCents(raw.amount);
-  const date = validProfileHeaderStripDay(raw.date);
+  const amountCents = toLedgerCents(safeGet(raw, 'amount'));
+  const date = validProfileHeaderStripDay(safeGet(raw, 'date'));
   if (amountCents === null || amountCents <= 0 || !date) return null;
   return { amountCents, amount: fromCents(amountCents), date };
 }
@@ -155,19 +173,18 @@ const defaultFormatAmount = (value) => `PKR ${String(value ?? '')}`;
 // A missing package label reads "Not set" (Plan 502: the package is
 // a never-entered field, like the view's Service group); a missing
 // package price is shown without a price, never guessed.
-export function buildProfileHeaderStrip({
-  customerId,
-  customerName,
-  outstanding,
-  packageLabel,
-  packagePrice,
-  lastPayment,
-  nextDueDate,
-} = {}) {
+export function buildProfileHeaderStrip(input = {}) {
+  const customerId = safeGet(input, 'customerId');
+  const customerName = safeGet(input, 'customerName');
+  const outstanding = safeGet(input, 'outstanding');
+  const packageLabel = safeGet(input, 'packageLabel');
+  const packagePrice = safeGet(input, 'packagePrice');
+  const lastPayment = safeGet(input, 'lastPayment');
+  const nextDueDate = safeGet(input, 'nextDueDate');
   const duesCents = toLedgerCents(outstanding);
   if (duesCents === null) return null;
   const rawLabel = text(packageLabel);
-  const label = !rawLabel || /^not[-_\s]+set$/i.test(rawLabel) ? 'Not set' : rawLabel;
+  const label = !rawLabel ? 'Not set' : rawLabel;
   const priceCents = toLedgerCents(packagePrice);
   return {
     customerId: text(customerId),
@@ -217,33 +234,40 @@ function phsLabels(labels) {
   if (!labels || typeof labels !== 'object') return { ...DEFAULT_PHS_LABELS };
   const out = {};
   for (const key of Object.keys(DEFAULT_PHS_LABELS)) {
-    out[key] = cleanText(labels[key]) || DEFAULT_PHS_LABELS[key];
+    out[key] = cleanText(safeGet(labels, key)) || DEFAULT_PHS_LABELS[key];
   }
   return out;
 }
 
 function usableStrip(strip) {
   if (!strip || typeof strip !== 'object' || Array.isArray(strip)) return false;
-  if (!Number.isSafeInteger(strip.duesCents) || strip.duesCents < 0) return false;
-  if (typeof strip.dues !== 'number' || !Number.isFinite(strip.dues) || strip.dues < 0) return false;
+  const duesCents = safeGet(strip, 'duesCents');
+  const dues = safeGet(strip, 'dues');
+  const packageLabel = safeGet(strip, 'packageLabel');
+  const packagePriceCents = safeGet(strip, 'packagePriceCents');
+  const packagePrice = safeGet(strip, 'packagePrice');
+  const lastPayment = safeGet(strip, 'lastPayment');
+  const nextDueDate = safeGet(strip, 'nextDueDate');
+  if (!Number.isSafeInteger(duesCents) || duesCents < 0) return false;
+  if (typeof dues !== 'number' || !Number.isFinite(dues) || dues < 0) return false;
   // A forged strip whose amount disagrees with its cents never
   // renders: the glance would print a figure the ledger never held.
-  if (Math.round(strip.dues * 100) !== strip.duesCents) return false;
-  if (typeof strip.packageLabel !== 'string' || strip.packageLabel.trim() === '') return false;
-  if (strip.packagePriceCents !== null && strip.packagePriceCents !== undefined) {
-    if (!Number.isSafeInteger(strip.packagePriceCents) || strip.packagePriceCents < 0) return false;
-    if (typeof strip.packagePrice !== 'number' || !Number.isFinite(strip.packagePrice)
-      || Math.round(strip.packagePrice * 100) !== strip.packagePriceCents) return false;
+  if (Math.round(dues * 100) !== duesCents) return false;
+  if (typeof packageLabel !== 'string' || packageLabel.trim() === '') return false;
+  if (packagePriceCents !== null && packagePriceCents !== undefined) {
+    if (!Number.isSafeInteger(packagePriceCents) || packagePriceCents < 0) return false;
+    if (typeof packagePrice !== 'number' || !Number.isFinite(packagePrice)
+      || Math.round(packagePrice * 100) !== packagePriceCents) return false;
   }
-  if (strip.lastPayment !== null && strip.lastPayment !== undefined) {
-    const lp = strip.lastPayment;
-    if (!lp || typeof lp !== 'object' || !Number.isSafeInteger(lp.amountCents) || lp.amountCents <= 0
-      || typeof lp.amount !== 'number' || !Number.isFinite(lp.amount)
-      || Math.round(lp.amount * 100) !== lp.amountCents
-      || !validProfileHeaderStripDay(lp.date)) return false;
+  if (lastPayment !== null && lastPayment !== undefined) {
+    const lp = lastPayment;
+    if (!lp || typeof lp !== 'object' || !Number.isSafeInteger(safeGet(lp, 'amountCents')) || safeGet(lp, 'amountCents') <= 0
+      || typeof safeGet(lp, 'amount') !== 'number' || !Number.isFinite(safeGet(lp, 'amount'))
+      || Math.round(safeGet(lp, 'amount') * 100) !== safeGet(lp, 'amountCents')
+      || !validProfileHeaderStripDay(safeGet(lp, 'date'))) return false;
   }
-  if (strip.nextDueDate !== null && strip.nextDueDate !== undefined
-    && !validProfileHeaderStripDay(strip.nextDueDate)) return false;
+  if (nextDueDate !== null && nextDueDate !== undefined
+    && !validProfileHeaderStripDay(nextDueDate)) return false;
   return true;
 }
 
@@ -251,8 +275,8 @@ function usableStrip(strip) {
 // placeholder label reads 'Not set', exactly as build composes it —
 // a forged strip cannot smuggle 'unknown' or a bidi flip on screen.
 function stripPackageLabel(strip, labels) {
-  const cleaned = cleanText(strip.packageLabel);
-  if (!cleaned || /^not[-_\s]+set$/i.test(cleaned)) return labels.notSet;
+  const cleaned = cleanText(safeGet(strip, 'packageLabel'));
+  if (!cleaned) return labels.notSet;
   return cleaned;
 }
 
@@ -261,7 +285,12 @@ function stripPackageLabel(strip, labels) {
 function safeFormat(format, value) {
   try {
     const out = format(value);
-    if (typeof out === 'string' && out !== '') return out;
+    if (typeof out === 'string' && out !== '') {
+      // A formatter can never smuggle a bidi flip or a placeholder
+      // word onto the glance; the plain figure prints instead.
+      const cleaned = cleanText(out);
+      if (cleaned) return cleaned;
+    }
     if (typeof out === 'number' && Number.isFinite(out)) return String(out);
   } catch { /* fall through to the plain figure */ }
   return defaultFormatAmount(value);
@@ -272,7 +301,10 @@ function safeFormat(format, value) {
 function safeFormatDate(formatDay, day) {
   try {
     const out = formatDay(day);
-    if (typeof out === 'string' && out !== '') return out;
+    if (typeof out === 'string' && out !== '') {
+      const cleaned = cleanText(out);
+      if (cleaned) return cleaned;
+    }
   } catch { /* fall through to the plain day */ }
   return day;
 }
@@ -288,19 +320,19 @@ export function profileHeaderStripText(strip, formatAmount = defaultFormatAmount
   // no extra key is needed; the fallback sentences carry their own '۔'.
   const end = L.noAmountDueText.endsWith('۔') ? '۔' : '.';
   const parts = [];
-  parts.push(strip.duesCents === 0 ? L.noAmountDueText : `${L.dues} ${safeFormat(format, strip.dues)}${end}`);
-  if (strip.packagePriceCents === null || strip.packagePriceCents === undefined) {
+  parts.push(safeGet(strip, 'duesCents') === 0 ? L.noAmountDueText : `${L.dues} ${safeFormat(format, safeGet(strip, 'dues'))}${end}`);
+  if (safeGet(strip, 'packagePriceCents') === null || safeGet(strip, 'packagePriceCents') === undefined) {
     parts.push(`${L.package} ${packageLabel}${end}`);
   } else {
-    parts.push(`${L.package} ${packageLabel} (${safeFormat(format, strip.packagePrice)}${L.perMonth})${end}`);
+    parts.push(`${L.package} ${packageLabel} (${safeFormat(format, safeGet(strip, 'packagePrice'))}${L.perMonth})${end}`);
   }
-  if (strip.lastPayment) {
-    parts.push(`${L.lastPayment} ${safeFormat(format, strip.lastPayment.amount)} on ${validProfileHeaderStripDay(strip.lastPayment.date)}${end}`);
+  if (safeGet(strip, 'lastPayment')) {
+    parts.push(`${L.lastPayment} ${safeFormat(format, safeGet(safeGet(strip, 'lastPayment'), 'amount'))} on ${validProfileHeaderStripDay(safeGet(safeGet(strip, 'lastPayment'), 'date'))}${end}`);
   } else {
     parts.push(L.noPaymentYetText);
   }
-  if (strip.nextDueDate) {
-    parts.push(`${L.nextDue} ${validProfileHeaderStripDay(strip.nextDueDate)}${end}`);
+  if (safeGet(strip, 'nextDueDate')) {
+    parts.push(`${L.nextDue} ${validProfileHeaderStripDay(safeGet(strip, 'nextDueDate'))}${end}`);
   } else {
     parts.push(L.nextDueNotRecorded);
   }
@@ -313,20 +345,20 @@ export function profileHeaderStripHtml(strip, formatAmount = defaultFormatAmount
   const format = typeof formatAmount === 'function' ? formatAmount : defaultFormatAmount;
   const formatDay = typeof formatDate === 'function' ? formatDate : (iso) => iso;
   const packageLabel = stripPackageLabel(strip, L);
-  const dues = strip.duesCents === 0
+  const dues = safeGet(strip, 'duesCents') === 0
     ? escapeHtml(L.noAmountDue)
-    : escapeHtml(safeFormat(format, strip.dues));
+    : escapeHtml(safeFormat(format, safeGet(strip, 'dues')));
   // Customer information card polish (2026-11-22): the package value
   // splits into a bold speed label and a compact price subtitle, so a
   // long 'label · price/month' string no longer stretches the Package
   // cell to three lines; no subtitle without a price (Plan 351:92).
-  const packageValue = strip.packagePriceCents === null || strip.packagePriceCents === undefined
+  const packageValue = safeGet(strip, 'packagePriceCents') === null || safeGet(strip, 'packagePriceCents') === undefined
     ? `<strong class="phs-value">${escapeHtml(packageLabel)}</strong>`
-    : `<strong class="phs-value">${escapeHtml(packageLabel)}</strong><span class="phs-value-sub">${escapeHtml(safeFormat(format, strip.packagePrice))}${escapeHtml(L.perMonth)}</span>`;
-  const lastPayment = strip.lastPayment
-    ? `${escapeHtml(safeFormat(format, strip.lastPayment.amount))} · ${escapeHtml(validProfileHeaderStripDay(strip.lastPayment.date))}`
+    : `<strong class="phs-value">${escapeHtml(packageLabel)}</strong><span class="phs-value-sub">${escapeHtml(safeFormat(format, safeGet(strip, 'packagePrice')))}${escapeHtml(L.perMonth)}</span>`;
+  const lastPayment = safeGet(strip, 'lastPayment')
+    ? `${escapeHtml(safeFormat(format, safeGet(safeGet(strip, 'lastPayment'), 'amount')))} · ${escapeHtml(validProfileHeaderStripDay(safeGet(safeGet(strip, 'lastPayment'), 'date')))}`
     : escapeHtml(L.noPaymentYet);
-  const nextDue = strip.nextDueDate ? escapeHtml(safeFormatDate(formatDay, validProfileHeaderStripDay(strip.nextDueDate))) : escapeHtml(L.notRecorded);
+  const nextDue = safeGet(strip, 'nextDueDate') ? escapeHtml(safeFormatDate(formatDay, validProfileHeaderStripDay(safeGet(strip, 'nextDueDate')))) : escapeHtml(L.notRecorded);
   // Profile View Polish — the strip is a 2-column grid now (Dues |
   // Package on row 1, Last payment | Next due on row 2), and a zero
   // balance reads soft emerald, not alarm red: the dues pill takes the
@@ -337,5 +369,5 @@ export function profileHeaderStripHtml(strip, formatAmount = defaultFormatAmount
   // Plan 591 — the section/label/value styles moved into
   // .profile-header-strip / .phs-label / .phs-value (styles.css); the
   // template carries no inline style attribute and no hex literal.
-  return `<section class="profile-header-strip" id="phsStrip" aria-label="${escapeHtml(L.aria)}"><div class="phs-stat phs-pill phs-pill-dues${strip.duesCents === 0 ? ' phs-pill-dues-zero' : ''}"><span class="phs-label">${escapeHtml(L.dues)}</span><strong class="phs-value">${dues}</strong></div><div class="phs-stat phs-pill phs-pill-package"><span class="phs-label">${escapeHtml(L.package)}</span>${packageValue}</div><div class="phs-stat phs-pill phs-pill-last-payment"><span class="phs-label">${escapeHtml(L.lastPayment)}</span><strong class="phs-value">${lastPayment}</strong></div><div class="phs-stat phs-pill phs-pill-next-due"><span class="phs-label">${escapeHtml(L.nextDue)}</span><strong class="phs-value">${nextDue}</strong></div></section>`;
+  return `<section class="profile-header-strip" id="phsStrip" aria-label="${escapeHtml(L.aria)}"><div class="phs-stat phs-pill phs-pill-dues${safeGet(strip, 'duesCents') === 0 ? ' phs-pill-dues-zero' : ''}"><span class="phs-label">${escapeHtml(L.dues)}</span><strong class="phs-value">${dues}</strong></div><div class="phs-stat phs-pill phs-pill-package"><span class="phs-label">${escapeHtml(L.package)}</span>${packageValue}</div><div class="phs-stat phs-pill phs-pill-last-payment"><span class="phs-label">${escapeHtml(L.lastPayment)}</span><strong class="phs-value">${lastPayment}</strong></div><div class="phs-stat phs-pill phs-pill-next-due"><span class="phs-label">${escapeHtml(L.nextDue)}</span><strong class="phs-value">${nextDue}</strong></div></section>`;
 }
